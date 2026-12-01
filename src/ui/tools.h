@@ -31,6 +31,7 @@ void DrawLootPage(ToolContext& ctx);
 void DrawSettingsPage(ToolContext& ctx);
 void DrawCampaignPage(ToolContext& ctx);
 void DrawNotesPage(ToolContext& ctx);
+void DrawDicePage(ToolContext& ctx);
 // Shows a vault note (path relative to the vault) on the Notes page.
 void OpenNoteInBrowser(ToolContext& ctx, const std::string& path);
 void SelectNoteForBrowser(const std::string& path); // select without navigating
@@ -45,6 +46,7 @@ bool EncounterNextTurn(); // false if combat hasn't started
 bool EncounterPreviousTurn();
 void DemoEncounter(ToolContext& ctx); // sample combat for --demo
 void DemoLoot(ToolContext& ctx);      // sample hoard for --demo
+void DemoDice(ToolContext& ctx);      // sample rolls for --demo
 
 // Settings sections.
 void DrawDataSettings(ToolContext& ctx);

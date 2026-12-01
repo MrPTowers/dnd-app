@@ -486,6 +486,16 @@ bool Campaign::removeEncounter(const SavedEncounter& encounter) const {
     return !encounter.file.empty() && fs::remove(fs::u8path(encounter.file), ec);
 }
 
+std::vector<DiceMacro> Campaign::loadMacros() const {
+    const auto text = readFile(join(dataDir(), "Dice Macros.md"));
+    return text ? parseMacroNote(*text) : std::vector<DiceMacro>{};
+}
+
+bool Campaign::saveMacros(const std::vector<DiceMacro>& macros, std::string* error) const {
+    const std::string path = join(dataDir(), "Dice Macros.md");
+    return writeFileAtomic(path, macroNoteText(macros, readFile(path).value_or("")), error);
+}
+
 bool Campaign::appendLoot(const std::string& date, const std::string& title, const std::vector<std::string>& lines,
                           std::string* error) const {
     const std::string path = join(dataDir(), "Loot Log.md");

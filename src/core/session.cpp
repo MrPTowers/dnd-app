@@ -45,7 +45,12 @@ std::string combatantsToJson(const std::vector<Combatant>& combatants) {
 std::string sessionToJson(const SessionState& state) {
     json history = json::array();
     for (const HistoryRecord& h : state.history)
-        history.push_back({{"time", h.time}, {"icon", h.icon}, {"tool", h.tool}, {"text", h.text}, {"page", h.pageId}});
+        history.push_back({{"time", h.time},
+                           {"icon", h.icon},
+                           {"tool", h.tool},
+                           {"text", h.text},
+                           {"page", h.pageId},
+                           {"hidden", h.hidden}});
     json combatants = json::array();
     for (const Combatant& c : state.encounter.combatants()) combatants.push_back(combatantJson(c));
     const json j = {
@@ -63,7 +68,7 @@ std::optional<SessionState> sessionFromJson(const std::string& text) {
     try {
         for (const json& h : j.value("history", json::array()))
             state.history.push_back({h.value("time", ""), h.value("icon", ""), h.value("tool", ""), h.value("text", ""),
-                                     h.value("page", "home")});
+                                     h.value("page", "home"), h.value("hidden", false)});
         if (j.contains("encounter") && j["encounter"].is_object()) {
             const json& e = j["encounter"];
             std::vector<Combatant> combatants;

@@ -68,6 +68,8 @@ AppState& state() {
             {"campaign", ICON_FA_BOOK_ATLAS, "Campaign", "Party, saved encounters and loot log in your Obsidian vault",
              DrawCampaignPage, false},
             {"notes", ICON_FA_NOTE_STICKY, "Notes", "Browse, search and read your Obsidian vault", DrawNotesPage, true},
+            {"dice", ICON_FA_DICE, "Dice Roller", "Any formula, advantage, macros, statistics and note tables",
+             DrawDicePage},
             {"dc", ICON_FA_DICE_D20, "DC Randomizer", "Roll a difficulty class for any challenge", DrawDCPage},
             {"abilities", ICON_FA_DUMBBELL, "Ability Scores", "Roll a fresh set of ability scores", DrawAbilityPage},
             {"spells", ICON_FA_BOOK_OPEN, "Spells", "Manage spell lists and prepare spells at random", DrawSpellPage},
@@ -413,6 +415,7 @@ void RunDemo(ToolContext& ctx) {
     QuickGenerateNames(ctx);
     DemoEncounter(ctx);
     DemoLoot(ctx);
+    DemoDice(ctx);
 }
 
 void goTo(AppState& app, const char* id) {
@@ -448,8 +451,9 @@ void HandleShortcuts(AppState& app) {
     int visible = 0;
     for (const Page& page : app.pages) {
         if (page.hidden) continue;
-        if (visible < 9 && ImGui::Shortcut(ImGuiMod_Ctrl | static_cast<ImGuiKey>(ImGuiKey_1 + visible), global))
-            goTo(app, page.id);
+        // Ctrl+1 ... Ctrl+9, then Ctrl+0 for the tenth page.
+        const ImGuiKey key = visible < 9 ? static_cast<ImGuiKey>(ImGuiKey_1 + visible) : ImGuiKey_0;
+        if (visible < 10 && ImGui::Shortcut(ImGuiMod_Ctrl | key, global)) goTo(app, page.id);
         ++visible;
     }
 }
@@ -461,8 +465,11 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
         if (page.hidden) continue;
         ++visible;
         const char* id = page.id;
-        commands.push_back(
-            {std::string("Go to ") + page.label, "Ctrl+" + std::to_string(visible), [&app, id] { goTo(app, id); }});
+        commands.push_back({std::string("Go to ") + page.label,
+                            visible <= 9    ? "Ctrl+" + std::to_string(visible)
+                            : visible == 10 ? "Ctrl+0"
+                                            : "",
+                            [&app, id] { goTo(app, id); }});
     }
     commands.push_back({"Open settings", "Ctrl+,", [&app] { goTo(app, "settings"); }});
     const char* difficulties[] = {"Easy", "Average", "Moderate", "Hard", "Very Hard", "Impossible"};
