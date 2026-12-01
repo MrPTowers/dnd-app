@@ -1,81 +1,402 @@
+// Application shell: sidebar navigation, top bar, status bar and the main content area,
+// which shows either one tool page or a docking workspace with several tools.
+
 #include "ui/application.h"
 
 #include "core/rng.h"
+#include "core/user_paths.h"
+#include "ui/app_state.h"
+#include "ui/fivetools_store.h"
+#include "ui/fonts.h"
+#include "ui/theme.h"
 #include "ui/tools.h"
 
+#include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <imgui_internal.h> // DockBuilder API
+
+#include <cstring>
+#include <string>
+#include <vector>
+
+#ifndef DND_APP_VERSION
+#define DND_APP_VERSION "dev"
+#endif
 
 namespace MyApp {
 
 namespace {
 
-// One entry per tool window: menu label, visibility flag and render function.
-struct Tool {
+struct Page {
+    const char* id;
+    const char* icon;
     const char* label;
-    bool open;
-    void (*render)(bool* open, dnd::Rng& rng);
+    const char* subtitle;
+    void (*draw)(ToolContext&);
+    bool poppable = true;     // can be opened in its own window
+    bool poppedOut = false;   // currently shown in its own window
+    bool inWorkspace = false; // shown as a docked window in workspace mode
 };
 
 struct AppState {
     dnd::Rng rng;
-    bool showHome = true;
-    Tool tools[7] = {
-        {"DC Randomizer", true, RenderDCWindow},
-        {"Ability Score Generator", true, RenderAbilityScoreWindow},
-        {"Spell Randomizer", true, RenderSpellWindow},
-        {"Name Generator", false, RenderNameWindow},
-        {"Encounter Tracker", false, RenderEncounterWindow},
-        {"Loot Generator", false, RenderLootWindow},
-        {"5etools Data", false, RenderFiveToolsWindow},
-    };
+    std::vector<Page> pages;
+    Page settingsPage;
+    std::string current = "home";
+    bool workspace = false;
+    bool resetWorkspaceLayout = false;
+    float dpiScale = 1.0f;
 };
 
 AppState& state() {
-    static AppState s;
+    static AppState s = [] {
+        AppState a;
+        a.pages = {
+            {"home", ICON_FA_HOUSE, "Home", "Your DM toolbox at a glance", DrawHomePage, false},
+            {"dc", ICON_FA_DICE_D20, "DC Randomizer", "Roll a difficulty class for any challenge", DrawDCPage},
+            {"abilities", ICON_FA_DUMBBELL, "Ability Scores", "Roll a fresh set of ability scores", DrawAbilityPage},
+            {"spells", ICON_FA_BOOK_OPEN, "Spells", "Manage spell lists and prepare spells at random", DrawSpellPage},
+            {"names", ICON_FA_SIGNATURE, "Names", "Names for NPCs, places and last-minute characters", DrawNamePage},
+            {"encounter", ICON_FA_KHANDA, "Encounter", "Initiative, turns, hit points and conditions", DrawEncounterPage},
+            {"loot", ICON_FA_COINS, "Loot", "Treasure for individual monsters and hoards", DrawLootPage},
+        };
+        a.settingsPage = {"settings", ICON_FA_GEAR, "Settings", "Appearance and data sources", DrawSettingsPage, false};
+        for (Page& p : a.pages)
+            p.inWorkspace = !std::strcmp(p.id, "dc") || !std::strcmp(p.id, "abilities") ||
+                            !std::strcmp(p.id, "encounter") || !std::strcmp(p.id, "loot");
+        return a;
+    }();
     return s;
 }
 
-float g_dpiScale = 1.0f;
-
-void RenderMenuBar(AppState& app) {
-    if (!ImGui::BeginMainMenuBar()) return;
-    if (ImGui::BeginMenu("Tools")) {
-        ImGui::MenuItem("Home", nullptr, &app.showHome);
-        ImGui::Separator();
-        for (Tool& tool : app.tools) ImGui::MenuItem(tool.label, nullptr, &tool.open);
-        ImGui::EndMenu();
-    }
-    ImGui::EndMainMenuBar();
+Page* findPage(const std::string& id) {
+    AppState& app = state();
+    if (id == app.settingsPage.id) return &app.settingsPage;
+    for (Page& p : app.pages)
+        if (id == p.id) return &p;
+    return nullptr;
 }
 
-void RenderHomeWindow(bool* open) {
-    if (!ImGui::Begin("Home", open)) {
+ImU32 col(const ImVec4& c) { return ImGui::GetColorU32(c); }
+
+constexpr ImGuiWindowFlags kHostFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                                        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
+                                        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
+
+// One full-width navigation row. Returns true when clicked.
+bool NavItem(const char* id, const char* icon, const char* label, bool active, bool collapsed) {
+    const Palette& p = palette();
+    const float height = ImGui::GetFontSize() * 2.3f;
+    ImGui::PushID(id);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x;
+    const bool clicked = ImGui::InvisibleButton("##nav", ImVec2(width, height));
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 max(pos.x + width, pos.y + height);
+    if (active || hovered)
+        dl->AddRectFilled(pos, max, col(active ? ImVec4(p.accent.x, p.accent.y, p.accent.z, 0.16f) : p.surfaceHover),
+                          ImGui::GetStyle().FrameRounding);
+    if (active) dl->AddRectFilled(pos, ImVec2(pos.x + 3.0f, max.y), col(p.accent), 2.0f);
+
+    const ImVec4 textColor = active ? p.accent : (hovered ? p.text : p.textMuted);
+    const float textY = pos.y + (height - ImGui::GetFontSize()) * 0.5f;
+    const ImVec2 iconSize = ImGui::CalcTextSize(icon);
+    const float iconX = collapsed ? pos.x + (width - iconSize.x) * 0.5f : pos.x + 14.0f;
+    dl->AddText(ImVec2(iconX, textY), col(textColor), icon);
+    if (!collapsed) dl->AddText(ImVec2(pos.x + 14.0f + ImGui::GetFontSize() * 1.9f, textY), col(active ? p.text : textColor), label);
+    else if (hovered) ImGui::SetTooltip("%s", label);
+    ImGui::PopID();
+    return clicked;
+}
+
+void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
+    dnd::Settings& settings = MyApp::settings();
+    const bool collapsed = settings.sidebarCollapsed;
+    const Palette& p = palette();
+
+    ImGui::SetNextWindowPos(pos);
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, p.background);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 12));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 2));
+    ImGui::Begin("##sidebar", nullptr, kHostFlags);
+
+    // Brand header.
+    {
+        ImGui::Dummy(ImVec2(0, 4));
+        ScopedFont font(fonts().heading, collapsed ? 1.3f : 1.25f);
+        if (collapsed) {
+            const float w = ImGui::CalcTextSize(ICON_FA_DICE_D20).x;
+            ImGui::SetCursorPosX((ImGui::GetWindowWidth() - w) * 0.5f);
+            ImGui::TextColored(p.accent, ICON_FA_DICE_D20);
+        } else {
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 8.0f);
+            ImGui::TextColored(p.accent, ICON_FA_DICE_D20);
+            ImGui::SameLine(0, 8);
+            ImGui::TextUnformatted("DnD Toolbox");
+        }
+        ImGui::Dummy(ImVec2(0, 10));
+    }
+
+    for (Page& page : app.pages) {
+        const bool active = !app.workspace ? app.current == page.id : page.inWorkspace;
+        if (NavItem(page.id, page.icon, page.label, active, collapsed)) {
+            if (app.workspace) {
+                page.inWorkspace = true;
+                page.poppedOut = false;
+                ImGui::SetWindowFocus((std::string(page.icon) + "  " + page.label + "###ws_" + page.id).c_str());
+            } else {
+                app.current = page.id;
+            }
+        }
+    }
+
+    // Bottom section: settings + collapse toggle.
+    const float rowHeight = ImGui::GetFontSize() * 2.3f + 2.0f;
+    ImGui::SetCursorPosY(ImGui::GetWindowHeight() - rowHeight * 2 - 12.0f);
+    ImGui::PushStyleColor(ImGuiCol_Separator, p.border);
+    ImGui::Separator();
+    ImGui::PopStyleColor();
+    if (NavItem("settings", ICON_FA_GEAR, "Settings", !app.workspace && app.current == "settings", collapsed)) {
+        app.workspace = false;
+        app.current = "settings";
+    }
+    if (NavItem("collapse", collapsed ? ICON_FA_ANGLES_RIGHT : ICON_FA_ANGLES_LEFT, "Collapse sidebar", false, collapsed)) {
+        settings.sidebarCollapsed = !collapsed;
+        saveSettings();
+    }
+
+    ImGui::End();
+    ImGui::PopStyleVar(4);
+    ImGui::PopStyleColor();
+}
+
+// Small icon button with a tooltip, drawn without a frame until hovered.
+bool TopBarButton(const char* icon, const char* tooltip, bool active = false) {
+    const Palette& p = palette();
+    ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4(p.accent.x, p.accent.y, p.accent.z, 0.2f) : ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Text, active ? p.accent : p.textMuted);
+    const bool clicked = ImGui::Button(icon, ImVec2(ImGui::GetFrameHeight() * 1.2f, ImGui::GetFrameHeight()));
+    ImGui::PopStyleColor(2);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", tooltip);
+    return clicked;
+}
+
+void DrawTopBar(AppState& app, Page* page) {
+    const Palette& p = palette();
+    const char* icon = app.workspace ? ICON_FA_TABLE_COLUMNS : page->icon;
+    const char* title = app.workspace ? "Workspace" : page->label;
+    const char* subtitle = app.workspace ? "Drag tabs to arrange tools side by side" : page->subtitle;
+
+    ImGui::BeginGroup();
+    {
+        ScopedFont font(fonts().heading, 1.6f);
+        ImGui::TextColored(p.accent, "%s", icon);
+        ImGui::SameLine(0, 12);
+        ImGui::TextUnformatted(title);
+    }
+    ImGui::TextColored(p.textMuted, "%s", subtitle);
+    ImGui::EndGroup();
+
+    // Right-aligned controls.
+    const std::string combat = EncounterStatusLine();
+    const float buttonWidth = ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x;
+    float rightWidth = buttonWidth * 3;
+    if (!combat.empty()) rightWidth += ImGui::CalcTextSize(combat.c_str()).x + ImGui::GetFontSize() * 2.5f;
+    ImGui::SameLine(ImGui::GetWindowWidth() - rightWidth - ImGui::GetStyle().WindowPadding.x);
+    ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y + 4.0f);
+
+    if (!combat.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(p.danger.x, p.danger.y, p.danger.z, 0.18f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(p.danger.x, p.danger.y, p.danger.z, 0.30f));
+        ImGui::PushStyleColor(ImGuiCol_Text, p.text);
+        const std::string label = std::string(ICON_FA_KHANDA "  ") + combat;
+        if (ImGui::Button(label.c_str())) {
+            app.workspace = false;
+            app.current = "encounter";
+        }
+        ImGui::PopStyleColor(3);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Go to the encounter");
+        ImGui::SameLine();
+    }
+
+    if (app.workspace) {
+        if (TopBarButton(ICON_FA_ROTATE_LEFT, "Reset workspace layout")) app.resetWorkspaceLayout = true;
+    } else {
+        ImGui::BeginDisabled(!page->poppable || page->poppedOut);
+        if (TopBarButton(ICON_FA_UP_RIGHT_FROM_SQUARE, "Open in its own window")) page->poppedOut = true;
+        ImGui::EndDisabled();
+    }
+    ImGui::SameLine();
+    if (TopBarButton(ICON_FA_TABLE_COLUMNS, app.workspace ? "Back to single page" : "Workspace: dock several tools",
+                     app.workspace))
+        app.workspace = !app.workspace;
+    ImGui::SameLine();
+    if (TopBarButton(ICON_FA_GEAR, "Settings", !app.workspace && app.current == "settings")) {
+        app.workspace = false;
+        app.current = "settings";
+    }
+}
+
+std::string workspaceWindowName(const Page& page) {
+    return std::string(page.icon) + "  " + page.label + "###ws_" + page.id;
+}
+
+void BuildWorkspaceLayout(AppState& app, ImGuiID dockspace, const ImVec2& size) {
+    ImGui::DockBuilderRemoveNode(dockspace);
+    ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderSetNodeSize(dockspace, size);
+    ImGuiID left = 0, right = 0;
+    ImGui::DockBuilderSplitNode(dockspace, ImGuiDir_Left, 0.6f, &left, &right);
+    ImGuiID rightTop = 0, rightBottom = 0;
+    ImGui::DockBuilderSplitNode(right, ImGuiDir_Up, 0.5f, &rightTop, &rightBottom);
+    for (const Page& page : app.pages) {
+        const std::string id = page.id;
+        const ImGuiID target = id == "encounter" || id == "spells" || id == "names" ? left
+                               : id == "loot"                                        ? rightBottom
+                                                                                     : rightTop;
+        ImGui::DockBuilderDockWindow(workspaceWindowName(page).c_str(), target);
+    }
+    ImGui::DockBuilderFinish(dockspace);
+}
+
+void DrawWorkspace(AppState& app, ToolContext& ctx) {
+    const ImGuiID dockspace = ImGui::GetID("##workspace_dockspace");
+    const ImVec2 size = ImGui::GetContentRegionAvail();
+    if (app.resetWorkspaceLayout || ImGui::DockBuilderGetNode(dockspace) == nullptr) {
+        BuildWorkspaceLayout(app, dockspace, size);
+        app.resetWorkspaceLayout = false;
+    }
+    ImGui::DockSpace(dockspace, size);
+
+    for (Page& page : app.pages) {
+        if (!page.inWorkspace || page.poppedOut || !page.poppable) continue;
+        ImGui::SetNextWindowDockID(dockspace, ImGuiCond_FirstUseEver);
+        if (ImGui::Begin(workspaceWindowName(page).c_str(), &page.inWorkspace)) page.draw(ctx);
         ImGui::End();
+    }
+}
+
+void DrawPageContent(AppState& app, Page& page, ToolContext& ctx) {
+    if (page.poppedOut) {
+        const Palette& p = palette();
+        ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 4));
+        ImGui::TextColored(p.textMuted, ICON_FA_UP_RIGHT_FROM_SQUARE "  %s is open in its own window.", page.label);
+        if (ImGui::Button(ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER "  Bring it back here")) page.poppedOut = false;
         return;
     }
-    ImGui::TextUnformatted("Welcome to the DnD App!");
+    ImGui::BeginChild(("##page_" + std::string(page.id)).c_str(), ImVec2(0, 0), ImGuiChildFlags_None);
+    page.draw(ctx);
+    ImGui::EndChild();
+    (void)app;
+}
+
+void DrawMainArea(AppState& app, ToolContext& ctx, const ImVec2& pos, const ImVec2& size) {
+    Page* page = findPage(app.current);
+    if (!page) {
+        app.current = "home";
+        page = findPage(app.current);
+    }
+
+    ImGui::SetNextWindowPos(pos);
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24, 18));
+    ImGui::Begin("##main", nullptr, kHostFlags);
+    ImGui::PopStyleVar(3);
+
+    DrawTopBar(app, page);
+    ImGui::Dummy(ImVec2(0, 4));
     ImGui::Separator();
-    ImGui::TextWrapped("Open a tool from the Tools menu. Every tool is a window you can "
-                       "dock, undock, or drag outside the main window.");
+    ImGui::Dummy(ImVec2(0, 4));
+
+    if (app.workspace) DrawWorkspace(app, ctx);
+    else DrawPageContent(app, *page, ctx);
+
     ImGui::End();
+}
+
+void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
+    const Palette& p = palette();
+    FiveToolsStore& data = fiveTools();
+
+    ImGui::SetNextWindowPos(pos);
+    ImGui::SetNextWindowSize(size);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, p.background);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12, 3));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::Begin("##statusbar", nullptr, kHostFlags);
+
+    // Data status dot + summary.
+    const bool loaded = data.hasSpells() || data.hasLoot();
+    const ImVec2 cursor = ImGui::GetCursorScreenPos();
+    const float r = ImGui::GetFontSize() * 0.22f;
+    ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(cursor.x + r, cursor.y + ImGui::GetFontSize() * 0.55f), r,
+                                                col(loaded ? p.success : (data.attempted ? p.warning : p.textMuted)));
+    ImGui::Dummy(ImVec2(r * 2 + 4, 0));
+    ImGui::SameLine();
+    if (!data.attempted) ImGui::TextColored(p.textMuted, "5etools data not loaded yet");
+    else if (loaded) ImGui::TextColored(p.textMuted, "5etools: %zu spells, %zu items", data.data.spells.size(),
+                                        data.hasItems() ? data.data.items->items.size() : 0);
+    else ImGui::TextColored(p.warning, "5etools data not found - see Settings");
+
+    const std::string right = std::string("Settings: ") + dnd::userConfigDir() + "    v" DND_APP_VERSION;
+    ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize(right.c_str()).x - 12.0f);
+    ImGui::TextColored(p.textMuted, "%s", right.c_str());
+
+    ImGui::End();
+    ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor();
+}
+
+void DrawPoppedOutWindows(AppState& app, ToolContext& ctx) {
+    for (Page& page : app.pages) {
+        if (!page.poppedOut) continue;
+        ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 34, ImGui::GetFontSize() * 30), ImGuiCond_FirstUseEver);
+        const std::string name = std::string(page.icon) + "  " + page.label + "###pop_" + page.id;
+        if (ImGui::Begin(name.c_str(), &page.poppedOut)) page.draw(ctx);
+        ImGui::End();
+    }
 }
 
 } // namespace
 
 void Configure(const LaunchOptions& options, float dpiScale) {
-    g_dpiScale = dpiScale;
-    if (options.openAllTools)
-        for (Tool& tool : state().tools) tool.open = true;
+    AppState& app = state();
+    app.dpiScale = dpiScale;
+    if (!options.page.empty() && findPage(options.page)) app.current = options.page;
+    if (options.page == "workspace") app.workspace = true;
+    if (options.openAllTools) // also load 5etools data up front so screenshots show it
+        fiveTools().ensureLoaded();
 }
 
 void RenderUI() {
     AppState& app = state();
-    RenderMenuBar(app);
-    ImGui::DockSpaceOverViewport();
+    ToolContext ctx{app.rng, fiveTools(), settings(), app.dpiScale,
+                    [&app](const char* id) {
+                        app.workspace = false;
+                        app.current = id;
+                    }};
 
-    if (app.showHome) RenderHomeWindow(&app.showHome);
-    for (Tool& tool : app.tools)
-        if (tool.open) tool.render(&tool.open, app.rng);
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float statusHeight = ImGui::GetFontSize() + 8.0f;
+    const float sidebarWidth = ImGui::GetFontSize() * (settings().sidebarCollapsed ? 3.6f : 13.0f);
+    const ImVec2 origin = vp->WorkPos, full = vp->WorkSize;
+
+    ImGui::SetNextWindowViewport(vp->ID);
+    DrawSidebar(app, origin, ImVec2(sidebarWidth, full.y - statusHeight));
+    ImGui::SetNextWindowViewport(vp->ID);
+    DrawMainArea(app, ctx, ImVec2(origin.x + sidebarWidth, origin.y),
+                 ImVec2(full.x - sidebarWidth, full.y - statusHeight));
+    ImGui::SetNextWindowViewport(vp->ID);
+    DrawStatusBar(ImVec2(origin.x, origin.y + full.y - statusHeight), ImVec2(full.x, statusHeight));
+
+    DrawPoppedOutWindows(app, ctx);
 }
 
 } // namespace MyApp

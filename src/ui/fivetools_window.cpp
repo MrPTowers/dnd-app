@@ -29,13 +29,8 @@ FiveToolsStore& fiveTools() {
     return store;
 }
 
-void RenderFiveToolsWindow(bool* open, dnd::Rng&) {
+void DrawDataSettings(ToolContext&) {
     FiveToolsStore& store = fiveTools();
-
-    if (!ImGui::Begin("5etools Data", open)) {
-        ImGui::End();
-        return;
-    }
 
     ImGui::TextWrapped("The loot generator and spell import use data from 5etools. The data is not "
                        "bundled with the app: run scripts/fetch_5etools.sh, or point this at the "
@@ -63,7 +58,6 @@ void RenderFiveToolsWindow(bool* open, dnd::Rng&) {
         }
     }
 
-    ImGui::End();
 }
 
 } // namespace MyApp

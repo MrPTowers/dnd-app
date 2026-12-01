@@ -52,14 +52,10 @@ std::string ResultAsText(const dnd::LootResult& r) {
 }
 } // namespace
 
-void RenderLootWindow(bool* open, dnd::Rng& rng) {
+void DrawLootPage(ToolContext& ctx) {
     static LootWindowState s;
-    FiveToolsStore& store = fiveTools();
+    FiveToolsStore& store = ctx.data;
 
-    if (!ImGui::Begin("Loot Generator", open)) {
-        ImGui::End();
-        return;
-    }
     store.ensureLoaded();
 
     ImGui::RadioButton("Individual", &s.hoard, 0);
@@ -79,15 +75,14 @@ void RenderLootWindow(bool* open, dnd::Rng& rng) {
         const int cr = dnd::kCrTiers[s.tier].representativeCr;
         s.usedFallback = !store.hasLoot();
         if (s.usedFallback)
-            s.result = dnd::generateBasicLoot(cr, s.hoard != 0, rng);
+            s.result = dnd::generateBasicLoot(cr, s.hoard != 0, ctx.rng);
         else if (s.hoard != 0)
-            s.result = dnd::generateHoardLoot(*store.data.loot, store.hasItems() ? &*store.data.items : nullptr, cr, rng);
+            s.result = dnd::generateHoardLoot(*store.data.loot, store.hasItems() ? &*store.data.items : nullptr, cr, ctx.rng);
         else
-            s.result = dnd::generateIndividualLoot(*store.data.loot, cr, rng);
+            s.result = dnd::generateIndividualLoot(*store.data.loot, cr, ctx.rng);
     }
 
     if (!s.result) {
-        ImGui::End();
         return;
     }
     const dnd::LootResult& r = *s.result;
@@ -125,7 +120,6 @@ void RenderLootWindow(bool* open, dnd::Rng& rng) {
     for (const auto& w : r.warnings) ImGui::TextColored(ImVec4(0.9f, 0.5f, 0.4f, 1.0f), "%s", w.c_str());
     if (ImGui::SmallButton("Copy to clipboard")) ImGui::SetClipboardText(ResultAsText(r).c_str());
 
-    ImGui::End();
 }
 
 } // namespace MyApp

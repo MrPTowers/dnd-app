@@ -78,12 +78,15 @@ if(DND_BUILD_APP)
         src/ui/theme.cpp
         src/ui/fonts.cpp
         src/ui/window_utils.cpp
+        src/ui/home_page.cpp
+        src/ui/settings_page.cpp
     )
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
         ${CMAKE_CURRENT_SOURCE_DIR}/external/IconFontCppHeaders
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE DND_APP_VERSION="${PROJECT_VERSION}")
     dnd_set_warnings(${PROJECT_NAME})
 endif()
 

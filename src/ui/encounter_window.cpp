@@ -170,25 +170,30 @@ void RenderInitiativeTable(EncounterWindowState& s) {
     ImGui::EndTable();
     if (toRemove != 0) e.remove(toRemove);
 }
+EncounterWindowState& state() {
+    static EncounterWindowState s;
+    return s;
+}
 } // namespace
 
-void RenderEncounterWindow(bool* open, dnd::Rng& rng) {
-    static EncounterWindowState s;
-    dnd::Encounter& e = s.encounter;
+std::string EncounterStatusLine() {
+    const dnd::Encounter& e = state().encounter;
+    if (!e.started()) return "";
+    return "Round " + std::to_string(e.round()) + " - " + e.combatants()[e.activeIndex()].name + "'s turn";
+}
 
-    if (!ImGui::Begin("Encounter Tracker", open)) {
-        ImGui::End();
-        return;
-    }
+void DrawEncounterPage(ToolContext& ctx) {
+    EncounterWindowState& s = state();
+    dnd::Encounter& e = s.encounter;
 
     if (ImGui::CollapsingHeader("Add combatant", ImGuiTreeNodeFlags_DefaultOpen)) RenderAddForm(s);
     ImGui::Separator();
 
     const bool empty = e.combatants().empty();
     ImGui::BeginDisabled(empty);
-    if (ImGui::Button("Roll initiative (all)")) e.rollInitiative(rng, true);
+    if (ImGui::Button("Roll initiative (all)")) e.rollInitiative(ctx.rng, true);
     ImGui::SameLine();
-    if (ImGui::Button("Roll initiative (NPCs)")) e.rollInitiative(rng, false);
+    if (ImGui::Button("Roll initiative (NPCs)")) e.rollInitiative(ctx.rng, false);
     ImGui::SameLine();
     if (!e.started()) {
         if (ImGui::Button("Start combat")) e.start();
@@ -207,7 +212,6 @@ void RenderEncounterWindow(bool* open, dnd::Rng& rng) {
     else ImGui::TextDisabled(empty ? "Add combatants to begin." : "Combat not started.");
 
     RenderInitiativeTable(s);
-    ImGui::End();
 }
 
 } // namespace MyApp
