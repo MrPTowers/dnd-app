@@ -120,3 +120,13 @@ TEST(fivetools_load_data_dir) {
     const auto empty = dnd::loadFiveToolsData("does/not/exist");
     CHECK(!empty.loot && !empty.items && empty.spells.empty() && empty.warnings.size() == 3);
 }
+
+TEST(fivetools_filter_spells) {
+    const auto data = dnd::loadFiveToolsData(kDataDir);
+    CHECK((dnd::spellClassNames(data.spells) == std::vector<std::string>{"Sorcerer", "Wizard"}));
+    CHECK(dnd::filterSpells(data.spells, "Wizard", 0, 9).size() == 3);
+    CHECK(dnd::filterSpells(data.spells, "Sorcerer", 0, 9).size() == 2);
+    CHECK(dnd::filterSpells(data.spells, "Wizard", 1, 2).size() == 1);
+    CHECK(dnd::filterSpells(data.spells, "", 0, 0).size() == 1);
+    CHECK(dnd::filterSpells(data.spells, "Bard", 0, 9).empty());
+}
