@@ -70,6 +70,8 @@ AppState& state() {
             {"campaign", ICON_FA_BOOK_ATLAS, "Campaign", "Party, saved encounters and loot log in your Obsidian vault",
              DrawCampaignPage, false},
             {"notes", ICON_FA_NOTE_STICKY, "Notes", "Browse, search and read your Obsidian vault", DrawNotesPage, true},
+            {"reference", ICON_FA_BOOK, "Reference", "Spells, items, monsters, rules and character options",
+             DrawReferencePage},
             {"dice", ICON_FA_DICE, "Dice Roller", "Any formula, advantage, macros, statistics and note tables",
              DrawDicePage},
             {"dc", ICON_FA_DICE_D20, "DC Randomizer", "Roll a difficulty class for any challenge", DrawDCPage},
@@ -430,6 +432,7 @@ void RunDemo(ToolContext& ctx) {
     DemoDice(ctx);
     DemoNpc(ctx);
     DemoShop(ctx);
+    DemoReference();
 }
 
 std::string& pendingPage() {
@@ -700,7 +703,17 @@ bool WantsCustomFrame(int frameStyle) {
     return frameStyle == 1;
 }
 
+namespace {
+bool& screenshotFlag() {
+    static bool flag = false;
+    return flag;
+}
+} // namespace
+
+bool IsScreenshotMode() { return screenshotFlag(); }
+
 void Configure(const LaunchOptions& options, float dpiScale) {
+    screenshotFlag() = options.screenshotMode;
     AppState& app = state();
     app.dpiScale = dpiScale;
     if (!options.page.empty() && findPage(options.page)) app.current = options.page;
@@ -724,6 +737,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
             }
         OpenReorganizeWindow(tick);
     }
+    if (options.show.rfind("ref:", 0) == 0) QueueReferenceLink(options.show.substr(4));
     if (options.show.rfind("monsters", 0) == 0)
         OpenMonsterPicker(options.show.size() > 9 ? options.show.substr(9) : "");
     if (options.openAllTools || options.demo) // also load 5etools data up front so screenshots show it

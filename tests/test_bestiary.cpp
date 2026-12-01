@@ -123,3 +123,19 @@ TEST(bestiary_text_segments) {
     const auto save = dnd::monsterTextSegments("{@actSave dex} {@dc 15}. {@actSaveFail} 10 damage.");
     CHECK(save[0].bold && save[0].text == "Dexterity Saving Throw:");
 }
+
+TEST(bestiary_text_links_and_styles) {
+    const auto segs = dnd::monsterTextSegments("Cast {@spell Fireball|XPHB|fireball} on {@condition prone} foes, {@b "
+                                               "bold} {@i soft}, {@filter a feat|feats|category=FS}.");
+    bool link = false, cond = false, bold = false, italic = false, filter = false;
+    for (const auto& s : segs) {
+        if (s.link == "spell:Fireball|XPHB" && s.text == "fireball") link = true;
+        if (s.link == "condition:prone|" && s.text == "prone") cond = true;
+        if (s.bold && s.text == "bold") bold = true;
+        if (s.italic && s.text == "soft") italic = true;
+        if (s.link.empty() && s.text.find("a feat") != std::string::npos &&
+            s.text.find("category") == std::string::npos)
+            filter = true;
+    }
+    CHECK(link && cond && bold && italic && filter);
+}

@@ -5,6 +5,7 @@
 #include "ui/shell.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
+#include "ui/tools.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -28,7 +29,7 @@ struct Shortcut {
 
 constexpr Shortcut kShortcuts[] = {
     {"Ctrl+K", "Command palette"},
-    {"Ctrl+1 ... Ctrl+0", "Home, Campaign, Notes, Dice, DC, Abilities, Spells, Names, NPCs, Encounter"},
+    {"Ctrl+1 ... Ctrl+0", "Home, Campaign, Notes, Reference, Dice, DC, Abilities, Spells, Names, NPCs"},
     {"Ctrl+,", "Settings"},
     {"Ctrl+H", "Roll history"},
     {"Ctrl+B", "Collapse / expand the sidebar"},
@@ -108,7 +109,18 @@ void DrawCommandPalette(const std::vector<Command>& commands) {
         if (score >= 0) matches.emplace_back(score, &c);
     }
     std::stable_sort(matches.begin(), matches.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-    if (matches.size() > 10) matches.resize(10);
+    // Reference lookups ("ref: grappled", "spell: fire", or any 3+ letters) after the commands.
+    static std::vector<Command> lookups;
+    lookups.clear();
+    for (const auto& [label, link] : ReferenceLookups(query, 8))
+        lookups.push_back({label, "", [link = link] { OpenReferenceLink(link); }});
+    const bool lookupMode = query.find(':') != std::string::npos && !lookups.empty();
+    if (lookupMode) matches.clear();
+    if (matches.size() > (lookups.empty() ? 10u : 6u)) matches.resize(lookups.empty() ? 10 : 6);
+    for (const Command& c : lookups) {
+        if (matches.size() >= 12) break;
+        matches.emplace_back(0, &c);
+    }
     selected = std::clamp(selected, 0, std::max(0, static_cast<int>(matches.size()) - 1));
 
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();

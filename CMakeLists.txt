@@ -154,6 +154,7 @@ if(DND_BUILD_APP)
         src/ui/reorganize_window.cpp
         src/ui/shop_page.cpp
         src/ui/reference_view.cpp
+        src/ui/reference_page.cpp
     )
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/stb

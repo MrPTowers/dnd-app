@@ -1,5 +1,7 @@
 #include "ui/markdown_view.h"
+#include "ui/tools.h"
 
+#include "core/bestiary.h"
 #include "core/dice.h"
 #include "core/note.h"
 #include "core/text.h"
@@ -30,7 +32,7 @@ namespace {
 // ---- Inline spans ------------------------------------------------------------------------------
 
 enum Style : unsigned { kBold = 1, kItalic = 2, kCode = 4, kStrike = 8, kHighlight = 16 };
-enum class SpanKind { Text, WikiLink, Url, Tag, Dice };
+enum class SpanKind { Text, WikiLink, Url, Tag, Dice, Reference };
 
 struct Span {
     std::string text;
@@ -107,6 +109,19 @@ std::vector<Span> parseInline(const std::string& line, bool dice) {
             else
                 spans.push_back({code, style | kCode, SpanKind::Text, ""});
             i = close + 1;
+        } else if (at("{@")) {
+            // 5etools tags written in notes: {@spell Fireball} -> a link to the Reference page.
+            const std::size_t close = line.find('}', i);
+            const auto segs = close == std::string::npos ? std::vector<dnd::TextSegment>{}
+                                                         : dnd::monsterTextSegments(line.substr(i, close + 1 - i));
+            if (segs.size() == 1 && !segs[0].link.empty()) {
+                flush();
+                spans.push_back({segs[0].text, style, SpanKind::Reference, segs[0].link});
+                i = close + 1;
+            } else {
+                buffer += c;
+                ++i;
+            }
         } else if (at("[[") || at("![[")) {
             const std::size_t open = line.find("[[", i);
             const std::size_t close = line.find("]]", open + 2);
@@ -247,7 +262,8 @@ void renderSpans(const std::vector<Span>& spans, MarkdownContext& ctx, ImU32 col
             case SpanKind::WikiLink: {
                 const bool exists = !ctx.vault || ctx.vault->resolve(span.target, ctx.notePath) ||
                                     !ctx.vault->resolveAttachment(span.target, ctx.notePath).empty();
-                textColor = exists ? p.accent : ui::WithAlpha(p.accent, 0.55f);
+                // A link to a missing note that names a spell, condition, ... opens the reference.
+                textColor = exists ? p.accent : ReferenceHas(span.target) ? p.info : ui::WithAlpha(p.accent, 0.55f);
                 clickable = true;
                 break;
             }
@@ -262,6 +278,10 @@ void renderSpans(const std::vector<Span>& spans, MarkdownContext& ctx, ImU32 col
             case SpanKind::Dice:
                 textColor = p.success;
                 clickable = ctx.rng != nullptr;
+                break;
+            case SpanKind::Reference:
+                textColor = p.info;
+                clickable = true;
                 break;
             default: break;
             }
@@ -279,8 +299,13 @@ void renderSpans(const std::vector<Span>& spans, MarkdownContext& ctx, ImU32 col
                         ui::ShowTooltip(("Roll " + span.target).c_str());
                     else if (span.kind == SpanKind::WikiLink) {
                         const bool exists = !ctx.vault || ctx.vault->resolve(span.target, ctx.notePath);
-                        ui::ShowTooltip(exists ? span.target.c_str() : ("Create \"" + span.target + "\"").c_str());
-                    } else if (span.kind == SpanKind::Url)
+                        ui::ShowTooltip(exists ? span.target.c_str()
+                                        : ReferenceHas(span.target)
+                                            ? ("Open \"" + span.target + "\" in the reference (no note yet)").c_str()
+                                            : ("Create \"" + span.target + "\"").c_str());
+                    } else if (span.kind == SpanKind::Reference)
+                        ui::ShowTooltip("Open in the reference");
+                    else if (span.kind == SpanKind::Url)
                         ui::ShowTooltip(span.target.c_str());
                 }
                 if (ImGui::IsItemClicked()) {
@@ -288,11 +313,15 @@ void renderSpans(const std::vector<Span>& spans, MarkdownContext& ctx, ImU32 col
                         rollDiceSpan(span.target, ctx);
                     else if (span.kind == SpanKind::Url)
                         OpenExternal(span.target);
+                    else if (span.kind == SpanKind::Reference)
+                        OpenReferenceLink(span.target);
                     else if (span.kind == SpanKind::Tag && ctx.openTag)
                         ctx.openTag(span.target);
                     else if (span.kind == SpanKind::WikiLink && ctx.vault) {
                         if (const auto* note = ctx.vault->resolve(span.target, ctx.notePath)) {
                             if (ctx.openNote) ctx.openNote(note->path);
+                        } else if (ReferenceHas(span.target)) {
+                            OpenReferenceByName(span.target);
                         } else if (ctx.createNote) {
                             ctx.createNote(span.target);
                         }

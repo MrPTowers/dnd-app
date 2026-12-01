@@ -167,6 +167,10 @@ std::optional<ReferenceLink> TakePendingReferenceLink() {
     return link;
 }
 
+void QueueReferenceLink(const std::string& link) {
+    if (const auto parsed = parseReferenceLink(link)) pending() = parsed;
+}
+
 void OpenReferenceLink(const std::string& link) {
     if (const auto parsed = parseReferenceLink(link)) {
         pending() = parsed;

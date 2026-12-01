@@ -308,7 +308,7 @@ std::string LayoutFolder(const std::string& kind) {
     if (kind == "monster") return base + "World Lore/Creatures";
     if (kind == "shop") return base + "World Lore/Shops";
     if (kind == "item") return base + "World Lore/Items";
-    return world;
+    return base + "Reference"; // rules, spells, conditions... saved from the Reference page
 }
 
 std::string CreateTodaySession() {

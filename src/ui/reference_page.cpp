@@ -1,0 +1,548 @@
+// Reference page: search the 5etools data (spells, items, monsters, conditions, rules,
+// character options...), read entries with clickable rolls and links, send them to the
+// tools, save them as vault notes and pin favorites.
+
+#include "core/config.h"
+#include "core/reference.h"
+#include "core/storage.h"
+#include "core/text.h"
+#include "core/user_paths.h"
+#include "ui/app_state.h"
+#include "ui/application.h"
+#include "ui/campaign_store.h"
+#include "ui/fivetools_store.h"
+#include "ui/fonts.h"
+#include "ui/monsters.h"
+#include "ui/reference_view.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+#include "ui/tools.h"
+#include "ui/vault_store.h"
+#include "ui/widgets.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <thread>
+#include <unordered_map>
+
+namespace MyApp {
+
+namespace {
+
+// Loads the reference data on a background thread (about a second for everything).
+struct ReferenceStore {
+    std::unique_ptr<dnd::ReferenceData> data;
+    std::shared_ptr<dnd::ReferenceData> loading;
+    std::shared_ptr<std::atomic<bool>> done;
+    int monstersFor = -1;                                // fiveTools generation the monster entries were added for
+    std::unordered_map<std::string, std::size_t> byName; // lower-case name -> first entry (current version)
+
+    void start() {
+        if (data || loading) return;
+        loading = std::make_shared<dnd::ReferenceData>();
+        done = std::make_shared<std::atomic<bool>>(false);
+        const std::string dir = dnd::resolveAssetPath(fiveTools().dataDir);
+        std::thread([dir, out = loading, flag = done] {
+            *out = dnd::loadReference(dir);
+            flag->store(true);
+        }).detach();
+    }
+
+    // Moves finished data in and keeps the monster entries in sync with the bestiary.
+    bool ready() {
+        // Load the 5etools data first: its first load resets this store (ReloadReference).
+        FiveToolsStore& five = fiveTools();
+        five.ensureLoaded();
+        start();
+        // Screenshots render too fast for a background load: wait for it.
+        if (IsScreenshotMode() && !data && done)
+            while (!done->load()) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        if (!data && loading && done && done->load()) {
+            data = std::make_unique<dnd::ReferenceData>(std::move(*loading));
+            loading.reset();
+        }
+        if (!data) return false;
+        if (monstersFor != five.generation) {
+            dnd::addMonsters(*data, five.data.monsters);
+            monstersFor = five.generation;
+            byName.clear();
+            for (std::size_t i = 0; i < data->entries.size(); ++i) {
+                const auto& e = data->entries[i];
+                const auto [it, added] = byName.emplace(dnd::toLower(e.name), i);
+                if (!added && data->entries[it->second].reprinted && !e.reprinted) it->second = i; // prefer current
+            }
+        }
+        return true;
+    }
+
+    void reload() {
+        data.reset();
+        loading.reset();
+        monstersFor = -1;
+        byName.clear();
+    }
+};
+
+ReferenceStore& store() {
+    static ReferenceStore s;
+    return s;
+}
+
+struct Pin {
+    dnd::RefKind kind;
+    std::string name, source;
+};
+
+struct ReferencePageState {
+    int kind = 0;
+    int edition = 0; // 0 both, 1 = 2014, 2 = 2024
+    std::string query;
+    std::vector<std::string> books; // empty = any
+    std::map<std::string, std::string> filters;
+    // Viewer history ("kind|name|source" entries).
+    std::vector<ReferenceLink> history;
+    int position = -1;
+    bool pinsLoaded = false;
+    std::vector<Pin> pins;
+    bool scrollToSelection = false;
+};
+
+ReferencePageState& state() {
+    static ReferencePageState s;
+    return s;
+}
+
+std::string pinsPath() { return dnd::userFile("reference_pins.txt"); }
+
+void loadPins(ReferencePageState& s) {
+    s.pinsLoaded = true;
+    std::ifstream in(pinsPath());
+    std::string line;
+    while (std::getline(in, line)) {
+        const auto a = line.find('\t'), b = line.find('\t', a + 1);
+        if (a == std::string::npos || b == std::string::npos) continue;
+        const int k = std::atoi(line.substr(0, a).c_str());
+        if (k < 0 || k >= dnd::kRefKindCount) continue;
+        s.pins.push_back({static_cast<dnd::RefKind>(k), line.substr(a + 1, b - a - 1), line.substr(b + 1)});
+    }
+}
+
+void savePins(const ReferencePageState& s) {
+    std::string text;
+    for (const auto& p : s.pins)
+        text += std::to_string(static_cast<int>(p.kind)) + "\t" + p.name + "\t" + p.source + "\n";
+    dnd::writeFileAtomic(pinsPath(), text);
+}
+
+bool isPinned(const ReferencePageState& s, const dnd::RefEntry& e) {
+    return std::any_of(s.pins.begin(), s.pins.end(),
+                       [&e](const Pin& p) { return p.kind == e.kind && p.name == e.name && p.source == e.source; });
+}
+
+void show(ReferencePageState& s, const ReferenceLink& link) {
+    // Drop "forward" history when opening something new.
+    const auto keep = static_cast<std::size_t>(s.position) + 1;
+    if (s.position >= 0 && keep < s.history.size()) s.history.resize(keep);
+    s.history.push_back(link);
+    if (s.history.size() > 100) s.history.erase(s.history.begin());
+    s.position = static_cast<int>(s.history.size()) - 1;
+    s.kind = static_cast<int>(link.kind);
+    s.scrollToSelection = true;
+}
+
+const dnd::RefEntry* current(const ReferencePageState& s, const dnd::ReferenceData& data) {
+    if (s.position < 0 || s.position >= static_cast<int>(s.history.size())) return nullptr;
+    const auto& link = s.history[static_cast<std::size_t>(s.position)];
+    // Links without a book pick the edition chosen here, or the rules setting when "Both".
+    const bool prefer2024 = s.edition == 2 || (s.edition == 0 && settings().rulesEdition == 2024);
+    return data.find(link.kind, link.name, link.source, prefer2024);
+}
+
+// Filter options per kind: key, label, values.
+struct FilterDef {
+    const char* key;
+    const char* label;
+};
+
+std::vector<FilterDef> filtersFor(dnd::RefKind kind) {
+    switch (kind) {
+    case dnd::RefKind::Spell: return {{"level", "Level"}, {"school", "School"}, {"class", "Class"}};
+    case dnd::RefKind::Item: return {{"rarity", "Rarity"}, {"type", "Type"}};
+    case dnd::RefKind::Monster: return {{"cr", "CR"}, {"type", "Type"}};
+    case dnd::RefKind::Rule: return {{"type", "Type"}};
+    case dnd::RefKind::Feat: return {{"category", "Category"}};
+    default: return {};
+    }
+}
+
+// Distinct values of a filter for a kind (classes are split on commas).
+std::vector<std::string> filterValues(const dnd::ReferenceData& data, dnd::RefKind kind, const std::string& key) {
+    std::set<std::string> values;
+    for (const auto& e : data.entries) {
+        if (e.kind != kind) continue;
+        const auto it = e.filters.find(key);
+        if (it == e.filters.end() || it->second.empty()) continue;
+        if (key == "class") {
+            std::size_t start = 0;
+            while (start < it->second.size()) {
+                const auto comma = it->second.find(',', start);
+                values.insert(dnd::trim(
+                    it->second.substr(start, comma == std::string::npos ? std::string::npos : comma - start)));
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+        } else {
+            values.insert(it->second);
+        }
+    }
+    std::vector<std::string> out(values.begin(), values.end());
+    if (key == "level" || key == "cr")
+        std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) {
+            auto v = [](const std::string& x) { return x == "Cantrip" ? 0.0 : std::max(0.0, dnd::challengeValue(x)); };
+            return v(a) < v(b);
+        });
+    return out;
+}
+
+std::vector<std::string> booksFor(const dnd::ReferenceData& data, dnd::RefKind kind) {
+    std::map<std::string, int> counts;
+    for (const auto& e : data.entries)
+        if (e.kind == kind) ++counts[e.source];
+    std::vector<std::pair<std::string, int>> sorted(counts.begin(), counts.end());
+    std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    std::vector<std::string> out;
+    out.reserve(sorted.size());
+    for (const auto& [book, n] : sorted) out.push_back(book);
+    return out;
+}
+
+void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
+    const Palette& p = palette();
+    const auto kind = static_cast<dnd::RefKind>(s.kind);
+    ui::SearchBox("##ref_search", s.query, (std::string("Search ") + dnd::toLower(dnd::refKindName(kind))).c_str());
+    const char* editions[] = {"Both", "2014", "2024"};
+    ui::SegmentedControl("ref_edition", editions, 3, &s.edition);
+    ui::Tooltip("2024 hides older entries that were reprinted in a 2024 book");
+    ImGui::SameLine();
+    const auto books = booksFor(data, kind);
+    std::string summary = s.books.empty() ? "All books" : std::to_string(s.books.size()) + " books";
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##books", summary.c_str(), ImGuiComboFlags_HeightLarge)) {
+        if (ImGui::Selectable("All books", s.books.empty())) s.books.clear();
+        for (const auto& b : books) {
+            bool on = std::find(s.books.begin(), s.books.end(), b) != s.books.end();
+            if (ImGui::Checkbox(b.c_str(), &on)) {
+                if (on)
+                    s.books.push_back(b);
+                else
+                    s.books.erase(std::remove(s.books.begin(), s.books.end(), b), s.books.end());
+            }
+        }
+        ImGui::EndCombo();
+    }
+    for (const auto& f : filtersFor(kind)) {
+        std::string& value = s.filters[f.key];
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        const std::string preview = value.empty() ? std::string("Any ") + dnd::toLower(f.label) : value;
+        if (ImGui::BeginCombo((std::string("##f_") + f.key).c_str(), preview.c_str(), ImGuiComboFlags_HeightLarge)) {
+            if (ImGui::Selectable((std::string("Any ") + dnd::toLower(f.label)).c_str(), value.empty())) value.clear();
+            for (const auto& v : filterValues(data, kind, f.key))
+                if (ImGui::Selectable(v.c_str(), v == value)) value = v;
+            ImGui::EndCombo();
+        }
+    }
+
+    // Pinned entries of this kind first.
+    if (!s.pins.empty()) {
+        bool header = false;
+        for (const auto& pin : s.pins) {
+            if (pin.kind != kind) continue;
+            if (!header) {
+                ui::SectionLabel("Pinned");
+                header = true;
+            }
+            ImGui::PushID(("pin" + pin.name + pin.source).c_str());
+            if (ImGui::Selectable((std::string(ICON_FA_STAR "  ") + pin.name).c_str()))
+                show(s, {pin.kind, pin.name, pin.source});
+            ImGui::PopID();
+        }
+    }
+
+    const int edition = s.edition == 1 ? 2014 : s.edition == 2 ? 2024 : 0;
+    std::map<std::string, std::string> active;
+    for (const auto& f : filtersFor(kind)) active[f.key] = s.filters[f.key];
+    const auto results = dnd::searchReference(data, kind, dnd::trim(s.query), edition, s.books, active);
+    ImGui::TextColored(p.textMuted, "%zu results", results.size());
+    const dnd::RefEntry* selected = current(s, data);
+    ImGui::BeginChild("##results", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>(results.size()));
+    if (s.scrollToSelection && selected)
+        for (std::size_t i = 0; i < results.size(); ++i)
+            if (results[i] == selected) clipper.IncludeItemByIndex(static_cast<int>(i));
+    while (clipper.Step()) {
+        for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+            const dnd::RefEntry& e = *results[static_cast<std::size_t>(i)];
+            ImGui::PushID(i);
+            const bool isSelected = selected == &e;
+            if (ImGui::Selectable(e.name.c_str(), isSelected)) show(s, {e.kind, e.name, e.source});
+            if (isSelected && s.scrollToSelection) {
+                ImGui::SetScrollHereY(0.3f);
+                s.scrollToSelection = false;
+            }
+            ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() -
+                            ImGui::CalcTextSize(e.source.c_str()).x);
+            ImGui::TextColored(e.edition() == 2024 ? p.info : p.textMuted, "%s", e.source.c_str());
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+}
+
+void SaveNote(const dnd::RefEntry& e) {
+    if (!vaultStore().ready()) return;
+    const dnd::VaultIndex& vault = vaultStore().index();
+    const std::string folder = LayoutFolder(e.kind == dnd::RefKind::Monster ? "monster"
+                                            : e.kind == dnd::RefKind::Item  ? "item"
+                                                                            : dnd::refKindSingular(e.kind));
+    const std::string rel = (folder.empty() ? "" : folder + "/") + dnd::safeNoteName(e.name) + ".md";
+    if (dnd::fileStamp(vault.absolutePath(rel)).exists) {
+        Toast("A note called " + rel + " already exists", ToastKind::Warning);
+        return;
+    }
+    std::string error;
+    if (dnd::writeFileAtomic(vault.absolutePath(rel), dnd::referenceNoteText(e), &error)) {
+        vaultStore().refreshSoon();
+        Toast("Created " + rel, ToastKind::Success);
+    } else {
+        Toast("Couldn't create the note: " + error, ToastKind::Error);
+    }
+}
+
+void DrawViewer(ToolContext& ctx, ReferencePageState& s, const dnd::ReferenceData& data) {
+    const Palette& p = palette();
+    ImGui::BeginDisabled(s.position <= 0);
+    if (ui::IconButton(ICON_FA_ARROW_LEFT, "Back")) {
+        --s.position;
+        s.scrollToSelection = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(s.position + 1 >= static_cast<int>(s.history.size()));
+    if (ui::IconButton(ICON_FA_ARROW_RIGHT, "Forward")) {
+        ++s.position;
+        s.scrollToSelection = true;
+    }
+    ImGui::EndDisabled();
+    const dnd::RefEntry* e = current(s, data);
+    if (!e) {
+        if (s.position >= 0) {
+            ImGui::SameLine();
+            ImGui::TextColored(p.warning, "Not found: %s",
+                               s.history[static_cast<std::size_t>(s.position)].name.c_str());
+        }
+        ui::EmptyState(ICON_FA_BOOK_OPEN, "Pick an entry, or click a link in any text.");
+        return;
+    }
+    if (s.history[static_cast<std::size_t>(s.position)].kind != static_cast<dnd::RefKind>(s.kind))
+        s.kind = static_cast<int>(e->kind);
+
+    // Actions.
+    ImGui::SameLine(0, 16);
+    const bool pinned = isPinned(s, *e);
+    if (ui::IconButton(pinned ? ICON_FA_STAR : ICON_FA_STAR_HALF_STROKE,
+                       pinned ? "Unpin" : "Pin to the top of the list", pinned)) {
+        if (pinned)
+            s.pins.erase(std::remove_if(s.pins.begin(), s.pins.end(),
+                                        [e](const Pin& pin) {
+                                            return pin.kind == e->kind && pin.name == e->name &&
+                                                   pin.source == e->source;
+                                        }),
+                         s.pins.end());
+        else
+            s.pins.push_back({e->kind, e->name, e->source});
+        savePins(s);
+    }
+    ImGui::SameLine();
+    ui::CopyButton("copy_ref", dnd::referenceNoteText(*e), "Copy as markdown");
+    if (e->kind == dnd::RefKind::Monster) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_FA_KHANDA "  Add to encounter")) AddMonsterToEncounter(ctx, e->key(), 1);
+    } else if (e->kind == dnd::RefKind::Spell) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_FA_BOOK_OPEN "  Add to spell list")) AddSpellToCurrentList(e->name);
+    } else if (e->kind == dnd::RefKind::Item && campaigns().active()) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_FA_COINS "  Add to loot log")) {
+            if (AddLootToLog("Item: " + e->name, {e->name + (e->subtitle.empty() ? "" : " (" + e->subtitle + ")")}))
+                Toast("Added " + e->name + " to the loot log", ToastKind::Success);
+        }
+    }
+    if (vaultStore().ready() && e->kind != dnd::RefKind::Monster) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_FA_FILE_CIRCLE_PLUS "  Save as note")) SaveNote(*e);
+    }
+    ImGui::Separator();
+
+    ImGui::BeginChild("##entry", ImVec2(0, 0));
+    if (e->kind == dnd::RefKind::Monster) {
+        if (const dnd::Monster* m = FindMonster(e->key()))
+            DrawMonsterCard(ctx, *m, m->name);
+        else
+            ImGui::TextColored(p.textMuted, "Load the 5etools bestiary to see this monster.");
+        ImGui::EndChild();
+        return;
+    }
+    {
+        ScopedFont font(fonts().heading, 1.45f);
+        ImGui::TextUnformatted(e->name.c_str());
+    }
+    ImGui::SameLine();
+    ui::Chip(
+        (std::to_string(e->edition()) + " " + e->source + (e->page ? " p." + std::to_string(e->page) : "")).c_str(),
+        e->edition() == 2024 ? p.info : p.textMuted);
+    if (e->reprinted) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "(reprinted in 2024)");
+    }
+    if (!e->subtitle.empty()) {
+        ImGui::PushFont(fonts().italic ? fonts().italic : fonts().ui, 0.0f);
+        ImGui::TextColored(p.textMuted, "%s", e->subtitle.c_str());
+        ImGui::PopFont();
+    }
+    if (!e->facts.empty()) {
+        ImGui::Spacing();
+        for (const auto& [label, value] : e->facts) {
+            ImGui::PushFont(fonts().bold ? fonts().bold : fonts().ui, 0.0f);
+            ImGui::TextColored(p.danger, "%s", label.c_str());
+            ImGui::PopFont();
+            ImGui::SameLine();
+            DrawTaggedText(ctx, value, e->name);
+        }
+    }
+    ImGui::Separator();
+    DrawEntryNodes(ctx, e->body, e->name);
+    ImGui::EndChild();
+}
+
+} // namespace
+
+void DrawReferencePage(ToolContext& ctx) {
+    ReferencePageState& s = state();
+    if (!s.pinsLoaded) loadPins(s);
+    ReferenceStore& st = store();
+    if (!st.ready()) {
+        ui::EmptyState(ICON_FA_HOURGLASS_HALF, "Loading the reference data...");
+        return;
+    }
+    const dnd::ReferenceData& data = *st.data;
+    if (data.entries.empty()) {
+        ui::EmptyState(ICON_FA_BOOK_OPEN,
+                       "No 5etools data found. Run scripts/fetch_5etools.sh, then reload in Settings.");
+        return;
+    }
+    if (const auto link = TakePendingReferenceLink()) show(s, *link);
+
+    // Category tabs.
+    if (ImGui::BeginTabBar("##ref_kinds", ImGuiTabBarFlags_FittingPolicyScroll)) {
+        for (int k = 0; k < dnd::kRefKindCount; ++k) {
+            const ImGuiTabItemFlags flags = s.scrollToSelection && k == s.kind ? ImGuiTabItemFlags_SetSelected : 0;
+            if (ImGui::BeginTabItem(dnd::refKindName(static_cast<dnd::RefKind>(k)), nullptr, flags)) {
+                if (s.kind != k && !s.scrollToSelection) {
+                    s.kind = k;
+                    s.query.clear();
+                }
+                ImGui::EndTabItem();
+            }
+        }
+        ImGui::EndTabBar();
+    }
+    if (ImGui::BeginTable("##ref", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
+        ImGui::TableSetupColumn("list", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 18);
+        ImGui::TableSetupColumn("entry", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableNextColumn();
+        ImGui::BeginChild("##ref_left", ImVec2(0, ImGui::GetContentRegionAvail().y));
+        DrawSearchPanel(s, data);
+        ImGui::EndChild();
+        ImGui::TableNextColumn();
+        ImGui::BeginChild("##ref_right", ImVec2(0, ImGui::GetContentRegionAvail().y));
+        DrawViewer(ctx, s, data);
+        ImGui::EndChild();
+        ImGui::EndTable();
+    }
+}
+
+bool ReferenceHas(const std::string& name) {
+    ReferenceStore& st = store();
+    return st.ready() && st.byName.count(dnd::toLower(dnd::trim(name))) > 0;
+}
+
+void OpenReferenceByName(const std::string& name) {
+    ReferenceStore& st = store();
+    if (!st.ready()) return;
+    const auto it = st.byName.find(dnd::toLower(dnd::trim(name)));
+    if (it == st.byName.end()) return;
+    const auto& e = st.data->entries[it->second];
+    std::string tag = dnd::refKindSingular(e.kind);
+    if (tag == "monster") tag = "creature";
+    if (tag == "rule") tag = "variantrule";
+    OpenReferenceLink(tag + ":" + e.name + "|"); // no book: the viewer picks the edition
+}
+
+void ReloadReference() { store().reload(); }
+
+std::vector<std::pair<std::string, std::string>> ReferenceLookups(const std::string& rawQuery, std::size_t limit) {
+    std::vector<std::pair<std::string, std::string>> out;
+    std::string query = dnd::trim(rawQuery);
+    std::optional<dnd::RefKind> only;
+    bool explicitRef = false;
+    if (const auto colon = query.find(':'); colon != std::string::npos) {
+        const std::string prefix = dnd::toLower(dnd::trim(query.substr(0, colon)));
+        if (prefix == "ref" || prefix == "reference") {
+            explicitRef = true;
+        } else {
+            for (int k = 0; k < dnd::kRefKindCount; ++k)
+                if (prefix == dnd::refKindSingular(static_cast<dnd::RefKind>(k)) ||
+                    prefix == dnd::toLower(dnd::refKindName(static_cast<dnd::RefKind>(k))))
+                    only = static_cast<dnd::RefKind>(k);
+            explicitRef = only.has_value();
+        }
+        if (explicitRef) query = dnd::trim(query.substr(colon + 1));
+    }
+    if (query.size() < (explicitRef ? 1u : 3u)) return out;
+    ReferenceStore& st = store();
+    if (!st.ready()) return out;
+    // Exact names first, then names starting with the query, then anything containing it.
+    std::vector<std::pair<int, const dnd::RefEntry*>> hits;
+    for (const auto& e : st.data->entries) {
+        if (only && e.kind != *only) continue;
+        if (e.reprinted) continue; // one entry per name: the current version
+        const std::string name = dnd::toLower(e.name), q = dnd::toLower(query);
+        const int rank = name == q ? 0 : name.rfind(q, 0) == 0 ? 1 : name.find(q) != std::string::npos ? 2 : -1;
+        if (rank >= 0) hits.emplace_back(rank, &e);
+    }
+    std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for (const auto& [rank, e] : hits) {
+        if (out.size() >= limit) break;
+        std::string tag = dnd::refKindSingular(e->kind);
+        if (tag == "monster") tag = "creature";
+        if (tag == "rule") tag = "variantrule";
+        out.emplace_back(std::string("Look up ") + e->name + "  (" + dnd::refKindSingular(e->kind) + ", " + e->source +
+                             ")",
+                         tag + ":" + e->name + "|" + e->source);
+    }
+    return out;
+}
+
+void DemoReference() { QueueReferenceLink("spell:Fireball|XPHB"); }
+
+} // namespace MyApp

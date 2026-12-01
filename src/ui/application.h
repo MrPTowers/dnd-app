@@ -14,6 +14,9 @@ struct LaunchOptions {
     std::string page;  // tool to show first, by id (e.g. "encounter")
 };
 
+// True when rendering --screenshot images (background loads are waited for).
+bool IsScreenshotMode();
+
 // Called once after ImGui is initialised.
 void Configure(const LaunchOptions& options, float dpiScale);
 
