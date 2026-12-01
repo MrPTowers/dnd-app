@@ -1,9 +1,12 @@
+#include "core/bestiary.h"
 #include "core/campaign.h"
 #include "core/dice_roller.h"
+#include "core/difficulty.h"
 #include "core/encounter.h"
 #include "core/note.h"
 #include "core/statblock.h"
 #include "core/text.h"
+#include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
@@ -59,7 +62,7 @@ struct AddForm {
 struct EditBuffer {
     int id = 0;
     std::string name;
-    int maxHp = 1, armorClass = 10, initiativeModifier = 0;
+    int maxHp = 1, armorClass = 10, initiativeModifier = 0, xp = 0;
     bool isPlayer = false;
 };
 
@@ -80,7 +83,8 @@ struct EncounterPageState {
     int monsterTab = 0; // 0 bestiary, 1 vault stat blocks
     // Stat block card: pinned combatant id (0 = follow the active turn)
     int cardId = 0;
-    int openPicker = 0; // frames until the add-monster popup opens (0 = not requested)
+    int manualPartySize = 4, manualPartyLevel = 3; // when no campaign party
+    int openPicker = 0;                            // frames until the add-monster popup opens (0 = not requested)
 };
 
 EncounterPageState& state() {
@@ -108,6 +112,7 @@ void addStatblock(const dnd::Statblock& sb, int count, dnd::Rng* rollWith = null
         dnd::Combatant c;
         c.name = count > 1 ? sb.name + " " + std::to_string(i) : sb.name;
         c.initiativeModifier = sb.initiativeModifier;
+        c.xp = dnd::xpForChallenge(sb.challenge);
         c.maxHp = c.hp = hitDice ? std::max(1, hitDice->roll(*rollWith).total) : sb.hitPoints;
         c.armorClass = sb.armorClass;
         e.add(c);
@@ -134,6 +139,7 @@ void addMonster(ToolContext& ctx, const dnd::Monster& m, int count, bool rollHp)
         c.hp = c.maxHp;
         c.armorClass = m.armorClass;
         c.monster = m.key();
+        c.xp = m.xp;
         e.add(c);
     }
     e.sortByInitiative();
@@ -448,6 +454,102 @@ void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
     DrawAddMonsterPopup(s, ctx);
 }
 
+// Encounter difficulty from the campaign party (or a manual party) and the monsters' XP.
+void DrawDifficulty(EncounterPageState& s) {
+    const Palette& p = palette();
+    const dnd::Encounter& e = s.encounter;
+    const int edition = settings().rulesEdition;
+    std::vector<int> levels;
+    const CampaignStore& camp = campaigns();
+    const bool campaignParty = camp.active() && !camp.party.empty();
+    if (campaignParty)
+        for (const auto& m : camp.party) levels.push_back(m.level);
+    else
+        levels.assign(static_cast<std::size_t>(s.manualPartySize), s.manualPartyLevel);
+    std::vector<int> xp;
+    int unknown = 0;
+    for (const auto& c : e.combatants()) {
+        if (c.isPlayer) continue;
+        xp.push_back(c.xp);
+        if (c.xp == 0) ++unknown;
+    }
+    const auto r = dnd::rateEncounter(levels, xp, edition);
+    const auto names = dnd::difficultyNames(edition);
+    const ImVec4 colors[] = {p.success, p.info, p.warning, p.danger};
+    const int tiers = static_cast<int>(names.size());
+    auto colorFor = [&](int rating) {
+        if (rating < 0) return p.textMuted;
+        if (tiers == 3) return rating == 0 ? p.success : rating == 1 ? p.warning : p.danger;
+        return colors[std::min(rating, 3)];
+    };
+
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(p.textMuted, ICON_FA_SCALE_BALANCED "  Difficulty");
+    ImGui::SameLine();
+    ui::Chip(r.monsterCount == 0 ? "No monsters" : dnd::difficultyLabel(edition, r.rating).c_str(), colorFor(r.rating));
+    ImGui::SameLine(0, 16);
+    if (edition == 2024 || r.multiplier == 1.0)
+        ImGui::Text("%d XP", r.adjustedXp);
+    else
+        ImGui::Text("%d XP  (%d x %.1f)", r.adjustedXp, r.totalXp, r.multiplier);
+    if (unknown > 0) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.warning, ICON_FA_CIRCLE_EXCLAMATION);
+        ui::Tooltip((std::to_string(unknown) + (unknown == 1 ? " monster has" : " monsters have") +
+                     " no XP: add it from the bestiary or set XP in its row menu (Edit)")
+                        .c_str());
+    }
+    ImGui::SameLine(0, 16);
+    ImGui::TextColored(p.textMuted, "%s rules", edition == 2024 ? "2024" : "2014");
+    ImGui::SameLine(0, 16);
+    std::string party;
+    if (campaignParty) {
+        party = std::to_string(levels.size()) + " PCs from " + camp.campaign->name();
+    } else {
+        party = std::to_string(s.manualPartySize) + " PCs at level " + std::to_string(s.manualPartyLevel);
+    }
+    if (ImGui::SmallButton((std::string(ICON_FA_USERS "  ") + party + "###party").c_str()))
+        ImGui::OpenPopup("party_popup");
+    if (ImGui::BeginPopup("party_popup")) {
+        if (campaignParty) {
+            for (const auto& m : camp.party) ImGui::Text("%s - level %d", m.name.c_str(), m.level);
+            ImGui::TextColored(p.textMuted, "Levels come from the campaign party (Campaign page).");
+        } else {
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+            ImGui::InputInt("Characters", &s.manualPartySize);
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+            ImGui::InputInt("Level", &s.manualPartyLevel);
+            s.manualPartySize = std::clamp(s.manualPartySize, 1, 12);
+            s.manualPartyLevel = std::clamp(s.manualPartyLevel, 1, 20);
+            ImGui::TextColored(p.textMuted, "Open a campaign with a party to use its levels.");
+        }
+        ImGui::EndPopup();
+    }
+
+    // Meter: thresholds as tick marks, the encounter's XP as the fill.
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float height = ImGui::GetFontSize() * 0.45f;
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(width, height + ImGui::GetFontSize() * 1.3f));
+    if (r.thresholds.empty() || r.thresholds.back() <= 0) return;
+    const float maxXp = static_cast<float>(r.thresholds.back()) * 1.25f;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    auto xAt = [&](float value) { return origin.x + width * std::min(value / maxXp, 1.0f); };
+    dl->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height),
+                      ImGui::GetColorU32(ui::WithAlpha(p.border, 0.6f)), height);
+    dl->AddRectFilled(origin, ImVec2(xAt(static_cast<float>(r.adjustedXp)), origin.y + height),
+                      ImGui::GetColorU32(colorFor(r.rating)), height);
+    for (int t = 0; t < tiers; ++t) {
+        const float x = xAt(static_cast<float>(r.thresholds[static_cast<std::size_t>(t)]));
+        dl->AddLine(ImVec2(x, origin.y - 2), ImVec2(x, origin.y + height + 2), ImGui::GetColorU32(p.text), 1.5f);
+        const std::string label =
+            names[static_cast<std::size_t>(t)] + " " + std::to_string(r.thresholds[static_cast<std::size_t>(t)]);
+        const float w = ImGui::CalcTextSize(label.c_str()).x;
+        dl->AddText(ImVec2(std::clamp(x - w * 0.5f, origin.x, origin.x + width - w), origin.y + height + 3),
+                    ImGui::GetColorU32(r.rating == t ? colorFor(t) : p.textMuted), label.c_str());
+    }
+}
+
 void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
     dnd::Encounter& e = s.encounter;
     const Palette& p = palette();
@@ -590,7 +692,7 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
         ImGui::EndPopup();
     }
     if (openEdit) {
-        s.edit = {c.id, c.name, c.maxHp, c.armorClass, c.initiativeModifier, c.isPlayer};
+        s.edit = {c.id, c.name, c.maxHp, c.armorClass, c.initiativeModifier, c.xp, c.isPlayer};
         ImGui::OpenPopup("edit_combatant");
     }
     if (ImGui::BeginPopup("edit_combatant")) {
@@ -603,6 +705,11 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
         ImGui::InputInt("AC", &b.armorClass, 0);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
         ImGui::InputInt("Init mod", &b.initiativeModifier, 0);
+        if (!b.isPlayer) {
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+            ImGui::InputInt("XP", &b.xp, 0);
+            ui::Tooltip("Counts towards the encounter difficulty (set automatically from the monster's CR)");
+        }
         ImGui::Checkbox("Player character", &b.isPlayer);
         if (ui::PrimaryButton("Save")) {
             if (dnd::Combatant* target = s.encounter.find(b.id)) {
@@ -612,6 +719,7 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
                 target->armorClass = std::max(0, b.armorClass);
                 target->initiativeModifier = b.initiativeModifier;
                 target->isPlayer = b.isPlayer;
+                target->xp = std::max(0, b.xp);
             }
             ImGui::CloseCurrentPopup();
         }
@@ -795,8 +903,9 @@ void DemoEncounter(ToolContext& ctx) {
     for (auto& c : s.encounter.combatants()) {
         const std::string base = c.name.rfind("Goblin", 0) == 0 ? "Goblin" : c.name;
         for (const char* source : {"MM", "XMM"})
-            if (!c.isPlayer && FindMonster(base + "|" + source)) {
-                c.monster = base + "|" + source;
+            if (const dnd::Monster* m = c.isPlayer ? nullptr : FindMonster(base + "|" + source)) {
+                c.monster = m->key();
+                c.xp = m->xp;
                 break;
             }
     }
@@ -871,6 +980,13 @@ void DrawEncounterPage(ToolContext& ctx) {
     DrawTurnBanner(s, ctx);
     ui::EndCard();
     ImGui::Spacing();
+
+    if (!e.combatants().empty()) {
+        ui::BeginCard("difficulty");
+        DrawDifficulty(s);
+        ui::EndCard();
+        ImGui::Spacing();
+    }
 
     if (e.combatants().empty()) {
         ui::EmptyState(ICON_FA_USERS, "No combatants yet.");

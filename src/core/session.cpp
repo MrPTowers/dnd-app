@@ -19,7 +19,8 @@ json combatantJson(const Combatant& c) {
             {"armorClass", c.armorClass},
             {"isPlayer", c.isPlayer},
             {"conditions", c.conditions},
-            {"monster", c.monster}};
+            {"monster", c.monster},
+            {"xp", c.xp}};
 }
 
 Combatant combatantFrom(const json& j) {
@@ -34,6 +35,7 @@ Combatant combatantFrom(const json& j) {
     c.isPlayer = j.value("isPlayer", false);
     c.conditions = j.value("conditions", 0u);
     c.monster = j.value("monster", std::string());
+    c.xp = std::max(0, j.value("xp", 0));
     return c;
 }
 } // namespace
