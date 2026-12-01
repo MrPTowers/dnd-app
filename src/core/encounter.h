@@ -14,6 +14,15 @@ inline constexpr std::array<const char*, 15> kConditionNames = {
     "Blinded",   "Charmed",   "Deafened", "Exhaustion", "Frightened", "Grappled", "Incapacitated", "Invisible",
     "Paralyzed", "Petrified", "Poisoned", "Prone",      "Restrained", "Stunned",  "Unconscious"};
 
+// A condition that ends after a number of rounds, counted at the start or end of a
+// chosen creature's turn (the affected creature itself, or e.g. the caster).
+struct ConditionTimer {
+    std::size_t condition = 0; // index into kConditionNames
+    int rounds = 1;            // turns of `anchorId` left
+    int anchorId = 0;          // combatant whose turn counts (0 or missing: the affected creature)
+    bool atEnd = true;         // count at the end (true) or start (false) of that turn
+};
+
 struct Combatant {
     int id = 0; // assigned by Encounter::add
     std::string name;
@@ -26,11 +35,23 @@ struct Combatant {
     std::uint32_t conditions = 0;
     std::string monster; // 5etools bestiary key ("Goblin|MM") for the stat block card, or ""
     int xp = 0;          // XP value (from the monster's CR); counts towards encounter difficulty
+    int tempHp = 0;      // absorbs damage first
+    bool concentrating = false;
+    std::string concentrationNote;                              // e.g. the spell
+    int conSave = 0;                                            // Constitution save bonus (concentration checks)
+    bool reactionUsed = false;                                  // reset at the start of its turn
+    int legendaryActions = 0, legendaryActionsUsed = 0;         // per round, reset at the start of its turn
+    int legendaryResistances = 0, legendaryResistancesUsed = 0; // per day
+    bool isLair = false; // "Lair actions" entry: initiative 20, loses ties, no HP
+    std::vector<ConditionTimer> timers;
 
     bool hasCondition(std::size_t index) const { return (conditions >> index) & 1u; }
     void toggleCondition(std::size_t index) { conditions ^= (1u << index); }
     // Defeated monsters are skipped in the turn order; players still get turns (death saves).
-    bool isDefeated() const { return !isPlayer && hp <= 0; }
+    bool isDefeated() const { return !isPlayer && !isLair && hp <= 0; }
+    // Removes the condition and its timer.
+    void clearCondition(std::size_t index);
+    const ConditionTimer* timerFor(std::size_t index) const;
 };
 
 class Encounter {
@@ -55,11 +76,23 @@ public:
     // Starts combat at round 1 with the first combatant that isn't defeated.
     void start();
     void end();
-    void nextTurn();
+    // Advances the turn; returns messages for what happened (conditions that ended).
+    std::vector<std::string> nextTurn();
     void previousTurn();
 
-    void applyDamage(int id, int amount);
+    struct DamageResult {
+        int dealt = 0;           // HP lost (after temporary HP)
+        int absorbed = 0;        // taken by temporary HP
+        int concentrationDc = 0; // > 0: the creature is concentrating and must save
+    };
+    // `amount` is the damage after resistances (see adjustDamage).
+    DamageResult applyDamage(int id, int amount);
     void heal(int id, int amount);
+    // Temporary HP don't stack: keeps the higher value.
+    void grantTempHp(int id, int amount);
+
+    // Adds a "Lair actions" entry at initiative 20 (once). Returns its id.
+    int addLair(const std::string& name);
 
     Combatant* find(int id);
     const std::vector<Combatant>& combatants() const { return combatants_; }
@@ -70,6 +103,9 @@ public:
     int activeIndex() const { return active_; }
 
 private:
+    void beginTurn(Combatant& c, std::vector<std::string>& messages);
+    void endTurn(Combatant& c, std::vector<std::string>& messages);
+    void tickTimers(int anchorId, bool atEnd, std::vector<std::string>& messages);
     int activeId() const;
     void setActiveById(int id);
 
@@ -78,5 +114,13 @@ private:
     int round_ = 0;
     int active_ = -1;
 };
+
+// Damage after resistance (half, rounded down), immunity (0) or vulnerability (double).
+// Types are matched case-insensitively; an empty type is never adjusted.
+int adjustDamage(int amount, const std::string& type, const std::vector<std::string>& resist,
+                 const std::vector<std::string>& immune, const std::vector<std::string>& vulnerable);
+
+// Concentration save DC for a hit: max(10, half the damage), at most 30.
+int concentrationDc(int damage);
 
 } // namespace dnd

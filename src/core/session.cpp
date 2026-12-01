@@ -10,7 +10,22 @@ using nlohmann::json;
 
 namespace {
 json combatantJson(const Combatant& c) {
+    json timers = json::array();
+    for (const auto& t : c.timers)
+        timers.push_back(
+            {{"condition", t.condition}, {"rounds", t.rounds}, {"anchor", t.anchorId}, {"atEnd", t.atEnd}});
     return {{"id", c.id},
+            {"tempHp", c.tempHp},
+            {"concentrating", c.concentrating},
+            {"concentrationNote", c.concentrationNote},
+            {"conSave", c.conSave},
+            {"reactionUsed", c.reactionUsed},
+            {"legendaryActions", c.legendaryActions},
+            {"legendaryActionsUsed", c.legendaryActionsUsed},
+            {"legendaryResistances", c.legendaryResistances},
+            {"legendaryResistancesUsed", c.legendaryResistancesUsed},
+            {"isLair", c.isLair},
+            {"timers", timers},
             {"name", c.name},
             {"initiativeModifier", c.initiativeModifier},
             {"initiative", c.initiative},
@@ -36,6 +51,26 @@ Combatant combatantFrom(const json& j) {
     c.conditions = j.value("conditions", 0u);
     c.monster = j.value("monster", std::string());
     c.xp = std::max(0, j.value("xp", 0));
+    c.tempHp = std::max(0, j.value("tempHp", 0));
+    c.concentrating = j.value("concentrating", false);
+    c.concentrationNote = j.value("concentrationNote", std::string());
+    c.conSave = j.value("conSave", 0);
+    c.reactionUsed = j.value("reactionUsed", false);
+    c.legendaryActions = std::max(0, j.value("legendaryActions", 0));
+    c.legendaryActionsUsed = std::clamp(j.value("legendaryActionsUsed", 0), 0, c.legendaryActions);
+    c.legendaryResistances = std::max(0, j.value("legendaryResistances", 0));
+    c.legendaryResistancesUsed = std::clamp(j.value("legendaryResistancesUsed", 0), 0, c.legendaryResistances);
+    c.isLair = j.value("isLair", false);
+    if (j.contains("timers") && j["timers"].is_array())
+        for (const auto& t : j["timers"]) {
+            if (!t.is_object()) continue;
+            ConditionTimer timer;
+            timer.condition = t.value("condition", std::size_t{0});
+            timer.rounds = std::max(1, t.value("rounds", 1));
+            timer.anchorId = t.value("anchor", 0);
+            timer.atEnd = t.value("atEnd", true);
+            if (timer.condition < kConditionNames.size()) c.timers.push_back(timer);
+        }
     return c;
 }
 } // namespace

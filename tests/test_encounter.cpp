@@ -130,3 +130,68 @@ TEST(encounter_move_keeps_active) {
     CHECK(e.combatants()[0].name == "C");
     CHECK(e.indexOf(9999) == -1);
 }
+
+TEST(encounter_condition_timers) {
+    dnd::Encounter e;
+    const int a = e.add(make("Caster", 20));
+    const int b = e.add(make("Goblin", 10));
+    e.sortByInitiative();
+    e.start(); // Caster's turn
+    dnd::Combatant* g = e.find(b);
+    g->toggleCondition(11);                 // Prone
+    g->timers.push_back({11, 1, a, false}); // until the start of the caster's next turn
+    g->toggleCondition(4);                  // Frightened
+    g->timers.push_back({4, 2, b, true});   // 2 rounds, end of the goblin's turns
+    CHECK(e.nextTurn().empty());            // Goblin's turn
+    auto messages = e.nextTurn();           // end of goblin's turn 1, start of caster's turn: prone ends
+    CHECK(messages.size() == 1 && messages[0] == "Goblin is no longer prone");
+    CHECK(!g->hasCondition(11) && g->hasCondition(4));
+    e.nextTurn();            // Goblin
+    messages = e.nextTurn(); // end of goblin's second turn: frightened ends
+    CHECK(messages.size() == 1 && !g->hasCondition(4) && g->timers.empty());
+}
+
+TEST(encounter_temp_hp_and_concentration) {
+    dnd::Encounter e;
+    const int id = e.add(make("Mage", 10, 0, false, 30));
+    dnd::Combatant* m = e.find(id);
+    e.grantTempHp(id, 5);
+    e.grantTempHp(id, 3); // doesn't stack
+    CHECK(m->tempHp == 5);
+    m->concentrating = true;
+    auto r = e.applyDamage(id, 8);
+    CHECK(r.absorbed == 5 && r.dealt == 3 && m->hp == 27 && m->tempHp == 0);
+    CHECK(r.concentrationDc == 10);
+    r = e.applyDamage(id, 26);
+    CHECK(r.concentrationDc == 13);
+    CHECK(dnd::concentrationDc(100) == 30);
+}
+
+TEST(encounter_damage_types) {
+    const std::vector<std::string> resist = {"fire"}, immune = {"poison"}, vulnerable = {"cold"};
+    CHECK(dnd::adjustDamage(9, "Fire", resist, immune, vulnerable) == 4);
+    CHECK(dnd::adjustDamage(9, "poison", resist, immune, vulnerable) == 0);
+    CHECK(dnd::adjustDamage(9, "cold", resist, immune, vulnerable) == 18);
+    CHECK(dnd::adjustDamage(9, "", resist, immune, vulnerable) == 9);
+}
+
+TEST(encounter_lair_and_turn_resets) {
+    dnd::Encounter e;
+    const int dragon = e.add(make("Dragon", 20));
+    const int lair = e.addLair("Lair actions");
+    CHECK(e.addLair("again") == lair);
+    e.sortByInitiative();
+    CHECK(e.combatants()[0].id == dragon && e.combatants()[1].isLair); // lair loses the tie at 20
+    dnd::Rng rng(1);
+    e.rollInitiative(rng);
+    CHECK(e.find(lair)->initiative == 20);
+    dnd::Combatant* d = e.find(dragon);
+    d->legendaryActions = 3;
+    d->legendaryActionsUsed = 2;
+    d->reactionUsed = true;
+    e.start();
+    while (e.combatants()[static_cast<std::size_t>(e.activeIndex())].id != dragon) e.nextTurn();
+    CHECK(d->legendaryActionsUsed == 0 && !d->reactionUsed);
+    e.applyDamage(lair, 50);
+    CHECK(!e.find(lair)->isDefeated());
+}

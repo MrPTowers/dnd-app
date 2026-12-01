@@ -14,6 +14,7 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <unordered_map>
@@ -159,6 +160,15 @@ const dnd::Monster* FindMonster(const std::string& key) {
 
 const std::vector<const dnd::Monster*>& MonstersForEdition() { return cache().forEdition; }
 
+int MonsterSaveBonus(const dnd::Monster& m, int ability) {
+    static const char* names[] = {"Str ", "Dex ", "Con ", "Int ", "Wis ", "Cha "};
+    const auto index = static_cast<std::size_t>(std::clamp(ability, 0, 5));
+    const std::string key = names[index];
+    if (const auto pos = m.saves.find(key); pos != std::string::npos)
+        return std::atoi(m.saves.c_str() + pos + key.size());
+    return dnd::abilityModifier(m.stats[index]);
+}
+
 bool RollForMonster(ToolContext& ctx, const std::string& who, const std::string& what, const std::string& formula) {
     const auto expr = dnd::DiceExpression::parse(formula);
     if (!expr) return false;
@@ -206,16 +216,12 @@ void DrawMonsterCard(ToolContext& ctx, const dnd::Monster& m, const std::string&
 
     // Abilities: click to roll a check (the save if the monster is proficient).
     static const char* names[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
-    static const char* full[] = {"Str", "Dex", "Con", "Int", "Wis", "Cha"};
     if (ImGui::BeginTable("##abilities", 6, ImGuiTableFlags_SizingStretchSame)) {
         for (int i = 0; i < 6; ++i) {
             ImGui::TableNextColumn();
             const int score = m.stats[static_cast<std::size_t>(i)];
             const int mod = dnd::abilityModifier(score);
-            int save = mod;
-            const std::string key = std::string(full[i]) + " ";
-            if (const auto pos = m.saves.find(key); pos != std::string::npos)
-                save = std::atoi(m.saves.c_str() + pos + key.size());
+            const int save = MonsterSaveBonus(m, i);
             ImGui::TextColored(p.textMuted, "%s", names[i]);
             char label[48];
             std::snprintf(label, sizeof(label), "%d (%+d)##ab%d", score, mod, i);

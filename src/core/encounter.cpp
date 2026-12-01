@@ -1,8 +1,23 @@
 #include "core/encounter.h"
 
+#include "core/text.h"
+
 #include <algorithm>
 
 namespace dnd {
+
+void Combatant::clearCondition(std::size_t index) {
+    conditions &= ~(1u << index);
+    timers.erase(
+        std::remove_if(timers.begin(), timers.end(), [index](const ConditionTimer& t) { return t.condition == index; }),
+        timers.end());
+}
+
+const ConditionTimer* Combatant::timerFor(std::size_t index) const {
+    for (const auto& t : timers)
+        if (t.condition == index) return &t;
+    return nullptr;
+}
 
 int Encounter::add(Combatant combatant) {
     combatant.id = nextId_++;
@@ -28,9 +43,16 @@ void Encounter::remove(int id) {
     if (index < active_) {
         --active_;
     } else if (wasActive) {
-        // The next combatant slides into this slot; step back so nextTurn() lands on it.
+        // The next combatant slides into this slot; step back so advancing lands on it.
         active_ = index - 1;
-        nextTurn();
+        const int n = static_cast<int>(combatants_.size());
+        for (int step = 0; step < n; ++step) {
+            if (++active_ >= n) {
+                active_ = 0;
+                ++round_;
+            }
+            if (!combatants_[static_cast<std::size_t>(active_)].isDefeated()) break;
+        }
     }
 }
 
@@ -70,7 +92,7 @@ void Encounter::clear() {
 
 void Encounter::rollInitiative(Rng& rng, bool includePlayers) {
     for (Combatant& c : combatants_)
-        if (includePlayers || !c.isPlayer) c.initiative = rng.die(20) + c.initiativeModifier;
+        if (!c.isLair && (includePlayers || !c.isPlayer)) c.initiative = rng.die(20) + c.initiativeModifier;
     sortByInitiative();
 }
 
@@ -78,6 +100,7 @@ void Encounter::sortByInitiative() {
     const int keepId = activeId();
     std::stable_sort(combatants_.begin(), combatants_.end(), [](const Combatant& a, const Combatant& b) {
         if (a.initiative != b.initiative) return a.initiative > b.initiative;
+        if (a.isLair != b.isLair) return b.isLair; // lair actions lose initiative ties
         if (a.initiativeModifier != b.initiativeModifier) return a.initiativeModifier > b.initiativeModifier;
         return a.name < b.name;
     });
@@ -89,12 +112,14 @@ void Encounter::start() {
     round_ = 1;
     active_ = -1;
     // Find the first combatant able to act; if nobody can, start on the first.
-    for (int i = 0; i < static_cast<int>(combatants_.size()); ++i)
-        if (!combatants_[i].isDefeated()) {
-            active_ = i;
-            return;
-        }
     active_ = 0;
+    for (int i = 0; i < static_cast<int>(combatants_.size()); ++i)
+        if (!combatants_[static_cast<std::size_t>(i)].isDefeated()) {
+            active_ = i;
+            break;
+        }
+    std::vector<std::string> ignored;
+    beginTurn(combatants_[static_cast<std::size_t>(active_)], ignored);
 }
 
 void Encounter::end() {
@@ -102,8 +127,11 @@ void Encounter::end() {
     active_ = -1;
 }
 
-void Encounter::nextTurn() {
-    if (!started() || combatants_.empty()) return;
+std::vector<std::string> Encounter::nextTurn() {
+    std::vector<std::string> messages;
+    if (!started() || combatants_.empty()) return messages;
+    if (active_ >= 0 && active_ < static_cast<int>(combatants_.size()))
+        endTurn(combatants_[static_cast<std::size_t>(active_)], messages);
     const int n = static_cast<int>(combatants_.size());
     for (int step = 0; step < n; ++step) {
         ++active_;
@@ -111,9 +139,40 @@ void Encounter::nextTurn() {
             active_ = 0;
             ++round_;
         }
-        if (!combatants_[active_].isDefeated()) return;
+        if (!combatants_[static_cast<std::size_t>(active_)].isDefeated()) break;
+    }
+    beginTurn(combatants_[static_cast<std::size_t>(active_)], messages);
+    return messages;
+}
+
+void Encounter::tickTimers(int anchorId, bool atEnd, std::vector<std::string>& messages) {
+    for (Combatant& c : combatants_) {
+        for (std::size_t i = 0; i < c.timers.size();) {
+            ConditionTimer& t = c.timers[i];
+            // A timer whose anchor left the fight counts at the end of the affected creature's turn.
+            const int anchor = t.anchorId != 0 && find(t.anchorId) ? t.anchorId : c.id;
+            const bool end = anchor == t.anchorId ? t.atEnd : true;
+            if (anchor != anchorId || end != atEnd || --t.rounds > 0) {
+                ++i;
+                continue;
+            }
+            const std::size_t condition = t.condition;
+            c.timers.erase(c.timers.begin() + static_cast<std::ptrdiff_t>(i));
+            if (condition < kConditionNames.size() && c.hasCondition(condition)) {
+                c.conditions &= ~(1u << condition);
+                messages.push_back(c.name + " is no longer " + toLower(kConditionNames[condition]));
+            }
+        }
     }
 }
+
+void Encounter::beginTurn(Combatant& c, std::vector<std::string>& messages) {
+    c.reactionUsed = false;
+    c.legendaryActionsUsed = 0;
+    tickTimers(c.id, false, messages);
+}
+
+void Encounter::endTurn(Combatant& c, std::vector<std::string>& messages) { tickTimers(c.id, true, messages); }
 
 void Encounter::previousTurn() {
     if (!started() || combatants_.empty()) return;
@@ -132,9 +191,59 @@ void Encounter::previousTurn() {
     }
 }
 
-void Encounter::applyDamage(int id, int amount) {
-    if (Combatant* c = find(id)) c->hp = std::clamp(c->hp - std::max(0, amount), 0, c->maxHp);
+Encounter::DamageResult Encounter::applyDamage(int id, int amount) {
+    DamageResult r;
+    Combatant* c = find(id);
+    if (!c || c->isLair) return r;
+    amount = std::max(0, amount);
+    r.absorbed = std::min(c->tempHp, amount);
+    c->tempHp -= r.absorbed;
+    const int before = c->hp;
+    c->hp = std::clamp(c->hp - (amount - r.absorbed), 0, c->maxHp);
+    r.dealt = before - c->hp;
+    if (c->concentrating && amount > 0) {
+        if (c->hp <= 0 && !c->isPlayer) {
+            c->concentrating = false; // a defeated monster loses concentration outright
+        } else {
+            r.concentrationDc = concentrationDc(amount);
+        }
+    }
+    return r;
 }
+
+void Encounter::grantTempHp(int id, int amount) {
+    if (Combatant* c = find(id)) c->tempHp = std::max(c->tempHp, std::max(0, amount));
+}
+
+int Encounter::addLair(const std::string& name) {
+    for (const Combatant& c : combatants_)
+        if (c.isLair) return c.id;
+    Combatant lair;
+    lair.name = name;
+    lair.isLair = true;
+    lair.initiative = 20;
+    lair.maxHp = lair.hp = 1;
+    lair.armorClass = 0;
+    const int id = add(lair);
+    sortByInitiative();
+    return id;
+}
+
+int adjustDamage(int amount, const std::string& type, const std::vector<std::string>& resist,
+                 const std::vector<std::string>& immune, const std::vector<std::string>& vulnerable) {
+    amount = std::max(0, amount);
+    if (type.empty()) return amount;
+    auto has = [&type](const std::vector<std::string>& list) {
+        return std::any_of(list.begin(), list.end(),
+                           [&type](const std::string& t) { return equalsIgnoreCase(t, type); });
+    };
+    if (has(immune)) return 0;
+    if (has(resist)) amount /= 2;
+    if (has(vulnerable)) amount *= 2;
+    return amount;
+}
+
+int concentrationDc(int damage) { return std::clamp(damage / 2, 10, 30); }
 
 void Encounter::heal(int id, int amount) {
     if (Combatant* c = find(id)) c->hp = std::clamp(c->hp + std::max(0, amount), 0, c->maxHp);
