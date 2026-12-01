@@ -108,16 +108,26 @@ std::string homeFolderFor(const VaultIndex& vault, const std::string& tag, const
     // of the tag's notes (a tag spread across the vault has no home).
     std::map<std::string, int> counts;
     int total = 0;
-    for (const VaultNote* n : vault.withTag(tag)) {
-        if (isProtectedFolder(n->folder) || included(*n, ignoredFolders)) continue;
-        ++total;
-        std::string prefix;
-        for (const auto& part : components(n->folder)) {
-            if (part.empty()) break;
-            prefix += (prefix.empty() ? "" : "/") + part;
-            ++counts[prefix];
+    auto count = [&](bool skipIgnored) {
+        counts.clear();
+        total = 0;
+        for (const VaultNote* n : vault.withTag(tag)) {
+            // Root notes (DM tools) and notes being tidied don't define where a tag lives.
+            if (n->folder.empty() || isProtectedFolder(n->folder) || (skipIgnored && included(*n, ignoredFolders)))
+                continue;
+            ++total;
+            std::string prefix;
+            for (const auto& part : components(n->folder)) {
+                if (part.empty()) break;
+                prefix += (prefix.empty() ? "" : "/") + part;
+                ++counts[prefix];
+            }
         }
-    }
+    };
+    count(true);
+    // Everything with this tag is being tidied (e.g. the whole world folder is ticked): learn
+    // from all of it, so notes already in a good place are recognised as such.
+    if (total < 2) count(false);
     std::string learned;
     if (total >= 2)
         for (const auto& [folder, count] : counts)
@@ -183,6 +193,12 @@ std::string regionFor(const VaultIndex& vault, const VaultNote& note, const std:
     return best;
 }
 
+std::string campaignFolderOf(const std::string& path, const std::vector<std::string>& campaignFolders) {
+    for (const auto& c : campaignFolders)
+        if (!c.empty() && inFolder(path, c)) return c;
+    return "";
+}
+
 std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const ReorgOptions& options) {
     std::vector<PlannedMove> moves;
     const std::string world = detectWorldFolder(vault);
@@ -195,8 +211,13 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
     std::set<std::string> taken; // target paths already planned
     for (const auto& n : vault.notes()) taken.insert(toLower(n.path));
 
+    std::vector<std::string> campaigns = options.campaignFolders;
+    for (const auto& [group, folder] : options.sessionGroups)
+        if (std::find(campaigns.begin(), campaigns.end(), folder) == campaigns.end()) campaigns.push_back(folder);
+
     for (const auto& note : vault.notes()) {
-        if (isProtectedFolder(note.folder) || !included(note, options.includedFolders)) continue;
+        // Root notes are DM tools: never moved.
+        if (note.folder.empty() || isProtectedFolder(note.folder) || !included(note, options.includedFolders)) continue;
         PlannedMove move;
         move.from = note.path;
         std::string targetFolder;
@@ -260,7 +281,7 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
                 // Do notes with this tag live directly in the home folder, or only in its subfolders?
                 const auto tagged = vault.withTag(bestTag);
                 const bool direct = std::any_of(tagged.begin(), tagged.end(), [&](const VaultNote* n) {
-                    return n->folder == bestHome && !included(*n, options.includedFolders);
+                    return n->folder == bestHome; // notes already there count, ticked or not
                 });
                 if (!region.empty()) {
                     targetFolder += "/" + region;
@@ -279,6 +300,16 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
         }
         if (!move.unsure) {
             if (targetFolder == note.folder) continue;
+            // Shared notes (anything outside a campaign) never move into a campaign, except
+            // that campaign's own sessions and PCs.
+            const std::string fromCampaign = campaignFolderOf(note.path, campaigns);
+            const std::string toCampaign = campaignFolderOf(targetFolder + "/x.md", campaigns);
+            if (!toCampaign.empty() && fromCampaign != toCampaign && move.kind != "session" && move.kind != "pc") {
+                move.unsure = true;
+                move.reason = "shared note: won't move into " + toCampaign.substr(toCampaign.rfind('/') + 1);
+            }
+        }
+        if (!move.unsure) {
             move.to = targetFolder + "/" + note.title + ".md";
             if (taken.count(toLower(move.to))) {
                 move.unsure = true;
@@ -287,6 +318,19 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
             } else {
                 taken.insert(toLower(move.to));
             }
+        }
+        // A note in the world (or one of its campaigns) that nobody can place stays where it is;
+        // "needs a folder" is for notes outside the world, like an unsorted folder.
+        const bool inWorld =
+            (!world.empty() && inFolder(note.path, world)) || !campaignFolderOf(note.path, campaigns).empty();
+        if (move.unsure && move.to.empty() && inWorld && move.reason.find("already exists") == std::string::npos &&
+            move.reason.find("shared note") == std::string::npos)
+            continue;
+        if (!move.to.empty()) {
+            const std::string c = campaignFolderOf(move.to, campaigns);
+            move.scope = !c.empty()                                   ? c.substr(c.rfind('/') + 1)
+                         : !world.empty() && inFolder(move.to, world) ? "world"
+                                                                      : "";
         }
         moves.push_back(std::move(move));
     }

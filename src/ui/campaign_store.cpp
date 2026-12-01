@@ -296,13 +296,19 @@ std::string LayoutFolder(const std::string& kind) {
             return store.campaign->folder() + "/Sessions";
         return dnd::sessionFolder(vault);
     }
-    const std::string tag = kind == "monster" ? "monster" : kind;
-    if (std::string learned = dnd::homeFolderFor(vault, tag, dnd::detectWorldFolder(vault)); !learned.empty())
+    // NPCs, shops, items and monsters are shared world material: never a campaign folder.
+    std::string world = dnd::detectWorldFolder(vault);
+    auto inCampaign = [&store](const std::string& folder) {
+        return !dnd::campaignFolderOf(folder + "/x.md", store.campaignFolders).empty();
+    };
+    if (std::string learned = dnd::homeFolderFor(vault, kind, world); !learned.empty() && !inCampaign(learned))
         return learned;
-    if (kind == "npc") return dnd::folderForTag(vault, "npc");
-    if (kind == "monster")
-        return store.active() ? store.campaign->folder() + "/DnD Toolbox/Monsters" : std::string("Monsters");
-    return "";
+    const std::string base = world.empty() ? "" : world + "/";
+    if (kind == "npc") return base + "Characters/NPCs";
+    if (kind == "monster") return base + "World Lore/Creatures";
+    if (kind == "shop") return base + "World Lore/Shops";
+    if (kind == "item") return base + "World Lore/Items";
+    return world;
 }
 
 std::string CreateTodaySession() {

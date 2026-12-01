@@ -40,6 +40,12 @@ std::string makeVault() {
     write(root / "W/Characters/NPCs/Dup.md", npc());
     write(root / "Unsorted/Dup.md", npc()); // would land on W/Characters/NPCs/Dup.md
     write(root / "Loose.md", npc());
+    // A tag that only lives inside one campaign, and notes for the world/campaign rules.
+    write(root / "W/Campaigns/Alpha/Quests/Q1.md", "---\ntags:\n  - quest\n---\n");
+    write(root / "W/Campaigns/Alpha/Quests/Q2.md", "---\ntags:\n  - quest\n---\n");
+    write(root / "Unsorted/Shared Quest.md", "---\ntags:\n  - quest\n---\n");
+    write(root / "W/Campaigns/Alpha/Misc/Villager.md", npc());
+    write(root / "W/Campaigns/Alpha/Misc/Plans.md", "campaign-only notes, no tags\n");
     return root.string();
 }
 } // namespace
@@ -90,10 +96,24 @@ TEST(reorganize_plan) {
     const auto* clash = find("Unsorted/Dup.md");
     CHECK(clash && clash->unsure && clash->reason.find("already exists") != std::string::npos);
     CHECK(!moves.empty() && !moves.front().unsure && moves.back().unsure); // sure moves first
+    CHECK(sailor->scope == "world" && session->scope == "Alpha" && pc->scope == "Beta");
+    // A shared note never moves into a campaign, even when its tag only lives there.
+    const auto* quest = find("Unsorted/Shared Quest.md");
+    CHECK(quest && quest->unsure && quest->reason.find("shared note") != std::string::npos);
 
-    options.includedFolders = {""}; // the vault root only
-    const auto rootMoves = dnd::planReorganization(vault, options);
-    CHECK(rootMoves.size() == 1 && rootMoves[0].from == "Loose.md");
+    // Root notes are DM tools: never moved.
+    options.includedFolders = {""};
+    CHECK(dnd::planReorganization(vault, options).empty());
+
+    // Campaign notes tagged #npc may move out to the shared world folders.
+    options.includedFolders = {"Unsorted", "W/Campaigns/Alpha/Misc"};
+    const dnd::PlannedMove* villager = nullptr;
+    const auto campaignMoves = dnd::planReorganization(vault, options);
+    for (const auto& m : campaignMoves)
+        if (m.from == "W/Campaigns/Alpha/Misc/Villager.md") villager = &m;
+    CHECK(villager && villager->to == "W/Characters/NPCs/Villager.md" && villager->scope == "world");
+    for (const auto& m : campaignMoves) CHECK(m.from != "W/Campaigns/Alpha/Misc/Plans.md"); // stays in its campaign
+    CHECK(dnd::campaignFolderOf("W/Campaigns/Alpha/PCs/Hero.md", {"W/Campaigns/Alpha"}) == "W/Campaigns/Alpha");
 }
 
 TEST(reorganize_rewrite_links) {
@@ -134,8 +154,8 @@ TEST(reorganize_apply_and_undo) {
     write(root / "Index.md", "[[Unsorted/Sailor]]\n");
     dnd::VaultIndex vault;
     CHECK(vault.open(root.string()));
-    std::vector<dnd::PlannedMove> plan = {{"Unsorted/Sailor.md", "W/NPCs/Sailor.md", "npc", "", false},
-                                          {"Unsorted/Other.md", "", "untagged", "", true}};
+    std::vector<dnd::PlannedMove> plan = {{"Unsorted/Sailor.md", "W/NPCs/Sailor.md", "npc", "", false, "world"},
+                                          {"Unsorted/Other.md", "", "untagged", "", true, ""}};
     const auto result = dnd::applyReorganization(vault, plan, "test_reorganize_backups");
     CHECK(result.errors.empty());
     CHECK(result.moved == 1 && result.attachmentsMoved == 1); // map.png is only used by Sailor
