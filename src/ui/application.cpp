@@ -393,7 +393,12 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
                                                 col(loaded ? p.success : (data.attempted ? p.warning : p.textMuted)));
     ImGui::Dummy(ImVec2(r * 2 + 4, 0));
     ImGui::SameLine();
-    if (!data.attempted)
+    if (const auto st = dataUpdater().status(); dataUpdater().running())
+        ImGui::TextColored(p.textMuted, ICON_FA_DOWNLOAD "  5etools: %s",
+                           st.total > 0
+                               ? (std::to_string(st.done) + " / " + std::to_string(st.total) + " files").c_str()
+                               : "checking for updates");
+    else if (!data.attempted)
         ImGui::TextColored(p.textMuted, "5etools data not loaded yet");
     else if (loaded)
         ImGui::TextColored(p.textMuted, "5etools: %zu spells, %zu items, %zu monsters", data.data.spells.size(),
@@ -801,6 +806,7 @@ void RenderUI() {
     DrawSessionAppendDialog();
     DrawReorganizeWindow(ctx);
     DrawWhatsNewDialog(ctx);
+    DataUpdateTick();
     ui::DrawConfirmDialog();
     DrawToasts();
     AutosaveTick();

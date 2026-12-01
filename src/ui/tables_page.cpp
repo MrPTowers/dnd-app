@@ -85,7 +85,7 @@ void refresh(TablesPageState& s) {
     }
     if (!s.toolsLoaded) {
         s.toolsLoaded = true;
-        const std::string dir = dnd::resolveAssetPath(fiveTools().dataDir);
+        const std::string dir = fiveTools().path();
         if (const auto text = dnd::readTextFile(dir + "/generated/gendata-tables.json"))
             s.toolsTables = dnd::parse5etoolsTables(*text);
         if (const auto text = dnd::readTextFile(dir + "/items.json")) { // trinkets, Bag of Tricks, ...

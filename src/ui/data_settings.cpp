@@ -2,7 +2,10 @@
 
 #include "core/config.h"
 #include "core/log.h"
+#include "core/storage.h"
+#include "core/user_paths.h"
 #include "ui/app_state.h"
+#include "ui/application.h"
 #include "ui/fivetools_store.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -14,20 +17,36 @@
 #include <misc/cpp/imgui_stdlib.h>
 #include <portable-file-dialogs.h>
 
+#include <chrono>
+#include <filesystem>
 #include <memory>
 
 namespace MyApp {
 
+std::string DownloadedDataDir() {
+    return (std::filesystem::u8path(dnd::userConfigDir()) / "5etools" / "data").u8string();
+}
+
+bool HasDownloadedData() {
+    std::error_code ec;
+    return std::filesystem::exists(std::filesystem::u8path(DownloadedDataDir()) / "manifest.json", ec);
+}
+
+std::string FiveToolsStore::path() const {
+    if (automatic()) return HasDownloadedData() ? DownloadedDataDir() : dnd::resolveAssetPath("5etools/data");
+    return dnd::resolveAssetPath(dataDir);
+}
+
 void FiveToolsStore::load() {
     attempted = true;
     ++generation;
-    data = dnd::loadFiveToolsData(dnd::resolveAssetPath(dataDir));
+    data = dnd::loadFiveToolsData(path());
     ReloadReference();
     status = "Loaded " + std::to_string(data.spells.size()) + " spells, " +
              std::to_string(hasItems() ? data.items->items.size() : 0) + " items" +
              (hasLoot() ? " and the loot tables." : ", no loot tables.");
 
-    dnd::log::info("5etools data from " + dnd::resolveAssetPath(dataDir) + ": " + status);
+    dnd::log::info("5etools data from " + path() + ": " + status);
     for (const auto& w : data.warnings) dnd::log::warning("5etools: " + w);
     settings().fivetoolsDir = dataDir;
     saveSettings();
@@ -40,6 +59,68 @@ FiveToolsStore& fiveTools() {
         return s;
     }();
     return store;
+}
+
+dnd::DataUpdater& dataUpdater() {
+    static dnd::DataUpdater updater;
+    return updater;
+}
+
+namespace {
+bool& manualUpdate() {
+    static bool manual = false;
+    return manual;
+}
+
+bool& firstDownload() {
+    static bool first = false;
+    return first;
+}
+
+long long nowSeconds() {
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
+dnd::DataManifest downloadedManifest() {
+    return dnd::parseDataManifest(
+        dnd::readFile((std::filesystem::u8path(DownloadedDataDir()) / "manifest.json").u8string()).value_or(""));
+}
+
+std::string ago(long long seconds) {
+    const long long minutes = seconds / 60, hours = minutes / 60, days = hours / 24;
+    if (days > 0) return std::to_string(days) + (days == 1 ? " day ago" : " days ago");
+    if (hours > 0) return std::to_string(hours) + (hours == 1 ? " hour ago" : " hours ago");
+    if (minutes > 0) return std::to_string(minutes) + (minutes == 1 ? " minute ago" : " minutes ago");
+    return "just now";
+}
+} // namespace
+
+void StartDataUpdate(bool manual) {
+    if (dataUpdater().running()) return;
+    manualUpdate() = manual;
+    firstDownload() = !HasDownloadedData();
+    dataUpdater().start(DownloadedDataDir());
+}
+
+void DataUpdateTick() {
+    static int frames = 0;
+    // Weekly check, a few seconds after start so the first frames stay smooth.
+    if (++frames == 180 && !IsScreenshotMode() && fiveTools().automatic() && HasDownloadedData() &&
+        dnd::dataUpdateDue(downloadedManifest(), nowSeconds()))
+        StartDataUpdate(false);
+
+    const auto result = dataUpdater().takeResult();
+    using State = dnd::DataUpdater::State;
+    if (result.state == State::Done) {
+        if (fiveTools().automatic()) fiveTools().load();
+        Toast(firstDownload() ? "5etools data downloaded" : "5etools data updated: " + result.message,
+              ToastKind::Success);
+    } else if (result.state == State::UpToDate && manualUpdate()) {
+        Toast(result.message, ToastKind::Info);
+    } else if (result.state == State::Failed && manualUpdate()) {
+        Toast("5etools download failed: " + result.message, ToastKind::Error);
+    }
 }
 
 namespace {
@@ -69,21 +150,58 @@ void statusRow(const char* label, bool ok, const std::string& detail) {
 void DrawDataSettings(ToolContext&) {
     FiveToolsStore& store = fiveTools();
     const Palette& p = palette();
+    const ImGuiStyle& style = ImGui::GetStyle();
 
     ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
-    ImGui::TextWrapped("The loot generator, spell import and the encounter tracker's monsters use data from 5etools. "
-                       "It isn't bundled with the app: "
-                       "run scripts/fetch_5etools.sh, or choose the \"data\" folder of a 5etools copy.");
+    ImGui::TextWrapped("Monsters, spells, items, loot, the Reference and the random tables use data from 5etools. "
+                       "It isn't bundled with the app: download it here (about 26 MB from the 5etools mirror on "
+                       "GitHub; checked for updates once a week), or choose the \"data\" folder of a 5etools copy.");
     ImGui::PopStyleColor();
     ImGui::Spacing();
 
-    const ImGuiStyle& style = ImGui::GetStyle();
+    // Download / update.
+    dnd::DataUpdater& updater = dataUpdater();
+    const auto st = updater.status();
+    using State = dnd::DataUpdater::State;
+    if (updater.running()) {
+        const float fraction = st.total > 0 ? static_cast<float>(st.done) / static_cast<float>(st.total) : 0.0f;
+        const std::string label = st.state == State::Checking
+                                      ? std::string("Checking for changes...")
+                                      : "Downloading " + std::to_string(st.done) + " / " + std::to_string(st.total);
+        const float cancelWidth = ImGui::CalcTextSize(ICON_FA_XMARK "  Cancel").x + style.FramePadding.x * 2;
+        ImGui::ProgressBar(st.state == State::Checking ? -1.0f * static_cast<float>(ImGui::GetTime()) : fraction,
+                           ImVec2(-cancelWidth - style.ItemSpacing.x, 0), label.c_str());
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_XMARK "  Cancel")) updater.cancel();
+    } else {
+        const bool have = HasDownloadedData();
+        if (ui::PrimaryButton(have ? ICON_FA_ROTATE "  Check for updates" : ICON_FA_DOWNLOAD "  Download 5etools data"))
+            StartDataUpdate(true);
+        ImGui::SameLine();
+        if (have) {
+            const auto manifest = downloadedManifest();
+            ImGui::TextColored(p.textMuted, "%zu files downloaded, last checked %s", manifest.files.size(),
+                               ago(nowSeconds() - manifest.checked).c_str());
+        } else {
+            ImGui::TextColored(p.textMuted, "Not downloaded yet");
+        }
+    }
+    if (HasDownloadedData() && !store.automatic()) {
+        ImGui::TextColored(p.warning, ICON_FA_CIRCLE_INFO "  The folder below is used instead of the download.");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Use the download")) {
+            store.dataDir.clear();
+            store.load();
+        }
+    }
+    ImGui::Spacing();
+
     const float buttons = ImGui::CalcTextSize(ICON_FA_FOLDER_OPEN "  Browse").x +
                           ImGui::CalcTextSize(ICON_FA_ROTATE "  Reload").x + style.FramePadding.x * 4 +
                           style.ItemSpacing.x * 2;
     ImGui::SetNextItemWidth(-buttons);
-    ImGui::InputTextWithHint("##dir", "5etools/data", &store.dataDir);
-    ui::Tooltip("Relative paths are inside the app's assets/ folder");
+    ImGui::InputTextWithHint("##dir", "Automatic (the download, else assets/5etools/data)", &store.dataDir);
+    ui::Tooltip(("Reading from " + store.path() + "\nRelative paths are inside the app's assets/ folder").c_str());
     ImGui::SameLine();
     ImGui::BeginDisabled(!dialogsAvailable() || folderDialog() != nullptr);
     if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse"))

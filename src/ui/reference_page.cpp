@@ -50,7 +50,7 @@ struct ReferenceStore {
         if (data || loading) return;
         loading = std::make_shared<dnd::ReferenceData>();
         done = std::make_shared<std::atomic<bool>>(false);
-        const std::string dir = dnd::resolveAssetPath(fiveTools().dataDir);
+        const std::string dir = fiveTools().path();
         std::thread([dir, out = loading, flag = done] {
             *out = dnd::loadReference(dir);
             flag->store(true);
