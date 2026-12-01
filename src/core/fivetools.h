@@ -123,6 +123,13 @@ std::optional<std::vector<Spell>> parseSpellFile(const std::string& jsonText, st
 // Fills Spell::classes from spells/sources.json content.
 bool applySpellClasses(std::vector<Spell>& spells, const std::string& sourcesJson, std::string& error);
 
+// Sorted, de-duplicated list of every class that appears in the spells' class lists.
+std::vector<std::string> spellClassNames(const std::vector<Spell>& spells);
+
+// Spells available to className (empty = any class) with level in [minLevel, maxLevel].
+std::vector<const Spell*> filterSpells(const std::vector<Spell>& spells, const std::string& className,
+                                       int minLevel, int maxLevel);
+
 // ---- Whole data directory ---------------------------------------------------------------
 
 struct FiveToolsData {

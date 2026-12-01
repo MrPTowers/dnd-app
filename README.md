@@ -2,6 +2,17 @@
 
 A desktop toolbox for Dungeon Masters built with C++17 and [Dear ImGui](https://github.com/ocornut/imgui) (GLFW + OpenGL 3, docking branch).
 
+## Tools
+
+Open any tool from the **Tools** menu; each one is a dockable window.
+
+- **DC Randomizer** – rolls a difficulty class around the base for Easy … Impossible.
+- **Ability Score Generator** – six scores with a bounded total, or 4d6 drop lowest.
+- **Spell Randomizer** – edit a spell list in the app (or import it from 5etools) and pick prepared spells at random.
+- **Name Generator** – names by ancestry and gender, or invented from syllables.
+- **Encounter Tracker** – initiative order, turns and rounds, HP and conditions.
+- **Loot Generator** – individual treasure and hoards from the DMG tables (requires 5etools data; coins only without it).
+
 ## Building
 
 Requirements: CMake ≥ 3.15, a C++17 compiler, GLFW 3.3+ and OpenGL development headers
