@@ -107,7 +107,7 @@ void stampNoteType(Note& note, const char* type, const char* tag) {
     note.set(kNoteVersionKey, kNoteFormatVersion);
     std::vector<std::string> tags = note.getList("tags");
     if (std::find(tags.begin(), tags.end(), tag) == tags.end()) {
-        tags.push_back(tag);
+        tags.emplace_back(tag);
         note.setList("tags", tags);
     }
 }
