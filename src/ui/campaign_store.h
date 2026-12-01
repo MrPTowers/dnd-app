@@ -40,8 +40,8 @@ private:
 CampaignStore& campaigns();
 
 // Tool integration (all no-ops returning false without an open campaign).
-bool AddPartyToEncounter();                                                  // adds missing party members as PCs
-bool SaveCurrentEncounter(const std::string& name, bool overwrite = false);  // false + toast on failure
+bool AddPartyToEncounter();                                                 // adds missing party members as PCs
+bool SaveCurrentEncounter(const std::string& name, bool overwrite = false); // false + toast on failure
 bool AddLootToLog(const std::string& title, const std::vector<std::string>& lines);
 
 } // namespace MyApp
