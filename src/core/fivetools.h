@@ -4,6 +4,7 @@
 // The data itself is not bundled; point the app at a local copy of the 5etools "data" folder.
 
 #include "core/bestiary.h"
+#include "core/rng.h"
 
 #include <map>
 #include <optional>
@@ -100,17 +101,54 @@ struct Item {
     int valueCp = 0;    // 0 when unknown
     bool wondrous = false;
     bool staff = false;
+    std::string attunement;           // "" none, "yes", or a condition ("by a wizard")
+    std::vector<std::string> entries; // description paragraphs (5etools tags kept)
+};
+
+// Mundane base items (items-base.json), used to resolve magic variants.
+struct BaseItem {
+    std::string name;
+    std::string source;
+    std::string type;                  // "M", "LA", "A|XPHB" (as written, with the book for 2024 types)
+    std::map<std::string, bool> flags; // weapon, armor, sword, net, ...
+    int valueCp = 0;
+};
+
+// Generic magic items such as "+1 Weapon" (magicvariants.json).
+struct MagicVariant {
+    std::string name;
+    std::string source;
+    std::vector<std::map<std::string, std::string>> requirements; // any one must match ("weapon" -> "true")
+    std::map<std::string, std::vector<std::string>> excludes;     // none may match
+    std::string prefix, suffix, rarity, attunement;
+    std::vector<std::string> entries; // {=bonusWeapon} style placeholders already filled in
 };
 
 struct ItemData {
     std::vector<Item> items;
     std::map<std::string, std::vector<std::string>> groups; // group name -> item names
+    std::vector<BaseItem> baseItems;
+    std::vector<MagicVariant> variants;
 
     // Case-insensitive lookup by name, preferring the given source if several match.
     const Item* find(const std::string& name, const std::string& preferredSource = "") const;
 };
 
 std::optional<ItemData> parseItems(const std::string& jsonText, std::string& error);
+
+// Adds base items (items-base.json) and magic variants (magicvariants.json) to `items`.
+bool parseItemVariants(ItemData& items, const std::string& baseJson, const std::string& variantsJson,
+                       std::string& error);
+
+// The variant called `name` (e.g. "+1 Weapon"), preferring `source`. nullptr if unknown.
+const MagicVariant* findVariant(const ItemData& items, const std::string& name, const std::string& source = "");
+
+// Base items a variant can apply to (same edition as the variant when possible).
+std::vector<const BaseItem*> variantBases(const ItemData& items, const MagicVariant& variant);
+
+// "+1 Weapon" -> "+1 Longsword" (random fitting base item); "" if no base fits.
+// `base` receives the base item's name.
+std::string resolveVariant(const ItemData& items, const MagicVariant& variant, Rng& rng, std::string* base = nullptr);
 
 // ---- Spells (spells/index.json, spells/sources.json, spells/spells-*.json) -------------
 

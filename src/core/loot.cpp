@@ -109,6 +109,20 @@ LootItem resolveEntry(const MagicItemEntry& entry, const ItemData* items, Rng& r
     } else if (entry.chooseKind == "fromGeneric" && !entry.choices.empty()) {
         item.name = pickOne(entry.choices, rng);
         item.note = "choose the weapon/armor type";
+        // Resolve "+1 Weapon" to a specific item when the variants are loaded.
+        if (items)
+            if (const MagicVariant* v = findVariant(*items, item.name, source)) {
+                std::string base;
+                if (const std::string resolved = resolveVariant(*items, *v, rng, &base); !resolved.empty()) {
+                    item.variant = item.name;
+                    item.base = base;
+                    item.name = resolved;
+                    item.note.clear();
+                    item.rarity = v->rarity;
+                    item.source = v->source;
+                    return item;
+                }
+            }
     } else if (!entry.chooseKind.empty()) {
         item.note = "choose a matching item";
     }
@@ -224,6 +238,18 @@ LootResult generateHoardLoot(const LootData& loot, const ItemData* items, int cr
         }
     }
     return result;
+}
+
+bool rerollVariant(LootItem& item, const ItemData& items, Rng& rng) {
+    if (item.variant.empty()) return false;
+    const MagicVariant* v = findVariant(items, item.variant, item.source);
+    if (!v) return false;
+    std::string base;
+    const std::string resolved = resolveVariant(items, *v, rng, &base);
+    if (resolved.empty()) return false;
+    item.name = resolved;
+    item.base = base;
+    return true;
 }
 
 LootResult generateBasicLoot(int cr, bool hoard, Rng& rng) {

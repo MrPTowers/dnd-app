@@ -17,6 +17,8 @@ fetch() {
 
 fetch loot.json
 fetch items.json
+fetch items-base.json
+fetch magicvariants.json
 fetch spells/index.json
 fetch spells/sources.json
 

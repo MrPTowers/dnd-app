@@ -1,5 +1,7 @@
 #include "core/fivetools.h"
 
+#include "core/text.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -221,6 +223,53 @@ const Item* ItemData::find(const std::string& name, const std::string& preferred
     return match;
 }
 
+namespace {
+// "reqAttune": true / "by a wizard" -> "yes" / "by a wizard".
+std::string attunementText(const json& i) {
+    if (!i.contains("reqAttune")) return "";
+    const json& a = i["reqAttune"];
+    if (a.is_boolean()) return a.get<bool>() ? "yes" : "";
+    return a.is_string() ? a.get<std::string>() : "";
+}
+
+void flattenItemEntries(const json& e, std::vector<std::string>& out, const std::string& prefix = "") {
+    if (e.is_string()) {
+        out.push_back(prefix + e.get<std::string>());
+    } else if (e.is_array()) {
+        for (const auto& x : e) flattenItemEntries(x, out, prefix);
+    } else if (e.is_object()) {
+        const std::string type = str(e, "type");
+        if (type == "list") {
+            for (const auto& x : e.value("items", json::array())) flattenItemEntries(x, out, prefix + "\u2022 ");
+        } else if (type == "table") {
+            for (const auto& row : e.value("rows", json::array())) {
+                std::string line;
+                if (row.is_array())
+                    for (const auto& cell : row)
+                        line +=
+                            (line.empty() ? "" : " | ") + (cell.is_string() ? cell.get<std::string>() : cell.dump());
+                out.push_back(prefix + line);
+            }
+        } else {
+            std::vector<std::string> inner;
+            flattenItemEntries(e.value("entries", json::array()), inner);
+            if (e.contains("entry")) flattenItemEntries(e["entry"], inner);
+            const std::string name = str(e, "name");
+            for (std::size_t k = 0; k < inner.size(); ++k) {
+                std::string line = prefix;
+                if (k == 0 && !name.empty()) {
+                    line += name;
+                    line += ". ";
+                }
+                line += inner[k];
+                out.push_back(std::move(line));
+            }
+        }
+    }
+}
+
+} // namespace
+
 std::optional<ItemData> parseItems(const std::string& jsonText, std::string& error) {
     const auto j = parseJson(jsonText, error);
     if (!j) return std::nullopt;
@@ -238,6 +287,8 @@ std::optional<ItemData> parseItems(const std::string& jsonText, std::string& err
         item.valueCp = integer(i, "value");
         item.wondrous = i.value("wondrous", false);
         item.staff = i.value("staff", false);
+        item.attunement = attunementText(i);
+        if (i.contains("entries")) flattenItemEntries(i["entries"], item.entries);
         if (!item.name.empty()) data.items.push_back(std::move(item));
     }
     for (const json& g : j->value("itemGroup", json::array())) {
@@ -247,6 +298,119 @@ std::optional<ItemData> parseItems(const std::string& jsonText, std::string& err
             if (m.is_string()) members.push_back(stripSource(m.get<std::string>()));
     }
     return data;
+}
+
+bool parseItemVariants(ItemData& items, const std::string& baseJson, const std::string& variantsJson,
+                       std::string& error) {
+    const auto base = parseJson(baseJson, error);
+    const auto variants = parseJson(variantsJson, error);
+    if (!base || !variants || !base->is_object() || !variants->is_object()) return false;
+    for (const json& b : base->value("baseitem", json::array())) {
+        BaseItem item;
+        item.name = str(b, "name");
+        item.source = str(b, "source");
+        item.type = str(b, "type");
+        item.valueCp = integer(b, "value");
+        for (auto it = b.begin(); it != b.end(); ++it)
+            if (it.value().is_boolean()) item.flags[it.key()] = it.value().get<bool>();
+        if (!item.name.empty()) items.baseItems.push_back(std::move(item));
+    }
+    for (const json& v : variants->value("magicvariant", json::array())) {
+        MagicVariant variant;
+        variant.name = str(v, "name");
+        const json inherits = v.value("inherits", json::object());
+        variant.source = str(inherits, "source");
+        variant.prefix = str(inherits, "namePrefix");
+        variant.suffix = str(inherits, "nameSuffix");
+        variant.rarity = str(inherits, "rarity");
+        variant.attunement = attunementText(inherits);
+        for (const json& r : v.value("requires", json::array())) {
+            std::map<std::string, std::string> req;
+            for (auto it = r.begin(); it != r.end(); ++it)
+                req[it.key()] = it.value().is_string()    ? it.value().get<std::string>()
+                                : it.value().is_boolean() ? (it.value().get<bool>() ? "true" : "false")
+                                                          : it.value().dump();
+            variant.requirements.push_back(std::move(req));
+        }
+        const json excludes = v.value("excludes", json::object());
+        for (auto it = excludes.begin(); it != excludes.end(); ++it) {
+            auto& list = variant.excludes[it.key()];
+            if (it.value().is_array())
+                for (const auto& x : it.value()) list.push_back(x.is_string() ? x.get<std::string>() : x.dump());
+            else
+                list.push_back(it.value().is_string()    ? it.value().get<std::string>()
+                               : it.value().is_boolean() ? (it.value().get<bool>() ? "true" : "false")
+                                                         : it.value().dump());
+        }
+        std::vector<std::string> entries;
+        if (inherits.contains("entries")) flattenItemEntries(inherits["entries"], entries);
+        // Fill {=bonusWeapon} style placeholders from the variant's own properties.
+        for (auto& e : entries)
+            for (std::size_t open; (open = e.find("{=")) != std::string::npos;) {
+                const auto close = e.find('}', open);
+                if (close == std::string::npos) break;
+                const std::string key = e.substr(open + 2, close - open - 2);
+                const std::string value =
+                    inherits.contains(key) && inherits[key].is_string() ? inherits[key].get<std::string>() : "";
+                e.replace(open, close - open + 1, value);
+            }
+        variant.entries = std::move(entries);
+        if (!variant.name.empty()) items.variants.push_back(std::move(variant));
+    }
+    return true;
+}
+
+const MagicVariant* findVariant(const ItemData& items, const std::string& name, const std::string& source) {
+    const MagicVariant* match = nullptr;
+    for (const auto& v : items.variants) {
+        if (!equalsIgnoreCase(v.name, name)) continue;
+        if (source.empty() || v.source == source) return &v;
+        if (!match) match = &v;
+    }
+    return match;
+}
+
+std::vector<const BaseItem*> variantBases(const ItemData& items, const MagicVariant& variant) {
+    std::vector<const BaseItem*> same, any;
+    const bool modern = is2024Source(variant.source);
+    for (const auto& b : items.baseItems) {
+        auto matchesReq = [&b](const std::map<std::string, std::string>& req) {
+            for (const auto& [key, value] : req) {
+                if (key == "type") {
+                    if (!equalsIgnoreCase(b.type, value)) return false;
+                } else if (key == "name") {
+                    if (!equalsIgnoreCase(b.name, value)) return false;
+                } else {
+                    const auto f = b.flags.find(key);
+                    if ((f != b.flags.end() && f->second ? "true" : "false") != value) return false;
+                }
+            }
+            return true;
+        };
+        if (!variant.requirements.empty() &&
+            std::none_of(variant.requirements.begin(), variant.requirements.end(), matchesReq))
+            continue;
+        bool excluded = false;
+        for (const auto& [key, values] : variant.excludes)
+            for (const auto& value : values) {
+                const auto f = b.flags.find(key);
+                const bool flagMatch = f != b.flags.end() && (f->second ? "true" : "false") == value;
+                excluded = excluded || (key == "name" && equalsIgnoreCase(b.name, value)) ||
+                           (key == "type" && equalsIgnoreCase(b.type, value)) || flagMatch;
+            }
+        if (excluded) continue;
+        any.push_back(&b);
+        if (is2024Source(b.source) == modern) same.push_back(&b);
+    }
+    return same.empty() ? any : same;
+}
+
+std::string resolveVariant(const ItemData& items, const MagicVariant& variant, Rng& rng, std::string* base) {
+    const auto bases = variantBases(items, variant);
+    if (bases.empty()) return "";
+    const BaseItem* b = bases[static_cast<std::size_t>(rng.uniform(0, static_cast<int>(bases.size()) - 1))];
+    if (base) *base = b->name;
+    return variant.prefix + b->name + variant.suffix;
 }
 
 // ---- Spells ----------------------------------------------------------------------------
@@ -333,6 +497,11 @@ FiveToolsData loadFiveToolsData(const std::string& dataDir) {
     } else {
         warn("items.json", "not found");
     }
+    // Optional: base items and magic variants ("+1 Weapon" -> "+1 Longsword").
+    if (data.items)
+        if (const auto base = readTextFile(dataDir + "/items-base.json"))
+            if (const auto variants = readTextFile(dataDir + "/magicvariants.json"))
+                if (!parseItemVariants(*data.items, *base, *variants, error)) warn("magicvariants.json", error);
 
     // Monsters: every file listed in bestiary/index.json, parsed together for _copy.
     if (const auto bestiaryIndex = readTextFile(dataDir + "/bestiary/index.json")) {

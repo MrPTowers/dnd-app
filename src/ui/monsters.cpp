@@ -152,6 +152,10 @@ void Property(const char* label, const std::string& value) {
 
 } // namespace
 
+void DrawTaggedText(ToolContext& ctx, const std::string& text, const std::string& who) {
+    DrawSegments(ctx, dnd::monsterTextSegments(text), who, "");
+}
+
 const dnd::Monster* FindMonster(const std::string& key) {
     if (key.empty()) return nullptr;
     const auto& byKey = cache().byKey;
