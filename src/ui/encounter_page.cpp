@@ -19,10 +19,21 @@ namespace MyApp {
 
 namespace {
 
-constexpr const char* kConditionIcons[] = {
-    ICON_FA_EYE_SLASH,  ICON_FA_HEART,     ICON_FA_EAR_DEAF,    ICON_FA_FACE_TIRED,       ICON_FA_GHOST,
-    ICON_FA_HAND_FIST,  ICON_FA_BAN,       ICON_FA_USER_SECRET, ICON_FA_BOLT,             ICON_FA_GEM,
-    ICON_FA_SKULL_CROSSBONES, ICON_FA_PERSON_FALLING, ICON_FA_LINK, ICON_FA_FACE_DIZZY, ICON_FA_BED};
+constexpr const char* kConditionIcons[] = {ICON_FA_EYE_SLASH,
+                                           ICON_FA_HEART,
+                                           ICON_FA_EAR_DEAF,
+                                           ICON_FA_FACE_TIRED,
+                                           ICON_FA_GHOST,
+                                           ICON_FA_HAND_FIST,
+                                           ICON_FA_BAN,
+                                           ICON_FA_USER_SECRET,
+                                           ICON_FA_BOLT,
+                                           ICON_FA_GEM,
+                                           ICON_FA_SKULL_CROSSBONES,
+                                           ICON_FA_PERSON_FALLING,
+                                           ICON_FA_LINK,
+                                           ICON_FA_FACE_DIZZY,
+                                           ICON_FA_BED};
 static_assert(std::size(kConditionIcons) == dnd::kConditionNames.size());
 
 constexpr const char* kRowPayload = "DND_COMBATANT_ROW";
@@ -111,7 +122,8 @@ void DrawAddBar(EncounterPageState& s) {
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    const bool enter = ImGui::InputTextWithHint("##name", "Goblin, Elara, ...", &f.name, ImGuiInputTextFlags_EnterReturnsTrue);
+    const bool enter =
+        ImGui::InputTextWithHint("##name", "Goblin, Elara, ...", &f.name, ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputInt("##init", &f.initiativeModifier, 0);
@@ -190,8 +202,8 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
     ImGui::EndGroup();
 
     const float bw = ImGui::GetFontSize() * 7.5f;
-    ImGui::SameLine(ImGui::GetContentRegionAvail().x - bw * 3 - ImGui::GetStyle().ItemSpacing.x * 2 + ImGui::GetCursorPosX() -
-                    ImGui::GetStyle().WindowPadding.x + 16.0f);
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x - bw * 3 - ImGui::GetStyle().ItemSpacing.x * 2 +
+                    ImGui::GetCursorPosX() - ImGui::GetStyle().WindowPadding.x + 16.0f);
     ImGui::BeginGroup();
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.8f));
     if (ImGui::Button(ICON_FA_BACKWARD "  Previous", ImVec2(bw, 0))) e.previousTurn();
@@ -236,8 +248,10 @@ void DrawConditionsCell(dnd::Combatant& c, bool compact) {
 
 void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
     const int delta = ui::HpBar("hp", c.hp, c.maxHp, ImGui::GetFontSize() * (compact ? 5.0f : 6.5f), !compact);
-    if (delta < 0) s.encounter.applyDamage(c.id, -delta);
-    else if (delta > 0) s.encounter.heal(c.id, delta);
+    if (delta < 0)
+        s.encounter.applyDamage(c.id, -delta);
+    else if (delta > 0)
+        s.encounter.heal(c.id, delta);
     ImGui::SameLine();
     if (ImGui::SmallButton(ICON_FA_PLUS_MINUS)) {
         s.exactHp = 0;
@@ -345,7 +359,8 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
         const bool active = i == e.activeIndex();
         ImGui::PushID(c.id);
         ImGui::TableNextRow(ImGuiTableRowFlags_None, ImGui::GetFrameHeight() + 8.0f);
-        if (active) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(ui::WithAlpha(p.accent, 0.16f)));
+        if (active)
+            ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(ui::WithAlpha(p.accent, 0.16f)));
 
         // Drag handle (also the drop target for reordering).
         ImGui::TableNextColumn();
@@ -426,8 +441,8 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
 std::string EncounterStatusLine() {
     const dnd::Encounter& e = state().encounter;
     if (!e.started()) return "";
-    return "Round " + std::to_string(e.round()) + " - " + e.combatants()[static_cast<std::size_t>(e.activeIndex())].name +
-           "'s turn";
+    return "Round " + std::to_string(e.round()) + " - " +
+           e.combatants()[static_cast<std::size_t>(e.activeIndex())].name + "'s turn";
 }
 
 bool EncounterNextTurn() {
@@ -451,7 +466,9 @@ void DemoEncounter(ToolContext& ctx) {
         const char* name;
         int init, hp, ac, qty;
         bool pc;
-    } rows[] = {{"Elara", 3, 24, 15, 1, true}, {"Brom", 1, 38, 18, 1, true}, {"Goblin", 2, 7, 15, 3, false},
+    } rows[] = {{"Elara", 3, 24, 15, 1, true},
+                {"Brom", 1, 38, 18, 1, true},
+                {"Goblin", 2, 7, 15, 3, false},
                 {"Hobgoblin Captain", 2, 39, 17, 1, false}};
     for (const auto& r : rows) {
         s.form = {r.name, r.init, r.hp, r.ac, r.qty, r.pc};
@@ -478,8 +495,10 @@ void DrawEncounterPage(ToolContext& ctx) {
     // Space / Shift+Space advance turns while this page has focus and no text field is active.
     if (e.started() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
         ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
-        if (ImGui::GetIO().KeyShift) e.previousTurn();
-        else e.nextTurn();
+        if (ImGui::GetIO().KeyShift)
+            e.previousTurn();
+        else
+            e.nextTurn();
     }
 
     ui::BeginCard("add");
@@ -517,7 +536,8 @@ void DrawEncounterPage(ToolContext& ctx) {
                                         [](const dnd::Combatant& c) { return c.isDefeated(); });
     if (defeated > 0) {
         ImGui::Spacing();
-        const std::string header = std::string(ICON_FA_SKULL "  Defeated (") + std::to_string(defeated) + ")###defeated";
+        const std::string header =
+            std::string(ICON_FA_SKULL "  Defeated (") + std::to_string(defeated) + ")###defeated";
         if (ImGui::CollapsingHeader(header.c_str())) DrawCombatantRows(s, true, "##defeated_rows");
     }
 }

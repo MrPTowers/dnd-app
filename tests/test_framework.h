@@ -19,17 +19,15 @@ inline int& failures() {
 }
 } // namespace testing
 
-#define TEST(name)                                                                   \
-    static void name();                                                              \
-    static const bool name##_registered =                                            \
-        (testing::registry().push_back({#name, name}), true);                        \
+#define TEST(name)                                                                                                     \
+    static void name();                                                                                                \
+    static const bool name##_registered = (testing::registry().push_back({#name, name}), true);                        \
     static void name()
 
-#define CHECK(cond)                                                                  \
-    do {                                                                             \
-        if (!(cond)) {                                                               \
-            std::fprintf(stderr, "  %s:%d: CHECK failed: %s\n", __FILE__, __LINE__,  \
-                         #cond);                                                     \
-            ++testing::failures();                                                   \
-        }                                                                            \
+#define CHECK(cond)                                                                                                    \
+    do {                                                                                                               \
+        if (!(cond)) {                                                                                                 \
+            std::fprintf(stderr, "  %s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond);                            \
+            ++testing::failures();                                                                                     \
+        }                                                                                                              \
     } while (0)

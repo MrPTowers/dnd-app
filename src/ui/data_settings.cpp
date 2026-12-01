@@ -73,8 +73,9 @@ void DrawDataSettings(ToolContext&) {
     ImGui::Spacing();
 
     const ImGuiStyle& style = ImGui::GetStyle();
-    const float buttons = ImGui::CalcTextSize(ICON_FA_FOLDER_OPEN "  Browse").x + ImGui::CalcTextSize(ICON_FA_ROTATE "  Reload").x +
-                          style.FramePadding.x * 4 + style.ItemSpacing.x * 2;
+    const float buttons = ImGui::CalcTextSize(ICON_FA_FOLDER_OPEN "  Browse").x +
+                          ImGui::CalcTextSize(ICON_FA_ROTATE "  Reload").x + style.FramePadding.x * 4 +
+                          style.ItemSpacing.x * 2;
     ImGui::SetNextItemWidth(-buttons);
     ImGui::InputTextWithHint("##dir", "5etools/data", &store.dataDir);
     ui::Tooltip("Relative paths are inside the app's assets/ folder");

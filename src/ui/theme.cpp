@@ -5,9 +5,7 @@ namespace MyApp {
 namespace {
 Palette g_palette;
 
-constexpr ImVec4 rgb(int r, int g, int b, float a = 1.0f) {
-    return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a);
-}
+constexpr ImVec4 rgb(int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); }
 
 ImVec4 withAlpha(ImVec4 c, float a) { return ImVec4(c.x, c.y, c.z, a); }
 

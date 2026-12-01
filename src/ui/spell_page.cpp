@@ -39,7 +39,7 @@ std::string listsDir() {
 struct ImportState {
     int classIndex = 0; // 0 = any class
     int minLevel = 0, maxLevel = 9;
-    int school = 0;     // 0 = any school
+    int school = 0; // 0 = any school
     std::string search;
     std::set<std::string> selected;
 };
@@ -51,7 +51,7 @@ struct SpellPageState {
     dnd::SpellList spells;
     std::string search;
     std::string newSpell;
-    std::string nameBuffer;         // new / rename dialog input
+    std::string nameBuffer; // new / rename dialog input
     bool renaming = false;
     int preparedCount = 4;
     dnd::SpellList prepared;
@@ -211,11 +211,13 @@ void DrawAddField(SpellPageState& s, FiveToolsStore& store) {
             const int score = dnd::fuzzyScore(spell.name, s.newSpell);
             if (score > 0) matches.emplace_back(score, &spell);
         }
-        std::stable_sort(matches.begin(), matches.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        std::stable_sort(matches.begin(), matches.end(),
+                         [](const auto& a, const auto& b) { return a.first > b.first; });
         // Drop duplicate names (same spell in several books).
         std::vector<const dnd::Spell*> unique;
         for (const auto& m : matches) {
-            if (std::none_of(unique.begin(), unique.end(), [&](const dnd::Spell* u) { return u->name == m.second->name; }))
+            if (std::none_of(unique.begin(), unique.end(),
+                             [&](const dnd::Spell* u) { return u->name == m.second->name; }))
                 unique.push_back(m.second);
             if (unique.size() == 8) break;
         }
@@ -417,8 +419,10 @@ void DrawImportModal(SpellPageState& s, FiveToolsStore& store) {
                 ImGui::TableNextColumn();
                 bool on = im.selected.count(spell->name) > 0;
                 if (ImGui::Checkbox("##on", &on)) {
-                    if (on) im.selected.insert(spell->name);
-                    else im.selected.erase(spell->name);
+                    if (on)
+                        im.selected.insert(spell->name);
+                    else
+                        im.selected.erase(spell->name);
                 }
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(spell->name.c_str());

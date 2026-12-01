@@ -36,7 +36,9 @@ AbilityPageState& state() {
     return s;
 }
 
-int scoreFor(const AbilityPageState& s, int ability) { return s.rolled[static_cast<std::size_t>(s.assigned[static_cast<std::size_t>(ability)])]; }
+int scoreFor(const AbilityPageState& s, int ability) {
+    return s.rolled[static_cast<std::size_t>(s.assigned[static_cast<std::size_t>(ability)])];
+}
 
 std::string modText(int score) {
     const int mod = dnd::abilityModifier(score);
@@ -121,7 +123,8 @@ void DrawTiles(ToolContext& ctx, AbilityPageState& s) {
                      modText(score).c_str(), tileSize, score == highest);
         if (ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload(kPayload, &i, sizeof(int));
-            ImGui::Text(ICON_FA_ARROWS_UP_DOWN_LEFT_RIGHT "  %s %d", dnd::kAbilityNames[static_cast<std::size_t>(i)], score);
+            ImGui::Text(ICON_FA_ARROWS_UP_DOWN_LEFT_RIGHT "  %s %d", dnd::kAbilityNames[static_cast<std::size_t>(i)],
+                        score);
             ImGui::EndDragDropSource();
         }
         if (ImGui::BeginDragDropTarget()) {
@@ -152,9 +155,10 @@ void DrawSummary(AbilityPageState& s) {
     ImGui::Text("Modifiers %+d", modSum);
     ImGui::SameLine(0, 24);
     const ImVec4 color = vsStandard > 0 ? p.success : vsStandard < 0 ? p.danger : p.textMuted;
-    ImGui::TextColored(color, vsStandard == 0 ? "Same as the standard array"
-                              : vsStandard > 0 ? "%+d above the standard array"
-                                               : "%+d below the standard array",
+    ImGui::TextColored(color,
+                       vsStandard == 0  ? "Same as the standard array"
+                       : vsStandard > 0 ? "%+d above the standard array"
+                                        : "%+d below the standard array",
                        vsStandard);
 
     ImGui::Spacing();

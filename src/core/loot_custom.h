@@ -26,7 +26,8 @@ std::optional<int> rarityIndex(const std::string& rarity);
 enum class ItemCategory { Weapon, Ammunition, Armor, Shield, Potion, Scroll, Ring, Wand, Staff, Rod, Wondrous };
 inline constexpr int kCategoryCount = 11;
 inline constexpr std::array<const char*, kCategoryCount> kCategoryNames = {
-    "Weapons", "Ammunition", "Armor", "Shields", "Potions", "Scrolls", "Rings", "Wands", "Staffs", "Rods", "Wondrous items"};
+    "Weapons", "Ammunition", "Armor",  "Shields", "Potions",       "Scrolls",
+    "Rings",   "Wands",      "Staffs", "Rods",    "Wondrous items"};
 
 ItemCategory categorize(const Item& item);
 bool isMagicItem(const Item& item); // has a common..legendary rarity

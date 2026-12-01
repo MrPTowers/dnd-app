@@ -105,15 +105,15 @@ TEST(fivetools_load_data_dir) {
     CHECK(data.spells.size() == 3);
     // spells-missing.json is listed in the index but absent -> one warning.
     CHECK(data.warnings.size() == 1);
-    const auto fireball = std::find_if(data.spells.begin(), data.spells.end(),
-                                       [](const dnd::Spell& s) { return s.name == "Fireball"; });
+    const auto fireball =
+        std::find_if(data.spells.begin(), data.spells.end(), [](const dnd::Spell& s) { return s.name == "Fireball"; });
     CHECK(fireball != data.spells.end());
     if (fireball != data.spells.end()) {
         CHECK(fireball->level == 3 && fireball->school == "Evocation");
         CHECK((fireball->classes == std::vector<std::string>{"Sorcerer", "Wizard"}));
     }
-    const auto shield = std::find_if(data.spells.begin(), data.spells.end(),
-                                     [](const dnd::Spell& s) { return s.name == "Shield"; });
+    const auto shield =
+        std::find_if(data.spells.begin(), data.spells.end(), [](const dnd::Spell& s) { return s.name == "Shield"; });
     CHECK(shield != data.spells.end() && shield->classes == std::vector<std::string>{"Wizard"});
     CHECK(data.spells.front().name == "Fire Bolt"); // sorted by level
 

@@ -14,7 +14,7 @@ struct Settings {
     ThemeId theme = ThemeId::DarkFantasy;
     float fontScale = 1.0f; // 0.9 .. 1.5, on top of DPI scaling
     bool animations = true;
-    bool viewports = true;  // allow tools to be dragged out as OS windows
+    bool viewports = true; // allow tools to be dragged out as OS windows
     bool sidebarCollapsed = false;
 
     int windowX = -1, windowY = -1; // -1 = let the OS decide
@@ -23,7 +23,7 @@ struct Settings {
     bool startMaximized = true; // open maximized every launch (otherwise restore the last size)
     int frameStyle = 0;         // window frame: 0 = automatic, 1 = app-drawn (themed), 2 = system
 
-    std::string spellList = "data/list.txt"; // seed for the first spell list (relative to assets/)
+    std::string spellList = "data/list.txt";  // seed for the first spell list (relative to assets/)
     std::string currentSpellList = "Default"; // selected list in <userConfigDir>/spell-lists
     std::string fivetoolsDir = "5etools/data";
 

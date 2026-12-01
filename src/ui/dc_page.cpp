@@ -77,8 +77,8 @@ bool DifficultyCard(dnd::Difficulty d, bool selected, const ImVec2& size, int ho
     ImGui::PushFont(fonts().heading, base * 2.0f);
     const std::string baseText = std::to_string(dnd::baseDC(d));
     const ImVec2 bs = ImGui::CalcTextSize(baseText.c_str());
-    dl->AddText(ImVec2(max.x - bs.x - pad, pos.y + (size.y - bs.y) * 0.5f), ImGui::GetColorU32(ui::WithAlpha(color, 0.9f)),
-                baseText.c_str());
+    dl->AddText(ImVec2(max.x - bs.x - pad, pos.y + (size.y - bs.y) * 0.5f),
+                ImGui::GetColorU32(ui::WithAlpha(color, 0.9f)), baseText.c_str());
     ImGui::PopFont();
     const std::string key = std::to_string(hotkey);
     dl->AddText(ImVec2(max.x - pad - ImGui::CalcTextSize(key.c_str()).x, pos.y + pad * 0.5f),

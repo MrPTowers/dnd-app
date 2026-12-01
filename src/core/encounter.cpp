@@ -13,8 +13,8 @@ int Encounter::add(Combatant combatant) {
 }
 
 void Encounter::remove(int id) {
-    const auto it = std::find_if(combatants_.begin(), combatants_.end(),
-                                 [id](const Combatant& c) { return c.id == id; });
+    const auto it =
+        std::find_if(combatants_.begin(), combatants_.end(), [id](const Combatant& c) { return c.id == id; });
     if (it == combatants_.end()) return;
     const int index = static_cast<int>(it - combatants_.begin());
     const bool wasActive = index == active_;
@@ -65,8 +65,7 @@ void Encounter::sortByInitiative() {
     const int keepId = activeId();
     std::stable_sort(combatants_.begin(), combatants_.end(), [](const Combatant& a, const Combatant& b) {
         if (a.initiative != b.initiative) return a.initiative > b.initiative;
-        if (a.initiativeModifier != b.initiativeModifier)
-            return a.initiativeModifier > b.initiativeModifier;
+        if (a.initiativeModifier != b.initiativeModifier) return a.initiativeModifier > b.initiativeModifier;
         return a.name < b.name;
     });
     setActiveById(keepId);

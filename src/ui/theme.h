@@ -13,10 +13,10 @@ struct Palette {
     ImVec4 surfaceRaised; // cards, inputs
     ImVec4 surfaceHover;
     ImVec4 border;
-    ImVec4 accent;        // primary buttons, highlights
+    ImVec4 accent; // primary buttons, highlights
     ImVec4 accentHover;
     ImVec4 accentActive;
-    ImVec4 onAccent;      // text drawn on top of the accent colour
+    ImVec4 onAccent; // text drawn on top of the accent colour
     ImVec4 text;
     ImVec4 textMuted;
     ImVec4 success;

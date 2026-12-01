@@ -36,7 +36,7 @@ namespace {
 struct CommandLine {
     std::string screenshotPath;
     int frames = 30;
-    std::string theme; // "dark", "parchment" or "contrast" (overrides the saved setting)
+    std::string theme;         // "dark", "parchment" or "contrast" (overrides the saved setting)
     int width = 0, height = 0; // window size override (screenshots)
     MyApp::LaunchOptions launch;
 };
@@ -46,15 +46,24 @@ CommandLine parseCommandLine(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         const bool hasValue = i + 1 < argc;
-        if (arg == "--screenshot" && hasValue) cl.screenshotPath = argv[++i];
-        else if (arg == "--frames" && hasValue) cl.frames = std::max(1, std::atoi(argv[++i]));
-        else if (arg == "--page" && hasValue) cl.launch.page = argv[++i];
-        else if (arg == "--open-all") cl.launch.openAllTools = true;
-        else if (arg == "--demo") cl.launch.demo = true;
-        else if (arg == "--show" && hasValue) cl.launch.show = argv[++i];
-        else if (arg == "--theme" && hasValue) cl.theme = argv[++i];
-        else if (arg == "--size" && hasValue) std::sscanf(argv[++i], "%dx%d", &cl.width, &cl.height);
-        else std::fprintf(stderr, "Ignoring unknown argument: %s\n", arg.c_str());
+        if (arg == "--screenshot" && hasValue)
+            cl.screenshotPath = argv[++i];
+        else if (arg == "--frames" && hasValue)
+            cl.frames = std::max(1, std::atoi(argv[++i]));
+        else if (arg == "--page" && hasValue)
+            cl.launch.page = argv[++i];
+        else if (arg == "--open-all")
+            cl.launch.openAllTools = true;
+        else if (arg == "--demo")
+            cl.launch.demo = true;
+        else if (arg == "--show" && hasValue)
+            cl.launch.show = argv[++i];
+        else if (arg == "--theme" && hasValue)
+            cl.theme = argv[++i];
+        else if (arg == "--size" && hasValue)
+            std::sscanf(argv[++i], "%dx%d", &cl.width, &cl.height);
+        else
+            std::fprintf(stderr, "Ignoring unknown argument: %s\n", arg.c_str());
     }
     cl.launch.screenshotMode = !cl.screenshotPath.empty();
     return cl;
@@ -166,8 +175,10 @@ int main(int argc, char** argv) {
     MyApp::SetWindowControls({
         [window] { glfwIconifyWindow(window); },
         [window] {
-            if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED)) glfwRestoreWindow(window);
-            else glfwMaximizeWindow(window);
+            if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED))
+                glfwRestoreWindow(window);
+            else
+                glfwMaximizeWindow(window);
         },
         [window] { glfwSetWindowShouldClose(window, GLFW_TRUE); },
         [window] { return glfwGetWindowAttrib(window, GLFW_MAXIMIZED) != 0; },

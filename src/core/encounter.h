@@ -11,9 +11,8 @@ namespace dnd {
 
 // The standard 5e conditions, stored as bits in Combatant::conditions.
 inline constexpr std::array<const char*, 15> kConditionNames = {
-    "Blinded",   "Charmed",   "Deafened",  "Exhaustion", "Frightened",
-    "Grappled",  "Incapacitated", "Invisible", "Paralyzed", "Petrified",
-    "Poisoned",  "Prone",     "Restrained", "Stunned",   "Unconscious"};
+    "Blinded",   "Charmed",   "Deafened", "Exhaustion", "Frightened", "Grappled", "Incapacitated", "Invisible",
+    "Paralyzed", "Petrified", "Poisoned", "Prone",      "Restrained", "Stunned",  "Unconscious"};
 
 struct Combatant {
     int id = 0; // assigned by Encounter::add

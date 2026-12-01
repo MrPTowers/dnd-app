@@ -71,7 +71,7 @@ std::vector<unsigned char> drawIcon(int size) {
         for (int x = 0; x < size; ++x) {
             const Pt p{x + 0.5f, y + 0.5f};
             if (!insidePolygon(hex, p.x, p.y)) continue;
-            unsigned char* o = &px[static_cast<std::size_t>((y * size + x) * 4)];
+            unsigned char* o = &px[(static_cast<std::size_t>(y) * size + x) * 4];
             // Vertical gradient gold.
             const float t = static_cast<float>(y) / size;
             o[0] = static_cast<unsigned char>(222 - 50 * t);

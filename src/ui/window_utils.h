@@ -36,7 +36,17 @@ private:
 bool RunningUnderWsl();
 
 // Edge or corner being resized; values match _NET_WM_MOVERESIZE directions.
-enum class ResizeEdge { None = -1, TopLeft = 0, Top = 1, TopRight = 2, Right = 3, BottomRight = 4, Bottom = 5, BottomLeft = 6, Left = 7 };
+enum class ResizeEdge {
+    None = -1,
+    TopLeft = 0,
+    Top = 1,
+    TopRight = 2,
+    Right = 3,
+    BottomRight = 4,
+    Bottom = 5,
+    BottomLeft = 6,
+    Left = 7
+};
 
 // Moves/resizes an undecorated window while the left mouse button is held. Prefers handing
 // the operation to the window manager (_NET_WM_MOVERESIZE on X11), which gives native

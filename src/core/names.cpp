@@ -52,10 +52,14 @@ std::vector<NameTable> parseNameTables(std::istream& in) {
         const auto colon = line.find(':');
         if (colon != std::string::npos) {
             const std::string category = lower(trim(line.substr(0, colon)));
-            if (category == "masculine") current = &t.masculine;
-            else if (category == "feminine") current = &t.feminine;
-            else if (category == "surname" || category == "surnames") current = &t.surnames;
-            else current = nullptr;
+            if (category == "masculine")
+                current = &t.masculine;
+            else if (category == "feminine")
+                current = &t.feminine;
+            else if (category == "surname" || category == "surnames")
+                current = &t.surnames;
+            else
+                current = nullptr;
             line = line.substr(colon + 1);
         }
         if (current) appendCsv(*current, line);
@@ -75,8 +79,7 @@ std::string generateName(const NameTable& table, NameGender gender, Rng& rng) {
     case NameGender::Masculine: firstNames = &table.masculine; break;
     case NameGender::Feminine: firstNames = &table.feminine; break;
     case NameGender::Any: {
-        const bool pickMasc = table.feminine.empty() ||
-                              (!table.masculine.empty() && rng.uniform(0, 1) == 0);
+        const bool pickMasc = table.feminine.empty() || (!table.masculine.empty() && rng.uniform(0, 1) == 0);
         firstNames = pickMasc ? &table.masculine : &table.feminine;
         break;
     }
@@ -88,13 +91,11 @@ std::string generateName(const NameTable& table, NameGender gender, Rng& rng) {
 }
 
 std::string generateSyllableName(Rng& rng) {
-    static const std::vector<std::string> onsets = {
-        "b", "br", "c", "d", "dr", "f", "g", "gr", "h", "k", "kh", "l", "m", "n",
-        "p", "r", "s", "sh", "st", "t", "th", "v", "vr", "w", "z", ""};
-    static const std::vector<std::string> vowels = {"a", "e", "i", "o", "u", "ae", "ai",
-                                                    "ei", "ia", "y", "ou"};
-    static const std::vector<std::string> codas = {"", "", "", "n", "r", "l", "th", "s",
-                                                   "x", "nd", "rn", "ld", "k"};
+    static const std::vector<std::string> onsets = {"b",  "br", "c",  "d", "dr", "f", "g", "gr", "h",
+                                                    "k",  "kh", "l",  "m", "n",  "p", "r", "s",  "sh",
+                                                    "st", "t",  "th", "v", "vr", "w", "z", ""};
+    static const std::vector<std::string> vowels = {"a", "e", "i", "o", "u", "ae", "ai", "ei", "ia", "y", "ou"};
+    static const std::vector<std::string> codas = {"", "", "", "n", "r", "l", "th", "s", "x", "nd", "rn", "ld", "k"};
     const int syllables = rng.uniform(2, 3);
     std::string name;
     for (int i = 0; i < syllables; ++i) {

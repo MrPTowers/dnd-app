@@ -18,7 +18,8 @@ void DrawAppearance(ToolContext& ctx) {
     dnd::Settings& s = ctx.settings;
 
     ui::SectionLabel("Theme");
-    const char* themes[] = {ICON_FA_MOON "  Dark fantasy", ICON_FA_SCROLL "  Parchment", ICON_FA_CIRCLE_HALF_STROKE "  High contrast"};
+    const char* themes[] = {ICON_FA_MOON "  Dark fantasy", ICON_FA_SCROLL "  Parchment",
+                            ICON_FA_CIRCLE_HALF_STROKE "  High contrast"};
     int theme = static_cast<int>(s.theme);
     if (ui::SegmentedControl("theme", themes, 3, &theme)) {
         s.theme = static_cast<dnd::ThemeId>(theme);
@@ -72,8 +73,9 @@ void DrawLayout(ToolContext& ctx) {
     }
     ImGui::SameLine();
     if (ui::DangerButton(ICON_FA_ROTATE_LEFT "  Reset all settings")) {
-        ui::RequestConfirm("Reset all settings?", "Theme, text size and other preferences go back to their defaults. "
-                                                  "Spell lists and favourites are kept.",
+        ui::RequestConfirm("Reset all settings?",
+                           "Theme, text size and other preferences go back to their defaults. "
+                           "Spell lists and favourites are kept.",
                            "Reset", [&ctx] {
                                dnd::Settings& s = ctx.settings;
                                const dnd::Settings defaults = dnd::loadSettings(dnd::configPath(), "");

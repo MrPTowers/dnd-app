@@ -61,8 +61,10 @@ void DrawToolCard(ToolContext& ctx, const ToolCard& card, const ImVec2& size) {
     const bool actionClicked = ImGui::Button(card.actionLabel);
     ImGui::PopStyleColor(2);
     if (actionClicked) {
-        if (card.action) card.action(ctx);
-        else ctx.navigate(card.pageId);
+        if (card.action)
+            card.action(ctx);
+        else
+            ctx.navigate(card.pageId);
     } else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered()) {
         ctx.navigate(card.pageId);
     }
@@ -121,13 +123,26 @@ void DrawHomePage(ToolContext& ctx) {
          ICON_FA_DICE "  Roll Moderate DC", [](ToolContext& c) { QuickRollDC(c, 2); }},
         {"abilities", ICON_FA_DUMBBELL, "Ability Scores", "Roll six scores and arrange them by dragging.",
          ICON_FA_DICE "  Roll stats", [](ToolContext& c) { QuickRollAbilities(c); }},
-        {"spells", ICON_FA_BOOK_OPEN, "Spells", "Keep spell lists and prepare a random selection.",
-         ICON_FA_BOOK_OPEN "  Prepare spells", {}},
+        {"spells",
+         ICON_FA_BOOK_OPEN,
+         "Spells",
+         "Keep spell lists and prepare a random selection.",
+         ICON_FA_BOOK_OPEN "  Prepare spells",
+         {}},
         {"names", ICON_FA_SIGNATURE, "Names", "Instant names for any ancestry, or invented ones.",
          ICON_FA_FEATHER_POINTED "  Generate names", [](ToolContext& c) { QuickGenerateNames(c); }},
-        {"encounter", ICON_FA_KHANDA, "Encounter", "Track initiative, turns, hit points and conditions.",
-         ICON_FA_KHANDA "  Open tracker", {}},
-        {"loot", ICON_FA_COINS, "Loot", "Treasure for single monsters or a whole hoard.", ICON_FA_COINS "  Roll treasure", {}},
+        {"encounter",
+         ICON_FA_KHANDA,
+         "Encounter",
+         "Track initiative, turns, hit points and conditions.",
+         ICON_FA_KHANDA "  Open tracker",
+         {}},
+        {"loot",
+         ICON_FA_COINS,
+         "Loot",
+         "Treasure for single monsters or a whole hoard.",
+         ICON_FA_COINS "  Roll treasure",
+         {}},
     };
 
     const std::string combat = EncounterStatusLine();
