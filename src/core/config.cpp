@@ -1,6 +1,13 @@
 #include "core/config.h"
 
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <system_error>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 #ifndef DND_ASSETS_DIR
 #define DND_ASSETS_DIR "assets"
@@ -17,9 +24,36 @@ std::string trim(const std::string& s) {
 }
 } // namespace
 
-std::string assetPath(const std::string& relative) {
-    return std::string(DND_ASSETS_DIR) + "/" + relative;
+namespace {
+std::string executableDir() {
+#if defined(_WIN32)
+    wchar_t buffer[MAX_PATH * 4];
+    const DWORD length = GetModuleFileNameW(nullptr, buffer, static_cast<DWORD>(std::size(buffer)));
+    if (length == 0) return "";
+    return std::filesystem::path(std::wstring(buffer, length)).parent_path().u8string();
+#else
+    std::error_code ec;
+    const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+    return ec ? std::string() : exe.parent_path().string();
+#endif
 }
+
+// assets/ directory: $DND_APP_ASSETS, else assets/ next to the executable (installed or
+// Windows builds), else the source tree the app was built from (development).
+const std::string& assetsDir() {
+    static const std::string dir = [] {
+        if (const char* env = std::getenv("DND_APP_ASSETS"); env && *env) return std::string(env);
+        std::error_code ec;
+        const std::string exeDir = executableDir();
+        if (!exeDir.empty() && std::filesystem::exists(std::filesystem::path(exeDir) / "assets" / "fonts", ec))
+            return exeDir + "/assets";
+        return std::string(DND_ASSETS_DIR);
+    }();
+    return dir;
+}
+} // namespace
+
+std::string assetPath(const std::string& relative) { return assetsDir() + "/" + relative; }
 
 std::string resolveAssetPath(const std::string& path) {
     const bool isAbsolute = (!path.empty() && (path[0] == '/' || path[0] == '\\')) ||
