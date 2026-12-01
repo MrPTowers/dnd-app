@@ -426,6 +426,20 @@ std::string EncounterStatusLine() {
            "'s turn";
 }
 
+bool EncounterNextTurn() {
+    dnd::Encounter& e = state().encounter;
+    if (!e.started()) return false;
+    e.nextTurn();
+    return true;
+}
+
+bool EncounterPreviousTurn() {
+    dnd::Encounter& e = state().encounter;
+    if (!e.started()) return false;
+    e.previousTurn();
+    return true;
+}
+
 // Sample encounter for --demo screenshots.
 void DemoEncounter(ToolContext& ctx) {
     EncounterPageState& s = state();
@@ -487,8 +501,11 @@ void DrawEncounterPage(ToolContext& ctx) {
         ImGui::SameLine();
     }
     if (ui::DangerButton(ICON_FA_TRASH "  Clear all"))
-        ui::RequestConfirm("Clear the encounter?", "All combatants will be removed.", "Clear all",
-                           [&s] { s.encounter.clear(); });
+        ui::RequestConfirm("Clear the encounter?", "All combatants will be removed.", "Clear all", [&s] {
+            const dnd::Encounter snapshot = s.encounter;
+            s.encounter.clear();
+            Toast("Encounter cleared", ToastKind::Info, [&s, snapshot] { s.encounter = snapshot; });
+        });
 
     DrawCombatantRows(s, false, "##active_rows");
 

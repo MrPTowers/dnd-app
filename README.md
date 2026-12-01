@@ -13,6 +13,9 @@ Open any tool from the **Tools** menu; each one is a dockable window.
 - **Encounter Tracker** – initiative order, turns and rounds, HP and conditions.
 - **Loot Generator** – individual treasure and hoards from the DMG tables (requires 5etools data; coins only without it).
 
+Press **Ctrl+K** for the command palette and **F1** for all keyboard shortcuts. Tools can be popped out
+into their own windows, or docked side by side in **Workspace** mode (Ctrl+Shift+W).
+
 ## Building
 
 Requirements: CMake ≥ 3.15, a C++17 compiler, GLFW 3.3+ and OpenGL development headers
@@ -29,6 +32,10 @@ Run the unit tests with:
 ```bash
 ctest --test-dir build --output-on-failure
 ```
+
+Developer flags: `--page <id>` (home, dc, abilities, spells, names, encounter, loot, settings, workspace, gallery),
+`--demo` (sample results), `--show history|palette|shortcuts`, `--theme dark|parchment|contrast` and
+`--screenshot out.png [--frames N]` (renders, saves a PNG and exits, using a temporary settings folder).
 
 Pass `-DDND_BUILD_APP=OFF` to build only the core library and tests (no GLFW/OpenGL needed).
 
@@ -56,7 +63,8 @@ Or point the app at the `data/` folder of an existing 5etools copy from **Tools 
 
 - Fonts: [Inter](https://rsms.me/inter/) and [Cinzel](https://fonts.google.com/specimen/Cinzel) (SIL Open Font License),
   [Font Awesome Free](https://fontawesome.com) solid icons (SIL OFL); licences in `assets/fonts/licenses/`.
-- `external/IconFontCppHeaders` (zlib), `external/stb/stb_image_write.h` (public domain / MIT).
+- `external/IconFontCppHeaders` (zlib), `external/stb/stb_image_write.h` (public domain / MIT),
+  `external/portable-file-dialogs` (WTFPL).
 
 User settings and the window layout are stored in `~/.config/dnd-app/` (Linux), `%APPDATA%\dnd-app\` (Windows)
 or `~/Library/Application Support/dnd-app/` (macOS). `assets/config/app.conf` only provides defaults.
