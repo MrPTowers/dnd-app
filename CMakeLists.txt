@@ -38,6 +38,7 @@ add_library(dnd_core STATIC
     src/core/dice.cpp
     src/core/fivetools.cpp
     src/core/loot.cpp
+    src/core/loot_custom.cpp
     src/core/settings.cpp
     src/core/user_paths.cpp
     src/core/text.cpp
@@ -110,6 +111,7 @@ if(DND_BUILD_TESTS)
         tests/test_encounter.cpp
         tests/test_fivetools.cpp
         tests/test_loot.cpp
+        tests/test_loot_custom.cpp
         tests/test_settings.cpp
         tests/test_text.cpp
     )

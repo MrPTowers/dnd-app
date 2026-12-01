@@ -21,6 +21,8 @@ struct LootItem {
     std::string name;
     std::string rarity; // from items.json when known
     std::string note;   // e.g. "choose a type" for generic entries
+    std::string table;  // DMG magic item table it was rolled on ("A".."I"), if any
+    int valueGp = 0;    // price used by budget mode (0 = not priced)
 };
 
 struct TreasureGroup {
