@@ -3,9 +3,11 @@
 // app isn't sure about. Nothing is moved until the plan is applied.
 
 #include "core/campaign.h"
+#include "core/log.h"
 #include "core/note.h"
 #include "core/reorganize.h"
 #include "core/text.h"
+#include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/theme.h"
@@ -37,6 +39,7 @@ struct ReorgState {
     bool dirty = true;
     bool groupsLoaded = false;
     std::string filter;
+    std::string lastResult; // summary of the last apply / undo
 };
 
 ReorgState& state() {
@@ -104,6 +107,41 @@ void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
     ImGui::TextColored(p.textMuted, "Templates, attachments, .obsidian and DnD Toolbox folders are never moved.");
 }
 
+std::string backupRoot() { return dnd::userFile("vault-backups"); }
+
+std::string summarize(const dnd::ReorgResult& r, bool undo) {
+    std::string text = undo ? "Undone: " + std::to_string(r.moved) + " notes moved back"
+                            : "Moved " + std::to_string(r.moved) + " notes";
+    if (!undo && r.attachmentsMoved) text += " and " + std::to_string(r.attachmentsMoved) + " attachments";
+    if (!undo && r.linksRewritten) text += ", updated " + std::to_string(r.linksRewritten) + " links";
+    text += ".";
+    if (!r.errors.empty()) text += " " + std::to_string(r.errors.size()) + " problems (see the log file).";
+    return text;
+}
+
+void ApplyPlan(ReorgState& s) {
+    if (dnd::isObsidianRunning()) {
+        Toast("Close Obsidian first: moving notes while it's open can make it lose or duplicate them.",
+              ToastKind::Warning);
+        return;
+    }
+    std::vector<dnd::PlannedMove> approved;
+    for (std::size_t i = 0; i < s.plan.size(); ++i)
+        if (s.approved[i] && !s.plan[i].to.empty()) approved.push_back(s.plan[i]);
+    ui::RequestConfirm("Move " + std::to_string(approved.size()) + " notes?",
+                       "A backup of every file that moves or changes is kept, and the whole reorganization can be "
+                       "undone from this window.",
+                       "Move notes", [approved] {
+                           ReorgState& st = state();
+                           const auto result = dnd::applyReorganization(vaultStore().index(), approved, backupRoot());
+                           for (const auto& e : result.errors) dnd::log::warning("Reorganize: " + e);
+                           st.lastResult = summarize(result, false);
+                           Toast(st.lastResult, result.errors.empty() ? ToastKind::Success : ToastKind::Warning);
+                           vaultStore().refreshSoon();
+                           st.dirty = true;
+                       });
+}
+
 void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
     const Palette& p = palette();
     if (s.folders.empty()) {
@@ -127,6 +165,16 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
     }
     ImGui::SameLine();
     if (ImGui::SmallButton("Approve none")) s.approved.assign(s.plan.size(), false);
+    ImGui::SameLine(0, 16);
+    ImGui::BeginDisabled(chosen == 0);
+    const std::string apply = std::string(ICON_FA_TRUCK_RAMP_BOX "  Move ") + std::to_string(chosen) + " notes";
+    if (ui::PrimaryButton(apply.c_str())) ApplyPlan(s);
+    ImGui::EndDisabled();
+    if (!s.lastResult.empty()) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(p.success, "%s", s.lastResult.c_str());
+        ImGui::PopTextWrapPos();
+    }
     ui::SearchBox("##plan_filter", s.filter, "Filter notes", ImGui::GetFontSize() * 16);
 
     // After: destination folders with the notes moving into them.
