@@ -1,8 +1,10 @@
 #include "core/loot.h"
 
 #include "core/dice.h"
+#include "core/text.h"
 
 #include <algorithm>
+#include <optional>
 
 namespace dnd {
 
@@ -66,11 +68,32 @@ const std::string& pickOne(const std::vector<std::string>& v, Rng& rng) {
     return v[static_cast<std::size_t>(rng.uniform(0, static_cast<int>(v.size()) - 1))];
 }
 
-LootItem resolveEntry(const MagicItemEntry& entry, const ItemData* items, Rng& rng) {
+// A random magic item of `rarity`, preferring `source` ("" = any book).
+std::optional<LootItem> randomItemOfRarity(const ItemData& items, const std::string& rarity, const std::string& source,
+                                           Rng& rng) {
+    std::vector<const Item*> pool, fallback;
+    for (const Item& it : items.items) {
+        if (!equalsIgnoreCase(it.rarity, rarity)) continue;
+        fallback.push_back(&it);
+        if (source.empty() || it.source == source) pool.push_back(&it);
+    }
+    const auto& from = pool.empty() ? fallback : pool;
+    if (from.empty()) return std::nullopt;
+    const Item* chosen = from[static_cast<std::size_t>(rng.uniform(0, static_cast<int>(from.size()) - 1))];
+    LootItem item;
+    item.name = chosen->name;
+    item.rarity = chosen->rarity;
+    item.source = chosen->source;
+    return item;
+}
+
+LootItem resolveEntry(const MagicItemEntry& entry, const ItemData* items, Rng& rng, const std::string& source) {
     if (!entry.subtable.empty()) {
         const int roll = rng.die(std::max(1, dieSizeFor(entry.subtable)));
-        if (const auto* sub = rowFor(entry.subtable, roll)) return resolveEntry(*sub, items, rng);
+        if (const auto* sub = rowFor(entry.subtable, roll)) return resolveEntry(*sub, items, rng, source);
     }
+    if (entry.chooseKind == "fromMatching" && !entry.choices.empty() && items)
+        if (auto picked = randomItemOfRarity(*items, entry.choices.front(), source, rng)) return *picked;
     LootItem item;
     item.name = entry.item;
     if (entry.chooseKind == "fromItems" && !entry.choices.empty()) {
@@ -96,8 +119,12 @@ LootItem resolveEntry(const MagicItemEntry& entry, const ItemData* items, Rng& r
             item.name = pickOne(group->second, rng);
             item.note.clear();
         }
-        if (const Item* known = items->find(item.name, "DMG")) item.rarity = known->rarity;
+        if (const Item* known = items->find(item.name, source)) {
+            item.rarity = known->rarity;
+            item.source = known->source;
+        }
     }
+    if (item.source.empty()) item.source = source;
     return item;
 }
 
@@ -130,14 +157,43 @@ LootResult generateIndividualLoot(const LootData& loot, int cr, Rng& rng, const 
 
 LootItem rollMagicItem(const MagicItemTable& table, const ItemData* items, Rng& rng) {
     const int roll = rng.uniform(1, std::max(1, dieSizeFor(table.rows)));
-    if (const MagicItemEntry* entry = rowFor(table.rows, roll)) return resolveEntry(*entry, items, rng);
+    if (const MagicItemEntry* entry = rowFor(table.rows, roll)) return resolveEntry(*entry, items, rng, table.source);
     LootItem unknown;
     unknown.name = "Unknown item (table " + table.type + ")";
     unknown.table = table.type;
     return unknown;
 }
 
-LootResult generateHoardLoot(const LootData& loot, const ItemData* items, int cr, Rng& rng, const std::string& source) {
+LootItem rollRandomByLevel(const LootData& loot, const ItemData* items, int cr, const std::string& theme, Rng& rng) {
+    const char* band = cr <= 4    ? "byLevel.1-4"
+                       : cr <= 10 ? "byLevel.5-10"
+                       : cr <= 16 ? "byLevel.11-16"
+                                  : "byLevel.17-20";
+    std::string rarity = "uncommon";
+    if (const MagicItemTable* byLevel = loot.findMagicItemTable("XDMG", band)) {
+        const int roll = rng.uniform(1, std::max(1, dieSizeFor(byLevel->rows)));
+        if (const MagicItemEntry* e = rowFor(byLevel->rows, roll); e && !e->choices.empty())
+            rarity = e->choices.front();
+    }
+    const std::string chosenTheme = theme.empty() ? kItemThemes[rng.uniform(0, 3)] : theme;
+    if (const MagicItemTable* t = loot.findMagicItemTable("XDMG", chosenTheme + "." + rarity)) {
+        LootItem item = rollMagicItem(*t, items, rng);
+        item.table = chosenTheme + "." + rarity;
+        if (item.rarity.empty()) item.rarity = rarity;
+        return item;
+    }
+    if (items)
+        if (auto picked = randomItemOfRarity(*items, rarity, "XDMG", rng)) return *picked;
+    LootItem unknown;
+    unknown.name = "A " + rarity + " magic item";
+    unknown.rarity = rarity;
+    unknown.note = "choose a matching item";
+    unknown.source = "XDMG";
+    return unknown;
+}
+
+LootResult generateHoardLoot(const LootData& loot, const ItemData* items, int cr, Rng& rng, const std::string& source,
+                             const std::string& theme) {
     const LootTable* table = loot.findHoard(source, cr);
     if (!table) return missingTable("treasure hoard", cr);
     LootResult result;
@@ -152,8 +208,12 @@ LootResult generateHoardLoot(const LootData& loot, const ItemData* items, int cr
                  "art object", result.artObjects, result, rng);
 
     for (const MagicItemRoll& magic : row->magicItems) {
-        const MagicItemTable* itemTable = loot.findMagicItemTable(source, magic.table);
         const int count = rollAmount(magic.amount, result, rng);
+        if (magic.table == "randomByLevel") {
+            for (int i = 0; i < count; ++i) result.magicItems.push_back(rollRandomByLevel(loot, items, cr, theme, rng));
+            continue;
+        }
+        const MagicItemTable* itemTable = loot.findMagicItemTable(source, magic.table);
         if (!itemTable) {
             result.warnings.push_back("Missing magic item table " + magic.table + ".");
             continue;

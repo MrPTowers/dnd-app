@@ -22,7 +22,14 @@ struct LootItem {
     std::string note;   // e.g. "choose a type" for generic entries
     std::string table;  // DMG magic item table it was rolled on ("A".."I"), if any
     int valueGp = 0;    // price used by budget mode (0 = not priced)
+    std::string source; // book from items.json ("DMG", "XDMG", ...), "" if unknown
+
+    // 2024 for the 2024 core books (XDMG, XPHB, ...), else 2014; 0 when the book is unknown.
+    int edition() const { return source.empty() ? 0 : is2024Source(source) ? 2024 : 2014; }
 };
+
+// 2024 magic item themes (XDMG): arcana, armaments, implements, relics.
+inline constexpr const char* kItemThemes[] = {"arcana", "armaments", "implements", "relics"};
 
 struct TreasureGroup {
     int gpEach = 0;
@@ -35,6 +42,7 @@ struct LootResult {
     std::vector<TreasureGroup> artObjects;
     std::vector<LootItem> magicItems;
     std::vector<std::string> warnings;
+    std::string tables; // "2014 (DMG)" / "2024 (XDMG)" when rolled on official tables
 
     int totalValueGp() const; // coins + gems + art (magic items excluded)
 };
@@ -44,8 +52,13 @@ LootResult generateIndividualLoot(const LootData& loot, int cr, Rng& rng, const 
 
 // Rolls a treasure hoard: fixed coins plus one d100 row of gems/art/magic items.
 // items (optional) is used to annotate rarity and expand item groups.
+// For 2024 (XDMG) hoards, "randomByLevel" rolls use `theme` ("" = random theme).
 LootResult generateHoardLoot(const LootData& loot, const ItemData* items, int cr, Rng& rng,
-                             const std::string& source = "DMG");
+                             const std::string& source = "DMG", const std::string& theme = "");
+
+// 2024 random magic item for a CR: rarity from the "by level" table, then the theme table
+// of that rarity (theme "" = random).
+LootItem rollRandomByLevel(const LootData& loot, const ItemData* items, int cr, const std::string& theme, Rng& rng);
 
 // Rolls one item from a magic item table ("A".."I").
 LootItem rollMagicItem(const MagicItemTable& table, const ItemData* items, Rng& rng);

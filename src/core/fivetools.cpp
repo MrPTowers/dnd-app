@@ -95,8 +95,12 @@ MagicItemEntry parseMagicItemEntry(const json& r) {
             if (value.is_array())
                 for (const json& v : value)
                     if (v.is_string()) entry.choices.push_back(stripSource(v.get<std::string>()));
+            // 2024: {"fromMatching": {"rarity": "rare"}} -> choices = {"rare"}
+            if (value.is_object() && value.contains("rarity") && value["rarity"].is_string())
+                entry.choices.push_back(value["rarity"].get<std::string>());
         }
-        if (entry.item.empty() && !entry.choices.empty()) entry.item = entry.choices.front();
+        if (entry.item.empty() && !entry.choices.empty() && entry.chooseKind != "fromMatching")
+            entry.item = entry.choices.front();
     }
     for (const json& sub : r.value("table", json::array())) entry.subtable.push_back(parseMagicItemEntry(sub));
     return entry;
