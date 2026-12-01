@@ -7,6 +7,7 @@
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/user_paths.h"
+#include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
 #include "ui/theme.h"
@@ -168,7 +169,7 @@ void OpenNpcDialog(const std::string& name, const std::vector<std::string>& line
     d.name = name;
     d.lines = lines;
     d.properties = properties;
-    d.folder = dnd::folderForTag(vault, "npc");
+    d.folder = LayoutFolder("npc");
     d.templatePath.clear();
     for (const auto& n : vault.notes()) // prefer the vault's NPC template
         if ((n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0) &&

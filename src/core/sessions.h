@@ -67,7 +67,9 @@ struct CreatedSession {
 
 // Creates "<sessionFolder>/<date>.md" as the next session of `group` and links it from the
 // previous one. Fails if a note for that date already exists.
+// `folder` overrides the usual session folder (e.g. "<campaign>/Sessions").
 std::optional<CreatedSession> createSessionNote(const VaultIndex& vault, const std::string& date,
-                                                const std::string& group, std::string* error = nullptr);
+                                                const std::string& group, std::string* error = nullptr,
+                                                const std::string& folder = "");
 
 } // namespace dnd

@@ -56,6 +56,11 @@ TEST(sessions_create_next_and_link_previous) {
     // A group's first session.
     const auto first = dnd::createSessionNote(vault, "2026-06-01", "NEW");
     CHECK(first && first->note.number == 1 && !first->updatedPrevious);
+    // A campaign's own Sessions folder (vault layout) can be given explicitly.
+    vault.refresh();
+    const auto inCampaign = dnd::createSessionNote(vault, "2026-06-08", "NEW", nullptr, "Campaigns/New/Sessions");
+    CHECK(inCampaign && inCampaign->note.path == "Campaigns/New/Sessions/2026-06-08.md" &&
+          inCampaign->note.number == 2);
     fs::remove_all(root);
 }
 

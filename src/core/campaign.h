@@ -134,6 +134,8 @@ public:
 
     // Session notes group code ("HP"), stored as "session-group" in Campaign.md.
     std::string sessionGroup() const;
+    // Any property of Campaign.md ("" if missing), e.g. "folder-npc" layout overrides.
+    std::string property(const std::string& key) const;
     bool setSessionGroup(const std::string& group, std::string* error = nullptr) const;
 
     // Party
