@@ -6,9 +6,11 @@
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
+#include "ui/markdown_view.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_store.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -396,6 +398,70 @@ void DrawLootLog() {
         ImGui::TextColored(p.textMuted, "%zu older entries in Loot Log.md", store.lootLog.size() - shown);
 }
 
+void DrawSessions(ToolContext& ctx) {
+    CampaignStore& store = campaigns();
+    const Palette& p = palette();
+    static std::string groupInput;
+    static int groupFor = -1;
+    if (groupFor != store.generation) { // campaign opened or reloaded
+        groupInput = store.sessionGroup.empty() ? SuggestSessionGroup() : store.sessionGroup;
+        groupFor = store.generation;
+    }
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Session group");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+    ImGui::InputText("##group", &groupInput);
+    ui::Tooltip("The \"group\" property your session notes use for this campaign");
+    ImGui::SameLine();
+    const bool changed = dnd::trim(groupInput) != store.sessionGroup;
+    ImGui::BeginDisabled(!changed || dnd::trim(groupInput).empty());
+    if (ImGui::Button(store.sessionGroup.empty() ? "Use" : "Save")) SetSessionGroup(groupInput);
+    ImGui::EndDisabled();
+    if (store.sessionGroup.empty()) {
+        ImGui::TextColored(p.textMuted, "Confirm the group code to list and create session notes.");
+        return;
+    }
+    if (!vaultStore().ready()) {
+        ImGui::TextColored(p.textMuted, "Indexing the vault...");
+        return;
+    }
+    const auto sessions = CampaignSessions();
+    ImGui::SameLine(0, 24);
+    if (ui::PrimaryButton(ICON_FA_PLUS "  New session note")) {
+        const std::string path = CreateTodaySession();
+        if (!path.empty()) OpenNoteInBrowser(ctx, path);
+    }
+    ui::Tooltip(("Creates today's note as session " +
+                 std::to_string(sessions.empty() ? 1 : sessions.back().number + 1) + ", linked from the previous one")
+                    .c_str());
+    if (sessions.empty()) {
+        ImGui::TextColored(p.textMuted, "No session notes with group %s yet.", store.sessionGroup.c_str());
+        return;
+    }
+    ImGui::Spacing();
+    const std::size_t shown = std::min<std::size_t>(sessions.size(), 5);
+    for (std::size_t i = 0; i < shown; ++i) {
+        const auto& session = sessions[sessions.size() - 1 - i];
+        ImGui::PushID(session.path.c_str());
+        if (ui::IconButton(ICON_FA_BOOK_OPEN, "Open in Notes")) OpenNoteInBrowser(ctx, session.path);
+        ImGui::SameLine();
+        const std::string label = "Session " + std::to_string(session.number) + "  -  " + session.date;
+        if (ImGui::TreeNodeEx("##recap", ImGuiTreeNodeFlags_SpanAvailWidth, "%s", label.c_str())) {
+            if (const auto text = vaultStore().index().text(session.path)) {
+                MarkdownContext md;
+                md.vault = &vaultStore().index();
+                md.notePath = session.path;
+                md.rng = &ctx.rng;
+                md.openNote = [&ctx](const std::string& path) { OpenNoteInBrowser(ctx, path); };
+                RenderMarkdown(dnd::Note::parse(*text).body, md);
+            }
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+}
+
 void DrawCampaignHeader() {
     CampaignStore& store = campaigns();
     const Palette& p = palette();
@@ -471,6 +537,10 @@ void DrawCampaignPage(ToolContext& ctx) {
     ImGui::Spacing();
     ui::BeginCard("loot", "Loot log", ICON_FA_COINS);
     DrawLootLog();
+    ui::EndCard();
+    ImGui::Spacing();
+    ui::BeginCard("sessions", "Session notes", ICON_FA_FEATHER_POINTED);
+    DrawSessions(ctx);
     ui::EndCard();
     ImGui::EndChild();
     if (twoColumns) ImGui::SameLine();

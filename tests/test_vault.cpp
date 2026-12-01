@@ -38,7 +38,7 @@ TEST(vault_index_notes_tags_links) {
     const std::string root = copyVault("index");
     dnd::VaultIndex vault;
     CHECK(vault.open(root));
-    CHECK(vault.notes().size() == 8);
+    CHECK(vault.notes().size() == 11);
     const auto* annabar = vault.find("World/Places/Annabar.md");
     CHECK(annabar != nullptr);
     if (!annabar) return;

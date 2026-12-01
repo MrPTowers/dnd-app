@@ -823,6 +823,20 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
                                       " (" + withThousands(r.totalValueGp() + magicValue(r)) + " gp)";
             AddLootToLog(title, lines);
         }
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Add to session note")) {
+            std::vector<std::string> bullets;
+            const std::string text = resultAsText(r);
+            std::size_t start = 0;
+            while (start < text.size()) {
+                const std::size_t end = text.find('\n', start);
+                const std::string line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
+                if (!line.empty()) bullets.push_back("- " + line);
+                if (end == std::string::npos) break;
+                start = end + 1;
+            }
+            AppendToSession("Loot", bullets);
+        }
     }
     if (!budget) {
         ImGui::SameLine();

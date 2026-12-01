@@ -405,6 +405,21 @@ std::string Campaign::name() const { return fs::u8path(folder_).filename().u8str
 
 std::string Campaign::dataDir() const { return join(join(vaultRoot_, folder_), kDataFolder); }
 
+std::string Campaign::sessionGroup() const {
+    const auto text = readFile(join(dataDir(), "Campaign.md"));
+    return text ? Note::parse(*text).get("session-group", "") : "";
+}
+
+bool Campaign::setSessionGroup(const std::string& group, std::string* error) const {
+    const std::string path = join(dataDir(), "Campaign.md");
+    Note note = Note::parse(readFile(path).value_or(""));
+    if (group.empty())
+        note.remove("session-group");
+    else
+        note.set("session-group", group);
+    return writeFileAtomic(path, note.serialize(), error);
+}
+
 std::vector<PartyMember> Campaign::loadParty() const {
     std::vector<PartyMember> party;
     for (const fs::path& file : markdownFiles(fs::u8path(join(dataDir(), "Party")))) {

@@ -721,6 +721,7 @@ void RenderUI() {
     commands = BuildCommands(app, ctx);
     DrawCommandPalette(commands);
     DrawShortcutSheet();
+    DrawSessionAppendDialog();
     ui::DrawConfirmDialog();
     DrawToasts();
     AutosaveTick();

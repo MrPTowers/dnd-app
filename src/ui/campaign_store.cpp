@@ -1,13 +1,19 @@
 #include "ui/campaign_store.h"
 
 #include "core/log.h"
+#include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
 #include "ui/vault_store.h"
+#include "ui/widgets.h"
+
+#include <imgui.h>
 
 #include <algorithm>
+#include <cctype>
 #include <ctime>
+#include <sstream>
 
 namespace MyApp {
 
@@ -70,6 +76,7 @@ void CampaignStore::close() {
 void CampaignStore::reload() {
     if (!campaign) return;
     vaultStore().refreshSoon(); // the app may just have written notes
+    sessionGroup = campaign->sessionGroup();
     party = campaign->loadParty();
     encounters = campaign->loadEncounters();
     lootLog = campaign->loadLootLog();
@@ -163,6 +170,170 @@ bool AddLootToLog(const std::string& title, const std::vector<std::string>& line
     store.lootLog = store.campaign->loadLootLog();
     Toast("Added to the " + store.campaign->name() + " loot log", ToastKind::Success);
     return true;
+}
+
+// ---- Session notes ----------------------------------------------------------------------
+
+namespace {
+struct PendingAppend {
+    bool open = false;
+    std::string title;
+    std::vector<std::string> lines;
+};
+PendingAppend& pending() {
+    static PendingAppend p;
+    return p;
+}
+
+bool appendToNote(const std::string& relativePath, const std::string& title, const std::vector<std::string>& lines) {
+    const dnd::VaultIndex& vault = vaultStore().index();
+    const std::string path = vault.absolutePath(relativePath);
+    const auto text = dnd::readFile(path);
+    std::string error;
+    if (!text || !dnd::writeFileAtomic(path, dnd::appendToToolboxSection(*text, title, lines), &error)) {
+        Toast("Couldn't update " + relativePath + (error.empty() ? "" : ": " + error), ToastKind::Error);
+        return false;
+    }
+    vaultStore().refreshSoon();
+    Toast("Added to " + relativePath, ToastKind::Success);
+    return true;
+}
+} // namespace
+
+std::vector<dnd::SessionNote> CampaignSessions() {
+    const CampaignStore& store = campaigns();
+    if (!store.active() || store.sessionGroup.empty() || !vaultStore().ready()) return {};
+    return dnd::listSessions(vaultStore().index(), store.sessionGroup);
+}
+
+std::string SuggestSessionGroup() {
+    const CampaignStore& store = campaigns();
+    if (!vaultStore().ready()) return "";
+    std::string initials;
+    if (store.active()) {
+        std::istringstream words(store.campaign->name());
+        std::string w;
+        while (words >> w)
+            if (!dnd::equalsIgnoreCase(w, "the") && !dnd::equalsIgnoreCase(w, "a") && !dnd::equalsIgnoreCase(w, "an"))
+                initials += static_cast<char>(std::toupper(static_cast<unsigned char>(w[0])));
+    }
+    if (!initials.empty() && !dnd::listSessions(vaultStore().index(), initials).empty()) return initials;
+    return initials.empty() ? dnd::guessSessionGroup(vaultStore().index()) : initials;
+}
+
+bool SetSessionGroup(const std::string& group) {
+    CampaignStore& store = campaigns();
+    if (!store.active()) return false;
+    std::string error;
+    if (!store.campaign->setSessionGroup(dnd::trim(group), &error)) {
+        Toast("Couldn't save the session group: " + error, ToastKind::Error);
+        return false;
+    }
+    store.sessionGroup = dnd::trim(group);
+    vaultStore().refreshSoon();
+    return true;
+}
+
+std::string CreateTodaySession() {
+    const CampaignStore& store = campaigns();
+    if (!store.active() || store.sessionGroup.empty() || !vaultStore().ready()) return "";
+    std::string error;
+    const auto created = dnd::createSessionNote(vaultStore().index(), today(), store.sessionGroup, &error);
+    if (!created) {
+        Toast("Couldn't create the session note: " + error, ToastKind::Error);
+        return "";
+    }
+    vaultStore().refreshSoon();
+    Toast("Created session " + std::to_string(created->note.number) + " (" + created->note.path + ")",
+          ToastKind::Success);
+    return created->note.path;
+}
+
+void AppendToSession(const std::string& title, const std::vector<std::string>& lines) {
+    const CampaignStore& store = campaigns();
+    if (!store.active()) return;
+    if (store.sessionGroup.empty()) {
+        Toast("Set the campaign's session group on the Campaign page first", ToastKind::Warning);
+        return;
+    }
+    for (const auto& s : CampaignSessions())
+        if (s.date == today() || s.title == today()) {
+            appendToNote(s.path, title, lines);
+            return;
+        }
+    pending() = {true, title, lines};
+}
+
+void DrawSessionAppendDialog() {
+    PendingAppend& p = pending();
+    if (p.open) {
+        ImGui::OpenPopup("Add to a session note");
+        p.open = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal("Add to a session note", nullptr,
+                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+        return;
+    ImGui::TextUnformatted(("There's no session note for today (" + today() + ").").c_str());
+    ImGui::Spacing();
+    if (ui::PrimaryButton("Create today's session note")) {
+        const std::string path = CreateTodaySession();
+        if (!path.empty()) {
+            // The index hasn't seen the new file yet; append directly.
+            const std::string full = vaultStore().index().absolutePath(path);
+            if (const auto text = dnd::readFile(full))
+                dnd::writeFileAtomic(full, dnd::appendToToolboxSection(*text, p.title, p.lines), nullptr);
+            vaultStore().refreshSoon();
+        }
+        ImGui::CloseCurrentPopup();
+    }
+    const auto sessions = CampaignSessions();
+    if (!sessions.empty()) {
+        ImGui::Spacing();
+        ui::SectionLabel("Or add it to a recent session");
+        const std::size_t shown = std::min<std::size_t>(sessions.size(), 5);
+        for (std::size_t i = 0; i < shown; ++i) {
+            const auto& s = sessions[sessions.size() - 1 - i];
+            const std::string label = "Session " + std::to_string(s.number) + " - " + s.date + "##" + s.path;
+            if (ImGui::Selectable(label.c_str())) {
+                appendToNote(s.path, p.title, p.lines);
+                ImGui::CloseCurrentPopup();
+            }
+        }
+    }
+    ImGui::Spacing();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+std::vector<std::string> CombatSummaryLines() {
+    const dnd::Encounter& e = CurrentEncounter();
+    std::vector<std::string> lines;
+    std::string who, defeated;
+    for (const auto& c : e.combatants()) {
+        who += (who.empty() ? "" : ", ") + c.name;
+        if (c.isDefeated()) defeated += (defeated.empty() ? "" : ", ") + c.name;
+    }
+    if (e.round() > 0) lines.push_back("- Rounds: " + std::to_string(e.round()));
+    lines.push_back("- Combatants: " + (who.empty() ? std::string("none") : who));
+    lines.push_back("- Defeated: " + (defeated.empty() ? std::string("none") : defeated));
+    for (const auto& c : e.combatants()) {
+        if (!c.isPlayer) continue;
+        std::string conditions;
+        for (std::size_t i = 0; i < dnd::kConditionNames.size(); ++i)
+            if (c.hasCondition(i))
+                conditions += (conditions.empty() ? "" : ", ") + std::string(dnd::kConditionNames[i]);
+        lines.push_back("- " + c.name + ": " + std::to_string(c.hp) + "/" + std::to_string(c.maxHp) + " HP" +
+                        (conditions.empty() ? "" : " (" + conditions + ")"));
+    }
+    const CampaignStore& store = campaigns();
+    for (const auto& entry : store.lootLog)
+        if (entry.heading.rfind(today(), 0) == 0) {
+            lines.push_back("- Loot: " + entry.heading.substr(std::min(entry.heading.size(), today().size() + 3)));
+            for (const auto& l : entry.lines) lines.push_back("    - " + l);
+        }
+    return lines;
 }
 
 } // namespace MyApp

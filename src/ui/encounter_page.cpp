@@ -531,6 +531,11 @@ void DrawEncounterPage(ToolContext& ctx) {
         if (ImGui::Button(ICON_FA_USERS "  Add party")) AddPartyToEncounter();
         ImGui::EndDisabled();
         ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Add to session note"))
+            AppendToSession("Combat (" + std::to_string(e.combatants().size()) + " combatants)", CombatSummaryLines());
+        ui::Tooltip(
+            "Appends a combat summary (outcome, party HP and conditions, loot logged today) to today's session note");
+        ImGui::SameLine();
         if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save to campaign")) ImGui::OpenPopup("save_encounter");
         if (ImGui::BeginPopup("save_encounter")) {
             static std::string name;
