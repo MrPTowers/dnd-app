@@ -290,6 +290,7 @@ void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
         std::map<int, std::string> sections; // book order -> name
         for (const auto* e : results) sections.emplace(e->sectionOrder, e->section);
         std::vector<std::string> order;
+        order.reserve(sections.size());
         for (const auto& [n, name] : sections) order.push_back(name);
         for (const auto& section : order) {
             if (!ImGui::TreeNodeEx(section.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) continue;
