@@ -41,6 +41,15 @@ struct NotesPageState {
     // "Create note" dialog
     bool openCreate = false;
     std::string createName, createFolder, createTemplate;
+    // Editing
+    bool editing = false;
+    std::string editPath;
+    std::string editBuffer;   // text being edited
+    std::string editOriginal; // text when editing started (to detect unsaved changes)
+    dnd::FileStamp editStamp; // file stamp when editing started (to detect outside changes)
+    // Text just saved, shown until the background index catches up.
+    std::string savedPath, savedText;
+    dnd::FileStamp savedStamp;
 };
 
 NotesPageState& state() {
@@ -55,12 +64,36 @@ std::string currentPath() {
                : "";
 }
 
-void openPath(const std::string& path) {
+void goToPath(const std::string& path) {
     NotesPageState& s = state();
     if (path == currentPath()) return;
+    s.editing = false;
     s.history.resize(static_cast<std::size_t>(s.historyIndex + 1));
     s.history.push_back(path);
     s.historyIndex = static_cast<int>(s.history.size()) - 1;
+}
+
+bool hasUnsavedEdits() {
+    const NotesPageState& s = state();
+    return s.editing && s.editBuffer != s.editOriginal;
+}
+
+// Runs `action` now, or after the user agrees to discard unsaved edits.
+void leaveEditor(std::function<void()> action) {
+    if (!hasUnsavedEdits()) {
+        state().editing = false;
+        action();
+        return;
+    }
+    ui::RequestConfirm("Discard your changes?", "The note you're editing has unsaved changes.", "Discard", [action] {
+        state().editing = false;
+        action();
+    });
+}
+
+void openPath(const std::string& path) {
+    if (path == currentPath()) return;
+    leaveEditor([path] { goToPath(path); });
 }
 
 std::string urlEncode(const std::string& text) {
@@ -312,6 +345,61 @@ void DrawCreateDialog(VaultStore& store) {
     ImGui::EndPopup();
 }
 
+void SaveEdit(VaultStore& store, const std::string& path, bool overwrite) {
+    NotesPageState& s = state();
+    const std::string full = store.index().absolutePath(path);
+    std::string error;
+    dnd::SaveResult result = dnd::SaveResult::Saved;
+    if (overwrite) {
+        if (!dnd::writeFileAtomic(full, s.editBuffer, &error)) result = dnd::SaveResult::Error;
+    } else {
+        result = dnd::saveIfUnchanged(full, s.editBuffer, s.editStamp, nullptr, &error);
+    }
+    if (result == dnd::SaveResult::Conflict) {
+        ui::RequestConfirm("This note changed in Obsidian",
+                           "It was edited outside DnD Toolbox while you were editing. "
+                           "Overwrite it with your version?",
+                           "Overwrite", [&store, path] { SaveEdit(store, path, true); });
+        return;
+    }
+    if (result == dnd::SaveResult::Error) {
+        Toast("Couldn't save: " + error, ToastKind::Error);
+        return;
+    }
+    s.savedPath = path;
+    s.savedText = s.editBuffer;
+    s.savedStamp = store.index().find(path) ? store.index().find(path)->stamp : dnd::FileStamp{};
+    s.editing = false;
+    store.refreshSoon();
+    Toast("Saved " + std::filesystem::u8path(path).stem().u8string(), ToastKind::Success);
+}
+
+void DrawEditor(VaultStore& store, const std::string& path) {
+    NotesPageState& s = state();
+    const Palette& p = palette();
+    const dnd::VaultNote* note = store.index().find(path);
+    // Someone changed the file while we were editing (the index re-read it).
+    if (note && dnd::fileStamp(store.index().absolutePath(path)) != s.editStamp) {
+        ImGui::TextColored(p.warning,
+                           ICON_FA_TRIANGLE_EXCLAMATION "  This note was changed in Obsidian while you were editing.");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Load their version")) {
+            s.editBuffer = s.editOriginal = store.index().text(path).value_or(s.editBuffer);
+            s.editStamp = dnd::fileStamp(store.index().absolutePath(path));
+        }
+        ui::Tooltip("Discards your unsaved edits");
+    }
+    const bool dirty = s.editBuffer != s.editOriginal;
+    if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save") ||
+        (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal) && dirty))
+        SaveEdit(store, path, false);
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) leaveEditor([] {});
+    ImGui::SameLine();
+    ImGui::TextColored(p.textMuted, dirty ? "Unsaved changes - Ctrl+S to save" : "Markdown source");
+    ImGui::InputTextMultiline("##source", &s.editBuffer, ImVec2(-FLT_MIN, -FLT_MIN), ImGuiInputTextFlags_AllowTabInput);
+}
+
 void DrawNoteView(ToolContext& ctx, VaultStore& store) {
     NotesPageState& s = state();
     const dnd::VaultIndex& vault = store.index();
@@ -323,23 +411,36 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
                                                        : "That note was moved or deleted.");
         return;
     }
-    const auto text = vault.text(path).value_or("");
+    std::string text = vault.text(path).value_or("");
+    // Just saved: show our text until the background index has re-read the file.
+    if (s.savedPath == path && note->stamp != s.savedStamp) text = s.savedText;
     const dnd::Note parsed = dnd::Note::parse(text);
 
     // Header: navigation, title, actions.
     ImGui::BeginDisabled(s.historyIndex <= 0);
-    if (ui::IconButton(ICON_FA_ARROW_LEFT, "Back")) --s.historyIndex;
+    if (ui::IconButton(ICON_FA_ARROW_LEFT, "Back")) leaveEditor([] { --state().historyIndex; });
     ImGui::EndDisabled();
     ImGui::SameLine(0, 2);
     ImGui::BeginDisabled(s.historyIndex + 1 >= static_cast<int>(s.history.size()));
-    if (ui::IconButton(ICON_FA_ARROW_RIGHT, "Forward")) ++s.historyIndex;
+    if (ui::IconButton(ICON_FA_ARROW_RIGHT, "Forward")) leaveEditor([] { ++state().historyIndex; });
     ImGui::EndDisabled();
     ImGui::SameLine();
     {
         ScopedFont font(fonts().heading, 1.5f);
         ImGui::TextUnformatted(note->title.c_str());
     }
-    ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::GetFrameHeight() * 2 - 6.0f);
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::GetFrameHeight() * 3 - 8.0f);
+    if (ui::IconButton(ICON_FA_PEN, s.editing ? "Back to reading view" : "Edit this note", s.editing)) {
+        if (s.editing)
+            leaveEditor([] {});
+        else {
+            s.editing = true;
+            s.editPath = path;
+            s.editBuffer = s.editOriginal = text;
+            s.editStamp = dnd::fileStamp(vault.absolutePath(path));
+        }
+    }
+    ImGui::SameLine(0, 2);
     if (ui::IconButton(ICON_FA_LINK, "Copy [[link]]")) {
         ImGui::SetClipboardText(("[[" + note->title + "]]").c_str());
         Toast("Copied [[" + note->title + "]]", ToastKind::Success);
@@ -354,6 +455,11 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
     ImGui::TextColored(p.textMuted, "%s", note->path.c_str());
     DrawProperties(parsed);
     ImGui::Separator();
+
+    if (s.editing && s.editPath == path) {
+        DrawEditor(store, path);
+        return;
+    }
 
     ImGui::BeginChild("##note_body");
     MarkdownContext md;
