@@ -45,9 +45,12 @@ void DrawAppearance(ToolContext& ctx) {
     if (ImGui::Checkbox("Animations", &s.animations)) saveSettings();
     ui::Tooltip("Counting-up results and the sliding history drawer");
     if (ImGui::Checkbox("Collapse the sidebar to icons", &s.sidebarCollapsed)) saveSettings();
+    if (ImGui::Checkbox("Always start maximized", &s.startMaximized)) saveSettings();
+    ui::Tooltip("Off: reopen at the size and position you left it");
     if (ImGui::Checkbox("Let tool windows be dragged outside the main window", &s.viewports)) saveSettings();
     ImGui::SameLine();
-    ui::HelpMarker("Popped-out tools and workspace tabs can become separate OS windows. Takes effect after a restart.");
+    ui::HelpMarker("Popped-out tools and workspace tabs can become separate OS windows. Takes effect after a restart. "
+                   "Not available when running as a Wayland window.");
 }
 
 void DrawLayout(ToolContext& ctx) {

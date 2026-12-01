@@ -33,6 +33,7 @@ constexpr Shortcut kShortcuts[] = {
     {"Ctrl+H", "Roll history"},
     {"Ctrl+B", "Collapse / expand the sidebar"},
     {"Ctrl+Shift+W", "Toggle workspace mode"},
+    {"F11 / Esc", "Enter / leave fullscreen"},
     {"F1", "This list of shortcuts"},
     {"1 ... 6", "DC page: roll Easy ... Impossible"},
     {"Space / Shift+Space", "Encounter page: next / previous turn"},

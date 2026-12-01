@@ -20,6 +20,7 @@
 #include <imgui_internal.h> // DockBuilder API
 
 #include <cstring>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -213,7 +214,7 @@ void DrawTopBar(AppState& app, Page* page) {
     // Right-aligned controls.
     const std::string combat = EncounterStatusLine();
     const float buttonWidth = ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x;
-    float rightWidth = buttonWidth * 4;
+    float rightWidth = buttonWidth * 5;
     if (!combat.empty()) rightWidth += ImGui::CalcTextSize(combat.c_str()).x + ImGui::GetFontSize() * 2.5f;
     ImGui::SameLine(ImGui::GetWindowWidth() - rightWidth - ImGui::GetStyle().WindowPadding.x);
     ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y + 4.0f);
@@ -246,6 +247,10 @@ void DrawTopBar(AppState& app, Page* page) {
     ImGui::SameLine();
     if (TopBarButton(ICON_FA_CLOCK_ROTATE_LEFT, "Roll history (Ctrl+H)", HistoryDrawerOpen()))
         HistoryDrawerOpen() = !HistoryDrawerOpen();
+    ImGui::SameLine();
+    if (TopBarButton(IsFullscreen() ? ICON_FA_COMPRESS : ICON_FA_EXPAND, IsFullscreen() ? "Exit fullscreen (F11)" : "Fullscreen (F11)",
+                     IsFullscreen()))
+        RequestFullscreenToggle();
     ImGui::SameLine();
     if (TopBarButton(ICON_FA_GEAR, "Settings", !app.workspace && app.current == "settings")) {
         app.workspace = false;
@@ -412,6 +417,11 @@ void HandleShortcuts(AppState& app) {
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Comma, global)) goTo(app, "settings");
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_W, global)) app.workspace = !app.workspace;
     if (ImGui::Shortcut(ImGuiKey_F1, global)) OpenShortcutSheet();
+    if (ImGui::Shortcut(ImGuiKey_F11, global)) RequestFullscreenToggle();
+    // Esc leaves fullscreen unless a popup or text field wants it.
+    if (IsFullscreen() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) && !ImGui::GetIO().WantTextInput &&
+        ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        RequestFullscreenToggle();
     int visible = 0;
     for (const Page& page : app.pages) {
         if (page.hidden) continue;
@@ -473,6 +483,7 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
                             ctx.data.load();
                             Toast(ctx.data.status, ToastKind::Info);
                         }});
+    commands.push_back({"Toggle fullscreen", "F11", [] { RequestFullscreenToggle(); }});
     commands.push_back({"Keyboard shortcuts", "F1", [] { OpenShortcutSheet(); }});
     return commands;
 }
@@ -480,6 +491,16 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
 } // namespace
 
 void RequestWorkspaceReset() { state().resetWorkspaceLayout = true; }
+
+namespace {
+bool g_fullscreenRequested = false;
+bool g_fullscreen = false;
+} // namespace
+
+void RequestFullscreenToggle() { g_fullscreenRequested = true; }
+bool ConsumeFullscreenRequest() { return std::exchange(g_fullscreenRequested, false); }
+void SetFullscreenActive(bool active) { g_fullscreen = active; }
+bool IsFullscreen() { return g_fullscreen; }
 
 void Configure(const LaunchOptions& options, float dpiScale) {
     AppState& app = state();

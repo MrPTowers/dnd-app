@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <vector>
 
 namespace MyApp {
@@ -74,8 +76,60 @@ std::vector<unsigned char> drawIcon(int size) {
 }
 } // namespace
 
-void SetAppIcon(GLFWwindow* window) {
 #if GLFW_VERSION_MAJOR > 3 || (GLFW_VERSION_MAJOR == 3 && GLFW_VERSION_MINOR >= 4)
+#define DND_GLFW_HAS_PLATFORMS 1
+#endif
+
+void ChoosePlatform() {
+#ifdef DND_GLFW_HAS_PLATFORMS
+    const char* requested = std::getenv("DND_APP_PLATFORM");
+    if (requested && std::strcmp(requested, "wayland") == 0) {
+        if (glfwPlatformSupported(GLFW_PLATFORM_WAYLAND)) glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_WAYLAND);
+        return;
+    }
+    if (glfwPlatformSupported(GLFW_PLATFORM_X11) && std::getenv("DISPLAY"))
+        glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
+#endif
+}
+
+bool PlatformSupportsViewports() {
+#ifdef DND_GLFW_HAS_PLATFORMS
+    return glfwGetPlatform() != GLFW_PLATFORM_WAYLAND;
+#else
+    return true;
+#endif
+}
+
+void Fullscreen::toggle(GLFWwindow* window) {
+    if (!active_) {
+        wasMaximized_ = glfwGetWindowAttrib(window, GLFW_MAXIMIZED) != 0;
+        glfwGetWindowPos(window, &x_, &y_);
+        glfwGetWindowSize(window, &width_, &height_);
+        // Use the monitor that contains the window's centre.
+        int count = 0;
+        GLFWmonitor** monitors = glfwGetMonitors(&count);
+        GLFWmonitor* target = glfwGetPrimaryMonitor();
+        const int cx = x_ + width_ / 2, cy = y_ + height_ / 2;
+        for (int i = 0; i < count; ++i) {
+            int mx = 0, my = 0;
+            glfwGetMonitorPos(monitors[i], &mx, &my);
+            const GLFWvidmode* mode = glfwGetVideoMode(monitors[i]);
+            if (mode && cx >= mx && cx < mx + mode->width && cy >= my && cy < my + mode->height) target = monitors[i];
+        }
+        const GLFWvidmode* mode = glfwGetVideoMode(target);
+        if (!mode) return;
+        // Matching the desktop video mode gives "borderless windowed" fullscreen (no mode switch).
+        glfwSetWindowMonitor(window, target, 0, 0, mode->width, mode->height, mode->refreshRate);
+        active_ = true;
+    } else {
+        glfwSetWindowMonitor(window, nullptr, x_, y_, width_, height_, 0);
+        if (wasMaximized_) glfwMaximizeWindow(window);
+        active_ = false;
+    }
+}
+
+void SetAppIcon(GLFWwindow* window) {
+#ifdef DND_GLFW_HAS_PLATFORMS
     if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) return; // Wayland doesn't support window icons
 #endif
     std::vector<unsigned char> small = drawIcon(32), large = drawIcon(64);

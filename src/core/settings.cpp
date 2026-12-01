@@ -42,6 +42,7 @@ void Settings::readFrom(const Config& cfg) {
     windowWidth = toInt(cfg.get("window_width"), windowWidth);
     windowHeight = toInt(cfg.get("window_height"), windowHeight);
     maximized = toBool(cfg.get("maximized"), maximized);
+    startMaximized = toBool(cfg.get("start_maximized"), startMaximized);
     spellList = cfg.get("spell_list", spellList);
     currentSpellList = cfg.get("current_spell_list", currentSpellList);
     fivetoolsDir = cfg.get("fivetools_data_dir", fivetoolsDir);
@@ -59,6 +60,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("window_width", std::to_string(windowWidth));
     cfg.set("window_height", std::to_string(windowHeight));
     cfg.set("maximized", maximized ? "1" : "0");
+    cfg.set("start_maximized", startMaximized ? "1" : "0");
     cfg.set("spell_list", spellList);
     cfg.set("current_spell_list", currentSpellList);
     cfg.set("fivetools_data_dir", fivetoolsDir);
