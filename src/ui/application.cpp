@@ -47,6 +47,8 @@ struct Page {
     bool poppedOut = false;   // currently shown in its own window
     bool inWorkspace = false; // shown as a docked window in workspace mode
     bool hidden = false;      // not listed in the sidebar (developer pages)
+    int focusTab = 0;         // frames left to bring its workspace tab to the front (a new tab needs a couple)
+                              // Keep last: pages use positional initializers.
 };
 
 struct AppState {
@@ -176,7 +178,7 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
             if (app.workspace) {
                 page.inWorkspace = true;
                 page.poppedOut = false;
-                ImGui::SetWindowFocus((std::string(page.icon) + "  " + page.label + "###ws_" + page.id).c_str());
+                page.focusTab = 3;
             } else {
                 app.current = page.id;
             }
@@ -310,9 +312,14 @@ void DrawWorkspace(AppState& app, ToolContext& ctx) {
     }
     ImGui::DockSpace(dockspace, size);
 
+    // Every page can be a workspace tab ("poppable" is only about separate OS windows).
     for (Page& page : app.pages) {
-        if (!page.inWorkspace || page.poppedOut || !page.poppable) continue;
+        if (!page.inWorkspace || page.poppedOut || page.hidden) continue;
         ImGui::SetNextWindowDockID(dockspace, ImGuiCond_FirstUseEver);
+        if (page.focusTab > 0) {
+            ImGui::SetNextWindowFocus();
+            --page.focusTab;
+        }
         if (ImGui::Begin(workspaceWindowName(page).c_str(), &page.inWorkspace)) page.draw(ctx);
         ImGui::End();
     }
@@ -425,7 +432,17 @@ void RunDemo(ToolContext& ctx) {
     DemoShop(ctx);
 }
 
+// Shows a page: in workspace mode as a (focused) tab, otherwise as the current page.
+// Settings isn't a workspace tab, so it always leaves the workspace.
 void goTo(AppState& app, const char* id) {
+    if (app.workspace)
+        for (Page& page : app.pages)
+            if (!page.hidden && !std::strcmp(page.id, id)) {
+                page.inWorkspace = true;
+                page.poppedOut = false;
+                page.focusTab = 3;
+                return;
+            }
     app.workspace = false;
     app.current = id;
 }
@@ -710,10 +727,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
 
 void RenderUI() {
     AppState& app = state();
-    ToolContext ctx{app.rng, fiveTools(), settings(), app.dpiScale, [&app](const char* id) {
-                        app.workspace = false;
-                        app.current = id;
-                    }};
+    ToolContext ctx{app.rng, fiveTools(), settings(), app.dpiScale, [&app](const char* id) { goTo(app, id); }};
 
     vaultStore().tick();
 
