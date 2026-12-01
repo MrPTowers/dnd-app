@@ -19,10 +19,14 @@ struct Tool {
 struct AppState {
     dnd::Rng rng;
     bool showHome = true;
-    Tool tools[3] = {
+    Tool tools[7] = {
         {"DC Randomizer", true, RenderDCWindow},
         {"Ability Score Generator", true, RenderAbilityScoreWindow},
         {"Spell Randomizer", true, RenderSpellWindow},
+        {"Name Generator", false, RenderNameWindow},
+        {"Encounter Tracker", false, RenderEncounterWindow},
+        {"Loot Generator", false, RenderLootWindow},
+        {"5etools Data", false, RenderFiveToolsWindow},
     };
 };
 

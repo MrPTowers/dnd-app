@@ -1,0 +1,37 @@
+{
+  "individual": [
+    {"name": "Challenge 0-4", "source": "DMG", "crMin": 0, "crMax": 4,
+     "table": [{"min": 1, "max": 50, "coins": {"cp": "5d6"}}, {"min": 51, "max": 100, "coins": {"gp": "3d6"}}]},
+    {"name": "Challenge 5-10", "source": "DMG", "crMin": 5, "crMax": 10,
+     "table": [{"min": 1, "max": 100, "coins": {"gp": "4d6*10", "pp": "1d6"}}]}
+  ],
+  "hoard": [
+    {"name": "Challenge 0-4", "source": "DMG", "crMin": 0, "crMax": 4,
+     "coins": {"cp": "6d6*100", "gp": "2d6*10"},
+     "table": [
+       {"min": 1, "max": 50},
+       {"min": 51, "max": 100, "gems": {"type": 10, "amount": "2d6"},
+        "artObjects": {"type": 25, "amount": "1d4"},
+        "magicItems": [{"type": "A", "amount": "1d4"}]}
+     ]}
+  ],
+  "gems": [
+    {"name": "10 gp Gemstones", "source": "DMG", "type": 10,
+     "table": ["{@item Azurite} (opaque mottled deep blue)", "{@item Hematite} (opaque gray-black)"]}
+  ],
+  "artObjects": [
+    {"name": "25 gp Art Objects", "source": "DMG", "type": 25, "table": ["{@item Silver ewer}"]}
+  ],
+  "magicItems": [
+    {"name": "Magic Item Table A", "source": "DMG", "type": "A",
+     "table": [
+       {"min": 1, "max": 50, "item": "{@item Potion of Healing}"},
+       {"min": 51, "max": 70, "choose": {"fromGroup": ["Potion of Resistance"]}},
+       {"min": 71, "max": 90, "choose": {"fromItems": ["Horn of Valhalla, Silver|DMG", "Horn of Valhalla, Brass|DMG"]}},
+       {"min": 91, "max": 100, "item": "Figurine", "table": [
+         {"min": 1, "item": "{@item Figurine of Wondrous Power, Ebony Fly}"},
+         {"min": 2, "max": 3, "item": "{@item Figurine of Wondrous Power, Onyx Dog}"}
+       ]}
+     ]}
+  ]
+}

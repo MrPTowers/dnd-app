@@ -1,0 +1,5 @@
+{"TST": {
+  "Fire Bolt": {"class": [{"name": "Wizard", "source": "PHB"}, {"name": "Sorcerer", "source": "PHB"}, {"name": "Wizard", "source": "XPHB"}]},
+  "Shield": {"class": [{"name": "Wizard", "source": "PHB"}, {"name": "Homebrew", "source": "X", "definedInSource": "X"}]},
+  "Fireball": {"class": [{"name": "Sorcerer", "source": "PHB"}, {"name": "Wizard", "source": "PHB"}]}
+}}
