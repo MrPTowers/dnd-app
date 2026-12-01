@@ -10,6 +10,7 @@
 //   DnD Toolbox/Loot Log.md            treasure found, one "## date - title" section each
 
 #include "core/encounter.h"
+#include "core/macros.h"
 #include "core/storage.h"
 
 #include <optional>
@@ -114,6 +115,10 @@ public:
     std::vector<SavedEncounter> loadEncounters() const;
     SaveResult saveEncounter(SavedEncounter& encounter, bool overwrite = false, std::string* error = nullptr) const;
     bool removeEncounter(const SavedEncounter& encounter) const;
+
+    // Dice macros ("Dice Macros.md", a Name | Formula table)
+    std::vector<DiceMacro> loadMacros() const;
+    bool saveMacros(const std::vector<DiceMacro>& macros, std::string* error = nullptr) const;
 
     // Loot log
     bool appendLoot(const std::string& date, const std::string& title, const std::vector<std::string>& lines,

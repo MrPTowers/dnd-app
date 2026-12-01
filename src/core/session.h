@@ -13,8 +13,10 @@ namespace dnd {
 
 struct HistoryRecord {
     std::string time, icon, tool, text, pageId;
+    bool hidden = false; // GM-only roll (kept off the player view)
     bool operator==(const HistoryRecord& o) const {
-        return time == o.time && icon == o.icon && tool == o.tool && text == o.text && pageId == o.pageId;
+        return time == o.time && icon == o.icon && tool == o.tool && text == o.text && pageId == o.pageId &&
+               hidden == o.hidden;
     }
 };
 

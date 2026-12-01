@@ -25,9 +25,10 @@ std::string nowHHMM() {
 }
 } // namespace
 
-void PushHistory(const std::string& pageId, const std::string& icon, const std::string& tool, const std::string& text) {
+void PushHistory(const std::string& pageId, const std::string& icon, const std::string& tool, const std::string& text,
+                 bool hidden) {
     auto& list = entries();
-    list.push_front({nowHHMM(), icon, tool, text, pageId});
+    list.push_front({nowHHMM(), icon, tool, text, pageId, hidden});
     if (list.size() > kMaxEntries) list.pop_back();
 }
 

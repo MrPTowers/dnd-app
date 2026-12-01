@@ -28,7 +28,7 @@ struct Shortcut {
 
 constexpr Shortcut kShortcuts[] = {
     {"Ctrl+K", "Command palette"},
-    {"Ctrl+1 ... Ctrl+9", "Home, Campaign, Notes, DC, Abilities, Spells, Names, Encounter, Loot"},
+    {"Ctrl+1 ... Ctrl+0", "Home, Campaign, Notes, Dice, DC, Abilities, Spells, Names, Encounter, Loot"},
     {"Ctrl+,", "Settings"},
     {"Ctrl+H", "Roll history"},
     {"Ctrl+B", "Collapse / expand the sidebar"},
@@ -195,7 +195,8 @@ void DrawHistoryDrawer(ToolContext& ctx, float top, float bottom) {
         ImGui::PushID(static_cast<int>(i));
         ImGui::TextColored(p.accent, "%s", e.icon.c_str());
         ImGui::SameLine();
-        ImGui::TextColored(p.textMuted, "%s  %s", e.time.c_str(), e.tool.c_str());
+        ImGui::TextColored(p.textMuted, "%s  %s%s", e.time.c_str(), e.tool.c_str(),
+                           e.hidden ? "  " ICON_FA_EYE_SLASH " GM" : "");
         ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetFrameHeight() * 2 - 24.0f);
         if (ui::IconButton(ICON_FA_ARROW_RIGHT, ("Open " + e.tool).c_str())) ctx.navigate(e.pageId.c_str());
         ImGui::SameLine();

@@ -22,7 +22,8 @@ std::string sessionPath() { return dnd::userFile("session.json"); }
 
 std::string currentJson() {
     dnd::SessionState state;
-    for (const HistoryEntry& e : History()) state.history.push_back({e.time, e.icon, e.tool, e.text, e.pageId});
+    for (const HistoryEntry& e : History())
+        state.history.push_back({e.time, e.icon, e.tool, e.text, e.pageId, e.hidden});
     state.encounter = CurrentEncounter();
     return dnd::sessionToJson(state);
 }
@@ -37,7 +38,7 @@ void LoadSession() {
         return;
     }
     std::deque<HistoryEntry> history;
-    for (const auto& h : state->history) history.push_back({h.time, h.icon, h.tool, h.text, h.pageId});
+    for (const auto& h : state->history) history.push_back({h.time, h.icon, h.tool, h.text, h.pageId, h.hidden});
     RestoreHistory(std::move(history));
     CurrentEncounter() = state->encounter;
     g_lastSaved = currentJson();
