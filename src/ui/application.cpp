@@ -176,6 +176,11 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
         ImGui::Dummy(ImVec2(0, 10));
     }
 
+    // The page list scrolls when the window is too short for it, so it never runs into the bottom section.
+    const float rowHeight = ImGui::GetFontSize() * 2.3f + 2.0f;
+    const float bottomHeight = rowHeight * 2 + 12.0f + ImGui::GetStyle().WindowPadding.y;
+    ImGui::BeginChild("##pages", ImVec2(0, std::max(rowHeight, ImGui::GetContentRegionAvail().y - bottomHeight)),
+                      ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
     for (Page& page : app.pages) {
         if (page.hidden) continue;
         const bool active = !app.workspace ? app.current == page.id : page.inWorkspace;
@@ -189,9 +194,9 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
             }
         }
     }
+    ImGui::EndChild();
 
     // Bottom section: settings + collapse toggle.
-    const float rowHeight = ImGui::GetFontSize() * 2.3f + 2.0f;
     ImGui::SetCursorPosY(ImGui::GetWindowHeight() - rowHeight * 2 - 12.0f);
     ImGui::PushStyleColor(ImGuiCol_Separator, p.border);
     ImGui::Separator();
@@ -246,12 +251,20 @@ void DrawTopBar(AppState& app, Page* page) {
     ImGui::EndGroup();
 
     // Right-aligned controls.
+    // Their width is measured each frame (the buttons vary by mode), with an estimate for the first.
     const std::string combat = EncounterStatusLine();
-    const float buttonWidth = ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x;
-    float rightWidth = buttonWidth * 5;
-    if (!combat.empty()) rightWidth += ImGui::CalcTextSize(combat.c_str()).x + ImGui::GetFontSize() * 2.5f;
-    ImGui::SameLine(ImGui::GetWindowWidth() - rightWidth - ImGui::GetStyle().WindowPadding.x);
+    static float measuredWidth = 0.0f;
+    static std::string measuredFor;
+    float rightWidth = measuredWidth;
+    const std::string layoutKey = combat.empty() ? std::string(app.workspace ? "ws" : "page") : combat;
+    if (rightWidth <= 0.0f || measuredFor != layoutKey) {
+        const float buttonWidth = ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x;
+        rightWidth = buttonWidth * 6;
+        if (!combat.empty()) rightWidth += ImGui::CalcTextSize(combat.c_str()).x + ImGui::GetFontSize() * 2.5f;
+    }
+    ImGui::SameLine(std::max(0.0f, ImGui::GetWindowWidth() - rightWidth - ImGui::GetStyle().WindowPadding.x));
     ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y + 4.0f);
+    const float rightStart = ImGui::GetCursorScreenPos().x;
 
     if (!combat.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(p.danger.x, p.danger.y, p.danger.z, 0.18f));
@@ -303,6 +316,8 @@ void DrawTopBar(AppState& app, Page* page) {
         app.workspace = false;
         app.current = "settings";
     }
+    measuredWidth = ImGui::GetItemRectMax().x - rightStart + 2.0f;
+    measuredFor = layoutKey;
 }
 
 std::string workspaceWindowName(const Page& page) {
