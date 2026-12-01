@@ -39,6 +39,7 @@ for f in conditionsdiseases.json actions.json variantrules.json races.json feats
 done
 fetch generated/bookref-quick.json
 fetch generated/bookref-dmscreen.json
+fetch generated/gendata-tables.json
 fetch class/index.json
 grep -o '"class-[^"]*\.json"' "$DEST/class/index.json" | tr -d '"' | while read -r file; do
     fetch "class/$file"

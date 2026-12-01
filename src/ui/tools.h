@@ -5,9 +5,15 @@
 #include "core/settings.h"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace dnd {
+struct RandomTable;
+struct TableRollResult;
+} // namespace dnd
 
 namespace MyApp {
 
@@ -53,6 +59,12 @@ bool AddMonsterToEncounter(ToolContext& ctx, const std::string& key, int count);
 void DrawNpcPage(ToolContext& ctx);
 void DrawShopPage(ToolContext& ctx);
 void DrawReferencePage(ToolContext& ctx);
+void DrawTablesPage(ToolContext& ctx);
+void DemoTables(ToolContext& ctx);
+// Tables (vault, 5etools) by name / name part, for the World page generators.
+std::vector<const dnd::RandomTable*> FindTables(const std::string& nameContains);
+// Rolls on a table by exact name (nested tables resolved); nullopt if there's no such table.
+std::optional<dnd::TableRollResult> RollNamedTable(ToolContext& ctx, const std::string& name);
 bool ReferenceHas(const std::string& name);        // an entry with this name exists (data loaded)
 void OpenReferenceByName(const std::string& name); // first entry with this name
 void ReloadReference();                            // after the 5etools data changes

@@ -308,6 +308,8 @@ std::string LayoutFolder(const std::string& kind) {
     if (kind == "monster") return base + "World Lore/Creatures";
     if (kind == "shop") return base + "World Lore/Shops";
     if (kind == "item") return base + "World Lore/Items";
+    if (kind == "table") return base + "Tables";
+    if (kind == "generated") return base + "Generated";
     return base + "Reference"; // rules, spells, conditions... saved from the Reference page
 }
 
