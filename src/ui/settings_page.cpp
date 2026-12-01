@@ -1,3 +1,4 @@
+#include "core/log.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/application.h"
@@ -100,6 +101,9 @@ void DrawAbout() {
     ImGui::TextColored(p.textMuted, "Settings, spell lists and layout: %s", dnd::userConfigDir().c_str());
     ImGui::SameLine();
     ui::CopyButton("copy_dir", dnd::userConfigDir(), "Copy the folder path");
+    ImGui::TextColored(p.textMuted, "Log file: %s", dnd::log::path().c_str());
+    ImGui::SameLine();
+    ui::CopyButton("copy_log", dnd::log::path(), "Copy the log file path");
     ImGui::TextColored(p.textMuted, "Fonts: Inter, Cinzel (SIL OFL), Font Awesome Free. 5etools data is not bundled.");
 }
 } // namespace

@@ -18,17 +18,21 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <string>
 
 #define GL_SILENCE_DEPRECATION
 #include <GLFW/glfw3.h>
 
+#include "core/config.h"
+#include "core/log.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/application.h"
 #include "ui/fonts.h"
 #include "ui/theme.h"
+#include "ui/toast.h"
 #include "ui/window_utils.h"
 
 namespace {
@@ -70,7 +74,7 @@ CommandLine parseCommandLine(int argc, char** argv) {
 }
 
 void glfwErrorCallback(int error, const char* description) {
-    std::fprintf(stderr, "GLFW Error %d: %s\n", error, description);
+    dnd::log::error("GLFW error " + std::to_string(error) + ": " + description);
 }
 
 void rememberWindowGeometry(GLFWwindow* window) {
@@ -99,9 +103,19 @@ int main(int argc, char** argv) {
 #endif
     }
 
+    dnd::log::init(dnd::userFile("logs/dnd-app.log"));
+    const bool previousRunCrashed = !screenshot && dnd::log::beginSession(dnd::userFile("running.lock"));
+    dnd::log::info(std::string("DnD Toolbox ") + DND_APP_VERSION + " starting");
+    dnd::log::info("Assets: " + dnd::assetPath("") + "  Settings: " + dnd::userConfigDir());
+
     glfwSetErrorCallback(glfwErrorCallback);
     MyApp::ChoosePlatform();
-    if (!glfwInit()) return 1;
+    if (!glfwInit()) {
+        MyApp::ShowFatalError("DnD Toolbox",
+                              "Couldn't initialise the window system (GLFW).\nDetails are in " + dnd::log::path());
+        return 1;
+    }
+    dnd::log::info("Window system: " + MyApp::WindowSystemName());
 
 #if defined(__APPLE__)
     // macOS only offers core-profile contexts from 3.2 up.
@@ -134,7 +148,13 @@ int main(int argc, char** argv) {
     GLFWwindow* window = glfwCreateWindow(static_cast<int>(settings.windowWidth * (screenshot ? main_scale : 1.0f)),
                                           static_cast<int>(settings.windowHeight * (screenshot ? main_scale : 1.0f)),
                                           "DnD Toolbox", nullptr, nullptr);
-    if (window == nullptr) return 1;
+    if (window == nullptr) {
+        MyApp::ShowFatalError("DnD Toolbox", "Couldn't create the window. DnD Toolbox needs OpenGL 3.0 or newer; "
+                                             "updating your graphics driver usually fixes this.\nDetails are in " +
+                                                 dnd::log::path());
+        glfwTerminate();
+        return 1;
+    }
     if (!screenshot && settings.windowX >= 0 && settings.windowY >= 0 && !settings.maximized)
         glfwSetWindowPos(window, settings.windowX, settings.windowY);
     glfwSetWindowSizeLimits(window, 800, 500, GLFW_DONT_CARE, GLFW_DONT_CARE);
@@ -168,6 +188,11 @@ int main(int argc, char** argv) {
     ImGui_ImplOpenGL3_Init(glsl_version);
 
     MyApp::Configure(cl.launch, main_scale);
+    if (previousRunCrashed) {
+        dnd::log::warning("The previous session ended unexpectedly");
+        MyApp::Toast("DnD Toolbox closed unexpectedly last time. The log is in " + dnd::log::path(),
+                     MyApp::ToastKind::Warning);
+    }
 
     // Window operations for the app-drawn title bar.
     MyApp::WindowDragger dragger;
@@ -212,7 +237,16 @@ int main(int argc, char** argv) {
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 
-        MyApp::RenderUI();
+        try {
+            MyApp::RenderUI();
+        } catch (const std::exception& e) {
+            // Keep a record and tell the user instead of disappearing without a trace.
+            dnd::log::error(std::string("Unhandled exception: ") + e.what());
+            ImGui::EndFrame();
+            MyApp::ShowFatalError("DnD Toolbox", std::string("Something went wrong and DnD Toolbox has to close:\n") +
+                                                     e.what() + "\n\nDetails are in " + dnd::log::path());
+            break;
+        }
 
         ImGui::Render();
         int display_w = 0, display_h = 0;
@@ -244,6 +278,9 @@ int main(int argc, char** argv) {
         rememberWindowGeometry(window);
         MyApp::saveSettings();
     }
+
+    dnd::log::info("Shutting down");
+    if (!screenshot) dnd::log::endSession();
 
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
