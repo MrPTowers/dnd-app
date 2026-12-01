@@ -36,8 +36,10 @@ TEST(encounter_roll_initiative_in_range) {
     e.add(make("Hero", 7, 1, true));
     e.rollInitiative(rng, false);
     for (const auto& c : e.combatants()) {
-        if (c.isPlayer) CHECK(c.initiative == 7); // players keep their manual roll
-        else CHECK(c.initiative >= 3 && c.initiative <= 22);
+        if (c.isPlayer)
+            CHECK(c.initiative == 7); // players keep their manual roll
+        else
+            CHECK(c.initiative >= 3 && c.initiative <= 22);
     }
 }
 

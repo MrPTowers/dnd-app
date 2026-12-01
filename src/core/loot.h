@@ -14,8 +14,7 @@ struct CrTier {
     const char* label;
     int representativeCr; // any CR inside the tier, used for table lookup
 };
-inline constexpr CrTier kCrTiers[] = {
-    {"CR 0-4", 2}, {"CR 5-10", 7}, {"CR 11-16", 13}, {"CR 17+", 20}};
+inline constexpr CrTier kCrTiers[] = {{"CR 0-4", 2}, {"CR 5-10", 7}, {"CR 11-16", 13}, {"CR 17+", 20}};
 
 struct LootItem {
     std::string name;
@@ -41,8 +40,7 @@ struct LootResult {
 };
 
 // Rolls on the 5etools/DMG individual-treasure table for the given CR.
-LootResult generateIndividualLoot(const LootData& loot, int cr, Rng& rng,
-                                  const std::string& source = "DMG");
+LootResult generateIndividualLoot(const LootData& loot, int cr, Rng& rng, const std::string& source = "DMG");
 
 // Rolls a treasure hoard: fixed coins plus one d100 row of gems/art/magic items.
 // items (optional) is used to annotate rarity and expand item groups.

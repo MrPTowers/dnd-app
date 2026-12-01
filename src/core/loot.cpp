@@ -137,8 +137,7 @@ LootItem rollMagicItem(const MagicItemTable& table, const ItemData* items, Rng& 
     return unknown;
 }
 
-LootResult generateHoardLoot(const LootData& loot, const ItemData* items, int cr, Rng& rng,
-                             const std::string& source) {
+LootResult generateHoardLoot(const LootData& loot, const ItemData* items, int cr, Rng& rng, const std::string& source) {
     const LootTable* table = loot.findHoard(source, cr);
     if (!table) return missingTable("treasure hoard", cr);
     LootResult result;
@@ -147,8 +146,8 @@ LootResult generateHoardLoot(const LootData& loot, const ItemData* items, int cr
     const LootRow* row = rowFor(table->rows, rng.uniform(1, std::max(1, dieSizeFor(table->rows))));
     if (!row) return result;
     rollCoins(row->coins, result, rng);
-    rollTreasure(row->gems, row->gems ? loot.findGems(source, row->gems->type) : nullptr, "gemstone",
-                 result.gems, result, rng);
+    rollTreasure(row->gems, row->gems ? loot.findGems(source, row->gems->type) : nullptr, "gemstone", result.gems,
+                 result, rng);
     rollTreasure(row->artObjects, row->artObjects ? loot.findArtObjects(source, row->artObjects->type) : nullptr,
                  "art object", result.artObjects, result, rng);
 

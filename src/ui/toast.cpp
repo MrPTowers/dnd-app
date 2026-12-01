@@ -27,8 +27,8 @@ std::deque<ToastEntry>& toasts() {
     return list;
 }
 
-constexpr double kLifetime = 4.0;        // seconds a toast stays visible
-constexpr double kLifetimeAction = 7.0;  // toasts with an action (undo) stay longer
+constexpr double kLifetime = 4.0;       // seconds a toast stays visible
+constexpr double kLifetimeAction = 7.0; // toasts with an action (undo) stay longer
 constexpr double kFade = 0.4;
 constexpr std::size_t kMaxToasts = 4;
 
@@ -79,7 +79,8 @@ void DrawToasts() {
         const double age = now - t.created, life = t.action ? kLifetimeAction : kLifetime;
         const float alpha = static_cast<float>(std::min({1.0, age / 0.15, (life - age) / kFade}));
 
-        ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - margin, y), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+        ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - margin, y), ImGuiCond_Always,
+                                ImVec2(1.0f, 1.0f));
         ImGui::SetNextWindowViewport(vp->ID);
         ImGui::SetNextWindowBgAlpha(0.97f * alpha);
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
@@ -89,9 +90,9 @@ void DrawToasts() {
         ImGui::PushStyleColor(ImGuiCol_Border, ui::WithAlpha(colorFor(t.kind), 0.6f));
         const std::string name = "##toast" + std::to_string(t.id);
         ImGui::Begin(name.c_str(), nullptr,
-                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
-                         ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking |
-                         ImGuiWindowFlags_NoMove);
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove);
         ImGui::TextColored(colorFor(t.kind), "%s", iconFor(t.kind));
         ImGui::SameLine();
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 22.0f);
@@ -111,8 +112,10 @@ void DrawToasts() {
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(3);
 
-        if (remove) it = decltype(it)(list.erase(std::next(it).base()));
-        else ++it;
+        if (remove)
+            it = decltype(it)(list.erase(std::next(it).base()));
+        else
+            ++it;
     }
 }
 

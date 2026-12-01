@@ -8,9 +8,9 @@ namespace dnd {
 
 enum class Difficulty { Easy, Average, Moderate, Hard, VeryHard, Impossible };
 
-inline constexpr std::array<Difficulty, 6> kAllDifficulties = {
-    Difficulty::Easy, Difficulty::Average,  Difficulty::Moderate,
-    Difficulty::Hard, Difficulty::VeryHard, Difficulty::Impossible};
+inline constexpr std::array<Difficulty, 6> kAllDifficulties = {Difficulty::Easy,     Difficulty::Average,
+                                                               Difficulty::Moderate, Difficulty::Hard,
+                                                               Difficulty::VeryHard, Difficulty::Impossible};
 
 // Maximum distance a rolled DC can be from its base value.
 inline constexpr int kDCDeviation = 3;

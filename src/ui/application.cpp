@@ -22,8 +22,8 @@
 
 #include <cmath>
 #include <cstring>
-#include <utility>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef DND_APP_VERSION
@@ -66,7 +66,8 @@ AppState& state() {
             {"abilities", ICON_FA_DUMBBELL, "Ability Scores", "Roll a fresh set of ability scores", DrawAbilityPage},
             {"spells", ICON_FA_BOOK_OPEN, "Spells", "Manage spell lists and prepare spells at random", DrawSpellPage},
             {"names", ICON_FA_SIGNATURE, "Names", "Names for NPCs, places and last-minute characters", DrawNamePage},
-            {"encounter", ICON_FA_KHANDA, "Encounter", "Initiative, turns, hit points and conditions", DrawEncounterPage},
+            {"encounter", ICON_FA_KHANDA, "Encounter", "Initiative, turns, hit points and conditions",
+             DrawEncounterPage},
             {"loot", ICON_FA_COINS, "Loot", "Treasure for individual monsters and hoards", DrawLootPage},
             {"gallery", ICON_FA_SWATCHBOOK, "Widget gallery", "Every shared widget (developer page)", DrawGalleryPage,
              false, false, false, true},
@@ -115,8 +116,11 @@ bool NavItem(const char* id, const char* icon, const char* label, bool active, b
     const ImVec2 iconSize = ImGui::CalcTextSize(icon);
     const float iconX = collapsed ? pos.x + (width - iconSize.x) * 0.5f : pos.x + 14.0f;
     dl->AddText(ImVec2(iconX, textY), col(textColor), icon);
-    if (!collapsed) dl->AddText(ImVec2(pos.x + 14.0f + ImGui::GetFontSize() * 1.9f, textY), col(active ? p.text : textColor), label);
-    else if (hovered) ui::ShowTooltip(label);
+    if (!collapsed)
+        dl->AddText(ImVec2(pos.x + 14.0f + ImGui::GetFontSize() * 1.9f, textY), col(active ? p.text : textColor),
+                    label);
+    else if (hovered)
+        ui::ShowTooltip(label);
     ImGui::PopID();
     return clicked;
 }
@@ -176,7 +180,8 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
         app.workspace = false;
         app.current = "settings";
     }
-    if (NavItem("collapse", collapsed ? ICON_FA_ANGLES_RIGHT : ICON_FA_ANGLES_LEFT, "Collapse sidebar", false, collapsed)) {
+    if (NavItem("collapse", collapsed ? ICON_FA_ANGLES_RIGHT : ICON_FA_ANGLES_LEFT, "Collapse sidebar", false,
+                collapsed)) {
         settings.sidebarCollapsed = !collapsed;
         saveSettings();
     }
@@ -189,7 +194,8 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
 // Small icon button with a tooltip, drawn without a frame until hovered.
 bool TopBarButton(const char* icon, const char* tooltip, bool active = false) {
     const Palette& p = palette();
-    ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4(p.accent.x, p.accent.y, p.accent.z, 0.2f) : ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Button,
+                          active ? ImVec4(p.accent.x, p.accent.y, p.accent.z, 0.2f) : ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_Text, active ? p.accent : p.textMuted);
     const bool clicked = ImGui::Button(icon, ImVec2(ImGui::GetFrameHeight() * 1.2f, ImGui::GetFrameHeight()));
     ImGui::PopStyleColor(2);
@@ -250,8 +256,8 @@ void DrawTopBar(AppState& app, Page* page) {
     if (TopBarButton(ICON_FA_CLOCK_ROTATE_LEFT, "Roll history (Ctrl+H)", HistoryDrawerOpen()))
         HistoryDrawerOpen() = !HistoryDrawerOpen();
     ImGui::SameLine();
-    if (TopBarButton(IsFullscreen() ? ICON_FA_COMPRESS : ICON_FA_EXPAND, IsFullscreen() ? "Exit fullscreen (F11)" : "Fullscreen (F11)",
-                     IsFullscreen()))
+    if (TopBarButton(IsFullscreen() ? ICON_FA_COMPRESS : ICON_FA_EXPAND,
+                     IsFullscreen() ? "Exit fullscreen (F11)" : "Fullscreen (F11)", IsFullscreen()))
         RequestFullscreenToggle();
     ImGui::SameLine();
     if (TopBarButton(ICON_FA_GEAR, "Settings", !app.workspace && app.current == "settings")) {
@@ -275,8 +281,8 @@ void BuildWorkspaceLayout(AppState& app, ImGuiID dockspace, const ImVec2& size) 
     for (const Page& page : app.pages) {
         const std::string id = page.id;
         const ImGuiID target = id == "encounter" || id == "spells" || id == "names" ? left
-                               : id == "loot"                                        ? rightBottom
-                                                                                     : rightTop;
+                               : id == "loot"                                       ? rightBottom
+                                                                                    : rightTop;
         ImGui::DockBuilderDockWindow(workspaceWindowName(page).c_str(), target);
     }
     ImGui::DockBuilderFinish(dockspace);
@@ -333,8 +339,10 @@ void DrawMainArea(AppState& app, ToolContext& ctx, const ImVec2& pos, const ImVe
     ImGui::Separator();
     ImGui::Dummy(ImVec2(0, 4));
 
-    if (app.workspace) DrawWorkspace(app, ctx);
-    else DrawPageContent(app, *page, ctx);
+    if (app.workspace)
+        DrawWorkspace(app, ctx);
+    else
+        DrawPageContent(app, *page, ctx);
 
     ImGui::End();
 }
@@ -359,10 +367,13 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
                                                 col(loaded ? p.success : (data.attempted ? p.warning : p.textMuted)));
     ImGui::Dummy(ImVec2(r * 2 + 4, 0));
     ImGui::SameLine();
-    if (!data.attempted) ImGui::TextColored(p.textMuted, "5etools data not loaded yet");
-    else if (loaded) ImGui::TextColored(p.textMuted, "5etools: %zu spells, %zu items", data.data.spells.size(),
-                                        data.hasItems() ? data.data.items->items.size() : 0);
-    else ImGui::TextColored(p.warning, "5etools data not found - see Settings");
+    if (!data.attempted)
+        ImGui::TextColored(p.textMuted, "5etools data not loaded yet");
+    else if (loaded)
+        ImGui::TextColored(p.textMuted, "5etools: %zu spells, %zu items", data.data.spells.size(),
+                           data.hasItems() ? data.data.items->items.size() : 0);
+    else
+        ImGui::TextColored(p.warning, "5etools data not found - see Settings");
 
     const std::string right = std::string("Settings: ") + dnd::userConfigDir() + "    v" DND_APP_VERSION;
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize(right.c_str()).x - 12.0f);
@@ -440,7 +451,8 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
         if (page.hidden) continue;
         ++visible;
         const char* id = page.id;
-        commands.push_back({std::string("Go to ") + page.label, "Ctrl+" + std::to_string(visible), [&app, id] { goTo(app, id); }});
+        commands.push_back(
+            {std::string("Go to ") + page.label, "Ctrl+" + std::to_string(visible), [&app, id] { goTo(app, id); }});
     }
     commands.push_back({"Open settings", "Ctrl+,", [&app] { goTo(app, "settings"); }});
     const char* difficulties[] = {"Easy", "Average", "Moderate", "Hard", "Very Hard", "Impossible"};
@@ -577,19 +589,27 @@ void HandleEdgeResize(const ImGuiViewport* vp) {
     const ImVec2 a = vp->Pos, b(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
     if (m.x < a.x || m.y < a.y || m.x > b.x || m.y > b.y) return;
     const float border = kResizeBorder, corner = kResizeBorder * 3;
-    const bool left = m.x < a.x + border, right = m.x > b.x - border;
-    const bool top = m.y < a.y + border, bottom = m.y > b.y - border;
-    const bool nearLeft = m.x < a.x + corner, nearRight = m.x > b.x - corner;
-    const bool nearTop = m.y < a.y + corner, nearBottom = m.y > b.y - corner;
+    const bool left = m.x<a.x + border, right = m.x> b.x - border;
+    const bool top = m.y<a.y + border, bottom = m.y> b.y - border;
+    const bool nearLeft = m.x<a.x + corner, nearRight = m.x> b.x - corner;
+    const bool nearTop = m.y<a.y + corner, nearBottom = m.y> b.y - corner;
     ResizeEdge edge = ResizeEdge::None;
-    if ((top && nearLeft) || (left && nearTop)) edge = ResizeEdge::TopLeft;
-    else if ((top && nearRight) || (right && nearTop)) edge = ResizeEdge::TopRight;
-    else if ((bottom && nearLeft) || (left && nearBottom)) edge = ResizeEdge::BottomLeft;
-    else if ((bottom && nearRight) || (right && nearBottom)) edge = ResizeEdge::BottomRight;
-    else if (top) edge = ResizeEdge::Top;
-    else if (bottom) edge = ResizeEdge::Bottom;
-    else if (left) edge = ResizeEdge::Left;
-    else if (right) edge = ResizeEdge::Right;
+    if ((top && nearLeft) || (left && nearTop))
+        edge = ResizeEdge::TopLeft;
+    else if ((top && nearRight) || (right && nearTop))
+        edge = ResizeEdge::TopRight;
+    else if ((bottom && nearLeft) || (left && nearBottom))
+        edge = ResizeEdge::BottomLeft;
+    else if ((bottom && nearRight) || (right && nearBottom))
+        edge = ResizeEdge::BottomRight;
+    else if (top)
+        edge = ResizeEdge::Top;
+    else if (bottom)
+        edge = ResizeEdge::Bottom;
+    else if (left)
+        edge = ResizeEdge::Left;
+    else if (right)
+        edge = ResizeEdge::Right;
     if (edge == ResizeEdge::None) return;
 
     switch (edge) {
@@ -648,8 +668,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
 
 void RenderUI() {
     AppState& app = state();
-    ToolContext ctx{app.rng, fiveTools(), settings(), app.dpiScale,
-                    [&app](const char* id) {
+    ToolContext ctx{app.rng, fiveTools(), settings(), app.dpiScale, [&app](const char* id) {
                         app.workspace = false;
                         app.current = id;
                     }};

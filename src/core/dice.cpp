@@ -83,8 +83,6 @@ private:
 };
 } // namespace
 
-std::optional<int> rollDice(const std::string& expression, Rng& rng) {
-    return DiceParser(expression, rng).parse();
-}
+std::optional<int> rollDice(const std::string& expression, Rng& rng) { return DiceParser(expression, rng).parse(); }
 
 } // namespace dnd

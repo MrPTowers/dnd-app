@@ -56,8 +56,8 @@ const std::string& assetsDir() {
 std::string assetPath(const std::string& relative) { return assetsDir() + "/" + relative; }
 
 std::string resolveAssetPath(const std::string& path) {
-    const bool isAbsolute = (!path.empty() && (path[0] == '/' || path[0] == '\\')) ||
-                            (path.size() > 1 && path[1] == ':');
+    const bool isAbsolute =
+        (!path.empty() && (path[0] == '/' || path[0] == '\\')) || (path.size() > 1 && path[1] == ':');
     return isAbsolute ? path : assetPath(path);
 }
 

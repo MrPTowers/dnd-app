@@ -53,10 +53,10 @@ BudgetTable defaultBudgetTable() {
     // averages of simulated 2014 DMG hoards (coins, gems, art and magic items priced at the
     // middle of Xanathar's ranges) interpolated across levels; a level holds as many hoards
     // as Xanathar's Guide suggests per tier; an encounter is a tenth of a level.
-    return {{{140, 810, 1400},       {200, 1100, 2000},      {280, 1600, 2800},       {400, 2300, 4000},
-             {980, 3300, 9800},      {1400, 4600, 14000},    {2000, 6500, 20000},     {2800, 9300, 28000},
-             {4000, 13000, 40000},   {5800, 19000, 58000},   {6400, 28000, 64000},    {8000, 40000, 80000},
-             {11000, 57000, 110000}, {17000, 84000, 170000}, {25000, 120000, 250000}, {37000, 180000, 370000},
+    return {{{140, 810, 1400},        {200, 1100, 2000},       {280, 1600, 2800},         {400, 2300, 4000},
+             {980, 3300, 9800},       {1400, 4600, 14000},     {2000, 6500, 20000},       {2800, 9300, 28000},
+             {4000, 13000, 40000},    {5800, 19000, 58000},    {6400, 28000, 64000},      {8000, 40000, 80000},
+             {11000, 57000, 110000},  {17000, 84000, 170000},  {25000, 120000, 250000},   {37000, 180000, 370000},
              {54000, 270000, 540000}, {80000, 400000, 800000}, {120000, 590000, 1200000}, {170000, 870000, 1700000}}};
 }
 
@@ -166,8 +166,7 @@ void read(const json& j, const char* key, T& out) {
     if (it == j.end()) return;
     try {
         out = it->get<T>();
-    } catch (const json::exception&) {
-        // keep the default for malformed values
+    } catch (const json::exception&) { // NOLINT(bugprone-empty-catch): malformed values keep their defaults
     }
 }
 
@@ -251,7 +250,9 @@ bool saveLootPresets(const std::string& path, const LootPresetFile& file) {
 // ---- Generation ----------------------------------------------------------------------------
 
 namespace {
-bool contains(const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); }
+bool contains(const std::vector<std::string>& v, const std::string& s) {
+    return std::find(v.begin(), v.end(), s) != v.end();
+}
 
 // Rounds x up or down at random so that the expected value is x (e.g. 1.3 -> 1 or 2).
 int stochasticRound(double x, Rng& rng) {
@@ -304,15 +305,16 @@ void addObject(std::vector<TreasureGroup>& groups, int value, std::string entry)
             return;
         }
     groups.push_back({value, {std::move(entry)}});
-    std::sort(groups.begin(), groups.end(), [](const TreasureGroup& a, const TreasureGroup& b) { return a.gpEach > b.gpEach; });
+    std::sort(groups.begin(), groups.end(),
+              [](const TreasureGroup& a, const TreasureGroup& b) { return a.gpEach > b.gpEach; });
 }
 
 LootResult generateDmgTables(const LootData* loot, const ItemData* items, const LootConfig& c, Rng& rng) {
     const int cr = kCrTiers[static_cast<std::size_t>(std::clamp(c.crTier, 0, 3))].representativeCr;
-    LootResult base = !loot ? generateBasicLoot(cr, c.hoard, rng)
+    LootResult base = !loot     ? generateBasicLoot(cr, c.hoard, rng)
                       : c.hoard ? generateHoardLoot(*loot, items, cr, rng)
                                 : generateIndividualLoot(*loot, cr, rng);
-    if (!loot) base.warnings.push_back("No 5etools loot data: coins only.");
+    if (!loot) base.warnings.emplace_back("No 5etools loot data: coins only.");
 
     LootResult result;
     result.warnings = base.warnings;
@@ -353,13 +355,14 @@ LootResult generateBudget(const LootData* loot, const ItemData* items, const Loo
     const double factor = 1.0 + std::uniform_real_distribution<double>(-spread, spread)(rng.engine());
     const int total = std::max(0, static_cast<int>(std::lround(baseBudget(c) * factor)));
 
-    double gold = std::max(0.0f, c.goldShare), objects = std::max(0.0f, c.objectShare), magic = std::max(0.0f, c.magicShare);
+    double gold = std::max(0.0f, c.goldShare), objects = std::max(0.0f, c.objectShare),
+           magic = std::max(0.0f, c.magicShare);
     if (gold + objects + magic <= 0) gold = 1;
     const double sum = gold + objects + magic;
     int magicBudget = static_cast<int>(total * magic / sum);
     int objectBudget = static_cast<int>(total * objects / sum);
     if (magicBudget > 0 && !items) {
-        result.warnings.push_back("No items.json loaded: the magic item share was paid in gold.");
+        result.warnings.emplace_back("No items.json loaded: the magic item share was paid in gold.");
         magicBudget = 0;
     }
 
@@ -389,7 +392,8 @@ LootResult generateBudget(const LootData* loot, const ItemData* items, const Loo
         result.magicItems.push_back(std::move(*item));
     }
     if (magicBudget > 0 && result.magicItems.empty())
-        result.warnings.push_back("The magic item share was too small for any allowed rarity; paid in gold instead.");
+        result.warnings.emplace_back(
+            "The magic item share was too small for any allowed rarity; paid in gold instead.");
 
     // Objects: gems and art in the DMG value tiers.
     std::vector<int> tiers = {7500, 5000, 2500, 1000, 750, 500, 250, 100, 50, 25, 10};
@@ -398,12 +402,14 @@ LootResult generateBudget(const LootData* loot, const ItemData* items, const Loo
         std::vector<int> fits;
         for (int t : tiers)
             if (t <= objectLeft) fits.push_back(t);
-        const int value = fits[static_cast<std::size_t>(rng.uniform(0, std::min<int>(3, static_cast<int>(fits.size())) - 1))];
+        const int value =
+            fits[static_cast<std::size_t>(rng.uniform(0, std::min<int>(3, static_cast<int>(fits.size())) - 1))];
         const bool gemTable = findObjectTable(loot, false, value) != nullptr;
         const bool artTable = findObjectTable(loot, true, value) != nullptr;
         bool art = artTable && (!gemTable || rng.uniform(0, 1) == 1);
         if (!loot) art = value == 25 || value == 250 || value == 750 || value == 2500 || value == 7500;
-        addObject(art ? result.artObjects : result.gems, value, randomEntry(findObjectTable(loot, art, value), value, art, rng));
+        addObject(art ? result.artObjects : result.gems, value,
+                  randomEntry(findObjectTable(loot, art, value), value, art, rng));
         objectLeft -= value;
     }
 
@@ -432,7 +438,8 @@ std::optional<LootItem> pickMagicItem(const ItemData& items, int rarity, const L
         if (rarityIndex(item.rarity) != rarity) continue;
         if (!c.sources.empty() && !contains(c.sources, item.source)) continue;
         if (contains(c.blocked, item.name)) continue;
-        const double w = c.categoryWeights[static_cast<std::size_t>(categorize(item))] * (contains(c.pinned, item.name) ? 5.0 : 1.0);
+        const double w =
+            c.categoryWeights[static_cast<std::size_t>(categorize(item))] * (contains(c.pinned, item.name) ? 5.0 : 1.0);
         if (w <= 0) continue;
         candidates.push_back(&item);
         weights.push_back(w);
@@ -446,7 +453,8 @@ std::optional<LootItem> pickMagicItem(const ItemData& items, int rarity, const L
 }
 
 LootResult generateCustomLoot(const LootData* loot, const ItemData* items, const LootConfig& config, Rng& rng) {
-    return config.mode == LootMode::Budget ? generateBudget(loot, items, config, rng) : generateDmgTables(loot, items, config, rng);
+    return config.mode == LootMode::Budget ? generateBudget(loot, items, config, rng)
+                                           : generateDmgTables(loot, items, config, rng);
 }
 
 } // namespace dnd

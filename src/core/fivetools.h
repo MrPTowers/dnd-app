@@ -59,9 +59,9 @@ struct ValuedTable {
 struct MagicItemEntry {
     int min = 0;
     int max = 0;
-    std::string item;                  // tags already stripped
-    std::vector<std::string> choices;  // "choose" rows: candidate names (or a group/generic name)
-    std::string chooseKind;            // "fromItems", "fromGroup", "fromGeneric", ...
+    std::string item;                 // tags already stripped
+    std::vector<std::string> choices; // "choose" rows: candidate names (or a group/generic name)
+    std::string chooseKind;           // "fromItems", "fromGroup", "fromGeneric", ...
     std::vector<MagicItemEntry> subtable;
 };
 
@@ -129,8 +129,8 @@ bool applySpellClasses(std::vector<Spell>& spells, const std::string& sourcesJso
 std::vector<std::string> spellClassNames(const std::vector<Spell>& spells);
 
 // Spells available to className (empty = any class) with level in [minLevel, maxLevel].
-std::vector<const Spell*> filterSpells(const std::vector<Spell>& spells, const std::string& className,
-                                       int minLevel, int maxLevel);
+std::vector<const Spell*> filterSpells(const std::vector<Spell>& spells, const std::string& className, int minLevel,
+                                       int maxLevel);
 
 // ---- Whole data directory ---------------------------------------------------------------
 

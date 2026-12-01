@@ -6,8 +6,7 @@
 
 namespace dnd {
 
-std::optional<AbilityScores> rollBoundedUniform(int minTotal, int maxTotal, Rng& rng,
-                                                int maxAttempts) {
+std::optional<AbilityScores> rollBoundedUniform(int minTotal, int maxTotal, Rng& rng, int maxAttempts) {
     if (minTotal > maxTotal) std::swap(minTotal, maxTotal);
     minTotal = std::clamp(minTotal, kMinPossibleTotal, kMaxPossibleTotal);
     maxTotal = std::clamp(maxTotal, kMinPossibleTotal, kMaxPossibleTotal);

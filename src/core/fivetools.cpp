@@ -110,9 +110,8 @@ const T* findIn(const std::vector<T>& v, Pred pred) {
 
 const char* schoolName(const std::string& code) {
     static const std::map<std::string, const char*> names = {
-        {"A", "Abjuration"},  {"C", "Conjuration"}, {"D", "Divination"}, {"E", "Enchantment"},
-        {"V", "Evocation"},   {"I", "Illusion"},    {"N", "Necromancy"}, {"T", "Transmutation"},
-        {"P", "Psionic"}};
+        {"A", "Abjuration"}, {"C", "Conjuration"}, {"D", "Divination"},    {"E", "Enchantment"}, {"V", "Evocation"},
+        {"I", "Illusion"},   {"N", "Necromancy"},  {"T", "Transmutation"}, {"P", "Psionic"}};
     const auto it = names.find(code);
     return it == names.end() ? "Unknown" : it->second;
 }
@@ -142,8 +141,10 @@ std::string stripTags(const std::string& text) {
         int depth = 0;
         std::size_t end = i;
         for (; end < text.size(); ++end) {
-            if (text[end] == '{') ++depth;
-            else if (text[end] == '}' && --depth == 0) break;
+            if (text[end] == '{')
+                ++depth;
+            else if (text[end] == '}' && --depth == 0)
+                break;
         }
         if (end >= text.size()) { // unbalanced: keep the rest verbatim
             out += text.substr(i);
@@ -287,8 +288,8 @@ std::vector<std::string> spellClassNames(const std::vector<Spell>& spells) {
     return {names.begin(), names.end()};
 }
 
-std::vector<const Spell*> filterSpells(const std::vector<Spell>& spells, const std::string& className,
-                                       int minLevel, int maxLevel) {
+std::vector<const Spell*> filterSpells(const std::vector<Spell>& spells, const std::string& className, int minLevel,
+                                       int maxLevel) {
     std::vector<const Spell*> out;
     for (const Spell& spell : spells) {
         if (spell.level < minLevel || spell.level > maxLevel) continue;
@@ -313,9 +314,7 @@ std::optional<std::string> readTextFile(const std::string& path) {
 FiveToolsData loadFiveToolsData(const std::string& dataDir) {
     FiveToolsData data;
     std::string error;
-    auto warn = [&](const std::string& file, const std::string& why) {
-        data.warnings.push_back(file + ": " + why);
-    };
+    auto warn = [&](const std::string& file, const std::string& why) { data.warnings.push_back(file + ": " + why); };
 
     if (auto text = readTextFile(dataDir + "/loot.json")) {
         data.loot = parseLoot(*text, error);
@@ -344,7 +343,10 @@ FiveToolsData loadFiveToolsData(const std::string& dataDir) {
     for (const auto& [source, file] : index->items()) {
         if (!file.is_string()) continue;
         const std::string name = "spells/" + file.get<std::string>();
-        const auto text = readTextFile(dataDir + "/" + name);
+        std::string path = dataDir;
+        path += '/';
+        path += name;
+        const auto text = readTextFile(path);
         if (!text) {
             warn(name, "not found");
             continue;

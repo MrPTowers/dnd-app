@@ -10,8 +10,8 @@
 #endif
 
 namespace {
-dnd::Item item(const char* name, const char* rarity, const char* type, const char* source = "DMG", bool wondrous = false,
-               bool staff = false) {
+dnd::Item item(const char* name, const char* rarity, const char* type, const char* source = "DMG",
+               bool wondrous = false, bool staff = false) {
     dnd::Item i;
     i.name = name;
     i.rarity = rarity;
@@ -24,11 +24,16 @@ dnd::Item item(const char* name, const char* rarity, const char* type, const cha
 
 dnd::ItemData sampleItems() {
     dnd::ItemData data;
-    data.items = {item("Potion of Healing", "common", "P"),          item("Spell Scroll (Cantrip)", "common", "SC"),
-                  item("Bag of Holding", "uncommon", "", "DMG", true), item("Wand of Magic Missiles", "uncommon", "WD"),
-                  item("Ring of Protection", "rare", "RG"),           item("Flame Blade Sword", "rare", "M"),
-                  item("Staff of Power", "very rare", "", "DMG", false, true), item("Vorpal Sword", "legendary", "M"),
-                  item("Potion of Healing", "common", "P", "XDMG"),   item("Abacus", "none", "G")};
+    data.items = {item("Potion of Healing", "common", "P"),
+                  item("Spell Scroll (Cantrip)", "common", "SC"),
+                  item("Bag of Holding", "uncommon", "", "DMG", true),
+                  item("Wand of Magic Missiles", "uncommon", "WD"),
+                  item("Ring of Protection", "rare", "RG"),
+                  item("Flame Blade Sword", "rare", "M"),
+                  item("Staff of Power", "very rare", "", "DMG", false, true),
+                  item("Vorpal Sword", "legendary", "M"),
+                  item("Potion of Healing", "common", "P", "XDMG"),
+                  item("Abacus", "none", "G")};
     return data;
 }
 

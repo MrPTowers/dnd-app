@@ -47,7 +47,8 @@ bool& HistoryDrawerOpen() { return g_historyOpen; }
 
 void DrawShortcutTable() {
     const Palette& p = palette();
-    if (!ImGui::BeginTable("##shortcuts", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_PadOuterX))
+    if (!ImGui::BeginTable("##shortcuts", 2,
+                           ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_PadOuterX))
         return;
     for (const Shortcut& s : kShortcuts) {
         ImGui::TableNextRow();
@@ -66,10 +67,12 @@ void DrawShortcutSheet() {
     }
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (ImGui::BeginPopupModal("Keyboard shortcuts", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ImGui::BeginPopupModal("Keyboard shortcuts", nullptr,
+                               ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         DrawShortcutTable();
         ImGui::Spacing();
-        if (ui::PrimaryButton("Close", ImVec2(-FLT_MIN, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        if (ui::PrimaryButton("Close", ImVec2(-FLT_MIN, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
+            ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 }
@@ -86,11 +89,13 @@ void DrawCommandPalette(const std::vector<Command>& commands) {
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float width = std::min(ImGui::GetFontSize() * 34, vp->WorkSize.x * 0.8f);
-    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + (vp->WorkSize.x - width) * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.15f));
+    ImGui::SetNextWindowPos(
+        ImVec2(vp->WorkPos.x + (vp->WorkSize.x - width) * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.15f));
     ImGui::SetNextWindowSize(ImVec2(width, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12, 12));
     if (!ImGui::BeginPopupModal("##command_palette", nullptr,
-                                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+                                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                    ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::PopStyleVar();
         return;
     }
@@ -108,13 +113,16 @@ void DrawCommandPalette(const std::vector<Command>& commands) {
 
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    if (ImGui::InputTextWithHint("##query", ICON_FA_MAGNIFYING_GLASS "  Type a command (e.g. \"hard dc\", \"loot\")", &query))
+    if (ImGui::InputTextWithHint("##query", ICON_FA_MAGNIFYING_GLASS "  Type a command (e.g. \"hard dc\", \"loot\")",
+                                 &query))
         selected = 0;
-    if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) selected = std::min(selected + 1, static_cast<int>(matches.size()) - 1);
+    if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+        selected = std::min(selected + 1, static_cast<int>(matches.size()) - 1);
     if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) selected = std::max(selected - 1, 0);
 
     const Command* run = nullptr;
-    if (ImGui::IsKeyPressed(ImGuiKey_Enter) && !matches.empty()) run = matches[static_cast<std::size_t>(selected)].second;
+    if (ImGui::IsKeyPressed(ImGuiKey_Enter) && !matches.empty())
+        run = matches[static_cast<std::size_t>(selected)].second;
     ImGui::Spacing();
     for (int i = 0; i < static_cast<int>(matches.size()); ++i) {
         const Command& c = *matches[static_cast<std::size_t>(i)].second;
@@ -167,10 +175,12 @@ void DrawHistoryDrawer(ToolContext& ctx, float top, float bottom) {
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetFrameHeight() * 2 - 24.0f);
     ImGui::BeginDisabled(History().empty());
     if (ui::IconButton(ICON_FA_BROOM, "Clear history")) {
-        const auto snapshot = History();
+        // A real copy: the history is cleared next and the undo restores from it.
+        const auto snapshot = History(); // NOLINT(performance-unnecessary-copy-initialization)
         ClearHistory();
         Toast("History cleared", ToastKind::Info, [snapshot] {
-            for (auto it = snapshot.rbegin(); it != snapshot.rend(); ++it) PushHistory(it->pageId, it->icon, it->tool, it->text);
+            for (auto it = snapshot.rbegin(); it != snapshot.rend(); ++it)
+                PushHistory(it->pageId, it->icon, it->tool, it->text);
         });
     }
     ImGui::EndDisabled();

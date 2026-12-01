@@ -54,7 +54,9 @@ void toggleFavorite(NamePageState& s, const std::string& name) {
         const auto index = it - s.favorites.begin();
         s.favorites.erase(it);
         Toast("Removed \"" + name + "\" from favourites", ToastKind::Info, [&s, name, index] {
-            s.favorites.insert(s.favorites.begin() + std::min<std::ptrdiff_t>(index, static_cast<std::ptrdiff_t>(s.favorites.size())), name);
+            s.favorites.insert(s.favorites.begin() +
+                                   std::min<std::ptrdiff_t>(index, static_cast<std::ptrdiff_t>(s.favorites.size())),
+                               name);
             dnd::saveSpellList(favoritesPath(), s.favorites);
         });
     }
@@ -93,8 +95,8 @@ void DrawGenerator(ToolContext& ctx, NamePageState& s) {
     const int options = static_cast<int>(s.tables.size()) + 1;
     const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     for (int i = 0; i < options; ++i) {
-        const std::string label = (i == options - 1 ? std::string(ICON_FA_FEATHER_POINTED " ") : std::string()) +
-                                  ancestryLabel(s, i);
+        const std::string label =
+            (i == options - 1 ? std::string(ICON_FA_FEATHER_POINTED " ") : std::string()) + ancestryLabel(s, i);
         if (i > 0) {
             ImGui::SameLine();
             const float width = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFontSize() * 1.4f;
@@ -152,7 +154,8 @@ void DrawResults(NamePageState& s) {
         ImGui::SameLine(ImGui::GetWindowWidth() - buttons - 10.0f);
         ImGui::SetCursorPosY((ImGui::GetWindowHeight() - ImGui::GetFrameHeight()) * 0.5f);
         const bool fav = isFavorite(s, name);
-        if (ui::IconButton(ICON_FA_STAR, fav ? "Remove from favourites" : "Save to favourites", fav)) toggleFavorite(s, name);
+        if (ui::IconButton(ICON_FA_STAR, fav ? "Remove from favourites" : "Save to favourites", fav))
+            toggleFavorite(s, name);
         ImGui::SameLine();
         ui::CopyButton("copy", name);
         ImGui::EndChild();

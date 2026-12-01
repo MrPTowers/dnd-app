@@ -30,12 +30,12 @@ namespace {
 struct LootPageState {
     bool initialized = false;
     dnd::LootConfig config;
-    dnd::LootConfig savedConfig;            // what's on disk, to detect changes
+    dnd::LootConfig savedConfig; // what's on disk, to detect changes
     std::vector<dnd::LootConfig> userPresets;
-    std::string presetName;                 // "save as" input
-    std::string itemSearch;                 // block/pin search
+    std::string presetName; // "save as" input
+    std::string itemSearch; // block/pin search
     std::optional<dnd::LootResult> result;
-    dnd::LootConfig resultConfig;           // config the result was generated with
+    dnd::LootConfig resultConfig; // config the result was generated with
     int resultBudget = 0;
 };
 
@@ -107,12 +107,24 @@ const char* coinName(const std::string& coin) {
 }
 
 const char* itemTypeName(const dnd::Item& item) {
-    static const std::map<std::string, const char*> names = {
-        {"P", "Potion"},          {"RG", "Ring"},           {"WD", "Wand"},           {"RD", "Rod"},
-        {"SC", "Scroll"},         {"ST", "Staff"},          {"M", "Melee weapon"},    {"R", "Ranged weapon"},
-        {"A", "Ammunition"},      {"AF", "Ammunition"},     {"LA", "Light armor"},    {"MA", "Medium armor"},
-        {"HA", "Heavy armor"},    {"S", "Shield"},          {"G", "Adventuring gear"}, {"SCF", "Spellcasting focus"},
-        {"INS", "Instrument"},    {"OTH", "Other"}};
+    static const std::map<std::string, const char*> names = {{"P", "Potion"},
+                                                             {"RG", "Ring"},
+                                                             {"WD", "Wand"},
+                                                             {"RD", "Rod"},
+                                                             {"SC", "Scroll"},
+                                                             {"ST", "Staff"},
+                                                             {"M", "Melee weapon"},
+                                                             {"R", "Ranged weapon"},
+                                                             {"A", "Ammunition"},
+                                                             {"AF", "Ammunition"},
+                                                             {"LA", "Light armor"},
+                                                             {"MA", "Medium armor"},
+                                                             {"HA", "Heavy armor"},
+                                                             {"S", "Shield"},
+                                                             {"G", "Adventuring gear"},
+                                                             {"SCF", "Spellcasting focus"},
+                                                             {"INS", "Instrument"},
+                                                             {"OTH", "Other"}};
     if (item.staff) return "Staff";
     const auto it = names.find(item.type);
     return it == names.end() ? "Wondrous item" : it->second;
@@ -155,12 +167,13 @@ void generate(ToolContext& ctx, LootPageState& s) {
 
     const int total = s.result->totalValueGp() + magicValue(*s.result);
     std::string summary = c.mode == dnd::LootMode::Budget
-                              ? std::string(dnd::kBudgetScopeNames[static_cast<std::size_t>(c.scope)]) + " budget, level " +
-                                    std::to_string(c.partyLevel) + ": "
+                              ? std::string(dnd::kBudgetScopeNames[static_cast<std::size_t>(c.scope)]) +
+                                    " budget, level " + std::to_string(c.partyLevel) + ": "
                               : std::string(c.hoard ? "Hoard " : "Individual ") +
                                     dnd::kCrTiers[static_cast<std::size_t>(c.crTier)].label + ": ";
     summary += withThousands(total) + " gp";
-    if (!s.result->magicItems.empty()) summary += " incl. " + std::to_string(s.result->magicItems.size()) + " magic items";
+    if (!s.result->magicItems.empty())
+        summary += " incl. " + std::to_string(s.result->magicItems.size()) + " magic items";
     PushHistory("loot", ICON_FA_COINS, "Loot", summary);
 }
 
@@ -192,7 +205,8 @@ void DrawPresetBar(LootPageState& s) {
     if (ImGui::BeginCombo("##preset", current.c_str())) {
         ImGui::TextColored(p.textMuted, "Built-in");
         for (const auto& preset : dnd::builtInLootPresets())
-            if (ImGui::Selectable(preset.name.c_str(), match && match->name == preset.name)) s.config.applyPreset(preset);
+            if (ImGui::Selectable(preset.name.c_str(), match && match->name == preset.name))
+                s.config.applyPreset(preset);
         if (!s.userPresets.empty()) {
             ImGui::Separator();
             ImGui::TextColored(p.textMuted, "Yours");
@@ -212,13 +226,14 @@ void DrawPresetBar(LootPageState& s) {
     ImGui::BeginDisabled(!canDelete);
     if (ui::IconButton(ICON_FA_TRASH, "Delete this preset") && canDelete) {
         const std::string name = match->name;
-        ui::RequestConfirm("Delete preset \"" + name + "\"?", "Your current settings stay as they are.", "Delete", [&s, name] {
-            s.userPresets.erase(std::remove_if(s.userPresets.begin(), s.userPresets.end(),
-                                               [&](const dnd::LootConfig& p) { return p.name == name; }),
-                                s.userPresets.end());
-            persist(s);
-            Toast("Deleted preset \"" + name + "\"", ToastKind::Info);
-        });
+        ui::RequestConfirm(
+            "Delete preset \"" + name + "\"?", "Your current settings stay as they are.", "Delete", [&s, name] {
+                s.userPresets.erase(std::remove_if(s.userPresets.begin(), s.userPresets.end(),
+                                                   [&](const dnd::LootConfig& p) { return p.name == name; }),
+                                    s.userPresets.end());
+                persist(s);
+                Toast("Deleted preset \"" + name + "\"", ToastKind::Info);
+            });
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -245,8 +260,10 @@ void DrawPresetBar(LootPageState& s) {
             s.config.name = name;
             auto it = std::find_if(s.userPresets.begin(), s.userPresets.end(),
                                    [&](const dnd::LootConfig& c) { return c.name == name; });
-            if (it != s.userPresets.end()) *it = s.config;
-            else s.userPresets.push_back(s.config);
+            if (it != s.userPresets.end())
+                *it = s.config;
+            else
+                s.userPresets.push_back(s.config);
             persist(s);
             Toast("Saved preset \"" + name + "\"", ToastKind::Success);
             ImGui::CloseCurrentPopup();
@@ -266,7 +283,8 @@ void DrawBudgetTableEditor(LootPageState& s) {
                        "from the 2014 DMG hoard tables and Xanathar's treasure-per-tier guidance.");
     ImGui::PopStyleColor();
     const float footer = ImGui::GetFrameHeightWithSpacing() + 8.0f;
-    if (ImGui::BeginTable("##budget", 4, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH,
+    if (ImGui::BeginTable("##budget", 4,
+                          ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH,
                           ImVec2(0, -footer))) {
         ImGui::TableSetupScrollFreeze(0, 1);
         ImGui::TableSetupColumn("Level", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 3.5f);
@@ -346,7 +364,8 @@ void DrawBudgetControls(LootPageState& s) {
     const Palette& p = palette();
     ui::SectionLabel("Budget for");
     int scope = static_cast<int>(c.scope);
-    const char* scopes[] = {ICON_FA_KHANDA "  One encounter", ICON_FA_GEM "  One hoard", ICON_FA_CHART_LINE "  A whole level"};
+    const char* scopes[] = {ICON_FA_KHANDA "  One encounter", ICON_FA_GEM "  One hoard",
+                            ICON_FA_CHART_LINE "  A whole level"};
     if (ui::SegmentedControl("scope", scopes, 3, &scope)) c.scope = static_cast<dnd::BudgetScope>(scope);
 
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
@@ -399,8 +418,10 @@ void DrawControls(ToolContext& ctx, LootPageState& s) {
                    "Budget split: pick a gp value from party level and size, then divide it between gold, "
                    "objects (gems & art) and magic items.");
     ImGui::Spacing();
-    if (s.config.mode == dnd::LootMode::DmgTables) DrawDmgControls(s);
-    else DrawBudgetControls(s);
+    if (s.config.mode == dnd::LootMode::DmgTables)
+        DrawDmgControls(s);
+    else
+        DrawBudgetControls(s);
 
     ImGui::Spacing();
     if (ui::PrimaryButton(ICON_FA_DICE "  Generate loot", ImVec2(ImGui::GetFontSize() * 12, 0))) generate(ctx, s);
@@ -445,7 +466,8 @@ void DrawRarityWeights(LootPageState& s) {
 void DrawCategoryWeights(LootPageState& s) {
     if (!ImGui::TreeNode(ICON_FA_LAYER_GROUP "  Item categories")) return;
     SliderGrid("##categories", dnd::kCategoryCount, [&](int i) {
-        PercentSlider(dnd::kCategoryNames[static_cast<std::size_t>(i)], &s.config.categoryWeights[static_cast<std::size_t>(i)]);
+        PercentSlider(dnd::kCategoryNames[static_cast<std::size_t>(i)],
+                      &s.config.categoryWeights[static_cast<std::size_t>(i)]);
     });
     if (ImGui::SmallButton("All 100%")) s.config.categoryWeights.fill(1.0f);
     ImGui::TreePop();
@@ -472,7 +494,8 @@ void DrawSources(LootPageState& s, FiveToolsStore& store) {
     }
     auto& selected = s.config.sources;
     bool all = selected.empty();
-    if (ImGui::Checkbox("Every book", &all)) selected = all ? std::vector<std::string>{} : std::vector<std::string>{"DMG"};
+    if (ImGui::Checkbox("Every book", &all))
+        selected = all ? std::vector<std::string>{} : std::vector<std::string>{"DMG"};
     ImGui::SameLine();
     ui::HelpMarker("DMG only (the default) keeps the 2014 Dungeon Master's Guide items. XDMG is the 2024 DMG.");
     ImGui::SameLine(0, 24);
@@ -492,8 +515,10 @@ void DrawSources(LootPageState& s, FiveToolsStore& store) {
             bool on = std::find(selected.begin(), selected.end(), source) != selected.end();
             const std::string label = source + "  (" + std::to_string(count) + " items)";
             if (ImGui::Checkbox(label.c_str(), &on)) {
-                if (on) selected.push_back(source);
-                else selected.erase(std::remove(selected.begin(), selected.end(), source), selected.end());
+                if (on)
+                    selected.push_back(source);
+                else
+                    selected.erase(std::remove(selected.begin(), selected.end(), source), selected.end());
                 if (selected.empty()) selected = {"DMG"};
             }
         }
@@ -521,7 +546,8 @@ void DrawBlockPin(LootPageState& s, FiveToolsStore& store) {
                 seen.insert(item.name);
             }
         }
-        std::stable_sort(matches.begin(), matches.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        std::stable_sort(matches.begin(), matches.end(),
+                         [](const auto& a, const auto& b) { return a.first > b.first; });
         if (matches.size() > 8) matches.resize(8);
         for (const auto& [score, item] : matches) {
             ImGui::PushID(item);
@@ -557,7 +583,8 @@ void DrawBlockPin(LootPageState& s, FiveToolsStore& store) {
         for (std::size_t i = 0; i < list.size(); ++i) {
             if (i > 0) {
                 ImGui::SameLine();
-                if (ImGui::GetCursorScreenPos().x + ImGui::CalcTextSize(list[i].c_str()).x + ImGui::GetFontSize() * 2 > right)
+                if (ImGui::GetCursorScreenPos().x + ImGui::CalcTextSize(list[i].c_str()).x + ImGui::GetFontSize() * 2 >
+                    right)
                     ImGui::NewLine();
             }
             bool closed = false;
@@ -610,8 +637,9 @@ void DrawMagicSettings(LootPageState& s, FiveToolsStore& store) {
     DrawBlockPin(s, store);
     DrawPrices(s);
     if (!dnd::usesOfficialItemTables(s.config) && s.config.mode == dnd::LootMode::DmgTables)
-        ImGui::TextColored(palette().textMuted, ICON_FA_CIRCLE_INFO "  Items are drawn from items.json with these weights "
-                                                                    "instead of the official tables A-I.");
+        ImGui::TextColored(palette().textMuted,
+                           ICON_FA_CIRCLE_INFO "  Items are drawn from items.json with these weights "
+                                               "instead of the official tables A-I.");
 }
 
 // ---- Result ------------------------------------------------------------------------------------
@@ -630,7 +658,8 @@ void DrawCoins(const dnd::LootResult& r) {
         ImGui::Dummy(tile);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec4 color = coinColor(coin);
-        dl->AddRectFilled(pos, ImVec2(pos.x + tile.x, pos.y + tile.y), ImGui::GetColorU32(ui::Mix(p.surfaceRaised, p.border, 0.25f)), 8.0f);
+        dl->AddRectFilled(pos, ImVec2(pos.x + tile.x, pos.y + tile.y),
+                          ImGui::GetColorU32(ui::Mix(p.surfaceRaised, p.border, 0.25f)), 8.0f);
         const float r0 = ImGui::GetFontSize() * 0.75f;
         const ImVec2 center(pos.x + r0 + 10.0f, pos.y + tile.y * 0.5f);
         dl->AddCircleFilled(center, r0, ImGui::GetColorU32(color));
@@ -639,8 +668,8 @@ void DrawCoins(const dnd::LootResult& r) {
         const std::string amount = withThousands(it->second);
         dl->AddText(ImVec2(center.x + r0 + 8.0f, pos.y + 6.0f), ImGui::GetColorU32(p.text), amount.c_str());
         ImGui::PopFont();
-        dl->AddText(ImVec2(center.x + r0 + 8.0f, pos.y + tile.y - ImGui::GetFontSize() - 6.0f), ImGui::GetColorU32(p.textMuted),
-                    coinName(coin));
+        dl->AddText(ImVec2(center.x + r0 + 8.0f, pos.y + tile.y - ImGui::GetFontSize() - 6.0f),
+                    ImGui::GetColorU32(p.textMuted), coinName(coin));
     }
     if (!any) ImGui::TextColored(p.textMuted, "No coins");
 }
@@ -651,21 +680,24 @@ void DrawTreasureGroups(const char* title, const char* icon, const std::vector<d
     ui::SectionLabel(title);
     for (std::size_t i = 0; i < groups.size(); ++i) {
         const auto& g = groups[i];
-        const std::string header = std::string(icon) + "  " + std::to_string(g.entries.size()) + " x " +
-                                   withThousands(g.gpEach) + " gp  (" +
-                                   withThousands(g.gpEach * static_cast<int>(g.entries.size())) + " gp)##" + title +
-                                   std::to_string(i);
+        const std::string header =
+            std::string(icon) + "  " + std::to_string(g.entries.size()) + " x " + withThousands(g.gpEach) + " gp  (" +
+            withThousands(g.gpEach * static_cast<int>(g.entries.size())) + " gp)##" + title + std::to_string(i);
         if (ImGui::TreeNodeEx(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth)) {
             // Group identical entries, keeping first-seen order: "Amber (...)  x3".
             std::vector<std::pair<std::string, int>> counted;
             for (const auto& e : g.entries) {
                 auto it = std::find_if(counted.begin(), counted.end(), [&](const auto& c) { return c.first == e; });
-                if (it == counted.end()) counted.emplace_back(e, 1);
-                else ++it->second;
+                if (it == counted.end())
+                    counted.emplace_back(e, 1);
+                else
+                    ++it->second;
             }
             for (const auto& [entry, count] : counted) {
-                if (count > 1) ImGui::BulletText("%s  x%d", entry.c_str(), count);
-                else ImGui::BulletText("%s", entry.c_str());
+                if (count > 1)
+                    ImGui::BulletText("%s  x%d", entry.c_str(), count);
+                else
+                    ImGui::BulletText("%s", entry.c_str());
             }
             ImGui::TreePop();
         }
@@ -691,7 +723,8 @@ void DrawMagicItems(ToolContext& ctx, const dnd::LootResult& r) {
             if (known) {
                 ImGui::TextColored(p.textMuted, "%s, %s", itemTypeName(*known),
                                    known->rarity.empty() ? "unknown rarity" : known->rarity.c_str());
-                if (known->valueCp > 0) ImGui::TextColored(p.textMuted, "Value: %s gp", withThousands(known->valueCp / 100).c_str());
+                if (known->valueCp > 0)
+                    ImGui::TextColored(p.textMuted, "Value: %s gp", withThousands(known->valueCp / 100).c_str());
                 ImGui::TextColored(p.textMuted, "Source: %s", known->source.c_str());
             } else {
                 ImGui::TextColored(p.textMuted, "No details in items.json");
@@ -807,7 +840,8 @@ void DrawLootPage(ToolContext& ctx) {
     ImGui::Spacing();
 
     ui::BeginCard("magic", nullptr);
-    const bool open = ImGui::TreeNodeEx(ICON_FA_WAND_SPARKLES "  Magic item weighting", ImGuiTreeNodeFlags_SpanAvailWidth);
+    const bool open =
+        ImGui::TreeNodeEx(ICON_FA_WAND_SPARKLES "  Magic item weighting", ImGuiTreeNodeFlags_SpanAvailWidth);
     if (open) {
         DrawMagicSettings(s, ctx.data);
         ImGui::TreePop();
@@ -816,8 +850,10 @@ void DrawLootPage(ToolContext& ctx) {
     ImGui::Spacing();
 
     ui::BeginCard("receipt");
-    if (!s.result) ui::EmptyState(ICON_FA_COINS, "Choose your settings above, then generate.");
-    else DrawReceipt(ctx, s);
+    if (!s.result)
+        ui::EmptyState(ICON_FA_COINS, "Choose your settings above, then generate.");
+    else
+        DrawReceipt(ctx, s);
     ui::EndCard();
 
     // Remember the settings once the user stops dragging/typing.
