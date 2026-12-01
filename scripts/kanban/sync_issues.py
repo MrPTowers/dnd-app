@@ -63,6 +63,10 @@ def existing_issues(gh: Gh, repo: str) -> dict:
     return issues
 
 
+def normalise(name: str) -> str:
+    return "".join(ch for ch in name.lower() if ch.isalnum())
+
+
 class Project:
     """Thin wrapper over `gh project` for adding items and setting the Status field."""
 
@@ -74,13 +78,16 @@ class Project:
                          mutate=False)["fields"]
         status = next((f for f in fields if f["name"] == "Status"), None)
         self.status_field = status["id"] if status else None
-        self.options = {o["name"].lower(): o["id"] for o in (status or {}).get("options", [])}
+        # Normalise option names so "To do", "Todo" and "to-do" all match.
+        self.options = {normalise(o["name"]): o["id"] for o in (status or {}).get("options", [])}
         print(f"Project #{number} '{view.get('title')}', status options: {list(self.options) or 'none'}")
 
     def add(self, url: str, status: str):
         item = self.gh.json("project", "item-add", str(self.number), "--owner", self.owner,
                             "--url", url, "--format", "json")
-        option = self.options.get(status.lower()) or self.options.get("todo")
+        option = self.options.get(normalise(status)) or self.options.get("todo")
+        if option is None:
+            print(f"  warning: no '{status}' or 'Todo' column; leaving the status empty")
         if item and self.status_field and option:
             self.gh.run("project", "item-edit", "--id", item["id"], "--project-id", self.id,
                         "--field-id", self.status_field, "--single-select-option-id", option)
@@ -127,7 +134,7 @@ def main() -> None:
     issues = existing_issues(gh, repo)
     fake_number = 10000  # placeholder numbers in dry-run mode
 
-    def ensure_issue(title: str, body: str, labels: list) -> dict:
+    def ensure_issue(title: str, body: str, labels: list, status: str = "") -> dict:
         nonlocal fake_number
         if title in issues:
             print(f"  exists  #{issues[title]['number']} {title}")
@@ -144,15 +151,16 @@ def main() -> None:
         issues[title] = created
         if project:
             priority = next((l for l in labels if l in ("P1", "P2", "P3")), "P2")
-            project.add(created["html_url"], "Todo" if priority == "P1" else "Backlog")
+            project.add(created["html_url"], status or ("Todo" if priority == "P1" else "Backlog"))
         return created
 
     for epic in spec["epics"]:
         print(f"\n== {epic['key']}. {epic['title']}")
-        parent = ensure_issue(f"{epic['key']}. {epic['title']}", epic["body"], epic["labels"])
+        status = epic.get("status", "")  # optional column override for the epic and its children
+        parent = ensure_issue(f"{epic['key']}. {epic['title']}", epic["body"], epic["labels"], status)
         for child in epic["children"]:
             body = child["body"] + f"\n\nPart of #{parent['number']}."
-            sub = ensure_issue(child["title"], body, child["labels"])
+            sub = ensure_issue(child["title"], body, child["labels"], status)
             # Link as a sub-issue; GitHub returns an error if it's already linked, which is fine.
             gh.run("api", "-X", "POST", f"repos/{repo}/issues/{parent['number']}/sub_issues",
                    "-F", f"sub_issue_id={sub['id']}", check=False)

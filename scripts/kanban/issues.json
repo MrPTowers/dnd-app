@@ -25,7 +25,7 @@
         "P1",
         "ui"
       ],
-      "body": "Turn the stock ImGui windows into a polished desktop app. Full plan: `docs/ui-overhaul.md`.",
+      "body": "Turn the stock ImGui windows into a polished desktop app. Full plan: `docs/ui-overhaul.md`. Implemented on the ui/* branches; close when they are merged.",
       "children": [
         {
           "title": "UI: theme, fonts and icons",
@@ -75,7 +75,8 @@
           ],
           "body": "- [ ] Settings page (appearance, data with native folder picker, layout)\n- [ ] Global roll history drawer\n- [ ] Command palette (Ctrl+K)\n- [ ] Keyboard shortcuts + shortcut sheet\n- [ ] Undo for destructive actions\n- [ ] High-contrast theme"
         }
-      ]
+      ],
+      "status": "In progress"
     },
     {
       "key": "E2",
