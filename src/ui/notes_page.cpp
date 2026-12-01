@@ -1,0 +1,419 @@
+// Notes page: browse, search and read the Obsidian vault (and create notes for missing links).
+
+#include "core/campaign.h"
+#include "core/note.h"
+#include "core/text.h"
+#include "ui/app_state.h"
+#include "ui/campaign_store.h"
+#include "ui/fonts.h"
+#include "ui/markdown_view.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+#include "ui/tools.h"
+#include "ui/vault_store.h"
+#include "ui/widgets.h"
+#include "ui/window_utils.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <ctime>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace MyApp {
+
+namespace {
+
+struct NotesPageState {
+    std::vector<std::string> history; // visited note paths
+    int historyIndex = -1;
+    std::string query;
+    std::string tagFilter;
+    // "Create note" dialog
+    bool openCreate = false;
+    std::string createName, createFolder, createTemplate;
+};
+
+NotesPageState& state() {
+    static NotesPageState s;
+    return s;
+}
+
+std::string currentPath() {
+    const NotesPageState& s = state();
+    return s.historyIndex >= 0 && s.historyIndex < static_cast<int>(s.history.size())
+               ? s.history[static_cast<std::size_t>(s.historyIndex)]
+               : "";
+}
+
+void openPath(const std::string& path) {
+    NotesPageState& s = state();
+    if (path == currentPath()) return;
+    s.history.resize(static_cast<std::size_t>(s.historyIndex + 1));
+    s.history.push_back(path);
+    s.historyIndex = static_cast<int>(s.history.size()) - 1;
+}
+
+std::string urlEncode(const std::string& text) {
+    std::string out;
+    for (unsigned char c : text) {
+        if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || c == '/')
+            out += static_cast<char>(c);
+        else {
+            char buffer[4];
+            std::snprintf(buffer, sizeof(buffer), "%%%02X", c);
+            out += buffer;
+        }
+    }
+    return out;
+}
+
+std::string today() {
+    const std::time_t t = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &t);
+#else
+    localtime_r(&t, &local);
+#endif
+    char buffer[16];
+    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
+    return buffer;
+}
+
+// Fills the Templater expressions DnD Toolbox understands; other <% ... %> blocks are removed
+// because Templater won't run on files created outside Obsidian.
+std::string applyTemplate(std::string text, const std::string& title) {
+    auto replaceAll = [&](const std::string& from, const std::string& to) {
+        for (std::size_t pos = 0; (pos = text.find(from, pos)) != std::string::npos; pos += to.size())
+            text.replace(pos, from.size(), to);
+    };
+    replaceAll("<% tp.file.title %>", title);
+    replaceAll("<%tp.file.title%>", title);
+    replaceAll("<% tp.date.now() %>", today());
+    replaceAll("<% tp.date.now(\"YYYY-MM-DD\") %>", today());
+    for (std::size_t open; (open = text.find("<%")) != std::string::npos;) {
+        const std::size_t close = text.find("%>", open);
+        text.erase(open, close == std::string::npos ? std::string::npos : close + 2 - open);
+    }
+    return text;
+}
+
+std::vector<const dnd::VaultNote*> templates(const dnd::VaultIndex& vault) {
+    std::vector<const dnd::VaultNote*> list;
+    for (const auto& n : vault.notes())
+        if (n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0) list.push_back(&n);
+    return list;
+}
+
+// ---- Left pane -----------------------------------------------------------------------------
+
+void DrawNoteRow(const dnd::VaultNote& note, const char* icon = ICON_FA_FILE_LINES) {
+    const bool selected = note.path == currentPath();
+    ImGui::PushID(note.path.c_str());
+    ImGui::PushStyleColor(ImGuiCol_Text, palette().textMuted);
+    ImGui::TextUnformatted(icon);
+    ImGui::PopStyleColor();
+    ImGui::SameLine();
+    if (ImGui::Selectable(note.title.c_str(), selected)) openPath(note.path);
+    ImGui::PopID();
+}
+
+void DrawFolder(const dnd::VaultIndex& vault, const std::string& folder,
+                const std::map<std::string, std::vector<std::string>>& children, const std::string& label,
+                bool defaultOpen) {
+    ImGui::SetNextItemOpen(defaultOpen, ImGuiCond_Once);
+    const bool open =
+        ImGui::TreeNodeEx(folder.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth, ICON_FA_FOLDER "  %s", label.c_str());
+    if (!open) return;
+    if (const auto it = children.find(folder); it != children.end())
+        for (const auto& child : it->second) {
+            const auto slash = child.find_last_of('/');
+            DrawFolder(vault, child, children, slash == std::string::npos ? child : child.substr(slash + 1), false);
+        }
+    for (const auto& note : vault.notes())
+        if (note.folder == folder) DrawNoteRow(note);
+    ImGui::TreePop();
+}
+
+void DrawNavigator(const dnd::VaultIndex& vault) {
+    NotesPageState& s = state();
+    const Palette& p = palette();
+    ui::SearchBox("##notes_search", s.query, "Search notes");
+
+    if (!dnd::trim(s.query).empty()) {
+        const auto hits = vault.search(s.query, 60);
+        ImGui::TextColored(p.textMuted, "%zu results", hits.size());
+        ImGui::BeginChild("##results");
+        for (const auto& hit : hits) {
+            ImGui::PushID(hit.note->path.c_str());
+            if (ImGui::Selectable(hit.note->title.c_str(), hit.note->path == currentPath())) openPath(hit.note->path);
+            ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextUnformatted(hit.snippet.empty() ? hit.note->folder.c_str() : hit.snippet.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::PopStyleColor();
+            ImGui::Spacing();
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+        return;
+    }
+
+    // Tag filter chips: the most common note types.
+    static std::vector<std::pair<std::string, int>> topTags;
+    static int builtFor = -1;
+    if (builtFor != vault.generation()) {
+        std::map<std::string, int> counts;
+        for (const auto& n : vault.notes())
+            for (const auto& t : n.tags) ++counts[t];
+        topTags.assign(counts.begin(), counts.end());
+        std::sort(topTags.begin(), topTags.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+        if (topTags.size() > 10) topTags.resize(10);
+        builtFor = vault.generation();
+    }
+    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    for (std::size_t i = 0; i < topTags.size(); ++i) {
+        const std::string label = "#" + topTags[i].first;
+        if (i > 0) {
+            ImGui::SameLine();
+            if (ImGui::GetCursorScreenPos().x + ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFontSize() * 1.4f >
+                right)
+                ImGui::NewLine();
+        }
+        if (ui::Chip(label.c_str(), s.tagFilter == topTags[i].first ? p.accent : p.textMuted))
+            s.tagFilter = s.tagFilter == topTags[i].first ? "" : topTags[i].first;
+    }
+    ImGui::Spacing();
+
+    ImGui::BeginChild("##tree");
+    if (!s.tagFilter.empty()) {
+        for (const auto* n : vault.withTag(s.tagFilter)) DrawNoteRow(*n, ICON_FA_HASHTAG);
+        ImGui::EndChild();
+        return;
+    }
+    std::map<std::string, std::vector<std::string>> children;
+    for (const auto& folder : vault.folders()) {
+        const auto slash = folder.find_last_of('/');
+        children[slash == std::string::npos ? "" : folder.substr(0, slash)].push_back(folder);
+    }
+    // Campaign and its world first.
+    const CampaignStore& camp = campaigns();
+    if (camp.active()) {
+        const std::string folder = camp.campaign->folder();
+        ImGui::PushID("pinned");
+        DrawFolder(vault, folder, children, ICON_FA_BOOK_ATLAS "  " + camp.campaign->name(), true);
+        const std::string world = folder.substr(0, folder.find('/'));
+        if (world != folder) DrawFolder(vault, world, children, ICON_FA_EARTH_AMERICAS "  " + world, false);
+        ImGui::PopID();
+        ImGui::Separator();
+    }
+    ImGui::PushID("all");
+    if (const auto it = children.find(""); it != children.end())
+        for (const auto& top : it->second) DrawFolder(vault, top, children, top, false);
+    for (const auto& note : vault.notes())
+        if (note.folder.empty()) DrawNoteRow(note);
+    ImGui::PopID();
+    ImGui::EndChild();
+}
+
+// ---- Note view -----------------------------------------------------------------------------
+
+void DrawProperties(const dnd::Note& note) {
+    const Palette& p = palette();
+    const auto tags = note.tags();
+    for (std::size_t i = 0; i < tags.size(); ++i) {
+        if (i) ImGui::SameLine();
+        ui::Chip(("#" + tags[i]).c_str(), p.accent);
+    }
+    std::vector<const dnd::NoteProperty*> others;
+    for (const auto& prop : note.properties())
+        if (!prop.key.empty() && prop.key != "tags" && prop.kind != dnd::NoteProperty::Kind::Raw)
+            others.push_back(&prop);
+    if (others.empty()) return;
+    if (ImGui::BeginTable("##props", 2, ImGuiTableFlags_SizingFixedFit)) {
+        for (const auto* prop : others) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextColored(p.textMuted, "%s", prop->key.c_str());
+            ImGui::TableNextColumn();
+            std::string value = prop->value;
+            if (prop->kind == dnd::NoteProperty::Kind::List) {
+                value.clear();
+                for (const auto& item : prop->items) value += (value.empty() ? "" : ", ") + item;
+            }
+            ImGui::TextUnformatted(value.c_str());
+        }
+        ImGui::EndTable();
+    }
+}
+
+void DrawCreateDialog(VaultStore& store) {
+    NotesPageState& s = state();
+    const dnd::VaultIndex& vault = store.index();
+    if (s.openCreate) {
+        ImGui::OpenPopup("Create note");
+        s.openCreate = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal("Create note", nullptr,
+                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+        return;
+    const float w = ImGui::GetFontSize() * 18;
+    ImGui::SetNextItemWidth(w);
+    ImGui::InputText("Name", &s.createName);
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::BeginCombo("Folder", s.createFolder.empty() ? "(vault root)" : s.createFolder.c_str(),
+                          ImGuiComboFlags_HeightLarge)) {
+        if (ImGui::Selectable("(vault root)", s.createFolder.empty())) s.createFolder.clear();
+        for (const auto& f : vault.folders())
+            if (ImGui::Selectable(f.c_str(), f == s.createFolder)) s.createFolder = f;
+        ImGui::EndCombo();
+    }
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::BeginCombo("Template", s.createTemplate.empty() ? "Blank note" : s.createTemplate.c_str())) {
+        if (ImGui::Selectable("Blank note", s.createTemplate.empty())) s.createTemplate.clear();
+        for (const auto* t : templates(vault))
+            if (ImGui::Selectable(t->title.c_str(), t->path == s.createTemplate)) s.createTemplate = t->path;
+        ImGui::EndCombo();
+    }
+    const std::string name = dnd::safeNoteName(s.createName);
+    const std::string rel = (s.createFolder.empty() ? "" : s.createFolder + "/") + name + ".md";
+    const bool exists = vault.find(rel) != nullptr;
+    if (exists) ImGui::TextColored(palette().warning, "A note with that name already exists there.");
+    ImGui::BeginDisabled(dnd::trim(s.createName).empty() || exists);
+    if (ui::PrimaryButton("Create")) {
+        std::string text = "# " + name + "\n";
+        if (!s.createTemplate.empty())
+            if (const auto tpl = vault.text(s.createTemplate)) text = applyTemplate(*tpl, name);
+        std::string error;
+        if (dnd::writeFileAtomic(vault.absolutePath(rel), text, &error)) {
+            Toast("Created " + rel, ToastKind::Success);
+            store.refreshSoon();
+            openPath(rel);
+        } else {
+            Toast("Couldn't create the note: " + error, ToastKind::Error);
+        }
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void DrawNoteView(ToolContext& ctx, VaultStore& store) {
+    NotesPageState& s = state();
+    const dnd::VaultIndex& vault = store.index();
+    const Palette& p = palette();
+    const std::string path = currentPath();
+    const dnd::VaultNote* note = vault.find(path);
+    if (!note) {
+        ui::EmptyState(ICON_FA_BOOK_OPEN, path.empty() ? "Pick a note on the left, or search the vault."
+                                                       : "That note was moved or deleted.");
+        return;
+    }
+    const auto text = vault.text(path).value_or("");
+    const dnd::Note parsed = dnd::Note::parse(text);
+
+    // Header: navigation, title, actions.
+    ImGui::BeginDisabled(s.historyIndex <= 0);
+    if (ui::IconButton(ICON_FA_ARROW_LEFT, "Back")) --s.historyIndex;
+    ImGui::EndDisabled();
+    ImGui::SameLine(0, 2);
+    ImGui::BeginDisabled(s.historyIndex + 1 >= static_cast<int>(s.history.size()));
+    if (ui::IconButton(ICON_FA_ARROW_RIGHT, "Forward")) ++s.historyIndex;
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    {
+        ScopedFont font(fonts().heading, 1.5f);
+        ImGui::TextUnformatted(note->title.c_str());
+    }
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::GetFrameHeight() * 2 - 6.0f);
+    if (ui::IconButton(ICON_FA_LINK, "Copy [[link]]")) {
+        ImGui::SetClipboardText(("[[" + note->title + "]]").c_str());
+        Toast("Copied [[" + note->title + "]]", ToastKind::Success);
+    }
+    ImGui::SameLine(0, 2);
+    if (ui::IconButton(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE, "Open in Obsidian")) {
+        const std::string vaultName = std::filesystem::u8path(vault.root()).filename().u8string();
+        std::string file = note->path.substr(0, note->path.size() - 3);
+        if (!OpenExternal("obsidian://open?vault=" + urlEncode(vaultName) + "&file=" + urlEncode(file)))
+            Toast("Couldn't start Obsidian", ToastKind::Error);
+    }
+    ImGui::TextColored(p.textMuted, "%s", note->path.c_str());
+    DrawProperties(parsed);
+    ImGui::Separator();
+
+    ImGui::BeginChild("##note_body");
+    MarkdownContext md;
+    md.vault = &vault;
+    md.notePath = note->path;
+    md.rng = &ctx.rng;
+    md.openNote = [](const std::string& target) { openPath(target); };
+    md.createNote = [&s, folder = note->folder](const std::string& target) {
+        s.createName = target;
+        s.createFolder = folder;
+        s.createTemplate.clear();
+        s.openCreate = true;
+    };
+    md.openTag = [&s](const std::string& tag) {
+        s.query.clear();
+        s.tagFilter = tag;
+    };
+    RenderMarkdown(parsed.body, md);
+
+    const auto back = vault.backlinks(note->path);
+    if (!back.empty()) {
+        ImGui::Spacing();
+        ImGui::Separator();
+        ui::SectionLabel(("Linked from (" + std::to_string(back.size()) + ")").c_str());
+        for (const auto* b : back) DrawNoteRow(*b, ICON_FA_LINK);
+    }
+    ImGui::EndChild();
+}
+
+} // namespace
+
+void SelectNoteForBrowser(const std::string& path) { openPath(path); }
+
+void OpenNoteInBrowser(ToolContext& ctx, const std::string& path) {
+    openPath(path);
+    ctx.navigate("notes");
+}
+
+void DrawNotesPage(ToolContext& ctx) {
+    VaultStore& store = vaultStore();
+    if (settings().vaultPath.empty()) {
+        if (ui::EmptyState(ICON_FA_BOOK_ATLAS, "Connect your Obsidian vault to browse your notes here.",
+                           "Connect vault"))
+            ctx.navigate("campaign");
+        return;
+    }
+    if (!store.ready()) {
+        ui::EmptyState(ICON_FA_HOURGLASS_HALF, store.busy() ? "Indexing your vault..." : "Opening the vault...");
+        return;
+    }
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float navWidth = std::clamp(avail * 0.28f, ImGui::GetFontSize() * 14, ImGui::GetFontSize() * 22);
+    ImGui::BeginChild("##nav", ImVec2(navWidth, 0), ImGuiChildFlags_ResizeX);
+    DrawNavigator(store.index());
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginChild("##view", ImVec2(0, 0));
+    DrawNoteView(ctx, store);
+    ImGui::EndChild();
+    DrawCreateDialog(store);
+}
+
+} // namespace MyApp

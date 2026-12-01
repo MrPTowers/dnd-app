@@ -1,0 +1,19 @@
+#pragma once
+
+#include <imgui.h>
+
+#include <string>
+
+namespace MyApp {
+
+struct Texture {
+    ImTextureID id = 0;
+    int width = 0, height = 0;
+    bool valid() const { return id != 0; }
+};
+
+// Loads an image file (PNG, JPEG, GIF, BMP...) into an OpenGL texture, cached by path and
+// reloaded if the file changes. Returns an invalid texture if it can't be decoded.
+Texture LoadTexture(const std::string& path);
+
+} // namespace MyApp

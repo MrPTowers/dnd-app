@@ -15,6 +15,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
 
@@ -66,6 +67,7 @@ AppState& state() {
             {"home", ICON_FA_HOUSE, "Home", "Your DM toolbox at a glance", DrawHomePage, false},
             {"campaign", ICON_FA_BOOK_ATLAS, "Campaign", "Party, saved encounters and loot log in your Obsidian vault",
              DrawCampaignPage, false},
+            {"notes", ICON_FA_NOTE_STICKY, "Notes", "Browse, search and read your Obsidian vault", DrawNotesPage, true},
             {"dc", ICON_FA_DICE_D20, "DC Randomizer", "Roll a difficulty class for any challenge", DrawDCPage},
             {"abilities", ICON_FA_DUMBBELL, "Ability Scores", "Roll a fresh set of ability scores", DrawAbilityPage},
             {"spells", ICON_FA_BOOK_OPEN, "Spells", "Manage spell lists and prepare spells at random", DrawSpellPage},
@@ -665,6 +667,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.page == "workspace") app.workspace = true;
     if (!options.demo) LoadSession(); // demo screenshots start from a clean slate
     campaigns().ensureOpened();
+    if (!options.note.empty()) SelectNoteForBrowser(options.note);
     app.runDemo = options.demo;
     if (options.show == "history") HistoryDrawerOpen() = true;
     if (options.show == "palette") OpenCommandPalette();
@@ -679,6 +682,8 @@ void RenderUI() {
                         app.workspace = false;
                         app.current = id;
                     }};
+
+    vaultStore().tick();
 
     if (app.runDemo) {
         app.runDemo = false;

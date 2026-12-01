@@ -8,6 +8,9 @@ namespace MyApp {
 struct Fonts {
     ImFont* ui = nullptr;      // Inter: body text
     ImFont* heading = nullptr; // Cinzel: titles and big results
+    ImFont* bold = nullptr;    // Inter Bold (markdown **bold**)
+    ImFont* italic = nullptr;  // Inter Italic
+    ImFont* boldItalic = nullptr;
 };
 
 inline constexpr float kBaseFontSize = 16.0f;

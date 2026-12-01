@@ -106,6 +106,11 @@ std::vector<WikiLink> parseWikiLinks(const std::string& markdown) {
     return links;
 }
 
+bool isObsidianVaultPath(const std::string& path) {
+    std::error_code ec;
+    return !path.empty() && fs::is_directory(fs::u8path(path) / ".obsidian", ec);
+}
+
 bool VaultIndex::open(const std::string& root) {
     close();
     std::error_code ec;

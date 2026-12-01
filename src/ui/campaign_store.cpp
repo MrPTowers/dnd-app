@@ -4,6 +4,7 @@
 #include "ui/app_state.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_store.h"
 
 #include <algorithm>
 #include <ctime>
@@ -68,6 +69,7 @@ void CampaignStore::close() {
 
 void CampaignStore::reload() {
     if (!campaign) return;
+    vaultStore().refreshSoon(); // the app may just have written notes
     party = campaign->loadParty();
     encounters = campaign->loadEncounters();
     lootLog = campaign->loadLootLog();

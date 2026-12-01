@@ -36,6 +36,9 @@ struct VaultNote {
     FileStamp stamp;
 };
 
+// True if `path` contains a .obsidian folder.
+bool isObsidianVaultPath(const std::string& path);
+
 class VaultIndex {
 public:
     // Scans the whole vault. Returns false if it isn't a readable folder.

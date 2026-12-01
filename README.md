@@ -11,6 +11,8 @@ Open any tool from the **Tools** menu; each one is a dockable window.
 - **Spell Randomizer** – edit a spell list in the app (or import it from 5etools) and pick prepared spells at random.
 - **Name Generator** – names by ancestry and gender, or invented from syllables.
 - **Encounter Tracker** – initiative order, turns and rounds, HP and conditions.
+- **Campaign & Notes** – connect your Obsidian vault: party, saved encounters and loot log live as notes in the
+  campaign folder; browse, search and read every note (callouts, tables, images, embeds, clickable links and dice).
 - **Loot Generator** – DMG treasure tables with adjustable gold / objects / magic item amounts, or a gp budget from party
   level and size split between them; magic items weighted by rarity, category and source book, with block/pin lists
   and named presets (requires 5etools data; coins only without it).
@@ -93,9 +95,9 @@ Or point the app at the `data/` folder of an existing 5etools copy from **Tools 
 
 ## Third-party assets
 
-- Fonts: [Inter](https://rsms.me/inter/) and [Cinzel](https://fonts.google.com/specimen/Cinzel) (SIL Open Font License),
+- Fonts: [Inter](https://rsms.me/inter/) (regular, bold, italic, bold italic) and [Cinzel](https://fonts.google.com/specimen/Cinzel) (SIL Open Font License),
   [Font Awesome Free](https://fontawesome.com) solid icons (SIL OFL); licences in `assets/fonts/licenses/`.
-- `external/IconFontCppHeaders` (zlib), `external/stb/stb_image_write.h` (public domain / MIT),
+- `external/IconFontCppHeaders` (zlib), `external/stb/stb_image.h` and `stb_image_write.h` (public domain / MIT),
   `external/portable-file-dialogs` (WTFPL).
 
 User settings and the window layout are stored in `~/.config/dnd-app/` (Linux), `%APPDATA%\dnd-app\` (Windows)
