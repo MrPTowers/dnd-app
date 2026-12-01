@@ -8,12 +8,14 @@
 #include <iostream>
 #include <mutex>
 #include <system_error>
+#include <thread>
 
 namespace dnd::log {
 
 namespace {
 std::mutex g_mutex;
 std::string g_path;
+std::ofstream g_stream;
 std::string g_marker;
 std::size_t g_maxBytes = 1024 * 1024;
 
@@ -44,17 +46,25 @@ std::string timestamp() {
 void rotateIfNeeded() {
     std::error_code ec;
     if (g_path.empty() || std::filesystem::file_size(g_path, ec) < g_maxBytes || ec) return;
-    std::filesystem::rename(g_path, g_path + ".1", ec);
+    for (int attempt = 0; attempt < 5; ++attempt) { // the file may be briefly locked
+        std::filesystem::remove(g_path + ".1", ec);
+        std::filesystem::rename(g_path, g_path + ".1", ec);
+        if (!ec) return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
 }
 } // namespace
 
 void init(const std::string& path, std::size_t maxBytes) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    if (g_stream.is_open()) g_stream.close();
     g_path = path;
     g_maxBytes = maxBytes;
+    if (path.empty()) return;
     std::error_code ec;
     std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
     rotateIfNeeded();
+    g_stream.open(path, std::ios::app);
 }
 
 const std::string& path() { return g_path; }
@@ -63,10 +73,7 @@ void write(Level level, const std::string& message) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const std::string line = timestamp() + " " + levelName(level) + " " + message;
     if (level >= Level::Warning || g_path.empty()) std::cerr << line << '\n';
-    if (g_path.empty()) return;
-    rotateIfNeeded();
-    std::ofstream out(g_path, std::ios::app);
-    if (out) out << line << '\n';
+    if (g_stream) g_stream << line << std::endl; // flushed so the log survives a crash
 }
 
 bool beginSession(const std::string& markerPath) {

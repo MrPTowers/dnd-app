@@ -8,6 +8,7 @@ build/
 Build/
 # Build directories
 build-win/
+build-win-tests/
 .cache/
 CMakeCache.txt
 CMakeFiles/
