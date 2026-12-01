@@ -59,6 +59,7 @@ add_library(dnd_core STATIC
     src/core/vault.cpp
     src/core/sessions.cpp
     src/core/statblock.cpp
+    src/core/dice_roller.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -195,6 +196,7 @@ if(DND_BUILD_TESTS)
         tests/test_vault.cpp
         tests/test_sessions.cpp
         tests/test_statblock.cpp
+        tests/test_dice_roller.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
