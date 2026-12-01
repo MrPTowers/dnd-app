@@ -47,6 +47,10 @@ const std::string& assetsDir() {
         const std::string exeDir = executableDir();
         if (!exeDir.empty() && std::filesystem::exists(std::filesystem::path(exeDir) / "assets" / "fonts", ec))
             return exeDir + "/assets";
+        // Installed on Linux (also inside the AppImage): <prefix>/bin/DND-App + <prefix>/share/dnd-app/assets
+        const auto shared = std::filesystem::path(exeDir) / ".." / "share" / "dnd-app" / "assets";
+        if (!exeDir.empty() && std::filesystem::exists(shared / "fonts", ec))
+            return std::filesystem::weakly_canonical(shared, ec).string();
         return std::string(DND_ASSETS_DIR);
     }();
     return dir;

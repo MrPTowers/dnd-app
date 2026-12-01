@@ -73,6 +73,9 @@ private:
 // (Windows 11; Windows 10 gets a dark or light title bar). No-op elsewhere.
 void ApplyNativeFrameTheme(GLFWwindow* window);
 
+// Writes the app icon as a PNG (one size) or an ICO (16-256 px, PNG-compressed) file.
+bool ExportAppIcon(const std::string& path, int size = 256);
+
 // Shows a blocking native message box (MessageBox on Windows, zenity/kdialog elsewhere),
 // falling back to stderr. Used for errors that stop the app from starting or running.
 void ShowFatalError(const std::string& title, const std::string& message);

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DnD Toolbox
+Comment=Dungeon Master's toolbox: encounters, loot, spells, names and more
+Exec=DND-App
+Icon=dnd-toolbox
+Categories=Game;RolePlaying;Utility;
+Terminal=false

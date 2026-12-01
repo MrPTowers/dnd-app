@@ -58,6 +58,13 @@ Developer flags: `--page <id>` (home, dc, abilities, spells, names, encounter, l
 `--demo` (sample results), `--show history|palette|shortcuts`, `--theme dark|parchment|contrast` and
 `--size WxH`, `--screenshot out.png [--frames N]` (renders, saves a PNG and exits, using a temporary settings folder).
 
+### Releases
+
+Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds a Windows portable zip, a Windows
+installer (per-user, Start-menu shortcut, uninstaller) and a Linux AppImage and attaches them to a GitHub Release.
+Running the workflow manually builds the same packages as downloadable artifacts without publishing anything.
+`cmake --install` produces the same layouts locally.
+
 Code style is enforced in CI: `scripts/format.sh` applies clang-format and `scripts/tidy.sh` runs clang-tidy
 (both pinned to 18.1.8: `pip install clang-format==18.1.8 clang-tidy==18.1.8`).
 
