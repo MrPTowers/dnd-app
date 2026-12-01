@@ -1,6 +1,7 @@
 // The Player View: a second window for a TV or monitor showing the initiative order with
 // health descriptors, or a handout image. Controlled from the top bar.
 
+#include "core/lan_server.h"
 #include "core/player_view.h"
 #include "ui/application.h"
 #include "ui/campaign_store.h"
@@ -15,6 +16,7 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <portable-file-dialogs.h>
+#include <qrcodegen.hpp>
 
 #include <algorithm>
 #include <filesystem>
@@ -34,6 +36,41 @@ struct PlayerViewState {
 PlayerViewState& pv() {
     static PlayerViewState s;
     return s;
+}
+
+dnd::LanServer& lan() {
+    static dnd::LanServer server;
+    return server;
+}
+
+// Draws the QR code for `text` (cached) as a white square with dark modules.
+void drawQrCode(const std::string& text, float size) {
+    static std::string cachedText;
+    static std::vector<bool> modules;
+    static int count = 0;
+    if (cachedText != text) {
+        const auto qr = qrcodegen::QrCode::encodeText(text.c_str(), qrcodegen::QrCode::Ecc::MEDIUM);
+        count = qr.getSize();
+        const auto n = static_cast<std::size_t>(count);
+        modules.assign(n * n, false);
+        for (int y = 0; y < count; ++y)
+            for (int x = 0; x < count; ++x)
+                modules[static_cast<std::size_t>(y) * n + static_cast<std::size_t>(x)] = qr.getModule(x, y);
+        cachedText = text;
+    }
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(origin, ImVec2(origin.x + size, origin.y + size), IM_COL32(255, 255, 255, 255), 6.0f);
+    const float quiet = size * 0.06f;
+    const float cell = (size - quiet * 2) / static_cast<float>(std::max(1, count));
+    for (int y = 0; y < count; ++y)
+        for (int x = 0; x < count; ++x)
+            if (modules[static_cast<std::size_t>(y) * static_cast<std::size_t>(count) + static_cast<std::size_t>(x)]) {
+                const ImVec2 a(origin.x + quiet + static_cast<float>(x) * cell,
+                               origin.y + quiet + static_cast<float>(y) * cell);
+                dl->AddRectFilled(a, ImVec2(a.x + cell + 0.5f, a.y + cell + 0.5f), IM_COL32(0, 0, 0, 255));
+            }
+    ImGui::Dummy(ImVec2(size, size));
 }
 
 bool ownWindows() { return (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0; }
@@ -169,6 +206,18 @@ void ClearHandout() { pv().handoutPath.clear(); }
 
 void DrawPlayerViewWindow() {
     PlayerViewState& s = pv();
+    // Keep the shared web page's data current (a few times a second is plenty).
+    if (lan().running()) {
+        static double last = -1.0;
+        if (ImGui::GetTime() - last > 0.25) {
+            last = ImGui::GetTime();
+            const dnd::PlayerView view = CurrentPlayerView();
+            const std::string handoutUrl =
+                view.handoutPath.empty() ? ""
+                                         : "handout?v=" + std::to_string(std::hash<std::string>{}(view.handoutPath));
+            lan().setState(dnd::playerViewJson(view, handoutUrl), view.handoutPath);
+        }
+    }
     if (s.picker && s.picker->ready(0)) {
         const auto files = s.picker->result();
         s.picker.reset();
@@ -274,6 +323,36 @@ void DrawPlayerViewControls() {
     }
     ImGui::EndDisabled();
     ImGui::TextColored(p.textMuted, "Or right-click an image in a note: Show to players");
+
+    ImGui::Spacing();
+    ImGui::SeparatorText(ICON_FA_WIFI "  Share on this network");
+    bool sharing = lan().running();
+    if (ImGui::Checkbox("Share the Player View with phones and laptops", &sharing)) {
+        if (sharing) {
+            std::string error;
+            if (!lan().start(8650, error)) Toast("Couldn't start sharing: " + error, ToastKind::Error);
+        } else {
+            lan().stop();
+        }
+    }
+    ui::Tooltip("A read-only web page on your local network (same Wi-Fi). It has a random code in its address and "
+                "stops when you untick this or close the app. Windows may ask to allow network access the first "
+                "time.");
+    if (lan().running()) {
+        const std::string url = lan().url();
+        ImGui::TextColored(p.accent, "%s", url.c_str());
+        ImGui::SameLine();
+        ui::CopyButton("copy_lan", url, "Copy the address");
+        drawQrCode(url, ImGui::GetFontSize() * 9);
+        ImGui::TextColored(p.textMuted, "Players open the address or scan the code (same network).");
+    }
+}
+
+void StopPlayerViewSharing() { lan().stop(); }
+
+void StartPlayerViewSharing() {
+    std::string error;
+    if (!lan().start(8650, error)) Toast("Couldn't start sharing: " + error, ToastKind::Error);
 }
 
 } // namespace MyApp

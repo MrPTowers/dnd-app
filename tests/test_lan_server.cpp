@@ -1,0 +1,21 @@
+#include "test_framework.h"
+
+#include "core/lan_server.h"
+
+TEST(lan_server_routes) {
+    const std::string code = "abcd2345";
+    auto r = dnd::handleLanRequest("GET /abcd2345/ HTTP/1.1\r\nHost: x\r\n\r\n", code, "{\"round\":1}", "");
+    CHECK(r.status == 200 && r.contentType.find("text/html") == 0 && r.body.find("state.json") != std::string::npos);
+    r = dnd::handleLanRequest("GET /abcd2345/state.json?t=1 HTTP/1.1\r\n\r\n", code, "{\"round\":1}", "");
+    CHECK(r.status == 200 && r.body == "{\"round\":1}" && r.contentType == "application/json");
+    r = dnd::handleLanRequest("GET /abcd2345 HTTP/1.1\r\n\r\n", code, "{}", "");
+    CHECK(r.status == 301 && dnd::httpResponseText(r).find("Location: /abcd2345/") != std::string::npos);
+    CHECK(dnd::handleLanRequest("GET /wrongcode/state.json HTTP/1.1\r\n\r\n", code, "{}", "").status == 404);
+    CHECK(dnd::handleLanRequest("GET /abcd2345/handout HTTP/1.1\r\n\r\n", code, "{}", "").status == 404);
+    CHECK(dnd::handleLanRequest("POST /abcd2345/ HTTP/1.1\r\n\r\n", code, "{}", "").status == 405);
+    CHECK(dnd::handleLanRequest("GET /abcd2345/../etc/passwd HTTP/1.1\r\n\r\n", code, "{}", "").status == 404);
+    const std::string text = dnd::httpResponseText({200, "application/json", "{}"});
+    CHECK(text.rfind("HTTP/1.1 200 OK\r\n", 0) == 0 && text.find("Content-Length: 2\r\n") != std::string::npos);
+    const std::string a = dnd::randomAccessCode();
+    CHECK(a.size() == 8 && a != dnd::randomAccessCode());
+}

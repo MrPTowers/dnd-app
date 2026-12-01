@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.12.2 - 2026-12-01
+
+- **Share the Player View (#66):** a read-only web page with the same view for phones and laptops on the same network. It's off until you switch it on in the Player View menu, which shows the address (with a random code) and a QR code; the page refreshes by itself and shows handouts too.
+
 ## 0.12.1 - 2026-12-01
 
 - **Player View (#65):** a second window for a TV or monitor (top bar, TV icon), as its own window or fullscreen on a chosen monitor. It shows the round, whose turn it is, who is up next and the initiative order with health descriptors (Healthy, Wounded, Bloodied, Near death, Down) and conditions, never numbers. Each combatant can get a display name for the players ("Hooded figure") or a hidden one ("???") in the tracker's Edit dialog.

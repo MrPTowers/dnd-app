@@ -98,6 +98,15 @@ and downloads files into the settings folder. Homebrew monsters, spells, items, 
 feats and backgrounds are used across the tools and marked with a flask. Fantasy Statblocks
 notes in your vault count as homebrew monsters.
 
+## Player View
+
+The TV icon in the top bar opens the **Player View**: a window for a TV or second monitor (or
+fullscreen on a chosen monitor) with the initiative order, whose turn it is and health
+descriptors instead of hit points. Show a handout by right-clicking an image in a note or
+picking an image file. **Share on this network** serves the same view as a read-only web page
+(with a random code in its address and a QR code) to phones and laptops on the same Wi-Fi; it
+is off until you switch it on.
+
 ## Layout
 
 - `src/core/` – pure logic (randomizers, data loading); no GUI code, unit tested.
@@ -110,7 +119,7 @@ notes in your vault count as homebrew monsters.
 - Fonts: [Inter](https://rsms.me/inter/) (regular, bold, italic, bold italic) and [Cinzel](https://fonts.google.com/specimen/Cinzel) (SIL Open Font License),
   [Font Awesome Free](https://fontawesome.com) solid icons (SIL OFL); licences in `assets/fonts/licenses/`.
 - `external/IconFontCppHeaders` (zlib), `external/stb/stb_image.h` and `stb_image_write.h` (public domain / MIT),
-  `external/portable-file-dialogs` (WTFPL).
+  `external/portable-file-dialogs` (WTFPL), `external/qrcodegen` (Nayuki QR Code generator, MIT).
 
 User settings and the window layout are stored in `~/.config/dnd-app/` (Linux), `%APPDATA%\dnd-app\` (Windows)
 or `~/Library/Application Support/dnd-app/` (macOS). `assets/config/app.conf` only provides defaults.
