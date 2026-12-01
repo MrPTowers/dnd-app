@@ -56,4 +56,40 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
 // Edit distance, for matching region names.
 int editDistance(const std::string& a, const std::string& b);
 
+// ---- Applying a plan ---------------------------------------------------------------------------
+
+// Rewrites links in `text` (a note that was at `oldNotePath` and is now at `newNotePath`)
+// after the moves in `moved` (old path -> new path, vault-relative):
+//  - [[Folder/Note]] / ![[Folder/Note]] path-style wikilinks to moved notes get the new path
+//    (plain [[Note]] links still resolve by name and are left alone);
+//  - markdown links to .md files (vault-relative or relative to the note) are recomputed,
+//    including relative links inside a moved note itself.
+// Returns the new text; `changes` counts rewritten links.
+std::string rewriteLinks(const std::string& text, const std::string& oldNotePath, const std::string& newNotePath,
+                         const std::map<std::string, std::string>& moved, int* changes = nullptr);
+
+struct ReorgResult {
+    int moved = 0;
+    int linksRewritten = 0;
+    int attachmentsMoved = 0;
+    std::vector<std::string> errors;
+    std::string logDir; // backup + move log folder ("" if nothing was done)
+};
+
+// True if Obsidian is running (moving files under it can make it duplicate or lose notes).
+bool isObsidianRunning();
+
+// Moves the approved notes (and attachments that sit next to a moved note and are used only
+// by moved notes), rewrites links everywhere, and keeps a backup of every file it changes or
+// moves plus a move log in a new folder under `backupRoot`, so the whole thing can be undone.
+ReorgResult applyReorganization(const VaultIndex& vault, const std::vector<PlannedMove>& moves,
+                                const std::string& backupRoot);
+
+// Reverts a reorganization from its log folder: moves files back and restores the backed-up
+// originals. Files changed since are reported and left alone.
+ReorgResult undoReorganization(const std::string& vaultRoot, const std::string& logDir);
+
+// Reorganizations that can be undone (log folders under `backupRoot`), newest first.
+std::vector<std::string> listReorganizations(const std::string& backupRoot);
+
 } // namespace dnd

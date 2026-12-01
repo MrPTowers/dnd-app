@@ -1,6 +1,7 @@
 #include "test_framework.h"
 
 #include "core/reorganize.h"
+#include "core/storage.h"
 
 #include <filesystem>
 #include <fstream>
@@ -93,4 +94,63 @@ TEST(reorganize_plan) {
     options.includedFolders = {""}; // the vault root only
     const auto rootMoves = dnd::planReorganization(vault, options);
     CHECK(rootMoves.size() == 1 && rootMoves[0].from == "Loose.md");
+}
+
+TEST(reorganize_rewrite_links) {
+    const std::map<std::string, std::string> moved = {{"Unsorted/Sailor.md", "W/NPCs/Sailor.md"},
+                                                      {"Unsorted/map.png", "W/NPCs/map.png"}};
+    int changes = 0;
+    // Another note pointing at the moved one.
+    std::string text = "See [[Unsorted/Sailor|the sailor]], [[Sailor]] and [[Unsorted/Sailor#Past]].\n"
+                       "Also [link](Unsorted/Sailor.md) and [abs](/Unsorted/Sailor.md#x) and [web](https://a.b/c.md).\n"
+                       "```\n[[Unsorted/Sailor]]\n```\n";
+    std::string out = dnd::rewriteLinks(text, "Index.md", "Index.md", moved, &changes);
+    CHECK(out.find("[[W/NPCs/Sailor|the sailor]]") != std::string::npos);
+    CHECK(out.find("[[Sailor]]") != std::string::npos); // plain links still work by name
+    CHECK(out.find("[[W/NPCs/Sailor#Past]]") != std::string::npos);
+    CHECK(out.find("[link](W/NPCs/Sailor.md)") != std::string::npos);
+    CHECK(out.find("[abs](/W/NPCs/Sailor.md#x)") != std::string::npos);
+    CHECK(out.find("https://a.b/c.md") != std::string::npos);
+    CHECK(out.find("```\n[[Unsorted/Sailor]]\n```") != std::string::npos); // code untouched
+    CHECK(changes == 4);
+    // The moved note's own relative links are recomputed.
+    text = "Home: [port](../W/Places/Port%20Town.md) ![[Unsorted/map.png]]\n";
+    out = dnd::rewriteLinks(text, "Unsorted/Sailor.md", "W/NPCs/Sailor.md", moved, &changes);
+    CHECK(out.find("[port](../Places/Port%20Town.md)") != std::string::npos);
+    CHECK(out.find("![[W/NPCs/map.png]]") != std::string::npos);
+}
+
+TEST(reorganize_apply_and_undo) {
+    const fs::path root = "test_reorganize_apply";
+    fs::remove_all(root);
+    fs::remove_all("test_reorganize_backups");
+    fs::create_directories(root / ".obsidian");
+    write(root / "W/NPCs/Old.md", npc());
+    write(root / "W/NPCs/Old2.md", npc());
+    write(root / "Unsorted/Sailor.md", npc() + "![[map.png]] [[W/Places/Port]]\n");
+    write(root / "Unsorted/map.png", "PNG");
+    write(root / "Unsorted/shared.png", "PNG");
+    write(root / "Unsorted/Other.md", "![[shared.png]] [[Unsorted/Sailor]]\n");
+    write(root / "Index.md", "[[Unsorted/Sailor]]\n");
+    dnd::VaultIndex vault;
+    CHECK(vault.open(root.string()));
+    std::vector<dnd::PlannedMove> plan = {{"Unsorted/Sailor.md", "W/NPCs/Sailor.md", "npc", "", false},
+                                          {"Unsorted/Other.md", "", "untagged", "", true}};
+    const auto result = dnd::applyReorganization(vault, plan, "test_reorganize_backups");
+    CHECK(result.errors.empty());
+    CHECK(result.moved == 1 && result.attachmentsMoved == 1); // map.png is only used by Sailor
+    CHECK(fs::exists(root / "W/NPCs/Sailor.md") && !fs::exists(root / "Unsorted/Sailor.md"));
+    CHECK(fs::exists(root / "W/NPCs/map.png") && fs::exists(root / "Unsorted/shared.png"));
+    CHECK(dnd::readFile((root / "Index.md").string()).value_or("") == "[[W/NPCs/Sailor]]\n");
+    CHECK(dnd::readFile((root / "Unsorted/Other.md").string()).value_or("").find("[[W/NPCs/Sailor]]") !=
+          std::string::npos);
+    CHECK(dnd::listReorganizations("test_reorganize_backups").size() == 1);
+
+    const auto undo = dnd::undoReorganization(root.string(), result.logDir);
+    CHECK(undo.errors.empty());
+    CHECK(fs::exists(root / "Unsorted/Sailor.md") && fs::exists(root / "Unsorted/map.png"));
+    CHECK(!fs::exists(root / "W/NPCs/Sailor.md"));
+    CHECK(dnd::readFile((root / "Index.md").string()).value_or("") == "[[Unsorted/Sailor]]\n");
+    CHECK(dnd::listReorganizations("test_reorganize_backups").empty());
+    CHECK(!dnd::undoReorganization(root.string(), result.logDir).errors.empty()); // only once
 }
