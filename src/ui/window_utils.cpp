@@ -3,6 +3,14 @@
 #define GL_SILENCE_DEPRECATION
 #include <GLFW/glfw3.h>
 
+#if defined(__linux__) && defined(DND_HAVE_X11)
+#define GLFW_EXPOSE_NATIVE_X11
+#include <GLFW/glfw3native.h>
+#include <X11/Xatom.h>
+#include <X11/Xlib.h>
+#undef None // Xlib macro; clashes with enum members below
+#endif
+
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 
@@ -10,6 +18,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <string>
 #include <vector>
 
 namespace MyApp {
@@ -126,6 +136,145 @@ void Fullscreen::toggle(GLFWwindow* window) {
         if (wasMaximized_) glfwMaximizeWindow(window);
         active_ = false;
     }
+}
+
+bool RunningUnderWsl() {
+#if defined(__linux__)
+    static const bool wsl = [] {
+        if (std::getenv("WSL_DISTRO_NAME") || std::getenv("WSL_INTEROP")) return true;
+        std::ifstream version("/proc/sys/kernel/osrelease");
+        std::string text;
+        std::getline(version, text);
+        return text.find("microsoft") != std::string::npos || text.find("Microsoft") != std::string::npos;
+    }();
+    return wsl;
+#else
+    return false;
+#endif
+}
+
+namespace {
+void screenCursor(GLFWwindow* window, double& x, double& y) {
+    int wx = 0, wy = 0;
+    glfwGetWindowPos(window, &wx, &wy);
+    glfwGetCursorPos(window, &x, &y);
+    x += wx;
+    y += wy;
+}
+} // namespace
+
+bool WindowDragger::trySystem(GLFWwindow* window, int direction) {
+#if defined(__linux__) && defined(DND_HAVE_X11) && defined(DND_GLFW_HAS_PLATFORMS)
+    if (glfwGetPlatform() != GLFW_PLATFORM_X11) return false;
+    Display* display = glfwGetX11Display();
+    const Window xwindow = glfwGetX11Window(window);
+    if (!display || !xwindow) return false;
+    const Window root = DefaultRootWindow(display);
+
+    // Only use it if the window manager advertises _NET_WM_MOVERESIZE.
+    const Atom moveResize = XInternAtom(display, "_NET_WM_MOVERESIZE", False);
+    const Atom supported = XInternAtom(display, "_NET_SUPPORTED", False);
+    Atom type = 0;
+    int format = 0;
+    unsigned long count = 0, remaining = 0;
+    unsigned char* data = nullptr;
+    bool advertised = false;
+    if (XGetWindowProperty(display, root, supported, 0, 4096, False, XA_ATOM, &type, &format, &count, &remaining,
+                           &data) == Success &&
+        data) {
+        const Atom* atoms = reinterpret_cast<const Atom*>(data);
+        for (unsigned long i = 0; i < count; ++i) advertised |= atoms[i] == moveResize;
+        XFree(data);
+    }
+    if (!advertised) return false;
+
+    double cx = 0, cy = 0;
+    screenCursor(window, cx, cy);
+    XUngrabPointer(display, CurrentTime);
+    XEvent event{};
+    event.xclient.type = ClientMessage;
+    event.xclient.window = xwindow;
+    event.xclient.message_type = moveResize;
+    event.xclient.format = 32;
+    event.xclient.data.l[0] = static_cast<long>(cx);
+    event.xclient.data.l[1] = static_cast<long>(cy);
+    event.xclient.data.l[2] = direction; // 8 = move, 0..7 = resize edges
+    event.xclient.data.l[3] = Button1;
+    event.xclient.data.l[4] = 1; // source: normal application
+    XSendEvent(display, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &event);
+    XFlush(display);
+    return true;
+#else
+    (void)window;
+    (void)direction;
+    return false;
+#endif
+}
+
+void WindowDragger::startManual(GLFWwindow* window, Mode mode, ResizeEdge edge) {
+    mode_ = mode;
+    edge_ = edge;
+    screenCursor(window, startCursorX_, startCursorY_);
+    glfwGetWindowPos(window, &startX_, &startY_);
+    glfwGetWindowSize(window, &startW_, &startH_);
+}
+
+void WindowDragger::beginMove(GLFWwindow* window) {
+    if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED)) {
+        // Dragging a maximized window restores it under the cursor, like native frames do.
+        double cx = 0, cy = 0;
+        screenCursor(window, cx, cy);
+        int w = 0, mx = 0;
+        glfwGetWindowSize(window, &w, nullptr);
+        glfwGetWindowPos(window, &mx, nullptr);
+        const double fraction = w > 0 ? (cx - mx) / w : 0.5;
+        glfwRestoreWindow(window);
+        int rw = 0;
+        glfwGetWindowSize(window, &rw, nullptr);
+        int wx = 0, wy = 0;
+        glfwGetWindowPos(window, &wx, &wy);
+        glfwSetWindowPos(window, static_cast<int>(cx - rw * std::clamp(fraction, 0.1, 0.9)), wy);
+    }
+    if (!trySystem(window, 8)) startManual(window, Mode::Move, ResizeEdge::None);
+}
+
+void WindowDragger::beginResize(GLFWwindow* window, ResizeEdge edge) {
+    if (edge == ResizeEdge::None || glfwGetWindowAttrib(window, GLFW_MAXIMIZED)) return;
+    if (!trySystem(window, static_cast<int>(edge))) startManual(window, Mode::Resize, edge);
+}
+
+void WindowDragger::update(GLFWwindow* window) {
+    if (mode_ == Mode::None) return;
+    if (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) != GLFW_PRESS) {
+        mode_ = Mode::None;
+        return;
+    }
+    double cx = 0, cy = 0;
+    screenCursor(window, cx, cy);
+    const int dx = static_cast<int>(cx - startCursorX_), dy = static_cast<int>(cy - startCursorY_);
+    if (mode_ == Mode::Move) {
+        glfwSetWindowPos(window, startX_ + dx, startY_ + dy);
+        return;
+    }
+    int x = startX_, y = startY_, w = startW_, h = startH_;
+    const int e = static_cast<int>(edge_);
+    const bool left = e == 0 || e == 6 || e == 7, right = e == 2 || e == 3 || e == 4;
+    const bool top = e == 0 || e == 1 || e == 2, bottom = e == 4 || e == 5 || e == 6;
+    if (right) w = startW_ + dx;
+    if (bottom) h = startH_ + dy;
+    if (left) {
+        w = startW_ - dx;
+        x = startX_ + dx;
+    }
+    if (top) {
+        h = startH_ - dy;
+        y = startY_ + dy;
+    }
+    w = std::max(w, 800);
+    h = std::max(h, 500);
+    if (left) x = startX_ + startW_ - w;
+    if (top) y = startY_ + startH_ - h;
+    glfwSetWindowMonitor(window, nullptr, x, y, w, h, 0);
 }
 
 void SetAppIcon(GLFWwindow* window) {

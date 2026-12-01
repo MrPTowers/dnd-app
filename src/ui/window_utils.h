@@ -30,6 +30,35 @@ private:
     int x_ = 100, y_ = 100, width_ = 1280, height_ = 800;
 };
 
+// ---- App-drawn window frame (used where the system frame is unthemeable, e.g. WSLg) ----
+
+// True when running inside WSL (WSLg draws a plain white frame around X11/Wayland windows).
+bool RunningUnderWsl();
+
+// Edge or corner being resized; values match _NET_WM_MOVERESIZE directions.
+enum class ResizeEdge { None = -1, TopLeft = 0, Top = 1, TopRight = 2, Right = 3, BottomRight = 4, Bottom = 5, BottomLeft = 6, Left = 7 };
+
+// Moves/resizes an undecorated window while the left mouse button is held. Prefers handing
+// the operation to the window manager (_NET_WM_MOVERESIZE on X11), which gives native
+// behaviour such as edge snapping; otherwise moves the window itself every frame.
+class WindowDragger {
+public:
+    void beginMove(GLFWwindow* window);
+    void beginResize(GLFWwindow* window, ResizeEdge edge);
+    void update(GLFWwindow* window); // call once per frame
+    bool active() const { return mode_ != Mode::None; }
+
+private:
+    enum class Mode { None, Move, Resize };
+    bool trySystem(GLFWwindow* window, int direction);
+    void startManual(GLFWwindow* window, Mode mode, ResizeEdge edge);
+
+    Mode mode_ = Mode::None;
+    ResizeEdge edge_ = ResizeEdge::None;
+    double startCursorX_ = 0, startCursorY_ = 0; // screen coordinates
+    int startX_ = 0, startY_ = 0, startW_ = 0, startH_ = 0;
+};
+
 // Writes the current framebuffer to a PNG file. Returns false on failure.
 bool SaveFramebufferPng(GLFWwindow* window, const std::string& path);
 
