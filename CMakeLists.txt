@@ -119,6 +119,8 @@ if(DND_BUILD_APP)
         target_link_libraries(${PROJECT_NAME} PRIVATE dwmapi)
         if(MINGW)
             target_link_options(${PROJECT_NAME} PRIVATE -mwindows)
+        elseif(MSVC)
+            target_link_options(${PROJECT_NAME} PRIVATE /ENTRY:mainCRTStartup) # keep main() as the entry point
         endif()
         # Windows builds find their assets next to the executable.
         add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
