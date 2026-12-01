@@ -8,7 +8,7 @@ set -euo pipefail
 BASE_URL="${1:-https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data}"
 DEST="$(cd "$(dirname "$0")/.." && pwd)/assets/5etools/data"
 
-mkdir -p "$DEST/spells" "$DEST/bestiary"
+mkdir -p "$DEST/spells" "$DEST/bestiary" "$DEST/class"
 
 fetch() {
     echo "Downloading $1"
@@ -31,6 +31,15 @@ done
 fetch bestiary/index.json
 grep -o '"bestiary-[^"]*\.json"' "$DEST/bestiary/index.json" | tr -d '"' | while read -r file; do
     fetch "bestiary/$file"
+done
+
+# Reference browser: rules, conditions and character options.
+for f in conditionsdiseases.json actions.json variantrules.json races.json feats.json backgrounds.json; do
+    fetch "$f"
+done
+fetch class/index.json
+grep -o '"class-[^"]*\.json"' "$DEST/class/index.json" | tr -d '"' | while read -r file; do
+    fetch "class/$file"
 done
 
 echo "Done. Data saved to $DEST"

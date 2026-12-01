@@ -1,0 +1,88 @@
+#pragma once
+
+// Reference browser data: every 5etools entry the app can show (spells, items, monsters,
+// conditions, diseases, actions, rules, races, classes, feats, backgrounds), with its text
+// parsed into a tree of nodes the UI renders (sections, lists, tables, insets, quotes).
+
+#include "core/rng.h"
+
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace dnd {
+
+// One block of 5etools "entries".
+struct EntryNode {
+    enum class Kind { Paragraph, Section, List, Table, Inset, Quote };
+    Kind kind = Kind::Paragraph;
+    std::string text; // Paragraph: text with {@tags}; Quote: attribution ("by")
+    std::string name; // Section / Inset / list item title
+    std::vector<EntryNode> children;
+    bool collapsible = false; // Section shown folded (e.g. subclasses)
+    // Table
+    std::string caption;
+    std::vector<std::string> columns;
+    std::vector<std::vector<std::string>> rows;
+};
+
+// Parses a JSON array of 5etools entries (as text) into nodes. Unknown entry types are
+// rendered through their own "entries" or skipped.
+std::vector<EntryNode> parseEntryNodes(const std::string& entriesJson);
+
+// A table whose first column is a die ("d8", "{@dice d100}") with numbers or ranges per
+// row: returns its die size ("d8" -> 8), else 0.
+int tableDie(const EntryNode& table);
+// Row index for a roll on such a table, or -1.
+int tableRowForRoll(const EntryNode& table, int roll);
+
+enum class RefKind { Spell, Item, Monster, Condition, Disease, Status, Action, Rule, Race, Class, Feat, Background };
+inline constexpr int kRefKindCount = 12;
+const char* refKindName(RefKind kind);     // "Spells", "Items", ...
+const char* refKindSingular(RefKind kind); // "spell", "item", ...
+// 5etools tag name -> kind ("spell", "item", "creature", "condition", ...); nullopt if not a reference.
+std::optional<RefKind> refKindForTag(const std::string& tag);
+
+struct RefEntry {
+    RefKind kind = RefKind::Spell;
+    std::string name;
+    std::string source;
+    int page = 0;
+    bool reprinted = false;                                 // a newer (2024) version exists
+    std::vector<std::pair<std::string, std::string>> facts; // "Casting Time" -> "1 action"
+    std::vector<EntryNode> body;
+    std::map<std::string, std::string> filters; // "level" -> "3", "school" -> "Evocation", "cr" -> "5"
+    std::string subtitle;                       // "3rd-level evocation", "Wondrous item, rare"
+
+    std::string key() const { return name + "|" + source; }
+    int edition() const; // 2024 for the 2024 books, else 2014
+};
+
+struct ReferenceData {
+    std::vector<RefEntry> entries; // sorted by kind, then name
+    std::vector<std::string> warnings;
+
+    // By kind and name; prefers `source`, then a 2024 version if `prefer2024`.
+    const RefEntry* find(RefKind kind, const std::string& name, const std::string& source = "",
+                         bool prefer2024 = false) const;
+};
+
+struct Monster;
+// Adds (or replaces) monster entries from the bestiary; the UI shows their stat block card.
+void addMonsters(ReferenceData& data, const std::vector<Monster>& monsters);
+
+// Loads everything from a 5etools data folder (missing files are skipped with a warning).
+ReferenceData loadReference(const std::string& dataDir);
+
+// Search helper: entries of `kind` whose name contains `query` (case-insensitive), filtered by
+// edition (0 = both, 2014, 2024; for 2024 reprinted entries are hidden), books (empty = any)
+// and filter values (key -> required value; empty value = any).
+std::vector<const RefEntry*> searchReference(const ReferenceData& data, RefKind kind, const std::string& query,
+                                             int edition, const std::vector<std::string>& books,
+                                             const std::map<std::string, std::string>& filters);
+
+// Markdown for a vault note of the entry (tags removed, tables as markdown tables).
+std::string referenceNoteText(const RefEntry& entry);
+
+} // namespace dnd

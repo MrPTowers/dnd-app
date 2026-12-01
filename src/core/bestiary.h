@@ -6,6 +6,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dnd {
@@ -61,8 +62,14 @@ int xpForChallenge(const std::string& cr);
 // A piece of stat block text: plain text, or a roll ("+4" to hit, "1d6 + 2" damage).
 struct TextSegment {
     std::string text;
-    std::string roll;  // dice formula to roll on click ("" for plain text)
-    bool bold = false; // headings such as "Melee Weapon Attack:" / "Hit:"
+    std::string roll;    // dice formula to roll on click ("" for plain text)
+    bool bold = false;   // headings such as "Melee Weapon Attack:" / "Hit:", {@b ...}
+    bool italic = false; // {@i ...}
+    std::string link;    // reference link "spell:Fireball|XPHB" ({@spell ...}, {@condition ...}, ...)
+
+    TextSegment() = default;
+    TextSegment(std::string text_, std::string roll_ = "", bool bold_ = false)
+        : text(std::move(text_)), roll(std::move(roll_)), bold(bold_) {}
 };
 
 // Turns 5etools-tagged text into segments: {@hit 4} -> "+4" (roll 1d20+4),

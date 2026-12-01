@@ -88,8 +88,12 @@ void DrawSegments(ToolContext& ctx, const std::vector<dnd::TextSegment>& segment
             ImGui::PopID();
             continue;
         }
-        ImGui::PushFont(seg.bold && fonts().bold ? fonts().bold : fonts().ui, 0.0f);
+        ImFont* font = seg.bold && fonts().bold       ? fonts().bold
+                       : seg.italic && fonts().italic ? fonts().italic
+                                                      : fonts().ui;
+        ImGui::PushFont(font, 0.0f);
         std::string word;
+        const bool link = !seg.link.empty();
         auto flush = [&]() {
             if (word.empty()) return;
             const ImVec2 size = ImGui::CalcTextSize(word.c_str());
@@ -97,7 +101,25 @@ void DrawSegments(ToolContext& ctx, const std::vector<dnd::TextSegment>& segment
                 word.clear();
                 return;
             }
-            ImGui::TextUnformatted(word.c_str());
+            if (link) {
+                // Reference link: accent colour, underline on hover, click opens the Reference page.
+                ImGui::PushID(id++);
+                const ImVec2 pos = ImGui::GetCursorScreenPos();
+                ImGui::InvisibleButton("##link", ImVec2(std::max(size.x, 1.0f), size.y));
+                const bool hovered = ImGui::IsItemHovered();
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                dl->AddText(pos, ImGui::GetColorU32(p.accent), word.c_str());
+                if (hovered) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    dl->AddLine(ImVec2(pos.x, pos.y + size.y), ImVec2(pos.x + size.x, pos.y + size.y),
+                                ImGui::GetColorU32(p.accent));
+                    ui::ShowTooltip(("Open " + seg.link.substr(seg.link.find(':') + 1)).c_str());
+                }
+                if (ImGui::IsItemClicked()) OpenReferenceLink(seg.link);
+                ImGui::PopID();
+            } else {
+                ImGui::TextUnformatted(word.c_str());
+            }
             word.clear();
         };
         for (char c : seg.text) {
@@ -113,7 +135,7 @@ void DrawSegments(ToolContext& ctx, const std::vector<dnd::TextSegment>& segment
 void DrawFeature(ToolContext& ctx, const dnd::MonsterFeature& f, const std::string& who) {
     for (std::size_t i = 0; i < f.text.size(); ++i) {
         std::vector<dnd::TextSegment> segments;
-        if (i == 0 && !f.name.empty()) segments.push_back({f.name + ". ", "", true});
+        if (i == 0 && !f.name.empty()) segments.emplace_back(f.name + ". ", "", true);
         const auto rest = dnd::monsterTextSegments(f.text[i]);
         segments.insert(segments.end(), rest.begin(), rest.end());
         DrawSegments(ctx, segments, who, f.name);
@@ -151,6 +173,10 @@ void Property(const char* label, const std::string& value) {
 }
 
 } // namespace
+
+void DrawTaggedText(ToolContext& ctx, const std::vector<dnd::TextSegment>& segments, const std::string& who) {
+    DrawSegments(ctx, segments, who, "");
+}
 
 void DrawTaggedText(ToolContext& ctx, const std::string& text, const std::string& who) {
     DrawSegments(ctx, dnd::monsterTextSegments(text), who, "");

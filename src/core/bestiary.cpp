@@ -611,10 +611,11 @@ std::vector<TextSegment> monsterTextSegments(const std::string& text) {
     std::vector<TextSegment> out;
     auto plain = [&out](const std::string& s, bool bold = false) {
         if (s.empty()) return;
-        if (!out.empty() && out.back().roll.empty() && out.back().bold == bold)
+        if (!out.empty() && out.back().roll.empty() && out.back().link.empty() && !out.back().italic &&
+            out.back().bold == bold)
             out.back().text += s;
         else
-            out.push_back({s, "", bold});
+            out.emplace_back(s, "", bold);
     };
     static const std::map<std::string, std::string> attacks = {
         {"mw", "Melee Weapon Attack:"}, {"rw", "Ranged Weapon Attack:"}, {"mw,rw", "Melee or Ranged Weapon Attack:"},
@@ -647,8 +648,8 @@ std::vector<TextSegment> monsterTextSegments(const std::string& text) {
         const std::string shown = stripTags("{@" + inner + "}");
         if (tag == "hit") {
             const int bonus = std::atoi(arg.c_str());
-            out.push_back({(bonus >= 0 ? "+" : "") + std::to_string(bonus),
-                           "1d20" + std::string(bonus >= 0 ? "+" : "") + std::to_string(bonus)});
+            out.emplace_back((bonus >= 0 ? "+" : "") + std::to_string(bonus),
+                             "1d20" + std::string(bonus >= 0 ? "+" : "") + std::to_string(bonus));
         } else if (tag == "damage" || tag == "dice" || tag == "d20") {
             const std::string formula = arg.substr(0, arg.find('|'));
             std::string label = shown.empty() ? formula : shown;
@@ -660,7 +661,7 @@ std::vector<TextSegment> monsterTextSegments(const std::string& text) {
             }
             roll.erase(std::remove(roll.begin(), roll.end(), ' '), roll.end());
             // "1d6 + 2" -> "1d6+2"; the formula also accepts "×" (5etools uses plain x).
-            out.push_back({label, roll});
+            out.emplace_back(label, roll);
         } else if (tag == "dc") {
             plain("DC " + arg.substr(0, arg.find('|')));
         } else if (tag == "atk" || tag == "atkr") {
@@ -698,6 +699,31 @@ std::vector<TextSegment> monsterTextSegments(const std::string& text) {
             plain("Trigger:", true);
         } else if (tag == "actResponse") {
             plain("Response:", true);
+        } else if (tag == "b" || tag == "bold") {
+            out.emplace_back(stripTags(arg), "", true);
+        } else if (tag == "i" || tag == "italic") {
+            TextSegment seg{stripTags(arg), "", false};
+            seg.italic = true;
+            out.push_back(seg);
+        } else if (static const std::set<std::string> linkable = {"spell", "item", "creature", "condition", "disease",
+                                                                  "status", "action", "variantrule", "race", "class",
+                                                                  "feat", "background"};
+                   linkable.count(tag) && !shown.empty()) {
+            // {@spell Fireball|XPHB|display}: link to "spell:Fireball|XPHB".
+            const auto parts = [&arg] {
+                std::vector<std::string> v;
+                std::size_t start = 0;
+                while (true) {
+                    const auto bar = arg.find('|', start);
+                    v.push_back(arg.substr(start, bar == std::string::npos ? std::string::npos : bar - start));
+                    if (bar == std::string::npos) break;
+                    start = bar + 1;
+                }
+                return v;
+            }();
+            TextSegment seg{shown, "", false};
+            seg.link = tag + ":" + trim(parts[0]) + "|" + (parts.size() > 1 ? trim(parts[1]) : "");
+            out.push_back(seg);
         } else {
             plain(shown);
         }
