@@ -9,7 +9,9 @@
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
 #include "ui/theme.h"
+#include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -36,6 +38,7 @@ struct Page {
     bool poppable = true;     // can be opened in its own window
     bool poppedOut = false;   // currently shown in its own window
     bool inWorkspace = false; // shown as a docked window in workspace mode
+    bool hidden = false;      // not listed in the sidebar (developer pages)
 };
 
 struct AppState {
@@ -59,6 +62,8 @@ AppState& state() {
             {"names", ICON_FA_SIGNATURE, "Names", "Names for NPCs, places and last-minute characters", DrawNamePage},
             {"encounter", ICON_FA_KHANDA, "Encounter", "Initiative, turns, hit points and conditions", DrawEncounterPage},
             {"loot", ICON_FA_COINS, "Loot", "Treasure for individual monsters and hoards", DrawLootPage},
+            {"gallery", ICON_FA_SWATCHBOOK, "Widget gallery", "Every shared widget (developer page)", DrawGalleryPage,
+             false, false, false, true},
         };
         a.settingsPage = {"settings", ICON_FA_GEAR, "Settings", "Appearance and data sources", DrawSettingsPage, false};
         for (Page& p : a.pages)
@@ -142,6 +147,7 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
     }
 
     for (Page& page : app.pages) {
+        if (page.hidden) continue;
         const bool active = !app.workspace ? app.current == page.id : page.inWorkspace;
         if (NavItem(page.id, page.icon, page.label, active, collapsed)) {
             if (app.workspace) {
@@ -397,6 +403,8 @@ void RenderUI() {
     DrawStatusBar(ImVec2(origin.x, origin.y + full.y - statusHeight), ImVec2(full.x, statusHeight));
 
     DrawPoppedOutWindows(app, ctx);
+    ui::DrawConfirmDialog();
+    DrawToasts();
 }
 
 } // namespace MyApp
