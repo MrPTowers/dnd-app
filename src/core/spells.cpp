@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <fstream>
+#include <system_error>
 
 namespace dnd {
 
@@ -57,5 +59,30 @@ bool addSpell(SpellList& spells, const std::string& name) {
     spells.push_back(clean);
     return true;
 }
+
+std::vector<std::string> listSpellListNames(const std::string& dir) {
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (entry.is_regular_file(ec) && entry.path().extension() == ".txt")
+            names.push_back(entry.path().stem().string());
+    }
+    std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
+        std::string la = a, lb = b;
+        for (char& c : la) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (char& c : lb) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return la < lb;
+    });
+    return names;
+}
+
+bool isValidListName(const std::string& name) {
+    if (name.empty() || name.size() > 64 || trim(name) != name || name == "." || name == "..") return false;
+    for (unsigned char c : name)
+        if (c < 32 || std::string("/\\:*?\"<>|").find(static_cast<char>(c)) != std::string::npos) return false;
+    return true;
+}
+
+std::string spellListPath(const std::string& dir, const std::string& name) { return dir + "/" + name + ".txt"; }
 
 } // namespace dnd

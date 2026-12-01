@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 
 #define GL_SILENCE_DEPRECATION
@@ -69,6 +70,17 @@ void rememberWindowGeometry(GLFWwindow* window) {
 int main(int argc, char** argv) {
     const CommandLine cl = parseCommandLine(argc, argv);
     const bool screenshot = cl.launch.screenshotMode;
+    if (screenshot) {
+        // Never touch the real user settings when rendering screenshots.
+        const std::string dir = (std::filesystem::temp_directory_path() / "dnd-app-screenshot").string();
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+#if defined(_WIN32)
+        _putenv_s("DND_APP_CONFIG_DIR", dir.c_str());
+#else
+        setenv("DND_APP_CONFIG_DIR", dir.c_str(), 1);
+#endif
+    }
 
     glfwSetErrorCallback(glfwErrorCallback);
     if (!glfwInit()) return 1;

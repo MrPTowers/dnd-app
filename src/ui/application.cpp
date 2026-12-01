@@ -378,6 +378,8 @@ void RunDemo(ToolContext& ctx) {
     QuickRollDC(ctx, 2);
     QuickRollAbilities(ctx);
     QuickGenerateNames(ctx);
+    DemoEncounter(ctx);
+    DemoLoot(ctx);
 }
 
 } // namespace

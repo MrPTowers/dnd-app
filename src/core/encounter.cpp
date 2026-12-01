@@ -34,6 +34,22 @@ void Encounter::remove(int id) {
     }
 }
 
+void Encounter::move(int from, int to) {
+    const int n = static_cast<int>(combatants_.size());
+    if (from < 0 || from >= n || to < 0 || to >= n || from == to) return;
+    const int keepId = activeId();
+    Combatant c = std::move(combatants_[static_cast<std::size_t>(from)]);
+    combatants_.erase(combatants_.begin() + from);
+    combatants_.insert(combatants_.begin() + to, std::move(c));
+    setActiveById(keepId);
+}
+
+int Encounter::indexOf(int id) const {
+    for (int i = 0; i < static_cast<int>(combatants_.size()); ++i)
+        if (combatants_[static_cast<std::size_t>(i)].id == id) return i;
+    return -1;
+}
+
 void Encounter::clear() {
     combatants_.clear();
     end();
