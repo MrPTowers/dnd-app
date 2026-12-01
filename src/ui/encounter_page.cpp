@@ -438,6 +438,8 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
 
 } // namespace
 
+dnd::Encounter& CurrentEncounter() { return state().encounter; }
+
 std::string EncounterStatusLine() {
     const dnd::Encounter& e = state().encounter;
     if (!e.started()) return "";

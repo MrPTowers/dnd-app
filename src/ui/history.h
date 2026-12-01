@@ -18,5 +18,7 @@ struct HistoryEntry {
 void PushHistory(const std::string& pageId, const std::string& icon, const std::string& tool, const std::string& text);
 const std::deque<HistoryEntry>& History();
 void ClearHistory();
+// Replaces the history (most recent first), e.g. when restoring the saved session.
+void RestoreHistory(std::deque<HistoryEntry> entries);
 
 } // namespace MyApp

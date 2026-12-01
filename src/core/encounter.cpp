@@ -44,6 +44,19 @@ void Encounter::move(int from, int to) {
     setActiveById(keepId);
 }
 
+void Encounter::restore(std::vector<Combatant> combatants, int round, int activeIndex) {
+    combatants_ = std::move(combatants);
+    nextId_ = 1;
+    for (const Combatant& c : combatants_) nextId_ = std::max(nextId_, c.id + 1);
+    const int n = static_cast<int>(combatants_.size());
+    if (n == 0 || round <= 0 || activeIndex < 0 || activeIndex >= n) {
+        end();
+        return;
+    }
+    round_ = round;
+    active_ = activeIndex;
+}
+
 int Encounter::indexOf(int id) const {
     for (int i = 0; i < static_cast<int>(combatants_.size()); ++i)
         if (combatants_[static_cast<std::size_t>(i)].id == id) return i;

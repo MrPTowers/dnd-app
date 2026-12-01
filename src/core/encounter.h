@@ -36,6 +36,9 @@ public:
     // Adds a combatant and returns its id. HP is clamped to [0, maxHp].
     int add(Combatant combatant);
     void remove(int id);
+    // Replaces the whole encounter (used when loading saved state). Ids are kept;
+    // activeIndex/round are clamped to valid values.
+    void restore(std::vector<Combatant> combatants, int round, int activeIndex);
     // Moves the combatant at index `from` to index `to` (manual tie-breaking). The active
     // turn stays with the same combatant.
     void move(int from, int to);

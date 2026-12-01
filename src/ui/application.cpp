@@ -6,6 +6,7 @@
 #include "core/rng.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
+#include "ui/autosave.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
@@ -655,6 +656,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     app.dpiScale = dpiScale;
     if (!options.page.empty() && findPage(options.page)) app.current = options.page;
     if (options.page == "workspace") app.workspace = true;
+    if (!options.demo) LoadSession(); // demo screenshots start from a clean slate
     app.runDemo = options.demo;
     if (options.show == "history") HistoryDrawerOpen() = true;
     if (options.show == "palette") OpenCommandPalette();
@@ -708,6 +710,7 @@ void RenderUI() {
     DrawShortcutSheet();
     ui::DrawConfirmDialog();
     DrawToasts();
+    AutosaveTick();
 }
 
 } // namespace MyApp
