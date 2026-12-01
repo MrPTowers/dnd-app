@@ -1,5 +1,6 @@
 #include "core/user_paths.h"
 #include "ui/app_state.h"
+#include "ui/application.h"
 #include "ui/fonts.h"
 #include "ui/shell.h"
 #include "ui/theme.h"
@@ -46,6 +47,17 @@ void DrawAppearance(ToolContext& ctx) {
     ui::Tooltip("Counting-up results and the sliding history drawer");
     if (ImGui::Checkbox("Collapse the sidebar to icons", &s.sidebarCollapsed)) saveSettings();
     if (ImGui::Checkbox("Always start maximized", &s.startMaximized)) saveSettings();
+
+    ImGui::Spacing();
+    ui::SectionLabel("Window frame");
+    const char* frames[] = {"Automatic", "Themed (app-drawn)", "System"};
+    if (ui::SegmentedControl("frame", frames, 3, &s.frameStyle)) {
+        saveSettings();
+        RequestCustomFrame(WantsCustomFrame(s.frameStyle));
+    }
+    ImGui::SameLine();
+    ui::HelpMarker("Automatic: on Windows the native title bar is coloured to match the theme; under WSL the app draws "
+                   "its own title bar instead of WSLg's plain white one.");
     ui::Tooltip("Off: reopen at the size and position you left it");
     if (ImGui::Checkbox("Let tool windows be dragged outside the main window", &s.viewports)) saveSettings();
     ImGui::SameLine();

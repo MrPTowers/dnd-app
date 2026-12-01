@@ -111,6 +111,8 @@ int main(int argc, char** argv) {
     const float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
     if (!screenshot)
         glfwWindowHint(GLFW_MAXIMIZED, settings.startMaximized || settings.maximized ? GLFW_TRUE : GLFW_FALSE);
+    const bool customFrame = MyApp::WantsCustomFrame(settings.frameStyle);
+    glfwWindowHint(GLFW_DECORATED, customFrame ? GLFW_FALSE : GLFW_TRUE);
     GLFWwindow* window = glfwCreateWindow(static_cast<int>(settings.windowWidth * (screenshot ? main_scale : 1.0f)),
                                           static_cast<int>(settings.windowHeight * (screenshot ? main_scale : 1.0f)),
                                           "DnD Toolbox", nullptr, nullptr);
@@ -147,10 +149,30 @@ int main(int argc, char** argv) {
 
     MyApp::Configure(cl.launch, main_scale);
 
+    // Window operations for the app-drawn title bar.
+    MyApp::WindowDragger dragger;
+    MyApp::SetCustomFrameActive(customFrame);
+    MyApp::SetWindowControls({
+        [window] { glfwIconifyWindow(window); },
+        [window] {
+            if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED)) glfwRestoreWindow(window);
+            else glfwMaximizeWindow(window);
+        },
+        [window] { glfwSetWindowShouldClose(window, GLFW_TRUE); },
+        [window] { return glfwGetWindowAttrib(window, GLFW_MAXIMIZED) != 0; },
+        [window, &dragger] { dragger.beginMove(window); },
+        [window, &dragger](int edge) { dragger.beginResize(window, static_cast<MyApp::ResizeEdge>(edge)); },
+        [window](bool custom) {
+            glfwSetWindowAttrib(window, GLFW_DECORATED, custom ? GLFW_FALSE : GLFW_TRUE);
+            MyApp::SetCustomFrameActive(custom);
+        },
+    });
+
     MyApp::Fullscreen fullscreen;
     int frame = 0;
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+        dragger.update(window);
         if (MyApp::ConsumeFullscreenRequest()) {
             fullscreen.toggle(window);
             MyApp::SetFullscreenActive(fullscreen.active());

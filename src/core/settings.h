@@ -21,6 +21,7 @@ struct Settings {
     int windowWidth = 1280, windowHeight = 800;
     bool maximized = false;
     bool startMaximized = true; // open maximized every launch (otherwise restore the last size)
+    int frameStyle = 0;         // window frame: 0 = automatic, 1 = app-drawn (themed), 2 = system
 
     std::string spellList = "data/list.txt"; // seed for the first spell list (relative to assets/)
     std::string currentSpellList = "Default"; // selected list in <userConfigDir>/spell-lists
