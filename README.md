@@ -60,8 +60,8 @@ Developer flags: `--page <id>` (home, dc, abilities, spells, names, encounter, l
 
 ### Releases
 
-Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds a Windows portable zip, a Windows
-installer (per-user, Start-menu shortcut, uninstaller) and a Linux AppImage and attaches them to a GitHub Release.
+Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds a Windows portable zip (unzip and run
+`DND-App.exe`) and a Linux AppImage and attaches them to a GitHub Release.
 Running the workflow manually builds the same packages as downloadable artifacts without publishing anything.
 `cmake --install` produces the same layouts locally.
 
