@@ -86,7 +86,7 @@
         "P1",
         "feature"
       ],
-      "body": "Save the DM's work between sessions.",
+      "body": "Save the DM's work between sessions. Campaign data lives in the Obsidian vault from day one (see E12): a campaign is linked to a vault folder and the app keeps its data in `<Campaign>/DnD Toolbox/` as markdown notes with YAML frontmatter, so Obsidian Sync carries it everywhere.",
       "children": [
         {
           "title": "Autosave encounter, spell lists, favourites and history",
@@ -94,7 +94,7 @@
             "P1",
             "feature"
           ],
-          "body": "- [ ] Store in the per-user data dir\n- [ ] Restore on launch"
+          "body": "- [ ] App state that isn't campaign data (history, favourites, current encounter) autosaves to the per-user data dir\n- [ ] Restore everything on launch"
         },
         {
           "title": "Campaign files",
@@ -102,7 +102,7 @@
             "P1",
             "feature"
           ],
-          "body": "- [ ] One JSON file: party roster, saved encounters, notes, loot log\n- [ ] New / Open / Save As"
+          "body": "- [ ] Settings: choose the Obsidian vault folder; link a campaign to a vault folder (e.g. Sagar/Campaigns/The Halting Problem)\n- [ ] Party roster, saved encounters and loot log stored as markdown + frontmatter in <Campaign>/DnD Toolbox/\n- [ ] Campaign switcher in the app; New / Open campaign"
         },
         {
           "title": "Crash-safe, versioned save format",
@@ -110,7 +110,75 @@
             "P1",
             "feature"
           ],
-          "body": "- [ ] Write to temp file then rename\n- [ ] Format version field + migration"
+          "body": "- [ ] Write to temp file then rename (safe with Obsidian Sync)\n- [ ] `dnd-toolbox-version` frontmatter field + migration\n- [ ] Detect files changed outside the app (mtime) before overwriting"
+        }
+      ]
+    },
+    {
+      "key": "E12",
+      "title": "Obsidian vault integration",
+      "labels": [
+        "epic",
+        "P1",
+        "feature"
+      ],
+      "body": "Bring the campaign notes kept in Obsidian into the app: browse and search them, use them in the tools, write results back, and edit notes in both places. Built right after E2. Vault conventions: notes typed by `tags` (npc, pc, dnd/session, ...), Templater templates in `Templates/`, session notes `Session notes/YYYY-MM-DD.md` with `date`/`group`/`session`, Fantasy Statblocks plugin for monsters.",
+      "children": [
+        {
+          "title": "Vault reader and index",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Parse markdown, YAML frontmatter, tags and [[wikilinks]] (with aliases and headings)\n- [ ] Index notes by folder, type (tag) and title; full-text search\n- [ ] Reload when files change on disk (Obsidian Sync updates)"
+        },
+        {
+          "title": "Notes browser page",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Folder tree and type filters (NPCs, places, sessions, ...)\n- [ ] Rendered markdown: headings, lists, emphasis, callouts, tables, images, [[links]] navigation\n- [ ] Backlinks and quick search (Ctrl+P style)"
+        },
+        {
+          "title": "Two-way note editing",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Edit a note's markdown in the app with live preview\n- [ ] Safe saves: temp file + rename, conflict prompt if the file changed meanwhile\n- [ ] Changes made in Obsidian appear in the app automatically"
+        },
+        {
+          "title": "Use vault notes in the tools",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Link combatants to NPC/PC notes; open the note from the encounter tracker\n- [ ] Read ```statblock (Fantasy Statblocks) blocks as encounter monsters\n- [ ] PC notes feed the party roster; item notes show in loot results"
+        },
+        {
+          "title": "Write results to the vault",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] NPC generator -> NPC note based on Templates/Template, NPC.md\n- [ ] Monsters -> Fantasy Statblocks notes\n- [ ] Loot and encounter summaries -> campaign loot log / encounter notes"
+        },
+        {
+          "title": "Session notes",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Create the next session note (date, group, session number, Previous/Next links)\n- [ ] Append toolbox results under a \"DnD Toolbox\" heading in today's session note\n- [ ] Recent session recaps in the app"
+        },
+        {
+          "title": "Improved note templates",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] Start from the vault's templates (NPC, PC, Region, Nation, Technology, Landmass)\n- [ ] Add frontmatter fields (race, location, faction, status, campaign) so notes are queryable while keeping the existing sections\n- [ ] Offer the improved templates for the vault's Templates/ folder (opt-in, never overwrite)"
         }
       ]
     },
@@ -418,7 +486,7 @@
             "P2",
             "infra"
           ],
-          "body": "- [ ] vcpkg for GLFW, MSVC warnings\n- [ ] macOS later"
+          "body": "- [ ] MinGW cross-compile from WSL and MSVC build on Windows\n- [ ] Native Windows frame with Snap; title bar and border coloured from the theme (DWM, Windows 11)\n- [ ] Assets resolved next to the executable\n- [ ] macOS later"
         },
         {
           "title": "Packaging and releases",
@@ -426,7 +494,7 @@
             "P2",
             "infra"
           ],
-          "body": "- [ ] AppImage / .deb\n- [ ] Windows zip or installer\n- [ ] Release workflow on tags"
+          "body": "- [ ] Windows portable zip\n- [ ] Windows installer (Start-menu shortcut)\n- [ ] Linux AppImage\n- [ ] GitHub Release with all packages when a version tag is pushed"
         },
         {
           "title": "Logging and error dialog",
