@@ -27,7 +27,7 @@ bool isIndented(const std::string& line) { return !line.empty() && (line[0] == '
 
 // Removes YAML quotes: "a \"b\"" -> a "b", 'it''s' -> it's.
 std::string unquote(const std::string& raw) {
-    const std::string v = trim(raw);
+    std::string v = trim(raw);
     if (v.size() >= 2 && v.front() == '"' && v.back() == '"') {
         std::string out;
         for (std::size_t i = 1; i + 1 < v.size(); ++i) {
@@ -288,7 +288,7 @@ void Note::remove(const std::string& key) {
 
 std::vector<std::string> Note::tags() const {
     std::vector<std::string> tags;
-    for (std::string tag : getList("tags")) {
+    for (const std::string& tag : getList("tags")) {
         // "tags: a, b" (comma-separated text) is also common.
         std::istringstream in(tag);
         std::string part;
