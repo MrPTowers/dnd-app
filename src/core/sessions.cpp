@@ -93,7 +93,12 @@ std::string setNextLink(const std::string& noteText, const std::string& nextTitl
         const auto pos = line.find("**Next:**");
         if (pos == std::string::npos) continue;
         const bool cr = !line.empty() && line.back() == '\r';
-        line = line.substr(0, pos) + "**Next:** [[" + nextTitle + "]]" + (cr ? "\r" : "");
+        std::string replaced = line.substr(0, pos);
+        replaced += "**Next:** [[";
+        replaced += nextTitle;
+        replaced += "]]";
+        if (cr) replaced += '\r';
+        line = std::move(replaced);
         changed = true;
         break;
     }

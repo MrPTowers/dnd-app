@@ -115,9 +115,8 @@ void saveAsStatblockNote(const dnd::Combatant& c, bool overwrite) {
     const std::string rel = folder + "/" + dnd::safeNoteName(base) + ".md";
     const std::string full = vault.index().absolutePath(rel);
     if (!overwrite && dnd::fileStamp(full).exists) {
-        const dnd::Combatant copy = c;
         ui::RequestConfirm("Replace " + rel + "?", "A stat block note with that name already exists.", "Replace",
-                           [copy] { saveAsStatblockNote(copy, true); });
+                           [c] { saveAsStatblockNote(c, true); }); // copy: runs after this frame
         return;
     }
     dnd::Statblock sb;

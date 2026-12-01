@@ -69,7 +69,7 @@ void goToPath(const std::string& path) {
     NotesPageState& s = state();
     if (path == currentPath()) return;
     s.editing = false;
-    s.history.resize(static_cast<std::size_t>(s.historyIndex + 1));
+    s.history.resize(static_cast<std::size_t>(s.historyIndex) + 1);
     s.history.push_back(path);
     s.historyIndex = static_cast<int>(s.history.size()) - 1;
 }
@@ -80,7 +80,7 @@ bool hasUnsavedEdits() {
 }
 
 // Runs `action` now, or after the user agrees to discard unsaved edits.
-void leaveEditor(std::function<void()> action) {
+void leaveEditor(const std::function<void()>& action) {
     if (!hasUnsavedEdits()) {
         state().editing = false;
         action();
