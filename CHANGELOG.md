@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.12.0 - 2026-12-01
+
+**Data management (E9)** is finished: the 5etools data downloads and updates itself from inside the app (0.11.1), and homebrew from the 5etools homebrew repository and your vault's statblocks are used across the tools (0.11.2).
+
 ## 0.11.2 - 2026-12-01
 
 - **Homebrew (#63):** browse and search the 5etools homebrew repository in Settings > Homebrew and download with one click. Homebrew monsters, spells and items appear in the encounter tracker, the Reference, Loot, Shops and Spells; races, classes, feats and backgrounds in the Reference. Each file can be turned off or removed, and updates are checked weekly. Homebrew is marked with a flask everywhere.
