@@ -1,0 +1,13 @@
+{
+  "item": [
+    {"name": "Potion of Healing", "source": "DMG", "type": "P", "rarity": "common", "value": 5000},
+    {"name": "Potion of Healing", "source": "XDMG", "type": "P|XPHB", "rarity": "common"},
+    {"name": "Horn of Valhalla, Silver", "source": "DMG", "rarity": "rare"},
+    {"name": "Abacus", "source": "PHB", "type": "G", "rarity": "none", "value": 200}
+  ],
+  "itemGroup": [
+    {"name": "Potion of Resistance", "source": "DMG", "rarity": "uncommon",
+     "items": ["Potion of Acid Resistance", "Potion of Fire Resistance"]},
+    {"name": "Potion of Resistance", "source": "XDMG", "items": ["Potion of Acid Resistance|XDMG"]}
+  ]
+}

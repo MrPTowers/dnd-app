@@ -17,6 +17,17 @@ function(dnd_set_warnings target)
 endfunction()
 
 # 1. CORE LIBRARY (pure logic, no GUI dependencies)
+find_package(nlohmann_json 3.11 QUIET)
+if(NOT nlohmann_json_FOUND)
+    include(FetchContent)
+    FetchContent_Declare(json
+        URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+        URL_HASH SHA256=d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(json)
+endif()
+
 add_library(dnd_core STATIC
     src/core/config.cpp
     src/core/dc.cpp
@@ -24,9 +35,12 @@ add_library(dnd_core STATIC
     src/core/spells.cpp
     src/core/names.cpp
     src/core/encounter.cpp
+    src/core/dice.cpp
+    src/core/fivetools.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+target_link_libraries(dnd_core PRIVATE nlohmann_json::nlohmann_json)
 dnd_set_warnings(dnd_core)
 
 # 2. GUI APPLICATION
@@ -55,6 +69,7 @@ if(DND_BUILD_APP)
         src/ui/spell_window.cpp
         src/ui/name_window.cpp
         src/ui/encounter_window.cpp
+        src/ui/fivetools_window.cpp
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui)
     dnd_set_warnings(${PROJECT_NAME})
@@ -71,8 +86,10 @@ if(DND_BUILD_TESTS)
         tests/test_spells.cpp
         tests/test_names.cpp
         tests/test_encounter.cpp
+        tests/test_fivetools.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
+    target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     dnd_set_warnings(dnd_tests)
     add_test(NAME dnd_tests COMMAND dnd_tests WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 endif()
