@@ -525,6 +525,12 @@ Monster toMonster(const json& j) {
         if (paren != std::string::npos) m.legendaryResistances = std::max(1, std::atoi(t.name.c_str() + paren + 1));
     }
     m.hasLair = j.contains("legendaryGroup") || j.contains("legendaryActionsLair");
+    if (j.contains("environment") && j["environment"].is_array())
+        for (const auto& e : j["environment"])
+            if (e.is_string()) {
+                const std::string env = toLower(trim(e.get<std::string>()));
+                m.environments.push_back(env.substr(0, env.find(','))); // "planar, acheron" -> "planar"
+            }
     if (j.contains("reprintedAs") && j["reprintedAs"].is_array() && !j["reprintedAs"].empty()) {
         const json& r = j["reprintedAs"][0];
         m.reprintedAs = r.is_string() ? r.get<std::string>() : r.is_object() ? str(r, "uid", "") : "";

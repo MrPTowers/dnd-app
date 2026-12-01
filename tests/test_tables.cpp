@@ -55,3 +55,18 @@ TEST(tables_5etools_and_note) {
     const auto back = dnd::parseMarkdownTables(note, "Tavern Drinks", "x.md");
     CHECK(back.size() == 1 && back[0].die == 3 && back[0].rows[1].text == "Wine | red");
 }
+
+TEST(tables_5etools_embedded) {
+    const auto tables = dnd::parse5etoolsEmbeddedTables(R"json({"item": [
+        {"name": "Trinket", "source": "XPHB", "entries": ["Roll once.", {"type": "table", "caption": "Player's Handbook Trinket Table", "colLabels": ["1d100", "Trinket"],
+         "rows": [["01", "A mummified goblin hand"], ["02-100", "A crystal"]]}]},
+        {"name": "Bag of Tricks", "source": "DMG", "entries": [{"type": "entries", "entries": [
+            {"type": "table", "caption": "Gray Bag", "colLabels": ["d8", "Creature"], "rows": [["1", "Weasel"], ["2-8", "Rat"]]},
+            {"type": "table", "colLabels": ["Name", "Cost"], "rows": [["A", "1"]]}]}]},
+        {"name": "Plain", "source": "PHB"}]})json",
+                                                        "item");
+    CHECK(tables.size() == 2);
+    if (tables.size() != 2) return;
+    CHECK(tables[0].name == "Gray Bag" && tables[0].die == 8 && tables[0].source == "DMG");
+    CHECK(tables[1].name == "Trinkets" && tables[1].die == 100 && tables[1].source == "XPHB");
+}
