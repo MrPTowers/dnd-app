@@ -65,6 +65,7 @@ add_library(dnd_core STATIC
     src/core/difficulty.cpp
     src/core/npc.cpp
     src/core/reorganize.cpp
+    src/core/shop.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -150,6 +151,7 @@ if(DND_BUILD_APP)
         src/ui/npc_page.cpp
         src/ui/party_resources.cpp
         src/ui/reorganize_window.cpp
+        src/ui/shop_page.cpp
     )
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
@@ -212,6 +214,7 @@ if(DND_BUILD_TESTS)
         tests/test_difficulty.cpp
         tests/test_npc.cpp
         tests/test_reorganize.cpp
+        tests/test_shop.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

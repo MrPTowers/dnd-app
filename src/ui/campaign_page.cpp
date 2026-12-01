@@ -2,6 +2,7 @@
 // saved encounters and loot log stored in "<campaign>/DnD Toolbox/".
 
 #include "core/note.h"
+#include "core/shop.h"
 #include "core/statblock.h"
 #include "core/text.h"
 #include "ui/app_state.h"
@@ -429,11 +430,33 @@ void DrawLootLog() {
         ImGui::TextColored(p.textMuted, "Nothing yet. Use \"Add to loot log\" on the Loot page.");
         return;
     }
+    // Value split between the party (coins and objects; magic items are listed separately).
+    const int players = static_cast<int>(store.party.size());
+    int total = 0;
+    for (const auto& entry : store.lootLog) total += dnd::lootEntryValue(entry.heading);
+    if (total > 0) {
+        ImGui::Text(ICON_FA_COINS "  %d gp logged", total);
+        if (players > 0) {
+            ImGui::SameLine();
+            ImGui::TextColored(p.accent, "= %d gp each for %d %s", total / players, players,
+                               players == 1 ? "player" : "players");
+            if (total % players) {
+                ImGui::SameLine();
+                ImGui::TextColored(p.textMuted, "(%d gp left over)", total % players);
+            }
+        }
+        ui::Tooltip("Coins, gems and art from every loot log entry; magic items aren't priced");
+    }
     const std::size_t shown = std::min<std::size_t>(store.lootLog.size(), 6);
     for (std::size_t i = 0; i < shown; ++i) {
         const auto& entry = store.lootLog[store.lootLog.size() - 1 - i]; // newest first
         ImGui::PushID(static_cast<int>(i));
-        if (ImGui::TreeNodeEx(entry.heading.c_str(), i == 0 ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
+        const bool open = ImGui::TreeNodeEx(entry.heading.c_str(), i == 0 ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+        if (const int value = dnd::lootEntryValue(entry.heading); value > 0 && players > 0) {
+            ImGui::SameLine();
+            ImGui::TextColored(p.textMuted, "- %d gp each", value / players);
+        }
+        if (open) {
             for (const auto& line : entry.lines) ImGui::BulletText("%s", line.c_str());
             ImGui::TreePop();
         }
