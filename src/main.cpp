@@ -88,6 +88,7 @@ int main(int argc, char** argv) {
     }
 
     glfwSetErrorCallback(glfwErrorCallback);
+    MyApp::ChoosePlatform();
     if (!glfwInit()) return 1;
 
     // GL 3.0 + GLSL 130
@@ -101,7 +102,8 @@ int main(int argc, char** argv) {
     if (cl.theme == "parchment") settings.theme = dnd::ThemeId::Parchment;
     if (cl.theme == "contrast") settings.theme = dnd::ThemeId::HighContrast;
     const float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
-    if (!screenshot) glfwWindowHint(GLFW_MAXIMIZED, settings.maximized ? GLFW_TRUE : GLFW_FALSE);
+    if (!screenshot)
+        glfwWindowHint(GLFW_MAXIMIZED, settings.startMaximized || settings.maximized ? GLFW_TRUE : GLFW_FALSE);
     GLFWwindow* window = glfwCreateWindow(static_cast<int>(settings.windowWidth * (screenshot ? main_scale : 1.0f)),
                                           static_cast<int>(settings.windowHeight * (screenshot ? main_scale : 1.0f)),
                                           "DnD Toolbox", nullptr, nullptr);
@@ -118,7 +120,10 @@ int main(int argc, char** argv) {
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    if (settings.viewports && !screenshot) io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+    // Extra OS windows (pop-outs, tooltips outside the main window) need a platform that can
+    // position windows; on Wayland they appear as flickering black windows, so keep them inside.
+    if (settings.viewports && !screenshot && MyApp::PlatformSupportsViewports())
+        io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 
     // Layout is stored per user, never in the working directory.
     static const std::string iniPath = dnd::userFile("imgui.ini");
@@ -135,9 +140,14 @@ int main(int argc, char** argv) {
 
     MyApp::Configure(cl.launch, main_scale);
 
+    MyApp::Fullscreen fullscreen;
     int frame = 0;
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+        if (MyApp::ConsumeFullscreenRequest()) {
+            fullscreen.toggle(window);
+            MyApp::SetFullscreenActive(fullscreen.active());
+        }
         if (glfwGetWindowAttrib(window, GLFW_ICONIFIED) != 0) {
             ImGui_ImplGlfw_Sleep(10);
             continue;
@@ -174,6 +184,7 @@ int main(int argc, char** argv) {
         glfwSwapBuffers(window);
     }
 
+    if (fullscreen.active()) fullscreen.toggle(window); // remember the windowed size, not fullscreen
     if (!screenshot) {
         rememberWindowGeometry(window);
         MyApp::saveSettings();
