@@ -7,7 +7,8 @@
 //   --page <name>            page to show first (e.g. "encounter")
 //   --open-all               open every tool (useful with --screenshot)
 //   --demo                   fill the tools with sample results
-//   --show <overlay>         open "history", "palette", "shortcuts", "whatsnew" or "homebrew[:query]"
+//   --show <overlay>         open "history", "palette", "shortcuts", "whatsnew", "homebrew[:query]",
+//                            "playerview" or "handout:<image>"
 //   --theme <name>           "dark", "parchment" or "contrast"
 //   --size <W>x<H>           window size (e.g. 1280x1400 for tall screenshots)
 //   --seed-config <dir>      screenshots: copy this folder into the temporary settings folder first

@@ -111,6 +111,13 @@ bool DrawStatblockCard(const std::string& yaml);
 // The encounter in progress (shared with autosave and campaigns).
 dnd::Encounter& CurrentEncounter();
 
+// Player View (player_view_window.cpp).
+bool& PlayerViewOpen();
+void DrawPlayerViewWindow();   // each frame
+void DrawPlayerViewControls(); // inside the top bar popup
+void ShowHandout(const std::string& absolutePath);
+void ClearHandout();
+
 // "Round 3 - Goblin 2's turn" while combat is running, empty otherwise.
 std::string EncounterStatusLine();
 

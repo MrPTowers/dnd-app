@@ -487,6 +487,12 @@ void renderImage(const std::string& absolutePath, float maxWidth) {
         h = maxHeight;
     }
     ImGui::Image(ImTextureRef(tex.id), ImVec2(w, h));
+    ImGui::PushID(absolutePath.c_str());
+    if (ImGui::BeginPopupContextItem("image_menu")) {
+        if (ImGui::MenuItem(ICON_FA_TV "  Show to players")) ShowHandout(absolutePath);
+        ImGui::EndPopup();
+    }
+    ImGui::PopID();
 }
 
 void renderEmbed(const dnd::WikiLink& link, MarkdownContext& ctx) {

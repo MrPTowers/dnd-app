@@ -1,0 +1,80 @@
+#include "core/player_view.h"
+
+#include <nlohmann/json.hpp>
+
+namespace dnd {
+
+int healthLevel(int hp, int maxHp) {
+    if (hp <= 0) return 4;
+    if (maxHp <= 0 || hp >= maxHp) return 0;
+    if (hp * 4 <= maxHp) return 3;
+    if (hp * 2 <= maxHp) return 2;
+    return 1;
+}
+
+std::string healthDescriptor(int hp, int maxHp) {
+    static const char* names[] = {"Healthy", "Wounded", "Bloodied", "Near death", "Down"};
+    return names[healthLevel(hp, maxHp)];
+}
+
+std::string playerFacingName(const Combatant& c) { return c.playerName.empty() ? c.name : c.playerName; }
+
+PlayerView buildPlayerView(const Encounter& encounter) {
+    PlayerView view;
+    view.combat = encounter.started();
+    view.round = encounter.round();
+    const auto& all = encounter.combatants();
+    view.entries.reserve(all.size());
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const Combatant& c = all[i];
+        PlayerViewEntry e;
+        e.name = playerFacingName(c);
+        e.current = view.combat && static_cast<int>(i) == encounter.activeIndex();
+        e.player = c.isPlayer;
+        e.lair = c.isLair;
+        if (!c.isLair) {
+            e.healthLevel = healthLevel(c.hp, c.maxHp);
+            e.health = healthDescriptor(c.hp, c.maxHp);
+            e.down = c.hp <= 0;
+            for (std::size_t k = 0; k < kConditionNames.size(); ++k)
+                if (c.hasCondition(k)) e.conditions.emplace_back(kConditionNames[k]);
+        }
+        if (e.current) view.current = e.name;
+        view.entries.push_back(std::move(e));
+    }
+    // Up next: the next combatant after the current one that still takes turns.
+    if (view.combat && !all.empty()) {
+        const int n = static_cast<int>(all.size());
+        for (int step = 1; step < n; ++step) {
+            const Combatant& c = all[static_cast<std::size_t>((encounter.activeIndex() + step) % n)];
+            if (!c.isDefeated()) {
+                view.upNext = playerFacingName(c);
+                break;
+            }
+        }
+    }
+    return view;
+}
+
+std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl) {
+    nlohmann::json j;
+    j["combat"] = view.combat;
+    j["round"] = view.round;
+    j["current"] = view.current;
+    j["upNext"] = view.upNext;
+    j["handout"] = view.handoutTitle.empty() ? nlohmann::json(nullptr)
+                                             : nlohmann::json{{"title", view.handoutTitle}, {"url", handoutUrl}};
+    j["entries"] = nlohmann::json::array();
+    for (const auto& e : view.entries)
+        j["entries"].push_back({{"name", e.name},
+                                {"current", e.current},
+                                {"player", e.player},
+                                {"lair", e.lair},
+                                {"down", e.down},
+                                {"health", e.health},
+                                {"level", e.healthLevel},
+                                {"conditions", e.conditions}});
+    return j.dump();
+}
+
+} // namespace dnd

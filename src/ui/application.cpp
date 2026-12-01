@@ -274,6 +274,13 @@ void DrawTopBar(AppState& app, Page* page) {
                      app.workspace))
         app.workspace = !app.workspace;
     ImGui::SameLine();
+    if (TopBarButton(ICON_FA_TV, "Player View: what the players see on a TV or second screen", PlayerViewOpen()))
+        ImGui::OpenPopup("player_view_controls");
+    if (ImGui::BeginPopup("player_view_controls")) {
+        DrawPlayerViewControls();
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
     if (TopBarButton(ICON_FA_CLOCK_ROTATE_LEFT, "Roll history (Ctrl+H)", HistoryDrawerOpen()))
         HistoryDrawerOpen() = !HistoryDrawerOpen();
     ImGui::SameLine();
@@ -737,6 +744,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "palette") OpenCommandPalette();
     if (options.show == "shortcuts") OpenShortcutSheet();
     if (options.show == "whatsnew") ShowWhatsNew();
+    if (options.show == "playerview") PlayerViewOpen() = true;
+    if (options.show.rfind("handout:", 0) == 0) ShowHandout(options.show.substr(8));
     if (options.show.rfind("homebrew", 0) == 0)
         ShowHomebrewBrowser(options.show.size() > 9 ? options.show.substr(9) : "");
     if (options.show.rfind("reorganize", 0) == 0) {
@@ -794,6 +803,7 @@ void RenderUI() {
     DrawStatusBar(ImVec2(origin.x, origin.y + full.y - statusHeight), ImVec2(full.x, statusHeight));
 
     DrawPoppedOutWindows(app, ctx);
+    DrawPlayerViewWindow();
     DrawHistoryDrawer(ctx, origin.y, origin.y + full.y - statusHeight);
     if (customFrame) {
         HandleEdgeResize(vp);

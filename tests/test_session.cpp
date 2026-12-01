@@ -45,3 +45,14 @@ TEST(session_rejects_or_repairs_bad_input) {
     CHECK(repaired->encounter.combatants()[0].maxHp == 1 && repaired->encounter.combatants()[0].hp == 1);
     CHECK(!repaired->encounter.started()); // invalid active index -> not in combat
 }
+
+TEST(session_keeps_player_view_name) {
+    dnd::Combatant c;
+    c.name = "Bandit Captain";
+    c.playerName = "Hooded figure";
+    dnd::SessionState state;
+    state.encounter.add(c);
+    const auto back = dnd::sessionFromJson(dnd::sessionToJson(state));
+    CHECK(back && back->encounter.combatants().size() == 1 &&
+          back->encounter.combatants()[0].playerName == "Hooded figure");
+}
