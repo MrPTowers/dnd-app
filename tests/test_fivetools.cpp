@@ -86,7 +86,10 @@ TEST(fivetools_parse_rejects_bad_input) {
 
 TEST(fivetools_parse_items_fixture) {
     std::string error;
-    const auto items = dnd::parseItems(*dnd::readTextFile(kDataDir + "/items.json"), error);
+    const auto text = dnd::readTextFile(kDataDir + "/items.json");
+    CHECK(text.has_value());
+    if (!text) return;
+    const auto items = dnd::parseItems(*text, error);
     CHECK(items.has_value());
     if (!items) return;
     CHECK(items->items.size() == 4);

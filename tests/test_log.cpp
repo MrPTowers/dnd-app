@@ -14,16 +14,24 @@ TEST(log_writes_and_rotates) {
     dnd::log::init(dir + "/app.log", 200);
     dnd::log::info("hello from the test");
     dnd::log::debug("details");
+    for (int i = 0; i < 20; ++i) dnd::log::info("filling the log past the rotation size " + std::to_string(i));
+    dnd::log::init(""); // closes the file
     std::ifstream in(dir + "/app.log");
     std::stringstream ss;
     ss << in.rdbuf();
+    in.close();
     CHECK(ss.str().find("INFO  hello from the test") != std::string::npos);
     CHECK(ss.str().find("DEBUG details") != std::string::npos);
-    for (int i = 0; i < 20; ++i) dnd::log::info("filling the log to force a rotation " + std::to_string(i));
+    CHECK(!fs::exists(dir + "/app.log.1")); // no rotation in the middle of a session
+
+    // The next start rotates the oversized log and begins a fresh one.
+    dnd::log::init(dir + "/app.log", 200);
+    dnd::log::info("new session");
+    dnd::log::init("");
     CHECK(fs::exists(dir + "/app.log.1"));
-    CHECK(fs::file_size(dir + "/app.log") < 400);
-    dnd::log::init(""); // back to stderr-only for other tests
-    fs::remove_all(dir);
+    CHECK(fs::file_size(dir + "/app.log") < 200);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
 }
 
 TEST(log_crash_marker) {

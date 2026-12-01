@@ -6,8 +6,10 @@ namespace dnd::log {
 
 enum class Level { Debug, Info, Warning, Error };
 
-// Starts logging to `path` (rotated to "<path>.1" when it grows past maxBytes).
-// Until init() is called, messages go to stderr only.
+// Starts logging to `path`. If the existing log is larger than maxBytes it is first moved
+// to "<path>.1" (rotation happens only here, at startup, because Windows tools such as
+// virus scanners often hold freshly written files and make renames fail). The file stays
+// open until init() is called again; init("") closes it and logs to stderr only.
 void init(const std::string& path, std::size_t maxBytes = 1024 * 1024);
 const std::string& path();
 
