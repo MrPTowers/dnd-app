@@ -21,6 +21,14 @@ std::string assetPath(const std::string& relative) {
     return std::string(DND_ASSETS_DIR) + "/" + relative;
 }
 
+std::string resolveAssetPath(const std::string& path) {
+    const bool isAbsolute = (!path.empty() && (path[0] == '/' || path[0] == '\\')) ||
+                            (path.size() > 1 && path[1] == ':');
+    return isAbsolute ? path : assetPath(path);
+}
+
+std::string configPath() { return assetPath("config/app.conf"); }
+
 bool Config::load(const std::string& path) {
     std::ifstream in(path);
     if (!in) return false;
