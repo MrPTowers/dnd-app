@@ -1,48 +1,69 @@
-#include <application.h>
-#include <randomizers.h>
+#include "ui/application.h"
 
+#include "core/rng.h"
+#include "ui/tools.h"
 
 #include <imgui.h>
 
 namespace MyApp {
 
-    void RenderUI() {
+namespace {
 
-        ImGui::DockSpaceOverViewport();
+// One entry per tool window: menu label, visibility flag and render function.
+struct Tool {
+    const char* label;
+    bool open;
+    void (*render)(bool* open, dnd::Rng& rng);
+};
 
-        ImGui::GetStyle().WindowRounding = 0.0f;
-        ImGui::GetStyle().WindowPadding = ImVec2(0.0f, 0.0f);
+struct AppState {
+    dnd::Rng rng;
+    bool showHome = true;
+    Tool tools[3] = {
+        {"DC Randomizer", true, RenderDCWindow},
+        {"Ability Score Generator", true, RenderAbilityScoreWindow},
+        {"Spell Randomizer", true, RenderSpellWindow},
+    };
+};
 
-        const ImGuiIO& io = ImGui::GetIO();
-        ImGui::SetNextWindowSize(io.DisplaySize);
-
-        ImGui::Begin("Hello, world!", nullptr);
-
-        if (ImGui::Button("Spell Randomizer")) {
-
-            randomizePreparedSpells(8);
-        }
-        
-        if (ImGui::Button("DC Randomizer")) {
-
-            randomizeDC(8);
-        }
-        
-        if (ImGui::Button("Ability Score Generator")) {
-
-            randomizeAbilityScores(8, 10);
-        }
-
-
-
-
-        ImGui::End();
-
-        
-
-    }
-
-
-    
-
+AppState& state() {
+    static AppState s;
+    return s;
 }
+
+void RenderMenuBar(AppState& app) {
+    if (!ImGui::BeginMainMenuBar()) return;
+    if (ImGui::BeginMenu("Tools")) {
+        ImGui::MenuItem("Home", nullptr, &app.showHome);
+        ImGui::Separator();
+        for (Tool& tool : app.tools) ImGui::MenuItem(tool.label, nullptr, &tool.open);
+        ImGui::EndMenu();
+    }
+    ImGui::EndMainMenuBar();
+}
+
+void RenderHomeWindow(bool* open) {
+    if (!ImGui::Begin("Home", open)) {
+        ImGui::End();
+        return;
+    }
+    ImGui::TextUnformatted("Welcome to the DnD App!");
+    ImGui::Separator();
+    ImGui::TextWrapped("Open a tool from the Tools menu. Every tool is a window you can "
+                       "dock, undock, or drag outside the main window.");
+    ImGui::End();
+}
+
+} // namespace
+
+void RenderUI() {
+    AppState& app = state();
+    RenderMenuBar(app);
+    ImGui::DockSpaceOverViewport();
+
+    if (app.showHome) RenderHomeWindow(&app.showHome);
+    for (Tool& tool : app.tools)
+        if (tool.open) tool.render(&tool.open, app.rng);
+}
+
+} // namespace MyApp
