@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.13.0 - 2026-12-01
+
+**Player-facing display (E10)** is finished: the Player View for a TV or second monitor with handouts (0.12.1), shared with phones and laptops on the same network (0.12.2).
+
 ## 0.12.2 - 2026-12-01
 
 - **Share the Player View (#66):** a read-only web page with the same view for phones and laptops on the same network. It's off until you switch it on in the Player View menu, which shows the address (with a random code) and a QR code; the page refreshes by itself and shows handouts too.
