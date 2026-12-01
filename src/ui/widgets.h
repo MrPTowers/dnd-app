@@ -41,8 +41,8 @@ bool Chip(const char* text, const ImVec4& color, bool closable = false, bool* cl
 void StatTile(const char* id, const char* label, const char* value, const char* sublabel, const ImVec2& size,
               bool highlighted = false);
 
-// Hit point bar with -5/-1/+1/+5 buttons. Returns the HP change the user requested (0 if none).
-int HpBar(const char* id, int hp, int maxHp, float barWidth);
+// Hit point bar with optional -5/-1/+1/+5 buttons. Returns the HP change the user requested (0 if none).
+int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons = true);
 
 // Centered icon + message (+ optional button). Returns true when the button is clicked.
 bool EmptyState(const char* icon, const char* message, const char* actionLabel = nullptr);

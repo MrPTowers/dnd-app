@@ -243,7 +243,7 @@ void StatTile(const char* id, const char* label, const char* value, const char* 
     if (sublabel) centered(fonts().ui, 0.95f, pos.y + size.y * 0.72f, sublabel, p.accent);
 }
 
-int HpBar(const char* id, int hp, int maxHp, float barWidth) {
+int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons) {
     const Palette& p = palette();
     ImGui::PushID(id);
     const float fraction = maxHp > 0 ? std::clamp(static_cast<float>(hp) / maxHp, 0.0f, 1.0f) : 0.0f;
@@ -256,6 +256,10 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth) {
     ImGui::PopStyleColor(2);
 
     int delta = 0;
+    if (!quickButtons) {
+        ImGui::PopID();
+        return 0;
+    }
     const int steps[] = {-5, -1, 1, 5};
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 0));
     for (int step : steps) {

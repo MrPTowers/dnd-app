@@ -210,13 +210,15 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
     ImGui::EndGroup();
 }
 
-void DrawConditionsCell(dnd::Combatant& c) {
+void DrawConditionsCell(dnd::Combatant& c, bool compact) {
     const Palette& p = palette();
     for (std::size_t i = 0; i < dnd::kConditionNames.size(); ++i) {
         if (!c.hasCondition(i)) continue;
         bool closed = false;
-        const std::string label = std::string(kConditionIcons[i]) + " " + dnd::kConditionNames[i];
+        const std::string label = compact ? std::string(kConditionIcons[i]) + "##" + dnd::kConditionNames[i]
+                                          : std::string(kConditionIcons[i]) + " " + dnd::kConditionNames[i];
         ui::Chip(label.c_str(), p.warning, true, &closed);
+        if (compact) ui::Tooltip(dnd::kConditionNames[i]);
         if (closed) c.toggleCondition(i);
         ImGui::SameLine();
     }
@@ -232,8 +234,8 @@ void DrawConditionsCell(dnd::Combatant& c) {
     }
 }
 
-void DrawHpCell(EncounterPageState& s, dnd::Combatant& c) {
-    const int delta = ui::HpBar("hp", c.hp, c.maxHp, ImGui::GetFontSize() * 6.5f);
+void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
+    const int delta = ui::HpBar("hp", c.hp, c.maxHp, ImGui::GetFontSize() * (compact ? 5.0f : 6.5f), !compact);
     if (delta < 0) s.encounter.applyDamage(c.id, -delta);
     else if (delta > 0) s.encounter.heal(c.id, delta);
     ImGui::SameLine();
@@ -320,12 +322,14 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
         return;
     }
     const float fs = ImGui::GetFontSize();
+    // Narrow panes (e.g. a workspace tab): drop the quick HP buttons and condition labels.
+    const bool compact = ImGui::GetContentRegionAvail().x < fs * 54;
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, fs * 1.2f);
     ImGui::TableSetupColumn("Init", ImGuiTableColumnFlags_WidthFixed, fs * 3.2f);
     ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 1.0f);
     ImGui::TableSetupColumn("AC", ImGuiTableColumnFlags_WidthFixed, fs * 3.2f);
-    ImGui::TableSetupColumn("HP", ImGuiTableColumnFlags_WidthFixed, fs * 16.5f);
-    ImGui::TableSetupColumn("Conditions", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+    ImGui::TableSetupColumn("HP", ImGuiTableColumnFlags_WidthFixed, fs * (compact ? 7.0f : 16.5f));
+    ImGui::TableSetupColumn("Conditions", ImGuiTableColumnFlags_WidthStretch, compact ? 0.8f : 1.4f);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, fs * 1.4f);
     if (!defeatedOnly) {
         ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, ImVec4(0, 0, 0, 0));
@@ -401,10 +405,10 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
         ImGui::Text("%d", c.armorClass);
 
         ImGui::TableNextColumn();
-        DrawHpCell(s, c);
+        DrawHpCell(s, c, compact);
 
         ImGui::TableNextColumn();
-        DrawConditionsCell(c);
+        DrawConditionsCell(c, compact);
 
         ImGui::TableNextColumn();
         DrawRowMenu(s, c, removeId);
