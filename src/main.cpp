@@ -94,10 +94,19 @@ int main(int argc, char** argv) {
     MyApp::ChoosePlatform();
     if (!glfwInit()) return 1;
 
+#if defined(__APPLE__)
+    // macOS only offers core-profile contexts from 3.2 up.
+    const char* glsl_version = "#version 150";
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+#else
     // GL 3.0 + GLSL 130
     const char* glsl_version = "#version 130";
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+#endif
 
     dnd::Settings& settings = MyApp::settings();
     if (screenshot) settings = dnd::Settings(); // deterministic screenshots
