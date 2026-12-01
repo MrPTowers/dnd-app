@@ -1,0 +1,46 @@
+#include "ui/fonts.h"
+
+#include "core/config.h"
+
+#include <IconsFontAwesome6.h>
+
+#include <cstdio>
+#include <filesystem>
+#include <string>
+
+namespace MyApp {
+
+namespace {
+Fonts g_fonts;
+
+ImFont* addFontWithIcons(const std::string& textFont) {
+    ImGuiIO& io = ImGui::GetIO();
+    ImFont* font = nullptr;
+    if (std::filesystem::exists(textFont)) font = io.Fonts->AddFontFromFileTTF(textFont.c_str(), kBaseFontSize);
+    if (!font) {
+        std::fprintf(stderr, "Font not found: %s (using the built-in font)\n", textFont.c_str());
+        font = io.Fonts->AddFontDefault();
+    }
+
+    const std::string iconFont = dnd::assetPath("fonts/" FONT_ICON_FILE_NAME_FAS);
+    if (std::filesystem::exists(iconFont)) {
+        ImFontConfig cfg;
+        cfg.MergeMode = true;
+        cfg.GlyphMinAdvanceX = kBaseFontSize * 1.15f; // fixed-width icons line up in lists
+        cfg.GlyphOffset = ImVec2(0.0f, 1.0f);
+        io.Fonts->AddFontFromFileTTF(iconFont.c_str(), kBaseFontSize * 0.9f, &cfg);
+    }
+    return font;
+}
+} // namespace
+
+void LoadFonts() {
+    ImGui::GetStyle().FontSizeBase = kBaseFontSize;
+    g_fonts.ui = addFontWithIcons(dnd::assetPath("fonts/Inter.ttf"));
+    g_fonts.heading = addFontWithIcons(dnd::assetPath("fonts/Cinzel.ttf"));
+    ImGui::GetIO().FontDefault = g_fonts.ui;
+}
+
+const Fonts& fonts() { return g_fonts; }
+
+} // namespace MyApp

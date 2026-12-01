@@ -38,6 +38,8 @@ add_library(dnd_core STATIC
     src/core/dice.cpp
     src/core/fivetools.cpp
     src/core/loot.cpp
+    src/core/settings.cpp
+    src/core/user_paths.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -72,6 +74,14 @@ if(DND_BUILD_APP)
         src/ui/encounter_window.cpp
         src/ui/fivetools_window.cpp
         src/ui/loot_window.cpp
+        src/ui/app_state.cpp
+        src/ui/theme.cpp
+        src/ui/fonts.cpp
+        src/ui/window_utils.cpp
+    )
+    target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
+        ${CMAKE_CURRENT_SOURCE_DIR}/external/IconFontCppHeaders
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui)
     dnd_set_warnings(${PROJECT_NAME})
@@ -90,6 +100,7 @@ if(DND_BUILD_TESTS)
         tests/test_encounter.cpp
         tests/test_fivetools.cpp
         tests/test_loot.cpp
+        tests/test_settings.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

@@ -1,0 +1,92 @@
+#include "core/settings.h"
+
+#include "core/user_paths.h"
+
+#include <algorithm>
+#include <string>
+
+namespace dnd {
+
+namespace {
+int toInt(const std::string& s, int fallback) {
+    try {
+        return s.empty() ? fallback : std::stoi(s);
+    } catch (...) {
+        return fallback;
+    }
+}
+
+float toFloat(const std::string& s, float fallback) {
+    try {
+        return s.empty() ? fallback : std::stof(s);
+    } catch (...) {
+        return fallback;
+    }
+}
+
+bool toBool(const std::string& s, bool fallback) {
+    if (s == "1" || s == "true" || s == "yes" || s == "on") return true;
+    if (s == "0" || s == "false" || s == "no" || s == "off") return false;
+    return fallback;
+}
+} // namespace
+
+void Settings::readFrom(const Config& cfg) {
+    theme = static_cast<ThemeId>(toInt(cfg.get("theme"), static_cast<int>(theme)));
+    fontScale = toFloat(cfg.get("font_scale"), fontScale);
+    animations = toBool(cfg.get("animations"), animations);
+    viewports = toBool(cfg.get("viewports"), viewports);
+    sidebarCollapsed = toBool(cfg.get("sidebar_collapsed"), sidebarCollapsed);
+    windowX = toInt(cfg.get("window_x"), windowX);
+    windowY = toInt(cfg.get("window_y"), windowY);
+    windowWidth = toInt(cfg.get("window_width"), windowWidth);
+    windowHeight = toInt(cfg.get("window_height"), windowHeight);
+    maximized = toBool(cfg.get("maximized"), maximized);
+    spellList = cfg.get("spell_list", spellList);
+    fivetoolsDir = cfg.get("fivetools_data_dir", fivetoolsDir);
+    clamp();
+}
+
+void Settings::writeTo(Config& cfg) const {
+    cfg.set("theme", std::to_string(static_cast<int>(theme)));
+    cfg.set("font_scale", std::to_string(fontScale));
+    cfg.set("animations", animations ? "1" : "0");
+    cfg.set("viewports", viewports ? "1" : "0");
+    cfg.set("sidebar_collapsed", sidebarCollapsed ? "1" : "0");
+    cfg.set("window_x", std::to_string(windowX));
+    cfg.set("window_y", std::to_string(windowY));
+    cfg.set("window_width", std::to_string(windowWidth));
+    cfg.set("window_height", std::to_string(windowHeight));
+    cfg.set("maximized", maximized ? "1" : "0");
+    cfg.set("spell_list", spellList);
+    cfg.set("fivetools_data_dir", fivetoolsDir);
+}
+
+void Settings::clamp() {
+    const int t = static_cast<int>(theme);
+    if (t < 0 || t > static_cast<int>(ThemeId::HighContrast)) theme = ThemeId::DarkFantasy;
+    fontScale = std::clamp(fontScale, 0.9f, 1.5f);
+    windowWidth = std::clamp(windowWidth, 800, 10000);
+    windowHeight = std::clamp(windowHeight, 500, 10000);
+}
+
+Settings loadSettings(const std::string& defaultsPath, const std::string& userPath) {
+    Settings settings;
+    Config defaults;
+    if (defaults.load(defaultsPath)) settings.readFrom(defaults);
+    Config user;
+    if (user.load(userPath)) settings.readFrom(user);
+    return settings;
+}
+
+bool saveSettings(const Settings& settings, const std::string& userPath) {
+    Config cfg;
+    settings.writeTo(cfg);
+    return cfg.save(userPath);
+}
+
+Settings loadSettings() { return loadSettings(configPath(), userFile("settings.conf")); }
+
+bool saveSettings(const Settings& settings) { return saveSettings(settings, userFile("settings.conf")); }
+
+} // namespace dnd

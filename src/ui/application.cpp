@@ -35,6 +35,8 @@ AppState& state() {
     return s;
 }
 
+float g_dpiScale = 1.0f;
+
 void RenderMenuBar(AppState& app) {
     if (!ImGui::BeginMainMenuBar()) return;
     if (ImGui::BeginMenu("Tools")) {
@@ -59,6 +61,12 @@ void RenderHomeWindow(bool* open) {
 }
 
 } // namespace
+
+void Configure(const LaunchOptions& options, float dpiScale) {
+    g_dpiScale = dpiScale;
+    if (options.openAllTools)
+        for (Tool& tool : state().tools) tool.open = true;
+}
 
 void RenderUI() {
     AppState& app = state();
