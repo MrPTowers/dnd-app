@@ -231,8 +231,7 @@ void saveAsStatblockNote(const dnd::Combatant& c, bool overwrite) {
     std::string base = c.name;
     while (!base.empty() && std::isdigit(static_cast<unsigned char>(base.back()))) base.pop_back();
     base = dnd::trim(base).empty() ? c.name : dnd::trim(base);
-    const std::string folder =
-        campaigns().active() ? campaigns().campaign->folder() + "/DnD Toolbox/Monsters" : std::string("Monsters");
+    const std::string folder = LayoutFolder("monster");
     const std::string rel = folder + "/" + dnd::safeNoteName(base) + ".md";
     const std::string full = vault.index().absolutePath(rel);
     if (!overwrite && dnd::fileStamp(full).exists) {

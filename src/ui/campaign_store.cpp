@@ -1,5 +1,9 @@
 #include "ui/campaign_store.h"
 
+#include "core/reorganize.h"
+#include "core/sessions.h"
+#include "core/statblock.h"
+
 #include "core/log.h"
 #include "core/text.h"
 #include "ui/app_state.h"
@@ -274,11 +278,39 @@ bool SetSessionGroup(const std::string& group) {
     return true;
 }
 
+std::string LayoutFolder(const std::string& kind) {
+    const CampaignStore& store = campaigns();
+    if (store.active())
+        if (std::string custom = dnd::trim(store.campaign->property("folder-" + kind)); !custom.empty()) {
+            while (!custom.empty() && custom.back() == '/') custom.pop_back();
+            return custom;
+        }
+    if (!vaultStore().ready()) return "";
+    const dnd::VaultIndex& vault = vaultStore().index();
+    const auto folders = vault.folders();
+    auto exists = [&folders](const std::string& f) {
+        return std::find(folders.begin(), folders.end(), f) != folders.end();
+    };
+    if (kind == "session") {
+        if (store.active() && exists(store.campaign->folder() + "/Sessions"))
+            return store.campaign->folder() + "/Sessions";
+        return dnd::sessionFolder(vault);
+    }
+    const std::string tag = kind == "monster" ? "monster" : kind;
+    if (std::string learned = dnd::homeFolderFor(vault, tag, dnd::detectWorldFolder(vault)); !learned.empty())
+        return learned;
+    if (kind == "npc") return dnd::folderForTag(vault, "npc");
+    if (kind == "monster")
+        return store.active() ? store.campaign->folder() + "/DnD Toolbox/Monsters" : std::string("Monsters");
+    return "";
+}
+
 std::string CreateTodaySession() {
     const CampaignStore& store = campaigns();
     if (!store.active() || store.sessionGroup.empty() || !vaultStore().ready()) return "";
     std::string error;
-    const auto created = dnd::createSessionNote(vaultStore().index(), today(), store.sessionGroup, &error);
+    const auto created =
+        dnd::createSessionNote(vaultStore().index(), today(), store.sessionGroup, &error, LayoutFolder("session"));
     if (!created) {
         Toast("Couldn't create the session note: " + error, ToastKind::Error);
         return "";

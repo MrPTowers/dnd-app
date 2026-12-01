@@ -254,6 +254,22 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
     ImGui::EndChild();
 }
 
+// Where notes the app creates will go (follows the layout; Campaign.md can override).
+void DrawNewNoteFolders() {
+    ImGui::Spacing();
+    ui::SectionLabel("New notes go to");
+    static const char* kinds[][2] = {
+        {"npc", "NPCs"}, {"monster", "Monsters"}, {"session", "Sessions"}, {"shop", "Shops"}, {"item", "Items"}};
+    for (const auto& k : kinds) {
+        const std::string folder = LayoutFolder(k[0]);
+        ImGui::TextColored(palette().textMuted, "%s:", k[1]);
+        ImGui::SameLine(ImGui::GetFontSize() * 5.5f);
+        ImGui::TextUnformatted(folder.empty() ? "(vault root)" : folder.c_str());
+    }
+    ui::HelpMarker("Learned from where your notes already live. To pick a folder yourself, add a property such as\n"
+                   "folder-npc: World/Characters/NPCs to the campaign's DnD Toolbox/Campaign.md.");
+}
+
 // Earlier reorganizations that can still be undone.
 void DrawHistory(ReorgState& s) {
     const auto logs = dnd::listReorganizations(backupRoot());
@@ -371,6 +387,7 @@ void DrawReorganizeWindow(ToolContext&) {
             ImGui::TableNextColumn();
             DrawFolderPicker(s, vault);
             DrawSessionGroups(s, vault);
+            DrawNewNoteFolders();
             DrawHistory(s);
             ImGui::TableNextColumn();
             DrawPlan(s, vault);

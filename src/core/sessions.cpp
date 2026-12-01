@@ -142,9 +142,10 @@ std::string appendToToolboxSection(const std::string& noteText, const std::strin
 }
 
 std::optional<CreatedSession> createSessionNote(const VaultIndex& vault, const std::string& date,
-                                                const std::string& group, std::string* error) {
+                                                const std::string& group, std::string* error,
+                                                const std::string& folderOverride) {
     const auto sessions = listSessions(vault, group);
-    const std::string folder = sessionFolder(vault);
+    const std::string folder = folderOverride.empty() ? sessionFolder(vault) : folderOverride;
     const std::string rel = (folder.empty() ? "" : folder + "/") + date + ".md";
     if (vault.find(rel) || fileStamp(vault.absolutePath(rel)).exists) {
         if (error) *error = "a note for " + date + " already exists";

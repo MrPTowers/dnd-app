@@ -548,6 +548,11 @@ std::string Campaign::sessionGroup() const {
     return text ? Note::parse(*text).get("session-group", "") : "";
 }
 
+std::string Campaign::property(const std::string& key) const {
+    const auto text = readFile(join(dataDir(), "Campaign.md"));
+    return text ? Note::parse(*text).get(key, "") : "";
+}
+
 bool Campaign::setSessionGroup(const std::string& group, std::string* error) const {
     const std::string path = join(dataDir(), "Campaign.md");
     Note note = Note::parse(readFile(path).value_or(""));

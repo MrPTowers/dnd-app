@@ -56,6 +56,10 @@ bool DrawSlotPips(dnd::PartyMember& m);
 void DrawMemberResources(dnd::PartyMember& m);
 // Editor section for the party member dialog.
 void DrawResourceEditor(dnd::PartyMember& m);
+// Folder for a new note of `kind` ("npc", "monster", "session", "shop", "item"): a
+// "folder-<kind>" property in the campaign's Campaign.md, else <campaign>/Sessions for
+// sessions when it exists, else where notes of that kind already live, else a default.
+std::string LayoutFolder(const std::string& kind);
 bool AddLootToLog(const std::string& title, const std::vector<std::string>& lines);
 
 // ---- Session notes (need the vault index) ----
