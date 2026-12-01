@@ -25,6 +25,7 @@ struct Combatant {
     bool isPlayer = false;
     std::uint32_t conditions = 0;
     std::string monster; // 5etools bestiary key ("Goblin|MM") for the stat block card, or ""
+    int xp = 0;          // XP value (from the monster's CR); counts towards encounter difficulty
 
     bool hasCondition(std::size_t index) const { return (conditions >> index) & 1u; }
     void toggleCondition(std::size_t index) { conditions ^= (1u << index); }
