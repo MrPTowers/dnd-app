@@ -378,8 +378,8 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
     if (!data.attempted)
         ImGui::TextColored(p.textMuted, "5etools data not loaded yet");
     else if (loaded)
-        ImGui::TextColored(p.textMuted, "5etools: %zu spells, %zu items", data.data.spells.size(),
-                           data.hasItems() ? data.data.items->items.size() : 0);
+        ImGui::TextColored(p.textMuted, "5etools: %zu spells, %zu items, %zu monsters", data.data.spells.size(),
+                           data.hasItems() ? data.data.items->items.size() : 0, data.data.monsters.size());
     else
         ImGui::TextColored(p.warning, "5etools data not found - see Settings");
     if (campaigns().active()) {
@@ -493,6 +493,10 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
     commands.push_back({"Generate treasure hoard", "", [&ctx, &app] {
                             QuickGenerateLoot(ctx, true);
                             goTo(app, "loot");
+                        }});
+    commands.push_back({"Encounter: add monster", "", [&app] {
+                            goTo(app, "encounter");
+                            OpenMonsterPicker();
                         }});
     commands.push_back({"Encounter: next turn", "Space", [] {
                             if (!EncounterNextTurn()) Toast("Combat hasn't started", ToastKind::Warning);
@@ -679,6 +683,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "history") HistoryDrawerOpen() = true;
     if (options.show == "palette") OpenCommandPalette();
     if (options.show == "shortcuts") OpenShortcutSheet();
+    if (options.show.rfind("monsters", 0) == 0)
+        OpenMonsterPicker(options.show.size() > 9 ? options.show.substr(9) : "");
     if (options.openAllTools || options.demo) // also load 5etools data up front so screenshots show it
         fiveTools().ensureLoaded();
 }

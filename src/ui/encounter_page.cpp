@@ -1,4 +1,5 @@
 #include "core/campaign.h"
+#include "core/dice_roller.h"
 #include "core/encounter.h"
 #include "core/note.h"
 #include "core/statblock.h"
@@ -7,6 +8,7 @@
 #include "ui/fonts.h"
 #include "ui/history.h"
 #include "ui/markdown_view.h"
+#include "ui/monsters.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -70,6 +72,15 @@ struct EncounterPageState {
     std::string notePanel; // vault note shown beside the tracker ("" = closed)
     std::string statblockSearch;
     int statblockCount = 1;
+    // Monster picker
+    std::string monsterSearch;
+    std::string monsterSelected; // bestiary key
+    int monsterCount = 1;
+    bool rollHp = false;
+    int monsterTab = 0; // 0 bestiary, 1 vault stat blocks
+    // Stat block card: pinned combatant id (0 = follow the active turn)
+    int cardId = 0;
+    int openPicker = 0; // frames until the add-monster popup opens (0 = not requested)
 };
 
 EncounterPageState& state() {
@@ -88,18 +99,46 @@ const dnd::VaultNote* noteFor(const dnd::Combatant& c) {
     return base.empty() || base == c.name ? nullptr : vault.index().resolve(base);
 }
 
-void addStatblock(const dnd::Statblock& sb, int count) {
+void addStatblock(const dnd::Statblock& sb, int count, dnd::Rng* rollWith = nullptr) {
     dnd::Encounter& e = state().encounter;
+    std::string formula = sb.hitDice;
+    formula.erase(std::remove(formula.begin(), formula.end(), ' '), formula.end());
+    const auto hitDice = rollWith ? dnd::DiceExpression::parse(formula) : std::nullopt;
     for (int i = 1; i <= count; ++i) {
         dnd::Combatant c;
         c.name = count > 1 ? sb.name + " " + std::to_string(i) : sb.name;
         c.initiativeModifier = sb.initiativeModifier;
-        c.maxHp = c.hp = sb.hitPoints;
+        c.maxHp = c.hp = hitDice ? std::max(1, hitDice->roll(*rollWith).total) : sb.hitPoints;
         c.armorClass = sb.armorClass;
         e.add(c);
     }
     e.sortByInitiative();
     Toast("Added " + (count > 1 ? std::to_string(count) + "x " : std::string()) + sb.name + " to the encounter",
+          ToastKind::Success);
+}
+
+// Adds `count` copies of a bestiary monster: average HP, or rolled from its hit dice.
+void addMonster(ToolContext& ctx, const dnd::Monster& m, int count, bool rollHp) {
+    dnd::Encounter& e = state().encounter;
+    const auto hitDice = rollHp ? dnd::DiceExpression::parse(m.hitDice) : std::nullopt;
+    std::string rolled;
+    for (int i = 1; i <= count; ++i) {
+        dnd::Combatant c;
+        c.name = count > 1 ? m.name + " " + std::to_string(i) : m.name;
+        c.initiativeModifier = m.initiativeBonus;
+        c.maxHp = m.hitPoints;
+        if (hitDice) {
+            c.maxHp = std::max(1, hitDice->roll(ctx.rng).total);
+            rolled += (rolled.empty() ? "" : ", ") + std::to_string(c.maxHp);
+        }
+        c.hp = c.maxHp;
+        c.armorClass = m.armorClass;
+        c.monster = m.key();
+        e.add(c);
+    }
+    e.sortByInitiative();
+    Toast("Added " + (count > 1 ? std::to_string(count) + "x " : std::string()) + m.name +
+              (rolled.empty() ? "" : " (HP " + rolled + ")"),
           ToastKind::Success);
 }
 
@@ -135,7 +174,7 @@ void saveAsStatblockNote(const dnd::Combatant& c, bool overwrite) {
     }
 }
 
-void DrawStatblockPicker(EncounterPageState& s) {
+void DrawStatblockPicker(EncounterPageState& s, ToolContext& ctx) {
     VaultStore& vault = vaultStore();
     static std::vector<dnd::VaultStatblock> blocks;
     static int builtFor = -1;
@@ -143,12 +182,8 @@ void DrawStatblockPicker(EncounterPageState& s) {
         blocks = dnd::findStatblocks(vault.index());
         builtFor = vault.index().generation();
     }
-    if (!ImGui::BeginPopup("vault_statblocks")) return;
-    ImGui::TextUnformatted("Monsters from your vault (```statblock notes)");
+    ImGui::TextColored(palette().textMuted, "Monsters from ```statblock notes (Fantasy Statblocks)");
     ui::SearchBox("##sb_search", s.statblockSearch, "Filter", ImGui::GetFontSize() * 18);
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    ImGui::InputInt("How many", &s.statblockCount);
-    s.statblockCount = std::clamp(s.statblockCount, 1, 20);
     if (blocks.empty()) ImGui::TextColored(palette().textMuted, "No stat blocks found in the vault yet.");
     for (std::size_t i = 0; i < blocks.size(); ++i) {
         const auto& b = blocks[i].statblock;
@@ -157,12 +192,132 @@ void DrawStatblockPicker(EncounterPageState& s) {
         const std::string label = b.name + "   AC " + std::to_string(b.armorClass) + "  HP " +
                                   std::to_string(b.hitPoints) + (b.challenge.empty() ? "" : "  CR " + b.challenge);
         if (ImGui::Selectable(label.c_str())) {
-            addStatblock(b, s.statblockCount);
+            addStatblock(b, s.monsterCount, s.rollHp ? &ctx.rng : nullptr);
             ImGui::CloseCurrentPopup();
         }
         ui::Tooltip(blocks[i].notePath.c_str());
         ImGui::PopID();
     }
+}
+
+// Monsters from the 5etools bestiary (edition from Settings).
+void DrawBestiaryPicker(EncounterPageState& s, ToolContext& ctx) {
+    const Palette& p = palette();
+    const auto& monsters = MonstersForEdition();
+    if (monsters.empty()) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30);
+        ImGui::TextColored(p.textMuted, "No monsters loaded. Run scripts/fetch_5etools.sh (it now downloads the "
+                                        "bestiary too), then reload the data in Settings.");
+        ImGui::PopTextWrapPos();
+        return;
+    }
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ui::SearchBox("##monster_search", s.monsterSearch, "Search monsters, e.g. goblin or cr 5",
+                  ImGui::GetFontSize() * 30);
+    const bool enter = ImGui::IsItemActive() &&
+                       (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false));
+    // "cr 5" / "cr 1/4" filters by challenge rating.
+    std::string query = dnd::trim(s.monsterSearch), cr;
+    if (dnd::toLower(query).rfind("cr ", 0) == 0) {
+        cr = dnd::trim(query.substr(3));
+        query.clear();
+    }
+    std::vector<const dnd::Monster*> matches;
+    for (const auto* m : monsters) {
+        if (!cr.empty() ? m->challenge != cr : !dnd::containsIgnoreCase(m->name, query)) continue;
+        matches.push_back(m);
+        if (matches.size() >= 300) break;
+    }
+    // Names that start with the search first ("goblin" -> Goblin, Goblin Boss, ... then Dum-Dum Goblin).
+    if (!query.empty())
+        std::stable_partition(matches.begin(), matches.end(), [&query](const dnd::Monster* m) {
+            return dnd::toLower(m->name).rfind(dnd::toLower(query), 0) == 0;
+        });
+    if (enter && !matches.empty()) {
+        addMonster(ctx, *matches.front(), s.monsterCount, s.rollHp);
+        ImGui::CloseCurrentPopup();
+        return;
+    }
+    const float fs = ImGui::GetFontSize();
+    if (ImGui::BeginTable("##monsters", 5,
+                          ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit,
+                          ImVec2(fs * 34, fs * 18))) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("CR", ImGuiTableColumnFlags_WidthFixed, fs * 2.6f);
+        ImGui::TableSetupColumn("AC", ImGuiTableColumnFlags_WidthFixed, fs * 2.2f);
+        ImGui::TableSetupColumn("HP", ImGuiTableColumnFlags_WidthFixed, fs * 2.8f);
+        ImGui::TableSetupColumn("Source", ImGuiTableColumnFlags_WidthFixed, fs * 4.0f);
+        ImGui::TableHeadersRow();
+        ImGuiListClipper clipper;
+        clipper.Begin(static_cast<int>(matches.size()));
+        while (clipper.Step()) {
+            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+                const dnd::Monster& m = *matches[static_cast<std::size_t>(i)];
+                ImGui::PushID(i);
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                const bool selected = s.monsterSelected == m.key();
+                if (ImGui::Selectable(m.name.c_str(), selected,
+                                      ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick |
+                                          ImGuiSelectableFlags_DontClosePopups)) {
+                    s.monsterSelected = m.key();
+                    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                        addMonster(ctx, m, s.monsterCount, s.rollHp);
+                        ImGui::CloseCurrentPopup();
+                    }
+                }
+                if (ImGui::IsItemHovered()) ui::ShowTooltip((m.sizeType + "\nDouble-click to add").c_str());
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(m.challenge.c_str());
+                ImGui::TableNextColumn();
+                ImGui::Text("%d", m.armorClass);
+                ImGui::TableNextColumn();
+                ImGui::Text("%d", m.hitPoints);
+                ImGui::TableNextColumn();
+                ImGui::TextColored(p.textMuted, "%s", m.source.c_str());
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndTable();
+    }
+    if (matches.size() >= 300) ImGui::TextColored(p.textMuted, "Showing the first 300 matches.");
+    const dnd::Monster* selected = FindMonster(s.monsterSelected);
+    ImGui::BeginDisabled(!selected);
+    if (ui::PrimaryButton(ICON_FA_PLUS "  Add to encounter") && selected) {
+        addMonster(ctx, *selected, s.monsterCount, s.rollHp);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    if (selected) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%s: AC %d, HP %d (%s), init %+d", selected->name.c_str(), selected->armorClass,
+                           selected->hitPoints, selected->hitDice.c_str(), selected->initiativeBonus);
+    }
+}
+
+void DrawAddMonsterPopup(EncounterPageState& s, ToolContext& ctx) {
+    if (!ImGui::BeginPopup("add_monster")) return;
+    const char* tabs[] = {ICON_FA_DRAGON "  Bestiary", ICON_FA_SCROLL "  Vault stat blocks"};
+    const bool vault = vaultStore().ready();
+    if (!vault) s.monsterTab = 0;
+    if (vault) {
+        ui::SegmentedControl("monster_tab", tabs, 2, &s.monsterTab);
+        ImGui::SameLine(0, 24);
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+    ImGui::InputInt("How many", &s.monsterCount);
+    s.monsterCount = std::clamp(s.monsterCount, 1, 20);
+    ImGui::SameLine(0, 16);
+    int hpMode = s.rollHp ? 1 : 0;
+    const char* modes[] = {"Average HP", ICON_FA_DICE "  Roll HP"};
+    if (ui::SegmentedControl("hp_mode", modes, 2, &hpMode)) s.rollHp = hpMode == 1;
+    ui::Tooltip("Average uses the stat block's HP; Roll rolls its hit dice for each monster");
+    ImGui::Separator();
+    if (s.monsterTab == 1)
+        DrawStatblockPicker(s, ctx);
+    else
+        DrawBestiaryPicker(s, ctx);
     ImGui::EndPopup();
 }
 
@@ -231,7 +386,7 @@ void removeWithUndo(EncounterPageState& s, int id) {
     });
 }
 
-void DrawAddBar(EncounterPageState& s) {
+void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
     AddForm& f = s.form;
     const float num = ImGui::GetFontSize() * 4.5f;
     if (!ImGui::BeginTable("##addbar", 7, ImGuiTableFlags_SizingFixedFit)) return;
@@ -280,11 +435,17 @@ void DrawAddBar(EncounterPageState& s) {
     }
     ImGui::EndDisabled();
     ImGui::EndTable();
-    if (vaultStore().ready()) {
-        if (ImGui::SmallButton(ICON_FA_SCROLL "  From vault stat blocks")) ImGui::OpenPopup("vault_statblocks");
-        ui::Tooltip("Add monsters from ```statblock notes (Fantasy Statblocks) in your vault");
-        DrawStatblockPicker(s);
+    // A requested open waits a couple of frames: windows created on the first frames take
+    // focus, which would close the popup again.
+    bool openNow = false;
+    if (s.openPicker > 0) {
+        --s.openPicker;
+        openNow = s.openPicker == 0;
     }
+    if (ImGui::SmallButton(ICON_FA_DRAGON "  Add monster...") || openNow) ImGui::OpenPopup("add_monster");
+    ui::Tooltip("Monsters from the 5etools bestiary or your vault's stat block notes, with AC, HP and initiative "
+                "filled in");
+    DrawAddMonsterPopup(s, ctx);
 }
 
 void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
@@ -546,6 +707,12 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
                                    s.notePanel == note->path))
                     s.notePanel = s.notePanel == note->path ? "" : note->path;
             }
+            if (!c.monster.empty()) {
+                ImGui::SameLine();
+                if (ui::IconButton(ICON_FA_BOOK_SKULL, "Pin this stat block (click again to follow the turn)",
+                                   s.cardId == c.id))
+                    s.cardId = s.cardId == c.id ? 0 : c.id;
+            }
         }
         if (!defeatedOnly && ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kRowPayload)) {
@@ -582,6 +749,12 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
 
 dnd::Encounter& CurrentEncounter() { return state().encounter; }
 
+void OpenMonsterPicker(const std::string& search) {
+    state().openPicker = 3;
+    state().monsterTab = 0;
+    if (!search.empty()) state().monsterSearch = search;
+}
+
 std::string EncounterStatusLine() {
     const dnd::Encounter& e = state().encounter;
     if (!e.started()) return "";
@@ -617,6 +790,15 @@ void DemoEncounter(ToolContext& ctx) {
     for (const auto& r : rows) {
         s.form = {r.name, r.init, r.hp, r.ac, r.qty, r.pc};
         addFromForm(s);
+    }
+    // Link the monsters to the bestiary when it's loaded, so the stat block card shows.
+    for (auto& c : s.encounter.combatants()) {
+        const std::string base = c.name.rfind("Goblin", 0) == 0 ? "Goblin" : c.name;
+        for (const char* source : {"MM", "XMM"})
+            if (!c.isPlayer && FindMonster(base + "|" + source)) {
+                c.monster = base + "|" + source;
+                break;
+            }
     }
     s.encounter.rollInitiative(ctx.rng, true);
     s.encounter.start();
@@ -681,7 +863,7 @@ void DrawEncounterPage(ToolContext& ctx) {
     }
 
     ui::BeginCard("add");
-    DrawAddBar(s);
+    DrawAddBar(s, ctx);
     ui::EndCard();
     ImGui::Spacing();
 
@@ -736,15 +918,53 @@ void DrawEncounterPage(ToolContext& ctx) {
             Toast("Encounter cleared", ToastKind::Info, [&s, snapshot] { s.encounter = snapshot; });
         });
 
-    DrawCombatantRows(s, false, "##active_rows");
+    // Stat block card: the pinned combatant, else whoever's turn it is.
+    const dnd::Combatant* cardFor = s.cardId ? e.find(s.cardId) : nullptr;
+    if (!cardFor) s.cardId = 0;
+    if (!cardFor && e.activeIndex() >= 0) cardFor = &e.combatants()[static_cast<std::size_t>(e.activeIndex())];
+    const dnd::Monster* monster = cardFor ? FindMonster(cardFor->monster) : nullptr;
+    const std::string cardName = cardFor ? cardFor->name : "";
 
-    const auto defeated = std::count_if(e.combatants().begin(), e.combatants().end(),
-                                        [](const dnd::Combatant& c) { return c.isDefeated(); });
-    if (defeated > 0) {
-        ImGui::Spacing();
-        const std::string header =
-            std::string(ICON_FA_SKULL "  Defeated (") + std::to_string(defeated) + ")###defeated";
-        if (ImGui::CollapsingHeader(header.c_str())) DrawCombatantRows(s, true, "##defeated_rows");
+    auto drawRows = [&] {
+        DrawCombatantRows(s, false, "##active_rows");
+        const auto defeated = std::count_if(e.combatants().begin(), e.combatants().end(),
+                                            [](const dnd::Combatant& c) { return c.isDefeated(); });
+        if (defeated > 0) {
+            ImGui::Spacing();
+            const std::string header =
+                std::string(ICON_FA_SKULL "  Defeated (") + std::to_string(defeated) + ")###defeated";
+            if (ImGui::CollapsingHeader(header.c_str())) DrawCombatantRows(s, true, "##defeated_rows");
+        }
+    };
+    auto drawCard = [&] {
+        ui::BeginCard("statblock_card");
+        ImGui::TextColored(palette().textMuted, "%s",
+                           s.cardId ? ICON_FA_THUMBTACK "  Pinned" : ICON_FA_ARROWS_ROTATE "  Following the turn");
+        if (s.cardId) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Follow turn")) s.cardId = 0;
+        }
+        DrawMonsterCard(ctx, *monster, cardName);
+        ui::EndCard();
+    };
+
+    const float fs = ImGui::GetFontSize();
+    const float avail = ImGui::GetContentRegionAvail().x;
+    if (monster && avail > fs * 62) {
+        const float left = (avail - ImGui::GetStyle().ItemSpacing.x) * 0.6f;
+        ImGui::BeginChild("##rows_col", ImVec2(left, 0), ImGuiChildFlags_AutoResizeY);
+        drawRows();
+        ImGui::EndChild();
+        ImGui::SameLine();
+        ImGui::BeginChild("##card_col", ImVec2(0, std::max(ImGui::GetContentRegionAvail().y, fs * 24)));
+        drawCard();
+        ImGui::EndChild();
+    } else {
+        drawRows();
+        if (monster) {
+            ImGui::Spacing();
+            drawCard();
+        }
     }
 }
 

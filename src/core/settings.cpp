@@ -44,6 +44,7 @@ void Settings::readFrom(const Config& cfg) {
     maximized = toBool(cfg.get("maximized"), maximized);
     startMaximized = toBool(cfg.get("start_maximized"), startMaximized);
     frameStyle = toInt(cfg.get("frame_style"), frameStyle);
+    rulesEdition = toInt(cfg.get("rules_edition"), rulesEdition);
     spellList = cfg.get("spell_list", spellList);
     currentSpellList = cfg.get("current_spell_list", currentSpellList);
     fivetoolsDir = cfg.get("fivetools_data_dir", fivetoolsDir);
@@ -65,6 +66,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("maximized", maximized ? "1" : "0");
     cfg.set("start_maximized", startMaximized ? "1" : "0");
     cfg.set("frame_style", std::to_string(frameStyle));
+    cfg.set("rules_edition", std::to_string(rulesEdition));
     cfg.set("spell_list", spellList);
     cfg.set("current_spell_list", currentSpellList);
     cfg.set("fivetools_data_dir", fivetoolsDir);
@@ -77,6 +79,7 @@ void Settings::clamp() {
     if (t < 0 || t > static_cast<int>(ThemeId::HighContrast)) theme = ThemeId::DarkFantasy;
     fontScale = std::clamp(fontScale, 0.9f, 1.5f);
     frameStyle = std::clamp(frameStyle, 0, 2);
+    if (rulesEdition != 2024) rulesEdition = 2014;
     windowWidth = std::clamp(windowWidth, 800, 10000);
     windowHeight = std::clamp(windowHeight, 500, 10000);
 }
