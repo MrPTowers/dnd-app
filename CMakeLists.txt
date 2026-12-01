@@ -70,11 +70,11 @@ if(DND_BUILD_APP)
         src/ui/application.cpp
         src/ui/dc_page.cpp
         src/ui/ability_page.cpp
-        src/ui/spell_window.cpp
+        src/ui/spell_page.cpp
         src/ui/name_page.cpp
-        src/ui/encounter_window.cpp
+        src/ui/encounter_page.cpp
         src/ui/fivetools_window.cpp
-        src/ui/loot_window.cpp
+        src/ui/loot_page.cpp
         src/ui/app_state.cpp
         src/ui/theme.cpp
         src/ui/fonts.cpp

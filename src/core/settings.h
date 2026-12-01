@@ -21,7 +21,8 @@ struct Settings {
     int windowWidth = 1280, windowHeight = 800;
     bool maximized = false;
 
-    std::string spellList = "data/list.txt";
+    std::string spellList = "data/list.txt"; // seed for the first spell list (relative to assets/)
+    std::string currentSpellList = "Default"; // selected list in <userConfigDir>/spell-lists
     std::string fivetoolsDir = "5etools/data";
 
     void readFrom(const Config& cfg);

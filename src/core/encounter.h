@@ -37,6 +37,10 @@ public:
     // Adds a combatant and returns its id. HP is clamped to [0, maxHp].
     int add(Combatant combatant);
     void remove(int id);
+    // Moves the combatant at index `from` to index `to` (manual tie-breaking). The active
+    // turn stays with the same combatant.
+    void move(int from, int to);
+    int indexOf(int id) const; // -1 if not found
     void clear();
 
     // Rolls d20 + modifier for every combatant (or only non-players), then sorts.

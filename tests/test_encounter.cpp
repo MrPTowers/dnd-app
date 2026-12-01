@@ -113,3 +113,18 @@ TEST(encounter_conditions_toggle) {
     c.toggleCondition(4);
     CHECK(c.conditions == 0);
 }
+
+TEST(encounter_move_keeps_active) {
+    dnd::Encounter e;
+    e.add(make("A", 30));
+    e.add(make("B", 20));
+    const int c = e.add(make("C", 10));
+    e.start(); // A's turn
+    e.move(2, 0);
+    CHECK(e.combatants()[0].name == "C" && e.combatants()[1].name == "A");
+    CHECK(e.combatants()[e.activeIndex()].name == "A");
+    CHECK(e.indexOf(c) == 0);
+    e.move(0, 5); // out of range: ignored
+    CHECK(e.combatants()[0].name == "C");
+    CHECK(e.indexOf(9999) == -1);
+}

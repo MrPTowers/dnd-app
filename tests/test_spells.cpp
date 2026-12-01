@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <set>
 
@@ -49,4 +50,30 @@ TEST(spells_load_save_round_trip) {
     }
     std::remove(path.c_str());
     CHECK(!dnd::loadSpellList("does/not/exist.txt").has_value());
+}
+
+TEST(spells_list_files) {
+    namespace fs = std::filesystem;
+    const std::string dir = "test_spell_lists";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    CHECK(dnd::listSpellListNames(dir).empty());
+    CHECK(dnd::saveSpellList(dnd::spellListPath(dir, "wizard"), {"Shield"}));
+    CHECK(dnd::saveSpellList(dnd::spellListPath(dir, "Cleric"), {"Bless"}));
+    { std::ofstream(dir + "/notes.md") << "x"; }
+    CHECK((dnd::listSpellListNames(dir) == std::vector<std::string>{"Cleric", "wizard"}));
+    CHECK(dnd::listSpellListNames("does/not/exist").empty());
+    fs::remove_all(dir);
+}
+
+TEST(spells_valid_list_names) {
+    CHECK(dnd::isValidListName("Elara the Wizard"));
+    CHECK(dnd::isValidListName("Cleric-2"));
+    CHECK(!dnd::isValidListName(""));
+    CHECK(!dnd::isValidListName(" padded"));
+    CHECK(!dnd::isValidListName("a/b"));
+    CHECK(!dnd::isValidListName("a\\b"));
+    CHECK(!dnd::isValidListName("what?"));
+    CHECK(!dnd::isValidListName(".."));
+    CHECK(!dnd::isValidListName(std::string(65, 'a')));
 }
