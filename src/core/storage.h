@@ -1,0 +1,42 @@
+#pragma once
+
+// Crash-safe file writing and change detection. Used for everything the app saves,
+// including notes inside an Obsidian vault that Obsidian Sync may update at any time.
+
+#include <cstdint>
+#include <optional>
+#include <string>
+
+namespace dnd {
+
+// Identity of a file's current contents on disk: existence, size and modification time.
+struct FileStamp {
+    bool exists = false;
+    std::uintmax_t size = 0;
+    std::int64_t modified = 0; // file clock ticks; only compared for equality
+
+    bool operator==(const FileStamp& o) const {
+        return exists == o.exists && size == o.size && modified == o.modified;
+    }
+    bool operator!=(const FileStamp& o) const { return !(*this == o); }
+};
+
+FileStamp fileStamp(const std::string& path);
+
+std::optional<std::string> readFile(const std::string& path);
+
+// Writes `content` to a hidden temporary file next to `path`, then atomically replaces
+// `path` with it (retrying briefly if another program has the file locked). Readers never
+// see a half-written file, and a crash leaves either the old or the new version.
+// Creates missing parent directories.
+bool writeFileAtomic(const std::string& path, const std::string& content, std::string* error = nullptr);
+
+enum class SaveResult { Saved, Conflict, Error };
+
+// Saves only if the file still matches `expected` (what the app last read or wrote);
+// otherwise returns Conflict so the caller can ask the user. On success `updated` (if
+// given) receives the new stamp.
+SaveResult saveIfUnchanged(const std::string& path, const std::string& content, const FileStamp& expected,
+                           FileStamp* updated = nullptr, std::string* error = nullptr);
+
+} // namespace dnd
