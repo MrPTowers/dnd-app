@@ -24,10 +24,14 @@ Requirements: CMake ≥ 3.15, a C++17 compiler, GLFW 3.3+ and OpenGL development
 (on Debian/Ubuntu: `sudo apt install cmake g++ libglfw3-dev libgl-dev`).
 
 ```bash
+git clone --recurse-submodules git@github.com:MrPTowers/dnd-app.git
+cd dnd-app
 cmake -S . -B build
 cmake --build build -j
 ./build/DND-App
 ```
+
+(In an existing clone without ImGui, run `git submodule update --init`.)
 
 ### Native Windows build (from WSL or Linux)
 
