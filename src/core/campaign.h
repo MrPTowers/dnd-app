@@ -100,6 +100,10 @@ public:
     std::string name() const;    // last component of the folder
     std::string dataDir() const; // <vault>/<folder>/DnD Toolbox
 
+    // Session notes group code ("HP"), stored as "session-group" in Campaign.md.
+    std::string sessionGroup() const;
+    bool setSessionGroup(const std::string& group, std::string* error = nullptr) const;
+
     // Party
     std::vector<PartyMember> loadParty() const;
     // Saves a member (creating "Party/<name>.md" if new). Conflict if the note changed on disk.

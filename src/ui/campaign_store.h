@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/campaign.h"
+#include "core/sessions.h"
 
 #include <optional>
 #include <string>
@@ -18,6 +19,8 @@ struct CampaignStore {
     // Vault-level information (refreshed with refreshVault()).
     std::vector<std::string> campaignFolders;
     std::vector<dnd::VaultNoteRef> pcNotes;
+
+    std::string sessionGroup; // session notes "group" code for this campaign (e.g. "HP")
 
     std::string error; // last problem opening or reading
     int generation = 0;
@@ -43,5 +46,21 @@ CampaignStore& campaigns();
 bool AddPartyToEncounter();                                                 // adds missing party members as PCs
 bool SaveCurrentEncounter(const std::string& name, bool overwrite = false); // false + toast on failure
 bool AddLootToLog(const std::string& title, const std::vector<std::string>& lines);
+
+// ---- Session notes (need the vault index) ----
+std::vector<dnd::SessionNote> CampaignSessions(); // oldest first
+// Suggested group code: initials of the campaign name ("The Halting Problem" -> "HP") if
+// session notes use it, otherwise the most common group in the vault.
+std::string SuggestSessionGroup();
+bool SetSessionGroup(const std::string& group);
+// Creates today's session note for the campaign; returns its path ("" on failure).
+std::string CreateTodaySession();
+// Appends a titled block to today's session note, or asks the user to create one or pick
+// a recent note (DrawSessionAppendDialog shows that prompt).
+void AppendToSession(const std::string& title, const std::vector<std::string>& lines);
+void DrawSessionAppendDialog();
+// Combat summary lines for the current encounter (combatants, outcome, party HP and
+// conditions, loot logged today).
+std::vector<std::string> CombatSummaryLines();
 
 } // namespace MyApp
