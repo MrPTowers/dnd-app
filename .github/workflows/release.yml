@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the Windows portable zip, the Windows installer and the Linux AppImage.
+# Builds the Windows portable zip and the Linux AppImage.
 # Pushing a tag like v0.2.0 also publishes them as a GitHub Release; running the
 # workflow manually only produces the build artifacts.
 on:
@@ -23,7 +23,7 @@ jobs:
           else echo "version=0.0.0" >> "$GITHUB_OUTPUT"; fi
 
   windows:
-    name: Windows zip + installer
+    name: Windows portable zip
     needs: version
     runs-on: ubuntu-latest
     env:
@@ -33,7 +33,7 @@ jobs:
         with:
           submodules: recursive
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y mingw-w64 nsis zip
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64 zip
       - name: Build
         run: |
           cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64.cmake \
@@ -42,16 +42,10 @@ jobs:
           cmake --install build-win --prefix "$PWD/stage/DnD Toolbox"
       - name: Portable zip
         run: cd stage && zip -r "../DnD-Toolbox-$VERSION-windows-portable.zip" "DnD Toolbox"
-      - name: Installer
-        run: |
-          makensis -DVERSION="$VERSION" -DSTAGE="$PWD/stage/DnD Toolbox" \
-                   -DOUTFILE="$PWD/DnD-Toolbox-$VERSION-windows-setup.exe" packaging/windows/installer.nsi
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: |
-            DnD-Toolbox-*-windows-portable.zip
-            DnD-Toolbox-*-windows-setup.exe
+          path: DnD-Toolbox-*-windows-portable.zip
 
   linux:
     name: Linux AppImage
