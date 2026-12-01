@@ -369,6 +369,7 @@ void DrawWeather(ToolContext& ctx, WorldPageState& s) {
     ImGui::Combo("##climate", &s.climate, dnd::kClimates.data(), static_cast<int>(dnd::kClimates.size()));
     ImGui::SameLine();
     std::vector<const char*> seasonLabels;
+    seasonLabels.reserve(seasons().size());
     for (const auto& n : seasons()) seasonLabels.push_back(n.c_str());
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
     ImGui::Combo("##season", &s.season, seasonLabels.data(), static_cast<int>(seasonLabels.size()));
@@ -708,6 +709,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
         ImGui::InputInt("Year", &s.setYear);
         std::vector<const char*> months;
+        months.reserve(s.calendar.months.size());
         for (const auto& m : s.calendar.months) months.push_back(m.name.c_str());
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
         ImGui::Combo("Month", &s.setMonth, months.data(), static_cast<int>(months.size()));
@@ -832,6 +834,7 @@ void DrawTravel(ToolContext& ctx, WorldPageState& s) {
     s.miles = std::clamp(s.miles, 0.0f, 10000.0f);
     ImGui::SameLine();
     std::vector<const char*> names;
+    names.reserve(std::size(vehicles));
     for (const auto& v : vehicles) names.push_back(v.name);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
     ImGui::Combo("##vehicle", &s.vehicle, names.data(), static_cast<int>(names.size()));
