@@ -731,4 +731,11 @@ std::vector<std::string> listReorganizations(const std::string& backupRoot) {
     return out;
 }
 
+int reorganizationSize(const std::string& logDir) {
+    const auto text = readFile((fs::u8path(logDir) / "log.json").u8string());
+    if (!text) return 0;
+    const json log = json::parse(*text, nullptr, false);
+    return log.is_discarded() ? 0 : static_cast<int>(log.value("moves", json::array()).size());
+}
+
 } // namespace dnd

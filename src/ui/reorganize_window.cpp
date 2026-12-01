@@ -6,6 +6,7 @@
 #include "core/log.h"
 #include "core/note.h"
 #include "core/reorganize.h"
+#include "core/storage.h"
 #include "core/text.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
@@ -15,11 +16,13 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/window_utils.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <map>
 #include <set>
 #include <string>
@@ -165,11 +168,12 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
     }
     ImGui::SameLine();
     if (ImGui::SmallButton("Approve none")) s.approved.assign(s.plan.size(), false);
-    ImGui::SameLine(0, 16);
     ImGui::BeginDisabled(chosen == 0);
     const std::string apply = std::string(ICON_FA_TRUCK_RAMP_BOX "  Move ") + std::to_string(chosen) + " notes";
     if (ui::PrimaryButton(apply.c_str())) ApplyPlan(s);
     ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::TextColored(p.textMuted, "Close Obsidian first. A backup is kept and it can be undone.");
     if (!s.lastResult.empty()) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextColored(p.success, "%s", s.lastResult.c_str());
@@ -250,6 +254,48 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
     ImGui::EndChild();
 }
 
+// Earlier reorganizations that can still be undone.
+void DrawHistory(ReorgState& s) {
+    const auto logs = dnd::listReorganizations(backupRoot());
+    if (logs.empty()) return;
+    ImGui::Spacing();
+    ui::SectionLabel("Past reorganizations");
+    for (const auto& dir : logs) {
+        ImGui::PushID(dir.c_str());
+        const int moves = dnd::reorganizationSize(dir);
+        const std::string name = std::filesystem::u8path(dir).filename().u8string();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(name.c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(palette().textMuted, "%d files", moves);
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_FA_ROTATE_LEFT "  Undo")) {
+            if (dnd::isObsidianRunning()) {
+                Toast("Close Obsidian first, then undo.", ToastKind::Warning);
+            } else {
+                ui::RequestConfirm("Undo this reorganization?",
+                                   "Files go back where they were and their original links are restored. Notes edited "
+                                   "since are moved back but keep their edits.",
+                                   "Undo", [dir] {
+                                       ReorgState& st = state();
+                                       const auto result = dnd::undoReorganization(settings().vaultPath, dir);
+                                       for (const auto& e : result.errors) dnd::log::warning("Reorganize undo: " + e);
+                                       st.lastResult = summarize(result, true);
+                                       Toast(st.lastResult,
+                                             result.errors.empty() ? ToastKind::Success : ToastKind::Warning);
+                                       vaultStore().refreshSoon();
+                                       st.dirty = true;
+                                   });
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_FA_FOLDER_OPEN "##backup")) OpenExternal(dir);
+        ui::Tooltip("Open the backup folder (originals of every moved or changed file, and log.json)");
+        ImGui::PopID();
+    }
+    (void)s;
+}
+
 // Session groups found in session notes, each mapped to a campaign (editable).
 void DrawSessionGroups(ReorgState& s, const dnd::VaultIndex& vault) {
     std::set<std::string> groups;
@@ -325,6 +371,7 @@ void DrawReorganizeWindow(ToolContext&) {
             ImGui::TableNextColumn();
             DrawFolderPicker(s, vault);
             DrawSessionGroups(s, vault);
+            DrawHistory(s);
             ImGui::TableNextColumn();
             DrawPlan(s, vault);
             ImGui::EndTable();

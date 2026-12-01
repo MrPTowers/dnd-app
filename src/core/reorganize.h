@@ -91,5 +91,7 @@ ReorgResult undoReorganization(const std::string& vaultRoot, const std::string& 
 
 // Reorganizations that can be undone (log folders under `backupRoot`), newest first.
 std::vector<std::string> listReorganizations(const std::string& backupRoot);
+// Number of files a logged reorganization moved.
+int reorganizationSize(const std::string& logDir);
 
 } // namespace dnd
