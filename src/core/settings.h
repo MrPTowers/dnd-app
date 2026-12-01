@@ -26,9 +26,10 @@ struct Settings {
     std::string spellList = "data/list.txt";  // seed for the first spell list (relative to assets/)
     std::string currentSpellList = "Default"; // selected list in <userConfigDir>/spell-lists
     std::string fivetoolsDir = "5etools/data";
-    int rulesEdition = 2014;    // 2014 or 2024 D&D rules (monsters, encounter difficulty)
-    std::string vaultPath;      // Obsidian vault folder ("" = not connected)
-    std::string campaignFolder; // open campaign, relative to the vault ("" = none)
+    int rulesEdition = 2014;     // 2014 or 2024 D&D rules (monsters, encounter difficulty)
+    std::string vaultPath;       // Obsidian vault folder ("" = not connected)
+    std::string campaignFolder;  // open campaign, relative to the vault ("" = none)
+    std::string lastSeenVersion; // app version whose changes were last shown ("What's new")
 
     void readFrom(const Config& cfg);
     void writeTo(Config& cfg) const;

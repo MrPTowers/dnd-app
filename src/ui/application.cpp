@@ -731,6 +731,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "history") HistoryDrawerOpen() = true;
     if (options.show == "palette") OpenCommandPalette();
     if (options.show == "shortcuts") OpenShortcutSheet();
+    if (options.show == "whatsnew") ShowWhatsNew();
     if (options.show.rfind("reorganize", 0) == 0) {
         std::vector<std::string> tick;
         if (options.show.size() > 11)
@@ -799,6 +800,7 @@ void RenderUI() {
     DrawShortcutSheet();
     DrawSessionAppendDialog();
     DrawReorganizeWindow(ctx);
+    DrawWhatsNewDialog(ctx);
     ui::DrawConfirmDialog();
     DrawToasts();
     AutosaveTick();

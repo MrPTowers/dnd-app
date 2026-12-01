@@ -1,0 +1,19 @@
+# Changelog
+
+Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
+
+## 0.11.0 - 2026-12-01
+
+The first numbered version. It covers everything built so far:
+
+- **UI overhaul (E1):** dark fantasy, parchment and high contrast themes; sidebar with pages, pop-out windows and a docking workspace; toasts, command palette (Ctrl+K), roll history and keyboard shortcuts.
+- **Persistence & campaigns (E2):** autosave, per-user settings folder, campaigns with a party roster, saved encounters and a loot log.
+- **Dice roller (E3):** dice expressions with keep highest/lowest, advantage, rerolls and exploding dice; per-die breakdown and saved macros.
+- **Encounter tracker v2 (E4):** monsters from the 5etools bestiary, encounter difficulty (2014 and 2024), death saves, condition timers, concentration, legendary and lair actions, combat log, summary and templates.
+- **Reference browser (E5):** spells, items, monsters, conditions, actions, rules, feats, backgrounds, races, classes and a quick reference, with pins and clickable links.
+- **Character & NPC tools (E6):** point buy, standard array, ancestry bonuses, NPC generator with stat blocks, spell slots and class resources per party member.
+- **Loot v2 (E7):** 2024 loot tables and themes, magic variants ("+1 Longsword"), item cards, shops with haggling and a party loot log.
+- **Random tables & world building (E8):** Tables page (vault, 5etools and your own tables); World page with encounters by biome, weather, wild magic, names and plot hooks, the campaign calendar and clock, and a travel calculator.
+- **Engineering & releases (E11):** CI on Linux, Windows and macOS, clang-format and clang-tidy, Windows zip and Linux AppImage releases, log file.
+- **Obsidian vault (E12):** open a vault and campaign, browse and edit notes, session notes, Fantasy Statblocks.
+- **Vault reorganization (E13):** a previewed, undoable tidy-up of the vault that keeps shared world notes out of single campaigns.

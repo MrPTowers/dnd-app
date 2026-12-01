@@ -50,6 +50,7 @@ void Settings::readFrom(const Config& cfg) {
     fivetoolsDir = cfg.get("fivetools_data_dir", fivetoolsDir);
     vaultPath = cfg.get("vault_path", vaultPath);
     campaignFolder = cfg.get("campaign_folder", campaignFolder);
+    lastSeenVersion = cfg.get("last_seen_version", lastSeenVersion);
     clamp();
 }
 
@@ -72,6 +73,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("fivetools_data_dir", fivetoolsDir);
     cfg.set("vault_path", vaultPath);
     cfg.set("campaign_folder", campaignFolder);
+    cfg.set("last_seen_version", lastSeenVersion);
 }
 
 void Settings::clamp() {
