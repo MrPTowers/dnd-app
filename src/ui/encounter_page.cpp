@@ -1,4 +1,5 @@
 #include "core/encounter.h"
+#include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
 #include "ui/theme.h"
@@ -523,6 +524,28 @@ void DrawEncounterPage(ToolContext& ctx) {
     ImGui::SameLine();
     if (e.started()) {
         if (ImGui::Button(ICON_FA_DICE_D20 "  Re-roll initiative")) e.rollInitiative(ctx.rng, true);
+        ImGui::SameLine();
+    }
+    if (campaigns().active()) {
+        ImGui::BeginDisabled(campaigns().party.empty());
+        if (ImGui::Button(ICON_FA_USERS "  Add party")) AddPartyToEncounter();
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save to campaign")) ImGui::OpenPopup("save_encounter");
+        if (ImGui::BeginPopup("save_encounter")) {
+            static std::string name;
+            if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
+            const bool enter =
+                ImGui::InputTextWithHint("##name", "Encounter name", &name, ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::BeginDisabled(name.empty());
+            if ((ui::PrimaryButton("Save") || (enter && !name.empty())) && SaveCurrentEncounter(name)) {
+                name.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndDisabled();
+            ImGui::EndPopup();
+        }
         ImGui::SameLine();
     }
     if (ui::DangerButton(ICON_FA_TRASH "  Clear all"))

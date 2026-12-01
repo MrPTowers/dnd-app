@@ -29,6 +29,7 @@ void DrawNamePage(ToolContext& ctx);
 void DrawEncounterPage(ToolContext& ctx);
 void DrawLootPage(ToolContext& ctx);
 void DrawSettingsPage(ToolContext& ctx);
+void DrawCampaignPage(ToolContext& ctx);
 void DrawGalleryPage(ToolContext& ctx); // hidden developer page
 
 // Quick actions used by the Home dashboard (results go to each tool and the roll history).
@@ -43,6 +44,7 @@ void DemoLoot(ToolContext& ctx);      // sample hoard for --demo
 
 // Settings sections.
 void DrawDataSettings(ToolContext& ctx);
+void DrawVaultSettings(ToolContext& ctx);
 
 // The encounter in progress (shared with autosave and campaigns).
 dnd::Encounter& CurrentEncounter();

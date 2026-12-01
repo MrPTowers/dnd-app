@@ -41,8 +41,9 @@ namespace {
 struct CommandLine {
     std::string screenshotPath;
     int frames = 30;
-    std::string theme;         // "dark", "parchment" or "contrast" (overrides the saved setting)
-    int width = 0, height = 0; // window size override (screenshots)
+    std::string theme;           // "dark", "parchment" or "contrast" (overrides the saved setting)
+    int width = 0, height = 0;   // window size override (screenshots)
+    std::string vault, campaign; // Obsidian vault / campaign folder overrides
     MyApp::LaunchOptions launch;
 };
 
@@ -65,6 +66,10 @@ CommandLine parseCommandLine(int argc, char** argv) {
             cl.launch.show = argv[++i];
         else if (arg == "--theme" && hasValue)
             cl.theme = argv[++i];
+        else if (arg == "--vault" && hasValue)
+            cl.vault = argv[++i];
+        else if (arg == "--campaign" && hasValue)
+            cl.campaign = argv[++i];
         else if (arg == "--size" && hasValue)
             std::sscanf(argv[++i], "%dx%d", &cl.width, &cl.height);
         else
@@ -138,6 +143,8 @@ int main(int argc, char** argv) {
 
     dnd::Settings& settings = MyApp::settings();
     if (screenshot) settings = dnd::Settings(); // deterministic screenshots
+    if (!cl.vault.empty()) settings.vaultPath = cl.vault;
+    if (!cl.campaign.empty()) settings.campaignFolder = cl.campaign;
     if (cl.width > 0 && cl.height > 0) {
         settings.windowWidth = cl.width;
         settings.windowHeight = cl.height;

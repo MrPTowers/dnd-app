@@ -72,9 +72,7 @@ TEST(campaign_party_round_trip_and_conflicts) {
     CHECK(note.get("dnd-toolbox", "") == "party-member" && note.getInt("dnd-toolbox-version", 0) == 1);
 
     // The user edits the note in Obsidian (adds a property and text); the app keeps both.
-    {
-        std::ofstream(party[0].file, std::ios::app) << "\nLoves apples.\n";
-    }
+    { std::ofstream(party[0].file, std::ios::app) << "\nLoves apples.\n"; }
     dnd::PartyMember stale = party[0];
     stale.armorClass = 16;
     CHECK(campaign->saveMember(stale) == dnd::SaveResult::Conflict);
@@ -130,8 +128,8 @@ TEST(campaign_encounter_table_round_trip) {
     CHECK(back.notes == e.notes);
 
     // A table edited by hand in Obsidian: reordered columns, a [[link]], missing columns.
-    const auto hand = dnd::parseEncounterNote("# X\n\n| Name | AC | HP |\n|---|---|---|\n| [[Medire Thorne]] | 13 | 30 |\n",
-                                              "X");
+    const auto hand =
+        dnd::parseEncounterNote("# X\n\n| Name | AC | HP |\n|---|---|---|\n| [[Medire Thorne]] | 13 | 30 |\n", "X");
     CHECK(hand.combatants.size() == 1 && hand.combatants[0].name == "Medire Thorne");
     CHECK(hand.combatants[0].armorClass == 13 && hand.combatants[0].maxHp == 30 && !hand.combatants[0].isPlayer);
 }
@@ -164,4 +162,14 @@ TEST(campaign_encounters_and_loot_log_files) {
     CHECK(std::find(folders.begin(), folders.end(), "Side Quests/Heist") != folders.end());
     CHECK(!dnd::Campaign::open(vault, "Nope", false).has_value());
     fs::remove_all(vault);
+}
+
+TEST(campaign_obsidian_config) {
+    CHECK(dnd::windowsPathToWsl("C:\\Users\\User\\LORE DOCS\\DND\\DND") == "/mnt/c/Users/User/LORE DOCS/DND/DND");
+    CHECK(dnd::windowsPathToWsl("/home/me/vault") == "/home/me/vault");
+    const auto vaults = dnd::parseObsidianConfig(
+        R"({"vaults":{"a1":{"path":"C:\\Vaults\\DND","ts":1,"open":true},"b2":{"path":"/home/me/notes"}}})");
+    CHECK(vaults.size() == 2);
+    CHECK(std::find(vaults.begin(), vaults.end(), "C:\\Vaults\\DND") != vaults.end());
+    CHECK(dnd::parseObsidianConfig("nope").empty());
 }

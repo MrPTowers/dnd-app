@@ -7,6 +7,7 @@
 #include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/autosave.h"
+#include "ui/campaign_store.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
@@ -63,6 +64,8 @@ AppState& state() {
         AppState a;
         a.pages = {
             {"home", ICON_FA_HOUSE, "Home", "Your DM toolbox at a glance", DrawHomePage, false},
+            {"campaign", ICON_FA_BOOK_ATLAS, "Campaign", "Party, saved encounters and loot log in your Obsidian vault",
+             DrawCampaignPage, false},
             {"dc", ICON_FA_DICE_D20, "DC Randomizer", "Roll a difficulty class for any challenge", DrawDCPage},
             {"abilities", ICON_FA_DUMBBELL, "Ability Scores", "Roll a fresh set of ability scores", DrawAbilityPage},
             {"spells", ICON_FA_BOOK_OPEN, "Spells", "Manage spell lists and prepare spells at random", DrawSpellPage},
@@ -375,6 +378,10 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
                            data.hasItems() ? data.data.items->items.size() : 0);
     else
         ImGui::TextColored(p.warning, "5etools data not found - see Settings");
+    if (campaigns().active()) {
+        ImGui::SameLine(0, 24);
+        ImGui::TextColored(p.textMuted, ICON_FA_BOOK_ATLAS "  %s", campaigns().campaign->name().c_str());
+    }
 
     const std::string right = std::string("Settings: ") + dnd::userConfigDir() + "    v" DND_APP_VERSION;
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize(right.c_str()).x - 12.0f);
@@ -657,6 +664,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (!options.page.empty() && findPage(options.page)) app.current = options.page;
     if (options.page == "workspace") app.workspace = true;
     if (!options.demo) LoadSession(); // demo screenshots start from a clean slate
+    campaigns().ensureOpened();
     app.runDemo = options.demo;
     if (options.show == "history") HistoryDrawerOpen() = true;
     if (options.show == "palette") OpenCommandPalette();
