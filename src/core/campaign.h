@@ -1,0 +1,119 @@
+#pragma once
+
+// Campaigns stored in an Obsidian vault. A campaign is a folder in the vault (for example
+// "Sagar/Campaigns/The Halting Problem"); the app keeps its data in "<folder>/DnD Toolbox/"
+// as markdown notes with YAML frontmatter, readable and editable in Obsidian:
+//
+//   DnD Toolbox/Campaign.md            marks the folder as a linked campaign
+//   DnD Toolbox/Party/<Name>.md        one note per party member (stats as properties)
+//   DnD Toolbox/Encounters/<Name>.md   saved encounters (combatants as a markdown table)
+//   DnD Toolbox/Loot Log.md            treasure found, one "## date - title" section each
+
+#include "core/encounter.h"
+#include "core/storage.h"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace dnd {
+
+// ---- Vault helpers --------------------------------------------------------------------------
+
+// True if `path` is an Obsidian vault (contains a .obsidian folder).
+bool isObsidianVault(const std::string& path);
+
+// Candidate campaign folders (relative to the vault, with '/' separators): folders that
+// already contain "DnD Toolbox/Campaign.md", plus every folder directly inside a folder
+// named "Campaigns". Sorted, no duplicates.
+std::vector<std::string> findCampaignFolders(const std::string& vaultRoot);
+
+struct VaultNoteRef {
+    std::string title;        // file name without .md
+    std::string relativePath; // from the vault root, '/' separators
+};
+
+// Notes whose "tags" property contains `tag` (e.g. "pc"), skipping .obsidian and the
+// app's own "DnD Toolbox" folders.
+std::vector<VaultNoteRef> findNotesWithTag(const std::string& vaultRoot, const std::string& tag);
+
+// Makes a string safe as a note file name (no path separators or characters Obsidian or
+// Windows reject). Never empty.
+std::string safeNoteName(const std::string& name);
+
+// "[[Elm]]" / "[[Elm|the elf]]" -> "Elm"; anything else is returned trimmed.
+std::string wikilinkTarget(const std::string& text);
+
+// ---- Campaign data --------------------------------------------------------------------------
+
+struct PartyMember {
+    std::string name;
+    std::string player;
+    std::string className;
+    int level = 1;
+    int armorClass = 10;
+    int maxHp = 10;
+    int initiativeModifier = 0;
+    int passivePerception = 10;
+    std::string pcNote; // linked vault note title (without [[ ]]); empty if none
+
+    std::string file; // absolute path once saved
+    FileStamp stamp;  // as last read/written, for conflict detection
+};
+
+struct SavedEncounter {
+    std::string name;
+    std::string status = "planned"; // planned | in-progress | finished
+    int round = 0;
+    int activeIndex = -1;
+    std::vector<Combatant> combatants;
+    std::string notes; // free text below the combatant table, kept as written
+
+    std::string file;
+    FileStamp stamp;
+};
+
+struct LootLogEntry {
+    std::string heading; // "2026-12-01 - Hoard CR 5-10 (4,509 gp)"
+    std::vector<std::string> lines;
+};
+
+class Campaign {
+public:
+    // Opens (and with create=true, links) the campaign stored in vaultRoot/folder.
+    static std::optional<Campaign> open(const std::string& vaultRoot, const std::string& folder, bool create,
+                                        std::string* error = nullptr);
+
+    const std::string& vaultRoot() const { return vaultRoot_; }
+    const std::string& folder() const { return folder_; }
+    std::string name() const;    // last component of the folder
+    std::string dataDir() const; // <vault>/<folder>/DnD Toolbox
+
+    // Party
+    std::vector<PartyMember> loadParty() const;
+    // Saves a member (creating "Party/<name>.md" if new). Conflict if the note changed on disk.
+    SaveResult saveMember(PartyMember& member, bool overwrite = false, std::string* error = nullptr) const;
+    bool removeMember(const PartyMember& member) const;
+
+    // Encounters
+    std::vector<SavedEncounter> loadEncounters() const;
+    SaveResult saveEncounter(SavedEncounter& encounter, bool overwrite = false, std::string* error = nullptr) const;
+    bool removeEncounter(const SavedEncounter& encounter) const;
+
+    // Loot log
+    bool appendLoot(const std::string& date, const std::string& title, const std::vector<std::string>& lines,
+                    std::string* error = nullptr) const;
+    std::vector<LootLogEntry> loadLootLog() const; // oldest first
+
+private:
+    std::string vaultRoot_;
+    std::string folder_;
+};
+
+// Converters used by Campaign (exposed for tests).
+std::string encounterNoteText(const SavedEncounter& encounter, const std::string& existingText = "");
+SavedEncounter parseEncounterNote(const std::string& text, const std::string& name);
+std::string partyMemberNoteText(const PartyMember& member, const std::string& existingText = "");
+PartyMember parsePartyMemberNote(const std::string& text, const std::string& name);
+
+} // namespace dnd

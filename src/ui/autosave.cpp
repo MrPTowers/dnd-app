@@ -49,8 +49,10 @@ void SaveSessionNow() {
     const std::string json = currentJson();
     if (json == g_lastSaved) return;
     std::string error;
-    if (dnd::writeFileAtomic(sessionPath(), json, &error)) g_lastSaved = json;
-    else dnd::log::error("Autosave failed: " + error);
+    if (dnd::writeFileAtomic(sessionPath(), json, &error))
+        g_lastSaved = json;
+    else
+        dnd::log::error("Autosave failed: " + error);
 }
 
 void AutosaveTick() {
