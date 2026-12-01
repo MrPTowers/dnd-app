@@ -20,6 +20,7 @@ endfunction()
 add_library(dnd_core STATIC
     src/core/config.cpp
     src/core/dc.cpp
+    src/core/ability_scores.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -46,6 +47,7 @@ if(DND_BUILD_APP)
         src/main.cpp
         src/ui/application.cpp
         src/ui/dc_window.cpp
+        src/ui/ability_window.cpp
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui)
     dnd_set_warnings(${PROJECT_NAME})
@@ -58,6 +60,7 @@ if(DND_BUILD_TESTS)
         tests/test.cpp
         tests/test_core.cpp
         tests/test_dc.cpp
+        tests/test_ability_scores.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     dnd_set_warnings(dnd_tests)

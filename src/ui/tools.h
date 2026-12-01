@@ -6,5 +6,6 @@
 namespace MyApp {
 
 void RenderDCWindow(bool* open, dnd::Rng& rng);
+void RenderAbilityScoreWindow(bool* open, dnd::Rng& rng);
 
 } // namespace MyApp
