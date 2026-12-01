@@ -135,8 +135,9 @@ bool SaveCurrentEncounter(const std::string& name, bool overwrite) {
     std::string error;
     const dnd::SaveResult result = store.campaign->saveEncounter(saved, overwrite, &error);
     if (result == dnd::SaveResult::Conflict) {
-        Toast("\"" + safe + "\" was changed in Obsidian. Reload the campaign, or save again to overwrite it.",
-              ToastKind::Warning, [safe] { SaveCurrentEncounter(safe, true); }, "Overwrite");
+        Toast(
+            "\"" + safe + "\" was changed in Obsidian. Reload the campaign, or save again to overwrite it.",
+            ToastKind::Warning, [safe] { SaveCurrentEncounter(safe, true); }, "Overwrite");
         return false;
     }
     if (result == dnd::SaveResult::Error) {

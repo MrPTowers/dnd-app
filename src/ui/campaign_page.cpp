@@ -188,7 +188,8 @@ void DrawMemberEditor() {
     CampaignStore& store = campaigns();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal("Party member", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+    if (!ImGui::BeginPopupModal("Party member", nullptr,
+                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
         return;
     dnd::PartyMember& m = s.editing;
     const float w = ImGui::GetFontSize() * 16;
@@ -250,7 +251,9 @@ void DrawParty() {
     const Palette& p = palette();
     if (store.party.empty()) {
         ImGui::TextColored(p.textMuted, "No party members yet.");
-    } else if (ImGui::BeginTable("##party", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
+    } else if (ImGui::BeginTable("##party", 7,
+                                 ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
+                                     ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.0f);
         ImGui::TableSetupColumn("Class", ImGuiTableColumnFlags_WidthStretch, 1.4f);
         ImGui::TableSetupColumn("AC");
@@ -344,7 +347,8 @@ void DrawEncounters(ToolContext& ctx) {
                 Toast("Loaded \"" + copy.name + "\"", ToastKind::Success);
                 navigate("encounter");
             };
-            if (CurrentEncounter().combatants().empty()) load();
+            if (CurrentEncounter().combatants().empty())
+                load();
             else
                 ui::RequestConfirm("Replace the current encounter?",
                                    "The encounter tracker has combatants. Loading \"" + e.name + "\" replaces them.",
