@@ -91,6 +91,13 @@ scripts/fetch_5etools.sh
 Or point the app at the `data/` folder of an existing 5etools copy in **Settings → 5etools data**.
 With the folder left on automatic, the in-app download is used when there is one.
 
+### Homebrew
+
+**Settings → Homebrew** browses the public [5etools homebrew repository](https://github.com/TheGiddyLimit/homebrew)
+and downloads files into the settings folder. Homebrew monsters, spells, items, races, classes,
+feats and backgrounds are used across the tools and marked with a flask. Fantasy Statblocks
+notes in your vault count as homebrew monsters.
+
 ## Layout
 
 - `src/core/` – pure logic (randomizers, data loading); no GUI code, unit tested.

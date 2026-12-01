@@ -40,6 +40,11 @@ void BigResult(const char* id, int value, const char* prefix = nullptr, float sc
 
 // Pill-shaped label. Returns true when clicked. If closable, *closed is set when the x is clicked.
 bool Chip(const char* text, const ImVec4& color, bool closable = false, bool* closed = nullptr);
+// A source abbreviation; homebrew sources get the flask icon, the accent colour and a tooltip.
+void SourceText(const std::string& source, const ImVec4& color);
+float SourceTextWidth(const std::string& source);
+// On the same line: a "Homebrew" chip if `source` is homebrew (nothing otherwise).
+void HomebrewMark(const std::string& source);
 
 // Tile with a small label, a large value and an optional sublabel.
 void StatTile(const char* id, const char* label, const char* value, const char* sublabel, const ImVec2& size,

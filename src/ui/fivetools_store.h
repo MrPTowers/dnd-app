@@ -4,6 +4,7 @@
 #include "core/fivetools.h"
 
 #include <string>
+#include <vector>
 
 namespace MyApp {
 
@@ -42,5 +43,12 @@ dnd::DataUpdater& dataUpdater();
 void StartDataUpdate(bool manual);
 // Each frame: the weekly background check after start, and reloading when an update finishes.
 void DataUpdateTick();
+
+// Homebrew (homebrew_settings.cpp).
+std::vector<std::string> EnabledHomebrewTexts();          // the enabled homebrew files' JSON
+void AppendVaultMonsters(std::vector<dnd::Monster>& out); // replaces the vault statblock monsters
+void ApplyHomebrewSources();                              // registry for the homebrew marks
+void HomebrewTick();                                      // downloads, weekly update, vault changes
+void ShowHomebrewBrowser(const std::string& query = "");  // opens the browser (Settings page)
 
 } // namespace MyApp

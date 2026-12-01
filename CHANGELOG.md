@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.11.2 - 2026-12-01
+
+- **Homebrew (#63):** browse and search the 5etools homebrew repository in Settings > Homebrew and download with one click. Homebrew monsters, spells and items appear in the encounter tracker, the Reference, Loot, Shops and Spells; races, classes, feats and backgrounds in the Reference. Each file can be turned off or removed, and updates are checked weekly. Homebrew is marked with a flask everywhere.
+- **Vault statblocks as monsters:** Fantasy Statblocks notes in your vault are offered as homebrew monsters (with their traits and actions) in the encounter tracker, the Reference and the World page.
+- **Rules setting:** Settings > Rules now lists which tools follow the 2014/2024 choice.
+- Long names in the Reference list no longer run into the source.
+
 ## 0.11.1 - 2026-12-01
 
 - **5etools data download (#62):** download the 5etools data from Settings > 5etools data, with a progress bar. The app checks for changes once a week in the background, downloads only the files that changed, keeps using the old data until the new files are all in, then reloads and says what changed.

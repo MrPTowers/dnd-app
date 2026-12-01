@@ -40,7 +40,9 @@ std::string FiveToolsStore::path() const {
 void FiveToolsStore::load() {
     attempted = true;
     ++generation;
-    data = dnd::loadFiveToolsData(path());
+    ApplyHomebrewSources();
+    data = dnd::loadFiveToolsData(path(), EnabledHomebrewTexts());
+    AppendVaultMonsters(data.monsters);
     ReloadReference();
     status = "Loaded " + std::to_string(data.spells.size()) + " spells, " +
              std::to_string(hasItems() ? data.items->items.size() : 0) + " items" +

@@ -3,6 +3,7 @@
 // tools, save them as vault notes and pin favorites.
 
 #include "core/config.h"
+#include "core/homebrew.h"
 #include "core/reference.h"
 #include "core/storage.h"
 #include "core/text.h"
@@ -51,8 +52,9 @@ struct ReferenceStore {
         loading = std::make_shared<dnd::ReferenceData>();
         done = std::make_shared<std::atomic<bool>>(false);
         const std::string dir = fiveTools().path();
-        std::thread([dir, out = loading, flag = done] {
+        std::thread([dir, brew = EnabledHomebrewTexts(), out = loading, flag = done] {
             *out = dnd::loadReference(dir);
+            for (const auto& text : brew) dnd::addReferenceDocument(*out, text);
             flag->store(true);
         }).detach();
     }
@@ -316,14 +318,24 @@ void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
             const dnd::RefEntry& e = *results[static_cast<std::size_t>(i)];
             ImGui::PushID(i);
             const bool isSelected = selected == &e;
-            if (ImGui::Selectable(e.name.c_str(), isSelected)) show(s, {e.kind, e.name, e.source});
+            // The name is clipped before the source so long names don't run into it.
+            const ImVec2 rowStart = ImGui::GetCursorScreenPos();
+            if (ImGui::Selectable("##entry", isSelected)) show(s, {e.kind, e.name, e.source});
+            if (ImGui::IsItemHovered() && ImGui::CalcTextSize(e.name.c_str()).x > ImGui::GetItemRectSize().x * 0.7f)
+                ui::ShowTooltip(e.name.c_str());
+            {
+                const float clipRight =
+                    ImGui::GetItemRectMax().x - ui::SourceTextWidth(e.source) - ImGui::GetStyle().ItemSpacing.x;
+                ImGui::PushClipRect(rowStart, ImVec2(clipRight, ImGui::GetItemRectMax().y), true);
+                ImGui::GetWindowDrawList()->AddText(rowStart, ImGui::GetColorU32(ImGuiCol_Text), e.name.c_str());
+                ImGui::PopClipRect();
+            }
             if (isSelected && s.scrollToSelection) {
                 ImGui::SetScrollHereY(0.3f);
                 s.scrollToSelection = false;
             }
-            ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() -
-                            ImGui::CalcTextSize(e.source.c_str()).x);
-            ImGui::TextColored(e.edition() == 2024 ? p.info : p.textMuted, "%s", e.source.c_str());
+            ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ui::SourceTextWidth(e.source));
+            ui::SourceText(e.source, e.edition() == 2024 ? p.info : p.textMuted);
             ImGui::PopID();
         }
     }
@@ -429,9 +441,13 @@ void DrawViewer(ToolContext& ctx, ReferencePageState& s, const dnd::ReferenceDat
         ImGui::TextUnformatted(e->name.c_str());
     }
     ImGui::SameLine();
-    ui::Chip(
-        (std::to_string(e->edition()) + " " + e->source + (e->page ? " p." + std::to_string(e->page) : "")).c_str(),
-        e->edition() == 2024 ? p.info : p.textMuted);
+    if (dnd::homebrewTitle(e->source).empty())
+        ui::Chip(
+            (std::to_string(e->edition()) + " " + e->source + (e->page ? " p." + std::to_string(e->page) : "")).c_str(),
+            e->edition() == 2024 ? p.info : p.textMuted);
+    else
+        ui::Chip(e->source.c_str(), p.textMuted);
+    ui::HomebrewMark(e->source);
     if (e->reprinted) {
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "(reprinted in 2024)");

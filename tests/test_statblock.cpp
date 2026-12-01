@@ -1,5 +1,6 @@
 #include "test_framework.h"
 
+#include "core/bestiary.h"
 #include "core/statblock.h"
 
 #include <filesystem>
@@ -81,4 +82,26 @@ TEST(statblock_improve_character_templates) {
     CHECK(pc.find("Player: \n") == std::string::npos &&
           pc.find("Race: Elf\n") != std::string::npos); // filled lines stay
     CHECK(pc.find("**Personality:**") != std::string::npos);
+}
+
+TEST(statblock_features_and_monster) {
+    const auto s = dnd::parseStatblock(
+        "name: Ash Wraith\nsize: Medium\ntype: undead\nalignment: chaotic evil\nac: 13\nhp: 45\nhit_dice: 6d8 + 18\n"
+        "speed: 0 ft., fly 60 ft.\nstats: [6, 16, 16, 12, 14, 15]\n"
+        "senses: darkvision 60 ft., passive Perception 12\nlanguages: Common\ncr: 5\n"
+        "damage_resistances: fire\n"
+        "traits:\n  - name: Legendary Resistance (2/Day)\n    desc: It chooses to succeed instead.\n"
+        "actions:\n  - name: Ashen Touch\n    desc: \"Melee Weapon Attack: +6 to hit, reach 5 ft.\n      Hit: 14 (3d6 "
+        "+ 3) fire damage.\"\n"
+        "  - name: Smother\n    desc: >\n      The wraith engulfs a creature.\n"
+        "legendary_actions:\n  - name: Drift\n    desc: It flies half its speed.\n");
+    CHECK(s.has_value());
+    if (!s) return;
+    CHECK(s->speed == "0 ft., fly 60 ft." && s->alignment == "chaotic evil" && s->resistances == "fire");
+    CHECK(s->traits.size() == 1 && s->actions.size() == 2 && s->legendary.size() == 1);
+    CHECK(s->actions[0].first == "Ashen Touch" && s->actions[0].second.find("Hit: 14 (3d6 + 3)") != std::string::npos);
+    CHECK(s->actions[1].second == "The wraith engulfs a creature.");
+    const dnd::Monster m = dnd::monsterFromStatblock(*s);
+    CHECK(m.source == "Vault" && m.xp == 1800 && m.passivePerception == 12 && m.legendaryActions == 3);
+    CHECK(m.legendaryResistances == 2 && m.actions.size() == 2 && m.environments[0] == "any");
 }

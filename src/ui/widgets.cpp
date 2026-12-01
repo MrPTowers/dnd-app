@@ -1,5 +1,7 @@
 #include "ui/widgets.h"
 
+#include "core/homebrew.h"
+
 #include "ui/app_state.h"
 #include "ui/fonts.h"
 #include "ui/theme.h"
@@ -204,6 +206,30 @@ void BigResult(const char* id, int value, const char* prefix, float scale, const
     std::snprintf(buffer, sizeof(buffer), "%s%d", prefix ? prefix : "", shown);
     ScopedFont font(fonts().heading, scale);
     ImGui::TextColored(color ? *color : palette().text, "%s", buffer);
+}
+
+void SourceText(const std::string& source, const ImVec4& color) {
+    const std::string brew = dnd::homebrewTitle(source);
+    if (brew.empty()) {
+        ImGui::TextColored(color, "%s", source.c_str());
+        return;
+    }
+    ImGui::TextColored(palette().accent, ICON_FA_FLASK " %s", source.c_str());
+    Tooltip(("Homebrew: " + brew).c_str());
+}
+
+float SourceTextWidth(const std::string& source) {
+    return ImGui::CalcTextSize(dnd::homebrewTitle(source).empty() ? source.c_str()
+                                                                  : (ICON_FA_FLASK " " + source).c_str())
+        .x;
+}
+
+void HomebrewMark(const std::string& source) {
+    const std::string brew = dnd::homebrewTitle(source);
+    if (brew.empty()) return;
+    ImGui::SameLine();
+    Chip(ICON_FA_FLASK " Homebrew", palette().accent);
+    Tooltip(brew.c_str());
 }
 
 bool Chip(const char* text, const ImVec4& color, bool closable, bool* closed) {

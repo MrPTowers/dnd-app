@@ -183,8 +183,9 @@ struct FiveToolsData {
 };
 
 // Loads loot.json, items.json, the bestiary and all spell files listed in spells/index.json.
-// Missing files are reported as warnings, not errors.
-FiveToolsData loadFiveToolsData(const std::string& dataDir);
+// Missing files are reported as warnings, not errors. `homebrew`: the text of homebrew files
+// (5etools format) whose monsters, spells and items are added.
+FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<std::string>& homebrew = {});
 
 std::optional<std::string> readTextFile(const std::string& path);
 

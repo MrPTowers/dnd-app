@@ -429,6 +429,13 @@ std::optional<std::vector<Spell>> parseSpellFile(const std::string& jsonText, st
         spell.source = str(s, "source");
         spell.level = integer(s, "level");
         spell.school = schoolName(str(s, "school"));
+        // Homebrew spells may list their classes themselves (official ones use sources.json).
+        if (s.contains("classes") && s["classes"].is_object())
+            for (const json& c : s["classes"].value("fromClassList", json::array())) {
+                const std::string name = str(c, "name");
+                if (!name.empty() && std::find(spell.classes.begin(), spell.classes.end(), name) == spell.classes.end())
+                    spell.classes.push_back(name);
+            }
         if (!spell.name.empty()) spells.push_back(std::move(spell));
     }
     return spells;
@@ -479,7 +486,7 @@ std::optional<std::string> readTextFile(const std::string& path) {
     return ss.str();
 }
 
-FiveToolsData loadFiveToolsData(const std::string& dataDir) {
+FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<std::string>& homebrew) {
     FiveToolsData data;
     std::string error;
     auto warn = [&](const std::string& file, const std::string& why) { data.warnings.push_back(file + ": " + why); };
@@ -517,17 +524,43 @@ FiveToolsData loadFiveToolsData(const std::string& dataDir) {
             }
         else
             warn("bestiary/index.json", "unexpected format");
+        texts.insert(texts.end(), homebrew.begin(), homebrew.end());
         data.monsters = parseBestiary(texts, &data.warnings);
+    } else if (!homebrew.empty()) {
+        data.monsters = parseBestiary(homebrew, &data.warnings);
     } // no bestiary: optional (older data folders); the tracker shows how to get it
+
+    // Homebrew items (shops, loot cards, the Reference).
+    for (const auto& text : homebrew) {
+        if (text.find("\"item\"") == std::string::npos) continue;
+        std::string ignored;
+        if (auto items = parseItems(text, ignored)) {
+            if (!data.items) data.items = ItemData{};
+            data.items->items.insert(data.items->items.end(), items->items.begin(), items->items.end());
+        }
+    }
+    auto addHomebrewSpells = [&] {
+        for (const auto& text : homebrew) {
+            if (text.find("\"spell\"") == std::string::npos) continue;
+            std::string ignored;
+            if (auto spells = parseSpellFile(text, ignored))
+                data.spells.insert(data.spells.end(), spells->begin(), spells->end());
+        }
+        std::sort(data.spells.begin(), data.spells.end(), [](const Spell& a, const Spell& b) {
+            return a.level != b.level ? a.level < b.level : a.name < b.name;
+        });
+    };
 
     const auto indexText = readTextFile(dataDir + "/spells/index.json");
     if (!indexText) {
         warn("spells/index.json", "not found");
+        addHomebrewSpells();
         return data;
     }
     const auto index = parseJson(*indexText, error);
     if (!index || !index->is_object()) {
         warn("spells/index.json", error.empty() ? "unexpected format" : error);
+        addHomebrewSpells();
         return data;
     }
     for (const auto& [source, file] : index->items()) {
@@ -551,8 +584,7 @@ FiveToolsData loadFiveToolsData(const std::string& dataDir) {
     } else {
         warn("spells/sources.json", "not found (spells won't have class lists)");
     }
-    std::sort(data.spells.begin(), data.spells.end(),
-              [](const Spell& a, const Spell& b) { return a.level != b.level ? a.level < b.level : a.name < b.name; });
+    addHomebrewSpells();
     return data;
 }
 

@@ -737,6 +737,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "palette") OpenCommandPalette();
     if (options.show == "shortcuts") OpenShortcutSheet();
     if (options.show == "whatsnew") ShowWhatsNew();
+    if (options.show.rfind("homebrew", 0) == 0)
+        ShowHomebrewBrowser(options.show.size() > 9 ? options.show.substr(9) : "");
     if (options.show.rfind("reorganize", 0) == 0) {
         std::vector<std::string> tick;
         if (options.show.size() > 11)
@@ -807,6 +809,7 @@ void RenderUI() {
     DrawReorganizeWindow(ctx);
     DrawWhatsNewDialog(ctx);
     DataUpdateTick();
+    HomebrewTick();
     ui::DrawConfirmDialog();
     DrawToasts();
     AutosaveTick();
