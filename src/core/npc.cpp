@@ -126,6 +126,7 @@ void rerollNpcField(Npc& npc, NpcField field, const NpcTables& tables, const std
     switch (field) {
     case NpcField::Ancestry: {
         std::vector<std::string> options2;
+        options2.reserve(names.size());
         for (const auto& t : names) options2.push_back(t.ancestry);
         npc.get(field) = options.ancestry.empty() ? pick(options2, rng) : options.ancestry;
         break;
