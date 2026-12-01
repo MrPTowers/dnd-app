@@ -1,0 +1,93 @@
+#pragma once
+
+// Index of an Obsidian vault: every markdown note with its title, folder, tags, aliases,
+// [[links]] and ![[embeds]]; link resolution the way Obsidian does it; backlinks; full-text
+// search; and incremental refresh so changes made in Obsidian (or synced by Obsidian Sync)
+// show up without restarting.
+
+#include "core/note.h"
+#include "core/storage.h"
+
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace dnd {
+
+// A [[wikilink]] / ![[embed]] found in a note.
+struct WikiLink {
+    std::string target;  // "Medire Thorne" or "Places/Annabar" (no .md)
+    std::string heading; // after '#', if any
+    std::string alias;   // after '|', if any
+    bool embed = false;  // ![[...]]
+};
+
+// Parses every [[...]] / ![[...]] in markdown text (ignoring fenced code blocks).
+std::vector<WikiLink> parseWikiLinks(const std::string& markdown);
+
+struct VaultNote {
+    std::string path;   // relative to the vault, '/' separators, e.g. "Sagar/Characters/NPCs/Medire.md"
+    std::string title;  // file name without .md
+    std::string folder; // relative folder ("" for the vault root)
+    std::vector<std::string> tags;
+    std::vector<std::string> aliases;
+    std::vector<WikiLink> links;
+    FileStamp stamp;
+};
+
+class VaultIndex {
+public:
+    // Scans the whole vault. Returns false if it isn't a readable folder.
+    bool open(const std::string& root);
+    void close();
+    bool isOpen() const { return !root_.empty(); }
+    const std::string& root() const { return root_; }
+
+    // Re-checks every file's stamp; re-reads changed notes, adds new ones, drops deleted
+    // ones. Returns true if anything changed. Cheap enough to call every couple of seconds.
+    bool refresh();
+    int generation() const { return generation_; } // bumped on every change
+
+    const std::vector<VaultNote>& notes() const { return notes_; }
+    const VaultNote* find(const std::string& path) const;
+    std::string absolutePath(const std::string& relativePath) const;
+
+    // Current text of a note (from the cache, reloaded when the file changes).
+    std::optional<std::string> text(const std::string& path) const;
+
+    // Resolves a link target like Obsidian: exact relative path first, then a note whose
+    // title (or alias) matches, preferring the one closest to `fromPath`. Case-insensitive.
+    const VaultNote* resolve(const std::string& target, const std::string& fromPath = "") const;
+
+    // Non-note files (images, PDFs) for ![[image.png]] embeds: relative path or "".
+    std::string resolveAttachment(const std::string& target, const std::string& fromPath = "") const;
+
+    // Notes that link to `path`.
+    std::vector<const VaultNote*> backlinks(const std::string& path) const;
+
+    // Notes with a tag (exact, or a parent of a nested tag: "dnd" matches "dnd/session").
+    std::vector<const VaultNote*> withTag(const std::string& tag) const;
+
+    struct SearchHit {
+        const VaultNote* note;
+        int score;
+        std::string snippet; // line around the first body match ("" for title-only matches)
+    };
+    // Title/alias matches rank first, then tag and body matches. Empty query -> nothing.
+    std::vector<SearchHit> search(const std::string& query, std::size_t limit = 50) const;
+
+    // All folders that contain notes (sorted), for the browser tree.
+    std::vector<std::string> folders() const;
+
+private:
+    void indexFile(const std::string& relativePath);
+
+    std::string root_;
+    std::vector<VaultNote> notes_;
+    std::map<std::string, std::string> texts_; // path -> text cache
+    std::vector<std::string> attachments_;     // relative paths of non-markdown files
+    int generation_ = 0;
+};
+
+} // namespace dnd
