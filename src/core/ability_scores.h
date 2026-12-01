@@ -4,6 +4,8 @@
 
 #include <array>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace dnd {
 
@@ -28,5 +30,36 @@ AbilityScores roll4d6DropLowest(Rng& rng);
 int abilityModifier(int score);
 
 int totalOf(const AbilityScores& scores);
+
+// ---- Point buy and standard array ----------------------------------------------------------
+
+inline constexpr int kPointBuyBudget = 27;
+inline constexpr int kPointBuyMin = 8;
+inline constexpr int kPointBuyMax = 15;
+inline constexpr AbilityScores kStandardArray = {15, 14, 13, 12, 10, 8};
+
+// Cost of one score (8 -> 0 ... 13 -> 5, 14 -> 7, 15 -> 9); -1 outside 8..15.
+int pointBuyCost(int score);
+// Total cost of six scores; -1 if any score is outside 8..15.
+int pointBuyTotal(const AbilityScores& scores);
+
+// ---- Ancestry / background bonuses ---------------------------------------------------------
+
+struct AncestryBonus {
+    std::string name;      // "Hill Dwarf"
+    AbilityScores fixed{}; // e.g. CON +2, WIS +1
+    int freeChoices = 0;   // extra +1s to abilities of your choice (Half-Elf: 2)
+};
+
+// 2014 Player's Handbook ancestries (subraces included).
+const std::vector<AncestryBonus>& ancestries2014();
+
+// Scores plus bonuses, capped at 20.
+AbilityScores applyBonuses(const AbilityScores& base, const AbilityScores& bonus);
+
+// Writes str..cha to a note's frontmatter (other content untouched).
+std::string scoresIntoNote(const std::string& noteText, const AbilityScores& scores);
+// Abilities whose frontmatter value exists and differs from `scores` (names like "STR").
+std::vector<std::string> conflictingScores(const std::string& noteText, const AbilityScores& scores);
 
 } // namespace dnd
