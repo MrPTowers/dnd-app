@@ -75,16 +75,21 @@ Pass `-DDND_BUILD_APP=OFF` to build only the core library and tests (no GLFW/Ope
 
 ## 5etools data
 
-The loot generator and the spell list import use JSON data from [5etools](https://5e.tools).
-This data is **not** included in the repository. To download the files the app needs into
-`assets/5etools/data` (gitignored), run:
+Monsters, spells, items, loot, the Reference and the random tables use JSON data from
+[5etools](https://5e.tools). It is **not** included in the repository or the releases.
+Download it in the app from **Settings → 5etools data** (about 26 MB from the 5etools mirror on
+GitHub, saved in the per-user settings folder). The app checks for changes once a week and
+downloads only the files that changed. Downloads use the system `curl` (included with
+Windows 10 and later, macOS and most Linux systems).
+
+For development you can also download the files into `assets/5etools/data` (gitignored):
 
 ```bash
 scripts/fetch_5etools.sh
 ```
 
-Or point the app at the `data/` folder of an existing 5etools copy from **Tools → 5etools Data**
-(the path is saved to `assets/config/app.conf` as `fivetools_data_dir`).
+Or point the app at the `data/` folder of an existing 5etools copy in **Settings → 5etools data**.
+With the folder left on automatic, the in-app download is used when there is one.
 
 ## Layout
 

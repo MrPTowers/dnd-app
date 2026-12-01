@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.11.1 - 2026-12-01
+
+- **5etools data download (#62):** download the 5etools data from Settings > 5etools data, with a progress bar. The app checks for changes once a week in the background, downloads only the files that changed, keeps using the old data until the new files are all in, then reloads and says what changed.
+
 ## 0.11.0 - 2026-12-01
 
 The first numbered version. It covers everything built so far:
