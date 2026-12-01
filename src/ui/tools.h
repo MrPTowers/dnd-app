@@ -6,6 +6,8 @@
 
 #include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace MyApp {
 
@@ -46,8 +48,17 @@ bool EncounterNextTurn(); // false if combat hasn't started
 bool EncounterPreviousTurn();
 void DemoEncounter(ToolContext& ctx);                   // sample combat for --demo
 void OpenMonsterPicker(const std::string& search = ""); // opens the add-monster popup next frame
-void DemoLoot(ToolContext& ctx);                        // sample hoard for --demo
-void DemoDice(ToolContext& ctx);                        // sample rolls for --demo
+// Adds `count` copies of a bestiary monster (key "Goblin|MM") with average HP.
+bool AddMonsterToEncounter(ToolContext& ctx, const std::string& key, int count);
+void DrawNpcPage(ToolContext& ctx);
+// "Save as NPC note" dialog (Names and NPC pages): `lines` are appended to the note body and
+// `properties` set in its frontmatter.
+void OpenNpcNoteDialog(const std::string& name, const std::vector<std::string>& lines = {},
+                       const std::vector<std::pair<std::string, std::string>>& properties = {});
+void DrawNpcNoteDialog(ToolContext& ctx);
+void DemoLoot(ToolContext& ctx); // sample hoard for --demo
+void DemoDice(ToolContext& ctx); // sample rolls for --demo
+void DemoNpc(ToolContext& ctx);  // sample NPC for --demo
 
 // Settings sections.
 void DrawDataSettings(ToolContext& ctx);

@@ -1,6 +1,7 @@
 #include "core/campaign.h"
 #include "core/config.h"
 #include "core/names.h"
+#include "core/note.h"
 #include "core/spells.h" // line-list load/save helpers
 #include "core/statblock.h"
 #include "core/storage.h"
@@ -138,6 +139,8 @@ void DrawGenerator(ToolContext& ctx, NamePageState& s) {
 struct NpcNoteDialog {
     bool open = false;
     std::string name, folder, templatePath;
+    std::vector<std::string> lines;                              // appended to the body
+    std::vector<std::pair<std::string, std::string>> properties; // set in the frontmatter
 };
 
 NpcNoteDialog& npcDialog() {
@@ -158,10 +161,13 @@ std::string todayDate() {
     return buffer;
 }
 
-void OpenNpcDialog(const std::string& name) {
+void OpenNpcDialog(const std::string& name, const std::vector<std::string>& lines = {},
+                   const std::vector<std::pair<std::string, std::string>>& properties = {}) {
     const dnd::VaultIndex& vault = vaultStore().index();
     NpcNoteDialog& d = npcDialog();
     d.name = name;
+    d.lines = lines;
+    d.properties = properties;
     d.folder = dnd::folderForTag(vault, "npc");
     d.templatePath.clear();
     for (const auto& n : vault.notes()) // prefer the vault's NPC template
@@ -216,6 +222,17 @@ void DrawNpcDialog(ToolContext& ctx) {
         std::string text = "---\ntags:\n  - npc\n---\n# " + title + "\n";
         if (!d.templatePath.empty())
             if (const auto tpl = vault.text(d.templatePath)) text = dnd::applyTemplate(*tpl, title, todayDate());
+        if (!d.properties.empty() || !d.lines.empty()) {
+            dnd::Note note = dnd::Note::parse(text);
+            for (const auto& [key, value] : d.properties)
+                if (!value.empty()) note.set(key, value);
+            if (!d.lines.empty()) {
+                if (!note.body.empty() && note.body.back() != '\n') note.body += '\n';
+                note.body += "\n## NPC details\n\n";
+                for (const auto& l : d.lines) note.body += l + "\n";
+            }
+            text = note.serialize();
+        }
         std::string error;
         if (dnd::writeFileAtomic(vault.absolutePath(rel), text, &error)) {
             store.refreshSoon();
@@ -319,7 +336,7 @@ void QuickGenerateNames(ToolContext& ctx) { generate(ctx, state()); }
 
 void DrawNamePage(ToolContext& ctx) {
     NamePageState& s = state();
-    DrawNpcDialog(ctx);
+    DrawNpcNoteDialog(ctx);
     if (!s.openNote.empty()) {
         OpenNoteInBrowser(ctx, s.openNote);
         s.openNote.clear();
@@ -351,5 +368,12 @@ void DrawNamePage(ToolContext& ctx) {
     ui::EndCard();
     ImGui::EndGroup();
 }
+
+void OpenNpcNoteDialog(const std::string& name, const std::vector<std::string>& lines,
+                       const std::vector<std::pair<std::string, std::string>>& properties) {
+    OpenNpcDialog(name, lines, properties);
+}
+
+void DrawNpcNoteDialog(ToolContext& ctx) { DrawNpcDialog(ctx); }
 
 } // namespace MyApp

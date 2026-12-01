@@ -1293,6 +1293,13 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
 
 dnd::Encounter& CurrentEncounter() { return state().encounter; }
 
+bool AddMonsterToEncounter(ToolContext& ctx, const std::string& key, int count) {
+    const dnd::Monster* m = FindMonster(key);
+    if (!m) return false;
+    addMonster(ctx, *m, std::max(1, count), false);
+    return true;
+}
+
 void OpenMonsterPicker(const std::string& search) {
     state().openPicker = 3;
     state().monsterTab = 0;

@@ -75,6 +75,8 @@ AppState& state() {
              "Roll, point-buy or assign the standard array, with bonuses", DrawAbilityPage},
             {"spells", ICON_FA_BOOK_OPEN, "Spells", "Manage spell lists and prepare spells at random", DrawSpellPage},
             {"names", ICON_FA_SIGNATURE, "Names", "Names for NPCs, places and last-minute characters", DrawNamePage},
+            {"npcs", ICON_FA_USER_SECRET, "NPCs", "Quick NPCs with personality, a stat block and a vault note",
+             DrawNpcPage},
             {"encounter", ICON_FA_KHANDA, "Encounter", "Initiative, turns, hit points and conditions",
              DrawEncounterPage},
             {"loot", ICON_FA_COINS, "Loot", "Treasure for individual monsters and hoards", DrawLootPage},
@@ -417,6 +419,7 @@ void RunDemo(ToolContext& ctx) {
     DemoEncounter(ctx);
     DemoLoot(ctx);
     DemoDice(ctx);
+    DemoNpc(ctx);
 }
 
 void goTo(AppState& app, const char* id) {
