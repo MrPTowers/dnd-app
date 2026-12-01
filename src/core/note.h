@@ -56,7 +56,7 @@ private:
 
     std::vector<NoteProperty> properties_;
     bool hasFrontmatter_ = false;
-    bool crlf_ = false; // file used Windows line endings
+    bool crlf_ = false;                                  // file used Windows line endings
     std::string openFence_ = "---", closeFence_ = "---"; // kept as written (may have trailing spaces)
 };
 

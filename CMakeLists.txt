@@ -53,6 +53,7 @@ add_library(dnd_core STATIC
     src/core/log.cpp
     src/core/storage.cpp
     src/core/note.cpp
+    src/core/session.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -126,6 +127,7 @@ if(DND_BUILD_APP)
         src/ui/gallery_page.cpp
         src/ui/history.cpp
         src/ui/shell_extras.cpp
+        src/ui/autosave.cpp
     )
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
@@ -177,6 +179,7 @@ if(DND_BUILD_TESTS)
         tests/test_text.cpp
         tests/test_log.cpp
         tests/test_note_storage.cpp
+        tests/test_session.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

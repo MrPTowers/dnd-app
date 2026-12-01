@@ -15,9 +15,7 @@ struct FileStamp {
     std::uintmax_t size = 0;
     std::int64_t modified = 0; // file clock ticks; only compared for equality
 
-    bool operator==(const FileStamp& o) const {
-        return exists == o.exists && size == o.size && modified == o.modified;
-    }
+    bool operator==(const FileStamp& o) const { return exists == o.exists && size == o.size && modified == o.modified; }
     bool operator!=(const FileStamp& o) const { return !(*this == o); }
 };
 

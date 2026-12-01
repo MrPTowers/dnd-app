@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/encounter.h"
 #include "core/rng.h"
 #include "core/settings.h"
 
@@ -42,6 +43,9 @@ void DemoLoot(ToolContext& ctx);      // sample hoard for --demo
 
 // Settings sections.
 void DrawDataSettings(ToolContext& ctx);
+
+// The encounter in progress (shared with autosave and campaigns).
+dnd::Encounter& CurrentEncounter();
 
 // "Round 3 - Goblin 2's turn" while combat is running, empty otherwise.
 std::string EncounterStatusLine();

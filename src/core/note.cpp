@@ -162,10 +162,11 @@ Note Note::parse(const std::string& text) {
             prop.lines.push_back(lines[i++]);
         }
         const std::string v = trim(value);
-        const bool allItems = !continuation.empty() && std::all_of(continuation.begin(), continuation.end(), [](const std::string& l) {
-            const std::string t = trim(l);
-            return t.empty() || t[0] == '-';
-        });
+        const bool allItems =
+            !continuation.empty() && std::all_of(continuation.begin(), continuation.end(), [](const std::string& l) {
+                const std::string t = trim(l);
+                return t.empty() || t[0] == '-';
+            });
         if (continuation.empty() && v.size() >= 2 && v.front() == '[' && v.back() == ']') {
             prop.kind = NoteProperty::Kind::List;
             prop.items = parseFlowList(v);
@@ -280,9 +281,9 @@ void Note::setList(const std::string& key, const std::vector<std::string>& items
 }
 
 void Note::remove(const std::string& key) {
-    properties_.erase(std::remove_if(properties_.begin(), properties_.end(),
-                                     [&](const NoteProperty& p) { return p.key == key; }),
-                      properties_.end());
+    properties_.erase(
+        std::remove_if(properties_.begin(), properties_.end(), [&](const NoteProperty& p) { return p.key == key; }),
+        properties_.end());
 }
 
 std::vector<std::string> Note::tags() const {

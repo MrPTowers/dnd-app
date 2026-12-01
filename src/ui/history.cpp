@@ -35,4 +35,9 @@ const std::deque<HistoryEntry>& History() { return entries(); }
 
 void ClearHistory() { entries().clear(); }
 
+void RestoreHistory(std::deque<HistoryEntry> list) {
+    entries() = std::move(list);
+    while (entries().size() > kMaxEntries) entries().pop_back();
+}
+
 } // namespace MyApp

@@ -30,6 +30,7 @@
 #include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/application.h"
+#include "ui/autosave.h"
 #include "ui/fonts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -283,6 +284,7 @@ int main(int argc, char** argv) {
         MyApp::saveSettings();
     }
 
+    MyApp::SaveSessionNow();
     dnd::log::info("Shutting down");
     if (!screenshot) dnd::log::endSession();
 

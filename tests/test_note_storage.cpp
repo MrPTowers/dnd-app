@@ -42,7 +42,7 @@ TEST(note_edits_keep_other_properties_verbatim) {
     note.set("location", "Annabar: the Prancing Pony");
     note.setList("party", {"Elm", "Leif", "Caelum"});
     const std::string out = note.serialize();
-    CHECK(out.find("date: 2026-04-26 \n") != std::string::npos);   // untouched line kept, trailing space too
+    CHECK(out.find("date: 2026-04-26 \n") != std::string::npos);        // untouched line kept, trailing space too
     CHECK(out.find("tags: \n\t- dnd/session \n") != std::string::npos); // tab-indented list kept
     CHECK(out.find("session: 16\n") != std::string::npos);
     CHECK(out.find("location: \"Annabar: the Prancing Pony\"\n") != std::string::npos);
