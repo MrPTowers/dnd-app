@@ -52,6 +52,11 @@ void OpenMonsterPicker(const std::string& search = ""); // opens the add-monster
 bool AddMonsterToEncounter(ToolContext& ctx, const std::string& key, int count);
 void DrawNpcPage(ToolContext& ctx);
 void DrawShopPage(ToolContext& ctx);
+void DrawReferencePage(ToolContext& ctx);
+// Shows a page next frame (for code without a ToolContext).
+void RequestPage(const std::string& id);
+// Opens a reference link ("spell:Fireball|XPHB", "condition:Grappled|") on the Reference page.
+void OpenReferenceLink(const std::string& link);
 // Spells prepared today on the Spells page, if `listName` is its current list.
 std::vector<std::string> PreparedSpellsFor(const std::string& listName);
 // "Save as NPC note" dialog (Names and NPC pages): `lines` are appended to the note body and

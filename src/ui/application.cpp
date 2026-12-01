@@ -432,6 +432,11 @@ void RunDemo(ToolContext& ctx) {
     DemoShop(ctx);
 }
 
+std::string& pendingPage() {
+    static std::string id;
+    return id;
+}
+
 // Shows a page: in workspace mode as a (focused) tab, otherwise as the current page.
 // Settings isn't a workspace tab, so it always leaves the workspace.
 void goTo(AppState& app, const char* id) {
@@ -728,6 +733,11 @@ void Configure(const LaunchOptions& options, float dpiScale) {
 void RenderUI() {
     AppState& app = state();
     ToolContext ctx{app.rng, fiveTools(), settings(), app.dpiScale, [&app](const char* id) { goTo(app, id); }};
+    if (!pendingPage().empty()) {
+        const std::string id = pendingPage();
+        pendingPage().clear();
+        goTo(app, id.c_str());
+    }
 
     vaultStore().tick();
 
@@ -773,5 +783,7 @@ void RenderUI() {
     DrawToasts();
     AutosaveTick();
 }
+
+void RequestPage(const std::string& id) { pendingPage() = id; }
 
 } // namespace MyApp
