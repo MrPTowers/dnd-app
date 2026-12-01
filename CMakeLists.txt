@@ -22,6 +22,7 @@ add_library(dnd_core STATIC
     src/core/dc.cpp
     src/core/ability_scores.cpp
     src/core/spells.cpp
+    src/core/names.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -51,6 +52,7 @@ if(DND_BUILD_APP)
         src/ui/dc_window.cpp
         src/ui/ability_window.cpp
         src/ui/spell_window.cpp
+        src/ui/name_window.cpp
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui)
     dnd_set_warnings(${PROJECT_NAME})
@@ -65,6 +67,7 @@ if(DND_BUILD_TESTS)
         tests/test_dc.cpp
         tests/test_ability_scores.cpp
         tests/test_spells.cpp
+        tests/test_names.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     dnd_set_warnings(dnd_tests)
