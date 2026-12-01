@@ -243,6 +243,38 @@ int adjustDamage(int amount, const std::string& type, const std::vector<std::str
     return amount;
 }
 
+std::vector<Combatant> templateCombatants(const std::vector<Combatant>& combatants) {
+    std::vector<Combatant> out;
+    for (Combatant c : combatants) {
+        if (c.isPlayer) continue;
+        c.hp = c.maxHp;
+        c.initiative = c.isLair ? 20 : 0;
+        c.conditions = 0;
+        c.timers.clear();
+        c.tempHp = 0;
+        c.concentrating = false;
+        c.concentrationNote.clear();
+        c.reactionUsed = false;
+        c.legendaryActionsUsed = c.legendaryResistancesUsed = 0;
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+CombatSummary summarizeCombat(const Encounter& encounter, int partySize) {
+    CombatSummary s;
+    s.rounds = encounter.round();
+    for (const Combatant& c : encounter.combatants()) {
+        if (c.isPlayer) ++s.pcs;
+        if (!c.isDefeated()) continue;
+        s.defeated.push_back(c.name);
+        s.xpTotal += c.xp;
+    }
+    if (s.pcs == 0) s.pcs = std::max(0, partySize);
+    s.xpEach = s.pcs > 0 ? s.xpTotal / s.pcs : 0;
+    return s;
+}
+
 int concentrationDc(int damage) { return std::clamp(damage / 2, 10, 30); }
 
 void Encounter::heal(int id, int amount) {

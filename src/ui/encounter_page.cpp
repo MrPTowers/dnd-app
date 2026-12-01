@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -94,10 +95,18 @@ struct EncounterPageState {
     // Damage type for the exact-HP popup ("" = untyped) and new-condition duration
     std::string damageType;
     std::string concentrationNote; // popup buffer
-    int durationRounds = 0;        // 0 = until removed
-    int durationAnchor = 0;        // combatant whose turn counts (0 = the affected creature)
-    int durationAtEnd = 1;         // 1 = end of turn, 0 = start
-    int openPicker = 0;            // frames until the add-monster popup opens (0 = not requested)
+    // Combat log (this session) and the summary shown after "End combat"
+    struct LogLine {
+        int round;
+        std::string text;
+    };
+    std::vector<LogLine> log;
+    std::optional<dnd::CombatSummary> summary;
+    bool saveAsTemplate = false;
+    int durationRounds = 0; // 0 = until removed
+    int durationAnchor = 0; // combatant whose turn counts (0 = the affected creature)
+    int durationAtEnd = 1;  // 1 = end of turn, 0 = start
+    int openPicker = 0;     // frames until the add-monster popup opens (0 = not requested)
 };
 
 EncounterPageState& state() {
@@ -105,9 +114,23 @@ EncounterPageState& state() {
     return s;
 }
 
+void logEvent(EncounterPageState& s, const std::string& text) {
+    s.log.push_back({s.encounter.round(), text});
+    if (s.log.size() > 500) s.log.erase(s.log.begin());
+}
+
+void logTurn(EncounterPageState& s) {
+    const dnd::Encounter& e = s.encounter;
+    if (e.activeIndex() >= 0) logEvent(s, e.combatants()[static_cast<std::size_t>(e.activeIndex())].name + "'s turn");
+}
+
 // Next turn, with a toast for every condition that ran out.
 void advanceTurn(EncounterPageState& s) {
-    for (const auto& message : s.encounter.nextTurn()) Toast(ICON_FA_HOURGLASS_END "  " + message, ToastKind::Info);
+    for (const auto& message : s.encounter.nextTurn()) {
+        Toast(ICON_FA_HOURGLASS_END "  " + message, ToastKind::Info);
+        logEvent(s, message);
+    }
+    logTurn(s);
 }
 
 // Applies damage (after the monster's resistances for `type`) and queues a concentration check.
@@ -122,7 +145,12 @@ void dealDamage(EncounterPageState& s, dnd::Combatant& c, int amount, const std:
                                         : " (vulnerable)"),
                   ToastKind::Info);
     }
+    const bool wasUp = c.hp > 0;
     const auto r = s.encounter.applyDamage(c.id, final);
+    std::string line = c.name + " takes " + std::to_string(final) + (type.empty() ? "" : " " + type) + " damage";
+    if (r.absorbed > 0) line += " (" + std::to_string(r.absorbed) + " to temporary HP)";
+    logEvent(s, line + " - " + std::to_string(c.hp) + "/" + std::to_string(c.maxHp) + " HP");
+    if (wasUp && c.hp <= 0) logEvent(s, c.name + (c.isPlayer ? " drops to 0 HP" : " is defeated"));
     if (r.concentrationDc > 0) {
         s.checks.erase(std::remove_if(s.checks.begin(), s.checks.end(),
                                       [&c](const EncounterPageState::PendingCheck& p) { return p.id == c.id; }),
@@ -440,6 +468,124 @@ void removeWithUndo(EncounterPageState& s, int id) {
     });
 }
 
+// Adds a saved template's monsters with fresh HP (rolled if "Roll HP" is chosen in the picker).
+void addTemplate(EncounterPageState& s, ToolContext& ctx, const dnd::SavedEncounter& t) {
+    int added = 0;
+    for (dnd::Combatant c : dnd::templateCombatants(t.combatants)) {
+        if (c.isLair) {
+            s.encounter.addLair(c.name);
+            continue;
+        }
+        if (s.rollHp)
+            if (const dnd::Monster* m = FindMonster(c.monster))
+                if (const auto dice = dnd::DiceExpression::parse(m->hitDice))
+                    c.maxHp = c.hp = std::max(1, dice->roll(ctx.rng).total);
+        s.encounter.add(c);
+        ++added;
+    }
+    s.encounter.sortByInitiative();
+    logEvent(s, "Added template " + t.name);
+    Toast("Added " + std::to_string(added) + " combatants from \"" + t.name + "\"", ToastKind::Success);
+}
+
+void DrawTemplatePopup(EncounterPageState& s, ToolContext& ctx) {
+    if (!ImGui::BeginPopup("add_template")) return;
+    const auto& encounters = campaigns().encounters;
+    bool any = false;
+    for (std::size_t i = 0; i < encounters.size(); ++i) {
+        const auto& t = encounters[i];
+        if (t.status != "template") continue;
+        any = true;
+        ImGui::PushID(static_cast<int>(i));
+        int xp = 0;
+        for (const auto& c : t.combatants) xp += c.xp;
+        const std::string label = t.name + "   (" + std::to_string(t.combatants.size()) + " combatants" +
+                                  (xp > 0 ? ", " + std::to_string(xp) + " XP" : "") + ")";
+        if (ImGui::Selectable(label.c_str())) {
+            addTemplate(s, ctx, t);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::PopID();
+    }
+    if (!any) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24);
+        ImGui::TextColored(palette().textMuted, "No templates yet. Use \"Save to campaign\" with \"As a template\" "
+                                                "to save the current monsters.");
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::EndPopup();
+}
+
+// Shown after "End combat" until dismissed.
+void DrawCombatSummary(EncounterPageState& s) {
+    if (!s.summary) return;
+    const Palette& p = palette();
+    const dnd::CombatSummary& sum = *s.summary;
+    ui::BeginCard("combat_summary", "Combat over", ICON_FA_FLAG_CHECKERED);
+    ImGui::Text("%d %s", sum.rounds, sum.rounds == 1 ? "round" : "rounds");
+    ImGui::SameLine(0, 24);
+    std::string defeated;
+    for (const auto& n : sum.defeated) defeated += (defeated.empty() ? "" : ", ") + n;
+    ImGui::TextColored(p.textMuted, "Defeated:");
+    ImGui::SameLine();
+    ImGui::TextUnformatted(defeated.empty() ? "none" : defeated.c_str());
+    ImGui::TextColored(p.accent, ICON_FA_STAR "  %d XP", sum.xpTotal);
+    if (sum.pcs > 0) {
+        ImGui::SameLine();
+        ImGui::Text("= %d each for %d characters", sum.xpEach, sum.pcs);
+    }
+    ui::Tooltip("XP from defeated monsters");
+    std::vector<std::string> lines = {"- Rounds: " + std::to_string(sum.rounds),
+                                      "- Defeated: " + (defeated.empty() ? std::string("none") : defeated)};
+    if (sum.xpTotal > 0)
+        lines.push_back("- XP: " + std::to_string(sum.xpTotal) +
+                        (sum.pcs > 0 ? " (" + std::to_string(sum.xpEach) + " each)" : ""));
+    if (campaigns().active()) {
+        if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Add to session note")) {
+            auto all = CombatSummaryLines(); // party HP, conditions, loot
+            all.insert(all.begin(), lines.begin(), lines.end());
+            all.erase(std::remove_if(all.begin() + static_cast<std::ptrdiff_t>(lines.size()), all.end(),
+                                     [](const std::string& l) {
+                                         return l.rfind("- Defeated:", 0) == 0 || l.rfind("- XP:", 0) == 0;
+                                     }),
+                      all.end());
+            AppendToSession("Combat summary", all);
+        }
+        ImGui::SameLine();
+    }
+    std::string text;
+    for (const auto& l : lines) text += l + "\n";
+    ui::CopyButton("copy_summary", text, "Copy the summary");
+    ImGui::SameLine();
+    if (ImGui::Button("Dismiss")) s.summary.reset();
+    ui::EndCard();
+    ImGui::Spacing();
+}
+
+void DrawCombatLog(EncounterPageState& s) {
+    if (s.log.empty()) return;
+    ImGui::Spacing();
+    const std::string header = std::string(ICON_FA_SCROLL "  Combat log (") + std::to_string(s.log.size()) + ")###log";
+    if (!ImGui::CollapsingHeader(header.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
+    std::string text;
+    for (const auto& l : s.log) text += (l.round > 0 ? "R" + std::to_string(l.round) + "  " : "") + l.text + "\n";
+    ui::CopyButton("copy_log", text, "Copy the log");
+    ImGui::SameLine();
+    if (ImGui::SmallButton(ICON_FA_BROOM "  Clear")) s.log.clear();
+    const float fs = ImGui::GetFontSize();
+    ImGui::BeginChild("##log", ImVec2(0, std::min(fs * 14, fs * 1.6f * static_cast<float>(s.log.size()) + fs)),
+                      ImGuiChildFlags_Borders);
+    for (const auto& l : s.log) {
+        if (l.round > 0) {
+            ImGui::TextColored(palette().textMuted, "R%d", l.round);
+            ImGui::SameLine(fs * 2.5f);
+        }
+        ImGui::TextUnformatted(l.text.c_str());
+    }
+    if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4) ImGui::SetScrollHereY(1.0f);
+    ImGui::EndChild();
+}
+
 void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
     AddForm& f = s.form;
     const float num = ImGui::GetFontSize() * 4.5f;
@@ -500,6 +646,12 @@ void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
     ui::Tooltip("Monsters from the 5etools bestiary or your vault's stat block notes, with AC, HP and initiative "
                 "filled in");
     DrawAddMonsterPopup(s, ctx);
+    if (campaigns().active()) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_FA_LAYER_GROUP "  Add from template...")) ImGui::OpenPopup("add_template");
+        ui::Tooltip("Encounter templates saved in this campaign");
+        DrawTemplatePopup(s, ctx);
+    }
 }
 
 // Encounter difficulty from the campaign party (or a manual party) and the monsters' XP.
@@ -616,6 +768,9 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
         if (ui::PrimaryButton(ICON_FA_PLAY "  Start combat")) {
             e.sortByInitiative();
             e.start();
+            s.summary.reset();
+            logEvent(s, "Combat starts");
+            logTurn(s);
         }
         ImGui::EndDisabled();
         return;
@@ -656,12 +811,14 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
     ui::Tooltip("Space");
     ImGui::SameLine();
     if (ui::DangerButton(ICON_FA_FLAG_CHECKERED "  End combat", ImVec2(bw, 0)))
-        ui::RequestConfirm("End combat?", "Initiative order and HP are kept; the round counter resets.", "End combat",
-                           [&s] {
-                               PushHistory("encounter", ICON_FA_KHANDA, "Encounter",
-                                           "Combat ended after " + std::to_string(s.encounter.round()) + " rounds");
-                               s.encounter.end();
-                           });
+        ui::RequestConfirm(
+            "End combat?", "Initiative order and HP are kept; the round counter resets.", "End combat", [&s] {
+                PushHistory("encounter", ICON_FA_KHANDA, "Encounter",
+                            "Combat ended after " + std::to_string(s.encounter.round()) + " rounds");
+                s.summary = dnd::summarizeCombat(s.encounter, static_cast<int>(campaigns().party.size()));
+                logEvent(s, "Combat ends after " + std::to_string(s.encounter.round()) + " rounds");
+                s.encounter.end();
+            });
     ImGui::EndGroup();
 }
 
@@ -747,6 +904,9 @@ void DrawConcentrationChecks(EncounterPageState& s, ToolContext& ctx) {
         if (ImGui::Button(ICON_FA_CHECK "  Passed")) resolved = true;
         ImGui::SameLine();
         if (ui::DangerButton(ICON_FA_XMARK "  Failed")) resolved = failed = true;
+        if (resolved)
+            logEvent(s, c->name + (failed ? " loses concentration" : " keeps concentration") +
+                            (c->concentrationNote.empty() ? "" : " on " + c->concentrationNote));
         if (failed) c->concentrating = false;
         ui::EndCard();
         ImGui::PopID();
@@ -779,7 +939,10 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
             }
             ui::ShowTooltip(tip.c_str());
         }
-        if (closed) c.clearCondition(i);
+        if (closed) {
+            c.clearCondition(i);
+            logEvent(s, c.name + " is no longer " + dnd::toLower(dnd::kConditionNames[i]));
+        }
         ImGui::SameLine();
     }
     if (ImGui::SmallButton(ICON_FA_PLUS "##cond")) {
@@ -819,8 +982,11 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
             if (ImGui::Checkbox(label.c_str(), &on)) {
                 if (!on) {
                     c.clearCondition(i);
+                    logEvent(s, c.name + " is no longer " + dnd::toLower(dnd::kConditionNames[i]));
                 } else {
                     c.toggleCondition(i);
+                    logEvent(s, c.name + " is " + dnd::toLower(dnd::kConditionNames[i]) +
+                                    (s.durationRounds > 0 ? " (" + std::to_string(s.durationRounds) + " rounds)" : ""));
                     if (s.durationRounds > 0)
                         c.timers.push_back(
                             {i, s.durationRounds, s.durationAnchor ? s.durationAnchor : c.id, s.durationAtEnd == 1});
@@ -836,8 +1002,11 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
     const int delta = ui::HpBar("hp", c.hp, c.maxHp, ImGui::GetFontSize() * (compact ? 5.0f : 6.5f), !compact);
     if (delta < 0)
         dealDamage(s, c, -delta);
-    else if (delta > 0)
+    else if (delta > 0) {
         s.encounter.heal(c.id, delta);
+        logEvent(s, c.name + " heals " + std::to_string(delta) + " - " + std::to_string(c.hp) + "/" +
+                        std::to_string(c.maxHp) + " HP");
+    }
     if (c.tempHp > 0) {
         ImGui::SameLine();
         ImGui::TextColored(p.info, "+%d", c.tempHp);
@@ -883,11 +1052,14 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
         ImGui::SameLine();
         if (ImGui::Button("Heal")) {
             s.encounter.heal(c.id, s.exactHp);
+            logEvent(s, c.name + " heals " + std::to_string(s.exactHp) + " - " + std::to_string(c.hp) + "/" +
+                            std::to_string(c.maxHp) + " HP");
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
         if (ImGui::Button("Temp HP")) {
             s.encounter.grantTempHp(c.id, s.exactHp);
+            logEvent(s, c.name + " gains " + std::to_string(s.exactHp) + " temporary HP");
             ImGui::CloseCurrentPopup();
         }
         ui::Tooltip("Temporary hit points don't stack: the higher value is kept");
@@ -1175,6 +1347,8 @@ void DemoEncounter(ToolContext& ctx) {
     }
     s.encounter.rollInitiative(ctx.rng, true);
     s.encounter.start();
+    logEvent(s, "Combat starts");
+    logTurn(s);
     s.encounter.nextTurn();
     auto& list = s.encounter.combatants();
     for (auto& c : list) {
@@ -1257,6 +1431,7 @@ void DrawEncounterPage(ToolContext& ctx) {
     ImGui::Spacing();
 
     DrawConcentrationChecks(s, ctx);
+    DrawCombatSummary(s);
 
     if (!e.combatants().empty()) {
         ui::BeginCard("difficulty");
@@ -1294,8 +1469,11 @@ void DrawEncounterPage(ToolContext& ctx) {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
             const bool enter =
                 ImGui::InputTextWithHint("##name", "Encounter name", &name, ImGuiInputTextFlags_EnterReturnsTrue);
+            ImGui::Checkbox("As a template", &s.saveAsTemplate);
+            ui::Tooltip("Monsters only, at full HP with no initiative, ready to add again later");
             ImGui::BeginDisabled(name.empty());
-            if ((ui::PrimaryButton("Save") || (enter && !name.empty())) && SaveCurrentEncounter(name)) {
+            if ((ui::PrimaryButton("Save") || (enter && !name.empty())) &&
+                (s.saveAsTemplate ? SaveEncounterTemplate(name) : SaveCurrentEncounter(name))) {
                 name.clear();
                 ImGui::CloseCurrentPopup();
             }
@@ -1328,6 +1506,7 @@ void DrawEncounterPage(ToolContext& ctx) {
                 std::string(ICON_FA_SKULL "  Defeated (") + std::to_string(defeated) + ")###defeated";
             if (ImGui::CollapsingHeader(header.c_str())) DrawCombatantRows(s, true, "##defeated_rows");
         }
+        DrawCombatLog(s);
     };
     auto drawCard = [&] {
         ui::BeginCard("statblock_card");

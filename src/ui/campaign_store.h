@@ -45,6 +45,8 @@ CampaignStore& campaigns();
 // Tool integration (all no-ops returning false without an open campaign).
 bool AddPartyToEncounter();                                                 // adds missing party members as PCs
 bool SaveCurrentEncounter(const std::string& name, bool overwrite = false); // false + toast on failure
+// Saves the current monsters (no PCs, fresh HP, no initiative) as an encounter template.
+bool SaveEncounterTemplate(const std::string& name, bool overwrite = false);
 bool AddLootToLog(const std::string& title, const std::vector<std::string>& lines);
 
 // ---- Session notes (need the vault index) ----

@@ -127,6 +127,26 @@ TEST(campaign_encounter_table_round_trip) {
     CHECK(back.combatants[1].isPlayer && back.combatants[1].initiativeModifier == -1);
     CHECK(back.notes == e.notes);
 
+    // Monster reference, XP and the lair entry survive a round trip.
+    dnd::SavedEncounter t;
+    t.name = "Dragon";
+    t.status = "template";
+    dnd::Combatant d;
+    d.name = "Adult Red Dragon";
+    d.monster = "Adult Red Dragon|MM";
+    d.xp = 18000;
+    dnd::Combatant lair;
+    lair.name = "Lair actions";
+    lair.isLair = true;
+    lair.initiative = 20;
+    t.combatants = {d, lair};
+    const auto tb = dnd::parseEncounterNote(dnd::encounterNoteText(t), "Dragon");
+    CHECK(tb.status == "template" && tb.combatants.size() == 2);
+    if (tb.combatants.size() == 2) {
+        CHECK(tb.combatants[0].monster == "Adult Red Dragon|MM" && tb.combatants[0].xp == 18000);
+        CHECK(tb.combatants[1].isLair && tb.combatants[1].initiative == 20 && tb.combatants[1].monster.empty());
+    }
+
     // A table edited by hand in Obsidian: reordered columns, a [[link]], missing columns.
     const auto hand =
         dnd::parseEncounterNote("# X\n\n| Name | AC | HP |\n|---|---|---|\n| [[Medire Thorne]] | 13 | 30 |\n", "X");

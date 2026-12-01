@@ -305,13 +305,17 @@ std::string encounterNoteText(const SavedEncounter& e, const std::string& existi
     note.set("turn", e.activeIndex >= 0 ? e.activeIndex + 1 : 0);
 
     std::string body = "# " + e.name + "\n\n";
-    body += "| Name | Type | Init mod | Initiative | HP | Max HP | AC | Conditions |\n";
-    body += "| --- | --- | --- | --- | --- | --- | --- | --- |\n";
+    body += "| Name | Type | Init mod | Initiative | HP | Max HP | AC | Conditions | XP | Monster |\n";
+    body += "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
     for (const Combatant& c : e.combatants) {
-        body += "| " + escapeCell(c.name) + " | " + (c.isPlayer ? "PC" : "NPC") + " | " +
-                signedText(c.initiativeModifier) + " | " + std::to_string(c.initiative) + " | " + std::to_string(c.hp) +
-                " | " + std::to_string(c.maxHp) + " | " + std::to_string(c.armorClass) + " | " +
-                escapeCell(conditionsText(c)) + " |\n";
+        body += "| " + escapeCell(c.name) + " | " +
+                (c.isPlayer ? "PC"
+                 : c.isLair ? "Lair"
+                            : "NPC") +
+                " | " + signedText(c.initiativeModifier) + " | " + std::to_string(c.initiative) + " | " +
+                std::to_string(c.hp) + " | " + std::to_string(c.maxHp) + " | " + std::to_string(c.armorClass) + " | " +
+                escapeCell(conditionsText(c)) + " | " + (c.xp > 0 ? std::to_string(c.xp) : "") + " | " +
+                escapeCell(c.monster) + " |\n";
     }
     if (!e.notes.empty()) body += "\n" + e.notes;
     if (body.back() != '\n') body += '\n';
@@ -342,7 +346,8 @@ SavedEncounter parseEncounterNote(const std::string& text, const std::string& na
         return -1;
     };
     const int cType = column("Type"), cMod = column("Init mod"), cInit = column("Initiative"), cHp = column("HP"),
-              cMax = column("Max HP"), cAc = column("AC"), cCond = column("Conditions");
+              cMax = column("Max HP"), cAc = column("AC"), cCond = column("Conditions"), cXp = column("XP"),
+              cMonster = column("Monster");
     std::size_t tableEnd = i;
     if (i < lines.size()) {
         int nextId = 1;
@@ -363,6 +368,9 @@ SavedEncounter parseEncounterNote(const std::string& text, const std::string& na
             cb.hp = std::clamp(toInt(cell(cHp), cb.maxHp), 0, cb.maxHp);
             cb.armorClass = toInt(cell(cAc), 10);
             cb.conditions = parseConditions(cell(cCond));
+            cb.isLair = equalsIgnoreCase(cell(cType), "Lair");
+            cb.xp = std::max(0, toInt(cell(cXp), 0));
+            cb.monster = cell(cMonster);
             if (!cb.name.empty()) e.combatants.push_back(cb);
         }
     }
