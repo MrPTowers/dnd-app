@@ -65,6 +65,7 @@ void replan(ReorgState& s) {
     dnd::ReorgOptions options;
     options.includedFolders.assign(s.folders.begin(), s.folders.end());
     options.sessionGroups = s.sessionGroups;
+    options.campaignFolders = campaigns().campaignFolders;
     s.plan = s.folders.empty() ? std::vector<dnd::PlannedMove>{} : dnd::planReorganization(vault, options);
     s.approved.assign(s.plan.size(), true);
     for (std::size_t i = 0; i < s.plan.size(); ++i)
@@ -87,17 +88,35 @@ void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
     const Palette& p = palette();
     ui::SectionLabel("Folders to tidy");
     ImGui::TextColored(p.textMuted, "Only notes inside ticked folders can move.");
-    // Top-level folders (and the root) with note counts.
+    // Top-level folders, plus the world folder's sections and campaigns so they can be picked
+    // separately. Root notes are DM tools and never move.
+    const std::string world = dnd::detectWorldFolder(vault);
+    const auto& campaignList = campaigns().campaignFolders;
     std::map<std::string, int> counts;
+    auto sectionOf = [&](const std::string& folder) {
+        for (const auto& c : campaignList)
+            if (folder == c || folder.rfind(c + "/", 0) == 0) return c;
+        std::string top = folder.substr(0, folder.find('/'));
+        if (top != world || folder == world) return top;
+        const auto second = folder.find('/', world.size() + 1);
+        return folder.substr(0, second);
+    };
     for (const auto& n : vault.notes()) {
-        if (dnd::isProtectedFolder(n.folder)) continue;
-        ++counts[n.folder.substr(0, n.folder.find('/'))];
+        if (n.folder.empty() || dnd::isProtectedFolder(n.folder)) continue;
+        ++counts[sectionOf(n.folder)];
     }
-    ImGui::BeginChild("##folders", ImVec2(0, ImGui::GetFontSize() * 9), ImGuiChildFlags_Borders);
+    ImGui::BeginChild("##folders", ImVec2(0, ImGui::GetFontSize() * 11), ImGuiChildFlags_Borders);
     for (const auto& [folder, count] : counts) {
         bool on = s.folders.count(folder) > 0;
-        const std::string label = (folder.empty() ? std::string("(vault root notes)") : folder) + "  (" +
-                                  std::to_string(count) + ")##" + folder;
+        const bool isCampaign = std::find(campaignList.begin(), campaignList.end(), folder) != campaignList.end();
+        const bool inWorld = !world.empty() && folder.rfind(world + "/", 0) == 0;
+        const std::string shown = isCampaign ? "    " + folder.substr(folder.rfind('/') + 1)
+                                  : inWorld  ? "    " + folder.substr(world.size() + 1)
+                                             : folder;
+        std::string label = shown;
+        label += isCampaign ? "  (campaign, " : inWorld ? "  (world, " : "  (";
+        label += std::to_string(count) + ")##";
+        label += folder;
         if (ImGui::Checkbox(label.c_str(), &on)) {
             if (on)
                 s.folders.insert(folder);
@@ -107,7 +126,10 @@ void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
         }
     }
     ImGui::EndChild();
-    ImGui::TextColored(p.textMuted, "Templates, attachments, .obsidian and DnD Toolbox folders are never moved.");
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextColored(p.textMuted, "Notes at the vault root (DM tools), Templates, attachments, .obsidian and DnD "
+                                    "Toolbox folders are never moved. Shared world notes never move into a campaign.");
+    ImGui::PopTextWrapPos();
 }
 
 std::string backupRoot() { return dnd::userFile("vault-backups"); }
@@ -235,6 +257,12 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
         label += "  (" + std::to_string(indices.size()) + ")###";
         label += folder;
         if (!ImGui::TreeNode(label.c_str())) continue;
+        const std::string& scope = s.plan[indices.front()].scope;
+        if (!scope.empty()) {
+            ImGui::SameLine();
+            ui::Chip(scope == "world" ? ICON_FA_EARTH_AMERICAS " world" : (ICON_FA_BOOK_ATLAS " " + scope).c_str(),
+                     scope == "world" ? p.info : p.accent);
+        }
         if (!exists) {
             ImGui::SameLine();
             ImGui::TextColored(p.info, "new folder");

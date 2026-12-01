@@ -17,11 +17,14 @@
 namespace dnd {
 
 struct ReorgOptions {
-    // Only notes directly or indirectly inside these folders are considered ("" = notes at
-    // the vault root only).
+    // Only notes directly or indirectly inside these folders are considered. Notes at the
+    // vault root itself are DM tools and never move.
     std::vector<std::string> includedFolders;
     // Session group code -> campaign folder ("HP" -> "Sagar/Campaigns/The Halting Problem").
     std::map<std::string, std::string> sessionGroups;
+    // Campaign folders. Everything else in the world folder is shared by all campaigns, so
+    // shared notes never move into a campaign (sessions and PCs of that campaign excepted).
+    std::vector<std::string> campaignFolders;
 };
 
 struct PlannedMove {
@@ -30,7 +33,11 @@ struct PlannedMove {
     std::string kind;   // tag or type that decided it ("npc", "session", ...)
     std::string reason; // short explanation for the preview
     bool unsure = false;
+    std::string scope; // where it lands: "world", a campaign's name, or "" (outside the world)
 };
+
+// Campaign folder containing `path` ("" if none).
+std::string campaignFolderOf(const std::string& path, const std::vector<std::string>& campaignFolders);
 
 // Folders that are never reorganized: Templates, .obsidian, attachment folders and the
 // app's own "DnD Toolbox" data folders.
