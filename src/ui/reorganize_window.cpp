@@ -1,0 +1,288 @@
+// "Reorganize vault" window: pick the folders to tidy, preview where each note would go
+// (grouped by destination), approve notes one by one and choose folders for the ones the
+// app isn't sure about. Nothing is moved until the plan is applied.
+
+#include "core/campaign.h"
+#include "core/note.h"
+#include "core/reorganize.h"
+#include "core/text.h"
+#include "ui/app_state.h"
+#include "ui/campaign_store.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+#include "ui/tools.h"
+#include "ui/vault_store.h"
+#include "ui/widgets.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace MyApp {
+
+namespace {
+
+struct ReorgState {
+    bool open = false;
+    std::set<std::string> folders; // ticked folders ("" = vault root)
+    std::vector<dnd::PlannedMove> plan;
+    std::vector<bool> approved;
+    std::map<std::string, std::string> sessionGroups;
+    int planFor = -1; // vault generation the plan was made for
+    bool dirty = true;
+    bool groupsLoaded = false;
+    std::string filter;
+};
+
+ReorgState& state() {
+    static ReorgState s;
+    return s;
+}
+
+// Session group -> campaign folder for every campaign with a DnD Toolbox folder.
+std::map<std::string, std::string> loadSessionGroups() {
+    std::map<std::string, std::string> groups;
+    const std::string root = settings().vaultPath;
+    for (const auto& folder : campaigns().campaignFolders)
+        if (const auto c = dnd::Campaign::open(root, folder, false))
+            if (const std::string g = c->sessionGroup(); !g.empty()) groups[g] = folder;
+    return groups;
+}
+
+void replan(ReorgState& s) {
+    const dnd::VaultIndex& vault = vaultStore().index();
+    dnd::ReorgOptions options;
+    options.includedFolders.assign(s.folders.begin(), s.folders.end());
+    options.sessionGroups = s.sessionGroups;
+    s.plan = s.folders.empty() ? std::vector<dnd::PlannedMove>{} : dnd::planReorganization(vault, options);
+    s.approved.assign(s.plan.size(), true);
+    for (std::size_t i = 0; i < s.plan.size(); ++i)
+        if (s.plan[i].unsure) s.approved[i] = false;
+    s.planFor = vault.generation();
+    s.dirty = false;
+}
+
+std::string folderOf(const std::string& path) {
+    const auto slash = path.rfind('/');
+    return slash == std::string::npos ? "" : path.substr(0, slash);
+}
+
+std::string fileOf(const std::string& path) {
+    const auto slash = path.rfind('/');
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
+    const Palette& p = palette();
+    ui::SectionLabel("Folders to tidy");
+    ImGui::TextColored(p.textMuted, "Only notes inside ticked folders can move.");
+    // Top-level folders (and the root) with note counts.
+    std::map<std::string, int> counts;
+    for (const auto& n : vault.notes()) {
+        if (dnd::isProtectedFolder(n.folder)) continue;
+        ++counts[n.folder.substr(0, n.folder.find('/'))];
+    }
+    ImGui::BeginChild("##folders", ImVec2(0, ImGui::GetFontSize() * 9), ImGuiChildFlags_Borders);
+    for (const auto& [folder, count] : counts) {
+        bool on = s.folders.count(folder) > 0;
+        const std::string label = (folder.empty() ? std::string("(vault root notes)") : folder) + "  (" +
+                                  std::to_string(count) + ")##" + folder;
+        if (ImGui::Checkbox(label.c_str(), &on)) {
+            if (on)
+                s.folders.insert(folder);
+            else
+                s.folders.erase(folder);
+            s.dirty = true;
+        }
+    }
+    ImGui::EndChild();
+    ImGui::TextColored(p.textMuted, "Templates, attachments, .obsidian and DnD Toolbox folders are never moved.");
+}
+
+void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
+    const Palette& p = palette();
+    if (s.folders.empty()) {
+        ui::EmptyState(ICON_FA_FOLDER_TREE, "Tick the folders you want to tidy.");
+        return;
+    }
+    int sure = 0, chosen = 0, unsure = 0;
+    for (std::size_t i = 0; i < s.plan.size(); ++i) {
+        if (s.plan[i].unsure && s.plan[i].to.empty())
+            ++unsure;
+        else
+            ++sure;
+        if (s.approved[i]) ++chosen;
+    }
+    ImGui::Text("%d notes would move, %d need a folder from you.", sure, unsure);
+    ImGui::SameLine();
+    ImGui::TextColored(p.accent, "%d approved", chosen);
+    ImGui::SameLine(0, 16);
+    if (ImGui::SmallButton("Approve all")) {
+        for (std::size_t i = 0; i < s.plan.size(); ++i) s.approved[i] = !s.plan[i].to.empty();
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Approve none")) s.approved.assign(s.plan.size(), false);
+    ui::SearchBox("##plan_filter", s.filter, "Filter notes", ImGui::GetFontSize() * 16);
+
+    // After: destination folders with the notes moving into them.
+    std::map<std::string, std::vector<std::size_t>> byFolder;
+    std::vector<std::size_t> pending;
+    for (std::size_t i = 0; i < s.plan.size(); ++i) {
+        if (!s.filter.empty() && !dnd::containsIgnoreCase(s.plan[i].from, s.filter)) continue;
+        if (s.plan[i].to.empty())
+            pending.push_back(i);
+        else
+            byFolder[folderOf(s.plan[i].to)].push_back(i);
+    }
+    ImGui::BeginChild("##plan", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    if (!pending.empty()) {
+        ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+        if (ImGui::TreeNode((std::string(ICON_FA_CIRCLE_QUESTION "  Needs a folder (") +
+                             std::to_string(pending.size()) + ")###pending")
+                                .c_str())) {
+            const auto folders = vault.folders();
+            for (std::size_t i : pending) {
+                auto& m = s.plan[i];
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::TextUnformatted(m.from.c_str());
+                ImGui::SameLine();
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::TextColored(p.textMuted, "(%s)", m.reason.c_str());
+                ImGui::PopTextWrapPos();
+                ImGui::Indent();
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
+                if (ImGui::BeginCombo("##to", "Choose a folder...", ImGuiComboFlags_HeightLarge)) {
+                    for (const auto& f : folders) {
+                        if (dnd::isProtectedFolder(f) || f == folderOf(m.from)) continue;
+                        if (ImGui::Selectable(f.c_str())) {
+                            m.to = f + "/" + fileOf(m.from);
+                            m.unsure = false;
+                            m.reason = "chosen by you";
+                            s.approved[i] = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::Unindent();
+                ImGui::PopID();
+            }
+            ImGui::TreePop();
+        }
+    }
+    const auto existing = vault.folders();
+    for (const auto& [folder, indices] : byFolder) {
+        const bool exists = std::find(existing.begin(), existing.end(), folder) != existing.end();
+        ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+        std::string label = exists ? ICON_FA_FOLDER "  " : ICON_FA_FOLDER_PLUS "  ";
+        label += folder;
+        label += "  (" + std::to_string(indices.size()) + ")###";
+        label += folder;
+        if (!ImGui::TreeNode(label.c_str())) continue;
+        if (!exists) {
+            ImGui::SameLine();
+            ImGui::TextColored(p.info, "new folder");
+        }
+        for (std::size_t i : indices) {
+            const auto& m = s.plan[i];
+            ImGui::PushID(static_cast<int>(i));
+            bool on = s.approved[i];
+            if (ImGui::Checkbox(fileOf(m.to).c_str(), &on)) s.approved[i] = on;
+            ImGui::SameLine();
+            ImGui::TextColored(p.textMuted, "from %s  -  %s",
+                               folderOf(m.from).empty() ? "(root)" : folderOf(m.from).c_str(), m.reason.c_str());
+            ImGui::PopID();
+        }
+        ImGui::TreePop();
+    }
+    ImGui::EndChild();
+}
+
+// Session groups found in session notes, each mapped to a campaign (editable).
+void DrawSessionGroups(ReorgState& s, const dnd::VaultIndex& vault) {
+    std::set<std::string> groups;
+    for (const auto* n : vault.withTag("dnd/session"))
+        if (const auto text = vault.text(n->path)) {
+            const auto note = dnd::Note::parse(*text);
+            const std::string g = note.get("session-group", note.get("group", ""));
+            if (!g.empty()) groups.insert(g);
+        }
+    for (const auto& [g, folder] : s.sessionGroups) groups.insert(g);
+    if (groups.empty()) return;
+    ImGui::Spacing();
+    ui::SectionLabel("Session groups");
+    for (const auto& g : groups) {
+        ImGui::PushID(g.c_str());
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%s", g.c_str());
+        ImGui::SameLine(ImGui::GetFontSize() * 3);
+        const auto it = s.sessionGroups.find(g);
+        const std::string current =
+            it == s.sessionGroups.end() ? "Which campaign?" : it->second.substr(it->second.rfind('/') + 1);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::BeginCombo("##campaign", current.c_str())) {
+            for (const auto& folder : campaigns().campaignFolders)
+                if (ImGui::Selectable(folder.c_str(), it != s.sessionGroups.end() && it->second == folder)) {
+                    s.sessionGroups[g] = folder;
+                    s.dirty = true;
+                }
+            ImGui::EndCombo();
+        }
+        ImGui::PopID();
+    }
+}
+
+} // namespace
+
+void OpenReorganizeWindow(const std::vector<std::string>& tick) {
+    ReorgState& s = state();
+    s.open = true;
+    for (const auto& f : tick) s.folders.insert(f);
+    s.dirty = true;
+    s.groupsLoaded = false;
+}
+
+void DrawReorganizeWindow(ToolContext&) {
+    ReorgState& s = state();
+    if (!s.open) return;
+    VaultStore& store = vaultStore();
+    if (!store.ready()) {
+        if (settings().vaultPath.empty()) s.open = false; // no vault: nothing to reorganize
+        return;                                           // still indexing
+    }
+    if (!s.groupsLoaded) {
+        campaigns().ensureOpened();
+        s.sessionGroups = loadSessionGroups();
+        s.groupsLoaded = true;
+    }
+    const dnd::VaultIndex& vault = store.index();
+    if (s.dirty || s.planFor != vault.generation()) replan(s);
+
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 62, ImGui::GetFontSize() * 38), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(ICON_FA_FOLDER_TREE "  Reorganize vault###reorganize", &s.open)) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(palette().textMuted,
+                           "Notes go where notes like them already live: each tag's usual folder (e.g. #npc -> "
+                           "Characters/NPCs), the region of the places they link to, and session notes into "
+                           "<campaign>/Sessions. Nothing moves until you apply the plan.");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+        if (ImGui::BeginTable("##reorg", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
+            ImGui::TableSetupColumn("folders", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 16);
+            ImGui::TableSetupColumn("plan", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableNextColumn();
+            DrawFolderPicker(s, vault);
+            DrawSessionGroups(s, vault);
+            ImGui::TableNextColumn();
+            DrawPlan(s, vault);
+            ImGui::EndTable();
+        }
+    }
+    ImGui::End();
+}
+
+} // namespace MyApp

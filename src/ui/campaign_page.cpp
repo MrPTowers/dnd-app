@@ -671,7 +671,12 @@ void DrawTemplates(ToolContext& ctx) {
 void DrawVaultSettings(ToolContext& ctx) {
     campaigns().ensureOpened();
     DrawVaultPicker(false);
-    if (campaigns().vaultConnected()) DrawTemplates(ctx);
+    if (campaigns().vaultConnected()) {
+        DrawTemplates(ctx);
+        ImGui::Spacing();
+        if (ImGui::Button(ICON_FA_FOLDER_TREE "  Reorganize vault...")) OpenReorganizeWindow();
+        ui::Tooltip("Preview and tidy where notes live (NPCs, places, sessions...); nothing moves without your OK");
+    }
 }
 
 void DrawCampaignPage(ToolContext& ctx) {
