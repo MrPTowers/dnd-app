@@ -127,7 +127,8 @@ bool AddPartyToEncounter() {
     return added > 0;
 }
 
-bool SaveCurrentEncounter(const std::string& name, bool overwrite) {
+namespace {
+bool saveEncounter(const std::string& name, bool overwrite, bool asTemplate) {
     CampaignStore& store = campaigns();
     if (!store.active()) return false;
     const dnd::Encounter& e = CurrentEncounter();
@@ -137,16 +138,23 @@ bool SaveCurrentEncounter(const std::string& name, bool overwrite) {
     for (const auto& existing : store.encounters)
         if (existing.name == safe) saved = existing;
     saved.name = safe;
-    saved.combatants = e.combatants();
-    saved.round = e.round();
-    saved.activeIndex = e.activeIndex();
-    saved.status = e.started() ? "in-progress" : (saved.status.empty() ? "planned" : saved.status);
+    if (asTemplate) {
+        saved.combatants = dnd::templateCombatants(e.combatants());
+        saved.round = 0;
+        saved.activeIndex = -1;
+        saved.status = "template";
+    } else {
+        saved.combatants = e.combatants();
+        saved.round = e.round();
+        saved.activeIndex = e.activeIndex();
+        saved.status = e.started() ? "in-progress" : (saved.status.empty() ? "planned" : saved.status);
+    }
     std::string error;
     const dnd::SaveResult result = store.campaign->saveEncounter(saved, overwrite, &error);
     if (result == dnd::SaveResult::Conflict) {
         Toast(
             "\"" + safe + "\" was changed in Obsidian. Reload the campaign, or save again to overwrite it.",
-            ToastKind::Warning, [safe] { SaveCurrentEncounter(safe, true); }, "Overwrite");
+            ToastKind::Warning, [safe, asTemplate] { saveEncounter(safe, true, asTemplate); }, "Overwrite");
         return false;
     }
     if (result == dnd::SaveResult::Error) {
@@ -155,9 +163,15 @@ bool SaveCurrentEncounter(const std::string& name, bool overwrite) {
         return false;
     }
     store.reload();
-    Toast("Saved \"" + safe + "\" to " + store.campaign->name(), ToastKind::Success);
+    Toast("Saved " + std::string(asTemplate ? "template " : "") + "\"" + safe + "\" to " + store.campaign->name(),
+          ToastKind::Success);
     return true;
 }
+} // namespace
+
+bool SaveCurrentEncounter(const std::string& name, bool overwrite) { return saveEncounter(name, overwrite, false); }
+
+bool SaveEncounterTemplate(const std::string& name, bool overwrite) { return saveEncounter(name, overwrite, true); }
 
 bool AddLootToLog(const std::string& title, const std::vector<std::string>& lines) {
     CampaignStore& store = campaigns();
@@ -312,10 +326,17 @@ std::vector<std::string> CombatSummaryLines() {
     std::vector<std::string> lines;
     std::string who, defeated;
     for (const auto& c : e.combatants()) {
+        if (c.isLair) continue;
         who += (who.empty() ? "" : ", ") + c.name;
         if (c.isDefeated()) defeated += (defeated.empty() ? "" : ", ") + c.name;
     }
     if (e.round() > 0) lines.push_back("- Rounds: " + std::to_string(e.round()));
+    const auto summary = dnd::summarizeCombat(e, static_cast<int>(campaigns().party.size()));
+    if (summary.xpTotal > 0)
+        lines.push_back("- XP: " + std::to_string(summary.xpTotal) +
+                        (summary.pcs > 0 ? " (" + std::to_string(summary.xpEach) + " each for " +
+                                               std::to_string(summary.pcs) + " characters)"
+                                         : ""));
     lines.push_back("- Combatants: " + (who.empty() ? std::string("none") : who));
     lines.push_back("- Defeated: " + (defeated.empty() ? std::string("none") : defeated));
     for (const auto& c : e.combatants()) {

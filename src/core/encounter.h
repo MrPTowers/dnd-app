@@ -115,6 +115,21 @@ private:
     int active_ = -1;
 };
 
+// A copy of the combatants for an encounter template: PCs dropped, everyone else at full
+// HP with no initiative, conditions or other combat state.
+std::vector<Combatant> templateCombatants(const std::vector<Combatant>& combatants);
+
+struct CombatSummary {
+    int rounds = 0;
+    std::vector<std::string> defeated; // monster names
+    int xpTotal = 0;                   // XP of the defeated monsters
+    int pcs = 0;                       // characters sharing the XP
+    int xpEach = 0;                    // xpTotal / pcs (rounded down)
+};
+
+// Summary of a fight. `partySize` is used when no PCs are in the encounter (0 = none).
+CombatSummary summarizeCombat(const Encounter& encounter, int partySize = 0);
+
 // Damage after resistance (half, rounded down), immunity (0) or vulnerability (double).
 // Types are matched case-insensitively; an empty type is never adjusted.
 int adjustDamage(int amount, const std::string& type, const std::vector<std::string>& resist,

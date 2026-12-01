@@ -195,3 +195,34 @@ TEST(encounter_lair_and_turn_resets) {
     e.applyDamage(lair, 50);
     CHECK(!e.find(lair)->isDefeated());
 }
+
+TEST(encounter_template_and_summary) {
+    dnd::Encounter e;
+    e.add(make("Elara", 15, 0, true, 20));
+    e.add(make("Brom", 12, 0, true, 30));
+    dnd::Combatant g = make("Goblin 1", 10);
+    g.xp = 50;
+    g.monster = "Goblin|MM";
+    const int g1 = e.add(g);
+    g.name = "Goblin 2";
+    e.add(g);
+    e.sortByInitiative();
+    e.start();
+    e.nextTurn();
+    e.nextTurn();
+    e.nextTurn();
+    e.nextTurn(); // round 2
+    e.find(g1)->toggleCondition(11);
+    e.applyDamage(g1, 20);
+    const auto summary = dnd::summarizeCombat(e);
+    CHECK(summary.rounds == 2 && summary.defeated.size() == 1 && summary.defeated[0] == "Goblin 1");
+    CHECK(summary.xpTotal == 50 && summary.pcs == 2 && summary.xpEach == 25);
+    const auto t = dnd::templateCombatants(e.combatants());
+    CHECK(t.size() == 2);
+    for (const auto& c : t)
+        CHECK(c.hp == c.maxHp && c.initiative == 0 && c.conditions == 0 && c.monster == "Goblin|MM");
+    dnd::Encounter monstersOnly;
+    monstersOnly.restore(t, 0, -1);
+    monstersOnly.applyDamage(t[0].id, 99);
+    CHECK(dnd::summarizeCombat(monstersOnly, 4).xpEach == 12); // party size used when no PCs are present
+}

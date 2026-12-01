@@ -75,7 +75,7 @@ struct PartyMember {
 
 struct SavedEncounter {
     std::string name;
-    std::string status = "planned"; // planned | in-progress | finished
+    std::string status = "planned"; // planned | in-progress | finished | template
     int round = 0;
     int activeIndex = -1;
     std::vector<Combatant> combatants;
