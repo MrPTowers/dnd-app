@@ -37,3 +37,9 @@ TEST(config_round_trip) {
     CHECK(again.get("new_key") == "42");
     std::remove(path.c_str());
 }
+
+TEST(config_resolve_asset_path) {
+    CHECK(dnd::resolveAssetPath("/abs/file.txt") == "/abs/file.txt");
+    CHECK(dnd::resolveAssetPath("C:/x.txt") == "C:/x.txt");
+    CHECK(dnd::resolveAssetPath("data/list.txt") == dnd::assetPath("data/list.txt"));
+}
