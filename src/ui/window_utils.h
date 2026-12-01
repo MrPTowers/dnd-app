@@ -73,6 +73,13 @@ private:
 // (Windows 11; Windows 10 gets a dark or light title bar). No-op elsewhere.
 void ApplyNativeFrameTheme(GLFWwindow* window);
 
+// Shows a blocking native message box (MessageBox on Windows, zenity/kdialog elsewhere),
+// falling back to stderr. Used for errors that stop the app from starting or running.
+void ShowFatalError(const std::string& title, const std::string& message);
+
+// Name of the window system in use ("Win32", "X11", "Wayland", ...), for logs.
+std::string WindowSystemName();
+
 // Writes the current framebuffer to a PNG file. Returns false on failure.
 bool SaveFramebufferPng(GLFWwindow* window, const std::string& path);
 

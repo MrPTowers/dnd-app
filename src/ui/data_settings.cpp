@@ -1,6 +1,7 @@
 // 5etools data store and its section on the Settings page.
 
 #include "core/config.h"
+#include "core/log.h"
 #include "ui/app_state.h"
 #include "ui/fivetools_store.h"
 #include "ui/theme.h"
@@ -25,6 +26,8 @@ void FiveToolsStore::load() {
              std::to_string(hasItems() ? data.items->items.size() : 0) + " items" +
              (hasLoot() ? " and the loot tables." : ", no loot tables.");
 
+    dnd::log::info("5etools data from " + dnd::resolveAssetPath(dataDir) + ": " + status);
+    for (const auto& w : data.warnings) dnd::log::warning("5etools: " + w);
     settings().fivetoolsDir = dataDir;
     saveSettings();
 }

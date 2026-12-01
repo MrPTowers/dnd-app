@@ -11,6 +11,10 @@
 
 #include "ui/theme.h"
 
+#include <portable-file-dialogs.h>
+
+#include <cstdio>
+
 #if defined(__linux__) && defined(DND_HAVE_X11)
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
@@ -305,6 +309,26 @@ void ApplyNativeFrameTheme(GLFWwindow* window) {
     DwmSetWindowAttribute(hwnd, kBorderColor, &border, sizeof(border));
 #else
     (void)window;
+#endif
+}
+
+void ShowFatalError(const std::string& title, const std::string& message) {
+    std::fprintf(stderr, "%s: %s\n", title.c_str(), message.c_str());
+    if (pfd::settings::available()) pfd::message(title, message, pfd::choice::ok, pfd::icon::error).result();
+}
+
+std::string WindowSystemName() {
+#if defined(_WIN32)
+    return "Win32";
+#elif defined(DND_GLFW_HAS_PLATFORMS)
+    switch (glfwGetPlatform()) {
+    case GLFW_PLATFORM_X11: return "X11";
+    case GLFW_PLATFORM_WAYLAND: return "Wayland";
+    case GLFW_PLATFORM_COCOA: return "Cocoa";
+    default: return "unknown";
+    }
+#else
+    return "unknown";
 #endif
 }
 
