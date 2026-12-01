@@ -12,9 +12,23 @@ Future features, grouped into epics. Priorities: **P1** next, **P2** soon, **P3*
 **E1. UI overhaul (P1)**: the six phases in [ui-overhaul.md](ui-overhaul.md), one issue per phase with that section as its checklist.
 
 **E2. Persistence & campaigns (P1)**
-- Per-user data dir (shared with E1) and autosave of the encounter, spell lists, favourites and history.
-- **Campaign files**: one JSON file holding the party roster, saved encounters, notes and loot log, with New / Open / Save As.
-- Crash-safe writes (write to a temp file, then rename) and versioned save format with migration.
+- Autosave of app state that isn't campaign data (history, favourites, current encounter) in the per-user data dir.
+- **Vault-backed campaigns**: choose the Obsidian vault in Settings and link a campaign to a vault folder
+  (e.g. `Sagar/Campaigns/The Halting Problem`). Party roster, saved encounters and loot log live in
+  `<Campaign>/DnD Toolbox/` as markdown notes with YAML frontmatter, so Obsidian Sync carries them.
+- Crash-safe writes (temp file + rename), a version field with migration, and detection of files changed outside the app.
+
+**E12. Obsidian vault integration (P1, right after E2)**
+- **Vault reader and index**: markdown, frontmatter, tags and `[[wikilinks]]`; search; reload on external changes.
+- **Notes browser**: folder tree, type filters, rendered markdown (callouts, tables, images, links), backlinks.
+- **Two-way editing**: edit notes in the app with safe saves and conflict prompts; Obsidian edits show up live.
+- **Use notes in tools**: combatants linked to NPC/PC notes, Fantasy Statblocks monsters in the encounter
+  tracker, PC notes in the party roster, item notes in loot.
+- **Write results to the vault**: generated NPCs (from the vault's NPC template), monsters as Fantasy Statblocks,
+  loot and encounter summaries.
+- **Session notes**: create the next `Session notes/YYYY-MM-DD.md` (date, group, session number, Previous/Next),
+  append toolbox results to today's note, show recent recaps.
+- **Improved templates** (P2): the vault's templates plus queryable frontmatter fields; opt-in, never overwrites.
 
 **E3. Dice roller (P1)**
 - A general expression roller reusing `dnd::rollDice` (`src/core/dice.h`), extended with `kh`/`kl` (keep highest or lowest), advantage and disadvantage, rerolls and exploding dice.
@@ -57,7 +71,14 @@ Future features, grouped into epics. Priorities: **P1** next, **P2** soon, **P3*
 **E11. Engineering & releases (P1 for CI, P2 for the rest)**
 - **GitHub Actions CI**: Linux and Windows builds plus `ctest` on every PR.
 - `clang-format` and `clang-tidy` configs, with a format check in CI.
-- Windows build support (vcpkg for GLFW, MSVC warnings) and later macOS.
-- **Packaging**: AppImage or `.deb` for Linux, a zip or installer for Windows, and a release workflow on tags.
+- **Native Windows build** (MinGW cross-compile from WSL, MSVC on Windows) with the native frame, Snap, and a
+  title bar coloured from the theme; later macOS.
+- **Packaging**: Windows portable zip and installer, Linux AppImage, attached to a GitHub Release when a version tag is pushed.
 - Logging to a file in the user data dir, plus a crash-safe error dialog.
 - Turn `external/imgui` into a real submodule (it's a gitlink today with no `.gitmodules`) or vendor it properly.
+
+## Settings decided for the build-out
+- Order: E11 -> E2 -> E12 -> E3 -> E4 -> E6 -> E7 -> E5 -> E8 -> E9 -> E10; one commit per issue on `main`
+  (`Closes #N`), pushed immediately; check-in after each epic.
+- Rules: a global 2014/2024 toggle, defaulting to 2014.
+- Player view: second monitor/TV window, players' devices over LAN, and a clean window for screen sharing.
