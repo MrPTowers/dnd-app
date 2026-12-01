@@ -8,7 +8,8 @@
 //   --open-all               open every tool (useful with --screenshot)
 //   --demo                   fill the tools with sample results
 //   --show <overlay>         open "history", "palette", "shortcuts", "whatsnew", "homebrew[:query]",
-//                            "playerview" or "handout:<image>"
+//                            "playerview", "playerview-controls",
+//                            "sharing" or "handout:<image>"
 //   --theme <name>           "dark", "parchment" or "contrast"
 //   --size <W>x<H>           window size (e.g. 1280x1400 for tall screenshots)
 //   --seed-config <dir>      screenshots: copy this folder into the temporary settings folder first
@@ -36,6 +37,7 @@
 #include "ui/fonts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
+#include "ui/tools.h"
 #include "ui/window_utils.h"
 
 namespace {
@@ -301,6 +303,7 @@ int main(int argc, char** argv) {
     }
 
     MyApp::SaveSessionNow();
+    MyApp::StopPlayerViewSharing();
     dnd::log::info("Shutting down");
     if (!screenshot) dnd::log::endSession();
 

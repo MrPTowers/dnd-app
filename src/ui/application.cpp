@@ -26,7 +26,6 @@
 #include <cmath>
 #include <cstring>
 #include <string>
-#include <utility>
 #include <vector>
 
 #ifndef DND_APP_VERSION
@@ -213,6 +212,12 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
 }
 
 // Small icon button with a tooltip, drawn without a frame until hovered.
+// Frames until the Player View popup opens by itself (screenshots); 0 = no.
+int& openPlayerViewControls() {
+    static int frames = 0;
+    return frames;
+}
+
 bool TopBarButton(const char* icon, const char* tooltip, bool active = false) {
     const Palette& p = palette();
     ImGui::PushStyleColor(ImGuiCol_Button,
@@ -274,8 +279,14 @@ void DrawTopBar(AppState& app, Page* page) {
                      app.workspace))
         app.workspace = !app.workspace;
     ImGui::SameLine();
+    bool openControls = false;
+    if (openPlayerViewControls() > 0) {
+        --openPlayerViewControls();
+        openControls = openPlayerViewControls() == 0;
+    }
     if (TopBarButton(ICON_FA_TV, "Player View: what the players see on a TV or second screen", PlayerViewOpen()))
-        ImGui::OpenPopup("player_view_controls");
+        openControls = true;
+    if (openControls) ImGui::OpenPopup("player_view_controls");
     if (ImGui::BeginPopup("player_view_controls")) {
         DrawPlayerViewControls();
         ImGui::EndPopup();
@@ -745,6 +756,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "shortcuts") OpenShortcutSheet();
     if (options.show == "whatsnew") ShowWhatsNew();
     if (options.show == "playerview") PlayerViewOpen() = true;
+    if (options.show == "playerview-controls" || options.show == "sharing") openPlayerViewControls() = 4;
+    if (options.show == "sharing") StartPlayerViewSharing();
     if (options.show.rfind("handout:", 0) == 0) ShowHandout(options.show.substr(8));
     if (options.show.rfind("homebrew", 0) == 0)
         ShowHomebrewBrowser(options.show.size() > 9 ? options.show.substr(9) : "");

@@ -117,6 +117,8 @@ void DrawPlayerViewWindow();   // each frame
 void DrawPlayerViewControls(); // inside the top bar popup
 void ShowHandout(const std::string& absolutePath);
 void ClearHandout();
+void StopPlayerViewSharing(); // at exit
+void StartPlayerViewSharing();
 
 // "Round 3 - Goblin 2's turn" while combat is running, empty otherwise.
 std::string EncounterStatusLine();

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.12.1 LANGUAGES CXX)
+project(DND-App VERSION 0.12.2 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -74,6 +74,7 @@ add_library(dnd_core STATIC
     src/core/data_update.cpp
     src/core/homebrew.cpp
     src/core/player_view.cpp
+    src/core/lan_server.cpp
     src/core/process.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -82,6 +83,7 @@ target_link_libraries(dnd_core PRIVATE nlohmann_json::nlohmann_json)
 find_package(Threads REQUIRED)
 target_link_libraries(dnd_core PUBLIC Threads::Threads)
 if(WIN32)
+    target_link_libraries(dnd_core PUBLIC ws2_32) # Player View sharing (lan_server)
     # Keep <windows.h> from defining min/max (and other short) macros.
     target_compile_definitions(dnd_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
@@ -175,7 +177,10 @@ if(DND_BUILD_APP)
         ${CMAKE_CURRENT_SOURCE_DIR}/external/IconFontCppHeaders
         ${CMAKE_CURRENT_SOURCE_DIR}/external/portable-file-dialogs
     )
-    target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui)
+    # QR codes for the shared Player View address (Nayuki, MIT).
+    add_library(qrcodegen STATIC external/qrcodegen/qrcodegen.cpp)
+    target_include_directories(qrcodegen SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/external/qrcodegen)
+    target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui qrcodegen)
     target_compile_definitions(${PROJECT_NAME} PRIVATE DND_APP_VERSION="${PROJECT_VERSION}")
     # CHANGELOG.md is compiled in (Settings > About, "What's new"), in chunks MSVC accepts.
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md)
@@ -256,6 +261,7 @@ if(DND_BUILD_TESTS)
         tests/test_data_update.cpp
         tests/test_homebrew.cpp
         tests/test_player_view.cpp
+        tests/test_lan_server.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
