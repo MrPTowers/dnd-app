@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.0.1 LANGUAGES CXX)
+project(DND-App VERSION 0.11.0 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -70,6 +70,7 @@ add_library(dnd_core STATIC
     src/core/tables.cpp
     src/core/worldgen.cpp
     src/core/calendar.cpp
+    src/core/changelog.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -168,6 +169,22 @@ if(DND_BUILD_APP)
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui)
     target_compile_definitions(${PROJECT_NAME} PRIVATE DND_APP_VERSION="${PROJECT_VERSION}")
+    # CHANGELOG.md is compiled in (Settings > About, "What's new"), in chunks MSVC accepts.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md)
+    file(READ ${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md DND_CHANGELOG)
+    string(LENGTH "${DND_CHANGELOG}" DND_CHANGELOG_LENGTH)
+    set(DND_CHANGELOG_HEADER "// Generated from CHANGELOG.md\n#pragma once\nstatic const char* const kChangelogChunks[] = {\n")
+    set(DND_OFFSET 0)
+    while(DND_OFFSET LESS DND_CHANGELOG_LENGTH)
+        string(SUBSTRING "${DND_CHANGELOG}" ${DND_OFFSET} 8000 DND_CHUNK)
+        string(APPEND DND_CHANGELOG_HEADER "R\"dndchangelog(${DND_CHUNK})dndchangelog\",\n")
+        math(EXPR DND_OFFSET "${DND_OFFSET} + 8000")
+    endwhile()
+    string(APPEND DND_CHANGELOG_HEADER "nullptr};\n")
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/generated/changelog_text.h.tmp "${DND_CHANGELOG_HEADER}")
+    configure_file(${CMAKE_CURRENT_BINARY_DIR}/generated/changelog_text.h.tmp
+                   ${CMAKE_CURRENT_BINARY_DIR}/generated/changelog_text.h COPYONLY)
+    target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
     if(WIN32)
         # GUI app (no console window); DWM colours the native title bar to match the theme.
         set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -227,6 +244,7 @@ if(DND_BUILD_TESTS)
         tests/test_tables.cpp
         tests/test_worldgen.cpp
         tests/test_calendar.cpp
+        tests/test_changelog.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

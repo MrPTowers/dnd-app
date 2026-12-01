@@ -37,6 +37,9 @@ void DrawNamePage(ToolContext& ctx);
 void DrawEncounterPage(ToolContext& ctx);
 void DrawLootPage(ToolContext& ctx);
 void DrawSettingsPage(ToolContext& ctx);
+// "What's new" after an update (changes since the last version the user saw).
+void DrawWhatsNewDialog(ToolContext& ctx);
+void ShowWhatsNew(); // open it for the current version (screenshots)
 void DrawCampaignPage(ToolContext& ctx);
 void DrawNotesPage(ToolContext& ctx);
 void DrawDicePage(ToolContext& ctx);

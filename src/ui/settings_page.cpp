@@ -1,8 +1,10 @@
+#include "core/changelog.h"
 #include "core/log.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/application.h"
 #include "ui/fonts.h"
+#include "ui/markdown_view.h"
 #include "ui/shell.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -12,9 +14,44 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 
+#include "changelog_text.h"
+
+#ifndef DND_APP_VERSION
+#define DND_APP_VERSION "dev"
+#endif
+
 namespace MyApp {
 
 namespace {
+const std::vector<dnd::ChangelogEntry>& Changelog() {
+    static const std::vector<dnd::ChangelogEntry> entries = [] {
+        std::string text;
+        for (const char* const* chunk = kChangelogChunks; *chunk != nullptr; ++chunk) text += *chunk;
+        return dnd::parseChangelog(text);
+    }();
+    return entries;
+}
+
+void DrawChangelogEntries(const std::vector<dnd::ChangelogEntry>& entries) {
+    for (const auto& e : entries) {
+        {
+            ScopedFont heading(fonts().heading, 1.25f);
+            ImGui::Text("v%s", e.version.c_str());
+        }
+        if (!e.date.empty()) {
+            ImGui::SameLine();
+            ImGui::TextColored(palette().textMuted, "%s", e.date.c_str());
+        }
+        MarkdownContext md;
+        RenderMarkdown(e.body, md);
+        ImGui::Spacing();
+    }
+}
+
+bool& WhatsNewForced() {
+    static bool forced = false;
+    return forced;
+}
 void DrawAppearance(ToolContext& ctx) {
     dnd::Settings& s = ctx.settings;
 
@@ -95,9 +132,6 @@ void DrawLayout(ToolContext& ctx) {
 
 void DrawAbout() {
     const Palette& p = palette();
-#ifndef DND_APP_VERSION
-#define DND_APP_VERSION "dev"
-#endif
     ImGui::Text("DnD Toolbox v%s", DND_APP_VERSION);
     ImGui::TextColored(p.textMuted, "Settings, spell lists and layout: %s", dnd::userConfigDir().c_str());
     ImGui::SameLine();
@@ -106,6 +140,11 @@ void DrawAbout() {
     ImGui::SameLine();
     ui::CopyButton("copy_log", dnd::log::path(), "Copy the log file path");
     ImGui::TextColored(p.textMuted, "Fonts: Inter, Cinzel (SIL OFL), Font Awesome Free. 5etools data is not bundled.");
+    if (ImGui::CollapsingHeader(ICON_FA_LIST "  Changelog")) {
+        ImGui::Indent();
+        DrawChangelogEntries(Changelog());
+        ImGui::Unindent();
+    }
 }
 } // namespace
 
@@ -153,6 +192,44 @@ void DrawSettingsPage(ToolContext& ctx) {
     ui::BeginCard("about", "About", ICON_FA_CIRCLE_INFO);
     DrawAbout();
     ui::EndCard();
+}
+
+void ShowWhatsNew() { WhatsNewForced() = true; }
+
+void DrawWhatsNewDialog(ToolContext& ctx) {
+    static bool checked = false, open = false;
+    static std::vector<dnd::ChangelogEntry> changes;
+    if (!checked || WhatsNewForced()) {
+        const std::string current = DND_APP_VERSION;
+        const std::string seen = WhatsNewForced() ? "" : ctx.settings.lastSeenVersion;
+        // A fresh install has nothing "new"; only an update shows the notice.
+        if (WhatsNewForced() || (!seen.empty() && dnd::compareVersions(seen, current) < 0)) {
+            changes = dnd::changesSince(Changelog(), seen, current);
+            if (WhatsNewForced() && changes.size() > 1) changes.resize(1);
+            open = !changes.empty();
+        }
+        if (!WhatsNewForced() && seen != current && current != "dev" && !IsScreenshotMode()) {
+            ctx.settings.lastSeenVersion = current;
+            saveSettings();
+        }
+        checked = true;
+        WhatsNewForced() = false;
+    }
+    if (open) {
+        ImGui::OpenPopup("What's new");
+        open = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(560 * ctx.dpiScale, 460 * ctx.dpiScale), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("What's new", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+    ImGui::TextColored(palette().textMuted, "DnD Toolbox was updated to v%s.", DND_APP_VERSION);
+    const float buttons = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+    ImGui::BeginChild("changes", ImVec2(0, -buttons));
+    DrawChangelogEntries(changes);
+    ImGui::EndChild();
+    if (ImGui::Button("Close", ImVec2(120 * ctx.dpiScale, 0))) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 } // namespace MyApp

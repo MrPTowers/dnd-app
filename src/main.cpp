@@ -7,7 +7,7 @@
 //   --page <name>            page to show first (e.g. "encounter")
 //   --open-all               open every tool (useful with --screenshot)
 //   --demo                   fill the tools with sample results
-//   --show <overlay>         open "history", "palette" or "shortcuts" at start
+//   --show <overlay>         open "history", "palette", "shortcuts" or "whatsnew" at start
 //   --theme <name>           "dark", "parchment" or "contrast"
 //   --size <W>x<H>           window size (e.g. 1280x1400 for tall screenshots)
 
