@@ -1,6 +1,7 @@
 #include "ui/application.h"
 
 #include "core/rng.h"
+#include "ui/tools.h"
 
 #include <imgui.h>
 
@@ -8,15 +9,19 @@ namespace MyApp {
 
 namespace {
 
-// One entry per tool window: menu label + visibility flag.
-struct ToolToggle {
+// One entry per tool window: menu label, visibility flag and render function.
+struct Tool {
     const char* label;
     bool open;
+    void (*render)(bool* open, dnd::Rng& rng);
 };
 
 struct AppState {
     dnd::Rng rng;
     bool showHome = true;
+    Tool tools[1] = {
+        {"DC Randomizer", true, RenderDCWindow},
+    };
 };
 
 AppState& state() {
@@ -28,6 +33,8 @@ void RenderMenuBar(AppState& app) {
     if (!ImGui::BeginMainMenuBar()) return;
     if (ImGui::BeginMenu("Tools")) {
         ImGui::MenuItem("Home", nullptr, &app.showHome);
+        ImGui::Separator();
+        for (Tool& tool : app.tools) ImGui::MenuItem(tool.label, nullptr, &tool.open);
         ImGui::EndMenu();
     }
     ImGui::EndMainMenuBar();
@@ -53,6 +60,8 @@ void RenderUI() {
     ImGui::DockSpaceOverViewport();
 
     if (app.showHome) RenderHomeWindow(&app.showHome);
+    for (Tool& tool : app.tools)
+        if (tool.open) tool.render(&tool.open, app.rng);
 }
 
 } // namespace MyApp
