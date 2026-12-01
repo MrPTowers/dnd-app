@@ -82,13 +82,37 @@ class Project:
         self.options = {normalise(o["name"]): o["id"] for o in (status or {}).get("options", [])}
         print(f"Project #{number} '{view.get('title')}', status options: {list(self.options) or 'none'}")
 
-    def add(self, url: str, status: str):
-        item = self.gh.json("project", "item-add", str(self.number), "--owner", self.owner,
-                            "--url", url, "--format", "json")
+    def find_item(self, url: str):
+        """The board item for an issue URL (projects with auto-add put new issues there themselves)."""
+        listing = self.gh.json("project", "item-list", str(self.number), "--owner", self.owner,
+                               "--format", "json", "--limit", "1000", mutate=False)
+        for item in (listing or {}).get("items", []):
+            if (item.get("content") or {}).get("url") == url:
+                return item
+        return None
+
+    def add(self, url: str, status: str, only_if_empty: bool = False):
+        """Puts the issue on the board and sets its Status column.
+
+        only_if_empty: keep the column the item already has (used on re-runs so manual moves stick).
+        """
+        try:
+            item = self.gh.json("project", "item-add", str(self.number), "--owner", self.owner,
+                                "--url", url, "--format", "json")
+        except RuntimeError as error:
+            if "already exists" not in str(error):
+                raise
+            item = self.find_item(url)
+        if self.gh.dry_run or not item:
+            return
+        if only_if_empty:
+            existing = item.get("status") or (self.find_item(url) or {}).get("status")
+            if existing:
+                return
         option = self.options.get(normalise(status)) or self.options.get("todo")
         if option is None:
             print(f"  warning: no '{status}' or 'Todo' column; leaving the status empty")
-        if item and self.status_field and option:
+        elif self.status_field:
             self.gh.run("project", "item-edit", "--id", item["id"], "--project-id", self.id,
                         "--field-id", self.status_field, "--single-select-option-id", option)
 
@@ -136,8 +160,12 @@ def main() -> None:
 
     def ensure_issue(title: str, body: str, labels: list, status: str = "") -> dict:
         nonlocal fake_number
+        priority = next((l for l in labels if l in ("P1", "P2", "P3")), "P2")
+        column = status or ("Todo" if priority == "P1" else "Backlog")
         if title in issues:
             print(f"  exists  #{issues[title]['number']} {title}")
+            if project and not gh.dry_run:  # e.g. created by an earlier, interrupted run
+                project.add(issues[title]["html_url"], column, only_if_empty=True)
             return issues[title]
         cmd = ["api", f"repos/{repo}/issues", "-f", f"title={title}", "-f", f"body={body}"]
         for label in labels:
@@ -150,8 +178,7 @@ def main() -> None:
             print(f"  created #{created['number']} {title}")
         issues[title] = created
         if project:
-            priority = next((l for l in labels if l in ("P1", "P2", "P3")), "P2")
-            project.add(created["html_url"], status or ("Todo" if priority == "P1" else "Backlog"))
+            project.add(created["html_url"], column)
         return created
 
     for epic in spec["epics"]:
