@@ -465,6 +465,12 @@ void DrawImportModal(SpellPageState& s, FiveToolsStore& store) {
 
 } // namespace
 
+std::vector<std::string> PreparedSpellsFor(const std::string& listName) {
+    const SpellPageState& s = state();
+    if (s.current != listName) return {};
+    return {s.prepared.begin(), s.prepared.end()};
+}
+
 void DrawSpellPage(ToolContext& ctx) {
     SpellPageState& s = state();
     if (!s.initialized) initialize(s);

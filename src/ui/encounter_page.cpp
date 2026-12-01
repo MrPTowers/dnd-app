@@ -843,6 +843,12 @@ void DrawCombatStatus(EncounterPageState& s, dnd::Combatant& c) {
     ImGui::PopStyleColor();
     ui::Tooltip(c.reactionUsed ? "Reaction used (resets at the start of its turn). Click to undo."
                                : "Reaction available. Click when it's used.");
+    if (c.isPlayer)
+        if (dnd::PartyMember* member = campaigns().active() ? FindPartyMember(c.name) : nullptr;
+            member && member->hasSpellSlots()) {
+            ImGui::SameLine(0, 10);
+            if (DrawSlotPips(*member)) UpdatePartyMember(*member);
+        }
     if (c.legendaryActions > 0) {
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "LA");

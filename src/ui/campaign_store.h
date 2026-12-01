@@ -47,6 +47,15 @@ bool AddPartyToEncounter();                                                 // a
 bool SaveCurrentEncounter(const std::string& name, bool overwrite = false); // false + toast on failure
 // Saves the current monsters (no PCs, fresh HP, no initiative) as an encounter template.
 bool SaveEncounterTemplate(const std::string& name, bool overwrite = false);
+// Saves a party member quietly (spell slots, resources); false + toast on failure.
+bool UpdatePartyMember(const dnd::PartyMember& member);
+dnd::PartyMember* FindPartyMember(const std::string& name);
+// Spell slot pips (click to spend, right-click to restore); true if anything changed.
+bool DrawSlotPips(dnd::PartyMember& m);
+// Slots, pact magic, class resources, rests and the linked spell list (Campaign page).
+void DrawMemberResources(dnd::PartyMember& m);
+// Editor section for the party member dialog.
+void DrawResourceEditor(dnd::PartyMember& m);
 bool AddLootToLog(const std::string& title, const std::vector<std::string>& lines);
 
 // ---- Session notes (need the vault index) ----

@@ -13,6 +13,7 @@
 #include "core/macros.h"
 #include "core/storage.h"
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -56,6 +57,16 @@ std::string safeNoteName(const std::string& name);
 // "[[Elm]]" / "[[Elm|the elf]]" -> "Elm"; anything else is returned trimmed.
 std::string wikilinkTarget(const std::string& text);
 
+// Spell slots for a class and level: full casters (bard, cleric, druid, sorcerer, wizard),
+// half casters (paladin, ranger; artificer rounds up), third casters ("Eldritch Knight",
+// "Arcane Trickster" in the class text) and warlock pact magic. 2014 half casters get no
+// slots at level 1. Unknown classes get none.
+struct StandardSlots {
+    std::array<int, 9> slots{};
+    int pactSlots = 0, pactLevel = 0;
+};
+StandardSlots standardSlots(const std::string& className, int level, int edition);
+
 // ---- Campaign data --------------------------------------------------------------------------
 
 struct PartyMember {
@@ -68,6 +79,26 @@ struct PartyMember {
     int initiativeModifier = 0;
     int passivePerception = 10;
     std::string pcNote; // linked vault note title (without [[ ]]); empty if none
+
+    // Spellcasting and class resources (#52)
+    std::array<int, 9> slotsMax{}; // spell slots per level (1st..9th)
+    std::array<int, 9> slotsUsed{};
+    int pactSlots = 0, pactLevel = 0, pactUsed = 0; // warlock pact magic (short rest)
+    struct Resource {
+        std::string name; // "Rage"
+        int max = 1;
+        int used = 0;
+        bool shortRest = false; // recharges on a short rest (else long rest)
+        bool operator==(const Resource& o) const {
+            return name == o.name && max == o.max && used == o.used && shortRest == o.shortRest;
+        }
+    };
+    std::vector<Resource> resources;
+    std::string spellList; // linked Spells page list name
+
+    bool hasSpellSlots() const;
+    void shortRest(); // pact slots and short-rest resources
+    void longRest();  // everything
 
     std::string file; // absolute path once saved
     FileStamp stamp;  // as last read/written, for conflict detection

@@ -51,6 +51,8 @@ void OpenMonsterPicker(const std::string& search = ""); // opens the add-monster
 // Adds `count` copies of a bestiary monster (key "Goblin|MM") with average HP.
 bool AddMonsterToEncounter(ToolContext& ctx, const std::string& key, int count);
 void DrawNpcPage(ToolContext& ctx);
+// Spells prepared today on the Spells page, if `listName` is its current list.
+std::vector<std::string> PreparedSpellsFor(const std::string& listName);
 // "Save as NPC note" dialog (Names and NPC pages): `lines` are appended to the note body and
 // `properties` set in its frontmatter.
 void OpenNpcNoteDialog(const std::string& name, const std::vector<std::string>& lines = {},
