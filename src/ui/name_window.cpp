@@ -21,16 +21,11 @@ struct NameWindowState {
 };
 } // namespace
 
-void RenderNameWindow(bool* open, dnd::Rng& rng) {
+void DrawNamePage(ToolContext& ctx) {
     static NameWindowState s;
     if (!s.initialized) {
         s.initialized = true;
         s.tables = dnd::loadNameTables(dnd::assetPath("data/names.txt"));
-    }
-
-    if (!ImGui::Begin("Name Generator", open)) {
-        ImGui::End();
-        return;
     }
 
     const int inventedIndex = static_cast<int>(s.tables.size());
@@ -63,8 +58,8 @@ void RenderNameWindow(bool* open, dnd::Rng& rng) {
         for (int i = 0; i < s.count; ++i) {
             std::string name =
                 s.ancestry < inventedIndex
-                    ? dnd::generateName(s.tables[s.ancestry], static_cast<dnd::NameGender>(s.gender), rng)
-                    : dnd::generateSyllableName(rng) + " " + dnd::generateSyllableName(rng);
+                    ? dnd::generateName(s.tables[s.ancestry], static_cast<dnd::NameGender>(s.gender), ctx.rng)
+                    : dnd::generateSyllableName(ctx.rng) + " " + dnd::generateSyllableName(ctx.rng);
             if (!name.empty()) s.results.push_back(std::move(name));
         }
     }
@@ -78,7 +73,6 @@ void RenderNameWindow(bool* open, dnd::Rng& rng) {
         ImGui::PopID();
     }
 
-    ImGui::End();
 }
 
 } // namespace MyApp

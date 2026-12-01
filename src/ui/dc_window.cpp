@@ -22,13 +22,8 @@ struct DCWindowState {
 constexpr std::size_t kHistorySize = 10;
 } // namespace
 
-void RenderDCWindow(bool* open, dnd::Rng& rng) {
+void DrawDCPage(ToolContext& ctx) {
     static DCWindowState s;
-
-    if (!ImGui::Begin("DC Randomizer", open)) {
-        ImGui::End();
-        return;
-    }
 
     ImGui::TextWrapped("Rolls a difficulty class within %d of the base for the chosen difficulty.",
                        dnd::kDCDeviation);
@@ -44,7 +39,7 @@ void RenderDCWindow(bool* open, dnd::Rng& rng) {
     ImGui::Spacing();
     if (ImGui::Button("Roll DC", ImVec2(-FLT_MIN, 0))) {
         const auto d = static_cast<dnd::Difficulty>(s.selected);
-        s.history.push_front({d, dnd::rollDC(d, rng)});
+        s.history.push_front({d, dnd::rollDC(d, ctx.rng)});
         if (s.history.size() > kHistorySize) s.history.pop_back();
     }
 
@@ -67,7 +62,6 @@ void RenderDCWindow(bool* open, dnd::Rng& rng) {
         }
     }
 
-    ImGui::End();
 }
 
 } // namespace MyApp

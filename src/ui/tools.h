@@ -1,16 +1,38 @@
 #pragma once
 
 #include "core/rng.h"
+#include "core/settings.h"
 
-// One function per tool window. Each keeps its own UI state internally.
+#include <functional>
+#include <string>
+
 namespace MyApp {
 
-void RenderDCWindow(bool* open, dnd::Rng& rng);
-void RenderAbilityScoreWindow(bool* open, dnd::Rng& rng);
-void RenderSpellWindow(bool* open, dnd::Rng& rng);
-void RenderNameWindow(bool* open, dnd::Rng& rng);
-void RenderEncounterWindow(bool* open, dnd::Rng& rng);
-void RenderFiveToolsWindow(bool* open, dnd::Rng& rng);
-void RenderLootWindow(bool* open, dnd::Rng& rng);
+struct FiveToolsStore;
+
+// Everything a tool page needs from the application. Passed to every Draw*Page function.
+struct ToolContext {
+    dnd::Rng& rng;
+    FiveToolsStore& data;
+    dnd::Settings& settings;
+    float dpiScale;
+    std::function<void(const char* pageId)> navigate; // switch the main area to another page
+};
+
+// Tool pages draw their content into the current window (a page or a pop-out window).
+void DrawHomePage(ToolContext& ctx);
+void DrawDCPage(ToolContext& ctx);
+void DrawAbilityPage(ToolContext& ctx);
+void DrawSpellPage(ToolContext& ctx);
+void DrawNamePage(ToolContext& ctx);
+void DrawEncounterPage(ToolContext& ctx);
+void DrawLootPage(ToolContext& ctx);
+void DrawSettingsPage(ToolContext& ctx);
+
+// Settings sections.
+void DrawDataSettings(ToolContext& ctx);
+
+// "Round 3 - Goblin 2's turn" while combat is running, empty otherwise.
+std::string EncounterStatusLine();
 
 } // namespace MyApp

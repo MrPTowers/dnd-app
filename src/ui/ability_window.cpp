@@ -20,13 +20,8 @@ struct AbilityWindowState {
 };
 } // namespace
 
-void RenderAbilityScoreWindow(bool* open, dnd::Rng& rng) {
+void DrawAbilityPage(ToolContext& ctx) {
     static AbilityWindowState s;
-
-    if (!ImGui::Begin("Ability Score Generator", open)) {
-        ImGui::End();
-        return;
-    }
 
     ImGui::RadioButton("Bounded total (3-18 each)", &s.method,
                        static_cast<int>(Method::BoundedUniform));
@@ -44,11 +39,11 @@ void RenderAbilityScoreWindow(bool* open, dnd::Rng& rng) {
 
     if (ImGui::Button("Roll Ability Scores", ImVec2(-FLT_MIN, 0))) {
         if (s.method == static_cast<int>(Method::BoundedUniform)) {
-            auto rolled = dnd::rollBoundedUniform(s.minTotal, s.maxTotal, rng);
+            auto rolled = dnd::rollBoundedUniform(s.minTotal, s.maxTotal, ctx.rng);
             s.gaveUp = !rolled;
             if (rolled) s.result = rolled;
         } else {
-            s.result = dnd::roll4d6DropLowest(rng);
+            s.result = dnd::roll4d6DropLowest(ctx.rng);
             s.gaveUp = false;
         }
     }
@@ -59,7 +54,6 @@ void RenderAbilityScoreWindow(bool* open, dnd::Rng& rng) {
                            "Couldn't roll a set in that total range; try wider bounds.");
     if (!s.result) {
         ImGui::TextDisabled("Press \"Roll Ability Scores\" to generate a set.");
-        ImGui::End();
         return;
     }
 
@@ -86,7 +80,6 @@ void RenderAbilityScoreWindow(bool* open, dnd::Rng& rng) {
     ImGui::Text("Sorted: %d, %d, %d, %d, %d, %d", sorted[0], sorted[1], sorted[2], sorted[3],
                 sorted[4], sorted[5]);
 
-    ImGui::End();
 }
 
 } // namespace MyApp

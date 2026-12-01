@@ -28,8 +28,7 @@ struct SpellWindowState {
     int importMaxLevel = 1;
 };
 
-void RenderFiveToolsImport(SpellWindowState& s) {
-    FiveToolsStore& store = fiveTools();
+void RenderFiveToolsImport(SpellWindowState& s, FiveToolsStore& store) {
     store.ensureLoaded();
     if (!store.hasSpells()) {
         ImGui::TextWrapped("No 5etools spell data loaded. Set it up in Tools > 5etools Data.");
@@ -142,7 +141,7 @@ void RenderListEditor(SpellWindowState& s) {
 }
 } // namespace
 
-void RenderSpellWindow(bool* open, dnd::Rng& rng) {
+void DrawSpellPage(ToolContext& ctx) {
     static SpellWindowState s;
     if (!s.initialized) {
         s.initialized = true;
@@ -150,13 +149,8 @@ void RenderSpellWindow(bool* open, dnd::Rng& rng) {
         LoadList(s);
     }
 
-    if (!ImGui::Begin("Spell Randomizer", open)) {
-        ImGui::End();
-        return;
-    }
-
     if (ImGui::CollapsingHeader("Spell list", ImGuiTreeNodeFlags_DefaultOpen)) RenderListEditor(s);
-    if (ImGui::CollapsingHeader("Import from 5etools")) RenderFiveToolsImport(s);
+    if (ImGui::CollapsingHeader("Import from 5etools")) RenderFiveToolsImport(s, ctx.data);
 
     ImGui::SeparatorText("Prepare spells");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
@@ -165,7 +159,7 @@ void RenderSpellWindow(bool* open, dnd::Rng& rng) {
 
     ImGui::BeginDisabled(s.spells.empty());
     if (ImGui::Button("Randomize", ImVec2(-FLT_MIN, 0)))
-        s.prepared = dnd::pickSpells(s.spells, s.preparedCount, rng);
+        s.prepared = dnd::pickSpells(s.spells, s.preparedCount, ctx.rng);
     ImGui::EndDisabled();
 
     if (s.preparedCount > static_cast<int>(s.spells.size()))
@@ -182,7 +176,6 @@ void RenderSpellWindow(bool* open, dnd::Rng& rng) {
         }
     }
 
-    ImGui::End();
 }
 
 } // namespace MyApp
