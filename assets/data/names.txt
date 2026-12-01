@@ -1,0 +1,38 @@
+# Name lists for the name generator.
+# [ancestry] starts a section; each line is "category: name, name, ...".
+# Categories: masculine, feminine, surname. A category may span several lines.
+
+[Human]
+masculine: Aldric, Bram, Cedric, Darian, Edmund, Falk, Garrick, Hal, Ivo, Jorin, Kester, Leoric, Marten, Nolan, Osric, Perrin, Quint, Rowan, Silas, Tobin, Ulric, Varick, Wendel
+feminine: Adela, Brielle, Corra, Delphine, Elsbeth, Fenna, Greta, Hesper, Isolde, Junia, Kerra, Linnea, Maren, Nessa, Oriel, Petra, Rosalind, Sabine, Tamsin, Ursa, Vera, Wren
+surname: Ashford, Blackwood, Brightwater, Coldbrook, Dunmore, Fairweather, Greymantle, Hawthorne, Ironside, Kettleby, Larkspur, Marlowe, Oakheart, Redfern, Stonebridge, Thorne, Underhill, Wexley
+
+[Elf]
+masculine: Aerendil, Caelthas, Elorin, Faelan, Ilvaris, Kaelith, Laerion, Mirthal, Orinel, Saelthir, Thalorien, Vaelis, Yrthos, Zephiran
+feminine: Aelwyn, Caelira, Elaria, Faelyn, Ilyndra, Laethra, Miravel, Saelia, Sylvara, Thessaly, Vaelora, Yliss, Zerith
+surname: Brightleaf, Dawnwhisper, Evenwood, Moonbrook, Nightbreeze, Silverfrond, Starbloom, Sunmantle, Thistlewind, Windriver
+
+[Dwarf]
+masculine: Balgrim, Brokkar, Dunrik, Durgan, Fargus, Gorvald, Hakrim, Korgan, Morgrum, Orvek, Rurik, Thorgar, Ulfrik, Vondar
+feminine: Belka, Dagny, Eldra, Grenna, Hildra, Ketta, Marga, Runa, Sigrun, Thyra, Vistra, Yrsa
+surname: Anvilfist, Brawnbeard, Coalbraid, Deepdelver, Fireforge, Goldvein, Hammerfall, Ironmantle, Rockjaw, Stonehelm, Stoutbelly
+
+[Halfling]
+masculine: Alby, Bramble, Cade, Corbin, Eldon, Fennick, Garret, Hob, Lyle, Milo, Osbert, Pip, Roscoe, Tucker, Wendell
+feminine: Bree, Callie, Clover, Daisy, Fern, Hazel, Juniper, Lavinia, Marigold, Nell, Pansy, Rosie, Tilly, Wilma
+surname: Applebottom, Barleycorn, Copperkettle, Goodbarrel, Greenbottle, Highhill, Puddlefoot, Quickstep, Tealeaf, Underbough
+
+[Gnome]
+masculine: Bimble, Dabbin, Fizwick, Gizmo, Jorbo, Nackwin, Orbix, Pemble, Quillon, Sprock, Tinker, Widget, Zibble
+feminine: Bixie, Dimma, Fennie, Glimmer, Jinx, Lilwyn, Mipsy, Nimbla, Pippa, Quilla, Sprinkle, Twila, Zinnia
+surname: Bramblecog, Cogsworth, Fizzlebang, Gearloose, Pocketwhistle, Sparkspindle, Sprocketwhistle, Tumblewick, Wobblegear
+
+[Half-Orc]
+masculine: Brug, Drogan, Gorath, Grusk, Harg, Krell, Murg, Rokhar, Throg, Urzul, Vrag, Zarn
+feminine: Bagha, Grisha, Kerga, Morna, Ozra, Ruka, Shagra, Thura, Ulga, Vashka, Yrga
+surname:
+
+[Tiefling]
+masculine: Azrael, Belethor, Caspian, Dravos, Ignatius, Kalderon, Malachar, Moloch, Nerevan, Sarvos, Vexis, Zariel
+feminine: Azura, Belisarda, Cinder, Lilith, Mavra, Nyxara, Ophira, Seraphine, Vesperine, Xira, Zerafina
+surname: Ash, Cinder, Ember, Hope, Quill, Reverie, Sorrow, Torment, Vigil, Weary
