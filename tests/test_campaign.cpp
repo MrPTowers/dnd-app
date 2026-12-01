@@ -193,3 +193,49 @@ TEST(campaign_obsidian_config) {
     CHECK(std::find(vaults.begin(), vaults.end(), "C:\\Vaults\\DND") != vaults.end());
     CHECK(dnd::parseObsidianConfig("nope").empty());
 }
+
+TEST(campaign_party_spell_slots_round_trip) {
+    dnd::PartyMember m;
+    m.name = "Elara";
+    m.className = "Warlock";
+    m.slotsMax = {4, 3, 2};
+    m.slotsUsed = {1, 0, 2};
+    m.pactSlots = 2;
+    m.pactLevel = 3;
+    m.pactUsed = 1;
+    m.resources = {{"Channel Divinity", 2, 1, true}, {"Rage", 3, 0, false}};
+    m.spellList = "Elara";
+    const std::string text = dnd::partyMemberNoteText(m, "");
+    CHECK(text.find("spell-slots: 4, 3, 2") != std::string::npos);
+    CHECK(text.find("Channel Divinity: 1/2 short") != std::string::npos);
+    const auto back = dnd::parsePartyMemberNote(text, "Elara");
+    CHECK(back.slotsMax == m.slotsMax && back.slotsUsed == m.slotsUsed);
+    CHECK(back.pactSlots == 2 && back.pactLevel == 3 && back.pactUsed == 1);
+    CHECK(back.resources == m.resources && back.spellList == "Elara");
+
+    auto rested = back;
+    rested.shortRest();
+    CHECK(rested.pactUsed == 0 && rested.resources[0].used == 0 && rested.slotsUsed[0] == 1);
+    rested.longRest();
+    CHECK(rested.slotsUsed[0] == 0 && rested.slotsUsed[2] == 0);
+
+    // Members without spellcasting don't get the extra properties.
+    dnd::PartyMember fighter;
+    fighter.name = "Brom";
+    const std::string plain = dnd::partyMemberNoteText(fighter, "");
+    CHECK(plain.find("spell-slots") == std::string::npos && plain.find("resources") == std::string::npos);
+}
+
+TEST(campaign_standard_spell_slots) {
+    using Slots = std::array<int, 9>;
+    CHECK((dnd::standardSlots("Wizard", 5, 2014).slots == Slots{4, 3, 2, 0, 0, 0, 0, 0, 0}));
+    CHECK(dnd::standardSlots("Cleric", 20, 2014).slots[8] == 1);
+    CHECK((dnd::standardSlots("Paladin", 5, 2014).slots == Slots{4, 2, 0, 0, 0, 0, 0, 0, 0}));
+    CHECK(dnd::standardSlots("Paladin", 1, 2014).slots[0] == 0);
+    CHECK(dnd::standardSlots("Ranger", 1, 2024).slots[0] == 2);
+    CHECK((dnd::standardSlots("Fighter (Eldritch Knight)", 7, 2014).slots == Slots{4, 2, 0, 0, 0, 0, 0, 0, 0}));
+    CHECK(dnd::standardSlots("Fighter", 7, 2014).slots[0] == 0);
+    const auto w = dnd::standardSlots("Warlock", 11, 2014);
+    CHECK(w.pactSlots == 3 && w.pactLevel == 5 && w.slots[0] == 0);
+    CHECK(dnd::standardSlots("Warlock", 3, 2014).pactLevel == 2);
+}

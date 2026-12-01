@@ -171,6 +171,32 @@ bool saveEncounter(const std::string& name, bool overwrite, bool asTemplate) {
 
 bool SaveCurrentEncounter(const std::string& name, bool overwrite) { return saveEncounter(name, overwrite, false); }
 
+dnd::PartyMember* FindPartyMember(const std::string& name) {
+    for (auto& m : campaigns().party)
+        if (m.name == name) return &m;
+    return nullptr;
+}
+
+bool UpdatePartyMember(const dnd::PartyMember& member) {
+    CampaignStore& store = campaigns();
+    if (!store.active()) return false;
+    dnd::PartyMember copy = member;
+    std::string error;
+    const dnd::SaveResult result = store.campaign->saveMember(copy, false, &error);
+    if (result == dnd::SaveResult::Conflict) {
+        Toast(
+            member.name + " changed in Obsidian - reload the campaign before changing slots", ToastKind::Warning,
+            [] { campaigns().reload(); }, "Reload");
+        return false;
+    }
+    if (result == dnd::SaveResult::Error) {
+        Toast("Couldn't save " + member.name + ": " + error, ToastKind::Error);
+        return false;
+    }
+    if (dnd::PartyMember* m = FindPartyMember(member.name)) *m = copy; // keeps the new file stamp
+    return true;
+}
+
 bool SaveEncounterTemplate(const std::string& name, bool overwrite) { return saveEncounter(name, overwrite, true); }
 
 bool AddLootToLog(const std::string& title, const std::vector<std::string>& lines) {

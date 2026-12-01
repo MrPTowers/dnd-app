@@ -241,8 +241,14 @@ void DrawMemberEditor() {
     m.maxHp = std::max(1, m.maxHp);
 
     ImGui::Spacing();
+    if (ImGui::CollapsingHeader(ICON_FA_WAND_SPARKLES "  Spell slots, resources and spell list")) DrawResourceEditor(m);
+
+    ImGui::Spacing();
     ImGui::BeginDisabled(dnd::trim(m.name).empty());
     if (ui::PrimaryButton(s.editingExisting ? "Save" : "Add to party")) {
+        m.resources.erase(std::remove_if(m.resources.begin(), m.resources.end(),
+                                         [](const dnd::PartyMember::Resource& r) { return dnd::trim(r.name).empty(); }),
+                          m.resources.end());
         SaveMember(m, false);
         ImGui::CloseCurrentPopup();
     }
@@ -269,7 +275,7 @@ void DrawParty() {
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() * 2.2f);
         ImGui::TableHeadersRow();
         const dnd::PartyMember* toRemove = nullptr;
-        for (const auto& m : store.party) {
+        for (auto& m : store.party) {
             ImGui::PushID(m.file.c_str());
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -299,6 +305,25 @@ void DrawParty() {
             ImGui::PopID();
         }
         ImGui::EndTable();
+        // Spell slots, resources and spell lists of the members that have them.
+        bool header = false;
+        for (auto& m : store.party) {
+            if (!m.hasSpellSlots() && m.resources.empty() && m.spellList.empty()) continue;
+            if (!header) {
+                ImGui::Spacing();
+                ui::SectionLabel("Spell slots & resources");
+                header = true;
+            }
+            ImGui::PushID(m.file.c_str());
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(p.info, ICON_FA_USER);
+            ImGui::SameLine();
+            ImGui::TextUnformatted(m.name.c_str());
+            ImGui::Indent(ImGui::GetFontSize() * 1.4f);
+            DrawMemberResources(m);
+            ImGui::Unindent(ImGui::GetFontSize() * 1.4f);
+            ImGui::PopID();
+        }
         if (toRemove) {
             const dnd::PartyMember member = *toRemove;
             ui::RequestConfirm("Remove " + member.name + "?",
@@ -315,6 +340,22 @@ void DrawParty() {
     ImGui::SameLine();
     ImGui::BeginDisabled(store.party.empty());
     if (ImGui::Button(ICON_FA_KHANDA "  Add party to encounter")) AddPartyToEncounter();
+    ImGui::SameLine();
+    if (ImGui::Button(ICON_FA_MUG_HOT "  Short rest")) {
+        for (auto m : store.party) {
+            m.shortRest();
+            UpdatePartyMember(m);
+        }
+        Toast("Short rest: pact slots and short-rest resources restored", ToastKind::Success);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(ICON_FA_BED "  Long rest")) {
+        for (auto m : store.party) {
+            m.longRest();
+            UpdatePartyMember(m);
+        }
+        Toast("Long rest: all spell slots and resources restored", ToastKind::Success);
+    }
     ImGui::EndDisabled();
     DrawMemberEditor();
 }

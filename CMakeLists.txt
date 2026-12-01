@@ -147,6 +147,7 @@ if(DND_BUILD_APP)
         src/ui/dice_page.cpp
         src/ui/monsters.cpp
         src/ui/npc_page.cpp
+        src/ui/party_resources.cpp
     )
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/stb

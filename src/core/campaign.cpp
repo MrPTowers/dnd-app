@@ -261,6 +261,107 @@ std::string wikilinkTarget(const std::string& text) {
 
 // ---- Note formats ---------------------------------------------------------------------------
 
+namespace {
+std::string intList(const std::array<int, 9>& values) {
+    int last = 8;
+    while (last >= 0 && values[static_cast<std::size_t>(last)] == 0) --last;
+    std::string out;
+    for (int i = 0; i <= last; ++i) out += (i ? ", " : "") + std::to_string(values[static_cast<std::size_t>(i)]);
+    return out;
+}
+
+std::array<int, 9> parseIntList(const std::string& text) {
+    std::array<int, 9> out{};
+    std::size_t i = 0, start = 0;
+    while (i < 9 && start <= text.size()) {
+        const auto comma = text.find(',', start);
+        const std::string part = text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        if (!trim(part).empty() || comma != std::string::npos) out[i++] = std::max(0, toInt(trim(part), 0));
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return out;
+}
+
+// "Rage: 2/3 long" (remaining / max, rest) <-> Resource.
+std::string resourceText(const PartyMember::Resource& r) {
+    return r.name + ": " + std::to_string(std::max(0, r.max - r.used)) + "/" + std::to_string(r.max) +
+           (r.shortRest ? " short" : " long");
+}
+
+int leadingNumber(const std::string& text, int fallback) {
+    const std::string t = trim(text);
+    std::size_t end = 0;
+    while (end < t.size() && std::isdigit(static_cast<unsigned char>(t[end]))) ++end;
+    return end == 0 ? fallback : std::atoi(t.substr(0, end).c_str());
+}
+
+std::optional<PartyMember::Resource> parseResource(std::string text) {
+    text = trim(text);
+    if (text.size() >= 2 && (text.front() == '"' || text.front() == '\'') && text.back() == text.front())
+        text = text.substr(1, text.size() - 2);
+    const auto colon = text.rfind(':');
+    if (colon == std::string::npos) return std::nullopt;
+    PartyMember::Resource r;
+    r.name = trim(text.substr(0, colon));
+    const std::string rest = trim(text.substr(colon + 1));
+    const auto slash = rest.find('/');
+    if (r.name.empty() || slash == std::string::npos) return std::nullopt;
+    const int remaining = leadingNumber(rest.substr(0, slash), 0);
+    r.max = std::max(1, leadingNumber(rest.substr(slash + 1), 1));
+    r.used = std::clamp(r.max - remaining, 0, r.max);
+    r.shortRest = containsIgnoreCase(rest, "short");
+    return r;
+}
+} // namespace
+
+bool PartyMember::hasSpellSlots() const {
+    return pactSlots > 0 || std::any_of(slotsMax.begin(), slotsMax.end(), [](int v) { return v > 0; });
+}
+
+void PartyMember::shortRest() {
+    pactUsed = 0;
+    for (auto& r : resources)
+        if (r.shortRest) r.used = 0;
+}
+
+void PartyMember::longRest() {
+    slotsUsed.fill(0);
+    pactUsed = 0;
+    for (auto& r : resources) r.used = 0;
+}
+
+StandardSlots standardSlots(const std::string& className, int level, int edition) {
+    static constexpr std::array<std::array<int, 9>, 20> full = {
+        {{2, 0, 0, 0, 0, 0, 0, 0, 0}, {3, 0, 0, 0, 0, 0, 0, 0, 0}, {4, 2, 0, 0, 0, 0, 0, 0, 0},
+         {4, 3, 0, 0, 0, 0, 0, 0, 0}, {4, 3, 2, 0, 0, 0, 0, 0, 0}, {4, 3, 3, 0, 0, 0, 0, 0, 0},
+         {4, 3, 3, 1, 0, 0, 0, 0, 0}, {4, 3, 3, 2, 0, 0, 0, 0, 0}, {4, 3, 3, 3, 1, 0, 0, 0, 0},
+         {4, 3, 3, 3, 2, 0, 0, 0, 0}, {4, 3, 3, 3, 2, 1, 0, 0, 0}, {4, 3, 3, 3, 2, 1, 0, 0, 0},
+         {4, 3, 3, 3, 2, 1, 1, 0, 0}, {4, 3, 3, 3, 2, 1, 1, 0, 0}, {4, 3, 3, 3, 2, 1, 1, 1, 0},
+         {4, 3, 3, 3, 2, 1, 1, 1, 0}, {4, 3, 3, 3, 2, 1, 1, 1, 1}, {4, 3, 3, 3, 3, 1, 1, 1, 1},
+         {4, 3, 3, 3, 3, 2, 1, 1, 1}, {4, 3, 3, 3, 3, 2, 2, 1, 1}}};
+    StandardSlots out;
+    level = std::clamp(level, 1, 20);
+    const std::string c = toLower(className);
+    auto has = [&c](const char* word) { return c.find(word) != std::string::npos; };
+    int casterLevel = 0;
+    if (has("warlock")) {
+        out.pactSlots = level == 1 ? 1 : level <= 10 ? 2 : level <= 16 ? 3 : 4;
+        out.pactLevel = std::min(5, (level + 1) / 2);
+        return out;
+    }
+    if (has("bard") || has("cleric") || has("druid") || has("sorcerer") || has("wizard"))
+        casterLevel = level;
+    else if (has("artificer"))
+        casterLevel = (level + 1) / 2;
+    else if (has("paladin") || has("ranger"))
+        casterLevel = edition == 2014 && level == 1 ? 0 : (level + 1) / 2;
+    else if (has("eldritch knight") || has("arcane trickster"))
+        casterLevel = level < 3 ? 0 : (level + 2) / 3;
+    if (casterLevel > 0) out.slots = full[static_cast<std::size_t>(casterLevel - 1)];
+    return out;
+}
+
 std::string partyMemberNoteText(const PartyMember& m, const std::string& existingText) {
     Note note = existingText.empty() ? Note::parse("# " + m.name +
                                                    "\n\nParty member managed by DnD Toolbox. Edit the properties above "
@@ -278,6 +379,25 @@ std::string partyMemberNoteText(const PartyMember& m, const std::string& existin
         note.remove("pc-note");
     else
         note.set("pc-note", "[[" + m.pcNote + "]]");
+    // Spellcasting and resources: only written when used, so plain members stay tidy.
+    auto setOrRemove = [&note](const char* key, const std::string& value) {
+        if (value.empty())
+            note.remove(key);
+        else
+            note.set(key, value);
+    };
+    setOrRemove("spell-slots", intList(m.slotsMax));
+    setOrRemove("spell-slots-used", m.hasSpellSlots() ? intList(m.slotsUsed) : "");
+    setOrRemove("pact-slots", m.pactSlots > 0 ? std::to_string(m.pactSlots) : "");
+    setOrRemove("pact-level", m.pactSlots > 0 ? std::to_string(m.pactLevel) : "");
+    setOrRemove("pact-used", m.pactSlots > 0 ? std::to_string(m.pactUsed) : "");
+    std::vector<std::string> resources;
+    for (const auto& r : m.resources) resources.push_back(resourceText(r));
+    if (resources.empty())
+        note.remove("resources");
+    else
+        note.setList("resources", resources);
+    setOrRemove("spell-list", m.spellList);
     return note.serialize();
 }
 
@@ -294,6 +414,15 @@ PartyMember parsePartyMemberNote(const std::string& text, const std::string& nam
     m.initiativeModifier = note.getInt("initiative", 0);
     m.passivePerception = note.getInt("passive-perception", 10);
     m.pcNote = wikilinkTarget(note.get("pc-note", ""));
+    m.slotsMax = parseIntList(note.get("spell-slots", ""));
+    m.slotsUsed = parseIntList(note.get("spell-slots-used", ""));
+    for (std::size_t i = 0; i < 9; ++i) m.slotsUsed[i] = std::min(m.slotsUsed[i], m.slotsMax[i]);
+    m.pactSlots = std::max(0, note.getInt("pact-slots", 0));
+    m.pactLevel = std::clamp(note.getInt("pact-level", 1), 1, 5);
+    m.pactUsed = std::clamp(note.getInt("pact-used", 0), 0, m.pactSlots);
+    for (const auto& item : note.getList("resources"))
+        if (auto r = parseResource(item)) m.resources.push_back(*r);
+    m.spellList = note.get("spell-list", "");
     return m;
 }
 
