@@ -258,8 +258,12 @@ void DrawKnownSpells(SpellPageState& s, FiveToolsStore& store) {
         ImGui::AlignTextToFramePadding();
         const dnd::Spell* spell = lookupSpell(store, name);
         ImGui::TextUnformatted(name.c_str());
-        if (spell && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-            ui::ShowTooltip((levelLabel(spell->level) + " " + spell->school).c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if (ImGui::IsItemClicked()) OpenReferenceLink("spell:" + name + "|");
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+            ui::ShowTooltip(((spell ? levelLabel(spell->level) + " " + spell->school + "\n" : std::string()) +
+                             "Click for the spell card")
+                                .c_str());
         // Remove button appears on row hover.
         const ImVec2 rowEnd(rowStart.x + ImGui::GetContentRegionAvail().x, rowStart.y + ImGui::GetFrameHeight());
         if (ImGui::IsMouseHoveringRect(rowStart, rowEnd)) {
@@ -321,6 +325,11 @@ void DrawPrepared(ToolContext& ctx, SpellPageState& s) {
             ScopedFont font(fonts().heading, 1.05f);
             ImGui::TextUnformatted(s.prepared[i].c_str());
         }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            ui::ShowTooltip("Click for the spell card");
+        }
+        if (ImGui::IsItemClicked()) OpenReferenceLink("spell:" + s.prepared[i] + "|");
         SpellChips(lookupSpell(ctx.data, s.prepared[i]));
         ImGui::PopID();
     }
@@ -464,6 +473,23 @@ void DrawImportModal(SpellPageState& s, FiveToolsStore& store) {
 }
 
 } // namespace
+
+bool AddSpellToCurrentList(const std::string& spell) {
+    SpellPageState& s = state();
+    if (!s.initialized) initialize(s);
+    if (s.current.empty()) {
+        Toast("Open a spell list on the Spells page first", ToastKind::Warning);
+        return false;
+    }
+    if (std::find(s.spells.begin(), s.spells.end(), spell) != s.spells.end()) {
+        Toast(spell + " is already in " + s.current, ToastKind::Info);
+        return false;
+    }
+    s.spells.push_back(spell);
+    save(s);
+    Toast("Added " + spell + " to " + s.current, ToastKind::Success);
+    return true;
+}
 
 std::vector<std::string> PreparedSpellsFor(const std::string& listName) {
     const SpellPageState& s = state();

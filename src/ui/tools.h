@@ -53,10 +53,21 @@ bool AddMonsterToEncounter(ToolContext& ctx, const std::string& key, int count);
 void DrawNpcPage(ToolContext& ctx);
 void DrawShopPage(ToolContext& ctx);
 void DrawReferencePage(ToolContext& ctx);
+bool ReferenceHas(const std::string& name);        // an entry with this name exists (data loaded)
+void OpenReferenceByName(const std::string& name); // first entry with this name
+void ReloadReference();                            // after the 5etools data changes
+void DemoReference();                              // sample entry for --demo
+// Command palette lookups: "ref: grappled", "spell: fire", or any 3+ letter query.
+// Returns label + reference link pairs (best matches first).
+std::vector<std::pair<std::string, std::string>> ReferenceLookups(const std::string& query, std::size_t limit);
 // Shows a page next frame (for code without a ToolContext).
 void RequestPage(const std::string& id);
 // Opens a reference link ("spell:Fireball|XPHB", "condition:Grappled|") on the Reference page.
 void OpenReferenceLink(const std::string& link);
+// Same, without switching pages (the Reference page shows it when opened).
+void QueueReferenceLink(const std::string& link);
+// Adds a spell to the Spells page's current list (toast on success / failure).
+bool AddSpellToCurrentList(const std::string& spell);
 // Spells prepared today on the Spells page, if `listName` is its current list.
 std::vector<std::string> PreparedSpellsFor(const std::string& listName);
 // "Save as NPC note" dialog (Names and NPC pages): `lines` are appended to the note body and

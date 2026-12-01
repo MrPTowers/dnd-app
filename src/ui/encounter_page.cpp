@@ -933,9 +933,10 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
             compact ? std::string(kConditionIcons[i]) : std::string(kConditionIcons[i]) + " " + dnd::kConditionNames[i];
         if (timer) label += " " + std::to_string(timer->rounds);
         label += std::string("##") + dnd::kConditionNames[i];
-        ui::Chip(label.c_str(), p.warning, true, &closed);
+        if (ui::Chip(label.c_str(), p.warning, true, &closed) && !closed)
+            OpenReferenceLink(std::string("condition:") + dnd::kConditionNames[i] + "|");
         if (ImGui::IsItemHovered()) {
-            std::string tip = dnd::kConditionNames[i];
+            std::string tip = std::string(dnd::kConditionNames[i]) + " (click for the rules)";
             if (timer) {
                 const dnd::Combatant* anchor = s.encounter.find(timer->anchorId);
                 tip += "\n" + std::to_string(timer->rounds) + (timer->rounds == 1 ? " round" : " rounds") +

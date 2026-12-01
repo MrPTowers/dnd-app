@@ -22,6 +22,7 @@ void FiveToolsStore::load() {
     attempted = true;
     ++generation;
     data = dnd::loadFiveToolsData(dnd::resolveAssetPath(dataDir));
+    ReloadReference();
     status = "Loaded " + std::to_string(data.spells.size()) + " spells, " +
              std::to_string(hasItems() ? data.items->items.size() : 0) + " items" +
              (hasLoot() ? " and the loot tables." : ", no loot tables.");

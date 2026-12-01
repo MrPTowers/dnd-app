@@ -57,3 +57,7 @@ Testing/
 *.tmp 
 # vcpkg
 vcpkg_installed/
+
+# Scratch folders tests create when run from the repo root
+/test_*/
+/test_*.txt
