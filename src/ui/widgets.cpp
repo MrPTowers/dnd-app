@@ -49,9 +49,19 @@ void SectionLabel(const char* text) {
     ImGui::TextColored(palette().textMuted, "%s", upper.c_str());
 }
 
+void BeginContainedTooltip() {
+    ImGui::SetNextWindowViewport(ImGui::GetWindowViewport()->ID);
+    ImGui::BeginTooltip();
+}
+
+void ShowTooltip(const char* text) {
+    BeginContainedTooltip();
+    ImGui::TextUnformatted(text);
+    ImGui::EndTooltip();
+}
+
 void Tooltip(const char* text) {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", text);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled)) ShowTooltip(text);
 }
 
 void HelpMarker(const char* text) {

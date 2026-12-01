@@ -102,7 +102,7 @@ void DrawAddBar(EncounterPageState& s) {
     ImGui::TableSetupColumn("pc", ImGuiTableColumnFlags_WidthFixed);
     ImGui::TableSetupColumn("add", ImGuiTableColumnFlags_WidthFixed);
 
-    const char* labels[] = {"Name", "Init mod", "HP", "AC", f.isPlayer ? "" : "Quantity", "", ""};
+    const char* labels[] = {"Name", "Init mod", "HP", "AC", f.isPlayer ? "" : "Quantity", "Type", ""};
     ImGui::TableNextRow();
     for (const char* label : labels) {
         ImGui::TableNextColumn();
@@ -130,9 +130,9 @@ void DrawAddBar(EncounterPageState& s) {
     f.armorClass = std::max(0, f.armorClass);
     f.quantity = std::clamp(f.quantity, 1, 20);
     ImGui::TableNextColumn();
-    if (ui::IconButton(ICON_FA_USER, f.isPlayer ? "Player character (click for monster/NPC)" : "Monster/NPC (click for player)",
-                       f.isPlayer))
-        f.isPlayer = !f.isPlayer;
+    int type = f.isPlayer ? 1 : 0;
+    const char* types[] = {ICON_FA_DRAGON " NPC", ICON_FA_USER " PC"};
+    if (ui::SegmentedControl("type", types, 2, &type)) f.isPlayer = type == 1;
     ImGui::TableNextColumn();
     ImGui::BeginDisabled(f.name.empty());
     if (ui::PrimaryButton(ICON_FA_PLUS "  Add") || (enter && !f.name.empty())) {

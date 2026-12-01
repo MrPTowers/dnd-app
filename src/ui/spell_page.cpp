@@ -257,7 +257,7 @@ void DrawKnownSpells(SpellPageState& s, FiveToolsStore& store) {
         const dnd::Spell* spell = lookupSpell(store, name);
         ImGui::TextUnformatted(name.c_str());
         if (spell && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
-            ImGui::SetTooltip("%s %s", levelLabel(spell->level).c_str(), spell->school.c_str());
+            ui::ShowTooltip((levelLabel(spell->level) + " " + spell->school).c_str());
         // Remove button appears on row hover.
         const ImVec2 rowEnd(rowStart.x + ImGui::GetContentRegionAvail().x, rowStart.y + ImGui::GetFrameHeight());
         if (ImGui::IsMouseHoveringRect(rowStart, rowEnd)) {

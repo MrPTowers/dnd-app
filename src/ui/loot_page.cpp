@@ -193,7 +193,7 @@ void DrawMagicItems(ToolContext& ctx, const dnd::LootResult& r) {
         ImGui::TextColored(color, "%s", item.name.c_str());
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
             const dnd::Item* known = ctx.data.hasItems() ? ctx.data.data.items->find(item.name, "DMG") : nullptr;
-            ImGui::BeginTooltip();
+            ui::BeginContainedTooltip();
             ImGui::TextUnformatted(item.name.c_str());
             if (known) {
                 ImGui::TextColored(p.textMuted, "%s, %s", itemTypeName(known->type),
