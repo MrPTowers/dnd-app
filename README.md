@@ -45,8 +45,9 @@ cmake --build build-win -j
 
 This produces a self-contained `DND-App.exe` with `assets/` copied next to it (GLFW is built from source). It uses the
 native Windows frame, so Snap and drag-to-edge work, and on Windows 11 the title bar and border take the theme's
-colours. From WSL the `.exe` can be launched directly. Under WSLg itself (the Linux build) the app draws its own themed
-title bar instead of WSLg's white frame.
+colours. From WSL the `.exe` can be launched directly. The Linux build running under WSLg uses WSLg's own (white) frame;
+an app-drawn themed title bar is available in Settings > Window frame, but WSLg shifts mouse input for frameless
+windows that aren't maximized, so the native `.exe` is the better way to get the themed frame.
 
 Run the unit tests with:
 

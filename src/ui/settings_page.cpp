@@ -58,8 +58,9 @@ void DrawAppearance(ToolContext& ctx) {
         RequestCustomFrame(WantsCustomFrame(s.frameStyle));
     }
     ImGui::SameLine();
-    ui::HelpMarker("Automatic: on Windows the native title bar is coloured to match the theme; under WSL the app draws "
-                   "its own title bar instead of WSLg's plain white one.");
+    ui::HelpMarker("Automatic uses the system frame. In the native Windows build it is coloured to match the theme and "
+                   "supports Snap. Themed draws the app's own title bar instead; under WSL this can make clicks land "
+                   "slightly below the mouse when the window isn't maximized.");
     ui::Tooltip("Off: reopen at the size and position you left it");
     if (ImGui::Checkbox("Let tool windows be dragged outside the main window", &s.viewports)) saveSettings();
     ImGui::SameLine();

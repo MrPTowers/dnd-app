@@ -644,13 +644,10 @@ void RequestCustomFrame(bool custom) {
 }
 
 bool WantsCustomFrame(int frameStyle) {
-    if (frameStyle == 1) return true;
-    if (frameStyle == 2) return false;
-#if defined(_WIN32)
-    return false; // the native Windows frame is themed via DWM instead
-#else
-    return RunningUnderWsl(); // WSLg's frame is plain white and can't be styled
-#endif
+    // Automatic = the system frame everywhere: on Windows it's themed through DWM; under WSLg
+    // a frameless window gets mouse input shifted by WSLg's hidden window margin, so the
+    // app-drawn title bar is only used when chosen explicitly.
+    return frameStyle == 1;
 }
 
 void Configure(const LaunchOptions& options, float dpiScale) {
