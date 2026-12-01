@@ -72,10 +72,11 @@ if(DND_BUILD_APP)
         set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
         set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
         set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+        # Shallow clone of the release tag (release-asset downloads are flaky on CI runners).
         FetchContent_Declare(glfw
-            URL https://github.com/glfw/glfw/releases/download/3.4/glfw-3.4.zip
-            URL_HASH SHA256=b5ec004b2712fd08e8861dc271428f048775200a2df719ccf575143ba749a3e9
-            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+            GIT_REPOSITORY https://github.com/glfw/glfw.git
+            GIT_TAG 3.4 # commit 7b6aead9fb88b3623e3b3725ebb42670cbe4c579
+            GIT_SHALLOW TRUE
         )
         FetchContent_MakeAvailable(glfw)
     endif()
