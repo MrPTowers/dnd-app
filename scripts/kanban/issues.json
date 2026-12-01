@@ -1,0 +1,449 @@
+{
+  "renames": {
+    "10": "Spell randomizer: Python -> C++",
+    "11": "DC randomizer: Python -> C++",
+    "12": "Ability scores: Python -> C++",
+    "20": "Spell randomizer: graphical results",
+    "21": "DC randomizer: graphical results",
+    "22": "Ability scores: graphical results"
+  },
+  "labels": {
+    "epic": "5319e7",
+    "P1": "d73a4a",
+    "P2": "fbca04",
+    "P3": "c5def5",
+    "ui": "1d76db",
+    "feature": "0e8a16",
+    "infra": "6f42c1"
+  },
+  "epics": [
+    {
+      "key": "E1",
+      "title": "UI overhaul",
+      "labels": [
+        "epic",
+        "P1",
+        "ui"
+      ],
+      "body": "Turn the stock ImGui windows into a polished desktop app. Full plan: `docs/ui-overhaul.md`.",
+      "children": [
+        {
+          "title": "UI: theme, fonts and icons",
+          "labels": [
+            "P1",
+            "ui"
+          ],
+          "body": "- [ ] Theme module with colour tokens; dark fantasy + parchment themes\n- [ ] Bundle Inter + Cinzel fonts (OFL) and merge Font Awesome 6 icons\n- [ ] Global font scale on top of DPI scaling\n- [ ] Window icon, title and minimum size\n- [ ] Per-user config dir for imgui.ini and settings"
+        },
+        {
+          "title": "UI: app shell and navigation",
+          "labels": [
+            "P1",
+            "ui"
+          ],
+          "body": "- [ ] Collapsible left sidebar with one page per tool\n- [ ] Top bar with page title and context (e.g. current combat turn)\n- [ ] Status bar: 5etools data, save state, version\n- [ ] Pop-out tools as dockable windows; Workspace mode with preset layout\n- [ ] ToolContext refactor replacing function-local statics\n- [ ] Restore window size/position on launch"
+        },
+        {
+          "title": "UI: shared widget library",
+          "labels": [
+            "P1",
+            "ui"
+          ],
+          "body": "- [ ] PageHeader, Card, BigResult (count-up animation)\n- [ ] SegmentedControl, Chip, IconButton with tooltips, StatTile\n- [ ] HpBar with quick +/- buttons, SearchBox + FilterableList, EmptyState\n- [ ] Toast notifications\n- [ ] Confirm dialog for destructive actions\n- [ ] CopyButton"
+        },
+        {
+          "title": "UI: redesign Home, DC, Abilities, Names",
+          "labels": [
+            "P1",
+            "ui"
+          ],
+          "body": "- [ ] Home dashboard with tool cards, quick actions, recent rolls, data status\n- [ ] DC: difficulty cards, big result, history chips, hotkeys 1-6\n- [ ] Abilities: stat tiles, per-score reroll, drag-and-drop assignment, range slider\n- [ ] Names: chip filters, result cards, favourites, copy all"
+        },
+        {
+          "title": "UI: redesign Spells, Encounter, Loot",
+          "labels": [
+            "P1",
+            "ui"
+          ],
+          "body": "- [ ] Spells: two-pane layout, search, autocomplete, import modal with preview table, per-character list files\n- [ ] Encounter: turn banner, row cards, HP quick buttons, condition chips, drag reorder, defeated group, shortcuts\n- [ ] Loot: segmented controls, treasure receipt card, coin tiles, rarity chips with item tooltips"
+        },
+        {
+          "title": "UI: settings, history, command palette, undo",
+          "labels": [
+            "P1",
+            "ui"
+          ],
+          "body": "- [ ] Settings page (appearance, data with native folder picker, layout)\n- [ ] Global roll history drawer\n- [ ] Command palette (Ctrl+K)\n- [ ] Keyboard shortcuts + shortcut sheet\n- [ ] Undo for destructive actions\n- [ ] High-contrast theme"
+        }
+      ]
+    },
+    {
+      "key": "E2",
+      "title": "Persistence & campaigns",
+      "labels": [
+        "epic",
+        "P1",
+        "feature"
+      ],
+      "body": "Save the DM's work between sessions.",
+      "children": [
+        {
+          "title": "Autosave encounter, spell lists, favourites and history",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Store in the per-user data dir\n- [ ] Restore on launch"
+        },
+        {
+          "title": "Campaign files",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] One JSON file: party roster, saved encounters, notes, loot log\n- [ ] New / Open / Save As"
+        },
+        {
+          "title": "Crash-safe, versioned save format",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Write to temp file then rename\n- [ ] Format version field + migration"
+        }
+      ]
+    },
+    {
+      "key": "E3",
+      "title": "Dice roller",
+      "labels": [
+        "epic",
+        "P1",
+        "feature"
+      ],
+      "body": "General-purpose dice roller built on `dnd::rollDice` (`src/core/dice.h`).",
+      "children": [
+        {
+          "title": "Extended dice expressions",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Keep highest/lowest (kh/kl)\n- [ ] Advantage / disadvantage\n- [ ] Rerolls and exploding dice"
+        },
+        {
+          "title": "Dice roller page",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Per-die breakdown\n- [ ] Saved macros (e.g. \"Fireball 8d6\")\n- [ ] Results go to the roll history"
+        }
+      ]
+    },
+    {
+      "key": "E4",
+      "title": "Encounter tracker v2",
+      "labels": [
+        "epic",
+        "P1",
+        "feature"
+      ],
+      "body": "Make the encounter tracker a full combat assistant.",
+      "children": [
+        {
+          "title": "Monster import from 5etools bestiary",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Search bestiary/*.json\n- [ ] Add with average or rolled HP, AC and initiative bonus"
+        },
+        {
+          "title": "Encounter difficulty calculator",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Party levels + XP budget (2014 and 2024 rules)\n- [ ] Live Easy / Medium / Hard / Deadly feedback"
+        },
+        {
+          "title": "Advanced combat state",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] PC death saves\n- [ ] Condition durations that expire\n- [ ] Concentration tracking with CON save prompt\n- [ ] Legendary actions/resistances, lair actions on initiative 20"
+        },
+        {
+          "title": "Combat log and templates",
+          "labels": [
+            "P1",
+            "feature"
+          ],
+          "body": "- [ ] Combat log\n- [ ] End-of-combat summary (XP, rounds)\n- [ ] Saved encounter templates"
+        }
+      ]
+    },
+    {
+      "key": "E5",
+      "title": "Reference browser",
+      "labels": [
+        "epic",
+        "P2",
+        "feature"
+      ],
+      "body": "Look up rules content from the 5etools data inside the app.",
+      "children": [
+        {
+          "title": "5etools entries renderer",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] Render headers, lists, tables and {@tag} links in ImGui"
+        },
+        {
+          "title": "Spell, item, monster and condition viewers",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] Search + filters\n- [ ] Monster stat blocks and spell cards"
+        },
+        {
+          "title": "Rules quick reference and source filter",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] Conditions, combat actions, cover, travel pace\n- [ ] PHB/2014 vs XPHB/2024 and per-book filter"
+        }
+      ]
+    },
+    {
+      "key": "E6",
+      "title": "Character & NPC tools",
+      "labels": [
+        "epic",
+        "P2",
+        "feature"
+      ],
+      "body": "Tools for building characters and NPCs.",
+      "children": [
+        {
+          "title": "Point buy and standard array",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] 27-point buy\n- [ ] Standard array assignment"
+        },
+        {
+          "title": "NPC generator",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] Name, ancestry, occupation, traits, motivation, quirk\n- [ ] Optional quick stat block from 5etools NPCs"
+        },
+        {
+          "title": "Party roster and spell slot tracker",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] Roster with AC, passive Perception, HP shared with the encounter tracker\n- [ ] Spell slots per character"
+        }
+      ]
+    },
+    {
+      "key": "E7",
+      "title": "Loot v2",
+      "labels": [
+        "epic",
+        "P2",
+        "feature"
+      ],
+      "body": "Extend the loot generator.",
+      "children": [
+        {
+          "title": "2024 XDMG loot tables",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] randomByLevel\n- [ ] arcana / armaments / implements / relics tables\n- [ ] fromMatching rows"
+        },
+        {
+          "title": "Magic variant resolution and item details",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] magicvariants.json (\"+1 Weapon\" -> \"+1 Longsword\")\n- [ ] Item descriptions in tooltips"
+        },
+        {
+          "title": "Shop inventory generator and loot log",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] Merchant stock by settlement size\n- [ ] Party loot log with value split per player"
+        }
+      ]
+    },
+    {
+      "key": "E8",
+      "title": "Random tables & world building",
+      "labels": [
+        "epic",
+        "P2",
+        "feature"
+      ],
+      "body": "Generators and tables for running the world.",
+      "children": [
+        {
+          "title": "Custom random tables",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] Load d100 / weighted tables from text or JSON\n- [ ] Roll-on-table page"
+        },
+        {
+          "title": "Built-in generators",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] Random encounters by biome and level\n- [ ] Weather, wild magic surge, trinkets, plot hooks\n- [ ] Tavern / shop / settlement names"
+        },
+        {
+          "title": "Travel calculator and session clock",
+          "labels": [
+            "P2",
+            "feature"
+          ],
+          "body": "- [ ] Pace, distance, forced march\n- [ ] Session timer / in-game calendar"
+        }
+      ]
+    },
+    {
+      "key": "E9",
+      "title": "Data management",
+      "labels": [
+        "epic",
+        "P2",
+        "infra"
+      ],
+      "body": "Make the 5etools data easy to get and extend.",
+      "children": [
+        {
+          "title": "In-app 5etools download/update",
+          "labels": [
+            "P2",
+            "infra"
+          ],
+          "body": "- [ ] Download with progress bar\n- [ ] Update check"
+        },
+        {
+          "title": "Homebrew and rules-version support",
+          "labels": [
+            "P2",
+            "infra"
+          ],
+          "body": "- [ ] 5etools homebrew JSON format\n- [ ] 2014 vs 2024 rules toggle across tools"
+        }
+      ]
+    },
+    {
+      "key": "E10",
+      "title": "Player-facing display",
+      "labels": [
+        "epic",
+        "P3",
+        "feature"
+      ],
+      "body": "Show players what they should see.",
+      "children": [
+        {
+          "title": "Player View window",
+          "labels": [
+            "P3",
+            "feature"
+          ],
+          "body": "- [ ] Second window for a TV / second monitor\n- [ ] Initiative order and current turn\n- [ ] Monster HP hidden or shown as descriptors (bloodied)"
+        },
+        {
+          "title": "Share player view over LAN",
+          "labels": [
+            "P3",
+            "feature"
+          ],
+          "body": "- [ ] Small local web page mirroring the Player View"
+        }
+      ]
+    },
+    {
+      "key": "E11",
+      "title": "Engineering & releases",
+      "labels": [
+        "epic",
+        "P1",
+        "infra"
+      ],
+      "body": "Build, quality and release infrastructure.",
+      "children": [
+        {
+          "title": "GitHub Actions CI",
+          "labels": [
+            "P1",
+            "infra"
+          ],
+          "body": "- [ ] Linux and Windows builds\n- [ ] ctest on every PR"
+        },
+        {
+          "title": "clang-format and clang-tidy",
+          "labels": [
+            "P2",
+            "infra"
+          ],
+          "body": "- [ ] Configs\n- [ ] Format check in CI"
+        },
+        {
+          "title": "Windows and macOS builds",
+          "labels": [
+            "P2",
+            "infra"
+          ],
+          "body": "- [ ] vcpkg for GLFW, MSVC warnings\n- [ ] macOS later"
+        },
+        {
+          "title": "Packaging and releases",
+          "labels": [
+            "P2",
+            "infra"
+          ],
+          "body": "- [ ] AppImage / .deb\n- [ ] Windows zip or installer\n- [ ] Release workflow on tags"
+        },
+        {
+          "title": "Logging and error dialog",
+          "labels": [
+            "P2",
+            "infra"
+          ],
+          "body": "- [ ] Log file in user data dir\n- [ ] Crash-safe error dialog"
+        },
+        {
+          "title": "Make external/imgui a proper submodule",
+          "labels": [
+            "P2",
+            "infra"
+          ],
+          "body": "- [ ] Add .gitmodules or vendor ImGui sources"
+        }
+      ]
+    }
+  ]
+}
