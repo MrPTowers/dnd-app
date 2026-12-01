@@ -103,7 +103,7 @@ struct Pin {
 };
 
 struct ReferencePageState {
-    int kind = 0;
+    int kind = static_cast<int>(dnd::RefKind::QuickRef);
     int edition = 0; // 0 both, 1 = 2014, 2 = 2024
     std::string query;
     std::vector<std::string> books; // empty = any
@@ -180,6 +180,7 @@ std::vector<FilterDef> filtersFor(dnd::RefKind kind) {
     case dnd::RefKind::Monster: return {{"cr", "CR"}, {"type", "Type"}};
     case dnd::RefKind::Rule: return {{"type", "Type"}};
     case dnd::RefKind::Feat: return {{"category", "Category"}};
+    case dnd::RefKind::QuickRef: return {{"section", "Section"}};
     default: return {};
     }
 }
@@ -283,6 +284,26 @@ void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
     const auto results = dnd::searchReference(data, kind, dnd::trim(s.query), edition, s.books, active);
     ImGui::TextColored(p.textMuted, "%zu results", results.size());
     const dnd::RefEntry* selected = current(s, data);
+    // Quick reference without a search: topics grouped by section, in book order.
+    if (kind == dnd::RefKind::QuickRef && dnd::trim(s.query).empty() && active["section"].empty()) {
+        ImGui::BeginChild("##sections", ImVec2(0, 0), ImGuiChildFlags_Borders);
+        std::map<int, std::string> sections; // book order -> name
+        for (const auto* e : results) sections.emplace(e->sectionOrder, e->section);
+        std::vector<std::string> order;
+        for (const auto& [n, name] : sections) order.push_back(name);
+        for (const auto& section : order) {
+            if (!ImGui::TreeNodeEx(section.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) continue;
+            for (const auto* e : results) {
+                if (e->section != section) continue;
+                ImGui::PushID(e);
+                if (ImGui::Selectable(e->name.c_str(), selected == e)) show(s, {e->kind, e->name, e->source});
+                ImGui::PopID();
+            }
+            ImGui::TreePop();
+        }
+        ImGui::EndChild();
+        return;
+    }
     ImGui::BeginChild("##results", ImVec2(0, 0), ImGuiChildFlags_Borders);
     ImGuiListClipper clipper;
     clipper.Begin(static_cast<int>(results.size()));
@@ -452,9 +473,10 @@ void DrawReferencePage(ToolContext& ctx) {
     }
     if (const auto link = TakePendingReferenceLink()) show(s, *link);
 
-    // Category tabs.
+    // Category tabs (quick reference first).
     if (ImGui::BeginTabBar("##ref_kinds", ImGuiTabBarFlags_FittingPolicyScroll)) {
-        for (int k = 0; k < dnd::kRefKindCount; ++k) {
+        for (int t = 0; t < dnd::kRefKindCount; ++t) {
+            const int k = t == 0 ? static_cast<int>(dnd::RefKind::QuickRef) : t - 1;
             const ImGuiTabItemFlags flags = s.scrollToSelection && k == s.kind ? ImGuiTabItemFlags_SetSelected : 0;
             if (ImGui::BeginTabItem(dnd::refKindName(static_cast<dnd::RefKind>(k)), nullptr, flags)) {
                 if (s.kind != k && !s.scrollToSelection) {
