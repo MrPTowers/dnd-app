@@ -19,6 +19,7 @@ endfunction()
 # 1. CORE LIBRARY (pure logic, no GUI dependencies)
 add_library(dnd_core STATIC
     src/core/config.cpp
+    src/core/dc.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -44,6 +45,7 @@ if(DND_BUILD_APP)
     add_executable(${PROJECT_NAME}
         src/main.cpp
         src/ui/application.cpp
+        src/ui/dc_window.cpp
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui)
     dnd_set_warnings(${PROJECT_NAME})
@@ -55,6 +57,7 @@ if(DND_BUILD_TESTS)
     add_executable(dnd_tests
         tests/test.cpp
         tests/test_core.cpp
+        tests/test_dc.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     dnd_set_warnings(dnd_tests)
