@@ -36,8 +36,11 @@ ImFont* addFontWithIcons(const std::string& textFont) {
 
 void LoadFonts() {
     ImGui::GetStyle().FontSizeBase = kBaseFontSize;
-    g_fonts.ui = addFontWithIcons(dnd::assetPath("fonts/Inter.ttf"));
+    g_fonts.ui = addFontWithIcons(dnd::assetPath("fonts/Inter-Regular.ttf"));
     g_fonts.heading = addFontWithIcons(dnd::assetPath("fonts/Cinzel.ttf"));
+    g_fonts.bold = addFontWithIcons(dnd::assetPath("fonts/Inter-Bold.ttf"));
+    g_fonts.italic = addFontWithIcons(dnd::assetPath("fonts/Inter-Italic.ttf"));
+    g_fonts.boldItalic = addFontWithIcons(dnd::assetPath("fonts/Inter-BoldItalic.ttf"));
     ImGui::GetIO().FontDefault = g_fonts.ui;
 }
 

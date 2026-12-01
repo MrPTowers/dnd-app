@@ -30,7 +30,11 @@ void DrawEncounterPage(ToolContext& ctx);
 void DrawLootPage(ToolContext& ctx);
 void DrawSettingsPage(ToolContext& ctx);
 void DrawCampaignPage(ToolContext& ctx);
-void DrawGalleryPage(ToolContext& ctx); // hidden developer page
+void DrawNotesPage(ToolContext& ctx);
+// Shows a vault note (path relative to the vault) on the Notes page.
+void OpenNoteInBrowser(ToolContext& ctx, const std::string& path);
+void SelectNoteForBrowser(const std::string& path); // select without navigating
+void DrawGalleryPage(ToolContext& ctx);             // hidden developer page
 
 // Quick actions used by the Home dashboard (results go to each tool and the roll history).
 void QuickRollDC(ToolContext& ctx, int difficulty); // dnd::Difficulty as int

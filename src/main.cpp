@@ -70,6 +70,8 @@ CommandLine parseCommandLine(int argc, char** argv) {
             cl.vault = argv[++i];
         else if (arg == "--campaign" && hasValue)
             cl.campaign = argv[++i];
+        else if (arg == "--note" && hasValue)
+            cl.launch.note = argv[++i];
         else if (arg == "--size" && hasValue)
             std::sscanf(argv[++i], "%dx%d", &cl.width, &cl.height);
         else

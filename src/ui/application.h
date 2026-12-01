@@ -10,6 +10,7 @@ struct LaunchOptions {
     bool screenshotMode = false;
     bool demo = false; // fill tools with sample results (for screenshots / demos)
     std::string show;  // overlay to open at start: "history", "palette" or "shortcuts"
+    std::string note;  // vault note to show on the Notes page
     std::string page;  // tool to show first, by id (e.g. "encounter")
 };
 

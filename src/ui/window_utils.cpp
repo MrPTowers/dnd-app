@@ -13,6 +13,13 @@
 
 #include <portable-file-dialogs.h>
 
+#if defined(_WIN32)
+#include <shellapi.h>
+#else
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
 #include <cstdio>
 
 #if defined(__linux__) && defined(DND_HAVE_X11)
@@ -316,6 +323,32 @@ void ApplyNativeFrameTheme(GLFWwindow* window) {
     DwmSetWindowAttribute(hwnd, kBorderColor, &border, sizeof(border));
 #else
     (void)window;
+#endif
+}
+
+bool OpenExternal(const std::string& uri) {
+#if defined(_WIN32)
+    const int length = MultiByteToWideChar(CP_UTF8, 0, uri.c_str(), -1, nullptr, 0);
+    std::wstring wide(static_cast<std::size_t>(length), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, uri.c_str(), -1, wide.data(), length);
+    return reinterpret_cast<std::intptr_t>(
+               ShellExecuteW(nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+#else
+    // No shell involved: the URI is passed as a single argument.
+    const char* program = RunningUnderWsl() ? "explorer.exe" : "xdg-open";
+    // Double fork so the launcher is reaped right away and never lingers as a zombie.
+    const pid_t pid = fork();
+    if (pid == 0) {
+        if (fork() == 0) {
+            execlp(program, program, uri.c_str(), static_cast<char*>(nullptr));
+            _exit(127);
+        }
+        _exit(0);
+    }
+    if (pid < 0) return false;
+    int status = 0;
+    waitpid(pid, &status, 0);
+    return true;
 #endif
 }
 

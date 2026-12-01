@@ -133,6 +133,10 @@ if(DND_BUILD_APP)
         src/ui/autosave.cpp
         src/ui/campaign_store.cpp
         src/ui/campaign_page.cpp
+        src/ui/vault_store.cpp
+        src/ui/textures.cpp
+        src/ui/markdown_view.cpp
+        src/ui/notes_page.cpp
     )
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
