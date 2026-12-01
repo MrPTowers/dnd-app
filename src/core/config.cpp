@@ -46,6 +46,7 @@ bool Config::load(const std::string& path) {
 bool Config::save(const std::string& path) const {
     std::ofstream out(path);
     if (!out) return false;
+    out << "# DnD App configuration (key=value). Relative paths are resolved against assets/.\n";
     for (const auto& [key, value] : values_) out << key << '=' << value << '\n';
     return true;
 }

@@ -1,0 +1,5 @@
+{"spell": [
+  {"name": "Fire Bolt", "source": "TST", "level": 0, "school": "V"},
+  {"name": "Shield", "source": "TST", "level": 1, "school": "A"},
+  {"name": "Fireball", "source": "TST", "level": 3, "school": "V"}
+]}
