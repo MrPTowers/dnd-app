@@ -205,6 +205,8 @@ std::string Note::serialize() const {
         if (p.kind == NoteProperty::Kind::List) {
             out += yamlScalar(p.key) + ":" + nl;
             for (const auto& item : p.items) out += "  - " + yamlScalar(item) + nl;
+        } else if (p.value.empty()) {
+            out += yamlScalar(p.key) + ":" + nl; // empty property (Obsidian shows a blank field)
         } else {
             out += yamlScalar(p.key) + ": " + yamlScalar(p.value) + nl;
         }

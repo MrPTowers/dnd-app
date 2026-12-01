@@ -2,6 +2,7 @@
 // saved encounters and loot log stored in "<campaign>/DnD Toolbox/".
 
 #include "core/note.h"
+#include "core/statblock.h"
 #include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
@@ -19,6 +20,8 @@
 #include <portable-file-dialogs.h>
 
 #include <algorithm>
+#include <ctime>
+#include <filesystem>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -207,8 +210,9 @@ void DrawMemberEditor() {
             if (m.name.empty()) m.name = note.title;
             if (const auto text = dnd::readFile(settings().vaultPath + "/" + note.relativePath)) {
                 const auto parsed = dnd::Note::parse(*text);
-                if (m.player.empty()) m.player = bodyField(parsed.body, "Player");
-                if (m.className.empty()) m.className = bodyField(parsed.body, "Class");
+                // Improved templates keep these as properties; older notes as "Player:" lines.
+                if (m.player.empty()) m.player = parsed.get("player", bodyField(parsed.body, "Player"));
+                if (m.className.empty()) m.className = parsed.get("class", bodyField(parsed.body, "Class"));
             }
         }
         ImGui::EndCombo();
@@ -496,9 +500,137 @@ void DrawCampaignHeader() {
 
 } // namespace
 
-void DrawVaultSettings(ToolContext&) {
+namespace {
+struct TemplatePreview {
+    std::string path;     // template note, relative to the vault
+    std::string improved; // proposed text
+    bool pc = false;
+    bool open = false;
+};
+
+TemplatePreview& templatePreview() {
+    static TemplatePreview t;
+    return t;
+}
+
+std::string todayDate() {
+    const std::time_t t = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &t);
+#else
+    localtime_r(&t, &local);
+#endif
+    char buffer[16];
+    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
+    return buffer;
+}
+
+void ReplaceTemplate(const TemplatePreview& t) {
+    VaultStore& store = vaultStore();
+    const dnd::VaultIndex& vault = store.index();
+    const auto original = vault.text(t.path);
+    if (!original) return;
+    // Back up outside Templates/ so Templater's template list stays clean.
+    const std::string title = std::filesystem::u8path(t.path).stem().u8string();
+    const std::string backup = "DnD Toolbox Backups/Templates/" + title + " (" + todayDate() + ").md";
+    std::string error;
+    if (!dnd::writeFileAtomic(vault.absolutePath(backup), *original, &error) ||
+        !dnd::writeFileAtomic(vault.absolutePath(t.path), t.improved, &error)) {
+        Toast("Couldn't replace the template: " + error, ToastKind::Error);
+        return;
+    }
+    store.refreshSoon();
+    Toast("Improved " + title + " (backup: " + backup + ")", ToastKind::Success);
+}
+
+void DrawTemplates(ToolContext& ctx) {
+    const Palette& p = palette();
+    VaultStore& store = vaultStore();
+    if (!store.ready()) return;
+    const dnd::VaultIndex& vault = store.index();
+    ImGui::Spacing();
+    ui::SectionLabel("Note templates");
+    int found = 0;
+    for (const auto& n : vault.notes()) {
+        if (n.folder != "Templates" && n.folder.rfind("Templates/", 0) != 0) continue;
+        const bool npc = std::find(n.tags.begin(), n.tags.end(), "npc") != n.tags.end();
+        const bool pc = std::find(n.tags.begin(), n.tags.end(), "pc") != n.tags.end();
+        if (!npc && !pc) continue;
+        ++found;
+        const auto text = vault.text(n.path).value_or("");
+        const bool improved = dnd::isImprovedTemplate(text);
+        ImGui::PushID(n.path.c_str());
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(n.title.c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(improved ? p.success : p.textMuted,
+                           improved ? ICON_FA_CIRCLE_CHECK " improved" : "original");
+        if (!improved) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton(ICON_FA_WAND_SPARKLES "  Preview improved version")) {
+                templatePreview() = {n.path, dnd::improveCharacterTemplate(text, pc && !npc), pc && !npc, true};
+            }
+        }
+        ImGui::PopID();
+    }
+    if (found == 0)
+        ImGui::TextColored(p.textMuted, "No NPC or PC templates (notes tagged #npc / #pc in Templates/) found.");
+
+    TemplatePreview& t = templatePreview();
+    if (t.open) {
+        ImGui::OpenPopup("Improved template");
+        t.open = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 40, vp->WorkSize.y * 0.8f), ImGuiCond_Appearing);
+    if (ImGui::BeginPopupModal("Improved template", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+        ImGui::TextWrapped("Adds properties you can filter on in Obsidian (race, location, faction, status, campaign, "
+                           "first and last seen) and a quick-reference callout. Your sections are kept; the empty "
+                           "Race/Age/Gender lines move into the properties. The original is backed up to "
+                           "\"DnD Toolbox Backups/Templates/\".");
+        ImGui::PopStyleColor();
+        const float footer = ImGui::GetFrameHeightWithSpacing() + 8.0f;
+        if (ImGui::BeginTabBar("##tpl_tabs")) {
+            if (ImGui::BeginTabItem("Preview")) {
+                ImGui::BeginChild("##preview", ImVec2(0, -footer), ImGuiChildFlags_Borders);
+                const dnd::Note parsed = dnd::Note::parse(t.improved);
+                std::string props;
+                for (const auto& prop : parsed.properties())
+                    if (!prop.key.empty()) props += prop.key + "  ";
+                ImGui::TextColored(p.textMuted, "Properties: %s", props.c_str());
+                ImGui::Separator();
+                MarkdownContext md;
+                md.vault = &vault;
+                md.notePath = t.path;
+                md.rng = &ctx.rng;
+                RenderMarkdown(parsed.body, md);
+                ImGui::EndChild();
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Markdown")) {
+                ImGui::InputTextMultiline("##raw", &t.improved, ImVec2(-FLT_MIN, -footer));
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
+        }
+        if (ui::PrimaryButton(ICON_FA_WAND_SPARKLES "  Replace my template")) {
+            ReplaceTemplate(t);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+}
+} // namespace
+
+void DrawVaultSettings(ToolContext& ctx) {
     campaigns().ensureOpened();
     DrawVaultPicker(false);
+    if (campaigns().vaultConnected()) DrawTemplates(ctx);
 }
 
 void DrawCampaignPage(ToolContext& ctx) {
