@@ -9,6 +9,7 @@
 //   --demo                   fill the tools with sample results
 //   --show <overlay>         open "history", "palette" or "shortcuts" at start
 //   --theme <name>           "dark", "parchment" or "contrast"
+//   --size <W>x<H>           window size (e.g. 1280x1400 for tall screenshots)
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -36,6 +37,7 @@ struct CommandLine {
     std::string screenshotPath;
     int frames = 30;
     std::string theme; // "dark", "parchment" or "contrast" (overrides the saved setting)
+    int width = 0, height = 0; // window size override (screenshots)
     MyApp::LaunchOptions launch;
 };
 
@@ -51,6 +53,7 @@ CommandLine parseCommandLine(int argc, char** argv) {
         else if (arg == "--demo") cl.launch.demo = true;
         else if (arg == "--show" && hasValue) cl.launch.show = argv[++i];
         else if (arg == "--theme" && hasValue) cl.theme = argv[++i];
+        else if (arg == "--size" && hasValue) std::sscanf(argv[++i], "%dx%d", &cl.width, &cl.height);
         else std::fprintf(stderr, "Ignoring unknown argument: %s\n", arg.c_str());
     }
     cl.launch.screenshotMode = !cl.screenshotPath.empty();
@@ -98,6 +101,10 @@ int main(int argc, char** argv) {
 
     dnd::Settings& settings = MyApp::settings();
     if (screenshot) settings = dnd::Settings(); // deterministic screenshots
+    if (cl.width > 0 && cl.height > 0) {
+        settings.windowWidth = cl.width;
+        settings.windowHeight = cl.height;
+    }
     if (cl.theme == "dark") settings.theme = dnd::ThemeId::DarkFantasy;
     if (cl.theme == "parchment") settings.theme = dnd::ThemeId::Parchment;
     if (cl.theme == "contrast") settings.theme = dnd::ThemeId::HighContrast;

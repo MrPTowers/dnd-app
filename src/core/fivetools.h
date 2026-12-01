@@ -96,6 +96,8 @@ struct Item {
     std::string rarity; // "none", "common", ..., may be empty
     std::string type;   // 5etools type code without source, e.g. "P", "RG", "SCF"
     int valueCp = 0;    // 0 when unknown
+    bool wondrous = false;
+    bool staff = false;
 };
 
 struct ItemData {

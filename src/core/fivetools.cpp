@@ -231,6 +231,8 @@ std::optional<ItemData> parseItems(const std::string& jsonText, std::string& err
         item.rarity = str(i, "rarity");
         item.type = stripSource(str(i, "type"));
         item.valueCp = integer(i, "value");
+        item.wondrous = i.value("wondrous", false);
+        item.staff = i.value("staff", false);
         if (!item.name.empty()) data.items.push_back(std::move(item));
     }
     for (const json& g : j->value("itemGroup", json::array())) {

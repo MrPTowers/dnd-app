@@ -131,7 +131,10 @@ LootResult generateIndividualLoot(const LootData& loot, int cr, Rng& rng, const 
 LootItem rollMagicItem(const MagicItemTable& table, const ItemData* items, Rng& rng) {
     const int roll = rng.uniform(1, std::max(1, dieSizeFor(table.rows)));
     if (const MagicItemEntry* entry = rowFor(table.rows, roll)) return resolveEntry(*entry, items, rng);
-    return {"Unknown item (table " + table.type + ")", "", ""};
+    LootItem unknown;
+    unknown.name = "Unknown item (table " + table.type + ")";
+    unknown.table = table.type;
+    return unknown;
 }
 
 LootResult generateHoardLoot(const LootData& loot, const ItemData* items, int cr, Rng& rng,
@@ -156,7 +159,10 @@ LootResult generateHoardLoot(const LootData& loot, const ItemData* items, int cr
             result.warnings.push_back("Missing magic item table " + magic.table + ".");
             continue;
         }
-        for (int i = 0; i < count; ++i) result.magicItems.push_back(rollMagicItem(*itemTable, items, rng));
+        for (int i = 0; i < count; ++i) {
+            result.magicItems.push_back(rollMagicItem(*itemTable, items, rng));
+            result.magicItems.back().table = magic.table;
+        }
     }
     return result;
 }

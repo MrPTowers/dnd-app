@@ -11,7 +11,9 @@ Open any tool from the **Tools** menu; each one is a dockable window.
 - **Spell Randomizer** – edit a spell list in the app (or import it from 5etools) and pick prepared spells at random.
 - **Name Generator** – names by ancestry and gender, or invented from syllables.
 - **Encounter Tracker** – initiative order, turns and rounds, HP and conditions.
-- **Loot Generator** – individual treasure and hoards from the DMG tables (requires 5etools data; coins only without it).
+- **Loot Generator** – DMG treasure tables with adjustable gold / objects / magic item amounts, or a gp budget from party
+  level and size split between them; magic items weighted by rarity, category and source book, with block/pin lists
+  and named presets (requires 5etools data; coins only without it).
 
 Press **Ctrl+K** for the command palette and **F1** for all keyboard shortcuts. Tools can be popped out
 into their own windows, or docked side by side in **Workspace** mode (Ctrl+Shift+W).
@@ -35,7 +37,7 @@ ctest --test-dir build --output-on-failure
 
 Developer flags: `--page <id>` (home, dc, abilities, spells, names, encounter, loot, settings, workspace, gallery),
 `--demo` (sample results), `--show history|palette|shortcuts`, `--theme dark|parchment|contrast` and
-`--screenshot out.png [--frames N]` (renders, saves a PNG and exits, using a temporary settings folder).
+`--size WxH`, `--screenshot out.png [--frames N]` (renders, saves a PNG and exits, using a temporary settings folder).
 
 Pass `-DDND_BUILD_APP=OFF` to build only the core library and tests (no GLFW/OpenGL needed).
 
