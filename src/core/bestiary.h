@@ -39,7 +39,8 @@ struct Monster {
     int legendaryActions = 0;     // per round (0 if none)
     int legendaryResistances = 0; // per day (from "Legendary Resistance (3/Day)")
     bool hasLair = false;
-    std::string reprintedAs; // "Goblin Warrior|XMM" if a newer version exists
+    std::string reprintedAs;               // "Goblin Warrior|XMM" if a newer version exists
+    std::vector<std::string> environments; // "forest", "underdark", "planar" ... (lower case)
 
     std::string key() const { return name + "|" + source; }
 };

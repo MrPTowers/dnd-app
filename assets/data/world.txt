@@ -1,0 +1,140 @@
+# Word lists for the World page generators.
+# [section] starts a list; every following non-empty line is one entry.
+
+[tavern adjective]
+Prancing
+Drunken
+Rusty
+Golden
+Sleeping
+Crooked
+Laughing
+Wandering
+Silver
+Broken
+Jolly
+Howling
+Gilded
+Weeping
+Lucky
+Salty
+Smoking
+Grinning
+Lonely
+Thirsty
+
+[tavern noun]
+Pony
+Dragon
+Mermaid
+Griffon
+Anchor
+Lantern
+Boar
+Stag
+Goblet
+Barrel
+Tankard
+Raven
+Wyvern
+Kraken
+Owl
+Shield
+Crown
+Fiddler
+Wolf
+Toad
+
+[settlement prefix]
+Ash
+Bright
+Cold
+Dun
+Elder
+Fair
+Green
+High
+Iron
+Kings
+Long
+Mill
+North
+Oak
+Raven
+Salt
+Stone
+Thorn
+West
+Wolf
+
+[settlement suffix]
+ford
+haven
+hollow
+march
+mere
+moor
+port
+reach
+ridge
+stead
+vale
+wick
+wood
+bridge
+crest
+fall
+gate
+holm
+mouth
+watch
+
+[hook patron]
+A desperate merchant
+The local temple's high priest
+A retired adventurer
+A mysterious hooded stranger
+The town's ailing mayor
+A guild master with a grudge
+A child who saw too much
+A noble disguised as a commoner
+A dying wizard
+The captain of the watch
+
+[hook task]
+needs a stolen heirloom recovered
+wants a missing caravan found
+asks for an escort through dangerous lands
+needs proof that a rival is a cultist
+wants a haunted mill cleared
+asks the party to deliver a sealed letter
+needs a cure from a remote shrine
+wants a monster driven from the mines
+asks for help winning a tournament
+needs a witness protected until the trial
+
+[hook twist]
+but the patron is the real villain
+but the target is an old friend of the party
+but someone else is racing for the same prize
+but the reward is cursed
+but the job is a test set by a secret society
+but the patron cannot pay until it's done
+but the authorities want it stopped
+but the "monster" is protecting something
+but a prophecy names one of the party
+but the clock is ticking: three days at most
+
+[rumor]
+The old lighthouse lit up last night, though no one has kept it in years.
+A dragon was seen circling the northern peaks.
+The baker's daughter vanished on the night of the new moon.
+Someone is buying every silver coin in town at twice its worth.
+The well water tastes of iron since the earthquake.
+A noble family is hiring guards in secret.
+Strange lights move in the marsh after midnight.
+The temple's relic is a forgery; the real one was sold.
+A traveling circus leaves a missing person behind in every town.
+Wolves have been walking on two legs near the forest edge.
+The mine collapsed on purpose, says the only survivor.
+A ship came into port with no crew aboard.

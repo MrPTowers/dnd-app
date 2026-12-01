@@ -37,6 +37,9 @@ std::vector<RandomTable> parseMarkdownTables(const std::string& markdown, const 
 
 // 5etools generated/gendata-tables.json (all rollable tables of the books).
 std::vector<RandomTable> parse5etoolsTables(const std::string& jsonText);
+// Rollable tables embedded in 5etools entries, e.g. items.json ("Trinket" -> its Trinkets
+// table, Bag of Tricks, Deck of Many Things). `arrayKey` is "item", "monster", ...
+std::vector<RandomTable> parse5etoolsEmbeddedTables(const std::string& jsonText, const std::string& arrayKey);
 
 struct TableRollResult {
     std::string table;

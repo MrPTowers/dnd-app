@@ -61,6 +61,8 @@ void DrawShopPage(ToolContext& ctx);
 void DrawReferencePage(ToolContext& ctx);
 void DrawTablesPage(ToolContext& ctx);
 void DemoTables(ToolContext& ctx);
+void DrawWorldPage(ToolContext& ctx);
+void DemoWorld(ToolContext& ctx);
 // Tables (vault, 5etools) by name / name part, for the World page generators.
 std::vector<const dnd::RandomTable*> FindTables(const std::string& nameContains);
 // Rolls on a table by exact name (nested tables resolved); nullopt if there's no such table.

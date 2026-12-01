@@ -310,6 +310,42 @@ std::vector<RandomTable> parse5etoolsTables(const std::string& jsonText) {
     return tables;
 }
 
+std::vector<RandomTable> parse5etoolsEmbeddedTables(const std::string& jsonText, const std::string& arrayKey) {
+    std::vector<RandomTable> tables;
+    const json j = json::parse(jsonText, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) return tables;
+    for (const auto& owner : j.value(arrayKey, json::array())) {
+        if (!owner.is_object()) continue;
+        const std::string ownerName = owner.value("name", std::string());
+        const std::string source = owner.value("source", std::string());
+        // Walk the entries for tables with a die column.
+        std::vector<const json*> stack = {&owner};
+        std::vector<json> found;
+        while (!stack.empty()) {
+            const json* e = stack.back();
+            stack.pop_back();
+            if (e->is_array()) {
+                for (const auto& x : *e) stack.push_back(&x);
+            } else if (e->is_object()) {
+                if (e->value("type", std::string()) == "table") found.push_back(*e);
+                if (e->contains("entries")) stack.push_back(&(*e)["entries"]);
+                if (e->contains("items") && (*e)["items"].is_array()) stack.push_back(&(*e)["items"]);
+            }
+        }
+        for (auto& t : found) {
+            if (!t.contains("caption") || !t["caption"].is_string())
+                t["caption"] = ownerName.find("Trinket") != std::string::npos ? ownerName + "s" : ownerName;
+            if (ownerName == "Trinket") t["caption"] = "Trinkets"; // PHB: "Player's Handbook Trinket Table"
+            t["source"] = source;
+            json wrapper = {{"table", json::array({t})}};
+            for (auto& rt : parse5etoolsTables(wrapper.dump())) tables.push_back(std::move(rt));
+        }
+    }
+    std::stable_sort(tables.begin(), tables.end(),
+                     [](const RandomTable& a, const RandomTable& b) { return toLower(a.name) < toLower(b.name); });
+    return tables;
+}
+
 TableRollResult rollTable(const RandomTable& table, Rng& rng, const TableResolver& resolve, int maxDepth) {
     TableRollResult r;
     r.table = table.name;

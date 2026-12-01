@@ -85,9 +85,17 @@ void refresh(TablesPageState& s) {
     }
     if (!s.toolsLoaded) {
         s.toolsLoaded = true;
-        if (const auto text =
-                dnd::readTextFile(dnd::resolveAssetPath(fiveTools().dataDir) + "/generated/gendata-tables.json"))
+        const std::string dir = dnd::resolveAssetPath(fiveTools().dataDir);
+        if (const auto text = dnd::readTextFile(dir + "/generated/gendata-tables.json"))
             s.toolsTables = dnd::parse5etoolsTables(*text);
+        if (const auto text = dnd::readTextFile(dir + "/items.json")) { // trinkets, Bag of Tricks, ...
+            auto embedded = dnd::parse5etoolsEmbeddedTables(*text, "item");
+            for (auto& t : embedded) s.toolsTables.push_back(std::move(t));
+            std::stable_sort(s.toolsTables.begin(), s.toolsTables.end(),
+                             [](const dnd::RandomTable& a, const dnd::RandomTable& b) {
+                                 return dnd::toLower(a.name) < dnd::toLower(b.name);
+                             });
+        }
         changed = true;
     }
     if (changed) {

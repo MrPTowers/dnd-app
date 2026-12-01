@@ -70,6 +70,8 @@ AppState& state() {
             {"campaign", ICON_FA_BOOK_ATLAS, "Campaign", "Party, saved encounters and loot log in your Obsidian vault",
              DrawCampaignPage, false},
             {"notes", ICON_FA_NOTE_STICKY, "Notes", "Browse, search and read your Obsidian vault", DrawNotesPage, true},
+            {"world", ICON_FA_EARTH_AMERICAS, "World", "Random encounters, weather, names, hooks, travel and calendar",
+             DrawWorldPage},
             {"tables", ICON_FA_TABLE_LIST, "Tables", "Roll on your vault tables, 5etools tables and tables you make",
              DrawTablesPage},
             {"reference", ICON_FA_BOOK, "Reference", "Spells, items, monsters, rules and character options",
@@ -436,6 +438,7 @@ void RunDemo(ToolContext& ctx) {
     DemoShop(ctx);
     DemoReference();
     DemoTables(ctx);
+    DemoWorld(ctx);
 }
 
 std::string& pendingPage() {
