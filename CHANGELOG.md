@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.13.2 - 2026-12-01
+
+- Fixed: the top bar icons ran past the right edge of the window (#91). The sidebar's page list now also scrolls instead of running into Settings when the window is short.
+
 ## 0.13.1 - 2026-12-01
 
 - Fixed: the Edit button on a party member (Campaign page) did nothing (#90).
