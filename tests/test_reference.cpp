@@ -2,6 +2,9 @@
 
 #include "core/reference.h"
 
+#include <filesystem>
+#include <fstream>
+
 TEST(reference_entry_nodes) {
     const auto nodes = dnd::parseEntryNodes(R"json([
         "Plain paragraph with {@spell fireball}.",
@@ -72,4 +75,32 @@ TEST(reference_search_and_note) {
     CHECK(note.find("**Range:** 150 feet") != std::string::npos &&
           note.find("Deals 8d6 fire damage.") != std::string::npos);
     CHECK(note.find("| d4 | Color |") != std::string::npos && note.find("| 2-4 | Blue |") != std::string::npos);
+}
+
+TEST(reference_quick_reference_sections) {
+    namespace fs = std::filesystem;
+    const fs::path dir = "test_reference_data";
+    fs::remove_all(dir);
+    fs::create_directories(dir / "generated");
+    std::ofstream(dir / "generated/bookref-quick.json") << R"json({
+        "reference": {"bookref-quick": {"contents": [{"name": "Combat"}, {"name": "Adventuring"}]}},
+        "data": {"bookref-quick": [
+            {"type": "entries", "entries": [{"type": "section", "name": "Cover", "source": "PHB", "page": 196,
+                                              "entries": ["Half cover: +2 AC."]}]},
+            {"type": "entries", "entries": [{"type": "section", "name": "Travel Pace", "entries": ["Fast, normal, slow."]}]}]}})json";
+    std::ofstream(dir / "variantrules.json") << R"json({"variantrule": [
+        {"name": "Cover", "source": "XPHB", "ruleType": "C", "entries": ["2024 cover."]},
+        {"name": "Flanking", "source": "DMG", "ruleType": "O", "entries": ["Optional."]}]})json";
+    const auto data = dnd::loadReference(dir.string());
+    const auto quick = dnd::searchReference(data, dnd::RefKind::QuickRef, "", 0, {}, {});
+    CHECK(quick.size() == 3); // two 2014 topics + the 2024 core rule (optional rules aren't in the quick reference)
+    const auto* cover = data.find(dnd::RefKind::QuickRef, "Cover", "PHB");
+    CHECK(cover && cover->section == "Combat" && cover->sectionOrder == 1 && cover->edition() == 2014);
+    const auto* travel = data.find(dnd::RefKind::QuickRef, "Travel Pace");
+    CHECK(travel && travel->section == "Adventuring" && travel->source == "PHB" && travel->sectionOrder == 2);
+    const auto* modern = data.find(dnd::RefKind::QuickRef, "Cover", "XPHB");
+    CHECK(modern && modern->section == "2024 Rules Glossary" && modern->sectionOrder > 2);
+    CHECK(dnd::searchReference(data, dnd::RefKind::QuickRef, "", 2014, {}, {}).size() == 2);
+    CHECK(dnd::refKindForTag("quickref") == dnd::RefKind::QuickRef);
+    fs::remove_all(dir);
 }

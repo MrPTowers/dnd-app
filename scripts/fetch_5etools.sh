@@ -8,7 +8,7 @@ set -euo pipefail
 BASE_URL="${1:-https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data}"
 DEST="$(cd "$(dirname "$0")/.." && pwd)/assets/5etools/data"
 
-mkdir -p "$DEST/spells" "$DEST/bestiary" "$DEST/class"
+mkdir -p "$DEST/spells" "$DEST/bestiary" "$DEST/class" "$DEST/generated"
 
 fetch() {
     echo "Downloading $1"
@@ -37,6 +37,8 @@ done
 for f in conditionsdiseases.json actions.json variantrules.json races.json feats.json backgrounds.json; do
     fetch "$f"
 done
+fetch generated/bookref-quick.json
+fetch generated/bookref-dmscreen.json
 fetch class/index.json
 grep -o '"class-[^"]*\.json"' "$DEST/class/index.json" | tr -d '"' | while read -r file; do
     fetch "class/$file"

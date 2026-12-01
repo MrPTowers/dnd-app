@@ -591,6 +591,53 @@ void loadClasses(ReferenceData& data, const std::string& dir) {
     }
 }
 
+// ---- Quick reference ----------------------------------------------------------------------
+
+// 2014 quick reference and DM screen (5etools "generated/bookref-*.json"), plus the 2024 rules
+// glossary (XPHB core rules) and 2024 actions, grouped in sections.
+void loadQuickReference(ReferenceData& data, const std::string& dir) {
+    int order = 0;
+    auto addBook = [&](const std::string& path, const char* key, const std::string& prefix) {
+        const auto j = readJson(path, data.warnings);
+        if (!j) return;
+        const json contents =
+            j->value("reference", json::object()).value(key, json::object()).value("contents", json::array());
+        const json sections = j->value("data", json::object()).value(key, json::array());
+        for (std::size_t i = 0; i < sections.size(); ++i) {
+            const std::string section =
+                prefix + (i < contents.size() ? str(contents[i], "name") : "Section " + std::to_string(i + 1));
+            ++order;
+            for (const auto& e : sections[i].value("entries", json::array())) {
+                if (!e.is_object() || str(e, "name").empty()) continue;
+                RefEntry r = baseEntry(RefKind::QuickRef, e);
+                if (r.source.empty()) r.source = "PHB";
+                r.section = section;
+                r.sectionOrder = order;
+                r.subtitle = section;
+                r.filters["section"] = section;
+                data.entries.push_back(std::move(r));
+            }
+        }
+    };
+    addBook(dir + "/generated/bookref-quick.json", "bookref-quick", "");
+    addBook(dir + "/generated/bookref-dmscreen.json", "bookref-dmscreen", "DM Screen: ");
+    // 2024: the rules glossary and actions, copied from the Rules / Actions entries loaded above.
+    std::vector<RefEntry> modern;
+    for (const auto& e : data.entries) {
+        const bool glossary = e.kind == RefKind::Rule && e.source == "XPHB" && e.subtitle == "Core rule";
+        const bool action = e.kind == RefKind::Action && e.source == "XPHB";
+        if (!glossary && !action) continue;
+        RefEntry r = e;
+        r.kind = RefKind::QuickRef;
+        r.section = glossary ? "2024 Rules Glossary" : "2024 Actions";
+        r.sectionOrder = order + (glossary ? 1 : 2);
+        r.subtitle = r.section;
+        r.filters = {{"section", r.section}};
+        modern.push_back(std::move(r));
+    }
+    for (auto& r : modern) data.entries.push_back(std::move(r));
+}
+
 // ---- Markdown export ----------------------------------------------------------------------
 
 void nodesToMarkdown(const std::vector<EntryNode>& nodes, std::string& out, int depth) {
@@ -691,14 +738,15 @@ int tableRowForRoll(const EntryNode& table, int roll) {
 }
 
 const char* refKindName(RefKind kind) {
-    static const char* names[] = {"Spells",  "Items", "Monsters", "Conditions", "Diseases", "Statuses",
-                                  "Actions", "Rules", "Races",    "Classes",    "Feats",    "Backgrounds"};
+    static const char* names[] = {"Spells",   "Items",       "Monsters",       "Conditions", "Diseases",
+                                  "Statuses", "Actions",     "Rules",          "Races",      "Classes",
+                                  "Feats",    "Backgrounds", "Quick reference"};
     return names[static_cast<int>(kind)];
 }
 
 const char* refKindSingular(RefKind kind) {
-    static const char* names[] = {"spell",  "item", "monster", "condition", "disease", "status",
-                                  "action", "rule", "race",    "class",     "feat",    "background"};
+    static const char* names[] = {"spell", "item", "monster", "condition", "disease",    "status",  "action",
+                                  "rule",  "race", "class",   "feat",      "background", "quickref"};
     return names[static_cast<int>(kind)];
 }
 
@@ -707,7 +755,8 @@ std::optional<RefKind> refKindForTag(const std::string& tag) {
         {"spell", RefKind::Spell},         {"item", RefKind::Item},        {"creature", RefKind::Monster},
         {"condition", RefKind::Condition}, {"disease", RefKind::Disease},  {"status", RefKind::Status},
         {"action", RefKind::Action},       {"variantrule", RefKind::Rule}, {"race", RefKind::Race},
-        {"class", RefKind::Class},         {"feat", RefKind::Feat},        {"background", RefKind::Background}};
+        {"class", RefKind::Class},         {"feat", RefKind::Feat},        {"background", RefKind::Background},
+        {"quickref", RefKind::QuickRef}}; // not a 5etools tag: the app's own quick reference links
     const auto it = tags.find(toLower(tag));
     if (it == tags.end()) return std::nullopt;
     return it->second;
@@ -766,6 +815,7 @@ ReferenceData loadReference(const std::string& dir) {
     loadSimple(data, dir + "/backgrounds.json", "background", RefKind::Background);
     loadRaces(data, dir);
     loadClasses(data, dir);
+    loadQuickReference(data, dir);
     std::stable_sort(data.entries.begin(), data.entries.end(), [](const RefEntry& a, const RefEntry& b) {
         if (a.kind != b.kind) return a.kind < b.kind;
         const int c = toLower(a.name).compare(toLower(b.name));

@@ -37,8 +37,23 @@ int tableDie(const EntryNode& table);
 // Row index for a roll on such a table, or -1.
 int tableRowForRoll(const EntryNode& table, int roll);
 
-enum class RefKind { Spell, Item, Monster, Condition, Disease, Status, Action, Rule, Race, Class, Feat, Background };
-inline constexpr int kRefKindCount = 12;
+// QuickRef is last so saved pins (stored by number) keep their meaning.
+enum class RefKind {
+    Spell,
+    Item,
+    Monster,
+    Condition,
+    Disease,
+    Status,
+    Action,
+    Rule,
+    Race,
+    Class,
+    Feat,
+    Background,
+    QuickRef
+};
+inline constexpr int kRefKindCount = 13;
 const char* refKindName(RefKind kind);     // "Spells", "Items", ...
 const char* refKindSingular(RefKind kind); // "spell", "item", ...
 // 5etools tag name -> kind ("spell", "item", "creature", "condition", ...); nullopt if not a reference.
@@ -54,6 +69,8 @@ struct RefEntry {
     std::vector<EntryNode> body;
     std::map<std::string, std::string> filters; // "level" -> "3", "school" -> "Evocation", "cr" -> "5"
     std::string subtitle;                       // "3rd-level evocation", "Wondrous item, rare"
+    std::string section;                        // QuickRef: "Combat", "DM Screen: Running the Game", ...
+    int sectionOrder = 0;                       // QuickRef: book order of the section
 
     std::string key() const { return name + "|" + source; }
     int edition() const; // 2024 for the 2024 books, else 2014
