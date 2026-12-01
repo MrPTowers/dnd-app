@@ -37,6 +37,7 @@ struct CampaignPageState {
     std::string saveName;
     dnd::PartyMember editing;
     bool editingExisting = false;
+    bool openEditor = false; // opened next time the editor is drawn (same ID scope as the popup)
     std::unique_ptr<pfd::select_folder> folderDialog;
 };
 
@@ -167,7 +168,8 @@ void OpenMemberEditor(const dnd::PartyMember* member) {
     CampaignPageState& s = state();
     s.editing = member ? *member : dnd::PartyMember{};
     s.editingExisting = member != nullptr;
-    ImGui::OpenPopup("Party member");
+    // Opening here would use the caller's ID scope (a table row), not the editor's.
+    s.openEditor = true;
 }
 
 void SaveMember(dnd::PartyMember member, bool overwrite) {
@@ -193,6 +195,10 @@ void DrawMemberEditor() {
     CampaignPageState& s = state();
     CampaignStore& store = campaigns();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
+    if (s.openEditor) {
+        ImGui::OpenPopup("Party member");
+        s.openEditor = false;
+    }
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (!ImGui::BeginPopupModal("Party member", nullptr,
                                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))

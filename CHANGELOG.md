@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.13.1 - 2026-12-01
+
+- Fixed: the Edit button on a party member (Campaign page) did nothing (#90).
+
 ## 0.13.0 - 2026-12-01
 
 **Player-facing display (E10)** is finished: the Player View for a TV or second monitor with handouts (0.12.1), shared with phones and laptops on the same network (0.12.2).
