@@ -145,6 +145,7 @@ TEST(reorganize_apply_and_undo) {
     CHECK(dnd::readFile((root / "Unsorted/Other.md").string()).value_or("").find("[[W/NPCs/Sailor]]") !=
           std::string::npos);
     CHECK(dnd::listReorganizations("test_reorganize_backups").size() == 1);
+    CHECK(dnd::reorganizationSize(result.logDir) == 2); // the note and its attachment
 
     const auto undo = dnd::undoReorganization(root.string(), result.logDir);
     CHECK(undo.errors.empty());
