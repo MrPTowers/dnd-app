@@ -638,9 +638,14 @@ void RenderMarkdown(const std::string& markdown, MarkdownContext& ctx) {
             if (!links.empty()) renderEmbed(links.front(), ctx);
         } else if (t.rfind("![", 0) == 0 && t.find("](") != std::string::npos && t.back() == ')') { // ![alt](image)
             const std::string target = t.substr(t.find("](") + 2, t.size() - t.find("](") - 3);
-            if (target.rfind("http", 0) == 0)
-                renderInline("[" + target + "](" + target + ")", ctx);
-            else if (ctx.vault) {
+            if (target.rfind("http", 0) == 0) {
+                std::string link = "[";
+                link += target;
+                link += "](";
+                link += target;
+                link += ")";
+                renderInline(link, ctx);
+            } else if (ctx.vault) {
                 const std::string rel = ctx.vault->resolveAttachment(target, ctx.notePath);
                 renderImage(ctx.vault->absolutePath(rel.empty() ? target : rel), 100000.0f);
             }
@@ -662,7 +667,9 @@ void RenderMarkdown(const std::string& markdown, MarkdownContext& ctx) {
                 }
             }
             if (k > 0) {
-                const float levelIndent = em * 1.2f * static_cast<float>(1 + indent / 2);
+                const float levelIndent =
+                    em * 1.2f *
+                    static_cast<float>(1 + indent / 2); // NOLINT(bugprone-integer-division): whole levels intended
                 std::string content = t.substr(k);
                 std::string bullet = ordered ? t.substr(0, k - 1) : "\xE2\x80\xA2"; // "1." or "•"
                 bool task = false, done = false;
