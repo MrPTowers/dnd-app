@@ -12,6 +12,10 @@ namespace MyApp::ui {
 // ---- Text & layout ---------------------------------------------------------------------
 void SectionLabel(const char* text);                 // small muted uppercase label
 void Tooltip(const char* text);                      // tooltip for the last item (short delay)
+// Shows a tooltip now, kept inside the current OS window. A tooltip that pokes past the
+// window edge would otherwise become its own platform window (a black flash on some systems).
+void ShowTooltip(const char* text);
+void BeginContainedTooltip();                        // same, for custom tooltip content (EndTooltip after)
 void HelpMarker(const char* text);                   // "(?)" icon with a tooltip
 
 // Rounded panel with optional header. Always call EndCard() after BeginCard().

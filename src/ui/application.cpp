@@ -114,7 +114,7 @@ bool NavItem(const char* id, const char* icon, const char* label, bool active, b
     const float iconX = collapsed ? pos.x + (width - iconSize.x) * 0.5f : pos.x + 14.0f;
     dl->AddText(ImVec2(iconX, textY), col(textColor), icon);
     if (!collapsed) dl->AddText(ImVec2(pos.x + 14.0f + ImGui::GetFontSize() * 1.9f, textY), col(active ? p.text : textColor), label);
-    else if (hovered) ImGui::SetTooltip("%s", label);
+    else if (hovered) ui::ShowTooltip(label);
     ImGui::PopID();
     return clicked;
 }
@@ -191,7 +191,7 @@ bool TopBarButton(const char* icon, const char* tooltip, bool active = false) {
     ImGui::PushStyleColor(ImGuiCol_Text, active ? p.accent : p.textMuted);
     const bool clicked = ImGui::Button(icon, ImVec2(ImGui::GetFrameHeight() * 1.2f, ImGui::GetFrameHeight()));
     ImGui::PopStyleColor(2);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", tooltip);
+    ui::Tooltip(tooltip);
     return clicked;
 }
 
@@ -229,7 +229,7 @@ void DrawTopBar(AppState& app, Page* page) {
             app.current = "encounter";
         }
         ImGui::PopStyleColor(3);
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("Go to the encounter");
+        ui::Tooltip("Go to the encounter");
         ImGui::SameLine();
     }
 
