@@ -270,6 +270,12 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
 }
 } // namespace
 
+void QuickGenerateLoot(ToolContext& ctx, bool hoard) {
+    LootPageState& s = state();
+    s.kind = hoard ? 1 : 0;
+    generate(ctx, s);
+}
+
 void DemoLoot(ToolContext& ctx) {
     LootPageState& s = state();
     s.kind = 1;

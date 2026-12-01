@@ -51,7 +51,12 @@ void toggleFavorite(NamePageState& s, const std::string& name) {
         s.favorites.push_back(name);
         Toast("Saved \"" + name + "\" to favourites", ToastKind::Success);
     } else {
+        const auto index = it - s.favorites.begin();
         s.favorites.erase(it);
+        Toast("Removed \"" + name + "\" from favourites", ToastKind::Info, [&s, name, index] {
+            s.favorites.insert(s.favorites.begin() + std::min<std::ptrdiff_t>(index, static_cast<std::ptrdiff_t>(s.favorites.size())), name);
+            dnd::saveSpellList(favoritesPath(), s.favorites);
+        });
     }
     dnd::saveSpellList(favoritesPath(), s.favorites);
 }

@@ -435,11 +435,17 @@ void DrawImportModal(SpellPageState& s, FiveToolsStore& store) {
     }
 
     auto importSelected = [&](bool replace) {
+        const dnd::SpellList before = s.spells;
         if (replace) s.spells.clear();
         int added = 0;
         for (const auto& name : im.selected) added += dnd::addSpell(s.spells, name) ? 1 : 0;
         save(s);
-        Toast("Imported " + std::to_string(added) + " spells into " + s.current, ToastKind::Success);
+        Toast("Imported " + std::to_string(added) + " spells into " + s.current, ToastKind::Success,
+              [&s, before, list = s.current] {
+                  if (s.current != list) return;
+                  s.spells = before;
+                  save(s);
+              });
         im.selected.clear();
         ImGui::CloseCurrentPopup();
     };

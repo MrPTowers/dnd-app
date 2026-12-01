@@ -34,6 +34,9 @@ void DrawGalleryPage(ToolContext& ctx); // hidden developer page
 void QuickRollDC(ToolContext& ctx, int difficulty); // dnd::Difficulty as int
 void QuickRollAbilities(ToolContext& ctx);
 void QuickGenerateNames(ToolContext& ctx);
+void QuickGenerateLoot(ToolContext& ctx, bool hoard);
+bool EncounterNextTurn();     // false if combat hasn't started
+bool EncounterPreviousTurn();
 void DemoEncounter(ToolContext& ctx); // sample combat for --demo
 void DemoLoot(ToolContext& ctx);      // sample hoard for --demo
 

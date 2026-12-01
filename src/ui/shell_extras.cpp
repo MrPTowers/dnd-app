@@ -1,0 +1,199 @@
+#include "core/text.h"
+#include "ui/app_state.h"
+#include "ui/fonts.h"
+#include "ui/history.h"
+#include "ui/shell.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+#include "ui/widgets.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace MyApp {
+
+namespace {
+bool g_openPalette = false;
+bool g_openShortcuts = false;
+bool g_historyOpen = false;
+
+struct Shortcut {
+    const char* keys;
+    const char* action;
+};
+
+constexpr Shortcut kShortcuts[] = {
+    {"Ctrl+K", "Command palette"},
+    {"Ctrl+1 ... Ctrl+7", "Home, DC, Abilities, Spells, Names, Encounter, Loot"},
+    {"Ctrl+,", "Settings"},
+    {"Ctrl+H", "Roll history"},
+    {"Ctrl+B", "Collapse / expand the sidebar"},
+    {"Ctrl+Shift+W", "Toggle workspace mode"},
+    {"F1", "This list of shortcuts"},
+    {"1 ... 6", "DC page: roll Easy ... Impossible"},
+    {"Space / Shift+Space", "Encounter page: next / previous turn"},
+    {"Enter", "Add the spell / combatant you typed"},
+};
+} // namespace
+
+void OpenCommandPalette() { g_openPalette = true; }
+void OpenShortcutSheet() { g_openShortcuts = true; }
+bool& HistoryDrawerOpen() { return g_historyOpen; }
+
+void DrawShortcutTable() {
+    const Palette& p = palette();
+    if (!ImGui::BeginTable("##shortcuts", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_PadOuterX))
+        return;
+    for (const Shortcut& s : kShortcuts) {
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextColored(p.accent, "%s", s.keys);
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(s.action);
+    }
+    ImGui::EndTable();
+}
+
+void DrawShortcutSheet() {
+    if (g_openShortcuts) {
+        ImGui::OpenPopup("Keyboard shortcuts");
+        g_openShortcuts = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (ImGui::BeginPopupModal("Keyboard shortcuts", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        DrawShortcutTable();
+        ImGui::Spacing();
+        if (ui::PrimaryButton("Close", ImVec2(-FLT_MIN, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+}
+
+void DrawCommandPalette(const std::vector<Command>& commands) {
+    static std::string query;
+    static int selected = 0;
+    if (g_openPalette) {
+        ImGui::OpenPopup("##command_palette");
+        query.clear();
+        selected = 0;
+        g_openPalette = false;
+    }
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float width = std::min(ImGui::GetFontSize() * 34, vp->WorkSize.x * 0.8f);
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + (vp->WorkSize.x - width) * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.15f));
+    ImGui::SetNextWindowSize(ImVec2(width, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12, 12));
+    if (!ImGui::BeginPopupModal("##command_palette", nullptr,
+                                ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::PopStyleVar();
+        return;
+    }
+    ImGui::PopStyleVar();
+
+    // Rank commands by fuzzy score.
+    std::vector<std::pair<int, const Command*>> matches;
+    for (const Command& c : commands) {
+        const int score = dnd::fuzzyScore(c.label, query);
+        if (score >= 0) matches.emplace_back(score, &c);
+    }
+    std::stable_sort(matches.begin(), matches.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    if (matches.size() > 10) matches.resize(10);
+    selected = std::clamp(selected, 0, std::max(0, static_cast<int>(matches.size()) - 1));
+
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::InputTextWithHint("##query", ICON_FA_MAGNIFYING_GLASS "  Type a command (e.g. \"hard dc\", \"loot\")", &query))
+        selected = 0;
+    if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) selected = std::min(selected + 1, static_cast<int>(matches.size()) - 1);
+    if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) selected = std::max(selected - 1, 0);
+
+    const Command* run = nullptr;
+    if (ImGui::IsKeyPressed(ImGuiKey_Enter) && !matches.empty()) run = matches[static_cast<std::size_t>(selected)].second;
+    ImGui::Spacing();
+    for (int i = 0; i < static_cast<int>(matches.size()); ++i) {
+        const Command& c = *matches[static_cast<std::size_t>(i)].second;
+        ImGui::PushID(i);
+        const float rowRight = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+        if (ImGui::Selectable(c.label.c_str(), i == selected)) run = &c;
+        if (!c.shortcut.empty()) {
+            ImGui::SameLine(rowRight - ImGui::CalcTextSize(c.shortcut.c_str()).x);
+            ImGui::TextColored(palette().textMuted, "%s", c.shortcut.c_str());
+        }
+        ImGui::PopID();
+    }
+    if (matches.empty()) ImGui::TextColored(palette().textMuted, "No matching commands");
+
+    if (run || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    if (run) run->run();
+}
+
+void DrawHistoryDrawer(ToolContext& ctx, float top, float bottom) {
+    // Slide in/out animation.
+    static float t = 0.0f;
+    const float target = g_historyOpen ? 1.0f : 0.0f;
+    const float speed = settings().animations ? ImGui::GetIO().DeltaTime * 8.0f : 1.0f;
+    t = t < target ? std::min(target, t + speed) : std::max(target, t - speed);
+    if (t <= 0.0f) return;
+
+    const Palette& p = palette();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float width = ImGui::GetFontSize() * 22;
+    const float eased = 1.0f - std::pow(1.0f - t, 3.0f);
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - width * eased, top));
+    ImGui::SetNextWindowSize(ImVec2(width, bottom - top));
+    ImGui::SetNextWindowViewport(vp->ID);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, p.surfaceRaised);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 16));
+    ImGui::Begin("##history_drawer", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoDocking);
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor();
+
+    {
+        ScopedFont font(fonts().heading, 1.25f);
+        ImGui::TextColored(p.accent, ICON_FA_CLOCK_ROTATE_LEFT);
+        ImGui::SameLine();
+        ImGui::TextUnformatted("Roll history");
+    }
+    ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetFrameHeight() * 2 - 24.0f);
+    ImGui::BeginDisabled(History().empty());
+    if (ui::IconButton(ICON_FA_BROOM, "Clear history")) {
+        const auto snapshot = History();
+        ClearHistory();
+        Toast("History cleared", ToastKind::Info, [snapshot] {
+            for (auto it = snapshot.rbegin(); it != snapshot.rend(); ++it) PushHistory(it->pageId, it->icon, it->tool, it->text);
+        });
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_XMARK, "Close (Ctrl+H)")) g_historyOpen = false;
+    ImGui::Separator();
+
+    const auto& history = History();
+    if (history.empty()) ui::EmptyState(ICON_FA_CLOCK_ROTATE_LEFT, "Every roll and result from every tool lands here.");
+    for (std::size_t i = 0; i < history.size(); ++i) {
+        const HistoryEntry& e = history[i];
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::TextColored(p.accent, "%s", e.icon.c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%s  %s", e.time.c_str(), e.tool.c_str());
+        ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetFrameHeight() * 2 - 24.0f);
+        if (ui::IconButton(ICON_FA_ARROW_RIGHT, ("Open " + e.tool).c_str())) ctx.navigate(e.pageId.c_str());
+        ImGui::SameLine();
+        ui::CopyButton("copy", e.text);
+        ImGui::TextWrapped("%s", e.text.c_str());
+        ImGui::Separator();
+        ImGui::PopID();
+    }
+    ImGui::End();
+}
+
+} // namespace MyApp

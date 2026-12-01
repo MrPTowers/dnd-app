@@ -7,6 +7,8 @@
 //   --page <name>            page to show first (e.g. "encounter")
 //   --open-all               open every tool (useful with --screenshot)
 //   --demo                   fill the tools with sample results
+//   --show <overlay>         open "history", "palette" or "shortcuts" at start
+//   --theme <name>           "dark", "parchment" or "contrast"
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -33,6 +35,7 @@ namespace {
 struct CommandLine {
     std::string screenshotPath;
     int frames = 30;
+    std::string theme; // "dark", "parchment" or "contrast" (overrides the saved setting)
     MyApp::LaunchOptions launch;
 };
 
@@ -46,6 +49,8 @@ CommandLine parseCommandLine(int argc, char** argv) {
         else if (arg == "--page" && hasValue) cl.launch.page = argv[++i];
         else if (arg == "--open-all") cl.launch.openAllTools = true;
         else if (arg == "--demo") cl.launch.demo = true;
+        else if (arg == "--show" && hasValue) cl.launch.show = argv[++i];
+        else if (arg == "--theme" && hasValue) cl.theme = argv[++i];
         else std::fprintf(stderr, "Ignoring unknown argument: %s\n", arg.c_str());
     }
     cl.launch.screenshotMode = !cl.screenshotPath.empty();
@@ -92,6 +97,9 @@ int main(int argc, char** argv) {
 
     dnd::Settings& settings = MyApp::settings();
     if (screenshot) settings = dnd::Settings(); // deterministic screenshots
+    if (cl.theme == "dark") settings.theme = dnd::ThemeId::DarkFantasy;
+    if (cl.theme == "parchment") settings.theme = dnd::ThemeId::Parchment;
+    if (cl.theme == "contrast") settings.theme = dnd::ThemeId::HighContrast;
     const float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
     if (!screenshot) glfwWindowHint(GLFW_MAXIMIZED, settings.maximized ? GLFW_TRUE : GLFW_FALSE);
     GLFWwindow* window = glfwCreateWindow(static_cast<int>(settings.windowWidth * (screenshot ? main_scale : 1.0f)),

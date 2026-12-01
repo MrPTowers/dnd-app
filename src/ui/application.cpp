@@ -8,6 +8,8 @@
 #include "ui/app_state.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
+#include "ui/history.h"
+#include "ui/shell.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -211,7 +213,7 @@ void DrawTopBar(AppState& app, Page* page) {
     // Right-aligned controls.
     const std::string combat = EncounterStatusLine();
     const float buttonWidth = ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x;
-    float rightWidth = buttonWidth * 3;
+    float rightWidth = buttonWidth * 4;
     if (!combat.empty()) rightWidth += ImGui::CalcTextSize(combat.c_str()).x + ImGui::GetFontSize() * 2.5f;
     ImGui::SameLine(ImGui::GetWindowWidth() - rightWidth - ImGui::GetStyle().WindowPadding.x);
     ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y + 4.0f);
@@ -241,6 +243,9 @@ void DrawTopBar(AppState& app, Page* page) {
     if (TopBarButton(ICON_FA_TABLE_COLUMNS, app.workspace ? "Back to single page" : "Workspace: dock several tools",
                      app.workspace))
         app.workspace = !app.workspace;
+    ImGui::SameLine();
+    if (TopBarButton(ICON_FA_CLOCK_ROTATE_LEFT, "Roll history (Ctrl+H)", HistoryDrawerOpen()))
+        HistoryDrawerOpen() = !HistoryDrawerOpen();
     ImGui::SameLine();
     if (TopBarButton(ICON_FA_GEAR, "Settings", !app.workspace && app.current == "settings")) {
         app.workspace = false;
@@ -382,7 +387,99 @@ void RunDemo(ToolContext& ctx) {
     DemoLoot(ctx);
 }
 
+void goTo(AppState& app, const char* id) {
+    app.workspace = false;
+    app.current = id;
+}
+
+void toggleSidebar() {
+    settings().sidebarCollapsed = !settings().sidebarCollapsed;
+    saveSettings();
+}
+
+void setTheme(AppState& app, dnd::ThemeId theme) {
+    settings().theme = theme;
+    ApplyTheme(theme, app.dpiScale);
+    saveSettings();
+}
+
+// Global keyboard shortcuts (work from any page).
+void HandleShortcuts(AppState& app) {
+    constexpr ImGuiInputFlags global = ImGuiInputFlags_RouteGlobal;
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_K, global)) OpenCommandPalette();
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_H, global)) HistoryDrawerOpen() = !HistoryDrawerOpen();
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_B, global)) toggleSidebar();
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Comma, global)) goTo(app, "settings");
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_W, global)) app.workspace = !app.workspace;
+    if (ImGui::Shortcut(ImGuiKey_F1, global)) OpenShortcutSheet();
+    int visible = 0;
+    for (const Page& page : app.pages) {
+        if (page.hidden) continue;
+        if (visible < 9 && ImGui::Shortcut(ImGuiMod_Ctrl | static_cast<ImGuiKey>(ImGuiKey_1 + visible), global))
+            goTo(app, page.id);
+        ++visible;
+    }
+}
+
+std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
+    std::vector<Command> commands;
+    int visible = 0;
+    for (const Page& page : app.pages) {
+        if (page.hidden) continue;
+        ++visible;
+        const char* id = page.id;
+        commands.push_back({std::string("Go to ") + page.label, "Ctrl+" + std::to_string(visible), [&app, id] { goTo(app, id); }});
+    }
+    commands.push_back({"Open settings", "Ctrl+,", [&app] { goTo(app, "settings"); }});
+    const char* difficulties[] = {"Easy", "Average", "Moderate", "Hard", "Very Hard", "Impossible"};
+    for (int i = 0; i < 6; ++i)
+        commands.push_back({std::string("Roll ") + difficulties[i] + " DC", "", [&ctx, &app, i] {
+                                QuickRollDC(ctx, i);
+                                goTo(app, "dc");
+                            }});
+    commands.push_back({"Roll ability scores", "", [&ctx, &app] {
+                            QuickRollAbilities(ctx);
+                            goTo(app, "abilities");
+                        }});
+    commands.push_back({"Generate names", "", [&ctx, &app] {
+                            QuickGenerateNames(ctx);
+                            goTo(app, "names");
+                        }});
+    commands.push_back({"Generate individual loot", "", [&ctx, &app] {
+                            QuickGenerateLoot(ctx, false);
+                            goTo(app, "loot");
+                        }});
+    commands.push_back({"Generate treasure hoard", "", [&ctx, &app] {
+                            QuickGenerateLoot(ctx, true);
+                            goTo(app, "loot");
+                        }});
+    commands.push_back({"Encounter: next turn", "Space", [] {
+                            if (!EncounterNextTurn()) Toast("Combat hasn't started", ToastKind::Warning);
+                        }});
+    commands.push_back({"Encounter: previous turn", "Shift+Space", [] {
+                            if (!EncounterPreviousTurn()) Toast("Combat hasn't started", ToastKind::Warning);
+                        }});
+    commands.push_back({"Toggle roll history", "Ctrl+H", [] { HistoryDrawerOpen() = !HistoryDrawerOpen(); }});
+    commands.push_back({"Toggle workspace mode", "Ctrl+Shift+W", [&app] { app.workspace = !app.workspace; }});
+    commands.push_back({"Reset workspace layout", "", [&app] {
+                            app.workspace = true;
+                            app.resetWorkspaceLayout = true;
+                        }});
+    commands.push_back({"Collapse / expand sidebar", "Ctrl+B", [] { toggleSidebar(); }});
+    commands.push_back({"Theme: dark fantasy", "", [&app] { setTheme(app, dnd::ThemeId::DarkFantasy); }});
+    commands.push_back({"Theme: parchment", "", [&app] { setTheme(app, dnd::ThemeId::Parchment); }});
+    commands.push_back({"Theme: high contrast", "", [&app] { setTheme(app, dnd::ThemeId::HighContrast); }});
+    commands.push_back({"Reload 5etools data", "", [&ctx] {
+                            ctx.data.load();
+                            Toast(ctx.data.status, ToastKind::Info);
+                        }});
+    commands.push_back({"Keyboard shortcuts", "F1", [] { OpenShortcutSheet(); }});
+    return commands;
+}
+
 } // namespace
+
+void RequestWorkspaceReset() { state().resetWorkspaceLayout = true; }
 
 void Configure(const LaunchOptions& options, float dpiScale) {
     AppState& app = state();
@@ -390,6 +487,9 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (!options.page.empty() && findPage(options.page)) app.current = options.page;
     if (options.page == "workspace") app.workspace = true;
     app.runDemo = options.demo;
+    if (options.show == "history") HistoryDrawerOpen() = true;
+    if (options.show == "palette") OpenCommandPalette();
+    if (options.show == "shortcuts") OpenShortcutSheet();
     if (options.openAllTools || options.demo) // also load 5etools data up front so screenshots show it
         fiveTools().ensureLoaded();
 }
@@ -421,6 +521,13 @@ void RenderUI() {
     DrawStatusBar(ImVec2(origin.x, origin.y + full.y - statusHeight), ImVec2(full.x, statusHeight));
 
     DrawPoppedOutWindows(app, ctx);
+    DrawHistoryDrawer(ctx, origin.y, origin.y + full.y - statusHeight);
+
+    HandleShortcuts(app);
+    static std::vector<Command> commands;
+    commands = BuildCommands(app, ctx);
+    DrawCommandPalette(commands);
+    DrawShortcutSheet();
     ui::DrawConfirmDialog();
     DrawToasts();
 }
