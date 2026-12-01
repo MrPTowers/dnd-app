@@ -25,6 +25,7 @@ json combatantJson(const Combatant& c) {
             {"legendaryResistances", c.legendaryResistances},
             {"legendaryResistancesUsed", c.legendaryResistancesUsed},
             {"isLair", c.isLair},
+            {"playerName", c.playerName},
             {"timers", timers},
             {"name", c.name},
             {"initiativeModifier", c.initiativeModifier},
@@ -61,6 +62,7 @@ Combatant combatantFrom(const json& j) {
     c.legendaryResistances = std::max(0, j.value("legendaryResistances", 0));
     c.legendaryResistancesUsed = std::clamp(j.value("legendaryResistancesUsed", 0), 0, c.legendaryResistances);
     c.isLair = j.value("isLair", false);
+    c.playerName = j.value("playerName", std::string());
     if (j.contains("timers") && j["timers"].is_array())
         for (const auto& t : j["timers"]) {
             if (!t.is_object()) continue;

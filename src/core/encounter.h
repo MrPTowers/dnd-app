@@ -42,7 +42,8 @@ struct Combatant {
     bool reactionUsed = false;                                  // reset at the start of its turn
     int legendaryActions = 0, legendaryActionsUsed = 0;         // per round, reset at the start of its turn
     int legendaryResistances = 0, legendaryResistancesUsed = 0; // per day
-    bool isLair = false; // "Lair actions" entry: initiative 20, loses ties, no HP
+    bool isLair = false;    // "Lair actions" entry: initiative 20, loses ties, no HP
+    std::string playerName; // name on the Player View ("" = the real name, "???" = hidden)
     std::vector<ConditionTimer> timers;
 
     bool hasCondition(std::size_t index) const { return (conditions >> index) & 1u; }

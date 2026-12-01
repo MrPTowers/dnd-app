@@ -66,6 +66,7 @@ struct EditBuffer {
     std::string name;
     int maxHp = 1, armorClass = 10, initiativeModifier = 0, xp = 0;
     bool isPlayer = false;
+    std::string playerName; // name on the Player View ("" = real name, "???" = hidden)
 };
 
 struct EncounterPageState {
@@ -1120,7 +1121,7 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
         ImGui::EndPopup();
     }
     if (openEdit) {
-        s.edit = {c.id, c.name, c.maxHp, c.armorClass, c.initiativeModifier, c.xp, c.isPlayer};
+        s.edit = {c.id, c.name, c.maxHp, c.armorClass, c.initiativeModifier, c.xp, c.isPlayer, c.playerName};
         ImGui::OpenPopup("edit_combatant");
     }
     if (ImGui::BeginPopup("edit_combatant")) {
@@ -1139,6 +1140,14 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
             ui::Tooltip("Counts towards the encounter difficulty (set automatically from the monster's CR)");
         }
         ImGui::Checkbox("Player character", &b.isPlayer);
+        ImGui::SeparatorText(ICON_FA_TV "  Player View");
+        bool hidden = b.playerName == "???";
+        ImGui::BeginDisabled(hidden);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+        ImGui::InputTextWithHint("Shown as", hidden ? "???" : "the real name", &b.playerName);
+        ImGui::EndDisabled();
+        ui::Tooltip("What players see on the Player View, e.g. \"Hooded figure\"");
+        if (ImGui::Checkbox("Hide the name (\"???\")", &hidden)) b.playerName = hidden ? "???" : "";
         if (ui::PrimaryButton("Save")) {
             if (dnd::Combatant* target = s.encounter.find(b.id)) {
                 if (!b.name.empty()) target->name = b.name;
@@ -1148,6 +1157,7 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
                 target->initiativeModifier = b.initiativeModifier;
                 target->isPlayer = b.isPlayer;
                 target->xp = std::max(0, b.xp);
+                target->playerName = dnd::trim(b.playerName);
             }
             ImGui::CloseCurrentPopup();
         }
@@ -1241,6 +1251,11 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
             {
                 ScopedFont font(fonts().heading, 1.05f);
                 ImGui::TextUnformatted(c.name.c_str());
+            }
+            if (!c.playerName.empty()) {
+                ImGui::SameLine();
+                ImGui::TextColored(p.textMuted, ICON_FA_MASK);
+                ui::Tooltip(("Players see: " + c.playerName).c_str());
             }
             if (const dnd::VaultNote* note = noteFor(c)) {
                 ImGui::SameLine();

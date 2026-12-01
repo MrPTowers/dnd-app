@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.12.1 - 2026-12-01
+
+- **Player View (#65):** a second window for a TV or monitor (top bar, TV icon), as its own window or fullscreen on a chosen monitor. It shows the round, whose turn it is, who is up next and the initiative order with health descriptors (Healthy, Wounded, Bloodied, Near death, Down) and conditions, never numbers. Each combatant can get a display name for the players ("Hooded figure") or a hidden one ("???") in the tracker's Edit dialog.
+- **Handouts:** right-click an image in a note (Show to players) or pick an image file; it fills the Player View until you go back to initiative.
+
 ## 0.12.0 - 2026-12-01
 
 **Data management (E9)** is finished: the 5etools data downloads and updates itself from inside the app (0.11.1), and homebrew from the 5etools homebrew repository and your vault's statblocks are used across the tools (0.11.2).
