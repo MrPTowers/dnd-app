@@ -115,6 +115,21 @@ void DrawSettingsPage(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
 
+    ui::BeginCard("rules", "Rules", ICON_FA_SCALE_BALANCED);
+    {
+        int edition = settings().rulesEdition == 2024 ? 1 : 0;
+        const char* editions[] = {"2014 rules", "2024 rules"};
+        if (ui::SegmentedControl("edition", editions, 2, &edition)) {
+            settings().rulesEdition = edition == 1 ? 2024 : 2014;
+            saveSettings();
+        }
+        ImGui::SameLine();
+        ui::HelpMarker("Which monsters the encounter tracker offers (2014 Monster Manual or the 2024 one, with\n"
+                       "older monsters that weren't reprinted) and how encounter difficulty is calculated.");
+    }
+    ui::EndCard();
+    ImGui::Spacing();
+
     ui::BeginCard("data", "5etools data", ICON_FA_DATABASE);
     DrawDataSettings(ctx);
     ui::EndCard();

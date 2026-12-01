@@ -70,7 +70,8 @@ void DrawDataSettings(ToolContext&) {
     const Palette& p = palette();
 
     ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
-    ImGui::TextWrapped("The loot generator and spell import use data from 5etools. It isn't bundled with the app: "
+    ImGui::TextWrapped("The loot generator, spell import and the encounter tracker's monsters use data from 5etools. "
+                       "It isn't bundled with the app: "
                        "run scripts/fetch_5etools.sh, or choose the \"data\" folder of a 5etools copy.");
     ImGui::PopStyleColor();
     ImGui::Spacing();

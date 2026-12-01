@@ -8,7 +8,7 @@ set -euo pipefail
 BASE_URL="${1:-https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data}"
 DEST="$(cd "$(dirname "$0")/.." && pwd)/assets/5etools/data"
 
-mkdir -p "$DEST/spells"
+mkdir -p "$DEST/spells" "$DEST/bestiary"
 
 fetch() {
     echo "Downloading $1"
@@ -23,6 +23,12 @@ fetch spells/sources.json
 # Every spell file listed in spells/index.json ("SRC": "spells-src.json").
 grep -o '"spells-[^"]*\.json"' "$DEST/spells/index.json" | tr -d '"' | while read -r file; do
     fetch "spells/$file"
+done
+
+# Monsters: bestiary/index.json lists every bestiary-*.json file.
+fetch bestiary/index.json
+grep -o '"bestiary-[^"]*\.json"' "$DEST/bestiary/index.json" | tr -d '"' | while read -r file; do
+    fetch "bestiary/$file"
 done
 
 echo "Done. Data saved to $DEST"

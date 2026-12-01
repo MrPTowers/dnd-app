@@ -61,6 +61,7 @@ add_library(dnd_core STATIC
     src/core/statblock.cpp
     src/core/dice_roller.cpp
     src/core/macros.cpp
+    src/core/bestiary.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -142,6 +143,7 @@ if(DND_BUILD_APP)
         src/ui/markdown_view.cpp
         src/ui/notes_page.cpp
         src/ui/dice_page.cpp
+        src/ui/monsters.cpp
     )
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
@@ -200,6 +202,7 @@ if(DND_BUILD_TESTS)
         tests/test_statblock.cpp
         tests/test_dice_roller.cpp
         tests/test_macros.cpp
+        tests/test_bestiary.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

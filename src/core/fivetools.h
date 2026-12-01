@@ -3,6 +3,8 @@
 // Loading of 5etools (https://5e.tools) JSON data: loot tables, items and spells.
 // The data itself is not bundled; point the app at a local copy of the 5etools "data" folder.
 
+#include "core/bestiary.h"
+
 #include <map>
 #include <optional>
 #include <string>
@@ -138,10 +140,11 @@ struct FiveToolsData {
     std::optional<LootData> loot;
     std::optional<ItemData> items;
     std::vector<Spell> spells;
+    std::vector<Monster> monsters;
     std::vector<std::string> warnings; // files that were missing or failed to parse
 };
 
-// Loads loot.json, items.json and all spell files listed in spells/index.json.
+// Loads loot.json, items.json, the bestiary and all spell files listed in spells/index.json.
 // Missing files are reported as warnings, not errors.
 FiveToolsData loadFiveToolsData(const std::string& dataDir);
 

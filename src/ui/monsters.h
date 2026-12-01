@@ -1,0 +1,26 @@
+#pragma once
+
+// 5etools monsters for the encounter tracker: lookup, the edition-filtered list, and the
+// stat block card with rollable attacks, damage, saves and checks.
+
+#include "core/bestiary.h"
+#include "ui/tools.h"
+
+#include <string>
+#include <vector>
+
+namespace MyApp {
+
+// Monster by key ("Goblin|MM"), or nullptr. Loads the 5etools data on first use.
+const dnd::Monster* FindMonster(const std::string& key);
+
+// Monsters for the rules edition chosen in Settings, sorted by name.
+const std::vector<const dnd::Monster*>& MonstersForEdition();
+
+// Full stat block. `who` names the roller in toasts and the roll history ("Goblin 2").
+void DrawMonsterCard(ToolContext& ctx, const dnd::Monster& m, const std::string& who);
+
+// Rolls a formula for the stat block card: toast + roll history. Returns false if invalid.
+bool RollForMonster(ToolContext& ctx, const std::string& who, const std::string& what, const std::string& formula);
+
+} // namespace MyApp

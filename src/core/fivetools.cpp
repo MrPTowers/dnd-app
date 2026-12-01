@@ -330,6 +330,23 @@ FiveToolsData loadFiveToolsData(const std::string& dataDir) {
         warn("items.json", "not found");
     }
 
+    // Monsters: every file listed in bestiary/index.json, parsed together for _copy.
+    if (const auto bestiaryIndex = readTextFile(dataDir + "/bestiary/index.json")) {
+        const auto files = parseJson(*bestiaryIndex, error);
+        std::vector<std::string> texts;
+        if (files && files->is_object())
+            for (const auto& [source, file] : files->items()) {
+                if (!file.is_string()) continue;
+                if (auto text = readTextFile(dataDir + "/bestiary/" + file.get<std::string>()))
+                    texts.push_back(std::move(*text));
+                else
+                    warn("bestiary/" + file.get<std::string>(), "not found");
+            }
+        else
+            warn("bestiary/index.json", "unexpected format");
+        data.monsters = parseBestiary(texts, &data.warnings);
+    } // no bestiary: optional (older data folders); the tracker shows how to get it
+
     const auto indexText = readTextFile(dataDir + "/spells/index.json");
     if (!indexText) {
         warn("spells/index.json", "not found");

@@ -44,9 +44,10 @@ void QuickGenerateNames(ToolContext& ctx);
 void QuickGenerateLoot(ToolContext& ctx, bool hoard);
 bool EncounterNextTurn(); // false if combat hasn't started
 bool EncounterPreviousTurn();
-void DemoEncounter(ToolContext& ctx); // sample combat for --demo
-void DemoLoot(ToolContext& ctx);      // sample hoard for --demo
-void DemoDice(ToolContext& ctx);      // sample rolls for --demo
+void DemoEncounter(ToolContext& ctx);                   // sample combat for --demo
+void OpenMonsterPicker(const std::string& search = ""); // opens the add-monster popup next frame
+void DemoLoot(ToolContext& ctx);                        // sample hoard for --demo
+void DemoDice(ToolContext& ctx);                        // sample rolls for --demo
 
 // Settings sections.
 void DrawDataSettings(ToolContext& ctx);
