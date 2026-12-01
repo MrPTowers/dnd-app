@@ -392,6 +392,7 @@ std::string partyMemberNoteText(const PartyMember& m, const std::string& existin
     setOrRemove("pact-level", m.pactSlots > 0 ? std::to_string(m.pactLevel) : "");
     setOrRemove("pact-used", m.pactSlots > 0 ? std::to_string(m.pactUsed) : "");
     std::vector<std::string> resources;
+    resources.reserve(m.resources.size());
     for (const auto& r : m.resources) resources.push_back(resourceText(r));
     if (resources.empty())
         note.remove("resources");
