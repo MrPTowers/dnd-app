@@ -40,6 +40,7 @@ add_library(dnd_core STATIC
     src/core/loot.cpp
     src/core/settings.cpp
     src/core/user_paths.cpp
+    src/core/text.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -80,6 +81,9 @@ if(DND_BUILD_APP)
         src/ui/window_utils.cpp
         src/ui/home_page.cpp
         src/ui/settings_page.cpp
+        src/ui/widgets.cpp
+        src/ui/toast.cpp
+        src/ui/gallery_page.cpp
     )
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
@@ -104,6 +108,7 @@ if(DND_BUILD_TESTS)
         tests/test_fivetools.cpp
         tests/test_loot.cpp
         tests/test_settings.cpp
+        tests/test_text.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

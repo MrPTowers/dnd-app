@@ -1,0 +1,357 @@
+#include "ui/widgets.h"
+
+#include "ui/app_state.h"
+#include "ui/fonts.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <unordered_map>
+
+namespace MyApp::ui {
+
+namespace {
+ImU32 U32(const ImVec4& c) { return ImGui::GetColorU32(c); }
+} // namespace
+
+// ---- Colors ----------------------------------------------------------------------------
+
+ImVec4 WithAlpha(const ImVec4& c, float alpha) { return ImVec4(c.x, c.y, c.z, alpha); }
+
+ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t) {
+    return ImVec4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t);
+}
+
+ImVec4 RarityColor(const std::string& rarity) {
+    const bool light = settings().theme == dnd::ThemeId::Parchment;
+    if (rarity == "common") return palette().textMuted;
+    if (rarity == "uncommon") return light ? ImVec4(0.15f, 0.50f, 0.15f, 1) : ImVec4(0.40f, 0.82f, 0.40f, 1);
+    if (rarity == "rare") return light ? ImVec4(0.10f, 0.32f, 0.70f, 1) : ImVec4(0.40f, 0.62f, 1.00f, 1);
+    if (rarity == "very rare") return light ? ImVec4(0.45f, 0.18f, 0.65f, 1) : ImVec4(0.74f, 0.50f, 1.00f, 1);
+    if (rarity == "legendary") return light ? ImVec4(0.70f, 0.38f, 0.00f, 1) : ImVec4(1.00f, 0.66f, 0.22f, 1);
+    if (rarity == "artifact") return palette().danger;
+    return palette().text;
+}
+
+// ---- Text & layout ---------------------------------------------------------------------
+
+void SectionLabel(const char* text) {
+    std::string upper(text);
+    for (char& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    ScopedFont font(nullptr, 0.82f);
+    ImGui::TextColored(palette().textMuted, "%s", upper.c_str());
+}
+
+void Tooltip(const char* text) {
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", text);
+}
+
+void HelpMarker(const char* text) {
+    ImGui::TextColored(palette().textMuted, ICON_FA_CIRCLE_QUESTION);
+    Tooltip(text);
+}
+
+void BeginCard(const char* id, const char* title, const char* icon, float height) {
+    const Palette& p = palette();
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, p.surfaceRaised);
+    ImGui::PushStyleColor(ImGuiCol_Border, WithAlpha(p.border, 0.7f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 14));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
+    ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding;
+    if (height <= 0.0f) flags |= ImGuiChildFlags_AutoResizeY;
+    ImGui::BeginChild(id, ImVec2(0, std::max(0.0f, height)), flags);
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(2);
+    // Controls inside a card need to stand out from the card background.
+    const ImVec4 frame = Mix(p.surfaceRaised, p.border, 0.45f), frameHover = Mix(p.surfaceRaised, p.border, 0.75f);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, frame);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, frameHover);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, frameHover);
+    ImGui::PushStyleColor(ImGuiCol_Button, frame);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, frameHover);
+    if (title) {
+        if (icon) {
+            ImGui::TextColored(p.accent, "%s", icon);
+            ImGui::SameLine();
+        }
+        ScopedFont font(fonts().heading, 1.05f);
+        ImGui::TextUnformatted(title);
+    }
+}
+
+void EndCard() {
+    ImGui::PopStyleColor(5);
+    ImGui::EndChild();
+}
+
+// ---- Buttons ---------------------------------------------------------------------------
+
+bool PrimaryButton(const char* label, const ImVec2& size) {
+    const Palette& p = palette();
+    ImGui::PushStyleColor(ImGuiCol_Button, p.accent);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, p.accentHover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, p.accentActive);
+    ImGui::PushStyleColor(ImGuiCol_Text, p.onAccent);
+    const bool clicked = ImGui::Button(label, size);
+    ImGui::PopStyleColor(4);
+    return clicked;
+}
+
+bool DangerButton(const char* label, const ImVec2& size) {
+    const Palette& p = palette();
+    ImGui::PushStyleColor(ImGuiCol_Button, WithAlpha(p.danger, 0.20f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, WithAlpha(p.danger, 0.35f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, WithAlpha(p.danger, 0.50f));
+    const bool clicked = ImGui::Button(label, size);
+    ImGui::PopStyleColor(3);
+    return clicked;
+}
+
+bool IconButton(const char* icon, const char* tooltip, bool active) {
+    const Palette& p = palette();
+    ImGui::PushStyleColor(ImGuiCol_Button, active ? WithAlpha(p.accent, 0.22f) : ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Text, active ? p.accent : p.textMuted);
+    const float side = ImGui::GetFrameHeight();
+    const bool clicked = ImGui::Button(icon, ImVec2(side, side));
+    ImGui::PopStyleColor(2);
+    Tooltip(tooltip);
+    return clicked;
+}
+
+bool CopyButton(const char* id, const std::string& text, const char* tooltip) {
+    ImGui::PushID(id);
+    const bool clicked = IconButton(ICON_FA_COPY, tooltip);
+    ImGui::PopID();
+    if (clicked) {
+        ImGui::SetClipboardText(text.c_str());
+        Toast("Copied to clipboard", ToastKind::Success);
+    }
+    return clicked;
+}
+
+bool SegmentedControl(const char* id, const char* const labels[], int count, int* index, float width) {
+    const Palette& p = palette();
+    ImGui::PushID(id);
+    bool changed = false;
+    const float spacing = 2.0f;
+    float segment = 0.0f;
+    if (width < 0.0f) width = ImGui::GetContentRegionAvail().x;
+    if (width > 0.0f) segment = (width - spacing * (count - 1)) / count;
+
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, 0));
+    for (int i = 0; i < count; ++i) {
+        if (i > 0) ImGui::SameLine();
+        const bool selected = *index == i;
+        const ImVec4 idle = ImGui::GetStyleColorVec4(ImGuiCol_Button);
+        const ImVec4 hover = ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered);
+        ImGui::PushStyleColor(ImGuiCol_Button, selected ? p.accent : idle);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, selected ? p.accentHover : hover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, selected ? p.accentActive : hover);
+        ImGui::PushStyleColor(ImGuiCol_Text, selected ? p.onAccent : p.text);
+        ImGui::PushID(i);
+        if (ImGui::Button(labels[i], ImVec2(segment, 0)) && !selected) {
+            *index = i;
+            changed = true;
+        }
+        ImGui::PopID();
+        ImGui::PopStyleColor(4);
+    }
+    ImGui::PopStyleVar();
+    ImGui::PopID();
+    return changed;
+}
+
+// ---- Display ---------------------------------------------------------------------------
+
+void BigResult(const char* id, int value, const char* prefix, float scale, const ImVec4* color) {
+    struct Anim {
+        int from = 0, to = 0;
+        double start = -10.0;
+    };
+    static std::unordered_map<ImGuiID, Anim> anims;
+    const ImGuiID key = ImGui::GetID(id);
+    Anim& a = anims[key];
+    const double now = ImGui::GetTime();
+    if (a.to != value) {
+        a.from = a.start < 0.0 ? value : a.to; // no animation the first time a value is shown
+        a.to = value;
+        a.start = now;
+    }
+    constexpr double kDuration = 0.28;
+    double t = settings().animations ? std::clamp((now - a.start) / kDuration, 0.0, 1.0) : 1.0;
+    t = 1.0 - std::pow(1.0 - t, 3.0); // ease-out cubic
+    const int shown = static_cast<int>(std::lround(a.from + (a.to - a.from) * t));
+
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%s%d", prefix ? prefix : "", shown);
+    ScopedFont font(fonts().heading, scale);
+    ImGui::TextColored(color ? *color : palette().text, "%s", buffer);
+}
+
+bool Chip(const char* text, const ImVec4& color, bool closable, bool* closed) {
+    ImGui::PushID(text);
+    const float padX = ImGui::GetFontSize() * 0.6f, padY = ImGui::GetFontSize() * 0.18f;
+    const ImVec2 textSize = ImGui::CalcTextSize(text);
+    const float closeWidth = closable ? ImGui::GetFontSize() * 1.1f : 0.0f;
+    const ImVec2 size(textSize.x + padX * 2 + closeWidth, textSize.y + padY * 2);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##chip", size);
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 max(pos.x + size.x, pos.y + size.y);
+    dl->AddRectFilled(pos, max, U32(WithAlpha(color, hovered ? 0.30f : 0.18f)), size.y * 0.5f);
+    dl->AddRect(pos, max, U32(WithAlpha(color, 0.55f)), size.y * 0.5f);
+    dl->AddText(ImVec2(pos.x + padX, pos.y + padY), U32(color), text);
+    if (closable) {
+        const ImVec2 xPos(pos.x + padX + textSize.x + ImGui::GetFontSize() * 0.3f, pos.y + padY);
+        const bool overX = hovered && ImGui::GetIO().MousePos.x >= xPos.x - 2.0f;
+        dl->AddText(xPos, U32(overX ? palette().text : WithAlpha(color, 0.8f)), ICON_FA_XMARK);
+        if (clicked && overX && closed) *closed = true;
+    }
+    ImGui::PopID();
+    return clicked;
+}
+
+void StatTile(const char* id, const char* label, const char* value, const char* sublabel, const ImVec2& size,
+              bool highlighted) {
+    const Palette& p = palette();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton(id, size);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 max(pos.x + size.x, pos.y + size.y);
+    dl->AddRectFilled(pos, max, U32(p.surfaceRaised), 8.0f);
+    dl->AddRect(pos, max, U32(highlighted ? p.accent : WithAlpha(p.border, 0.7f)), 8.0f, 0, highlighted ? 2.0f : 1.0f);
+
+    const float base = ImGui::GetStyle().FontSizeBase;
+    auto centered = [&](ImFont* font, float sizeMul, float y, const char* text, const ImVec4& c) {
+        ImGui::PushFont(font, base * sizeMul);
+        const ImVec2 ts = ImGui::CalcTextSize(text);
+        dl->AddText(ImVec2(pos.x + (size.x - ts.x) * 0.5f, y), U32(c), text);
+        ImGui::PopFont();
+    };
+    centered(fonts().ui, 0.85f, pos.y + size.y * 0.08f, label, p.textMuted);
+    centered(fonts().heading, 2.1f, pos.y + size.y * 0.28f, value, p.text);
+    if (sublabel) centered(fonts().ui, 0.95f, pos.y + size.y * 0.72f, sublabel, p.accent);
+}
+
+int HpBar(const char* id, int hp, int maxHp, float barWidth) {
+    const Palette& p = palette();
+    ImGui::PushID(id);
+    const float fraction = maxHp > 0 ? std::clamp(static_cast<float>(hp) / maxHp, 0.0f, 1.0f) : 0.0f;
+    const ImVec4 color = fraction > 0.5f ? p.success : fraction > 0.25f ? p.warning : p.danger;
+    char label[32];
+    std::snprintf(label, sizeof(label), "%d / %d", hp, maxHp);
+    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, WithAlpha(p.background, 0.8f));
+    ImGui::ProgressBar(fraction, ImVec2(barWidth, ImGui::GetFrameHeight()), label);
+    ImGui::PopStyleColor(2);
+
+    int delta = 0;
+    const int steps[] = {-5, -1, 1, 5};
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 0));
+    for (int step : steps) {
+        ImGui::SameLine();
+        char text[8];
+        std::snprintf(text, sizeof(text), "%+d", step);
+        ImGui::PushStyleColor(ImGuiCol_Text, step < 0 ? p.danger : p.success);
+        if (ImGui::Button(text, ImVec2(ImGui::GetFontSize() * 2.0f, 0))) delta = step;
+        ImGui::PopStyleColor();
+    }
+    ImGui::PopStyleVar();
+    ImGui::PopID();
+    return delta;
+}
+
+bool EmptyState(const char* icon, const char* message, const char* actionLabel) {
+    const Palette& p = palette();
+    const float width = ImGui::GetContentRegionAvail().x;
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize()));
+    {
+        ScopedFont font(nullptr, 2.4f);
+        const float w = ImGui::CalcTextSize(icon).x;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - w) * 0.5f);
+        ImGui::TextColored(WithAlpha(p.textMuted, 0.6f), "%s", icon);
+    }
+    const float tw = std::min(ImGui::CalcTextSize(message).x, width);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - tw) * 0.5f);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + tw);
+    ImGui::TextColored(p.textMuted, "%s", message);
+    ImGui::PopTextWrapPos();
+    bool clicked = false;
+    if (actionLabel) {
+        const float bw = ImGui::CalcTextSize(actionLabel).x + ImGui::GetStyle().FramePadding.x * 2;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (width - bw) * 0.5f);
+        clicked = PrimaryButton(actionLabel);
+    }
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize()));
+    return clicked;
+}
+
+bool SearchBox(const char* id, std::string& query, const char* hint, float width) {
+    ImGui::SetNextItemWidth(width);
+    const std::string fullHint = std::string(ICON_FA_MAGNIFYING_GLASS "  ") + hint;
+    return ImGui::InputTextWithHint(id, fullHint.c_str(), &query);
+}
+
+// ---- Confirm dialog ---------------------------------------------------------------------
+
+namespace {
+struct ConfirmRequest {
+    std::string title, message, confirmLabel;
+    std::function<void()> onConfirm;
+    bool pending = false;
+};
+ConfirmRequest& confirmRequest() {
+    static ConfirmRequest r;
+    return r;
+}
+} // namespace
+
+void RequestConfirm(const std::string& title, const std::string& message, const std::string& confirmLabel,
+                    std::function<void()> onConfirm) {
+    confirmRequest() = {title, message, confirmLabel, std::move(onConfirm), true};
+}
+
+void DrawConfirmDialog() {
+    ConfirmRequest& r = confirmRequest();
+    const char* popupId = "##confirm_dialog";
+    if (r.pending) {
+        ImGui::OpenPopup(popupId);
+        r.pending = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 24, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20, 18));
+    if (ImGui::BeginPopupModal(popupId, nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize)) {
+        {
+            ScopedFont font(fonts().heading, 1.2f);
+            ImGui::TextColored(palette().danger, ICON_FA_TRIANGLE_EXCLAMATION);
+            ImGui::SameLine();
+            ImGui::TextUnformatted(r.title.c_str());
+        }
+        ImGui::Spacing();
+        ImGui::TextWrapped("%s", r.message.c_str());
+        ImGui::Spacing();
+        ImGui::Spacing();
+        const float bw = ImGui::GetFontSize() * 7;
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - bw * 2 - ImGui::GetStyle().ItemSpacing.x - 20.0f);
+        if (ImGui::Button("Cancel", ImVec2(bw, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        ImGui::SameLine();
+        if (DangerButton(r.confirmLabel.c_str(), ImVec2(bw, 0))) {
+            if (r.onConfirm) r.onConfirm();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
+}
+
+} // namespace MyApp::ui

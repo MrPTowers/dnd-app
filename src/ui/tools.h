@@ -28,6 +28,7 @@ void DrawNamePage(ToolContext& ctx);
 void DrawEncounterPage(ToolContext& ctx);
 void DrawLootPage(ToolContext& ctx);
 void DrawSettingsPage(ToolContext& ctx);
+void DrawGalleryPage(ToolContext& ctx); // hidden developer page
 
 // Settings sections.
 void DrawDataSettings(ToolContext& ctx);

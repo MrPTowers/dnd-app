@@ -1,0 +1,64 @@
+#pragma once
+
+// Reusable, theme-aware building blocks shared by every tool page.
+
+#include <imgui.h>
+
+#include <functional>
+#include <string>
+
+namespace MyApp::ui {
+
+// ---- Text & layout ---------------------------------------------------------------------
+void SectionLabel(const char* text);                 // small muted uppercase label
+void Tooltip(const char* text);                      // tooltip for the last item (short delay)
+void HelpMarker(const char* text);                   // "(?)" icon with a tooltip
+
+// Rounded panel with optional header. Always call EndCard() after BeginCard().
+// height 0 = grow to fit content.
+void BeginCard(const char* id, const char* title = nullptr, const char* icon = nullptr, float height = 0.0f);
+void EndCard();
+
+// ---- Buttons ---------------------------------------------------------------------------
+bool PrimaryButton(const char* label, const ImVec2& size = ImVec2(0, 0)); // accent-filled
+bool DangerButton(const char* label, const ImVec2& size = ImVec2(0, 0));
+bool IconButton(const char* icon, const char* tooltip, bool active = false);
+bool CopyButton(const char* id, const std::string& text, const char* tooltip = "Copy to clipboard");
+
+// Button group acting like radio buttons. Returns true when the selection changed.
+// width 0 = each segment sized to its label; < 0 = fill the available width.
+bool SegmentedControl(const char* id, const char* const labels[], int count, int* index, float width = 0.0f);
+
+// ---- Display ---------------------------------------------------------------------------
+// Large number that animates (counts up) when it changes. scale multiplies the base font size.
+void BigResult(const char* id, int value, const char* prefix = nullptr, float scale = 3.0f,
+               const ImVec4* color = nullptr);
+
+// Pill-shaped label. Returns true when clicked. If closable, *closed is set when the x is clicked.
+bool Chip(const char* text, const ImVec4& color, bool closable = false, bool* closed = nullptr);
+
+// Tile with a small label, a large value and an optional sublabel.
+void StatTile(const char* id, const char* label, const char* value, const char* sublabel, const ImVec2& size,
+              bool highlighted = false);
+
+// Hit point bar with -5/-1/+1/+5 buttons. Returns the HP change the user requested (0 if none).
+int HpBar(const char* id, int hp, int maxHp, float barWidth);
+
+// Centered icon + message (+ optional button). Returns true when the button is clicked.
+bool EmptyState(const char* icon, const char* message, const char* actionLabel = nullptr);
+
+// Search field with a magnifier hint. Returns true when the text changed.
+bool SearchBox(const char* id, std::string& query, const char* hint = "Search...", float width = -FLT_MIN);
+
+// ---- Colors ----------------------------------------------------------------------------
+ImVec4 WithAlpha(const ImVec4& c, float alpha);
+ImVec4 RarityColor(const std::string& rarity);
+ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t);
+
+// ---- Confirm dialog ---------------------------------------------------------------------
+// Opens a modal asking the user to confirm a destructive action; onConfirm runs on "confirm".
+void RequestConfirm(const std::string& title, const std::string& message, const std::string& confirmLabel,
+                    std::function<void()> onConfirm);
+void DrawConfirmDialog(); // called once per frame by the shell
+
+} // namespace MyApp::ui
