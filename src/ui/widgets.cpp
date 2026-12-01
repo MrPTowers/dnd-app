@@ -7,6 +7,7 @@
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <imgui_internal.h> // FindRenderedTextEnd
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
@@ -198,7 +199,8 @@ void BigResult(const char* id, int value, const char* prefix, float scale, const
 bool Chip(const char* text, const ImVec4& color, bool closable, bool* closed) {
     ImGui::PushID(text);
     const float padX = ImGui::GetFontSize() * 0.6f, padY = ImGui::GetFontSize() * 0.18f;
-    const ImVec2 textSize = ImGui::CalcTextSize(text);
+    const char* textEnd = ImGui::FindRenderedTextEnd(text); // hide "##id" suffixes
+    const ImVec2 textSize = ImGui::CalcTextSize(text, textEnd);
     const float closeWidth = closable ? ImGui::GetFontSize() * 1.1f : 0.0f;
     const ImVec2 size(textSize.x + padX * 2 + closeWidth, textSize.y + padY * 2);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -208,7 +210,7 @@ bool Chip(const char* text, const ImVec4& color, bool closable, bool* closed) {
     const ImVec2 max(pos.x + size.x, pos.y + size.y);
     dl->AddRectFilled(pos, max, U32(WithAlpha(color, hovered ? 0.30f : 0.18f)), size.y * 0.5f);
     dl->AddRect(pos, max, U32(WithAlpha(color, 0.55f)), size.y * 0.5f);
-    dl->AddText(ImVec2(pos.x + padX, pos.y + padY), U32(color), text);
+    dl->AddText(ImVec2(pos.x + padX, pos.y + padY), U32(color), text, textEnd);
     if (closable) {
         const ImVec2 xPos(pos.x + padX + textSize.x + ImGui::GetFontSize() * 0.3f, pos.y + padY);
         const bool overX = hovered && ImGui::GetIO().MousePos.x >= xPos.x - 2.0f;

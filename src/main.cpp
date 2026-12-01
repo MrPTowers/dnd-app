@@ -6,6 +6,7 @@
 //   --frames <n>             frames to render before the screenshot (default 30)
 //   --page <name>            page to show first (e.g. "encounter")
 //   --open-all               open every tool (useful with --screenshot)
+//   --demo                   fill the tools with sample results
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -43,6 +44,7 @@ CommandLine parseCommandLine(int argc, char** argv) {
         else if (arg == "--frames" && hasValue) cl.frames = std::max(1, std::atoi(argv[++i]));
         else if (arg == "--page" && hasValue) cl.launch.page = argv[++i];
         else if (arg == "--open-all") cl.launch.openAllTools = true;
+        else if (arg == "--demo") cl.launch.demo = true;
         else std::fprintf(stderr, "Ignoring unknown argument: %s\n", arg.c_str());
     }
     cl.launch.screenshotMode = !cl.screenshotPath.empty();
