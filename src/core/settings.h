@@ -1,0 +1,39 @@
+#pragma once
+
+#include "core/config.h"
+
+#include <string>
+
+namespace dnd {
+
+enum class ThemeId { DarkFantasy = 0, Parchment = 1, HighContrast = 2 };
+
+// User preferences. Defaults come from assets/config/app.conf and are overridden by
+// settings.conf in the per-user config directory, which is the only file the app writes.
+struct Settings {
+    ThemeId theme = ThemeId::DarkFantasy;
+    float fontScale = 1.0f; // 0.9 .. 1.5, on top of DPI scaling
+    bool animations = true;
+    bool viewports = true;  // allow tools to be dragged out as OS windows
+    bool sidebarCollapsed = false;
+
+    int windowX = -1, windowY = -1; // -1 = let the OS decide
+    int windowWidth = 1280, windowHeight = 800;
+    bool maximized = false;
+
+    std::string spellList = "data/list.txt";
+    std::string fivetoolsDir = "5etools/data";
+
+    void readFrom(const Config& cfg);
+    void writeTo(Config& cfg) const;
+    void clamp();
+};
+
+Settings loadSettings(const std::string& defaultsPath, const std::string& userPath);
+bool saveSettings(const Settings& settings, const std::string& userPath);
+
+// Convenience wrappers using assets/config/app.conf and <userConfigDir>/settings.conf.
+Settings loadSettings();
+bool saveSettings(const Settings& settings);
+
+} // namespace dnd

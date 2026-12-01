@@ -1,23 +1,74 @@
-// DnD App entry point: sets up a GLFW window with an OpenGL 3 context and
+// DnD Toolbox entry point: sets up a GLFW window with an OpenGL 3 context and
 // Dear ImGui (docking + multi-viewport), then hands each frame to MyApp::RenderUI().
+//
+// Command line:
+//   --screenshot <file.png>  render a few frames, save the window as PNG and exit
+//   --frames <n>             frames to render before the screenshot (default 30)
+//   --page <name>            page to show first (e.g. "encounter")
+//   --open-all               open every tool (useful with --screenshot)
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
 
 #define GL_SILENCE_DEPRECATION
 #include <GLFW/glfw3.h>
 
+#include "core/user_paths.h"
+#include "ui/app_state.h"
 #include "ui/application.h"
+#include "ui/fonts.h"
+#include "ui/theme.h"
+#include "ui/window_utils.h"
 
-static void glfw_error_callback(int error, const char* description) {
+namespace {
+
+struct CommandLine {
+    std::string screenshotPath;
+    int frames = 30;
+    MyApp::LaunchOptions launch;
+};
+
+CommandLine parseCommandLine(int argc, char** argv) {
+    CommandLine cl;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        const bool hasValue = i + 1 < argc;
+        if (arg == "--screenshot" && hasValue) cl.screenshotPath = argv[++i];
+        else if (arg == "--frames" && hasValue) cl.frames = std::max(1, std::atoi(argv[++i]));
+        else if (arg == "--page" && hasValue) cl.launch.page = argv[++i];
+        else if (arg == "--open-all") cl.launch.openAllTools = true;
+        else std::fprintf(stderr, "Ignoring unknown argument: %s\n", arg.c_str());
+    }
+    cl.launch.screenshotMode = !cl.screenshotPath.empty();
+    return cl;
+}
+
+void glfwErrorCallback(int error, const char* description) {
     std::fprintf(stderr, "GLFW Error %d: %s\n", error, description);
 }
 
-int main(int, char**) {
-    glfwSetErrorCallback(glfw_error_callback);
+void rememberWindowGeometry(GLFWwindow* window) {
+    dnd::Settings& s = MyApp::settings();
+    s.maximized = glfwGetWindowAttrib(window, GLFW_MAXIMIZED) != 0;
+    if (!s.maximized) {
+        glfwGetWindowPos(window, &s.windowX, &s.windowY);
+        glfwGetWindowSize(window, &s.windowWidth, &s.windowHeight);
+    }
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    const CommandLine cl = parseCommandLine(argc, argv);
+    const bool screenshot = cl.launch.screenshotMode;
+
+    glfwSetErrorCallback(glfwErrorCallback);
     if (!glfwInit()) return 1;
 
     // GL 3.0 + GLSL 130
@@ -25,11 +76,18 @@ int main(int, char**) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
 
+    dnd::Settings& settings = MyApp::settings();
+    if (screenshot) settings = dnd::Settings(); // deterministic screenshots
     const float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
-    GLFWwindow* window = glfwCreateWindow(static_cast<int>(1280 * main_scale),
-                                          static_cast<int>(800 * main_scale), "DnD App",
-                                          nullptr, nullptr);
+    if (!screenshot) glfwWindowHint(GLFW_MAXIMIZED, settings.maximized ? GLFW_TRUE : GLFW_FALSE);
+    GLFWwindow* window = glfwCreateWindow(static_cast<int>(settings.windowWidth * (screenshot ? main_scale : 1.0f)),
+                                          static_cast<int>(settings.windowHeight * (screenshot ? main_scale : 1.0f)),
+                                          "DnD Toolbox", nullptr, nullptr);
     if (window == nullptr) return 1;
+    if (!screenshot && settings.windowX >= 0 && settings.windowY >= 0 && !settings.maximized)
+        glfwSetWindowPos(window, settings.windowX, settings.windowY);
+    glfwSetWindowSizeLimits(window, 800, 500, GLFW_DONT_CARE, GLFW_DONT_CARE);
+    MyApp::SetAppIcon(window);
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1); // vsync
 
@@ -38,26 +96,24 @@ int main(int, char**) {
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+    if (settings.viewports && !screenshot) io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
 
-    ImGui::StyleColorsDark();
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.ScaleAllSizes(main_scale);
-    style.FontScaleDpi = main_scale;
+    // Layout is stored per user, never in the working directory.
+    static const std::string iniPath = dnd::userFile("imgui.ini");
+    io.IniFilename = screenshot ? nullptr : iniPath.c_str();
+
+    MyApp::LoadFonts();
+    ImGui::GetStyle().FontScaleMain = settings.fontScale;
+    MyApp::ApplyTheme(settings.theme, main_scale);
     io.ConfigDpiScaleFonts = true;
     io.ConfigDpiScaleViewports = true;
-
-    // Platform windows (viewports) should look identical to regular ones.
-    if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
-        style.WindowRounding = 0.0f;
-        style.Colors[ImGuiCol_WindowBg].w = 1.0f;
-    }
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
-    const ImVec4 clear_color(0.10f, 0.10f, 0.12f, 1.00f);
+    MyApp::Configure(cl.launch, main_scale);
 
+    int frame = 0;
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
         if (glfwGetWindowAttrib(window, GLFW_ICONIFIED) != 0) {
@@ -75,7 +131,8 @@ int main(int, char**) {
         int display_w = 0, display_h = 0;
         glfwGetFramebufferSize(window, &display_w, &display_h);
         glViewport(0, 0, display_w, display_h);
-        glClearColor(clear_color.x, clear_color.y, clear_color.z, clear_color.w);
+        const ImVec4 bg = MyApp::palette().background;
+        glClearColor(bg.x, bg.y, bg.z, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
@@ -86,7 +143,18 @@ int main(int, char**) {
             glfwMakeContextCurrent(backup_current_context);
         }
 
+        if (screenshot && ++frame >= cl.frames) {
+            const bool ok = MyApp::SaveFramebufferPng(window, cl.screenshotPath);
+            std::fprintf(ok ? stdout : stderr, "%s %s\n", ok ? "Saved" : "Failed to save", cl.screenshotPath.c_str());
+            glfwSetWindowShouldClose(window, GLFW_TRUE);
+        }
+
         glfwSwapBuffers(window);
+    }
+
+    if (!screenshot) {
+        rememberWindowGeometry(window);
+        MyApp::saveSettings();
     }
 
     ImGui_ImplOpenGL3_Shutdown();

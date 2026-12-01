@@ -1,0 +1,65 @@
+#include "test_framework.h"
+
+#include "core/settings.h"
+#include "core/user_paths.h"
+
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <map>
+
+namespace {
+dnd::EnvLookup fakeEnv(std::map<std::string, std::string> vars) {
+    return [vars](const char* name) -> const char* {
+        const auto it = vars.find(name);
+        return it == vars.end() ? nullptr : it->second.c_str();
+    };
+}
+} // namespace
+
+TEST(user_paths_override_and_fallbacks) {
+    CHECK(dnd::userConfigDirFor(fakeEnv({{"DND_APP_CONFIG_DIR", "/tmp/x"}, {"HOME", "/h"}})) == "/tmp/x");
+    CHECK(dnd::userConfigDirFor(fakeEnv({})) == "dnd-app-config");
+#if !defined(_WIN32) && !defined(__APPLE__)
+    CHECK(dnd::userConfigDirFor(fakeEnv({{"HOME", "/home/u"}})) == "/home/u/.config/dnd-app");
+    CHECK(dnd::userConfigDirFor(fakeEnv({{"HOME", "/home/u"}, {"XDG_CONFIG_HOME", "/cfg"}})) == "/cfg/dnd-app");
+    CHECK(dnd::userConfigDirFor(fakeEnv({{"HOME", "/home/u"}, {"XDG_CONFIG_HOME", ""}})) == "/home/u/.config/dnd-app");
+#endif
+}
+
+TEST(settings_defaults_then_user_override) {
+    const std::string defaults = "test_defaults.conf", user = "test_user.conf";
+    {
+        std::ofstream d(defaults);
+        d << "spell_list=data/list.txt\nfivetools_data_dir=5etools/data\ntheme=1\n";
+        std::ofstream u(user);
+        u << "theme=0\nfont_scale=1.25\nanimations=0\nwindow_width=300\n";
+    }
+    auto s = dnd::loadSettings(defaults, user);
+    CHECK(s.theme == dnd::ThemeId::DarkFantasy);
+    CHECK(s.fontScale > 1.24f && s.fontScale < 1.26f);
+    CHECK(!s.animations);
+    CHECK(s.windowWidth == 800); // clamped to the minimum
+    CHECK(s.spellList == "data/list.txt");
+
+    s.spellList = "/abs/list.txt";
+    s.maximized = true;
+    CHECK(dnd::saveSettings(s, user));
+    const auto again = dnd::loadSettings(defaults, user);
+    CHECK(again.spellList == "/abs/list.txt" && again.maximized);
+
+    std::remove(defaults.c_str());
+    std::remove(user.c_str());
+}
+
+TEST(settings_bad_values_fall_back) {
+    dnd::Config cfg;
+    cfg.set("theme", "99");
+    cfg.set("font_scale", "huge");
+    cfg.set("viewports", "maybe");
+    dnd::Settings s;
+    s.readFrom(cfg);
+    CHECK(s.theme == dnd::ThemeId::DarkFantasy);
+    CHECK(s.fontScale == 1.0f);
+    CHECK(s.viewports);
+}

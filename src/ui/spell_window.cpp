@@ -1,4 +1,5 @@
 #include "core/config.h"
+#include "ui/app_state.h"
 #include "core/spells.h"
 #include "ui/fivetools_store.h"
 #include "ui/tools.h"
@@ -88,10 +89,8 @@ void SaveList(SpellWindowState& s) {
     if (dnd::saveSpellList(dnd::resolveAssetPath(s.listPath), s.spells)) {
         s.status = "Saved " + std::to_string(s.spells.size()) + " spells.";
         s.dirty = false;
-        dnd::Config cfg;
-        cfg.load(dnd::configPath());
-        cfg.set("spell_list", s.listPath);
-        cfg.save(dnd::configPath());
+        settings().spellList = s.listPath;
+        saveSettings();
     } else {
         s.status = "Couldn't write " + s.listPath;
     }
@@ -147,9 +146,7 @@ void RenderSpellWindow(bool* open, dnd::Rng& rng) {
     static SpellWindowState s;
     if (!s.initialized) {
         s.initialized = true;
-        dnd::Config cfg;
-        cfg.load(dnd::configPath());
-        s.listPath = cfg.get("spell_list", "data/list.txt");
+        s.listPath = settings().spellList;
         LoadList(s);
     }
 

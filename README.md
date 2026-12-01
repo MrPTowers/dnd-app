@@ -51,3 +51,12 @@ Or point the app at the `data/` folder of an existing 5etools copy from **Tools 
 - `src/ui/` – ImGui windows, one per tool.
 - `assets/` – configuration (`config/app.conf`) and data files.
 - `tests/` – unit tests for `src/core`.
+
+## Third-party assets
+
+- Fonts: [Inter](https://rsms.me/inter/) and [Cinzel](https://fonts.google.com/specimen/Cinzel) (SIL Open Font License),
+  [Font Awesome Free](https://fontawesome.com) solid icons (SIL OFL); licences in `assets/fonts/licenses/`.
+- `external/IconFontCppHeaders` (zlib), `external/stb/stb_image_write.h` (public domain / MIT).
+
+User settings and the window layout are stored in `~/.config/dnd-app/` (Linux), `%APPDATA%\dnd-app\` (Windows)
+or `~/Library/Application Support/dnd-app/` (macOS). `assets/config/app.conf` only provides defaults.

@@ -1,4 +1,5 @@
 #include "core/config.h"
+#include "ui/app_state.h"
 #include "ui/fivetools_store.h"
 #include "ui/tools.h"
 
@@ -15,18 +16,14 @@ void FiveToolsStore::load() {
              std::to_string(hasItems() ? data.items->items.size() : 0) + " items" +
              (hasLoot() ? ", loot tables." : ", no loot tables.");
 
-    dnd::Config cfg;
-    cfg.load(dnd::configPath());
-    cfg.set("fivetools_data_dir", dataDir);
-    cfg.save(dnd::configPath());
+    settings().fivetoolsDir = dataDir;
+    saveSettings();
 }
 
 FiveToolsStore& fiveTools() {
     static FiveToolsStore store = [] {
         FiveToolsStore s;
-        dnd::Config cfg;
-        cfg.load(dnd::configPath());
-        s.dataDir = cfg.get("fivetools_data_dir", "5etools/data");
+        s.dataDir = settings().fivetoolsDir;
         return s;
     }();
     return store;
