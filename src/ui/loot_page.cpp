@@ -1,6 +1,7 @@
 #include "core/loot_custom.h"
 #include "core/text.h"
 #include "core/user_paths.h"
+#include "ui/campaign_store.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
@@ -800,6 +801,28 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
     if (ImGui::Button(ICON_FA_COPY "  Copy as text")) {
         ImGui::SetClipboardText(resultAsText(r).c_str());
         Toast("Treasure copied to clipboard", ToastKind::Success);
+    }
+    if (campaigns().active()) {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_BOOK_ATLAS "  Add to loot log")) {
+            std::vector<std::string> lines;
+            const std::string text = resultAsText(r);
+            std::size_t start = 0;
+            while (start < text.size()) {
+                const std::size_t end = text.find('\n', start);
+                if (end == std::string::npos) {
+                    lines.push_back(text.substr(start));
+                    break;
+                }
+                lines.push_back(text.substr(start, end - start));
+                start = end + 1;
+            }
+            const std::string title = (budget ? std::string("Treasure")
+                                              : std::string(c.hoard ? "Hoard " : "Individual ") +
+                                                    dnd::kCrTiers[static_cast<std::size_t>(c.crTier)].label) +
+                                      " (" + withThousands(r.totalValueGp() + magicValue(r)) + " gp)";
+            AddLootToLog(title, lines);
+        }
     }
     if (!budget) {
         ImGui::SameLine();

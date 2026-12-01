@@ -23,6 +23,17 @@ namespace dnd {
 // True if `path` is an Obsidian vault (contains a .obsidian folder).
 bool isObsidianVault(const std::string& path);
 
+// Vaults Obsidian knows about, from its obsidian.json (%APPDATA% on Windows,
+// ~/.config/obsidian on Linux, and the Windows user profiles when running under WSL).
+// Paths are converted to this system's form and only existing folders are returned.
+std::vector<std::string> detectObsidianVaults();
+
+// "C:\Users\Me\Vault" -> "/mnt/c/Users/Me/Vault" (paths that aren't drive paths are returned as is).
+std::string windowsPathToWsl(const std::string& path);
+
+// Parses an obsidian.json document and returns the vault paths it lists.
+std::vector<std::string> parseObsidianConfig(const std::string& json);
+
 // Candidate campaign folders (relative to the vault, with '/' separators): folders that
 // already contain "DnD Toolbox/Campaign.md", plus every folder directly inside a folder
 // named "Campaigns". Sorted, no duplicates.

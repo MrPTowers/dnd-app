@@ -120,6 +120,11 @@ void DrawSettingsPage(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
 
+    ui::BeginCard("vault", "Obsidian vault", ICON_FA_BOOK_ATLAS);
+    DrawVaultSettings(ctx);
+    ui::EndCard();
+    ImGui::Spacing();
+
     ui::BeginCard("shortcuts", "Keyboard shortcuts", ICON_FA_KEYBOARD);
     DrawShortcutTable();
     ui::EndCard();

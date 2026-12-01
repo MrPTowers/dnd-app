@@ -26,6 +26,8 @@ struct Settings {
     std::string spellList = "data/list.txt";  // seed for the first spell list (relative to assets/)
     std::string currentSpellList = "Default"; // selected list in <userConfigDir>/spell-lists
     std::string fivetoolsDir = "5etools/data";
+    std::string vaultPath;      // Obsidian vault folder ("" = not connected)
+    std::string campaignFolder; // open campaign, relative to the vault ("" = none)
 
     void readFrom(const Config& cfg);
     void writeTo(Config& cfg) const;

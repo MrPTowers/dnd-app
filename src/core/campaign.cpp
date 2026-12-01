@@ -3,7 +3,11 @@
 #include "core/note.h"
 #include "core/text.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <filesystem>
 #include <set>
 #include <sstream>
@@ -136,6 +140,59 @@ bool isObsidianVault(const std::string& path) {
     return !path.empty() && fs::is_directory(fs::u8path(path) / ".obsidian", ec);
 }
 
+std::string windowsPathToWsl(const std::string& path) {
+    if (path.size() < 3 || !std::isalpha(static_cast<unsigned char>(path[0])) || path[1] != ':' ||
+        (path[2] != '\\' && path[2] != '/'))
+        return path;
+    std::string out = "/mnt/";
+    out += static_cast<char>(std::tolower(static_cast<unsigned char>(path[0])));
+    for (std::size_t i = 2; i < path.size(); ++i) out += path[i] == '\\' ? '/' : path[i];
+    return out;
+}
+
+std::vector<std::string> parseObsidianConfig(const std::string& text) {
+    std::vector<std::string> vaults;
+    const nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    if (j.is_discarded() || !j.contains("vaults") || !j["vaults"].is_object()) return vaults;
+    for (const auto& [id, vault] : j["vaults"].items())
+        if (vault.is_object() && vault.contains("path") && vault["path"].is_string())
+            vaults.push_back(vault["path"].get<std::string>());
+    return vaults;
+}
+
+std::vector<std::string> detectObsidianVaults() {
+    std::vector<std::string> configs;
+#if defined(_WIN32)
+    if (const char* appData = std::getenv("APPDATA"))
+        configs.push_back(std::string(appData) + "\\obsidian\\obsidian.json");
+#else
+    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg)
+        configs.push_back(std::string(xdg) + "/obsidian/obsidian.json");
+    if (const char* home = std::getenv("HOME")) {
+        configs.push_back(std::string(home) + "/.config/obsidian/obsidian.json");
+        configs.push_back(std::string(home) + "/Library/Application Support/obsidian/obsidian.json");
+    }
+    // Under WSL, Obsidian usually runs on the Windows side.
+    std::error_code ec;
+    for (const auto& user : fs::directory_iterator("/mnt/c/Users", ec))
+        configs.push_back((user.path() / "AppData/Roaming/obsidian/obsidian.json").u8string());
+#endif
+    std::vector<std::string> vaults;
+    for (const std::string& config : configs) {
+        const auto text = readFile(config);
+        if (!text) continue;
+        for (std::string path : parseObsidianConfig(*text)) {
+#if !defined(_WIN32)
+            path = windowsPathToWsl(path);
+#endif
+            std::error_code ec;
+            if (fs::is_directory(fs::u8path(path), ec) && std::find(vaults.begin(), vaults.end(), path) == vaults.end())
+                vaults.push_back(path);
+        }
+    }
+    return vaults;
+}
+
 std::vector<std::string> findCampaignFolders(const std::string& vaultRoot) {
     std::set<std::string> found;
     std::error_code ec;
@@ -173,7 +230,8 @@ std::vector<VaultNoteRef> findNotesWithTag(const std::string& vaultRoot, const s
         if (std::find(tags.begin(), tags.end(), tag) == tags.end()) continue;
         notes.push_back({it->path().stem().u8string(), fs::relative(it->path(), root, ec).generic_u8string()});
     }
-    std::sort(notes.begin(), notes.end(), [](const VaultNoteRef& a, const VaultNoteRef& b) { return a.title < b.title; });
+    std::sort(notes.begin(), notes.end(),
+              [](const VaultNoteRef& a, const VaultNoteRef& b) { return a.title < b.title; });
     return notes;
 }
 
@@ -204,10 +262,10 @@ std::string wikilinkTarget(const std::string& text) {
 // ---- Note formats ---------------------------------------------------------------------------
 
 std::string partyMemberNoteText(const PartyMember& m, const std::string& existingText) {
-    Note note = existingText.empty()
-                    ? Note::parse("# " + m.name + "\n\nParty member managed by DnD Toolbox. Edit the properties above "
-                                                  "here or in the app.\n")
-                    : Note::parse(existingText);
+    Note note = existingText.empty() ? Note::parse("# " + m.name +
+                                                   "\n\nParty member managed by DnD Toolbox. Edit the properties above "
+                                                   "here or in the app.\n")
+                                     : Note::parse(existingText);
     stampNoteType(note, "party-member", "dnd-toolbox/party");
     note.set("player", m.player);
     note.set("class", m.className);
@@ -216,8 +274,10 @@ std::string partyMemberNoteText(const PartyMember& m, const std::string& existin
     note.set("max-hp", m.maxHp);
     note.set("initiative", m.initiativeModifier);
     note.set("passive-perception", m.passivePerception);
-    if (m.pcNote.empty()) note.remove("pc-note");
-    else note.set("pc-note", "[[" + m.pcNote + "]]");
+    if (m.pcNote.empty())
+        note.remove("pc-note");
+    else
+        note.set("pc-note", "[[" + m.pcNote + "]]");
     return note.serialize();
 }
 
@@ -248,9 +308,10 @@ std::string encounterNoteText(const SavedEncounter& e, const std::string& existi
     body += "| Name | Type | Init mod | Initiative | HP | Max HP | AC | Conditions |\n";
     body += "| --- | --- | --- | --- | --- | --- | --- | --- |\n";
     for (const Combatant& c : e.combatants) {
-        body += "| " + escapeCell(c.name) + " | " + (c.isPlayer ? "PC" : "NPC") + " | " + signedText(c.initiativeModifier) +
-                " | " + std::to_string(c.initiative) + " | " + std::to_string(c.hp) + " | " + std::to_string(c.maxHp) +
-                " | " + std::to_string(c.armorClass) + " | " + escapeCell(conditionsText(c)) + " |\n";
+        body += "| " + escapeCell(c.name) + " | " + (c.isPlayer ? "PC" : "NPC") + " | " +
+                signedText(c.initiativeModifier) + " | " + std::to_string(c.initiative) + " | " + std::to_string(c.hp) +
+                " | " + std::to_string(c.maxHp) + " | " + std::to_string(c.armorClass) + " | " +
+                escapeCell(conditionsText(c)) + " |\n";
     }
     if (!e.notes.empty()) body += "\n" + e.notes;
     if (body.back() != '\n') body += '\n';
@@ -289,7 +350,9 @@ SavedEncounter parseEncounterNote(const std::string& text, const std::string& na
             const auto cells = tableCells(lines[tableEnd]);
             if (cells.empty()) break;
             if (cells[0].rfind("---", 0) == 0 || cells[0].rfind(":--", 0) == 0) continue; // separator row
-            auto cell = [&](int c) { return c >= 0 && c < static_cast<int>(cells.size()) ? cells[static_cast<std::size_t>(c)] : ""; };
+            auto cell = [&](int c) {
+                return c >= 0 && c < static_cast<int>(cells.size()) ? cells[static_cast<std::size_t>(c)] : "";
+            };
             Combatant cb;
             cb.id = nextId++;
             cb.name = wikilinkTarget(cells[0]);
@@ -327,9 +390,10 @@ std::optional<Campaign> Campaign::open(const std::string& vaultRoot, const std::
     c.folder_ = folder;
     const std::string marker = join(c.dataDir(), "Campaign.md");
     if (create && !fs::exists(fs::u8path(marker), ec)) {
-        Note note = Note::parse("# " + c.name() + " - DnD Toolbox\n\nThis folder holds DnD Toolbox data for the campaign: "
-                                                  "party members, saved encounters and the loot log. Everything here "
-                                                  "is ordinary markdown and can be edited in Obsidian.\n");
+        Note note = Note::parse("# " + c.name() +
+                                " - DnD Toolbox\n\nThis folder holds DnD Toolbox data for the campaign: "
+                                "party members, saved encounters and the loot log. Everything here "
+                                "is ordinary markdown and can be edited in Obsidian.\n");
         stampNoteType(note, "campaign", "dnd-toolbox/campaign");
         note.set("campaign", c.name());
         if (!writeFileAtomic(marker, note.serialize(), error)) return std::nullopt;
@@ -427,8 +491,10 @@ std::vector<LootLogEntry> Campaign::loadLootLog() const {
     const auto text = readFile(join(dataDir(), "Loot Log.md"));
     if (!text) return entries;
     for (const std::string& line : splitLines(Note::parse(*text).body)) {
-        if (line.rfind("## ", 0) == 0) entries.push_back({trim(line.substr(3)), {}});
-        else if (!entries.empty() && line.rfind("- ", 0) == 0) entries.back().lines.push_back(trim(line.substr(2)));
+        if (line.rfind("## ", 0) == 0)
+            entries.push_back({trim(line.substr(3)), {}});
+        else if (!entries.empty() && line.rfind("- ", 0) == 0)
+            entries.back().lines.push_back(trim(line.substr(2)));
     }
     return entries;
 }
