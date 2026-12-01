@@ -73,7 +73,10 @@ void write(Level level, const std::string& message) {
     std::lock_guard<std::mutex> lock(g_mutex);
     const std::string line = timestamp() + " " + levelName(level) + " " + message;
     if (level >= Level::Warning || g_path.empty()) std::cerr << line << '\n';
-    if (g_stream) g_stream << line << std::endl; // flushed so the log survives a crash
+    if (g_stream) {
+        g_stream << line << '\n';
+        g_stream.flush(); // so the log survives a crash
+    }
 }
 
 bool beginSession(const std::string& markerPath) {
