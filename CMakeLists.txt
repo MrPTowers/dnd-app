@@ -68,10 +68,10 @@ if(DND_BUILD_APP)
     add_executable(${PROJECT_NAME}
         src/main.cpp
         src/ui/application.cpp
-        src/ui/dc_window.cpp
-        src/ui/ability_window.cpp
+        src/ui/dc_page.cpp
+        src/ui/ability_page.cpp
         src/ui/spell_window.cpp
-        src/ui/name_window.cpp
+        src/ui/name_page.cpp
         src/ui/encounter_window.cpp
         src/ui/fivetools_window.cpp
         src/ui/loot_window.cpp
@@ -84,6 +84,7 @@ if(DND_BUILD_APP)
         src/ui/widgets.cpp
         src/ui/toast.cpp
         src/ui/gallery_page.cpp
+        src/ui/history.cpp
     )
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/stb

@@ -7,6 +7,7 @@ namespace MyApp {
 struct LaunchOptions {
     bool openAllTools = false;
     bool screenshotMode = false;
+    bool demo = false; // fill tools with sample results (for screenshots / demos)
     std::string page; // tool to show first, by id (e.g. "encounter")
 };
 

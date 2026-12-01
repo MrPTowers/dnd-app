@@ -49,6 +49,7 @@ struct AppState {
     bool workspace = false;
     bool resetWorkspaceLayout = false;
     float dpiScale = 1.0f;
+    bool runDemo = false;
 };
 
 AppState& state() {
@@ -370,6 +371,15 @@ void DrawPoppedOutWindows(AppState& app, ToolContext& ctx) {
     }
 }
 
+// Sample results for every tool, used by --demo.
+void RunDemo(ToolContext& ctx) {
+    QuickRollDC(ctx, 1);
+    QuickRollDC(ctx, 4);
+    QuickRollDC(ctx, 2);
+    QuickRollAbilities(ctx);
+    QuickGenerateNames(ctx);
+}
+
 } // namespace
 
 void Configure(const LaunchOptions& options, float dpiScale) {
@@ -377,7 +387,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     app.dpiScale = dpiScale;
     if (!options.page.empty() && findPage(options.page)) app.current = options.page;
     if (options.page == "workspace") app.workspace = true;
-    if (options.openAllTools) // also load 5etools data up front so screenshots show it
+    app.runDemo = options.demo;
+    if (options.openAllTools || options.demo) // also load 5etools data up front so screenshots show it
         fiveTools().ensureLoaded();
 }
 
@@ -388,6 +399,11 @@ void RenderUI() {
                         app.workspace = false;
                         app.current = id;
                     }};
+
+    if (app.runDemo) {
+        app.runDemo = false;
+        RunDemo(ctx);
+    }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float statusHeight = ImGui::GetFontSize() + 8.0f;

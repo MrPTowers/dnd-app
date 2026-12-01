@@ -30,6 +30,11 @@ void DrawLootPage(ToolContext& ctx);
 void DrawSettingsPage(ToolContext& ctx);
 void DrawGalleryPage(ToolContext& ctx); // hidden developer page
 
+// Quick actions used by the Home dashboard (results go to each tool and the roll history).
+void QuickRollDC(ToolContext& ctx, int difficulty); // dnd::Difficulty as int
+void QuickRollAbilities(ToolContext& ctx);
+void QuickGenerateNames(ToolContext& ctx);
+
 // Settings sections.
 void DrawDataSettings(ToolContext& ctx);
 
