@@ -27,6 +27,9 @@ int MonsterSaveBonus(const dnd::Monster& m, int ability);
 // Full stat block. `who` names the roller in toasts and the roll history ("Goblin 2").
 void DrawMonsterCard(ToolContext& ctx, const dnd::Monster& m, const std::string& who);
 
+// Draws 5etools-tagged text (word-wrapped; dice and attack bonuses are clickable rolls).
+void DrawTaggedText(ToolContext& ctx, const std::string& text, const std::string& who = "");
+
 // Rolls a formula for the stat block card: toast + roll history. Returns false if invalid.
 bool RollForMonster(ToolContext& ctx, const std::string& who, const std::string& what, const std::string& formula);
 

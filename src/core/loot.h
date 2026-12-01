@@ -18,11 +18,13 @@ inline constexpr CrTier kCrTiers[] = {{"CR 0-4", 2}, {"CR 5-10", 7}, {"CR 11-16"
 
 struct LootItem {
     std::string name;
-    std::string rarity; // from items.json when known
-    std::string note;   // e.g. "choose a type" for generic entries
-    std::string table;  // DMG magic item table it was rolled on ("A".."I"), if any
-    int valueGp = 0;    // price used by budget mode (0 = not priced)
-    std::string source; // book from items.json ("DMG", "XDMG", ...), "" if unknown
+    std::string rarity;  // from items.json when known
+    std::string note;    // e.g. "choose a type" for generic entries
+    std::string table;   // DMG magic item table it was rolled on ("A".."I"), if any
+    int valueGp = 0;     // price used by budget mode (0 = not priced)
+    std::string source;  // book from items.json ("DMG", "XDMG", ...), "" if unknown
+    std::string variant; // generic it was resolved from ("+1 Weapon"), "" if none
+    std::string base;    // base item for a resolved variant ("Longsword")
 
     // 2024 for the 2024 core books (XDMG, XPHB, ...), else 2014; 0 when the book is unknown.
     int edition() const { return source.empty() ? 0 : is2024Source(source) ? 2024 : 2014; }
@@ -62,6 +64,10 @@ LootItem rollRandomByLevel(const LootData& loot, const ItemData* items, int cr, 
 
 // Rolls one item from a magic item table ("A".."I").
 LootItem rollMagicItem(const MagicItemTable& table, const ItemData* items, Rng& rng);
+
+// Rerolls the base item of a resolved variant ("+1 Longsword" -> "+1 Dagger"). False if the
+// item isn't a variant or nothing else fits.
+bool rerollVariant(LootItem& item, const ItemData& items, Rng& rng);
 
 // Coin-only fallback used when no 5etools data is available.
 LootResult generateBasicLoot(int cr, bool hoard, Rng& rng);

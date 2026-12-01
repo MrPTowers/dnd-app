@@ -98,9 +98,15 @@ TEST(loot_2024_random_by_level_and_themes) {
     CHECK(loot.has_value());
     if (!loot) return;
     dnd::ItemData items;
-    items.items = {{"Amulet of Health", "XDMG", "rare", "", 0, true, false},
-                   {"Amulet of Health", "DMG", "rare", "", 0, true, false},
-                   {"Bag of Beans", "XDMG", "rare", "", 0, true, false}};
+    auto item = [](const char* name, const char* source) {
+        dnd::Item i;
+        i.name = name;
+        i.source = source;
+        i.rarity = "rare";
+        i.wondrous = true;
+        return i;
+    };
+    items.items = {item("Amulet of Health", "XDMG"), item("Amulet of Health", "DMG"), item("Bag of Beans", "XDMG")};
     dnd::Rng rng(3);
     const auto hoard = dnd::generateHoardLoot(*loot, &items, 2, rng, "XDMG", "relics");
     CHECK(hoard.magicItems.size() == 3);
@@ -112,4 +118,40 @@ TEST(loot_2024_random_by_level_and_themes) {
     const auto fallback = dnd::rollRandomByLevel(*loot, &items, 2, "arcana", rng);
     CHECK(fallback.rarity == "rare" && fallback.source == "XDMG");
     CHECK(dnd::LootItem{}.edition() == 0);
+}
+
+TEST(loot_magic_variants) {
+    const char* base = R"json({"baseitem": [
+        {"name": "Longsword", "source": "PHB", "type": "M", "weapon": true, "sword": true},
+        {"name": "Net", "source": "PHB", "type": "R", "weapon": true, "net": true},
+        {"name": "Longsword", "source": "XPHB", "type": "M|XPHB", "weapon": true},
+        {"name": "Chain Mail", "source": "XPHB", "type": "HA|XPHB", "armor": true}]})json";
+    const char* variants = R"json({"magicvariant": [
+        {"name": "+1 Weapon", "requires": [{"weapon": true}], "excludes": {"net": true},
+         "inherits": {"namePrefix": "+1 ", "source": "DMG", "rarity": "uncommon", "bonusWeapon": "+1",
+                      "entries": ["You have a {=bonusWeapon} bonus to attack rolls."]}},
+        {"name": "+1 Armor", "requires": [{"type": "LA|XPHB"}, {"type": "HA|XPHB"}],
+         "inherits": {"namePrefix": "+1 ", "source": "XDMG", "rarity": "rare", "reqAttune": "by a fighter"}}]})json";
+    dnd::ItemData items;
+    std::string error;
+    CHECK(dnd::parseItemVariants(items, base, variants, error));
+    CHECK(items.baseItems.size() == 4 && items.variants.size() == 2);
+    const auto* weapon = dnd::findVariant(items, "+1 weapon");
+    CHECK(weapon && weapon->entries.size() == 1 && weapon->entries[0] == "You have a +1 bonus to attack rolls.");
+    const auto bases = dnd::variantBases(items, *weapon);
+    CHECK(bases.size() == 1 && bases[0]->name == "Longsword" && bases[0]->source == "PHB"); // no net, 2014 base
+    dnd::Rng rng(1);
+    std::string baseName;
+    CHECK(dnd::resolveVariant(items, *weapon, rng, &baseName) == "+1 Longsword" && baseName == "Longsword");
+    const auto* armor = dnd::findVariant(items, "+1 Armor", "XDMG");
+    CHECK(armor && armor->attunement == "by a fighter");
+    CHECK(dnd::resolveVariant(items, *armor, rng) == "+1 Chain Mail");
+
+    dnd::LootItem loot;
+    loot.name = "+1 Longsword";
+    loot.variant = "+1 Weapon";
+    loot.source = "DMG";
+    CHECK(dnd::rerollVariant(loot, items, rng) && loot.name == "+1 Longsword");
+    dnd::LootItem plain;
+    CHECK(!dnd::rerollVariant(plain, items, rng));
 }

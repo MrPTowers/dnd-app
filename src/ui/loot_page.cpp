@@ -1,13 +1,17 @@
 #include "core/loot_custom.h"
+#include "core/note.h"
+#include "core/storage.h"
 #include "core/text.h"
 #include "core/user_paths.h"
 #include "ui/campaign_store.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
+#include "ui/monsters.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_store.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -38,6 +42,7 @@ struct LootPageState {
     std::optional<dnd::LootResult> result;
     dnd::LootConfig resultConfig; // config the result was generated with
     int resultBudget = 0;
+    std::optional<dnd::LootItem> card; // item shown in the item card window
 };
 
 std::string presetsPath() { return dnd::userFile("loot_presets.json"); }
@@ -723,33 +728,158 @@ void DrawTreasureGroups(const char* title, const char* icon, const std::vector<d
     }
 }
 
-void DrawMagicItems(ToolContext& ctx, const dnd::LootResult& r) {
+// What we know about a loot item: its items.json entry, or the magic variant it came from.
+struct ItemDetails {
+    std::string type, rarity, attunement, source;
+    int valueGp = 0;
+    std::vector<std::string> entries;
+    std::string base; // for variants
+};
+
+ItemDetails detailsFor(ToolContext& ctx, const dnd::LootItem& item) {
+    ItemDetails d;
+    d.rarity = item.rarity;
+    d.source = item.source;
+    if (!ctx.data.hasItems()) return d;
+    const dnd::ItemData& items = *ctx.data.data.items;
+    if (const dnd::Item* known = items.find(item.name, item.source.empty() ? "DMG" : item.source)) {
+        d.type = itemTypeName(*known);
+        if (!known->rarity.empty()) d.rarity = known->rarity;
+        d.attunement = known->attunement;
+        d.source = known->source;
+        d.valueGp = known->valueCp / 100;
+        d.entries = known->entries;
+    } else if (!item.variant.empty()) {
+        if (const dnd::MagicVariant* v = dnd::findVariant(items, item.variant, item.source)) {
+            d.type = "Magic " + std::string(item.variant.find("Armor") != std::string::npos ? "armor" : "weapon") +
+                     " (" + item.variant + ")";
+            d.attunement = v->attunement;
+            d.entries = v->entries;
+            d.base = item.base;
+        }
+    }
+    return d;
+}
+
+std::string attunementText(const std::string& a) {
+    if (a.empty()) return "";
+    return a == "yes" ? "requires attunement" : "requires attunement " + a;
+}
+
+// Saves an item note (for handouts) into the vault layout's items folder.
+void SaveItemNote(ToolContext& ctx, const dnd::LootItem& item) {
+    if (!vaultStore().ready()) return;
+    const ItemDetails d = detailsFor(ctx, item);
+    const dnd::VaultIndex& vault = vaultStore().index();
+    const std::string folder = LayoutFolder("item");
+    const std::string rel = (folder.empty() ? "" : folder + "/") + dnd::safeNoteName(item.name) + ".md";
+    if (dnd::fileStamp(vault.absolutePath(rel)).exists) {
+        Toast("A note called " + rel + " already exists", ToastKind::Warning);
+        return;
+    }
+    dnd::Note note = dnd::Note::parse("");
+    note.setList("tags", {"item", "dnd-toolbox/item"});
+    if (!d.rarity.empty()) note.set("rarity", d.rarity);
+    if (!d.type.empty()) note.set("type", d.type);
+    if (!d.attunement.empty()) note.set("attunement", d.attunement == "yes" ? "true" : d.attunement);
+    if (!d.source.empty()) note.set("source", d.source);
+    if (item.edition()) note.set("edition", item.edition());
+    if (d.valueGp > 0) note.set("value-gp", d.valueGp);
+    std::string body = "# " + item.name + "\n\n";
+    std::string meta = d.type;
+    if (!d.rarity.empty()) meta += (meta.empty() ? "" : ", ") + d.rarity;
+    if (!d.attunement.empty()) meta += " (" + attunementText(d.attunement) + ")";
+    if (!meta.empty()) body += "*" + meta + "*\n\n";
+    for (const auto& e : d.entries) body += dnd::monsterPlainText(e) + "\n\n";
+    note.body = body;
+    std::string error;
+    if (dnd::writeFileAtomic(vault.absolutePath(rel), note.serialize(), &error)) {
+        vaultStore().refreshSoon();
+        Toast("Created " + rel, ToastKind::Success);
+    } else {
+        Toast("Couldn't create the note: " + error, ToastKind::Error);
+    }
+}
+
+void DrawItemCard(ToolContext& ctx, LootPageState& s) {
+    if (!s.card) return;
+    const Palette& p = palette();
+    const dnd::LootItem& item = *s.card;
+    const ItemDetails d = detailsFor(ctx, item);
+    bool open = true;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImVec2 size(ImGui::GetFontSize() * 26, ImGui::GetFontSize() * 24);
+    ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - size.x - 24, vp->WorkPos.y + 80),
+                            ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(ICON_FA_WAND_SPARKLES "  Item###item_card", &open)) {
+        const ImVec4 color = d.rarity.empty() ? p.text : ui::RarityColor(d.rarity);
+        {
+            ScopedFont font(fonts().heading, 1.3f);
+            ImGui::TextColored(color, "%s", item.name.c_str());
+        }
+        std::string meta = d.type;
+        if (!d.rarity.empty()) meta += (meta.empty() ? "" : ", ") + d.rarity;
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(p.textMuted, "%s%s%s", meta.c_str(), d.attunement.empty() ? "" : " - ",
+                           attunementText(d.attunement).c_str());
+        ImGui::PopTextWrapPos();
+        if (const int edition = item.edition()) {
+            ui::Chip((std::to_string(edition) + " " + d.source).c_str(), edition == 2024 ? p.info : p.textMuted);
+            if (d.valueGp > 0) ImGui::SameLine();
+        }
+        if (d.valueGp > 0) ImGui::TextColored(p.textMuted, "Value: %s gp", withThousands(d.valueGp).c_str());
+        if (!d.base.empty()) ImGui::TextColored(p.textMuted, "Base item: %s", d.base.c_str());
+        ImGui::Separator();
+        if (d.entries.empty()) ImGui::TextColored(p.textMuted, "No description in the 5etools data.");
+        for (const auto& e : d.entries) {
+            DrawTaggedText(ctx, e, item.name);
+            ImGui::Dummy(ImVec2(0, 3));
+        }
+        ImGui::Separator();
+        ui::CopyButton("copy_item", item.name, "Copy the name");
+        if (vaultStore().ready()) {
+            ImGui::SameLine();
+            if (ImGui::Button(ICON_FA_FILE_CIRCLE_PLUS "  Save item note")) SaveItemNote(ctx, item);
+            ui::Tooltip(("Creates a note in " + LayoutFolder("item")).c_str());
+        }
+    }
+    ImGui::End();
+    if (!open) s.card.reset();
+}
+
+void DrawMagicItems(ToolContext& ctx, LootPageState& s, dnd::LootResult& r) {
     if (r.magicItems.empty()) return;
     const Palette& p = palette();
     ImGui::Spacing();
     ui::SectionLabel("Magic items");
     for (std::size_t i = 0; i < r.magicItems.size(); ++i) {
-        const auto& item = r.magicItems[i];
+        auto& item = r.magicItems[i];
         ImGui::PushID(static_cast<int>(i));
         const ImVec4 color = item.rarity.empty() ? p.text : ui::RarityColor(item.rarity);
         ImGui::TextColored(color, ICON_FA_WAND_SPARKLES);
         ImGui::SameLine();
-        ImGui::TextColored(color, "%s", item.name.c_str());
+        if (ImGui::Selectable(item.name.c_str(), s.card && s.card->name == item.name, ImGuiSelectableFlags_None,
+                              ImVec2(ImGui::CalcTextSize(item.name.c_str()).x, 0)))
+            s.card = item;
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-            const dnd::Item* known =
-                ctx.data.hasItems() ? ctx.data.data.items->find(item.name, item.source.empty() ? "DMG" : item.source)
-                                    : nullptr;
+            const ItemDetails d = detailsFor(ctx, item);
             ui::BeginContainedTooltip();
             ImGui::TextUnformatted(item.name.c_str());
-            if (known) {
-                ImGui::TextColored(p.textMuted, "%s, %s", itemTypeName(*known),
-                                   known->rarity.empty() ? "unknown rarity" : known->rarity.c_str());
-                if (known->valueCp > 0)
-                    ImGui::TextColored(p.textMuted, "Value: %s gp", withThousands(known->valueCp / 100).c_str());
-                ImGui::TextColored(p.textMuted, "Source: %s", known->source.c_str());
-            } else {
-                ImGui::TextColored(p.textMuted, "No details in items.json");
+            std::string meta = d.type;
+            if (!d.rarity.empty()) meta += (meta.empty() ? "" : ", ") + d.rarity;
+            if (!meta.empty()) ImGui::TextColored(p.textMuted, "%s", meta.c_str());
+            if (!d.attunement.empty()) ImGui::TextColored(p.textMuted, "%s", attunementText(d.attunement).c_str());
+            if (d.valueGp > 0) ImGui::TextColored(p.textMuted, "Value: %s gp", withThousands(d.valueGp).c_str());
+            if (item.edition()) ImGui::TextColored(p.textMuted, "%d rules (%s)", item.edition(), d.source.c_str());
+            if (!d.entries.empty()) {
+                std::string first = dnd::monsterPlainText(d.entries.front());
+                if (first.size() > 220) first = first.substr(0, 217) + "...";
+                ImGui::PushTextWrapPos(ImGui::GetFontSize() * 22);
+                ImGui::TextUnformatted(first.c_str());
+                ImGui::PopTextWrapPos();
             }
+            ImGui::TextColored(p.textMuted, "Click for the full description");
             ImGui::EndTooltip();
         }
         if (!item.rarity.empty()) {
@@ -770,13 +900,18 @@ void DrawMagicItems(ToolContext& ctx, const dnd::LootResult& r) {
             ImGui::SameLine();
             ImGui::TextColored(p.textMuted, "- %s", item.note.c_str());
         }
+        if (!item.variant.empty() && ctx.data.hasItems()) {
+            ImGui::SameLine();
+            if (ui::IconButton(ICON_FA_SHUFFLE, ("Another " + item.variant + " (different base item)").c_str()))
+                dnd::rerollVariant(item, *ctx.data.data.items, ctx.rng);
+        }
         ImGui::PopID();
     }
 }
 
 void DrawReceipt(ToolContext& ctx, LootPageState& s) {
     const Palette& p = palette();
-    const dnd::LootResult& r = *s.result;
+    dnd::LootResult& r = *s.result;
     const dnd::LootConfig& c = s.resultConfig;
     const bool budget = c.mode == dnd::LootMode::Budget;
 
@@ -813,7 +948,7 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
     DrawCoins(r);
     DrawTreasureGroups("Gemstones", ICON_FA_GEM, r.gems);
     DrawTreasureGroups("Art objects", ICON_FA_PALETTE, r.artObjects);
-    DrawMagicItems(ctx, r);
+    DrawMagicItems(ctx, s, r);
     if (!r.tables.empty()) ImGui::TextColored(p.textMuted, ICON_FA_BOOK "  Rolled on the %s tables", r.tables.c_str());
     for (const auto& w : r.warnings) ImGui::TextColored(p.warning, ICON_FA_TRIANGLE_EXCLAMATION "  %s", w.c_str());
 
@@ -888,10 +1023,12 @@ void DemoLoot(ToolContext& ctx) {
         generate(ctx, s);
         if (s.result && s.result->magicItems.size() >= 2 && !s.result->gems.empty()) break;
     }
+    if (s.result && !s.result->magicItems.empty()) s.card = s.result->magicItems.front();
 }
 
 void DrawLootPage(ToolContext& ctx) {
     LootPageState& s = state();
+    DrawItemCard(ctx, s);
 
     ui::BeginCard("presets");
     DrawPresetBar(s);
