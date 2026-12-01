@@ -348,6 +348,24 @@ void DrawDmgControls(LootPageState& s) {
     for (std::size_t i = 0; i < std::size(dnd::kCrTiers); ++i) tiers[i] = dnd::kCrTiers[i].label;
     ui::SegmentedControl("tier", tiers, static_cast<int>(std::size(dnd::kCrTiers)), &c.crTier);
 
+    ui::SectionLabel("Rules edition");
+    const char* editions[] = {"2014 (DMG)", "2024 (XDMG)", "Both, mixed"};
+    if (ui::SegmentedControl("edition", editions, 3, &c.edition)) c.sources = dnd::editionSources(c.edition);
+    ImGui::SameLine();
+    ui::HelpMarker("Which Dungeon Master's Guide tables to roll on. \"Both\" picks one of them for each roll; every "
+                   "item shows which edition it comes from.");
+    if (c.edition != 0) {
+        ImGui::SameLine(0, 24);
+        const char* themes[] = {"Random theme", "Arcana", "Armaments", "Implements", "Relics"};
+        int theme = 0;
+        for (int i = 0; i < 4; ++i)
+            if (c.theme == dnd::kItemThemes[i]) theme = i + 1;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+        if (ImGui::Combo("##theme", &theme, themes, 5)) c.theme = theme == 0 ? "" : dnd::kItemThemes[theme - 1];
+        ui::Tooltip("2024 magic items come from a theme: arcana (wizardly), armaments (weapons and armor), "
+                    "implements (tools and wands) or relics (holy and ancient)");
+    }
+
     ImGui::Spacing();
     ui::SectionLabel("Adjust the official amounts");
     PercentSlider("Gold", &c.coinMultiplier);
@@ -496,9 +514,9 @@ void DrawSources(LootPageState& s, FiveToolsStore& store) {
     auto& selected = s.config.sources;
     bool all = selected.empty();
     if (ImGui::Checkbox("Every book", &all))
-        selected = all ? std::vector<std::string>{} : std::vector<std::string>{"DMG"};
+        selected = all ? std::vector<std::string>{} : dnd::editionSources(s.config.edition);
     ImGui::SameLine();
-    ui::HelpMarker("DMG only (the default) keeps the 2014 Dungeon Master's Guide items. XDMG is the 2024 DMG.");
+    ui::HelpMarker("By default the books of the chosen edition: DMG (2014) and/or XDMG (2024).");
     ImGui::SameLine(0, 24);
     std::string summary;
     for (const auto& src : selected) summary += (summary.empty() ? "" : ", ") + src;
@@ -520,7 +538,7 @@ void DrawSources(LootPageState& s, FiveToolsStore& store) {
                     selected.push_back(source);
                 else
                     selected.erase(std::remove(selected.begin(), selected.end(), source), selected.end());
-                if (selected.empty()) selected = {"DMG"};
+                if (selected.empty()) selected = dnd::editionSources(s.config.edition);
             }
         }
         ImGui::EndCombo();
@@ -718,7 +736,9 @@ void DrawMagicItems(ToolContext& ctx, const dnd::LootResult& r) {
         ImGui::SameLine();
         ImGui::TextColored(color, "%s", item.name.c_str());
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-            const dnd::Item* known = ctx.data.hasItems() ? ctx.data.data.items->find(item.name, "DMG") : nullptr;
+            const dnd::Item* known =
+                ctx.data.hasItems() ? ctx.data.data.items->find(item.name, item.source.empty() ? "DMG" : item.source)
+                                    : nullptr;
             ui::BeginContainedTooltip();
             ImGui::TextUnformatted(item.name.c_str());
             if (known) {
@@ -735,6 +755,12 @@ void DrawMagicItems(ToolContext& ctx, const dnd::LootResult& r) {
         if (!item.rarity.empty()) {
             ImGui::SameLine();
             ui::Chip(item.rarity.c_str(), color);
+        }
+        if (const int edition = item.edition()) {
+            ImGui::SameLine();
+            const std::string tag = std::to_string(edition) + " " + item.source;
+            ui::Chip(tag.c_str(), edition == 2024 ? p.info : p.textMuted);
+            ui::Tooltip(edition == 2024 ? "2024 rules item" : "2014 rules item");
         }
         if (item.valueGp > 0) {
             ImGui::SameLine();
@@ -788,6 +814,7 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
     DrawTreasureGroups("Gemstones", ICON_FA_GEM, r.gems);
     DrawTreasureGroups("Art objects", ICON_FA_PALETTE, r.artObjects);
     DrawMagicItems(ctx, r);
+    if (!r.tables.empty()) ImGui::TextColored(p.textMuted, ICON_FA_BOOK "  Rolled on the %s tables", r.tables.c_str());
     for (const auto& w : r.warnings) ImGui::TextColored(p.warning, ICON_FA_TRIANGLE_EXCLAMATION "  %s", w.c_str());
 
     ImGui::Spacing();

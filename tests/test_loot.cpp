@@ -81,3 +81,35 @@ TEST(loot_basic_fallback) {
     CHECK(r.coins.at("gp") >= 3 && r.coins.at("gp") <= 18);
     CHECK(dnd::generateBasicLoot(20, true, rng).coins.at("gp") >= 12000);
 }
+
+TEST(loot_2024_random_by_level_and_themes) {
+    const char* json = R"json({
+      "individual": [],
+      "hoard": [{"name": "Challenge 0-4", "source": "XDMG", "crMin": 0, "crMax": 4, "coins": {"gp": "2d4*100"},
+                 "table": [{"min": 1, "max": 100, "magicItems": [{"type": "randomByLevel", "amount": "3"}]}]}],
+      "magicItems": [
+        {"name": "By Level - Levels 1-4", "source": "XDMG", "type": "byLevel.1-4",
+         "table": [{"min": 1, "max": 100, "choose": {"fromMatching": {"rarity": "rare"}}}]},
+        {"name": "Relics - Rare", "source": "XDMG", "type": "relics.rare",
+         "table": [{"min": 1, "max": 100, "item": "{@item Amulet of Health|XDMG}"}]}
+      ]})json";
+    std::string error;
+    const auto loot = dnd::parseLoot(json, error);
+    CHECK(loot.has_value());
+    if (!loot) return;
+    dnd::ItemData items;
+    items.items = {{"Amulet of Health", "XDMG", "rare", "", 0, true, false},
+                   {"Amulet of Health", "DMG", "rare", "", 0, true, false},
+                   {"Bag of Beans", "XDMG", "rare", "", 0, true, false}};
+    dnd::Rng rng(3);
+    const auto hoard = dnd::generateHoardLoot(*loot, &items, 2, rng, "XDMG", "relics");
+    CHECK(hoard.magicItems.size() == 3);
+    for (const auto& item : hoard.magicItems) {
+        CHECK(item.name == "Amulet of Health" && item.source == "XDMG" && item.edition() == 2024);
+        CHECK(item.table == "relics.rare");
+    }
+    // A theme without a table falls back to any item of the rarity from that book.
+    const auto fallback = dnd::rollRandomByLevel(*loot, &items, 2, "arcana", rng);
+    CHECK(fallback.rarity == "rare" && fallback.source == "XDMG");
+    CHECK(dnd::LootItem{}.edition() == 0);
+}

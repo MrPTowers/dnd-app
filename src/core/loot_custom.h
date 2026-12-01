@@ -78,9 +78,11 @@ struct LootConfig {
     // Magic item weighting (both modes).
     std::array<float, kRarityCount> rarityWeights{1, 1, 1, 1, 1};
     std::array<float, kCategoryCount> categoryWeights{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
-    std::vector<std::string> sources{"DMG"}; // empty = every source book
-    std::vector<std::string> blocked;        // item names that never appear
-    std::vector<std::string> pinned;         // item names that appear more often
+    std::vector<std::string> sources{"DMG", "XDMG"}; // empty = every source book
+    int edition = 2;                  // tables: 0 = 2014 DMG, 1 = 2024 XDMG, 2 = both (each roll picks one)
+    std::string theme;                // 2024 magic item theme ("arcana", ...); "" = random
+    std::vector<std::string> blocked; // item names that never appear
+    std::vector<std::string> pinned;  // item names that appear more often
 
     bool operator==(const LootConfig& o) const;
     bool operator!=(const LootConfig& o) const { return !(*this == o); }
@@ -88,6 +90,9 @@ struct LootConfig {
     // Copies everything except the selection fields (used when applying a preset).
     void applyPreset(const LootConfig& preset);
 };
+
+// Item books for an edition setting: {"DMG"}, {"XDMG"} or both.
+std::vector<std::string> editionSources(int edition);
 
 // True when item picking matches the official tables (no category, source or list changes).
 bool usesOfficialItemTables(const LootConfig& config);

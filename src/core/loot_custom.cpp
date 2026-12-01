@@ -70,7 +70,8 @@ bool LootConfig::operator==(const LootConfig& o) const {
            objectMultiplier == o.objectMultiplier && magicMultiplier == o.magicMultiplier && goldShare == o.goldShare &&
            objectShare == o.objectShare && magicShare == o.magicShare && variance == o.variance &&
            budgetTable == o.budgetTable && prices == o.prices && rarityWeights == o.rarityWeights &&
-           categoryWeights == o.categoryWeights && sources == o.sources && blocked == o.blocked && pinned == o.pinned;
+           categoryWeights == o.categoryWeights && sources == o.sources && blocked == o.blocked && pinned == o.pinned &&
+           edition == o.edition && theme == o.theme;
 }
 
 void LootConfig::applyPreset(const LootConfig& preset) {
@@ -85,9 +86,15 @@ void LootConfig::applyPreset(const LootConfig& preset) {
     scope = keepScope;
 }
 
+std::vector<std::string> editionSources(int edition) {
+    if (edition == 0) return {"DMG"};
+    if (edition == 1) return {"XDMG"};
+    return {"DMG", "XDMG"};
+}
+
 bool usesOfficialItemTables(const LootConfig& c) {
     return std::all_of(c.categoryWeights.begin(), c.categoryWeights.end(), [](float w) { return w == 1.0f; }) &&
-           c.blocked.empty() && c.pinned.empty() && c.sources == std::vector<std::string>{"DMG"};
+           c.blocked.empty() && c.pinned.empty() && c.sources == editionSources(c.edition);
 }
 
 int baseBudget(const LootConfig& c) {
@@ -157,7 +164,9 @@ json toJson(const LootConfig& c) {
             {"categoryWeights", c.categoryWeights},
             {"sources", c.sources},
             {"blocked", c.blocked},
-            {"pinned", c.pinned}};
+            {"pinned", c.pinned},
+            {"edition", c.edition},
+            {"theme", c.theme}};
 }
 
 template <typename T>
@@ -193,6 +202,10 @@ LootConfig fromJson(const json& j) {
     read(j, "sources", c.sources);
     read(j, "blocked", c.blocked);
     read(j, "pinned", c.pinned);
+    if (!j.contains("edition")) c.edition = 0; // saved before 2024 tables existed: DMG only
+    read(j, "edition", c.edition);
+    c.edition = std::clamp(c.edition, 0, 2);
+    read(j, "theme", c.theme);
     if (const auto it = j.find("prices"); it != j.end() && it->is_array() && it->size() == kRarityCount)
         for (std::size_t i = 0; i < kRarityCount; ++i)
             if ((*it)[i].is_array() && (*it)[i].size() == 2)
@@ -311,13 +324,18 @@ void addObject(std::vector<TreasureGroup>& groups, int value, std::string entry)
 
 LootResult generateDmgTables(const LootData* loot, const ItemData* items, const LootConfig& c, Rng& rng) {
     const int cr = kCrTiers[static_cast<std::size_t>(std::clamp(c.crTier, 0, 3))].representativeCr;
+    // Both editions: each roll uses one book's tables (and says which).
+    const bool use2024 = c.edition == 1 || (c.edition == 2 && rng.uniform(0, 1) == 1);
+    const std::string source = use2024 ? "XDMG" : "DMG";
     LootResult base = !loot     ? generateBasicLoot(cr, c.hoard, rng)
-                      : c.hoard ? generateHoardLoot(*loot, items, cr, rng)
-                                : generateIndividualLoot(*loot, cr, rng);
+                      : c.hoard ? generateHoardLoot(*loot, items, cr, rng, source, c.theme)
+                                : generateIndividualLoot(*loot, cr, rng, source);
+    if (loot) base.tables = use2024 ? "2024 (XDMG)" : "2014 (DMG)";
     if (!loot) base.warnings.emplace_back("No 5etools loot data: coins only.");
 
     LootResult result;
     result.warnings = base.warnings;
+    result.tables = base.tables;
     for (const auto& [coin, amount] : base.coins) {
         const int scaled = static_cast<int>(std::lround(amount * std::max(0.0f, c.coinMultiplier)));
         if (scaled > 0) result.coins[coin] = scaled;
@@ -334,11 +352,14 @@ LootResult generateDmgTables(const LootData* loot, const ItemData* items, const 
         if (!rarity) rarity = tableRarity(rolled.table);
         const double weight = rarity ? c.rarityWeights[static_cast<std::size_t>(*rarity)] : 1.0;
         const int copies = stochasticRound(std::max(0.0f, c.magicMultiplier) * weight, rng);
-        const MagicItemTable* table = loot ? loot->findMagicItemTable("DMG", rolled.table) : nullptr;
+        const MagicItemTable* table = loot ? loot->findMagicItemTable(source, rolled.table) : nullptr;
         for (int i = 0; i < copies; ++i) {
             if (official || !rarity || !items) {
                 // Keep the official roll; extra copies roll again on the same table.
-                LootItem item = (i == 0 || !table) ? rolled : rollMagicItem(*table, items, rng);
+                LootItem item = i == 0                       ? rolled
+                                : table                      ? rollMagicItem(*table, items, rng)
+                                : use2024 && loot && c.hoard ? rollRandomByLevel(*loot, items, cr, c.theme, rng)
+                                                             : rolled;
                 item.table = rolled.table;
                 result.magicItems.push_back(std::move(item));
             } else if (auto picked = pickMagicItem(*items, *rarity, c, rng)) {
@@ -449,6 +470,7 @@ std::optional<LootItem> pickMagicItem(const ItemData& items, int rarity, const L
     LootItem result;
     result.name = chosen->name;
     result.rarity = chosen->rarity;
+    result.source = chosen->source;
     return result;
 }
 
