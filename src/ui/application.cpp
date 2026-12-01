@@ -687,6 +687,18 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "history") HistoryDrawerOpen() = true;
     if (options.show == "palette") OpenCommandPalette();
     if (options.show == "shortcuts") OpenShortcutSheet();
+    if (options.show.rfind("reorganize", 0) == 0) {
+        std::vector<std::string> tick;
+        if (options.show.size() > 11)
+            for (std::size_t start = 11; start <= options.show.size();) {
+                const auto comma = options.show.find(',', start);
+                tick.push_back(
+                    options.show.substr(start, comma == std::string::npos ? std::string::npos : comma - start));
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+        OpenReorganizeWindow(tick);
+    }
     if (options.show.rfind("monsters", 0) == 0)
         OpenMonsterPicker(options.show.size() > 9 ? options.show.substr(9) : "");
     if (options.openAllTools || options.demo) // also load 5etools data up front so screenshots show it
@@ -739,6 +751,7 @@ void RenderUI() {
     DrawCommandPalette(commands);
     DrawShortcutSheet();
     DrawSessionAppendDialog();
+    DrawReorganizeWindow(ctx);
     ui::DrawConfirmDialog();
     DrawToasts();
     AutosaveTick();

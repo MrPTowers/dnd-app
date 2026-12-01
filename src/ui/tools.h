@@ -58,6 +58,9 @@ std::vector<std::string> PreparedSpellsFor(const std::string& listName);
 void OpenNpcNoteDialog(const std::string& name, const std::vector<std::string>& lines = {},
                        const std::vector<std::pair<std::string, std::string>>& properties = {});
 void DrawNpcNoteDialog(ToolContext& ctx);
+// "Reorganize vault" window (Settings > Obsidian vault). `tick` pre-selects folders.
+void OpenReorganizeWindow(const std::vector<std::string>& tick = {});
+void DrawReorganizeWindow(ToolContext& ctx);
 void DemoLoot(ToolContext& ctx); // sample hoard for --demo
 void DemoDice(ToolContext& ctx); // sample rolls for --demo
 void DemoNpc(ToolContext& ctx);  // sample NPC for --demo
