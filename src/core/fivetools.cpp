@@ -279,6 +279,25 @@ bool applySpellClasses(std::vector<Spell>& spells, const std::string& sourcesJso
     return true;
 }
 
+std::vector<std::string> spellClassNames(const std::vector<Spell>& spells) {
+    std::set<std::string> names;
+    for (const Spell& spell : spells) names.insert(spell.classes.begin(), spell.classes.end());
+    return {names.begin(), names.end()};
+}
+
+std::vector<const Spell*> filterSpells(const std::vector<Spell>& spells, const std::string& className,
+                                       int minLevel, int maxLevel) {
+    std::vector<const Spell*> out;
+    for (const Spell& spell : spells) {
+        if (spell.level < minLevel || spell.level > maxLevel) continue;
+        if (!className.empty() &&
+            std::find(spell.classes.begin(), spell.classes.end(), className) == spell.classes.end())
+            continue;
+        out.push_back(&spell);
+    }
+    return out;
+}
+
 // ---- Data directory --------------------------------------------------------------------
 
 std::optional<std::string> readTextFile(const std::string& path) {

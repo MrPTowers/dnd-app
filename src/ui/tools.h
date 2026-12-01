@@ -11,5 +11,6 @@ void RenderSpellWindow(bool* open, dnd::Rng& rng);
 void RenderNameWindow(bool* open, dnd::Rng& rng);
 void RenderEncounterWindow(bool* open, dnd::Rng& rng);
 void RenderFiveToolsWindow(bool* open, dnd::Rng& rng);
+void RenderLootWindow(bool* open, dnd::Rng& rng);
 
 } // namespace MyApp

@@ -12,6 +12,7 @@ struct FiveToolsStore {
     bool attempted = false;
     dnd::FiveToolsData data;
     std::string status;
+    int generation = 0; // bumped on every load so windows can refresh cached views
 
     bool hasLoot() const { return data.loot.has_value(); }
     bool hasItems() const { return data.items.has_value(); }
