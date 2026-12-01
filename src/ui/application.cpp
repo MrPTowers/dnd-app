@@ -80,6 +80,8 @@ AppState& state() {
             {"encounter", ICON_FA_KHANDA, "Encounter", "Initiative, turns, hit points and conditions",
              DrawEncounterPage},
             {"loot", ICON_FA_COINS, "Loot", "Treasure for individual monsters and hoards", DrawLootPage},
+            {"shops", ICON_FA_STORE, "Shops", "Merchant stock by settlement, with prices, haggling and a shopkeeper",
+             DrawShopPage},
             {"gallery", ICON_FA_SWATCHBOOK, "Widget gallery", "Every shared widget (developer page)", DrawGalleryPage,
              false, false, false, true},
         };
@@ -420,6 +422,7 @@ void RunDemo(ToolContext& ctx) {
     DemoLoot(ctx);
     DemoDice(ctx);
     DemoNpc(ctx);
+    DemoShop(ctx);
 }
 
 void goTo(AppState& app, const char* id) {
