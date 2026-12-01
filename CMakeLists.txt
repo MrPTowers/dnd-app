@@ -51,7 +51,21 @@ dnd_set_warnings(dnd_core)
 # 2. GUI APPLICATION
 if(DND_BUILD_APP)
     find_package(OpenGL REQUIRED)
-    find_package(glfw3 REQUIRED)
+    find_package(glfw3 3.3 QUIET)
+    if(NOT glfw3_FOUND)
+        # Windows (and systems without a GLFW package): build GLFW from source.
+        include(FetchContent)
+        set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+        set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+        set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+        set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+        FetchContent_Declare(glfw
+            URL https://github.com/glfw/glfw/releases/download/3.4/glfw-3.4.zip
+            URL_HASH SHA256=b5ec004b2712fd08e8861dc271428f048775200a2df719ccf575143ba749a3e9
+            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        )
+        FetchContent_MakeAvailable(glfw)
+    endif()
 
     set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui)
     add_library(imgui STATIC
@@ -95,6 +109,18 @@ if(DND_BUILD_APP)
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui)
     target_compile_definitions(${PROJECT_NAME} PRIVATE DND_APP_VERSION="${PROJECT_VERSION}")
+    if(WIN32)
+        # GUI app (no console window); DWM colours the native title bar to match the theme.
+        set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
+        target_link_libraries(${PROJECT_NAME} PRIVATE dwmapi)
+        if(MINGW)
+            target_link_options(${PROJECT_NAME} PRIVATE -mwindows)
+        endif()
+        # Windows builds find their assets next to the executable.
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:${PROJECT_NAME}>/assets
+            COMMENT "Copying assets next to the executable")
+    endif()
     # X11 access lets the app-drawn title bar hand window moves to the window manager.
     if(UNIX AND NOT APPLE)
         find_package(X11)

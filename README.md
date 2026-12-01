@@ -29,6 +29,21 @@ cmake --build build -j
 ./build/DND-App
 ```
 
+### Native Windows build (from WSL or Linux)
+
+Install the MinGW-w64 cross-compiler once (`sudo apt install mingw-w64`), then:
+
+```bash
+cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64.cmake -DCMAKE_BUILD_TYPE=Release -DDND_BUILD_TESTS=OFF
+cmake --build build-win -j
+./build-win/DND-App.exe
+```
+
+This produces a self-contained `DND-App.exe` with `assets/` copied next to it (GLFW is built from source). It uses the
+native Windows frame, so Snap and drag-to-edge work, and on Windows 11 the title bar and border take the theme's
+colours. From WSL the `.exe` can be launched directly. Under WSLg itself (the Linux build) the app draws its own themed
+title bar instead of WSLg's white frame.
+
 Run the unit tests with:
 
 ```bash

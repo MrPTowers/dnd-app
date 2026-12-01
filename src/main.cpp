@@ -141,6 +141,8 @@ int main(int argc, char** argv) {
     MyApp::LoadFonts();
     ImGui::GetStyle().FontScaleMain = settings.fontScale;
     MyApp::ApplyTheme(settings.theme, main_scale);
+    MyApp::ApplyNativeFrameTheme(window);
+    dnd::ThemeId frameTheme = settings.theme;
     io.ConfigDpiScaleFonts = true;
     io.ConfigDpiScaleViewports = true;
 
@@ -173,6 +175,10 @@ int main(int argc, char** argv) {
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
         dragger.update(window);
+        if (settings.theme != frameTheme) { // keep the native title bar in step with the theme
+            frameTheme = settings.theme;
+            MyApp::ApplyNativeFrameTheme(window);
+        }
         if (MyApp::ConsumeFullscreenRequest()) {
             fullscreen.toggle(window);
             MyApp::SetFullscreenActive(fullscreen.active());

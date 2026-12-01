@@ -3,6 +3,14 @@
 #define GL_SILENCE_DEPRECATION
 #include <GLFW/glfw3.h>
 
+#if defined(_WIN32)
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#include <dwmapi.h>
+#endif
+
+#include "ui/theme.h"
+
 #if defined(__linux__) && defined(DND_HAVE_X11)
 #define GLFW_EXPOSE_NATIVE_X11
 #include <GLFW/glfw3native.h>
@@ -275,6 +283,29 @@ void WindowDragger::update(GLFWwindow* window) {
     if (left) x = startX_ + startW_ - w;
     if (top) y = startY_ + startH_ - h;
     glfwSetWindowMonitor(window, nullptr, x, y, w, h, 0);
+}
+
+void ApplyNativeFrameTheme(GLFWwindow* window) {
+#if defined(_WIN32)
+    HWND hwnd = glfwGetWin32Window(window);
+    if (!hwnd) return;
+    // Attribute ids (not all MinGW headers define the Windows 11 ones).
+    constexpr DWORD kUseImmersiveDarkMode = 20, kBorderColor = 34, kCaptionColor = 35, kTextColor = 36;
+    const Palette& p = palette();
+    auto colorRef = [](const ImVec4& c) {
+        auto byte = [](float v) { return static_cast<DWORD>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+        return static_cast<COLORREF>(byte(c.x) | (byte(c.y) << 8) | (byte(c.z) << 16));
+    };
+    const float luminance = 0.299f * p.background.x + 0.587f * p.background.y + 0.114f * p.background.z;
+    const BOOL dark = luminance < 0.5f ? TRUE : FALSE;
+    DwmSetWindowAttribute(hwnd, kUseImmersiveDarkMode, &dark, sizeof(dark));
+    const COLORREF caption = colorRef(p.background), text = colorRef(p.textMuted), border = colorRef(p.border);
+    DwmSetWindowAttribute(hwnd, kCaptionColor, &caption, sizeof(caption)); // ignored before Windows 11
+    DwmSetWindowAttribute(hwnd, kTextColor, &text, sizeof(text));
+    DwmSetWindowAttribute(hwnd, kBorderColor, &border, sizeof(border));
+#else
+    (void)window;
+#endif
 }
 
 void SetAppIcon(GLFWwindow* window) {

@@ -59,6 +59,10 @@ private:
     int startX_ = 0, startY_ = 0, startW_ = 0, startH_ = 0;
 };
 
+// Windows: colours the native title bar, caption text and border from the current theme
+// (Windows 11; Windows 10 gets a dark or light title bar). No-op elsewhere.
+void ApplyNativeFrameTheme(GLFWwindow* window);
+
 // Writes the current framebuffer to a PNG file. Returns false on failure.
 bool SaveFramebufferPng(GLFWwindow* window, const std::string& path);
 
