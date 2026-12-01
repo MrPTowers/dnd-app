@@ -42,6 +42,14 @@ std::vector<VaultStatblock> findStatblocks(const VaultIndex& vault);
 // files created outside Obsidian.
 std::string applyTemplate(std::string text, const std::string& title, const std::string& date);
 
+// Improved NPC / PC note templates: adds queryable properties (race, location, faction,
+// status, campaign, first-seen, ...), a quick-reference callout under the title, and moves
+// the empty "Race:/Age:/Gender:" (and for PCs "Player:/Class:") body lines into those
+// properties. Everything else in the template is kept. Marked with
+// "dnd-toolbox-template: 1" so improving twice changes nothing.
+std::string improveCharacterTemplate(const std::string& templateText, bool playerCharacter);
+bool isImprovedTemplate(const std::string& templateText);
+
 // The folder most notes with `tag` live under (their deepest common folder covering at
 // least half of them), e.g. "Sagar/Characters/NPCs" for "npc". "" if no notes have the tag.
 std::string folderForTag(const VaultIndex& vault, const std::string& tag);

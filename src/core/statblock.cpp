@@ -101,6 +101,47 @@ std::string applyTemplate(std::string text, const std::string& title, const std:
     return text;
 }
 
+bool isImprovedTemplate(const std::string& templateText) {
+    return Note::parse(templateText).has("dnd-toolbox-template");
+}
+
+std::string improveCharacterTemplate(const std::string& templateText, bool pc) {
+    Note note = Note::parse(templateText);
+    if (note.has("dnd-toolbox-template")) return templateText;
+
+    const std::vector<std::pair<const char*, const char*>> npcProps = {
+        {"race", ""},        {"age", ""},      {"gender", ""},     {"location", ""}, {"faction", ""},
+        {"status", "alive"}, {"campaign", ""}, {"first-seen", ""}, {"last-seen", ""}};
+    const std::vector<std::pair<const char*, const char*>> pcProps = {
+        {"player", ""}, {"class", ""},        {"level", "1"},   {"race", ""},      {"age", ""},
+        {"gender", ""}, {"status", "active"}, {"campaign", ""}, {"first-seen", ""}};
+    for (const auto& [key, value] : pc ? pcProps : npcProps)
+        if (!note.has(key)) note.set(key, value);
+    note.set("dnd-toolbox-template", 1);
+
+    // Body: drop the empty field lines that became properties, insert the quick reference.
+    const std::vector<std::string> moved = pc ? std::vector<std::string>{"Player", "Class", "Race", "Age", "Gender"}
+                                              : std::vector<std::string>{"Race", "Age", "Gender", "Voice"};
+    std::istringstream in(note.body);
+    std::string line, body;
+    bool inserted = false;
+    while (std::getline(in, line)) {
+        std::string t = trim(line);
+        bool skip = false;
+        for (const auto& field : moved)
+            if (t == field + ":") skip = true; // only empty template fields; filled ones are kept
+        if (skip) continue;
+        body += line + "\n";
+        if (!inserted && t.rfind("# ", 0) == 0) {
+            body += pc ? "\n> [!summary] Quick reference\n> **Look:** \n> **Personality:** \n> **Goals:** \n"
+                       : "\n> [!summary] Quick reference\n> **Voice:** \n> **Mannerism:** \n> **Wants:** \n";
+            inserted = true;
+        }
+    }
+    note.body = body;
+    return note.serialize();
+}
+
 std::string folderForTag(const VaultIndex& vault, const std::string& tag) {
     const auto notes = vault.withTag(tag);
     if (notes.empty()) return "";

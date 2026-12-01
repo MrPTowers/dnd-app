@@ -61,3 +61,24 @@ TEST(statblock_find_in_vault_and_templates) {
     CHECK(dnd::applyTemplate(tpl, "Hugo", "2026-12-01") ==
           "---\ntags:\n  - npc\n---\n# Hugo\nCreated 2026-12-01\nRace: \n");
 }
+
+TEST(statblock_improve_character_templates) {
+    const std::string npc = "---\ntags:\n  - npc\n---\n# <% tp.file.title %>\n\n## Character Info\n\nRace: \nAge: \n"
+                            "Gender: \nDescription: \nVoice: \n\n## Backstory\n";
+    const std::string improved = dnd::improveCharacterTemplate(npc, false);
+    CHECK(dnd::isImprovedTemplate(improved) && !dnd::isImprovedTemplate(npc));
+    CHECK(improved.find("tags:\n  - npc\n") != std::string::npos); // original property kept verbatim
+    CHECK(improved.find("race:\n") != std::string::npos && improved.find("status: alive\n") != std::string::npos);
+    CHECK(improved.find("first-seen:\n") != std::string::npos);
+    CHECK(improved.find("> [!summary] Quick reference\n> **Voice:**") != std::string::npos);
+    CHECK(improved.find("Race: \n") == std::string::npos && improved.find("Voice: \n") == std::string::npos);
+    CHECK(improved.find("Description: \n") != std::string::npos && improved.find("## Backstory") != std::string::npos);
+    CHECK(improved.find("# <% tp.file.title %>\n\n> [!summary]") != std::string::npos); // right under the title
+    CHECK(dnd::improveCharacterTemplate(improved, false) == improved);                  // idempotent
+    const std::string pc =
+        dnd::improveCharacterTemplate("---\ntags: [pc]\n---\n# T\n\nPlayer: \nClass: \nRace: Elf\n", true);
+    CHECK(pc.find("player:\n") != std::string::npos && pc.find("level: 1\n") != std::string::npos);
+    CHECK(pc.find("Player: \n") == std::string::npos &&
+          pc.find("Race: Elf\n") != std::string::npos); // filled lines stay
+    CHECK(pc.find("**Personality:**") != std::string::npos);
+}
