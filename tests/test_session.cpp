@@ -38,8 +38,8 @@ TEST(session_round_trip) {
 
 TEST(session_rejects_or_repairs_bad_input) {
     CHECK(!dnd::sessionFromJson("not json").has_value());
-    const auto repaired = dnd::sessionFromJson(
-        R"({"encounter":{"combatants":[{"name":"X","maxHp":0,"hp":50}],"round":3,"active":9}})");
+    const auto repaired =
+        dnd::sessionFromJson(R"({"encounter":{"combatants":[{"name":"X","maxHp":0,"hp":50}],"round":3,"active":9}})");
     CHECK(repaired.has_value());
     if (!repaired) return;
     CHECK(repaired->encounter.combatants()[0].maxHp == 1 && repaired->encounter.combatants()[0].hp == 1);

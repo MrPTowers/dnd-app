@@ -1,0 +1,167 @@
+#include "test_framework.h"
+
+#include "core/campaign.h"
+#include "core/note.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+
+#ifndef DND_TEST_FIXTURES
+#define DND_TEST_FIXTURES "tests/fixtures"
+#endif
+
+namespace fs = std::filesystem;
+
+namespace {
+// Fresh writable copy of the fixture vault for each test.
+std::string copyVault(const std::string& name) {
+    const std::string dir = "test_vault_" + name;
+    fs::remove_all(dir);
+    fs::copy(std::string(DND_TEST_FIXTURES) + "/vault", dir, fs::copy_options::recursive);
+    return dir;
+}
+} // namespace
+
+TEST(campaign_vault_discovery) {
+    const std::string vault = copyVault("discovery");
+    CHECK(dnd::isObsidianVault(vault));
+    CHECK(!dnd::isObsidianVault(vault + "/World"));
+    CHECK((dnd::findCampaignFolders(vault) ==
+           std::vector<std::string>{"World/Campaigns/Second Arc", "World/Campaigns/The Test"}));
+    const auto pcs = dnd::findNotesWithTag(vault, "pc");
+    CHECK(pcs.size() == 2 && pcs[0].title == "Elm" && pcs[0].relativePath == "World/Characters/PCs/Elm.md");
+    CHECK(pcs[1].title == "Leif"); // flow-style tags list
+    fs::remove_all(vault);
+}
+
+TEST(campaign_helpers) {
+    CHECK(dnd::safeNoteName("Goblin: ambush/at the [bridge]?") == "Goblin ambushat the bridge");
+    CHECK(dnd::safeNoteName("  ...  ") == "Untitled");
+    CHECK(dnd::wikilinkTarget("[[Elm]]") == "Elm");
+    CHECK(dnd::wikilinkTarget("[[Elm|the elf]]") == "Elm");
+    CHECK(dnd::wikilinkTarget(" Plain ") == "Plain");
+}
+
+TEST(campaign_party_round_trip_and_conflicts) {
+    const std::string vault = copyVault("party");
+    auto campaign = dnd::Campaign::open(vault, "World/Campaigns/The Test", true);
+    CHECK(campaign.has_value());
+    if (!campaign) return;
+    CHECK(fs::exists(campaign->dataDir() + "/Campaign.md"));
+    CHECK(campaign->name() == "The Test");
+
+    dnd::PartyMember elm;
+    elm.name = "Elm";
+    elm.player = "Sam";
+    elm.className = "Ranger";
+    elm.level = 5;
+    elm.armorClass = 15;
+    elm.maxHp = 44;
+    elm.initiativeModifier = 3;
+    elm.passivePerception = 15;
+    elm.pcNote = "Elm";
+    CHECK(campaign->saveMember(elm) == dnd::SaveResult::Saved);
+
+    const auto party = campaign->loadParty();
+    CHECK(party.size() == 1);
+    if (party.empty()) return;
+    CHECK(party[0].className == "Ranger" && party[0].maxHp == 44 && party[0].pcNote == "Elm");
+    const auto note = dnd::Note::parse(*dnd::readFile(party[0].file));
+    CHECK(note.get("pc-note", "") == "[[Elm]]");
+    CHECK(note.get("dnd-toolbox", "") == "party-member" && note.getInt("dnd-toolbox-version", 0) == 1);
+
+    // The user edits the note in Obsidian (adds a property and text); the app keeps both.
+    {
+        std::ofstream(party[0].file, std::ios::app) << "\nLoves apples.\n";
+    }
+    dnd::PartyMember stale = party[0];
+    stale.armorClass = 16;
+    CHECK(campaign->saveMember(stale) == dnd::SaveResult::Conflict);
+    dnd::PartyMember fresh = campaign->loadParty()[0];
+    fresh.armorClass = 16;
+    CHECK(campaign->saveMember(fresh) == dnd::SaveResult::Saved);
+    const auto text = *dnd::readFile(fresh.file);
+    CHECK(text.find("Loves apples.") != std::string::npos && text.find("ac: 16") != std::string::npos);
+
+    // Rename moves the note.
+    fresh.name = "Elm the Ranger";
+    CHECK(campaign->saveMember(fresh) == dnd::SaveResult::Saved);
+    CHECK(fs::exists(campaign->dataDir() + "/Party/Elm the Ranger.md"));
+    CHECK(!fs::exists(campaign->dataDir() + "/Party/Elm.md"));
+    CHECK(campaign->removeMember(fresh) && campaign->loadParty().empty());
+    fs::remove_all(vault);
+}
+
+TEST(campaign_encounter_table_round_trip) {
+    dnd::SavedEncounter e;
+    e.name = "Goblin ambush";
+    e.status = "in-progress";
+    e.round = 2;
+    e.activeIndex = 1;
+    dnd::Combatant a;
+    a.name = "Goblin | boss";
+    a.initiativeModifier = 2;
+    a.initiative = 17;
+    a.maxHp = 21;
+    a.hp = 9;
+    a.armorClass = 17;
+    a.toggleCondition(11); // prone
+    a.toggleCondition(10); // poisoned
+    dnd::Combatant b;
+    b.name = "Elm";
+    b.isPlayer = true;
+    b.initiativeModifier = -1;
+    b.initiative = 12;
+    b.maxHp = b.hp = 44;
+    b.armorClass = 15;
+    e.combatants = {a, b};
+    e.notes = "## Notes\n\nThey parley if the boss drops below half.\n";
+
+    const std::string text = dnd::encounterNoteText(e);
+    CHECK(text.find("| Goblin \\| boss | NPC | +2 | 17 | 9 | 21 | 17 | Poisoned, Prone |") != std::string::npos);
+    const auto back = dnd::parseEncounterNote(text, "Goblin ambush");
+    CHECK(back.status == "in-progress" && back.round == 2 && back.activeIndex == 1);
+    CHECK(back.combatants.size() == 2);
+    if (back.combatants.size() != 2) return;
+    CHECK(back.combatants[0].name == "Goblin | boss" && back.combatants[0].hp == 9);
+    CHECK(back.combatants[0].hasCondition(10) && back.combatants[0].hasCondition(11));
+    CHECK(back.combatants[1].isPlayer && back.combatants[1].initiativeModifier == -1);
+    CHECK(back.notes == e.notes);
+
+    // A table edited by hand in Obsidian: reordered columns, a [[link]], missing columns.
+    const auto hand = dnd::parseEncounterNote("# X\n\n| Name | AC | HP |\n|---|---|---|\n| [[Medire Thorne]] | 13 | 30 |\n",
+                                              "X");
+    CHECK(hand.combatants.size() == 1 && hand.combatants[0].name == "Medire Thorne");
+    CHECK(hand.combatants[0].armorClass == 13 && hand.combatants[0].maxHp == 30 && !hand.combatants[0].isPlayer);
+}
+
+TEST(campaign_encounters_and_loot_log_files) {
+    const std::string vault = copyVault("files");
+    auto campaign = dnd::Campaign::open(vault, "World/Campaigns/The Test", true);
+    if (!campaign) return;
+    dnd::SavedEncounter e;
+    e.name = "Bridge: trolls?";
+    dnd::Combatant troll;
+    troll.name = "Troll";
+    troll.maxHp = troll.hp = 84;
+    e.combatants = {troll};
+    CHECK(campaign->saveEncounter(e) == dnd::SaveResult::Saved);
+    CHECK(fs::exists(campaign->dataDir() + "/Encounters/Bridge trolls.md"));
+    const auto loaded = campaign->loadEncounters();
+    CHECK(loaded.size() == 1 && loaded[0].combatants.size() == 1 && loaded[0].combatants[0].maxHp == 84);
+
+    CHECK(campaign->appendLoot("2026-12-01", "Hoard CR 5-10 (4,509 gp)", {"2,000 gp", "Potion of Healing [common]"}));
+    CHECK(campaign->appendLoot("2026-12-08", "Individual CR 0-4 (12 gp)", {"12 gp"}));
+    const auto log = campaign->loadLootLog();
+    CHECK(log.size() == 2 && log[0].heading == "2026-12-01 - Hoard CR 5-10 (4,509 gp)" && log[0].lines.size() == 2);
+    CHECK(dnd::Note::parse(*dnd::readFile(campaign->dataDir() + "/Loot Log.md")).get("dnd-toolbox", "") == "loot-log");
+
+    // Linked campaigns are discovered even outside a "Campaigns" folder.
+    fs::create_directories(vault + "/Side Quests/Heist");
+    CHECK(dnd::Campaign::open(vault, "Side Quests/Heist", true).has_value());
+    const auto folders = dnd::findCampaignFolders(vault);
+    CHECK(std::find(folders.begin(), folders.end(), "Side Quests/Heist") != folders.end());
+    CHECK(!dnd::Campaign::open(vault, "Nope", false).has_value());
+    fs::remove_all(vault);
+}

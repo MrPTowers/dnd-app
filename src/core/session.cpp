@@ -10,9 +10,15 @@ using nlohmann::json;
 
 namespace {
 json combatantJson(const Combatant& c) {
-    return {{"id", c.id},   {"name", c.name},          {"initiativeModifier", c.initiativeModifier},
-            {"initiative", c.initiative}, {"maxHp", c.maxHp}, {"hp", c.hp},
-            {"armorClass", c.armorClass}, {"isPlayer", c.isPlayer}, {"conditions", c.conditions}};
+    return {{"id", c.id},
+            {"name", c.name},
+            {"initiativeModifier", c.initiativeModifier},
+            {"initiative", c.initiative},
+            {"maxHp", c.maxHp},
+            {"hp", c.hp},
+            {"armorClass", c.armorClass},
+            {"isPlayer", c.isPlayer},
+            {"conditions", c.conditions}};
 }
 
 Combatant combatantFrom(const json& j) {
@@ -42,12 +48,11 @@ std::string sessionToJson(const SessionState& state) {
         history.push_back({{"time", h.time}, {"icon", h.icon}, {"tool", h.tool}, {"text", h.text}, {"page", h.pageId}});
     json combatants = json::array();
     for (const Combatant& c : state.encounter.combatants()) combatants.push_back(combatantJson(c));
-    const json j = {{"version", kSessionFormatVersion},
-                    {"history", history},
-                    {"encounter",
-                     {{"combatants", combatants},
-                      {"round", state.encounter.round()},
-                      {"active", state.encounter.activeIndex()}}}};
+    const json j = {
+        {"version", kSessionFormatVersion},
+        {"history", history},
+        {"encounter",
+         {{"combatants", combatants}, {"round", state.encounter.round()}, {"active", state.encounter.activeIndex()}}}};
     return j.dump(2);
 }
 
