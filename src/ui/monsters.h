@@ -17,6 +17,9 @@ const dnd::Monster* FindMonster(const std::string& key);
 // Monsters for the rules edition chosen in Settings, sorted by name.
 const std::vector<const dnd::Monster*>& MonstersForEdition();
 
+// Saving throw bonus for an ability (0 STR .. 5 CHA): the listed save, else the modifier.
+int MonsterSaveBonus(const dnd::Monster& m, int ability);
+
 // Full stat block. `who` names the roller in toasts and the roll history ("Goblin 2").
 void DrawMonsterCard(ToolContext& ctx, const dnd::Monster& m, const std::string& who);
 

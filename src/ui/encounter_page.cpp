@@ -1,3 +1,4 @@
+#include "core/ability_scores.h"
 #include "core/bestiary.h"
 #include "core/campaign.h"
 #include "core/dice_roller.h"
@@ -84,12 +85,50 @@ struct EncounterPageState {
     // Stat block card: pinned combatant id (0 = follow the active turn)
     int cardId = 0;
     int manualPartySize = 4, manualPartyLevel = 3; // when no campaign party
-    int openPicker = 0;                            // frames until the add-monster popup opens (0 = not requested)
+    // Concentration checks waiting for an answer
+    struct PendingCheck {
+        int id;
+        int dc;
+    };
+    std::vector<PendingCheck> checks;
+    // Damage type for the exact-HP popup ("" = untyped) and new-condition duration
+    std::string damageType;
+    std::string concentrationNote; // popup buffer
+    int durationRounds = 0;        // 0 = until removed
+    int durationAnchor = 0;        // combatant whose turn counts (0 = the affected creature)
+    int durationAtEnd = 1;         // 1 = end of turn, 0 = start
+    int openPicker = 0;            // frames until the add-monster popup opens (0 = not requested)
 };
 
 EncounterPageState& state() {
     static EncounterPageState s;
     return s;
+}
+
+// Next turn, with a toast for every condition that ran out.
+void advanceTurn(EncounterPageState& s) {
+    for (const auto& message : s.encounter.nextTurn()) Toast(ICON_FA_HOURGLASS_END "  " + message, ToastKind::Info);
+}
+
+// Applies damage (after the monster's resistances for `type`) and queues a concentration check.
+void dealDamage(EncounterPageState& s, dnd::Combatant& c, int amount, const std::string& type = "") {
+    int final = amount;
+    if (const dnd::Monster* m = FindMonster(c.monster); m && !type.empty()) {
+        final = dnd::adjustDamage(amount, type, m->resist, m->immune, m->vulnerable);
+        if (final != amount)
+            Toast(c.name + ": " + std::to_string(amount) + " " + type + " -> " + std::to_string(final) +
+                      (final == 0       ? " (immune)"
+                       : final < amount ? " (resistant)"
+                                        : " (vulnerable)"),
+                  ToastKind::Info);
+    }
+    const auto r = s.encounter.applyDamage(c.id, final);
+    if (r.concentrationDc > 0) {
+        s.checks.erase(std::remove_if(s.checks.begin(), s.checks.end(),
+                                      [&c](const EncounterPageState::PendingCheck& p) { return p.id == c.id; }),
+                       s.checks.end());
+        s.checks.push_back({c.id, r.concentrationDc});
+    }
 }
 
 // Vault note for a combatant: "Medire Thorne" or "Goblin 2" -> the "Goblin" note.
@@ -113,6 +152,7 @@ void addStatblock(const dnd::Statblock& sb, int count, dnd::Rng* rollWith = null
         c.name = count > 1 ? sb.name + " " + std::to_string(i) : sb.name;
         c.initiativeModifier = sb.initiativeModifier;
         c.xp = dnd::xpForChallenge(sb.challenge);
+        c.conSave = dnd::abilityModifier(sb.stats[2]);
         c.maxHp = c.hp = hitDice ? std::max(1, hitDice->roll(*rollWith).total) : sb.hitPoints;
         c.armorClass = sb.armorClass;
         e.add(c);
@@ -140,8 +180,16 @@ void addMonster(ToolContext& ctx, const dnd::Monster& m, int count, bool rollHp)
         c.armorClass = m.armorClass;
         c.monster = m.key();
         c.xp = m.xp;
+        c.conSave = MonsterSaveBonus(m, 2);
+        c.legendaryActions = m.legendaryActions;
+        c.legendaryResistances = m.legendaryResistances;
         e.add(c);
     }
+    if (m.hasLair && e.addLair("Lair actions") > 0)
+        Toast(ICON_FA_DUNGEON "  " + m.name +
+                  " has lair actions: added at initiative 20 (remove it if the fight "
+                  "isn't in its lair)",
+              ToastKind::Info);
     e.sortByInitiative();
     Toast("Added " + (count > 1 ? std::to_string(count) + "x " : std::string()) + m.name +
               (rolled.empty() ? "" : " (HP " + rolled + ")"),
@@ -469,7 +517,7 @@ void DrawDifficulty(EncounterPageState& s) {
     std::vector<int> xp;
     int unknown = 0;
     for (const auto& c : e.combatants()) {
-        if (c.isPlayer) continue;
+        if (c.isPlayer || c.isLair) continue;
         xp.push_back(c.xp);
         if (c.xp == 0) ++unknown;
     }
@@ -604,7 +652,7 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
     if (ImGui::Button(ICON_FA_BACKWARD "  Previous", ImVec2(bw, 0))) e.previousTurn();
     ui::Tooltip("Shift+Space");
     ImGui::SameLine();
-    if (ui::PrimaryButton("Next turn  " ICON_FA_FORWARD, ImVec2(bw, 0))) e.nextTurn();
+    if (ui::PrimaryButton("Next turn  " ICON_FA_FORWARD, ImVec2(bw, 0))) advanceTurn(s);
     ui::Tooltip("Space");
     ImGui::SameLine();
     if (ui::DangerButton(ICON_FA_FLAG_CHECKERED "  End combat", ImVec2(bw, 0)))
@@ -617,49 +665,219 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
     ImGui::EndGroup();
 }
 
-void DrawConditionsCell(dnd::Combatant& c, bool compact) {
+// Small status widgets after a combatant's name: concentration, reaction, legendary actions
+// and resistances.
+void DrawCombatStatus(EncounterPageState& s, dnd::Combatant& c) {
+    const Palette& p = palette();
+    (void)s;
+    if (c.concentrating) {
+        ImGui::SameLine();
+        if (ui::IconButton(ICON_FA_BRAIN,
+                           ("Concentrating" + (c.concentrationNote.empty() ? "" : " on " + c.concentrationNote) +
+                            "\nClick to end concentration")
+                               .c_str(),
+                           true))
+            c.concentrating = false;
+    }
+    ImGui::SameLine();
+    ImGui::PushStyleColor(ImGuiCol_Text, c.reactionUsed ? ui::WithAlpha(p.textMuted, 0.5f) : p.info);
+    if (ImGui::SmallButton(c.reactionUsed ? ICON_FA_BOLT "##react_used" : ICON_FA_BOLT "##react"))
+        c.reactionUsed = !c.reactionUsed;
+    ImGui::PopStyleColor();
+    ui::Tooltip(c.reactionUsed ? "Reaction used (resets at the start of its turn). Click to undo."
+                               : "Reaction available. Click when it's used.");
+    if (c.legendaryActions > 0) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "LA");
+        for (int i = 0; i < c.legendaryActions; ++i) {
+            ImGui::SameLine(0, 2);
+            ImGui::PushID(i);
+            const bool used = i < c.legendaryActionsUsed;
+            ImGui::PushStyleColor(ImGuiCol_Text, used ? ui::WithAlpha(p.textMuted, 0.5f) : p.accent);
+            if (ImGui::SmallButton(used ? ICON_FA_CIRCLE "##la" : ICON_FA_CIRCLE_DOT "##la"))
+                c.legendaryActionsUsed = used ? i : i + 1;
+            ImGui::PopStyleColor();
+            ui::Tooltip("Legendary actions: click to spend (they reset at the start of its turn)");
+            ImGui::PopID();
+        }
+    }
+    if (c.legendaryResistances > 0) {
+        ImGui::SameLine(0, 8);
+        const int left = c.legendaryResistances - c.legendaryResistancesUsed;
+        const std::string label = "LR " + std::to_string(left) + "/" + std::to_string(c.legendaryResistances) + "##lr";
+        if (ImGui::SmallButton(label.c_str()) && left > 0) ++c.legendaryResistancesUsed;
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && c.legendaryResistancesUsed > 0)
+            --c.legendaryResistancesUsed;
+        ui::Tooltip("Legendary resistances left today. Click to use one, right-click to give one back.");
+    }
+}
+
+// Concentration checks waiting for a result.
+void DrawConcentrationChecks(EncounterPageState& s, ToolContext& ctx) {
+    const Palette& p = palette();
+    for (std::size_t i = 0; i < s.checks.size();) {
+        const auto check = s.checks[i];
+        dnd::Combatant* c = s.encounter.find(check.id);
+        if (!c || !c->concentrating) {
+            s.checks.erase(s.checks.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        ImGui::PushID(check.id);
+        ui::BeginCard("concentration_check");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(p.warning, ICON_FA_BRAIN);
+        ImGui::SameLine();
+        ImGui::Text("%s took damage: DC %d Constitution save to keep concentration%s", c->name.c_str(), check.dc,
+                    c->concentrationNote.empty() ? "" : (" on " + c->concentrationNote).c_str());
+        ImGui::SameLine();
+        bool resolved = false, failed = false;
+        const std::string roll =
+            std::string(ICON_FA_DICE_D20 "  Roll (") + (c->conSave >= 0 ? "+" : "") + std::to_string(c->conSave) + ")";
+        if (ui::PrimaryButton(roll.c_str())) {
+            const auto expr = dnd::DiceExpression::parse("1d20" + std::string(c->conSave >= 0 ? "+" : "") +
+                                                         std::to_string(c->conSave));
+            const auto r = expr->roll(ctx.rng);
+            failed = r.total < check.dc;
+            resolved = true;
+            const std::string text = c->name + " concentration save: " + r.breakdown + (failed ? " - lost" : " - kept");
+            PushHistory("encounter", ICON_FA_BRAIN, "Concentration", text);
+            Toast(ICON_FA_BRAIN "  " + text, failed ? ToastKind::Warning : ToastKind::Success);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_CHECK "  Passed")) resolved = true;
+        ImGui::SameLine();
+        if (ui::DangerButton(ICON_FA_XMARK "  Failed")) resolved = failed = true;
+        if (failed) c->concentrating = false;
+        ui::EndCard();
+        ImGui::PopID();
+        if (resolved)
+            s.checks.erase(s.checks.begin() + static_cast<std::ptrdiff_t>(i));
+        else
+            ++i;
+        ImGui::Spacing();
+    }
+}
+
+void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
     const Palette& p = palette();
     for (std::size_t i = 0; i < dnd::kConditionNames.size(); ++i) {
         if (!c.hasCondition(i)) continue;
         bool closed = false;
-        const std::string label = compact ? std::string(kConditionIcons[i]) + "##" + dnd::kConditionNames[i]
-                                          : std::string(kConditionIcons[i]) + " " + dnd::kConditionNames[i];
+        const dnd::ConditionTimer* timer = c.timerFor(i);
+        std::string label =
+            compact ? std::string(kConditionIcons[i]) : std::string(kConditionIcons[i]) + " " + dnd::kConditionNames[i];
+        if (timer) label += " " + std::to_string(timer->rounds);
+        label += std::string("##") + dnd::kConditionNames[i];
         ui::Chip(label.c_str(), p.warning, true, &closed);
-        if (compact) ui::Tooltip(dnd::kConditionNames[i]);
-        if (closed) c.toggleCondition(i);
+        if (ImGui::IsItemHovered()) {
+            std::string tip = dnd::kConditionNames[i];
+            if (timer) {
+                const dnd::Combatant* anchor = s.encounter.find(timer->anchorId);
+                tip += "\n" + std::to_string(timer->rounds) + (timer->rounds == 1 ? " round" : " rounds") +
+                       " left, counted at the " + (timer->atEnd ? "end" : "start") + " of " +
+                       (anchor && anchor->id != c.id ? anchor->name + "'s" : "its own") + " turn";
+            }
+            ui::ShowTooltip(tip.c_str());
+        }
+        if (closed) c.clearCondition(i);
         ImGui::SameLine();
     }
-    if (ImGui::SmallButton(ICON_FA_PLUS "##cond")) ImGui::OpenPopup("conditions");
+    if (ImGui::SmallButton(ICON_FA_PLUS "##cond")) {
+        s.durationRounds = 0;
+        s.durationAnchor = c.id;
+        s.durationAtEnd = 1;
+        ImGui::OpenPopup("conditions");
+    }
     ui::Tooltip("Add or remove conditions");
     if (ImGui::BeginPopup("conditions")) {
+        // Duration for conditions switched on here.
+        ui::SectionLabel("Duration for new conditions");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        ImGui::InputInt("rounds", &s.durationRounds);
+        s.durationRounds = std::clamp(s.durationRounds, 0, 100);
+        ui::Tooltip("0 = until removed");
+        if (s.durationRounds > 0) {
+            const char* when[] = {"Start of turn", "End of turn"};
+            ui::SegmentedControl("when", when, 2, &s.durationAtEnd);
+            const dnd::Combatant* anchor = s.encounter.find(s.durationAnchor);
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+            if (ImGui::BeginCombo("of", anchor ? anchor->name.c_str() : c.name.c_str())) {
+                for (const auto& other : s.encounter.combatants()) {
+                    if (other.isLair) continue;
+                    if (ImGui::Selectable(other.name.c_str(), other.id == s.durationAnchor))
+                        s.durationAnchor = other.id;
+                }
+                ImGui::EndCombo();
+            }
+            ui::Tooltip(
+                "Whose turn counts down the duration, e.g. the caster for \"until the start of your next turn\"");
+        }
+        ImGui::Separator();
         for (std::size_t i = 0; i < dnd::kConditionNames.size(); ++i) {
             bool on = c.hasCondition(i);
             const std::string label = std::string(kConditionIcons[i]) + "  " + dnd::kConditionNames[i];
-            if (ImGui::Checkbox(label.c_str(), &on)) c.toggleCondition(i);
+            if (ImGui::Checkbox(label.c_str(), &on)) {
+                if (!on) {
+                    c.clearCondition(i);
+                } else {
+                    c.toggleCondition(i);
+                    if (s.durationRounds > 0)
+                        c.timers.push_back(
+                            {i, s.durationRounds, s.durationAnchor ? s.durationAnchor : c.id, s.durationAtEnd == 1});
+                }
+            }
         }
         ImGui::EndPopup();
     }
 }
 
 void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
+    const Palette& p = palette();
     const int delta = ui::HpBar("hp", c.hp, c.maxHp, ImGui::GetFontSize() * (compact ? 5.0f : 6.5f), !compact);
     if (delta < 0)
-        s.encounter.applyDamage(c.id, -delta);
+        dealDamage(s, c, -delta);
     else if (delta > 0)
         s.encounter.heal(c.id, delta);
+    if (c.tempHp > 0) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.info, "+%d", c.tempHp);
+        ui::Tooltip("Temporary hit points (lost first)");
+    }
     ImGui::SameLine();
     if (ImGui::SmallButton(ICON_FA_PLUS_MINUS)) {
         s.exactHp = 0;
         ImGui::OpenPopup("exact_hp");
     }
-    ui::Tooltip("Damage or heal an exact amount");
+    ui::Tooltip("Damage (with a damage type), heal, or temporary HP");
     if (ImGui::BeginPopup("exact_hp")) {
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-        ImGui::InputInt("Amount", &s.exactHp, 0);
+        const bool enter = ImGui::InputInt("Amount", &s.exactHp, 0, 0, ImGuiInputTextFlags_EnterReturnsTrue);
         s.exactHp = std::max(0, s.exactHp);
-        if (ui::DangerButton("Damage")) {
-            s.encounter.applyDamage(c.id, s.exactHp);
+        static const char* types[] = {"",        "acid",      "bludgeoning", "cold",     "fire",
+                                      "force",   "lightning", "necrotic",    "piercing", "poison",
+                                      "psychic", "radiant",   "slashing",    "thunder"};
+        const dnd::Monster* m = FindMonster(c.monster);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+        if (ImGui::BeginCombo("Type", s.damageType.empty() ? "untyped" : s.damageType.c_str())) {
+            for (const char* t : types) {
+                std::string label = *t ? t : "untyped";
+                if (m && *t) {
+                    const int adjusted = dnd::adjustDamage(10, t, m->resist, m->immune, m->vulnerable);
+                    if (adjusted == 0)
+                        label += "  (immune)";
+                    else if (adjusted < 10)
+                        label += "  (resistant)";
+                    else if (adjusted > 10)
+                        label += "  (vulnerable)";
+                }
+                if (ImGui::Selectable(label.c_str(), s.damageType == t)) s.damageType = t;
+            }
+            ImGui::EndCombo();
+        }
+        if (!m) ui::Tooltip("Resistances apply to monsters added from the bestiary");
+        if (ui::DangerButton("Damage") || enter) {
+            dealDamage(s, c, s.exactHp, s.damageType);
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
@@ -667,6 +885,12 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
             s.encounter.heal(c.id, s.exactHp);
             ImGui::CloseCurrentPopup();
         }
+        ImGui::SameLine();
+        if (ImGui::Button("Temp HP")) {
+            s.encounter.grantTempHp(c.id, s.exactHp);
+            ImGui::CloseCurrentPopup();
+        }
+        ui::Tooltip("Temporary hit points don't stack: the higher value is kept");
         ImGui::EndPopup();
     }
 }
@@ -674,7 +898,7 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
 // Row "..." menu: edit, duplicate, remove (sets removeId).
 void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
     if (ImGui::SmallButton(ICON_FA_ELLIPSIS_VERTICAL)) ImGui::OpenPopup("row_menu");
-    bool openEdit = false;
+    bool openEdit = false, openConcentration = false;
     if (ImGui::BeginPopup("row_menu")) {
         if (ImGui::MenuItem(ICON_FA_PEN "  Edit...")) openEdit = true;
         if (ImGui::MenuItem(ICON_FA_CLONE "  Duplicate")) {
@@ -682,13 +906,39 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
             copy.name = nextName(c.name);
             copy.hp = copy.maxHp;
             copy.conditions = 0;
+            copy.timers.clear();
+            copy.tempHp = 0;
+            copy.concentrating = false;
+            copy.reactionUsed = false;
+            copy.legendaryActionsUsed = copy.legendaryResistancesUsed = 0;
             s.encounter.add(copy);
             s.encounter.sortByInitiative();
         }
-        if (vaultStore().ready() && ImGui::MenuItem(ICON_FA_SCROLL "  Save as stat block note"))
+        if (!c.isLair) {
+            if (ImGui::MenuItem(ICON_FA_BRAIN "  Concentrating", nullptr, c.concentrating)) {
+                c.concentrating = !c.concentrating;
+                if (c.concentrating) {
+                    s.concentrationNote = c.concentrationNote;
+                    openConcentration = true;
+                }
+            }
+        }
+        if (vaultStore().ready() && !c.isLair && ImGui::MenuItem(ICON_FA_SCROLL "  Save as stat block note"))
             saveAsStatblockNote(c, false);
         ImGui::Separator();
         if (ImGui::MenuItem(ICON_FA_TRASH "  Remove")) removeId = c.id;
+        ImGui::EndPopup();
+    }
+    if (openConcentration) ImGui::OpenPopup("concentration_note");
+    if (ImGui::BeginPopup("concentration_note")) {
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+        const bool enter = ImGui::InputTextWithHint("##spell", "Concentrating on... (optional)", &s.concentrationNote,
+                                                    ImGuiInputTextFlags_EnterReturnsTrue);
+        if (ui::PrimaryButton("OK") || enter) {
+            c.concentrationNote = dnd::trim(s.concentrationNote);
+            ImGui::CloseCurrentPopup();
+        }
         ImGui::EndPopup();
     }
     if (openEdit) {
@@ -800,7 +1050,12 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
 
         ImGui::TableNextColumn();
         ImGui::AlignTextToFramePadding();
-        if (defeatedOnly) {
+        if (c.isLair) {
+            ImGui::TextColored(p.accent, ICON_FA_DUNGEON);
+            ImGui::SameLine();
+            ScopedFont font(fonts().heading, 1.05f);
+            ImGui::TextUnformatted(c.name.c_str());
+        } else if (defeatedOnly) {
             ImGui::TextColored(p.textMuted, ICON_FA_SKULL "  %s", c.name.c_str());
         } else {
             ImGui::TextColored(c.isPlayer ? p.info : p.textMuted, "%s", c.isPlayer ? ICON_FA_USER : ICON_FA_DRAGON);
@@ -821,6 +1076,7 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
                                    s.cardId == c.id))
                     s.cardId = s.cardId == c.id ? 0 : c.id;
             }
+            DrawCombatStatus(s, c);
         }
         if (!defeatedOnly && ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kRowPayload)) {
@@ -830,17 +1086,25 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
             ImGui::EndDragDropTarget();
         }
 
-        ImGui::TableNextColumn();
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(p.textMuted, ICON_FA_SHIELD_HALVED);
-        ImGui::SameLine(0, 4);
-        ImGui::Text("%d", c.armorClass);
+        if (c.isLair) {
+            ImGui::TableNextColumn();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(p.textMuted, "Lair actions on initiative 20 (losing ties)");
+            ImGui::TableNextColumn();
+        } else {
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(p.textMuted, ICON_FA_SHIELD_HALVED);
+            ImGui::SameLine(0, 4);
+            ImGui::Text("%d", c.armorClass);
 
-        ImGui::TableNextColumn();
-        DrawHpCell(s, c, compact);
+            ImGui::TableNextColumn();
+            DrawHpCell(s, c, compact);
 
-        ImGui::TableNextColumn();
-        DrawConditionsCell(c, compact);
+            ImGui::TableNextColumn();
+            DrawConditionsCell(s, c, compact);
+        }
 
         ImGui::TableNextColumn();
         DrawRowMenu(s, c, removeId);
@@ -873,7 +1137,7 @@ std::string EncounterStatusLine() {
 bool EncounterNextTurn() {
     dnd::Encounter& e = state().encounter;
     if (!e.started()) return false;
-    e.nextTurn();
+    advanceTurn(state());
     return true;
 }
 
@@ -919,8 +1183,19 @@ void DemoEncounter(ToolContext& ctx) {
             s.encounter.applyDamage(c.id, 21);
             c.toggleCondition(10); // poisoned
         }
-        if (c.name == "Goblin 1") c.toggleCondition(11); // prone
+        if (c.name == "Goblin 1") {
+            c.toggleCondition(11); // prone until the end of its next turn
+            c.timers.push_back({11, 1, c.id, true});
+        }
+        if (c.name == "Elara") {
+            c.tempHp = 5;
+            c.concentrating = true;
+            c.concentrationNote = "Bless";
+        }
+        if (c.name == "Hobgoblin Captain") c.reactionUsed = true;
     }
+    for (auto& c : list)
+        if (c.name == "Elara") dealDamage(s, c, 9);
 }
 
 bool DrawStatblockCard(const std::string& yaml) {
@@ -968,7 +1243,7 @@ void DrawEncounterPage(ToolContext& ctx) {
         if (ImGui::GetIO().KeyShift)
             e.previousTurn();
         else
-            e.nextTurn();
+            advanceTurn(s);
     }
 
     ui::BeginCard("add");
@@ -980,6 +1255,8 @@ void DrawEncounterPage(ToolContext& ctx) {
     DrawTurnBanner(s, ctx);
     ui::EndCard();
     ImGui::Spacing();
+
+    DrawConcentrationChecks(s, ctx);
 
     if (!e.combatants().empty()) {
         ui::BeginCard("difficulty");
