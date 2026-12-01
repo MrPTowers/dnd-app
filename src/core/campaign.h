@@ -136,6 +136,8 @@ public:
     std::string sessionGroup() const;
     // Any property of Campaign.md ("" if missing), e.g. "folder-npc" layout overrides.
     std::string property(const std::string& key) const;
+    // Sets (or with an empty value removes) a property of Campaign.md.
+    bool setProperty(const std::string& key, const std::string& value, std::string* error = nullptr) const;
     bool setSessionGroup(const std::string& group, std::string* error = nullptr) const;
 
     // Party

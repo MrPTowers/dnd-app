@@ -2,6 +2,8 @@
 
 #include "core/tables.h"
 
+#include <algorithm>
+
 TEST(tables_markdown_parsing) {
     const std::string note = "---\ntags:\n  - table\n---\n# Forest\n\n## Encounters\n\n| d8 | Encounter |\n|---|---|\n"
                              "| 1-4 | 2d4 wolves |\n| 5-7 | [[Forest Weather]] |\n| 8 | A {@dice 1d6} hour storm |\n\n"
@@ -29,6 +31,14 @@ TEST(tables_roll_dice_and_nested) {
     const auto r =
         dnd::rollTable(wolves, rng, [&](const std::string& name) { return name == "Weather" ? &weather : nullptr; });
     CHECK(r.roll == 1 && r.text.find(" (2d4) wolves") != std::string::npos);
+    // Tagged dice are rolled once (not again inside the shown formula).
+    dnd::RandomTable surge;
+    surge.name = "Surge";
+    surge.die = 1;
+    surge.rows = {{1, 1, "Each creature takes {@damage 1d10} necrotic damage."}};
+    const auto once = dnd::rollTable(surge, rng);
+    CHECK(once.text.find(" (1d10) necrotic") != std::string::npos && once.text.find("((") == std::string::npos);
+    CHECK(std::count(once.text.begin(), once.text.end(), '(') == 1);
     CHECK(r.nested.size() == 1 && r.nested[0].text == "Rain");
     const auto lines = dnd::tableResultLines(r);
     CHECK(lines.size() == 2 && lines[1].rfind("    - **Weather**", 0) == 0);
