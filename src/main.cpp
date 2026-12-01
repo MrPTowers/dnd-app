@@ -7,9 +7,10 @@
 //   --page <name>            page to show first (e.g. "encounter")
 //   --open-all               open every tool (useful with --screenshot)
 //   --demo                   fill the tools with sample results
-//   --show <overlay>         open "history", "palette", "shortcuts" or "whatsnew" at start
+//   --show <overlay>         open "history", "palette", "shortcuts", "whatsnew" or "homebrew[:query]"
 //   --theme <name>           "dark", "parchment" or "contrast"
 //   --size <W>x<H>           window size (e.g. 1280x1400 for tall screenshots)
+//   --seed-config <dir>      screenshots: copy this folder into the temporary settings folder first
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -44,6 +45,7 @@ struct CommandLine {
     std::string theme;           // "dark", "parchment" or "contrast" (overrides the saved setting)
     int width = 0, height = 0;   // window size override (screenshots)
     std::string vault, campaign; // Obsidian vault / campaign folder overrides
+    std::string seedConfig;      // screenshots: starting contents of the settings folder
     MyApp::LaunchOptions launch;
 };
 
@@ -70,6 +72,8 @@ CommandLine parseCommandLine(int argc, char** argv) {
             cl.vault = argv[++i];
         else if (arg == "--campaign" && hasValue)
             cl.campaign = argv[++i];
+        else if (arg == "--seed-config" && hasValue)
+            cl.seedConfig = argv[++i];
         else if (arg == "--note" && hasValue)
             cl.launch.note = argv[++i];
         else if (arg == "--size" && hasValue)
@@ -108,6 +112,8 @@ int main(int argc, char** argv) {
         const std::string dir = (std::filesystem::temp_directory_path() / "dnd-app-screenshot").string();
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);
+        if (!cl.seedConfig.empty())
+            std::filesystem::copy(cl.seedConfig, dir, std::filesystem::copy_options::recursive, ec);
 #if defined(_WIN32)
         _putenv_s("DND_APP_CONFIG_DIR", dir.c_str());
 #else

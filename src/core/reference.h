@@ -91,6 +91,9 @@ void addMonsters(ReferenceData& data, const std::vector<Monster>& monsters);
 
 // Loads everything from a 5etools data folder (missing files are skipped with a warning).
 ReferenceData loadReference(const std::string& dataDir);
+// Adds the spells, items, rules, feats, backgrounds, races and classes of one 5etools-format
+// document (a homebrew file). Homebrew subclasses of classes from elsewhere become entries.
+void addReferenceDocument(ReferenceData& data, const std::string& jsonText);
 
 // Search helper: entries of `kind` whose name contains `query` (case-insensitive), filtered by
 // edition (0 = both, 2014, 2024; for 2024 reprinted entries are hidden), books (empty = any)

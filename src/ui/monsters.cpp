@@ -241,7 +241,8 @@ void DrawMonsterCard(ToolContext& ctx, const dnd::Monster& m, const std::string&
         ImGui::TextUnformatted(m.name.c_str());
     }
     ImGui::SameLine();
-    ImGui::TextColored(p.textMuted, "%s", m.source.c_str());
+    ui::SourceText(m.source, p.textMuted);
+    ui::HomebrewMark(m.source);
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextColored(p.textMuted, "%s%s%s", m.sizeType.c_str(), m.alignment.empty() ? "" : ", ", m.alignment.c_str());
     ImGui::PopTextWrapPos();

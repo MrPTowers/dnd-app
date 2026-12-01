@@ -440,7 +440,7 @@ void DrawImportModal(SpellPageState& s, FiveToolsStore& store) {
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(spell->school.c_str());
                 ImGui::TableNextColumn();
-                ImGui::TextColored(palette().textMuted, "%s", spell->source.c_str());
+                ui::SourceText(spell->source, palette().textMuted);
                 ImGui::PopID();
             }
         }

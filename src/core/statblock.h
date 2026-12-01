@@ -8,6 +8,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dnd {
@@ -21,6 +22,11 @@ struct Statblock {
     std::array<int, 6> stats{10, 10, 10, 10, 10, 10};
     std::string challenge; // "cr"
     std::string sizeType;  // "Medium humanoid"
+    std::string alignment, speed, senses, languages;
+    std::string resistances, immunities, vulnerabilities, conditionImmunities;
+    // name + description, from the traits / actions / bonus_actions / reactions / legendary_actions lists
+    using Features = std::vector<std::pair<std::string, std::string>>;
+    Features traits, actions, bonusActions, reactions, legendary;
 };
 
 // Parses the YAML inside a ```statblock block. nullopt if it has no name.
@@ -36,6 +42,11 @@ struct VaultStatblock {
 
 // Every ```statblock block in the vault.
 std::vector<VaultStatblock> findStatblocks(const VaultIndex& vault);
+
+// A vault statblock as a bestiary monster (source kVaultSource), for the encounter tracker,
+// the Reference and the World page.
+struct Monster;
+Monster monsterFromStatblock(const Statblock& s);
 
 // Fills the Templater expressions DnD Toolbox understands (<% tp.file.title %>,
 // <% tp.date.now(...) %>) and removes other <% ... %> blocks, which Templater won't run on

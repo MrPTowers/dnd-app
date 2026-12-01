@@ -1,3 +1,4 @@
+#include "core/homebrew.h"
 #include "core/loot_custom.h"
 #include "core/note.h"
 #include "core/storage.h"
@@ -537,7 +538,9 @@ void DrawSources(LootPageState& s, FiveToolsStore& store) {
         for (const auto& [source, count] : sources) {
             if (!dnd::containsIgnoreCase(source, filter)) continue;
             bool on = std::find(selected.begin(), selected.end(), source) != selected.end();
-            const std::string label = source + "  (" + std::to_string(count) + " items)";
+            const std::string brew = dnd::homebrewTitle(source);
+            const std::string label =
+                source + "  (" + std::to_string(count) + " items" + (brew.empty() ? ")" : ", homebrew: " + brew + ")");
             if (ImGui::Checkbox(label.c_str(), &on)) {
                 if (on)
                     selected.push_back(source);
@@ -826,6 +829,7 @@ void DrawItemCard(ToolContext& ctx, LootPageState& s) {
         ImGui::PopTextWrapPos();
         if (const int edition = item.edition()) {
             ui::Chip((std::to_string(edition) + " " + d.source).c_str(), edition == 2024 ? p.info : p.textMuted);
+            ui::HomebrewMark(d.source);
             if (d.valueGp > 0) ImGui::SameLine();
         }
         if (d.valueGp > 0) ImGui::TextColored(p.textMuted, "Value: %s gp", withThousands(d.valueGp).c_str());

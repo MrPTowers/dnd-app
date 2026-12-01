@@ -356,7 +356,7 @@ void DrawBestiaryPicker(EncounterPageState& s, ToolContext& ctx) {
                 ImGui::TableNextColumn();
                 ImGui::Text("%d", m.hitPoints);
                 ImGui::TableNextColumn();
-                ImGui::TextColored(p.textMuted, "%s", m.source.c_str());
+                ui::SourceText(m.source, p.textMuted);
                 ImGui::PopID();
             }
         }

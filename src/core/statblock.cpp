@@ -1,5 +1,7 @@
 #include "core/statblock.h"
 
+#include "core/bestiary.h"
+#include "core/homebrew.h"
 #include "core/note.h"
 #include "core/text.h"
 
@@ -10,6 +12,66 @@
 namespace dnd {
 
 namespace {
+std::string unquote(std::string v) {
+    v = trim(v);
+    if (v.size() >= 2 && (v.front() == '"' || v.front() == '\'') && v.back() == v.front())
+        v = v.substr(1, v.size() - 2);
+    return v;
+}
+
+std::size_t indentOf(const std::string& line) {
+    const auto first = line.find_first_not_of(' ');
+    return first == std::string::npos ? line.size() : first;
+}
+
+// A YAML list of {name, desc} maps under a top-level key:
+//   actions:
+//     - name: Scimitar
+//       desc: "Melee Weapon Attack: ..."
+Statblock::Features featureList(const std::string& yaml, const std::string& key) {
+    Statblock::Features out;
+    std::istringstream in(yaml);
+    std::string line;
+    bool inside = false;
+    std::string* lastField = nullptr;
+    std::size_t fieldIndent = 0;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (trim(line).empty()) continue;
+        const std::size_t indent = indentOf(line);
+        if (indent == 0 && line[0] != '-') {
+            inside = line.rfind(key + ":", 0) == 0;
+            lastField = nullptr;
+            continue;
+        }
+        if (!inside) continue;
+        std::string t = trim(line);
+        if (t.rfind("- ", 0) == 0 || t == "-") {
+            out.emplace_back();
+            t = trim(t.substr(1));
+            fieldIndent = indent + 2;
+            lastField = nullptr;
+            if (t.empty()) continue;
+        }
+        if (out.empty()) continue;
+        const auto colon = t.find(':');
+        const std::string field = colon == std::string::npos ? "" : toLower(trim(t.substr(0, colon)));
+        if ((field == "name" || field == "desc") && indent <= fieldIndent + 2) {
+            std::string value = unquote(t.substr(colon + 1));
+            if (value == "|" || value == ">" || value == "|-" || value == ">-") value.clear();
+            std::string& target = field == "name" ? out.back().first : out.back().second;
+            target = value;
+            lastField = &target;
+        } else if (lastField != nullptr) { // continuation of a long description
+            if (!lastField->empty()) *lastField += ' ';
+            *lastField += unquote(t);
+        }
+    }
+    out.erase(std::remove_if(out.begin(), out.end(), [](const auto& f) { return f.first.empty() && f.second.empty(); }),
+              out.end());
+    return out;
+}
+
 int leadingInt(const std::string& text, int fallback) {
     const std::string t = trim(text);
     std::size_t i = 0;
@@ -41,7 +103,64 @@ std::optional<Statblock> parseStatblock(const std::string& yaml) {
     s.challenge = note.get("cr", "");
     const std::string size = note.get("size", ""), type = note.get("type", "");
     s.sizeType = trim(size + " " + type);
+    s.alignment = note.get("alignment", "");
+    s.speed = note.get("speed", "");
+    s.senses = note.get("senses", "");
+    s.languages = note.get("languages", "");
+    s.resistances = note.get("damage_resistances", "");
+    s.immunities = note.get("damage_immunities", "");
+    s.vulnerabilities = note.get("damage_vulnerabilities", "");
+    s.conditionImmunities = note.get("condition_immunities", "");
+    s.traits = featureList(yaml, "traits");
+    s.actions = featureList(yaml, "actions");
+    s.bonusActions = featureList(yaml, "bonus_actions");
+    s.reactions = featureList(yaml, "reactions");
+    s.legendary = featureList(yaml, "legendary_actions");
     return s;
+}
+
+Monster monsterFromStatblock(const Statblock& s) {
+    Monster m;
+    m.name = s.name;
+    m.source = kVaultSource;
+    m.sizeType = s.sizeType;
+    m.alignment = s.alignment;
+    m.armorClass = s.armorClass;
+    m.hitPoints = s.hitPoints;
+    m.hitDice = s.hitDice;
+    m.speed = s.speed;
+    m.stats = s.stats;
+    m.initiativeBonus = s.initiativeModifier;
+    m.senses = s.senses;
+    m.languages = s.languages;
+    m.resistText = s.resistances;
+    m.immuneText = s.immunities;
+    m.vulnerableText = s.vulnerabilities;
+    m.conditionImmune = s.conditionImmunities;
+    const std::string lowerSenses = toLower(s.senses);
+    if (const auto pos = lowerSenses.find("passive perception"); pos != std::string::npos)
+        m.passivePerception = leadingInt(s.senses.substr(pos + 18), 10);
+    else
+        m.passivePerception = 10 + ((s.stats[4] - 10) >= 0 ? (s.stats[4] - 10) / 2 : -((11 - s.stats[4]) / 2));
+    if (!s.challenge.empty()) m.challenge = s.challenge;
+    m.xp = xpForChallenge(m.challenge);
+    auto features = [](const Statblock::Features& in) {
+        std::vector<MonsterFeature> out;
+        out.reserve(in.size());
+        for (const auto& [name, desc] : in) out.push_back({name, {desc}});
+        return out;
+    };
+    m.traits = features(s.traits);
+    m.actions = features(s.actions);
+    m.bonusActions = features(s.bonusActions);
+    m.reactions = features(s.reactions);
+    m.legendary = features(s.legendary);
+    if (!m.legendary.empty()) m.legendaryActions = 3;
+    for (const auto& t : m.traits)
+        if (toLower(t.name).find("legendary resistance") != std::string::npos)
+            m.legendaryResistances = std::max(1, leadingInt(t.name.substr(t.name.find('(') + 1), 3));
+    m.environments = {"any"};
+    return m;
 }
 
 std::string statblockBlock(const Statblock& s) {

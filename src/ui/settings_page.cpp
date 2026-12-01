@@ -162,15 +162,24 @@ void DrawSettingsPage(ToolContext& ctx) {
             settings().rulesEdition = edition == 1 ? 2024 : 2014;
             saveSettings();
         }
-        ImGui::SameLine();
-        ui::HelpMarker("Which monsters the encounter tracker offers (2014 Monster Manual or the 2024 one, with\n"
-                       "older monsters that weren't reprinted) and how encounter difficulty is calculated.");
+        ImGui::PushStyleColor(ImGuiCol_Text, palette().textMuted);
+        ImGui::TextWrapped("Follows this setting: the monsters offered by the encounter tracker and the World page's "
+                           "random encounters (the 2014 Monster Manual, or the 2024 one plus older monsters that "
+                           "weren't reprinted), encounter difficulty, ancestry bonuses on the Ability Scores page "
+                           "and NPC stat blocks. The Reference, Loot and Shops have their own edition filter "
+                           "(both editions by default). Homebrew is offered in both.");
+        ImGui::PopStyleColor();
     }
     ui::EndCard();
     ImGui::Spacing();
 
     ui::BeginCard("data", "5etools data", ICON_FA_DATABASE);
     DrawDataSettings(ctx);
+    ui::EndCard();
+    ImGui::Spacing();
+
+    ui::BeginCard("homebrew", "Homebrew", ICON_FA_FLASK);
+    DrawHomebrewSettings(ctx);
     ui::EndCard();
     ImGui::Spacing();
 
