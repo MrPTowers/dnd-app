@@ -1,0 +1,102 @@
+name: Release
+
+# Builds the Windows portable zip, the Windows installer and the Linux AppImage.
+# Pushing a tag like v0.2.0 also publishes them as a GitHub Release; running the
+# workflow manually only produces the build artifacts.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT";
+          else echo "version=0.0.0" >> "$GITHUB_OUTPUT"; fi
+
+  windows:
+    name: Windows zip + installer
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64 nsis zip
+      - name: Build
+        run: |
+          cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64.cmake \
+                -DCMAKE_BUILD_TYPE=Release -DDND_BUILD_TESTS=OFF -DDND_RELEASE_VERSION="$VERSION"
+          cmake --build build-win --parallel
+          cmake --install build-win --prefix "$PWD/stage/DnD Toolbox"
+      - name: Portable zip
+        run: cd stage && zip -r "../DnD-Toolbox-$VERSION-windows-portable.zip" "DnD Toolbox"
+      - name: Installer
+        run: |
+          makensis -DVERSION="$VERSION" -DSTAGE="$PWD/stage/DnD Toolbox" \
+                   -DOUTFILE="$PWD/DnD-Toolbox-$VERSION-windows-setup.exe" packaging/windows/installer.nsi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            DnD-Toolbox-*-windows-portable.zip
+            DnD-Toolbox-*-windows-setup.exe
+
+  linux:
+    name: Linux AppImage
+    needs: version
+    runs-on: ubuntu-22.04 # older glibc so the AppImage runs on more distributions
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y libglfw3-dev libgl-dev libx11-dev libxrandr-dev
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDND_BUILD_TESTS=OFF \
+                -DCMAKE_INSTALL_PREFIX=/usr -DDND_RELEASE_VERSION="$VERSION"
+          cmake --build build --parallel
+          DESTDIR="$PWD/AppDir" cmake --install build
+      - name: AppImage
+        run: |
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir --output appimage \
+            -d AppDir/usr/share/applications/dnd-toolbox.desktop \
+            -i AppDir/usr/share/icons/hicolor/256x256/apps/dnd-toolbox.png
+          mv DnD_Toolbox*.AppImage "DnD-Toolbox-$VERSION-x86_64.AppImage"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: DnD-Toolbox-*-x86_64.AppImage
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: DnD Toolbox ${{ needs.version.outputs.version }}
+          generate_release_notes: true
+          files: dist/*

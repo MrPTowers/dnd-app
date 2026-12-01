@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.15)
 project(DND-App VERSION 0.0.1 LANGUAGES CXX)
 
+# Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
+if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
+    set(PROJECT_VERSION ${DND_RELEASE_VERSION})
+    set(PROJECT_VERSION_MAJOR ${CMAKE_MATCH_1})
+    set(PROJECT_VERSION_MINOR ${CMAKE_MATCH_2})
+    set(PROJECT_VERSION_PATCH ${CMAKE_MATCH_3})
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -85,7 +93,16 @@ if(DND_BUILD_APP)
     target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
     target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
 
+    set(APP_RESOURCES "")
+    if(WIN32)
+        # Icon + version info compiled into the .exe.
+        set(ICON_PATH ${CMAKE_CURRENT_SOURCE_DIR}/packaging/icons/dnd-toolbox.ico)
+        configure_file(packaging/windows/dnd-app.rc.in ${CMAKE_CURRENT_BINARY_DIR}/dnd-app.rc @ONLY)
+        set(APP_RESOURCES ${CMAKE_CURRENT_BINARY_DIR}/dnd-app.rc)
+    endif()
+
     add_executable(${PROJECT_NAME}
+        ${APP_RESOURCES}
         src/main.cpp
         src/ui/application.cpp
         src/ui/dc_page.cpp
@@ -161,4 +178,21 @@ if(DND_BUILD_TESTS)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     dnd_set_warnings(dnd_tests)
     add_test(NAME dnd_tests COMMAND dnd_tests WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+endif()
+
+# 4. INSTALL / PACKAGING
+# Windows: <prefix>/DND-App.exe + <prefix>/assets. Linux: <prefix>/bin + <prefix>/share/dnd-app/assets,
+# plus a desktop entry and icon (used by the AppImage). Downloaded 5etools data is never installed.
+if(DND_BUILD_APP)
+    if(WIN32)
+        install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION .)
+        install(DIRECTORY assets/ DESTINATION assets PATTERN "5etools" EXCLUDE)
+        install(FILES README.md DESTINATION .)
+    else()
+        include(GNUInstallDirs)
+        install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+        install(DIRECTORY assets/ DESTINATION ${CMAKE_INSTALL_DATADIR}/dnd-app/assets PATTERN "5etools" EXCLUDE)
+        install(FILES packaging/linux/dnd-toolbox.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+        install(FILES packaging/icons/dnd-toolbox.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+    endif()
 endif()

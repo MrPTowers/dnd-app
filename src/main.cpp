@@ -89,6 +89,10 @@ void rememberWindowGeometry(GLFWwindow* window) {
 } // namespace
 
 int main(int argc, char** argv) {
+    // Packaging helper: DND-App --export-icon <file.png|file.ico> [size]
+    if (argc >= 3 && std::strcmp(argv[1], "--export-icon") == 0)
+        return MyApp::ExportAppIcon(argv[2], argc >= 4 ? std::atoi(argv[3]) : 256) ? 0 : 1;
+
     const CommandLine cl = parseCommandLine(argc, argv);
     const bool screenshot = cl.launch.screenshotMode;
     if (screenshot) {

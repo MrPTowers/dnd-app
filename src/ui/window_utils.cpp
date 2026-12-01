@@ -70,28 +70,35 @@ std::vector<unsigned char> drawIcon(int size) {
         hex.push_back({c + r * std::cos(a), c + r * std::sin(a)});
     }
     const Pt tri[3] = {{c, c - r * 0.55f}, {c - r * 0.62f, c + r * 0.42f}, {c + r * 0.62f, c + r * 0.42f}};
-    const float line = size / 28.0f;
+    const float line = std::max(1.0f, size / 28.0f);
+    // Edges from the hexagon corners to the triangle corners, like a d20's facets.
+    static const int links[][2] = {{0, 0}, {1, 0}, {1, 2}, {2, 2}, {3, 1}, {3, 2}, {4, 1}, {5, 0}, {5, 1}};
+    constexpr int kSamples = 4; // 4x4 supersampling for smooth edges
     for (int y = 0; y < size; ++y) {
         for (int x = 0; x < size; ++x) {
-            const Pt p{x + 0.5f, y + 0.5f};
-            if (!insidePolygon(hex, p.x, p.y)) continue;
-            unsigned char* o = &px[(static_cast<std::size_t>(y) * size + x) * 4];
-            // Vertical gradient gold.
-            const float t = static_cast<float>(y) / size;
-            o[0] = static_cast<unsigned char>(222 - 50 * t);
-            o[1] = static_cast<unsigned char>(178 - 60 * t);
-            o[2] = static_cast<unsigned char>(96 - 40 * t);
-            o[3] = 255;
-            float d = 1e9f;
-            for (int i = 0; i < 3; ++i) d = std::min(d, distanceToSegment(p, tri[i], tri[(i + 1) % 3]));
-            // Edges from the hexagon corners to the triangle corners, like a d20's facets.
-            static const int links[][2] = {{0, 0}, {1, 0}, {1, 2}, {2, 2}, {3, 1}, {3, 2}, {4, 1}, {5, 0}, {5, 1}};
-            for (const auto& l : links) d = std::min(d, distanceToSegment(p, hex[l[0]], tri[l[1]]));
-            if (d < line) {
-                o[0] = 60;
-                o[1] = 40;
-                o[2] = 24;
+            float r = 0, g = 0, b = 0, coverage = 0;
+            for (int sy = 0; sy < kSamples; ++sy) {
+                for (int sx = 0; sx < kSamples; ++sx) {
+                    const Pt p{x + (sx + 0.5f) / kSamples, y + (sy + 0.5f) / kSamples};
+                    if (!insidePolygon(hex, p.x, p.y)) continue;
+                    float d = 1e9f;
+                    for (int i = 0; i < 3; ++i) d = std::min(d, distanceToSegment(p, tri[i], tri[(i + 1) % 3]));
+                    for (const auto& l : links) d = std::min(d, distanceToSegment(p, hex[l[0]], tri[l[1]]));
+                    const float t = p.y / size; // vertical gold gradient
+                    if (d < line) {
+                        r += 60, g += 40, b += 24;
+                    } else {
+                        r += 222 - 50 * t, g += 178 - 60 * t, b += 96 - 40 * t;
+                    }
+                    coverage += 1;
+                }
             }
+            if (coverage == 0) continue;
+            unsigned char* o = &px[(static_cast<std::size_t>(y) * size + x) * 4];
+            o[0] = static_cast<unsigned char>(r / coverage);
+            o[1] = static_cast<unsigned char>(g / coverage);
+            o[2] = static_cast<unsigned char>(b / coverage);
+            o[3] = static_cast<unsigned char>(255.0f * coverage / (kSamples * kSamples));
         }
     }
     return px;
@@ -310,6 +317,44 @@ void ApplyNativeFrameTheme(GLFWwindow* window) {
 #else
     (void)window;
 #endif
+}
+
+bool ExportAppIcon(const std::string& path, int size) {
+    const bool ico = path.size() > 4 && path.compare(path.size() - 4, 4, ".ico") == 0;
+    if (!ico) {
+        const auto pixels = drawIcon(size);
+        return stbi_write_png(path.c_str(), size, size, 4, pixels.data(), size * 4) != 0;
+    }
+    // ICO with PNG-compressed entries (supported since Windows Vista).
+    const int sizes[] = {16, 24, 32, 48, 64, 128, 256};
+    std::vector<std::vector<unsigned char>> pngs;
+    for (int s : sizes) {
+        const auto pixels = drawIcon(s);
+        int length = 0;
+        unsigned char* png = stbi_write_png_to_mem(pixels.data(), s * 4, s, s, 4, &length);
+        if (!png) return false;
+        pngs.emplace_back(png, png + length);
+        STBIW_FREE(png);
+    }
+    std::FILE* out = std::fopen(path.c_str(), "wb");
+    if (!out) return false;
+    auto u16 = [&](unsigned v) {
+        std::fputc(static_cast<int>(v & 0xFF), out), std::fputc(static_cast<int>((v >> 8) & 0xFF), out);
+    };
+    auto u32 = [&](unsigned v) { u16(v & 0xFFFF), u16(v >> 16); };
+    const unsigned count = static_cast<unsigned>(std::size(sizes));
+    u16(0), u16(1), u16(count); // header: reserved, type = icon, image count
+    unsigned offset = 6 + 16 * count;
+    for (unsigned i = 0; i < count; ++i) {
+        const unsigned dim = static_cast<unsigned>(sizes[i]) >= 256 ? 0 : static_cast<unsigned>(sizes[i]);
+        std::fputc(static_cast<int>(dim), out), std::fputc(static_cast<int>(dim), out); // width, height (0 = 256)
+        std::fputc(0, out), std::fputc(0, out);                                         // palette, reserved
+        u16(1), u16(32);                                                                // planes, bits per pixel
+        u32(static_cast<unsigned>(pngs[i].size())), u32(offset);
+        offset += static_cast<unsigned>(pngs[i].size());
+    }
+    for (const auto& png : pngs) std::fwrite(png.data(), 1, png.size(), out);
+    return std::fclose(out) == 0;
 }
 
 void ShowFatalError(const std::string& title, const std::string& message) {
