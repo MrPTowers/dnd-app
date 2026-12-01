@@ -21,8 +21,8 @@ InstallDirRegKey HKCU "Software\DnD Toolbox" "InstallDir"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 
-!define MUI_ICON "${__FILEDIR__}\..\icons\dnd-toolbox.ico"
-!define MUI_UNICON "${__FILEDIR__}\..\icons\dnd-toolbox.ico"
+!define MUI_ICON "${__FILEDIR__}/../icons/dnd-toolbox.ico"
+!define MUI_UNICON "${__FILEDIR__}/../icons/dnd-toolbox.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\DND-App.exe"
 
 !insertmacro MUI_PAGE_DIRECTORY
@@ -34,7 +34,7 @@ SetCompressor /SOLID lzma
 
 Section "Install"
   SetOutPath "$INSTDIR"
-  File /r "${STAGE}\*.*"
+  File /r "${STAGE}/*.*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateDirectory "$SMPROGRAMS\DnD Toolbox"
   CreateShortcut "$SMPROGRAMS\DnD Toolbox\DnD Toolbox.lnk" "$INSTDIR\DND-App.exe"
