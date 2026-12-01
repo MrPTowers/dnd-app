@@ -1,0 +1,77 @@
+#include "test_framework.h"
+
+#include "core/calendar.h"
+
+namespace {
+// Sagar's calendar note (as in the user's vault).
+const char* kCelecian =
+    "---\ntags:\n  - utility\n---\n\n# Celecian Calendar\n\n## Seasons\n\n1. Spring\n2. Summer\n"
+    "3. Monsoon\n4. Fall\n5. Winter\n\n## Months:\n13 months, 28 days each separated into 4 weeks\n\n"
+    "1. Mutal (Loa month) W\n2. Shilmere (Lithmir month) Spr\n3. Arcanus (Vorel month) Spr\n"
+    "4. Kholm (Collis month) Spr\n5. Celis (Celica month) *** Sum\n6. Volantis (Aeor month) Sum\n"
+    "7. Ardis (Eador month) Sum\n8. Lascivos (Amara month) M\n9. Platinus (Bahamut month) F\n"
+    "10. Heredis (Leif month) *** F\n11. Tenebrus (Tiamat month) F\n12. Boreas (Aurora month) W\n"
+    "13. Morsal (Lancehimmel month) W\n\n## Days\n\n7 day weeks\n\n1. \n2. \n3. \n4. \n";
+} // namespace
+
+TEST(calendar_parse_celecian) {
+    const auto c = dnd::parseCalendarNote(kCelecian);
+    CHECK(c.name == "Celecian Calendar");
+    CHECK(c.seasons.size() == 5 && c.seasons[2] == "Monsoon");
+    CHECK(c.months.size() == 13 && c.daysPerYear() == 13 * 28);
+    CHECK(c.months[0].name == "Mutal" && c.months[0].note == "Loa month" && c.months[0].season == "Winter");
+    CHECK(c.months[4].name == "Celis" && c.months[4].season == "Summer");
+    CHECK(c.months[7].season == "Monsoon" && c.months[9].season == "Fall");
+    CHECK(c.weekdays.size() == 7 && c.weekdayName(2) == "Day 3");
+}
+
+TEST(calendar_time_math) {
+    const auto c = dnd::parseCalendarNote(kCelecian);
+    dnd::GameTime t;
+    t.month = 12; // Morsal
+    t.day = 28;
+    t.minute = 23 * 60;
+    const auto next = dnd::advance(t, 120, c); // past midnight at the end of the year
+    CHECK(next.year == 2 && next.month == 0 && next.day == 1 && next.minute == 60);
+    CHECK(dnd::fromMinutes(dnd::toMinutes(t, c), c) == t);
+    CHECK(dnd::seasonOf(next, c) == "Winter");
+    CHECK(dnd::timeOfDay(8 * 60) == "morning" && dnd::timeOfDay(22 * 60) == "night");
+    const std::string s = dnd::gameTimeToString(next);
+    CHECK(s == "2-01-01 01:00");
+    CHECK(dnd::gameTimeFromString(s, c) == next);
+    CHECK(dnd::gameTimeFromString("nonsense", c) == dnd::GameTime{});
+    CHECK(dnd::formatGameTime(next, c).find("1 Mutal, Year 2, 01:00 (night)") != std::string::npos);
+}
+
+TEST(calendar_weekday_names_written) {
+    const std::string updated = dnd::calendarNoteWithWeekdays(
+        kCelecian, {"Loaday", "Lithday", "Voreday", "Colday", "Celday", "Aeorday", "Eaday"});
+    const auto c = dnd::parseCalendarNote(updated);
+    CHECK(c.weekdays.size() == 7 && c.weekdays[0] == "Loaday" && c.weekdays[6] == "Eaday");
+    CHECK(updated.find("7 day weeks") != std::string::npos && updated.find("13. Morsal") != std::string::npos);
+    CHECK(updated.find("1. \n") == std::string::npos); // blank items replaced
+    // A note without a Days section gets one.
+    const std::string added = dnd::calendarNoteWithWeekdays("# C\n\n## Months\n\n1. A\n", {"One", "Two"});
+    CHECK(added.find("## Days\n\n1. One\n2. Two") != std::string::npos);
+}
+
+TEST(calendar_travel) {
+    dnd::TravelPlan plan;
+    plan.miles = 48;
+    auto r = dnd::planTravel(plan);
+    CHECK(r.mph == 3 && r.hours == 16 && r.days == 2 && r.forcedMarchDcs.empty());
+    plan.pace = dnd::TravelPace::Fast;
+    plan.difficultTerrain = true; // 2 mph
+    r = dnd::planTravel(plan);
+    CHECK(r.mph == 2 && r.days == 3 && r.paceEffect.find("-5") != std::string::npos);
+    plan.difficultTerrain = false;
+    plan.hoursPerDay = 10; // forced march: 2 extra hours
+    plan.miles = 40;
+    r = dnd::planTravel(plan);
+    CHECK(r.days == 1 && r.forcedMarchDcs == std::vector<int>({11, 12}));
+    plan.mph = 2; // sailing ship
+    plan.hoursPerDay = 24;
+    plan.miles = 96;
+    r = dnd::planTravel(plan);
+    CHECK(r.hours == 48 && r.days == 2 && r.paceEffect.empty());
+}

@@ -142,18 +142,8 @@ RandomTable tableFromCells(const std::string& name, const std::vector<std::strin
     return fromWeights(name, weighted);
 }
 
-std::string rollInlineDice(const std::string& text, Rng& rng) {
-    // {@dice 1d6} / {@damage 2d4} tags first, then plain words like "2d4" or "1d6+1".
-    std::string out;
-    for (const auto& seg : monsterTextSegments(text)) {
-        if (!seg.roll.empty()) {
-            if (const auto e = DiceExpression::parse(seg.roll)) {
-                out += std::to_string(e->roll(rng).total) + " (" + seg.text + ")";
-                continue;
-            }
-        }
-        out += seg.text;
-    }
+// Rolls plain dice words in text ("2d4 goblins" -> "5 (2d4) goblins").
+std::string rollDiceWords(const std::string& out, Rng& rng) {
     std::string result;
     std::size_t i = 0;
     while (i < out.size()) {
@@ -180,6 +170,20 @@ std::string rollInlineDice(const std::string& text, Rng& rng) {
         result += out[i++];
     }
     return result;
+}
+
+// {@dice 1d6} / {@damage 2d4} tags and plain words like "2d4" are rolled once each.
+std::string rollInlineDice(const std::string& text, Rng& rng) {
+    std::string out;
+    for (const auto& seg : monsterTextSegments(text)) {
+        if (!seg.roll.empty())
+            if (const auto e = DiceExpression::parse(seg.roll)) {
+                out += std::to_string(e->roll(rng).total) + " (" + seg.text + ")";
+                continue;
+            }
+        out += seg.roll.empty() ? rollDiceWords(seg.text, rng) : seg.text;
+    }
+    return out;
 }
 
 // Table names mentioned in a row: [[Name]] or {@table Name|Book}.

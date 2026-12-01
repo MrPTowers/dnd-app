@@ -1,8 +1,10 @@
 // World page: random encounters (region / biome / difficulty, your own tables first), weather
 // day to day, wild magic and trinkets, names, plot hooks and rumors.
 
+#include "core/calendar.h"
 #include "core/config.h"
 #include "core/note.h"
+#include "core/reorganize.h"
 #include "core/shop.h"
 #include "core/storage.h"
 #include "core/tables.h"
@@ -22,9 +24,12 @@
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <map>
 #include <optional>
@@ -69,17 +74,48 @@ struct WorldPageState {
     std::string rumor;
     // Wild magic & trinkets
     std::vector<std::string> oddities;
+    // Calendar & clock (date stored per campaign in Campaign.md)
+    dnd::Calendar calendar;
+    std::string calendarPath; // vault note
+    int calendarFor = -1;     // vault generation
+    dnd::GameTime now;
+    int dateFor = -1; // campaign generation
+    bool autoSeason = true;
+    bool editCalendar = false;
+    std::vector<std::string> weekdayEdit;
+    bool timerRunning = false;
+    double timerStartedAt = 0, timerElapsed = 0;
+    bool sessionStarted = false;
+    dnd::GameTime sessionStart;
+    struct Reminder {
+        std::string label;
+        long long ends; // minutes since year 1
+    };
+    std::vector<Reminder> reminders;
+    std::string reminderLabel;
+    int reminderMinutes = 60;
+    int setYear = 1, setMonth = 0, setDay = 1, setHour = 8;
+    // Travel
+    float miles = 24;
+    int pace = 1;
+    int vehicle = 0;
+    bool difficult = false;
+    float hoursPerDay = 8;
 };
 
+WorldPageState& state();
+
+// Seasons of the campaign calendar (Calendar.md), or a default list.
 const std::vector<std::string>& seasons() {
-    static const std::vector<std::string> list = {"Spring", "Summer", "Monsoon", "Fall", "Winter"};
-    return list;
+    static const std::vector<std::string> fallback = {"Spring", "Summer", "Monsoon", "Fall", "Winter"};
+    const auto& c = state().calendar;
+    return c.valid() && !c.seasons.empty() ? c.seasons : fallback;
 }
 
 std::string regionsPath() { return dnd::userFile("region_biomes.txt"); }
 
 WorldPageState& state() {
-    static WorldPageState s;
+    static WorldPageState s; // NOLINT: function-local singleton
     if (!s.loaded) {
         s.loaded = true;
         s.lists = dnd::loadWorldLists(dnd::assetPath("data/world.txt"));
@@ -486,6 +522,359 @@ void DrawNames(ToolContext& ctx, WorldPageState& s) {
     if (!lines.empty()) SaveButton("names_save", "Names and hooks", lines);
 }
 
+// ---- Calendar & clock ---------------------------------------------------------------------------
+
+// Finds and parses the world calendar note (a note called "...Calendar" with a months list).
+void loadCalendar(WorldPageState& s) {
+    if (!vaultStore().ready() || s.calendarFor == vaultStore().index().generation()) return;
+    const dnd::VaultIndex& vault = vaultStore().index();
+    s.calendarFor = vault.generation();
+    s.calendar = {};
+    s.calendarPath.clear();
+    for (const auto& n : vault.notes()) {
+        if (!dnd::containsIgnoreCase(n.title, "calendar") || dnd::isProtectedFolder(n.folder)) continue;
+        if (const auto text = vault.text(n.path)) {
+            auto c = dnd::parseCalendarNote(*text);
+            if (c.valid()) {
+                s.calendar = std::move(c);
+                s.calendarPath = n.path;
+                s.dateFor = -1; // re-read the campaign date against this calendar (and sync the season)
+                break;
+            }
+        }
+    }
+}
+
+void syncSeason(WorldPageState& s) {
+    if (!s.autoSeason || !s.calendar.valid()) return;
+    const std::string season = dnd::seasonOf(s.now, s.calendar);
+    const auto& list = seasons();
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (list[i] == season) s.season = static_cast<int>(i);
+}
+
+void loadDate(WorldPageState& s) {
+    CampaignStore& camp = campaigns();
+    const int gen = camp.active() ? camp.generation : -2;
+    if (s.dateFor == gen) return;
+    s.dateFor = gen;
+    s.now = camp.active() ? dnd::gameTimeFromString(camp.campaign->property("game-date"), s.calendar) : dnd::GameTime{};
+    syncSeason(s);
+}
+
+void saveDate(const WorldPageState& s) {
+    if (campaigns().active()) campaigns().campaign->setProperty("game-date", dnd::gameTimeToString(s.now));
+}
+
+// Moves the clock; rolls the weather for every new day and ends reminders that ran out.
+void advanceClock(ToolContext& ctx, WorldPageState& s, long long minutes) {
+    if (!s.calendar.valid() || minutes <= 0) return;
+    const long long before = dnd::toMinutes(s.now, s.calendar);
+    s.now = dnd::advance(s.now, minutes, s.calendar);
+    const long long after = before + minutes;
+    syncSeason(s);
+    const long long newDays = after / 1440 - before / 1440;
+    if (!s.days.empty()) {
+        const std::string climate = dnd::kClimates[static_cast<std::size_t>(s.climate)];
+        const std::string season =
+            seasons()[static_cast<std::size_t>(std::clamp(s.season, 0, static_cast<int>(seasons().size()) - 1))];
+        for (long long d = 0; d < std::min<long long>(newDays, 14); ++d) {
+            s.days.push_back(dnd::nextWeather(s.days.back(), climate, season, ctx.rng));
+            if (s.days.size() > 14) s.days.erase(s.days.begin());
+        }
+    }
+    for (auto it = s.reminders.begin(); it != s.reminders.end();) {
+        if (it->ends <= after) {
+            Toast(ICON_FA_HOURGLASS_END "  " + it->label + " has run out", ToastKind::Info);
+            it = s.reminders.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    saveDate(s);
+}
+
+std::string clockText(double seconds) {
+    const int total = static_cast<int>(seconds);
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%d:%02d:%02d", total / 3600, (total / 60) % 60, total % 60);
+    return buffer;
+}
+
+std::string todayDate() {
+    const std::time_t t = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &t);
+#else
+    localtime_r(&t, &local);
+#endif
+    char buffer[16];
+    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
+    return buffer;
+}
+
+// Writes play time and the in-game dates to today's session note (properties + a summary).
+void WriteSessionNote(WorldPageState& s) {
+    const double played = s.timerElapsed + (s.timerRunning ? ImGui::GetTime() - s.timerStartedAt : 0.0);
+    const std::string start = s.sessionStarted ? dnd::formatGameTime(s.sessionStart, s.calendar) : "";
+    const std::string end = dnd::formatGameTime(s.now, s.calendar);
+    std::vector<std::string> lines = {"- Played: " + clockText(played)};
+    if (!start.empty())
+        lines.push_back("- In-game: " + start + " -> " + end);
+    else
+        lines.push_back("- In-game: " + end);
+    // Properties on today's session note, when it exists.
+    if (vaultStore().ready())
+        for (const auto& sn : CampaignSessions())
+            if (sn.date == todayDate()) {
+                const dnd::VaultIndex& vault = vaultStore().index();
+                if (const auto text = vault.text(sn.path)) {
+                    dnd::Note note = dnd::Note::parse(*text);
+                    if (s.sessionStarted) note.set("game-date-start", dnd::gameTimeToString(s.sessionStart));
+                    note.set("game-date-end", dnd::gameTimeToString(s.now));
+                    dnd::writeFileAtomic(vault.absolutePath(sn.path), note.serialize());
+                }
+            }
+    AppendToSession("Session clock", lines);
+}
+
+void DrawCalendarEditor(WorldPageState& s) {
+    if (s.editCalendar) {
+        s.weekdayEdit = s.calendar.weekdays;
+        if (s.weekdayEdit.empty()) s.weekdayEdit.resize(7);
+        ImGui::OpenPopup("Weekday names");
+        s.editCalendar = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal("Weekday names", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::TextColored(palette().textMuted, "Saved into the \"Days\" list of %s", s.calendarPath.c_str());
+    for (std::size_t i = 0; i < s.weekdayEdit.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+        ImGui::InputTextWithHint("##day", ("Day " + std::to_string(i + 1)).c_str(), &s.weekdayEdit[i]);
+        ImGui::PopID();
+    }
+    if (ui::PrimaryButton("Save to the calendar note")) {
+        const dnd::VaultIndex& vault = vaultStore().index();
+        if (const auto text = vault.text(s.calendarPath)) {
+            std::string error;
+            if (dnd::writeFileAtomic(vault.absolutePath(s.calendarPath),
+                                     dnd::calendarNoteWithWeekdays(*text, s.weekdayEdit), &error)) {
+                vaultStore().refreshSoon();
+                s.calendar.weekdays = s.weekdayEdit;
+                Toast("Saved the weekday names", ToastKind::Success);
+            } else {
+                Toast("Couldn't save: " + error, ToastKind::Error);
+            }
+        }
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void DrawClock(ToolContext& ctx, WorldPageState& s) {
+    const Palette& p = palette();
+    loadCalendar(s);
+    loadDate(s);
+    if (!s.calendar.valid()) {
+        ImGui::TextWrapped(
+            "No calendar note found. Add a note called \"Calendar\" with \"## Months\" (a numbered list) to "
+            "your vault, like Sagar's Celecian Calendar.");
+        return;
+    }
+    if (!campaigns().active())
+        ImGui::TextColored(p.warning, "Open a campaign to keep its date (each campaign has its own).");
+    {
+        ScopedFont font(fonts().heading, 1.2f);
+        ImGui::TextUnformatted(dnd::formatGameTime(s.now, s.calendar).c_str());
+    }
+    const std::string season = dnd::seasonOf(s.now, s.calendar);
+    ImGui::TextColored(p.textMuted, "%s%s%s", s.calendar.name.c_str(), season.empty() ? "" : " - ", season.c_str());
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_PEN, "Name the weekdays")) s.editCalendar = true;
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_CALENDAR_DAYS, "Set the date")) {
+        s.setYear = s.now.year;
+        s.setMonth = s.now.month;
+        s.setDay = s.now.day;
+        s.setHour = s.now.minute / 60;
+        ImGui::OpenPopup("set_date");
+    }
+    if (ImGui::BeginPopup("set_date")) {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+        ImGui::InputInt("Year", &s.setYear);
+        std::vector<const char*> months;
+        for (const auto& m : s.calendar.months) months.push_back(m.name.c_str());
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+        ImGui::Combo("Month", &s.setMonth, months.data(), static_cast<int>(months.size()));
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+        ImGui::InputInt("Day", &s.setDay);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+        ImGui::InputInt("Hour", &s.setHour);
+        s.setYear = std::max(1, s.setYear);
+        s.setDay = std::clamp(s.setDay, 1, s.calendar.months[static_cast<std::size_t>(s.setMonth)].days);
+        s.setHour = std::clamp(s.setHour, 0, 23);
+        if (ui::PrimaryButton("Set")) {
+            s.now = {s.setYear, s.setMonth, s.setDay, s.setHour * 60};
+            syncSeason(s);
+            saveDate(s);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    // Advance.
+    struct Step {
+        const char* label;
+        long long minutes;
+        const char* tip;
+    };
+    static const Step steps[] = {{"+10 min", 10, "10 minutes"},
+                                 {"+1 h", 60, "1 hour"},
+                                 {ICON_FA_MUG_HOT " Short rest", 60, "Short rest: 1 hour"},
+                                 {ICON_FA_BED " Long rest", 8 * 60, "Long rest: 8 hours"},
+                                 {"+1 day", 1440, "1 day"}};
+    for (std::size_t i = 0; i < std::size(steps); ++i) {
+        if (i) ImGui::SameLine();
+        if (ImGui::Button(steps[i].label)) advanceClock(ctx, s, steps[i].minutes);
+        ui::Tooltip(steps[i].tip);
+    }
+    ImGui::Checkbox("Weather follows the season", &s.autoSeason);
+
+    // Session timer.
+    ImGui::Spacing();
+    ui::SectionLabel("Session timer");
+    const double elapsed = s.timerElapsed + (s.timerRunning ? ImGui::GetTime() - s.timerStartedAt : 0.0);
+    {
+        ScopedFont font(fonts().heading, 1.1f);
+        ImGui::TextUnformatted(clockText(elapsed).c_str());
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(s.timerRunning ? ICON_FA_PAUSE "  Pause" : ICON_FA_PLAY "  Start")) {
+        if (s.timerRunning) {
+            s.timerElapsed += ImGui::GetTime() - s.timerStartedAt;
+        } else {
+            s.timerStartedAt = ImGui::GetTime();
+            if (!s.sessionStarted) {
+                s.sessionStart = s.now;
+                s.sessionStarted = true;
+            }
+        }
+        s.timerRunning = !s.timerRunning;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reset")) {
+        s.timerRunning = false;
+        s.timerElapsed = 0;
+        s.sessionStarted = false;
+    }
+    if (campaigns().active()) {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Write to session note")) WriteSessionNote(s);
+        ui::Tooltip("Adds play time and the in-game dates to today's session note (and its properties)");
+    }
+
+    // Reminders.
+    ImGui::Spacing();
+    ui::SectionLabel("Reminders (in-game time)");
+    static const std::pair<const char*, int> presets[] = {
+        {"Torch", 60}, {"Light spell", 60}, {"Short rest", 60}, {"Long rest", 480}, {"Rations", 1440}};
+    for (std::size_t i = 0; i < std::size(presets); ++i) {
+        if (i) ImGui::SameLine();
+        if (ImGui::SmallButton(presets[i].first))
+            s.reminders.push_back({presets[i].first, dnd::toMinutes(s.now, s.calendar) + presets[i].second});
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    ImGui::InputTextWithHint("##rem", "Custom, e.g. Bless", &s.reminderLabel);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+    ImGui::InputInt("min", &s.reminderMinutes);
+    s.reminderMinutes = std::clamp(s.reminderMinutes, 1, 60 * 24 * 30);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(dnd::trim(s.reminderLabel).empty());
+    if (ImGui::SmallButton(ICON_FA_PLUS "##addrem")) {
+        s.reminders.push_back({dnd::trim(s.reminderLabel), dnd::toMinutes(s.now, s.calendar) + s.reminderMinutes});
+        s.reminderLabel.clear();
+    }
+    ImGui::EndDisabled();
+    const long long nowMin = dnd::toMinutes(s.now, s.calendar);
+    int remove = -1;
+    for (std::size_t i = 0; i < s.reminders.size(); ++i) {
+        const auto& r = s.reminders[i];
+        ImGui::PushID(static_cast<int>(i));
+        const long long left = r.ends - nowMin;
+        ImGui::Text("%s", r.label.c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(left <= 10 ? p.warning : p.textMuted, "%lld h %02lld min left", left / 60, left % 60);
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_FA_XMARK)) remove = static_cast<int>(i);
+        ImGui::PopID();
+    }
+    if (remove >= 0) s.reminders.erase(s.reminders.begin() + remove);
+    DrawCalendarEditor(s);
+}
+
+// ---- Travel ------------------------------------------------------------------------------------
+
+void DrawTravel(ToolContext& ctx, WorldPageState& s) {
+    const Palette& p = palette();
+    struct Vehicle {
+        const char* name;
+        double mph;
+    };
+    static const Vehicle vehicles[] = {{"On foot / mounted", 0}, {"Rowboat", 1.5}, {"Keelboat", 1}, {"Longship", 3},
+                                       {"Sailing ship", 2},      {"Warship", 2.5}, {"Galley", 4}};
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+    ImGui::InputFloat("miles", &s.miles, 1, 10, "%.0f");
+    s.miles = std::clamp(s.miles, 0.0f, 10000.0f);
+    ImGui::SameLine();
+    std::vector<const char*> names;
+    for (const auto& v : vehicles) names.push_back(v.name);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    ImGui::Combo("##vehicle", &s.vehicle, names.data(), static_cast<int>(names.size()));
+    if (s.vehicle == 0) {
+        const char* paces[] = {"Slow", "Normal", "Fast"};
+        ui::SegmentedControl("pace", paces, 3, &s.pace);
+        ImGui::SameLine();
+    }
+    ImGui::Checkbox("Difficult terrain", &s.difficult);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+    ImGui::SliderFloat("##hours", &s.hoursPerDay, 1, s.vehicle == 0 ? 16 : 24, "%.0f h travel a day");
+    ui::Tooltip("Beyond 8 hours a day on foot is a forced march. Ships with a full crew can sail 24 hours.");
+
+    dnd::TravelPlan plan;
+    plan.miles = s.miles;
+    plan.pace = static_cast<dnd::TravelPace>(s.pace);
+    plan.mph = vehicles[s.vehicle].mph;
+    plan.difficultTerrain = s.difficult;
+    plan.hoursPerDay = s.hoursPerDay;
+    const auto r = dnd::planTravel(plan);
+    ImGui::Text("%.1f mph, %.1f hours of travel: %d %s", r.mph, r.hours, r.days, r.days == 1 ? "day" : "days");
+    if (!r.paceEffect.empty()) ImGui::TextColored(p.textMuted, "%s", r.paceEffect.c_str());
+    if (!r.forcedMarchDcs.empty() && s.vehicle == 0) {
+        std::string dcs;
+        for (int dc : r.forcedMarchDcs) dcs += (dcs.empty() ? "" : ", ") + std::to_string(dc);
+        ImGui::TextColored(p.warning, "Forced march: CON saves DC %s each day (exhaustion on a failure)", dcs.c_str());
+    }
+    ImGui::BeginDisabled(!s.calendar.valid());
+    if (ui::PrimaryButton(ICON_FA_ROUTE "  Travel (advance the clock)")) {
+        // Travelling days, then resting until the next morning between them.
+        const long long minutes = static_cast<long long>(r.days - 1) * 1440 + std::llround(r.hoursLastDay * 60);
+        advanceClock(ctx, s, minutes);
+        PushHistory("world", ICON_FA_ROUTE, "Travel",
+                    std::to_string(static_cast<int>(s.miles)) + " miles in " + std::to_string(r.days) + " days");
+        Toast("Arrived: " + dnd::formatGameTime(s.now, s.calendar), ToastKind::Success);
+    }
+    ImGui::EndDisabled();
+    if (!s.days.empty()) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "Weather is rolled for each new day");
+    }
+}
+
 } // namespace
 
 void DrawWorldPage(ToolContext& ctx) {
@@ -501,9 +890,17 @@ void DrawWorldPage(ToolContext& ctx) {
     ui::BeginCard("weather", "Weather", ICON_FA_CLOUD_SUN);
     DrawWeather(ctx, s);
     ui::EndCard();
+    ImGui::Spacing();
+    ui::BeginCard("travel", "Travel", ICON_FA_ROUTE);
+    DrawTravel(ctx, s);
+    ui::EndCard();
     ImGui::EndChild();
     if (twoColumns) ImGui::SameLine();
     ImGui::BeginChild("##world_right", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+    ui::BeginCard("clock", "Calendar and clock", ICON_FA_CALENDAR_DAYS);
+    DrawClock(ctx, s);
+    ui::EndCard();
+    ImGui::Spacing();
     ui::BeginCard("names", "Names, hooks and rumors", ICON_FA_SIGNATURE);
     DrawNames(ctx, s);
     ui::EndCard();

@@ -553,6 +553,16 @@ std::string Campaign::property(const std::string& key) const {
     return text ? Note::parse(*text).get(key, "") : "";
 }
 
+bool Campaign::setProperty(const std::string& key, const std::string& value, std::string* error) const {
+    const std::string path = join(dataDir(), "Campaign.md");
+    Note note = Note::parse(readFile(path).value_or(""));
+    if (value.empty())
+        note.remove(key);
+    else
+        note.set(key, value);
+    return writeFileAtomic(path, note.serialize(), error);
+}
+
 bool Campaign::setSessionGroup(const std::string& group, std::string* error) const {
     const std::string path = join(dataDir(), "Campaign.md");
     Note note = Note::parse(readFile(path).value_or(""));

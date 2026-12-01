@@ -1,0 +1,278 @@
+#include "core/calendar.h"
+
+#include "core/note.h"
+#include "core/text.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <sstream>
+
+namespace dnd {
+
+namespace {
+
+std::vector<std::string> lines(const std::string& text) {
+    std::vector<std::string> out;
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        out.push_back(line);
+    }
+    return out;
+}
+
+// "3. Mutal (Loa month) W" -> {"Mutal (Loa month) W"}; non-list lines -> nullopt-like "".
+bool numberedItem(const std::string& line, std::string& item) {
+    const std::string t = trim(line);
+    std::size_t i = 0;
+    while (i < t.size() && std::isdigit(static_cast<unsigned char>(t[i]))) ++i;
+    if (i == 0 || i >= t.size() || t[i] != '.') return false;
+    item = trim(t.substr(i + 1));
+    return true;
+}
+
+std::string headingOf(const std::string& line) {
+    const std::string t = trim(line);
+    if (t.empty() || t[0] != '#') return "";
+    const auto start = t.find_first_not_of('#');
+    if (start == std::string::npos) return "";
+    std::string h = toLower(trim(t.substr(start)));
+    while (!h.empty() && h.back() == ':') h.pop_back();
+    return h;
+}
+
+// Season by abbreviation: "Spr" -> "Spring", "M" -> "Monsoon", "W" -> "Winter".
+std::string seasonFor(const std::string& code, const std::vector<std::string>& seasons) {
+    if (code.empty()) return "";
+    const std::string c = toLower(code);
+    for (const auto& s : seasons)
+        if (toLower(s).rfind(c, 0) == 0) return s;
+    return "";
+}
+
+int numberBefore(const std::string& text, const std::string& word) {
+    const std::string t = toLower(text);
+    const auto pos = t.find(word);
+    if (pos == std::string::npos) return 0;
+    std::size_t end = pos;
+    while (end > 0 && t[end - 1] == ' ') --end;
+    std::size_t start = end;
+    while (start > 0 && std::isdigit(static_cast<unsigned char>(t[start - 1]))) --start;
+    return start < end ? std::stoi(t.substr(start, end - start)) : 0;
+}
+
+} // namespace
+
+int Calendar::daysPerYear() const {
+    int total = 0;
+    for (const auto& m : months) total += m.days;
+    return std::max(1, total);
+}
+
+std::string Calendar::weekdayName(int index) const {
+    if (index >= 0 && index < static_cast<int>(weekdays.size()) &&
+        !trim(weekdays[static_cast<std::size_t>(index)]).empty())
+        return weekdays[static_cast<std::size_t>(index)];
+    return "Day " + std::to_string(index + 1);
+}
+
+Calendar parseCalendarNote(const std::string& markdown) {
+    Calendar c;
+    const Note note = Note::parse(markdown);
+    std::string section;
+    int daysPerMonth = 0, weekLength = 0;
+    std::vector<std::string> monthItems;
+    for (const auto& line : lines(note.body)) {
+        const std::string t = trim(line);
+        if (t.rfind("# ", 0) == 0 && section.empty() && c.name == "Calendar") c.name = trim(t.substr(2));
+        if (const std::string h = headingOf(line); !h.empty()) {
+            section = h;
+            continue;
+        }
+        if (daysPerMonth == 0) daysPerMonth = numberBefore(t, "days each");
+        if (weekLength == 0) weekLength = numberBefore(t, "day week");
+        std::string item;
+        const bool listed = numberedItem(line, item);
+        if (section.rfind("season", 0) == 0 && listed && !item.empty()) c.seasons.push_back(item);
+        if (section.rfind("month", 0) == 0 && listed && !item.empty()) monthItems.push_back(item);
+        if ((section.rfind("day", 0) == 0 || section.rfind("week", 0) == 0) && listed) c.weekdays.push_back(item);
+    }
+    for (const auto& item : monthItems) {
+        CalendarMonth m;
+        m.days = daysPerMonth > 0 ? daysPerMonth : 30;
+        std::string rest = item;
+        // Name: up to "(" or the first double space / marker.
+        const auto paren = rest.find('(');
+        if (paren != std::string::npos) {
+            m.name = trim(rest.substr(0, paren));
+            const auto close = rest.find(')', paren);
+            m.note = close == std::string::npos ? "" : trim(rest.substr(paren + 1, close - paren - 1));
+            rest = close == std::string::npos ? "" : rest.substr(close + 1);
+        } else {
+            const auto space = rest.find(' ');
+            m.name = trim(rest.substr(0, space));
+            rest = space == std::string::npos ? "" : rest.substr(space);
+        }
+        // Remaining tokens: "*** Sum" -> season code is the last word.
+        std::istringstream words(rest);
+        std::string word, last;
+        while (words >> word)
+            if (word.find_first_not_of('*') != std::string::npos) last = word;
+        m.season = seasonFor(last, c.seasons);
+        if (!m.name.empty()) c.months.push_back(std::move(m));
+    }
+    if (weekLength > 0) c.weekdays.resize(static_cast<std::size_t>(weekLength));
+    return c;
+}
+
+std::string calendarNoteWithWeekdays(const std::string& markdown, const std::vector<std::string>& weekdays) {
+    const auto all = lines(markdown);
+    std::vector<std::string> out;
+    bool inDays = false, written = false, sawDays = false;
+    auto writeList = [&] {
+        for (std::size_t i = 0; i < weekdays.size(); ++i)
+            out.push_back(std::to_string(i + 1) + ". " + trim(weekdays[i]));
+        written = true;
+    };
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        const std::string& line = all[i];
+        const std::string h = headingOf(line);
+        if (!h.empty()) {
+            if (inDays && !written) writeList();
+            inDays = h.rfind("day", 0) == 0;
+            sawDays = sawDays || inDays;
+            out.push_back(line);
+            continue;
+        }
+        std::string item;
+        if (inDays && numberedItem(line, item)) {
+            if (!written) writeList(); // replace the old list in place
+            continue;
+        }
+        out.push_back(line);
+    }
+    if (inDays && !written) writeList();
+    if (!sawDays) {
+        out.emplace_back("");
+        out.emplace_back("## Days");
+        out.emplace_back("");
+        writeList();
+    }
+    std::string text;
+    for (const auto& l : out) text += l + "\n";
+    if (!markdown.empty() && markdown.back() != '\n' && !text.empty()) text.pop_back();
+    return text;
+}
+
+long long toMinutes(const GameTime& t, const Calendar& c) {
+    long long days = static_cast<long long>(t.year - 1) * c.daysPerYear();
+    for (int m = 0; m < t.month && m < static_cast<int>(c.months.size()); ++m)
+        days += c.months[static_cast<std::size_t>(m)].days;
+    days += t.day - 1;
+    return days * 1440 + t.minute;
+}
+
+GameTime fromMinutes(long long minutes, const Calendar& c) {
+    GameTime t;
+    if (minutes < 0) minutes = 0;
+    t.minute = static_cast<int>(minutes % 1440);
+    long long days = minutes / 1440;
+    const int perYear = c.daysPerYear();
+    t.year = static_cast<int>(days / perYear) + 1;
+    days %= perYear;
+    t.month = 0;
+    while (t.month + 1 < static_cast<int>(c.months.size()) &&
+           days >= c.months[static_cast<std::size_t>(t.month)].days) {
+        days -= c.months[static_cast<std::size_t>(t.month)].days;
+        ++t.month;
+    }
+    t.day = static_cast<int>(days) + 1;
+    return t;
+}
+
+GameTime advance(const GameTime& t, long long minutes, const Calendar& c) {
+    if (!c.valid()) return t;
+    return fromMinutes(toMinutes(t, c) + minutes, c);
+}
+
+std::string timeOfDay(int minute) {
+    const int h = minute / 60;
+    if (h < 5) return "night";
+    if (h < 7) return "dawn";
+    if (h < 12) return "morning";
+    if (h < 14) return "midday";
+    if (h < 18) return "afternoon";
+    if (h < 20) return "dusk";
+    return "night";
+}
+
+std::string seasonOf(const GameTime& t, const Calendar& c) {
+    if (t.month < 0 || t.month >= static_cast<int>(c.months.size())) return "";
+    return c.months[static_cast<std::size_t>(t.month)].season;
+}
+
+int weekdayIndex(const GameTime& t, const Calendar& c) {
+    const int week = std::max<int>(1, static_cast<int>(c.weekdays.size()));
+    return static_cast<int>((toMinutes(t, c) / 1440) % week);
+}
+
+std::string formatGameTime(const GameTime& t, const Calendar& c) {
+    if (!c.valid()) return "";
+    char clock[16];
+    std::snprintf(clock, sizeof(clock), "%02d:%02d", t.minute / 60, t.minute % 60);
+    std::string s;
+    if (!c.weekdays.empty()) s = c.weekdayName(weekdayIndex(t, c)) + ", ";
+    s += std::to_string(t.day) + " " +
+         c.months[static_cast<std::size_t>(std::clamp(t.month, 0, static_cast<int>(c.months.size()) - 1))].name +
+         ", Year " + std::to_string(t.year) + ", " + clock + " (" + timeOfDay(t.minute) + ")";
+    return s;
+}
+
+std::string gameTimeToString(const GameTime& t) {
+    char buffer[48];
+    std::snprintf(buffer, sizeof(buffer), "%d-%02d-%02d %02d:%02d", t.year, t.month + 1, t.day, t.minute / 60,
+                  t.minute % 60);
+    return buffer;
+}
+
+GameTime gameTimeFromString(const std::string& text, const Calendar& c) {
+    GameTime t;
+    int y = 0, m = 0, d = 0, hh = 8, mm = 0;
+    const int n = std::sscanf(text.c_str(), "%d-%d-%d %d:%d", &y, &m, &d, &hh, &mm);
+    if (n < 3) return t;
+    t.year = std::max(1, y);
+    t.month = std::clamp(m - 1, 0, std::max(0, static_cast<int>(c.months.size()) - 1));
+    const int monthDays = c.valid() ? c.months[static_cast<std::size_t>(t.month)].days : 30;
+    t.day = std::clamp(d, 1, monthDays);
+    t.minute = std::clamp(hh, 0, 23) * 60 + std::clamp(mm, 0, 59);
+    return t;
+}
+
+double paceMph(TravelPace pace) { return pace == TravelPace::Slow ? 2.0 : pace == TravelPace::Fast ? 4.0 : 3.0; }
+
+TravelResult planTravel(const TravelPlan& plan) {
+    TravelResult r;
+    r.mph = plan.mph > 0 ? plan.mph : paceMph(plan.pace);
+    if (plan.difficultTerrain) r.mph /= 2.0;
+    r.hours = r.mph > 0 ? std::max(0.0, plan.miles) / r.mph : 0.0;
+    const double perDay = std::max(1.0, plan.hoursPerDay);
+    r.days = std::max(1, static_cast<int>(std::ceil(r.hours / perDay - 1e-9)));
+    r.hoursLastDay = r.hours - perDay * (r.days - 1);
+    // Forced march: each hour past 8 in a day calls for a CON save, DC 10 + 1 per hour past 8.
+    const int extra = static_cast<int>(std::ceil(std::min(perDay, r.hours) - 8.0 - 1e-9));
+    for (int h = 1; h <= extra; ++h) r.forcedMarchDcs.push_back(10 + h);
+    if (plan.mph <= 0) {
+        if (plan.pace == TravelPace::Fast)
+            r.paceEffect = "Fast pace: -5 to passive Wisdom (Perception)";
+        else if (plan.pace == TravelPace::Slow)
+            r.paceEffect = "Slow pace: the group can travel stealthily";
+        else
+            r.paceEffect = "Normal pace";
+    }
+    return r;
+}
+
+} // namespace dnd
