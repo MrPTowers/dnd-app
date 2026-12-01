@@ -3,6 +3,7 @@
 #include "core/ability_scores.h"
 #include "core/dice_roller.h"
 #include "core/settings.h"
+#include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
@@ -159,6 +160,23 @@ const dnd::Monster* FindMonster(const std::string& key) {
 }
 
 const std::vector<const dnd::Monster*>& MonstersForEdition() { return cache().forEdition; }
+
+const dnd::Monster* FindMonsterByName(const std::string& name) {
+    if (name.empty()) return nullptr;
+    static const std::unordered_map<std::string, std::string> renamed2024 = {{"veteran", "Warrior Veteran"},
+                                                                             {"thug", "Tough"},
+                                                                             {"acolyte", "Priest Acolyte"},
+                                                                             {"apprentice wizard", "Mage Apprentice"},
+                                                                             {"bard", "Performer"}};
+    std::string wanted = name;
+    if (settings().rulesEdition == 2024)
+        if (const auto it = renamed2024.find(dnd::toLower(name)); it != renamed2024.end()) wanted = it->second;
+    for (const auto* m : cache().forEdition)
+        if (dnd::equalsIgnoreCase(m->name, wanted)) return m;
+    for (const auto& m : fiveTools().data.monsters)
+        if (dnd::equalsIgnoreCase(m.name, name)) return &m;
+    return nullptr;
+}
 
 int MonsterSaveBonus(const dnd::Monster& m, int ability) {
     static const char* names[] = {"Str ", "Dex ", "Con ", "Int ", "Wis ", "Cha "};

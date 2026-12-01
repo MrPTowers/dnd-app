@@ -1,0 +1,173 @@
+# Tables for the NPC generator.
+# [field] starts a section; every following non-empty line is one entry.
+# Occupations may name a 5etools stat block after " | " (used for the quick stat block).
+# Add your own entries in the campaign's "DnD Toolbox/NPC Tables.md" note (## Occupation, ...).
+
+[occupation]
+Blacksmith | Commoner
+Innkeeper | Commoner
+Farmer | Commoner
+Fisher | Commoner
+Merchant | Commoner
+Baker | Commoner
+Tanner | Commoner
+Carpenter | Commoner
+Herbalist | Commoner
+Midwife | Commoner
+Stablehand | Commoner
+Miller | Commoner
+Brewer | Commoner
+Cartographer | Commoner
+Scribe | Commoner
+Shepherd | Commoner
+Town guard | Guard
+City watch sergeant | Veteran
+Caravan guard | Guard
+Mercenary | Thug
+Bounty hunter | Scout
+Hunter | Scout
+Ranger of the wilds | Scout
+Priest | Priest
+Temple acolyte | Acolyte
+Hedge wizard | Apprentice Wizard
+Court mage | Mage
+Alchemist | Commoner
+Noble | Noble
+Courtier | Noble
+Knight errant | Knight
+Retired soldier | Veteran
+Pickpocket | Bandit
+Smuggler | Bandit
+Fence | Spy
+Informant | Spy
+Thieves' guild enforcer | Thug
+Cult initiate | Cultist
+Bard | Bard
+Sailor | Bandit
+Ship captain | Bandit Captain
+Gladiator | Gladiator
+Druid of the old grove | Druid
+Barkeep | Commoner
+Gravedigger | Commoner
+Tax collector | Commoner
+Jeweler | Commoner
+Tailor | Commoner
+Street urchin | Commoner
+Beggar | Commoner
+
+[appearance]
+Missing two fingers on the left hand
+Burn scar across one cheek
+Piercing pale eyes
+Elaborately braided hair
+Wears far too much jewelry
+Patched, travel-stained clothes
+Unusually tall and gangly
+Short and broad-shouldered
+Ink-stained fingers
+A crooked, often-broken nose
+Freckles everywhere
+Shaved head with a tattooed scalp
+Always wears gloves
+Immaculately groomed
+Smells strongly of smoke
+Mismatched eyes
+Walks with a limp and a cane
+Wears a holy symbol openly
+Bright, flamboyant clothing
+Weathered, sun-darkened skin
+Gold tooth that flashes when smiling
+A deep voice at odds with a slight frame
+Nervous, darting eyes
+Ritual scars on both forearms
+
+[trait]
+Friendly and talkative
+Suspicious of strangers
+Honest to a fault
+Greedy but fair in a deal
+Quick to anger, quick to forgive
+Deeply superstitious
+Dryly sarcastic
+Hopelessly romantic
+Pious and judgmental
+Cowardly but clever
+Brave to the point of recklessness
+Lazy and easily distracted
+Ambitious and calculating
+Gentle and patient
+Boastful about past deeds
+Melancholy and quiet
+Curious about everything
+Rude to anyone above their station
+Fiercely loyal to friends
+Generous with what little they have
+
+[motivation]
+Pay off a dangerous debt
+Protect their family at any cost
+Find a missing sibling
+Earn a place among the nobility
+Get revenge on a former partner
+Atone for a terrible mistake
+Uncover a long-buried secret
+Leave this town for good
+Keep a forbidden love hidden
+Prove themselves to a stern parent
+Gather enough coin to retire
+Spread the word of their faith
+Win back a lost reputation
+Find a cure for a sick friend
+Destroy a rival's business
+Recover a stolen heirloom
+Serve the crown faithfully
+See the ocean before they die
+
+[mannerism]
+Taps fingers constantly
+Never makes eye contact
+Laughs at their own jokes
+Speaks in the third person
+Chews on a stalk of grass or a pipe
+Fidgets with a coin
+Uses big words incorrectly
+Stares intently while listening
+Whistles tunelessly
+Interrupts often
+Cracks knuckles before answering
+Keeps glancing at the door
+Quotes proverbs for every occasion
+Overly formal with everyone
+Touches people when talking
+
+[voice]
+Gravelly whisper
+Booming and theatrical
+High-pitched and quick
+Slow, drawn-out drawl
+Thick regional accent
+Soft-spoken and melodic
+Stutters when nervous
+Clipped and military
+Nasal and whiny
+Warm and grandmotherly
+Mumbling, hard to hear
+Sing-song cadence
+
+[quirk]
+Collects buttons from everyone they meet
+Afraid of cats
+Names all of their tools
+Keeps a journal of everyone's lies
+Refuses to say a certain word
+Always eats dessert first
+Believes they were royalty in a past life
+Can't resist a wager
+Talks to a pet rat in their pocket
+Hums the same song endlessly
+Never sits with their back to a door
+Insists on being paid in copper only
+Collects teeth
+Writes terrible poetry
+Is secretly afraid of the dark
+Keeps a lucky stone they rub for courage
