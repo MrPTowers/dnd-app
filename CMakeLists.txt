@@ -46,6 +46,10 @@ add_library(dnd_core STATIC
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 target_link_libraries(dnd_core PRIVATE nlohmann_json::nlohmann_json)
+if(WIN32)
+    # Keep <windows.h> from defining min/max (and other short) macros.
+    target_compile_definitions(dnd_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
 dnd_set_warnings(dnd_core)
 
 # 2. GUI APPLICATION

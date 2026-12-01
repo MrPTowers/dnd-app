@@ -312,8 +312,8 @@ void SetAppIcon(GLFWwindow* window) {
 #ifdef DND_GLFW_HAS_PLATFORMS
     if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) return; // Wayland doesn't support window icons
 #endif
-    std::vector<unsigned char> small = drawIcon(32), large = drawIcon(64);
-    GLFWimage images[2] = {{32, 32, small.data()}, {64, 64, large.data()}};
+    std::vector<unsigned char> icon32 = drawIcon(32), icon64 = drawIcon(64);
+    GLFWimage images[2] = {{32, 32, icon32.data()}, {64, 64, icon64.data()}};
     glfwSetWindowIcon(window, 2, images);
 }
 
