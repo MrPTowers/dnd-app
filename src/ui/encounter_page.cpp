@@ -1,10 +1,16 @@
+#include "core/campaign.h"
 #include "core/encounter.h"
+#include "core/note.h"
+#include "core/statblock.h"
+#include "core/text.h"
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
+#include "ui/markdown_view.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_store.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -60,12 +66,133 @@ struct EncounterPageState {
     AddForm form;
     EditBuffer edit;
     int exactHp = 0;
-    int lastActiveId = 0; // for auto-scrolling to the active row
+    int lastActiveId = 0;  // for auto-scrolling to the active row
+    std::string notePanel; // vault note shown beside the tracker ("" = closed)
+    std::string statblockSearch;
+    int statblockCount = 1;
 };
 
 EncounterPageState& state() {
     static EncounterPageState s;
     return s;
+}
+
+// Vault note for a combatant: "Medire Thorne" or "Goblin 2" -> the "Goblin" note.
+const dnd::VaultNote* noteFor(const dnd::Combatant& c) {
+    VaultStore& vault = vaultStore();
+    if (!vault.ready()) return nullptr;
+    if (const auto* n = vault.index().resolve(c.name)) return n;
+    std::string base = c.name;
+    while (!base.empty() && std::isdigit(static_cast<unsigned char>(base.back()))) base.pop_back();
+    base = dnd::trim(base);
+    return base.empty() || base == c.name ? nullptr : vault.index().resolve(base);
+}
+
+void addStatblock(const dnd::Statblock& sb, int count) {
+    dnd::Encounter& e = state().encounter;
+    for (int i = 1; i <= count; ++i) {
+        dnd::Combatant c;
+        c.name = count > 1 ? sb.name + " " + std::to_string(i) : sb.name;
+        c.initiativeModifier = sb.initiativeModifier;
+        c.maxHp = c.hp = sb.hitPoints;
+        c.armorClass = sb.armorClass;
+        e.add(c);
+    }
+    e.sortByInitiative();
+    Toast("Added " + (count > 1 ? std::to_string(count) + "x " : std::string()) + sb.name + " to the encounter",
+          ToastKind::Success);
+}
+
+// Saves a combatant as a Fantasy Statblocks note (campaign's DnD Toolbox/Monsters, or "Monsters").
+void saveAsStatblockNote(const dnd::Combatant& c, bool overwrite) {
+    VaultStore& vault = vaultStore();
+    if (!vault.ready()) return;
+    std::string base = c.name;
+    while (!base.empty() && std::isdigit(static_cast<unsigned char>(base.back()))) base.pop_back();
+    base = dnd::trim(base).empty() ? c.name : dnd::trim(base);
+    const std::string folder =
+        campaigns().active() ? campaigns().campaign->folder() + "/DnD Toolbox/Monsters" : std::string("Monsters");
+    const std::string rel = folder + "/" + dnd::safeNoteName(base) + ".md";
+    const std::string full = vault.index().absolutePath(rel);
+    if (!overwrite && dnd::fileStamp(full).exists) {
+        const dnd::Combatant copy = c;
+        ui::RequestConfirm("Replace " + rel + "?", "A stat block note with that name already exists.", "Replace",
+                           [copy] { saveAsStatblockNote(copy, true); });
+        return;
+    }
+    dnd::Statblock sb;
+    sb.name = base;
+    sb.armorClass = c.armorClass;
+    sb.hitPoints = c.maxHp;
+    sb.initiativeModifier = c.initiativeModifier;
+    const std::string text =
+        "---\ntags:\n  - monster\n  - dnd-toolbox/monster\n---\n# " + base + "\n\n" + dnd::statblockBlock(sb);
+    std::string error;
+    if (dnd::writeFileAtomic(full, text, &error)) {
+        vault.refreshSoon();
+        Toast("Saved " + rel, ToastKind::Success);
+    } else {
+        Toast("Couldn't save the stat block: " + error, ToastKind::Error);
+    }
+}
+
+void DrawStatblockPicker(EncounterPageState& s) {
+    VaultStore& vault = vaultStore();
+    static std::vector<dnd::VaultStatblock> blocks;
+    static int builtFor = -1;
+    if (vault.ready() && builtFor != vault.index().generation()) {
+        blocks = dnd::findStatblocks(vault.index());
+        builtFor = vault.index().generation();
+    }
+    if (!ImGui::BeginPopup("vault_statblocks")) return;
+    ImGui::TextUnformatted("Monsters from your vault (```statblock notes)");
+    ui::SearchBox("##sb_search", s.statblockSearch, "Filter", ImGui::GetFontSize() * 18);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+    ImGui::InputInt("How many", &s.statblockCount);
+    s.statblockCount = std::clamp(s.statblockCount, 1, 20);
+    if (blocks.empty()) ImGui::TextColored(palette().textMuted, "No stat blocks found in the vault yet.");
+    for (std::size_t i = 0; i < blocks.size(); ++i) {
+        const auto& b = blocks[i].statblock;
+        if (!dnd::containsIgnoreCase(b.name, s.statblockSearch)) continue;
+        ImGui::PushID(static_cast<int>(i));
+        const std::string label = b.name + "   AC " + std::to_string(b.armorClass) + "  HP " +
+                                  std::to_string(b.hitPoints) + (b.challenge.empty() ? "" : "  CR " + b.challenge);
+        if (ImGui::Selectable(label.c_str())) {
+            addStatblock(b, s.statblockCount);
+            ImGui::CloseCurrentPopup();
+        }
+        ui::Tooltip(blocks[i].notePath.c_str());
+        ImGui::PopID();
+    }
+    ImGui::EndPopup();
+}
+
+void DrawNotePanel(EncounterPageState& s, ToolContext& ctx) {
+    if (s.notePanel.empty() || !vaultStore().ready()) return;
+    const dnd::VaultIndex& vault = vaultStore().index();
+    const dnd::VaultNote* note = vault.find(s.notePanel);
+    if (!note) {
+        s.notePanel.clear();
+        return;
+    }
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 26, ImGui::GetFontSize() * 30), ImGuiCond_FirstUseEver);
+    bool open = true;
+    const std::string title = std::string(ICON_FA_NOTE_STICKY "  ") + note->title + "###encounter_note";
+    if (ImGui::Begin(title.c_str(), &open)) {
+        if (ImGui::SmallButton(ICON_FA_BOOK_OPEN "  Open in Notes")) OpenNoteInBrowser(ctx, note->path);
+        ImGui::Separator();
+        MarkdownContext md;
+        md.vault = &vault;
+        md.notePath = note->path;
+        md.rng = &ctx.rng;
+        md.openNote = [&s](const std::string& path) { s.notePanel = path; };
+        md.customBlock = [](const std::string& language, const std::string& code) {
+            return language == "statblock" && DrawStatblockCard(code);
+        };
+        if (const auto text = vault.text(note->path)) RenderMarkdown(dnd::Note::parse(*text).body, md);
+    }
+    ImGui::End();
+    if (!open) s.notePanel.clear();
 }
 
 // "Goblin 2" -> "Goblin 3"; "Ogre" -> "Ogre 2".
@@ -154,6 +281,11 @@ void DrawAddBar(EncounterPageState& s) {
     }
     ImGui::EndDisabled();
     ImGui::EndTable();
+    if (vaultStore().ready()) {
+        if (ImGui::SmallButton(ICON_FA_SCROLL "  From vault stat blocks")) ImGui::OpenPopup("vault_statblocks");
+        ui::Tooltip("Add monsters from ```statblock notes (Fantasy Statblocks) in your vault");
+        DrawStatblockPicker(s);
+    }
 }
 
 void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
@@ -291,6 +423,8 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
             s.encounter.add(copy);
             s.encounter.sortByInitiative();
         }
+        if (vaultStore().ready() && ImGui::MenuItem(ICON_FA_SCROLL "  Save as stat block note"))
+            saveAsStatblockNote(c, false);
         ImGui::Separator();
         if (ImGui::MenuItem(ICON_FA_TRASH "  Remove")) removeId = c.id;
         ImGui::EndPopup();
@@ -403,8 +537,16 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
         } else {
             ImGui::TextColored(c.isPlayer ? p.info : p.textMuted, "%s", c.isPlayer ? ICON_FA_USER : ICON_FA_DRAGON);
             ImGui::SameLine();
-            ScopedFont font(fonts().heading, 1.05f);
-            ImGui::TextUnformatted(c.name.c_str());
+            {
+                ScopedFont font(fonts().heading, 1.05f);
+                ImGui::TextUnformatted(c.name.c_str());
+            }
+            if (const dnd::VaultNote* note = noteFor(c)) {
+                ImGui::SameLine();
+                if (ui::IconButton(ICON_FA_NOTE_STICKY, ("Show the note: " + note->title).c_str(),
+                                   s.notePanel == note->path))
+                    s.notePanel = s.notePanel == note->path ? "" : note->path;
+            }
         }
         if (!defeatedOnly && ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kRowPayload)) {
@@ -491,9 +633,44 @@ void DemoEncounter(ToolContext& ctx) {
     }
 }
 
+bool DrawStatblockCard(const std::string& yaml) {
+    const auto sb = dnd::parseStatblock(yaml);
+    if (!sb) return false;
+    const Palette& p = palette();
+    ImGui::PushID(yaml.c_str());
+    ui::BeginCard("##statblock");
+    {
+        ScopedFont font(fonts().heading, 1.2f);
+        ImGui::TextColored(p.danger, ICON_FA_DRAGON);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(sb->name.c_str());
+    }
+    if (!sb->sizeType.empty()) ImGui::TextColored(p.textMuted, "%s", sb->sizeType.c_str());
+    ImGui::Text(ICON_FA_SHIELD_HALVED " AC %d     " ICON_FA_HEART " HP %d%s     Init %+d%s", sb->armorClass,
+                sb->hitPoints, sb->hitDice.empty() ? "" : (" (" + sb->hitDice + ")").c_str(), sb->initiativeModifier,
+                sb->challenge.empty() ? "" : ("     CR " + sb->challenge).c_str());
+    static const char* names[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+    for (int i = 0; i < 6; ++i) {
+        if (i) ImGui::SameLine(0, 18);
+        ImGui::TextColored(p.textMuted, "%s", names[i]);
+        ImGui::SameLine(0, 4);
+        ImGui::Text("%d", sb->stats[static_cast<std::size_t>(i)]);
+    }
+    static int count = 1;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.5f);
+    ImGui::InputInt("##count", &count, 1);
+    count = std::clamp(count, 1, 20);
+    ImGui::SameLine();
+    if (ui::PrimaryButton(ICON_FA_KHANDA "  Add to encounter")) addStatblock(*sb, count);
+    ui::EndCard();
+    ImGui::PopID();
+    return true;
+}
+
 void DrawEncounterPage(ToolContext& ctx) {
     EncounterPageState& s = state();
     dnd::Encounter& e = s.encounter;
+    DrawNotePanel(s, ctx);
 
     // Space / Shift+Space advance turns while this page has focus and no text field is active.
     if (e.started() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&

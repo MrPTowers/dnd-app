@@ -50,6 +50,9 @@ void DemoLoot(ToolContext& ctx);      // sample hoard for --demo
 void DrawDataSettings(ToolContext& ctx);
 void DrawVaultSettings(ToolContext& ctx);
 
+// Draws a ```statblock block as a card with "Add to encounter"; false if it can't be parsed.
+bool DrawStatblockCard(const std::string& yaml);
+
 // The encounter in progress (shared with autosave and campaigns).
 dnd::Encounter& CurrentEncounter();
 
