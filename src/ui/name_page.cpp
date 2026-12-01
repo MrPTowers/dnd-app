@@ -1,18 +1,27 @@
+#include "core/campaign.h"
 #include "core/config.h"
 #include "core/names.h"
 #include "core/spells.h" // line-list load/save helpers
+#include "core/statblock.h"
+#include "core/storage.h"
+#include "core/text.h"
 #include "core/user_paths.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_store.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
+
+#include <ctime>
 
 #include <algorithm>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -27,6 +36,7 @@ struct NamePageState {
     int count = 6;
     std::vector<std::string> results;
     std::vector<std::string> favorites;
+    std::string openNote; // vault note to open (set by the "already exists" button)
 };
 
 std::string favoritesPath() { return dnd::userFile("favorite_names.txt"); }
@@ -123,6 +133,110 @@ void DrawGenerator(ToolContext& ctx, NamePageState& s) {
         generate(ctx, s);
 }
 
+// ---- Vault: existing names and "Save as NPC note" ------------------------------------------
+
+struct NpcNoteDialog {
+    bool open = false;
+    std::string name, folder, templatePath;
+};
+
+NpcNoteDialog& npcDialog() {
+    static NpcNoteDialog d;
+    return d;
+}
+
+std::string todayDate() {
+    const std::time_t t = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &t);
+#else
+    localtime_r(&t, &local);
+#endif
+    char buffer[16];
+    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
+    return buffer;
+}
+
+void OpenNpcDialog(const std::string& name) {
+    const dnd::VaultIndex& vault = vaultStore().index();
+    NpcNoteDialog& d = npcDialog();
+    d.name = name;
+    d.folder = dnd::folderForTag(vault, "npc");
+    d.templatePath.clear();
+    for (const auto& n : vault.notes()) // prefer the vault's NPC template
+        if ((n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0) &&
+            dnd::containsIgnoreCase(n.title, "npc"))
+            d.templatePath = n.path;
+    d.open = true;
+}
+
+void DrawNpcDialog(ToolContext& ctx) {
+    NpcNoteDialog& d = npcDialog();
+    VaultStore& store = vaultStore();
+    if (d.open) {
+        ImGui::OpenPopup("Save as NPC note");
+        d.open = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal("Save as NPC note", nullptr,
+                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
+        return;
+    const dnd::VaultIndex& vault = store.index();
+    const float w = ImGui::GetFontSize() * 18;
+    ImGui::SetNextItemWidth(w);
+    ImGui::InputText("Name", &d.name);
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::BeginCombo("Folder", d.folder.empty() ? "(vault root)" : d.folder.c_str(),
+                          ImGuiComboFlags_HeightLarge)) {
+        for (const auto& f : vault.folders())
+            if (ImGui::Selectable(f.c_str(), f == d.folder)) d.folder = f;
+        ImGui::EndCombo();
+    }
+    ImGui::SetNextItemWidth(w);
+    const std::string tplLabel =
+        d.templatePath.empty() ? "Blank note" : std::filesystem::u8path(d.templatePath).stem().u8string();
+    if (ImGui::BeginCombo("Template", tplLabel.c_str())) {
+        if (ImGui::Selectable("Blank note", d.templatePath.empty())) d.templatePath.clear();
+        for (const auto& n : vault.notes())
+            if ((n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0) &&
+                ImGui::Selectable(n.title.c_str(), n.path == d.templatePath))
+                d.templatePath = n.path;
+        ImGui::EndCombo();
+    }
+    const std::string title = dnd::safeNoteName(d.name);
+    const std::string rel = (d.folder.empty() ? "" : d.folder + "/") + title + ".md";
+    const bool exists = vault.resolve(title) != nullptr;
+    if (exists)
+        ImGui::TextColored(palette().warning, ICON_FA_TRIANGLE_EXCLAMATION "  A note called %s already exists.",
+                           title.c_str());
+    ImGui::BeginDisabled(dnd::trim(d.name).empty() || dnd::fileStamp(vault.absolutePath(rel)).exists);
+    if (ui::PrimaryButton("Create note")) {
+        std::string text = "---\ntags:\n  - npc\n---\n# " + title + "\n";
+        if (!d.templatePath.empty())
+            if (const auto tpl = vault.text(d.templatePath)) text = dnd::applyTemplate(*tpl, title, todayDate());
+        std::string error;
+        if (dnd::writeFileAtomic(vault.absolutePath(rel), text, &error)) {
+            store.refreshSoon();
+            Toast(
+                "Created " + rel, ToastKind::Success,
+                [navigate = ctx.navigate, rel] {
+                    SelectNoteForBrowser(rel);
+                    navigate("notes");
+                },
+                "Open");
+        } else {
+            Toast("Couldn't create the note: " + error, ToastKind::Error);
+        }
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void DrawResults(NamePageState& s) {
     if (s.results.empty()) {
         ui::EmptyState(ICON_FA_SIGNATURE, "Generated names will appear here.");
@@ -150,9 +264,22 @@ void DrawResults(NamePageState& s) {
             ImGui::SetCursorPosY((ImGui::GetWindowHeight() - ImGui::GetFontSize()) * 0.5f);
             ImGui::TextUnformatted(name.c_str());
         }
-        const float buttons = ImGui::GetFrameHeight() * 2 + spacing;
+        const bool vault = vaultStore().ready();
+        const dnd::VaultNote* existing = vault ? vaultStore().index().resolve(name) : nullptr;
+        const float buttons = ImGui::GetFrameHeight() * (vault ? 3 : 2) + spacing * (vault ? 2 : 1);
         ImGui::SameLine(ImGui::GetWindowWidth() - buttons - 10.0f);
         ImGui::SetCursorPosY((ImGui::GetWindowHeight() - ImGui::GetFrameHeight()) * 0.5f);
+        if (existing) {
+            ImGui::PushStyleColor(ImGuiCol_Text, palette().warning);
+            if (ui::IconButton(ICON_FA_TRIANGLE_EXCLAMATION,
+                               ("Already in your vault: " + existing->path + " (click to open)").c_str()))
+                s.openNote = existing->path;
+            ImGui::PopStyleColor();
+            ImGui::SameLine();
+        } else if (vault) {
+            if (ui::IconButton(ICON_FA_USER_PLUS, "Save as an NPC note in your vault")) OpenNpcDialog(name);
+            ImGui::SameLine();
+        }
         const bool fav = isFavorite(s, name);
         if (ui::IconButton(ICON_FA_STAR, fav ? "Remove from favourites" : "Save to favourites", fav))
             toggleFavorite(s, name);
@@ -192,6 +319,12 @@ void QuickGenerateNames(ToolContext& ctx) { generate(ctx, state()); }
 
 void DrawNamePage(ToolContext& ctx) {
     NamePageState& s = state();
+    DrawNpcDialog(ctx);
+    if (!s.openNote.empty()) {
+        OpenNoteInBrowser(ctx, s.openNote);
+        s.openNote.clear();
+        return;
+    }
     const float avail = ImGui::GetContentRegionAvail().x;
     const bool twoColumns = avail > ImGui::GetFontSize() * 44;
     const float sideWidth = ImGui::GetFontSize() * 15;

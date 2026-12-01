@@ -2,6 +2,7 @@
 
 #include "core/campaign.h"
 #include "core/note.h"
+#include "core/statblock.h"
 #include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
@@ -121,24 +122,6 @@ std::string today() {
     char buffer[16];
     std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
     return buffer;
-}
-
-// Fills the Templater expressions DnD Toolbox understands; other <% ... %> blocks are removed
-// because Templater won't run on files created outside Obsidian.
-std::string applyTemplate(std::string text, const std::string& title) {
-    auto replaceAll = [&](const std::string& from, const std::string& to) {
-        for (std::size_t pos = 0; (pos = text.find(from, pos)) != std::string::npos; pos += to.size())
-            text.replace(pos, from.size(), to);
-    };
-    replaceAll("<% tp.file.title %>", title);
-    replaceAll("<%tp.file.title%>", title);
-    replaceAll("<% tp.date.now() %>", today());
-    replaceAll("<% tp.date.now(\"YYYY-MM-DD\") %>", today());
-    for (std::size_t open; (open = text.find("<%")) != std::string::npos;) {
-        const std::size_t close = text.find("%>", open);
-        text.erase(open, close == std::string::npos ? std::string::npos : close + 2 - open);
-    }
-    return text;
 }
 
 std::vector<const dnd::VaultNote*> templates(const dnd::VaultIndex& vault) {
@@ -328,7 +311,7 @@ void DrawCreateDialog(VaultStore& store) {
     if (ui::PrimaryButton("Create")) {
         std::string text = "# " + name + "\n";
         if (!s.createTemplate.empty())
-            if (const auto tpl = vault.text(s.createTemplate)) text = applyTemplate(*tpl, name);
+            if (const auto tpl = vault.text(s.createTemplate)) text = dnd::applyTemplate(*tpl, name, today());
         std::string error;
         if (dnd::writeFileAtomic(vault.absolutePath(rel), text, &error)) {
             Toast("Created " + rel, ToastKind::Success);
@@ -472,6 +455,9 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
         s.createFolder = folder;
         s.createTemplate.clear();
         s.openCreate = true;
+    };
+    md.customBlock = [](const std::string& language, const std::string& code) {
+        return language == "statblock" && DrawStatblockCard(code);
     };
     md.openTag = [&s](const std::string& tag) {
         s.query.clear();
