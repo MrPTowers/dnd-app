@@ -120,6 +120,11 @@ in your roll history and in the combat log, or in TaleSpire if they tick "Roll i
 can also change HP, conditions, slots, features with uses, hit dice, inventory, money and notes, and
 see spell details, the initiative order and your handouts. "Reset the link" turns off the old link.
 
+The player page is one page with tabs: **Table** (initiative, handouts, the journey map and the
+party's rolls) and one tab per character. A player link opens on that player's own character, the
+only sheet they can change; everyone else's sheet is read-only and leaves out notes, inventory and
+money. The shared Player View link shows the same page with every sheet read-only.
+
 **Party overview** at the top of the Characters list shows every character on one card: HP, AC,
 conditions, death saves, initiative, speed, passive Perception, Investigation and Insight,
 inspiration and languages. **Pop out** keeps it in its own window, and **Add party to encounter**
@@ -131,7 +136,8 @@ in step: damage in the tracker shows on the sheet and the player's page, and the
 The TV icon in the top bar opens the **Player View**: a window for a TV or second monitor (or
 fullscreen on a chosen monitor) with the initiative order, whose turn it is and health
 descriptors instead of hit points. Show a handout by right-clicking an image in a note or
-picking an image file. **Share on this network** serves the same view as a read-only web page
+picking an image file. **Share on this network** serves the same view as a read-only web page,
+with a tab for each character's sheet,
 (with a random code in its address and a QR code) to phones and laptops on the same Wi-Fi; it
 is off until you switch it on. For players at home, **Also share over the internet** opens a
 free Cloudflare quick tunnel (no account needed) and gives a public link with the same code to

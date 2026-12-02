@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.26.3 - 2026-12-02
+
+- One player page for the whole party (#160). The player page now has a Table tab (initiative and whose turn it is, handouts, the journey map with the party's route, and the party's rolls) and a tab for each character. A player link opens on that player's character, the only sheet they can change. The rest of the party's sheets are read-only and leave out notes, inventory and money. The shared Player View link (the QR code) shows the same page, with every sheet read-only. Sheets only download again when something changed.
+
 ## 0.26.2 - 2026-12-02
 
 - Shared roll feed (#159). Every player page now shows the party's latest rolls at the bottom, and the full list in the Table tab: each character's rolls and casts, TaleSpire rolls, and your own rolls marked "DM". GM rolls (the eye toggle on the Dice page) never show there. To keep all your rolls private, untick "Show my rolls in the players' roll feed" in Settings > Dice rolls.

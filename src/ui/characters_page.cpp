@@ -1189,7 +1189,7 @@ void CharactersTick() {
     if (!store.active()) {
         if (sharing) {
             TakePlayerActions();
-            SetPlayerSheets({});
+            SetPlayerParty({});
         }
         return;
     }
@@ -1247,9 +1247,8 @@ void CharactersTick() {
         s.spellText.clear();
         s.spellTextAt = now;
     }
-    std::map<std::string, std::string> sheets;
+    std::vector<dnd::PartySheet> party;
     for (const auto& c : s.characters) {
-        if (c.playerToken.empty()) continue;
         std::map<std::string, std::string> spellText;
         for (const auto& spell : c.spells) {
             const std::string key = spell.name + "|" + std::to_string(c.edition);
@@ -1260,9 +1259,11 @@ void CharactersTick() {
             }
             if (!cached->second.empty()) spellText[spell.name] = cached->second;
         }
-        sheets[c.playerToken] = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken]);
+        dnd::PartySheet sheet{c.playerToken, "", dnd::playerSheetJson(c, spellText, {}, false)};
+        if (!c.playerToken.empty()) sheet.ownerJson = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken]);
+        party.push_back(std::move(sheet));
     }
-    SetPlayerSheets(std::move(sheets));
+    SetPlayerParty(std::move(party));
     SetRollFeed(dnd::rollFeedJson(rollFeed()));
 }
 

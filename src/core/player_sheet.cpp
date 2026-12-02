@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <functional>
 #include <random>
 #include <sstream>
 
@@ -20,7 +21,7 @@ using json = nlohmann::json;
 const char* kPage = R"page(<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Character</title>
+<title>Player View</title>
 <style>
 :root { --bg:#16120f; --surface:#221c17; --raised:#2c241d; --text:#efe6d4; --muted:#9c8f7c; --accent:#d4a548;
         --ok:#6cbf6a; --warn:#e0a03c; --bad:#d9534f; --line:#3a3027; }
@@ -75,6 +76,16 @@ textarea { width:100%; min-height:16em; }
 .die b { color:var(--accent); }
 #error { color:var(--bad); }
 img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto; }
+.shown { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+.shown button { border-radius:999px; }
+.shown button.on { background:var(--accent); color:#1b140c; border-color:var(--accent); font-weight:600; }
+.ro .edit { display:none !important; }
+.ro .tile, .ro .skill, .ro .card button, .ro table button, .ro .pip, .ro input, .ro .tiles button { pointer-events:none; }
+.jmap { position:relative; width:fit-content; margin:8px auto; }
+.jmap img { margin:0; }
+.jmap svg { position:absolute; inset:0; width:100%; height:100%; }
+.party { position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; background:var(--ok); border:3px solid #000; }
+.big { font-family:Georgia, serif; color:var(--accent); font-size:1.5em; }
 </style></head>
 <body><main id="app"><p class="muted">Loading...</p></main>
 <div id="rolls"></div>
@@ -84,12 +95,14 @@ const sign = n => (n >= 0 ? '+' : '') + n;
 const ABIL = ['STR','DEX','CON','INT','WIS','CHA'];
 const CONDITIONS = ['Blinded','Charmed','Deafened','Exhaustion','Frightened','Grappled','Incapacitated','Invisible',
   'Paralyzed','Petrified','Poisoned','Prone','Restrained','Stunned','Unconscious','Concentrating'];
-let sheet = null, view = null, feed = [], lastSheet = '', lastView = '', lastFeed = '', tab = 'actions', mode = 0, pending = false;
+let party = [], partyVersion = '', sheet = null, own = false, view = null, feed = [], lastView = '', lastFeed = '', shown = null, tab = 'actions', mode = 0, pending = false;
+const personal = /\/c\/[^/]+\/?$/.test(location.pathname);
 let taleSpire = false;
-try { taleSpire = localStorage.getItem('taleSpire') === '1'; tab = localStorage.getItem('tab') || tab; } catch (e) {}
+try { taleSpire = localStorage.getItem('taleSpire') === '1'; tab = localStorage.getItem('tab') || tab; shown = localStorage.getItem('shown'); } catch (e) {}
 const open = new Set();
 
 async function send(action) {
+  if (!own) return;
   try {
     const r = await fetch('action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(action)});
     const reply = await r.json();
@@ -122,11 +135,14 @@ function busy() {
 }
 async function load() {
   try {
-    const r = await fetch('sheet.json', {cache:'no-store'});
+    const r = await fetch('party.json?v=' + encodeURIComponent(partyVersion), {cache:'no-store'});
     if (r.status === 404) { document.getElementById('app').innerHTML = '<h1>Link not valid</h1><p class="muted">This link no longer works. Ask your DM for a new one.</p>'; return; }
     if (!r.ok) throw new Error();
-    const text = await r.text();
-    if (text !== lastSheet) { lastSheet = text; sheet = JSON.parse(text); pending = true; }
+    const p = await r.json();
+    if (p.party) {
+      party = p.party; partyVersion = p.v; pending = true;
+      if (shown === null && personal && party.length && party[0].own) shown = party[0].sheet.character.name;
+    }
     const f = await fetch('feed.json', {cache:'no-store'});
     if (f.ok) { const t = await f.text(); if (t !== lastFeed) { lastFeed = t; feed = JSON.parse(t); renderFeed(); } }
     const v = await fetch('view.json', {cache:'no-store'});
@@ -151,18 +167,18 @@ function header(c, d) {
   const pct = c.maxHp > 0 ? Math.max(0, Math.min(100, c.hp * 100 / c.maxHp)) : 0;
   h += '<div class="card"><div class="row"><div class="grow"><span class="muted small">HIT POINTS</span><br><span style="font-size:1.6em;font-family:Georgia,serif">' +
        c.hp + ' / ' + c.maxHp + '</span>' + (c.tempHp ? ' <span class="muted">+' + c.tempHp + ' temp</span>' : '') + '</div>' +
-       '<input id="amount" type="number" min="0" value="1" inputmode="numeric">' +
+       '<span class="row edit"><input id="amount" type="number" min="0" value="1" inputmode="numeric">' +
        '<button class="bad" onclick="hp(\'damage\')">Damage</button><button class="ok" onclick="hp(\'heal\')">Heal</button>' +
-       '<button onclick="hp(\'temp\')">Temp</button></div>' +
+       '<button onclick="hp(\'temp\')">Temp</button></span></div>' +
        '<div class="hpbar"><div style="width:' + pct + '%"></div></div>';
   if (c.hp <= 0) {
     h += '<h2>Death saves</h2><div class="row">' + deathRow('Successes', 'successes', c.deathSaveSuccesses) + deathRow('Failures', 'failures', c.deathSaveFailures) +
-         '<button onclick="roll(\'1d20\', \'Death save\')">Roll death save</button></div>';
+         '<button class="edit" onclick="roll(\'1d20\', \'Death save\')">Roll death save</button></div>';
   }
-  h += '<div class="row" style="margin-top:6px"><label><input type="checkbox" ' + (c.inspiration ? 'checked' : '') +
-       ' onchange="send({op:\'inspiration\', value:this.checked})"> Inspiration</label>';
-  for (const cond of c.conditions) h += '<span class="chip">' + esc(cond) + '<button onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
-  h += '<select onchange="if (this.value) send({op:\'condition\', name:this.value, add:true}); this.value=\'\'"><option value="">+ Condition</option>' +
+  h += '<div class="row" style="margin-top:6px">' + (own ? '<label><input type="checkbox" ' + (c.inspiration ? 'checked' : '') +
+       ' onchange="send({op:\'inspiration\', value:this.checked})"> Inspiration</label>' : c.inspiration ? '<span class="chip">Inspiration</span>' : '');
+  for (const cond of c.conditions) h += '<span class="chip">' + esc(cond) + '<button class="edit" onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
+  h += '<select class="edit" onchange="if (this.value) send({op:\'condition\', name:this.value, add:true}); this.value=\'\'"><option value="">+ Condition</option>' +
        CONDITIONS.filter(x => !c.conditions.includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
   return h;
 }
@@ -183,7 +199,7 @@ function numbers(c, d) {
     '<div class="tile static"><div class="k">Speed</div><div class="v">' + c.speed + '</div><div class="s">ft.</div></div>' +
     '<div class="tile static"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
     '<div class="tile static"><div class="k">Passive Perc.</div><div class="v">' + d.passivePerception + '</div></div></div>';
-  h += '<div class="row" style="margin-top:10px"><span class="muted small">d20 rolls:</span><span class="seg">' +
+  h += '<div class="row edit" style="margin-top:10px"><span class="muted small">d20 rolls:</span><span class="seg">' +
        ['Normal','Advantage','Disadvantage'].map((m, i) => '<button class="' + (mode === i ? 'on' : '') + '" onclick="mode=' + i + ';render()">' + m + '</button>').join('') +
        '</span><label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> Roll in TaleSpire</label></div>';
   h += '<h2>Abilities</h2><div class="tiles">';
@@ -227,9 +243,9 @@ function actions(c) {
   c.classes.forEach((k, i) => {
     const left = k.level - k.hitDiceUsed;
     h += '<div class="row card"><span class="grow">' + esc(k.name) + ': ' + left + ' of ' + k.level + ' d' + k.hitDie + '</span>' +
-         '<button ' + (left > 0 ? '' : 'disabled') + ' onclick="spendHitDie(' + i + ')">Spend one</button></div>';
+         '<button class="edit" ' + (left > 0 ? '' : 'disabled') + ' onclick="spendHitDie(' + i + ')">Spend one</button></div>';
   });
-  h += '<h2>Rest</h2><div class="row"><button onclick="if (confirm(\'Take a short rest?\')) send({op:\'rest\', kind:\'short\'})">Short rest</button>' +
+  h += '<h2 class="edit">Rest</h2><div class="row edit"><button onclick="if (confirm(\'Take a short rest?\')) send({op:\'rest\', kind:\'short\'})">Short rest</button>' +
        '<button onclick="if (confirm(\'Take a long rest?\')) send({op:\'rest\', kind:\'long\'})">Long rest</button></div>';
   return h;
 }
@@ -260,6 +276,7 @@ function spells(c, d) {
       }
       cast += '</select>';
     }
+    if (!own) cast = '';
     const id = 'spell:' + s.name;
     h += '<details ' + (open.has(id) ? 'open' : '') + ' ontoggle=\'toggle(this, ' + esc(JSON.stringify(id)) + ')\'><summary><span class="row" style="display:inline-flex;width:calc(100% - 1.5em)"><span class="grow">' +
          (s.level > 0 ? (s.prepared || s.alwaysPrepared ? '● ' : '○ ') : '') + esc(s.name) + ' <span class="muted small">' + esc(s.source) + '</span></span>' + cast + '</span></summary>' +
@@ -361,9 +378,16 @@ function table() {
   let h = '';
   if (view.handout && view.handout.text) h += '<h2>' + esc(view.handout.title) + '</h2><div class="pre card">' + esc(view.handout.text) + '</div>';
   else if (view.handout) h += '<h2>' + esc(view.handout.title) + '</h2><img class="handout" src="' + esc(view.handout.url) + '" alt="">';
-  else if (view.journey) h += '<h2>' + esc(view.journey.title) + '</h2><img class="handout" src="' + esc(view.journey.url) + '" alt="">';
+  else if (view.journey) {
+    const j = view.journey, pts = j.path.map(p => p[0] + ',' + p[1]).join(' ');
+    h += '<h2>' + esc(j.title) + '</h2><div class="jmap"><img class="handout" src="' + esc(j.url) + '" alt=""><svg viewBox="0 0 1 1" preserveAspectRatio="none">' +
+         '<polyline points="' + pts + '" fill="none" stroke="#000" stroke-width="7" vector-effect="non-scaling-stroke"/>' +
+         '<polyline points="' + pts + '" fill="none" stroke="#6cbf6a" stroke-width="4" vector-effect="non-scaling-stroke"/></svg>' +
+         '<div class="party" style="left:' + (j.party[0] * 100) + '%;top:' + (j.party[1] * 100) + '%"></div></div>';
+  }
   if (view.combat) {
-    h += '<h2>Initiative · round ' + view.round + '</h2><div class="order">';
+    h += '<h2>Initiative · round ' + view.round + '</h2><div class="big">' + esc(view.current) + '\'s turn</div>' +
+         (view.upNext ? '<div class="muted small">Up next: ' + esc(view.upNext) + '</div>' : '') + '<div class="order">';
     for (const e of view.entries)
       h += '<div class="card row' + (e.current ? ' current' : '') + '" style="' + (e.down ? 'opacity:.55' : '') + '"><span class="grow">' + esc(e.name) + '</span>' +
            (e.health ? '<span class="muted">' + esc(e.health) + '</span>' : '') + e.conditions.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>';
@@ -373,25 +397,42 @@ function table() {
   return h + '<h2>Party rolls</h2><div id="feedList">' + feedList() + '</div>';
 }
 
+function topTabs() {
+  const table = view && (view.combat || view.handout || view.journey);
+  return '<div class="shown"><button class="' + (!shown ? 'on' : '') + '" onclick="setTop(\'\')">Table' + (table ? ' •' : '') + '</button>' +
+    party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + '</div>';
+}
 function render() {
-  if (!sheet) return;
+  const m = party.find(x => x.sheet.character.name === shown);
+  if (!m) { if (shown && party.length) shown = ''; sheet = null; own = false; }
+  else { sheet = m.sheet; own = m.own; }
+  let h = topTabs();
+  if (!sheet) {
+    document.title = 'Table';
+    document.getElementById('app').innerHTML = h + '<div class="card">' + table() + '</div>';
+    renderFeed();
+    return;
+  }
   const c = sheet.character, d = sheet.derived;
   document.title = c.name;
-  const tabs = [['actions','Actions'], ['dice','Dice'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes'], ['table','Table' + (view && (view.combat || view.handout || view.journey) ? ' •' : '')]];
-  let h = header(c, d) + numbers(c, d) + '<div class="tabs">' +
-    tabs.map(([id, label]) => '<button class="' + (tab === id ? 'on' : '') + '" onclick="setTab(\'' + id + '\')">' + label + '</button>').join('') + '</div><div class="card">';
-  h += tab === 'actions' ? actions(c) : tab === 'dice' ? dice(c) : tab === 'spells' ? spells(c, d) : tab === 'inventory' ? inventory(c) :
-       tab === 'features' ? features(c) : tab === 'notes' ? notes(c) : table();
-  document.getElementById('app').innerHTML = h + '</div>';
+  const tabs = own ? [['actions','Actions'], ['dice','Dice'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes']]
+                   : [['actions','Actions'], ['spells','Spells'], ['features','Features']];
+  const t = tabs.some(x => x[0] === tab) ? tab : 'actions';
+  h += '<div class="' + (own ? '' : 'ro') + '">' + header(c, d) + numbers(c, d) + '<div class="tabs">' +
+    tabs.map(([id, label]) => '<button class="' + (t === id ? 'on' : '') + '" onclick="setTab(\'' + id + '\')">' + label + '</button>').join('') + '</div><div class="card">';
+  h += t === 'actions' ? actions(c) : t === 'dice' ? dice(c) : t === 'spells' ? spells(c, d) : t === 'inventory' ? inventory(c) :
+       t === 'features' ? features(c) : notes(c);
+  document.getElementById('app').innerHTML = h + '</div></div>';
   renderFeed();
 }
+function setTop(name) { shown = name; try { localStorage.setItem('shown', name); } catch (e) {} render(); window.scrollTo(0, 0); }
 function feedLine(x) { return (x.who ? x.who + ': ' : '') + x.text; }
 // The footer: the party's latest rolls (yours included), newest first.
 function renderFeed() {
   let r = '';
   if (feed.length) r = '<div class="last">' + esc(feedLine(feed[0])) + ' <span class="muted small">' + esc(feed[0].time) + '</span></div>' +
     feed.slice(1, 3).map(x => '<div class="muted small">' + esc(feedLine(x)) + '</div>').join('');
-  else r = '<span class="muted small">Tap a score, save, skill or attack to roll. The whole party sees the rolls.</span>';
+  else r = '<span class="muted small">' + (party.some(m => m.own) ? 'Tap a score, save, skill or attack on your sheet to roll. The whole party sees the rolls.' : 'The party\'s rolls show here.') + '</span>';
   document.getElementById('rolls').innerHTML = r;
   const list = document.getElementById('feedList');
   if (list) list.innerHTML = feedList();
@@ -443,7 +484,7 @@ std::string newPlayerToken() {
 }
 
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
-                            const std::vector<std::string>& rolls) {
+                            const std::vector<std::string>& rolls, bool owner) {
     // The page's own shape (arrays by ability / level / coin), independent of the file format.
     json character{{"name", c.name},
                    {"player", c.player},
@@ -528,7 +569,17 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     json spells = json::object();
     for (const auto& s : c.spells)
         if (const auto it = spellText.find(s.name); it != spellText.end()) spells[s.name] = it->second;
-    return json{{"character", character}, {"derived", derived}, {"spellText", spells}, {"rolls", rolls}}.dump();
+    if (!owner) {
+        character["notes"] = "";
+        character["items"] = json::array();
+        character["coins"] = json::array({0, 0, 0, 0, 0});
+        character["customRolls"] = json::array();
+    }
+    return json{{"character", character},
+                {"derived", derived},
+                {"spellText", spells},
+                {"rolls", owner ? rolls : std::vector<std::string>()}}
+        .dump();
 }
 
 std::string rollFeedJson(const std::vector<FeedRoll>& rolls) {
@@ -658,77 +709,119 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
     return r;
 }
 
-HttpResponse handlePlayerSheetRequest(const std::string& request, const PlayerSheetSite& site,
-                                      std::vector<PlayerAction>& actions) {
+namespace {
+
+HttpResponse jsonResponse(const std::string& body) {
+    HttpResponse r;
+    r.status = 200;
+    r.contentType = "application/json";
+    r.body = body;
+    return r;
+}
+
+// POST action from a player's own link.
+HttpResponse playerAction(const std::string& request, const std::string& token, std::vector<PlayerAction>& actions) {
+    const std::string body = httpRequestBody(request);
+    json reply{{"ok", true}};
+    try {
+        const json j = json::parse(body);
+        const std::string op = j.is_object() ? j.value("op", std::string()) : "";
+        if (op == "roll" || op == "addRoll") {
+            std::string error;
+            if (!DiceExpression::parse(j.value("formula", std::string()), &error))
+                return jsonResponse(json{{"ok", false}, {"error", "Can't roll that: " + error}}.dump());
+        }
+        if (op == "roll" && j.value("taleSpire", false)) {
+            const std::string formula = j.value("formula", std::string());
+            const std::string label = j.value("label", std::string());
+            if (const auto roll = taleSpireRoll(label, formula)) reply["talespire"] = roll->url;
+        }
+    } catch (const json::exception&) {
+        HttpResponse r;
+        r.status = 400;
+        r.body = "Bad request";
+        return r;
+    }
+    actions.push_back({token, body});
+    return jsonResponse(reply.dump());
+}
+
+// {"v":"<version>","party":[{"own":true,"sheet":{...}}, ...]}, your own character first.
+std::string partyJson(const PlayerSheetSite& site, const std::string& token, const std::string& since) {
+    std::string list = "[";
+    const auto add = [&list](bool own, const std::string& sheet) {
+        if (list.size() > 1) list += ',';
+        list += std::string("{\"own\":") + (own ? "true" : "false") + ",\"sheet\":" + sheet + "}";
+    };
+    for (const auto& m : site.party)
+        if (!token.empty() && m.token == token) add(true, m.ownerJson);
+    for (const auto& m : site.party)
+        if (token.empty() || m.token != token) add(false, m.publicJson);
+    list += ']';
+    const std::string version = std::to_string(std::hash<std::string>{}(list));
+    if (version == since) return "{\"v\":\"" + version + "\"}";
+    return "{\"v\":\"" + version + "\",\"party\":" + list + "}";
+}
+
+} // namespace
+
+HttpResponse handlePlayerSiteRequest(const std::string& request, const std::string& code, const PlayerSheetSite& site,
+                                     std::vector<PlayerAction>& actions) {
     HttpResponse r;
     r.body = "Not found";
     std::istringstream in(request);
     std::string method, target;
     in >> method >> target;
-    target = target.substr(0, target.find('?'));
-    if (target.rfind("/c/", 0) != 0) return r;
-    const std::string rest = target.substr(3);
-    const auto slash = rest.find('/');
-    const std::string token = rest.substr(0, slash);
-    const auto sheet = site.sheets.find(token);
-    if (token.empty() || sheet == site.sheets.end()) return r;
-    if (slash == std::string::npos) { // add the slash so relative URLs work
-        r.status = 301;
-        r.body = target + "/";
+    std::string query;
+    if (const auto q = target.find('?'); q != std::string::npos) {
+        query = target.substr(q + 1);
+        target.resize(q);
+    }
+    // Which page: a player's own link or the shared read-only one.
+    std::string token, prefix;
+    if (target.rfind("/c/", 0) == 0) {
+        token =
+            target.substr(3, target.find('/', 3) == std::string::npos ? std::string::npos : target.find('/', 3) - 3);
+        const bool known = std::any_of(site.party.begin(), site.party.end(),
+                                       [&token](const PartySheet& m) { return !m.token.empty() && m.token == token; });
+        if (token.empty() || !known) return r;
+        prefix = "/c/" + token;
+    } else {
+        if (code.empty()) return r;
+        prefix = "/" + code;
+        if (target != prefix && target.rfind(prefix + "/", 0) != 0) return r;
+    }
+    const std::string file = target.size() > prefix.size() ? target.substr(prefix.size() + 1) : "";
+    if (method == "OPTIONS" && token.empty() && file == "state.json") {
+        r.status = 204;
+        r.body.clear();
+        r.allowAnyOrigin = true;
         return r;
     }
-    const std::string file = rest.substr(slash + 1);
-    if (method == "POST" && file == "action") {
-        const std::string body = httpRequestBody(request);
-        json reply{{"ok", true}};
-        try {
-            const json j = json::parse(body);
-            const std::string op = j.is_object() ? j.value("op", std::string()) : "";
-            if (op == "roll" || op == "addRoll") {
-                std::string error;
-                if (!DiceExpression::parse(j.value("formula", std::string()), &error)) {
-                    r.status = 200;
-                    r.contentType = "application/json";
-                    r.body = json{{"ok", false}, {"error", "Can't roll that: " + error}}.dump();
-                    return r;
-                }
-            }
-            if (op == "roll" && j.value("taleSpire", false)) {
-                const std::string formula = j.value("formula", std::string());
-                std::string label = j.value("label", std::string());
-                if (const auto roll = taleSpireRoll(label, formula)) reply["talespire"] = roll->url;
-            }
-        } catch (const json::exception&) {
-            r.status = 400;
-            r.body = "Bad request";
-            return r;
-        }
-        actions.push_back({token, body});
-        r.status = 200;
-        r.contentType = "application/json";
-        r.body = reply.dump();
-        return r;
-    }
+    if (method == "POST" && !token.empty() && file == "action") return playerAction(request, token, actions);
     if (method != "GET") {
         r.status = 405;
+        return r;
+    }
+    if (target == prefix) { // add the slash so relative URLs work
+        r.status = 301;
+        r.body = prefix + "/";
         return r;
     }
     if (file.empty() || file == "index.html") {
         r.status = 200;
         r.contentType = "text/html; charset=utf-8";
         r.body = kPage;
-    } else if (file == "sheet.json") {
-        r.status = 200;
-        r.contentType = "application/json";
-        r.body = sheet->second;
+    } else if (file == "party.json") {
+        const std::string since = query.rfind("v=", 0) == 0 ? query.substr(2, query.find('&') - 2) : "";
+        r = jsonResponse(partyJson(site, token, since));
     } else if (file == "feed.json") {
-        r.status = 200;
-        r.contentType = "application/json";
-        r.body = site.feedJson;
+        r = jsonResponse(site.feedJson);
     } else if (file == "view.json") {
-        r.status = 200;
-        r.contentType = "application/json";
-        r.body = site.viewJson;
+        r = jsonResponse(site.viewJson);
+    } else if (file == "state.json" && token.empty()) {
+        r = jsonResponse(site.viewJson);
+        r.allowAnyOrigin = true;
     } else if (file == "handout" && !site.handoutPath.empty()) {
         if (auto data = readFile(site.handoutPath)) {
             r.status = 200;

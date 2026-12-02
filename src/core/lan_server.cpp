@@ -29,87 +29,6 @@ using SocketHandle = int;
 
 namespace dnd {
 
-namespace {
-
-const char* kPage = R"page(<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Player View</title>
-<style>
-:root { --bg:#16120f; --surface:#221c17; --text:#efe6d4; --muted:#9c8f7c; --accent:#d4a548;
-        --ok:#6cbf6a; --warn:#e0a03c; --bad:#d9534f; --info:#6fa8dc; }
-* { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:18px/1.4 system-ui, sans-serif; padding:16px; }
-h1 { font-family:Georgia, serif; color:var(--accent); text-align:center; margin:.2em 0; font-size:2em; }
-.muted { color:var(--muted); }
-.center { text-align:center; }
-.row { display:flex; flex-wrap:wrap; align-items:center; gap:.4em .8em; padding:.6em .8em; border-radius:10px;
-       margin:.35em 0; background:var(--surface); }
-.row.current { outline:3px solid var(--accent); }
-.row.down { opacity:.55; }
-.name { font-family:Georgia, serif; font-size:1.25em; flex:1 1 10em; }
-.chip { border:1px solid var(--warn); color:var(--warn); border-radius:999px; padding:0 .6em; font-size:.85em; }
-.l0 { color:var(--ok); } .l1 { color:#a6b053; } .l2 { color:var(--warn); } .l3 { color:var(--bad); } .l4 { color:var(--muted); }
-img { max-width:100%; max-height:80vh; display:block; margin:0 auto; border-radius:8px; }
-#idle { margin-top:30vh; }
-.jmap { position:relative; width:fit-content; margin:0 auto; }
-.jmap img { margin:0; }
-.text { white-space:pre-wrap; max-width:46em; margin:0 auto; font-size:1.15em; line-height:1.5; }
-.jmap svg { position:absolute; inset:0; width:100%; height:100%; }
-.party { position:absolute; width:20px; height:20px; margin:-10px 0 0 -10px; border-radius:50%;
-         background:var(--ok); border:3px solid #000; }
-</style></head>
-<body><div id="app"><p class="center muted">Connecting...</p></div>
-<script>
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let last = '';
-async function tick() {
-  try {
-    const r = await fetch('state.json', {cache:'no-store'});
-    if (!r.ok) throw new Error();
-    const text = await r.text();
-    if (text !== last) { last = text; render(JSON.parse(text)); }
-  } catch (e) {
-    document.getElementById('app').innerHTML = '<p class="center muted">The DM stopped sharing (or the connection dropped). Retrying...</p>';
-    last = '';
-  }
-  setTimeout(tick, 1000);
-}
-function render(s) {
-  let h = '';
-  if (s.journey) {
-    const j = s.journey;
-    const pts = j.path.map(p => p[0] + ',' + p[1]).join(' ');
-    h = '<div class="jmap"><img src="' + esc(j.url) + '" alt=""><svg viewBox="0 0 1 1" preserveAspectRatio="none">' +
-        '<polyline points="' + pts + '" fill="none" stroke="#000" stroke-width="7" vector-effect="non-scaling-stroke"/>' +
-        '<polyline points="' + pts + '" fill="none" stroke="#6cbf6a" stroke-width="4" vector-effect="non-scaling-stroke"/>' +
-        '</svg><div class="party" style="left:' + (j.party[0] * 100) + '%;top:' + (j.party[1] * 100) + '%"></div></div>' +
-        '<h1>' + esc(j.title) + '</h1>';
-  } else if (s.handout && s.handout.text) {
-    h = '<h1>' + esc(s.handout.title) + '</h1><div class="text">' + esc(s.handout.text) + '</div>';
-  } else if (s.handout) {
-    h = '<img src="' + esc(s.handout.url) + '" alt=""><h1>' + esc(s.handout.title) + '</h1>';
-  } else if (s.combat) {
-    h = '<div class="muted">Round ' + s.round + '</div><h1>' + esc(s.current) + '\'s turn</h1>';
-    if (s.upNext) h += '<p class="center muted">Up next: ' + esc(s.upNext) + '</p>';
-    for (const e of s.entries) {
-      h += '<div class="row' + (e.current ? ' current' : '') + (e.down ? ' down' : '') + '"><span class="name">' +
-           esc(e.name) + '</span>';
-      if (e.health) h += '<span class="l' + e.level + '">&#9829; ' + esc(e.health) + '</span>';
-      for (const c of e.conditions) h += '<span class="chip">' + esc(c) + '</span>';
-      h += '</div>';
-    }
-  } else {
-    h = '<div id="idle" class="center"><h1>Waiting for the DM...</h1><p class="muted">This page updates by itself.</p></div>';
-  }
-  document.getElementById('app').innerHTML = h;
-}
-tick();
-</script></body></html>
-)page";
-
-} // namespace
-
 std::string imageContentType(const std::string& path) {
     std::string ext = path.substr(path.find_last_of('.') + 1);
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
@@ -119,51 +38,6 @@ std::string imageContentType(const std::string& path) {
     if (ext == "bmp") return "image/bmp";
     if (ext == "webp") return "image/webp";
     return "application/octet-stream";
-}
-
-HttpResponse handleLanRequest(const std::string& request, const std::string& code, const std::string& stateJson,
-                              const std::string& handoutPath) {
-    HttpResponse r;
-    r.body = "Not found";
-    std::istringstream in(request);
-    std::string method, target;
-    in >> method >> target;
-    if (method == "OPTIONS" && !code.empty() && target.substr(0, target.find('?')) == "/" + code + "/state.json") {
-        r.status = 204;
-        r.body.clear();
-        r.allowAnyOrigin = true;
-        return r;
-    }
-    if (method != "GET" || code.empty()) {
-        r.status = method == "GET" ? 404 : 405;
-        return r;
-    }
-    target = target.substr(0, target.find('?'));
-    const std::string prefix = "/" + code;
-    if (target == prefix) { // add the slash so relative URLs work
-        r.status = 301;
-        r.body = prefix + "/";
-        return r;
-    }
-    if (target.rfind(prefix + "/", 0) != 0) return r;
-    const std::string rest = target.substr(prefix.size() + 1);
-    if (rest.empty() || rest == "index.html") {
-        r.status = 200;
-        r.contentType = "text/html; charset=utf-8";
-        r.body = kPage;
-    } else if (rest == "state.json") {
-        r.status = 200;
-        r.contentType = "application/json";
-        r.body = stateJson;
-        r.allowAnyOrigin = true;
-    } else if (rest == "handout" && !handoutPath.empty()) {
-        if (auto data = readFile(handoutPath)) {
-            r.status = 200;
-            r.contentType = imageContentType(handoutPath);
-            r.body = std::move(*data);
-        }
-    }
-    return r;
 }
 
 std::string httpResponseText(const HttpResponse& response) {
@@ -368,29 +242,22 @@ bool LanServer::start(int port, std::string& error) {
     const bool ok = server_.start(
         port, false,
         [this](const std::string& request) {
-            std::string json, handout;
+            PlayerSheetSite site;
             {
                 const std::lock_guard<std::mutex> lock(mutex_);
-                json = json_;
-                handout = handout_;
+                site.viewJson = json_;
+                site.handoutPath = handout_;
+                site.party = party_;
+                site.feedJson = feed_;
             }
-            if (request.find(" /c/") != std::string::npos && request.find(" /c/") < request.find('\n')) {
-                PlayerSheetSite site;
-                std::vector<PlayerAction> actions;
-                {
-                    const std::lock_guard<std::mutex> lock(mutex_);
-                    site.sheets = sheets_;
-                    site.feedJson = feed_;
-                }
-                site.viewJson = std::move(json);
-                site.handoutPath = std::move(handout);
-                HttpResponse response = handlePlayerSheetRequest(request, site, actions);
+            std::vector<PlayerAction> actions;
+            HttpResponse response = handlePlayerSiteRequest(request, code_, site, actions);
+            if (!actions.empty()) {
                 const std::lock_guard<std::mutex> lock(mutex_);
                 for (auto& a : actions)
                     if (actions_.size() < 500) actions_.push_back(std::move(a));
-                return response;
             }
-            return handleLanRequest(request, code_, json, handout);
+            return response;
         },
         error);
     if (ok) log::info("Player View shared on port " + std::to_string(this->port()));
@@ -410,9 +277,9 @@ std::string LanServer::baseUrl() const {
 
 std::string LanServer::url() const { return baseUrl() + code_ + "/"; }
 
-void LanServer::setPlayerSheets(std::map<std::string, std::string> sheets) {
+void LanServer::setParty(std::vector<PartySheet> party) {
     const std::lock_guard<std::mutex> lock(mutex_);
-    sheets_ = std::move(sheets);
+    party_ = std::move(party);
 }
 
 void LanServer::setRollFeed(std::string json) {
