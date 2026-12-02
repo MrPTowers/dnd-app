@@ -20,6 +20,51 @@ enum class ShopKind { GeneralStore = 0, Blacksmith, Alchemist, MagicShop, Bookse
 inline constexpr std::array<const char*, 7> kShopKindNames = {"General store", "Blacksmith", "Alchemist", "Magic shop",
                                                               "Bookseller",    "Jeweler",    "Temple"};
 
+// Generation options beyond the kind and settlement size (Shops page "More options").
+enum class Wealth { Poor = 0, Modest, Wealthy, Opulent };
+inline constexpr std::array<const char*, 4> kWealthNames = {"Poor", "Modest", "Wealthy", "Opulent"};
+enum class StockAmount { Few = 0, Normal, Many };
+inline constexpr std::array<const char*, 3> kStockAmountNames = {"Few", "Normal", "Many"};
+enum class MagicAmount { None = 0, Scarce, Normal, Plentiful };
+inline constexpr std::array<const char*, 4> kMagicAmountNames = {"None", "Scarce", "Normal", "Plentiful"};
+enum class PriceLevel { Cheap = 0, Fair, Pricey };
+inline constexpr std::array<const char*, 3> kPriceLevelNames = {"Cheap", "Fair", "Pricey"};
+enum class ShopTheme { Any = 0, Elven, Dwarven, Nautical, Underdark, Frontier };
+inline constexpr std::array<const char*, 6> kShopThemeNames = {"Any",      "Elven",     "Dwarven",
+                                                               "Nautical", "Underdark", "Frontier"};
+enum class Attitude { Friendly = 0, Neutral, Hostile };
+inline constexpr std::array<const char*, 3> kAttitudeNames = {"Friendly", "Neutral", "Hostile"};
+// Item categories that can be left out of the stock (bit flags in ShopOptions::categories).
+enum class StockCategory { Weapons = 0, Armor, Potions, Scrolls, Tools, Gear, Wondrous };
+inline constexpr std::array<const char*, 7> kStockCategoryNames = {"Weapons", "Armor", "Potions", "Scrolls",
+                                                                   "Tools",   "Gear",  "Wondrous"};
+inline constexpr unsigned kAllStockCategories = (1U << kStockCategoryNames.size()) - 1;
+
+struct ShopOptions {
+    Wealth wealth = Wealth::Modest;          // prices, item quality, magic chance and rarity
+    StockAmount stock = StockAmount::Normal; // number of items
+    MagicAmount magic = MagicAmount::Normal; // share of magic items
+    int maxRarity = -1;                      // cap on magic rarity (0 common .. 4 legendary), -1 = by settlement
+    unsigned categories = kAllStockCategories;
+    PriceLevel price = PriceLevel::Fair;   // starting markup
+    ShopTheme theme = ShopTheme::Any;      // nudges the items and the name
+    Attitude attitude = Attitude::Neutral; // haggling DC and starting markup
+
+    bool allows(StockCategory c) const { return (categories & (1U << static_cast<unsigned>(c))) != 0; }
+    bool operator==(const ShopOptions& o) const;
+};
+
+// "w1 s1 m2 r-1 c127 p1 t0 a1" (settings storage); unknown or bad parts keep the defaults.
+std::string serializeShopOptions(const ShopOptions& options);
+ShopOptions parseShopOptions(const std::string& text);
+
+// Starting markup percentage from the price level, wealth and attitude (100 = list price).
+int startingMarkup(const ShopOptions& options);
+// Persuasion DC to haggle: friendly 10, neutral 15, hostile 20.
+int haggleDc(Attitude attitude);
+// Highest magic rarity for sale with these options (-1 = none).
+int effectiveMaxRarity(Settlement settlement, const ShopOptions& options);
+
 struct ShopItem {
     std::string name;
     std::string source;
@@ -33,6 +78,7 @@ struct Shop {
     std::string name; // "The Gilded Anvil"
     ShopKind kind = ShopKind::GeneralStore;
     Settlement settlement = Settlement::Town;
+    ShopOptions options;
     std::vector<ShopItem> stock;
 };
 
@@ -43,19 +89,20 @@ int maxRarityFor(Settlement settlement);
 int stockSizeFor(Settlement settlement);
 
 // Generates a shop. `sources` limits the books (empty = any); prices come from items.json,
-// or the rarity price ranges for magic items without one.
+// or the rarity price ranges for magic items without one. Alchemists always stock healing
+// potions: more, and of higher rarities, in bigger and wealthier places with more magic.
 Shop generateShop(const ItemData& items, ShopKind kind, Settlement settlement, const std::vector<std::string>& sources,
-                  Rng& rng);
+                  Rng& rng, const ShopOptions& options = {});
 
-// A shop name fitting the kind ("The Gilded Anvil", "Bubbling Cauldron Remedies").
-std::string generateShopName(ShopKind kind, Rng& rng);
+// A shop name fitting the kind and theme ("The Gilded Anvil", "Moonlit Phial Remedies").
+std::string generateShopName(ShopKind kind, Rng& rng, ShopTheme theme = ShopTheme::Any);
 
 // Price after a markup percentage (e.g. 120 = +20%), at least 1 gp for priced items.
 int priceWithMarkup(int priceGp, int markupPercent);
 
-// Haggling: a Persuasion roll against DC 15 moves the price 10% per 5 points of margin
-// (at most 30% either way). Returns the new markup percentage.
-int haggle(int markupPercent, int rollTotal);
+// Haggling: a Persuasion roll against the DC (15 by default) moves the price 10% per 5 points
+// of margin (at most 30% either way). Returns the new markup percentage.
+int haggle(int markupPercent, int rollTotal, int dc = 15);
 
 // Markdown note text for the shop: frontmatter (tags shop, settlement, type, owner) and a
 // stock table. `ownerLines` describe the shopkeeper.

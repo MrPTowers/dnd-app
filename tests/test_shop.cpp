@@ -66,3 +66,70 @@ TEST(shop_prices_haggle_note) {
     CHECK(dnd::lootEntryValue("2026-12-01 - Hoard CR 5-10 (4,509 gp)") == 4509);
     CHECK(dnd::lootEntryValue("no value") == 0);
 }
+
+TEST(shop_options) {
+    dnd::ShopOptions o;
+    CHECK(dnd::parseShopOptions(dnd::serializeShopOptions(o)) == o);
+    o.wealth = dnd::Wealth::Opulent;
+    o.stock = dnd::StockAmount::Many;
+    o.magic = dnd::MagicAmount::Scarce;
+    o.maxRarity = 2;
+    o.categories = 5;
+    o.price = dnd::PriceLevel::Pricey;
+    o.theme = dnd::ShopTheme::Underdark;
+    o.attitude = dnd::Attitude::Hostile;
+    CHECK(dnd::parseShopOptions(dnd::serializeShopOptions(o)) == o);
+    CHECK((dnd::parseShopOptions("w9 junk r7 t2") == [] {
+        dnd::ShopOptions d;
+        d.theme = dnd::ShopTheme::Dwarven;
+        return d;
+    }()));
+    CHECK(dnd::startingMarkup({}) == 100);
+    CHECK(dnd::startingMarkup(o) == 175); // pricey 130 + opulent 25 + hostile 20
+    CHECK(dnd::haggleDc(dnd::Attitude::Friendly) == 10 && dnd::haggleDc(dnd::Attitude::Hostile) == 20);
+    CHECK(dnd::haggle(100, 10, 10) == 90 && dnd::haggle(100, 19, 20) == 110);
+    dnd::ShopOptions poor;
+    poor.wealth = dnd::Wealth::Poor;
+    CHECK(dnd::effectiveMaxRarity(dnd::Settlement::City, poor) == 1);
+    CHECK(dnd::effectiveMaxRarity(dnd::Settlement::City, o) == 2); // opulent 3, capped at 2
+    poor.magic = dnd::MagicAmount::None;
+    CHECK(dnd::effectiveMaxRarity(dnd::Settlement::Metropolis, poor) == -1);
+}
+
+TEST(shop_options_generation) {
+    const auto items = sampleItems();
+    dnd::Rng rng(9);
+    dnd::ShopOptions few;
+    few.stock = dnd::StockAmount::Few;
+    CHECK(dnd::generateShop(items, dnd::ShopKind::GeneralStore, dnd::Settlement::Town, {}, rng, few).stock.size() == 6);
+    // No magic: a general store sells no potions; excluding gear empties it.
+    dnd::ShopOptions noMagic;
+    noMagic.magic = dnd::MagicAmount::None;
+    for (int i = 0; i < 10; ++i)
+        for (const auto& item :
+             dnd::generateShop(items, dnd::ShopKind::GeneralStore, dnd::Settlement::City, {}, rng, noMagic).stock)
+            CHECK(!item.magic);
+    dnd::ShopOptions noGear;
+    noGear.categories = dnd::kAllStockCategories & ~(1U << static_cast<unsigned>(dnd::StockCategory::Gear));
+    noGear.magic = dnd::MagicAmount::None;
+    CHECK(dnd::generateShop(items, dnd::ShopKind::GeneralStore, dnd::Settlement::City, {}, rng, noGear).stock.empty());
+    // Alchemists always have at least two potions of healing; a rich city with plenty of magic
+    // also stocks greater ones.
+    for (int i = 0; i < 10; ++i) {
+        const auto village = dnd::generateShop(items, dnd::ShopKind::Alchemist, dnd::Settlement::Village, {}, rng);
+        bool healing = false;
+        for (const auto& item : village.stock) healing |= item.name == "Potion of Healing" && item.quantity >= 2;
+        CHECK(healing);
+    }
+    dnd::ShopOptions rich;
+    rich.wealth = dnd::Wealth::Opulent;
+    rich.magic = dnd::MagicAmount::Plentiful;
+    const auto city = dnd::generateShop(items, dnd::ShopKind::Alchemist, dnd::Settlement::City, {}, rng, rich);
+    int greater = 0;
+    for (const auto& item : city.stock)
+        if (item.name == "Potion of Greater Healing") greater = item.quantity;
+    CHECK(greater >= 2);
+    dnd::ShopOptions themed;
+    themed.theme = dnd::ShopTheme::Nautical;
+    CHECK(!dnd::generateShopName(dnd::ShopKind::Jeweler, rng, themed.theme).empty());
+}

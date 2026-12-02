@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.14.9 - 2026-12-02
+
+- Shops: a "More options" section for generation (#103), remembered between sessions with the shop kind, settlement and edition:
+  - Wealth of the area (poor, modest, wealthy, opulent): prices, finer or cheaper goods, and how much and how rare the magic is.
+  - Stock size (few, normal, many), magic items (none, scarce, normal, plentiful) and a highest rarity.
+  - Which categories it sells (weapons, armor, potions, scrolls, tools, gear, wondrous).
+  - Price level (cheap, fair, pricey) and shopkeeper attitude (friendly, neutral, hostile). Attitude sets the haggling DC (10, 15, 20) and moves the starting price.
+  - A theme (elven, dwarven, nautical, underdark, frontier) that makes fitting items likelier and flavors the shop's name.
+- Alchemists always stock potions of healing (at least two). Greater, superior and supreme ones appear in bigger, wealthier places with more magic.
+
 ## 0.14.8 - 2026-12-02
 
 - Player View sharing: an "Allow through Windows Firewall" button (asks for admin rights once, adds an inbound rule for the app on every network type and removes any block rule Windows added), plus tips for when the page doesn't load on a phone (#98).

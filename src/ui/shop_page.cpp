@@ -9,6 +9,7 @@
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/user_paths.h"
+#include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
@@ -24,6 +25,7 @@
 
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace MyApp {
@@ -31,9 +33,11 @@ namespace MyApp {
 namespace {
 
 struct ShopPageState {
+    bool loaded = false; // choices read from the settings
     int kind = 0;
     int settlement = 1;
     int edition = 2; // 0 2014, 1 2024, 2 both
+    dnd::ShopOptions options;
     int markup = 100;
     int persuasion = 0;
     std::optional<dnd::Shop> shop;
@@ -42,7 +46,29 @@ struct ShopPageState {
 
 ShopPageState& state() {
     static ShopPageState s;
+    if (!s.loaded) {
+        const dnd::Settings& st = settings();
+        s.kind = st.shopKind;
+        s.settlement = st.shopSettlement;
+        s.edition = st.shopEdition;
+        s.options = dnd::parseShopOptions(st.shopOptions);
+        s.loaded = true;
+    }
     return s;
+}
+
+// Saves the page's choices when they change, so they are the same next time.
+void Remember(const ShopPageState& s) {
+    dnd::Settings& st = settings();
+    const std::string options = dnd::serializeShopOptions(s.options);
+    if (st.shopKind == s.kind && st.shopSettlement == s.settlement && st.shopEdition == s.edition &&
+        st.shopOptions == options)
+        return;
+    st.shopKind = s.kind;
+    st.shopSettlement = s.settlement;
+    st.shopEdition = s.edition;
+    st.shopOptions = options;
+    saveSettings();
 }
 
 std::vector<std::string> sourcesFor(int edition) {
@@ -73,9 +99,10 @@ void generate(ToolContext& ctx, ShopPageState& s) {
     }
     const auto kind = static_cast<dnd::ShopKind>(s.kind);
     s.shop = dnd::generateShop(*store.data.items, kind, static_cast<dnd::Settlement>(s.settlement),
-                               sourcesFor(s.edition), ctx.rng);
+                               sourcesFor(s.edition), ctx.rng, s.options);
     s.owner = makeOwner(kind, ctx.rng);
-    s.markup = 100;
+    s.markup = dnd::startingMarkup(s.options);
+    if (s.shop->stock.empty()) Toast("Nothing in the data matches these shop options", ToastKind::Warning);
     PushHistory("shops", ICON_FA_STORE, "Shop",
                 s.shop->name + " (" + dnd::kShopKindNames[static_cast<std::size_t>(s.kind)] + ", " +
                     std::to_string(s.shop->stock.size()) + " items)");
@@ -109,6 +136,68 @@ void SaveShopNote(const ShopPageState& s) {
     }
 }
 
+// "More options": wealth, stock size, magic, categories, prices, theme and attitude.
+void DrawMoreOptions(ShopPageState& s) {
+    dnd::ShopOptions& o = s.options;
+    const bool changed = !(o == dnd::ShopOptions{});
+    const std::string header =
+        std::string(ICON_FA_SLIDERS "  More options") + (changed ? " (changed)" : "") + "###shop_more";
+    if (!ImGui::TreeNode(header.c_str())) return;
+    auto segmented = [](const char* id, const auto& names, auto& value) {
+        int index = static_cast<int>(value);
+        if (ui::SegmentedControl(id, names.data(), static_cast<int>(names.size()), &index))
+            value = static_cast<std::remove_reference_t<decltype(value)>>(index);
+    };
+    auto label = [](const char* text) {
+        ImGui::TableNextColumn();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(text);
+        ImGui::TableNextColumn();
+    };
+    if (ImGui::BeginTable("##more", 2, ImGuiTableFlags_SizingFixedFit)) {
+        label("Wealth");
+        segmented("wealth", dnd::kWealthNames, o.wealth);
+        ui::Tooltip("Of the area: prices, how fine the goods are, and how much (and how rare) the magic is");
+        label("Stock");
+        segmented("stock", dnd::kStockAmountNames, o.stock);
+        label("Magic items");
+        segmented("magic", dnd::kMagicAmountNames, o.magic);
+        ImGui::SameLine(0, 16);
+        static const char* rarities[] = {"Up to: by settlement", "Up to: common",    "Up to: uncommon",
+                                         "Up to: rare",          "Up to: very rare", "Up to: legendary"};
+        int cap = o.maxRarity + 1;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11);
+        if (ImGui::Combo("##cap", &cap, rarities, 6)) o.maxRarity = cap - 1;
+        ui::Tooltip("Highest rarity for sale. By settlement: village common ... metropolis very rare (one less if "
+                    "poor, one more if opulent).");
+        label("Sells");
+        for (std::size_t i = 0; i < dnd::kStockCategoryNames.size(); ++i) {
+            if (i > 0) ImGui::SameLine();
+            const unsigned bit = 1U << i;
+            bool on = (o.categories & bit) != 0;
+            if (ImGui::Checkbox(dnd::kStockCategoryNames[i], &on))
+                o.categories = on ? o.categories | bit : o.categories & ~bit;
+        }
+        label("Prices");
+        segmented("price", dnd::kPriceLevelNames, o.price);
+        ui::Tooltip("Starting price level (also moved by wealth and the shopkeeper's attitude)");
+        label("Shopkeeper");
+        segmented("attitude", dnd::kAttitudeNames, o.attitude);
+        ui::Tooltip("Haggling DC: friendly 10, neutral 15, hostile 20. Friendly ones start cheaper, hostile pricier.");
+        label("Theme");
+        int theme = static_cast<int>(o.theme);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+        if (ImGui::Combo("##theme", &theme, dnd::kShopThemeNames.data(), static_cast<int>(dnd::kShopThemeNames.size())))
+            o.theme = static_cast<dnd::ShopTheme>(theme);
+        ui::Tooltip("Makes fitting items likelier and flavors the shop's name");
+        ImGui::EndTable();
+    }
+    ImGui::BeginDisabled(!changed);
+    if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Reset options")) o = dnd::ShopOptions{};
+    ImGui::EndDisabled();
+    ImGui::TreePop();
+}
+
 void DrawControls(ToolContext& ctx, ShopPageState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11);
     ImGui::Combo("##kind", &s.kind, dnd::kShopKindNames.data(), static_cast<int>(dnd::kShopKindNames.size()));
@@ -120,6 +209,7 @@ void DrawControls(ToolContext& ctx, ShopPageState& s) {
     ui::SegmentedControl("edition", editions, 3, &s.edition);
     ImGui::SameLine(0, 16);
     if (ui::PrimaryButton(ICON_FA_STORE "  Stock the shop")) generate(ctx, s);
+    DrawMoreOptions(s);
 }
 
 void DrawShop(ToolContext& ctx, ShopPageState& s) {
@@ -133,8 +223,15 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
         ScopedFont font(fonts().heading, 1.5f);
         ImGui::TextUnformatted(shop.name.c_str());
     }
-    ImGui::TextColored(p.textMuted, "%s in a %s", dnd::kShopKindNames[static_cast<std::size_t>(shop.kind)],
-                       dnd::toLower(dnd::kSettlementNames[static_cast<std::size_t>(shop.settlement)]).c_str());
+    std::string where = dnd::toLower(dnd::kSettlementNames[static_cast<std::size_t>(shop.settlement)]);
+    if (shop.options.wealth != dnd::Wealth::Modest)
+        where = dnd::toLower(dnd::kWealthNames[static_cast<std::size_t>(shop.options.wealth)]) + " " + where;
+    std::string kind = dnd::kShopKindNames[static_cast<std::size_t>(shop.kind)];
+    if (shop.options.theme != dnd::ShopTheme::Any)
+        kind =
+            std::string(dnd::kShopThemeNames[static_cast<std::size_t>(shop.options.theme)]) + " " + dnd::toLower(kind);
+    ImGui::TextColored(p.textMuted, "%s in a %s; %s shopkeeper", kind.c_str(), where.c_str(),
+                       dnd::toLower(dnd::kAttitudeNames[static_cast<std::size_t>(shop.options.attitude)]).c_str());
     if (s.owner) {
         const dnd::Npc& o = *s.owner;
         ImGui::TextColored(p.textMuted, ICON_FA_USER "  Shopkeeper:");
@@ -161,15 +258,19 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
                                                   std::to_string(s.persuasion))
                            ->roll(ctx.rng);
         const int before = s.markup;
-        s.markup = dnd::haggle(s.markup, r.total);
-        const std::string text = "Haggle: " + r.breakdown + " vs DC 15 -> prices " + std::to_string(s.markup) + "%" +
+        const int dc = dnd::haggleDc(shop.options.attitude);
+        s.markup = dnd::haggle(s.markup, r.total, dc);
+        const std::string text = "Haggle: " + r.breakdown + " vs DC " + std::to_string(dc) + " -> prices " +
+                                 std::to_string(s.markup) + "%" +
                                  (s.markup < before   ? " (cheaper)"
                                   : s.markup > before ? " (pricier)"
                                                       : "");
         Toast(ICON_FA_HANDSHAKE "  " + text, s.markup <= before ? ToastKind::Success : ToastKind::Warning);
         PushHistory("shops", ICON_FA_HANDSHAKE, "Haggle", text);
     }
-    ui::Tooltip("Persuasion check vs DC 15: 10% off per 5 points over (up to 30%); failing raises prices");
+    ui::Tooltip(("Persuasion check vs DC " + std::to_string(dnd::haggleDc(shop.options.attitude)) +
+                 " (by the shopkeeper's attitude): 10% off per 5 points over (up to 30%); failing raises prices")
+                    .c_str());
 
     ImGui::Spacing();
     if (ImGui::BeginTable("##stock", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
@@ -229,6 +330,7 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
 
 void DrawShopPage(ToolContext& ctx) {
     ShopPageState& s = state();
+    Remember(s);
     ui::BeginCard("shop_controls");
     DrawControls(ctx, s);
     ui::EndCard();
