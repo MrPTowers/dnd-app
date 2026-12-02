@@ -412,11 +412,21 @@ void savePlaces(MapRouteState& s) {
     vaultStore().refreshSoon();
 }
 
-void saveRoute(MapRouteState& s) {
+void saveRoute(MapRouteState& s, bool quiet = false) {
     const dnd::VaultIndex& index = vaultStore().index();
     fitLegs(s);
-    dnd::SavedRoute route{dnd::trim(s.routeName), s.key, s.routeColor.empty() ? freeColor(s) : s.routeColor, s.route,
-                          routeStops(s),          s.legs};
+    dnd::SavedRoute route;
+    route.name = dnd::trim(s.routeName);
+    route.map = s.key;
+    route.color = s.routeColor.empty() ? freeColor(s) : s.routeColor;
+    route.points = s.route;
+    route.stops = routeStops(s);
+    route.legs = s.legs;
+    route.journey = s.trip.active;
+    route.journeyDay = s.trip.day;
+    route.journeyProgress = s.trip.progress;
+    route.journeyOptions = s.journey;
+    route.journeyLog = s.trip.log;
     if (route.name.empty()) route.name = "Route";
     std::string rel = s.editing;
     if (rel.empty()) {
@@ -433,7 +443,7 @@ void saveRoute(MapRouteState& s) {
         Toast("Couldn't save the route: " + error, ToastKind::Error);
         return;
     }
-    Toast((s.editing.empty() ? "Created " : "Saved ") + rel, ToastKind::Success);
+    if (!quiet) Toast((s.editing.empty() ? "Created " : "Saved ") + rel, ToastKind::Success);
     s.editing = rel;
     s.routeColor = route.color;
     vaultStore().refreshSoon();
@@ -696,6 +706,11 @@ void journeyLog(MapRouteState& s, const std::string& line) {
     s.trip.log.push_back("Day " + std::to_string(s.trip.day) + ": " + line);
 }
 
+// A journey on a saved route is kept in its note, so it carries over to the next session.
+void saveJourney(MapRouteState& s) {
+    if (!s.editing.empty() && vaultStore().ready()) saveRoute(s, true);
+}
+
 // Start journey / Day N, Next day, encounter check and the day's log.
 void DrawJourneyControls(MapRouteState& s) {
     const Palette& p = palette();
@@ -703,6 +718,7 @@ void DrawJourneyControls(MapRouteState& s) {
         if (ImGui::Button(ICON_FA_PERSON_HIKING "  Start journey")) {
             s.trip = {};
             s.trip.active = true;
+            if (s.editing.empty()) Toast("Save the route to keep this journey between sessions", ToastKind::Info);
             journeyLog(s,
                        "Set out from " + (routeStops(s).empty() || routeStops(s)[0].empty() ? std::string("the start")
                                                                                             : routeStops(s)[0]));
@@ -732,6 +748,7 @@ void DrawJourneyControls(MapRouteState& s) {
         const std::vector<std::string> stops = routeStops(s);
         for (std::size_t i = pos.leg + 1; i <= std::min(now.leg, stops.size() - 1) && i < stops.size(); ++i)
             if (!stops[i].empty()) journeyLog(s, "reached " + stops[i]);
+        saveJourney(s);
     }
     ImGui::EndDisabled();
     ui::Tooltip(pos.arrived ? "Arrived"
@@ -749,6 +766,7 @@ void DrawJourneyControls(MapRouteState& s) {
             static dnd::Rng rng;
             const int roll = rng.uniform(1, 20);
             journeyLog(s, "encounter check d20 = " + std::to_string(roll));
+            saveJourney(s);
         }
         ui::Tooltip("Roll a d20 for a random encounter; you decide what it means");
         ImGui::SameLine();
@@ -768,6 +786,7 @@ void DrawJourneyControls(MapRouteState& s) {
         ImGui::SameLine();
         if (ImGui::Button(ICON_FA_FLAG_CHECKERED "  End journey")) {
             s.trip = {};
+            saveJourney(s);
             ImGui::CloseCurrentPopup();
         }
         ImGui::Separator();
@@ -843,6 +862,12 @@ void DrawSavedRoutes(MapRouteState& s) {
                 beginEdit(s);
                 s.route = r.route.points;
                 s.legs = r.route.legs;
+                s.trip = {};
+                s.trip.active = r.route.journey;
+                s.trip.day = r.route.journeyDay;
+                s.trip.progress = r.route.journeyProgress;
+                s.trip.log = r.route.journeyLog;
+                if (r.route.journey) s.journey = r.route.journeyOptions;
                 s.editing = r.path;
                 s.routeName = r.route.name;
                 s.routeColor = r.route.color;

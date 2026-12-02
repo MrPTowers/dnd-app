@@ -34,7 +34,10 @@ TEST(travel_legs_serialize) {
 }
 
 TEST(travel_legs_in_route_block) {
-    dnd::SavedRoute route{"Coast", "Maps/M.png", "", {{0, 0}, {24, 0}, {36, 0}}, {}, {}};
+    dnd::SavedRoute route;
+    route.name = "Coast";
+    route.map = "Maps/M.png";
+    route.points = {{0, 0}, {24, 0}, {36, 0}};
     route.legs = {{dnd::Terrain::Road, dnd::TravelMode::Foot}, {dnd::Terrain::Forest, dnd::TravelMode::Foot}};
     const auto back = dnd::parseRouteBlock(dnd::serializeRouteBlock(route));
     CHECK(back.has_value());
@@ -120,4 +123,27 @@ TEST(travel_legs_journey_position) {
     CHECK(pos.arrived);
     CHECK(pos.leg == 3);
     CHECK(std::abs(pos.miles - 536.0) < 1e-9);
+}
+
+TEST(travel_legs_journey_saved_in_route) {
+    dnd::SavedRoute route;
+    route.name = "Coast";
+    route.map = "Maps/M.png";
+    route.points = {{0, 0}, {24, 0}};
+    route.journey = true;
+    route.journeyDay = 3;
+    route.journeyProgress = 2.25;
+    route.journeyOptions.pace = dnd::JourneyPace::Fast;
+    route.journeyOptions.hoursPerDay = 10;
+    route.journeyLog = {"Day 1: Set out", "Day 2: encounter check d20 = 4"};
+    const auto back = dnd::parseRouteBlock(dnd::serializeRouteBlock(route));
+    CHECK(back.has_value());
+    CHECK(back->journey);
+    CHECK(back->journeyDay == 3);
+    CHECK(std::abs(back->journeyProgress - 2.25) < 1e-9);
+    CHECK(back->journeyOptions.pace == dnd::JourneyPace::Fast);
+    CHECK(back->journeyOptions.hoursPerDay == 10.0);
+    CHECK(back->journeyLog.size() == 2);
+    CHECK(dnd::routeNoteText(route, {}).find("## Journey") != std::string::npos);
+    CHECK(!dnd::parseRouteBlock("map: M.png\npoints: 0,0; 1,1\n")->journey);
 }

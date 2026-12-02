@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.17.2 - 2026-12-02
+
+- Journey mode: the journey is saved in the route note (#119). On a saved route, the journey (day, position, pace, hours a day and log) is written into the route's note after each Next day, encounter check and End journey, with a Journey section listing the log. Editing the route later picks the journey up where it stopped. Starting a journey on an unsaved route reminds you to save it.
+
 ## 0.17.1 - 2026-12-02
 
 - Journey mode: start a journey, party marker and Next day (#117). "Start journey" in the route window travels the route day by day. A party marker shows where the group is and the traveled part turns green. Next day moves the marker by a day of travel (at the pace, hours a day and terrain set under Legs), advances the World calendar and rolls the weather (shown in a toast). The Day button opens the journey: miles so far, the current terrain's navigation DC and the foraging DCs, an encounter check (a d20 roll you interpret), the day-by-day log with copy and "Log to session", and End journey. The journey isn't saved yet (coming in #119).

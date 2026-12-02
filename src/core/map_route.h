@@ -78,6 +78,14 @@ struct SavedRoute {
     std::vector<MapPoint> points;
     std::vector<std::string> stops; // empty, or one per point
     std::vector<RouteLeg> legs;     // empty, or one per leg (points - 1)
+    // A journey in progress along the route (Journey mode):
+    //   journey: day=3 progress=2.25 pace=normal hours=8 ships=0
+    //   journey-log: Day 1: Set out from Oakvale
+    bool journey = false;
+    int journeyDay = 1;
+    double journeyProgress = 0;
+    JourneyOptions journeyOptions;
+    std::vector<std::string> journeyLog;
 };
 std::string serializeRouteBlock(const SavedRoute& route);
 std::optional<SavedRoute> parseRouteBlock(const std::string& code);
