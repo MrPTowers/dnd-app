@@ -436,13 +436,23 @@ void DrawOddities(ToolContext& ctx, WorldPageState& s) {
     if (ImGui::Button(ICON_FA_GEM "  Trinket")) RollOddity(ctx, s, "Trinkets");
     ImGui::SameLine();
     ImGui::TextColored(palette().textMuted, "%s tables", settings().rulesEdition == 2024 ? "2024" : "2014");
+    if (!s.oddities.empty()) {
+        ImGui::SameLine();
+        if (ui::IconButton(ICON_FA_BROOM, "Clear all")) s.oddities.clear();
+    }
     std::vector<std::string> lines;
+    int remove = -1;
     for (std::size_t i = 0; i < s.oddities.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
+        if (ui::IconButton(ICON_FA_XMARK, "Remove")) remove = static_cast<int>(i);
+        ImGui::SameLine();
+        ImGui::BeginGroup();
         DrawTaggedText(ctx, s.oddities[i]);
+        ImGui::EndGroup();
         ImGui::PopID();
         lines.push_back("- " + dnd::monsterPlainText(s.oddities[i]));
     }
+    if (remove >= 0) s.oddities.erase(s.oddities.begin() + remove);
     if (!lines.empty()) SaveButton("odd_save", "Wild magic and trinkets", lines);
 }
 
@@ -503,6 +513,13 @@ void DrawNames(ToolContext& ctx, WorldPageState& s) {
         PushHistory("world", ICON_FA_SCROLL, "Plot hook", s.hook.text());
     }
     ui::Tooltip("Lock the parts you like; the rest are rerolled");
+    if (s.hasHook) {
+        ImGui::SameLine();
+        if (ui::IconButton(ICON_FA_XMARK, "Clear the plot hook")) {
+            s.hasHook = false;
+            s.hookLocks = {};
+        }
+    }
     if (s.hasHook) {
         const char* parts[] = {"Who", "Wants", "Twist"};
         std::string* values[] = {&s.hook.patron, &s.hook.task, &s.hook.twist};
