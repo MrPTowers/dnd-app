@@ -185,6 +185,11 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
             ImGui::TableNextColumn();
             const ImVec4 color = item.magic ? ui::RarityColor(item.rarity) : p.text;
             ImGui::TextColored(color, "%s %s", item.magic ? ICON_FA_WAND_SPARKLES : " ", item.name.c_str());
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ui::Tooltip("Show this item in the Reference");
+            }
+            if (ImGui::IsItemClicked()) OpenReferenceLink("item:" + item.name + "|" + item.source);
             ImGui::SameLine();
             const bool modern = dnd::is2024Source(item.source);
             ImGui::TextColored(modern ? p.info : p.textMuted, "%s %s", modern ? "2024" : "2014", item.source.c_str());
