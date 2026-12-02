@@ -14,6 +14,7 @@
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <imgui_internal.h> // DC.CurrLineTextBaseOffset
 
 #include <algorithm>
 #include <cstdio>
@@ -50,6 +51,13 @@ MonsterCache& cache() {
 }
 
 // Draws text segments, wrapping between words; roll segments are clickable.
+// Where text drawn by hand goes: the cursor, lowered like ImGui's own text when the line is
+// aligned to frames (e.g. after a button), so links sit level with the words around them.
+ImVec2 TextPos() {
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    return ImVec2(pos.x, pos.y + ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset);
+}
+
 void DrawSegments(ToolContext& ctx, const std::vector<dnd::TextSegment>& segments, const std::string& who,
                   const std::string& what) {
     const Palette& p = palette();
@@ -73,8 +81,9 @@ void DrawSegments(ToolContext& ctx, const std::vector<dnd::TextSegment>& segment
             const ImVec2 size = ImGui::CalcTextSize(seg.text.c_str());
             place(size.x);
             ImGui::PushID(id++);
-            const ImVec2 pos = ImGui::GetCursorScreenPos();
-            ImGui::InvisibleButton("##roll", ImVec2(std::max(size.x, 1.0f), size.y));
+            const ImVec2 pos = TextPos();
+            ImGui::InvisibleButton("##roll",
+                                   ImVec2(std::max(size.x, 1.0f), size.y + pos.y - ImGui::GetCursorScreenPos().y));
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const bool hovered = ImGui::IsItemHovered();
             dl->AddRectFilled(ImVec2(pos.x - 2, pos.y), ImVec2(pos.x + size.x + 2, pos.y + size.y),
@@ -104,8 +113,9 @@ void DrawSegments(ToolContext& ctx, const std::vector<dnd::TextSegment>& segment
             if (link) {
                 // Reference link: accent colour, underline on hover, click opens the Reference page.
                 ImGui::PushID(id++);
-                const ImVec2 pos = ImGui::GetCursorScreenPos();
-                ImGui::InvisibleButton("##link", ImVec2(std::max(size.x, 1.0f), size.y));
+                const ImVec2 pos = TextPos();
+                ImGui::InvisibleButton("##link",
+                                       ImVec2(std::max(size.x, 1.0f), size.y + pos.y - ImGui::GetCursorScreenPos().y));
                 const bool hovered = ImGui::IsItemHovered();
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 dl->AddText(pos, ImGui::GetColorU32(p.accent), word.c_str());
@@ -252,13 +262,13 @@ void DrawMonsterCard(ToolContext& ctx, const dnd::Monster& m, const std::string&
     Property("Hit Points", std::to_string(m.hitPoints) + (m.hitDice.empty() ? "" : " (" + m.hitDice + ")"));
     if (!m.hitDice.empty()) {
         ImGui::SameLine();
-        if (ImGui::SmallButton(ICON_FA_DICE "##hp")) RollForMonster(ctx, who, "Hit points", m.hitDice);
+        if (ui::SmallIconButton(ICON_FA_DICE, "##hp")) RollForMonster(ctx, who, "Hit points", m.hitDice);
         ui::Tooltip(("Roll " + m.hitDice).c_str());
     }
     Property("Speed", m.speed);
     Property("Initiative", (m.initiativeBonus >= 0 ? "+" : "") + std::to_string(m.initiativeBonus));
     ImGui::SameLine();
-    if (ImGui::SmallButton(ICON_FA_DICE "##init"))
+    if (ui::SmallIconButton(ICON_FA_DICE, "##init"))
         RollForMonster(ctx, who, "Initiative",
                        "1d20" + std::string(m.initiativeBonus >= 0 ? "+" : "") + std::to_string(m.initiativeBonus));
     ImGui::Separator();

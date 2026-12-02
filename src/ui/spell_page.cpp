@@ -269,7 +269,7 @@ void DrawKnownSpells(SpellPageState& s, FiveToolsStore& store) {
         if (ImGui::IsMouseHoveringRect(rowStart, rowEnd)) {
             ImGui::SameLine(rowRight - ImGui::GetFrameHeight());
             ImGui::PushStyleColor(ImGuiCol_Text, p.danger);
-            if (ImGui::SmallButton(ICON_FA_XMARK)) toRemove = i;
+            if (ui::SmallIconButton(ICON_FA_XMARK, "##remove")) toRemove = i;
             ImGui::PopStyleColor();
             ui::Tooltip("Remove from list");
         }

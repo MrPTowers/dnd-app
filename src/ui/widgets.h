@@ -28,6 +28,14 @@ void EndCard();
 bool PrimaryButton(const char* label, const ImVec2& size = ImVec2(0, 0)); // accent-filled
 bool DangerButton(const char* label, const ImVec2& size = ImVec2(0, 0));
 bool IconButton(const char* icon, const char* tooltip, bool active = false);
+// A button showing one icon glyph centered by its ink (icon fonts place glyphs off-center in
+// their advance box, so ImGui's own label centering looks shifted). `id` is the ImGui ID
+// ("##name"); a zero size dimension uses the frame height.
+bool IconOnlyButton(const char* icon, const char* id, ImVec2 size = ImVec2(0, 0));
+// IconOnlyButton at SmallButton height (no vertical frame padding), for inline rows.
+bool SmallIconButton(const char* icon, const char* id);
+// Draws one icon glyph centered (by its ink) in a rectangle.
+void DrawCenteredIcon(const char* icon, const ImVec2& min, const ImVec2& max, ImU32 color);
 bool CopyButton(const char* id, const std::string& text, const char* tooltip = "Copy to clipboard");
 
 // Button group acting like radio buttons. Returns true when the selection changed.

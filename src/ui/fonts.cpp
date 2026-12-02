@@ -27,7 +27,7 @@ ImFont* addFontWithIcons(const std::string& textFont) {
         ImFontConfig cfg;
         cfg.MergeMode = true;
         cfg.GlyphMinAdvanceX = kBaseFontSize * 1.15f; // fixed-width icons line up in lists
-        cfg.GlyphOffset = ImVec2(0.0f, 1.0f);
+        cfg.GlyphOffset = ImVec2(0.0f, 0.0f);         // icon centers line up with capital letters
         io.Fonts->AddFontFromFileTTF(iconFont.c_str(), kBaseFontSize * 0.9f, &cfg);
     }
     return font;

@@ -149,6 +149,7 @@ void DrawHomePage(ToolContext& ctx) {
     if (!combat.empty()) {
         const Palette& p = palette();
         ui::BeginCard("combat_banner");
+        ImGui::AlignTextToFramePadding(); // level with the Resume button
         ImGui::TextColored(p.danger, ICON_FA_KHANDA);
         ImGui::SameLine();
         ImGui::Text("Combat in progress: %s", combat.c_str());

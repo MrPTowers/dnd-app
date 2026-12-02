@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.15.1 - 2026-12-02
+
+- Fixed: button text and icons weren't always centered (#104). Icon-only buttons (top bar, list rows, the small x / + / dice buttons) now center their icon exactly. Icons in buttons with a label line up with the label. Chips, monster links and Home's combat banner sit level with the text and buttons around them.
+
 ## 0.15.0 - 2026-12-02
 
 **Bug fixes and shop options** since 0.14.0:

@@ -333,7 +333,7 @@ void DrawHistory(ReorgState& s) {
             }
         }
         ImGui::SameLine();
-        if (ImGui::SmallButton(ICON_FA_FOLDER_OPEN "##backup")) OpenExternal(dir);
+        if (ui::SmallIconButton(ICON_FA_FOLDER_OPEN, "##backup")) OpenExternal(dir);
         ui::Tooltip("Open the backup folder (originals of every moved or changed file, and log.json)");
         ImGui::PopID();
     }
