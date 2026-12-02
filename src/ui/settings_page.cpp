@@ -169,6 +169,10 @@ void DrawSettingsPage(ToolContext& ctx) {
                            "Right-click a dice link, or use the button next to Roll, to roll in the other place "
                            "just once.");
         ImGui::PopStyleColor();
+        ImGui::Spacing();
+        if (ImGui::Checkbox("Show my rolls in the players' roll feed", &settings().shareDmRolls)) saveSettings();
+        ui::Tooltip("The players' pages show the party's rolls. With this on, your rolls show there too (as \"DM\"), "
+                    "except GM rolls (the eye toggle on the Dice page), which never do.");
     }
     ui::EndCard();
     ImGui::Spacing();

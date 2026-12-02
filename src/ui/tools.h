@@ -174,6 +174,7 @@ void StartPlayerViewSharing();
 // the sheets to serve by token, and what players did on them since the last call.
 std::string PlayerSharingBaseUrl();
 void SetPlayerSheets(std::map<std::string, std::string> sheets);
+void SetRollFeed(std::string json);
 std::vector<std::pair<std::string, std::string>> TakePlayerActions(); // token, JSON body
 void DrawQrCode(const std::string& text, float size);                 // a QR code (white square)
 // Once per frame: keeps the characters in step with the encounter tracker (HP, conditions),

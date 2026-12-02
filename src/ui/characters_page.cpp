@@ -10,6 +10,7 @@
 #include "core/player_sheet.h"
 #include "core/reference.h"
 #include "core/text.h"
+#include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/ddb_import_dialog.h"
 #include "ui/fonts.h"
@@ -1163,6 +1164,24 @@ void syncWithEncounter(SheetState& s) {
 
 } // namespace
 
+namespace {
+
+// The party's roll feed from the roll history: the characters' rolls and casts, TaleSpire rolls,
+// and the DM's own dice rolls when the setting allows. Hidden (GM) rolls never.
+std::vector<dnd::FeedRoll> rollFeed() {
+    std::vector<dnd::FeedRoll> feed;
+    for (const auto& e : History()) {
+        if (feed.size() >= 25) break;
+        if (e.hidden || (e.tool != "Dice" && e.tool != "Spell" && e.tool != "TaleSpire")) continue;
+        const bool party = e.pageId == kPage || e.tool == "TaleSpire";
+        if (!party && !settings().shareDmRolls) continue;
+        feed.push_back({e.time, party ? "" : "DM", e.text});
+    }
+    return feed;
+}
+
+} // namespace
+
 void CharactersTick() {
     SheetState& s = state();
     CampaignStore& store = campaigns();
@@ -1244,6 +1263,7 @@ void CharactersTick() {
         sheets[c.playerToken] = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken]);
     }
     SetPlayerSheets(std::move(sheets));
+    SetRollFeed(dnd::rollFeedJson(rollFeed()));
 }
 
 void DrawPartyWindow(ToolContext& ctx) {

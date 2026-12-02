@@ -223,7 +223,7 @@ void DrawRollControls(ToolContext& ctx, DicePageState& s) {
     ui::Tooltip("Turns the first d20 into 2d20kh1 / 2d20kl1");
     ImGui::SameLine(0, 24);
     ImGui::Checkbox(ICON_FA_EYE_SLASH "  GM roll", &s.hidden);
-    ui::Tooltip("Hidden roll: kept off the future player view");
+    ui::Tooltip("Hidden roll: kept off the players' roll feed and out of TaleSpire");
     ImGui::SameLine(0, 24);
     ui::HelpMarker("2d6+3   d20   d%   4dF   (1d8+2)*2\n"
                    "4d6kh3 keep highest 3   2d20kl1 keep lowest   4d6dl1 drop lowest\n"

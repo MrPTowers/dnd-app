@@ -536,6 +536,8 @@ std::string PlayerSharingBaseUrl() { return lan().running() ? lan().baseUrl() : 
 
 void SetPlayerSheets(std::map<std::string, std::string> sheets) { lan().setPlayerSheets(std::move(sheets)); }
 
+void SetRollFeed(std::string json) { lan().setRollFeed(std::move(json)); }
+
 std::vector<std::pair<std::string, std::string>> TakePlayerActions() {
     std::vector<std::pair<std::string, std::string>> out;
     for (auto& a : lan().takePlayerActions()) out.emplace_back(std::move(a.token), std::move(a.body));

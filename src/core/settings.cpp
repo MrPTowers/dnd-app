@@ -53,6 +53,7 @@ void Settings::readFrom(const Config& cfg) {
     lastSeenVersion = cfg.get("last_seen_version", lastSeenVersion);
     symbioteToken = cfg.get("symbiote_token", symbioteToken);
     autoUpdateCheck = toBool(cfg.get("auto_update_check"), autoUpdateCheck);
+    shareDmRolls = toBool(cfg.get("share_dm_rolls"), shareDmRolls);
     try {
         lastUpdateCheck = std::stoll(cfg.get("last_update_check", "0"));
     } catch (...) {
@@ -91,6 +92,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("last_seen_version", lastSeenVersion);
     cfg.set("symbiote_token", symbioteToken);
     cfg.set("auto_update_check", autoUpdateCheck ? "true" : "false");
+    cfg.set("share_dm_rolls", shareDmRolls ? "true" : "false");
     cfg.set("last_update_check", std::to_string(lastUpdateCheck));
     cfg.set("quick_tools_tab", quickToolsTab);
     cfg.set("shop_kind", std::to_string(shopKind));

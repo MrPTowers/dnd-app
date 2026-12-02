@@ -24,6 +24,14 @@ std::string newPlayerToken();
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls);
 
+// One roll in the party's roll feed (shown on every player page).
+struct FeedRoll {
+    std::string time; // "21:42"
+    std::string who;  // "DM", or "" when the text already says who ("Icarus: Stealth ...")
+    std::string text;
+};
+std::string rollFeedJson(const std::vector<FeedRoll>& rolls); // most recent first
+
 struct PlayerActionResult {
     bool valid = false;   // a known action with sensible values
     bool changed = false; // the character changed: save it
@@ -43,10 +51,11 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body);
 struct PlayerSheetSite {
     std::map<std::string, std::string> sheets; // token -> playerSheetJson
     std::string viewJson = "{}";
+    std::string feedJson = "[]";
     std::string handoutPath;
 };
 
-// Answers a request under /c/<token>/: the page, sheet.json, view.json, the handout image, and
+// Answers a request under /c/<token>/: the page, sheet.json, view.json, feed.json, the handout image, and
 // POST action (queued in `actions`; a TaleSpire roll's reply carries its talespire:// link).
 // nullopt-like 404 for unknown tokens.
 HttpResponse handlePlayerSheetRequest(const std::string& request, const PlayerSheetSite& site,

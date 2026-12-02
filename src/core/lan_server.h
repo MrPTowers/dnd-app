@@ -83,6 +83,7 @@ public:
     // The players' sheet pages (/c/<token>/): sheet JSON by token, and what players did since the
     // last call.
     void setPlayerSheets(std::map<std::string, std::string> sheets);
+    void setRollFeed(std::string json); // the party's roll feed (JSON array) for every sheet page
     std::vector<PlayerAction> takePlayerActions();
 
 private:
@@ -90,6 +91,7 @@ private:
     std::mutex mutex_;
     std::string json_ = "{}", handout_;
     std::map<std::string, std::string> sheets_;
+    std::string feed_ = "[]";
     std::vector<PlayerAction> actions_;
     HttpServer server_; // last: stopped before the state it reads goes away
 };
