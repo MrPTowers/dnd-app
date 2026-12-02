@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.14.7 - 2026-12-02
+
+- Shops: click an item's name to open it in the Reference (#102).
+
 ## 0.14.6 - 2026-12-02
 
 - Fixed: hovering a rarity chip on the Shops page showed an ImGui "conflicting ID" error when two items shared a rarity (#101).
