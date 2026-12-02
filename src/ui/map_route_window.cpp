@@ -51,7 +51,10 @@ struct MapRouteState {
     std::map<std::string, dnd::MapScale> saved;
     bool savedLoaded = false;
     std::vector<dnd::MapPoint> route;
-    int mode = 0; // 0 route, 1 set the scale
+    std::vector<std::vector<dnd::MapPoint>> undo, redo; // route edits
+    int dragPoint = -1;                                 // waypoint being dragged
+    bool panning = false;                               // left-drag on empty map
+    int mode = 0;                                       // 0 route, 1 set the scale
     std::vector<dnd::MapPoint> calibration;
     float calibrationDistance = 10.0f;
     int calibrationUnit = 0;
@@ -137,6 +140,9 @@ void selectMap(MapRouteState& s, const std::string& path, const std::string& key
     s.key = key;
     s.leafletScale = leaflet;
     s.route.clear();
+    s.undo.clear();
+    s.redo.clear();
+    s.dragPoint = -1;
     s.calibration.clear();
     s.zoom = 0.0f;
     // A map without a scale starts in "set the scale" mode.
@@ -148,6 +154,27 @@ dnd::MapScale currentScale(const MapRouteState& s) {
     const auto it = s.saved.find(s.key);
     if (it != s.saved.end() && it->second.valid()) return it->second;
     return s.leafletScale;
+}
+
+// Call before changing the route, so the change can be undone.
+void beginEdit(MapRouteState& s) {
+    s.undo.push_back(s.route);
+    if (s.undo.size() > 200) s.undo.erase(s.undo.begin());
+    s.redo.clear();
+}
+
+void undoEdit(MapRouteState& s) {
+    if (s.undo.empty()) return;
+    s.redo.push_back(s.route);
+    s.route = s.undo.back();
+    s.undo.pop_back();
+}
+
+void redoEdit(MapRouteState& s) {
+    if (s.redo.empty()) return;
+    s.undo.push_back(s.route);
+    s.route = s.redo.back();
+    s.redo.pop_back();
 }
 
 std::string formatMiles(double miles) {
@@ -225,18 +252,63 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     }
     const dnd::MapPoint at{(mouse.x - s.offset.x) / s.zoom, (mouse.y - s.offset.y) / s.zoom};
     const bool onImage = at.x >= 0 && at.y >= 0 && at.x <= texW && at.y <= texH;
-    if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && onImage) {
-        if (s.mode == 0) {
-            s.route.push_back(at);
-        } else {
-            if (s.calibration.size() >= 2) s.calibration.clear();
-            s.calibration.push_back(at);
-            if (s.calibration.size() == 2) s.askDistance = true;
+    const double grab = 8.0 / s.zoom; // pick radius: 8 screen pixels, in image pixels
+    const bool routing = s.mode == 0;
+    const int hoverPoint = routing && hovered && s.dragPoint < 0 ? dnd::nearestPoint(s.route, at, grab) : -1;
+    dnd::MapPoint onLeg;
+    const int hoverLeg =
+        routing && hovered && s.dragPoint < 0 && hoverPoint < 0 ? dnd::nearestLeg(s.route, at, grab, &onLeg) : -1;
+    const bool clickRelease = ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0] < 16.0f;
+
+    if (routing) {
+        // Press on a waypoint starts dragging it; press elsewhere may become a pan.
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            if (hoverPoint >= 0) {
+                beginEdit(s);
+                s.dragPoint = hoverPoint;
+            } else {
+                s.panning = true;
+            }
         }
+        if (s.dragPoint >= 0) {
+            if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                s.route[static_cast<std::size_t>(s.dragPoint)] = {std::clamp(at.x, 0.0, static_cast<double>(texW)),
+                                                                  std::clamp(at.y, 0.0, static_cast<double>(texH))};
+            } else {
+                if (io.MouseDragMaxDistanceSqr[0] < 16.0f) { // a click, not a move: drop the undo step
+                    s.route = s.undo.back();
+                    s.undo.pop_back();
+                }
+                s.dragPoint = -1;
+            }
+        } else if (s.panning) {
+            if (ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+                s.offset.x += io.MouseDelta.x;
+                s.offset.y += io.MouseDelta.y;
+            }
+            if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                s.panning = false;
+                if (clickRelease && hovered && onImage) { // a click: insert on a leg, or add at the end
+                    beginEdit(s);
+                    if (hoverLeg >= 0)
+                        s.route.insert(s.route.begin() + hoverLeg + 1, onLeg);
+                    else
+                        s.route.push_back(at);
+                }
+            }
+        }
+    } else if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && onImage) {
+        if (s.calibration.size() >= 2) s.calibration.clear();
+        s.calibration.push_back(at);
+        if (s.calibration.size() == 2) s.askDistance = true;
     }
-    // A right click without dragging removes the last point.
+    // A right click without dragging removes the waypoint under the cursor, else the last one.
     if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && io.MouseDragMaxDistanceSqr[1] < 16.0f) {
-        if (s.mode == 0 && !s.route.empty()) s.route.pop_back();
+        if (routing && !s.route.empty()) {
+            const int under = dnd::nearestPoint(s.route, at, grab);
+            beginEdit(s);
+            s.route.erase(s.route.begin() + (under >= 0 ? under : static_cast<int>(s.route.size()) - 1));
+        }
         if (s.mode == 1 && !s.calibration.empty()) s.calibration.pop_back();
     }
 
@@ -263,18 +335,44 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     };
     drawPath(s.route, p.accent);
     drawPath(s.calibration, p.info);
-    // Preview of the next segment under the cursor.
-    if (hovered && onImage) {
-        const auto& points = s.mode == 0 ? s.route : s.calibration;
-        if (!points.empty() && (s.mode == 0 || points.size() < 2))
+    const ImU32 highlight = ImGui::GetColorU32(p.text);
+    if (hoverLeg >= 0)
+        dl->AddLine(screen(s.route[static_cast<std::size_t>(hoverLeg)]),
+                    screen(s.route[static_cast<std::size_t>(hoverLeg) + 1]), highlight, 3.0f);
+    const int ringed = s.dragPoint >= 0 ? s.dragPoint : hoverPoint;
+    if (ringed >= 0) dl->AddCircle(screen(s.route[static_cast<std::size_t>(ringed)]), 8.0f, highlight, 0, 2.0f);
+    // Preview of the next segment under the cursor (not while pointing at the route itself).
+    const bool overRoute = hoverPoint >= 0 || hoverLeg >= 0 || s.dragPoint >= 0;
+    if (hovered && onImage && !overRoute && !s.panning) {
+        const auto& points = routing ? s.route : s.calibration;
+        if (!points.empty() && (routing || points.size() < 2))
             dl->AddLine(screen(points.back()), io.MousePos,
-                        ImGui::GetColorU32(ui::WithAlpha(s.mode == 0 ? p.accent : p.info, 0.5f)), 2.0f);
+                        ImGui::GetColorU32(ui::WithAlpha(routing ? p.accent : p.info, 0.5f)), 2.0f);
     }
     dl->PopClipRect();
-    if (hovered)
-        ui::Tooltip(s.mode == 0 ? "Click to add a waypoint, right-click to remove the last one.\n"
-                                  "Scroll to zoom, drag with the right or middle button to pan."
-                                : "Click two points a known distance apart\n(e.g. the ends of the map's scale bar).");
+    if (!hovered) return;
+
+    // Tooltips: the hovered leg's distance, the total so far, or how to use the canvas.
+    const dnd::MapScale scale = currentScale(s);
+    auto distance = [&](double pixels) {
+        return scale.valid() ? formatMiles(scale.miles(pixels)) : std::to_string(static_cast<int>(pixels)) + " px";
+    };
+    if (!routing) {
+        ui::Tooltip("Click two points a known distance apart\n(e.g. the ends of the map's scale bar).");
+    } else if (hoverLeg >= 0) {
+        const auto i = static_cast<std::size_t>(hoverLeg);
+        ui::ShowTooltip(("Leg " + std::to_string(hoverLeg + 1) + ": " +
+                         distance(dnd::routePixels({s.route[i], s.route[i + 1]})) + "\nClick to add a waypoint here")
+                            .c_str());
+    } else if (hoverPoint >= 0 || s.dragPoint >= 0) {
+        ui::ShowTooltip("Drag to move, right-click to remove");
+    } else if (!s.route.empty() && onImage && !s.panning) {
+        std::vector<dnd::MapPoint> withCursor = s.route;
+        withCursor.push_back(at);
+        ui::ShowTooltip(("Total with this leg: " + distance(dnd::routePixels(withCursor))).c_str());
+    } else if (s.route.empty()) {
+        ui::Tooltip("Click to add waypoints. Drag to pan, scroll to zoom.");
+    }
 }
 
 } // namespace
@@ -346,11 +444,23 @@ bool DrawMapRouteWindow(float* miles) {
     const char* modes[] = {ICON_FA_ROUTE "  Route", ICON_FA_RULER "  Set scale"};
     if (ui::SegmentedControl("mode", modes, 2, &s.mode)) s.calibration.clear();
     ImGui::SameLine();
-    ImGui::BeginDisabled(s.route.empty());
-    if (ui::IconButton(ICON_FA_ROTATE_LEFT, "Remove the last waypoint (or right-click the map)")) s.route.pop_back();
-    ImGui::SameLine();
-    if (ui::IconButton(ICON_FA_TRASH, "Clear the route")) s.route.clear();
+    ImGui::BeginDisabled(s.undo.empty());
+    if (ui::IconButton(ICON_FA_ROTATE_LEFT, "Undo (Ctrl+Z)")) undoEdit(s);
     ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(s.redo.empty());
+    if (ui::IconButton(ICON_FA_ROTATE_RIGHT, "Redo (Ctrl+Y)")) redoEdit(s);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(s.route.empty());
+    if (ui::IconButton(ICON_FA_TRASH, "Clear the route")) {
+        beginEdit(s);
+        s.route.clear();
+    }
+    ImGui::EndDisabled();
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z)) undoEdit(s);
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y) || ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
+        redoEdit(s);
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_EXPAND, "Fit the map to the window")) s.zoom = 0.0f;
 

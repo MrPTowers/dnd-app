@@ -19,6 +19,12 @@ struct MapPoint {
 // Total length of the polyline through `points`, in pixels.
 double routePixels(const std::vector<MapPoint>& points);
 
+// Index of the point nearest to `at` within `radius` pixels, or -1.
+int nearestPoint(const std::vector<MapPoint>& points, const MapPoint& at, double radius);
+// Index i of the leg (points[i] -> points[i + 1]) nearest to `at` within `radius` pixels, or -1.
+// `onLeg` receives the closest spot on that leg.
+int nearestLeg(const std::vector<MapPoint>& points, const MapPoint& at, double radius, MapPoint* onLeg = nullptr);
+
 // Miles in one `unit` ("mi", "miles", "km", "ft", "feet", "m", "league", "leagues"; case-insensitive).
 // Unknown units count as miles.
 double milesPerUnit(const std::string& unit);

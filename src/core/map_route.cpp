@@ -2,6 +2,7 @@
 
 #include "core/text.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <sstream>
@@ -13,6 +14,39 @@ double routePixels(const std::vector<MapPoint>& points) {
     for (std::size_t i = 1; i < points.size(); ++i)
         total += std::hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
     return total;
+}
+
+int nearestPoint(const std::vector<MapPoint>& points, const MapPoint& at, double radius) {
+    int best = -1;
+    double bestDistance = radius;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const double d = std::hypot(points[i].x - at.x, points[i].y - at.y);
+        if (d <= bestDistance) {
+            bestDistance = d;
+            best = static_cast<int>(i);
+        }
+    }
+    return best;
+}
+
+int nearestLeg(const std::vector<MapPoint>& points, const MapPoint& at, double radius, MapPoint* onLeg) {
+    int best = -1;
+    double bestDistance = radius;
+    for (std::size_t i = 1; i < points.size(); ++i) {
+        const MapPoint& a = points[i - 1];
+        const MapPoint& b = points[i];
+        const double dx = b.x - a.x, dy = b.y - a.y;
+        const double lengthSq = dx * dx + dy * dy;
+        const double t = lengthSq > 0 ? std::clamp(((at.x - a.x) * dx + (at.y - a.y) * dy) / lengthSq, 0.0, 1.0) : 0.0;
+        const MapPoint closest{a.x + t * dx, a.y + t * dy};
+        const double d = std::hypot(closest.x - at.x, closest.y - at.y);
+        if (d <= bestDistance) {
+            bestDistance = d;
+            best = static_cast<int>(i - 1);
+            if (onLeg) *onLeg = closest;
+        }
+    }
+    return best;
 }
 
 double milesPerUnit(const std::string& unit) {
