@@ -42,3 +42,19 @@ TEST(player_view_descriptors_and_names) {
     CHECK(json.find("\"Bandit Captain\"") == std::string::npos && json.find("Hooded figure") != std::string::npos);
     CHECK(json.find("\"hp\"") == std::string::npos && json.find("\"handout\":null") != std::string::npos);
 }
+
+TEST(player_view_journey_json) {
+    dnd::PlayerView view;
+    view.journeyShown = true;
+    view.journey.title = "To Ravenmoor - day 3";
+    view.journey.imagePath = "/secret/path/map.png";
+    view.journey.path = {{0.1, 0.2}, {0.5, 0.25}};
+    view.journey.partyX = 0.5;
+    view.journey.partyY = 0.25;
+    const std::string json = dnd::playerViewJson(view, "handout?v=1");
+    CHECK(json.find("\"journey\":{") != std::string::npos);
+    CHECK(json.find("To Ravenmoor") != std::string::npos);
+    CHECK(json.find("/secret/path") == std::string::npos); // the file path stays on the DM's machine
+    view.journeyShown = false;
+    CHECK(dnd::playerViewJson(view, "").find("\"journey\":null") != std::string::npos);
+}

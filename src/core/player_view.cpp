@@ -64,6 +64,16 @@ std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl
     j["upNext"] = view.upNext;
     j["handout"] = view.handoutTitle.empty() ? nlohmann::json(nullptr)
                                              : nlohmann::json{{"title", view.handoutTitle}, {"url", handoutUrl}};
+    if (view.journeyShown) {
+        nlohmann::json path = nlohmann::json::array();
+        for (const auto& [x, y] : view.journey.path) path.push_back({x, y});
+        j["journey"] = {{"title", view.journey.title},
+                        {"url", handoutUrl},
+                        {"path", path},
+                        {"party", {view.journey.partyX, view.journey.partyY}}};
+    } else {
+        j["journey"] = nullptr;
+    }
     j["entries"] = nlohmann::json::array();
     for (const auto& e : view.entries)
         j["entries"].push_back({{"name", e.name},

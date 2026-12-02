@@ -33,6 +33,8 @@ struct PlayerViewState {
     bool open = false;
     int monitor = -1; // -1 = window, else fullscreen on that monitor
     std::string handoutPath;
+    bool journeyShown = false;
+    dnd::PlayerJourney journey;
     std::unique_ptr<pfd::open_file> picker;
 };
 
@@ -163,6 +165,41 @@ void drawHandout(const dnd::PlayerView& view, float scale) {
     centeredText(view.handoutTitle, palette().text);
 }
 
+// The journey map: the image, the path travelled so far and the party marker.
+void drawJourney(const dnd::PlayerView& view, float scale) {
+    const Texture tex = LoadTexture(view.journey.imagePath);
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const float captionHeight = ImGui::GetFontSize() * 1.6f * scale + ImGui::GetStyle().ItemSpacing.y;
+    if (!tex.valid()) {
+        centeredText("The map couldn't be shown", palette().textMuted);
+        return;
+    }
+    const float maxW = avail.x, maxH = std::max(10.0f, avail.y - captionHeight);
+    const float k = std::min(maxW / static_cast<float>(tex.width), maxH / static_cast<float>(tex.height));
+    const ImVec2 size(static_cast<float>(tex.width) * k, static_cast<float>(tex.height) * k);
+    ImGui::SetCursorPos(
+        ImVec2(ImGui::GetCursorPosX() + (maxW - size.x) * 0.5f, ImGui::GetCursorPosY() + (maxH - size.y) * 0.5f));
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImGui::Image(ImTextureRef(tex.id), size);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    auto at = [&](double x, double y) {
+        return ImVec2(origin.x + static_cast<float>(x) * size.x, origin.y + static_cast<float>(y) * size.y);
+    };
+    const ImU32 green = ImGui::GetColorU32(palette().success);
+    const ImU32 black = ImGui::GetColorU32(ImVec4(0, 0, 0, 0.8f));
+    for (std::size_t i = 1; i < view.journey.path.size(); ++i) {
+        const ImVec2 a = at(view.journey.path[i - 1].first, view.journey.path[i - 1].second);
+        const ImVec2 b = at(view.journey.path[i].first, view.journey.path[i].second);
+        dl->AddLine(a, b, black, 7.0f * scale);
+        dl->AddLine(a, b, green, 4.0f * scale);
+    }
+    const ImVec2 party = at(view.journey.partyX, view.journey.partyY);
+    dl->AddCircleFilled(party, 11.0f * scale, black);
+    dl->AddCircleFilled(party, 8.0f * scale, green);
+    ScopedFont font(fonts().heading, 1.4f * scale);
+    centeredText(view.journey.title, palette().text);
+}
+
 void drawIdle(float scale) {
     const Palette& p = palette();
     const float h = ImGui::GetContentRegionAvail().y;
@@ -248,6 +285,9 @@ dnd::PlayerView CurrentPlayerView() {
     if (!pv().handoutPath.empty()) {
         view.handoutPath = pv().handoutPath;
         view.handoutTitle = std::filesystem::u8path(pv().handoutPath).stem().u8string();
+    } else if (pv().journeyShown) {
+        view.journeyShown = true;
+        view.journey = pv().journey;
     }
     return view;
 }
@@ -256,12 +296,32 @@ bool& PlayerViewOpen() { return pv().open; }
 
 void ShowHandout(const std::string& absolutePath) {
     pv().handoutPath = absolutePath;
+    pv().journeyShown = false;
     if (!pv().open) pv().open = true;
     Toast("Showing " + std::filesystem::u8path(absolutePath).filename().u8string() + " to the players",
           ToastKind::Info);
 }
 
-void ClearHandout() { pv().handoutPath.clear(); }
+void ClearHandout() {
+    pv().handoutPath.clear();
+    pv().journeyShown = false;
+}
+
+void ShowJourneyMap(const dnd::PlayerJourney& journey) {
+    pv().handoutPath.clear();
+    pv().journey = journey;
+    if (!pv().journeyShown) {
+        pv().journeyShown = true;
+        if (!pv().open) pv().open = true;
+        Toast("Showing the journey to the players", ToastKind::Info);
+    }
+}
+
+void UpdateJourneyMap(const dnd::PlayerJourney& journey) {
+    if (pv().journeyShown) pv().journey = journey;
+}
+
+bool JourneyMapShown() { return pv().journeyShown; }
 
 void DrawPlayerViewWindow() {
     PlayerViewState& s = pv();
@@ -271,10 +331,10 @@ void DrawPlayerViewWindow() {
         if (ImGui::GetTime() - last > 0.25) {
             last = ImGui::GetTime();
             const dnd::PlayerView view = CurrentPlayerView();
+            const std::string image = view.journeyShown ? view.journey.imagePath : view.handoutPath;
             const std::string handoutUrl =
-                view.handoutPath.empty() ? ""
-                                         : "handout?v=" + std::to_string(std::hash<std::string>{}(view.handoutPath));
-            lan().setState(dnd::playerViewJson(view, handoutUrl), view.handoutPath);
+                image.empty() ? "" : "handout?v=" + std::to_string(std::hash<std::string>{}(image));
+            lan().setState(dnd::playerViewJson(view, handoutUrl), image);
         }
     }
     if (s.picker && s.picker->ready(0)) {
@@ -323,6 +383,8 @@ void DrawPlayerViewWindow() {
         const dnd::PlayerView view = CurrentPlayerView();
         if (!view.handoutTitle.empty())
             drawHandout(view, scale);
+        else if (view.journeyShown)
+            drawJourney(view, scale);
         else if (view.combat)
             drawCombat(view, scale);
         else
@@ -370,6 +432,10 @@ void DrawPlayerViewControls() {
     if (!s.handoutPath.empty()) {
         ImGui::TextColored(p.accent, ICON_FA_IMAGE "  %s",
                            std::filesystem::u8path(s.handoutPath).filename().u8string().c_str());
+        if (ui::PrimaryButton(ICON_FA_LIST_OL "  Back to initiative")) ClearHandout();
+        ImGui::SameLine();
+    } else if (s.journeyShown) {
+        ImGui::TextColored(p.accent, ICON_FA_PERSON_HIKING "  %s", s.journey.title.c_str());
         if (ui::PrimaryButton(ICON_FA_LIST_OL "  Back to initiative")) ClearHandout();
         ImGui::SameLine();
     }

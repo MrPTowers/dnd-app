@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.17.5 - 2026-12-02
+
+- Journey mode: the map on the Player View (#121). "Show players" in the journey popup puts the whole map on the Player View (window and shared LAN page) with only the path travelled so far and the party marker; stops ahead stay hidden. It follows the journey as days pass. "Hide from players", "Back to initiative" or ending the journey takes it down.
+
 ## 0.17.4 - 2026-12-02
 
 - Journey mode: stops linked to notes (#120). Reaching a stop on a journey shows "Arrived at <stop>", with an "Open note" button when the stop is linked to a vault note. Showing the stop's TaleSpire slab comes with the slab library (#124).

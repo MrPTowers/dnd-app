@@ -29,6 +29,15 @@ struct PlayerViewEntry {
     std::vector<std::string> conditions;
 };
 
+// A journey shown to the players: the map, the path travelled so far and the party marker, in
+// image fractions (0-1). Future stops are never included.
+struct PlayerJourney {
+    std::string title;
+    std::string imagePath; // map image (not sent to the LAN page)
+    std::vector<std::pair<double, double>> path;
+    double partyX = 0, partyY = 0;
+};
+
 struct PlayerView {
     bool combat = false; // an encounter is running
     int round = 0;
@@ -37,10 +46,13 @@ struct PlayerView {
     std::vector<PlayerViewEntry> entries; // turn order
     std::string handoutTitle;             // "" when no handout is shown
     std::string handoutPath;              // image file (not sent to the LAN page)
+    bool journeyShown = false;            // the journey map instead of a handout / initiative
+    PlayerJourney journey;
 };
 
 PlayerView buildPlayerView(const Encounter& encounter);
-// JSON for the LAN page; `handoutUrl` is where the page fetches the image ("" for none).
+// JSON for the LAN page; `handoutUrl` is where the page fetches the image (handout or journey
+// map; "" for none).
 std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl);
 
 } // namespace dnd

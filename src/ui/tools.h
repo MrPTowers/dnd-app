@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/encounter.h"
+#include "core/player_view.h"
 #include "core/rng.h"
 #include "core/settings.h"
 
@@ -130,7 +131,11 @@ void OpenMapRoute(const std::string& image = "");
 bool DrawMapRouteWindow(float* miles);
 // Journey days passed since the last call (Next day in the route window), for the World clock.
 int TakeJourneyDays();
-void ClearHandout();
+void ClearHandout(); // also stops showing a journey map
+// The journey map on the Player View (route window, Journey mode).
+void ShowJourneyMap(const dnd::PlayerJourney& journey);
+void UpdateJourneyMap(const dnd::PlayerJourney& journey); // only while it's shown
+bool JourneyMapShown();
 void StopPlayerViewSharing(); // at exit
 void StartPlayerViewSharing();
 
