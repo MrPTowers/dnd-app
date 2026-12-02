@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -41,6 +42,7 @@ struct MapChoice {
     std::string path; // absolute
     std::string key;  // saved-scale key (vault-relative path, or the absolute path)
     dnd::MapScale leaflet;
+    dnd::LeafletMap map; // the Leaflet block (markers), if it came from one
 };
 
 struct LoadedRoute {
@@ -68,7 +70,13 @@ struct MapRouteState {
     int mode = 0;                                       // 0 route, 1 set the scale
     std::vector<dnd::MapPoint> calibration;
     std::vector<dnd::MapPoint> ruler; // ruler mode: up to two points
-    std::vector<LoadedRoute> routes;  // saved routes on the current map
+    dnd::MapPlaces places;            // places marked on the current map
+    std::string placesNote;           // their map note ("" = none yet)
+    int placeEdit = -1;               // place being edited in the popup (-1 = a new one)
+    dnd::MapPlace placeDraft;
+    bool askPlace = false;
+    std::vector<std::string> noteTitles; // for linking a place to a note
+    std::vector<LoadedRoute> routes;     // saved routes on the current map
     int routesGeneration = -1;
     std::string routesKey;
     std::string editing;   // note of the saved route being edited ("" = a new route)
@@ -129,6 +137,7 @@ void buildChoices(MapRouteState& s) {
                 c.path = index.absolutePath(rel);
                 c.key = rel;
                 if (map.scale > 0) c.leaflet = {map.scale, map.unit.empty() ? "mi" : map.unit};
+                c.map = map;
                 s.choices.push_back(std::move(c));
             }
         }
@@ -137,7 +146,7 @@ void buildChoices(MapRouteState& s) {
             const bool listed =
                 std::any_of(s.choices.begin(), s.choices.begin() + static_cast<std::ptrdiff_t>(leafletMaps),
                             [&rel](const MapChoice& c) { return c.key == rel; });
-            if (isImage(rel) && !listed) s.choices.push_back({rel, index.absolutePath(rel), rel, {}});
+            if (isImage(rel) && !listed) s.choices.push_back({rel, index.absolutePath(rel), rel, {}, {}});
         }
     }
     s.labels.clear();
@@ -222,9 +231,17 @@ void loadRoutes(MapRouteState& s) {
     const dnd::VaultIndex& index = vaultStore().index();
     if (s.routesGeneration == index.generation() && s.routesKey == s.key) return;
     std::vector<LoadedRoute> found;
+    s.places = {s.key, {}};
+    s.placesNote.clear();
     for (const auto& note : index.notes()) {
         const auto text = index.text(note.path);
-        if (!text || text->find("```dnd-route") == std::string::npos) continue;
+        if (!text) continue;
+        if (text->find("```dnd-map") != std::string::npos)
+            if (auto places = dnd::findMapBlock(*text); places && places->map == s.key) {
+                s.places = std::move(*places);
+                s.placesNote = note.path;
+            }
+        if (text->find("```dnd-route") == std::string::npos) continue;
         const auto route = dnd::findRouteBlock(*text);
         if (!route || route->map != s.key) continue;
         LoadedRoute loaded{note.path, *route, true};
@@ -245,10 +262,72 @@ std::string freeColor(const MapRouteState& s) {
     return kRouteColors[s.routes.size() % std::size(kRouteColors)];
 }
 
+// Spots waypoints snap to: marked places, Leaflet markers and (optionally) other routes' points.
+struct SnapPoint {
+    dnd::MapPoint at;
+    std::string name; // "" for route points
+};
+
+std::vector<SnapPoint> snapPoints(const MapRouteState& s, bool withRoutes) {
+    std::vector<SnapPoint> out;
+    for (const auto& p : s.places.places) out.push_back({p.at, p.note.empty() ? p.name : p.note});
+    if (s.choice >= 0 && s.choice < static_cast<int>(s.choices.size())) {
+        const dnd::LeafletMap& map = s.choices[static_cast<std::size_t>(s.choice)].map;
+        const Texture tex = map.markers.empty() ? Texture{} : LoadTexture(s.path);
+        if (tex.valid())
+            for (const auto& m : map.markers)
+                out.push_back({dnd::leafletMarkerPixel(map, m, tex.width, tex.height), m.link});
+    }
+    if (withRoutes)
+        for (const auto& r : s.routes)
+            if (r.shown && r.path != s.editing)
+                for (const auto& pt : r.route.points) out.push_back({pt, ""});
+    return out;
+}
+
+// The snap spot within `radius` of `at`, or nullptr.
+const SnapPoint* snapAt(const std::vector<SnapPoint>& points, const dnd::MapPoint& at, double radius) {
+    std::vector<dnd::MapPoint> spots;
+    spots.reserve(points.size());
+    for (const auto& p : points) spots.push_back(p.at);
+    const int i = dnd::nearestPoint(spots, at, radius);
+    return i < 0 ? nullptr : &points[static_cast<std::size_t>(i)];
+}
+
+// A stop name for each waypoint sitting on a place or marker ("" otherwise).
+std::vector<std::string> routeStops(const MapRouteState& s) {
+    const auto points = snapPoints(s, false);
+    std::vector<std::string> stops;
+    for (const auto& pt : s.route) {
+        const SnapPoint* hit = snapAt(points, pt, 0.75);
+        stops.push_back(hit ? hit->name : "");
+    }
+    return stops;
+}
+
+void savePlaces(MapRouteState& s) {
+    const dnd::VaultIndex& index = vaultStore().index();
+    std::string rel = s.placesNote;
+    if (rel.empty()) {
+        const std::string folder = LayoutFolder("map");
+        rel = (folder.empty() ? "" : folder + "/") + "Map - " +
+              dnd::safeNoteName(std::filesystem::u8path(s.key).stem().u8string()) + ".md";
+    }
+    s.places.map = s.key;
+    std::string error;
+    if (!dnd::writeFileAtomic(index.absolutePath(rel), dnd::mapNoteText(s.places), &error)) {
+        Toast("Couldn't save the places: " + error, ToastKind::Error);
+        return;
+    }
+    if (s.placesNote.empty()) Toast("Places are kept in " + rel, ToastKind::Success);
+    s.placesNote = rel;
+    vaultStore().refreshSoon();
+}
+
 void saveRoute(MapRouteState& s) {
     const dnd::VaultIndex& index = vaultStore().index();
-    dnd::SavedRoute route{
-        dnd::trim(s.routeName), s.key, s.routeColor.empty() ? freeColor(s) : s.routeColor, s.route, {}};
+    dnd::SavedRoute route{dnd::trim(s.routeName), s.key, s.routeColor.empty() ? freeColor(s) : s.routeColor, s.route,
+                          routeStops(s)};
     if (route.name.empty()) route.name = "Route";
     std::string rel = s.editing;
     if (rel.empty()) {
@@ -271,7 +350,7 @@ void saveRoute(MapRouteState& s) {
 }
 
 // Maps from outside the vault are copied into its maps folder before a route can be saved.
-void copyMapIntoVault(MapRouteState& s) {
+void copyMapIntoVault(MapRouteState& s, const std::function<void(MapRouteState&)>& then) {
     const dnd::VaultIndex& index = vaultStore().index();
     const std::string folder = LayoutFolder("map");
     const std::string name = std::filesystem::u8path(s.path).filename().u8string();
@@ -292,7 +371,70 @@ void copyMapIntoVault(MapRouteState& s) {
     s.key = rel;
     vaultStore().refreshSoon();
     Toast("Copied the map to " + rel, ToastKind::Success);
-    s.askSave = true;
+    if (then) then(s);
+}
+
+// Runs `action` once the map is in the vault (asking to copy it in first).
+void withMapInVault(MapRouteState& s, const std::string& why, const std::function<void(MapRouteState&)>& action) {
+    if (inVault(s)) {
+        action(s);
+        return;
+    }
+    const std::string folder = LayoutFolder("map");
+    ui::RequestConfirm("Copy the map into your vault?",
+                       why + ", so this image will be copied to " +
+                           (folder.empty() ? std::string("the vault") : folder) + " first.",
+                       "Copy and continue", [action] { copyMapIntoVault(state(), action); });
+}
+
+// Name a place and optionally link it to a note.
+void DrawPlacePopup(MapRouteState& s) {
+    if (s.askPlace) {
+        ImGui::OpenPopup("Map place");
+        s.askPlace = false;
+        s.noteTitles.clear();
+        if (vaultStore().ready())
+            for (const auto& note : vaultStore().index().notes()) s.noteTitles.push_back(note.title);
+        std::sort(s.noteTitles.begin(), s.noteTitles.end());
+    }
+    if (!ImGui::BeginPopup("Map place")) return;
+    ImGui::TextUnformatted(s.placeEdit >= 0 ? "Edit the place" : "Mark a place");
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
+    const bool enter = ImGui::InputTextWithHint("##place_name", "Name (e.g. Ravenmoor)", &s.placeDraft.name,
+                                                ImGuiInputTextFlags_EnterReturnsTrue);
+    int note = -1;
+    for (std::size_t i = 0; i < s.noteTitles.size(); ++i)
+        if (s.noteTitles[i] == s.placeDraft.note) note = static_cast<int>(i);
+    if (ui::SearchCombo("##place_note", s.noteTitles, &note, "No linked note", ImGui::GetFontSize() * 16)) {
+        s.placeDraft.note = note >= 0 ? s.noteTitles[static_cast<std::size_t>(note)] : "";
+        if (dnd::trim(s.placeDraft.name).empty()) s.placeDraft.name = s.placeDraft.note;
+    }
+    ui::Tooltip("Link the place to its note: saved routes then link to it");
+    ImGui::BeginDisabled(dnd::trim(s.placeDraft.name).empty());
+    if (ui::PrimaryButton("Save") || (enter && !dnd::trim(s.placeDraft.name).empty())) {
+        s.placeDraft.name = dnd::trim(s.placeDraft.name);
+        const int edit = s.placeEdit;
+        const dnd::MapPlace draft = s.placeDraft;
+        withMapInVault(s, "Places are kept in a note for the map", [edit, draft](MapRouteState& st) {
+            if (edit >= 0 && edit < static_cast<int>(st.places.places.size()))
+                st.places.places[static_cast<std::size_t>(edit)] = draft;
+            else
+                st.places.places.push_back(draft);
+            savePlaces(st);
+        });
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (s.placeEdit >= 0 && ImGui::Button(ICON_FA_TRASH "  Remove")) {
+        s.places.places.erase(s.places.places.begin() + s.placeEdit);
+        savePlaces(s);
+        ImGui::CloseCurrentPopup();
+    }
+    if (s.placeEdit >= 0) ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 // Save button, the map's saved routes (show / edit / open) and the save popup.
@@ -300,14 +442,7 @@ void DrawSavedRoutes(MapRouteState& s) {
     const Palette& p = palette();
     ImGui::BeginDisabled(s.route.size() < 2 || !vaultStore().ready());
     if (ImGui::Button(s.editing.empty() ? ICON_FA_FLOPPY_DISK "  Save route" : ICON_FA_FLOPPY_DISK "  Save")) {
-        if (inVault(s))
-            s.askSave = true;
-        else
-            ui::RequestConfirm("Copy the map into your vault?",
-                               "Routes are saved as notes next to their map, so this image will be copied to " +
-                                   (LayoutFolder("map").empty() ? std::string("the vault") : LayoutFolder("map")) +
-                                   " first.",
-                               "Copy and continue", [] { copyMapIntoVault(state()); });
+        withMapInVault(s, "Routes are saved as notes next to their map", [](MapRouteState& st) { st.askSave = true; });
     }
     ImGui::EndDisabled();
     ui::Tooltip(vaultStore().ready() ? "Save this route as a note in your vault (with a table of legs)"
@@ -527,6 +662,14 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     const int hoverLeg =
         routing && hovered && s.dragPoint < 0 && hoverPoint < 0 ? dnd::nearestLeg(s.route, at, grab, &onLeg) : -1;
     const bool clickRelease = ImGui::IsMouseReleased(ImGuiMouseButton_Left) && io.MouseDragMaxDistanceSqr[0] < 16.0f;
+    // Snapping (route mode; hold Alt to place freely): places, Leaflet markers, other routes' points.
+    const std::vector<SnapPoint> snaps = routing && !io.KeyAlt ? snapPoints(s, true) : std::vector<SnapPoint>{};
+    const SnapPoint* snap = hovered || s.dragPoint >= 0 ? snapAt(snaps, at, 10.0 / s.zoom) : nullptr;
+    const dnd::MapPoint target = snap ? snap->at : at;
+    const double pinGrab = 9.0 / s.zoom;
+    std::vector<dnd::MapPoint> placeSpots;
+    for (const auto& pl : s.places.places) placeSpots.push_back(pl.at);
+    const int hoverPlace = s.mode == 3 && hovered ? dnd::nearestPoint(placeSpots, at, pinGrab) : -1;
 
     if (routing) {
         // Press on a waypoint starts dragging it; press elsewhere may become a pan.
@@ -540,8 +683,8 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         }
         if (s.dragPoint >= 0) {
             if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-                s.route[static_cast<std::size_t>(s.dragPoint)] = {std::clamp(at.x, 0.0, static_cast<double>(texW)),
-                                                                  std::clamp(at.y, 0.0, static_cast<double>(texH))};
+                s.route[static_cast<std::size_t>(s.dragPoint)] = {std::clamp(target.x, 0.0, static_cast<double>(texW)),
+                                                                  std::clamp(target.y, 0.0, static_cast<double>(texH))};
             } else {
                 if (io.MouseDragMaxDistanceSqr[0] < 16.0f) { // a click, not a move: drop the undo step
                     s.route = s.undo.back();
@@ -559,11 +702,18 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
                 if (clickRelease && hovered && onImage) { // a click: insert on a leg, or add at the end
                     beginEdit(s);
                     if (hoverLeg >= 0)
-                        s.route.insert(s.route.begin() + hoverLeg + 1, onLeg);
+                        s.route.insert(s.route.begin() + hoverLeg + 1, snap ? target : onLeg);
                     else
-                        s.route.push_back(at);
+                        s.route.push_back(target);
                 }
             }
+        }
+    } else if (s.mode == 3) {
+        if (hovered && ImGui::IsItemClicked(ImGuiMouseButton_Left) && onImage) { // edit a place, or add one
+            s.placeEdit = hoverPlace;
+            s.placeDraft =
+                hoverPlace >= 0 ? s.places.places[static_cast<std::size_t>(hoverPlace)] : dnd::MapPlace{"", at, ""};
+            s.askPlace = true;
         }
     } else if (hovered && ImGui::IsItemClicked(ImGuiMouseButton_Left) && onImage) {
         auto& points = s.mode == 1 ? s.calibration : s.ruler; // a third click starts over
@@ -580,6 +730,10 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         }
         if (s.mode == 1 && !s.calibration.empty()) s.calibration.pop_back();
         if (s.mode == 2) s.ruler.clear();
+        if (s.mode == 3 && hoverPlace >= 0) {
+            s.places.places.erase(s.places.places.begin() + hoverPlace);
+            savePlaces(s);
+        }
     }
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -613,6 +767,24 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     drawPath(s.route, colorFromHex(s.routeColor.empty() ? freeColor(s) : s.routeColor, p.accent));
     drawPath(s.calibration, p.info);
     drawPath(s.ruler, p.success);
+    // Places (pins with names) and the Leaflet block's markers.
+    auto drawPin = [&](const dnd::MapPoint& pt, const std::string& name, const ImVec4& color, bool ring) {
+        const ImVec2 c = screen(pt);
+        dl->AddCircleFilled(c, 6.0f, ImGui::GetColorU32(ImVec4(0, 0, 0, 0.75f)));
+        dl->AddCircleFilled(c, 4.5f, ImGui::GetColorU32(color));
+        if (ring) dl->AddCircle(c, 9.0f, ImGui::GetColorU32(p.text), 0, 2.0f);
+        if (name.empty()) return;
+        const ImVec2 at(c.x + 8.0f, c.y - ImGui::GetFontSize() * 0.5f);
+        dl->AddText(ImVec2(at.x + 1, at.y + 1), ImGui::GetColorU32(ImVec4(0, 0, 0, 0.85f)), name.c_str());
+        dl->AddText(at, ImGui::GetColorU32(p.text), name.c_str());
+    };
+    for (std::size_t i = 0; i < s.places.places.size(); ++i)
+        drawPin(s.places.places[i].at, s.places.places[i].name, p.warning, static_cast<int>(i) == hoverPlace);
+    if (s.choice >= 0 && s.choice < static_cast<int>(s.choices.size())) {
+        const dnd::LeafletMap& map = s.choices[static_cast<std::size_t>(s.choice)].map;
+        for (const auto& m : map.markers) drawPin(dnd::leafletMarkerPixel(map, m, texW, texH), m.link, p.info, false);
+    }
+    if (snap) dl->AddCircle(screen(snap->at), 11.0f, ImGui::GetColorU32(p.success), 0, 2.0f);
     const ImU32 highlight = ImGui::GetColorU32(p.text);
     if (hoverLeg >= 0)
         dl->AddLine(screen(s.route[static_cast<std::size_t>(hoverLeg)]),
@@ -654,7 +826,10 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     auto distance = [&](double pixels) {
         return scale.valid() ? formatMiles(scale.miles(pixels)) : std::to_string(static_cast<int>(pixels)) + " px";
     };
-    if (s.mode == 2) {
+    if (s.mode == 3) {
+        ui::ShowTooltip(hoverPlace >= 0 ? "Click to rename or link, right-click to remove"
+                                        : "Click to mark a place (towns, landmarks). Routes snap to places.");
+    } else if (s.mode == 2) {
         if (s.ruler.size() == 1 && onImage)
             ui::ShowTooltip(distance(dnd::routePixels({s.ruler[0], at})).c_str());
         else if (s.ruler.size() == 2)
@@ -671,7 +846,11 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
                          distance(dnd::routePixels({s.route[i], s.route[i + 1]})) + "\nClick to add a waypoint here")
                             .c_str());
     } else if (hoverPoint >= 0 || s.dragPoint >= 0) {
-        ui::ShowTooltip("Drag to move, right-click to remove");
+        ui::ShowTooltip(snap && !snap->name.empty() ? ("Snaps to " + snap->name).c_str()
+                                                    : "Drag to move, right-click to remove (hold Alt: no snapping)");
+    } else if (snap) {
+        ui::ShowTooltip(snap->name.empty() ? "Snaps to another route's waypoint (hold Alt: no snapping)"
+                                           : ("Snaps to " + snap->name + " (hold Alt: no snapping)").c_str());
     } else if (!s.route.empty() && onImage && !s.panning) {
         std::vector<dnd::MapPoint> withCursor = s.route;
         withCursor.push_back(at);
@@ -747,8 +926,9 @@ bool DrawMapRouteWindow(float* miles) {
     }
 
     ImGui::SameLine(0, 16);
-    const char* modes[] = {ICON_FA_ROUTE "  Route", ICON_FA_RULER "  Set scale", ICON_FA_RULER_HORIZONTAL "  Ruler"};
-    if (ui::SegmentedControl("mode", modes, 3, &s.mode)) {
+    const char* modes[] = {ICON_FA_ROUTE "  Route", ICON_FA_RULER "  Set scale", ICON_FA_RULER_HORIZONTAL "  Ruler",
+                           ICON_FA_LOCATION_DOT "  Places"};
+    if (ui::SegmentedControl("mode", modes, 4, &s.mode)) {
         s.calibration.clear();
         s.ruler.clear();
     }
@@ -800,6 +980,7 @@ bool DrawMapRouteWindow(float* miles) {
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     DrawCanvas(s, ImVec2(avail.x, std::max(ImGui::GetFontSize() * 8, avail.y - footer)));
     DrawDistancePopup(s);
+    DrawPlacePopup(s);
 
     // Total and "send to the travel calculator".
     const double pixels = dnd::routePixels(s.route);
