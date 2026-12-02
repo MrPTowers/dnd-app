@@ -23,6 +23,7 @@
 #include <imgui.h>
 #include <imgui_internal.h> // DockBuilder API
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -80,7 +81,7 @@ AppState& state() {
              DrawTablesPage},
             {"reference", ICON_FA_BOOK, "Reference", "Spells, items, monsters, rules and character options",
              DrawReferencePage},
-            {"quicktools", ICON_FA_TOOLBOX, "Quick Tools", "Dice, DCs, ability scores and spells in one place",
+            {"quicktools", ICON_FA_TOOLBOX, "Quick Tools", "Dice, DCs, abilities, spells, names, NPCs, loot and shops",
              DrawQuickToolsPage},
             {"dice", ICON_FA_DICE, "Dice Roller", "Any formula, advantage, macros, statistics and note tables",
              DrawDicePage},
@@ -103,8 +104,10 @@ AppState& state() {
         for (Page& p : a.pages) {
             p.inWorkspace = !std::strcmp(p.id, "dc") || !std::strcmp(p.id, "abilities") ||
                             !std::strcmp(p.id, "encounter") || !std::strcmp(p.id, "loot");
-            p.quickTool = !std::strcmp(p.id, "dice") || !std::strcmp(p.id, "dc") || !std::strcmp(p.id, "abilities") ||
-                          !std::strcmp(p.id, "spells");
+            static const char* const quickTools[] = {"dice",  "dc",   "abilities", "spells",
+                                                     "names", "npcs", "loot",      "shops"};
+            p.quickTool = std::any_of(std::begin(quickTools), std::end(quickTools),
+                                      [&p](const char* id) { return !std::strcmp(p.id, id); });
         }
         return a;
     }();
@@ -385,15 +388,19 @@ void DrawWorkspace(AppState& app, ToolContext& ctx) {
     }
 }
 
-// Dice, DC, Abilities and Spells as tabs; the last tab is remembered across launches.
+// The quick tools as tabs (in page order: rolling, people, treasure); the last tab is remembered across launches.
 void DrawQuickToolsPage(ToolContext& ctx) {
     AppState& app = state();
     dnd::Settings& prefs = settings();
-    if (!ImGui::BeginTabBar("##quicktools")) return;
+    if (!ImGui::BeginTabBar("##quicktools", ImGuiTabBarFlags_FittingPolicyScroll)) return;
     const bool selecting = app.selectQuickTab;
     for (Page& page : app.pages) {
         if (!page.quickTool) continue;
-        const std::string label = std::string(page.icon) + "  " + page.label + "###qt_" + page.id;
+        const char* name = !std::strcmp(page.id, "dice")        ? "Dice"
+                           : !std::strcmp(page.id, "dc")        ? "DC"
+                           : !std::strcmp(page.id, "abilities") ? "Abilities"
+                                                                : page.label;
+        const std::string label = std::string(page.icon) + "  " + name + "###qt_" + page.id;
         const ImGuiTabItemFlags flags = selecting && prefs.quickToolsTab == page.id ? ImGuiTabItemFlags_SetSelected : 0;
         if (!ImGui::BeginTabItem(label.c_str(), nullptr, flags)) continue;
         if (!selecting && prefs.quickToolsTab != page.id) {

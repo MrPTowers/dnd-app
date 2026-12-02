@@ -4,8 +4,8 @@ A desktop toolbox for Dungeon Masters built with C++17 and [Dear ImGui](https://
 
 ## Tools
 
-Pick a tool from the sidebar. **Quick Tools** groups the Dice Roller, DC Randomizer, Ability Scores and Spells as
-tabs (it reopens on the last tab you used); in Workspace mode each of them is its own dockable tab.
+Pick a tool from the sidebar. **Quick Tools** groups the Dice Roller, DC Randomizer, Ability Scores, Spells, Names,
+NPCs, Loot and Shops as tabs (it reopens on the last tab you used); in Workspace mode each of them is its own dockable tab.
 
 - **DC Randomizer** – rolls a difficulty class around the base for Easy … Impossible.
 - **Ability Score Generator** – six scores with a bounded total, or 4d6 drop lowest.
