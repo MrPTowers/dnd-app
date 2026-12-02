@@ -252,7 +252,8 @@ bool TopBarButton(const char* icon, const char* tooltip, bool active = false) {
     ImGui::PushStyleColor(ImGuiCol_Button,
                           active ? ImVec4(p.accent.x, p.accent.y, p.accent.z, 0.2f) : ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_Text, active ? p.accent : p.textMuted);
-    const bool clicked = ImGui::Button(icon, ImVec2(ImGui::GetFrameHeight() * 1.2f, ImGui::GetFrameHeight()));
+    const bool clicked = ui::IconOnlyButton(icon, (std::string("##") + icon).c_str(),
+                                            ImVec2(ImGui::GetFrameHeight() * 1.2f, ImGui::GetFrameHeight()));
     ImGui::PopStyleColor(2);
     ui::Tooltip(tooltip);
     return clicked;

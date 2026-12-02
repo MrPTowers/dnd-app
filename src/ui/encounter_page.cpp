@@ -21,12 +21,10 @@
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
-#include <imgui_internal.h>
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
 #include <cctype>
-#include <cmath>
 #include <optional>
 #include <string>
 #include <vector>
@@ -953,25 +951,6 @@ void DrawConcentrationChecks(EncounterPageState& s, ToolContext& ctx) {
     }
 }
 
-// A frame-height square button with one icon glyph, so row buttons line up with the HP bar and
-// its +/- buttons. The glyph is centered by its ink bounds: icon glyphs sit lower than the line
-// box ImGui centers by, which made them look off-center.
-bool SquareButton(const char* icon, const char* id) {
-    const float side = ImGui::GetFrameHeight();
-    const bool pressed = ImGui::Button(id, ImVec2(side, side));
-    unsigned int codepoint = 0;
-    ImTextCharFromUtf8(&codepoint, icon, nullptr);
-    const ImFontGlyph* glyph = ImGui::GetFontBaked()->FindGlyph(static_cast<ImWchar>(codepoint));
-    if (glyph != nullptr) {
-        const ImVec2 min = ImGui::GetItemRectMin();
-        const ImVec2 center(min.x + side * 0.5F, min.y + side * 0.5F);
-        const ImVec2 pos(std::floor(center.x - (glyph->X0 + glyph->X1) * 0.5F),
-                         std::floor(center.y - (glyph->Y0 + glyph->Y1) * 0.5F));
-        ImGui::GetWindowDrawList()->AddText(pos, ImGui::GetColorU32(ImGuiCol_Text), icon);
-    }
-    return pressed;
-}
-
 void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
     const Palette& p = palette();
     for (std::size_t i = 0; i < dnd::kConditionNames.size(); ++i) {
@@ -1000,7 +979,7 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
         }
         ImGui::SameLine();
     }
-    if (SquareButton(ICON_FA_PLUS, "##cond")) {
+    if (ui::IconOnlyButton(ICON_FA_PLUS, "##cond")) {
         s.durationRounds = 0;
         s.durationAnchor = c.id;
         s.durationAtEnd = 1;
@@ -1142,7 +1121,7 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
         ui::Tooltip("Temporary hit points (lost first)");
     }
     ImGui::SameLine();
-    if (SquareButton(ICON_FA_PLUS_MINUS, "##exact_hp_btn")) {
+    if (ui::IconOnlyButton(ICON_FA_PLUS_MINUS, "##exact_hp_btn")) {
         s.exactHp = 0;
         ImGui::OpenPopup("exact_hp");
     }

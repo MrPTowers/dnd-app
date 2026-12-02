@@ -814,7 +814,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
     s.reminderMinutes = std::clamp(s.reminderMinutes, 1, 60 * 24 * 30);
     ImGui::SameLine();
     ImGui::BeginDisabled(dnd::trim(s.reminderLabel).empty());
-    if (ImGui::SmallButton(ICON_FA_PLUS "##addrem")) {
+    if (ui::SmallIconButton(ICON_FA_PLUS, "##addrem")) {
         s.reminders.push_back({dnd::trim(s.reminderLabel), dnd::toMinutes(s.now, s.calendar) + s.reminderMinutes});
         s.reminderLabel.clear();
     }
@@ -829,7 +829,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
         ImGui::SameLine();
         ImGui::TextColored(left <= 10 ? p.warning : p.textMuted, "%lld h %02lld min left", left / 60, left % 60);
         ImGui::SameLine();
-        if (ImGui::SmallButton(ICON_FA_XMARK)) remove = static_cast<int>(i);
+        if (ui::SmallIconButton(ICON_FA_XMARK, "##remove")) remove = static_cast<int>(i);
         ImGui::PopID();
     }
     if (remove >= 0) s.reminders.erase(s.reminders.begin() + remove);

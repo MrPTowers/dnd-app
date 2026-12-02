@@ -201,13 +201,13 @@ void DrawTiles(ToolContext& ctx, AbilityPageState& s) {
             const float bw = ImGui::GetFrameHeight();
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (tileW - bw * 2 - spacing) * 0.5f);
             ImGui::BeginDisabled(value <= dnd::kPointBuyMin);
-            if (ImGui::Button(ICON_FA_MINUS, ImVec2(bw, 0))) --value;
+            if (ui::IconOnlyButton(ICON_FA_MINUS, "##minus", ImVec2(bw, 0))) --value;
             ImGui::EndDisabled();
             ImGui::SameLine();
             const bool canRaise =
                 value < dnd::kPointBuyMax && dnd::pointBuyCost(value + 1) - dnd::pointBuyCost(value) <= left;
             ImGui::BeginDisabled(!canRaise);
-            if (ImGui::Button(ICON_FA_PLUS, ImVec2(bw, 0))) ++value;
+            if (ui::IconOnlyButton(ICON_FA_PLUS, "##plus", ImVec2(bw, 0))) ++value;
             ImGui::EndDisabled();
             ImGui::PopID();
             ImGui::EndGroup();

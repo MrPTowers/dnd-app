@@ -128,12 +128,36 @@ bool DangerButton(const char* label, const ImVec2& size) {
     return clicked;
 }
 
+void DrawCenteredIcon(const char* icon, const ImVec2& min, const ImVec2& max, ImU32 color) {
+    unsigned int codepoint = 0;
+    const int length = ImTextCharFromUtf8(&codepoint, icon, nullptr);
+    const ImFontGlyph* glyph = ImGui::GetFontBaked()->FindGlyph(static_cast<ImWchar>(codepoint));
+    if (glyph == nullptr) return;
+    const ImVec2 center((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
+    const ImVec2 pos(std::floor(center.x - (glyph->X0 + glyph->X1) * 0.5f + 0.5f),
+                     std::floor(center.y - (glyph->Y0 + glyph->Y1) * 0.5f + 0.5f));
+    ImGui::GetWindowDrawList()->AddText(pos, color, icon, icon + length);
+}
+
+bool IconOnlyButton(const char* icon, const char* id, ImVec2 size) {
+    if (size.x <= 0) size.x = ImGui::GetFrameHeight();
+    if (size.y <= 0) size.y = ImGui::GetFrameHeight();
+    const bool clicked = ImGui::Button(id, size);
+    // GetColorU32 includes the style alpha, so disabled buttons dim their icon too.
+    DrawCenteredIcon(icon, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_Text));
+    return clicked;
+}
+
+bool SmallIconButton(const char* icon, const char* id) {
+    const float h = ImGui::GetFontSize();
+    return IconOnlyButton(icon, id, ImVec2(h + ImGui::GetStyle().FramePadding.x, h));
+}
+
 bool IconButton(const char* icon, const char* tooltip, bool active) {
     const Palette& p = palette();
     ImGui::PushStyleColor(ImGuiCol_Button, active ? WithAlpha(p.accent, 0.22f) : ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_Text, active ? p.accent : p.textMuted);
-    const float side = ImGui::GetFrameHeight();
-    const bool clicked = ImGui::Button(icon, ImVec2(side, side));
+    const bool clicked = IconOnlyButton(icon, (std::string("##") + icon).c_str());
     ImGui::PopStyleColor(2);
     Tooltip(tooltip);
     return clicked;
@@ -240,6 +264,10 @@ bool Chip(const char* text, const ImVec4& color, bool closable, bool* closed) {
     const ImVec2 textSize = ImGui::CalcTextSize(text, textEnd);
     const float closeWidth = closable ? ImGui::GetFontSize() * 1.1f : 0.0f;
     const ImVec2 size(textSize.x + padX * 2 + closeWidth, textSize.y + padY * 2);
+    // On a line whose text is aligned to frames (next to buttons), move down so the chip's text
+    // sits on the same baseline as the text around it.
+    const float shift = ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset - padY;
+    if (shift > 0) ImGui::SetCursorPosY(ImGui::GetCursorPosY() + shift);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton("##chip", size);
     const bool hovered = ImGui::IsItemHovered();
