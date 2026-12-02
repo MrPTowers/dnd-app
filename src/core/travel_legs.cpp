@@ -160,6 +160,76 @@ JourneyResult planJourney(const std::vector<double>& legMiles, const std::vector
     return r;
 }
 
+namespace {
+constexpr char kCodes[] = "RTOFHMSDAVW";
+static_assert(sizeof(kCodes) - 1 == static_cast<std::size_t>(Terrain::Count));
+} // namespace
+
+char terrainCode(Terrain t) {
+    const int i = static_cast<int>(t);
+    return i >= 0 && i < static_cast<int>(Terrain::Count) ? kCodes[i] : '.';
+}
+
+std::optional<Terrain> terrainFromCode(char c) {
+    for (int i = 0; i < static_cast<int>(Terrain::Count); ++i)
+        if (kCodes[i] == c) return static_cast<Terrain>(i);
+    return std::nullopt;
+}
+
+bool TerrainGrid::empty() const {
+    if (cell <= 0) return true;
+    for (const auto& row : rows)
+        if (row.find_first_not_of('.') != std::string::npos) return false;
+    return true;
+}
+
+std::optional<Terrain> TerrainGrid::at(double x, double y) const {
+    if (cell <= 0 || x < 0 || y < 0) return std::nullopt;
+    const auto cy = static_cast<std::size_t>(y / cell);
+    const auto cx = static_cast<std::size_t>(x / cell);
+    if (cy >= rows.size() || cx >= rows[cy].size()) return std::nullopt;
+    return terrainFromCode(rows[cy][cx]);
+}
+
+void TerrainGrid::paint(double x, double y, int radius, std::optional<Terrain> terrain) {
+    if (cell <= 0 || x < 0 || y < 0) return;
+    const int cx = static_cast<int>(x / cell), cy = static_cast<int>(y / cell);
+    radius = std::max(0, radius);
+    for (int dy = -radius; dy <= radius; ++dy)
+        for (int dx = -radius; dx <= radius; ++dx) {
+            if (dx * dx + dy * dy > radius * radius + radius) continue; // roughly round
+            const int px = cx + dx, py = cy + dy;
+            if (px < 0 || py < 0) continue;
+            const auto ux = static_cast<std::size_t>(px), uy = static_cast<std::size_t>(py);
+            if (!terrain && (uy >= rows.size() || ux >= rows[uy].size())) continue;
+            if (uy >= rows.size()) rows.resize(uy + 1);
+            if (ux >= rows[uy].size()) rows[uy].resize(ux + 1, '.');
+            rows[uy][ux] = terrain ? terrainCode(*terrain) : '.';
+        }
+    for (auto& row : rows) row.erase(row.find_last_not_of('.') + 1);
+    while (!rows.empty() && rows.back().empty()) rows.pop_back();
+}
+
+std::optional<Terrain> dominantTerrain(const TerrainGrid& grid, double ax, double ay, double bx, double by) {
+    if (grid.cell <= 0) return std::nullopt;
+    const double length = std::hypot(bx - ax, by - ay);
+    const int samples = std::max(1, static_cast<int>(length / (grid.cell * 0.5)));
+    int counts[static_cast<int>(Terrain::Count)] = {};
+    bool any = false;
+    for (int i = 0; i <= samples; ++i) {
+        const double t = static_cast<double>(i) / samples;
+        if (const auto terrain = grid.at(ax + (bx - ax) * t, ay + (by - ay) * t)) {
+            ++counts[static_cast<int>(*terrain)];
+            any = true;
+        }
+    }
+    if (!any) return std::nullopt;
+    int best = 0;
+    for (int i = 1; i < static_cast<int>(Terrain::Count); ++i)
+        if (counts[i] > counts[best]) best = i;
+    return static_cast<Terrain>(best);
+}
+
 std::string serializeLegs(const std::vector<RouteLeg>& legs) {
     std::string out;
     for (std::size_t i = 0; i < legs.size(); ++i) {

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.16.3 - 2026-12-02
+
+- Route on a map: paint terrain (#115). The new Terrain mode paints terrain onto the map with a round brush on a grid (pick the terrain or Erase, and a size; right-drag pans). The paint is saved in the map's note (the same "Map - <name>" note as its places). New legs take the terrain they mostly cross, and "Apply to legs" resets every leg from the paint (legs over unpainted map keep theirs). The route window opens a little wider so the toolbar fits.
+
 ## 0.16.2 - 2026-12-02
 
 - Route on a map: journey pace and results (#114). The Legs popup has a Journey section: slow, normal or fast pace (with its effect), travel hours a day, and "Ships sail day and night" when a leg is by sailing ship. It shows the total hours and days, the day you reach each named stop and the end, the navigation DCs for the terrain crossed (forest, swamp, mountains 15; arctic, desert, hills, sea 10; open ground 5; none on roads, trails and rivers), and the forced march CON save DCs past 8 hours a day. The route's hours and days also show next to its miles.

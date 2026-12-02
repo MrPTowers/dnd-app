@@ -4,6 +4,7 @@
 // miles into hours. Speeds follow the rules (PHB travel pace, DMG vehicle speeds) and can be
 // changed in Settings.
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -71,6 +72,22 @@ struct JourneyResult {
 // `legMiles[i]` is the length of legs[i].
 JourneyResult planJourney(const std::vector<double>& legMiles, const std::vector<RouteLeg>& legs,
                           const TravelSpeeds& speeds, const JourneyOptions& options);
+
+// Terrain painted on a map, on a grid of square cells `cell` image pixels wide. Each row is a
+// string of terrain codes ('.' = not painted; see terrainCode).
+struct TerrainGrid {
+    int cell = 0; // 0 = nothing painted yet
+    std::vector<std::string> rows;
+    bool empty() const;
+    std::optional<Terrain> at(double x, double y) const;
+    // Paints (or with no terrain, erases) the cells within `radius` cells of the cell at x, y.
+    void paint(double x, double y, int radius, std::optional<Terrain> terrain);
+};
+char terrainCode(Terrain t); // 'R' road, 'T' trail, 'O' open, 'F' forest, 'H' hills, 'M' mountains,
+                             // 'S' swamp, 'D' desert, 'A' arctic, 'V' river, 'W' sea
+std::optional<Terrain> terrainFromCode(char c);
+// The terrain covering most of the painted part of the segment a-b, if any of it is painted.
+std::optional<Terrain> dominantTerrain(const TerrainGrid& grid, double ax, double ay, double bx, double by);
 
 // "road foot; forest mounted" (one per leg) for the route block's `legs:` line.
 std::string serializeLegs(const std::vector<RouteLeg>& legs);
