@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.15.0 - 2026-12-02
+
+**Bug fixes and shop options** since 0.14.0:
+- Fixes: PC note switching on party members (0.14.1), long generated names (0.14.2), clearing the World plot hook and oddities (0.14.3), Player View row alignment (0.14.4), Encounter row buttons (0.14.5) and the Shops rarity ID error (0.14.6).
+- Shops items open in the Reference (0.14.7).
+- Player View sharing has a Windows Firewall fix and troubleshooting tips (0.14.8).
+- Shops have a "More options" section (wealth, stock, magic, categories, prices, attitude and theme), and alchemists always stock healing potions (0.14.9).
+
 ## 0.14.9 - 2026-12-02
 
 - Shops: a "More options" section for generation (#103), remembered between sessions with the shop kind, settlement and edition:
