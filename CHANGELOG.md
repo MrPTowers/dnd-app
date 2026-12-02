@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.16.1 - 2026-12-02
+
+- Route on a map: terrain and travel mode per leg (#113). The new Legs button lists each leg with its terrain (road, trail, open ground, forest, hills, mountains, swamp, desert, arctic, river, sea) and how the party travels it (on foot, mounted, cart or wagon, rowboat, sailing ship, flying, portal), with miles and hours. Set every leg at once, or one by one; new legs copy the last one. Forest, hills, mountains, swamp and arctic halve land speed. Speeds follow the rules (walking 3 mph, rowboat 1.5, sailing ship 2, flying 8, portals instant) and can be changed. Hovering a leg shows its terrain, travel and hours, and saved route notes get Terrain, Travel and Hours columns.
+
 ## 0.16.0 - 2026-12-02
 
 Release: Map travel Phase A (epic #106). Route on a map now has editable waypoints with undo and redo, a minimap and keyboard navigation, a ruler, routes saved as vault notes (several shown at once, each in its own colour), and named places that routes snap to. See 0.15.3 to 0.15.7 for details.
