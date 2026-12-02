@@ -3,7 +3,8 @@
 // The player page, served by the network sharing server (on the LAN and through the internet
 // link): one page with a Table tab (initiative, handouts, the party's rolls) and a tab per party
 // member. At /<code>/ every sheet is read-only; at /c/<token>/ (a player's own link) that
-// character's sheet is editable: live play numbers, inventory, money and notes, and rolls. Other
+// character's sheet is editable: live play numbers, inventory, money, notes and rolls, plus an edit
+// mode for the rest of the sheet (each edit is logged for the DM's Undo). Other
 // players' sheets leave out notes, inventory and money. The server thread only queues what the
 // player did; the app applies it to the character on the UI thread.
 
@@ -49,8 +50,15 @@ struct PlayerActionResult {
     int castLevel = 0;                  // ...at this level (0 = cantrip); the slot is already spent
 };
 
-// Applies a player's action to their character. Only live play state, inventory, coins and notes
-// can change; anything else is ignored (valid = false).
+// A player's change to their sheet: records what differs from `before` in c.playerChanges (with the
+// old values, for Undo). False when nothing changed. `summary` gets "max HP 24 -> 31; ...".
+bool recordPlayerChange(Character& c, const Character& before, std::string* summary = nullptr);
+// Puts the fields of c.playerChanges[index] back as they were and drops that entry.
+bool undoPlayerChange(Character& c, std::size_t index);
+
+// Applies a player's action to their character: live play state, inventory, coins and notes, or
+// {"op":"edit","character":{...}} for the rest of the sheet (only the fields it has; recorded in
+// c.playerChanges). The name, notes and links can't change this way. Unknown actions: valid = false.
 PlayerActionResult applyPlayerAction(Character& c, const std::string& body);
 
 // What the player page serves: the party's sheets, the Player View (initiative, handout) and the

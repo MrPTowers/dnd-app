@@ -18,7 +18,7 @@ globalThis.Response = class {
   async json() { return JSON.parse(this.body); }
 };
 
-const { default: worker, Party, applyAction, roll, rollError, taleSpireRoll, publicSheet } =
+const { default: worker, Party, applyAction, roll, rollError, taleSpireRoll, publicSheet, editSheet } =
   await import('../../assets/cloud/worker.mjs');
 
 class Storage {
@@ -52,7 +52,7 @@ function sheet(name) {
       notes: 'secret plan', items: [{ name: 'Rope', quantity: 1, weight: 10, equipped: false, attuned: false }],
       customRolls: [], spells: [{ name: 'Shield', level: 1 }],
     },
-    derived: {}, spellText: {}, rolls: [],
+    spellText: {}, rolls: [],
   };
 }
 
@@ -68,6 +68,21 @@ test('rules match the app', () => {
   assert.equal(c.classes[0].hitDiceUsed, 1);
   assert.ok(!applyAction(c, { op: 'set', field: 'armorClass', value: 30 }));
   assert.ok(!applyAction(c, { op: 'coins', index: 9, value: 3 }));
+});
+
+test('edit mode changes only the fields it has', () => {
+  const c = sheet('A').character;
+  c.languages = ['Common']; c.abilities = [10, 10, 10, 10, 10, 10]; c.saveProficient = [false, false, false, false, false, false];
+  assert.ok(applyAction(c, { op: 'edit', character: { maxHp: 30, abilities: [10, 12, 10, 10, 10, 99], skills: { Arcana: 2, Nope: 1 },
+                                                      spells: [{ name: 'Fireball', level: 3 }, { level: 1 }] } }));
+  assert.equal(c.maxHp, 30);
+  assert.deepEqual(c.abilities, [10, 12, 10, 10, 10, 30]);
+  assert.deepEqual(c.skills, { Arcana: 2 });
+  assert.deepEqual(c.languages, ['Common']);
+  assert.equal(c.spells.length, 1);
+  editSheet(c, { maxHp: 5 });
+  assert.equal(c.hp, 5);
+  assert.ok(!applyAction(c, { op: 'edit' }));
 });
 
 test('dice', () => {

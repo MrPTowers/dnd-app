@@ -1412,6 +1412,40 @@ void DrawCharactersPage(ToolContext& ctx) {
         DrawPlayerLink(s, c);
         ImGui::EndPopup();
     }
+    if (!c.playerChanges.empty()) {
+        ImGui::SameLine();
+        const std::string label =
+            std::string(ICON_FA_CLOCK_ROTATE_LEFT "  Player changes (") + std::to_string(c.playerChanges.size()) + ")";
+        if (ImGui::SmallButton(label.c_str())) ImGui::OpenPopup("player_changes");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("What the player changed on their page's edit mode");
+    }
+    if (ImGui::BeginPopup("player_changes")) {
+        ImGui::TextColored(p.textMuted, "Changes the player made, newest first. Undo puts those fields back.");
+        ImGui::Separator();
+        std::optional<std::size_t> undo;
+        const float width = ImGui::GetFontSize() * 30;
+        for (std::size_t i = c.playerChanges.size(); i-- > 0;) {
+            const auto& change = c.playerChanges[i];
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TextColored(p.textMuted, "%s", change.time.c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton(ICON_FA_ROTATE_LEFT " Undo")) undo = i;
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+            ImGui::TextUnformatted(change.summary.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::Separator();
+            ImGui::PopID();
+        }
+        if (undo) {
+            const std::string summary = c.playerChanges[*undo].summary;
+            if (dnd::undoPlayerChange(c, *undo)) {
+                saveNow(s, c, index);
+                Toast("Undid: " + summary, ToastKind::Success);
+            }
+            if (c.playerChanges.empty()) ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
     if (s.dirty) {
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "Saving...");

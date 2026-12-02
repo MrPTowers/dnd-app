@@ -60,7 +60,7 @@ TEST(player_sheet_json_hides_private_fields) {
     const auto has = [&j](const char* text) { return j.find(text) != std::string::npos; };
     CHECK(has(R"("name":"Leif")") && has(R"("abilities":[8,14,13,10,12,17])") && has(R"("coins":[0,0,0,0,0])"));
     CHECK(!has("secret") && !has("pcNote") && !has("playerToken"));
-    CHECK(has(R"("spellDc":13)") && has(R"("Hex":"Curse someone.")") && has(R"("rolls":["Stealth: 12"])"));
+    CHECK(has(R"("Hex":"Curse someone.")") && has(R"("rolls":["Stealth: 12"])"));
     // The rest of the party sees no notes, inventory, money or rolls.
     dnd::Character c = hero();
     c.notes = "Owes Brin 5 gp";
@@ -191,4 +191,33 @@ TEST(player_sheet_roll_feed) {
     CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/secret/live.json"), "abcd2345", site, actions)
               .body.find(feed) != std::string::npos);
     CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/nobody/live.json"), "abcd2345", site, actions).status == 404);
+}
+
+TEST(player_sheet_edit_and_undo) {
+    dnd::Character c = hero();
+    const int oldMax = c.maxHp;
+    auto r = dnd::applyPlayerAction(c, R"({"op":"edit","character":{"maxHp":40,"abilities":[8,14,13,10,12,18],
+        "spells":[{"name":"Eldritch Blast","level":0},{"name":"Hex","level":1},{"name":"Fireball","level":3,"prepared":true}],
+        "skills":{"Arcana":2,"Stealth":1},"initiativeOverride":null,"slotsMax":[4,3,2,0,0,0,0,0,0]}})");
+    CHECK(r.valid && r.changed && c.maxHp == 40 && c.abilities[5] == 18 && c.spells.size() == 3);
+    CHECK(c.skillLevel("Arcana") == 2 && c.slotsMax[2] == 2);
+    CHECK(c.playerChanges.size() == 1);
+    const std::string& summary = c.playerChanges[0].summary;
+    CHECK(summary.find("max HP " + std::to_string(oldMax) + " -> 40") != std::string::npos);
+    CHECK(summary.find("CHA 17 -> 18") != std::string::npos &&
+          summary.find("added the spell Fireball") != std::string::npos);
+    CHECK(summary.find("Arcana not proficient -> expertise") != std::string::npos);
+    // The change log survives a save, and the player page never sees it.
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->playerChanges.size() == 1 && back->playerChanges[0].summary == summary);
+    CHECK(dnd::playerSheetJson(c, {}, {}).find("playerChanges") == std::string::npos);
+    // A second change, then undo the first: only the first one's fields go back.
+    dnd::applyPlayerAction(c, R"({"op":"edit","character":{"speed":35}})");
+    CHECK(c.speed == 35 && c.playerChanges.size() == 2);
+    CHECK(dnd::undoPlayerChange(c, 0));
+    CHECK(c.maxHp == oldMax && c.abilities[5] == 17 && c.spells.size() == 2 && c.speed == 35);
+    CHECK(c.playerChanges.size() == 1 && c.playerToken == hero().playerToken);
+    // Nothing changed: nothing recorded.
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"edit","character":{"speed":35}})").changed);
+    CHECK(!dnd::undoPlayerChange(c, 5));
 }

@@ -8,8 +8,11 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <ctime>
 #include <functional>
+#include <map>
 #include <random>
+#include <set>
 #include <sstream>
 
 namespace dnd {
@@ -86,6 +89,13 @@ img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto;
 .jmap svg { position:absolute; inset:0; width:100%; height:100%; }
 .party { position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; background:var(--ok); border:3px solid #000; }
 .big { font-family:Georgia, serif; color:var(--accent); font-size:1.5em; }
+label.f { display:inline-flex; flex-direction:column; gap:2px; margin:4px 8px 4px 0; vertical-align:top; }
+label.f input[type=text] { width:12em; } label.f.wide, label.f.wide input, label.f.wide textarea { width:100%; }
+label.f textarea { min-height:6em; } label.f select { min-width:5em; }
+label.c { display:inline-flex; gap:4px; align-items:center; margin:4px 8px 4px 0; }
+.editbar { position:sticky; top:0; z-index:2; background:var(--bg); padding:8px 0; border-bottom:1px solid var(--line); }
+.editrow { position:relative; padding-right:2.4em; }
+.editrow > .x { position:absolute; right:6px; top:6px; }
 </style></head>
 <body><main id="app"><p class="muted">Loading...</p></main>
 <div id="rolls"></div>
@@ -129,9 +139,32 @@ function roll(formula, label) { send({op:'roll', formula, label, taleSpire}); }
 function check(bonus, label) {
   roll(d20(bonus), label + (mode === 1 ? ' (advantage)' : mode === 2 ? ' (disadvantage)' : ''));
 }
+const SKILLS = [['Acrobatics',1],['Animal Handling',4],['Arcana',3],['Athletics',0],['Deception',5],['History',3],['Insight',4],
+  ['Intimidation',5],['Investigation',3],['Medicine',4],['Nature',3],['Perception',4],['Performance',5],['Persuasion',5],['Religion',3],
+  ['Sleight of Hand',1],['Stealth',1],['Survival',4]];
+const KEYS = ['str','dex','con','int','wis','cha'];
+// The sheet's numbers, worked out here the way the app does, so they follow edits made while the app is closed.
+function derive(c) {
+  const level = Math.max(1, Math.min(30, c.classes.reduce((n, k) => n + k.level, 0)));
+  const prof = 2 + Math.floor((level - 1) / 4);
+  const modifiers = c.abilities.map(s => Math.floor((s - 10) / 2));
+  const half = c.jackOfAllTrades ? Math.floor(prof / 2) : 0;
+  const skills = SKILLS.map(([name, a]) => {
+    const l = (c.skills || {})[name] || 0;
+    return {name, level:l, bonus:modifiers[a] + (l >= 2 ? prof * 2 : l === 1 ? prof : half)};
+  });
+  const ability = KEYS.indexOf(c.spellcastingAbility);
+  const spellAttack = prof + (ability >= 0 ? modifiers[ability] : 0);
+  return {level, proficiency:prof, modifiers, skills, spellAttack, spellDc:8 + spellAttack,
+    classLine:c.classes.map(k => k.name + (k.subclass ? ' (' + k.subclass + ')' : '') + ' ' + k.level).join(' / '),
+    saves:modifiers.map((m, i) => m + (c.saveProficient[i] ? prof : 0)),
+    initiative:c.initiativeOverride != null ? c.initiativeOverride : modifiers[1] + half,
+    passivePerception:c.passivePerceptionOverride != null ? c.passivePerceptionOverride : 10 + skills[11].bonus};
+}
 function damageFormula(text) { const m = /^\s*([0-9]*d[0-9]+(\s*[+-]\s*[0-9]*d?[0-9]+)*)/.exec(text || ''); return m ? m[1].replace(/\s+/g, '') : ''; }
 
 function busy() {
+  if (editing) return true;
   const a = document.activeElement;
   return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
 }
@@ -182,7 +215,7 @@ function pips(n, used, action) {
 }
 
 function header(c, d) {
-  let h = '<h1>' + esc(c.name) + '</h1><div class="muted">' + esc([d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div>';
+  let h = (own ? '<button class="edit" style="float:right;margin-top:8px" onclick="startEdit()">Edit sheet</button>' : '') + '<h1>' + esc(c.name) + '</h1><div class="muted">' + esc([d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div>';
   const pct = c.maxHp > 0 ? Math.max(0, Math.min(100, c.hp * 100 / c.maxHp)) : 0;
   h += '<div class="card"><div class="row"><div class="grow"><span class="muted small">HIT POINTS</span><br><span style="font-size:1.6em;font-family:Georgia,serif">' +
        c.hp + ' / ' + c.maxHp + '</span>' + (c.tempHp ? ' <span class="muted">+' + c.tempHp + ' temp</span>' : '') + '</div>' +
@@ -271,7 +304,8 @@ function actions(c) {
 function spendHitDie(i) {
   const k = sheet.character.classes[i];
   send({op:'hitDice', index:i, used:k.hitDiceUsed + 1});
-  roll('1d' + k.hitDie + (sheet.derived.modifiers[2] ? sign(sheet.derived.modifiers[2]) : ''), 'Hit die');
+  const con = derive(sheet.character).modifiers[2];
+  roll('1d' + k.hitDie + (con ? sign(con) : ''), 'Hit die');
 }
 
 function spells(c, d) {
@@ -433,8 +467,10 @@ function render() {
     renderFeed();
     return;
   }
-  const c = sheet.character, d = sheet.derived;
+  const c = sheet.character, d = derive(c);
   document.title = c.name;
+  if (editing && (!own || editing.name !== c.name)) editing = null;
+  if (editing) { document.getElementById('app').innerHTML = h + editForm(); renderFeed(); return; }
   const tabs = own ? [['actions','Actions'], ['dice','Dice'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes']]
                    : [['actions','Actions'], ['spells','Spells'], ['features','Features']];
   const t = tabs.some(x => x[0] === tab) ? tab : 'actions';
@@ -461,6 +497,87 @@ function renderFeed() {
 function feedList() {
   if (!feed.length) return '<p class="muted small">No rolls yet.</p>';
   return feed.map(x => '<div class="row small"><span class="muted">' + esc(x.time) + '</span><span class="grow">' + esc(feedLine(x)) + '</span></div>').join('');
+}
+// Edit mode: a copy of the sheet that the form changes; Save sends the parts a player may edit.
+let editing = null;
+const EDIT_KEYS = ['player','species','background','alignment','experience','classes','abilities','saveProficient','skills','jackOfAllTrades',
+  'armorProficiencies','weaponProficiencies','toolProficiencies','languages','senses','armorClass','maxHp','speed','initiativeOverride',
+  'passivePerceptionOverride','spellcastingAbility','slotsMax','pactSlots','pactLevel','resources','attacks','spells','features'];
+function startEdit() { editing = JSON.parse(JSON.stringify(sheet.character)); render(); window.scrollTo(0, 0); }
+function editedPart(c) { const e = {}; for (const k of EDIT_KEYS) e[k] = c[k]; return JSON.stringify(e); }
+function stopEdit(save) {
+  const changed = editedPart(editing) !== editedPart(sheet.character);
+  if (save && changed) {
+    const e = JSON.parse(editedPart(editing));
+    for (const k of Object.keys(e.skills)) if (!e.skills[k]) delete e.skills[k];
+    send({op:'edit', character:e});
+  } else if (!save && changed && !confirm('Throw away your changes?')) return;
+  editing = null; render(); window.scrollTo(0, 0);
+}
+function getP(path) { return path.split('.').reduce((o, p) => (o == null ? o : o[p]), editing); }
+function setF(path, el) {
+  const parts = path.split('.'), key = parts.pop();
+  const o = parts.reduce((x, p) => x[p], editing);
+  const t = el.dataset.t;
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (t === 'n') v = parseInt(v, 10) || 0;
+  else if (t === 'opt') { v = parseInt(v, 10); if (isNaN(v)) v = null; }
+  else if (t === 'list') v = v.split(',').map(x => x.trim()).filter(x => x);
+  o[key] = v;
+}
+const onF = path => ' onchange=\'setF(' + esc(JSON.stringify(path)) + ', this)\'';
+function inp(label, path, t, extra) {
+  const v = getP(path);
+  const text = t === 'list' ? (v || []).join(', ') : v == null ? '' : v;
+  return '<label class="f' + (t === 'list' ? ' wide' : '') + '"><span class="muted small">' + label + '</span><input type="' + (t === 'n' || t === 'opt' ? 'number' : 'text') +
+    '" data-t="' + (t || 's') + '" value="' + esc(text) + '"' + onF(path) + ' ' + (extra || '') + '></label>';
+}
+function chk(label, path) { return '<label class="c"><input type="checkbox" ' + (getP(path) ? 'checked' : '') + onF(path) + '> ' + label + '</label>'; }
+function area(label, path) { return '<label class="f wide"><span class="muted small">' + label + '</span><textarea data-t="s"' + onF(path) + '>' + esc(getP(path)) + '</textarea></label>'; }
+function pick(label, path, options, t) {
+  const v = getP(path);
+  return '<label class="f"><span class="muted small">' + label + '</span><select data-t="' + (t || 's') + '"' + onF(path) + '>' +
+    options.map(([value, text]) => '<option value="' + esc(value) + '"' + (String(v == null ? '' : v) === String(value) ? ' selected' : '') + '>' + esc(text) + '</option>').join('') + '</select></label>';
+}
+// A list of rows (classes, attacks...): fields are [label, key, kind].
+function rows(title, key, fields, blank) {
+  let h = '<h2>' + title + '</h2>';
+  editing[key].forEach((x, i) => {
+    const at = key + '.' + i + '.';
+    h += '<div class="card editrow">' + fields.map(([label, k, t, extra]) => t === 'chk' ? chk(label, at + k) : t === 'area' ? area(label, at + k) :
+      t && t.map ? pick(label, at + k, t, 'n') : inp(label, at + k, t, extra)).join('') +
+      '<button class="link muted x" title="Remove" onclick="editing.' + key + '.splice(' + i + ', 1); render()">×</button></div>';
+  });
+  return h + '<button onclick=\'editing.' + key + '.push(' + esc(JSON.stringify(blank)) + '); render()\'>+ Add</button>';
+}
+function editForm() {
+  const levels = [...Array(10).keys()].map(l => [l, l === 0 ? 'Cantrip' : 'Level ' + l]);
+  let h = '<div class="editbar row"><h1 class="grow">Editing ' + esc(editing.name) + '</h1><button onclick="stopEdit(false)">Cancel</button>' +
+    '<button class="primary" onclick="stopEdit(true)">Save</button></div>';
+  h += '<p class="muted small">Your DM sees each change and can undo it.</p><h2>Basics</h2><div class="card">' + inp('Player', 'player') + inp('Species', 'species') +
+    inp('Background', 'background') + inp('Alignment', 'alignment') + inp('Experience', 'experience', 'n', 'min="0"') + '</div>';
+  h += rows('Classes', 'classes', [['Class', 'name'], ['Subclass', 'subclass'], ['Level', 'level', 'n', 'min="1" max="20"'],
+    ['Hit die', 'hitDie', [[6, 'd6'], [8, 'd8'], [10, 'd10'], [12, 'd12']]]], {name:'', subclass:'', level:1, hitDie:8, hitDiceUsed:0});
+  h += '<h2>Abilities and saves</h2><div class="card">';
+  for (let i = 0; i < 6; i++) h += '<span style="display:inline-flex;flex-direction:column;margin-right:8px">' + inp(ABIL[i], 'abilities.' + i, 'n', 'min="1" max="30"') + chk('Save', 'saveProficient.' + i) + '</span>';
+  h += '</div><h2>Skills</h2><div class="card">' + chk('Jack of All Trades (half proficiency in the rest)', 'jackOfAllTrades') + '<br>';
+  for (const [name] of SKILLS) h += pick(name, 'skills.' + name, [[0, 'Not proficient'], [1, 'Proficient'], [2, 'Expertise']], 'n');
+  h += '</div><h2>Combat</h2><div class="card">' + inp('Armor class', 'armorClass', 'n', 'min="0"') + inp('Max HP', 'maxHp', 'n', 'min="1"') +
+    inp('Speed (ft.)', 'speed', 'n', 'min="0"') + inp('Initiative', 'initiativeOverride', 'opt', 'placeholder="auto"') +
+    inp('Passive Perception', 'passivePerceptionOverride', 'opt', 'placeholder="auto"') + '<div class="muted small">Leave initiative and passive Perception empty to work them out from your scores.</div></div>';
+  h += '<h2>Spellcasting</h2><div class="card">' + pick('Spellcasting ability', 'spellcastingAbility', [['', 'None']].concat(KEYS.map((k, i) => [k, ABIL[i]]))) + '<br>';
+  for (let i = 0; i < 9; i++) h += inp('Level ' + (i + 1) + ' slots', 'slotsMax.' + i, 'n', 'min="0" max="9"');
+  h += '<br>' + inp('Pact slots', 'pactSlots', 'n', 'min="0" max="9"') + inp('Pact slot level', 'pactLevel', 'n', 'min="0" max="9"') + '</div>';
+  h += '<h2>Proficiencies and senses</h2><div class="card"><div class="muted small">Separate with commas.</div>' + inp('Armor', 'armorProficiencies', 'list') +
+    inp('Weapons', 'weaponProficiencies', 'list') + inp('Tools', 'toolProficiencies', 'list') + inp('Languages', 'languages', 'list') + inp('Senses', 'senses', 'list') + '</div>';
+  h += rows('Limited-use features', 'resources', [['Name', 'name'], ['Uses', 'max', 'n', 'min="1"'], ['Back on a short rest', 'shortRest', 'chk']],
+    {name:'', max:1, used:0, shortRest:false});
+  h += rows('Attacks', 'attacks', [['Name', 'name'], ['Hit / DC', 'toHit'], ['Damage', 'damage'], ['Range', 'range'], ['Notes', 'notes']],
+    {name:'', toHit:'', damage:'', range:'', notes:''});
+  h += rows('Spells', 'spells', [['Name', 'name'], ['Level', 'level', levels], ['Prepared', 'prepared', 'chk'], ['Always prepared', 'alwaysPrepared', 'chk'],
+    ['From', 'source']], {name:'', level:0, prepared:false, alwaysPrepared:false, source:'', notes:''});
+  h += rows('Features and traits', 'features', [['Name', 'name'], ['From', 'source'], ['Text', 'text', 'area']], {name:'', source:'', text:''});
+  return h + '<div class="row" style="margin-top:16px"><span class="grow"></span><button onclick="stopEdit(false)">Cancel</button><button class="primary" onclick="stopEdit(true)">Save</button></div>';
 }
 function setTab(id) { tab = id; try { localStorage.setItem('tab', id); } catch (e) {} render(); }
 </script></body></html>
@@ -509,34 +626,43 @@ std::string newPlayerToken() {
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls, bool owner) {
     // The page's own shape (arrays by ability / level / coin), independent of the file format.
-    json character{{"name", c.name},
-                   {"player", c.player},
-                   {"species", c.species},
-                   {"background", c.background},
-                   {"abilities", c.abilities},
-                   {"saveProficient", c.saveProficient},
-                   {"armorClass", c.armorClass},
-                   {"maxHp", c.maxHp},
-                   {"hp", c.hp},
-                   {"tempHp", c.tempHp},
-                   {"speed", c.speed},
-                   {"deathSaveSuccesses", c.deathSaveSuccesses},
-                   {"deathSaveFailures", c.deathSaveFailures},
-                   {"conditions", c.conditions},
-                   {"inspiration", c.inspiration},
-                   {"slotsMax", c.slotsMax},
-                   {"slotsUsed", c.slotsUsed},
-                   {"pactSlots", c.pactSlots},
-                   {"pactLevel", c.pactLevel},
-                   {"pactUsed", c.pactUsed},
-                   {"spellcastingAbility", c.spellcastingAbility},
-                   {"coins", c.coins},
-                   {"notes", c.notes},
-                   {"armorProficiencies", c.armorProficiencies},
-                   {"weaponProficiencies", c.weaponProficiencies},
-                   {"toolProficiencies", c.toolProficiencies},
-                   {"languages", c.languages},
-                   {"senses", c.senses}};
+    json character{
+        {"name", c.name},
+        {"player", c.player},
+        {"species", c.species},
+        {"background", c.background},
+        {"abilities", c.abilities},
+        {"saveProficient", c.saveProficient},
+        {"armorClass", c.armorClass},
+        {"maxHp", c.maxHp},
+        {"hp", c.hp},
+        {"tempHp", c.tempHp},
+        {"speed", c.speed},
+        {"deathSaveSuccesses", c.deathSaveSuccesses},
+        {"deathSaveFailures", c.deathSaveFailures},
+        {"conditions", c.conditions},
+        {"inspiration", c.inspiration},
+        {"slotsMax", c.slotsMax},
+        {"slotsUsed", c.slotsUsed},
+        {"pactSlots", c.pactSlots},
+        {"pactLevel", c.pactLevel},
+        {"pactUsed", c.pactUsed},
+        {"spellcastingAbility", c.spellcastingAbility},
+        {"coins", c.coins},
+        {"notes", c.notes},
+        {"armorProficiencies", c.armorProficiencies},
+        {"weaponProficiencies", c.weaponProficiencies},
+        {"toolProficiencies", c.toolProficiencies},
+        {"languages", c.languages},
+        {"senses", c.senses},
+        {"alignment", c.alignment},
+        {"experience", c.experience},
+        {"edition", c.edition},
+        {"jackOfAllTrades", c.jackOfAllTrades},
+        {"initiativeOverride", c.initiativeOverride ? json(*c.initiativeOverride) : json()},
+        {"passivePerceptionOverride", c.passivePerceptionOverride ? json(*c.passivePerceptionOverride) : json()}};
+    character["skills"] = json::object();
+    for (const auto& [name, level] : c.skills) character["skills"][name] = level;
     character["classes"] = json::array();
     for (const auto& k : c.classes)
         character["classes"].push_back({{"name", k.name},
@@ -560,7 +686,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                        {"level", sp.level},
                                        {"prepared", sp.prepared},
                                        {"alwaysPrepared", sp.alwaysPrepared},
-                                       {"source", sp.source}});
+                                       {"source", sp.source},
+                                       {"notes", sp.notes}});
     character["items"] = json::array();
     for (const auto& it : c.items)
         character["items"].push_back({{"name", it.name},
@@ -571,24 +698,6 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     character["features"] = json::array();
     for (const auto& f : c.features)
         character["features"].push_back({{"name", f.name}, {"source", f.source}, {"text", f.text}});
-    json derived;
-    derived["level"] = c.level();
-    derived["classLine"] = c.classLine();
-    derived["proficiency"] = c.proficiencyBonus();
-    derived["initiative"] = c.initiative();
-    derived["passivePerception"] = c.passivePerception();
-    derived["spellAttack"] = c.spellAttackBonus();
-    derived["spellDc"] = c.spellSaveDc();
-    derived["modifiers"] = json::array();
-    derived["saves"] = json::array();
-    for (int i = 0; i < 6; ++i) {
-        derived["modifiers"].push_back(c.modifier(static_cast<Ability>(i)));
-        derived["saves"].push_back(c.saveBonus(static_cast<Ability>(i)));
-    }
-    derived["skills"] = json::array();
-    for (const auto& s : characterSkills())
-        derived["skills"].push_back(
-            {{"name", s.name}, {"level", c.skillLevel(s.name)}, {"bonus", c.skillBonus(s.name)}});
     json spells = json::object();
     for (const auto& s : c.spells)
         if (const auto it = spellText.find(s.name); it != spellText.end()) spells[s.name] = it->second;
@@ -598,10 +707,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         character["coins"] = json::array({0, 0, 0, 0, 0});
         character["customRolls"] = json::array();
     }
-    return json{{"character", character},
-                {"derived", derived},
-                {"spellText", spells},
-                {"rolls", owner ? rolls : std::vector<std::string>()}}
+    return json{{"character", character}, {"spellText", spells}, {"rolls", owner ? rolls : std::vector<std::string>()}}
         .dump();
 }
 
@@ -609,6 +715,274 @@ std::string rollFeedJson(const std::vector<FeedRoll>& rolls) {
     json out = json::array();
     for (const auto& r : rolls) out.push_back({{"time", r.time}, {"who", r.who}, {"text", r.text}});
     return out.dump();
+}
+
+namespace {
+
+std::vector<std::string> textList(const json& j, const char* key, std::size_t maxItems) {
+    std::vector<std::string> out;
+    if (!j.contains(key) || !j[key].is_array()) return out;
+    for (const auto& v : j[key])
+        if (v.is_string() && out.size() < maxItems && !v.get<std::string>().empty())
+            out.push_back(v.get<std::string>().substr(0, 200));
+    return out;
+}
+
+int number(const json& j, const char* key, int fallback, int lo, int hi) {
+    if (!j.contains(key) || !j[key].is_number()) return fallback;
+    const double v = j[key].get<double>();
+    return std::clamp(static_cast<int>(v), lo, hi);
+}
+
+// The player's edit mode: the page-shaped character (see playerSheetJson) onto `c`. Live play state,
+// inventory, coins, notes and the player link are left alone (they have their own actions).
+void applySheetEdit(Character& c, const json& e) {
+    // Only the fields the edit has change.
+    const auto setText = [&e](const char* key, std::string& out, std::size_t max) {
+        if (e.contains(key) && e[key].is_string()) out = text(e, key, max);
+    };
+    const auto setList = [&e](const char* key, std::vector<std::string>& out, std::size_t max) {
+        if (e.contains(key) && e[key].is_array()) out = textList(e, key, max);
+    };
+    setText("player", c.player, 120);
+    setText("species", c.species, 120);
+    setText("background", c.background, 120);
+    setText("alignment", c.alignment, 60);
+    c.experience = number(e, "experience", c.experience, 0, 10000000);
+    if (e.contains("classes") && e["classes"].is_array()) {
+        std::vector<CharacterClass> classes;
+        for (const auto& k : e["classes"]) {
+            if (!k.is_object() || classes.size() >= 12) continue;
+            CharacterClass cl;
+            cl.name = text(k, "name", 60);
+            cl.subclass = text(k, "subclass", 80);
+            cl.level = number(k, "level", 1, 1, 20);
+            cl.hitDie = number(k, "hitDie", 8, 4, 12);
+            cl.hitDiceUsed = number(k, "hitDiceUsed", 0, 0, cl.level);
+            if (!cl.name.empty()) classes.push_back(cl);
+        }
+        c.classes = classes;
+    }
+    if (e.contains("abilities") && e["abilities"].is_array() && e["abilities"].size() == 6)
+        for (std::size_t i = 0; i < 6; ++i)
+            if (e["abilities"][i].is_number()) c.abilities[i] = std::clamp(e["abilities"][i].get<int>(), 1, 30);
+    if (e.contains("saveProficient") && e["saveProficient"].is_array() && e["saveProficient"].size() == 6)
+        for (std::size_t i = 0; i < 6; ++i)
+            if (e["saveProficient"][i].is_boolean()) c.saveProficient[i] = e["saveProficient"][i].get<bool>();
+    if (e.contains("skills") && e["skills"].is_object()) {
+        c.skills.clear();
+        for (const auto& info : characterSkills())
+            if (e["skills"].contains(info.name) && e["skills"][info.name].is_number()) {
+                const int level = std::clamp(e["skills"][info.name].get<int>(), 0, 2);
+                if (level > 0) c.skills.emplace_back(info.name, level);
+            }
+    }
+    if (e.contains("jackOfAllTrades") && e["jackOfAllTrades"].is_boolean())
+        c.jackOfAllTrades = e["jackOfAllTrades"].get<bool>();
+    setList("armorProficiencies", c.armorProficiencies, 50);
+    setList("weaponProficiencies", c.weaponProficiencies, 50);
+    setList("toolProficiencies", c.toolProficiencies, 50);
+    setList("languages", c.languages, 50);
+    setList("senses", c.senses, 20);
+    c.armorClass = number(e, "armorClass", c.armorClass, 0, 50);
+    c.maxHp = number(e, "maxHp", c.maxHp, 1, 9999);
+    c.hp = std::min(c.hp, c.maxHp);
+    c.speed = number(e, "speed", c.speed, 0, 500);
+    const auto optionalNumber = [&e](const char* key, std::optional<int>& out, int lo, int hi) {
+        if (!e.contains(key)) return;
+        if (e[key].is_number())
+            out = std::clamp(e[key].get<int>(), lo, hi);
+        else if (e[key].is_null())
+            out.reset();
+    };
+    optionalNumber("initiativeOverride", c.initiativeOverride, -20, 30);
+    optionalNumber("passivePerceptionOverride", c.passivePerceptionOverride, 0, 50);
+    setText("spellcastingAbility", c.spellcastingAbility, 3);
+    if (e.contains("slotsMax") && e["slotsMax"].is_array() && e["slotsMax"].size() == 9)
+        for (std::size_t i = 0; i < 9; ++i) {
+            c.slotsMax[i] = e["slotsMax"][i].is_number() ? std::clamp(e["slotsMax"][i].get<int>(), 0, 9) : 0;
+            c.slotsUsed[i] = std::min(c.slotsUsed[i], c.slotsMax[i]);
+        }
+    c.pactSlots = number(e, "pactSlots", c.pactSlots, 0, 9);
+    c.pactLevel = number(e, "pactLevel", c.pactLevel, 0, 9);
+    c.pactUsed = std::min(c.pactUsed, c.pactSlots);
+    if (e.contains("resources") && e["resources"].is_array()) {
+        std::vector<CharacterResource> list;
+        for (const auto& r : e["resources"]) {
+            if (!r.is_object() || list.size() >= 50) continue;
+            CharacterResource res;
+            res.name = text(r, "name", 80);
+            res.max = number(r, "max", 1, 1, 99);
+            res.used = number(r, "used", 0, 0, res.max);
+            res.shortRest = r.value("shortRest", false);
+            if (!res.name.empty()) list.push_back(res);
+        }
+        c.resources = list;
+    }
+    if (e.contains("attacks") && e["attacks"].is_array()) {
+        std::vector<CharacterAttack> list;
+        for (const auto& a : e["attacks"]) {
+            if (!a.is_object() || list.size() >= 100) continue;
+            CharacterAttack at{text(a, "name", 80), text(a, "toHit", 30), text(a, "damage", 120), text(a, "range", 40),
+                               text(a, "notes", 300)};
+            if (!at.name.empty()) list.push_back(at);
+        }
+        c.attacks = list;
+    }
+    if (e.contains("spells") && e["spells"].is_array()) {
+        std::vector<CharacterSpell> list;
+        for (const auto& s : e["spells"]) {
+            if (!s.is_object() || list.size() >= 300) continue;
+            CharacterSpell sp;
+            sp.name = text(s, "name", 80);
+            sp.level = number(s, "level", 0, 0, 9);
+            sp.prepared = s.value("prepared", false);
+            sp.alwaysPrepared = s.value("alwaysPrepared", false);
+            sp.source = text(s, "source", 80);
+            sp.notes = text(s, "notes", 1000);
+            if (!sp.name.empty()) list.push_back(sp);
+        }
+        c.spells = list;
+    }
+    if (e.contains("features") && e["features"].is_array()) {
+        std::vector<CharacterFeature> list;
+        for (const auto& f : e["features"]) {
+            if (!f.is_object() || list.size() >= 300) continue;
+            CharacterFeature ft{text(f, "name", 120), text(f, "source", 80), text(f, "text", 20000)};
+            if (!ft.name.empty()) list.push_back(ft);
+        }
+        c.features = list;
+    }
+}
+
+// "Max HP 24 -> 31; added the spell Fireball": what changed between two character files.
+std::string describeChanges(const json& before, const json& after, std::vector<std::string>& keys) {
+    static const std::map<std::string, std::string> labels = {{"player", "player"},
+                                                              {"species", "species"},
+                                                              {"background", "background"},
+                                                              {"alignment", "alignment"},
+                                                              {"experience", "XP"},
+                                                              {"armorClass", "AC"},
+                                                              {"maxHp", "max HP"},
+                                                              {"hp", "HP"},
+                                                              {"speed", "speed"},
+                                                              {"initiative", "initiative"},
+                                                              {"passivePerception", "passive Perception"},
+                                                              {"spellcastingAbility", "spellcasting ability"},
+                                                              {"jackOfAllTrades", "Jack of All Trades"}};
+    static const std::map<std::string, std::string> lists = {{"spells", "spell"},
+                                                             {"features", "feature"},
+                                                             {"attacks", "attack"},
+                                                             {"resources", "feature with uses"},
+                                                             {"classes", "class"}};
+    std::vector<std::string> parts;
+    for (const auto& [key, value] : after.items()) {
+        if (key == "playerChanges" || (before.contains(key) && before[key] == value)) continue;
+        keys.push_back(key);
+        const json old = before.contains(key) ? before[key] : json();
+        if (const auto l = labels.find(key); l != labels.end() && !value.is_structured()) {
+            const auto show = [](const json& v) { return v.is_string() ? v.get<std::string>() : v.dump(); };
+            parts.push_back(l->second + " " + (old.is_null() ? "-" : show(old)) + " -> " + show(value));
+        } else if (const auto n = lists.find(key); n != lists.end() && value.is_array() && old.is_array()) {
+            std::set<std::string> was, now;
+            for (const auto& x : old) was.insert(x.value("name", std::string()));
+            for (const auto& x : value) now.insert(x.value("name", std::string()));
+            bool named = false;
+            for (const auto& x : now)
+                if (!was.count(x)) {
+                    parts.push_back("added the " + n->second + " " + x);
+                    named = true;
+                }
+            for (const auto& x : was)
+                if (!now.count(x)) {
+                    parts.push_back("removed the " + n->second + " " + x);
+                    named = true;
+                }
+            if (!named) parts.push_back("changed " + key);
+        } else if (key == "abilities" && value.is_object() && old.is_object()) { // {"str": 10, ...}
+            static const char* keys6[] = {"str", "dex", "con", "int", "wis", "cha"};
+            static const char* names[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+            for (std::size_t i = 0; i < 6; ++i)
+                if (old.value(keys6[i], json()) != value.value(keys6[i], json()))
+                    parts.push_back(std::string(names[i]) + " " + old.value(keys6[i], json()).dump() + " -> " +
+                                    value.value(keys6[i], json()).dump());
+        } else if (key == "skills" && value.is_object() && old.is_object()) { // {"Arcana": 2, ...}
+            static const char* levels[] = {"not proficient", "proficient", "expertise"};
+            const auto level = [](const json& j, const std::string& name) {
+                return std::clamp(j.contains(name) && j[name].is_number_integer() ? j[name].get<int>() : 0, 0, 2);
+            };
+            for (const auto& s : characterSkills())
+                if (level(old, s.name) != level(value, s.name))
+                    parts.push_back(std::string(s.name) + " " + levels[level(old, s.name)] + " -> " +
+                                    levels[level(value, s.name)]);
+        } else {
+            static const std::map<std::string, std::string> words = {{"saveProficiencies", "saving throws"},
+                                                                     {"skills", "skills"},
+                                                                     {"spellSlots", "spell slots"},
+                                                                     {"pactMagic", "pact magic"},
+                                                                     {"armorProficiencies", "armor proficiencies"},
+                                                                     {"weaponProficiencies", "weapon proficiencies"},
+                                                                     {"toolProficiencies", "tool proficiencies"},
+                                                                     {"languages", "languages"},
+                                                                     {"senses", "senses"},
+                                                                     {"spellSlotsUsed", "used spell slots"}};
+            const auto w = words.find(key);
+            parts.push_back("changed " + (w != words.end() ? w->second : key));
+        }
+    }
+    std::string out;
+    for (const auto& p : parts) out += (out.empty() ? "" : "; ") + p;
+    return out;
+}
+
+std::string nowText() {
+    const std::time_t t = std::time(nullptr);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char buffer[32];
+    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M", &tm);
+    return buffer;
+}
+
+} // namespace
+
+bool recordPlayerChange(Character& c, const Character& before, std::string* summary) {
+    const json was = json::parse(characterToJson(before));
+    const json now = json::parse(characterToJson(c));
+    std::vector<std::string> keys;
+    const std::string text = describeChanges(was, now, keys);
+    if (keys.empty()) return false;
+    json old = json::object();
+    for (const auto& k : keys) old[k] = was.contains(k) ? was[k] : json();
+    c.playerChanges.push_back({nowText(), text, old.dump()});
+    if (c.playerChanges.size() > Character::kMaxPlayerChanges) c.playerChanges.erase(c.playerChanges.begin());
+    if (summary) *summary = text;
+    return true;
+}
+
+bool undoPlayerChange(Character& c, std::size_t index) {
+    if (index >= c.playerChanges.size()) return false;
+    const json old = json::parse(c.playerChanges[index].before, nullptr, false);
+    if (!old.is_object()) return false;
+    json now = json::parse(characterToJson(c));
+    for (const auto& [key, value] : old.items()) {
+        if (value.is_null())
+            now.erase(key);
+        else
+            now[key] = value;
+    }
+    auto back = characterFromJson(now.dump());
+    if (!back) return false;
+    back->file = c.file;
+    back->playerToken = c.playerToken;
+    back->playerChanges = c.playerChanges;
+    back->playerChanges.erase(back->playerChanges.begin() + static_cast<std::ptrdiff_t>(index));
+    c = std::move(*back);
+    return true;
 }
 
 PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
@@ -714,6 +1088,12 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         else
             return PlayerActionResult{};
         r.summary = "took a " + kind + " rest";
+    } else if (op == "edit" && j.contains("character") && j["character"].is_object()) {
+        const Character before = c;
+        applySheetEdit(c, j["character"]);
+        std::string summary;
+        if (!recordPlayerChange(c, before, &summary)) return unchanged();
+        r.summary = "changed their sheet: " + summary;
     } else if (op == "roll") {
         r.changed = false;
         r.rollFormula = text(j, "formula", 100);
