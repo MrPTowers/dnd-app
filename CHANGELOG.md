@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.25.4 - 2026-12-02
+
+- Player pages (#155). Each character can now have a private web page for its player: the link icon on the character's sheet creates the link and shows it with a QR code. It works on the same network while the Player View is shared, and through the internet link for players at home. On the page, players see their sheet and can:
+  - roll checks, saves, skills, initiative, attacks and damage, with advantage or disadvantage; the results show on their page, in your roll history and in the combat log, and "Roll in TaleSpire" sends the dice to TaleSpire instead;
+  - take damage, heal, and set temporary HP, death saves, inspiration and conditions;
+  - mark spell slots, features with uses and hit dice, take short and long rests, and cast spells (5etools details included);
+  - change their inventory and money, and write notes;
+  - see the initiative order and your current handout in a Table tab.
+
+  Changes reach your copy straight away (you get a small notice), and "Reset the link" makes the old link stop working.
+
 ## 0.25.3 - 2026-12-02
 
 - Character sheets (#154). A new Characters page shows each party member's full sheet. At the top are hit points (Damage, Heal and Temp HP, plus death saves at 0 HP), AC, initiative, speed, proficiency bonus and passive Perception, along with inspiration and conditions. Below them are the ability scores, saves and skills. Click any score, save, skill or the initiative to roll it; rolls go to the roll history, labelled with the character's name. The tabs hold:

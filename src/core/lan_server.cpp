@@ -1,6 +1,7 @@
 #include "core/lan_server.h"
 
 #include "core/log.h"
+#include "core/player_sheet.h"
 #include "core/storage.h"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <optional>
 #include <random>
 #include <sstream>
+#include <utility>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -106,7 +108,9 @@ tick();
 </script></body></html>
 )page";
 
-std::string contentTypeFor(const std::string& path) {
+} // namespace
+
+std::string imageContentType(const std::string& path) {
     std::string ext = path.substr(path.find_last_of('.') + 1);
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
     if (ext == "png") return "image/png";
@@ -116,8 +120,6 @@ std::string contentTypeFor(const std::string& path) {
     if (ext == "webp") return "image/webp";
     return "application/octet-stream";
 }
-
-} // namespace
 
 HttpResponse handleLanRequest(const std::string& request, const std::string& code, const std::string& stateJson,
                               const std::string& handoutPath) {
@@ -157,7 +159,7 @@ HttpResponse handleLanRequest(const std::string& request, const std::string& cod
     } else if (rest == "handout" && !handoutPath.empty()) {
         if (auto data = readFile(handoutPath)) {
             r.status = 200;
-            r.contentType = contentTypeFor(handoutPath);
+            r.contentType = imageContentType(handoutPath);
             r.body = std::move(*data);
         }
     }
@@ -168,6 +170,7 @@ std::string httpResponseText(const HttpResponse& response) {
     const char* reason = response.status == 200   ? "OK"
                          : response.status == 204 ? "No Content"
                          : response.status == 301 ? "Moved Permanently"
+                         : response.status == 400 ? "Bad Request"
                          : response.status == 405 ? "Method Not Allowed"
                                                   : "Not Found";
     std::string head = "HTTP/1.1 " + std::to_string(response.status) + " " + reason + "\r\n";
@@ -371,6 +374,21 @@ bool LanServer::start(int port, std::string& error) {
                 json = json_;
                 handout = handout_;
             }
+            if (request.find(" /c/") != std::string::npos && request.find(" /c/") < request.find('\n')) {
+                PlayerSheetSite site;
+                std::vector<PlayerAction> actions;
+                {
+                    const std::lock_guard<std::mutex> lock(mutex_);
+                    site.sheets = sheets_;
+                }
+                site.viewJson = std::move(json);
+                site.handoutPath = std::move(handout);
+                HttpResponse response = handlePlayerSheetRequest(request, site, actions);
+                const std::lock_guard<std::mutex> lock(mutex_);
+                for (auto& a : actions)
+                    if (actions_.size() < 500) actions_.push_back(std::move(a));
+                return response;
+            }
             return handleLanRequest(request, code_, json, handout);
         },
         error);
@@ -384,9 +402,21 @@ void LanServer::stop() {
     log::info("Player View sharing stopped");
 }
 
-std::string LanServer::url() const {
+std::string LanServer::baseUrl() const {
     const std::string ip = localIpAddress();
-    return "http://" + (ip.empty() ? std::string("localhost") : ip) + ":" + std::to_string(port()) + "/" + code_ + "/";
+    return "http://" + (ip.empty() ? std::string("localhost") : ip) + ":" + std::to_string(port()) + "/";
+}
+
+std::string LanServer::url() const { return baseUrl() + code_ + "/"; }
+
+void LanServer::setPlayerSheets(std::map<std::string, std::string> sheets) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    sheets_ = std::move(sheets);
+}
+
+std::vector<PlayerAction> LanServer::takePlayerActions() {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    return std::exchange(actions_, {});
 }
 
 void LanServer::setState(std::string json, std::string handoutPath) {

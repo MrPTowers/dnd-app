@@ -110,18 +110,31 @@ void RemoveTaleSpireRoll(const std::string& rollId) {
         list.end());
 }
 
+namespace {
+std::string rollInApp(const dnd::DiceExpression& expression, const std::string& pageId, const std::string& name) {
+    static dnd::Rng rng;
+    const dnd::DiceRollResult result = expression.roll(rng);
+    const std::string suffix = result.critical ? "  (natural 20!)" : result.fumble ? "  (natural 1)" : "";
+    const std::string prefix = name.empty() ? "" : name + ": ";
+    Toast(ICON_FA_DICE "  " + prefix + result.breakdown + suffix, result.critical ? ToastKind::Success
+                                                                  : result.fumble ? ToastKind::Error
+                                                                                  : ToastKind::Info);
+    PushHistory(pageId, ICON_FA_DICE, "Dice", prefix + result.breakdown + suffix);
+    return result.breakdown + suffix;
+}
+} // namespace
+
 bool RollToHistory(const std::string& formula, const std::string& pageId, RollTarget target, const std::string& name) {
     const auto expression = dnd::DiceExpression::parse(formula);
     if (!expression) return false;
     if (RollsGoToTaleSpire(target) && SendRollToTaleSpire(name, formula, pageId)) return true;
-    static dnd::Rng rng;
-    const dnd::DiceRollResult result = expression->roll(rng);
-    const std::string suffix = result.critical ? "  (natural 20!)" : result.fumble ? "  (natural 1)" : "";
-    Toast(ICON_FA_DICE "  " + result.breakdown + suffix, result.critical ? ToastKind::Success
-                                                         : result.fumble ? ToastKind::Error
-                                                                         : ToastKind::Info);
-    PushHistory(pageId, ICON_FA_DICE, "Dice", result.breakdown + suffix);
+    rollInApp(*expression, pageId, "");
     return true;
+}
+
+std::string RollInApp(const std::string& formula, const std::string& pageId, const std::string& name) {
+    const auto expression = dnd::DiceExpression::parse(formula);
+    return expression ? rollInApp(*expression, pageId, name) : "";
 }
 
 } // namespace MyApp

@@ -102,7 +102,9 @@ void DrawSharingHelp() {
 }
 
 // Draws the QR code for `text` (cached) as a white square with dark modules.
-void drawQrCode(const std::string& text, float size) {
+} // namespace
+
+void DrawQrCode(const std::string& text, float size) {
     static std::string cachedText;
     static std::vector<bool> modules;
     static int count = 0;
@@ -130,6 +132,8 @@ void drawQrCode(const std::string& text, float size) {
             }
     ImGui::Dummy(ImVec2(size, size));
 }
+
+namespace {
 
 bool ownWindows() { return (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) != 0; }
 
@@ -510,7 +514,7 @@ void DrawPlayerViewControls() {
         ImGui::TextColored(p.accent, "%s", url.c_str());
         ImGui::SameLine();
         ui::CopyButton("copy_lan", url, "Copy the address");
-        drawQrCode(url, ImGui::GetFontSize() * 9);
+        DrawQrCode(url, ImGui::GetFontSize() * 9);
         ImGui::TextColored(p.textMuted, "Players open the address or scan the code (same network).");
         DrawSharingHelp();
         ImGui::Spacing();
@@ -526,6 +530,16 @@ void StopPlayerViewSharing() {
 void StartPlayerViewSharing() {
     std::string error;
     if (!lan().start(8650, error)) Toast("Couldn't start sharing: " + error, ToastKind::Error);
+}
+
+std::string PlayerSharingBaseUrl() { return lan().running() ? lan().baseUrl() : ""; }
+
+void SetPlayerSheets(std::map<std::string, std::string> sheets) { lan().setPlayerSheets(std::move(sheets)); }
+
+std::vector<std::pair<std::string, std::string>> TakePlayerActions() {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (auto& a : lan().takePlayerActions()) out.emplace_back(std::move(a.token), std::move(a.body));
+    return out;
 }
 
 } // namespace MyApp

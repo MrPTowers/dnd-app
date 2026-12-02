@@ -11,5 +11,7 @@ namespace MyApp {
 void DrawInternetSharing(int port, const std::string& code);
 void StopInternetSharing(); // also called when network sharing stops
 void InternetSharingTick(); // once per frame: download / start-up progress
+// "https://....trycloudflare.com/" while internet sharing is running, else "".
+std::string InternetSharingBaseUrl();
 
 } // namespace MyApp

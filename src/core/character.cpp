@@ -78,6 +78,44 @@ int Character::passivePerception() const {
     return passivePerceptionOverride ? *passivePerceptionOverride : 10 + skillBonus("Perception");
 }
 
+int Character::spellAttackBonus() const {
+    for (std::size_t i = 0; i < kAbilityKeys.size(); ++i)
+        if (spellcastingAbility == kAbilityKeys[i]) return proficiencyBonus() + modifier(static_cast<Ability>(i));
+    return proficiencyBonus();
+}
+
+int Character::spellSaveDc() const { return 8 + spellAttackBonus(); }
+
+bool spendSpellSlot(Character& c, int level) {
+    if (level < 1 || level > 9) return false;
+    const auto i = static_cast<std::size_t>(level - 1);
+    if (c.slotsUsed[i] < c.slotsMax[i]) {
+        ++c.slotsUsed[i];
+        return true;
+    }
+    if (c.pactSlots > 0 && c.pactLevel >= level && c.pactUsed < c.pactSlots) {
+        ++c.pactUsed;
+        return true;
+    }
+    return false;
+}
+
+void shortRest(Character& c) {
+    PartyMember m = toPartyMember(c);
+    m.shortRest();
+    applyPartyMember(c, m);
+}
+
+void longRest(Character& c) {
+    PartyMember m = toPartyMember(c);
+    m.longRest();
+    applyPartyMember(c, m);
+    c.hp = c.maxHp;
+    c.tempHp = 0;
+    c.deathSaveSuccesses = c.deathSaveFailures = 0;
+    for (auto& k : c.classes) k.hitDiceUsed = std::max(0, k.hitDiceUsed - std::max(1, k.level / 2));
+}
+
 bool characterHasSheet(const Character& c) {
     if (!c.ddbId.empty() || !c.skills.empty() || !c.attacks.empty() || !c.species.empty()) return true;
     return std::any_of(c.abilities.begin(), c.abilities.end(), [](int a) { return a != 10; });
@@ -122,6 +160,7 @@ std::string characterToJson(const Character& c) {
     j["pcNote"] = c.pcNote;
     j["ddbId"] = c.ddbId;
     j["portrait"] = c.portrait;
+    if (!c.playerToken.empty()) j["playerToken"] = c.playerToken;
 
     nlohmann::ordered_json abilities, saves = nlohmann::ordered_json::array();
     for (std::size_t i = 0; i < 6; ++i) {
@@ -221,6 +260,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
     read(j, "pcNote", c.pcNote);
     read(j, "ddbId", c.ddbId);
     read(j, "portrait", c.portrait);
+    read(j, "playerToken", c.playerToken);
 
     if (j.contains("abilities") && j["abilities"].is_object())
         for (std::size_t i = 0; i < 6; ++i) read(j["abilities"], kAbilityKeys[i], c.abilities[i]);
