@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.22.4 - 2026-12-02
+
+- TaleSpire Symbiote foundation (#144). The app ships a "DnD Toolbox" Symbiote. Settings > TaleSpire Symbiote installs it in TaleSpire (Windows), turns the connection on for this session and shows the pairing code you paste into the Symbiote once. The connection only accepts this computer and needs the pairing code. The Symbiote's Initiative, Creature and Rolls tabs fill in over the next updates. The status bar shows whether TaleSpire is connected.
+
 ## 0.22.3 - 2026-12-02
 
 - The terrain brush is sized in map pixels (2 to 1000, starting at three cells wide), and its outline shows before you start painting. Pick a brush narrower than a cell and the cells get smaller to match, keeping what's already painted. Making the cells bigger than the brush widens the brush so the two don't fight.

@@ -3,6 +3,7 @@
 
 #include "ui/application.h"
 #include "ui/shortcuts.h"
+#include "ui/symbiote.h"
 
 #include "core/nav_history.h"
 #include "core/rng.h"
@@ -627,6 +628,10 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
         ImGui::SameLine(0, 24);
         ImGui::TextColored(p.textMuted, ICON_FA_BOOK_ATLAS "  %s", campaigns().campaign->name().c_str());
     }
+    if (SymbioteListening()) {
+        ImGui::SameLine(0, 24);
+        DrawSymbioteStatus();
+    }
 
     const std::string right = std::string("Settings: ") + dnd::userConfigDir() + "    v" DND_APP_VERSION;
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize(right.c_str()).x - 12.0f);
@@ -1048,6 +1053,7 @@ void RenderUI() {
     DrawWhatsNewDialog(ctx);
     DataUpdateTick();
     HomebrewTick();
+    SymbioteTick();
     ui::DrawConfirmDialog();
     DrawToasts();
     AutosaveTick();

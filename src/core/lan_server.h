@@ -5,6 +5,7 @@
 // random access code: http://<ip>:<port>/<code>/
 
 #include <atomic>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -30,29 +31,49 @@ std::string randomAccessCode();
 // The address other devices on the network reach this computer at ("" if unknown).
 std::string localIpAddress();
 
-class LanServer {
+// The body of an HTTP request (after the blank line), "" if none.
+std::string httpRequestBody(const std::string& request);
+
+// A small HTTP/1.1 server on a background thread, one request per connection. `handler` gets the
+// whole request (head and body) on the server thread.
+class HttpServer {
 public:
-    ~LanServer();
-    // Listens on the first free port from `port` on; false with `error` on failure.
-    bool start(int port, std::string& error);
+    using Handler = std::function<HttpResponse(const std::string& request)>;
+    ~HttpServer();
+    // Listens on the first free port from `port` on: on every network interface, or with
+    // `loopbackOnly` only on 127.0.0.1 (unreachable from other devices). False with `error` on failure.
+    bool start(int port, bool loopbackOnly, Handler handler, std::string& error);
     void stop();
     bool running() const { return running_; }
     int port() const { return port_; }
+
+private:
+    void serve();
+
+    Handler handler_;
+    std::thread thread_;
+    std::atomic<bool> running_{false};
+    long long socket_ = -1;
+    int port_ = 0;
+};
+
+class LanServer {
+public:
+    // Listens on the first free port from `port` on; false with `error` on failure.
+    bool start(int port, std::string& error);
+    void stop();
+    bool running() const { return server_.running(); }
+    int port() const { return server_.port(); }
     const std::string& code() const { return code_; }
     std::string url() const; // http://192.168.1.20:8650/abcd1234/
     // The page's data (called by the app whenever the Player View changes).
     void setState(std::string json, std::string handoutPath);
 
 private:
-    void serve();
-
-    std::thread thread_;
-    std::atomic<bool> running_{false};
-    long long socket_ = -1;
-    int port_ = 0;
     std::string code_;
     std::mutex mutex_;
     std::string json_ = "{}", handout_;
+    HttpServer server_; // last: stopped before the state it reads goes away
 };
 
 } // namespace dnd

@@ -1,0 +1,25 @@
+:root { --bg: #1e1b18; --surface: #2a2520; --border: #5a4e3e; --text: #e8dcc4; --muted: #b8ab92;
+        --accent: #d4a94a; --ok: #6aa84f; --bad: #c0392b; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+header h1 { font-size: 15px; margin: 0; color: var(--accent); flex: 1; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.dot.ok { background: var(--ok); }
+.dot.bad { background: var(--bad); }
+#status { color: var(--muted); font-size: 12px; }
+nav { display: flex; border-bottom: 1px solid var(--border); }
+nav button { flex: 1; padding: 8px; background: none; border: 0; border-bottom: 2px solid transparent;
+             color: var(--muted); font: inherit; cursor: pointer; }
+nav button.active { color: var(--text); border-bottom-color: var(--accent); }
+main { padding: 12px; }
+p, .muted { color: var(--muted); margin: 6px 0; }
+label { display: block; margin: 10px 0 4px; }
+input { width: 100%; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface);
+        color: var(--text); font: inherit; letter-spacing: 1px; }
+button.primary { margin-top: 10px; padding: 7px 14px; border: 0; border-radius: 4px; background: var(--accent);
+                 color: var(--bg); font: inherit; font-weight: 600; cursor: pointer; }
+button.link { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer;
+              font: inherit; padding: 0; }
+.hidden { display: none; }
+.error { color: var(--bad); }

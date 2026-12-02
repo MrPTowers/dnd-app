@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DnD Toolbox</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>DnD Toolbox</h1>
+  <span id="status">Starting...</span>
+</header>
+
+<section id="setup" class="hidden">
+  <main>
+    <p>In DnD Toolbox, open Settings, TaleSpire Symbiote: tick "Connect to the Symbiote this session" and copy the
+      pairing code.</p>
+    <label for="code">Pairing code</label>
+    <input id="code" placeholder="abcdefgh2345" spellcheck="false" autocomplete="off">
+    <button class="primary" id="pair">Connect</button>
+    <p id="setupError" class="error"></p>
+  </main>
+</section>
+
+<section id="app" class="hidden">
+  <nav>
+    <button data-tab="initiative" class="active">Initiative</button>
+    <button data-tab="creature">Creature</button>
+    <button data-tab="rolls">Rolls</button>
+  </nav>
+  <main>
+    <div data-panel="initiative"><p>Following TaleSpire's initiative arrives in the next update.</p></div>
+    <div data-panel="creature" class="hidden"><p>The selected creature's stat block arrives in a later update.</p></div>
+    <div data-panel="rolls" class="hidden"><p>Logging TaleSpire rolls in the app arrives in a later update.</p></div>
+    <p class="muted"><button class="link" id="unpair">Use a different pairing code</button></p>
+  </main>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>

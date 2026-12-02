@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.22.3 LANGUAGES CXX)
+project(DND-App VERSION 0.22.4 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -76,6 +76,7 @@ add_library(dnd_core STATIC
     src/core/shortcuts.cpp
     src/core/handout.cpp
     src/core/cr_calc.cpp
+    src/core/symbiote_link.cpp
     src/core/changelog.cpp
     src/core/data_update.cpp
     src/core/homebrew.cpp
@@ -184,6 +185,7 @@ if(DND_BUILD_APP)
         src/ui/world_maps.cpp
         src/ui/shortcuts.cpp
         src/ui/monster_builder.cpp
+    src/ui/symbiote.cpp
         src/ui/reference_view.cpp
         src/ui/reference_page.cpp
         src/ui/tables_page.cpp
@@ -200,7 +202,7 @@ if(DND_BUILD_APP)
     # QR codes for the shared Player View address (Nayuki, MIT).
     add_library(qrcodegen STATIC external/qrcodegen/qrcodegen.cpp)
     target_include_directories(qrcodegen SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/external/qrcodegen)
-    target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui qrcodegen)
+    target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui qrcodegen nlohmann_json::nlohmann_json)
     target_compile_definitions(${PROJECT_NAME} PRIVATE DND_APP_VERSION="${PROJECT_VERSION}")
     # CHANGELOG.md is compiled in (Settings > About, "What's new"), in chunks MSVC accepts.
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md)
@@ -283,6 +285,7 @@ if(DND_BUILD_TESTS)
         tests/test_shortcuts.cpp
         tests/test_handout.cpp
         tests/test_cr_calc.cpp
+    tests/test_symbiote_link.cpp
         tests/test_changelog.cpp
         tests/test_data_update.cpp
         tests/test_homebrew.cpp
