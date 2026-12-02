@@ -10,7 +10,9 @@
 #include "core/statblock.h"
 #include "core/storage.h"
 #include "core/talespire.h"
+#include "core/talespire_follow.h"
 #include "core/text.h"
+#include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
@@ -18,6 +20,7 @@
 #include "ui/markdown_view.h"
 #include "ui/monsters.h"
 #include "ui/shortcuts.h"
+#include "ui/symbiote.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -30,7 +33,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -228,10 +233,15 @@ struct EncounterPageState {
     std::vector<std::string> rewardLines;
     bool rewardLogged = false;
     bool saveAsTemplate = false;
-    int durationRounds = 0; // 0 = until removed
-    int durationAnchor = 0; // combatant whose turn counts (0 = the affected creature)
-    int durationAtEnd = 1;  // 1 = end of turn, 0 = start
-    int openPicker = 0;     // frames until the add-monster popup opens (0 = not requested)
+    // Following TaleSpire's initiative (the Symbiote)
+    bool followTaleSpire = false;
+    int pickFor = 0;           // combatant id whose monster is being picked (0 = none)
+    std::string pickSearch;    // its search box
+    std::string symbioteQuery; // the Symbiote's monster search
+    int durationRounds = 0;    // 0 = until removed
+    int durationAnchor = 0;    // combatant whose turn counts (0 = the affected creature)
+    int durationAtEnd = 1;     // 1 = end of turn, 0 = start
+    int openPicker = 0;        // frames until the add-monster popup opens (0 = not requested)
 };
 
 EncounterPageState& state() {
@@ -1291,8 +1301,20 @@ void DrawDeathSaves(EncounterPageState& s, dnd::Combatant& c, bool compact) {
     logDeathSaves(s, before, c);
 }
 
+bool needsMonster(const dnd::Combatant& c);
+
 void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
     const Palette& p = palette();
+    if (!c.hpTracked) { // a TaleSpire mini without a monster or party member
+        if (needsMonster(c)) {
+            if (ImGui::SmallButton(ICON_FA_MAGNIFYING_GLASS "  Pick monster")) s.pickFor = c.id;
+            ui::Tooltip("No monster matches this TaleSpire name: pick one (remembered for this name)");
+        } else {
+            ImGui::TextColored(p.textMuted, "HP in TaleSpire");
+            ui::Tooltip("A player's mini that isn't in the campaign's party");
+        }
+        return;
+    }
     const int delta = ui::HpBar("hp", c.hp, c.maxHp, ImGui::GetFontSize() * (compact ? 5.0f : 6.5f), !compact);
     if (delta < 0)
         dealDamage(s, c, -delta);
@@ -1599,7 +1621,289 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
     if (removeId != 0) removeWithUndo(s, removeId);
 }
 
+// ---- Following TaleSpire's initiative (the Symbiote) -----------------------------------------
+
+std::string matchesPath() { return dnd::userFile("talespire_matches.txt"); }
+
+std::string lowerName(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+// Monster picked for a TaleSpire name (lowercase base name -> monster key), remembered across runs.
+std::map<std::string, std::string>& taleSpireMatches() {
+    static std::map<std::string, std::string> matches = [] {
+        std::map<std::string, std::string> m;
+        if (const auto text = dnd::readTextFile(matchesPath())) {
+            std::istringstream in(*text);
+            std::string line;
+            while (std::getline(in, line)) {
+                const auto tab = line.find('\t');
+                if (tab != std::string::npos && tab > 0) m[line.substr(0, tab)] = dnd::trim(line.substr(tab + 1));
+            }
+        }
+        return m;
+    }();
+    return matches;
+}
+
+void rememberMatch(const std::string& name, const std::string& key) {
+    auto& matches = taleSpireMatches();
+    matches[lowerName(dnd::baseCreatureName(name))] = key;
+    std::string text;
+    for (const auto& [n, k] : matches) text.append(n).append("\t").append(k).append("\n");
+    dnd::writeFileAtomic(matchesPath(), text);
+}
+
+bool needsMonster(const dnd::Combatant& c) {
+    return !c.taleSpireId.empty() && !c.isPlayer && c.monster.empty() && !c.hpTracked;
+}
+
+dnd::Rng& followRng() {
+    static dnd::Rng rng;
+    return rng;
+}
+
+// Gives a combatant a monster's stats: HP average or rolled (the Add monster setting), AC, XP...
+void applyMonster(EncounterPageState& s, dnd::Combatant& c, const dnd::Monster& m) {
+    c.monster = m.key();
+    c.maxHp = m.hitPoints;
+    if (s.rollHp)
+        if (const auto dice = dnd::DiceExpression::parse(m.hitDice))
+            c.maxHp = std::max(1, dice->roll(followRng()).total);
+    c.hp = c.maxHp;
+    c.hpTracked = true;
+    c.initiativeModifier = m.initiativeBonus;
+    c.armorClass = m.armorClass;
+    c.xp = m.xp;
+    c.conSave = MonsterSaveBonus(m, 2);
+    c.legendaryActions = m.legendaryActions;
+    c.legendaryResistances = m.legendaryResistances;
+}
+
+// The monster for a TaleSpire name: remembered pick, else a monster with that (base) name.
+const dnd::Monster* monsterForName(const std::string& name) {
+    const std::string base = dnd::baseCreatureName(name);
+    const auto& matches = taleSpireMatches();
+    if (const auto it = matches.find(lowerName(base)); it != matches.end())
+        if (const dnd::Monster* m = FindMonster(it->second)) return m;
+    if (const dnd::Monster* m = FindMonsterByName(base)) return m;
+    return base != name ? FindMonsterByName(name) : nullptr;
+}
+
+const dnd::PartyMember* partyMemberForName(const std::string& name) {
+    const std::string wanted = lowerName(name);
+    for (const auto& m : campaigns().party)
+        if (lowerName(m.name) == wanted) return &m;
+    for (const auto& m : campaigns().party) { // "Elara" for "Elara Moonwhisper", or the reverse
+        const std::string full = lowerName(m.name);
+        if (full.rfind(wanted + " ", 0) == 0 || wanted.rfind(full + " ", 0) == 0) return &m;
+    }
+    return nullptr;
+}
+
+dnd::Combatant combatantForTurn(EncounterPageState& s, const dnd::TaleSpireTurn& turn) {
+    dnd::Combatant c;
+    c.name = turn.name;
+    c.taleSpireId = turn.id;
+    if (turn.pc) {
+        c.isPlayer = true;
+        if (const dnd::PartyMember* m = partyMemberForName(turn.name)) {
+            c.maxHp = c.hp = m->maxHp;
+            c.armorClass = m->armorClass;
+            c.initiativeModifier = m->initiativeModifier;
+        } else {
+            c.hpTracked = false; // a PC that isn't in the party: TaleSpire only
+        }
+        return c;
+    }
+    if (const dnd::Monster* m = monsterForName(turn.name))
+        applyMonster(s, c, *m);
+    else
+        c.hpTracked = false; // "Pick monster" on the Encounter page or in the Symbiote
+    return c;
+}
+
+// TaleSpire's initiative changed: add new minis, reorder, and move the turn to match.
+void applyTaleSpireQueue(EncounterPageState& s, const std::vector<dnd::TaleSpireTurn>& queue, int activeItem) {
+    dnd::Encounter& e = s.encounter;
+    std::vector<dnd::Combatant> combatants = e.combatants();
+    const int activeId = e.activeIndex() >= 0 ? combatants[static_cast<std::size_t>(e.activeIndex())].id : 0;
+    auto result = dnd::followTaleSpire(combatants, queue, activeItem);
+    if (!result.missing.empty()) {
+        std::vector<std::string> added;
+        for (const std::size_t q : result.missing) {
+            const int id = e.add(combatantForTurn(s, queue[q]));
+            if (const dnd::Combatant* c = e.find(id)) added.push_back(c->name);
+        }
+        combatants = e.combatants();
+        result = dnd::followTaleSpire(combatants, queue, activeItem);
+        std::string names;
+        for (const auto& n : added) names += (names.empty() ? "" : ", ") + n;
+        logEvent(s, "From TaleSpire: " + names);
+    }
+    // Keep the current turn while reordering, then step to TaleSpire's turn.
+    int keep = -1;
+    for (std::size_t i = 0; i < combatants.size(); ++i)
+        if (combatants[i].id == activeId) keep = static_cast<int>(i);
+    e.restore(combatants, e.started() ? e.round() : 0, keep);
+    if (result.activeIndex < 0) return; // TaleSpire's current turn isn't a creature we follow
+    if (!e.started()) {
+        e.restore(e.combatants(), 1, result.activeIndex);
+        s.summary.reset();
+        logEvent(s, "Combat starts (following TaleSpire)");
+        logTurn(s);
+        return;
+    }
+    if (e.activeIndex() == result.activeIndex) return;
+    // One step forward or back goes through the normal turn change (timers, reactions, rounds).
+    dnd::Encounter probe = e;
+    probe.nextTurn();
+    if (probe.activeIndex() == result.activeIndex) {
+        advanceTurn(s);
+        return;
+    }
+    probe = e;
+    probe.previousTurn();
+    if (probe.activeIndex() == result.activeIndex) {
+        e.previousTurn();
+        return;
+    }
+    // A jump (TaleSpire skipped ahead or a defeated creature's turn): wrapping counts a round.
+    const int round = e.round() + (result.activeIndex < e.activeIndex() ? 1 : 0);
+    e.restore(e.combatants(), round, result.activeIndex);
+    logTurn(s);
+}
+
+void pickMonsterFor(EncounterPageState& s, int id, const dnd::Monster& m) {
+    dnd::Combatant* c = s.encounter.find(id);
+    if (!c) return;
+    rememberMatch(c->name, m.key());
+    // Every unmatched mini with the same base name gets it too ("Big Bad 1", "Big Bad 2").
+    const std::string base = lowerName(dnd::baseCreatureName(c->name));
+    for (auto& other : s.encounter.combatants())
+        if (needsMonster(other) && lowerName(dnd::baseCreatureName(other.name)) == base) applyMonster(s, other, m);
+    Toast(c->name + " is a " + m.name + " (remembered for next time)", ToastKind::Success);
+}
+
+std::vector<const dnd::Monster*> searchMonsters(const std::string& query, std::size_t limit) {
+    std::vector<const dnd::Monster*> found;
+    const std::string q = lowerName(dnd::trim(query));
+    if (q.empty()) return found;
+    for (const dnd::Monster* m : MonstersForEdition())
+        if (lowerName(m->name).find(q) != std::string::npos) {
+            found.push_back(m);
+            if (found.size() >= limit) break;
+        }
+    return found;
+}
+
+void DrawPickMonsterPopup(EncounterPageState& s) {
+    if (s.pickFor && !ImGui::IsPopupOpen("##pick_monster")) ImGui::OpenPopup("##pick_monster");
+    if (!ImGui::BeginPopup("##pick_monster")) {
+        s.pickFor = 0;
+        return;
+    }
+    const dnd::Combatant* c = s.encounter.find(s.pickFor);
+    if (!c) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    ImGui::Text("Which monster is \"%s\"?", c->name.c_str());
+    if (ImGui::IsWindowAppearing()) {
+        s.pickSearch = dnd::baseCreatureName(c->name);
+        ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
+    ImGui::InputTextWithHint("##pick_search", "Search monsters", &s.pickSearch);
+    ImGui::BeginChild("##pick_list", ImVec2(ImGui::GetFontSize() * 18, ImGui::GetFontSize() * 12));
+    for (const dnd::Monster* m : searchMonsters(s.pickSearch, 60)) {
+        const std::string label = m->name + "  (CR " + m->challenge + ", " + m->source + ")##" + m->key();
+        if (ImGui::Selectable(label.c_str())) {
+            pickMonsterFor(s, s.pickFor, *m);
+            s.pickFor = 0;
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::EndChild();
+    ImGui::EndPopup();
+}
+
+void DrawFollowToggle(EncounterPageState& s) {
+    if (!SymbioteConnected() && !s.followTaleSpire) return;
+    if (ImGui::Checkbox(ICON_FA_DICE_D20 "  Follow TaleSpire", &s.followTaleSpire) && s.followTaleSpire)
+        Toast("Following TaleSpire's initiative: turns move when they move in TaleSpire", ToastKind::Info);
+    ui::Tooltip("TaleSpire's initiative list sets the order and whose turn it is; HP, conditions and the rest stay "
+                "in the app. New minis are matched to monsters by name.");
+    if (s.followTaleSpire && !SymbioteConnected()) {
+        ImGui::SameLine();
+        ImGui::TextColored(palette().warning, ICON_FA_TRIANGLE_EXCLAMATION "  The Symbiote isn't connected");
+    }
+}
+
 } // namespace
+
+void RegisterTaleSpireFollow() {
+    OnSymbioteEvent("initiative", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        if (!s.followTaleSpire || !event.contains("items") || !event["items"].is_array()) return;
+        std::vector<dnd::TaleSpireTurn> queue;
+        for (const auto& item : event["items"]) {
+            if (!item.is_object()) continue;
+            dnd::TaleSpireTurn turn;
+            turn.id = item.value("id", std::string());
+            turn.name = dnd::cleanCreatureName(item.value("name", std::string()));
+            turn.pc = item.value("pc", false);
+            if (!turn.id.empty() && !turn.name.empty()) queue.push_back(turn);
+        }
+        applyTaleSpireQueue(s, queue, event.value("active", -1));
+    });
+    OnSymbioteEvent("searchMonsters",
+                    [](const nlohmann::json& event) { state().symbioteQuery = event.value("query", std::string()); });
+    OnSymbioteEvent("pickMonster", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        const std::string id = event.value("id", std::string());
+        const dnd::Monster* m = FindMonster(event.value("monster", std::string()));
+        if (!m) return;
+        for (const auto& c : s.encounter.combatants())
+            if (c.taleSpireId == id) {
+                pickMonsterFor(s, c.id, *m);
+                return;
+            }
+    });
+    AddSymbioteState("encounter", [] {
+        const EncounterPageState& s = state();
+        const dnd::Encounter& e = s.encounter;
+        nlohmann::json entries = nlohmann::json::array();
+        for (std::size_t i = 0; i < e.combatants().size(); ++i) {
+            const dnd::Combatant& c = e.combatants()[i];
+            entries.push_back({{"id", c.id},
+                               {"taleSpireId", c.taleSpireId},
+                               {"name", c.name},
+                               {"pc", c.isPlayer},
+                               {"hp", c.hp},
+                               {"maxHp", c.maxHp},
+                               {"tempHp", c.tempHp},
+                               {"hpTracked", c.hpTracked},
+                               {"defeated", c.isDefeated()},
+                               {"needsMonster", needsMonster(c)},
+                               {"monster", c.monster},
+                               {"active", static_cast<int>(i) == e.activeIndex()}});
+        }
+        return nlohmann::json{{"follow", s.followTaleSpire}, {"round", e.round()}, {"entries", entries}};
+    });
+    AddSymbioteState("monsterSearch", [] {
+        const std::string& query = state().symbioteQuery;
+        nlohmann::json results = nlohmann::json::array();
+        for (const dnd::Monster* m : searchMonsters(query, 20))
+            results.push_back({{"key", m->key()}, {"name", m->name}, {"cr", m->challenge}, {"source", m->source}});
+        return nlohmann::json{{"query", query}, {"results", results}};
+    });
+}
+
+namespace {} // namespace
 
 dnd::Encounter& CurrentEncounter() { return state().encounter; }
 
@@ -1625,14 +1929,14 @@ std::string EncounterStatusLine() {
 
 bool EncounterNextTurn() {
     dnd::Encounter& e = state().encounter;
-    if (!e.started()) return false;
+    if (!e.started() || state().followTaleSpire) return false;
     advanceTurn(state());
     return true;
 }
 
 bool EncounterPreviousTurn() {
     dnd::Encounter& e = state().encounter;
-    if (!e.started()) return false;
+    if (!e.started() || state().followTaleSpire) return false;
     e.previousTurn();
     return true;
 }
@@ -1729,7 +2033,8 @@ void DrawEncounterPage(ToolContext& ctx) {
     DrawNotePanel(s, ctx);
 
     // Space / Shift+Space advance turns while this page has focus and no text field is active.
-    if (e.started() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput) {
+    if (e.started() && !s.followTaleSpire && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+        !ImGui::GetIO().WantTextInput) {
         if (ShortcutKeyPressed("encounter.previous"))
             e.previousTurn();
         else if (ShortcutKeyPressed("encounter.next"))
@@ -1742,8 +2047,12 @@ void DrawEncounterPage(ToolContext& ctx) {
     ImGui::Spacing();
 
     ui::BeginCard("turn");
+    DrawFollowToggle(s);
+    ImGui::BeginDisabled(s.followTaleSpire);
     DrawTurnBanner(s, ctx);
+    ImGui::EndDisabled();
     ui::EndCard();
+    DrawPickMonsterPopup(s);
     ImGui::Spacing();
 
     DrawConcentrationChecks(s, ctx);
@@ -1762,12 +2071,14 @@ void DrawEncounterPage(ToolContext& ctx) {
     }
 
     // Toolbar.
+    ImGui::BeginDisabled(s.followTaleSpire);
     if (ImGui::Button(ICON_FA_ARROW_DOWN_9_1 "  Sort by initiative")) e.sortByInitiative();
     ImGui::SameLine();
     if (e.started()) {
         if (ImGui::Button(ICON_FA_DICE_D20 "  Re-roll initiative")) e.rollInitiative(ctx.rng, true);
         ImGui::SameLine();
     }
+    ImGui::EndDisabled();
     if (campaigns().active()) {
         ImGui::BeginDisabled(campaigns().party.empty());
         if (ImGui::Button(ICON_FA_USERS "  Add party")) AddPartyToEncounter();

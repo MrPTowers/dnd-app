@@ -28,6 +28,8 @@ json combatantJson(const Combatant& c) {
             {"playerName", c.playerName},
             {"deathSuccesses", c.deathSuccesses},
             {"deathFailures", c.deathFailures},
+            {"taleSpireId", c.taleSpireId},
+            {"hpTracked", c.hpTracked},
             {"timers", timers},
             {"name", c.name},
             {"initiativeModifier", c.initiativeModifier},
@@ -58,6 +60,8 @@ Combatant combatantFrom(const json& j) {
     c.concentrating = j.value("concentrating", false);
     c.concentrationNote = j.value("concentrationNote", std::string());
     c.conSave = j.value("conSave", 0);
+    c.taleSpireId = j.value("taleSpireId", std::string());
+    c.hpTracked = j.value("hpTracked", true);
     c.reactionUsed = j.value("reactionUsed", false);
     c.legendaryActions = std::max(0, j.value("legendaryActions", 0));
     c.legendaryActionsUsed = std::clamp(j.value("legendaryActionsUsed", 0), 0, c.legendaryActions);

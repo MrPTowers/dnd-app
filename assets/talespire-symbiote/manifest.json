@@ -13,11 +13,16 @@
     "subscriptions": {
       "symbiote": {
         "onStateChangeEvent": "onStateChangeEvent"
+      },
+      "initiative": {
+        "onInitiativeEvent": "onInitiativeEvent"
       }
     }
   },
   "environment": {
     "webViewBackgroundColor": "#1e1b18",
-    "capabilities": ["runInBackground"]
+    "capabilities": [
+      "runInBackground"
+    ]
   }
 }

@@ -1053,6 +1053,8 @@ void RenderUI() {
     DrawWhatsNewDialog(ctx);
     DataUpdateTick();
     HomebrewTick();
+    static const bool symbioteReady = (RegisterTaleSpireFollow(), true);
+    (void)symbioteReady;
     SymbioteTick();
     ui::DrawConfirmDialog();
     DrawToasts();
