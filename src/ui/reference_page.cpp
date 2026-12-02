@@ -584,4 +584,32 @@ std::vector<std::pair<std::string, std::string>> ReferenceLookups(const std::str
 
 void DemoReference() { QueueReferenceLink("spell:Fireball|XPHB"); }
 
+std::string CurrentReferenceKey() {
+    const ReferencePageState& s = state();
+    if (s.position < 0 || s.position >= static_cast<int>(s.history.size())) return "";
+    const ReferenceLink& link = s.history[static_cast<std::size_t>(s.position)];
+    return std::to_string(static_cast<int>(link.kind)) + "|" + link.source + "|" + link.name;
+}
+
+void ShowReferenceKey(const std::string& key) {
+    const auto a = key.find('|');
+    const auto b = a == std::string::npos ? std::string::npos : key.find('|', a + 1);
+    if (b == std::string::npos || key == CurrentReferenceKey()) return;
+    ReferenceLink link;
+    try {
+        link.kind = static_cast<dnd::RefKind>(std::stoi(key.substr(0, a)));
+    } catch (...) {
+        return;
+    }
+    link.source = key.substr(a + 1, b - a - 1);
+    link.name = key.substr(b + 1);
+    show(state(), link);
+}
+
+std::string ReferenceKeyName(const std::string& key) {
+    const auto a = key.find('|');
+    const auto b = a == std::string::npos ? std::string::npos : key.find('|', a + 1);
+    return b == std::string::npos ? key : key.substr(b + 1);
+}
+
 } // namespace MyApp
