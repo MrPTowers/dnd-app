@@ -70,6 +70,8 @@ struct MapRouteState {
     int brush = static_cast<int>(dnd::Terrain::Forest); // terrain painting: Terrain::Count = erase
     int brushSize = 2;                                  // radius in cells + 1
     bool terrainDirty = false;                          // painted since the last save
+    int terrainCell = 0;     // chosen cell size in image pixels for a map not painted yet (0 = automatic)
+    int autoTerrainCell = 8; // the automatic cell size for the open map
     struct Journey {
         bool active = false;
         double miles = 0;    // distance covered so far
@@ -199,6 +201,7 @@ void selectMap(MapRouteState& s, const std::string& path, const std::string& key
     s.routeName.clear();
     s.routeColor.clear();
     s.zoom = 0.0f;
+    s.terrainCell = 0;
     // A map without a scale starts in "set the scale" mode.
     const auto it = s.saved.find(key);
     s.mode = (it != s.saved.end() && it->second.valid()) || leaflet.valid() ? 0 : 1;
@@ -938,6 +941,25 @@ void DrawSavedRoutes(MapRouteState& s) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
         ImGui::SliderInt("##brush_size", &s.brushSize, 1, 6, "Size %d");
+        ui::Tooltip("Brush radius in cells");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+        const int shown = s.places.terrain.cell > 0 ? s.places.terrain.cell
+                          : s.terrainCell > 0       ? s.terrainCell
+                                                    : s.autoTerrainCell;
+        static int cellEdit = 0;
+        if (!ImGui::IsAnyItemActive()) cellEdit = shown;
+        ImGui::SliderInt("##terrain_cell", &cellEdit, 2, 64, "Cell %d px", ImGuiSliderFlags_Logarithmic);
+        if (ImGui::IsItemDeactivatedAfterEdit() && cellEdit != shown) {
+            if (s.places.terrain.cell > 0) {
+                s.places.terrain.resample(cellEdit);
+                s.terrainDirty = true; // saved on the next frame (the mouse is up)
+            } else {
+                s.terrainCell = cellEdit;
+            }
+        }
+        ui::Tooltip("Size of a terrain cell in map pixels: smaller paints finer detail.\nChanging it on a painted "
+                    "map keeps the paint.");
         ImGui::SameLine();
         ImGui::BeginDisabled(s.places.terrain.empty() || s.route.size() < 2);
         if (ImGui::Button("Apply to legs")) {
@@ -1040,8 +1062,10 @@ void DrawDistancePopup(MapRouteState& s) {
     ImGui::TextUnformatted("How far apart are the two points?");
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    const bool enter =
-        ImGui::InputFloat("##distance", &s.calibrationDistance, 0, 0, "%.2f", ImGuiInputTextFlags_EnterReturnsTrue);
+    // No EnterReturnsTrue: with it, a typed value is only kept when Enter is pressed, so clicking
+    // "Set scale" used the old distance.
+    ImGui::InputFloat("##distance", &s.calibrationDistance, 0, 0, "%.2f");
+    const bool enter = ImGui::IsItemDeactivatedAfterEdit() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
     s.calibrationDistance = std::max(0.0f, s.calibrationDistance);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
@@ -1083,6 +1107,7 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     const bool canvasHovered = ImGui::IsItemHovered();
     const ImGuiIO& io = ImGui::GetIO();
     const float texW = static_cast<float>(tex.width), texH = static_cast<float>(tex.height);
+    s.autoTerrainCell = std::max(8, static_cast<int>(std::lround(std::min(texW, texH) / 60.0)));
     // Shows the image area x0..x1, y0..y1 (image pixels) as large as fits, centered.
     auto fit = [&](double x0, double y0, double x1, double y1) {
         const double w = std::max(x1 - x0, 1.0), h = std::max(y1 - y0, 1.0);
@@ -1225,7 +1250,7 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     } else if (s.mode == 4) { // paint terrain while the left button is down; save when it's let go
         if (canvasActive && ImGui::IsMouseDown(ImGuiMouseButton_Left) && onImage) {
             if (s.places.terrain.cell <= 0)
-                s.places.terrain.cell = std::max(8, static_cast<int>(std::lround(std::min(texW, texH) / 60.0)));
+                s.places.terrain.cell = s.terrainCell > 0 ? s.terrainCell : s.autoTerrainCell;
             const bool erase = s.brush >= static_cast<int>(dnd::Terrain::Count);
             s.places.terrain.paint(at.x, at.y, s.brushSize - 1,
                                    erase ? std::nullopt

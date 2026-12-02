@@ -163,3 +163,18 @@ TEST(travel_legs_miles_and_days) {
     options.pace = dnd::JourneyPace::Fast;
     CHECK(std::abs(dnd::milesToDays(miles, legs, speeds, options, 24) - 0.75) < 1e-9);
 }
+
+TEST(terrain_grid_resample) {
+    dnd::TerrainGrid grid;
+    grid.cell = 20;
+    grid.paint(30, 10, 0, dnd::Terrain::Forest); // cell (1, 0): pixels 20-40, 0-20
+    grid.resample(5);                            // finer: 4x4 cells per old cell
+    CHECK(grid.cell == 5 && grid.rows.size() == 4);
+    CHECK(grid.at(21, 1) == dnd::Terrain::Forest && grid.at(39, 19) == dnd::Terrain::Forest);
+    CHECK(!grid.at(19, 1) && !grid.at(41, 1));
+    grid.resample(40); // coarser: the cell (0, 0) centre at 20, 20 is outside the painted 20-40 x 0-20
+    CHECK(grid.cell == 40 && grid.empty());
+    dnd::TerrainGrid blank;
+    blank.resample(4);
+    CHECK(blank.cell == 4 && blank.empty());
+}
