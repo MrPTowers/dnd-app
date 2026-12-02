@@ -157,22 +157,28 @@ void drawCombat(const dnd::PlayerView& view, float scale) {
             dl->AddRectFilled(start, ImVec2(start.x + 6.0f * scale, start.y + rowHeight), ImGui::GetColorU32(p.accent),
                               3.0f * scale);
         }
-        ImGui::SetCursorScreenPos(
-            ImVec2(start.x + ImGui::GetFontSize() * 0.6f, start.y + (rowHeight - ImGui::GetFontSize()) * 0.5f));
+        // Everything is centered vertically in the row on its own (the name uses a bigger font).
+        auto centerY = [&](float height) {
+            ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, start.y + (rowHeight - height) * 0.5f));
+        };
+        ImGui::SetCursorScreenPos(ImVec2(start.x + ImGui::GetFontSize() * 0.6f, start.y));
+        centerY(ImGui::GetFontSize());
         const char* icon = e.lair ? ICON_FA_DUNGEON : e.down ? ICON_FA_SKULL : e.player ? ICON_FA_USER : ICON_FA_DRAGON;
         ImGui::TextColored(e.down ? p.textMuted : e.player ? p.info : p.textMuted, "%s", icon);
         ImGui::SameLine(ImGui::GetFontSize() * 2.2f);
         {
             ScopedFont name(fonts().heading, 1.5f * scale * 1.1f);
-            ImGui::SetCursorPosY(ImGui::GetCursorPosY() - (ImGui::GetFontSize() - ImGui::GetFontSize() / 1.1f) * 0.4f);
+            centerY(ImGui::GetFontSize());
             ImGui::TextColored(e.down ? p.textMuted : e.current ? p.accent : p.text, "%s", e.name.c_str());
         }
         if (!e.health.empty()) {
             ImGui::SameLine(0, ImGui::GetFontSize() * 1.2f);
+            centerY(ImGui::GetFontSize());
             ImGui::TextColored(healthColor(e.healthLevel), ICON_FA_HEART "  %s", e.health.c_str());
         }
         for (const auto& c : e.conditions) {
             ImGui::SameLine(0, ImGui::GetFontSize() * 0.6f);
+            centerY(ImGui::GetFrameHeight());
             ui::Chip(c.c_str(), p.warning);
         }
         ImGui::SetCursorScreenPos(ImVec2(start.x, start.y + rowHeight + ImGui::GetStyle().ItemSpacing.y));

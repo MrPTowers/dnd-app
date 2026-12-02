@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.14.4 - 2026-12-02
+
+- Fixed: names in the Player View sat lower than the icon and health in their rows (#99). Everything in a row is now centered.
+
 ## 0.14.3 - 2026-12-02
 
 - Fixed: the World page had no way to clear the plot hook or the wild magic and trinket results (#97). The plot hook has a clear button, and each oddity can be removed (or all at once).
