@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.15.3 - 2026-12-02
+
+- Route on a map: edit waypoints (#107). Drag a waypoint to move it, click a leg to add a waypoint there, and right-click a waypoint to remove it (right-click elsewhere still removes the last one). Undo and redo with Ctrl+Z / Ctrl+Y or the buttons. Hover a leg to see its distance; while drawing, the tooltip shows the total with the next leg. Left-dragging empty map now pans too.
+
 ## 0.15.2 - 2026-12-02
 
 - Back and forward (#105): arrows left of the page title go back to where you were and forward again. They step through pages, Quick Tools tabs, opened notes and Reference entries. Alt+Left / Alt+Right and the mouse's side buttons work too. Right-click an arrow for a list of recent places to jump to.

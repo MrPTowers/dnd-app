@@ -44,3 +44,14 @@ TEST(map_route_saved_scales_round_trip) {
     CHECK(near(back.at("Maps/Sagar.png").unitsPerPixel, 0.05) && back.at("Maps/Sagar.png").unit == "leagues");
     CHECK(near(back.at("/abs/coast map.jpg").unitsPerPixel, 0.125));
 }
+
+TEST(map_route_hit_testing) {
+    const std::vector<dnd::MapPoint> route = {{0, 0}, {100, 0}, {100, 100}};
+    CHECK(dnd::nearestPoint(route, {98, 3}, 5) == 1);
+    CHECK(dnd::nearestPoint(route, {50, 50}, 5) == -1);
+    dnd::MapPoint on;
+    CHECK(dnd::nearestLeg(route, {40, 3}, 5, &on) == 0 && on.x == 40 && on.y == 0);
+    CHECK(dnd::nearestLeg(route, {104, 60}, 5, &on) == 1 && on.x == 100 && on.y == 60);
+    CHECK(dnd::nearestLeg(route, {50, 50}, 5) == -1);
+    CHECK(dnd::nearestLeg({{1, 1}}, {1, 1}, 5) == -1); // no legs
+}
