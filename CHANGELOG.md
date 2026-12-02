@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.24.0 - 2026-12-02
+
+Release: Soundboard and internet sharing. Quick Tools > Music is now a soundboard built from your Music note's headings and tags: mood buttons, track cards, shuffle, a link copied with one click, and tracks you can add, edit or remove from the page. The Player View can be shared over the internet through a free Cloudflare quick tunnel, so players at home get a link with the same access code. See 0.23.1 and 0.23.2 for details.
+
 ## 0.23.2 - 2026-12-02
 
 - Share the Player View over the internet (#141). Next to "Share on this network", tick "Also share over the internet" to get a public link for players at home, with the same access code, and copy it into Discord. It uses a free Cloudflare quick tunnel, so there's no account or router setup. The first time, the app asks before downloading Cloudflare's cloudflared tool (about 40 MB) into its settings folder. The tunnel closes when you stop sharing or quit, and if Cloudflare is busy or unreachable the app says so.
