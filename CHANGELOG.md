@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.26.0 - 2026-12-02
+
+Release: Characters, the first big step towards replacing D&D Beyond. The party is now a list of full characters, saved in the campaign. Import them from D&D Beyond with a link or a JSON file. The new Characters page shows each sheet with rollable scores, saves, skills and attacks, spells with Cast, inventory, features and notes, rests, and an edit mode. Each character can get a private link: the player's page works on the network or over the internet, and shows the sheet, rolls and live changes, plus the initiative order and handouts. The Party overview (also as its own window) shows everyone at a glance, and the encounter tracker now shares HP and conditions with the characters. See 0.25.1 to 0.25.5 for details.
+
 ## 0.25.5 - 2026-12-02
 
 - Party overview (#156). "Party overview" at the top of the Characters list shows the whole party as cards: HP (with temporary HP), AC, conditions, death saves at 0 HP, initiative, speed, passive Perception, Investigation and Insight, inspiration and languages. "Sheet" opens a character. "Pop out" puts the overview in its own window to keep next to the encounter tracker. "Add party to encounter" adds the characters that aren't in the fight yet, with their current HP, AC and conditions. During combat the tracker and the characters stay in step: damage, healing, temporary HP, death saves and conditions changed in the tracker are saved to the character (and show on the player's page), and changes on the sheet or the player's page show in the tracker.
