@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.26.2 - 2026-12-02
+
+- Shared roll feed (#159). Every player page now shows the party's latest rolls at the bottom, and the full list in the Table tab: each character's rolls and casts, TaleSpire rolls, and your own rolls marked "DM". GM rolls (the eye toggle on the Dice page) never show there. To keep all your rolls private, untick "Show my rolls in the players' roll feed" in Settings > Dice rolls.
+
 ## 0.26.1 - 2026-12-02
 
 - Dice tray on the player page (#158). A new Dice tab: tap d4 to d100 to build a roll, set a modifier, or type any formula (2d6+3, 4d6kh3, 2d20kl1), then Roll. Rolls show on the page and in your roll history and combat log, or go to TaleSpire when "Roll in TaleSpire" is ticked. A formula that doesn't roll shows why. "Save" keeps a roll on the character ("Sneak Attack: 3d6") so it's one tap next time. Saved rolls are also on the character's Actions tab in the app, where you can roll, rename or remove them in edit mode.

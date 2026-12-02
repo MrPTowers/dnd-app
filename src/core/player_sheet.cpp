@@ -84,7 +84,7 @@ const sign = n => (n >= 0 ? '+' : '') + n;
 const ABIL = ['STR','DEX','CON','INT','WIS','CHA'];
 const CONDITIONS = ['Blinded','Charmed','Deafened','Exhaustion','Frightened','Grappled','Incapacitated','Invisible',
   'Paralyzed','Petrified','Poisoned','Prone','Restrained','Stunned','Unconscious','Concentrating'];
-let sheet = null, view = null, lastSheet = '', lastView = '', tab = 'actions', mode = 0, pending = false;
+let sheet = null, view = null, feed = [], lastSheet = '', lastView = '', lastFeed = '', tab = 'actions', mode = 0, pending = false;
 let taleSpire = false;
 try { taleSpire = localStorage.getItem('taleSpire') === '1'; tab = localStorage.getItem('tab') || tab; } catch (e) {}
 const open = new Set();
@@ -127,6 +127,8 @@ async function load() {
     if (!r.ok) throw new Error();
     const text = await r.text();
     if (text !== lastSheet) { lastSheet = text; sheet = JSON.parse(text); pending = true; }
+    const f = await fetch('feed.json', {cache:'no-store'});
+    if (f.ok) { const t = await f.text(); if (t !== lastFeed) { lastFeed = t; feed = JSON.parse(t); renderFeed(); } }
     const v = await fetch('view.json', {cache:'no-store'});
     if (v.ok) { const t = await v.text(); if (t !== lastView) { lastView = t; view = JSON.parse(t); pending = true; } }
   } catch (e) {
@@ -367,7 +369,8 @@ function table() {
            (e.health ? '<span class="muted">' + esc(e.health) + '</span>' : '') + e.conditions.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>';
     h += '</div>';
   }
-  return h || '<p class="muted">No combat or handout right now.</p>';
+  if (!h) h = '<p class="muted">No combat or handout right now.</p>';
+  return h + '<h2>Party rolls</h2><div id="feedList">' + feedList() + '</div>';
 }
 
 function render() {
@@ -380,10 +383,22 @@ function render() {
   h += tab === 'actions' ? actions(c) : tab === 'dice' ? dice(c) : tab === 'spells' ? spells(c, d) : tab === 'inventory' ? inventory(c) :
        tab === 'features' ? features(c) : tab === 'notes' ? notes(c) : table();
   document.getElementById('app').innerHTML = h + '</div>';
+  renderFeed();
+}
+function feedLine(x) { return (x.who ? x.who + ': ' : '') + x.text; }
+// The footer: the party's latest rolls (yours included), newest first.
+function renderFeed() {
   let r = '';
-  if (sheet.rolls.length) r = '<div class="last">' + esc(sheet.rolls[0]) + '</div>' + sheet.rolls.slice(1, 3).map(x => '<div class="muted small">' + esc(x) + '</div>').join('');
-  else r = '<span class="muted small">Tap a score, save, skill or attack to roll. Your DM sees the rolls.</span>';
+  if (feed.length) r = '<div class="last">' + esc(feedLine(feed[0])) + ' <span class="muted small">' + esc(feed[0].time) + '</span></div>' +
+    feed.slice(1, 3).map(x => '<div class="muted small">' + esc(feedLine(x)) + '</div>').join('');
+  else r = '<span class="muted small">Tap a score, save, skill or attack to roll. The whole party sees the rolls.</span>';
   document.getElementById('rolls').innerHTML = r;
+  const list = document.getElementById('feedList');
+  if (list) list.innerHTML = feedList();
+}
+function feedList() {
+  if (!feed.length) return '<p class="muted small">No rolls yet.</p>';
+  return feed.map(x => '<div class="row small"><span class="muted">' + esc(x.time) + '</span><span class="grow">' + esc(feedLine(x)) + '</span></div>').join('');
 }
 function setTab(id) { tab = id; try { localStorage.setItem('tab', id); } catch (e) {} render(); }
 </script></body></html>
@@ -514,6 +529,12 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     for (const auto& s : c.spells)
         if (const auto it = spellText.find(s.name); it != spellText.end()) spells[s.name] = it->second;
     return json{{"character", character}, {"derived", derived}, {"spellText", spells}, {"rolls", rolls}}.dump();
+}
+
+std::string rollFeedJson(const std::vector<FeedRoll>& rolls) {
+    json out = json::array();
+    for (const auto& r : rolls) out.push_back({{"time", r.time}, {"who", r.who}, {"text", r.text}});
+    return out.dump();
 }
 
 PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
@@ -700,6 +721,10 @@ HttpResponse handlePlayerSheetRequest(const std::string& request, const PlayerSh
         r.status = 200;
         r.contentType = "application/json";
         r.body = sheet->second;
+    } else if (file == "feed.json") {
+        r.status = 200;
+        r.contentType = "application/json";
+        r.body = site.feedJson;
     } else if (file == "view.json") {
         r.status = 200;
         r.contentType = "application/json";

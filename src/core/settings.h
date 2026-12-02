@@ -37,6 +37,7 @@ struct Settings {
     std::string travelSpeeds;      // map route mph per travel mode (serializeTravelSpeeds; "" = rules)
     std::string lastSeenVersion;   // app version whose changes were last shown ("What's new")
     bool autoUpdateCheck = true;   // look for a new release once a day
+    bool shareDmRolls = true;      // the DM's (non-hidden) rolls show in the players' roll feed
     long long lastUpdateCheck = 0; // unix seconds of the last automatic check
     std::string symbioteToken;     // pairing code for the TaleSpire Symbiote ("" = made on first use)
 

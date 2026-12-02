@@ -149,3 +149,16 @@ TEST(player_sheet_rejects_bad_formulas) {
           reply.body.find("Can't roll that") != std::string::npos);
     CHECK(actions.empty());
 }
+
+TEST(player_sheet_roll_feed) {
+    const std::string feed =
+        dnd::rollFeedJson({{"21:42", "", "Icarus: Stealth: 1d20 [17] + 2 = 19"}, {"21:40", "DM", "1d20 [3] = 3"}});
+    CHECK(feed.find(R"({"text":"Icarus: Stealth: 1d20 [17] + 2 = 19","time":"21:42","who":""})") != std::string::npos);
+    CHECK(feed.find(R"("who":"DM")") != std::string::npos);
+    dnd::PlayerSheetSite site;
+    site.sheets["secret"] = "{}";
+    site.feedJson = feed;
+    std::vector<dnd::PlayerAction> actions;
+    CHECK(dnd::handlePlayerSheetRequest(request("GET", "/c/secret/feed.json"), site, actions).body == feed);
+    CHECK(dnd::handlePlayerSheetRequest(request("GET", "/c/nobody/feed.json"), site, actions).status == 404);
+}

@@ -380,6 +380,7 @@ bool LanServer::start(int port, std::string& error) {
                 {
                     const std::lock_guard<std::mutex> lock(mutex_);
                     site.sheets = sheets_;
+                    site.feedJson = feed_;
                 }
                 site.viewJson = std::move(json);
                 site.handoutPath = std::move(handout);
@@ -412,6 +413,11 @@ std::string LanServer::url() const { return baseUrl() + code_ + "/"; }
 void LanServer::setPlayerSheets(std::map<std::string, std::string> sheets) {
     const std::lock_guard<std::mutex> lock(mutex_);
     sheets_ = std::move(sheets);
+}
+
+void LanServer::setRollFeed(std::string json) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    feed_ = std::move(json);
 }
 
 std::vector<PlayerAction> LanServer::takePlayerActions() {
