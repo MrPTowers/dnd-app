@@ -64,6 +64,7 @@ struct MapRouteState {
     bool savedLoaded = false;
     std::vector<dnd::MapPoint> route;
     std::vector<dnd::RouteLeg> legs; // terrain and travel mode per leg (route.size() - 1)
+    dnd::JourneyOptions journey;     // pace, hours a day, ships at night
     struct Snapshot {
         std::vector<dnd::MapPoint> points;
         std::vector<dnd::RouteLeg> legs;
@@ -203,6 +204,24 @@ void fitLegs(MapRouteState& s) {
 }
 
 dnd::TravelSpeeds travelSpeeds() { return dnd::parseTravelSpeeds(settings().travelSpeeds); }
+
+dnd::MapScale currentScale(const MapRouteState& s);
+
+// The journey along the current route (needs a scale).
+dnd::JourneyResult planCurrentJourney(MapRouteState& s) {
+    fitLegs(s);
+    const dnd::MapScale scale = currentScale(s);
+    std::vector<double> miles;
+    for (std::size_t i = 0; i + 1 < s.route.size(); ++i)
+        miles.push_back(scale.miles(dnd::routePixels({s.route[i], s.route[i + 1]})));
+    return dnd::planJourney(miles, s.legs, travelSpeeds(), s.journey);
+}
+
+std::string formatDays(double hours, int days) {
+    char text[64];
+    std::snprintf(text, sizeof(text), "%.1f hours, %d day%s", hours, days, days == 1 ? "" : "s");
+    return text;
+}
 
 // Call before changing the route, so the change can be undone.
 void beginEdit(MapRouteState& s) {
@@ -537,7 +556,7 @@ void DrawLegsPopup(MapRouteState& s) {
             }
             if (scale.valid()) {
                 const double miles = scale.miles(dnd::routePixels({s.route[i], s.route[i + 1]}));
-                const double hours = dnd::legHours(miles, s.legs[i], speeds);
+                const double hours = dnd::legHours(miles, s.legs[i], speeds, dnd::paceFactor(s.journey.pace));
                 totalHours += hours;
                 ImGui::TableNextColumn();
                 ImGui::Text("%.1f", miles);
@@ -548,9 +567,55 @@ void DrawLegsPopup(MapRouteState& s) {
         }
         ImGui::EndTable();
         if (scale.valid())
-            ImGui::TextDisabled("%.1f hours of travel at a normal pace. Forest, hills, mountains, swamp and arctic "
+            ImGui::TextDisabled("%.1f hours of travel at this pace. Forest, hills, mountains, swamp and arctic "
                                 "halve land speed.",
                                 totalHours);
+    }
+
+    if (scale.valid()) {
+        ImGui::Spacing();
+        ui::SectionLabel("Journey");
+        int pace = static_cast<int>(s.journey.pace);
+        const char* paces[] = {"Slow", "Normal", "Fast"};
+        if (ui::SegmentedControl("##pace", paces, 3, &pace)) s.journey.pace = static_cast<dnd::JourneyPace>(pace);
+        ImGui::SameLine();
+        float perDay = static_cast<float>(s.journey.hoursPerDay);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+        if (ImGui::SliderFloat("##hours", &perDay, 1.0f, 16.0f, "%.0f hours a day")) s.journey.hoursPerDay = perDay;
+        ui::Tooltip("Travel hours each day. Past 8 hours is a forced march.");
+        const bool ships = std::any_of(s.legs.begin(), s.legs.end(),
+                                       [](const auto& leg) { return leg.mode == dnd::TravelMode::Ship; });
+        if (ships) {
+            ImGui::SameLine();
+            ImGui::Checkbox("Ships sail day and night", &s.journey.shipsAllDay);
+            ui::Tooltip("A sailing ship with a full crew keeps going around the clock.");
+        }
+        const dnd::JourneyResult journey = planCurrentJourney(s);
+        ImGui::Text("%s", formatDays(journey.hours, journey.wholeDays).c_str());
+        ImGui::SameLine();
+        ImGui::TextDisabled("(%s)", journey.paceEffect.c_str());
+        std::string arrivals;
+        for (std::size_t i = 1; i < journey.arrivalDay.size() && i < s.route.size(); ++i) {
+            const bool named = i < stops.size() && !stops[i].empty();
+            if (!named && i + 1 != s.route.size()) continue;
+            arrivals +=
+                (arrivals.empty() ? "" : ", ") + stopName(i) + " on day " + std::to_string(journey.arrivalDay[i]);
+        }
+        if (!arrivals.empty()) ImGui::TextWrapped("Arrive: %s", arrivals.c_str());
+        if (!journey.navigation.empty()) {
+            std::string nav;
+            for (const auto& [terrain, dc] : journey.navigation)
+                nav += (nav.empty() ? "" : ", ") + std::string(dnd::terrainName(terrain)) + " DC " + std::to_string(dc);
+            ImGui::TextWrapped("Navigation (Wisdom (Survival) to avoid getting lost): %s", nav.c_str());
+        }
+        if (!journey.forcedMarchDcs.empty()) {
+            std::string dcs;
+            for (const int dc : journey.forcedMarchDcs) dcs += (dcs.empty() ? "" : ", ") + std::to_string(dc);
+            ImGui::TextColored(palette().warning,
+                               "Forced march: CON saves each day at DC %s (a failure means a level of exhaustion)",
+                               dcs.c_str());
+        }
+        ImGui::Spacing();
     }
 
     if (ImGui::TreeNode("Speeds (miles per hour at a normal pace)")) {
@@ -1162,6 +1227,12 @@ bool DrawMapRouteWindow(float* miles) {
         if (scale.unit != "mi") {
             ImGui::SameLine();
             ImGui::TextColored(p.textMuted, "(%.1f %s)", pixels * scale.unitsPerPixel, scale.unit.c_str());
+        }
+        if (s.route.size() >= 2) {
+            const dnd::JourneyResult journey = planCurrentJourney(s);
+            ImGui::SameLine();
+            ImGui::TextColored(p.textMuted, "%s", formatDays(journey.hours, journey.wholeDays).c_str());
+            ui::Tooltip("At the pace and terrain set under Legs");
         }
         ImGui::SameLine();
         const std::string label = ICON_FA_ARROW_RIGHT "  Use " + formatMiles(total) + " for travel";
