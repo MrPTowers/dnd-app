@@ -72,7 +72,8 @@ std::vector<MusicTrack> parseMusicNote(const std::string& markdown) {
             const std::string plain = stripTags(item);
             const auto colon = plain.find(':');
             pending = {};
-            pending.heading = parent.empty() ? current : current.empty() ? parent : parent + " / " + current;
+            pending.heading = parent.empty() ? current : parent;
+            if (!parent.empty() && !current.empty()) pending.heading.append(" / ").append(current);
             pending.name = trim(plain.substr(0, colon));
             pending.description = colon == std::string::npos ? "" : trim(plain.substr(colon + 1));
             hasPending = !pending.name.empty();
