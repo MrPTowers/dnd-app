@@ -45,11 +45,15 @@ struct Combatant {
     bool isLair = false;    // "Lair actions" entry: initiative 20, loses ties, no HP
     std::string playerName; // name on the Player View ("" = the real name, "???" = hidden)
     std::vector<ConditionTimer> timers;
+    int deathSuccesses = 0, deathFailures = 0; // PCs at 0 HP (0-3 each); cleared when healed
 
     bool hasCondition(std::size_t index) const { return (conditions >> index) & 1u; }
     void toggleCondition(std::size_t index) { conditions ^= (1u << index); }
     // Defeated monsters are skipped in the turn order; players still get turns (death saves).
     bool isDefeated() const { return !isPlayer && !isLair && hp <= 0; }
+    bool isDying() const { return isPlayer && hp <= 0 && deathSuccesses < 3 && deathFailures < 3; }
+    bool isStable() const { return isPlayer && hp <= 0 && deathSuccesses >= 3 && deathFailures < 3; }
+    bool isDead() const { return isPlayer && hp <= 0 && deathFailures >= 3; }
     // Removes the condition and its timer.
     void clearCondition(std::size_t index);
     const ConditionTimer* timerFor(std::size_t index) const;
@@ -85,10 +89,17 @@ public:
         int dealt = 0;           // HP lost (after temporary HP)
         int absorbed = 0;        // taken by temporary HP
         int concentrationDc = 0; // > 0: the creature is concentrating and must save
+        int deathFailures = 0;   // death save failures added (a PC hit at 0 HP, or massive damage)
     };
     // `amount` is the damage after resistances (see adjustDamage).
     DamageResult applyDamage(int id, int amount);
+    // Healing a PC above 0 HP clears its death saves.
     void heal(int id, int amount);
+    // Death saves of a PC at 0 HP (clamped to 0-3), as recorded from the table.
+    void setDeathSaves(int id, int successes, int failures);
+    // A natural 20 on a death save: back to 1 HP, saves cleared. A natural 1 counts two failures.
+    void deathSaveNatural20(int id);
+    void deathSaveNatural1(int id);
     // Temporary HP don't stack: keeps the higher value.
     void grantTempHp(int id, int amount);
 

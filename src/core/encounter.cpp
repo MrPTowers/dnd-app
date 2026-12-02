@@ -201,6 +201,18 @@ Encounter::DamageResult Encounter::applyDamage(int id, int amount) {
     const int before = c->hp;
     c->hp = std::clamp(c->hp - (amount - r.absorbed), 0, c->maxHp);
     r.dealt = before - c->hp;
+    if (c->isPlayer && c->hp <= 0 && amount - r.absorbed > 0) {
+        // Massive damage: what's left after dropping to 0 is at least the HP maximum -> dead.
+        // Otherwise a hit while already at 0 HP is a failed death save (and ends stability).
+        const int left = amount - r.absorbed - before;
+        const int failures = left >= c->maxHp ? 3 : before <= 0 ? 1 : 0;
+        if (failures > 0) {
+            const int was = c->deathFailures;
+            c->deathFailures = std::min(3, c->deathFailures + failures);
+            r.deathFailures = c->deathFailures - was;
+            if (c->deathSuccesses >= 3) c->deathSuccesses = 0;
+        }
+    }
     if (c->concentrating && amount > 0) {
         if (c->hp <= 0 && !c->isPlayer) {
             c->concentrating = false; // a defeated monster loses concentration outright
@@ -278,7 +290,28 @@ CombatSummary summarizeCombat(const Encounter& encounter, int partySize) {
 int concentrationDc(int damage) { return std::clamp(damage / 2, 10, 30); }
 
 void Encounter::heal(int id, int amount) {
-    if (Combatant* c = find(id)) c->hp = std::clamp(c->hp + std::max(0, amount), 0, c->maxHp);
+    Combatant* c = find(id);
+    if (!c) return;
+    c->hp = std::clamp(c->hp + std::max(0, amount), 0, c->maxHp);
+    if (c->hp > 0) c->deathSuccesses = c->deathFailures = 0;
+}
+
+void Encounter::setDeathSaves(int id, int successes, int failures) {
+    if (Combatant* c = find(id)) {
+        c->deathSuccesses = std::clamp(successes, 0, 3);
+        c->deathFailures = std::clamp(failures, 0, 3);
+    }
+}
+
+void Encounter::deathSaveNatural20(int id) {
+    Combatant* c = find(id);
+    if (!c || c->hp > 0) return;
+    c->deathSuccesses = c->deathFailures = 0;
+    c->hp = std::min(1, c->maxHp);
+}
+
+void Encounter::deathSaveNatural1(int id) {
+    if (Combatant* c = find(id); c && c->hp <= 0) c->deathFailures = std::min(3, c->deathFailures + 2);
 }
 
 Combatant* Encounter::find(int id) {

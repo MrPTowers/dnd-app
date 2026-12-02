@@ -226,3 +226,36 @@ TEST(encounter_template_and_summary) {
     monstersOnly.applyDamage(t[0].id, 99);
     CHECK(dnd::summarizeCombat(monstersOnly, 4).xpEach == 12); // party size used when no PCs are present
 }
+
+TEST(encounter_death_saves) {
+    dnd::Encounter e;
+    const int pc = e.add(make("Elara", 10, 0, true, 20));
+    dnd::Combatant& c = *e.find(pc);
+    e.applyDamage(pc, 25); // 5 left over after 0: not massive
+    CHECK(c.hp == 0 && c.isDying() && c.deathFailures == 0);
+    e.setDeathSaves(pc, 2, 1);
+    CHECK(c.deathSuccesses == 2 && c.deathFailures == 1);
+    const auto hit = e.applyDamage(pc, 3); // hit at 0 HP: one failure
+    CHECK(hit.deathFailures == 1 && c.deathFailures == 2);
+    e.deathSaveNatural1(pc);
+    CHECK(c.deathFailures == 3 && c.isDead() && !c.isDying());
+    e.heal(pc, 5);
+    CHECK(c.hp == 5 && c.deathSuccesses == 0 && c.deathFailures == 0);
+
+    e.applyDamage(pc, 5);
+    e.setDeathSaves(pc, 3, 0);
+    CHECK(c.isStable());
+    e.applyDamage(pc, 1); // damage ends stability
+    CHECK(!c.isStable() && c.deathSuccesses == 0 && c.deathFailures == 1);
+    e.deathSaveNatural20(pc);
+    CHECK(c.hp == 1 && c.deathFailures == 0);
+
+    e.applyDamage(pc, 21); // 20 left over = HP maximum: instant death
+    CHECK(c.isDead());
+    e.setDeathSaves(pc, 9, -2);
+    CHECK(c.deathSuccesses == 3 && c.deathFailures == 0);
+
+    const int goblin = e.add(make("Goblin", 5, 0, false, 7));
+    e.applyDamage(goblin, 50);
+    CHECK(e.find(goblin)->deathFailures == 0 && !e.find(goblin)->isDead());
+}

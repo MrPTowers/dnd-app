@@ -152,6 +152,10 @@ void dealDamage(EncounterPageState& s, dnd::Combatant& c, int amount, const std:
     if (r.absorbed > 0) line += " (" + std::to_string(r.absorbed) + " to temporary HP)";
     logEvent(s, line + " - " + std::to_string(c.hp) + "/" + std::to_string(c.maxHp) + " HP");
     if (wasUp && c.hp <= 0) logEvent(s, c.name + (c.isPlayer ? " drops to 0 HP" : " is defeated"));
+    if (r.deathFailures > 0)
+        logEvent(s, c.isDead() && (r.deathFailures >= 3 || wasUp) ? c.name + " dies (massive damage)"
+                    : c.isDead()                                  ? c.name + " fails a death save and dies"
+                                                                  : c.name + " fails a death save (hit at 0 HP)");
     if (r.concentrationDc > 0) {
         s.checks.erase(std::remove_if(s.checks.begin(), s.checks.end(),
                                       [&c](const EncounterPageState::PendingCheck& p) { return p.id == c.id; }),
@@ -1027,6 +1031,80 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
     }
 }
 
+// Logs what a death save change did ("is stable", "dies", ...), comparing with the state before.
+void logDeathSaves(EncounterPageState& s, const dnd::Combatant& before, const dnd::Combatant& c) {
+    if (c.hp > 0 && before.hp <= 0)
+        logEvent(s, c.name + " rolls a natural 20 and is back up with 1 HP");
+    else if (c.isDead() && !before.isDead())
+        logEvent(s, c.name + " dies");
+    else if (c.isStable() && !before.isStable())
+        logEvent(s, c.name + " is stable");
+    else if (c.deathSuccesses != before.deathSuccesses || c.deathFailures != before.deathFailures)
+        logEvent(s, c.name + " death saves: " + std::to_string(c.deathSuccesses) + " successes, " +
+                        std::to_string(c.deathFailures) + " failures");
+}
+
+// Three clickable pips. Returns the new count (clicking the last filled pip clears it), or -1.
+int DeathPips(const char* id, int count, const ImVec4& color, const char* tooltip) {
+    const Palette& p = palette();
+    int result = -1;
+    ImGui::PushID(id);
+    const float radius = ImGui::GetFontSize() * 0.27f;
+    const ImVec2 size(radius * 2 + 4, ImGui::GetFrameHeight());
+    for (int i = 0; i < 3; ++i) {
+        ImGui::PushID(i);
+        if (i > 0) ImGui::SameLine(0, 0);
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("pip", size)) result = count == i + 1 ? i : i + 1;
+        const bool hovered = ImGui::IsItemHovered();
+        ui::Tooltip(tooltip);
+        const ImVec2 center(pos.x + size.x * 0.5f, pos.y + size.y * 0.5f);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (i < count) dl->AddCircleFilled(center, radius, ImGui::GetColorU32(color));
+        dl->AddCircle(center, radius, ImGui::GetColorU32(hovered ? p.text : color), 0, 1.5f);
+        ImGui::PopID();
+    }
+    ImGui::PopID();
+    return result;
+}
+
+// Death saves for a PC at 0 HP, recorded from the table: pips, plus Nat 20 / Nat 1 shortcuts.
+void DrawDeathSaves(EncounterPageState& s, dnd::Combatant& c, bool compact) {
+    const Palette& p = palette();
+    const dnd::Combatant before = c; // NOLINT(performance-unnecessary-copy-initialization): compared after edits
+    // Compact rows (stat block open) have room for the pips only.
+    if (!compact) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(p.success, ICON_FA_HEART);
+        ui::Tooltip("Death save successes (3 = stable)");
+        ImGui::SameLine(0, 2);
+    }
+    if (const int n = DeathPips("ok", c.deathSuccesses, p.success, "Death save successes (3 = stable)"); n >= 0)
+        s.encounter.setDeathSaves(c.id, n, c.deathFailures);
+    ImGui::SameLine(0, compact ? 6 : 8);
+    if (!compact) {
+        ImGui::TextColored(p.danger, ICON_FA_SKULL);
+        ui::Tooltip("Death save failures (3 = dead)");
+        ImGui::SameLine(0, 2);
+    }
+    if (const int n = DeathPips("fail", c.deathFailures, p.danger, "Death save failures (3 = dead)"); n >= 0)
+        s.encounter.setDeathSaves(c.id, c.deathSuccesses, n);
+    if (!compact && c.isDying()) {
+        ImGui::SameLine(0, 8);
+        if (ImGui::SmallButton("Nat 20")) s.encounter.deathSaveNatural20(c.id);
+        ui::Tooltip("Natural 20: back up with 1 HP");
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Nat 1")) s.encounter.deathSaveNatural1(c.id);
+        ui::Tooltip("Natural 1: counts as two failures");
+    }
+    if (!compact && (c.isStable() || c.isDead())) {
+        ImGui::SameLine(0, 8);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(c.isDead() ? p.danger : p.success, "%s", c.isDead() ? "Dead" : "Stable");
+    }
+    logDeathSaves(s, before, c);
+}
+
 void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
     const Palette& p = palette();
     const int delta = ui::HpBar("hp", c.hp, c.maxHp, ImGui::GetFontSize() * (compact ? 5.0f : 6.5f), !compact);
@@ -1095,6 +1173,7 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
         ui::Tooltip("Temporary hit points don't stack: the higher value is kept");
         ImGui::EndPopup();
     }
+    if (c.isPlayer && c.hp <= 0) DrawDeathSaves(s, c, compact);
 }
 
 // Row "..." menu: edit, duplicate, remove (sets removeId).
