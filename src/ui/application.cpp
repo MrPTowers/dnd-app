@@ -1065,7 +1065,8 @@ void RenderUI() {
     (void)symbioteReady;
     SymbioteTick();
     InternetSharingTick();
-    PlayerSheetsTick();
+    CharactersTick();
+    DrawPartyWindow(ctx);
     AppUpdateTick(ctx);
     ui::DrawConfirmDialog();
     DrawToasts();

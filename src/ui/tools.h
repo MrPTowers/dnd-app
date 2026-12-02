@@ -176,8 +176,10 @@ std::string PlayerSharingBaseUrl();
 void SetPlayerSheets(std::map<std::string, std::string> sheets);
 std::vector<std::pair<std::string, std::string>> TakePlayerActions(); // token, JSON body
 void DrawQrCode(const std::string& text, float size);                 // a QR code (white square)
-// Once per frame: applies what players did on their sheet pages and keeps the pages current.
-void PlayerSheetsTick();
+// Once per frame: keeps the characters in step with the encounter tracker (HP, conditions),
+// applies what players did on their sheet pages and keeps those pages current.
+void CharactersTick();
+void DrawPartyWindow(ToolContext& ctx); // the popped-out party overview, while open
 
 // Adds a line to the combat log while combat is running.
 void LogCombatEvent(const std::string& text);
