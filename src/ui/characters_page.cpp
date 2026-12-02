@@ -1,0 +1,1030 @@
+// Characters page: the campaign's characters on the left, the open character's sheet on the right
+// (header with HP, AC, scores, saves and skills; tabs for actions, spells, inventory, features and
+// notes). Everything is editable; changes are saved to the character file shortly after.
+
+#include "core/campaign.h"
+#include "core/character.h"
+#include "core/encounter.h"
+#include "core/reference.h"
+#include "core/text.h"
+#include "ui/campaign_store.h"
+#include "ui/ddb_import_dialog.h"
+#include "ui/fonts.h"
+#include "ui/history.h"
+#include "ui/reference_view.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+#include "ui/tools.h"
+#include "ui/widgets.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
+
+#include <algorithm>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace MyApp {
+
+namespace {
+
+constexpr const char* kPage = "characters";
+
+struct SheetState {
+    int generation = -1; // campaign store generation the list was loaded for
+    std::vector<dnd::Character> characters;
+    std::vector<dnd::FileStamp> stamps;
+    std::string selected; // character name
+    bool editing = false;
+    bool dirty = false;
+    double dirtyAt = 0;
+    int hpAmount = 1;
+    std::string newSpell;
+    std::string openSpell; // spell whose details are shown
+};
+
+SheetState& state() {
+    static SheetState s;
+    return s;
+}
+
+std::string signedText(int v) { return (v >= 0 ? "+" : "") + std::to_string(v); }
+
+void reload(SheetState& s) {
+    CampaignStore& store = campaigns();
+    s.generation = store.generation;
+    s.characters = store.active() ? store.campaign->loadCharacters() : std::vector<dnd::Character>{};
+    s.stamps.clear();
+    for (const auto& c : s.characters) s.stamps.push_back(dnd::fileStamp(c.file));
+    if (!s.characters.empty() &&
+        std::none_of(s.characters.begin(), s.characters.end(), [&s](const auto& c) { return c.name == s.selected; }))
+        s.selected = s.characters.front().name;
+}
+
+void markDirty(SheetState& s) {
+    s.dirty = true;
+    s.dirtyAt = ImGui::GetTime();
+}
+
+void saveNow(SheetState& s, dnd::Character& c, std::size_t index) {
+    std::string error;
+    if (campaigns().campaign->saveCharacter(c, s.stamps[index], true, &error) != dnd::SaveResult::Saved) {
+        Toast("Couldn't save " + c.name + ": " + error, ToastKind::Error);
+        return;
+    }
+    s.selected = c.name;
+    s.dirty = false;
+    campaigns().reload(); // the party card and encounter tracker see the change
+    s.generation = campaigns().generation;
+}
+
+void roll(const dnd::Character& c, const std::string& what, const std::string& formula) {
+    RollToHistory(formula, kPage, RollTarget::Default, c.name + ": " + what);
+}
+
+std::string upper(std::string text) {
+    for (auto& ch : text) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    return text;
+}
+
+std::string d20(int bonus) { return "1d20" + (bonus != 0 ? signedText(bonus) : std::string()); }
+
+int spellAttackBonus(const dnd::Character& c) {
+    for (std::size_t i = 0; i < 6; ++i)
+        if (c.spellcastingAbility == dnd::kAbilityKeys[i])
+            return c.proficiencyBonus() + c.modifier(static_cast<dnd::Ability>(i));
+    return c.proficiencyBonus();
+}
+
+void newCharacter(SheetState& s) {
+    dnd::Character c;
+    int n = 1;
+    do {
+        c.name = "New Character" + (n > 1 ? " " + std::to_string(n) : std::string());
+        ++n;
+    } while (std::any_of(s.characters.begin(), s.characters.end(),
+                         [&c](const auto& other) { return other.name == c.name; }));
+    c.classes = {{"Fighter", "", 1, 10, 0}};
+    dnd::FileStamp stamp;
+    std::string error;
+    if (campaigns().campaign->saveCharacter(c, stamp, true, &error) == dnd::SaveResult::Saved) {
+        campaigns().reload();
+        reload(s);
+        s.selected = c.name;
+        s.editing = true;
+    } else {
+        Toast("Couldn't create the character: " + error, ToastKind::Error);
+    }
+}
+
+// ---- List ------------------------------------------------------------------------------------
+
+void DrawList(SheetState& s) {
+    const Palette& p = palette();
+    for (const auto& c : s.characters) {
+        const bool open = c.name == s.selected;
+        std::string label = c.name + "##char";
+        if (ImGui::Selectable(label.c_str(), open, 0, ImVec2(0, ImGui::GetFontSize() * 2.4f))) {
+            s.selected = c.name;
+            s.editing = false;
+        }
+        const ImVec2 min = ImGui::GetItemRectMin();
+        const ImVec2 max = ImGui::GetItemRectMax();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->PushClipRect(min, ImVec2(max.x - 4, max.y), true);
+        draw->AddText(ImVec2(min.x + 6, min.y + ImGui::GetFontSize() * 1.15f), ImGui::GetColorU32(p.textMuted),
+                      c.classLine().c_str());
+        draw->PopClipRect();
+        ui::Tooltip(c.classLine().c_str());
+    }
+    if (s.characters.empty()) ImGui::TextColored(p.textMuted, "No characters yet.");
+    ImGui::Spacing();
+    if (ImGui::Button(ICON_FA_USER_PLUS "  New character", ImVec2(-1, 0))) newCharacter(s);
+    if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import from D&D Beyond", ImVec2(-1, 0))) OpenDdbImport();
+}
+
+// ---- Header ----------------------------------------------------------------------------------
+
+bool EditInt(const char* label, int& value, int min, int max, float width = 0) {
+    ImGui::SetNextItemWidth(width > 0 ? width : ImGui::GetFontSize() * 6);
+    if (!ImGui::InputInt(label, &value)) return false;
+    value = std::clamp(value, min, max);
+    return true;
+}
+
+void DrawIdentity(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    if (!s.editing) {
+        {
+            ScopedFont heading(fonts().heading, 1.8f);
+            ImGui::TextUnformatted(c.name.c_str());
+        }
+        // classLine already has the level for one class: "Warlock (The Fathomless) 4".
+        std::string line =
+            c.classes.size() > 1 ? "Level " + std::to_string(c.level()) + " " + c.classLine() : c.classLine();
+        if (!c.species.empty()) line += " \xc2\xb7 " + c.species;
+        if (!c.background.empty()) line += " \xc2\xb7 " + c.background;
+        if (!c.player.empty()) line += " \xc2\xb7 played by " + c.player;
+        ImGui::TextColored(p.textMuted, "%s", line.c_str());
+        return;
+    }
+    bool changed = false;
+    const float w = ImGui::GetFontSize() * 12;
+    ImGui::SetNextItemWidth(w);
+    changed |= ImGui::InputText("Name", &c.name);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(w);
+    changed |= ImGui::InputText("Player", &c.player);
+    ImGui::SetNextItemWidth(w);
+    changed |= ImGui::InputText("Species", &c.species);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(w);
+    changed |= ImGui::InputText("Background", &c.background);
+    ImGui::SetNextItemWidth(w);
+    changed |= ImGui::InputText("Alignment", &c.alignment);
+    ImGui::SameLine();
+    int edition = c.edition == 2024 ? 1 : 0;
+    const char* editions[] = {"2014 rules", "2024 rules"};
+    if (ui::SegmentedControl("sheet_edition", editions, 2, &edition)) {
+        c.edition = edition == 1 ? 2024 : 2014;
+        changed = true;
+    }
+    ui::SectionLabel("Classes");
+    int remove = -1;
+    for (std::size_t i = 0; i < c.classes.size(); ++i) {
+        auto& k = c.classes[i];
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
+        changed |= ImGui::InputText("##class", &k.name);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+        changed |= ImGui::InputTextWithHint("##sub", "Subclass", &k.subclass);
+        ImGui::SameLine();
+        changed |= EditInt("Level", k.level, 1, 20, ImGui::GetFontSize() * 5.5f);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4);
+        const char* dice[] = {"d6", "d8", "d10", "d12"};
+        int die = k.hitDie == 6 ? 0 : k.hitDie == 10 ? 2 : k.hitDie == 12 ? 3 : 1;
+        if (ImGui::Combo("Hit die", &die, dice, 4)) {
+            k.hitDie = die == 0 ? 6 : die == 2 ? 10 : die == 3 ? 12 : 8;
+            changed = true;
+        }
+        if (c.classes.size() > 1) {
+            ImGui::SameLine();
+            if (ui::SmallIconButton(ICON_FA_XMARK, "##remove_class")) remove = static_cast<int>(i);
+        }
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        c.classes.erase(c.classes.begin() + remove);
+        changed = true;
+    }
+    if (ImGui::SmallButton(ICON_FA_PLUS " Add a class")) {
+        c.classes.push_back({"Wizard", "", 1, 6, 0});
+        changed = true;
+    }
+    if (changed) markDirty(s);
+}
+
+void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
+    const Palette& p = palette();
+    const ImVec2 tile(ImGui::GetFontSize() * 5.2f, ImGui::GetFontSize() * 3.6f);
+    // HP
+    ImGui::BeginGroup();
+    ui::SectionLabel("Hit points");
+    ImGui::Text("%d / %d", c.hp, c.maxHp);
+    if (c.tempHp > 0) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.accent, "+%d temp", c.tempHp);
+    }
+    if (const int delta = ui::HpBar("sheet_hp", c.hp, c.maxHp, ImGui::GetFontSize() * 10); delta != 0) {
+        c.hp = std::clamp(c.hp + delta, 0, c.maxHp);
+        markDirty(s);
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+    ImGui::InputInt("##hp_amount", &s.hpAmount, 0);
+    s.hpAmount = std::max(0, s.hpAmount);
+    ImGui::SameLine();
+    if (ImGui::Button("Damage")) {
+        int dmg = s.hpAmount;
+        const int fromTemp = std::min(dmg, c.tempHp);
+        c.tempHp -= fromTemp;
+        dmg -= fromTemp;
+        c.hp = std::max(0, c.hp - dmg);
+        markDirty(s);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Heal")) {
+        c.hp = std::min(c.maxHp, c.hp + s.hpAmount);
+        if (c.hp > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
+        markDirty(s);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Temp")) {
+        c.tempHp = std::max(c.tempHp, s.hpAmount);
+        markDirty(s);
+    }
+    if (s.editing) {
+        bool changed = EditInt("Max HP", c.maxHp, 1, 999);
+        if (changed) c.hp = std::min(c.hp, c.maxHp);
+        changed |= EditInt("Temp HP", c.tempHp, 0, 999);
+        if (changed) markDirty(s);
+    }
+    ImGui::EndGroup();
+    ImGui::SameLine(0, 24 * dpi);
+
+    // Tiles
+    const auto tileButton = [&](const char* id, const char* label, const std::string& value, const char* sub,
+                                const std::string& what, const std::string& formula) {
+        ui::StatTile(id, label, value.c_str(), sub, tile);
+        if (!formula.empty()) {
+            if (ImGui::IsItemClicked()) roll(c, what, formula);
+            ui::Tooltip(("Roll " + what).c_str());
+        }
+        ImGui::SameLine();
+    };
+    tileButton("t_ac", "AC", std::to_string(c.armorClass), "", "", "");
+    tileButton("t_init", "Initiative", signedText(c.initiative()), "click to roll", "initiative", d20(c.initiative()));
+    tileButton("t_speed", "Speed", std::to_string(c.speed), "ft.", "", "");
+    tileButton("t_prof", "Proficiency", signedText(c.proficiencyBonus()), "", "", "");
+    tileButton("t_pp", "Passive Perc.", std::to_string(c.passivePerception()), "", "", "");
+    ImGui::NewLine();
+    if (s.editing) {
+        bool changed = EditInt("AC", c.armorClass, 0, 40);
+        ImGui::SameLine();
+        changed |= EditInt("Speed", c.speed, 0, 200);
+        int init = c.initiative();
+        ImGui::SameLine();
+        if (EditInt("Initiative", init, -10, 20)) {
+            c.initiativeOverride = init;
+            changed = true;
+        }
+        if (changed) markDirty(s);
+    }
+
+    // Inspiration, conditions, death saves
+    if (ImGui::Checkbox("Inspiration", &c.inspiration)) markDirty(s);
+    ImGui::SameLine(0, 18 * dpi);
+    int removeCondition = -1;
+    for (std::size_t i = 0; i < c.conditions.size(); ++i) {
+        bool closed = false;
+        ImGui::PushID(static_cast<int>(i));
+        ui::Chip(c.conditions[i].c_str(), p.warning, true, &closed);
+        ImGui::PopID();
+        if (closed) removeCondition = static_cast<int>(i);
+        ImGui::SameLine();
+    }
+    if (removeCondition >= 0) {
+        c.conditions.erase(c.conditions.begin() + removeCondition);
+        markDirty(s);
+    }
+    if (ImGui::SmallButton(ICON_FA_PLUS " Condition")) ImGui::OpenPopup("add_condition");
+    if (ImGui::BeginPopup("add_condition")) {
+        for (const char* name : dnd::kConditionNames)
+            if (std::find(c.conditions.begin(), c.conditions.end(), name) == c.conditions.end() &&
+                ImGui::Selectable(name)) {
+                c.conditions.emplace_back(name);
+                markDirty(s);
+            }
+        ImGui::EndPopup();
+    }
+    if (c.hp == 0) {
+        ImGui::SameLine(0, 18 * dpi);
+        ImGui::TextColored(p.danger, "Death saves");
+        for (int i = 0; i < 3; ++i) {
+            ImGui::SameLine();
+            ImGui::PushID(i);
+            bool on = i < c.deathSaveSuccesses;
+            if (ImGui::Checkbox("##ok", &on)) {
+                c.deathSaveSuccesses = on ? i + 1 : i;
+                markDirty(s);
+            }
+            ImGui::PopID();
+        }
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "/");
+        for (int i = 0; i < 3; ++i) {
+            ImGui::SameLine();
+            ImGui::PushID(10 + i);
+            bool on = i < c.deathSaveFailures;
+            if (ImGui::Checkbox("##fail", &on)) {
+                c.deathSaveFailures = on ? i + 1 : i;
+                markDirty(s);
+            }
+            ImGui::PopID();
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Roll")) roll(c, "death save", "1d20");
+    }
+}
+
+void DrawScores(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    const char* names[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+    const ImVec2 tile(ImGui::GetFontSize() * 4.6f, ImGui::GetFontSize() * 3.6f);
+    for (std::size_t i = 0; i < 6; ++i) {
+        const auto a = static_cast<dnd::Ability>(i);
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::BeginGroup();
+        const std::string mod = signedText(c.modifier(a));
+        ui::StatTile("score", names[i], mod.c_str(), std::to_string(c.abilities[i]).c_str(), tile);
+        if (ImGui::IsItemClicked()) roll(c, std::string(names[i]) + " check", d20(c.modifier(a)));
+        ui::Tooltip("Click: ability check");
+        if (s.editing) {
+            ImGui::SetNextItemWidth(tile.x);
+            if (ImGui::InputInt("##score", &c.abilities[i], 0)) {
+                c.abilities[i] = std::clamp(c.abilities[i], 1, 30);
+                markDirty(s);
+            }
+        }
+        // Save
+        bool proficient = c.saveProficient[i];
+        if (s.editing) {
+            if (ImGui::Checkbox("##saveprof", &proficient)) {
+                c.saveProficient[i] = proficient;
+                markDirty(s);
+            }
+            ImGui::SameLine();
+        }
+        const std::string save = std::string(proficient ? ICON_FA_CIRCLE_CHECK " " : ICON_FA_MINUS " ") + "Save " +
+                                 signedText(c.saveBonus(a));
+        ImGui::PushStyleColor(ImGuiCol_Text, proficient ? p.text : p.textMuted);
+        if (ImGui::SmallButton(save.c_str())) roll(c, std::string(names[i]) + " save", d20(c.saveBonus(a)));
+        ImGui::PopStyleColor();
+        ImGui::EndGroup();
+        ImGui::PopID();
+        if (i < 5) ImGui::SameLine();
+    }
+}
+
+void DrawSkills(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    if (!ImGui::BeginTable("skills", 3, ImGuiTableFlags_SizingStretchSame)) return;
+    const auto& skills = dnd::characterSkills();
+    for (std::size_t i = 0; i < skills.size(); ++i) {
+        if (i % 6 == 0) ImGui::TableNextColumn();
+        const auto& info = skills[i];
+        const int level = c.skillLevel(info.name);
+        ImGui::PushID(info.name);
+        if (s.editing) {
+            const char* levels[] = {"-", "P", "E"};
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 3.4f);
+            int lv = level;
+            if (ImGui::Combo("##lvl", &lv, levels, 3)) {
+                c.skills.erase(std::remove_if(c.skills.begin(), c.skills.end(),
+                                              [&info](const auto& sk) { return sk.first == info.name; }),
+                               c.skills.end());
+                if (lv > 0) c.skills.emplace_back(info.name, lv);
+                markDirty(s);
+            }
+            ImGui::SameLine();
+        }
+        const std::string label = std::string(level == 2   ? ICON_FA_STAR " "
+                                              : level == 1 ? ICON_FA_CIRCLE " "
+                                                           : "   ") +
+                                  info.name + "  " + signedText(c.skillBonus(info.name));
+        ImGui::PushStyleColor(ImGuiCol_Text, level > 0 ? p.text : p.textMuted);
+        if (ImGui::Selectable(label.c_str())) roll(c, info.name, d20(c.skillBonus(info.name)));
+        ImGui::PopStyleColor();
+        ImGui::PopID();
+    }
+    ImGui::EndTable();
+    if (s.editing && ImGui::Checkbox("Jack of All Trades (half proficiency on other checks)", &c.jackOfAllTrades))
+        markDirty(s);
+}
+
+// ---- Tabs ------------------------------------------------------------------------------------
+
+// "1d8+3 slashing" -> "1d8+3" (the dice part of a damage text).
+std::string damageFormula(const std::string& damage) {
+    std::string out;
+    for (char ch : damage) {
+        if (std::isdigit(static_cast<unsigned char>(ch)) || ch == 'd' || ch == '+' || ch == '-')
+            out.push_back(ch);
+        else if (!out.empty())
+            break;
+    }
+    return out;
+}
+
+void DrawResourcePips(SheetState& s, int max, int& used, const char* id) {
+    const Palette& p = palette();
+    ImGui::PushID(id);
+    for (int i = 0; i < max; ++i) {
+        ImGui::SameLine();
+        ImGui::PushID(i);
+        const bool spent = i < used;
+        ImGui::PushStyleColor(ImGuiCol_Text, spent ? p.textMuted : p.accent);
+        if (ImGui::SmallButton(spent ? ICON_FA_CIRCLE_XMARK : ICON_FA_CIRCLE)) {
+            used = spent ? i : i + 1;
+            markDirty(s);
+        }
+        ImGui::PopStyleColor();
+        ImGui::PopID();
+    }
+    ImGui::PopID();
+}
+
+void DrawActions(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    if (ImGui::BeginTable("attacks", s.editing ? 6 : 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("Attack", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+        ImGui::TableSetupColumn("Hit / DC", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("Damage", ImGuiTableColumnFlags_WidthStretch, 1.6f);
+        ImGui::TableSetupColumn("Range", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("Notes", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+        if (s.editing) ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 1.6f);
+        ImGui::TableHeadersRow();
+        int remove = -1;
+        for (std::size_t i = 0; i < c.attacks.size(); ++i) {
+            auto& a = c.attacks[i];
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextRow();
+            if (s.editing) {
+                bool changed = false;
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                changed |= ImGui::InputText("##n", &a.name);
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                changed |= ImGui::InputText("##h", &a.toHit);
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                changed |= ImGui::InputText("##d", &a.damage);
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                changed |= ImGui::InputText("##r", &a.range);
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                changed |= ImGui::InputText("##o", &a.notes);
+                ImGui::TableNextColumn();
+                if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
+                if (changed) markDirty(s);
+            } else {
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(a.name.c_str());
+                ImGui::TableNextColumn();
+                const bool isSave = a.toHit.rfind("DC", 0) == 0;
+                if (!a.toHit.empty() && !isSave) {
+                    if (ImGui::SmallButton((a.toHit + "##hit").c_str()))
+                        roll(c, a.name + " attack", "1d20" + (a.toHit == "+0" ? std::string() : a.toHit));
+                } else {
+                    ImGui::TextUnformatted(a.toHit.c_str());
+                }
+                ImGui::TableNextColumn();
+                const std::string formula = damageFormula(a.damage);
+                if (!formula.empty() && formula.find('d') != std::string::npos) {
+                    if (ImGui::SmallButton((a.damage + "##dmg").c_str())) roll(c, a.name + " damage", formula);
+                } else {
+                    ImGui::TextUnformatted(a.damage.c_str());
+                }
+                ImGui::TableNextColumn();
+                ImGui::TextColored(p.textMuted, "%s", a.range.c_str());
+                ImGui::TableNextColumn();
+                ImGui::TextColored(p.textMuted, "%s", a.notes.c_str());
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+        if (remove >= 0) {
+            c.attacks.erase(c.attacks.begin() + remove);
+            markDirty(s);
+        }
+    }
+    if (s.editing && ImGui::SmallButton(ICON_FA_PLUS " Add an attack")) {
+        c.attacks.push_back(
+            {"New attack", signedText(c.proficiencyBonus() + c.modifier(dnd::Str)), "1d6", "5 ft.", ""});
+        markDirty(s);
+    }
+    ImGui::Spacing();
+    ui::SectionLabel("Limited-use features");
+    int remove = -1;
+    for (std::size_t i = 0; i < c.resources.size(); ++i) {
+        auto& r = c.resources[i];
+        ImGui::PushID(static_cast<int>(i));
+        if (s.editing) {
+            bool changed = false;
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+            changed |= ImGui::InputText("##name", &r.name);
+            ImGui::SameLine();
+            changed |= EditInt("Max", r.max, 1, 50, ImGui::GetFontSize() * 5);
+            ImGui::SameLine();
+            changed |= ImGui::Checkbox("Short rest", &r.shortRest);
+            ImGui::SameLine();
+            if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
+            if (changed) markDirty(s);
+        } else {
+            ImGui::Text("%s", r.name.c_str());
+            DrawResourcePips(s, r.max, r.used, "pips");
+            ImGui::SameLine();
+            ImGui::TextColored(p.textMuted, "%s", r.shortRest ? "short rest" : "long rest");
+        }
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        c.resources.erase(c.resources.begin() + remove);
+        markDirty(s);
+    }
+    if (c.resources.empty() && !s.editing) ImGui::TextColored(p.textMuted, "None.");
+    if (s.editing && ImGui::SmallButton(ICON_FA_PLUS " Add a feature with uses")) {
+        c.resources.push_back({"New feature", 1, 0, false});
+        markDirty(s);
+    }
+}
+
+// The first dice of a spell's text: "{@damage 8d6}" / "{@dice 1d8}" -> "8d6".
+std::string firstDice(const std::vector<dnd::EntryNode>& nodes) {
+    for (const auto& n : nodes) {
+        for (const char* tag : {"{@damage ", "{@dice "}) {
+            const auto at = n.text.find(tag);
+            if (at != std::string::npos) {
+                const auto start = at + std::string(tag).size();
+                const auto end = n.text.find_first_of("|}", start);
+                if (end != std::string::npos) return n.text.substr(start, end - start);
+            }
+        }
+        if (auto inner = firstDice(n.children); !inner.empty()) return inner;
+    }
+    return "";
+}
+
+bool mentions(const std::vector<dnd::EntryNode>& nodes, const char* text) {
+    for (const auto& n : nodes)
+        if (dnd::containsIgnoreCase(n.text, text) || mentions(n.children, text)) return true;
+    return false;
+}
+
+void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spell, int slotLevel, ToolContext& ctx) {
+    (void)ctx;
+    if (slotLevel > 0) {
+        auto idx = static_cast<std::size_t>(slotLevel - 1);
+        // A regular slot first, then a pact slot of that level or higher.
+        if (c.slotsUsed[idx] < c.slotsMax[idx]) {
+            ++c.slotsUsed[idx];
+        } else if (c.pactSlots > 0 && c.pactLevel >= slotLevel && c.pactUsed < c.pactSlots) {
+            ++c.pactUsed;
+        } else {
+            Toast("No level " + std::to_string(slotLevel) + " slots left", ToastKind::Warning);
+            return;
+        }
+        markDirty(s);
+    }
+    PushHistory(kPage, ICON_FA_WAND_SPARKLES, "Spell",
+                c.name + " casts " + spell.name + (slotLevel > 0 ? " (level " + std::to_string(slotLevel) + ")" : ""));
+    const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition);
+    if (!entry) return;
+    if (mentions(entry->body, "spell attack")) roll(c, spell.name + " attack", d20(spellAttackBonus(c)));
+    if (const std::string dice = firstDice(entry->body); !dice.empty()) roll(c, spell.name, dice);
+}
+
+void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
+    const Palette& p = palette();
+    const int attack = spellAttackBonus(c);
+    if (!c.spellcastingAbility.empty())
+        ImGui::Text("Spell attack %s  \xc2\xb7  Save DC %d  \xc2\xb7  Ability %s", signedText(attack).c_str(),
+                    8 + attack, upper(c.spellcastingAbility).c_str());
+    if (s.editing) {
+        const char* abilities[] = {"None", "STR", "DEX", "CON", "INT", "WIS", "CHA"};
+        int current = 0;
+        for (std::size_t i = 0; i < 6; ++i)
+            if (c.spellcastingAbility == dnd::kAbilityKeys[i]) current = static_cast<int>(i) + 1;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        if (ImGui::Combo("Spellcasting ability", &current, abilities, 7)) {
+            c.spellcastingAbility = current == 0 ? "" : dnd::kAbilityKeys[static_cast<std::size_t>(current - 1)];
+            markDirty(s);
+        }
+    }
+    // Slots
+    for (std::size_t i = 0; i < 9; ++i) {
+        if (s.editing) {
+            ImGui::PushID(static_cast<int>(i));
+            if (EditInt(("Level " + std::to_string(i + 1) + " slots").c_str(), c.slotsMax[i], 0, 9)) markDirty(s);
+            ImGui::PopID();
+            continue;
+        }
+        if (c.slotsMax[i] == 0) continue;
+        ImGui::Text("Level %zu", i + 1);
+        DrawResourcePips(s, c.slotsMax[i], c.slotsUsed[i], ("slot" + std::to_string(i)).c_str());
+        ImGui::SameLine(0, 18);
+    }
+    if (c.pactSlots > 0 && !s.editing) {
+        ImGui::Text("Pact (level %d)", c.pactLevel);
+        DrawResourcePips(s, c.pactSlots, c.pactUsed, "pact");
+    }
+    if (!s.editing) ImGui::NewLine();
+
+    // Spells by level
+    std::vector<int> order(c.spells.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = static_cast<int>(i);
+    std::stable_sort(order.begin(), order.end(), [&c](int a, int b) {
+        return c.spells[static_cast<std::size_t>(a)].level < c.spells[static_cast<std::size_t>(b)].level;
+    });
+    int lastLevel = -1, remove = -1;
+    for (int idx : order) {
+        auto& spell = c.spells[static_cast<std::size_t>(idx)];
+        if (spell.level != lastLevel) {
+            lastLevel = spell.level;
+            ImGui::Spacing();
+            ui::SectionLabel(spell.level == 0 ? "Cantrips" : ("Level " + std::to_string(spell.level)).c_str());
+        }
+        ImGui::PushID(idx);
+        // Same columns for every row: a compact "prepared" box (a blank for cantrips), name, class, Cast.
+        const float rowX = ImGui::GetCursorPosX();
+        const float em = ImGui::GetFontSize();
+        if (spell.level > 0) {
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+            if (ImGui::Checkbox("##prep", &spell.prepared)) markDirty(s);
+            ImGui::PopStyleVar();
+            ui::Tooltip(spell.alwaysPrepared ? "Always prepared" : "Prepared");
+        } else {
+            ImGui::Dummy(ImVec2(em, em));
+        }
+        ImGui::SameLine(rowX + em * 1.6f);
+        const bool open = s.openSpell == spell.name;
+        if (ImGui::Selectable((spell.name + "##name").c_str(), open, 0, ImVec2(em * 14, 0)))
+            s.openSpell = open ? "" : spell.name;
+        ImGui::SameLine(rowX + em * 16.2f);
+        ImGui::TextColored(p.textMuted, "%s", spell.source.c_str());
+        ImGui::SameLine(rowX + em * 24);
+        if (spell.level == 0) {
+            if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, 0, ctx);
+        } else {
+            if (ImGui::SmallButton("Cast")) ImGui::OpenPopup("cast_level");
+            if (ImGui::BeginPopup("cast_level")) {
+                for (int lv = spell.level; lv <= 9; ++lv) {
+                    const auto i = static_cast<std::size_t>(lv - 1);
+                    const int left =
+                        c.slotsMax[i] - c.slotsUsed[i] + (c.pactLevel == lv ? c.pactSlots - c.pactUsed : 0);
+                    if (c.slotsMax[i] == 0 && c.pactLevel != lv) continue;
+                    if (ImGui::Selectable(
+                            ("Level " + std::to_string(lv) + " (" + std::to_string(left) + " left)").c_str(), false,
+                            left > 0 ? 0 : ImGuiSelectableFlags_Disabled))
+                        castSpell(s, c, spell, lv, ctx);
+                }
+                ImGui::EndPopup();
+            }
+        }
+        if (s.editing) {
+            ImGui::SameLine();
+            if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = idx;
+        }
+        if (open) {
+            ImGui::Indent();
+            if (const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition)) {
+                if (!entry->subtitle.empty()) ImGui::TextColored(p.textMuted, "%s", entry->subtitle.c_str());
+                for (const auto& [k, v] : entry->facts) ImGui::TextWrapped("%s: %s", k.c_str(), v.c_str());
+                DrawEntryNodes(ctx, entry->body, c.name);
+            } else {
+                ImGui::TextColored(p.textMuted, "No details: load the 5etools data in Settings (or it's homebrew).");
+            }
+            ImGui::Unindent();
+        }
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        c.spells.erase(c.spells.begin() + remove);
+        markDirty(s);
+    }
+    if (c.spells.empty()) ImGui::TextColored(p.textMuted, "No spells.");
+    if (s.editing) {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+        const bool enter = ImGui::InputTextWithHint("##newspell", "Add a spell by name", &s.newSpell,
+                                                    ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::SameLine();
+        if ((ImGui::Button("Add") || enter) && !dnd::trim(s.newSpell).empty()) {
+            dnd::CharacterSpell spell;
+            spell.name = dnd::trim(s.newSpell);
+            if (const dnd::RefEntry* e = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition)) {
+                spell.name = e->name;
+                const auto it = e->filters.find("level");
+                if (it != e->filters.end()) spell.level = std::atoi(it->second.c_str());
+            }
+            spell.prepared = true;
+            c.spells.push_back(spell);
+            s.newSpell.clear();
+            markDirty(s);
+        }
+    }
+}
+
+void DrawInventory(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    const char* coins[] = {"CP", "SP", "EP", "GP", "PP"};
+    for (std::size_t i = 0; i < 5; ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(p.textMuted, "%s", coins[i]);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+        if (ImGui::InputInt("##coin", &c.coins[i], 0)) {
+            c.coins[i] = std::max(0, c.coins[i]);
+            markDirty(s);
+        }
+        ImGui::PopID();
+        if (i < 4) ImGui::SameLine();
+    }
+    double weight = 0;
+    for (const auto& item : c.items) weight += item.weight * item.quantity;
+    ImGui::TextColored(p.textMuted, "Carrying %.1f lb (capacity %d lb)", weight, c.abilities[dnd::Str] * 15);
+    if (ImGui::BeginTable("items", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+        ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+        ImGui::TableSetupColumn("Weight", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+        ImGui::TableSetupColumn("Equipped", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+        ImGui::TableSetupColumn("Attuned", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 1.6f);
+        ImGui::TableHeadersRow();
+        int remove = -1;
+        for (std::size_t i = 0; i < c.items.size(); ++i) {
+            auto& item = c.items[i];
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextRow();
+            bool changed = false;
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-1);
+            changed |= ImGui::InputText("##n", &item.name);
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::InputInt("##q", &item.quantity, 0)) {
+                item.quantity = std::max(0, item.quantity);
+                changed = true;
+            }
+            ImGui::TableNextColumn();
+            ImGui::SetNextItemWidth(-1);
+            changed |= ImGui::InputDouble("##w", &item.weight, 0, 0, "%.2g");
+            ImGui::TableNextColumn();
+            changed |= ImGui::Checkbox("##e", &item.equipped);
+            ImGui::TableNextColumn();
+            changed |= ImGui::Checkbox("##a", &item.attuned);
+            ImGui::TableNextColumn();
+            if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
+            if (changed) markDirty(s);
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+        if (remove >= 0) {
+            c.items.erase(c.items.begin() + remove);
+            markDirty(s);
+        }
+    }
+    if (ImGui::SmallButton(ICON_FA_PLUS " Add an item")) {
+        c.items.push_back({"New item", 1, 0, false, false, ""});
+        markDirty(s);
+    }
+}
+
+void EditList(SheetState& s, const char* label, std::vector<std::string>& list) {
+    std::string text;
+    for (const auto& v : list) text += (text.empty() ? "" : ", ") + v;
+    ImGui::SetNextItemWidth(-ImGui::CalcTextSize(label).x - ImGui::GetStyle().ItemInnerSpacing.x * 2);
+    if (ImGui::InputText(label, &text, ImGuiInputTextFlags_EnterReturnsTrue) || ImGui::IsItemDeactivatedAfterEdit()) {
+        list.clear();
+        std::size_t start = 0;
+        while (start <= text.size()) {
+            auto end = text.find(',', start);
+            if (end == std::string::npos) end = text.size();
+            const std::string v = dnd::trim(text.substr(start, end - start));
+            if (!v.empty()) list.push_back(v);
+            start = end + 1;
+        }
+        markDirty(s);
+    }
+}
+
+void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
+    (void)ctx;
+    const Palette& p = palette();
+    ui::SectionLabel("Proficiencies and languages");
+    if (s.editing) {
+        EditList(s, "Armor", c.armorProficiencies);
+        EditList(s, "Weapons", c.weaponProficiencies);
+        EditList(s, "Tools", c.toolProficiencies);
+        EditList(s, "Languages", c.languages);
+        EditList(s, "Senses", c.senses);
+    } else {
+        const auto line = [&p](const char* label, const std::vector<std::string>& list) {
+            if (list.empty()) return;
+            std::string text;
+            for (const auto& v : list) text += (text.empty() ? "" : ", ") + v;
+            ImGui::TextColored(p.textMuted, "%s:", label);
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s", text.c_str());
+        };
+        line("Armor", c.armorProficiencies);
+        line("Weapons", c.weaponProficiencies);
+        line("Tools", c.toolProficiencies);
+        line("Languages", c.languages);
+        line("Senses", c.senses);
+    }
+    ImGui::Spacing();
+    ui::SectionLabel("Features and traits");
+    int remove = -1;
+    for (std::size_t i = 0; i < c.features.size(); ++i) {
+        auto& f = c.features[i];
+        ImGui::PushID(static_cast<int>(i));
+        if (s.editing) {
+            bool changed = false;
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+            changed |= ImGui::InputText("##name", &f.name);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+            changed |= ImGui::InputTextWithHint("##src", "Source", &f.source);
+            ImGui::SameLine();
+            if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
+            changed |= ImGui::InputTextMultiline("##text", &f.text, ImVec2(-1, ImGui::GetFontSize() * 5));
+            if (changed) markDirty(s);
+        } else if (ImGui::CollapsingHeader((f.name + (f.source.empty() ? "" : "  \xc2\xb7  " + f.source)).c_str())) {
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextUnformatted(f.text.c_str());
+            ImGui::PopTextWrapPos();
+        }
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        c.features.erase(c.features.begin() + remove);
+        markDirty(s);
+    }
+    if (s.editing && ImGui::SmallButton(ICON_FA_PLUS " Add a feature")) {
+        c.features.push_back({"New feature", "", ""});
+        markDirty(s);
+    }
+}
+
+void DrawNotes(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    ImGui::TextColored(p.textMuted, "Backstory, personality and anything else (markdown).");
+    if (ImGui::InputTextMultiline("##notes", &c.notes, ImVec2(-1, ImGui::GetFontSize() * 18))) markDirty(s);
+    if (!c.pcNote.empty()) ImGui::TextColored(p.textMuted, "PC note: [[%s]]", c.pcNote.c_str());
+}
+
+bool& newRequested() {
+    static bool requested = false;
+    return requested;
+}
+
+std::string& characterToOpen() {
+    static std::string name;
+    return name;
+}
+
+} // namespace
+
+void OpenCharacterSheet(const std::string& name) { characterToOpen() = name; }
+void StartNewCharacter() { newRequested() = true; }
+std::string TakeCharacterToOpen() { return std::exchange(characterToOpen(), std::string()); }
+
+void DrawCharactersPage(ToolContext& ctx) {
+    SheetState& s = state();
+    const Palette& p = palette();
+    CampaignStore& store = campaigns();
+    if (!store.active()) {
+        ui::EmptyState(ICON_FA_USERS, "Open a campaign on the Campaign page to see its characters.");
+        return;
+    }
+    if (s.generation != store.generation && !s.dirty) reload(s);
+    if (const auto wanted = TakeCharacterToOpen(); !wanted.empty()) {
+        s.selected = wanted;
+        s.editing = false;
+    }
+    if (std::exchange(newRequested(), false)) newCharacter(s);
+
+    const float listWidth = ImGui::GetFontSize() * 13;
+    ImGui::BeginChild("char_list", ImVec2(listWidth, 0), ImGuiChildFlags_Borders);
+    DrawList(s);
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginChild("sheet", ImVec2(0, 0));
+    auto it =
+        std::find_if(s.characters.begin(), s.characters.end(), [&s](const auto& c) { return c.name == s.selected; });
+    if (it == s.characters.end()) {
+        ImGui::TextColored(p.textMuted, "Pick a character, or make a new one.");
+        ImGui::EndChild();
+        DrawDdbImportDialog();
+        return;
+    }
+    dnd::Character& c = *it;
+    const auto index = static_cast<std::size_t>(it - s.characters.begin());
+
+    // Toolbar
+    if (ui::IconButton(s.editing ? ICON_FA_CHECK : ICON_FA_PEN, s.editing ? "Done editing" : "Edit the sheet",
+                       s.editing))
+        s.editing = !s.editing;
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_MUG_HOT, "Short rest: pact slots and short-rest features")) {
+        dnd::PartyMember m = dnd::toPartyMember(c);
+        m.shortRest();
+        dnd::applyPartyMember(c, m);
+        markDirty(s);
+        Toast(c.name + " took a short rest", ToastKind::Success);
+    }
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_BED, "Long rest: HP, slots, features and half the hit dice")) {
+        dnd::PartyMember m = dnd::toPartyMember(c);
+        m.longRest();
+        dnd::applyPartyMember(c, m);
+        c.hp = c.maxHp;
+        c.tempHp = 0;
+        c.deathSaveSuccesses = c.deathSaveFailures = 0;
+        for (auto& k : c.classes) k.hitDiceUsed = std::max(0, k.hitDiceUsed - std::max(1, k.level / 2));
+        markDirty(s);
+        Toast(c.name + " took a long rest", ToastKind::Success);
+    }
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_TRASH, "Remove this character")) {
+        const std::string file = c.file, name = c.name;
+        ui::RequestConfirm("Remove " + name + "?", "Deletes the character file. The PC note is not touched.", "Remove",
+                           [file] {
+                               dnd::PartyMember m;
+                               m.file = file;
+                               campaigns().campaign->removeMember(m);
+                               campaigns().reload();
+                           });
+    }
+    if (s.dirty) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "Saving...");
+    }
+
+    DrawIdentity(s, c);
+    ImGui::Spacing();
+    DrawCombatNumbers(s, c, ctx.dpiScale);
+    ImGui::Spacing();
+    DrawScores(s, c);
+    ImGui::Spacing();
+    DrawSkills(s, c);
+    ImGui::Spacing();
+
+    if (ImGui::BeginTabBar("sheet_tabs")) {
+        if (ImGui::BeginTabItem(ICON_FA_KHANDA "  Actions")) {
+            DrawActions(s, c);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem(ICON_FA_WAND_SPARKLES "  Spells")) {
+            DrawSpells(s, c, ctx);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem(ICON_FA_SACK_DOLLAR "  Inventory")) {
+            DrawInventory(s, c);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem(ICON_FA_SCROLL "  Features")) {
+            DrawFeatures(s, c, ctx);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem(ICON_FA_FEATHER "  Notes")) {
+            DrawNotes(s, c);
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
+    ImGui::EndChild();
+
+    // Save shortly after the last change (not while a text field is being typed in).
+    if (s.dirty && ImGui::GetTime() - s.dirtyAt > 0.8 && !ImGui::IsAnyItemActive()) saveNow(s, c, index);
+    DrawDdbImportDialog();
+}
+
+} // namespace MyApp

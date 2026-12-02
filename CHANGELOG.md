@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.25.3 - 2026-12-02
+
+- Character sheets (#154). A new Characters page shows each party member's full sheet. At the top are hit points (Damage, Heal and Temp HP, plus death saves at 0 HP), AC, initiative, speed, proficiency bonus and passive Perception, along with inspiration and conditions. Below them are the ability scores, saves and skills. Click any score, save, skill or the initiative to roll it; rolls go to the roll history, labelled with the character's name. The tabs hold:
+  - Actions: attacks with hit and damage rolls, and limited-use features as pips.
+  - Spells: slots, prepared spells, 5etools details, and Cast, which spends a slot at the level you pick and rolls the spell attack and damage.
+  - Inventory: coins, items, weight carried.
+  - Features: proficiencies, languages, class and species features.
+  - Notes.
+
+  Short and long rests reset what they should. The pencil makes everything editable: name, classes, scores, proficiencies, HP and more. Changes save by themselves a moment after you stop typing. On the Campaign page, the party card's pencil and "New character" now open this page.
+
 ## 0.25.2 - 2026-12-02
 
 - Import from D&D Beyond (#153). On the Campaign page, "Import from D&D Beyond" brings a character into the party: paste its link (the character has to be set to Public for a moment) or pick a saved JSON file. The sheet is worked out the way D&D Beyond shows it: ability scores with species bonuses, saves and skills (including what a multiclass does and doesn't get), proficiencies and languages, AC from worn armor and items, HP, speed, senses, spell slots from your class levels, prepared spells, weapon attacks with to-hit and damage, breath weapons and other save actions, limited-use features as resources, items and coins, class and species features, and the traits and notes tabs. It's a one-time import: after that the app's character is the real one. A PC note with the character's name gets linked and receives its Sheet section. Importing a character that's already in the party asks before replacing it.
