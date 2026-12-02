@@ -27,7 +27,7 @@ jobs:
     name: Windows portable zip
     needs: version
     runs-on: ubuntu-latest
-    timeout-minutes: 25 # a stuck runner fails instead of hanging
+    timeout-minutes: 35 # a stuck runner fails instead of hanging
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -35,8 +35,8 @@ jobs:
         with:
           submodules: recursive
       - name: Install tools
-        timeout-minutes: 10 # package mirrors sometimes hang
-        run: sudo apt-get update && sudo apt-get install -y mingw-w64 zip
+        timeout-minutes: 20 # package mirrors are sometimes slow or hang
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix zip
       - name: Build
         run: |
           cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64.cmake \
