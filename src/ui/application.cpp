@@ -47,7 +47,8 @@ struct Page {
     bool inWorkspace = false; // shown as a docked window in workspace mode
     bool hidden = false;      // not listed in the sidebar (developer pages)
     int focusTab = 0;         // frames left to bring its workspace tab to the front (a new tab needs a couple)
-                              // Keep last: pages use positional initializers.
+    bool quickTool = false;   // a tab on the Quick Tools page (its own workspace tab in workspace mode)
+                              // Keep these last: pages use positional initializers.
 };
 
 struct AppState {
@@ -59,7 +60,11 @@ struct AppState {
     bool resetWorkspaceLayout = false;
     float dpiScale = 1.0f;
     bool runDemo = false;
+    bool selectQuickTab = true; // bring settings().quickToolsTab to the front on the Quick Tools page
 };
+
+void DrawQuickToolsPage(ToolContext& ctx);
+void goTo(AppState& app, const char* id);
 
 AppState& state() {
     static AppState s = [] {
@@ -75,6 +80,8 @@ AppState& state() {
              DrawTablesPage},
             {"reference", ICON_FA_BOOK, "Reference", "Spells, items, monsters, rules and character options",
              DrawReferencePage},
+            {"quicktools", ICON_FA_TOOLBOX, "Quick Tools", "Dice, DCs, ability scores and spells in one place",
+             DrawQuickToolsPage},
             {"dice", ICON_FA_DICE, "Dice Roller", "Any formula, advantage, macros, statistics and note tables",
              DrawDicePage},
             {"dc", ICON_FA_DICE_D20, "DC Randomizer", "Roll a difficulty class for any challenge", DrawDCPage},
@@ -93,13 +100,27 @@ AppState& state() {
              false, false, false, true},
         };
         a.settingsPage = {"settings", ICON_FA_GEAR, "Settings", "Appearance and data sources", DrawSettingsPage, false};
-        for (Page& p : a.pages)
+        for (Page& p : a.pages) {
             p.inWorkspace = !std::strcmp(p.id, "dc") || !std::strcmp(p.id, "abilities") ||
                             !std::strcmp(p.id, "encounter") || !std::strcmp(p.id, "loot");
+            p.quickTool = !std::strcmp(p.id, "dice") || !std::strcmp(p.id, "dc") || !std::strcmp(p.id, "abilities") ||
+                          !std::strcmp(p.id, "spells");
+        }
         return a;
     }();
     return s;
 }
+
+// Sidebar entries: Quick Tools on a single page, its tools one by one in workspace mode.
+bool listedInSidebar(const AppState& app, const Page& page) {
+    if (page.hidden) return false;
+    if (page.quickTool) return app.workspace;
+    if (!std::strcmp(page.id, "quicktools")) return !app.workspace;
+    return true;
+}
+
+// Pages with Ctrl+number shortcuts (the single-page list, so the numbers never shift).
+bool hasPageShortcut(const Page& page) { return !page.hidden && !page.quickTool; }
 
 Page* findPage(const std::string& id) {
     AppState& app = state();
@@ -182,7 +203,7 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
     ImGui::BeginChild("##pages", ImVec2(0, std::max(rowHeight, ImGui::GetContentRegionAvail().y - bottomHeight)),
                       ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
     for (Page& page : app.pages) {
-        if (page.hidden) continue;
+        if (!listedInSidebar(app, page)) continue;
         const bool active = !app.workspace ? app.current == page.id : page.inWorkspace;
         if (NavItem(page.id, page.icon, page.label, active, collapsed)) {
             if (app.workspace) {
@@ -364,6 +385,31 @@ void DrawWorkspace(AppState& app, ToolContext& ctx) {
     }
 }
 
+// Dice, DC, Abilities and Spells as tabs; the last tab is remembered across launches.
+void DrawQuickToolsPage(ToolContext& ctx) {
+    AppState& app = state();
+    dnd::Settings& prefs = settings();
+    if (!ImGui::BeginTabBar("##quicktools")) return;
+    const bool selecting = app.selectQuickTab;
+    for (Page& page : app.pages) {
+        if (!page.quickTool) continue;
+        const std::string label = std::string(page.icon) + "  " + page.label + "###qt_" + page.id;
+        const ImGuiTabItemFlags flags = selecting && prefs.quickToolsTab == page.id ? ImGuiTabItemFlags_SetSelected : 0;
+        if (!ImGui::BeginTabItem(label.c_str(), nullptr, flags)) continue;
+        if (!selecting && prefs.quickToolsTab != page.id) {
+            prefs.quickToolsTab = page.id;
+            saveSettings();
+        }
+        ImGui::Spacing();
+        ImGui::BeginChild(("##qt_page_" + std::string(page.id)).c_str(), ImVec2(0, 0), ImGuiChildFlags_None);
+        page.draw(ctx);
+        ImGui::EndChild();
+        ImGui::EndTabItem();
+    }
+    app.selectQuickTab = false;
+    ImGui::EndTabBar();
+}
+
 void DrawPageContent(AppState& app, Page& page, ToolContext& ctx) {
     if (page.poppedOut) {
         const Palette& p = palette();
@@ -379,6 +425,7 @@ void DrawPageContent(AppState& app, Page& page, ToolContext& ctx) {
 }
 
 void DrawMainArea(AppState& app, ToolContext& ctx, const ImVec2& pos, const ImVec2& size) {
+    if (const Page* tool = findPage(app.current); tool && tool->quickTool) goTo(app, tool->id);
     Page* page = findPage(app.current);
     if (!page) {
         app.current = "home";
@@ -487,6 +534,18 @@ std::string& pendingPage() {
 // Shows a page: in workspace mode as a (focused) tab, otherwise as the current page.
 // Settings isn't a workspace tab, so it always leaves the workspace.
 void goTo(AppState& app, const char* id) {
+    // Quick Tools in workspace mode: the tool from its last tab.
+    if (app.workspace && !std::strcmp(id, "quicktools")) id = settings().quickToolsTab.c_str();
+    const Page* target = findPage(id);
+    if (!app.workspace && target && target->quickTool) { // a tab on the Quick Tools page
+        if (settings().quickToolsTab != id) {
+            settings().quickToolsTab = id;
+            saveSettings();
+        }
+        app.selectQuickTab = true;
+        app.current = "quicktools";
+        return;
+    }
     if (app.workspace)
         for (Page& page : app.pages)
             if (!page.hidden && !std::strcmp(page.id, id)) {
@@ -526,7 +585,7 @@ void HandleShortcuts(AppState& app) {
         RequestFullscreenToggle();
     int visible = 0;
     for (const Page& page : app.pages) {
-        if (page.hidden) continue;
+        if (!hasPageShortcut(page)) continue;
         // Ctrl+1 ... Ctrl+9, then Ctrl+0 for the tenth page.
         const ImGuiKey key = visible < 9 ? static_cast<ImGuiKey>(ImGuiKey_1 + visible) : ImGuiKey_0;
         if (visible < 10 && ImGui::Shortcut(ImGuiMod_Ctrl | key, global)) goTo(app, page.id);
@@ -539,10 +598,12 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
     int visible = 0;
     for (const Page& page : app.pages) {
         if (page.hidden) continue;
-        ++visible;
+        const bool shortcut = hasPageShortcut(page);
+        if (shortcut) ++visible;
         const char* id = page.id;
         commands.push_back({std::string("Go to ") + page.label,
-                            visible <= 9    ? "Ctrl+" + std::to_string(visible)
+                            !shortcut       ? ""
+                            : visible <= 9  ? "Ctrl+" + std::to_string(visible)
                             : visible == 10 ? "Ctrl+0"
                                             : "",
                             [&app, id] { goTo(app, id); }});
@@ -760,7 +821,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     screenshotFlag() = options.screenshotMode;
     AppState& app = state();
     app.dpiScale = dpiScale;
-    if (!options.page.empty() && findPage(options.page)) app.current = options.page;
+    if (!options.page.empty() && findPage(options.page)) goTo(app, options.page.c_str());
     if (options.page == "workspace") app.workspace = true;
     if (!options.demo) LoadSession(); // demo screenshots start from a clean slate
     campaigns().ensureOpened();
