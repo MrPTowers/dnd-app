@@ -296,20 +296,32 @@ void DrawResults(NamePageState& s) {
     const int columns = std::max(1, static_cast<int>(avail / (ImGui::GetFontSize() * 15)));
     const float cardW = (avail - spacing * (columns - 1)) / columns;
     const Palette& p = palette();
+    // Room for the name left of the buttons; long names wrap to two lines (taller cards).
+    const bool vaultReady = vaultStore().ready();
+    const float buttonsW = ImGui::GetFrameHeight() * (vaultReady ? 3 : 2) + spacing * (vaultReady ? 2 : 1) + 10.0f;
+    const float nameW = std::max(ImGui::GetFontSize() * 4, cardW - buttonsW - ImGui::GetStyle().WindowPadding.x * 2);
+    bool wrap = false;
+    {
+        ScopedFont font(fonts().heading, 1.1f);
+        for (const auto& name : s.results) wrap = wrap || ImGui::CalcTextSize(name.c_str()).x > nameW;
+    }
+    const float cardH = ImGui::GetFontSize() * (wrap ? 4.4f : 3.2f);
     for (std::size_t i = 0; i < s.results.size(); ++i) {
         if (i % static_cast<std::size_t>(columns) != 0) ImGui::SameLine();
         const std::string& name = s.results[i];
         ImGui::PushID(static_cast<int>(i));
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::Mix(p.surfaceRaised, p.border, 0.2f));
-        ImGui::BeginChild("##name", ImVec2(cardW, ImGui::GetFontSize() * 3.2f), ImGuiChildFlags_Borders,
-                          ImGuiWindowFlags_NoScrollbar);
+        ImGui::BeginChild("##name", ImVec2(cardW, cardH), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
         ImGui::PopStyleColor();
         {
             ScopedFont font(fonts().heading, 1.1f);
-            ImGui::SetCursorPosY((ImGui::GetWindowHeight() - ImGui::GetFontSize()) * 0.5f);
+            const ImVec2 size = ImGui::CalcTextSize(name.c_str(), nullptr, false, nameW);
+            ImGui::SetCursorPosY((ImGui::GetWindowHeight() - size.y) * 0.5f);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + nameW);
             ImGui::TextUnformatted(name.c_str());
+            ImGui::PopTextWrapPos();
         }
-        const bool vault = vaultStore().ready();
+        const bool vault = vaultReady;
         const dnd::VaultNote* existing = vault ? vaultStore().index().resolve(name) : nullptr;
         const float buttons = ImGui::GetFrameHeight() * (vault ? 3 : 2) + spacing * (vault ? 2 : 1);
         ImGui::SameLine(ImGui::GetWindowWidth() - buttons - 10.0f);
