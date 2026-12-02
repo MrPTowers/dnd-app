@@ -55,3 +55,25 @@ TEST(map_route_hit_testing) {
     CHECK(dnd::nearestLeg(route, {50, 50}, 5) == -1);
     CHECK(dnd::nearestLeg({{1, 1}}, {1, 1}, 5) == -1); // no legs
 }
+
+TEST(map_route_saved_route_note) {
+    dnd::SavedRoute r;
+    r.name = "Pass to Ravenmoor";
+    r.map = "Maps/Sagar.png";
+    r.color = "#d4a24c";
+    r.points = {{0, 0}, {30, 40}, {30, 100.5}};
+    r.stops = {"Oakvale", "", "Ravenmoor"};
+    const auto back = dnd::parseRouteBlock(dnd::serializeRouteBlock(r));
+    CHECK(back && back->name == r.name && back->map == r.map && back->color == r.color);
+    CHECK(back->points.size() == 3 && back->points[2].y == 100.5 && back->stops[2] == "Ravenmoor");
+    const std::string text = dnd::routeNoteText(r, {0.5, "mi"});
+    CHECK(text.find("  - route") != std::string::npos && text.find("map: \"[[Maps/Sagar.png]]\"") != std::string::npos);
+    CHECK(text.find("![[Maps/Sagar.png]]") != std::string::npos);
+    CHECK(text.find("| 1 | [[Oakvale]] | Waypoint 2 | 25.0 |") != std::string::npos); // 50 px * 0.5
+    CHECK(text.find("**Total:** 55.2 miles") != std::string::npos);
+    CHECK(text.find("**Stops:** [[Oakvale]], [[Ravenmoor]]") != std::string::npos);
+    const auto found = dnd::findRouteBlock(text);
+    CHECK(found && found->points.size() == 3);
+    CHECK(!dnd::parseRouteBlock("name: x\nmap: m.png\n")); // no points
+    CHECK(!dnd::findRouteBlock("no block here"));
+}

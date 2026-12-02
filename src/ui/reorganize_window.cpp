@@ -286,8 +286,8 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
 void DrawNewNoteFolders() {
     ImGui::Spacing();
     ui::SectionLabel("New notes go to");
-    static const char* kinds[][2] = {
-        {"npc", "NPCs"}, {"monster", "Monsters"}, {"session", "Sessions"}, {"shop", "Shops"}, {"item", "Items"}};
+    static const char* kinds[][2] = {{"npc", "NPCs"},   {"monster", "Monsters"}, {"session", "Sessions"},
+                                     {"shop", "Shops"}, {"item", "Items"},       {"route", "Routes"}};
     for (const auto& k : kinds) {
         const std::string folder = LayoutFolder(k[0]);
         ImGui::TextColored(palette().textMuted, "%s:", k[1]);
