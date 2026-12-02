@@ -17,6 +17,9 @@ namespace dnd {
 
 struct Character;
 
+// The player page itself (HTML), for serving it elsewhere (the cloud pages).
+const char* playerPageHtml();
+
 // A new secret for a player link: 16 letters and digits.
 std::string newPlayerToken();
 
@@ -60,10 +63,10 @@ struct PlayerSheetSite {
 };
 
 // Answers one request. Under /<code>/ (read-only) and /c/<token>/ (a player's own link): the page,
-// party.json (`?v=` with the last version answers {"v":...} alone when nothing changed),
-// view.json, feed.json and the handout image. /<code>/state.json is the Player View state, which
-// other pages (a TaleSpire Symbiote) may read cross-origin. POST /c/<token>/action queues the
-// player's action in `actions` (a TaleSpire roll's reply carries its talespire:// link).
+// live.json (the party's sheets, the roll feed and the Player View in one) and the handout image.
+// /<code>/state.json is the Player View state, which other pages (a TaleSpire Symbiote) may read
+// cross-origin. POST /c/<token>/action queues the player's action in `actions` (a TaleSpire roll's
+// reply carries its talespire:// link and dice).
 HttpResponse handlePlayerSiteRequest(const std::string& request, const std::string& code, const PlayerSheetSite& site,
                                      std::vector<PlayerAction>& actions);
 

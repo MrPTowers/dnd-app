@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.26.5 - 2026-12-02
+
+- Player pages that work anywhere (#162). Settings > Player pages anywhere: paste a Cloudflare API token (free account, "Edit Cloudflare Workers" template) and the app puts the player pages on your own Cloudflare account. Player links then never change and work any time, even with the app closed. While the app is open, players' edits and rolls come in live. While it's closed, the pages keep working: changes are saved, dice are rolled there and shown to the party, and the app takes everything in the next time you open the campaign (with a note of how many changes came in). Each campaign has its own links. The page shows when the DM's app is closed. Image handouts and the journey map only show on the network page. The app updates the cloud pages by itself when a new version needs it.
+- The player page now gets everything in one request, and in the cloud it updates the moment something changes.
+
 ## 0.26.4 - 2026-12-02
 
 - Player Symbiote for TaleSpire (#161). A new "DnD Toolbox Player" Symbiote for players, released as its own zip (no app needed). Players paste their player link once, and their page opens inside TaleSpire. Rolls on it (scores, saves, skills, attacks, the dice tray and saved rolls) go straight into TaleSpire's dice tray as that player, without the dice-link prompt. "Roll in the dice tray" is on by default there. Settings > TaleSpire Symbiote has the download link and can install it on this computer to try it. A formula TaleSpire can't roll, such as 4d6kh3, is now rolled in the app instead of being lost.

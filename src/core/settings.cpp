@@ -52,6 +52,12 @@ void Settings::readFrom(const Config& cfg) {
     campaignFolder = cfg.get("campaign_folder", campaignFolder);
     lastSeenVersion = cfg.get("last_seen_version", lastSeenVersion);
     symbioteToken = cfg.get("symbiote_token", symbioteToken);
+    cloudToken = cfg.get("cloud_token", cloudToken);
+    cloudAccount = cfg.get("cloud_account", cloudAccount);
+    cloudUrl = cfg.get("cloud_url", cloudUrl);
+    cloudSyncKey = cfg.get("cloud_sync_key", cloudSyncKey);
+    cloudCampaigns = cfg.get("cloud_campaigns", cloudCampaigns);
+    cloudPaused = toBool(cfg.get("cloud_paused"), cloudPaused);
     autoUpdateCheck = toBool(cfg.get("auto_update_check"), autoUpdateCheck);
     shareDmRolls = toBool(cfg.get("share_dm_rolls"), shareDmRolls);
     try {
@@ -91,6 +97,12 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("campaign_folder", campaignFolder);
     cfg.set("last_seen_version", lastSeenVersion);
     cfg.set("symbiote_token", symbioteToken);
+    cfg.set("cloud_token", cloudToken);
+    cfg.set("cloud_account", cloudAccount);
+    cfg.set("cloud_url", cloudUrl);
+    cfg.set("cloud_sync_key", cloudSyncKey);
+    cfg.set("cloud_campaigns", cloudCampaigns);
+    cfg.set("cloud_paused", cloudPaused ? "true" : "false");
     cfg.set("auto_update_check", autoUpdateCheck ? "true" : "false");
     cfg.set("share_dm_rolls", shareDmRolls ? "true" : "false");
     cfg.set("last_update_check", std::to_string(lastUpdateCheck));

@@ -1,0 +1,499 @@
+// Player pages in the cloud: the setup (deploying the Worker on the DM's Cloudflare account) and the
+// sync with it. Requests run on background threads through the system curl; the UI thread only
+// swaps data with them under a lock.
+
+#include "ui/cloud_sync.h"
+
+#include "core/config.h"
+#include "core/http_client.h"
+#include "core/log.h"
+#include "core/player_sheet.h"
+#include "core/storage.h"
+#include "ui/app_state.h"
+#include "ui/campaign_store.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+#include "ui/widgets.h"
+#include "ui/window_utils.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <utility>
+
+namespace MyApp {
+
+namespace {
+
+using json = nlohmann::json;
+
+const char* kApi = "https://api.cloudflare.com/client/v4";
+
+// ---- deploying the Worker --------------------------------------------------------------------------
+
+struct Deploy {
+    std::mutex mutex;
+    std::string step;         // what it's doing now
+    bool done = false;        // finished (look at error / url)
+    std::string error;        // why it failed ("" = it worked)
+    std::string warning;      // it worked, but something needs the DM
+    std::string url, account; // the result
+};
+
+std::string cloudflareError(const dnd::HttpResult& r) {
+    if (!r.error.empty()) return r.error;
+    const json j = json::parse(r.body, nullptr, false);
+    if (j.is_object() && j.contains("errors") && j["errors"].is_array() && !j["errors"].empty()) {
+        const auto& e = j["errors"][0];
+        return e.value("message", std::string("error")) + " (code " + std::to_string(e.value("code", 0)) + ")";
+    }
+    return "Cloudflare answered " + std::to_string(r.status);
+}
+
+json cloudflareResult(const dnd::HttpResult& r) {
+    const json j = json::parse(r.body, nullptr, false);
+    return j.is_object() && j.value("success", false) && j.contains("result") ? j["result"] : json();
+}
+
+// Runs on its own thread: account, workers.dev subdomain, upload, turn on the address, check it.
+void runDeploy(const std::shared_ptr<Deploy>& d, const std::string& token, std::string account,
+               const std::string& syncKey) {
+    const auto step = [&d](const std::string& text) {
+        const std::lock_guard<std::mutex> lock(d->mutex);
+        d->step = text;
+    };
+    const auto fail = [&d](const std::string& text) {
+        const std::lock_guard<std::mutex> lock(d->mutex);
+        d->error = text;
+        d->done = true;
+    };
+    const std::string auth = "Authorization: Bearer " + token;
+    const auto get = [&auth](const std::string& url) { return dnd::httpRequest({"GET", url, {auth}, "", {}, 30}); };
+
+    if (account.empty()) {
+        step("Finding your Cloudflare account...");
+        const auto r = get(std::string(kApi) + "/accounts");
+        const json result = cloudflareResult(r);
+        if (!result.is_array() || result.empty()) {
+            fail("Couldn't read your account: " + cloudflareError(r) +
+                 ". Check the token and that it has the \"Edit Cloudflare Workers\" permissions.");
+            return;
+        }
+        account = result[0].value("id", std::string());
+    }
+    const std::string accountApi = std::string(kApi) + "/accounts/" + account;
+
+    step("Finding your workers.dev address...");
+    auto r = get(accountApi + "/workers/subdomain");
+    std::string subdomain =
+        cloudflareResult(r).is_object() ? cloudflareResult(r).value("subdomain", std::string()) : "";
+    if (subdomain.empty()) {
+        step("Making your workers.dev address...");
+        const std::string wanted = "dnd-" + dnd::newCloudKey(8);
+        r = dnd::httpRequest({"PUT",
+                              accountApi + "/workers/subdomain",
+                              {auth, "Content-Type: application/json"},
+                              json{{"subdomain", wanted}}.dump(),
+                              {},
+                              30});
+        if (!cloudflareResult(r).is_object()) {
+            fail("Couldn't make a workers.dev address: " + cloudflareError(r));
+            return;
+        }
+        subdomain = cloudflareResult(r).value("subdomain", wanted);
+    }
+
+    step("Uploading the player pages...");
+    const auto source = dnd::readFile(dnd::resolveAssetPath("cloud/worker.mjs"));
+    if (!source) {
+        fail("The app's cloud/worker.mjs file is missing; reinstall the app.");
+        return;
+    }
+    const std::string scriptApi = accountApi + "/workers/scripts/" + dnd::kCloudWorkerName;
+    const auto upload = [&](bool migration) {
+        return dnd::httpRequest({"PUT",
+                                 scriptApi,
+                                 {auth},
+                                 "",
+                                 {{"metadata", dnd::cloudWorkerMetadata(syncKey, migration), "application/json", ""},
+                                  {"worker.mjs", *source, "application/javascript+module", "worker.mjs"}},
+                                 60});
+    };
+    r = upload(true);
+    if (!cloudflareResult(r).is_object() && cloudflareError(r).find("igration") != std::string::npos)
+        r = upload(false); // already deployed once: the class exists
+    if (!cloudflareResult(r).is_object()) {
+        fail("Couldn't upload the Worker: " + cloudflareError(r));
+        return;
+    }
+
+    step("Turning on the address...");
+    r = dnd::httpRequest({"POST",
+                          scriptApi + "/subdomain",
+                          {auth, "Content-Type: application/json"},
+                          R"({"enabled":true,"previews_enabled":false})",
+                          {},
+                          30});
+    std::string warning;
+    if (r.status != 200)
+        warning = "Cloudflare didn't confirm the workers.dev address (" + cloudflareError(r) +
+                  "). If player links don't open, turn on \"workers.dev\" for the dnd-toolbox Worker in the "
+                  "Cloudflare dashboard (Workers & Pages, dnd-toolbox, Settings, Domains & Routes).";
+
+    const std::string url = dnd::cloudWorkerUrl(subdomain);
+    step("Checking the address (a new one can take a minute)...");
+    bool reachable = false;
+    for (int i = 0; i < 12 && !reachable; ++i) {
+        const auto check = dnd::httpRequest({"GET", url + "api/version", {}, "", {}, 15});
+        reachable = check.status == 200 && check.body.find("version") != std::string::npos;
+        if (!reachable) std::this_thread::sleep_for(std::chrono::seconds(5));
+    }
+    if (!reachable && warning.empty())
+        warning = "The address doesn't answer yet. New workers.dev addresses can take a few minutes; the app "
+                  "keeps trying.";
+    const std::lock_guard<std::mutex> lock(d->mutex);
+    d->url = url;
+    d->account = account;
+    d->warning = warning;
+    d->done = true;
+}
+
+// ---- syncing -----------------------------------------------------------------------------------------
+
+struct Sync {
+    std::string base; // https://.../p/<key>/
+    std::string syncKey;
+    std::atomic<bool> running{true};
+    std::atomic<bool> reachable{false};
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::string pending; // next push body
+    bool hasPending = false;
+    std::vector<dnd::CloudAction> actions; // pulled, not yet taken
+    long long applied = 0, fetched = 0;    // what the app applied / already has
+    std::string lastError;
+};
+
+dnd::HttpResult post(const Sync& s, const std::string& path, const std::string& body, int timeout) {
+    return dnd::httpRequest(
+        {"POST", s.base + path, {"X-Sync-Key: " + s.syncKey, "Content-Type: application/json"}, body, {}, timeout});
+}
+
+void note(Sync& s, const dnd::HttpResult& r) {
+    const bool ok = r.status == 200;
+    if (ok != s.reachable.load()) {
+        if (!ok) dnd::log::warning("Cloud sync: " + (r.error.empty() ? "status " + std::to_string(r.status) : r.error));
+        s.reachable = ok;
+    }
+}
+
+void pullLoop(const std::shared_ptr<Sync>& s) {
+    while (s->running) {
+        long long ack = 0, after = 0;
+        {
+            const std::lock_guard<std::mutex> lock(s->mutex);
+            ack = s->applied;
+            after = s->fetched;
+        }
+        const auto r = post(*s, "api/pull", json{{"ack", ack}, {"after", after}, {"wait", true}}.dump(), 35);
+        note(*s, r);
+        const auto actions = r.status == 200 ? dnd::parseCloudPull(r.body) : std::nullopt;
+        if (!actions) {
+            std::unique_lock<std::mutex> lock(s->mutex);
+            s->wake.wait_for(lock, std::chrono::seconds(5), [&s] { return !s->running; });
+            continue;
+        }
+        const std::lock_guard<std::mutex> lock(s->mutex);
+        for (const auto& a : *actions)
+            if (a.seq > s->fetched) {
+                s->actions.push_back(a);
+                s->fetched = a.seq;
+            }
+    }
+}
+
+void pushLoop(const std::shared_ptr<Sync>& s) {
+    while (s->running) {
+        std::string body;
+        {
+            std::unique_lock<std::mutex> lock(s->mutex);
+            s->wake.wait(lock, [&s] { return !s->running || s->hasPending; });
+            if (!s->running) return;
+            body = std::move(s->pending);
+            s->hasPending = false;
+        }
+        const auto r = post(*s, "api/push", body, 30);
+        note(*s, r);
+        if (r.status != 200) {
+            std::unique_lock<std::mutex> lock(s->mutex);
+            if (!s->hasPending) { // try again with this, unless something newer came
+                s->pending = std::move(body);
+                s->hasPending = true;
+            }
+            s->wake.wait_for(lock, std::chrono::seconds(5), [&s] { return !s->running; });
+        }
+    }
+}
+
+struct CloudState {
+    std::shared_ptr<Sync> sync; // the open campaign's sync, if any
+    std::string campaign;       // its folder
+    std::string key, code;      // its campaign key and shared-page code
+    std::size_t partyHash = 0, viewHash = 0;
+    bool pageSent = false;
+    std::string viewJson = "{}";
+    std::shared_ptr<Deploy> deploy; // a setup or update running
+    bool versionChecked = false;
+    char tokenInput[256] = {};
+};
+
+std::atomic<bool> cloudUpdateWanted{false}; // set by the version check thread
+
+CloudState& cloud() {
+    static CloudState s;
+    return s;
+}
+
+void stopSync() {
+    CloudState& c = cloud();
+    if (!c.sync) return;
+    c.sync->running = false;
+    c.sync->wake.notify_all();
+    c.sync.reset(); // its threads end once their request returns
+}
+
+// The campaign's key and shared-page code, made on first use.
+void campaignKeys(const std::string& folder, std::string& key, std::string& code) {
+    json all = json::parse(settings().cloudCampaigns, nullptr, false);
+    if (!all.is_object()) all = json::object();
+    json& entry = all[folder];
+    if (!entry.is_object() || entry.value("key", std::string()).empty()) {
+        entry = {{"key", dnd::newCloudKey(16)}, {"code", dnd::newCloudKey(12)}};
+        settings().cloudCampaigns = all.dump();
+        saveSettings();
+    }
+    key = entry.value("key", std::string());
+    code = entry.value("code", std::string());
+}
+
+void startDeploy() {
+    CloudState& c = cloud();
+    if (c.deploy && !c.deploy->done) return;
+    if (settings().cloudSyncKey.empty()) {
+        settings().cloudSyncKey = dnd::newCloudKey(32);
+        saveSettings();
+    }
+    c.deploy = std::make_shared<Deploy>();
+    std::thread(runDeploy, c.deploy, settings().cloudToken, settings().cloudAccount, settings().cloudSyncKey).detach();
+}
+
+} // namespace
+
+bool CloudSyncActive() { return cloud().sync != nullptr; }
+bool CloudSyncReachable() { return cloud().sync && cloud().sync->reachable; }
+
+std::string CloudPlayerBaseUrl() { return cloud().sync ? cloud().sync->base : ""; }
+std::string CloudSharedUrl() { return cloud().sync ? cloud().sync->base + "v/" + cloud().code + "/" : ""; }
+
+void CloudSyncTick() {
+    CloudState& c = cloud();
+    if (c.deploy) {
+        bool done = false;
+        std::string error, warning, url, account;
+        {
+            const std::lock_guard<std::mutex> lock(c.deploy->mutex);
+            done = c.deploy->done;
+            error = c.deploy->error;
+            warning = c.deploy->warning;
+            url = c.deploy->url;
+            account = c.deploy->account;
+        }
+        if (done && !url.empty() && settings().cloudUrl != url) {
+            const bool first = settings().cloudUrl.empty();
+            settings().cloudUrl = url;
+            settings().cloudAccount = account;
+            saveSettings();
+            dnd::log::info("Player pages deployed to " + url);
+            Toast(first ? "Player pages are online: player links now work anywhere" : "Player pages updated",
+                  ToastKind::Success);
+            stopSync(); // restart on the new address
+        }
+    }
+    if (cloudUpdateWanted.exchange(false)) startDeploy();
+    const dnd::Settings& st = settings();
+    const bool wanted = !st.cloudUrl.empty() && !st.cloudPaused && !st.cloudSyncKey.empty() && campaigns().active();
+    if (!wanted) {
+        stopSync();
+        return;
+    }
+    if (!c.sync || c.campaign != st.campaignFolder) {
+        stopSync();
+        c.campaign = st.campaignFolder;
+        campaignKeys(c.campaign, c.key, c.code);
+        auto s = std::make_shared<Sync>();
+        s->base = st.cloudUrl + "p/" + c.key + "/";
+        s->syncKey = st.cloudSyncKey;
+        c.sync = s;
+        c.partyHash = c.viewHash = 0;
+        c.pageSent = false;
+        std::thread(pullLoop, s).detach();
+        std::thread(pushLoop, s).detach();
+    }
+    // Once per run: an app update may bring a newer Worker.
+    if (!c.versionChecked && !st.cloudToken.empty()) {
+        c.versionChecked = true;
+        const auto source = dnd::readFile(dnd::resolveAssetPath("cloud/worker.mjs"));
+        const int bundled = source ? dnd::cloudWorkerVersion(*source) : 0;
+        std::thread([url = st.cloudUrl, bundled] {
+            const auto r = dnd::httpRequest({"GET", url + "api/version", {}, "", {}, 20});
+            const json j = json::parse(r.body, nullptr, false);
+            if (r.status == 200 && j.is_object() && j.value("version", 0) < bundled) {
+                dnd::log::info("Updating the player pages Worker to version " + std::to_string(bundled));
+                cloudUpdateWanted = true; // the UI thread starts it
+            }
+        }).detach();
+    }
+}
+
+void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::string& feedJson) {
+    CloudState& c = cloud();
+    if (!c.sync) return;
+    std::size_t hash = std::hash<std::string>{}(feedJson);
+    for (const auto& m : party) hash = hash * 31 + std::hash<std::string>{}(m.token + m.ownerJson + m.publicJson);
+    const std::size_t viewHash = std::hash<std::string>{}(c.viewJson);
+    if (hash == c.partyHash && viewHash == c.viewHash && c.pageSent) return;
+    c.partyHash = hash;
+    c.viewHash = viewHash;
+    dnd::CloudPush push;
+    {
+        const std::lock_guard<std::mutex> lock(c.sync->mutex);
+        push.applied = c.sync->applied;
+    }
+    push.party = party;
+    push.feedJson = feedJson;
+    push.viewJson = c.viewJson;
+    if (!c.pageSent) {
+        push.page = dnd::playerPageHtml();
+        push.code = c.code;
+        c.pageSent = true;
+    }
+    const std::lock_guard<std::mutex> lock(c.sync->mutex);
+    c.sync->pending = dnd::cloudPushJson(push);
+    c.sync->hasPending = true;
+    c.sync->wake.notify_all();
+}
+
+void CloudPublishView(const std::string& viewJson) { cloud().viewJson = viewJson; }
+
+std::vector<dnd::CloudAction> TakeCloudActions() {
+    CloudState& c = cloud();
+    if (!c.sync) return {};
+    const std::lock_guard<std::mutex> lock(c.sync->mutex);
+    return std::exchange(c.sync->actions, {});
+}
+
+void CloudActionsApplied(long long seq) {
+    CloudState& c = cloud();
+    if (!c.sync) return;
+    const std::lock_guard<std::mutex> lock(c.sync->mutex);
+    c.sync->applied = std::max(c.sync->applied, seq);
+}
+
+void DrawCloudSettings() {
+    CloudState& c = cloud();
+    dnd::Settings& st = settings();
+    const Palette& p = palette();
+    ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+    ImGui::TextWrapped("Players open and edit their sheets any time, even while this app is closed, like D&D Beyond. "
+                       "The sheets live on your own free Cloudflare account; edits made while the app is closed come "
+                       "in the next time you open the campaign.");
+    ImGui::PopStyleColor();
+
+    bool running = false;
+    std::string step, error, warning;
+    if (c.deploy) {
+        const std::lock_guard<std::mutex> lock(c.deploy->mutex);
+        running = !c.deploy->done;
+        step = c.deploy->step;
+        error = c.deploy->error;
+        warning = c.deploy->warning;
+    }
+
+    if (st.cloudUrl.empty()) {
+        ImGui::TextWrapped("1. Make a free account at cloudflare.com (or sign in).");
+        ImGui::TextWrapped("2. Create an API token with the \"Edit Cloudflare Workers\" template.");
+        if (ImGui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Open the API tokens page"))
+            OpenExternal("https://dash.cloudflare.com/profile/api-tokens");
+        ImGui::TextWrapped("3. Paste the token here and press Set up.");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
+        ImGui::InputTextWithHint("##cloud_token", "Cloudflare API token", c.tokenInput, sizeof(c.tokenInput),
+                                 ImGuiInputTextFlags_Password);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(running || c.tokenInput[0] == '\0');
+        if (ui::PrimaryButton(ICON_FA_CLOUD_ARROW_UP "  Set up")) {
+            st.cloudToken = c.tokenInput;
+            st.cloudAccount.clear();
+            saveSettings();
+            startDeploy();
+        }
+        ImGui::EndDisabled();
+        ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+        ImGui::TextWrapped("The token is kept in this app's settings so it can update the pages with new versions of "
+                           "the app. Cloudflare's free plan is plenty for a party.");
+        ImGui::PopStyleColor();
+    } else {
+        ImGui::TextColored(p.success, ICON_FA_CLOUD "  Player pages are online");
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%s", st.cloudUrl.c_str());
+        if (CloudSyncActive())
+            ImGui::TextColored(CloudSyncReachable() ? p.success : p.warning, "%s",
+                               CloudSyncReachable() ? ICON_FA_CIRCLE_CHECK "  Syncing this campaign"
+                                                    : ICON_FA_TRIANGLE_EXCLAMATION "  Can't reach the pages right now");
+        else if (st.cloudPaused)
+            ImGui::TextColored(p.textMuted, "Paused: players still see the last sheets, and their changes wait.");
+        else
+            ImGui::TextColored(p.textMuted, "Open a campaign to sync it.");
+        if (ImGui::Checkbox("Pause syncing", &st.cloudPaused)) saveSettings();
+        ui::Tooltip("Stop sending sheets and taking players' changes (they wait in the cloud)");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(running || st.cloudToken.empty());
+        if (ImGui::Button(ICON_FA_ROTATE "  Update the pages")) startDeploy();
+        ImGui::EndDisabled();
+        ui::Tooltip("Upload this app's version of the player pages again");
+        ImGui::SameLine();
+        if (ImGui::Button("Disconnect"))
+            ui::RequestConfirm("Disconnect the player pages?",
+                               "This app stops syncing and forgets the token. Player links that point to the cloud "
+                               "stop updating; the Worker stays on your Cloudflare account until you delete it there.",
+                               "Disconnect", [] {
+                                   dnd::Settings& s = settings();
+                                   s.cloudToken.clear();
+                                   s.cloudAccount.clear();
+                                   s.cloudUrl.clear();
+                                   saveSettings();
+                                   stopSync();
+                               });
+    }
+    if (running) ImGui::TextColored(p.accent, ICON_FA_SPINNER "  %s", step.c_str());
+    if (!error.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, p.danger);
+        ImGui::TextWrapped("%s", error.c_str());
+        ImGui::PopStyleColor();
+    }
+    if (!warning.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, p.warning);
+        ImGui::TextWrapped("%s", warning.c_str());
+        ImGui::PopStyleColor();
+    }
+}
+
+} // namespace MyApp

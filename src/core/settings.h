@@ -40,6 +40,13 @@ struct Settings {
     bool shareDmRolls = true;      // the DM's (non-hidden) rolls show in the players' roll feed
     long long lastUpdateCheck = 0; // unix seconds of the last automatic check
     std::string symbioteToken;     // pairing code for the TaleSpire Symbiote ("" = made on first use)
+    // Player pages in the cloud (a Cloudflare Worker on the DM's account; see cloud_sync.h):
+    std::string cloudToken;     // Cloudflare API token ("" = not set up)
+    std::string cloudAccount;   // Cloudflare account id
+    std::string cloudUrl;       // the Worker's address, "https://dnd-toolbox.<sub>.workers.dev/" ("" = not set up)
+    std::string cloudSyncKey;   // the secret the app sends to the Worker
+    std::string cloudCampaigns; // JSON: campaign folder -> {"key": ..., "code": ...}
+    bool cloudPaused = false;   // set up, but not syncing
 
     void readFrom(const Config& cfg);
     void writeTo(Config& cfg) const;

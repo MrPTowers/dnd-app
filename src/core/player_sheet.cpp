@@ -95,7 +95,7 @@ const sign = n => (n >= 0 ? '+' : '') + n;
 const ABIL = ['STR','DEX','CON','INT','WIS','CHA'];
 const CONDITIONS = ['Blinded','Charmed','Deafened','Exhaustion','Frightened','Grappled','Incapacitated','Invisible',
   'Paralyzed','Petrified','Poisoned','Prone','Restrained','Stunned','Unconscious','Concentrating'];
-let party = [], partyVersion = '', sheet = null, own = false, view = null, feed = [], lastView = '', lastFeed = '', shown = null, tab = 'actions', mode = 0, pending = false;
+let party = [], sheet = null, own = false, view = null, feed = [], lastFeed = '', shown = null, tab = 'actions', mode = 0, pending = false;
 const inSymbiote = /[?&]symbiote=1/.test(location.search) && window.parent !== window;
 const personal = /\/c\/[^/]+\/?$/.test(location.pathname);
 let taleSpire = false;
@@ -135,27 +135,44 @@ function busy() {
   const a = document.activeElement;
   return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
 }
-async function load() {
-  try {
-    const r = await fetch('party.json?v=' + encodeURIComponent(partyVersion), {cache:'no-store'});
-    if (r.status === 404) { document.getElementById('app').innerHTML = '<h1>Link not valid</h1><p class="muted">This link no longer works. Ask your DM for a new one.</p>'; return; }
-    if (!r.ok) throw new Error();
-    const p = await r.json();
-    if (p.party) {
-      party = p.party; partyVersion = p.v; pending = true;
-      if (shown === null && personal && party.length && party[0].own) shown = party[0].sheet.character.name;
-    }
-    const f = await fetch('feed.json', {cache:'no-store'});
-    if (f.ok) { const t = await f.text(); if (t !== lastFeed) { lastFeed = t; feed = JSON.parse(t); renderFeed(); } }
-    const v = await fetch('view.json', {cache:'no-store'});
-    if (v.ok) { const t = await v.text(); if (t !== lastView) { lastView = t; view = JSON.parse(t); pending = true; } }
-  } catch (e) {
-    document.getElementById('rolls').innerHTML = '<span class="muted">The DM\'s app isn\'t sharing right now. Retrying...</span>';
-  }
-  if (pending && !busy()) { pending = false; render(); }
+// One request brings the party, the roll feed and the Player View. `wait` says how long to wait
+// before asking again (0: the server holds the request until something changes).
+let liveVersion = '', appOnline = true;
+function take(p) {
+  const online = p.appOnline !== false;
+  if (online !== appOnline) { appOnline = online; renderFeed(); }
+  if (p.v === liveVersion) return;
+  liveVersion = p.v;
+  party = p.party; view = p.view; pending = true;
+  if (shown === null && personal && party.length && party[0].own) shown = party[0].sheet.character.name;
+  const f = JSON.stringify(p.feed);
+  if (f !== lastFeed) { lastFeed = f; feed = p.feed; renderFeed(); }
 }
-setInterval(load, 1500);
-load();
+async function fetchLive(since) {
+  const r = await fetch('live.json' + (since ? '?v=' + encodeURIComponent(since) : ''), {cache:'no-store'});
+  if (r.status === 404) {
+    document.getElementById('app').innerHTML = '<h1>Link not valid</h1><p class="muted">This link no longer works. Ask your DM for a new one.</p>';
+    return null;
+  }
+  if (!r.ok) throw new Error();
+  return r.json();
+}
+async function poll() {
+  let wait = 3000;
+  try {
+    const p = await fetchLive(liveVersion);
+    if (!p) return;
+    take(p);
+    wait = p.wait;
+  } catch (e) {
+    document.getElementById('rolls').innerHTML = '<span class="muted">Can\'t reach the DM\'s sheets right now. Retrying...</span>';
+  }
+  setTimeout(poll, document.hidden ? Math.max(wait, 20000) : wait);
+}
+// Right after an action: one more look without waiting.
+async function load() { try { const p = await fetchLive(''); if (p) take(p); } catch (e) {} }
+setInterval(() => { if (pending && !busy()) { pending = false; render(); } }, 300);
+poll();
 
 function pips(n, used, action) {
   let h = '';
@@ -379,7 +396,8 @@ function table() {
   if (!view) return '<p class="muted">Nothing shared right now.</p>';
   let h = '';
   if (view.handout && view.handout.text) h += '<h2>' + esc(view.handout.title) + '</h2><div class="pre card">' + esc(view.handout.text) + '</div>';
-  else if (view.handout) h += '<h2>' + esc(view.handout.title) + '</h2><img class="handout" src="' + esc(view.handout.url) + '" alt="">';
+  else if (view.handout) h += '<h2>' + esc(view.handout.title) + '</h2>' + (view.handout.url ? '<img class="handout" src="' + esc(view.handout.url) + '" alt="">' : '<p class="muted">An image handout: see it at the table.</p>');
+  else if (view.journey && !view.journey.url) h += '<h2>' + esc(view.journey.title) + '</h2><p class="muted">The journey map: see it at the table.</p>';
   else if (view.journey) {
     const j = view.journey, pts = j.path.map(p => p[0] + ',' + p[1]).join(' ');
     h += '<h2>' + esc(j.title) + '</h2><div class="jmap"><img class="handout" src="' + esc(j.url) + '" alt=""><svg viewBox="0 0 1 1" preserveAspectRatio="none">' +
@@ -435,6 +453,7 @@ function renderFeed() {
   if (feed.length) r = '<div class="last">' + esc(feedLine(feed[0])) + ' <span class="muted small">' + esc(feed[0].time) + '</span></div>' +
     feed.slice(1, 3).map(x => '<div class="muted small">' + esc(feedLine(x)) + '</div>').join('');
   else r = '<span class="muted small">' + (party.some(m => m.own) ? 'Tap a score, save, skill or attack on your sheet to roll. The whole party sees the rolls.' : 'The party\'s rolls show here.') + '</span>';
+  if (!appOnline) r = '<div class="small" style="color:var(--warn)">The DM\'s app is closed: your changes are saved and reach the DM when it opens.</div>' + r;
   document.getElementById('rolls').innerHTML = r;
   const list = document.getElementById('feedList');
   if (list) list.innerHTML = feedList();
@@ -475,6 +494,8 @@ bool validIndex(const json& j, std::size_t size, std::size_t& out) {
 }
 
 } // namespace
+
+const char* playerPageHtml() { return kPage; }
 
 std::string newPlayerToken() {
     static const char* alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -756,8 +777,9 @@ HttpResponse playerAction(const std::string& request, const std::string& token, 
     return jsonResponse(reply.dump());
 }
 
-// {"v":"<version>","party":[{"own":true,"sheet":{...}}, ...]}, your own character first.
-std::string partyJson(const PlayerSheetSite& site, const std::string& token, const std::string& since) {
+// {"v":"<version>","wait":1500,"party":[{"own":true,"sheet":{...}}, ...],"feed":[...],"view":{...}}, your
+// own character first.
+std::string liveJson(const PlayerSheetSite& site, const std::string& token) {
     std::string list = "[";
     const auto add = [&list](bool own, const std::string& sheet) {
         if (list.size() > 1) list += ',';
@@ -768,9 +790,9 @@ std::string partyJson(const PlayerSheetSite& site, const std::string& token, con
     for (const auto& m : site.party)
         if (token.empty() || m.token != token) add(false, m.publicJson);
     list += ']';
-    const std::string version = std::to_string(std::hash<std::string>{}(list));
-    if (version == since) return "{\"v\":\"" + version + "\"}";
-    return "{\"v\":\"" + version + "\",\"party\":" + list + "}";
+    const std::string rest = ",\"party\":" + list + ",\"feed\":" + site.feedJson + ",\"view\":" + site.viewJson + "}";
+    const std::string version = std::to_string(std::hash<std::string>{}(rest));
+    return "{\"v\":\"" + version + "\",\"wait\":1500,\"appOnline\":true" + rest;
 }
 
 } // namespace
@@ -782,11 +804,7 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
     std::istringstream in(request);
     std::string method, target;
     in >> method >> target;
-    std::string query;
-    if (const auto q = target.find('?'); q != std::string::npos) {
-        query = target.substr(q + 1);
-        target.resize(q);
-    }
+    if (const auto q = target.find('?'); q != std::string::npos) target.resize(q);
     // Which page: a player's own link or the shared read-only one.
     std::string token, prefix;
     if (target.rfind("/c/", 0) == 0) {
@@ -822,13 +840,8 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
         r.status = 200;
         r.contentType = "text/html; charset=utf-8";
         r.body = kPage;
-    } else if (file == "party.json") {
-        const std::string since = query.rfind("v=", 0) == 0 ? query.substr(2, query.find('&') - 2) : "";
-        r = jsonResponse(partyJson(site, token, since));
-    } else if (file == "feed.json") {
-        r = jsonResponse(site.feedJson);
-    } else if (file == "view.json") {
-        r = jsonResponse(site.viewJson);
+    } else if (file == "live.json") {
+        r = jsonResponse(liveJson(site, token));
     } else if (file == "state.json" && token.empty()) {
         r = jsonResponse(site.viewJson);
         r.allowAnyOrigin = true;

@@ -6,12 +6,14 @@
 #include "core/character.h"
 #include "core/dice_roller.h"
 #include "core/encounter.h"
+#include "core/log.h"
 #include "core/party_sync.h"
 #include "core/player_sheet.h"
 #include "core/reference.h"
 #include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
+#include "ui/cloud_sync.h"
 #include "ui/ddb_import_dialog.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
@@ -55,6 +57,7 @@ struct SheetState {
     std::map<std::string, std::string> spellText;                // "name|edition" -> details (markdown)
     double spellTextAt = 0;                                      // when the cache was started
     double publishedAt = -1;
+    int offlineChanges = 0; // players' changes from while the app was closed, not yet announced
     // Party overview and the encounter sync
     bool partyView = false;
     bool partyWindow = false;
@@ -1074,7 +1077,28 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
     }
 }
 
-// The "Player link" popup: create, share (LAN and internet, QR code) or reset the player's page.
+// Reset (a new secret, the old link stops working) or remove a player link.
+void DrawLinkButtons(SheetState& s, dnd::Character& c) {
+    if (ImGui::Button(ICON_FA_ROTATE "  Reset the link")) {
+        const std::string name = c.name;
+        ui::RequestConfirm("Reset " + name + "'s link?", "The old link stops working; share the new one.", "Reset",
+                           [name] {
+                               SheetState& st = state();
+                               for (auto& other : st.characters)
+                                   if (other.name == name) {
+                                       other.playerToken = dnd::newPlayerToken();
+                                       markDirty(st);
+                                   }
+                           });
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Remove the link")) {
+        c.playerToken.clear();
+        markDirty(s);
+    }
+}
+
+// The "Player link" popup: create, share (cloud, LAN and internet, QR code) or reset the player's page.
 void DrawPlayerLink(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
     const float wrap = ImGui::GetFontSize() * 24;
@@ -1091,10 +1115,25 @@ void DrawPlayerLink(SheetState& s, dnd::Character& c) {
         ImGui::PopTextWrapPos();
         return;
     }
+    const std::string cloudBase = CloudPlayerBaseUrl();
+    if (!cloudBase.empty()) {
+        const std::string url = cloudBase + "c/" + c.playerToken + "/";
+        ImGui::TextColored(p.success, ICON_FA_CLOUD "  Works anywhere, any time");
+        ImGui::TextColored(p.accent, "%s", url.c_str());
+        ImGui::SameLine();
+        ui::CopyButton("copy_player_cloud", url, "Copy the link");
+        DrawQrCode(url, ImGui::GetFontSize() * 9);
+        ImGui::TextColored(p.textMuted, "This link stays the same. Changes made while the app is closed come in "
+                                        "when you open the campaign.");
+        ImGui::Spacing();
+        DrawLinkButtons(s, c);
+        ImGui::PopTextWrapPos();
+        return;
+    }
     const std::string base = PlayerSharingBaseUrl();
     if (base.empty()) {
         ImGui::TextWrapped("The page works while the app shares on the network (the same sharing as the Player "
-                           "View).");
+                           "View). For a link that works any time, set up \"Player pages anywhere\" in Settings.");
         if (ui::PrimaryButton(ICON_FA_WIFI "  Start sharing")) StartPlayerViewSharing();
     } else {
         const std::string url = base + "c/" + c.playerToken + "/";
@@ -1115,23 +1154,7 @@ void DrawPlayerLink(SheetState& s, dnd::Character& c) {
         }
     }
     ImGui::Spacing();
-    if (ImGui::Button(ICON_FA_ROTATE "  Reset the link")) {
-        const std::string name = c.name;
-        ui::RequestConfirm("Reset " + name + "'s link?", "The old link stops working; share the new one.", "Reset",
-                           [name] {
-                               SheetState& st = state();
-                               for (auto& other : st.characters)
-                                   if (other.name == name) {
-                                       other.playerToken = dnd::newPlayerToken();
-                                       markDirty(st);
-                                   }
-                           });
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Remove the link")) {
-        c.playerToken.clear();
-        markDirty(s);
-    }
+    DrawLinkButtons(s, c);
     ImGui::PopTextWrapPos();
 }
 
@@ -1185,9 +1208,10 @@ std::vector<dnd::FeedRoll> rollFeed() {
 void CharactersTick() {
     SheetState& s = state();
     CampaignStore& store = campaigns();
-    const bool sharing = !PlayerSharingBaseUrl().empty();
+    const bool lanSharing = !PlayerSharingBaseUrl().empty();
+    const bool sharing = lanSharing || CloudSyncActive();
     if (!store.active()) {
-        if (sharing) {
+        if (lanSharing) {
             TakePlayerActions();
             SetPlayerParty({});
         }
@@ -1196,23 +1220,40 @@ void CharactersTick() {
     if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
     syncWithEncounter(s);
     if (!sharing) return;
-    auto actions = TakePlayerActions();
+    // Players' actions from the network pages and from the cloud ones (some made while the app was
+    // closed: the cloud already showed those and rolled their dice).
+    struct Incoming {
+        std::string token, body, rolled;
+        bool offline = false;
+        long long seq = 0; // cloud only
+    };
+    std::vector<Incoming> actions;
+    for (auto& [token, body] : TakePlayerActions()) actions.push_back({token, body, "", false, 0});
+    for (auto& a : TakeCloudActions()) actions.push_back({a.token, a.body, a.rolled, a.offline, a.seq});
     if (!actions.empty() && s.dirty) { // save the DM's pending edit first: saving clears the flag
         const auto it = std::find_if(s.characters.begin(), s.characters.end(),
                                      [&s](const auto& c) { return c.name == s.selected; });
         if (it != s.characters.end()) saveNow(s, *it, static_cast<std::size_t>(it - s.characters.begin()));
     }
     if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
-    for (const auto& [token, body] : actions) {
+    long long cloudSeq = 0;
+    for (const auto& action : actions) {
+        cloudSeq = std::max(cloudSeq, action.seq);
+        const std::string& token = action.token;
         const auto it = std::find_if(s.characters.begin(), s.characters.end(),
                                      [&t = token](const auto& c) { return !t.empty() && c.playerToken == t; });
         if (it == s.characters.end()) continue;
         dnd::Character& c = *it;
         const auto index = static_cast<std::size_t>(it - s.characters.begin());
-        const dnd::PlayerActionResult result = dnd::applyPlayerAction(c, body);
+        const dnd::PlayerActionResult result = dnd::applyPlayerAction(c, action.body);
         if (!result.valid) continue;
         std::vector<std::string> made;
-        if (!result.rollFormula.empty()) {
+        if (action.offline) { // the cloud rolled it already; casts roll nothing while away
+            if (!action.rolled.empty()) {
+                PushHistory(kPage, ICON_FA_DICE, "Dice", c.name + ": " + action.rolled + " (while you were away)");
+                made.push_back(action.rolled);
+            }
+        } else if (!result.rollFormula.empty()) {
             if (result.rollInTaleSpire) {
                 const std::string text = (result.rollLabel.empty() ? result.rollFormula : result.rollLabel) +
                                          " sent to TaleSpire (" + result.rollFormula + ")";
@@ -1222,7 +1263,7 @@ void CharactersTick() {
                 roll(c, result.rollLabel, result.rollFormula, &made);
             }
         }
-        if (!result.castSpell.empty())
+        if (!result.castSpell.empty() && !action.offline)
             for (const auto& spell : c.spells)
                 if (spell.name == result.castSpell) {
                     castRolls(c, spell, result.castLevel, &made);
@@ -1232,11 +1273,24 @@ void CharactersTick() {
         for (const auto& line : made) rolls.insert(rolls.begin(), line);
         if (rolls.size() > 10) rolls.resize(10);
         if (!result.summary.empty()) {
-            Toast(ICON_FA_USER "  " + c.name + " " + result.summary, ToastKind::Info);
-            LogCombatEvent(c.name + " " + result.summary);
+            if (action.offline) {
+                dnd::log::info("While the app was closed, " + c.name + " " + result.summary);
+            } else {
+                Toast(ICON_FA_USER "  " + c.name + " " + result.summary, ToastKind::Info);
+                LogCombatEvent(c.name + " " + result.summary);
+            }
         }
+        if (action.offline) ++s.offlineChanges;
         if (result.changed) saveNow(s, c, index, false);
         s.publishedAt = -1; // show the change right away
+    }
+    if (cloudSeq > 0) CloudActionsApplied(cloudSeq);
+
+    if (s.offlineChanges > 0) {
+        Toast(ICON_FA_CLOUD "  " + std::to_string(s.offlineChanges) + " change" + (s.offlineChanges == 1 ? "" : "s") +
+                  " from players while the app was closed",
+              ToastKind::Info);
+        s.offlineChanges = 0;
     }
 
     // Keep the pages current (a couple of times a second; the DM's edits show too).
@@ -1263,8 +1317,10 @@ void CharactersTick() {
         if (!c.playerToken.empty()) sheet.ownerJson = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken]);
         party.push_back(std::move(sheet));
     }
+    const std::string feed = dnd::rollFeedJson(rollFeed());
+    CloudPublishParty(party, feed);
     SetPlayerParty(std::move(party));
-    SetRollFeed(dnd::rollFeedJson(rollFeed()));
+    SetRollFeed(feed);
 }
 
 void DrawPartyWindow(ToolContext& ctx) {

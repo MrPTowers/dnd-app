@@ -125,6 +125,13 @@ party's rolls) and one tab per character. A player link opens on that player's o
 only sheet they can change; everyone else's sheet is read-only and leaves out notes, inventory and
 money. The shared Player View link shows the same page with every sheet read-only.
 
+**Player pages anywhere** (Settings): like D&D Beyond, players open and edit their sheets any time,
+even while your app is closed. Paste a Cloudflare API token once (a free account; the "Edit
+Cloudflare Workers" template) and the app sets up a small Worker on your own account. Player links
+then stay the same and work from anywhere. While the app is open, edits come in live; while it's
+closed, the Worker applies them and rolls the dice, and the app takes them in the next time you
+open the campaign. Image handouts and the journey map stay on the network page.
+
 Players who play in TaleSpire can use the **DnD Toolbox Player** Symbiote (the
 `DnD-Toolbox-Player-Symbiote` zip on the release page; no app needed). They put it in TaleSpire's
 Symbiotes folder and paste their player link once. Their page then opens inside TaleSpire, and its

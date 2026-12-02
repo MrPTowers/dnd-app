@@ -4,6 +4,7 @@
 #include "ui/app_state.h"
 #include "ui/app_update.h"
 #include "ui/application.h"
+#include "ui/cloud_sync.h"
 #include "ui/fonts.h"
 #include "ui/markdown_view.h"
 #include "ui/shell.h"
@@ -174,6 +175,11 @@ void DrawSettingsPage(ToolContext& ctx) {
         ui::Tooltip("The players' pages show the party's rolls. With this on, your rolls show there too (as \"DM\"), "
                     "except GM rolls (the eye toggle on the Dice page), which never do.");
     }
+    ui::EndCard();
+    ImGui::Spacing();
+
+    ui::BeginCard("cloud_pages", "Player pages anywhere", ICON_FA_CLOUD);
+    DrawCloudSettings();
     ui::EndCard();
     ImGui::Spacing();
 
