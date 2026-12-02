@@ -174,10 +174,12 @@ struct Sync {
     std::string syncKey;
     std::atomic<bool> running{true};
     std::atomic<bool> reachable{false};
+    std::atomic<bool> pageDelivered{false}; // the Worker has this run's page (sent until it does)
     std::mutex mutex;
     std::condition_variable wake;
     std::string pending; // next push body
     bool hasPending = false;
+    bool pendingHasPage = false;
     std::vector<dnd::CloudAction> actions; // pulled, not yet taken
     long long applied = 0, fetched = 0;    // what the app applied / already has
     std::string lastError;
@@ -224,19 +226,23 @@ void pullLoop(const std::shared_ptr<Sync>& s) {
 void pushLoop(const std::shared_ptr<Sync>& s) {
     while (s->running) {
         std::string body;
+        bool withPage = false;
         {
             std::unique_lock<std::mutex> lock(s->mutex);
             s->wake.wait(lock, [&s] { return !s->running || s->hasPending; });
             if (!s->running) return;
             body = std::move(s->pending);
+            withPage = s->pendingHasPage;
             s->hasPending = false;
         }
         const auto r = post(*s, "api/push", body, 30);
         note(*s, r);
+        if (r.status == 200 && withPage) s->pageDelivered = true;
         if (r.status != 200) {
             std::unique_lock<std::mutex> lock(s->mutex);
             if (!s->hasPending) { // try again with this, unless something newer came
                 s->pending = std::move(body);
+                s->pendingHasPage = withPage;
                 s->hasPending = true;
             }
             s->wake.wait_for(lock, std::chrono::seconds(5), [&s] { return !s->running; });
@@ -249,7 +255,6 @@ struct CloudState {
     std::string campaign;       // its folder
     std::string key, code;      // its campaign key and shared-page code
     std::size_t partyHash = 0, viewHash = 0;
-    bool pageSent = false;
     std::string viewJson = "{}";
     std::shared_ptr<Deploy> deploy; // a setup or update running
     bool versionChecked = false;
@@ -344,7 +349,6 @@ void CloudSyncTick() {
         s->syncKey = st.cloudSyncKey;
         c.sync = s;
         c.partyHash = c.viewHash = 0;
-        c.pageSent = false;
         std::thread(pullLoop, s).detach();
         std::thread(pushLoop, s).detach();
     }
@@ -370,7 +374,8 @@ void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::str
     std::size_t hash = std::hash<std::string>{}(feedJson);
     for (const auto& m : party) hash = hash * 31 + std::hash<std::string>{}(m.token + m.ownerJson + m.publicJson);
     const std::size_t viewHash = std::hash<std::string>{}(c.viewJson);
-    if (hash == c.partyHash && viewHash == c.viewHash && c.pageSent) return;
+    const bool withPage = !c.sync->pageDelivered;
+    if (hash == c.partyHash && viewHash == c.viewHash && !withPage) return;
     c.partyHash = hash;
     c.viewHash = viewHash;
     dnd::CloudPush push;
@@ -381,13 +386,13 @@ void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::str
     push.party = party;
     push.feedJson = feedJson;
     push.viewJson = c.viewJson;
-    if (!c.pageSent) {
+    if (withPage) {
         push.page = dnd::playerPageHtml();
         push.code = c.code;
-        c.pageSent = true;
     }
     const std::lock_guard<std::mutex> lock(c.sync->mutex);
     c.sync->pending = dnd::cloudPushJson(push);
+    c.sync->pendingHasPage = withPage;
     c.sync->hasPending = true;
     c.sync->wake.notify_all();
 }
@@ -489,7 +494,7 @@ void DrawCloudSettings() {
         ImGui::TextWrapped("%s", error.c_str());
         ImGui::PopStyleColor();
     }
-    if (!warning.empty()) {
+    if (!warning.empty() && !CloudSyncReachable()) { // setup's worries are over once the pages answer
         ImGui::PushStyleColor(ImGuiCol_Text, p.warning);
         ImGui::TextWrapped("%s", warning.c_str());
         ImGui::PopStyleColor();
