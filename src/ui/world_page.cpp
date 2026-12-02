@@ -949,18 +949,6 @@ void DrawTravel(ToolContext& ctx, WorldPageState& s) {
     s.miles = std::clamp(s.miles, 0.0f, 10000.0f);
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_MAP_LOCATION_DOT, "Measure a route on a map")) OpenMapRoute();
-    DrawMapRouteWindow(&s.miles);
-    if (const int days = TakeJourneyDays(); days > 0) { // Next day on a journey: calendar and weather
-        if (s.calendar.valid()) {
-            advanceClock(ctx, s, 1440LL * days);
-            saveDate(s);
-            Toast("A day passes: " + dnd::formatGameTime(s.now, s.calendar) +
-                      (s.days.empty() ? std::string() : " - " + s.days.back().summary()),
-                  ToastKind::Info);
-        } else {
-            Toast("A day passes (set up a calendar note to track the date)", ToastKind::Info);
-        }
-    }
     ImGui::SameLine();
     std::vector<const char*> names;
     names.reserve(std::size(vehicles));
@@ -1007,6 +995,22 @@ void DrawTravel(ToolContext& ctx, WorldPageState& s) {
     }
 }
 
+// The route window (opened from Travel or the Maps tab) and the days its journeys pass.
+void DrawRouteWindow(ToolContext& ctx, WorldPageState& s) {
+    DrawMapRouteWindow(&s.miles);
+    if (const int days = TakeJourneyDays(); days > 0) { // Next day on a journey: calendar and weather
+        if (s.calendar.valid()) {
+            advanceClock(ctx, s, 1440LL * days);
+            saveDate(s);
+            Toast("A day passes: " + dnd::formatGameTime(s.now, s.calendar) +
+                      (s.days.empty() ? std::string() : " - " + s.days.back().summary()),
+                  ToastKind::Info);
+        } else {
+            Toast("A day passes (set up a calendar note to track the date)", ToastKind::Info);
+        }
+    }
+}
+
 } // namespace
 
 void DrawSessionTimer() {
@@ -1016,8 +1020,9 @@ void DrawSessionTimer() {
     DrawTimer(s);
 }
 
-void DrawWorldPage(ToolContext& ctx) {
-    WorldPageState& s = state();
+namespace {
+
+void DrawWorldTools(ToolContext& ctx, WorldPageState& s) {
     const float avail = ImGui::GetContentRegionAvail().x;
     const bool twoColumns = avail > ImGui::GetFontSize() * 56;
     const float left = twoColumns ? (avail - ImGui::GetStyle().ItemSpacing.x) * 0.55f : avail;
@@ -1048,6 +1053,23 @@ void DrawWorldPage(ToolContext& ctx) {
     DrawOddities(ctx, s);
     ui::EndCard();
     ImGui::EndChild();
+}
+
+} // namespace
+
+void DrawWorldPage(ToolContext& ctx) {
+    WorldPageState& s = state();
+    DrawRouteWindow(ctx, s);
+    if (!ImGui::BeginTabBar("##world_tabs")) return;
+    if (ImGui::BeginTabItem(ICON_FA_DICE "  Tools")) {
+        DrawWorldTools(ctx, s);
+        ImGui::EndTabItem();
+    }
+    if (ImGui::BeginTabItem(ICON_FA_MAP "  Maps")) {
+        DrawWorldMaps(ctx);
+        ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
 }
 
 void DemoWorld(ToolContext& ctx) {

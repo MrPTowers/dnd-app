@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.20.3 - 2026-12-02
+
+- Maps on the World page (#136). The World page now has Tools and Maps tabs. Maps shows every Leaflet map in your vault (and maps you marked places on in the route window), with markers and places you click to open their notes, and saved routes drawn on top. Journeys in progress are listed above the map. Drag to pan and scroll to zoom. "Plan a route" opens the map in the route window to measure, save routes or run a journey, and "Show players" sends the map to the Player View.
+
 ## 0.20.2 - 2026-12-02
 
 - NPC relationship graph (#135). Quick Tools has an NPC graph tab showing who knows, hates or owes whom. Lines like "Rival: [[Medire Thorne]]" under a Relationships heading in an NPC note draw coloured, labelled connections (listed in a legend), and plain links between NPC notes draw thin grey ones (you can turn them off). Drag to pan, scroll to zoom, hover an NPC to highlight its connections and labels, click it to open the note, or find one by name.
