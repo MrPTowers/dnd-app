@@ -156,15 +156,6 @@ void DrawSettingsPage(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
 
-    ui::BeginCard("music_scenes", "Music scenes", ICON_FA_MUSIC);
-    ImGui::PushStyleColor(ImGuiCol_Text, palette().textMuted);
-    ImGui::TextWrapped("Which headings of your Music note fit each scene. Quick Tools > Music then offers those "
-                       "tracks for the scene (and suggests Combat while an encounter is running).");
-    ImGui::PopStyleColor();
-    DrawMusicSceneSettings();
-    ui::EndCard();
-    ImGui::Spacing();
-
     ui::BeginCard("dice_rolls", "Dice rolls", ICON_FA_DICE_D20);
     {
         const char* targets[] = {ICON_FA_DESKTOP "  In the app", ICON_FA_DICE_D20 "  In TaleSpire"};

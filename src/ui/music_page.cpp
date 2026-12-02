@@ -1,32 +1,65 @@
-// Music: the tracks in the vault's music note, filtered by scene (scenes are mapped to the note's
-// headings in Settings), with a Copy link button for the Discord music bot.
+// Music: a soundboard over the vault's Music note. Moods come from the note's headings (plus
+// extra tags on tracks); clicking a track copies its link for the Discord music bot, and each
+// mood can shuffle a random track. Tracks can be added, edited and removed (written to the note).
 
 #include "core/music.h"
+#include "core/process.h"
+#include "core/storage.h"
 #include "core/text.h"
+#include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/window_utils.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
+#include <atomic>
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <random>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace MyApp {
 
 namespace {
 
+// Looks up a link's title in the background (oEmbed).
+struct TitleJob {
+    std::atomic<bool> done{false};
+    std::mutex mutex;
+    std::optional<std::string> title;
+};
+
+struct TrackDraft {
+    bool open = false;
+    int editing = -1; // track index being edited, -1 = adding
+    dnd::MusicTrack track;
+    std::string tags;       // comma separated
+    std::string fetchedFor; // link whose title was fetched (or is being fetched)
+    std::shared_ptr<TitleJob> job;
+};
+
 struct MusicState {
     int generation = -1;
     std::string notePath;
     std::vector<dnd::MusicTrack> tracks;
-    std::string scene;        // "" = all tracks
-    bool sceneChosen = false; // the DM picked a scene (don't follow the suggestion)
+    std::vector<dnd::MusicMood> moods;
+    int mood = -1;        // selected mood (index into moods)
+    int highlighted = -1; // track picked by shuffle
+    int lastShuffled = -1;
+    TrackDraft draft;
+    int removeIndex = -1;
 };
 
 MusicState& state() {
@@ -37,150 +70,414 @@ MusicState& state() {
 void load(MusicState& s) {
     if (!vaultStore().ready()) {
         s.tracks.clear();
+        s.moods.clear();
         s.notePath.clear();
         return;
     }
     const dnd::VaultIndex& index = vaultStore().index();
     if (s.generation == index.generation()) return;
     s.generation = index.generation();
+    const std::string selected =
+        s.mood >= 0 && s.mood < static_cast<int>(s.moods.size())
+            ? s.moods[static_cast<std::size_t>(s.mood)].group + "/" + s.moods[static_cast<std::size_t>(s.mood)].name
+            : "";
     s.tracks.clear();
     const dnd::VaultNote* note = index.resolve("Music");
     s.notePath = note ? note->path : "";
     if (note)
         if (const auto text = index.text(note->path)) s.tracks = dnd::parseMusicNote(*text);
+    s.moods = dnd::musicMoods(s.tracks);
+    s.mood = -1;
+    for (std::size_t i = 0; i < s.moods.size(); ++i)
+        if (s.moods[i].group + "/" + s.moods[i].name == selected) s.mood = static_cast<int>(i);
+    s.highlighted = -1;
 }
 
-// The scene to suggest from what's happening: a running encounter means combat.
-std::string suggestedScene() {
+std::string lowerText(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+// Moods to highlight from what's happening: the battle moods in combat, boss moods when a
+// legendary creature is in the fight.
+bool suggested(const dnd::MusicMood& mood) {
     const dnd::Encounter& e = CurrentEncounter();
-    return e.activeIndex() >= 0 ? "Combat" : "";
+    if (e.activeIndex() < 0) return false;
+    const std::string group = lowerText(mood.group), name = lowerText(mood.name);
+    const bool legendary = std::any_of(e.combatants().begin(), e.combatants().end(), [](const dnd::Combatant& c) {
+        return !c.isDefeated() && (c.legendaryActions > 0 || c.legendaryResistances > 0);
+    });
+    if (name.find("boss") != std::string::npos) return legendary;
+    for (const char* word : {"battle", "combat", "fight"})
+        if (group.find(word) != std::string::npos || name.find(word) != std::string::npos) return true;
+    return false;
+}
+
+void copyTrack(const dnd::MusicTrack& t) {
+    ImGui::SetClipboardText(t.url.c_str());
+    Toast(ICON_FA_LINK "  Copied the link for " + t.name, ToastKind::Success);
+}
+
+int shuffle(MusicState& s, const dnd::MusicMood& mood) {
+    if (mood.tracks.empty()) return -1;
+    static std::mt19937 rng{std::random_device{}()};
+    std::vector<std::size_t> pool = mood.tracks;
+    if (pool.size() > 1) // don't pick the same track twice in a row
+        pool.erase(std::remove(pool.begin(), pool.end(), static_cast<std::size_t>(s.lastShuffled)), pool.end());
+    std::uniform_int_distribution<std::size_t> pick(0, pool.size() - 1);
+    const int index = static_cast<int>(pool[pick(rng)]);
+    s.lastShuffled = s.highlighted = index;
+    copyTrack(s.tracks[static_cast<std::size_t>(index)]);
+    return index;
+}
+
+// ---- Writing the note ---------------------------------------------------------------------------
+
+// Applies `change` to the note's current text on disk (not the cached index) and saves it.
+template <typename Change>
+bool editNote(MusicState& s, const char* done, Change change) {
+    VaultStore& vault = vaultStore();
+    std::string rel = s.notePath.empty() ? "Music.md" : s.notePath;
+    const std::string full = vault.index().absolutePath(rel);
+    const std::string text = dnd::readFile(full).value_or("---\ntags:\n  - utility\n---\nSong choices\n");
+    const std::optional<std::string> updated = change(text);
+    if (!updated) {
+        Toast("The Music note changed on disk: try again", ToastKind::Warning);
+        vault.refreshSoon();
+        return false;
+    }
+    std::string error;
+    if (!dnd::writeFileAtomic(full, *updated, &error)) {
+        Toast("Couldn't save the Music note: " + error, ToastKind::Error);
+        return false;
+    }
+    vault.refreshSoon();
+    Toast(done, ToastKind::Success);
+    return true;
+}
+
+// The track as it is in `text` now (matched by name and link), so edits use fresh line numbers.
+std::optional<dnd::MusicTrack> currentTrack(const std::string& text, const dnd::MusicTrack& t) {
+    for (const auto& fresh : dnd::parseMusicNote(text))
+        if (fresh.name == t.name && fresh.url == t.url && fresh.group == t.group && fresh.mood == t.mood) return fresh;
+    return std::nullopt;
+}
+
+std::vector<std::string> splitTags(const std::string& text) {
+    std::vector<std::string> tags;
+    std::string part;
+    for (const char c : text + ",") {
+        if (c == ',') {
+            if (!dnd::trim(part).empty()) tags.push_back(dnd::trim(part));
+            part.clear();
+        } else {
+            part += c;
+        }
+    }
+    return tags;
+}
+
+void openDraft(MusicState& s, int editing) {
+    TrackDraft& d = s.draft;
+    d = {};
+    d.open = true;
+    d.editing = editing;
+    if (editing >= 0) {
+        d.track = s.tracks[static_cast<std::size_t>(editing)];
+        for (std::size_t i = 0; i < d.track.tags.size(); ++i) d.tags += (i ? ", " : "") + d.track.tags[i];
+        d.fetchedFor = d.track.url;
+    } else if (s.mood >= 0) {
+        const dnd::MusicMood& m = s.moods[static_cast<std::size_t>(s.mood)];
+        if (m.group != "Other") {
+            d.track.group = m.group;
+            d.track.mood = m.name;
+        }
+    }
+}
+
+void startTitleFetch(TrackDraft& d) {
+    const std::string api = dnd::musicOEmbedUrl(d.track.url);
+    d.fetchedFor = d.track.url;
+    if (api.empty()) return;
+    auto job = std::make_shared<TitleJob>();
+    d.job = job;
+    std::thread([job, api] {
+        const std::string temp = dnd::userFile("music_title.json");
+        std::optional<std::string> title;
+        if (dnd::downloadFile(api, temp).empty())
+            if (const auto text = dnd::readFile(temp)) title = dnd::musicOEmbedTitle(*text);
+        std::error_code ec;
+        std::filesystem::remove(std::filesystem::u8path(temp), ec);
+        {
+            const std::lock_guard<std::mutex> lock(job->mutex);
+            job->title = title;
+        }
+        job->done = true;
+    }).detach();
+}
+
+// An input with a dropdown of existing values.
+void suggestInput(const char* label, std::string* value, const std::vector<std::string>& options) {
+    const float arrow = ImGui::GetFrameHeight();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16 - arrow - ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::InputText((std::string("##") + label).c_str(), value);
+    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+    if (ImGui::BeginCombo((std::string("##pick_") + label).c_str(), nullptr, ImGuiComboFlags_NoPreview)) {
+        for (const auto& option : options)
+            if (ImGui::Selectable(option.c_str(), option == *value)) *value = option;
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::TextUnformatted(label);
+}
+
+void DrawTrackDialog(MusicState& s) {
+    TrackDraft& d = s.draft;
+    if (d.open) {
+        ImGui::OpenPopup("Music track");
+        d.open = false;
+    }
+    if (!ImGui::BeginPopupModal("Music track", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    const Palette& p = palette();
+    dnd::MusicTrack& t = d.track;
+
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
+    if (ImGui::IsWindowAppearing() && d.editing < 0) ImGui::SetKeyboardFocusHere();
+    ImGui::InputTextWithHint("Link", "Spotify or YouTube link", &t.url);
+    t.url = dnd::trim(t.url);
+    if (!t.url.empty() && t.url != d.fetchedFor && !dnd::musicService(t.url).empty()) startTitleFetch(d);
+    if (d.job) {
+        if (d.job->done) {
+            {
+                const std::lock_guard<std::mutex> lock(d.job->mutex);
+                if (d.job->title && t.name.empty()) t.name = *d.job->title;
+                if (!d.job->title) Toast("Couldn't look up the title: type the name", ToastKind::Info);
+            }
+            d.job.reset();
+        } else {
+            ImGui::SameLine();
+            ImGui::TextColored(p.textMuted, "Looking up the title...");
+        }
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
+    ImGui::InputText("Name", &t.name);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
+    ImGui::InputTextWithHint("Description", "When to play it", &t.description);
+
+    std::vector<std::string> groups, moods;
+    for (const auto& m : s.moods) {
+        if (m.group == "Other") continue;
+        if (std::find(groups.begin(), groups.end(), m.group) == groups.end()) groups.push_back(m.group);
+        if (m.group == t.group) moods.push_back(m.name);
+    }
+    suggestInput("Group", &t.group, groups);
+    suggestInput("Mood", &t.mood, moods);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
+    ImGui::InputTextWithHint("Tags", "Other moods it fits: tavern, night", &d.tags);
+    ImGui::SameLine();
+    ui::HelpMarker("Tags put the track in other moods too (a tag that matches no heading becomes its own mood).");
+
+    ImGui::Spacing();
+    const bool valid = !t.url.empty() && !dnd::trim(t.name).empty() && !dnd::trim(t.mood).empty();
+    ImGui::BeginDisabled(!valid);
+    if (ui::PrimaryButton(d.editing >= 0 ? "Save" : "Add track")) {
+        t.name = dnd::trim(t.name);
+        t.group = dnd::trim(t.group);
+        t.mood = dnd::trim(t.mood);
+        t.description = dnd::trim(t.description);
+        t.tags = splitTags(d.tags);
+        bool ok = false;
+        if (d.editing >= 0) {
+            const dnd::MusicTrack old = s.tracks[static_cast<std::size_t>(d.editing)];
+            ok = editNote(s, "Track saved in the Music note",
+                          [&](const std::string& text) -> std::optional<std::string> {
+                              const auto fresh = currentTrack(text, old);
+                              if (!fresh) return std::nullopt;
+                              return dnd::musicNoteWithEdit(text, *fresh, t);
+                          });
+        } else {
+            ok = editNote(s, "Track added to the Music note",
+                          [&](const std::string& text) -> std::optional<std::string> {
+                              return dnd::musicNoteWithTrack(text, t);
+                          });
+        }
+        if (ok) ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+// ---- Drawing ------------------------------------------------------------------------------------
+
+// Lays out fixed-width items in rows: call before each item.
+struct Flow {
+    float width, x = 0;
+    bool first = true;
+    void next(float itemWidth) {
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        if (!first && x + spacing + itemWidth <= width) {
+            ImGui::SameLine();
+            x += spacing + itemWidth;
+        } else {
+            x = itemWidth;
+        }
+        first = false;
+    }
+};
+
+void DrawMoodButton(MusicState& s, std::size_t i, Flow& flow) {
+    const Palette& p = palette();
+    const dnd::MusicMood& m = s.moods[i];
+    const bool selected = s.mood == static_cast<int>(i);
+    const bool hint = suggested(m);
+    const std::string label = m.name + "  (" + std::to_string(m.tracks.size()) + ")";
+    const float shuffleWidth = ImGui::GetFrameHeight() * 1.2f;
+    const float w = std::max(ImGui::GetFontSize() * 7.0f,
+                             ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2) +
+                    shuffleWidth;
+    const float h = ImGui::GetFrameHeight() * 1.6f;
+    flow.next(w);
+    ImGui::PushID(static_cast<int>(i));
+    ImGui::BeginGroup();
+    ImGui::PushStyleColor(ImGuiCol_Button, selected ? p.accent : ui::WithAlpha(p.accent, hint ? 0.35f : 0.12f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ui::WithAlpha(p.accent, selected ? 0.9f : 0.45f));
+    ImGui::PushStyleColor(ImGuiCol_Text, selected ? p.background : p.text);
+    if (hint) ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.0f);
+    ImGui::PushStyleColor(ImGuiCol_Border, p.accent);
+    if (ImGui::Button(label.c_str(), ImVec2(w - shuffleWidth - ImGui::GetStyle().ItemInnerSpacing.x, h))) {
+        s.mood = selected ? -1 : static_cast<int>(i);
+        s.highlighted = -1;
+    }
+    ImGui::PopStyleColor();
+    if (hint) ImGui::PopStyleVar();
+    ImGui::PopStyleColor(3);
+    if (hint) ui::Tooltip("Suggested: an encounter is running");
+    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+    if (ImGui::Button(ICON_FA_SHUFFLE, ImVec2(shuffleWidth, h))) {
+        s.mood = static_cast<int>(i);
+        shuffle(s, m);
+    }
+    ui::Tooltip(("Copy a random " + m.name + " track").c_str());
+    ImGui::EndGroup();
+    ImGui::PopID();
+}
+
+void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth) {
+    const Palette& p = palette();
+    const dnd::MusicTrack& t = s.tracks[index];
+    const float h = ImGui::GetFontSize() * 4.6f;
+    flow.next(cardWidth);
+    ImGui::PushID(static_cast<int>(index));
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton("##card", ImVec2(cardWidth, h));
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 max(min.x + cardWidth, min.y + h);
+    const bool lit = s.highlighted == static_cast<int>(index);
+    dl->AddRectFilled(min, max, ImGui::GetColorU32(hovered ? p.surfaceRaised : p.surface), 6.0f);
+    dl->AddRect(min, max, ImGui::GetColorU32(lit ? p.accent : p.border), 6.0f, 0, lit ? 2.0f : 1.0f);
+    const float pad = ImGui::GetFontSize() * 0.6f;
+    const std::string service = dnd::musicService(t.url);
+    const char* icon = service == "youtube" ? ICON_FA_CIRCLE_PLAY : ICON_FA_MUSIC;
+    dl->AddText(ImVec2(min.x + pad, min.y + pad), ImGui::GetColorU32(p.accent), icon);
+    const float textX = min.x + pad * 1.7f + ImGui::CalcTextSize(icon).x;
+    dl->PushClipRect(min, ImVec2(max.x - pad, max.y), true);
+    dl->AddText(ImVec2(textX, min.y + pad), ImGui::GetColorU32(p.text), t.name.c_str());
+    dl->AddText(nullptr, 0.0f, ImVec2(textX, min.y + pad + ImGui::GetTextLineHeightWithSpacing()),
+                ImGui::GetColorU32(p.textMuted), t.description.c_str(), nullptr, max.x - pad - textX);
+    std::string tags;
+    for (const auto& tag : t.tags) tags += (tags.empty() ? "" : "  ") + ("#" + tag);
+    if (!tags.empty())
+        dl->AddText(ImVec2(textX, max.y - pad - ImGui::GetTextLineHeight()), ImGui::GetColorU32(p.info), tags.c_str());
+    dl->PopClipRect();
+    if (clicked) {
+        s.highlighted = static_cast<int>(index);
+        copyTrack(t);
+    }
+    if (hovered)
+        ui::ShowTooltip((t.name + (t.description.empty() ? "" : "\n" + t.description) +
+                         "\nClick: copy the link (for the Discord bot)\nRight-click: open, edit, remove")
+                            .c_str());
+    if (ImGui::BeginPopupContextItem("##track_menu")) {
+        if (ImGui::MenuItem(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Open", service == "youtube"   ? "YouTube"
+                                                                         : service == "spotify" ? "Spotify"
+                                                                                                : nullptr))
+            if (!OpenExternal(t.url)) Toast("Couldn't open the link", ToastKind::Error);
+        if (ImGui::MenuItem(ICON_FA_LINK "  Copy link")) copyTrack(t);
+        ImGui::Separator();
+        if (ImGui::MenuItem(ICON_FA_PEN "  Edit...")) openDraft(s, static_cast<int>(index));
+        if (ImGui::MenuItem(ICON_FA_TRASH "  Remove")) s.removeIndex = static_cast<int>(index);
+        ImGui::EndPopup();
+    }
+    ImGui::PopID();
 }
 
 } // namespace
-
-std::vector<std::string> MusicHeadings() {
-    MusicState& s = state();
-    load(s);
-    return dnd::musicHeadings(s.tracks);
-}
 
 void DrawMusicPage(ToolContext& /*ctx*/) {
     MusicState& s = state();
     const Palette& p = palette();
     if (!vaultStore().ready()) {
-        ui::EmptyState(ICON_FA_MUSIC, "Connect your vault to browse the tracks in your Music note.");
+        ui::EmptyState(ICON_FA_MUSIC, "Connect your vault to use the tracks in your Music note.");
         return;
     }
     load(s);
-    if (s.notePath.empty() || s.tracks.empty()) {
-        ui::EmptyState(ICON_FA_MUSIC, "Add a note called \"Music\" with tracks under headings: a numbered item \"Name: "
-                                      "description\" and its Spotify or YouTube link on the next line.");
-        return;
-    }
-    const auto sceneMap = dnd::parseSceneMap(settings().musicScenes);
-    const std::string suggestion = suggestedScene();
-    if (!s.sceneChosen && !suggestion.empty() && sceneMap.count(suggestion)) s.scene = suggestion;
 
-    // Scene chips: only scenes mapped to headings, plus "All".
-    if (ui::Chip(s.scene.empty() ? ICON_FA_CHECK "  All" : "All", s.scene.empty() ? p.accent : p.textMuted)) {
-        s.scene.clear();
-        s.sceneChosen = true;
-    }
-    for (const auto& scene : dnd::musicScenes()) {
-        if (!sceneMap.count(scene)) continue;
-        ImGui::SameLine();
-        const bool selected = s.scene == scene;
-        const std::string label = (selected ? ICON_FA_CHECK "  " : "") + scene + (scene == suggestion ? " *" : "");
-        if (ui::Chip(label.c_str(), selected ? p.accent : p.info)) {
-            s.scene = scene;
-            s.sceneChosen = true;
-        }
-    }
+    if (ui::PrimaryButton(ICON_FA_PLUS "  Add track")) openDraft(s, -1);
     ImGui::SameLine();
-    if (ui::SmallIconButton(ICON_FA_GEAR, "##scenes")) RequestPage("settings");
-    ui::Tooltip("Choose which Music headings fit each scene (Settings, Music scenes)");
-    if (sceneMap.empty())
-        ImGui::TextColored(p.textMuted, "Tip: map scenes (combat, tavern, travel...) to your Music headings in "
-                                        "Settings to get suggestions.");
-    else if (!suggestion.empty())
-        ImGui::TextColored(p.textMuted, "* suggested: an encounter is running");
-    ImGui::Spacing();
-
-    const std::vector<std::string>* headings = nullptr;
-    if (!s.scene.empty()) {
-        const auto found = sceneMap.find(s.scene);
-        if (found != sceneMap.end()) headings = &found->second;
+    ImGui::TextColored(p.textMuted, "Click a track to copy its link; right-click to open or edit it.");
+    DrawTrackDialog(s);
+    if (s.removeIndex >= 0 && s.removeIndex < static_cast<int>(s.tracks.size())) {
+        const dnd::MusicTrack t = s.tracks[static_cast<std::size_t>(s.removeIndex)];
+        s.removeIndex = -1;
+        ui::RequestConfirm("Remove " + t.name + "?", "It's taken out of your Music note.", "Remove", [t] {
+            editNote(state(), "Track removed from the Music note",
+                     [&](const std::string& text) -> std::optional<std::string> {
+                         const auto fresh = currentTrack(text, t);
+                         if (!fresh) return std::nullopt;
+                         return dnd::musicNoteWithout(text, *fresh);
+                     });
+        });
     }
-    std::string lastHeading;
-    int index = 0;
-    for (const auto& track : s.tracks) {
-        if (headings && std::find(headings->begin(), headings->end(), track.heading) == headings->end()) continue;
-        if (track.heading != lastHeading) {
-            lastHeading = track.heading;
-            ImGui::Spacing();
-            ui::SectionLabel(track.heading.c_str());
-        }
-        ImGui::PushID(index++);
-        if (ui::SmallIconButton(ICON_FA_LINK, "##copy")) {
-            ImGui::SetClipboardText(track.url.c_str());
-            Toast("Copied the link for " + track.name, ToastKind::Success);
-        }
-        ui::Tooltip(("Copy the link (for the Discord music bot)\n" + track.url).c_str());
-        ImGui::SameLine();
-        ImGui::TextUnformatted(track.name.c_str());
-        if (!track.description.empty()) {
-            ImGui::SameLine();
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextColored(p.textMuted, "%s", track.description.c_str());
-            ImGui::PopTextWrapPos();
-        }
-        ImGui::PopID();
-    }
-}
 
-// Settings card: which headings of the Music note fit each scene.
-void DrawMusicSceneSettings() {
-    const std::vector<std::string> headings = MusicHeadings();
-    if (headings.empty()) {
-        ImGui::TextColored(palette().textMuted, "No tracks found: add a note called \"Music\" to your vault.");
+    if (s.tracks.empty()) {
+        ImGui::Spacing();
+        ui::EmptyState(ICON_FA_MUSIC, "No tracks yet. Add one, or write a note called \"Music\" with headings for "
+                                      "moods and numbered \"Name: description\" items with their link below.");
         return;
     }
-    auto map = dnd::parseSceneMap(settings().musicScenes);
-    bool changed = false;
-    if (ImGui::BeginTable("##music_scenes", 2, ImGuiTableFlags_SizingFixedFit)) {
-        for (const auto& scene : dnd::musicScenes()) {
-            ImGui::PushID(scene.c_str());
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(scene.c_str());
-            ImGui::TableNextColumn();
-            std::vector<std::string>& chosen = map[scene];
-            std::string preview;
-            for (const auto& h : chosen) preview += (preview.empty() ? "" : ", ") + h;
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
-            if (ImGui::BeginCombo("##headings", preview.empty() ? "None" : preview.c_str())) {
-                for (const auto& h : headings) {
-                    const auto it = std::find(chosen.begin(), chosen.end(), h);
-                    bool on = it != chosen.end();
-                    if (ImGui::Checkbox(h.c_str(), &on)) {
-                        if (on)
-                            chosen.push_back(h);
-                        else
-                            chosen.erase(it);
-                        changed = true;
-                    }
-                }
-                ImGui::EndCombo();
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndTable();
+
+    // Mood buttons, grouped by top heading.
+    const float width = ImGui::GetContentRegionAvail().x;
+    std::vector<std::string> groups;
+    for (const auto& m : s.moods)
+        if (std::find(groups.begin(), groups.end(), m.group) == groups.end()) groups.push_back(m.group);
+    for (const auto& group : groups) {
+        ImGui::Spacing();
+        ui::SectionLabel(group.empty() ? "Moods" : group.c_str());
+        Flow flow{width};
+        for (std::size_t i = 0; i < s.moods.size(); ++i)
+            if (s.moods[i].group == group) DrawMoodButton(s, i, flow);
     }
-    if (changed) {
-        settings().musicScenes = dnd::serializeSceneMap(map);
-        saveSettings();
+
+    // The selected mood's tracks.
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+    if (s.mood < 0 || s.mood >= static_cast<int>(s.moods.size())) {
+        ImGui::TextColored(p.textMuted, "Pick a mood to see its tracks, or shuffle one straight away.");
+        return;
     }
+    const dnd::MusicMood& mood = s.moods[static_cast<std::size_t>(s.mood)];
+    ui::SectionLabel((mood.group.empty() ? mood.name : mood.group + " / " + mood.name).c_str());
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const int columns = std::max(1, static_cast<int>((width + spacing) / (ImGui::GetFontSize() * 17.0f + spacing)));
+    const float cardWidth = (width - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns) - 1.0f;
+    Flow flow{width};
+    for (const std::size_t index : mood.tracks) DrawTrackCard(s, index, flow, cardWidth);
 }
 
 } // namespace MyApp

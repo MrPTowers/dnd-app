@@ -78,8 +78,6 @@ void DrawSlabsPage(ToolContext& ctx);          // TaleSpire slab library (slabs_
 void DrawMonsterBuilderPage(ToolContext& ctx); // monster builder (monster_builder.cpp)
 void DrawRelationsPage(ToolContext& ctx);      // NPC relationship graph (relations_page.cpp)
 void DrawMusicPage(ToolContext& ctx);          // tracks from the vault's Music note (music_page.cpp)
-void DrawMusicSceneSettings();                 // Settings: scene -> Music headings
-std::vector<std::string> MusicHeadings();
 // The slab of a note: the note itself, or a slab note it links to (nullptr if none).
 const dnd::Slab* FindSlabForNote(const std::string& notePath);
 void DrawReferencePage(ToolContext& ctx);
