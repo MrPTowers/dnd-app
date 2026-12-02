@@ -6,6 +6,7 @@
 #include "ui/fonts.h"
 #include "ui/markdown_view.h"
 #include "ui/shell.h"
+#include "ui/shortcuts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -214,7 +215,7 @@ void DrawSettingsPage(ToolContext& ctx) {
     ImGui::Spacing();
 
     ui::BeginCard("shortcuts", "Keyboard shortcuts", ICON_FA_KEYBOARD);
-    DrawShortcutTable();
+    DrawShortcutSettings();
     ui::EndCard();
     ImGui::Spacing();
 

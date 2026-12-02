@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.20.4 - 2026-12-02
+
+- Custom keyboard shortcuts (#138). Settings, Keyboard shortcuts lists every shortcut (app-wide keys, sidebar pages, encounter turns, DC rolls, saving notes and the route window). Click one and press new keys to change it, Backspace to clear it, or Esc to cancel. Changed keys get a reset button, and "Reset all shortcuts" puts back the defaults. Keys used twice are flagged. The F1 sheet, the command palette and tooltips show your keys.
+
 ## 0.20.3 - 2026-12-02
 
 - Maps on the World page (#136). The World page now has Tools and Maps tabs. Maps shows every Leaflet map in your vault (and maps you marked places on in the route window), with markers and places you click to open their notes, and saved routes drawn on top. Journeys in progress are listed above the map. Drag to pan and scroll to zoom. "Plan a route" opens the map in the route window to measure, save routes or run a journey, and "Show players" sends the map to the Player View.

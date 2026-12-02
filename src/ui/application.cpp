@@ -2,6 +2,7 @@
 // which shows either one tool page or a docking workspace with several tools.
 
 #include "ui/application.h"
+#include "ui/shortcuts.h"
 
 #include "core/nav_history.h"
 #include "core/rng.h"
@@ -698,19 +699,18 @@ void setTheme(AppState& app, dnd::ThemeId theme) {
 
 // Global keyboard shortcuts (work from any page).
 void HandleShortcuts(AppState& app) {
-    constexpr ImGuiInputFlags global = ImGuiInputFlags_RouteGlobal;
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_K, global)) OpenCommandPalette();
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_H, global)) HistoryDrawerOpen() = !HistoryDrawerOpen();
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_B, global)) toggleSidebar();
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Comma, global)) goTo(app, "settings");
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_W, global)) app.workspace = !app.workspace;
-    if (ImGui::Shortcut(ImGuiKey_F1, global)) OpenShortcutSheet();
-    if (ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_LeftArrow, global)) goBack(app);
-    if (ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_RightArrow, global)) goForward(app);
+    if (ShortcutPressed("palette")) OpenCommandPalette();
+    if (ShortcutPressed("history")) HistoryDrawerOpen() = !HistoryDrawerOpen();
+    if (ShortcutPressed("sidebar")) toggleSidebar();
+    if (ShortcutPressed("settings")) goTo(app, "settings");
+    if (ShortcutPressed("workspace")) app.workspace = !app.workspace;
+    if (ShortcutPressed("shortcuts")) OpenShortcutSheet();
+    if (ShortcutPressed("back")) goBack(app);
+    if (ShortcutPressed("forward")) goForward(app);
     // The mouse's side buttons (GLFW buttons 4 and 5).
     if (ImGui::IsMouseClicked(3)) goBack(app);
     if (ImGui::IsMouseClicked(4)) goForward(app);
-    if (ImGui::Shortcut(ImGuiKey_F11, global)) RequestFullscreenToggle();
+    if (ShortcutPressed("fullscreen")) RequestFullscreenToggle();
     // Esc leaves fullscreen unless a popup or text field wants it.
     if (IsFullscreen() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) && !ImGui::GetIO().WantTextInput &&
         ImGui::IsKeyPressed(ImGuiKey_Escape, false))
@@ -718,9 +718,8 @@ void HandleShortcuts(AppState& app) {
     int visible = 0;
     for (const Page& page : app.pages) {
         if (!hasPageShortcut(page)) continue;
-        // Ctrl+1 ... Ctrl+9, then Ctrl+0 for the tenth page.
-        const ImGuiKey key = visible < 9 ? static_cast<ImGuiKey>(ImGuiKey_1 + visible) : ImGuiKey_0;
-        if (visible < 10 && ImGui::Shortcut(ImGuiMod_Ctrl | key, global)) goTo(app, page.id);
+        // "Sidebar page N" (Ctrl+1 ... Ctrl+9, then Ctrl+0 for the tenth page by default).
+        if (visible < 10 && ShortcutPressed(("page" + std::to_string(visible + 1)).c_str())) goTo(app, page.id);
         ++visible;
     }
 }
@@ -733,14 +732,12 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
         const bool shortcut = hasPageShortcut(page);
         if (shortcut) ++visible;
         const char* id = page.id;
-        commands.push_back({std::string("Go to ") + page.label,
-                            !shortcut       ? ""
-                            : visible <= 9  ? "Ctrl+" + std::to_string(visible)
-                            : visible == 10 ? "Ctrl+0"
-                                            : "",
-                            [&app, id] { goTo(app, id); }});
+        commands.push_back(
+            {std::string("Go to ") + page.label,
+             shortcut && visible <= 10 ? ShortcutLabel(("page" + std::to_string(visible)).c_str()) : std::string(),
+             [&app, id] { goTo(app, id); }});
     }
-    commands.push_back({"Open settings", "Ctrl+,", [&app] { goTo(app, "settings"); }});
+    commands.push_back({"Open settings", ShortcutLabel("settings"), [&app] { goTo(app, "settings"); }});
     const char* difficulties[] = {"Easy", "Average", "Moderate", "Hard", "Very Hard", "Impossible"};
     for (int i = 0; i < 6; ++i)
         commands.push_back({std::string("Roll ") + difficulties[i] + " DC", "", [&ctx, &app, i] {
@@ -767,19 +764,21 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
                             goTo(app, "encounter");
                             OpenMonsterPicker();
                         }});
-    commands.push_back({"Encounter: next turn", "Space", [] {
+    commands.push_back({"Encounter: next turn", ShortcutLabel("encounter.next"), [] {
                             if (!EncounterNextTurn()) Toast("Combat hasn't started", ToastKind::Warning);
                         }});
-    commands.push_back({"Encounter: previous turn", "Shift+Space", [] {
+    commands.push_back({"Encounter: previous turn", ShortcutLabel("encounter.previous"), [] {
                             if (!EncounterPreviousTurn()) Toast("Combat hasn't started", ToastKind::Warning);
                         }});
-    commands.push_back({"Toggle roll history", "Ctrl+H", [] { HistoryDrawerOpen() = !HistoryDrawerOpen(); }});
-    commands.push_back({"Toggle workspace mode", "Ctrl+Shift+W", [&app] { app.workspace = !app.workspace; }});
+    commands.push_back(
+        {"Toggle roll history", ShortcutLabel("history"), [] { HistoryDrawerOpen() = !HistoryDrawerOpen(); }});
+    commands.push_back(
+        {"Toggle workspace mode", ShortcutLabel("workspace"), [&app] { app.workspace = !app.workspace; }});
     commands.push_back({"Reset workspace layout", "", [&app] {
                             app.workspace = true;
                             app.resetWorkspaceLayout = true;
                         }});
-    commands.push_back({"Collapse / expand sidebar", "Ctrl+B", [] { toggleSidebar(); }});
+    commands.push_back({"Collapse / expand sidebar", ShortcutLabel("sidebar"), [] { toggleSidebar(); }});
     commands.push_back({"Theme: dark fantasy", "", [&app] { setTheme(app, dnd::ThemeId::DarkFantasy); }});
     commands.push_back({"Theme: parchment", "", [&app] { setTheme(app, dnd::ThemeId::Parchment); }});
     commands.push_back({"Theme: high contrast", "", [&app] { setTheme(app, dnd::ThemeId::HighContrast); }});
@@ -788,7 +787,7 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
                             Toast(ctx.data.status, ToastKind::Info);
                         }});
     commands.push_back({"Toggle fullscreen", "F11", [] { RequestFullscreenToggle(); }});
-    commands.push_back({"Keyboard shortcuts", "F1", [] { OpenShortcutSheet(); }});
+    commands.push_back({"Keyboard shortcuts", ShortcutLabel("shortcuts"), [] { OpenShortcutSheet(); }});
     return commands;
 }
 
@@ -1049,5 +1048,12 @@ void RenderUI() {
 }
 
 void RequestPage(const std::string& id) { pendingPage() = id; }
+
+std::string SidebarPageLabel(int n) {
+    int visible = 0;
+    for (const Page& page : state().pages)
+        if (hasPageShortcut(page) && ++visible == n) return page.label;
+    return "";
+}
 
 } // namespace MyApp
