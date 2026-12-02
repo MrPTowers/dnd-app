@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.13.4 - 2026-12-01
+
+- **Quick Tools (#93):** the Dice Roller, DC Randomizer, Ability Scores and Spells now share one sidebar page with a tab for each, and it reopens on the last tab you used. The command palette, Home cards and roll history still open the right tool, and in Workspace mode each tool is still its own tab. Ctrl+7 opens Quick Tools.
+
 ## 0.13.3 - 2026-12-01
 
 - **All official races for Names and NPCs (#92):** every race from the published D&D books (Plane Shift, Unearthed Arcana and third-party races are left out), each with its own name list. Pick the race from a searchable dropdown; races with subraces, lineages or legacies get a second dropdown, where "Any" mixes them. Races without gendered names (Warforged, Kenku, Changeling...) use names for any gender.

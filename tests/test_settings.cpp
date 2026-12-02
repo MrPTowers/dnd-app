@@ -44,9 +44,12 @@ TEST(settings_defaults_then_user_override) {
 
     s.spellList = "/abs/list.txt";
     s.maximized = true;
+    CHECK(s.quickToolsTab == "dice");
+    s.quickToolsTab = "spells";
     CHECK(dnd::saveSettings(s, user));
     const auto again = dnd::loadSettings(defaults, user);
     CHECK(again.spellList == "/abs/list.txt" && again.maximized);
+    CHECK(again.quickToolsTab == "spells");
 
     std::remove(defaults.c_str());
     std::remove(user.c_str());

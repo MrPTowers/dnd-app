@@ -51,6 +51,7 @@ void Settings::readFrom(const Config& cfg) {
     vaultPath = cfg.get("vault_path", vaultPath);
     campaignFolder = cfg.get("campaign_folder", campaignFolder);
     lastSeenVersion = cfg.get("last_seen_version", lastSeenVersion);
+    quickToolsTab = cfg.get("quick_tools_tab", quickToolsTab);
     clamp();
 }
 
@@ -74,6 +75,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("vault_path", vaultPath);
     cfg.set("campaign_folder", campaignFolder);
     cfg.set("last_seen_version", lastSeenVersion);
+    cfg.set("quick_tools_tab", quickToolsTab);
 }
 
 void Settings::clamp() {
