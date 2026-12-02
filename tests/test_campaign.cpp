@@ -239,3 +239,11 @@ TEST(campaign_standard_spell_slots) {
     CHECK(w.pactSlots == 3 && w.pactLevel == 5 && w.slots[0] == 0);
     CHECK(dnd::standardSlots("Warlock", 3, 2014).pactLevel == 2);
 }
+
+TEST(campaign_level_from_class_line) {
+    CHECK(dnd::levelFromClassLine("Warlock, The Fathomless (4)") == 4);
+    CHECK(dnd::levelFromClassLine("Fighter (3), Wizard ( 2 )") == 5);
+    CHECK(dnd::levelFromClassLine("Rogue") == 0);
+    CHECK(dnd::levelFromClassLine("Cleric (Life domain)") == 0);
+    CHECK(dnd::levelFromClassLine("Bard (15) / Paladin (9)") == 20);
+}

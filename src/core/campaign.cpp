@@ -15,6 +15,23 @@
 
 namespace dnd {
 
+int levelFromClassLine(const std::string& classLine) {
+    int total = 0;
+    for (std::size_t open = classLine.find('('); open != std::string::npos; open = classLine.find('(', open + 1)) {
+        std::size_t i = open + 1;
+        while (i < classLine.size() && classLine[i] == ' ') ++i;
+        int value = 0, digits = 0;
+        while (i < classLine.size() && std::isdigit(static_cast<unsigned char>(classLine[i])) && digits < 3) {
+            value = value * 10 + (classLine[i] - '0');
+            ++i;
+            ++digits;
+        }
+        while (i < classLine.size() && classLine[i] == ' ') ++i;
+        if (digits > 0 && i < classLine.size() && classLine[i] == ')') total += value;
+    }
+    return std::min(total, 20);
+}
+
 namespace fs = std::filesystem;
 
 namespace {

@@ -213,13 +213,20 @@ void DrawMemberEditor() {
         for (const auto& note : store.pcNotes) {
             if (!ImGui::Selectable(note.title.c_str(), m.pcNote == note.title)) continue;
             m.pcNote = note.title;
-            // Prefill from the PC note (its template has Player: and Class: lines).
-            if (m.name.empty()) m.name = note.title;
+            // Fill in from the PC note (its template has Player: and Class: lines); switching
+            // notes replaces what the previous note filled in.
+            m.name = note.title;
             if (const auto text = dnd::readFile(settings().vaultPath + "/" + note.relativePath)) {
                 const auto parsed = dnd::Note::parse(*text);
                 // Improved templates keep these as properties; older notes as "Player:" lines.
-                if (m.player.empty()) m.player = parsed.get("player", bodyField(parsed.body, "Player"));
-                if (m.className.empty()) m.className = parsed.get("class", bodyField(parsed.body, "Class"));
+                m.player = parsed.get("player", bodyField(parsed.body, "Player"));
+                m.className = parsed.get("class", bodyField(parsed.body, "Class"));
+                // "Warlock, The Fathomless (4)": the level in parentheses at the end.
+                const std::string level = parsed.get("level", "");
+                if (const int fromClass = dnd::levelFromClassLine(m.className); fromClass > 0)
+                    m.level = fromClass;
+                else if (!level.empty() && std::isdigit(static_cast<unsigned char>(level[0])))
+                    m.level = std::clamp(std::atoi(level.c_str()), 1, 20);
             }
         }
         ImGui::EndCombo();
