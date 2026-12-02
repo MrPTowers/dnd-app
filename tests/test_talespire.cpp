@@ -41,3 +41,23 @@ TEST(talespire_slab_notes) {
     CHECK(!dnd::slabMatches(*back, "forest"));
     CHECK(!dnd::parseSlabNote("# Just a note\n", "Note").has_value());
 }
+
+TEST(talespire_minis_table) {
+    std::string note = dnd::minisNoteText();
+    CHECK(dnd::parseMinisTable(note).empty());
+    note = dnd::setMiniRow(note, "Hobgoblin Captain", "Hobgoblin (red)");
+    note = dnd::setMiniRow(note, "Goblin", "Goblin");
+    note = dnd::setMiniRow(note, "goblin", "Goblin Archer");
+    const auto minis = dnd::parseMinisTable(note);
+    CHECK(minis.size() == 2);
+    CHECK(minis.at("hobgoblin captain") == "Hobgoblin (red)");
+    CHECK(minis.at("goblin") == "Goblin Archer");
+    CHECK(note.find("TaleSpire Minis") != std::string::npos);
+    // A note with text after the table keeps it.
+    const std::string custom = "Intro\n\n| Monster | Mini |\n|---|---|\n| Wolf | Dire wolf |\n\nNotes below.\n";
+    const std::string updated = dnd::setMiniRow(custom, "Bandit", "Human bandit");
+    CHECK(updated.find("| Wolf | Dire wolf |\n| Bandit | Human bandit |\n\nNotes below.") != std::string::npos);
+    CHECK(dnd::miniLookupName("Goblin 2", "") == "Goblin");
+    CHECK(dnd::miniLookupName("Boss", "Bugbear Chief|MM") == "Bugbear Chief");
+    CHECK(dnd::miniLookupName("Room 101 Guard", "") == "Room 101 Guard");
+}
