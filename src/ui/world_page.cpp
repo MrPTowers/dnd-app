@@ -830,8 +830,11 @@ void DrawTravel(ToolContext& ctx, WorldPageState& s) {
     static const Vehicle vehicles[] = {{"On foot / mounted", 0}, {"Rowboat", 1.5}, {"Keelboat", 1}, {"Longship", 3},
                                        {"Sailing ship", 2},      {"Warship", 2.5}, {"Galley", 4}};
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-    ImGui::InputFloat("miles", &s.miles, 1, 10, "%.0f");
+    ImGui::InputFloat("miles", &s.miles, 1, 10, "%.1f");
     s.miles = std::clamp(s.miles, 0.0f, 10000.0f);
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_MAP_LOCATION_DOT, "Measure a route on a map")) OpenMapRoute();
+    DrawMapRouteWindow(&s.miles);
     ImGui::SameLine();
     std::vector<const char*> names;
     names.reserve(std::size(vehicles));

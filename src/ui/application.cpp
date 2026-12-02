@@ -856,6 +856,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
             }
         OpenReorganizeWindow(tick);
     }
+    if (options.show.rfind("maproute", 0) == 0) OpenMapRoute(options.show.size() > 9 ? options.show.substr(9) : "");
     if (options.show.rfind("ref:", 0) == 0) QueueReferenceLink(options.show.substr(4));
     if (options.show.rfind("monsters", 0) == 0)
         OpenMonsterPicker(options.show.size() > 9 ? options.show.substr(9) : "");

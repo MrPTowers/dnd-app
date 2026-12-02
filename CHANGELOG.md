@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.13.8 - 2026-12-01
+
+- **Travel route on a map (#89):** the map button next to the travel distance (World page) opens Route on a map. Pick a map from your Leaflet blocks (their scale and unit are used), any image in the vault, or a file. Set the scale once by clicking two points a known distance apart (it's remembered for that map), then click waypoints. Scroll to zoom, drag with the right mouse button to pan, and right-click to remove the last point. "Use for travel" sends the total in miles to the travel calculator.
+
 ## 0.13.7 - 2026-12-01
 
 - **PC death saves (#83):** a PC at 0 HP shows three success and three failure pips in the Encounter tracker. Click them to record what the player rolled, or use Nat 20 (back up with 1 HP) and Nat 1 (two failures). Three successes is stable, three failures is dead. Damage at 0 HP adds a failure, massive damage kills outright, and healing clears the saves. Death saves are saved with the session and kept off the Player View.
