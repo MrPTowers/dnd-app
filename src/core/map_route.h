@@ -50,6 +50,27 @@ std::optional<LeafletMap> parseLeafletBlock(const std::string& code);
 // Every leaflet block with an image in a note's markdown.
 std::vector<LeafletMap> findLeafletMaps(const std::string& markdown);
 
+// A route saved in a vault note, inside a ```dnd-route block:
+//   name: Pass to Ravenmoor
+//   map: Maps/Sagar.png
+//   color: #d4a24c
+//   points: 100,100; 500,150.5; 700,500
+//   stops: ; Ravenmoor;        (a place name per point, "" = none; optional)
+struct SavedRoute {
+    std::string name;
+    std::string map;   // vault-relative image path
+    std::string color; // "#rrggbb", "" = default
+    std::vector<MapPoint> points;
+    std::vector<std::string> stops; // empty, or one per point
+};
+std::string serializeRouteBlock(const SavedRoute& route);
+std::optional<SavedRoute> parseRouteBlock(const std::string& code);
+// The first ```dnd-route block in a note's markdown.
+std::optional<SavedRoute> findRouteBlock(const std::string& markdown);
+// The whole note: frontmatter (tags, map link), title, the map embedded, a table of legs (miles
+// when the scale is known), links to the places it stops at, and the route block.
+std::string routeNoteText(const SavedRoute& route, const MapScale& scale);
+
 // Saved scales, one map per line: "<image path>\t<units per pixel>\t<unit>".
 std::map<std::string, MapScale> parseMapScales(std::istream& in);
 std::string serializeMapScales(const std::map<std::string, MapScale>& scales);

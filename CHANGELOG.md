@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.15.6 - 2026-12-02
+
+- Route on a map: saved routes (#111). "Save route" writes the route as a note in your vault's Routes folder (next to the world folder, e.g. Sagar/Routes). The note embeds the map and has a table of legs with miles, the total, and a dnd-route block the app reads back. "Routes (N)" lists the saved routes on the current map: show or hide each one (each in its own colour), edit one and save the changes, open its note, or start a new route. A map picked from outside the vault is copied into the vault's Maps folder first, after you confirm.
+
 ## 0.15.5 - 2026-12-02
 
 - Route on a map: Ruler mode (#109). Click two points for a quick distance without changing the route; a third click measures again and right-click clears it. The route window also opens a little wider, so its toolbar fits.

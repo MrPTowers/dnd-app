@@ -2,12 +2,14 @@
 // Leaflet block's map or any file), set its scale by clicking two points a known distance
 // apart, then click waypoints. The total in miles can be sent to the travel calculator.
 
+#include "core/campaign.h"  // safeNoteName
 #include "core/fivetools.h" // readTextFile
 #include "core/map_route.h"
 #include "core/note.h"
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/user_paths.h"
+#include "ui/campaign_store.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -17,6 +19,7 @@
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 #include <portable-file-dialogs.h>
 
 #include <algorithm>
@@ -40,6 +43,12 @@ struct MapChoice {
     dnd::MapScale leaflet;
 };
 
+struct LoadedRoute {
+    std::string path; // vault note
+    dnd::SavedRoute route;
+    bool shown = true;
+};
+
 struct MapRouteState {
     bool open = false;
     int generation = -1; // vault generation the choices were built for
@@ -59,6 +68,13 @@ struct MapRouteState {
     int mode = 0;                                       // 0 route, 1 set the scale
     std::vector<dnd::MapPoint> calibration;
     std::vector<dnd::MapPoint> ruler; // ruler mode: up to two points
+    std::vector<LoadedRoute> routes;  // saved routes on the current map
+    int routesGeneration = -1;
+    std::string routesKey;
+    std::string editing;   // note of the saved route being edited ("" = a new route)
+    std::string routeName; // name / colour for saving
+    std::string routeColor;
+    bool askSave = false;
     float calibrationDistance = 10.0f;
     int calibrationUnit = 0;
     bool askDistance = false;
@@ -148,6 +164,9 @@ void selectMap(MapRouteState& s, const std::string& path, const std::string& key
     s.dragPoint = -1;
     s.calibration.clear();
     s.ruler.clear();
+    s.editing.clear();
+    s.routeName.clear();
+    s.routeColor.clear();
     s.zoom = 0.0f;
     // A map without a scale starts in "set the scale" mode.
     const auto it = s.saved.find(key);
@@ -179,6 +198,192 @@ void redoEdit(MapRouteState& s) {
     s.undo.push_back(s.route);
     s.route = s.redo.back();
     s.redo.pop_back();
+}
+
+constexpr const char* kRouteColors[] = {"#d4a24c", "#5fa8d3", "#e07a5f", "#81b29a", "#b388eb", "#f2cc8f"};
+
+ImVec4 colorFromHex(const std::string& hex, const ImVec4& fallback) {
+    unsigned int r = 0, g = 0, b = 0;
+    if (hex.size() != 7 || hex[0] != '#' || std::sscanf(hex.c_str() + 1, "%02x%02x%02x", &r, &g, &b) != 3)
+        return fallback;
+    return ImVec4(static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f, static_cast<float>(b) / 255.0f, 1.0f);
+}
+
+bool inVault(const MapRouteState& s) {
+    return vaultStore().ready() && !s.key.empty() && !std::filesystem::u8path(s.key).is_absolute();
+}
+
+// Saved routes (notes with a dnd-route block) for the current map, rescanned when the vault changes.
+void loadRoutes(MapRouteState& s) {
+    if (!vaultStore().ready()) {
+        s.routes.clear();
+        return;
+    }
+    const dnd::VaultIndex& index = vaultStore().index();
+    if (s.routesGeneration == index.generation() && s.routesKey == s.key) return;
+    std::vector<LoadedRoute> found;
+    for (const auto& note : index.notes()) {
+        const auto text = index.text(note.path);
+        if (!text || text->find("```dnd-route") == std::string::npos) continue;
+        const auto route = dnd::findRouteBlock(*text);
+        if (!route || route->map != s.key) continue;
+        LoadedRoute loaded{note.path, *route, true};
+        for (const auto& old : s.routes)
+            if (old.path == note.path) loaded.shown = old.shown;
+        found.push_back(std::move(loaded));
+    }
+    s.routes = std::move(found);
+    s.routesGeneration = index.generation();
+    s.routesKey = s.key;
+}
+
+// A colour the map's other routes don't use yet.
+std::string freeColor(const MapRouteState& s) {
+    for (const char* c : kRouteColors)
+        if (std::none_of(s.routes.begin(), s.routes.end(), [c](const LoadedRoute& r) { return r.route.color == c; }))
+            return c;
+    return kRouteColors[s.routes.size() % std::size(kRouteColors)];
+}
+
+void saveRoute(MapRouteState& s) {
+    const dnd::VaultIndex& index = vaultStore().index();
+    dnd::SavedRoute route{
+        dnd::trim(s.routeName), s.key, s.routeColor.empty() ? freeColor(s) : s.routeColor, s.route, {}};
+    if (route.name.empty()) route.name = "Route";
+    std::string rel = s.editing;
+    if (rel.empty()) {
+        const std::string folder = LayoutFolder("route");
+        rel = (folder.empty() ? "" : folder + "/") + dnd::safeNoteName(route.name) + ".md";
+        if (dnd::fileStamp(index.absolutePath(rel)).exists) {
+            Toast("A note called " + rel + " already exists: pick another name", ToastKind::Warning);
+            return;
+        }
+    }
+    std::string error;
+    if (!dnd::writeFileAtomic(index.absolutePath(rel), dnd::routeNoteText(route, currentScale(s)), &error)) {
+        Toast("Couldn't save the route: " + error, ToastKind::Error);
+        return;
+    }
+    Toast((s.editing.empty() ? "Created " : "Saved ") + rel, ToastKind::Success);
+    s.editing = rel;
+    s.routeColor = route.color;
+    vaultStore().refreshSoon();
+}
+
+// Maps from outside the vault are copied into its maps folder before a route can be saved.
+void copyMapIntoVault(MapRouteState& s) {
+    const dnd::VaultIndex& index = vaultStore().index();
+    const std::string folder = LayoutFolder("map");
+    const std::string name = std::filesystem::u8path(s.path).filename().u8string();
+    const std::string rel = (folder.empty() ? "" : folder + "/") + name;
+    std::error_code ec;
+    const auto target = std::filesystem::u8path(index.absolutePath(rel));
+    std::filesystem::create_directories(target.parent_path(), ec);
+    if (!std::filesystem::exists(target, ec)) std::filesystem::copy_file(std::filesystem::u8path(s.path), target, ec);
+    if (ec) {
+        Toast("Couldn't copy the map: " + ec.message(), ToastKind::Error);
+        return;
+    }
+    if (const auto it = s.saved.find(s.key); it != s.saved.end()) { // keep its scale
+        s.saved[rel] = it->second;
+        dnd::writeFileAtomic(scalesPath(), dnd::serializeMapScales(s.saved));
+    }
+    s.path = target.u8string();
+    s.key = rel;
+    vaultStore().refreshSoon();
+    Toast("Copied the map to " + rel, ToastKind::Success);
+    s.askSave = true;
+}
+
+// Save button, the map's saved routes (show / edit / open) and the save popup.
+void DrawSavedRoutes(MapRouteState& s) {
+    const Palette& p = palette();
+    ImGui::BeginDisabled(s.route.size() < 2 || !vaultStore().ready());
+    if (ImGui::Button(s.editing.empty() ? ICON_FA_FLOPPY_DISK "  Save route" : ICON_FA_FLOPPY_DISK "  Save")) {
+        if (inVault(s))
+            s.askSave = true;
+        else
+            ui::RequestConfirm("Copy the map into your vault?",
+                               "Routes are saved as notes next to their map, so this image will be copied to " +
+                                   (LayoutFolder("map").empty() ? std::string("the vault") : LayoutFolder("map")) +
+                                   " first.",
+                               "Copy and continue", [] { copyMapIntoVault(state()); });
+    }
+    ImGui::EndDisabled();
+    ui::Tooltip(vaultStore().ready() ? "Save this route as a note in your vault (with a table of legs)"
+                                     : "Connect your vault to save routes");
+    ImGui::SameLine();
+    const std::string label = std::string(ICON_FA_LAYER_GROUP "  Routes (") + std::to_string(s.routes.size()) + ")";
+    ImGui::BeginDisabled(s.routes.empty() && s.editing.empty());
+    if (ImGui::Button(label.c_str())) ImGui::OpenPopup("##saved_routes");
+    ImGui::EndDisabled();
+    ui::Tooltip("Saved routes on this map: show, edit or open them");
+    if (ImGui::BeginPopup("##saved_routes")) {
+        for (std::size_t i = 0; i < s.routes.size(); ++i) {
+            LoadedRoute& r = s.routes[i];
+            ImGui::PushID(static_cast<int>(i));
+            const bool editingThis = r.path == s.editing;
+            ImGui::BeginDisabled(editingThis);
+            ImGui::Checkbox("##shown", &r.shown);
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::ColorButton("##color", colorFromHex(r.route.color, p.accent), ImGuiColorEditFlags_NoTooltip,
+                               ImVec2(ImGui::GetFrameHeight() * 0.6f, ImGui::GetFrameHeight() * 0.6f));
+            ImGui::SameLine();
+            ImGui::TextUnformatted((r.route.name + (editingThis ? "  (editing)" : "")).c_str());
+            ImGui::SameLine();
+            if (ui::IconButton(ICON_FA_PEN, "Edit this route")) {
+                beginEdit(s);
+                s.route = r.route.points;
+                s.editing = r.path;
+                s.routeName = r.route.name;
+                s.routeColor = r.route.color;
+                s.fitRoute = true;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::SameLine();
+            if (ui::IconButton(ICON_FA_BOOK_OPEN, "Open the note")) {
+                ShowNotePath(r.path);
+                RequestPage("notes");
+            }
+            ImGui::PopID();
+        }
+        ImGui::Separator();
+        if (ImGui::Selectable(ICON_FA_PLUS "  New route")) {
+            beginEdit(s);
+            s.route.clear();
+            s.editing.clear();
+            s.routeName.clear();
+            s.routeColor.clear();
+        }
+        ImGui::EndPopup();
+    }
+    if (!s.editing.empty()) {
+        ImGui::SameLine();
+        ImGui::TextColored(colorFromHex(s.routeColor, p.accent), ICON_FA_PEN "  %s", s.routeName.c_str());
+    }
+
+    if (s.askSave) {
+        ImGui::OpenPopup("Save route");
+        s.askSave = false;
+        if (s.routeName.empty()) s.routeName = "Route " + std::to_string(s.routes.size() + 1);
+    }
+    if (ImGui::BeginPopup("Save route")) {
+        ImGui::TextUnformatted(s.editing.empty() ? "Name the route" : "Save the changes");
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
+        const bool enter = ImGui::InputText("##route_name", &s.routeName, ImGuiInputTextFlags_EnterReturnsTrue);
+        if (s.editing.empty())
+            ImGui::TextColored(p.textMuted, "Saved in %s",
+                               LayoutFolder("route").empty() ? "the vault" : LayoutFolder("route").c_str());
+        if (ui::PrimaryButton("Save") || enter) {
+            saveRoute(s);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
 }
 
 std::string formatMiles(double miles) {
@@ -398,7 +603,14 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
             dl->AddCircleFilled(screen(pt), 4.0f, col);
         }
     };
-    drawPath(s.route, p.accent);
+    for (const auto& r : s.routes) { // other saved routes on this map, in their colours
+        if (!r.shown || r.path == s.editing) continue;
+        const ImU32 col = ImGui::GetColorU32(ui::WithAlpha(colorFromHex(r.route.color, p.info), 0.85f));
+        for (std::size_t i = 1; i < r.route.points.size(); ++i)
+            dl->AddLine(screen(r.route.points[i - 1]), screen(r.route.points[i]), col, 2.0f);
+        for (const auto& pt : r.route.points) dl->AddCircleFilled(screen(pt), 3.0f, col);
+    }
+    drawPath(s.route, colorFromHex(s.routeColor.empty() ? freeColor(s) : s.routeColor, p.accent));
     drawPath(s.calibration, p.info);
     drawPath(s.ruler, p.success);
     const ImU32 highlight = ImGui::GetColorU32(p.text);
@@ -565,6 +777,9 @@ bool DrawMapRouteWindow(float* miles) {
     if (ui::IconButton(ICON_FA_MAGNIFYING_GLASS_LOCATION, "Fit the route (F)")) s.fitRoute = true;
     ImGui::EndDisabled();
 
+    loadRoutes(s);
+    DrawSavedRoutes(s);
+    ImGui::SameLine(0, 16);
     const dnd::MapScale scale = currentScale(s);
     const bool fromLeaflet = !(s.saved.count(s.key) && s.saved.at(s.key).valid()) && s.leafletScale.valid();
     if (scale.valid()) {

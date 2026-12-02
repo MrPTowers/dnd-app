@@ -1,9 +1,11 @@
 #include "core/map_route.h"
 
+#include "core/note.h"
 #include "core/text.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <sstream>
 
@@ -148,6 +150,114 @@ std::string serializeMapScales(const std::map<std::string, MapScale>& scales) {
     for (const auto& [path, scale] : scales)
         if (scale.valid()) out << path << '\t' << scale.unitsPerPixel << '\t' << scale.unit << '\n';
     return out.str();
+}
+
+std::string serializeRouteBlock(const SavedRoute& route) {
+    std::ostringstream out;
+    out << "name: " << route.name << "\n";
+    out << "map: " << route.map << "\n";
+    if (!route.color.empty()) out << "color: " << route.color << "\n";
+    out << "points:";
+    for (std::size_t i = 0; i < route.points.size(); ++i) {
+        char buffer[64];
+        std::snprintf(buffer, sizeof(buffer), "%s %.1f,%.1f", i ? ";" : "", route.points[i].x, route.points[i].y);
+        out << buffer;
+    }
+    out << "\n";
+    const bool anyStop = std::any_of(route.stops.begin(), route.stops.end(), [](const auto& n) { return !n.empty(); });
+    if (anyStop && route.stops.size() == route.points.size()) {
+        out << "stops:";
+        for (std::size_t i = 0; i < route.stops.size(); ++i) out << (i ? "; " : " ") << route.stops[i];
+        out << "\n";
+    }
+    return out.str();
+}
+
+std::optional<SavedRoute> parseRouteBlock(const std::string& code) {
+    SavedRoute route;
+    std::istringstream in(code);
+    std::string line;
+    auto split = [](const std::string& text) {
+        std::vector<std::string> parts;
+        std::size_t start = 0;
+        while (true) {
+            const auto end = text.find(';', start);
+            parts.push_back(trim(text.substr(start, end == std::string::npos ? std::string::npos : end - start)));
+            if (end == std::string::npos) break;
+            start = end + 1;
+        }
+        return parts;
+    };
+    while (std::getline(in, line)) {
+        const auto colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        const std::string key = toLower(trim(line.substr(0, colon)));
+        const std::string value = trim(line.substr(colon + 1));
+        if (key == "name") route.name = value;
+        if (key == "map") route.map = value;
+        if (key == "color" || key == "colour") route.color = value;
+        if (key == "points")
+            for (const auto& part : split(value)) {
+                const auto comma = part.find(',');
+                if (comma == std::string::npos) continue;
+                route.points.push_back({std::strtod(part.substr(0, comma).c_str(), nullptr),
+                                        std::strtod(part.c_str() + comma + 1, nullptr)});
+            }
+        if (key == "stops") route.stops = split(value);
+    }
+    if (route.map.empty() || route.points.empty()) return std::nullopt;
+    if (route.stops.size() != route.points.size()) route.stops.clear();
+    return route;
+}
+
+std::optional<SavedRoute> findRouteBlock(const std::string& markdown) {
+    const auto start = markdown.find("```dnd-route");
+    if (start == std::string::npos) return std::nullopt;
+    const auto body = markdown.find('\n', start);
+    if (body == std::string::npos) return std::nullopt;
+    const auto end = markdown.find("```", body);
+    return parseRouteBlock(markdown.substr(body + 1, end == std::string::npos ? std::string::npos : end - body - 1));
+}
+
+std::string routeNoteText(const SavedRoute& route, const MapScale& scale) {
+    Note note = Note::parse("");
+    note.setList("tags", {"route", "dnd-toolbox/route"});
+    note.set("map", "[[" + route.map + "]]");
+    const bool named = route.stops.size() == route.points.size();
+    auto stop = [&](std::size_t i) {
+        if (named && !route.stops[i].empty()) return "[[" + route.stops[i] + "]]";
+        return i == 0                         ? std::string("Start")
+               : i + 1 == route.points.size() ? "End"
+                                              : "Waypoint " + std::to_string(i + 1);
+    };
+    auto miles = [&](double pixels) {
+        char buffer[32];
+        std::snprintf(buffer, sizeof(buffer), "%.1f", scale.miles(pixels));
+        return std::string(buffer);
+    };
+    std::string body = "# " + route.name + "\n\n![[" + route.map + "]]\n\n";
+    if (route.points.size() >= 2) {
+        body += scale.valid() ? "| Leg | From | To | Miles |\n| --- | --- | --- | --- |\n"
+                              : "| Leg | From | To |\n| --- | --- | --- |\n";
+        for (std::size_t i = 1; i < route.points.size(); ++i) {
+            body += "| " + std::to_string(i) + " | " + stop(i - 1) + " | " + stop(i) + " |";
+            if (scale.valid()) body += " " + miles(routePixels({route.points[i - 1], route.points[i]})) + " |";
+            body += "\n";
+        }
+        if (scale.valid()) body += "\n**Total:** " + miles(routePixels(route.points)) + " miles\n";
+    }
+    std::vector<std::string> places;
+    if (named)
+        for (const auto& name : route.stops)
+            if (!name.empty() && std::find(places.begin(), places.end(), name) == places.end()) places.push_back(name);
+    if (!places.empty()) {
+        body += "\n**Stops:** ";
+        for (std::size_t i = 0; i < places.size(); ++i) body += (i ? ", [[" : "[[") + places[i] + "]]";
+        body += "\n";
+    }
+    body += "\n```dnd-route\n" + serializeRouteBlock(route) + "```\n";
+    note.body = body;
+    return note.serialize();
 }
 
 } // namespace dnd
