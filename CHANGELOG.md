@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.17.3 - 2026-12-02
+
+- Journey mode: interruptions and changes (#118). The journey popup can rest a day in place, stop part-way through a day and make camp (pick the hours and note why: an encounter, a detour), and change the plan: a waypoint is added where the party is, so the route ahead can be edited without moving them. Progress is now kept as miles travelled, so changing the pace, hours a day or terrain only affects the rest of the route. Journeys saved in 0.17.2 start again from the beginning of the route.
+
 ## 0.17.2 - 2026-12-02
 
 - Journey mode: the journey is saved in the route note (#119). On a saved route, the journey (day, position, pace, hours a day and log) is written into the route's note after each Next day, encounter check and End journey, with a Journey section listing the log. Editing the route later picks the journey up where it stopped. Starting a journey on an unsaved route reminds you to save it.

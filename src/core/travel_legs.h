@@ -101,6 +101,12 @@ struct JourneyPosition {
 JourneyPosition journeyPosition(const std::vector<double>& legMiles, const std::vector<RouteLeg>& legs,
                                 const TravelSpeeds& speeds, const JourneyOptions& options, double progressDays);
 
+// Where the party is after `miles` along the route.
+JourneyPosition positionAtMiles(const std::vector<double>& legMiles, double miles);
+// Travel days needed to cover the first `miles` of the route (inverse of journeyPosition).
+double milesToDays(const std::vector<double>& legMiles, const std::vector<RouteLeg>& legs, const TravelSpeeds& speeds,
+                   const JourneyOptions& options, double miles);
+
 // "road foot; forest mounted" (one per leg) for the route block's `legs:` line.
 std::string serializeLegs(const std::vector<RouteLeg>& legs);
 std::vector<RouteLeg> parseLegs(const std::string& text);

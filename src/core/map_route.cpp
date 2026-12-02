@@ -212,8 +212,8 @@ std::string serializeRouteBlock(const SavedRoute& route) {
     if (route.journey) {
         const char* paces[] = {"slow", "normal", "fast"};
         char line[160];
-        std::snprintf(line, sizeof(line), "journey: day=%d progress=%.4f pace=%s hours=%g ships=%d\n", route.journeyDay,
-                      route.journeyProgress, paces[std::clamp(static_cast<int>(route.journeyOptions.pace), 0, 2)],
+        std::snprintf(line, sizeof(line), "journey: day=%d miles=%.2f pace=%s hours=%g ships=%d\n", route.journeyDay,
+                      route.journeyMiles, paces[std::clamp(static_cast<int>(route.journeyOptions.pace), 0, 2)],
                       route.journeyOptions.hoursPerDay, route.journeyOptions.shipsAllDay ? 1 : 0);
         out << line;
         for (const auto& entry : route.journeyLog) out << "journey-log: " << entry << "\n";
@@ -264,7 +264,7 @@ std::optional<SavedRoute> parseRouteBlock(const std::string& code) {
                 const std::string name = field.substr(0, eq), v = field.substr(eq + 1);
                 if (name == "day")
                     route.journeyDay = std::max(1, static_cast<int>(std::strtol(v.c_str(), nullptr, 10)));
-                if (name == "progress") route.journeyProgress = std::max(0.0, std::strtod(v.c_str(), nullptr));
+                if (name == "miles") route.journeyMiles = std::max(0.0, std::strtod(v.c_str(), nullptr));
                 if (name == "pace")
                     route.journeyOptions.pace = v == "slow"   ? JourneyPace::Slow
                                                 : v == "fast" ? JourneyPace::Fast

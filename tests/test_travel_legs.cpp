@@ -132,7 +132,7 @@ TEST(travel_legs_journey_saved_in_route) {
     route.points = {{0, 0}, {24, 0}};
     route.journey = true;
     route.journeyDay = 3;
-    route.journeyProgress = 2.25;
+    route.journeyMiles = 54.5;
     route.journeyOptions.pace = dnd::JourneyPace::Fast;
     route.journeyOptions.hoursPerDay = 10;
     route.journeyLog = {"Day 1: Set out", "Day 2: encounter check d20 = 4"};
@@ -140,10 +140,26 @@ TEST(travel_legs_journey_saved_in_route) {
     CHECK(back.has_value());
     CHECK(back->journey);
     CHECK(back->journeyDay == 3);
-    CHECK(std::abs(back->journeyProgress - 2.25) < 1e-9);
+    CHECK(std::abs(back->journeyMiles - 54.5) < 1e-9);
     CHECK(back->journeyOptions.pace == dnd::JourneyPace::Fast);
     CHECK(back->journeyOptions.hoursPerDay == 10.0);
     CHECK(back->journeyLog.size() == 2);
     CHECK(dnd::routeNoteText(route, {}).find("## Journey") != std::string::npos);
     CHECK(!dnd::parseRouteBlock("map: M.png\npoints: 0,0; 1,1\n")->journey);
+}
+
+TEST(travel_legs_miles_and_days) {
+    const dnd::TravelSpeeds speeds;
+    const std::vector<dnd::RouteLeg> legs = {{dnd::Terrain::Road, dnd::TravelMode::Foot},
+                                             {dnd::Terrain::Forest, dnd::TravelMode::Foot}};
+    const std::vector<double> miles = {24, 12};
+    dnd::JourneyOptions options;
+    CHECK(std::abs(dnd::milesToDays(miles, legs, speeds, options, 30) - 1.5) < 1e-9);
+    auto pos = dnd::positionAtMiles(miles, 30);
+    CHECK(pos.leg == 1);
+    CHECK(std::abs(pos.t - 0.5) < 1e-9);
+    CHECK(dnd::positionAtMiles(miles, 40).arrived);
+    // A faster pace covers the same miles in fewer days.
+    options.pace = dnd::JourneyPace::Fast;
+    CHECK(std::abs(dnd::milesToDays(miles, legs, speeds, options, 24) - 0.75) < 1e-9);
 }
