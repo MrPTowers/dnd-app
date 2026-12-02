@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.26.6 - 2026-12-02
+
+- Fixed: player pages in the cloud said "Your DM's app hasn't sent this page yet" when the new address took a few minutes to go live after setup. The app now keeps sending the page until the cloud has it. The setup warning also goes away once the pages answer.
+
 ## 0.26.5 - 2026-12-02
 
 - Player pages that work anywhere (#162). Settings > Player pages anywhere: paste a Cloudflare API token (free account, "Edit Cloudflare Workers" template) and the app puts the player pages on your own Cloudflare account. Player links then never change and work any time, even with the app closed. While the app is open, players' edits and rolls come in live. While it's closed, the pages keep working: changes are saved, dice are rolled there and shown to the party, and the app takes everything in the next time you open the campaign (with a note of how many changes came in). Each campaign has its own links. The page shows when the DM's app is closed. Image handouts and the journey map only show on the network page. The app updates the cloud pages by itself when a new version needs it.
