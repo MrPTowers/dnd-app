@@ -270,6 +270,7 @@ struct SnapPoint {
 
 std::vector<SnapPoint> snapPoints(const MapRouteState& s, bool withRoutes) {
     std::vector<SnapPoint> out;
+    out.reserve(s.places.places.size());
     for (const auto& p : s.places.places) out.push_back({p.at, p.note.empty() ? p.name : p.note});
     if (s.choice >= 0 && s.choice < static_cast<int>(s.choices.size())) {
         const dnd::LeafletMap& map = s.choices[static_cast<std::size_t>(s.choice)].map;
@@ -668,6 +669,7 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     const dnd::MapPoint target = snap ? snap->at : at;
     const double pinGrab = 9.0 / s.zoom;
     std::vector<dnd::MapPoint> placeSpots;
+    placeSpots.reserve(s.places.places.size());
     for (const auto& pl : s.places.places) placeSpots.push_back(pl.at);
     const int hoverPlace = s.mode == 3 && hovered ? dnd::nearestPoint(placeSpots, at, pinGrab) : -1;
 
