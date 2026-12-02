@@ -16,6 +16,9 @@
       },
       "initiative": {
         "onInitiativeEvent": "onInitiativeEvent"
+      },
+      "creatures": {
+        "onCreatureSelectionChange": "onCreatureSelectionChange"
       }
     }
   },
