@@ -83,6 +83,7 @@ void DrawReferencePage(ToolContext& ctx);
 void DrawTablesPage(ToolContext& ctx);
 void DemoTables(ToolContext& ctx);
 void DrawWorldPage(ToolContext& ctx);
+void DrawWorldMaps(ToolContext& ctx);   // Maps tab of the World page (world_maps.cpp)
 void DrawSessionTimer();                // the World page's session timer (also on the Session page)
 void DrawSessionPage(ToolContext& ctx); // tonight's session dashboard (session_page.cpp)
 // Pins for the Session page, kept in the open campaign (no-ops without one).

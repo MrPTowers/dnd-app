@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.20.2 LANGUAGES CXX)
+project(DND-App VERSION 0.20.3 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -178,6 +178,7 @@ if(DND_BUILD_APP)
         src/ui/session_page.cpp
         src/ui/quest_log.cpp
         src/ui/relations_page.cpp
+        src/ui/world_maps.cpp
         src/ui/reference_view.cpp
         src/ui/reference_page.cpp
         src/ui/tables_page.cpp
