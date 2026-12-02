@@ -67,7 +67,8 @@ TEST(campaign_party_round_trip_and_conflicts) {
     CHECK(party.size() == 1);
     if (party.empty()) return;
     CHECK(party[0].className == "Ranger" && party[0].maxHp == 44 && party[0].pcNote == "Elm");
-    CHECK(party[0].file.find("/Characters/Elm.json") != std::string::npos);
+    CHECK(fs::u8path(party[0].file).filename() == "Elm.json" &&
+          fs::u8path(party[0].file).parent_path().filename() == "Characters");
     CHECK(dnd::readFile(party[0].file)->find("\"dnd-toolbox-character\"") != std::string::npos);
 
     // Changed on disk since it was loaded: a conflict, until reloaded.

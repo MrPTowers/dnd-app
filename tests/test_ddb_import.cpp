@@ -1,0 +1,133 @@
+#include "test_framework.h"
+
+#include "core/ddb_import.h"
+
+// A small made-up character in D&D Beyond's format: a Fighter 3 / Wizard 2 half-elf.
+static const char* kDdbCharacter = R"j({"success":true,"data":{
+ "id":123456,"name":"Test Hero","username":"tester","alignmentId":2,"currentXp":2700,
+ "decorations":{"avatarUrl":"https://example.com/a.png"},
+ "baseHitPoints":30,"bonusHitPoints":null,"overrideHitPoints":null,"removedHitPoints":5,"temporaryHitPoints":3,
+ "inspiration":true,"deathSaves":{"failCount":1,"successCount":2},"conditions":[{"id":11,"level":null},{"id":4,"level":2}],
+ "stats":[{"id":1,"value":15},{"id":2,"value":14},{"id":3,"value":13},{"id":4,"value":12},{"id":5,"value":10},{"id":6,"value":8}],
+ "bonusStats":[{"id":1,"value":null},{"id":2,"value":null},{"id":3,"value":null},{"id":4,"value":null},{"id":5,"value":null},{"id":6,"value":null}],
+ "overrideStats":[{"id":1,"value":null},{"id":2,"value":null},{"id":3,"value":null},{"id":4,"value":null},{"id":5,"value":null},{"id":6,"value":null}],
+ "race":{"fullName":"Half-Elf","weightSpeeds":{"normal":{"walk":30}},"racialTraits":[
+   {"definition":{"name":"Age","description":"<p>Old.</p>"}},
+   {"definition":{"name":"Fey Ancestry","description":"<p>You have <strong>advantage</strong> on saves against being charmed.</p>"}}]},
+ "background":{"definition":{"name":"Soldier","featureName":"Military Rank","featureDescription":"<p>Rank &amp; file.</p>"}},
+ "classes":[
+  {"id":1,"level":3,"isStartingClass":true,"hitDiceUsed":1,
+   "definition":{"name":"Fighter","hitDice":10,"canCastSpells":false,"sources":[{"sourceId":1}]},
+   "subclassDefinition":{"name":"Champion"},
+   "classFeatures":[{"definition":{"id":10,"name":"Proficiencies","requiredLevel":1,"description":""}},
+                    {"definition":{"id":11,"name":"Second Wind","requiredLevel":1,"description":"<p>Heal.</p>"}},
+                    {"definition":{"id":12,"name":"Extra Attack","requiredLevel":5,"description":"<p>Two.</p>"}}]},
+  {"id":2,"level":2,"isStartingClass":false,"hitDiceUsed":0,
+   "definition":{"name":"Wizard","hitDice":6,"canCastSpells":true,"spellCastingAbilityId":4,"sources":[{"sourceId":1}]},
+   "classFeatures":[{"definition":{"id":20,"name":"Proficiencies","requiredLevel":1,"description":""}}]}],
+ "modifiers":{
+  "race":[{"type":"bonus","subType":"charisma-score","fixedValue":2,"componentId":1},
+          {"type":"bonus","subType":"dexterity-score","fixedValue":1,"componentId":1},
+          {"type":"language","subType":"elvish","friendlySubtypeName":"Elvish","componentId":1},
+          {"type":"sense","subType":"darkvision","fixedValue":60,"friendlySubtypeName":"Darkvision","componentId":1}],
+  "class":[{"type":"proficiency","subType":"strength-saving-throws","friendlySubtypeName":"Strength Saving Throws","componentId":10,"availableToMulticlass":false},
+           {"type":"proficiency","subType":"constitution-saving-throws","componentId":10,"availableToMulticlass":false},
+           {"type":"proficiency","subType":"heavy-armor","friendlySubtypeName":"Heavy Armor","componentId":10,"availableToMulticlass":true},
+           {"type":"proficiency","subType":"martial-weapons","friendlySubtypeName":"Martial Weapons","componentId":10,"availableToMulticlass":true},
+           {"type":"proficiency","subType":"athletics","componentId":10,"availableToMulticlass":false},
+           {"type":"proficiency","subType":"intelligence-saving-throws","componentId":20,"availableToMulticlass":false},
+           {"type":"proficiency","subType":"daggers","friendlySubtypeName":"Daggers","componentId":20,"availableToMulticlass":false},
+           {"type":"proficiency","subType":"choose-a-fighter-skill","componentId":10}],
+  "background":[{"type":"expertise","subType":"perception","componentId":5},
+                {"type":"proficiency","subType":"vehicles-land","friendlySubtypeName":"Vehicles (Land)","componentId":5}],
+  "item":[{"type":"bonus","subType":"armor-class","fixedValue":1,"componentId":900},
+          {"type":"bonus","subType":"hit-points","fixedValue":10,"componentId":901}],
+  "feat":[],"condition":[]},
+ "inventory":[
+  {"equipped":true,"isAttuned":true,"quantity":1,"definition":{"id":900,"name":"Ring of Protection","canAttune":true,"filterType":"Ring"}},
+  {"equipped":false,"isAttuned":false,"quantity":1,"definition":{"id":901,"name":"Amulet of Health-ish","canAttune":false,"filterType":"Wondrous item"}},
+  {"equipped":true,"quantity":1,"definition":{"id":3,"name":"Chain Mail","armorClass":16,"armorTypeId":3,"weight":55,"filterType":"Armor"}},
+  {"equipped":true,"quantity":1,"definition":{"id":4,"name":"Shield","armorClass":2,"armorTypeId":4,"weight":6,"filterType":"Armor"}},
+  {"equipped":true,"quantity":1,"definition":{"id":5,"name":"Longsword","filterType":"Weapon","categoryId":2,"attackType":1,"type":"Longsword",
+    "damage":{"diceString":"1d8"},"damageType":"Slashing","range":5,"longRange":5,"properties":[{"name":"Versatile"}],
+    "grantedModifiers":[{"type":"bonus","subType":"magic","fixedValue":1}]}},
+  {"equipped":false,"quantity":20,"definition":{"id":6,"name":"Dagger","filterType":"Weapon","categoryId":1,"attackType":1,"type":"Dagger",
+    "damage":{"diceString":"1d4"},"damageType":"Piercing","range":20,"longRange":60,"properties":[{"name":"Finesse"},{"name":"Thrown"}]}}],
+ "currencies":{"cp":1,"sp":2,"ep":0,"gp":30,"pp":4},
+ "spellSlots":[{"level":1,"used":2,"available":0}],"pactMagic":[],
+ "classSpells":[{"characterClassId":2,"spells":[{"definition":{"name":"Shield","level":1},"prepared":true,"alwaysPrepared":false},
+                                                {"definition":{"name":"Fire Bolt","level":0},"prepared":false,"alwaysPrepared":false}]}],
+ "spells":{"race":[{"definition":{"name":"Dancing Lights","level":0}}],"class":null},
+ "actions":{"class":[{"name":"Second Wind","limitedUse":{"maxUses":1,"numberUsed":1,"resetType":1}}],
+            "race":[{"name":"Fire Breath","dice":{"diceString":"2d6"},"damageTypeId":7,"saveStatId":2,"abilityModifierStatId":3,
+                     "range":{"aoeSize":15},"limitedUse":{"maxUses":0,"useProficiencyBonus":true,"resetType":2,"numberUsed":0}}]},
+ "feats":[{"definition":{"name":"Alert","description":"<ul><li>+5 initiative</li><li>No surprise</li></ul>"}}],
+ "customProficiencies":[{"name":"Dwarvish","type":3}],"customSenses":[],
+ "traits":{"personalityTraits":"Brave.","ideals":null},"notes":{"backstory":"From the north.","otherNotes":null}
+}})j";
+
+TEST(ddb_character_id) {
+    CHECK(dnd::ddbCharacterId("https://www.dndbeyond.com/characters/109440866") == std::string("109440866"));
+    CHECK(dnd::ddbCharacterId("https://www.dndbeyond.com/characters/42424242/AbCd") == std::string("42424242"));
+    CHECK(dnd::ddbCharacterId(" 5551234 ") == std::string("5551234"));
+    CHECK(!dnd::ddbCharacterId("https://www.dndbeyond.com/campaigns/"));
+    CHECK(dnd::ddbCharacterApiUrl("12345").find("character-service.dndbeyond.com") != std::string::npos);
+}
+
+TEST(ddb_import_character) {
+    std::string error;
+    const auto c = dnd::characterFromDdb(kDdbCharacter, &error);
+    CHECK(c.has_value());
+    if (!c) return;
+    CHECK(c->name == "Test Hero" && c->player == "tester" && c->ddbId == "123456" && c->species == "Half-Elf");
+    CHECK(c->background == "Soldier" && c->alignment == "Neutral Good" && c->edition == 2014);
+    CHECK(c->classes.size() == 2 && c->classes[0].name == "Fighter" && c->classes[0].subclass == "Champion");
+    CHECK(c->classes[0].hitDie == 10 && c->classes[0].hitDiceUsed == 1 && c->level() == 5);
+    // Scores include racial bonuses.
+    CHECK(c->abilities[dnd::Dex] == 15 && c->abilities[dnd::Cha] == 10 && c->abilities[dnd::Str] == 15);
+    // Saves from the starting class only; Wizard's daggers don't come with the multiclass.
+    CHECK(c->saveProficient[dnd::Str] && c->saveProficient[dnd::Con] && !c->saveProficient[dnd::Int]);
+    CHECK(c->skillLevel("Athletics") == 1 && c->skillLevel("Perception") == 2);
+    CHECK(c->weaponProficiencies.size() == 1 && c->weaponProficiencies[0] == "Martial Weapons");
+    CHECK(c->toolProficiencies.size() == 1 && c->languages.size() == 2 && c->senses[0] == "Darkvision 60 ft.");
+    // Chain mail 16 + shield 2 + attuned ring 1; the unequipped amulet's HP doesn't count.
+    CHECK(c->armorClass == 19);
+    CHECK(c->maxHp == 35 && c->hp == 30 && c->tempHp == 3); // 30 + CON 1 x 5
+    CHECK(c->speed == 30 && c->initiative() == 2 && c->passivePerception() == 16);
+    CHECK(c->inspiration && c->deathSaveSuccesses == 2 && c->deathSaveFailures == 1);
+    CHECK(c->conditions.size() == 2 && c->conditions[0] == "Poisoned" && c->conditions[1] == "Exhaustion 2");
+    // Fighter (non-caster) + Wizard 2 -> 3 first-level slots, 2 used.
+    CHECK(c->slotsMax[0] == 3 && c->slotsUsed[0] == 2 && c->spellcastingAbility == "int");
+    CHECK(c->spells.size() == 3 && c->spells[0].source == "Wizard" && c->spells[1].prepared);
+    CHECK(c->coins[3] == 30 && c->coins[4] == 4 && c->items.size() == 6);
+    // Longsword +1: STR 2 + prof 3 + 1; dagger is finesse (DEX 2) and not proficient.
+    CHECK(c->attacks.size() == 3);
+    CHECK(c->attacks[0].name == "Longsword" && c->attacks[0].toHit == "+6" && c->attacks[0].damage == "1d8+3 slashing");
+    CHECK(c->attacks[1].toHit == "+2" && c->attacks[1].range == "20/60 ft.");
+    CHECK(c->attacks[2].name == "Fire Breath" && c->attacks[2].toHit == "DC 12 DEX" &&
+          c->attacks[2].damage == "2d6 fire");
+    CHECK(c->resources.size() == 2 && c->resources[0].shortRest && c->resources[0].used == 1 &&
+          c->resources[1].max == 3);
+    // Features up to the class level, minus bookkeeping ones.
+    bool secondWind = false, extraAttack = false, age = false, alert = false, rank = false;
+    for (const auto& f : c->features) {
+        secondWind |= f.name == "Second Wind";
+        extraAttack |= f.name == "Extra Attack";
+        age |= f.name == "Age";
+        alert |= f.name == "Alert" && f.text.find("- +5 initiative") != std::string::npos;
+        rank |= f.name == "Military Rank" && f.text == "Rank & file.";
+    }
+    CHECK(secondWind && !extraAttack && !age && alert && rank);
+    CHECK(c->notes.find("## Personality Traits\n\nBrave.") != std::string::npos &&
+          c->notes.find("From the north.") != std::string::npos);
+    CHECK(dnd::characterHasSheet(*c));
+
+    CHECK(!dnd::characterFromDdb(R"({"success":false,"message":"Character is private"})", &error));
+    CHECK(error == "Character is private");
+}
+
+TEST(ddb_html_to_text) {
+    CHECK(dnd::ddbHtmlToText("<p>One &amp; two.</p>\r\n<p>Three</p>") == "One & two.\n\nThree" ||
+          dnd::ddbHtmlToText("<p>One &amp; two.</p>\r\n<p>Three</p>") == "One & two.\nThree");
+    CHECK(dnd::ddbHtmlToText("<ul><li>a</li><li>b</li></ul>") == "- a\n- b");
+}

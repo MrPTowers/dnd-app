@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.25.2 - 2026-12-02
+
+- Import from D&D Beyond (#153). On the Campaign page, "Import from D&D Beyond" brings a character into the party: paste its link (the character has to be set to Public for a moment) or pick a saved JSON file. The sheet is worked out the way D&D Beyond shows it: ability scores with species bonuses, saves and skills (including what a multiclass does and doesn't get), proficiencies and languages, AC from worn armor and items, HP, speed, senses, spell slots from your class levels, prepared spells, weapon attacks with to-hit and damage, breath weapons and other save actions, limited-use features as resources, items and coins, class and species features, and the traits and notes tabs. It's a one-time import: after that the app's character is the real one. A PC note with the character's name gets linked and receives its Sheet section. Importing a character that's already in the party asks before replacing it.
+
 ## 0.25.1 - 2026-12-02
 
 - Characters (#152), the first step towards replacing D&D Beyond. Party members are now characters, saved as "DnD Toolbox/Characters/<Name>.json" in the campaign folder. A character can hold a full sheet: abilities, saves, skills, classes, attacks, spells, slots, resources, items, coins, features and notes. Your existing party moves over by itself the first time the campaign opens; the old party notes are kept in "DnD Toolbox/Archive/Party". The party card and the encounter tracker work as before. Once a character has a sheet (after the D&D Beyond import that comes next), its PC note gets the key numbers as properties and a "Sheet (DnD Toolbox)" section; the rest of the note is never touched.

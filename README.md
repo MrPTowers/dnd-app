@@ -99,6 +99,14 @@ and downloads files into the settings folder. Homebrew monsters, spells, items, 
 feats and backgrounds are used across the tools and marked with a flask. Fantasy Statblocks
 notes in your vault count as homebrew monsters.
 
+## Characters
+
+The party is a list of characters, saved in the campaign as `DnD Toolbox/Characters/<Name>.json`.
+**Import from D&D Beyond** on the Campaign page brings a character over from its link (set it to
+Public in D&D Beyond first) or from a saved JSON file. The import happens once; after that the app's
+copy is the character. A character's PC note gets its key numbers as properties and a
+"Sheet (DnD Toolbox)" section; nothing else in the note changes.
+
 ## Player View
 
 The TV icon in the top bar opens the **Player View**: a window for a TV or second monitor (or
