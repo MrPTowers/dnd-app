@@ -101,3 +101,23 @@ TEST(travel_legs_terrain_grid) {
     CHECK(back->terrain.at(15, 5) == dnd::Terrain::Forest);
     CHECK(back->terrain.at(85, 5) == dnd::Terrain::Open);
 }
+
+TEST(travel_legs_journey_position) {
+    const dnd::TravelSpeeds speeds;
+    const std::vector<dnd::RouteLeg> legs = {{dnd::Terrain::Road, dnd::TravelMode::Foot},
+                                             {dnd::Terrain::Forest, dnd::TravelMode::Foot},
+                                             {dnd::Terrain::Open, dnd::TravelMode::Portal}};
+    const std::vector<double> miles = {24, 12, 500};
+    const dnd::JourneyOptions options;
+    auto pos = dnd::journeyPosition(miles, legs, speeds, options, 0.5);
+    CHECK(pos.leg == 0);
+    CHECK(std::abs(pos.t - 0.5) < 1e-9);
+    CHECK(std::abs(pos.miles - 12.0) < 1e-9);
+    pos = dnd::journeyPosition(miles, legs, speeds, options, 1.5); // halfway through the forest
+    CHECK(pos.leg == 1);
+    CHECK(std::abs(pos.miles - 30.0) < 1e-9);
+    pos = dnd::journeyPosition(miles, legs, speeds, options, 2.0); // the portal takes no time
+    CHECK(pos.arrived);
+    CHECK(pos.leg == 3);
+    CHECK(std::abs(pos.miles - 536.0) < 1e-9);
+}

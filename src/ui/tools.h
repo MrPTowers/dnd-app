@@ -128,6 +128,8 @@ void ShowHandout(const std::string& absolutePath);
 void OpenMapRoute(const std::string& image = "");
 // Draws the window while open; returns true (and sets `miles`) when a route is sent to travel.
 bool DrawMapRouteWindow(float* miles);
+// Journey days passed since the last call (Next day in the route window), for the World clock.
+int TakeJourneyDays();
 void ClearHandout();
 void StopPlayerViewSharing(); // at exit
 void StartPlayerViewSharing();

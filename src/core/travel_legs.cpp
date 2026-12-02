@@ -230,6 +230,31 @@ std::optional<Terrain> dominantTerrain(const TerrainGrid& grid, double ax, doubl
     return static_cast<Terrain>(best);
 }
 
+JourneyPosition journeyPosition(const std::vector<double>& legMiles, const std::vector<RouteLeg>& legs,
+                                const TravelSpeeds& speeds, const JourneyOptions& options, double progressDays) {
+    JourneyPosition pos;
+    const double perDay = std::clamp(options.hoursPerDay, 1.0, 24.0);
+    const double factor = paceFactor(options.pace);
+    double left = std::max(0.0, progressDays);
+    for (std::size_t i = 0; i < legs.size(); ++i) {
+        const double miles = i < legMiles.size() ? legMiles[i] : 0.0;
+        const bool allDay = options.shipsAllDay && legs[i].mode == TravelMode::Ship;
+        const double days = legHours(miles, legs[i], speeds, factor) / (allDay ? 24.0 : perDay);
+        if (left < days - 1e-9) {
+            pos.leg = i;
+            pos.t = days > 0 ? left / days : 0.0;
+            pos.miles += miles * pos.t;
+            return pos;
+        }
+        left -= days;
+        pos.miles += miles;
+    }
+    pos.leg = legs.size();
+    pos.t = 0;
+    pos.arrived = true;
+    return pos;
+}
+
 std::string serializeLegs(const std::vector<RouteLeg>& legs) {
     std::string out;
     for (std::size_t i = 0; i < legs.size(); ++i) {

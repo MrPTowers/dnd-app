@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.17.1 - 2026-12-02
+
+- Journey mode: start a journey, party marker and Next day (#117). "Start journey" in the route window travels the route day by day. A party marker shows where the group is and the traveled part turns green. Next day moves the marker by a day of travel (at the pace, hours a day and terrain set under Legs), advances the World calendar and rolls the weather (shown in a toast). The Day button opens the journey: miles so far, the current terrain's navigation DC and the foraging DCs, an encounter check (a d20 roll you interpret), the day-by-day log with copy and "Log to session", and End journey. The journey isn't saved yet (coming in #119).
+
 ## 0.17.0 - 2026-12-02
 
 Release: Map travel Phase B (epic #112). Routes now know their terrain and how the party travels each leg, plan the journey's pace, days, arrival days, navigation DCs and forced marches, and can take their terrain from paint on the map. See 0.16.1 to 0.16.3 for details.
