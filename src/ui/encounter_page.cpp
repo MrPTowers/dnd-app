@@ -55,7 +55,7 @@ constexpr const char* kRowPayload = "DND_COMBATANT_ROW";
 struct AddForm {
     std::string name;
     int initiativeModifier = 0;
-    int hp = 10;
+    std::string hp = "10"; // a number, or a formula rolled for each copy ("7d8+14")
     int armorClass = 12;
     int quantity = 1;
     bool isPlayer = false;
@@ -440,19 +440,38 @@ std::string nextName(const std::string& name) {
     return name + " 2";
 }
 
-void addFromForm(EncounterPageState& s) {
+// The HP box: a plain number, or a dice formula. nullopt if it's neither.
+std::optional<int> fixedHp(const std::string& text) {
+    const std::string t = dnd::trim(text);
+    if (t.empty() || t.size() > 6 ||
+        !std::all_of(t.begin(), t.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)); }))
+        return std::nullopt;
+    return std::max(1, std::stoi(t));
+}
+
+bool validHp(const std::string& text) {
+    return fixedHp(text) || dnd::DiceExpression::parse(dnd::trim(text)).has_value();
+}
+
+void addFromForm(EncounterPageState& s, dnd::Rng& rng) {
     AddForm& f = s.form;
     const int count = f.isPlayer ? 1 : f.quantity;
+    const std::optional<int> fixed = fixedHp(f.hp);
+    const auto formula = fixed ? std::nullopt : dnd::DiceExpression::parse(dnd::trim(f.hp));
+    if (!fixed && !formula) return;
+    std::string rolled;
     for (int i = 1; i <= count; ++i) {
         dnd::Combatant c;
         c.name = count > 1 ? f.name + " " + std::to_string(i) : f.name;
         c.initiativeModifier = f.initiativeModifier;
-        c.maxHp = c.hp = f.hp;
+        c.maxHp = c.hp = fixed ? *fixed : std::max(1, formula->roll(rng).total);
+        if (!fixed) rolled += (rolled.empty() ? "" : ", ") + std::to_string(c.hp);
         c.armorClass = f.armorClass;
         c.isPlayer = f.isPlayer;
         s.encounter.add(std::move(c));
     }
     s.encounter.sortByInitiative();
+    if (!fixed) Toast("Rolled " + dnd::trim(f.hp) + " HP for " + f.name + ": " + rolled, ToastKind::Info);
     f.name.clear();
 }
 
@@ -611,7 +630,12 @@ void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
     ImGui::InputInt("##init", &f.initiativeModifier, 0);
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputInt("##hp", &f.hp, 0);
+    const bool hpOk = validHp(f.hp);
+    if (!hpOk) ImGui::PushStyleColor(ImGuiCol_FrameBg, ui::WithAlpha(palette().danger, 0.35f));
+    ImGui::InputText("##hp", &f.hp);
+    if (!hpOk) ImGui::PopStyleColor();
+    ui::Tooltip(hpOk ? "Hit points, or a formula like 7d8+14 rolled for each copy"
+                     : "Type a number or a dice formula like 7d8+14");
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputInt("##ac", &f.armorClass, 0);
@@ -620,7 +644,6 @@ void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
         ImGui::SetNextItemWidth(-FLT_MIN);
         ImGui::InputInt("##qty", &f.quantity, 0);
     }
-    f.hp = std::max(1, f.hp);
     f.armorClass = std::max(0, f.armorClass);
     f.quantity = std::clamp(f.quantity, 1, 20);
     ImGui::TableNextColumn();
@@ -628,9 +651,9 @@ void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
     const char* types[] = {ICON_FA_DRAGON " NPC", ICON_FA_USER " PC"};
     if (ui::SegmentedControl("type", types, 2, &type)) f.isPlayer = type == 1;
     ImGui::TableNextColumn();
-    ImGui::BeginDisabled(f.name.empty());
-    if (ui::PrimaryButton(ICON_FA_PLUS "  Add") || (enter && !f.name.empty())) {
-        addFromForm(s);
+    ImGui::BeginDisabled(f.name.empty() || !hpOk);
+    if (ui::PrimaryButton(ICON_FA_PLUS "  Add") || (enter && !f.name.empty() && hpOk)) {
+        addFromForm(s, ctx.rng);
         ImGui::SetKeyboardFocusHere(-1);
     }
     ImGui::EndDisabled();
@@ -1360,8 +1383,8 @@ void DemoEncounter(ToolContext& ctx) {
                 {"Goblin", 2, 7, 15, 3, false},
                 {"Hobgoblin Captain", 2, 39, 17, 1, false}};
     for (const auto& r : rows) {
-        s.form = {r.name, r.init, r.hp, r.ac, r.qty, r.pc};
-        addFromForm(s);
+        s.form = {r.name, r.init, std::to_string(r.hp), r.ac, r.qty, r.pc};
+        addFromForm(s, ctx.rng);
     }
     // Link the monsters to the bestiary when it's loaded, so the stat block card shows.
     for (auto& c : s.encounter.combatants()) {

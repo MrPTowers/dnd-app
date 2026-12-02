@@ -3,6 +3,7 @@
 
 #include "core/bestiary.h"
 #include "core/dice.h"
+#include "core/dice_roller.h"
 #include "core/note.h"
 #include "core/text.h"
 #include "ui/fonts.h"
@@ -62,9 +63,15 @@ void pushTextWithDice(std::vector<Span>& spans, const std::string& text, unsigne
         if ((i == 0 || !isWordChar(text[i - 1])) &&
             (std::isdigit(static_cast<unsigned char>(text[i])) || text[i] == 'd')) {
             std::size_t j = i;
-            while (j < text.size() && (isWordChar(text[j]) || text[j] == '+' || text[j] == '-')) ++j;
-            // Trim a trailing +/- so "2d6+" in "2d6+ 3" isn't swallowed oddly.
-            while (j > i && (text[j - 1] == '+' || text[j - 1] == '-')) --j;
+            auto diceChar = [](char c) {
+                return isWordChar(c) || c == '+' || c == '-' || c == '!' || c == '<' || c == '>' || c == '=' ||
+                       c == '%';
+            };
+            while (j < text.size() && diceChar(text[j])) ++j;
+            // Trim trailing operators so "2d6+" in "2d6+ 3" isn't swallowed oddly, and a single "!"
+            // ending a sentence ("roll a d20!") isn't read as an exploding die.
+            while (j > i && std::string("+-<>=").find(text[j - 1]) != std::string::npos) --j;
+            if (j > i + 1 && text[j - 1] == '!' && text[j - 2] != '!') --j;
             const std::string word = text.substr(i, j - i);
             if (LooksLikeDice(word)) {
                 pushText(spans, text.substr(start, i - start), style);
@@ -103,9 +110,11 @@ std::vector<Span> parseInline(const std::string& line, bool dice) {
             }
             flush();
             const std::string code = line.substr(i + 1, close - i - 1);
-            // Dice Roller plugin syntax: `dice: 2d6+3`
-            if (dice && code.rfind("dice:", 0) == 0 && LooksLikeDice(trim(code.substr(5))))
-                spans.push_back({trim(code.substr(5)), style, SpanKind::Dice, trim(code.substr(5))});
+            // Dice Roller plugin syntax: `dice: 2d6+3`, `dice: (1d8+2)*2`, `dice: [[Note#Table]]`
+            const std::string formula = code.rfind("dice:", 0) == 0 ? trim(code.substr(5)) : "";
+            if (dice && !formula.empty() &&
+                (formula.rfind("[[", 0) == 0 || dnd::DiceExpression::parse(formula).has_value()))
+                spans.push_back({formula, style, SpanKind::Dice, formula});
             else
                 spans.push_back({code, style | kCode, SpanKind::Text, ""});
             i = close + 1;
@@ -204,12 +213,28 @@ ImFont* fontFor(unsigned style) {
 }
 
 void rollDiceSpan(const std::string& expression, MarkdownContext& ctx) {
-    if (!ctx.rng) return;
-    const auto total = dnd::rollDice(expression, *ctx.rng);
-    if (!total) return;
-    const std::string text = expression + " = " + std::to_string(*total);
-    Toast(ICON_FA_DICE "  " + text, ToastKind::Info);
-    PushHistory("notes", ICON_FA_DICE, "Dice", text);
+    if (expression.rfind("[[", 0) != 0) {
+        RollToHistory(expression, "notes");
+        return;
+    }
+    // A table roll: `dice: [[Note]]` or `dice: [[Note#Heading]]`.
+    const auto links = dnd::parseWikiLinks(expression);
+    const dnd::VaultNote* note = ctx.vault && !links.empty() ? ctx.vault->resolve(links[0].target) : nullptr;
+    if (!note) {
+        Toast("No note called " + expression, ToastKind::Warning);
+        return;
+    }
+    const auto text = ctx.vault->text(note->path).value_or("");
+    static dnd::Rng tableRng;
+    const auto roll = dnd::rollOnTable(dnd::Note::parse(text).body, links[0].heading, tableRng);
+    if (!roll) {
+        Toast("No table or list found in " + note->title, ToastKind::Warning);
+        return;
+    }
+    const std::string line = note->title + (links[0].heading.empty() ? "" : " > " + links[0].heading) + ": " +
+                             roll->result + " (" + roll->die + " " + std::to_string(roll->roll) + ")";
+    Toast(ICON_FA_TABLE_LIST "  " + line, ToastKind::Info);
+    PushHistory("notes", ICON_FA_TABLE_LIST, "Table", line);
 }
 
 // Draws spans, wrapping between words at the available width.
@@ -543,20 +568,14 @@ void renderEmbed(const dnd::WikiLink& link, MarkdownContext& ctx) {
 } // namespace
 
 bool LooksLikeDice(const std::string& word) {
-    // [N]dM[(+|-)K]  e.g. d20, 2d6, 4d8+3, 1d10-1
+    // [N]d(M|%|F) plus anything the Dice Roller accepts in one word: d20, 2d6+3, 4d6kh3, 1d6!!, 6d6>4.
+    if (word.empty() || word.size() > 32) return false;
     std::size_t i = 0;
     while (i < word.size() && std::isdigit(static_cast<unsigned char>(word[i]))) ++i;
-    if (i >= word.size() || word[i] != 'd' || i > 3) return false;
-    ++i;
-    const std::size_t sidesStart = i;
-    while (i < word.size() && std::isdigit(static_cast<unsigned char>(word[i]))) ++i;
-    if (i == sidesStart || i - sidesStart > 4) return false;
-    if (i == word.size()) return true;
-    if (word[i] != '+' && word[i] != '-') return false;
-    ++i;
-    const std::size_t modStart = i;
-    while (i < word.size() && std::isdigit(static_cast<unsigned char>(word[i]))) ++i;
-    return i == word.size() && i > modStart;
+    if (i > 3 || i + 1 >= word.size() || word[i] != 'd') return false;
+    const char sides = word[i + 1];
+    if (!std::isdigit(static_cast<unsigned char>(sides)) && sides != '%' && sides != 'F') return false;
+    return dnd::DiceExpression::parse(word).has_value();
 }
 
 bool IsPluginBlock(const std::string& language) {
