@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
+#include <optional>
 #include <random>
 #include <sstream>
 
@@ -173,7 +175,7 @@ std::string httpResponseText(const HttpResponse& response) {
     head += "Content-Length: " + std::to_string(response.body.size()) + "\r\n";
     if (response.status == 301) head += "Location: " + response.body + "\r\n";
     if (response.allowAnyOrigin)
-        head += "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET\r\n"
+        head += "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST\r\n"
                 "Access-Control-Allow-Private-Network: true\r\n";
     head += "Cache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n";
     return head + response.body;
@@ -223,9 +225,55 @@ std::string localIpAddress() {
     return ip == "0.0.0.0" ? "" : ip;
 }
 
-LanServer::~LanServer() { stop(); }
+namespace {
+std::string lowercase(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
 
-bool LanServer::start(int port, std::string& error) {
+bool isChunked(const std::string& head) {
+    return lowercase(head).find("\r\ntransfer-encoding: chunked") != std::string::npos;
+}
+
+// Decodes a chunked body; nullopt while it's incomplete.
+std::optional<std::string> dechunk(const std::string& body) {
+    std::string out;
+    std::size_t at = 0;
+    while (true) {
+        const auto line = body.find("\r\n", at);
+        if (line == std::string::npos) return std::nullopt;
+        const auto size = static_cast<std::size_t>(std::strtoul(body.c_str() + at, nullptr, 16));
+        at = line + 2;
+        if (size == 0) return out;
+        if (body.size() < at + size + 2) return std::nullopt;
+        out.append(body, at, size);
+        at += size + 2;
+    }
+}
+} // namespace
+
+std::string httpRequestBody(const std::string& request) {
+    const auto end = request.find("\r\n\r\n");
+    if (end == std::string::npos) return "";
+    std::string body = request.substr(end + 4);
+    if (isChunked(request.substr(0, end + 2))) return dechunk(body).value_or("");
+    return body;
+}
+
+namespace {
+// Content-Length from a request head (0 if missing).
+std::size_t contentLength(const std::string& head) {
+    const std::string lower = lowercase(head);
+    const auto at = lower.find("\r\ncontent-length:");
+    if (at == std::string::npos) return 0;
+    return static_cast<std::size_t>(std::strtoul(lower.c_str() + at + 17, nullptr, 10));
+}
+} // namespace
+
+HttpServer::~HttpServer() { stop(); }
+
+bool HttpServer::start(int port, bool loopbackOnly, Handler handler, std::string& error) {
     if (running_) return true;
     if (!socketsReady()) {
         error = "networking isn't available";
@@ -238,7 +286,7 @@ bool LanServer::start(int port, std::string& error) {
     for (int p = port; p < port + 20 && !bound; ++p) {
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
-        addr.sin_addr.s_addr = htonl(INADDR_ANY);
+        addr.sin_addr.s_addr = htonl(loopbackOnly ? INADDR_LOOPBACK : INADDR_ANY);
         addr.sin_port = htons(static_cast<unsigned short>(p));
         if (bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
             bound = true;
@@ -250,36 +298,24 @@ bool LanServer::start(int port, std::string& error) {
         error = "no free port between " + std::to_string(port) + " and " + std::to_string(port + 19);
         return false;
     }
+    handler_ = std::move(handler);
     socket_ = static_cast<long long>(s);
-    code_ = randomAccessCode();
     running_ = true;
-    thread_ = std::thread(&LanServer::serve, this);
-    log::info("Player View shared on port " + std::to_string(port_));
+    thread_ = std::thread(&HttpServer::serve, this);
     return true;
 }
 
-void LanServer::stop() {
+void HttpServer::stop() {
     if (!running_) return;
     running_ = false;
     if (thread_.joinable()) thread_.join();
     DND_CLOSE_SOCKET(static_cast<SocketHandle>(socket_));
     socket_ = -1;
-    log::info("Player View sharing stopped");
 }
 
-std::string LanServer::url() const {
-    const std::string ip = localIpAddress();
-    return "http://" + (ip.empty() ? std::string("localhost") : ip) + ":" + std::to_string(port_) + "/" + code_ + "/";
-}
-
-void LanServer::setState(std::string json, std::string handoutPath) {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    json_ = std::move(json);
-    handout_ = std::move(handoutPath);
-}
-
-void LanServer::serve() {
+void HttpServer::serve() {
     const auto listener = static_cast<SocketHandle>(socket_);
+    constexpr std::size_t kMaxRequest = 512 * 1024;
     while (running_) {
         // Wake up regularly so stop() doesn't wait on accept().
         fd_set set;
@@ -298,20 +334,20 @@ void LanServer::serve() {
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&wait), sizeof(wait));
         setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&wait), sizeof(wait));
         std::string request;
-        char buffer[2048];
-        while (request.find("\r\n\r\n") == std::string::npos && request.size() < 8192) {
+        char buffer[4096];
+        auto complete = [&request] {
+            const auto end = request.find("\r\n\r\n");
+            if (end == std::string::npos) return false;
+            if (isChunked(request.substr(0, end + 2))) return dechunk(request.substr(end + 4)).has_value();
+            return request.size() >= end + 4 + contentLength(request.substr(0, end + 2));
+        };
+        while (!complete() && request.size() < kMaxRequest) {
             const auto n = recv(client, buffer, sizeof(buffer), 0);
             if (n <= 0) break;
             request.append(buffer, static_cast<std::size_t>(n));
         }
         if (!request.empty()) {
-            std::string json, handout;
-            {
-                const std::lock_guard<std::mutex> lock(mutex_);
-                json = json_;
-                handout = handout_;
-            }
-            const std::string reply = httpResponseText(handleLanRequest(request, code_, json, handout));
+            const std::string reply = httpResponseText(handler_(request));
             std::size_t sent = 0;
             while (sent < reply.size()) {
                 const auto n = send(client, reply.data() + sent, static_cast<int>(reply.size() - sent), 0);
@@ -321,6 +357,42 @@ void LanServer::serve() {
         }
         DND_CLOSE_SOCKET(client);
     }
+}
+
+bool LanServer::start(int port, std::string& error) {
+    if (running()) return true;
+    code_ = randomAccessCode();
+    const bool ok = server_.start(
+        port, false,
+        [this](const std::string& request) {
+            std::string json, handout;
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                json = json_;
+                handout = handout_;
+            }
+            return handleLanRequest(request, code_, json, handout);
+        },
+        error);
+    if (ok) log::info("Player View shared on port " + std::to_string(this->port()));
+    return ok;
+}
+
+void LanServer::stop() {
+    if (!running()) return;
+    server_.stop();
+    log::info("Player View sharing stopped");
+}
+
+std::string LanServer::url() const {
+    const std::string ip = localIpAddress();
+    return "http://" + (ip.empty() ? std::string("localhost") : ip) + ":" + std::to_string(port()) + "/" + code_ + "/";
+}
+
+void LanServer::setState(std::string json, std::string handoutPath) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    json_ = std::move(json);
+    handout_ = std::move(handoutPath);
 }
 
 } // namespace dnd

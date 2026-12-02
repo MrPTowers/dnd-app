@@ -1,0 +1,23 @@
+{
+  "manifestVersion": 1,
+  "name": "DnD Toolbox",
+  "summary": "Connects TaleSpire to the DnD Toolbox app on this computer.",
+  "version": "1.0",
+  "entryPoint": "/index.html",
+  "about": {
+    "website": "https://github.com/MrPTowers/dnd-app"
+  },
+  "api": {
+    "version": "0.1",
+    "initTimeout": 10,
+    "subscriptions": {
+      "symbiote": {
+        "onStateChangeEvent": "onStateChangeEvent"
+      }
+    }
+  },
+  "environment": {
+    "webViewBackgroundColor": "#1e1b18",
+    "capabilities": ["runInBackground"]
+  }
+}

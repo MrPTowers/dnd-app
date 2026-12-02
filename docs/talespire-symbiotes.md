@@ -41,6 +41,14 @@ What the result means:
 - **If it works:** import from TaleSpire, the DM Symbiote and rolls in the session log are all buildable.
 - **If it fails:** those ideas fall back to copy and paste through the clipboard, or are dropped.
 
+## The DnD Toolbox Symbiote (0.22.4 on)
+
+The test passed (the Symbiote read the app in 10 ms), so the app ships a real Symbiote in `assets/talespire-symbiote`:
+- **Install:** Settings > TaleSpire Symbiote > Install in TaleSpire (Windows) copies it into TaleSpire's Symbiotes folder as "DnD Toolbox". Or copy the folder by hand ("Show the Symbiote folder"). Reinstall after updating the app.
+- **Connect:** tick "Connect to the Symbiote this session" (it's per session), open DnD Toolbox from TaleSpire's Symbiotes panel and paste the pairing code once. The Symbiote remembers it.
+- **Security:** the link listens on 127.0.0.1 only (ports 8670-8689), so other devices can't reach it. Every request needs the pairing code in its path, so websites and other programs on this computer can't use it either. A new code can be made in Settings.
+- **Protocol:** `GET /symbiote/<code>/state` returns the app's state as JSON. `POST /symbiote/<code>/event` sends one `{"type": ...}` event, as `text/plain` so the browser needs no preflight.
+
 ## Sources
 - [Symbiote API 0.1](https://symbiote-docs.talespire.com/api_doc_v0_1.md.html)
 - [Manifest v1](https://symbiote-docs.talespire.com/manifest_doc_v1.html)

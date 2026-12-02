@@ -7,6 +7,7 @@
 #include "ui/markdown_view.h"
 #include "ui/shell.h"
 #include "ui/shortcuts.h"
+#include "ui/symbiote.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -177,6 +178,11 @@ void DrawSettingsPage(ToolContext& ctx) {
                            "just once.");
         ImGui::PopStyleColor();
     }
+    ui::EndCard();
+    ImGui::Spacing();
+
+    ui::BeginCard("talespire_symbiote", "TaleSpire Symbiote", ICON_FA_PLUG);
+    DrawSymbioteSettings();
     ui::EndCard();
     ImGui::Spacing();
 
