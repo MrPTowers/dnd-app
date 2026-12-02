@@ -209,6 +209,15 @@ std::string serializeRouteBlock(const SavedRoute& route) {
     }
     if (!route.legs.empty() && route.legs.size() + 1 == route.points.size())
         out << "legs: " << serializeLegs(route.legs) << "\n";
+    if (route.journey) {
+        const char* paces[] = {"slow", "normal", "fast"};
+        char line[160];
+        std::snprintf(line, sizeof(line), "journey: day=%d progress=%.4f pace=%s hours=%g ships=%d\n", route.journeyDay,
+                      route.journeyProgress, paces[std::clamp(static_cast<int>(route.journeyOptions.pace), 0, 2)],
+                      route.journeyOptions.hoursPerDay, route.journeyOptions.shipsAllDay ? 1 : 0);
+        out << line;
+        for (const auto& entry : route.journeyLog) out << "journey-log: " << entry << "\n";
+    }
     return out.str();
 }
 
@@ -244,6 +253,27 @@ std::optional<SavedRoute> parseRouteBlock(const std::string& code) {
             }
         if (key == "stops") route.stops = split(value);
         if (key == "legs") route.legs = parseLegs(value);
+        if (key == "journey-log") route.journeyLog.push_back(value);
+        if (key == "journey") {
+            route.journey = true;
+            std::istringstream fields(value);
+            std::string field;
+            while (fields >> field) {
+                const auto eq = field.find('=');
+                if (eq == std::string::npos) continue;
+                const std::string name = field.substr(0, eq), v = field.substr(eq + 1);
+                if (name == "day")
+                    route.journeyDay = std::max(1, static_cast<int>(std::strtol(v.c_str(), nullptr, 10)));
+                if (name == "progress") route.journeyProgress = std::max(0.0, std::strtod(v.c_str(), nullptr));
+                if (name == "pace")
+                    route.journeyOptions.pace = v == "slow"   ? JourneyPace::Slow
+                                                : v == "fast" ? JourneyPace::Fast
+                                                              : JourneyPace::Normal;
+                if (name == "hours")
+                    route.journeyOptions.hoursPerDay = std::clamp(std::strtod(v.c_str(), nullptr), 1.0, 24.0);
+                if (name == "ships") route.journeyOptions.shipsAllDay = v == "1";
+            }
+        }
     }
     if (route.map.empty() || route.points.empty()) return std::nullopt;
     if (route.stops.size() != route.points.size()) route.stops.clear();
@@ -322,6 +352,10 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
         body += "\n**Stops:** ";
         for (std::size_t i = 0; i < places.size(); ++i) body += (i ? ", [[" : "[[") + places[i] + "]]";
         body += "\n";
+    }
+    if (route.journey) {
+        body += "\n## Journey\n\nDay " + std::to_string(route.journeyDay) + " of the journey.\n\n";
+        for (const auto& entry : route.journeyLog) body += "- " + entry + "\n";
     }
     body += "\n```dnd-route\n" + serializeRouteBlock(route) + "```\n";
     note.body = body;
