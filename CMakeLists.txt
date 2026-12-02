@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.20.1 LANGUAGES CXX)
+project(DND-App VERSION 0.20.2 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -72,6 +72,7 @@ add_library(dnd_core STATIC
     src/core/calendar.cpp
     src/core/session_prep.cpp
     src/core/quests.cpp
+    src/core/relations.cpp
     src/core/changelog.cpp
     src/core/data_update.cpp
     src/core/homebrew.cpp
@@ -176,6 +177,7 @@ if(DND_BUILD_APP)
         src/ui/music_page.cpp
         src/ui/session_page.cpp
         src/ui/quest_log.cpp
+        src/ui/relations_page.cpp
         src/ui/reference_view.cpp
         src/ui/reference_page.cpp
         src/ui/tables_page.cpp
@@ -271,6 +273,7 @@ if(DND_BUILD_TESTS)
         tests/test_calendar.cpp
         tests/test_session_prep.cpp
         tests/test_quests.cpp
+        tests/test_relations.cpp
         tests/test_changelog.cpp
         tests/test_data_update.cpp
         tests/test_homebrew.cpp

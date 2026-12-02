@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.20.2 - 2026-12-02
+
+- NPC relationship graph (#135). Quick Tools has an NPC graph tab showing who knows, hates or owes whom. Lines like "Rival: [[Medire Thorne]]" under a Relationships heading in an NPC note draw coloured, labelled connections (listed in a legend), and plain links between NPC notes draw thin grey ones (you can turn them off). Drag to pan, scroll to zoom, hover an NPC to highlight its connections and labels, click it to open the note, or find one by name.
+
 ## 0.20.1 - 2026-12-02
 
 - Encounter rewards (#134). The "Combat over" summary has a Rewards section. It sets the loot level from the toughest defeated monster (you can change it), rolls individual or hoard treasure with the Loot page's settings, and sends the XP split plus the loot to the campaign's loot log in one click. Nothing is logged until you click.
