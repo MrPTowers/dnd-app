@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.23.0 - 2026-12-02
+
+Release: TaleSpire Symbiote (epic #143). The app ships a DnD Toolbox Symbiote for TaleSpire, connected per session with a pairing code that only works from this computer. The encounter can follow TaleSpire's initiative while the app keeps HP. The Symbiote shows the selected mini's stat block with attack buttons that roll TaleSpire dice, and lets you change HP, conditions, concentration and death saves. Every roll on the board lands in the roll history and the combat log. Also: setting a map's scale keeps the typed distance, and terrain painting has finer cells and a brush sized in map pixels. See 0.22.1 to 0.22.7 for details.
+
 ## 0.22.7 - 2026-12-02
 
 - TaleSpire rolls in the log (#147). With the Symbiote open, every roll on the board (yours and your players', with who rolled) lands in the app's roll history, and in the combat log during combat, which "Add to session note" already writes to the session note. Rolls you send from the app now show their result. Hidden GM rolls stay in the history only. Rolls taken back out of TaleSpire's tray disappear from the log too.
