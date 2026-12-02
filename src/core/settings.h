@@ -30,7 +30,9 @@ struct Settings {
     std::string vaultPath;                    // Obsidian vault folder ("" = not connected)
     std::string campaignFolder;               // open campaign, relative to the vault ("" = none)
     std::string quickToolsTab = "dice";       // last tab on the Quick Tools page (a page id)
-    std::string lastSeenVersion;              // app version whose changes were last shown ("What's new")
+    int shopKind = 0, shopSettlement = 1, shopEdition = 2; // last Shops page choices
+    std::string shopOptions;                               // Shops "More options" (serializeShopOptions)
+    std::string lastSeenVersion;                           // app version whose changes were last shown ("What's new")
 
     void readFrom(const Config& cfg);
     void writeTo(Config& cfg) const;

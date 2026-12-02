@@ -52,6 +52,10 @@ void Settings::readFrom(const Config& cfg) {
     campaignFolder = cfg.get("campaign_folder", campaignFolder);
     lastSeenVersion = cfg.get("last_seen_version", lastSeenVersion);
     quickToolsTab = cfg.get("quick_tools_tab", quickToolsTab);
+    shopKind = toInt(cfg.get("shop_kind"), shopKind);
+    shopSettlement = toInt(cfg.get("shop_settlement"), shopSettlement);
+    shopEdition = toInt(cfg.get("shop_edition"), shopEdition);
+    shopOptions = cfg.get("shop_options", shopOptions);
     clamp();
 }
 
@@ -76,6 +80,10 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("campaign_folder", campaignFolder);
     cfg.set("last_seen_version", lastSeenVersion);
     cfg.set("quick_tools_tab", quickToolsTab);
+    cfg.set("shop_kind", std::to_string(shopKind));
+    cfg.set("shop_settlement", std::to_string(shopSettlement));
+    cfg.set("shop_edition", std::to_string(shopEdition));
+    cfg.set("shop_options", shopOptions);
 }
 
 void Settings::clamp() {
@@ -86,6 +94,9 @@ void Settings::clamp() {
     if (rulesEdition != 2024) rulesEdition = 2014;
     windowWidth = std::clamp(windowWidth, 800, 10000);
     windowHeight = std::clamp(windowHeight, 500, 10000);
+    shopKind = std::clamp(shopKind, 0, 6);
+    shopSettlement = std::clamp(shopSettlement, 0, 3);
+    shopEdition = std::clamp(shopEdition, 0, 2);
 }
 
 Settings loadSettings(const std::string& defaultsPath, const std::string& userPath) {
