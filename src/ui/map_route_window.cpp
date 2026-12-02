@@ -6,6 +6,7 @@
 #include "core/fivetools.h" // readTextFile
 #include "core/map_route.h"
 #include "core/note.h"
+#include "core/rng.h"
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/user_paths.h"
@@ -68,6 +69,13 @@ struct MapRouteState {
     int brush = static_cast<int>(dnd::Terrain::Forest); // terrain painting: Terrain::Count = erase
     int brushSize = 2;                                  // radius in cells + 1
     bool terrainDirty = false;                          // painted since the last save
+    struct Journey {
+        bool active = false;
+        double progress = 0; // travel days done (planJourney units)
+        int day = 1;         // journey day (1-based)
+        std::vector<std::string> log;
+    } trip;
+    int pendingDays = 0; // days passed on the journey, for the World page clock
     struct Snapshot {
         std::vector<dnd::MapPoint> points;
         std::vector<dnd::RouteLeg> legs;
@@ -228,14 +236,34 @@ dnd::TravelSpeeds travelSpeeds() { return dnd::parseTravelSpeeds(settings().trav
 
 dnd::MapScale currentScale(const MapRouteState& s);
 
-// The journey along the current route (needs a scale).
-dnd::JourneyResult planCurrentJourney(MapRouteState& s) {
+std::vector<double> legMilesOf(MapRouteState& s) {
     fitLegs(s);
     const dnd::MapScale scale = currentScale(s);
     std::vector<double> miles;
     for (std::size_t i = 0; i + 1 < s.route.size(); ++i)
         miles.push_back(scale.miles(dnd::routePixels({s.route[i], s.route[i + 1]})));
-    return dnd::planJourney(miles, s.legs, travelSpeeds(), s.journey);
+    return miles;
+}
+
+// The journey along the current route (needs a scale).
+dnd::JourneyResult planCurrentJourney(MapRouteState& s) {
+    return dnd::planJourney(legMilesOf(s), s.legs, travelSpeeds(), s.journey);
+}
+
+// The party's position on the route during a journey.
+dnd::JourneyPosition partyPosition(MapRouteState& s, dnd::MapPoint* at) {
+    const dnd::JourneyPosition pos =
+        dnd::journeyPosition(legMilesOf(s), s.legs, travelSpeeds(), s.journey, s.trip.progress);
+    if (at && !s.route.empty()) {
+        if (pos.leg + 1 >= s.route.size()) {
+            *at = s.route.back();
+        } else {
+            const auto& a = s.route[pos.leg];
+            const auto& b = s.route[pos.leg + 1];
+            *at = {a.x + (b.x - a.x) * pos.t, a.y + (b.y - a.y) * pos.t};
+        }
+    }
+    return pos;
 }
 
 std::string formatDays(double hours, int days) {
@@ -664,6 +692,90 @@ void DrawLegsPopup(MapRouteState& s) {
     ImGui::EndPopup();
 }
 
+void journeyLog(MapRouteState& s, const std::string& line) {
+    s.trip.log.push_back("Day " + std::to_string(s.trip.day) + ": " + line);
+}
+
+// Start journey / Day N, Next day, encounter check and the day's log.
+void DrawJourneyControls(MapRouteState& s) {
+    const Palette& p = palette();
+    if (!s.trip.active) {
+        if (ImGui::Button(ICON_FA_PERSON_HIKING "  Start journey")) {
+            s.trip = {};
+            s.trip.active = true;
+            journeyLog(s,
+                       "Set out from " + (routeStops(s).empty() || routeStops(s)[0].empty() ? std::string("the start")
+                                                                                            : routeStops(s)[0]));
+        }
+        ui::Tooltip("Travel this route day by day: a party marker, Next day (calendar and weather), checks and a log");
+        return;
+    }
+    dnd::MapPoint at;
+    const dnd::JourneyPosition pos = partyPosition(s, &at);
+    if (ImGui::Button((std::string(ICON_FA_PERSON_HIKING "  Day ") + std::to_string(s.trip.day)).c_str()))
+        ImGui::OpenPopup("##journey");
+    ui::Tooltip("The journey: log, checks and end");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(pos.arrived);
+    if (ui::PrimaryButton(ICON_FA_FORWARD "  Next day")) {
+        const dnd::JourneyResult plan = planCurrentJourney(s);
+        const double before = pos.miles;
+        s.trip.progress = std::min(s.trip.progress + 1.0, plan.days);
+        ++s.trip.day;
+        ++s.pendingDays;
+        dnd::MapPoint unused;
+        const dnd::JourneyPosition now = partyPosition(s, &unused);
+        char text[96];
+        std::snprintf(text, sizeof(text), "travelled %.1f miles%s", now.miles - before, now.arrived ? ", arrived" : "");
+        journeyLog(s, text);
+        // Stops reached today.
+        const std::vector<std::string> stops = routeStops(s);
+        for (std::size_t i = pos.leg + 1; i <= std::min(now.leg, stops.size() - 1) && i < stops.size(); ++i)
+            if (!stops[i].empty()) journeyLog(s, "reached " + stops[i]);
+    }
+    ImGui::EndDisabled();
+    ui::Tooltip(pos.arrived ? "Arrived"
+                            : "Travel one day: moves the marker and advances the World calendar and weather");
+    if (ImGui::BeginPopup("##journey")) {
+        ImGui::TextColored(p.textMuted, "%.1f miles travelled%s", pos.miles, pos.arrived ? " (arrived)" : "");
+        if (!pos.arrived && pos.leg < s.legs.size()) {
+            const dnd::Terrain terrain = s.legs[pos.leg].terrain;
+            const int nav = dnd::navigationDc(terrain);
+            ImGui::TextColored(p.textMuted, "%s: %s; foraging DC 10 / 15 / 20 (abundant / limited / scarce)",
+                               dnd::terrainName(terrain),
+                               nav > 0 ? ("navigation DC " + std::to_string(nav)).c_str() : "no navigation check");
+        }
+        if (ImGui::Button(ICON_FA_DICE_D20 "  Encounter check")) {
+            static dnd::Rng rng;
+            const int roll = rng.uniform(1, 20);
+            journeyLog(s, "encounter check d20 = " + std::to_string(roll));
+        }
+        ui::Tooltip("Roll a d20 for a random encounter; you decide what it means");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(s.trip.log.empty());
+        if (ImGui::Button(ICON_FA_BOOK "  Log to session")) {
+            AppendToSession("Journey: " + (s.routeName.empty() ? std::string("route") : s.routeName), s.trip.log);
+        }
+        ImGui::EndDisabled();
+        ui::Tooltip("Add the journey log to today's session note");
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_COPY "  Copy log")) {
+            std::string text;
+            for (const auto& line : s.trip.log) text += "- " + line + "\n";
+            ImGui::SetClipboardText(text.c_str());
+            Toast("Journey log copied", ToastKind::Success);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_FLAG_CHECKERED "  End journey")) {
+            s.trip = {};
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::Separator();
+        for (auto it = s.trip.log.rbegin(); it != s.trip.log.rend(); ++it) ImGui::BulletText("%s", it->c_str());
+        ImGui::EndPopup();
+    }
+}
+
 // Save button, the map's saved routes (show / edit / open) and the save popup.
 void DrawSavedRoutes(MapRouteState& s) {
     const Palette& p = palette();
@@ -1071,6 +1183,20 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         for (const auto& pt : r.route.points) dl->AddCircleFilled(screen(pt), 3.0f, col);
     }
     drawPath(s.route, colorFromHex(s.routeColor.empty() ? freeColor(s) : s.routeColor, p.accent));
+    if (s.trip.active && s.route.size() >= 2) { // traveled part of the route and the party marker
+        dnd::MapPoint party;
+        const dnd::JourneyPosition pos = partyPosition(s, &party);
+        const ImU32 done = ImGui::GetColorU32(p.success);
+        for (std::size_t i = 0; i < pos.leg && i + 1 < s.route.size(); ++i)
+            dl->AddLine(screen(s.route[i]), screen(s.route[i + 1]), done, 4.0f);
+        if (pos.leg < s.route.size()) dl->AddLine(screen(s.route[pos.leg]), screen(party), done, 4.0f);
+        const ImVec2 c = screen(party);
+        dl->AddCircleFilled(c, 9.0f, ImGui::GetColorU32(ImVec4(0, 0, 0, 0.8f)));
+        dl->AddCircleFilled(c, 7.0f, done);
+        dl->AddText(
+            ImVec2(c.x - ImGui::CalcTextSize(ICON_FA_PERSON_HIKING).x * 0.5f, c.y - ImGui::GetFontSize() * 1.9f),
+            ImGui::GetColorU32(p.text), ICON_FA_PERSON_HIKING);
+    }
     drawPath(s.calibration, p.info);
     drawPath(s.ruler, p.success);
     // Places (pins with names) and the Leaflet block's markers.
@@ -1187,6 +1313,12 @@ void OpenMapRoute(const std::string& image) {
     MapRouteState& s = state();
     s.open = true;
     s.pendingImage = image;
+}
+
+int TakeJourneyDays() {
+    const int days = state().pendingDays;
+    state().pendingDays = 0;
+    return days;
 }
 
 bool DrawMapRouteWindow(float* miles) {
@@ -1326,6 +1458,8 @@ bool DrawMapRouteWindow(float* miles) {
             ImGui::TextColored(p.textMuted, "%s", formatDays(journey.hours, journey.wholeDays).c_str());
             ui::Tooltip("At the pace and terrain set under Legs");
         }
+        ImGui::SameLine();
+        DrawJourneyControls(s);
         ImGui::SameLine();
         const std::string label = ICON_FA_ARROW_RIGHT "  Use " + formatMiles(total) + " for travel";
         if (ui::PrimaryButton(label.c_str())) {

@@ -89,6 +89,18 @@ std::optional<Terrain> terrainFromCode(char c);
 // The terrain covering most of the painted part of the segment a-b, if any of it is painted.
 std::optional<Terrain> dominantTerrain(const TerrainGrid& grid, double ax, double ay, double bx, double by);
 
+// Where the party is after `progressDays` days of travel (the same day units as planJourney:
+// 1.0 = one full travel day). `leg` is the leg they're on (legs.size() once arrived), `t` how far
+// along it (0-1), `miles` the distance covered so far.
+struct JourneyPosition {
+    std::size_t leg = 0;
+    double t = 0;
+    double miles = 0;
+    bool arrived = false;
+};
+JourneyPosition journeyPosition(const std::vector<double>& legMiles, const std::vector<RouteLeg>& legs,
+                                const TravelSpeeds& speeds, const JourneyOptions& options, double progressDays);
+
 // "road foot; forest mounted" (one per leg) for the route block's `legs:` line.
 std::string serializeLegs(const std::vector<RouteLeg>& legs);
 std::vector<RouteLeg> parseLegs(const std::string& text);

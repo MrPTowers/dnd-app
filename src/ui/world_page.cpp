@@ -852,6 +852,17 @@ void DrawTravel(ToolContext& ctx, WorldPageState& s) {
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_MAP_LOCATION_DOT, "Measure a route on a map")) OpenMapRoute();
     DrawMapRouteWindow(&s.miles);
+    if (const int days = TakeJourneyDays(); days > 0) { // Next day on a journey: calendar and weather
+        if (s.calendar.valid()) {
+            advanceClock(ctx, s, 1440LL * days);
+            saveDate(s);
+            Toast("A day passes: " + dnd::formatGameTime(s.now, s.calendar) +
+                      (s.days.empty() ? std::string() : " - " + s.days.back().summary()),
+                  ToastKind::Info);
+        } else {
+            Toast("A day passes (set up a calendar note to track the date)", ToastKind::Info);
+        }
+    }
     ImGui::SameLine();
     std::vector<const char*> names;
     names.reserve(std::size(vehicles));
