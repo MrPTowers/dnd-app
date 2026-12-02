@@ -82,6 +82,9 @@ struct TerrainGrid {
     std::optional<Terrain> at(double x, double y) const;
     // Paints (or with no terrain, erases) the cells within `radius` cells of the cell at x, y.
     void paint(double x, double y, int radius, std::optional<Terrain> terrain);
+    // Changes the cell size (in image pixels), keeping the painted terrain: each new cell takes
+    // the terrain under its centre.
+    void resample(int newCell);
 };
 char terrainCode(Terrain t); // 'R' road, 'T' trail, 'O' open, 'F' forest, 'H' hills, 'M' mountains,
                              // 'S' swamp, 'D' desert, 'A' arctic, 'V' river, 'W' sea

@@ -210,6 +210,28 @@ void TerrainGrid::paint(double x, double y, int radius, std::optional<Terrain> t
     while (!rows.empty() && rows.back().empty()) rows.pop_back();
 }
 
+void TerrainGrid::resample(int newCell) {
+    if (newCell <= 0 || newCell == cell) return;
+    if (cell <= 0) {
+        cell = newCell;
+        return;
+    }
+    std::size_t width = 0;
+    for (const auto& row : rows) width = std::max(width, row.size());
+    const double scale = static_cast<double>(cell) / newCell;
+    const auto newRows = static_cast<std::size_t>(std::ceil(static_cast<double>(rows.size()) * scale));
+    const auto newWidth = static_cast<std::size_t>(std::ceil(static_cast<double>(width) * scale));
+    std::vector<std::string> out(newRows, std::string(newWidth, '.'));
+    for (std::size_t y = 0; y < newRows; ++y)
+        for (std::size_t x = 0; x < newWidth; ++x)
+            if (const auto t = at((static_cast<double>(x) + 0.5) * newCell, (static_cast<double>(y) + 0.5) * newCell))
+                out[y][x] = terrainCode(*t);
+    rows = std::move(out);
+    cell = newCell;
+    for (auto& row : rows) row.erase(row.find_last_not_of('.') + 1);
+    while (!rows.empty() && rows.back().empty()) rows.pop_back();
+}
+
 std::optional<Terrain> dominantTerrain(const TerrainGrid& grid, double ax, double ay, double bx, double by) {
     if (grid.cell <= 0) return std::nullopt;
     const double length = std::hypot(bx - ax, by - ay);

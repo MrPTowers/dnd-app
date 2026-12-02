@@ -1315,7 +1315,8 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
     if (ImGui::BeginPopup("exact_hp")) {
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-        const bool enter = ImGui::InputInt("Amount", &s.exactHp, 0, 0, ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::InputInt("Amount", &s.exactHp, 0, 0); // typed values count even without Enter
+        const bool enter = ImGui::IsItemDeactivatedAfterEdit() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
         s.exactHp = std::max(0, s.exactHp);
         static const char* types[] = {"",        "acid",      "bludgeoning", "cold",     "fire",
                                       "force",   "lightning", "necrotic",    "piercing", "poison",
