@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.14.8 - 2026-12-02
+
+- Player View sharing: an "Allow through Windows Firewall" button (asks for admin rights once, adds an inbound rule for the app on every network type and removes any block rule Windows added), plus tips for when the page doesn't load on a phone (#98).
+
 ## 0.14.7 - 2026-12-02
 
 - Shops: click an item's name to open it in the Reference (#102).
