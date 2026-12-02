@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.13.6 - 2026-12-01
+
+- **Dice beyond the Dice page (#82):**
+  - Dice in vault notes use the full Dice Roller: keep/drop (4d6kh3), exploding (1d6!!), success pools (6d6>4) and `dice:` formulas such as `(1d8+2)*2`. `dice: [[Note#Heading]]` rolls on that note's table. The breakdown shows in a toast and the roll history.
+  - Type `roll 2d20kh1+5` (or just the formula) in the command palette to roll without leaving the page.
+  - The HP box in the Encounter add form also takes a formula such as `7d8+14`, rolled for each copy.
+
 ## 0.13.5 - 2026-12-01
 
 - **More Quick Tools (#94):** Names, NPCs, Loot and Shops are now Quick Tools tabs too, grouped as rolling (Dice, DC, Abilities, Spells), people (Names, NPCs) and treasure (Loot, Shops). The sidebar is down to Home, Campaign, Notes, World, Tables, Reference, Quick Tools and Encounter (Ctrl+1 to Ctrl+8).

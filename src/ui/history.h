@@ -20,6 +20,10 @@ void PushHistory(const std::string& pageId, const std::string& icon, const std::
                  bool hidden = false);
 const std::deque<HistoryEntry>& History();
 void ClearHistory();
+// Rolls a Dice Roller formula ("4d6kh3", "1d20+5"), shows the breakdown in a toast and adds it
+// to the history under `pageId`. Returns false (and does nothing) if the formula doesn't parse.
+bool RollToHistory(const std::string& formula, const std::string& pageId);
+
 // Replaces the history (most recent first), e.g. when restoring the saved session.
 void RestoreHistory(std::deque<HistoryEntry> entries);
 

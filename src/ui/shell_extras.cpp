@@ -1,7 +1,9 @@
+#include "core/dice_roller.h"
 #include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
+#include "ui/markdown_view.h"
 #include "ui/shell.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -116,6 +118,19 @@ void DrawCommandPalette(const std::vector<Command>& commands) {
         lookups.push_back({label, "", [link = link] { OpenReferenceLink(link); }});
     const bool lookupMode = query.find(':') != std::string::npos && !lookups.empty();
     if (lookupMode) matches.clear();
+    // "roll 2d20kh1+5" (or just a formula) rolls right away, on top of everything else.
+    static Command rollCommand;
+    {
+        std::string formula = dnd::trim(query);
+        const std::string lowered = dnd::toLower(formula);
+        const bool prefixed = lowered.rfind("roll ", 0) == 0;
+        if (prefixed) formula = dnd::trim(formula.substr(5));
+        const bool rollable = (prefixed || LooksLikeDice(formula)) && dnd::DiceExpression::parse(formula).has_value();
+        if (rollable) {
+            rollCommand = {ICON_FA_DICE "  Roll " + formula, "Enter", [formula] { RollToHistory(formula, "dice"); }};
+            matches.insert(matches.begin(), {0, &rollCommand});
+        }
+    }
     if (matches.size() > (lookups.empty() ? 10u : 6u)) matches.resize(lookups.empty() ? 10 : 6);
     for (const Command& c : lookups) {
         if (matches.size() >= 12) break;
@@ -125,8 +140,8 @@ void DrawCommandPalette(const std::vector<Command>& commands) {
 
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    if (ImGui::InputTextWithHint("##query", ICON_FA_MAGNIFYING_GLASS "  Type a command (e.g. \"hard dc\", \"loot\")",
-                                 &query))
+    if (ImGui::InputTextWithHint(
+            "##query", ICON_FA_MAGNIFYING_GLASS "  Type a command (e.g. \"hard dc\", \"roll 2d6+3\")", &query))
         selected = 0;
     if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
         selected = std::min(selected + 1, static_cast<int>(matches.size()) - 1);

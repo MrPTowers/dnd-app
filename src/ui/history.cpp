@@ -1,5 +1,12 @@
 #include "ui/history.h"
 
+#include "core/dice_roller.h"
+#include "core/rng.h"
+
+#include "ui/toast.h"
+
+#include <IconsFontAwesome6.h>
+
 #include <ctime>
 
 namespace MyApp {
@@ -39,6 +46,19 @@ void ClearHistory() { entries().clear(); }
 void RestoreHistory(std::deque<HistoryEntry> list) {
     entries() = std::move(list);
     while (entries().size() > kMaxEntries) entries().pop_back();
+}
+
+bool RollToHistory(const std::string& formula, const std::string& pageId) {
+    const auto expression = dnd::DiceExpression::parse(formula);
+    if (!expression) return false;
+    static dnd::Rng rng;
+    const dnd::DiceRollResult result = expression->roll(rng);
+    const std::string suffix = result.critical ? "  (natural 20!)" : result.fumble ? "  (natural 1)" : "";
+    Toast(ICON_FA_DICE "  " + result.breakdown + suffix, result.critical ? ToastKind::Success
+                                                         : result.fumble ? ToastKind::Error
+                                                                         : ToastKind::Info);
+    PushHistory(pageId, ICON_FA_DICE, "Dice", result.breakdown + suffix);
+    return true;
 }
 
 } // namespace MyApp
