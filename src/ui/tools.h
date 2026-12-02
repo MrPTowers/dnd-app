@@ -2,6 +2,7 @@
 
 #include "core/encounter.h"
 #include "core/player_view.h"
+#include "core/quests.h"
 #include "core/rng.h"
 #include "core/settings.h"
 #include "core/talespire.h"
@@ -86,6 +87,8 @@ void DrawSessionPage(ToolContext& ctx); // tonight's session dashboard (session_
 // Pins for the Session page, kept in the open campaign (no-ops without one).
 bool SessionPinned(const std::string& kind, const std::string& value);
 void ToggleSessionPin(const std::string& kind, const std::string& value);
+void DrawQuestLog(ToolContext& ctx);    // quests and faction standing card (quest_log.cpp)
+std::vector<dnd::Quest> ActiveQuests(); // active quests of the open campaign
 void DemoWorld(ToolContext& ctx);
 // Tables (vault, 5etools) by name / name part, for the World page generators.
 std::vector<const dnd::RandomTable*> FindTables(const std::string& nameContains);
