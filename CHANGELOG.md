@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.13.7 - 2026-12-01
+
+- **PC death saves (#83):** a PC at 0 HP shows three success and three failure pips in the Encounter tracker. Click them to record what the player rolled, or use Nat 20 (back up with 1 HP) and Nat 1 (two failures). Three successes is stable, three failures is dead. Damage at 0 HP adds a failure, massive damage kills outright, and healing clears the saves. Death saves are saved with the session and kept off the Player View.
+
 ## 0.13.6 - 2026-12-01
 
 - **Dice beyond the Dice page (#82):**

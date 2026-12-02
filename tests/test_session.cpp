@@ -50,9 +50,15 @@ TEST(session_keeps_player_view_name) {
     dnd::Combatant c;
     c.name = "Bandit Captain";
     c.playerName = "Hooded figure";
+    c.isPlayer = true;
+    c.hp = 0;
+    c.deathSuccesses = 1;
+    c.deathFailures = 2;
     dnd::SessionState state;
     state.encounter.add(c);
     const auto back = dnd::sessionFromJson(dnd::sessionToJson(state));
     CHECK(back && back->encounter.combatants().size() == 1 &&
           back->encounter.combatants()[0].playerName == "Hooded figure");
+    CHECK(back && back->encounter.combatants()[0].deathSuccesses == 1 &&
+          back->encounter.combatants()[0].deathFailures == 2);
 }
