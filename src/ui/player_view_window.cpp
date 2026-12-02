@@ -3,6 +3,7 @@
 
 #include "core/lan_server.h"
 #include "core/player_view.h"
+#include "core/process.h"
 #include "ui/application.h"
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
@@ -19,7 +20,9 @@
 #include <qrcodegen.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
+#include <future>
 #include <memory>
 
 namespace MyApp {
@@ -41,6 +44,56 @@ PlayerViewState& pv() {
 dnd::LanServer& lan() {
     static dnd::LanServer server;
     return server;
+}
+
+// The firewall rule is added on a worker thread: the admin prompt blocks until answered.
+std::future<std::string>& firewallTask() {
+    static std::future<std::string> task;
+    return task;
+}
+
+// "Page doesn't load" help under the QR code, with the Windows firewall fix.
+void DrawSharingHelp() {
+    const Palette& p = palette();
+    auto& task = firewallTask();
+    if (task.valid() && task.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        const std::string error = task.get();
+        if (error.empty())
+            Toast(ICON_FA_SHIELD_HALVED "  Allowed through Windows Firewall. Reload the page on the phone.",
+                  ToastKind::Success);
+        else
+            Toast("Couldn't add the firewall rule: " + error, ToastKind::Error);
+    }
+#if defined(_WIN32)
+    ImGui::BeginDisabled(task.valid());
+    if (ImGui::Button(ICON_FA_SHIELD_HALVED "  Allow through Windows Firewall"))
+        task = std::async(std::launch::async, [] { return dnd::allowThroughFirewall("DnD Toolbox (Player View)"); });
+    ImGui::EndDisabled();
+    ui::Tooltip("Adds an inbound firewall rule for this app on every network type (asks for admin rights once). "
+                "Also removes the block rule Windows adds if its first prompt was cancelled.");
+#endif
+    if (ImGui::TreeNode(ICON_FA_CIRCLE_QUESTION "  Page doesn't load on the phone?")) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 22);
+        const char* tips[] = {
+#if defined(_WIN32)
+            "Windows Firewall is the usual cause: use the button above, then reload the page.",
+            "Set this network to Private in Windows Settings > Network & internet.",
+#else
+            "Allow the port shown in the address through your firewall (for example: sudo ufw allow 8650/tcp).",
+#endif
+            "The phone must be on the same network: not mobile data, and not a guest Wi-Fi.",
+            "Some routers keep Wi-Fi devices away from wired ones (AP / client isolation). Turn it off in the "
+            "router, or connect the computer by Wi-Fi.",
+            "A VPN or virtual adapters (Hyper-V, WSL, VirtualBox) can make the address wrong: check ipconfig for "
+            "the computer's real address and type it on the phone with the same port and code.",
+        };
+        for (const char* tip : tips) {
+            ImGui::Bullet();
+            ImGui::TextColored(p.textMuted, "%s", tip);
+        }
+        ImGui::PopTextWrapPos();
+        ImGui::TreePop();
+    }
 }
 
 // Draws the QR code for `text` (cached) as a white square with dark modules.
@@ -351,6 +404,7 @@ void DrawPlayerViewControls() {
         ui::CopyButton("copy_lan", url, "Copy the address");
         drawQrCode(url, ImGui::GetFontSize() * 9);
         ImGui::TextColored(p.textMuted, "Players open the address or scan the code (same network).");
+        DrawSharingHelp();
     }
 }
 

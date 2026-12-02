@@ -13,4 +13,10 @@ int runProcess(const std::vector<std::string>& args);
 // Downloads `url` to `outPath` with curl. Returns "" on success, otherwise an error message.
 std::string downloadFile(const std::string& url, const std::string& outPath);
 
+// Windows: replaces this program's inbound firewall rules with one that allows it on every network
+// profile (also removing the block rules Windows adds if its first prompt was cancelled). Asks for
+// admin rights once and blocks until done, so call it off the UI thread. Returns "" on success,
+// otherwise an error message. Other systems: returns an error.
+std::string allowThroughFirewall(const std::string& ruleName);
+
 } // namespace dnd

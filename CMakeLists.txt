@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.14.7 LANGUAGES CXX)
+project(DND-App VERSION 0.14.8 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -84,7 +84,7 @@ target_link_libraries(dnd_core PRIVATE nlohmann_json::nlohmann_json)
 find_package(Threads REQUIRED)
 target_link_libraries(dnd_core PUBLIC Threads::Threads)
 if(WIN32)
-    target_link_libraries(dnd_core PUBLIC ws2_32) # Player View sharing (lan_server)
+    target_link_libraries(dnd_core PUBLIC ws2_32 shell32) # Player View sharing (lan_server)
     # Keep <windows.h> from defining min/max (and other short) macros.
     target_compile_definitions(dnd_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()

@@ -1,6 +1,7 @@
 #include "core/process.h"
 
 #include <filesystem>
+#include <iterator>
 #include <system_error>
 
 #ifdef _WIN32
@@ -8,6 +9,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+// windows.h first
+#include <shellapi.h>
 #else
 #include <sys/wait.h>
 #include <unistd.h>
@@ -63,6 +66,36 @@ int runProcess(const std::vector<std::string>& args) {
     CloseHandle(pi.hProcess);
     return static_cast<int>(code);
 }
+
+std::string allowThroughFirewall(const std::string& ruleName) {
+    wchar_t buffer[MAX_PATH * 4];
+    const DWORD length = GetModuleFileNameW(nullptr, buffer, static_cast<DWORD>(std::size(buffer)));
+    if (length == 0) return "couldn't find the program's path";
+    const std::wstring exe(buffer, length);
+    const std::wstring name = widen(ruleName);
+    // One elevated cmd runs both netsh calls, so there is a single admin prompt. The command
+    // doesn't start with a quote, so cmd keeps the inner quotes as they are.
+    const std::wstring params = L"/c netsh advfirewall firewall delete rule name=all dir=in program=\"" + exe +
+                                L"\" >nul & netsh advfirewall firewall add rule name=\"" + name +
+                                L"\" dir=in action=allow program=\"" + exe + L"\" enable=yes profile=any";
+    SHELLEXECUTEINFOW info{};
+    info.cbSize = sizeof(info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS;
+    info.lpVerb = L"runas";
+    info.lpFile = L"cmd.exe";
+    info.lpParameters = params.c_str();
+    info.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&info)) {
+        if (GetLastError() == ERROR_CANCELLED) return "the admin prompt was cancelled";
+        return "couldn't start netsh";
+    }
+    if (info.hProcess == nullptr) return "couldn't start netsh";
+    WaitForSingleObject(info.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(info.hProcess, &code);
+    CloseHandle(info.hProcess);
+    return code == 0 ? "" : "netsh failed (exit code " + std::to_string(code) + ")";
+}
 #else
 int runProcess(const std::vector<std::string>& args) {
     if (args.empty()) return -1;
@@ -79,6 +112,10 @@ int runProcess(const std::vector<std::string>& args) {
     int status = 0;
     if (waitpid(pid, &status, 0) < 0) return -1;
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+std::string allowThroughFirewall(const std::string& /*ruleName*/) {
+    return "only Windows firewall rules can be added from the app";
 }
 #endif
 
