@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.19.3 - 2026-12-02
+
+- Session dashboard (#128). A new Session page shows everything for tonight on one screen. It has today's session note (or a button to create it), the session timer, and tonight's section of the campaign's Session Prep note (the last "# Session N" heading). It also lists the NPCs, places and other notes that section links to, with links to missing notes marked "not written yet". Planned encounters can be loaded into the tracker, and unchecked to-dos ("- [ ] ...") in the prep show as open hooks. Pin any note (Notes page) or reference entry (Reference page) with the new pin button to add it to the page; pins are kept per campaign.
+
 ## 0.19.2 - 2026-12-02
 
 - World timeline (#130). The calendar card on the World page lists the events of the next 30 days, read from an "Events" section of your calendar note ("- Celis 14: Festival of Light" for every year, "- Celis 20, 3: The ritual completes" for one year). The + button adds an event to that section. When the clock passes an event's day (travel, rests, +1 day, journeys), a notice says what happened.

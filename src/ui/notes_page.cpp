@@ -412,7 +412,14 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
         ScopedFont font(fonts().heading, 1.5f);
         ImGui::TextUnformatted(note->title.c_str());
     }
-    ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::GetFrameHeight() * 3 - 8.0f);
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::GetFrameHeight() * 4 - 12.0f);
+    {
+        const bool pinned = SessionPinned("note", note->path);
+        if (ui::IconButton(ICON_FA_THUMBTACK, pinned ? "Unpin from the Session page" : "Pin to the Session page",
+                           pinned))
+            ToggleSessionPin("note", note->path);
+    }
+    ImGui::SameLine(0, 2);
     if (ui::IconButton(ICON_FA_PEN, s.editing ? "Back to reading view" : "Edit this note", s.editing)) {
         if (s.editing)
             leaveEditor([] {});
