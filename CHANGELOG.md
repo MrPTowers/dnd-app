@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.19.0 - 2026-12-02
+
+Release: TaleSpire tools (epic #122). Send dice rolls to TaleSpire so your remote players see them land, keep a searchable library of TaleSpire slabs in your vault, list the minis to place for an encounter, and read what TaleSpire Symbiotes can and can't do (docs/talespire-symbiotes.md). See 0.18.1 to 0.18.4 for details.
+
 ## 0.18.4 - 2026-12-02
 
 - TaleSpire Symbiote research (#126): docs/talespire-symbiotes.md. Symbiotes can read creatures, HP, stats and the initiative order, roll dice and message other copies of the same Symbiote (1 kB per message). They can't change creature HP, stats or initiative, and two different Symbiotes can't talk. Whether a Symbiote can reach the app on localhost isn't documented and needs a test in TaleSpire, which decides the DM Symbiote and the TaleSpire import ideas.
