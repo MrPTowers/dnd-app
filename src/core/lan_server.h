@@ -6,11 +6,19 @@
 
 #include <atomic>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace dnd {
+
+// Something a player did on their sheet page (see player_sheet.h), as sent: {"op":"damage","amount":5}.
+struct PlayerAction {
+    std::string token;
+    std::string body; // JSON
+};
 
 struct HttpResponse {
     int status = 404;
@@ -25,6 +33,9 @@ struct HttpResponse {
 HttpResponse handleLanRequest(const std::string& request, const std::string& code, const std::string& stateJson,
                               const std::string& handoutPath);
 std::string httpResponseText(const HttpResponse& response); // status line, headers and body
+
+// "image/png" etc. from the file extension.
+std::string imageContentType(const std::string& path);
 
 // 8 random letters and digits (no look-alikes).
 std::string randomAccessCode();
@@ -65,14 +76,21 @@ public:
     bool running() const { return server_.running(); }
     int port() const { return server_.port(); }
     const std::string& code() const { return code_; }
-    std::string url() const; // http://192.168.1.20:8650/abcd1234/
+    std::string url() const;     // http://192.168.1.20:8650/abcd1234/
+    std::string baseUrl() const; // http://192.168.1.20:8650/
     // The page's data (called by the app whenever the Player View changes).
     void setState(std::string json, std::string handoutPath);
+    // The players' sheet pages (/c/<token>/): sheet JSON by token, and what players did since the
+    // last call.
+    void setPlayerSheets(std::map<std::string, std::string> sheets);
+    std::vector<PlayerAction> takePlayerActions();
 
 private:
     std::string code_;
     std::mutex mutex_;
     std::string json_ = "{}", handout_;
+    std::map<std::string, std::string> sheets_;
+    std::vector<PlayerAction> actions_;
     HttpServer server_; // last: stopped before the state it reads goes away
 };
 

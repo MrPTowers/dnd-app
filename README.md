@@ -113,6 +113,13 @@ actions, spells, inventory, features and notes. Rolls go to the roll history. Sp
 5etools text and **Cast** spends a slot. Short and long rests restore what they should. The pencil
 makes everything editable, and changes save by themselves.
 
+Each character can have a **player link** (the link icon on the sheet): a private page with that
+character's sheet, for the player's phone or laptop. It works while the app shares the Player View
+on the network, and through the internet link. Players roll from it (the results show on their page,
+in your roll history and in the combat log, or in TaleSpire if they tick "Roll in TaleSpire"). They
+can also change HP, conditions, slots, features with uses, hit dice, inventory, money and notes, and
+see spell details, the initiative order and your handouts. "Reset the link" turns off the old link.
+
 ## Player View
 
 The TV icon in the top bar opens the **Player View**: a window for a TV or second monitor (or

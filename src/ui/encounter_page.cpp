@@ -2381,4 +2381,9 @@ void DrawEncounterPage(ToolContext& ctx) {
     }
 }
 
+void LogCombatEvent(const std::string& text) {
+    EncounterPageState& s = state();
+    if (s.encounter.started()) logEvent(s, text);
+}
+
 } // namespace MyApp

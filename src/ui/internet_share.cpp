@@ -204,4 +204,9 @@ void DrawInternetSharing(int port, const std::string& code) {
     }
 }
 
+std::string InternetSharingBaseUrl() {
+    const InternetState& s = self();
+    return s.stage == Stage::Running && !s.address.empty() ? s.address + "/" : "";
+}
+
 } // namespace MyApp

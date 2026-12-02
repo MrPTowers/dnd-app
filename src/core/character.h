@@ -82,9 +82,10 @@ struct Character {
     int edition = 2014; // rules the character was built with (2014 or 2024)
     std::vector<CharacterClass> classes;
     int experience = 0;
-    std::string pcNote;   // linked vault note title (without [[ ]])
-    std::string ddbId;    // D&D Beyond character id, when imported
-    std::string portrait; // image URL or vault path
+    std::string pcNote;      // linked vault note title (without [[ ]])
+    std::string ddbId;       // D&D Beyond character id, when imported
+    std::string portrait;    // image URL or vault path
+    std::string playerToken; // secret part of the player's web page link ("" = no link yet)
 
     // Scores and proficiencies
     std::array<int, 6> abilities{10, 10, 10, 10, 10, 10};
@@ -133,7 +134,15 @@ struct Character {
     int skillBonus(const std::string& skill) const;
     int initiative() const;
     int passivePerception() const;
+    int spellAttackBonus() const; // proficiency + spellcasting ability modifier
+    int spellSaveDc() const;      // 8 + spellAttackBonus()
 };
+
+// Casting at `level` (1-9): a regular slot first, then a pact slot of that level or higher.
+// False (nothing spent) if none is left.
+bool spendSpellSlot(Character& c, int level);
+void shortRest(Character& c); // pact slots and short-rest resources
+void longRest(Character& c);  // HP, slots, resources, death saves and half the hit dice
 
 // True once the character has more than party-member numbers (imported or filled in), so its
 // PC note summary is worth writing.

@@ -40,6 +40,10 @@ bool SendRollToTaleSpire(const std::string& name, const std::string& formula, co
 bool RollToHistory(const std::string& formula, const std::string& pageId, RollTarget target = RollTarget::Default,
                    const std::string& name = "");
 
+// Rolls `formula` in the app, shows it in a toast and adds "<name>: <breakdown>" to the history.
+// Returns the breakdown ("1d20+2 [13] + 2 = 15"), or "" if the formula doesn't parse.
+std::string RollInApp(const std::string& formula, const std::string& pageId, const std::string& name);
+
 // A TaleSpire roll came back (through the Symbiote): fills in the latest "Sent to TaleSpire" entry
 // for a roll named `name` that is still waiting (sent in the last few minutes). False if none.
 bool FillTaleSpireResult(const std::string& name, const std::string& text, const std::string& rollId);

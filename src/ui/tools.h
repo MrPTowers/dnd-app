@@ -10,6 +10,7 @@
 #include "core/talespire.h"
 
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -169,6 +170,17 @@ void UpdateJourneyMap(const dnd::PlayerJourney& journey); // only while it's sho
 bool JourneyMapShown();
 void StopPlayerViewSharing(); // at exit
 void StartPlayerViewSharing();
+// Players' sheet pages on the same server: "http://192.168.1.20:8650/" ("" while sharing is off),
+// the sheets to serve by token, and what players did on them since the last call.
+std::string PlayerSharingBaseUrl();
+void SetPlayerSheets(std::map<std::string, std::string> sheets);
+std::vector<std::pair<std::string, std::string>> TakePlayerActions(); // token, JSON body
+void DrawQrCode(const std::string& text, float size);                 // a QR code (white square)
+// Once per frame: applies what players did on their sheet pages and keeps the pages current.
+void PlayerSheetsTick();
+
+// Adds a line to the combat log while combat is running.
+void LogCombatEvent(const std::string& text);
 
 // "Round 3 - Goblin 2's turn" while combat is running, empty otherwise.
 std::string EncounterStatusLine();

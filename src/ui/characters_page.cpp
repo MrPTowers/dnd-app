@@ -5,12 +5,14 @@
 #include "core/campaign.h"
 #include "core/character.h"
 #include "core/encounter.h"
+#include "core/player_sheet.h"
 #include "core/reference.h"
 #include "core/text.h"
 #include "ui/campaign_store.h"
 #include "ui/ddb_import_dialog.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
+#include "ui/internet_share.h"
 #include "ui/reference_view.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -22,6 +24,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -44,6 +47,11 @@ struct SheetState {
     int hpAmount = 1;
     std::string newSpell;
     std::string openSpell; // spell whose details are shown
+    // Player pages
+    std::map<std::string, std::vector<std::string>> playerRolls; // token -> latest rolls, newest first
+    std::map<std::string, std::string> spellText;                // "name|edition" -> details (markdown)
+    double spellTextAt = 0;                                      // when the cache was started
+    double publishedAt = -1;
 };
 
 SheetState& state() {
@@ -69,20 +77,31 @@ void markDirty(SheetState& s) {
     s.dirtyAt = ImGui::GetTime();
 }
 
-void saveNow(SheetState& s, dnd::Character& c, std::size_t index) {
+void saveNow(SheetState& s, dnd::Character& c, std::size_t index, bool select = true) {
     std::string error;
     if (campaigns().campaign->saveCharacter(c, s.stamps[index], true, &error) != dnd::SaveResult::Saved) {
         Toast("Couldn't save " + c.name + ": " + error, ToastKind::Error);
         return;
     }
-    s.selected = c.name;
+    if (select) s.selected = c.name; // follows a rename
     s.dirty = false;
     campaigns().reload(); // the party card and encounter tracker see the change
     s.generation = campaigns().generation;
 }
 
-void roll(const dnd::Character& c, const std::string& what, const std::string& formula) {
-    RollToHistory(formula, kPage, RollTarget::Default, c.name + ": " + what);
+// A roll for the character. From the player's page (`playerRolls` set) it's always rolled in the
+// app, so the result can go back to the page, and it's added to the combat log.
+void roll(const dnd::Character& c, const std::string& what, const std::string& formula,
+          std::vector<std::string>* playerRolls = nullptr) {
+    if (!playerRolls) {
+        RollToHistory(formula, kPage, RollTarget::Default, c.name + ": " + what);
+        return;
+    }
+    const std::string label = what.empty() ? formula : what;
+    const std::string result = RollInApp(formula, kPage, c.name + ": " + label);
+    if (result.empty()) return;
+    playerRolls->push_back(label + ": " + result);
+    LogCombatEvent(c.name + ": " + label + " " + result);
 }
 
 std::string upper(std::string text) {
@@ -91,13 +110,6 @@ std::string upper(std::string text) {
 }
 
 std::string d20(int bonus) { return "1d20" + (bonus != 0 ? signedText(bonus) : std::string()); }
-
-int spellAttackBonus(const dnd::Character& c) {
-    for (std::size_t i = 0; i < 6; ++i)
-        if (c.spellcastingAbility == dnd::kAbilityKeys[i])
-            return c.proficiencyBonus() + c.modifier(static_cast<dnd::Ability>(i));
-    return c.proficiencyBonus();
-}
 
 void newCharacter(SheetState& s) {
     dnd::Character c;
@@ -597,32 +609,35 @@ bool mentions(const std::vector<dnd::EntryNode>& nodes, const char* text) {
     return false;
 }
 
-void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spell, int slotLevel, ToolContext& ctx) {
-    (void)ctx;
+// Logs the cast and rolls its attack and first dice (the slot is already spent).
+void castRolls(const dnd::Character& c, const dnd::CharacterSpell& spell, int slotLevel,
+               std::vector<std::string>* playerRolls = nullptr) {
+    const std::string cast = spell.name + (slotLevel > 0 ? " (level " + std::to_string(slotLevel) + ")" : "");
+    PushHistory(kPage, ICON_FA_WAND_SPARKLES, "Spell", c.name + " casts " + cast);
+    if (playerRolls) {
+        playerRolls->push_back("Cast " + cast);
+        LogCombatEvent(c.name + " casts " + cast);
+    }
+    const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition);
+    if (!entry) return;
+    if (mentions(entry->body, "spell attack")) roll(c, spell.name + " attack", d20(c.spellAttackBonus()), playerRolls);
+    if (const std::string dice = firstDice(entry->body); !dice.empty()) roll(c, spell.name, dice, playerRolls);
+}
+
+void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spell, int slotLevel) {
     if (slotLevel > 0) {
-        auto idx = static_cast<std::size_t>(slotLevel - 1);
-        // A regular slot first, then a pact slot of that level or higher.
-        if (c.slotsUsed[idx] < c.slotsMax[idx]) {
-            ++c.slotsUsed[idx];
-        } else if (c.pactSlots > 0 && c.pactLevel >= slotLevel && c.pactUsed < c.pactSlots) {
-            ++c.pactUsed;
-        } else {
+        if (!dnd::spendSpellSlot(c, slotLevel)) {
             Toast("No level " + std::to_string(slotLevel) + " slots left", ToastKind::Warning);
             return;
         }
         markDirty(s);
     }
-    PushHistory(kPage, ICON_FA_WAND_SPARKLES, "Spell",
-                c.name + " casts " + spell.name + (slotLevel > 0 ? " (level " + std::to_string(slotLevel) + ")" : ""));
-    const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition);
-    if (!entry) return;
-    if (mentions(entry->body, "spell attack")) roll(c, spell.name + " attack", d20(spellAttackBonus(c)));
-    if (const std::string dice = firstDice(entry->body); !dice.empty()) roll(c, spell.name, dice);
+    castRolls(c, spell, slotLevel);
 }
 
 void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     const Palette& p = palette();
-    const int attack = spellAttackBonus(c);
+    const int attack = c.spellAttackBonus();
     if (!c.spellcastingAbility.empty())
         ImGui::Text("Spell attack %s  \xc2\xb7  Save DC %d  \xc2\xb7  Ability %s", signedText(attack).c_str(),
                     8 + attack, upper(c.spellcastingAbility).c_str());
@@ -690,7 +705,7 @@ void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         ImGui::TextColored(p.textMuted, "%s", spell.source.c_str());
         ImGui::SameLine(rowX + em * 24);
         if (spell.level == 0) {
-            if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, 0, ctx);
+            if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, 0);
         } else {
             if (ImGui::SmallButton("Cast")) ImGui::OpenPopup("cast_level");
             if (ImGui::BeginPopup("cast_level")) {
@@ -702,7 +717,7 @@ void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
                     if (ImGui::Selectable(
                             ("Level " + std::to_string(lv) + " (" + std::to_string(left) + " left)").c_str(), false,
                             left > 0 ? 0 : ImGuiSelectableFlags_Disabled))
-                        castSpell(s, c, spell, lv, ctx);
+                        castSpell(s, c, spell, lv);
                 }
                 ImGui::EndPopup();
             }
@@ -916,6 +931,150 @@ void OpenCharacterSheet(const std::string& name) { characterToOpen() = name; }
 void StartNewCharacter() { newRequested() = true; }
 std::string TakeCharacterToOpen() { return std::exchange(characterToOpen(), std::string()); }
 
+namespace {
+
+// The "Player link" popup: create, share (LAN and internet, QR code) or reset the player's page.
+void DrawPlayerLink(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    const float wrap = ImGui::GetFontSize() * 24;
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+    ui::SectionLabel("Player link");
+    if (c.playerToken.empty()) {
+        ImGui::TextWrapped("Give %s their own page: the sheet on their phone or laptop, where they can roll and "
+                           "change HP, slots, inventory, money and notes. The rolls land in your history.",
+                           (c.player.empty() ? c.name : c.player).c_str());
+        if (ui::PrimaryButton(ICON_FA_LINK "  Create the link")) {
+            c.playerToken = dnd::newPlayerToken();
+            markDirty(s);
+        }
+        ImGui::PopTextWrapPos();
+        return;
+    }
+    const std::string base = PlayerSharingBaseUrl();
+    if (base.empty()) {
+        ImGui::TextWrapped("The page works while the app shares on the network (the same sharing as the Player "
+                           "View).");
+        if (ui::PrimaryButton(ICON_FA_WIFI "  Start sharing")) StartPlayerViewSharing();
+    } else {
+        const std::string url = base + "c/" + c.playerToken + "/";
+        ImGui::TextColored(p.accent, "%s", url.c_str());
+        ImGui::SameLine();
+        ui::CopyButton("copy_player_link", url, "Copy the link (same network)");
+        DrawQrCode(url, ImGui::GetFontSize() * 9);
+        const std::string internet = InternetSharingBaseUrl();
+        if (!internet.empty()) {
+            const std::string far = internet + "c/" + c.playerToken + "/";
+            ImGui::TextColored(p.accent, "%s", far.c_str());
+            ImGui::SameLine();
+            ui::CopyButton("copy_player_internet", far, "Copy the internet link");
+            ImGui::TextColored(p.textMuted, "The internet link changes each session.");
+        } else {
+            ImGui::TextColored(p.textMuted, "For players at home: turn on \"Also share over the internet\" in the "
+                                            "Player View controls (the TV icon).");
+        }
+    }
+    ImGui::Spacing();
+    if (ImGui::Button(ICON_FA_ROTATE "  Reset the link")) {
+        const std::string name = c.name;
+        ui::RequestConfirm("Reset " + name + "'s link?", "The old link stops working; share the new one.", "Reset",
+                           [name] {
+                               SheetState& st = state();
+                               for (auto& other : st.characters)
+                                   if (other.name == name) {
+                                       other.playerToken = dnd::newPlayerToken();
+                                       markDirty(st);
+                                   }
+                           });
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Remove the link")) {
+        c.playerToken.clear();
+        markDirty(s);
+    }
+    ImGui::PopTextWrapPos();
+}
+
+} // namespace
+
+void PlayerSheetsTick() {
+    const bool sharing = !PlayerSharingBaseUrl().empty();
+    if (!sharing) return;
+    SheetState& s = state();
+    CampaignStore& store = campaigns();
+    if (!store.active()) {
+        TakePlayerActions();
+        SetPlayerSheets({});
+        return;
+    }
+    auto actions = TakePlayerActions();
+    if (!actions.empty() && s.dirty) { // save the DM's pending edit first: saving clears the flag
+        const auto it = std::find_if(s.characters.begin(), s.characters.end(),
+                                     [&s](const auto& c) { return c.name == s.selected; });
+        if (it != s.characters.end()) saveNow(s, *it, static_cast<std::size_t>(it - s.characters.begin()));
+    }
+    if (s.generation != store.generation && !s.dirty) reload(s);
+    for (const auto& [token, body] : actions) {
+        const auto it = std::find_if(s.characters.begin(), s.characters.end(),
+                                     [&t = token](const auto& c) { return !t.empty() && c.playerToken == t; });
+        if (it == s.characters.end()) continue;
+        dnd::Character& c = *it;
+        const auto index = static_cast<std::size_t>(it - s.characters.begin());
+        const dnd::PlayerActionResult result = dnd::applyPlayerAction(c, body);
+        if (!result.valid) continue;
+        std::vector<std::string> made;
+        if (!result.rollFormula.empty()) {
+            if (result.rollInTaleSpire) {
+                const std::string text = (result.rollLabel.empty() ? result.rollFormula : result.rollLabel) +
+                                         " sent to TaleSpire (" + result.rollFormula + ")";
+                PushHistory(kPage, ICON_FA_DICE, "Dice", c.name + ": " + text);
+                made.push_back(text);
+            } else {
+                roll(c, result.rollLabel, result.rollFormula, &made);
+            }
+        }
+        if (!result.castSpell.empty())
+            for (const auto& spell : c.spells)
+                if (spell.name == result.castSpell) {
+                    castRolls(c, spell, result.castLevel, &made);
+                    break;
+                }
+        auto& rolls = s.playerRolls[token];
+        for (const auto& line : made) rolls.insert(rolls.begin(), line);
+        if (rolls.size() > 10) rolls.resize(10);
+        if (!result.summary.empty()) {
+            Toast(ICON_FA_USER "  " + c.name + " " + result.summary, ToastKind::Info);
+            LogCombatEvent(c.name + " " + result.summary);
+        }
+        if (result.changed) saveNow(s, c, index, false);
+        s.publishedAt = -1; // show the change right away
+    }
+
+    // Keep the pages current (a couple of times a second; the DM's edits show too).
+    const double now = ImGui::GetTime();
+    if (now - s.publishedAt < 0.5) return;
+    s.publishedAt = now;
+    if (now - s.spellTextAt > 60) { // spells missing before the 5etools data loaded get another look
+        s.spellText.clear();
+        s.spellTextAt = now;
+    }
+    std::map<std::string, std::string> sheets;
+    for (const auto& c : s.characters) {
+        if (c.playerToken.empty()) continue;
+        std::map<std::string, std::string> spellText;
+        for (const auto& spell : c.spells) {
+            const std::string key = spell.name + "|" + std::to_string(c.edition);
+            auto cached = s.spellText.find(key);
+            if (cached == s.spellText.end()) {
+                const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition);
+                cached = s.spellText.emplace(key, entry ? dnd::referenceNoteText(*entry) : "").first;
+            }
+            if (!cached->second.empty()) spellText[spell.name] = cached->second;
+        }
+        sheets[c.playerToken] = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken]);
+    }
+    SetPlayerSheets(std::move(sheets));
+}
+
 void DrawCharactersPage(ToolContext& ctx) {
     SheetState& s = state();
     const Palette& p = palette();
@@ -954,21 +1113,13 @@ void DrawCharactersPage(ToolContext& ctx) {
         s.editing = !s.editing;
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_MUG_HOT, "Short rest: pact slots and short-rest features")) {
-        dnd::PartyMember m = dnd::toPartyMember(c);
-        m.shortRest();
-        dnd::applyPartyMember(c, m);
+        dnd::shortRest(c);
         markDirty(s);
         Toast(c.name + " took a short rest", ToastKind::Success);
     }
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_BED, "Long rest: HP, slots, features and half the hit dice")) {
-        dnd::PartyMember m = dnd::toPartyMember(c);
-        m.longRest();
-        dnd::applyPartyMember(c, m);
-        c.hp = c.maxHp;
-        c.tempHp = 0;
-        c.deathSaveSuccesses = c.deathSaveFailures = 0;
-        for (auto& k : c.classes) k.hitDiceUsed = std::max(0, k.hitDiceUsed - std::max(1, k.level / 2));
+        dnd::longRest(c);
         markDirty(s);
         Toast(c.name + " took a long rest", ToastKind::Success);
     }
@@ -982,6 +1133,13 @@ void DrawCharactersPage(ToolContext& ctx) {
                                campaigns().campaign->removeMember(m);
                                campaigns().reload();
                            });
+    }
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_LINK, "Player link: the player's own page for this character", !c.playerToken.empty()))
+        ImGui::OpenPopup("player_link");
+    if (ImGui::BeginPopup("player_link")) {
+        DrawPlayerLink(s, c);
+        ImGui::EndPopup();
     }
     if (s.dirty) {
         ImGui::SameLine();
