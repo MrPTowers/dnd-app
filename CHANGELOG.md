@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.15.2 - 2026-12-02
+
+- Back and forward (#105): arrows left of the page title go back to where you were and forward again. They step through pages, Quick Tools tabs, opened notes and Reference entries. Alt+Left / Alt+Right and the mouse's side buttons work too. Right-click an arrow for a list of recent places to jump to.
+
 ## 0.15.1 - 2026-12-02
 
 - Fixed: button text and icons weren't always centered (#104). Icon-only buttons (top bar, list rows, the small x / + / dice buttons) now center their icon exactly. Icons in buttons with a label line up with the label. Chips, monster links and Home's combat banner sit level with the text and buttons around them.

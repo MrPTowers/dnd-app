@@ -45,6 +45,14 @@ void DrawNotesPage(ToolContext& ctx);
 void DrawDicePage(ToolContext& ctx);
 // Shows a vault note (path relative to the vault) on the Notes page.
 void OpenNoteInBrowser(ToolContext& ctx, const std::string& path);
+// Back / forward navigation: the note open on the Notes page ("" = none) and showing one
+// without switching pages.
+std::string CurrentNotePath();
+void ShowNotePath(const std::string& path);
+// Same for the Reference page's entry, as an opaque key; ReferenceKeyName gives its name.
+std::string CurrentReferenceKey();
+void ShowReferenceKey(const std::string& key);
+std::string ReferenceKeyName(const std::string& key);
 void SelectNoteForBrowser(const std::string& path); // select without navigating
 void DrawGalleryPage(ToolContext& ctx);             // hidden developer page
 

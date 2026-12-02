@@ -508,4 +508,8 @@ void DrawNotesPage(ToolContext& ctx) {
     DrawCreateDialog(store);
 }
 
+std::string CurrentNotePath() { return currentPath(); }
+
+void ShowNotePath(const std::string& path) { openPath(path); }
+
 } // namespace MyApp

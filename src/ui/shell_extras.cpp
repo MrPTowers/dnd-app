@@ -33,6 +33,7 @@ constexpr Shortcut kShortcuts[] = {
     {"Ctrl+K", "Command palette"},
     {"Ctrl+1 ... Ctrl+8", "Home, Campaign, Notes, World, Tables, Reference, Quick Tools, Encounter"},
     {"Ctrl+,", "Settings"},
+    {"Alt+Left / Alt+Right", "Back / forward (also the mouse's side buttons)"},
     {"Ctrl+H", "Roll history"},
     {"Ctrl+B", "Collapse / expand the sidebar"},
     {"Ctrl+Shift+W", "Toggle workspace mode"},
