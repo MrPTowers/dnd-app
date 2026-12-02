@@ -91,9 +91,11 @@ void DrawSegments(ToolContext& ctx, const std::vector<dnd::TextSegment>& segment
             dl->AddText(pos, ImGui::GetColorU32(p.success), seg.text.c_str());
             if (hovered) {
                 ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-                ui::ShowTooltip(("Roll " + seg.roll).c_str());
+                ui::ShowTooltip(("Roll " + seg.roll + "\n" + OtherRollTargetHint()).c_str());
             }
             if (ImGui::IsItemClicked()) RollForMonster(ctx, who, what, seg.roll);
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+                RollForMonster(ctx, who, what, seg.roll, OtherRollTarget());
             ImGui::PopID();
             continue;
         }
@@ -227,9 +229,13 @@ int MonsterSaveBonus(const dnd::Monster& m, int ability) {
     return dnd::abilityModifier(m.stats[index]);
 }
 
-bool RollForMonster(ToolContext& ctx, const std::string& who, const std::string& what, const std::string& formula) {
+bool RollForMonster(ToolContext& ctx, const std::string& who, const std::string& what, const std::string& formula,
+                    RollTarget target) {
     const auto expr = dnd::DiceExpression::parse(formula);
     if (!expr) return false;
+    if (RollsGoToTaleSpire(target) &&
+        SendRollToTaleSpire(who + (what.empty() || who.empty() ? "" : " ") + what, formula, "encounter"))
+        return true;
     const auto r = expr->roll(ctx.rng);
     std::string text = who + (what.empty() ? "" : " - " + what) + ": " + r.breakdown;
     if (r.critical) text += " (natural 20!)";

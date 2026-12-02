@@ -127,7 +127,8 @@ void rollTable(DicePageState& s, const std::string& link, const std::string& lab
     PushHistory("dice", ICON_FA_TABLE_LIST, "Table", line, s.hidden);
 }
 
-void roll(ToolContext& ctx, DicePageState& s, const std::string& formula, const std::string& label = "") {
+void roll(ToolContext& ctx, DicePageState& s, const std::string& formula, const std::string& label = "",
+          RollTarget target = RollTarget::Default) {
     const std::string trimmed = dnd::trim(formula);
     if (trimmed.rfind("[[", 0) == 0) {
         rollTable(s, trimmed, label);
@@ -142,6 +143,8 @@ void roll(ToolContext& ctx, DicePageState& s, const std::string& formula, const 
         return;
     }
     s.error.clear();
+    // Hidden (GM-only) rolls never go to TaleSpire, where the players would see them.
+    if (!s.hidden && RollsGoToTaleSpire(target) && SendRollToTaleSpire(label, effective, "dice")) return;
     s.table.reset();
     s.result = expr->roll(ctx.rng);
     s.label = label;
@@ -199,11 +202,21 @@ void DieTile(const dnd::DieRoll& d, float size) {
 
 void DrawRollControls(ToolContext& ctx, DicePageState& s) {
     const Palette& p = palette();
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 7);
+    const float other = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 7 - other);
     const bool enter = ImGui::InputTextWithHint("##formula", "e.g. 4d6kh3, 1d20+5, 8d6, 6d6>4, [[Random Encounters]]",
                                                 &s.expression, ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
-    if (ui::PrimaryButton(ICON_FA_DICE "  Roll", ImVec2(-FLT_MIN, 0)) || enter) roll(ctx, s, s.expression);
+    if (ui::PrimaryButton(RollsGoToTaleSpire() ? ICON_FA_DICE "  Roll in TaleSpire" : ICON_FA_DICE "  Roll",
+                          ImVec2(ImGui::GetContentRegionAvail().x - other, 0)) ||
+        enter)
+        roll(ctx, s, s.expression);
+    ImGui::SameLine();
+    if (ui::IconOnlyButton(RollsGoToTaleSpire() ? ICON_FA_DESKTOP : ICON_FA_DICE_D20, "##other_target"))
+        roll(ctx, s, s.expression, "", OtherRollTarget());
+    ui::Tooltip(RollsGoToTaleSpire() ? "Roll in the app instead (just this once)"
+                                     : "Roll in TaleSpire instead (just this once): the dice land in the TaleSpire "
+                                       "tray for everyone to see");
 
     const char* modes[] = {"Normal", ICON_FA_ARROW_UP "  Advantage", ICON_FA_ARROW_DOWN "  Disadvantage"};
     ui::SegmentedControl("adv", modes, 3, &s.advantage);

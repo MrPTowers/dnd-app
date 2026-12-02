@@ -20,9 +20,23 @@ void PushHistory(const std::string& pageId, const std::string& icon, const std::
                  bool hidden = false);
 const std::deque<HistoryEntry>& History();
 void ClearHistory();
+// Where a roll goes: the Settings choice (Default), or a one-off override.
+enum class RollTarget { Default, App, TaleSpire };
+bool RollsGoToTaleSpire(RollTarget target = RollTarget::Default);
+// The other place from the Settings choice (for a one-off "roll it there instead").
+RollTarget OtherRollTarget();
+// "Right-click: roll in TaleSpire" / "...in the app", for tooltips on roll buttons.
+const char* OtherRollTargetHint();
+// Opens a talespire://dice link for `formula` so the dice land in TaleSpire, and logs "Sent to
+// TaleSpire". Returns false (with a toast) when TaleSpire can't take the formula; the caller then
+// rolls in the app.
+bool SendRollToTaleSpire(const std::string& name, const std::string& formula, const std::string& pageId);
+
 // Rolls a Dice Roller formula ("4d6kh3", "1d20+5"), shows the breakdown in a toast and adds it
-// to the history under `pageId`. Returns false (and does nothing) if the formula doesn't parse.
-bool RollToHistory(const std::string& formula, const std::string& pageId);
+// to the history under `pageId`; or sends it to TaleSpire, depending on `target`. Returns false
+// (and does nothing) if the formula doesn't parse.
+bool RollToHistory(const std::string& formula, const std::string& pageId, RollTarget target = RollTarget::Default,
+                   const std::string& name = "");
 
 // Replaces the history (most recent first), e.g. when restoring the saved session.
 void RestoreHistory(std::deque<HistoryEntry> entries);
