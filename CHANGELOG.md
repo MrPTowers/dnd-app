@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.26.8 - 2026-12-02
+
+- Players can edit their whole sheet (#163). "Edit sheet" on a player's own page opens a form for everything on the sheet: basics, classes and levels, ability scores and saves, skills (with expertise and Jack of All Trades), AC, max HP, speed, initiative and passive Perception, spellcasting, spell slots and pact magic, proficiencies, languages and senses, features with uses, attacks, spells and features. The page works out its numbers itself, so they're right after an edit even while the app is closed. Edits work with the app closed too (the cloud pages update by themselves). Each saved edit shows on the sheet in the app under "Player changes" with a summary (for example "max HP 24 -> 31; added the spell Fireball") and an Undo button.
+
 ## 0.26.7 - 2026-12-02
 
 - Share links are now clickable: player links, the Player View and internet links, and the cloud pages' address open in your browser.

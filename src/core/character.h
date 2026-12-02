@@ -76,6 +76,13 @@ struct CharacterResource {
     bool shortRest = false; // recharges on a short rest (else long rest)
 };
 
+// A change a player made to their own sheet (edit mode or level-up), for the DM's list and Undo.
+struct CharacterChange {
+    std::string time;    // "2026-12-02 21:40"
+    std::string summary; // "Max HP 24 -> 31; added the spell Fireball"
+    std::string before;  // JSON object: the changed character file keys as they were
+};
+
 struct Character {
     static constexpr int kFormatVersion = 1;
 
@@ -127,7 +134,9 @@ struct Character {
     std::vector<CharacterItem> items;
     std::array<int, 5> coins{}; // cp, sp, ep, gp, pp
     std::vector<CharacterFeature> features;
-    std::string notes; // the player's notes / backstory (markdown)
+    std::string notes;                          // the player's notes / backstory (markdown)
+    std::vector<CharacterChange> playerChanges; // newest last, at most kMaxPlayerChanges
+    static constexpr std::size_t kMaxPlayerChanges = 30;
 
     std::string file; // absolute path once loaded or saved (not stored)
 

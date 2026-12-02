@@ -208,6 +208,12 @@ std::string characterToJson(const Character& c) {
     nlohmann::ordered_json rolls = nlohmann::ordered_json::array();
     for (const auto& r : c.customRolls) rolls.push_back({{"name", r.name}, {"formula", r.formula}});
     j["customRolls"] = rolls;
+    if (!c.playerChanges.empty()) {
+        nlohmann::ordered_json changes = nlohmann::ordered_json::array();
+        for (const auto& ch : c.playerChanges)
+            changes.push_back({{"time", ch.time}, {"summary", ch.summary}, {"before", ch.before}});
+        j["playerChanges"] = changes;
+    }
     nlohmann::ordered_json spells = nlohmann::ordered_json::array();
     for (const auto& s : c.spells)
         spells.push_back({{"name", s.name},
@@ -337,6 +343,15 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(r, "name", cr.name);
             read(r, "formula", cr.formula);
             if (!cr.formula.empty()) c.customRolls.push_back(cr);
+        }
+    if (j.contains("playerChanges") && j["playerChanges"].is_array())
+        for (const auto& ch : j["playerChanges"]) {
+            if (!ch.is_object()) continue;
+            CharacterChange change;
+            read(ch, "time", change.time);
+            read(ch, "summary", change.summary);
+            read(ch, "before", change.before);
+            if (!change.before.empty()) c.playerChanges.push_back(change);
         }
     if (j.contains("spells") && j["spells"].is_array())
         for (const auto& s : j["spells"]) {

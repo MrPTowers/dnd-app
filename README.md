@@ -125,6 +125,11 @@ party's rolls) and one tab per character. A player link opens on that player's o
 only sheet they can change; everyone else's sheet is read-only and leaves out notes, inventory and
 money. The shared Player View link shows the same page with every sheet read-only.
 
+**Edit sheet** on a player's own page opens their whole sheet for editing: classes and levels,
+ability scores and saves, skills, AC, max HP, speed, spell slots, proficiencies, features with uses,
+attacks, spells and features. Each saved edit shows on the sheet in the app under **Player changes**,
+with what changed and an **Undo** button.
+
 **Player pages anywhere** (Settings): like D&D Beyond, players open and edit their sheets any time,
 even while your app is closed. Paste a Cloudflare API token once (a free account; the "Edit
 Cloudflare Workers" template) and the app sets up a small Worker on your own account. Player links

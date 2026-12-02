@@ -14,7 +14,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 1;
+export const VERSION = 2;
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -358,6 +358,10 @@ export function applyAction(c, a) {
         return false;
       }
       return true;
+    case 'edit':
+      if (!a.character || typeof a.character !== 'object') return false;
+      editSheet(c, a.character);
+      return true;
     case 'roll':
       return typeof a.formula === 'string' && a.formula.length > 0;
     case 'cast': {
@@ -372,6 +376,69 @@ export function applyAction(c, a) {
     default:
       return false;
   }
+}
+
+// The player's edit mode, like the app's applySheetEdit: only the fields the edit has change; live
+// play state, inventory, coins and notes have their own actions.
+const SKILLS = ['Acrobatics', 'Animal Handling', 'Arcana', 'Athletics', 'Deception', 'History', 'Insight',
+                'Intimidation', 'Investigation', 'Medicine', 'Nature', 'Perception', 'Performance', 'Persuasion',
+                'Religion', 'Sleight of Hand', 'Stealth', 'Survival'];
+const num = (v, fallback, lo, hi) => (isInt(v) ? clamp(Math.trunc(v), lo, hi) : fallback);
+const strList = (v, max) => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && x).slice(0, max).map(x => x.slice(0, 200)) : null);
+function list(v, max, make) {
+  if (!Array.isArray(v)) return null;
+  return v.filter(x => x && typeof x === 'object').slice(0, max).map(make).filter(x => x.name);
+}
+
+export function editSheet(c, e) {
+  for (const [key, max] of [['player', 120], ['species', 120], ['background', 120], ['alignment', 60], ['spellcastingAbility', 3]])
+    if (typeof e[key] === 'string') c[key] = e[key].slice(0, max);
+  c.experience = num(e.experience, c.experience, 0, 10000000);
+  const classes = list(e.classes, 12, k => {
+    const level = num(k.level, 1, 1, 20);
+    return { name: str(k.name, 60), subclass: str(k.subclass, 80), level, hitDie: num(k.hitDie, 8, 4, 12),
+             hitDiceUsed: num(k.hitDiceUsed, 0, 0, level) };
+  });
+  if (classes) c.classes = classes;
+  if (Array.isArray(e.abilities) && e.abilities.length === 6)
+    e.abilities.forEach((v, i) => { if (isInt(v)) c.abilities[i] = clamp(Math.trunc(v), 1, 30); });
+  if (Array.isArray(e.saveProficient) && e.saveProficient.length === 6)
+    e.saveProficient.forEach((v, i) => { if (typeof v === 'boolean') c.saveProficient[i] = v; });
+  if (e.skills && typeof e.skills === 'object') {
+    c.skills = {};
+    for (const name of SKILLS) if (isInt(e.skills[name]) && e.skills[name] > 0) c.skills[name] = clamp(e.skills[name], 1, 2);
+  }
+  if (typeof e.jackOfAllTrades === 'boolean') c.jackOfAllTrades = e.jackOfAllTrades;
+  for (const [key, max] of [['armorProficiencies', 50], ['weaponProficiencies', 50], ['toolProficiencies', 50], ['languages', 50], ['senses', 20]]) {
+    const l = strList(e[key], max);
+    if (l) c[key] = l;
+  }
+  c.armorClass = num(e.armorClass, c.armorClass, 0, 50);
+  c.maxHp = num(e.maxHp, c.maxHp, 1, 9999);
+  c.hp = Math.min(c.hp, c.maxHp);
+  c.speed = num(e.speed, c.speed, 0, 500);
+  for (const [key, lo, hi] of [['initiativeOverride', -20, 30], ['passivePerceptionOverride', 0, 50]]) {
+    if (e[key] === null) c[key] = null;
+    else if (isInt(e[key])) c[key] = clamp(Math.trunc(e[key]), lo, hi);
+  }
+  if (Array.isArray(e.slotsMax) && e.slotsMax.length === 9)
+    e.slotsMax.forEach((v, i) => { c.slotsMax[i] = num(v, 0, 0, 9); c.slotsUsed[i] = Math.min(c.slotsUsed[i], c.slotsMax[i]); });
+  c.pactSlots = num(e.pactSlots, c.pactSlots, 0, 9);
+  c.pactLevel = num(e.pactLevel, c.pactLevel, 0, 9);
+  c.pactUsed = Math.min(c.pactUsed, c.pactSlots);
+  const resources = list(e.resources, 50, r => {
+    const max = num(r.max, 1, 1, 99);
+    return { name: str(r.name, 80), max, used: num(r.used, 0, 0, max), shortRest: r.shortRest === true };
+  });
+  if (resources) c.resources = resources;
+  const attacks = list(e.attacks, 100, x => ({ name: str(x.name, 80), toHit: str(x.toHit, 30), damage: str(x.damage, 120),
+                                               range: str(x.range, 40), notes: str(x.notes, 300) }));
+  if (attacks) c.attacks = attacks;
+  const spells = list(e.spells, 300, x => ({ name: str(x.name, 80), level: num(x.level, 0, 0, 9), prepared: x.prepared === true,
+                                             alwaysPrepared: x.alwaysPrepared === true, source: str(x.source, 80), notes: str(x.notes, 1000) }));
+  if (spells) c.spells = spells;
+  const features = list(e.features, 300, x => ({ name: str(x.name, 120), source: str(x.source, 80), text: str(x.text, 20000) }));
+  if (features) c.features = features;
 }
 
 // ---- dice -----------------------------------------------------------------------------------------
