@@ -178,7 +178,9 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
         ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 3);
         ImGui::TableSetupColumn("Price", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 6);
         ImGui::TableHeadersRow();
-        for (const auto& item : shop.stock) {
+        for (std::size_t i = 0; i < shop.stock.size(); ++i) {
+            const auto& item = shop.stock[i];
+            ImGui::PushID(static_cast<int>(i)); // rows can share a rarity, so chips need their own IDs
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             const ImVec4 color = item.magic ? ui::RarityColor(item.rarity) : p.text;
@@ -195,6 +197,7 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
             ImGui::Text("%d", item.quantity);
             ImGui::TableNextColumn();
             ImGui::Text("%d gp", dnd::priceWithMarkup(item.priceGp, s.markup));
+            ImGui::PopID();
         }
         ImGui::EndTable();
     }
