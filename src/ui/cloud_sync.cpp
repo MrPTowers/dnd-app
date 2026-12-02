@@ -458,7 +458,7 @@ void DrawCloudSettings() {
     } else {
         ImGui::TextColored(p.success, ICON_FA_CLOUD "  Player pages are online");
         ImGui::SameLine();
-        ImGui::TextColored(p.textMuted, "%s", st.cloudUrl.c_str());
+        ui::UrlLink(st.cloudUrl);
         if (CloudSyncActive())
             ImGui::TextColored(CloudSyncReachable() ? p.success : p.warning, "%s",
                                CloudSyncReachable() ? ICON_FA_CIRCLE_CHECK "  Syncing this campaign"

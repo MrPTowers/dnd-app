@@ -1119,7 +1119,7 @@ void DrawPlayerLink(SheetState& s, dnd::Character& c) {
     if (!cloudBase.empty()) {
         const std::string url = cloudBase + "c/" + c.playerToken + "/";
         ImGui::TextColored(p.success, ICON_FA_CLOUD "  Works anywhere, any time");
-        ImGui::TextColored(p.accent, "%s", url.c_str());
+        ui::UrlLink(url);
         ImGui::SameLine();
         ui::CopyButton("copy_player_cloud", url, "Copy the link");
         DrawQrCode(url, ImGui::GetFontSize() * 9);
@@ -1137,14 +1137,14 @@ void DrawPlayerLink(SheetState& s, dnd::Character& c) {
         if (ui::PrimaryButton(ICON_FA_WIFI "  Start sharing")) StartPlayerViewSharing();
     } else {
         const std::string url = base + "c/" + c.playerToken + "/";
-        ImGui::TextColored(p.accent, "%s", url.c_str());
+        ui::UrlLink(url);
         ImGui::SameLine();
         ui::CopyButton("copy_player_link", url, "Copy the link (same network)");
         DrawQrCode(url, ImGui::GetFontSize() * 9);
         const std::string internet = InternetSharingBaseUrl();
         if (!internet.empty()) {
             const std::string far = internet + "c/" + c.playerToken + "/";
-            ImGui::TextColored(p.accent, "%s", far.c_str());
+            ui::UrlLink(far);
             ImGui::SameLine();
             ui::CopyButton("copy_player_internet", far, "Copy the internet link");
             ImGui::TextColored(p.textMuted, "The internet link changes each session.");

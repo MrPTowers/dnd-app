@@ -37,6 +37,8 @@ bool SmallIconButton(const char* icon, const char* id);
 // Draws one icon glyph centered (by its ink) in a rectangle.
 void DrawCenteredIcon(const char* icon, const ImVec2& min, const ImVec2& max, ImU32 color);
 bool CopyButton(const char* id, const std::string& text, const char* tooltip = "Copy to clipboard");
+// A web address as an underlined link that opens in the browser.
+void UrlLink(const std::string& url, const char* tooltip = "Open in your browser");
 
 // Button group acting like radio buttons. Returns true when the selection changed.
 // width 0 = each segment sized to its label; < 0 = fill the available width.

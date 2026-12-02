@@ -513,7 +513,7 @@ void DrawPlayerViewControls() {
                 "time.");
     if (lan().running()) {
         const std::string url = lan().url();
-        ImGui::TextColored(p.accent, "%s", url.c_str());
+        ui::UrlLink(url);
         ImGui::SameLine();
         ui::CopyButton("copy_lan", url, "Copy the address");
         DrawQrCode(url, ImGui::GetFontSize() * 9);

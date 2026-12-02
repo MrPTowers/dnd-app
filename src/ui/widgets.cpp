@@ -7,6 +7,7 @@
 #include "ui/fonts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
+#include "ui/window_utils.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -161,6 +162,14 @@ bool IconButton(const char* icon, const char* tooltip, bool active) {
     ImGui::PopStyleColor(2);
     Tooltip(tooltip);
     return clicked;
+}
+
+void UrlLink(const std::string& url, const char* tooltip) {
+    ImGui::PushStyleColor(ImGuiCol_TextLink, palette().accent);
+    if (ImGui::TextLink(url.c_str())) OpenExternal(url);
+    ImGui::PopStyleColor();
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    Tooltip(tooltip);
 }
 
 bool CopyButton(const char* id, const std::string& text, const char* tooltip) {

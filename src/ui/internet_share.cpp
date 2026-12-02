@@ -195,7 +195,7 @@ void DrawInternetSharing(int port, const std::string& code) {
     case Stage::Starting: ImGui::TextColored(p.textMuted, "Asking Cloudflare for a link..."); break;
     case Stage::Running: {
         const std::string url = s.address + "/" + s.code + "/";
-        ImGui::TextColored(p.accent, "%s", url.c_str());
+        ui::UrlLink(url);
         ImGui::SameLine();
         ui::CopyButton("copy_internet", url, "Copy the internet link");
         ImGui::TextColored(p.textMuted, "Send this link to players at home (e.g. in Discord).");

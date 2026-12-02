@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.26.7 - 2026-12-02
+
+- Share links are now clickable: player links, the Player View and internet links, and the cloud pages' address open in your browser.
+
 ## 0.26.6 - 2026-12-02
 
 - Fixed: player pages in the cloud said "Your DM's app hasn't sent this page yet" when the new address took a few minutes to go live after setup. The app now keeps sending the page until the cloud has it. The setup warning also goes away once the pages answer.
