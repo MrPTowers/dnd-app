@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.16.0 - 2026-12-02
+
+Release: Map travel Phase A (epic #106). Route on a map now has editable waypoints with undo and redo, a minimap and keyboard navigation, a ruler, routes saved as vault notes (several shown at once, each in its own colour), and named places that routes snap to. See 0.15.3 to 0.15.7 for details.
+
 ## 0.15.7 - 2026-12-02
 
 - Route on a map: places and snapping (#110). The new Places mode marks towns and landmarks: click to add one (with a name and an optional link to a note), click a place to edit it, right-click to remove it. Places are kept in one note per map in your vault's Maps folder ("Map - <name>.md", with a list of links and a dnd-map block). While drawing or dragging, waypoints snap to places, to markers from the map's Obsidian Leaflet block and to the points of other routes shown; hold Alt to place freely. A saved route lists the places it passes as stops, linked to their notes. Leaflet markers are read with the plugin's default bounds ([[0,0],[height,width]]) unless the block sets bounds.
