@@ -58,6 +58,7 @@ struct MapRouteState {
     bool fitRoute = false;                              // fit the route (or the map) on the next frame
     int mode = 0;                                       // 0 route, 1 set the scale
     std::vector<dnd::MapPoint> calibration;
+    std::vector<dnd::MapPoint> ruler; // ruler mode: up to two points
     float calibrationDistance = 10.0f;
     int calibrationUnit = 0;
     bool askDistance = false;
@@ -146,6 +147,7 @@ void selectMap(MapRouteState& s, const std::string& path, const std::string& key
     s.redo.clear();
     s.dragPoint = -1;
     s.calibration.clear();
+    s.ruler.clear();
     s.zoom = 0.0f;
     // A map without a scale starts in "set the scale" mode.
     const auto it = s.saved.find(key);
@@ -359,9 +361,10 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
             }
         }
     } else if (hovered && ImGui::IsItemClicked(ImGuiMouseButton_Left) && onImage) {
-        if (s.calibration.size() >= 2) s.calibration.clear();
-        s.calibration.push_back(at);
-        if (s.calibration.size() == 2) s.askDistance = true;
+        auto& points = s.mode == 1 ? s.calibration : s.ruler; // a third click starts over
+        if (points.size() >= 2) points.clear();
+        points.push_back(at);
+        if (s.mode == 1 && points.size() == 2) s.askDistance = true;
     }
     // A right click without dragging removes the waypoint under the cursor, else the last one.
     if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && io.MouseDragMaxDistanceSqr[1] < 16.0f) {
@@ -371,6 +374,7 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
             s.route.erase(s.route.begin() + (under >= 0 ? under : static_cast<int>(s.route.size()) - 1));
         }
         if (s.mode == 1 && !s.calibration.empty()) s.calibration.pop_back();
+        if (s.mode == 2) s.ruler.clear();
     }
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -396,6 +400,7 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     };
     drawPath(s.route, p.accent);
     drawPath(s.calibration, p.info);
+    drawPath(s.ruler, p.success);
     const ImU32 highlight = ImGui::GetColorU32(p.text);
     if (hoverLeg >= 0)
         dl->AddLine(screen(s.route[static_cast<std::size_t>(hoverLeg)]),
@@ -405,10 +410,10 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     // Preview of the next segment under the cursor (not while pointing at the route itself).
     const bool overRoute = hoverPoint >= 0 || hoverLeg >= 0 || s.dragPoint >= 0;
     if (hovered && onImage && !overRoute && !s.panning) {
-        const auto& points = routing ? s.route : s.calibration;
+        const auto& points = routing ? s.route : s.mode == 1 ? s.calibration : s.ruler;
+        const ImVec4& color = routing ? p.accent : s.mode == 1 ? p.info : p.success;
         if (!points.empty() && (routing || points.size() < 2))
-            dl->AddLine(screen(points.back()), io.MousePos,
-                        ImGui::GetColorU32(ui::WithAlpha(routing ? p.accent : p.info, 0.5f)), 2.0f);
+            dl->AddLine(screen(points.back()), io.MousePos, ImGui::GetColorU32(ui::WithAlpha(color, 0.5f)), 2.0f);
     }
     if (showMinimap) {
         dl->AddRectFilled(ImVec2(mmMin.x - 2, mmMin.y - 2), ImVec2(mmMax.x + 2, mmMax.y + 2),
@@ -437,7 +442,16 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     auto distance = [&](double pixels) {
         return scale.valid() ? formatMiles(scale.miles(pixels)) : std::to_string(static_cast<int>(pixels)) + " px";
     };
-    if (!routing) {
+    if (s.mode == 2) {
+        if (s.ruler.size() == 1 && onImage)
+            ui::ShowTooltip(distance(dnd::routePixels({s.ruler[0], at})).c_str());
+        else if (s.ruler.size() == 2)
+            ui::ShowTooltip(
+                ("Ruler: " + distance(dnd::routePixels(s.ruler)) + "\nClick to measure again, right-click to clear")
+                    .c_str());
+        else
+            ui::Tooltip("Click two points to measure between them (the route isn't changed).");
+    } else if (!routing) {
         ui::Tooltip("Click two points a known distance apart\n(e.g. the ends of the map's scale bar).");
     } else if (hoverLeg >= 0) {
         const auto i = static_cast<std::size_t>(hoverLeg);
@@ -491,7 +505,7 @@ bool DrawMapRouteWindow(float* miles) {
 
     bool sent = false;
     const Palette& p = palette();
-    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 52, ImGui::GetFontSize() * 38), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 62, ImGui::GetFontSize() * 40), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin(ICON_FA_ROUTE "  Route on a map###map_route", &s.open)) {
         ImGui::End();
         return false;
@@ -521,8 +535,11 @@ bool DrawMapRouteWindow(float* miles) {
     }
 
     ImGui::SameLine(0, 16);
-    const char* modes[] = {ICON_FA_ROUTE "  Route", ICON_FA_RULER "  Set scale"};
-    if (ui::SegmentedControl("mode", modes, 2, &s.mode)) s.calibration.clear();
+    const char* modes[] = {ICON_FA_ROUTE "  Route", ICON_FA_RULER "  Set scale", ICON_FA_RULER_HORIZONTAL "  Ruler"};
+    if (ui::SegmentedControl("mode", modes, 3, &s.mode)) {
+        s.calibration.clear();
+        s.ruler.clear();
+    }
     ImGui::SameLine();
     ImGui::BeginDisabled(s.undo.empty());
     if (ui::IconButton(ICON_FA_ROTATE_LEFT, "Undo (Ctrl+Z)")) undoEdit(s);
@@ -555,6 +572,11 @@ bool DrawMapRouteWindow(float* miles) {
         std::snprintf(text, sizeof(text), "Scale: 100 px = %.3g %s%s", scale.unitsPerPixel * 100, scale.unit.c_str(),
                       fromLeaflet ? " (from the Leaflet block)" : "");
         ImGui::TextColored(p.textMuted, "%s", text);
+        if (s.mode == 2 && s.ruler.size() == 2) {
+            ImGui::SameLine(0, 16);
+            ImGui::TextColored(p.success, ICON_FA_RULER_HORIZONTAL "  Ruler: %s",
+                               formatMiles(scale.miles(dnd::routePixels(s.ruler))).c_str());
+        }
     } else {
         ImGui::TextColored(p.warning, ICON_FA_RULER "  Set the scale first: click two points a known distance apart.");
     }

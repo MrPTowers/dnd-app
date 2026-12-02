@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.15.5 - 2026-12-02
+
+- Route on a map: Ruler mode (#109). Click two points for a quick distance without changing the route; a third click measures again and right-click clears it. The route window also opens a little wider, so its toolbar fits.
+
 ## 0.15.4 - 2026-12-02
 
 - Route on a map: navigation (#108). When zoomed in, a minimap in the corner shows the visible area; click or drag it to move. Arrow keys or WASD pan, + / - zoom, and F (or the new button) fits the route in view.
