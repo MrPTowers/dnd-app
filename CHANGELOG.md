@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.14.1 - 2026-12-02
+
+- Fixed: picking a different PC note for a party member kept the previous note's name, player and class (#95). They now switch with the note, and the level is read from the class line ("Warlock, The Fathomless (4)").
+
 ## 0.14.0 - 2026-12-02
 
 **Bug fixes and follow-ups** since 0.13.0: the party member Edit button (0.13.1) and top bar overflow (0.13.2) are fixed; Names and NPCs cover every official race (0.13.3); the Quick Tools page groups the Dice, DC, Abilities, Spells, Names, NPCs, Loot and Shops tools (0.13.4, 0.13.5); and the last roadmap follow-ups are in: full dice syntax in notes, the palette and the encounter form (0.13.6), PC death saves (0.13.7) and travel routes measured on a map (0.13.8).

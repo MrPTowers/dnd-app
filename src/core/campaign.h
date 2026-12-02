@@ -67,6 +67,10 @@ struct StandardSlots {
 };
 StandardSlots standardSlots(const std::string& className, int level, int edition);
 
+// Character level from a PC note's class line: "Warlock, The Fathomless (4)" -> 4. Multiclass
+// lines add up ("Fighter (3), Wizard (2)" -> 5). 0 if there's no "(N)"; capped at 20.
+int levelFromClassLine(const std::string& classLine);
+
 // ---- Campaign data --------------------------------------------------------------------------
 
 struct PartyMember {
