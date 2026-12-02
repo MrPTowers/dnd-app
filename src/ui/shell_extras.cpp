@@ -1,10 +1,12 @@
 #include "core/dice_roller.h"
+#include "core/shortcuts.h"
 #include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
 #include "ui/markdown_view.h"
 #include "ui/shell.h"
+#include "ui/shortcuts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -29,18 +31,11 @@ struct Shortcut {
     const char* action;
 };
 
+// Fixed keys (not rebindable).
 constexpr Shortcut kShortcuts[] = {
-    {"Ctrl+K", "Command palette"},
-    {"Ctrl+1 ... Ctrl+8", "Home, Campaign, Notes, World, Tables, Reference, Quick Tools, Encounter"},
-    {"Ctrl+,", "Settings"},
-    {"Alt+Left / Alt+Right", "Back / forward (also the mouse's side buttons)"},
-    {"Ctrl+H", "Roll history"},
-    {"Ctrl+B", "Collapse / expand the sidebar"},
-    {"Ctrl+Shift+W", "Toggle workspace mode"},
-    {"F11 / Esc", "Enter / leave fullscreen"},
-    {"F1", "This list of shortcuts"},
-    {"1 ... 6", "DC page: roll Easy ... Impossible"},
-    {"Space / Shift+Space", "Encounter page: next / previous turn"},
+    {"Esc", "Leave fullscreen"},
+    {"Mouse side buttons", "Back / forward"},
+    {"Arrows / WASD", "Route window: pan the map"},
     {"Enter", "Add the spell / combatant you typed"},
 };
 } // namespace
@@ -54,6 +49,16 @@ void DrawShortcutTable() {
     if (!ImGui::BeginTable("##shortcuts", 2,
                            ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_PadOuterX))
         return;
+    for (const auto& a : dnd::shortcutActions()) {
+        const std::string keys = ShortcutLabel(a.id.c_str());
+        if (keys.empty()) continue;
+        ImGui::TableNextRow();
+        ImGui::TableNextColumn();
+        ImGui::TextColored(p.accent, "%s", keys.c_str());
+        ImGui::TableNextColumn();
+        ImGui::Text("%s%s", a.group == "App" || a.group == "Pages" ? "" : (a.group + ": ").c_str(),
+                    ShortcutActionLabel(a.id, a.label).c_str());
+    }
     for (const Shortcut& s : kShortcuts) {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
@@ -62,6 +67,7 @@ void DrawShortcutTable() {
         ImGui::TextUnformatted(s.action);
     }
     ImGui::EndTable();
+    ImGui::TextColored(p.textMuted, "Change them in Settings, Keyboard shortcuts.");
 }
 
 void DrawShortcutSheet() {

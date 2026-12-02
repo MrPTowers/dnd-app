@@ -1,6 +1,7 @@
 #include "core/dc.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
+#include "ui/shortcuts.h"
 #include "ui/theme.h"
 #include "ui/tools.h"
 #include "ui/widgets.h"
@@ -98,7 +99,7 @@ void DrawDCPage(ToolContext& ctx) {
     // Number keys 1-6 roll a difficulty while this page has focus and no text field is active.
     if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput)
         for (int i = 0; i < 6; ++i)
-            if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(ImGuiKey_1 + i), false))
+            if (ShortcutKeyPressed(("dc" + std::to_string(i + 1)).c_str()))
                 roll(ctx, dnd::kAllDifficulties[static_cast<std::size_t>(i)]);
 
     ui::SectionLabel("Choose a difficulty to roll");

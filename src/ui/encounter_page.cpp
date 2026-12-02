@@ -17,6 +17,7 @@
 #include "ui/history.h"
 #include "ui/markdown_view.h"
 #include "ui/monsters.h"
+#include "ui/shortcuts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -1012,10 +1013,10 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
     ImGui::BeginGroup();
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.8f));
     if (ImGui::Button(ICON_FA_BACKWARD "  Previous", ImVec2(bw, 0))) e.previousTurn();
-    ui::Tooltip("Shift+Space");
+    ui::Tooltip(ShortcutLabel("encounter.previous").c_str());
     ImGui::SameLine();
     if (ui::PrimaryButton("Next turn  " ICON_FA_FORWARD, ImVec2(bw, 0))) advanceTurn(s);
-    ui::Tooltip("Space");
+    ui::Tooltip(ShortcutLabel("encounter.next").c_str());
     ImGui::SameLine();
     if (ui::DangerButton(ICON_FA_FLAG_CHECKERED "  End combat", ImVec2(bw, 0)))
         ui::RequestConfirm(
@@ -1727,11 +1728,10 @@ void DrawEncounterPage(ToolContext& ctx) {
     DrawNotePanel(s, ctx);
 
     // Space / Shift+Space advance turns while this page has focus and no text field is active.
-    if (e.started() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
-        ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
-        if (ImGui::GetIO().KeyShift)
+    if (e.started() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput) {
+        if (ShortcutKeyPressed("encounter.previous"))
             e.previousTurn();
-        else
+        else if (ShortcutKeyPressed("encounter.next"))
             advanceTurn(s);
     }
 

@@ -8,6 +8,7 @@
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/markdown_view.h"
+#include "ui/shortcuts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -373,8 +374,7 @@ void DrawEditor(VaultStore& store, const std::string& path) {
         ui::Tooltip("Discards your unsaved edits");
     }
     const bool dirty = s.editBuffer != s.editOriginal;
-    if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save") ||
-        (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal) && dirty))
+    if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save") || (ShortcutPressed("notes.save") && dirty))
         SaveEdit(store, path, false);
     ImGui::SameLine();
     if (ImGui::Button("Cancel")) leaveEditor([] {});

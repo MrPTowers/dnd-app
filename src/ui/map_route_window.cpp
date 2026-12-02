@@ -12,6 +12,7 @@
 #include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
+#include "ui/shortcuts.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -1112,15 +1113,15 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         if (ImGui::IsKeyDown(ImGuiKey_UpArrow) || ImGui::IsKeyDown(ImGuiKey_W)) s.offset.y += step;
         if (ImGui::IsKeyDown(ImGuiKey_DownArrow) || ImGui::IsKeyDown(ImGuiKey_S)) s.offset.y -= step;
         float zoomBy = 1.0f;
-        if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) zoomBy = 1.25f;
-        if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) zoomBy = 0.8f;
+        if (ShortcutKeyPressed("route.zoomIn", true) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) zoomBy = 1.25f;
+        if (ShortcutKeyPressed("route.zoomOut", true) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) zoomBy = 0.8f;
         if (zoomBy != 1.0f) { // around the middle of the canvas
             const ImVec2 mid(size.x * 0.5f, size.y * 0.5f);
             const ImVec2 at((mid.x - s.offset.x) / s.zoom, (mid.y - s.offset.y) / s.zoom);
             s.zoom = std::clamp(s.zoom * zoomBy, 0.02f, 20.0f);
             s.offset = ImVec2(mid.x - at.x * s.zoom, mid.y - at.y * s.zoom);
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) s.fitRoute = true;
+        if (ShortcutKeyPressed("route.fit")) s.fitRoute = true;
     }
 
     // Minimap (bottom-right) when the map is bigger than the canvas: click or drag to move there.
@@ -1530,8 +1531,9 @@ bool DrawMapRouteWindow(float* miles) {
         s.legs.clear();
     }
     ImGui::EndDisabled();
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z)) undoEdit(s);
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y) || ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
+    if (ShortcutPressed("route.undo", ImGuiInputFlags_None)) undoEdit(s);
+    if (ShortcutPressed("route.redo", ImGuiInputFlags_None) ||
+        ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
         redoEdit(s);
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_EXPAND, "Fit the map to the window")) s.zoom = 0.0f;
