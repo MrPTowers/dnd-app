@@ -25,6 +25,7 @@
 </section>
 
 <section id="app" class="hidden">
+  <div id="banners"></div>
   <nav>
     <button data-tab="initiative" class="active">Initiative</button>
     <button data-tab="creature">Creature</button>
@@ -32,7 +33,7 @@
   </nav>
   <main>
     <div data-panel="initiative"><div id="initiative"></div></div>
-    <div data-panel="creature" class="hidden"><p>The selected creature's stat block arrives in a later update.</p></div>
+    <div data-panel="creature" class="hidden"><div id="creature"></div></div>
     <div data-panel="rolls" class="hidden"><p>Logging TaleSpire rolls in the app arrives in a later update.</p></div>
     <p class="muted"><button class="link" id="unpair">Use a different pairing code</button></p>
   </main>
@@ -40,5 +41,6 @@
 
 <script src="app.js"></script>
 <script src="initiative.js"></script>
+<script src="creature.js"></script>
 </body>
 </html>

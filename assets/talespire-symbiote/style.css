@@ -34,3 +34,26 @@ button.link { background: none; border: 0; color: var(--muted); text-decoration:
          font: inherit; font-size: 12px; cursor: pointer; }
 .results { margin: 4px 0 10px; }
 .results button { display: block; width: 100%; text-align: left; margin-top: 3px; }
+.banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #4a1f1a;
+          border-bottom: 1px solid var(--bad); }
+.banner span { flex: 1; }
+h2 { font-size: 16px; margin: 4px 0; color: var(--accent); }
+h3 { font-size: 13px; margin: 12px 0 4px; color: var(--accent); text-transform: uppercase; letter-spacing: .5px;
+     border-bottom: 1px solid var(--border); }
+.line { margin: 3px 0; }
+.line b { color: var(--accent); }
+.stats { display: grid; grid-template-columns: repeat(6, 1fr); text-align: center; margin: 8px 0; }
+.stats div { font-size: 12px; }
+.stats strong { display: block; color: var(--muted); font-size: 11px; }
+.box { background: var(--surface); border-radius: 4px; padding: 8px; margin: 8px 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.controls input, .controls select { width: auto; padding: 4px 6px; }
+.controls input[type=number] { width: 70px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chip { padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); background: none; color: var(--muted);
+        font: inherit; font-size: 12px; cursor: pointer; }
+.chip.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.attack { display: flex; gap: 4px; align-items: center; margin: 4px 0; }
+.attack .main { flex: 1; text-align: left; }
+.rollable { color: var(--accent); cursor: pointer; text-decoration: underline dotted; }
+.warn { color: #e0a040; }

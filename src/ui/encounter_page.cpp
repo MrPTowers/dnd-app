@@ -238,6 +238,7 @@ struct EncounterPageState {
     int pickFor = 0;           // combatant id whose monster is being picked (0 = none)
     std::string pickSearch;    // its search box
     std::string symbioteQuery; // the Symbiote's monster search
+    std::string selectedMini;  // TaleSpire id of the mini selected in TaleSpire ("" = none)
     int durationRounds = 0;    // 0 = until removed
     int durationAnchor = 0;    // combatant whose turn counts (0 = the affected creature)
     int durationAtEnd = 1;     // 1 = end of turn, 0 = start
@@ -1843,6 +1844,121 @@ void DrawFollowToggle(EncounterPageState& s) {
     }
 }
 
+nlohmann::json segmentsJson(const std::string& text) {
+    nlohmann::json out = nlohmann::json::array();
+    for (const auto& seg : dnd::monsterTextSegments(text)) {
+        nlohmann::json j = {{"t", seg.text}};
+        if (!seg.roll.empty()) j["roll"] = seg.roll;
+        if (seg.bold) j["b"] = true;
+        out.push_back(j);
+    }
+    return out;
+}
+
+// "1d6 + 2" -> "1d6+2" (TaleSpire roll strings have no spaces).
+std::string compactRoll(std::string roll) {
+    roll.erase(std::remove(roll.begin(), roll.end(), ' '), roll.end());
+    return roll;
+}
+
+nlohmann::json monsterJson(const dnd::Monster& m) {
+    nlohmann::json sections = nlohmann::json::array();
+    nlohmann::json attacks = nlohmann::json::array();
+    auto section = [&](const char* title, const std::vector<dnd::MonsterFeature>& features, bool isActions) {
+        if (features.empty()) return;
+        nlohmann::json list = nlohmann::json::array();
+        for (const auto& f : features) {
+            nlohmann::json paragraphs = nlohmann::json::array();
+            std::string hit, damage;
+            for (const auto& text : f.text) {
+                paragraphs.push_back(segmentsJson(text));
+                for (const auto& seg : dnd::monsterTextSegments(text)) {
+                    if (seg.roll.empty()) continue;
+                    if (seg.roll.rfind("1d20", 0) == 0) {
+                        if (hit.empty()) hit = compactRoll(seg.roll);
+                    } else if (!hit.empty()) {
+                        damage += (damage.empty() ? "" : "+") + compactRoll(seg.roll);
+                    }
+                }
+            }
+            list.push_back({{"name", dnd::monsterPlainText(f.name)}, {"text", paragraphs}});
+            if (isActions && !hit.empty())
+                attacks.push_back({{"name", dnd::monsterPlainText(f.name)}, {"hit", hit}, {"damage", damage}});
+        }
+        sections.push_back({{"title", title}, {"features", list}});
+    };
+    section("Traits", m.traits, false);
+    section("Actions", m.actions, true);
+    section("Bonus actions", m.bonusActions, true);
+    section("Reactions", m.reactions, false);
+    section("Legendary actions", m.legendary, true);
+    return {{"name", m.name},
+            {"source", m.source},
+            {"sizeType", m.sizeType},
+            {"ac", m.armorClass},
+            {"armorNote", m.armorNote},
+            {"hitDice", m.hitDice},
+            {"speed", m.speed},
+            {"stats", m.stats},
+            {"saves", m.saves},
+            {"skills", m.skills},
+            {"senses", m.senses},
+            {"languages", m.languages},
+            {"resist", m.resistText},
+            {"immune", m.immuneText},
+            {"vulnerable", m.vulnerableText},
+            {"conditionImmune", m.conditionImmune},
+            {"challenge", m.challenge},
+            {"sections", sections},
+            {"attacks", attacks}};
+}
+
+// The creature for the Symbiote's Creature tab: the selected mini, else whoever's turn it is.
+const dnd::Combatant* symbioteCreature(const EncounterPageState& s) {
+    const dnd::Encounter& e = s.encounter;
+    if (!s.selectedMini.empty())
+        for (const auto& c : e.combatants())
+            if (c.taleSpireId == s.selectedMini) return &c;
+    if (e.activeIndex() >= 0) return &e.combatants()[static_cast<std::size_t>(e.activeIndex())];
+    return nullptr;
+}
+
+nlohmann::json creatureJson(const EncounterPageState& s) {
+    const dnd::Combatant* c = symbioteCreature(s);
+    if (!c) return nullptr;
+    nlohmann::json conditions = nlohmann::json::array();
+    for (std::size_t i = 0; i < dnd::kConditionNames.size(); ++i)
+        if (c->hasCondition(i)) conditions.push_back(static_cast<int>(i));
+    int checkDc = 0;
+    for (const auto& check : s.checks)
+        if (check.id == c->id) checkDc = check.dc;
+    nlohmann::json j = {{"id", c->id},
+                        {"taleSpireId", c->taleSpireId},
+                        {"selected", !s.selectedMini.empty() && c->taleSpireId == s.selectedMini},
+                        {"name", c->name},
+                        {"pc", c->isPlayer},
+                        {"hp", c->hp},
+                        {"maxHp", c->maxHp},
+                        {"tempHp", c->tempHp},
+                        {"hpTracked", c->hpTracked},
+                        {"ac", c->armorClass},
+                        {"defeated", c->isDefeated()},
+                        {"needsMonster", needsMonster(*c)},
+                        {"conditions", conditions},
+                        {"concentrating", c->concentrating},
+                        {"concentrationNote", c->concentrationNote},
+                        {"concentrationDc", checkDc},
+                        {"dying", c->isPlayer && c->hp <= 0 && c->hpTracked},
+                        {"deathSuccesses", c->deathSuccesses},
+                        {"deathFailures", c->deathFailures}};
+    if (const dnd::Monster* m = FindMonster(c->monster)) j["monster"] = monsterJson(*m);
+    return j;
+}
+
+dnd::Combatant* eventCombatant(EncounterPageState& s, const nlohmann::json& event) {
+    return s.encounter.find(event.value("id", 0));
+}
+
 } // namespace
 
 void RegisterTaleSpireFollow() {
@@ -1894,6 +2010,68 @@ void RegisterTaleSpireFollow() {
         }
         return nlohmann::json{{"follow", s.followTaleSpire}, {"round", e.round()}, {"entries", entries}};
     });
+    OnSymbioteEvent("select",
+                    [](const nlohmann::json& event) { state().selectedMini = event.value("id", std::string()); });
+    OnSymbioteEvent("damage", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        if (dnd::Combatant* c = eventCombatant(s, event); c && c->hpTracked)
+            dealDamage(s, *c, std::max(0, event.value("amount", 0)), event.value("damageType", std::string()));
+    });
+    OnSymbioteEvent("heal", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        dnd::Combatant* c = eventCombatant(s, event);
+        const int amount = std::max(0, event.value("amount", 0));
+        if (!c || !c->hpTracked || amount == 0) return;
+        s.encounter.heal(c->id, amount);
+        logEvent(s, c->name + " heals " + std::to_string(amount) + " (from TaleSpire)");
+    });
+    OnSymbioteEvent("tempHp", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        if (dnd::Combatant* c = eventCombatant(s, event); c && c->hpTracked)
+            s.encounter.grantTempHp(c->id, std::max(0, event.value("amount", 0)));
+    });
+    OnSymbioteEvent("condition", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        dnd::Combatant* c = eventCombatant(s, event);
+        const int index = event.value("index", -1);
+        if (!c || index < 0 || index >= static_cast<int>(dnd::kConditionNames.size())) return;
+        const auto i = static_cast<std::size_t>(index);
+        const bool on = event.value("on", false);
+        if (on == c->hasCondition(i)) return;
+        if (on)
+            c->toggleCondition(i);
+        else
+            c->clearCondition(i);
+        logEvent(s, c->name + (on ? " is " : " is no longer ") + dnd::toLower(dnd::kConditionNames[i]));
+    });
+    OnSymbioteEvent("concentration", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        dnd::Combatant* c = eventCombatant(s, event);
+        if (!c) return;
+        c->concentrating = event.value("on", false);
+        if (event.contains("note")) c->concentrationNote = event.value("note", std::string());
+        logEvent(s, c->name + (c->concentrating ? " concentrates" : " stops concentrating") +
+                        (c->concentrationNote.empty() ? "" : " on " + c->concentrationNote));
+    });
+    OnSymbioteEvent("concentrationCheck", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        dnd::Combatant* c = eventCombatant(s, event);
+        if (!c) return;
+        const bool passed = event.value("passed", true);
+        logEvent(s, c->name + (passed ? " keeps concentration" : " loses concentration") +
+                        (c->concentrationNote.empty() ? "" : " on " + c->concentrationNote));
+        if (!passed) c->concentrating = false;
+        s.checks.erase(std::remove_if(s.checks.begin(), s.checks.end(),
+                                      [&](const EncounterPageState::PendingCheck& k) { return k.id == c->id; }),
+                       s.checks.end());
+    });
+    OnSymbioteEvent("deathSaves", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        if (dnd::Combatant* c = eventCombatant(s, event))
+            s.encounter.setDeathSaves(c->id, event.value("successes", 0), event.value("failures", 0));
+    });
+    AddSymbioteState("creature", [] { return creatureJson(state()); });
+    AddSymbioteState("conditionNames", [] { return dnd::kConditionNames; });
     AddSymbioteState("monsterSearch", [] {
         const std::string& query = state().symbioteQuery;
         nlohmann::json results = nlohmann::json::array();

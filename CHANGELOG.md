@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.22.6 - 2026-12-02
+
+- DM panel in the Symbiote (#146). The Creature tab shows the mini you select in TaleSpire (or whoever's turn it is) with the app's stat block. Attack buttons roll hit and damage in TaleSpire's tray, and dice in the text roll too. Deal damage (resistances apply), heal, add temporary HP, toggle conditions, answer concentration checks and record death saves right from TaleSpire. When a creature drops to 0 HP, a banner reminds you to remove or mark its mini.
+
 ## 0.22.5 - 2026-12-02
 
 - Follow TaleSpire's initiative (#145). With the Symbiote connected, tick "Follow TaleSpire" on the Encounter page: TaleSpire's initiative list sets the order and whose turn it is, and the app keeps HP, conditions and the rest. New minis are added by themselves. Players' minis match your party by name; other minis match a monster by name, with HP from the app. A name that matches nothing gets a "Pick monster" button (on the Encounter page or in the Symbiote's Initiative tab), and the choice is remembered. The Symbiote's Initiative tab shows the app's HP for every creature.
