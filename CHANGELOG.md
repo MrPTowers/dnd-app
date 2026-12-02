@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.17.4 - 2026-12-02
+
+- Journey mode: stops linked to notes (#120). Reaching a stop on a journey shows "Arrived at <stop>", with an "Open note" button when the stop is linked to a vault note. Showing the stop's TaleSpire slab comes with the slab library (#124).
+
 ## 0.17.3 - 2026-12-02
 
 - Journey mode: interruptions and changes (#118). The journey popup can rest a day in place, stop part-way through a day and make camp (pick the hours and note why: an encounter, a detour), and change the plan: a waypoint is added where the party is, so the route ahead can be edited without moving them. Progress is now kept as miles travelled, so changing the pace, hours a day or terrain only affects the rest of the route. Journeys saved in 0.17.2 start again from the beginning of the route.
