@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.20.5 - 2026-12-02
+
+- Player-safe handouts (#139). A new button in a note's header on the Notes page previews the note as players would see it, with Obsidian %% comments %% removed (inline or spanning lines), links as plain text and embeds dropped. "Show to players" puts it in the Player View (and on the shared LAN page) as a text handout, and "Copy as text" copies it for a chat.
+
 ## 0.20.4 - 2026-12-02
 
 - Custom keyboard shortcuts (#138). Settings, Keyboard shortcuts lists every shortcut (app-wide keys, sidebar pages, encounter turns, DC rolls, saving notes and the route window). Click one and press new keys to change it, Backspace to clear it, or Esc to cancel. Changed keys get a reset button, and "Reset all shortcuts" puts back the defaults. Keys used twice are flagged. The F1 sheet, the command palette and tooltips show your keys.

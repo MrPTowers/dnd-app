@@ -7,6 +7,7 @@
 #include "ui/application.h"
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
+#include "ui/markdown_view.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -33,6 +34,7 @@ struct PlayerViewState {
     bool open = false;
     int monitor = -1; // -1 = window, else fullscreen on that monitor
     std::string handoutPath;
+    std::string textTitle, text; // text handout (instead of an image)
     bool journeyShown = false;
     dnd::PlayerJourney journey;
     std::unique_ptr<pfd::open_file> picker;
@@ -147,7 +149,26 @@ void centeredText(const std::string& text, const ImVec4& color) {
     ImGui::TextColored(color, "%s", text.c_str());
 }
 
+void drawTextHandout(const dnd::PlayerView& view, float scale) {
+    {
+        ScopedFont font(fonts().heading, 1.6f * scale);
+        centeredText(view.handoutTitle, palette().text);
+    }
+    ImGui::Spacing();
+    ImGui::BeginChild("##handout_text", ImVec2(0, 0), ImGuiChildFlags_None);
+    {
+        ScopedFont font(nullptr, 1.15f * scale);
+        MarkdownContext md; // no vault: links were made plain text
+        RenderMarkdown(view.handoutText, md);
+    }
+    ImGui::EndChild();
+}
+
 void drawHandout(const dnd::PlayerView& view, float scale) {
+    if (!view.handoutText.empty()) {
+        drawTextHandout(view, scale);
+        return;
+    }
     const Texture tex = LoadTexture(pv().handoutPath);
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const float captionHeight = ImGui::GetFontSize() * 1.6f * scale + ImGui::GetStyle().ItemSpacing.y;
@@ -282,7 +303,10 @@ void drawCombat(const dnd::PlayerView& view, float scale) {
 
 dnd::PlayerView CurrentPlayerView() {
     dnd::PlayerView view = dnd::buildPlayerView(CurrentEncounter());
-    if (!pv().handoutPath.empty()) {
+    if (!pv().text.empty()) {
+        view.handoutTitle = pv().textTitle;
+        view.handoutText = pv().text;
+    } else if (!pv().handoutPath.empty()) {
         view.handoutPath = pv().handoutPath;
         view.handoutTitle = std::filesystem::u8path(pv().handoutPath).stem().u8string();
     } else if (pv().journeyShown) {
@@ -294,7 +318,17 @@ dnd::PlayerView CurrentPlayerView() {
 
 bool& PlayerViewOpen() { return pv().open; }
 
+void ShowTextHandout(const std::string& title, const std::string& text) {
+    pv().text = text;
+    pv().textTitle = title;
+    pv().handoutPath.clear();
+    pv().journeyShown = false;
+    if (!pv().open) pv().open = true;
+    Toast("Showing " + title + " to the players", ToastKind::Info);
+}
+
 void ShowHandout(const std::string& absolutePath) {
+    pv().text.clear();
     pv().handoutPath = absolutePath;
     pv().journeyShown = false;
     if (!pv().open) pv().open = true;
@@ -303,11 +337,13 @@ void ShowHandout(const std::string& absolutePath) {
 }
 
 void ClearHandout() {
+    pv().text.clear();
     pv().handoutPath.clear();
     pv().journeyShown = false;
 }
 
 void ShowJourneyMap(const dnd::PlayerJourney& journey) {
+    pv().text.clear();
     pv().handoutPath.clear();
     pv().journey = journey;
     if (!pv().journeyShown) {
@@ -429,7 +465,11 @@ void DrawPlayerViewControls() {
 
     ImGui::Spacing();
     ImGui::TextColored(p.textMuted, "Handout");
-    if (!s.handoutPath.empty()) {
+    if (!s.text.empty()) {
+        ImGui::TextColored(p.accent, ICON_FA_FILE_LINES "  %s", s.textTitle.c_str());
+        if (ui::PrimaryButton(ICON_FA_LIST_OL "  Back to initiative")) ClearHandout();
+        ImGui::SameLine();
+    } else if (!s.handoutPath.empty()) {
         ImGui::TextColored(p.accent, ICON_FA_IMAGE "  %s",
                            std::filesystem::u8path(s.handoutPath).filename().u8string().c_str());
         if (ui::PrimaryButton(ICON_FA_LIST_OL "  Back to initiative")) ClearHandout();
