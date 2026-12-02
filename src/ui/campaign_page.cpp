@@ -7,6 +7,7 @@
 #include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
+#include "ui/ddb_import_dialog.h"
 #include "ui/fonts.h"
 #include "ui/markdown_view.h"
 #include "ui/theme.h"
@@ -352,6 +353,9 @@ void DrawParty() {
     ImGui::Spacing();
     if (ImGui::Button(ICON_FA_USER_PLUS "  Add party member")) OpenMemberEditor(nullptr);
     ImGui::SameLine();
+    if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import from D&D Beyond")) OpenDdbImport();
+    ui::Tooltip("Bring a character over from D&D Beyond (its link or a saved JSON file)");
+    ImGui::SameLine();
     ImGui::BeginDisabled(store.party.empty());
     if (ImGui::Button(ICON_FA_KHANDA "  Add party to encounter")) AddPartyToEncounter();
     ImGui::SameLine();
@@ -372,6 +376,7 @@ void DrawParty() {
     }
     ImGui::EndDisabled();
     DrawMemberEditor();
+    DrawDdbImportDialog();
 }
 
 // ---- Encounters --------------------------------------------------------------------------------
