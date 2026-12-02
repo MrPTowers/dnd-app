@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.18.3 - 2026-12-02
+
+- Encounter: TaleSpire minis list (#125). The new "TaleSpire minis" button lists the minis to place for the encounter's monsters, with each one's hit points (already rolled) and AC. Which TaleSpire creature stands in for each monster comes from a "TaleSpire Minis" note in your vault (a two-column table you can also edit in Obsidian; "Edit the table" creates it in the world folder). Type a missing mini right in the list to save it for every monster of that kind. "Copy list" copies it as text.
+
 ## 0.18.2 - 2026-12-02
 
 - Slab library (#124). Quick Tools has a new Slabs tab for your TaleSpire builds. Each slab is a note in your vault's Slabs folder (next to the world folder, e.g. Sagar/Slabs) with tags, a description, an optional preview image from the vault and the slab code in a talespire-slab block. Search by name, tag or description ("tavern", "forest clearing"), then Copy slab to paste it in TaleSpire (Ctrl+V), open its note or edit it. On a journey, arriving at a stop whose note is a slab, or links to one, offers "Copy slab".

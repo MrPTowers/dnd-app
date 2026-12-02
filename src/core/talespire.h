@@ -3,6 +3,7 @@
 // TaleSpire integration: dice links (talespire://dice/...) that put physical dice in the TaleSpire
 // tray, so remote players see the roll.
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -20,6 +21,21 @@ struct TaleSpireRoll {
 // exploding, rerolls, success counting, Fudge or percentile dice, brackets, * and /) returns
 // nullopt, and the caller rolls in the app instead.
 std::optional<TaleSpireRoll> taleSpireRoll(const std::string& name, const std::string& formula);
+
+// ---- Encounter minis ---------------------------------------------------------------------------
+
+// The monster -> TaleSpire creature table, kept in a vault note ("TaleSpire Minis"):
+//   | Monster | TaleSpire mini |
+//   | --- | --- |
+//   | Hobgoblin Captain | Hobgoblin (red) |
+// Keys are lower-case monster names.
+std::map<std::string, std::string> parseMinisTable(const std::string& markdown);
+std::string minisNoteText();
+// Adds (or replaces) a row for `monster`, keeping the rest of the note.
+std::string setMiniRow(const std::string& markdown, const std::string& monster, const std::string& mini);
+// The monster name to look up for a combatant: the bestiary name ("Goblin|MM" -> "Goblin"), else
+// its name without a trailing number ("Goblin 2" -> "Goblin").
+std::string miniLookupName(const std::string& name, const std::string& monsterKey);
 
 // ---- Slab library ------------------------------------------------------------------------------
 

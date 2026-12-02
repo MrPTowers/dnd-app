@@ -5,7 +5,10 @@
 #include "core/difficulty.h"
 #include "core/encounter.h"
 #include "core/note.h"
+#include "core/reorganize.h" // detectWorldFolder
 #include "core/statblock.h"
+#include "core/storage.h"
+#include "core/talespire.h"
 #include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
@@ -68,6 +71,119 @@ struct EditBuffer {
     bool isPlayer = false;
     std::string playerName; // name on the Player View ("" = real name, "???" = hidden)
 };
+
+// ---- TaleSpire minis ------------------------------------------------------------------------------
+
+// The "TaleSpire Minis" note: an existing one anywhere in the vault, else <world>/TaleSpire Minis.md.
+std::string minisNotePath() {
+    const dnd::VaultIndex& index = vaultStore().index();
+    if (const dnd::VaultNote* note = index.resolve("TaleSpire Minis")) return note->path;
+    const std::string world = dnd::detectWorldFolder(index);
+    return (world.empty() ? "" : world + "/") + "TaleSpire Minis.md";
+}
+
+// Lists the minis to place for the encounter's monsters, with their HP and AC, and lets the DM
+// fill in missing minis (saved to the note).
+void DrawMinisPopup(const dnd::Encounter& e) {
+    struct Cache {
+        std::map<std::string, std::string> minis;
+        std::map<std::string, std::string> drafts; // monster -> typed mini
+        int generation = -2;
+    };
+    static Cache cache;
+    if (!ImGui::BeginPopup("##minis")) return;
+    const bool vault = vaultStore().ready();
+    if (vault && cache.generation != vaultStore().index().generation()) {
+        cache.generation = vaultStore().index().generation();
+        const auto text = vaultStore().index().text(minisNotePath());
+        cache.minis = text ? dnd::parseMinisTable(*text) : std::map<std::string, std::string>{};
+    }
+    const Palette& p = palette();
+    ui::SectionLabel("TaleSpire minis to place");
+    std::string copy;
+    if (ImGui::BeginTable("##minis_table", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        ImGui::TableSetupColumn("Combatant");
+        ImGui::TableSetupColumn("TaleSpire mini");
+        ImGui::TableSetupColumn("HP");
+        ImGui::TableSetupColumn("AC");
+        ImGui::TableHeadersRow();
+        for (const auto& c : e.combatants()) {
+            if (c.isPlayer || c.isLair) continue;
+            ImGui::PushID(c.id);
+            const std::string base = dnd::miniLookupName(c.name, c.monster);
+            const auto found = cache.minis.find(dnd::toLower(base));
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(c.name.c_str());
+            ImGui::TableNextColumn();
+            if (found != cache.minis.end()) {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(p.accent, "%s", found->second.c_str());
+            } else if (vault) {
+                std::string& draft = cache.drafts[base];
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+                const bool enter = ImGui::InputTextWithHint("##mini", ("Mini for " + base).c_str(), &draft,
+                                                            ImGuiInputTextFlags_EnterReturnsTrue);
+                ImGui::SameLine();
+                ImGui::BeginDisabled(dnd::trim(draft).empty());
+                if ((ui::IconOnlyButton(ICON_FA_FLOPPY_DISK, "##save_mini") || enter) && !dnd::trim(draft).empty()) {
+                    const dnd::VaultIndex& index = vaultStore().index();
+                    const std::string rel = minisNotePath();
+                    const auto text = index.text(rel);
+                    std::string error;
+                    if (dnd::writeFileAtomic(index.absolutePath(rel),
+                                             dnd::setMiniRow(text.value_or(""), base, dnd::trim(draft)), &error)) {
+                        cache.minis[dnd::toLower(base)] = dnd::trim(draft);
+                        draft.clear();
+                        vaultStore().refreshSoon();
+                    } else {
+                        Toast("Couldn't save the mini: " + error, ToastKind::Error);
+                    }
+                }
+                ImGui::EndDisabled();
+                ui::Tooltip(("Remember this mini for every " + base + " (saved in the TaleSpire Minis note)").c_str());
+            } else {
+                ImGui::TextColored(p.textMuted, "-");
+            }
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%d / %d", c.hp, c.maxHp);
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%d", c.armorClass);
+            copy += "- " + c.name + ": " + (found != cache.minis.end() ? found->second : base) + ", " +
+                    std::to_string(c.maxHp) + " HP, AC " + std::to_string(c.armorClass) + "\n";
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (copy.empty()) ImGui::TextColored(p.textMuted, "No monsters in the encounter yet.");
+    ImGui::BeginDisabled(copy.empty());
+    if (ImGui::Button(ICON_FA_COPY "  Copy list")) {
+        ImGui::SetClipboardText(copy.c_str());
+        Toast("Minis list copied", ToastKind::Success);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!vault);
+    if (ImGui::Button(ICON_FA_BOOK_OPEN "  Edit the table")) {
+        const dnd::VaultIndex& index = vaultStore().index();
+        const std::string rel = minisNotePath();
+        std::string error;
+        if (!index.text(rel) && !dnd::writeFileAtomic(index.absolutePath(rel), dnd::minisNoteText(), &error)) {
+            Toast("Couldn't create " + rel + ": " + error, ToastKind::Error);
+        } else {
+            vaultStore().refreshSoon();
+            ShowNotePath(rel);
+            RequestPage("notes");
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::EndDisabled();
+    ui::Tooltip("The monster -> TaleSpire creature table, a note you can also edit in Obsidian");
+    ImGui::EndPopup();
+}
 
 struct EncounterPageState {
     dnd::Encounter encounter;
@@ -1612,6 +1728,10 @@ void DrawEncounterPage(ToolContext& ctx) {
         }
         ImGui::SameLine();
     }
+    if (ImGui::Button(ICON_FA_CHESS_PAWN "  TaleSpire minis")) ImGui::OpenPopup("##minis");
+    ui::Tooltip("The TaleSpire minis to place for this encounter, with their HP and AC");
+    DrawMinisPopup(e);
+    ImGui::SameLine();
     if (ui::DangerButton(ICON_FA_TRASH "  Clear all"))
         ui::RequestConfirm("Clear the encounter?", "All combatants will be removed.", "Clear all", [&s] {
             const dnd::Encounter snapshot = s.encounter;

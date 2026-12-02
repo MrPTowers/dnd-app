@@ -111,4 +111,103 @@ bool slabMatches(const Slab& slab, const std::string& query) {
     return true;
 }
 
+namespace {
+std::vector<std::string> tableCells(const std::string& line) {
+    std::vector<std::string> cells;
+    std::string t = trim(line);
+    if (t.empty() || t[0] != '|') return cells;
+    t = t.substr(1);
+    if (!t.empty() && t.back() == '|') t.pop_back();
+    std::string cell;
+    for (const char c : t) {
+        if (c == '|') {
+            cells.push_back(trim(cell));
+            cell.clear();
+        } else {
+            cell += c;
+        }
+    }
+    cells.push_back(trim(cell));
+    return cells;
+}
+bool separatorRow(const std::vector<std::string>& cells) {
+    return !cells.empty() && std::all_of(cells.begin(), cells.end(), [](const std::string& c) {
+        return !c.empty() && c.find_first_not_of("-: ") == std::string::npos;
+    });
+}
+} // namespace
+
+std::map<std::string, std::string> parseMinisTable(const std::string& markdown) {
+    std::map<std::string, std::string> minis;
+    std::istringstream in(markdown);
+    std::string line;
+    bool header = true;
+    while (std::getline(in, line)) {
+        const auto cells = tableCells(line);
+        if (cells.size() < 2) {
+            header = true;
+            continue;
+        }
+        if (separatorRow(cells)) continue;
+        if (header) { // the first row of each table names the columns
+            header = false;
+            continue;
+        }
+        if (!cells[0].empty() && !cells[1].empty()) minis[toLower(cells[0])] = cells[1];
+    }
+    return minis;
+}
+
+std::string minisNoteText() {
+    Note note = Note::parse("");
+    note.setList("tags", {"talespire", "dnd-toolbox/minis"});
+    note.body = "# TaleSpire Minis\n\nWhich TaleSpire creature stands in for each monster. DnD Toolbox reads this "
+                "table for the encounter minis list.\n\n| Monster | TaleSpire mini |\n| --- | --- |\n";
+    return note.serialize();
+}
+
+std::string setMiniRow(const std::string& markdown, const std::string& monster, const std::string& mini) {
+    std::istringstream in(markdown.empty() ? minisNoteText() : markdown);
+    std::vector<std::string> lines;
+    std::string line;
+    while (std::getline(in, line)) lines.push_back(line);
+    const std::string row = "| " + monster + " | " + mini + " |";
+    int lastRow = -1;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const auto cells = tableCells(lines[i]);
+        if (cells.size() < 2) {
+            if (lastRow >= 0) break; // end of the first table
+            continue;
+        }
+        lastRow = static_cast<int>(i);
+        if (!separatorRow(cells) && toLower(cells[0]) == toLower(monster)) {
+            lines[i] = row;
+            lastRow = -2;
+            break;
+        }
+    }
+    if (lastRow == -1) { // no table yet: add one
+        lines.emplace_back("");
+        lines.emplace_back("| Monster | TaleSpire mini |");
+        lines.emplace_back("| --- | --- |");
+        lines.push_back(row);
+    } else if (lastRow >= 0) {
+        lines.insert(lines.begin() + lastRow + 1, row);
+    }
+    std::string out;
+    for (const auto& l : lines) out += l + "\n";
+    return out;
+}
+
+std::string miniLookupName(const std::string& name, const std::string& monsterKey) {
+    if (!monsterKey.empty()) return trim(monsterKey.substr(0, monsterKey.find('|')));
+    std::string base = trim(name);
+    const auto space = base.find_last_of(' ');
+    if (space != std::string::npos && space + 1 < base.size() &&
+        std::all_of(base.begin() + static_cast<std::ptrdiff_t>(space) + 1, base.end(),
+                    [](unsigned char c) { return std::isdigit(c); }))
+        base = trim(base.substr(0, space));
+    return base;
+}
+
 } // namespace dnd
