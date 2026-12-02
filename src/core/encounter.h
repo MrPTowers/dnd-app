@@ -46,6 +46,8 @@ struct Combatant {
     std::string playerName; // name on the Player View ("" = the real name, "???" = hidden)
     std::vector<ConditionTimer> timers;
     int deathSuccesses = 0, deathFailures = 0; // PCs at 0 HP (0-3 each); cleared when healed
+    std::string taleSpireId;                   // the TaleSpire mini it follows ("" = none)
+    bool hpTracked = true; // false: HP unknown (a TaleSpire mini with no monster or party member yet)
 
     bool hasCondition(std::size_t index) const { return (conditions >> index) & 1u; }
     void toggleCondition(std::size_t index) { conditions ^= (1u << index); }

@@ -23,3 +23,14 @@ button.link { background: none; border: 0; color: var(--muted); text-decoration:
               font: inherit; padding: 0; }
 .hidden { display: none; }
 .error { color: var(--bad); }
+.row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; margin-bottom: 4px;
+       background: var(--surface); }
+.row.active { outline: 2px solid var(--accent); }
+.row.defeated { opacity: .55; text-decoration: line-through; }
+.row .name { flex: 1; }
+.hp { font-variant-numeric: tabular-nums; color: var(--muted); }
+.hp.low { color: var(--bad); }
+.small { padding: 3px 8px; border: 1px solid var(--border); border-radius: 4px; background: none; color: var(--text);
+         font: inherit; font-size: 12px; cursor: pointer; }
+.results { margin: 4px 0 10px; }
+.results button { display: block; width: 100%; text-align: left; margin-top: 3px; }

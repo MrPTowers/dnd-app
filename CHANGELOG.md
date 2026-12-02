@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.22.5 - 2026-12-02
+
+- Follow TaleSpire's initiative (#145). With the Symbiote connected, tick "Follow TaleSpire" on the Encounter page: TaleSpire's initiative list sets the order and whose turn it is, and the app keeps HP, conditions and the rest. New minis are added by themselves. Players' minis match your party by name; other minis match a monster by name, with HP from the app. A name that matches nothing gets a "Pick monster" button (on the Encounter page or in the Symbiote's Initiative tab), and the choice is remembered. The Symbiote's Initiative tab shows the app's HP for every creature.
+
 ## 0.22.4 - 2026-12-02
 
 - TaleSpire Symbiote foundation (#144). The app ships a "DnD Toolbox" Symbiote. Settings > TaleSpire Symbiote installs it in TaleSpire (Windows), turns the connection on for this session and shows the pairing code you paste into the Symbiote once. The connection only accepts this computer and needs the pairing code. The Symbiote's Initiative, Creature and Rolls tabs fill in over the next updates. The status bar shows whether TaleSpire is connected.

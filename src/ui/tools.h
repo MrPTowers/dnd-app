@@ -70,6 +70,8 @@ void DemoEncounter(ToolContext& ctx);                   // sample combat for --d
 void OpenMonsterPicker(const std::string& search = ""); // opens the add-monster popup next frame
 // Adds `count` copies of a bestiary monster (key "Goblin|MM") with average HP.
 bool AddMonsterToEncounter(ToolContext& ctx, const std::string& key, int count);
+// Registers the Encounter page's TaleSpire Symbiote events (following initiative). Once, at start.
+void RegisterTaleSpireFollow();
 void DrawNpcPage(ToolContext& ctx);
 void DrawShopPage(ToolContext& ctx);
 void DrawSlabsPage(ToolContext& ctx);          // TaleSpire slab library (slabs_page.cpp)
