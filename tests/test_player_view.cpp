@@ -58,3 +58,12 @@ TEST(player_view_journey_json) {
     view.journeyShown = false;
     CHECK(dnd::playerViewJson(view, "").find("\"journey\":null") != std::string::npos);
 }
+
+TEST(player_view_text_handout_json) {
+    dnd::PlayerView view;
+    view.handoutTitle = "Medire";
+    view.handoutText = "A scholar.";
+    const std::string json = dnd::playerViewJson(view, "handout?v=1");
+    CHECK(json.find("\"text\":\"A scholar.\"") != std::string::npos);
+    CHECK(json.find("handout?v=1") == std::string::npos); // no image for a text handout
+}

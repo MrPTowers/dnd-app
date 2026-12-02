@@ -50,6 +50,7 @@ img { max-width:100%; max-height:80vh; display:block; margin:0 auto; border-radi
 #idle { margin-top:30vh; }
 .jmap { position:relative; width:fit-content; margin:0 auto; }
 .jmap img { margin:0; }
+.text { white-space:pre-wrap; max-width:46em; margin:0 auto; font-size:1.15em; line-height:1.5; }
 .jmap svg { position:absolute; inset:0; width:100%; height:100%; }
 .party { position:absolute; width:20px; height:20px; margin:-10px 0 0 -10px; border-radius:50%;
          background:var(--ok); border:3px solid #000; }
@@ -80,6 +81,8 @@ function render(s) {
         '<polyline points="' + pts + '" fill="none" stroke="#6cbf6a" stroke-width="4" vector-effect="non-scaling-stroke"/>' +
         '</svg><div class="party" style="left:' + (j.party[0] * 100) + '%;top:' + (j.party[1] * 100) + '%"></div></div>' +
         '<h1>' + esc(j.title) + '</h1>';
+  } else if (s.handout && s.handout.text) {
+    h = '<h1>' + esc(s.handout.title) + '</h1><div class="text">' + esc(s.handout.text) + '</div>';
   } else if (s.handout) {
     h = '<img src="' + esc(s.handout.url) + '" alt=""><h1>' + esc(s.handout.title) + '</h1>';
   } else if (s.combat) {

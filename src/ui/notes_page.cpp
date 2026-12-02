@@ -1,6 +1,7 @@
 // Notes page: browse, search and read the Obsidian vault (and create notes for missing links).
 
 #include "core/campaign.h"
+#include "core/handout.h"
 #include "core/note.h"
 #include "core/statblock.h"
 #include "core/text.h"
@@ -383,6 +384,31 @@ void DrawEditor(VaultStore& store, const std::string& path) {
     ImGui::InputTextMultiline("##source", &s.editBuffer, ImVec2(-FLT_MIN, -FLT_MIN), ImGuiInputTextFlags_AllowTabInput);
 }
 
+// Preview of the note as players would see it, with Show to players and Copy as text.
+void DrawHandoutPopup(const std::string& title, const std::string& text) {
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 34, ImGui::GetFontSize() * 26), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopup("Player handout")) return;
+    const std::string safe = dnd::playerSafeText(text, title);
+    ImGui::TextColored(palette().textMuted, dnd::hasDmComments(text)
+                                                ? "%%%% DM comments %%%% are removed. Links become plain text."
+                                                : "No %%%% DM comments %%%% in this note. Links become plain text.");
+    if (ui::PrimaryButton(ICON_FA_TV "  Show to players")) {
+        ShowTextHandout(title, safe);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(ICON_FA_COPY "  Copy as text")) {
+        ImGui::SetClipboardText((title + "\n\n" + safe).c_str());
+        Toast("Copied the player handout", ToastKind::Success);
+    }
+    ImGui::Separator();
+    ImGui::BeginChild("##handout_preview");
+    MarkdownContext md;
+    RenderMarkdown(safe.empty() ? "*Nothing left to show.*" : safe, md);
+    ImGui::EndChild();
+    ImGui::EndPopup();
+}
+
 void DrawNoteView(ToolContext& ctx, VaultStore& store) {
     NotesPageState& s = state();
     const dnd::VaultIndex& vault = store.index();
@@ -412,7 +438,11 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
         ScopedFont font(fonts().heading, 1.5f);
         ImGui::TextUnformatted(note->title.c_str());
     }
-    ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::GetFrameHeight() * 4 - 12.0f);
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::GetFrameHeight() * 5 - 16.0f);
+    if (ui::IconButton(ICON_FA_USERS, "Player handout: this note without the %% DM comments %%"))
+        ImGui::OpenPopup("Player handout");
+    DrawHandoutPopup(note->title, text);
+    ImGui::SameLine(0, 2);
     {
         const bool pinned = SessionPinned("note", note->path);
         if (ui::IconButton(ICON_FA_THUMBTACK, pinned ? "Unpin from the Session page" : "Pin to the Session page",

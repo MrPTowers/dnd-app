@@ -46,6 +46,7 @@ struct PlayerView {
     std::vector<PlayerViewEntry> entries; // turn order
     std::string handoutTitle;             // "" when no handout is shown
     std::string handoutPath;              // image file (not sent to the LAN page)
+    std::string handoutText;              // text handout (markdown, player-safe); "" for an image
     bool journeyShown = false;            // the journey map instead of a handout / initiative
     PlayerJourney journey;
 };

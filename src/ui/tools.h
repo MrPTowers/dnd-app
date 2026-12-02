@@ -144,6 +144,8 @@ bool& PlayerViewOpen();
 void DrawPlayerViewWindow();   // each frame
 void DrawPlayerViewControls(); // inside the top bar popup
 void ShowHandout(const std::string& absolutePath);
+// A text handout (already player-safe markdown) in the Player View.
+void ShowTextHandout(const std::string& title, const std::string& text);
 // "Route on a map" for the travel calculator (World page). `image` preselects a map file.
 void OpenMapRoute(const std::string& image = "");
 // Draws the window while open; returns true (and sets `miles`) when a route is sent to travel.
