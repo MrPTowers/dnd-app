@@ -72,3 +72,32 @@ TEST(travel_legs_journey_plan) {
     CHECK(r.paceEffect.find("-5") != std::string::npos);
     CHECK(dnd::planJourney({}, {}, speeds, {}).wholeDays == 0);
 }
+
+TEST(travel_legs_terrain_grid) {
+    dnd::TerrainGrid grid;
+    grid.cell = 10;
+    grid.paint(25, 5, 0, dnd::Terrain::Forest); // cell (2, 0)
+    grid.paint(55, 55, 1, dnd::Terrain::Hills); // cells around (5, 5)
+    CHECK(grid.at(29, 9) == dnd::Terrain::Forest);
+    CHECK(!grid.at(15, 5).has_value());
+    CHECK(grid.at(45, 55) == dnd::Terrain::Hills);
+    CHECK(grid.rows[0] == "..F");
+    grid.paint(25, 5, 0, std::nullopt);
+    CHECK(grid.rows[0].empty());
+    CHECK(!grid.empty());
+
+    // A leg through forest cells, then a little open ground.
+    dnd::TerrainGrid strip;
+    strip.cell = 10;
+    for (int x = 0; x < 80; x += 10) strip.paint(x, 5, 0, dnd::Terrain::Forest);
+    strip.paint(85, 5, 0, dnd::Terrain::Open);
+    CHECK(dnd::dominantTerrain(strip, 0, 5, 95, 5) == dnd::Terrain::Forest);
+    CHECK(!dnd::dominantTerrain(strip, 0, 50, 95, 50).has_value());
+
+    dnd::MapPlaces places{"Maps/M.png", {}, strip};
+    const auto back = dnd::parseMapBlock(dnd::serializeMapBlock(places));
+    CHECK(back.has_value());
+    CHECK(back->terrain.cell == 10);
+    CHECK(back->terrain.at(15, 5) == dnd::Terrain::Forest);
+    CHECK(back->terrain.at(85, 5) == dnd::Terrain::Open);
+}

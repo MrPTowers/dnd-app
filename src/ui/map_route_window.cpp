@@ -63,8 +63,11 @@ struct MapRouteState {
     std::map<std::string, dnd::MapScale> saved;
     bool savedLoaded = false;
     std::vector<dnd::MapPoint> route;
-    std::vector<dnd::RouteLeg> legs; // terrain and travel mode per leg (route.size() - 1)
-    dnd::JourneyOptions journey;     // pace, hours a day, ships at night
+    std::vector<dnd::RouteLeg> legs;                    // terrain and travel mode per leg (route.size() - 1)
+    dnd::JourneyOptions journey;                        // pace, hours a day, ships at night
+    int brush = static_cast<int>(dnd::Terrain::Forest); // terrain painting: Terrain::Count = erase
+    int brushSize = 2;                                  // radius in cells + 1
+    bool terrainDirty = false;                          // painted since the last save
     struct Snapshot {
         std::vector<dnd::MapPoint> points;
         std::vector<dnd::RouteLeg> legs;
@@ -196,6 +199,24 @@ dnd::MapScale currentScale(const MapRouteState& s) {
     return s.leafletScale;
 }
 
+ImVec4 terrainColor(dnd::Terrain t) {
+    static const ImVec4 colors[] = {
+        {0.80f, 0.70f, 0.50f, 1}, {0.70f, 0.55f, 0.35f, 1}, {0.60f, 0.85f, 0.45f, 1}, {0.15f, 0.55f, 0.20f, 1},
+        {0.65f, 0.60f, 0.30f, 1}, {0.55f, 0.50f, 0.50f, 1}, {0.30f, 0.45f, 0.30f, 1}, {0.95f, 0.80f, 0.40f, 1},
+        {0.90f, 0.95f, 1.00f, 1}, {0.35f, 0.65f, 0.95f, 1}, {0.15f, 0.35f, 0.80f, 1},
+    };
+    static_assert(sizeof(colors) / sizeof(colors[0]) == static_cast<std::size_t>(dnd::Terrain::Count));
+    return colors[static_cast<int>(t)];
+}
+
+// Sets the terrain of leg i from the painted map, if the leg crosses painted cells.
+void legTerrainFromMap(MapRouteState& s, std::size_t i) {
+    if (i >= s.legs.size() || i + 1 >= s.route.size()) return;
+    const auto& a = s.route[i];
+    const auto& b = s.route[i + 1];
+    if (const auto t = dnd::dominantTerrain(s.places.terrain, a.x, a.y, b.x, b.y)) s.legs[i].terrain = *t;
+}
+
 // Keeps one leg per pair of waypoints; new legs copy the last one (on foot, open ground at first).
 void fitLegs(MapRouteState& s) {
     const std::size_t want = s.route.size() < 2 ? 0 : s.route.size() - 1;
@@ -267,8 +288,9 @@ void loadRoutes(MapRouteState& s) {
     }
     const dnd::VaultIndex& index = vaultStore().index();
     if (s.routesGeneration == index.generation() && s.routesKey == s.key) return;
+    if (s.terrainDirty && s.routesKey == s.key) return; // mid-stroke: reload once the paint is saved
     std::vector<LoadedRoute> found;
-    s.places = {s.key, {}};
+    s.places = {s.key, {}, {}};
     s.placesNote.clear();
     for (const auto& note : index.notes()) {
         const auto text = index.text(note.path);
@@ -357,7 +379,7 @@ void savePlaces(MapRouteState& s) {
         Toast("Couldn't save the places: " + error, ToastKind::Error);
         return;
     }
-    if (s.placesNote.empty()) Toast("Places are kept in " + rel, ToastKind::Success);
+    if (s.placesNote.empty()) Toast("Places and terrain are kept in " + rel, ToastKind::Success);
     s.placesNote = rel;
     vaultStore().refreshSoon();
 }
@@ -664,6 +686,33 @@ void DrawSavedRoutes(MapRouteState& s) {
     ImGui::EndDisabled();
     ui::Tooltip("Terrain and travel mode of each leg, and travel speeds");
     DrawLegsPopup(s);
+    if (s.mode == 4) {
+        ImGui::SameLine(0, 16);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Brush");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
+        ImGui::Combo(
+            "##brush", &s.brush,
+            [](void*, int i) {
+                return i >= static_cast<int>(dnd::Terrain::Count) ? "Erase"
+                                                                  : dnd::terrainName(static_cast<dnd::Terrain>(i));
+            },
+            nullptr, static_cast<int>(dnd::Terrain::Count) + 1);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+        ImGui::SliderInt("##brush_size", &s.brushSize, 1, 6, "Size %d");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(s.places.terrain.empty() || s.route.size() < 2);
+        if (ImGui::Button("Apply to legs")) {
+            beginEdit(s);
+            fitLegs(s);
+            for (std::size_t i = 0; i < s.legs.size(); ++i) legTerrainFromMap(s, i);
+            Toast("Leg terrain set from the painted map", ToastKind::Success);
+        }
+        ImGui::EndDisabled();
+        ui::Tooltip("Set every leg's terrain from the paint it crosses (legs over unpainted map keep theirs)");
+    }
     if (ImGui::BeginPopup("##saved_routes")) {
         for (std::size_t i = 0; i < s.routes.size(); ++i) {
             LoadedRoute& r = s.routes[i];
@@ -861,7 +910,8 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         s.zoom = std::clamp(s.zoom * std::pow(1.15f, io.MouseWheel), 0.02f, 20.0f);
         s.offset = ImVec2(mouse.x - at.x * s.zoom, mouse.y - at.y * s.zoom);
     }
-    if (ImGui::IsItemActive() &&
+    const bool canvasActive = ImGui::IsItemActive();
+    if (canvasActive &&
         (ImGui::IsMouseDragging(ImGuiMouseButton_Right) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle))) {
         s.offset.x += io.MouseDelta.x;
         s.offset.y += io.MouseDelta.y;
@@ -920,11 +970,29 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
                         fitLegs(s);
                         s.legs.insert(s.legs.begin() + hoverLeg, s.legs[static_cast<std::size_t>(hoverLeg)]);
                         s.route.insert(s.route.begin() + hoverLeg + 1, snap ? target : onLeg);
+                        legTerrainFromMap(s, static_cast<std::size_t>(hoverLeg));
+                        legTerrainFromMap(s, static_cast<std::size_t>(hoverLeg) + 1);
                     } else {
                         s.route.push_back(target);
+                        fitLegs(s);
+                        if (!s.legs.empty()) legTerrainFromMap(s, s.legs.size() - 1);
                     }
                 }
             }
+        }
+    } else if (s.mode == 4) { // paint terrain while the left button is down; save when it's let go
+        if (canvasActive && ImGui::IsMouseDown(ImGuiMouseButton_Left) && onImage) {
+            if (s.places.terrain.cell <= 0)
+                s.places.terrain.cell = std::max(8, static_cast<int>(std::lround(std::min(texW, texH) / 60.0)));
+            const bool erase = s.brush >= static_cast<int>(dnd::Terrain::Count);
+            s.places.terrain.paint(at.x, at.y, s.brushSize - 1,
+                                   erase ? std::nullopt
+                                         : std::optional<dnd::Terrain>(static_cast<dnd::Terrain>(s.brush)));
+            s.terrainDirty = true;
+        }
+        if (s.terrainDirty && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            s.terrainDirty = false;
+            withMapInVault(s, "Painted terrain is kept in the map's note", [](MapRouteState& st) { savePlaces(st); });
         }
     } else if (s.mode == 3) {
         if (hovered && ImGui::IsItemClicked(ImGuiMouseButton_Left) && onImage) { // edit a place, or add one
@@ -966,6 +1034,23 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
                       origin.y + s.offset.y + static_cast<float>(pt.y) * s.zoom);
     };
     dl->AddImage(tex.id, screen({0, 0}), screen({texW, texH}));
+    if (s.mode == 4 && s.places.terrain.cell > 0) { // painted terrain
+        const double cell = s.places.terrain.cell;
+        for (std::size_t y = 0; y < s.places.terrain.rows.size(); ++y) {
+            const std::string& row = s.places.terrain.rows[y];
+            for (std::size_t x = 0; x < row.size(); ++x) {
+                const auto t = dnd::terrainFromCode(row[x]);
+                if (!t) continue;
+                const dnd::MapPoint a{static_cast<double>(x) * cell, static_cast<double>(y) * cell};
+                dl->AddRectFilled(screen(a), screen({a.x + cell, a.y + cell}),
+                                  ImGui::GetColorU32(ui::WithAlpha(terrainColor(*t), 0.45f)));
+            }
+        }
+        if (hovered && onImage) {
+            const float r = (static_cast<float>(s.brushSize) - 0.5f) * static_cast<float>(cell) * s.zoom;
+            dl->AddCircle(screen(at), r, ImGui::GetColorU32(p.text), 0, 1.5f);
+        }
+    }
     auto drawPath = [&](const std::vector<dnd::MapPoint>& points, const ImVec4& color) {
         const ImU32 col = ImGui::GetColorU32(color);
         const ImU32 outline = ImGui::GetColorU32(ImVec4(0, 0, 0, 0.7f));
@@ -1047,7 +1132,14 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     auto distance = [&](double pixels) {
         return scale.valid() ? formatMiles(scale.miles(pixels)) : std::to_string(static_cast<int>(pixels)) + " px";
     };
-    if (s.mode == 3) {
+    if (s.mode == 4) {
+        if (hovered && onImage && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            const auto t = s.places.terrain.at(at.x, at.y);
+            ui::ShowTooltip((std::string(t ? dnd::terrainName(*t) : "Not painted") +
+                             "\nDrag to paint, right-drag to pan. New legs take their terrain from the paint.")
+                                .c_str());
+        }
+    } else if (s.mode == 3) {
         ui::ShowTooltip(hoverPlace >= 0 ? "Click to rename or link, right-click to remove"
                                         : "Click to mark a place (towns, landmarks). Routes snap to places.");
     } else if (s.mode == 2) {
@@ -1125,7 +1217,7 @@ bool DrawMapRouteWindow(float* miles) {
 
     bool sent = false;
     const Palette& p = palette();
-    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 62, ImGui::GetFontSize() * 40), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 70, ImGui::GetFontSize() * 40), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin(ICON_FA_ROUTE "  Route on a map###map_route", &s.open)) {
         ImGui::End();
         return false;
@@ -1156,8 +1248,8 @@ bool DrawMapRouteWindow(float* miles) {
 
     ImGui::SameLine(0, 16);
     const char* modes[] = {ICON_FA_ROUTE "  Route", ICON_FA_RULER "  Set scale", ICON_FA_RULER_HORIZONTAL "  Ruler",
-                           ICON_FA_LOCATION_DOT "  Places"};
-    if (ui::SegmentedControl("mode", modes, 4, &s.mode)) {
+                           ICON_FA_LOCATION_DOT "  Places", ICON_FA_PAINTBRUSH "  Terrain"};
+    if (ui::SegmentedControl("mode", modes, 5, &s.mode)) {
         s.calibration.clear();
         s.ruler.clear();
     }

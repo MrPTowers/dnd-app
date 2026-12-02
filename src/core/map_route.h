@@ -91,6 +91,8 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
 // Named places marked on a map, kept in one note per map inside a ```dnd-map block:
 //   map: Maps/Sagar.png
 //   place: Ravenmoor | 512.0,300.0 | Ravenmoor      (name | x,y | linked note, optional)
+//   terrain-cell: 32                                 (painted terrain grid, optional)
+//   terrain: 4 ..FFFMM                               (row index, then a code per cell)
 struct MapPlace {
     std::string name;
     MapPoint at;
@@ -99,6 +101,7 @@ struct MapPlace {
 struct MapPlaces {
     std::string map; // vault-relative image path
     std::vector<MapPlace> places;
+    TerrainGrid terrain;
 };
 std::string serializeMapBlock(const MapPlaces& places);
 std::optional<MapPlaces> parseMapBlock(const std::string& code);

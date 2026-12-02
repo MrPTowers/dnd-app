@@ -343,6 +343,12 @@ std::string serializeMapBlock(const MapPlaces& places) {
         std::snprintf(at, sizeof(at), "%.1f,%.1f", p.at.x, p.at.y);
         out += "place: " + p.name + " | " + at + (p.note.empty() ? "" : " | " + p.note) + "\n";
     }
+    if (!places.terrain.empty()) {
+        out += "terrain-cell: " + std::to_string(places.terrain.cell) + "\n";
+        for (std::size_t y = 0; y < places.terrain.rows.size(); ++y)
+            if (!places.terrain.rows[y].empty())
+                out += "terrain: " + std::to_string(y) + " " + places.terrain.rows[y] + "\n";
+    }
     return out;
 }
 
@@ -356,6 +362,16 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
         const std::string key = toLower(trim(line.substr(0, colon)));
         const std::string value = trim(line.substr(colon + 1));
         if (key == "map") result.map = value;
+        if (key == "terrain-cell")
+            result.terrain.cell = std::max(0, static_cast<int>(std::strtol(value.c_str(), nullptr, 10)));
+        if (key == "terrain") {
+            const auto space = value.find(' ');
+            const long row = std::strtol(value.c_str(), nullptr, 10);
+            if (space == std::string::npos || row < 0 || row > 100000) continue;
+            auto& rows = result.terrain.rows;
+            if (static_cast<std::size_t>(row) >= rows.size()) rows.resize(static_cast<std::size_t>(row) + 1);
+            rows[static_cast<std::size_t>(row)] = trim(value.substr(space + 1));
+        }
         if (key != "place") continue;
         const auto bar1 = value.find('|');
         if (bar1 == std::string::npos) continue;
