@@ -4,6 +4,7 @@
 #include "core/text.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -103,6 +104,42 @@ std::optional<LeafletMap> parseLeafletBlock(const std::string& code) {
             map.unit = value;
         } else if (key == "id") {
             map.id = value;
+        } else if (key == "marker") {
+            // type, lat, long, [[link]] (extra fields ignored)
+            std::vector<std::string> parts;
+            std::size_t start = 0;
+            while (parts.size() < 4) {
+                const auto comma = value.find(',', start);
+                parts.push_back(
+                    trim(value.substr(start, comma == std::string::npos ? std::string::npos : comma - start)));
+                if (comma == std::string::npos) break;
+                start = comma + 1;
+            }
+            if (parts.size() >= 3) {
+                LeafletMap::Marker m;
+                m.type = parts[0];
+                m.lat = std::strtod(parts[1].c_str(), nullptr);
+                m.lng = std::strtod(parts[2].c_str(), nullptr);
+                if (parts.size() >= 4) m.link = imageTarget(parts[3]);
+                map.markers.push_back(m);
+            }
+        } else if (key == "bounds") {
+            double v[4];
+            int n = 0;
+            const char* c = value.c_str();
+            while (*c && n < 4) {
+                if (std::isdigit(static_cast<unsigned char>(*c)) || *c == '-' || *c == '.') {
+                    char* end = nullptr;
+                    v[n++] = std::strtod(c, &end);
+                    c = end;
+                } else {
+                    ++c;
+                }
+            }
+            if (n == 4) {
+                map.hasBounds = true;
+                std::copy(v, v + 4, map.bounds);
+            }
         }
     }
     if (map.image.empty()) return std::nullopt;
@@ -256,6 +293,77 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale) {
         body += "\n";
     }
     body += "\n```dnd-route\n" + serializeRouteBlock(route) + "```\n";
+    note.body = body;
+    return note.serialize();
+}
+
+MapPoint leafletMarkerPixel(const LeafletMap& map, const LeafletMap::Marker& marker, double imageW, double imageH) {
+    const double lat0 = map.hasBounds ? map.bounds[0] : 0, lng0 = map.hasBounds ? map.bounds[1] : 0;
+    const double lat1 = map.hasBounds ? map.bounds[2] : imageH, lng1 = map.hasBounds ? map.bounds[3] : imageW;
+    const double fx = lng1 != lng0 ? (marker.lng - lng0) / (lng1 - lng0) : 0;
+    const double fy = lat1 != lat0 ? (marker.lat - lat0) / (lat1 - lat0) : 0;
+    return {fx * imageW, (1.0 - fy) * imageH};
+}
+
+std::string serializeMapBlock(const MapPlaces& places) {
+    std::string out = "map: " + places.map + "\n";
+    for (const auto& p : places.places) {
+        char at[64];
+        std::snprintf(at, sizeof(at), "%.1f,%.1f", p.at.x, p.at.y);
+        out += "place: " + p.name + " | " + at + (p.note.empty() ? "" : " | " + p.note) + "\n";
+    }
+    return out;
+}
+
+std::optional<MapPlaces> parseMapBlock(const std::string& code) {
+    MapPlaces result;
+    std::istringstream in(code);
+    std::string line;
+    while (std::getline(in, line)) {
+        const auto colon = line.find(':');
+        if (colon == std::string::npos) continue;
+        const std::string key = toLower(trim(line.substr(0, colon)));
+        const std::string value = trim(line.substr(colon + 1));
+        if (key == "map") result.map = value;
+        if (key != "place") continue;
+        const auto bar1 = value.find('|');
+        if (bar1 == std::string::npos) continue;
+        const auto bar2 = value.find('|', bar1 + 1);
+        const std::string at =
+            trim(value.substr(bar1 + 1, bar2 == std::string::npos ? std::string::npos : bar2 - bar1 - 1));
+        const auto comma = at.find(',');
+        if (comma == std::string::npos) continue;
+        MapPlace place;
+        place.name = trim(value.substr(0, bar1));
+        place.at = {std::strtod(at.substr(0, comma).c_str(), nullptr), std::strtod(at.c_str() + comma + 1, nullptr)};
+        if (bar2 != std::string::npos) place.note = trim(value.substr(bar2 + 1));
+        if (!place.name.empty()) result.places.push_back(std::move(place));
+    }
+    if (result.map.empty()) return std::nullopt;
+    return result;
+}
+
+std::optional<MapPlaces> findMapBlock(const std::string& markdown) {
+    const auto start = markdown.find("```dnd-map");
+    if (start == std::string::npos) return std::nullopt;
+    const auto body = markdown.find('\n', start);
+    if (body == std::string::npos) return std::nullopt;
+    const auto end = markdown.find("```", body);
+    return parseMapBlock(markdown.substr(body + 1, end == std::string::npos ? std::string::npos : end - body - 1));
+}
+
+std::string mapNoteText(const MapPlaces& places) {
+    Note note = Note::parse("");
+    note.setList("tags", {"map", "dnd-toolbox/map"});
+    std::string body = "![[" + places.map + "]]\n\n";
+    if (!places.places.empty()) {
+        body += "## Places\n\n";
+        for (const auto& p : places.places)
+            body +=
+                "- " + (p.note.empty() ? p.name : "[[" + p.note + (p.note == p.name ? "" : "|" + p.name) + "]]") + "\n";
+        body += "\n";
+    }
+    body += "```dnd-map\n" + serializeMapBlock(places) + "```\n";
     note.body = body;
     return note.serialize();
 }

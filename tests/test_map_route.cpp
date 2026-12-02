@@ -77,3 +77,28 @@ TEST(map_route_saved_route_note) {
     CHECK(!dnd::parseRouteBlock("name: x\nmap: m.png\n")); // no points
     CHECK(!dnd::findRouteBlock("no block here"));
 }
+
+TEST(map_route_places_and_markers) {
+    dnd::MapPlaces m;
+    m.map = "Maps/Sagar.png";
+    m.places = {{"Ravenmoor", {512, 300}, "Ravenmoor"}, {"Old Mill", {20.5, 40}, ""}};
+    const auto back = dnd::parseMapBlock(dnd::serializeMapBlock(m));
+    CHECK(back && back->map == m.map && back->places.size() == 2);
+    CHECK(back->places[0].note == "Ravenmoor" && back->places[1].at.x == 20.5 && back->places[1].note.empty());
+    const std::string text = dnd::mapNoteText(m);
+    CHECK(text.find("- [[Ravenmoor]]") != std::string::npos && text.find("- Old Mill") != std::string::npos);
+    CHECK(dnd::findMapBlock(text) && dnd::findMapBlock(text)->places.size() == 2);
+
+    const auto leaflet = dnd::parseLeafletBlock("image: [[Sagar.png]]\nmarker: default, 100, 50, [[Ravenmoor]]\n"
+                                                "marker: city, 0, 0\n");
+    CHECK(leaflet && leaflet->markers.size() == 2 && leaflet->markers[0].link == "Ravenmoor");
+    // Default bounds: [[0, 0], [height, width]], latitude up from the bottom.
+    const auto px = dnd::leafletMarkerPixel(*leaflet, leaflet->markers[0], 400, 200);
+    CHECK(px.x == 50 && px.y == 100);
+    const auto corner = dnd::leafletMarkerPixel(*leaflet, leaflet->markers[1], 400, 200);
+    CHECK(corner.x == 0 && corner.y == 200);
+    const auto bounded = dnd::parseLeafletBlock("image: [[a.png]]\nbounds: [[0, 0], [100, 100]]\nmarker: x, 50, 25\n");
+    CHECK(bounded && bounded->hasBounds);
+    const auto mid = dnd::leafletMarkerPixel(*bounded, bounded->markers[0], 400, 200);
+    CHECK(mid.x == 100 && mid.y == 100);
+}

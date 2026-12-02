@@ -45,7 +45,19 @@ struct LeafletMap {
     std::string image; // link target or path ("World Map.png")
     double scale = 0;  // units per pixel; 0 = not given
     std::string unit;  // "" = not given
+    // `marker: type, lat, long, [[Note]]` lines, and `bounds: [[lat0, long0], [lat1, long1]]`.
+    struct Marker {
+        std::string type;
+        double lat = 0, lng = 0;
+        std::string link; // note link target ("" = none)
+    };
+    std::vector<Marker> markers;
+    bool hasBounds = false;
+    double bounds[4] = {0, 0, 0, 0}; // lat0, long0, lat1, long1
 };
+// Image pixel of a marker. Image maps put latitude 0 at the bottom edge and increase upwards;
+// without `bounds` the plugin's default is [[0, 0], [image height, image width]].
+MapPoint leafletMarkerPixel(const LeafletMap& map, const LeafletMap::Marker& marker, double imageW, double imageH);
 std::optional<LeafletMap> parseLeafletBlock(const std::string& code);
 // Every leaflet block with an image in a note's markdown.
 std::vector<LeafletMap> findLeafletMaps(const std::string& markdown);
@@ -70,6 +82,24 @@ std::optional<SavedRoute> findRouteBlock(const std::string& markdown);
 // The whole note: frontmatter (tags, map link), title, the map embedded, a table of legs (miles
 // when the scale is known), links to the places it stops at, and the route block.
 std::string routeNoteText(const SavedRoute& route, const MapScale& scale);
+
+// Named places marked on a map, kept in one note per map inside a ```dnd-map block:
+//   map: Maps/Sagar.png
+//   place: Ravenmoor | 512.0,300.0 | Ravenmoor      (name | x,y | linked note, optional)
+struct MapPlace {
+    std::string name;
+    MapPoint at;
+    std::string note; // wiki link target ("" = none)
+};
+struct MapPlaces {
+    std::string map; // vault-relative image path
+    std::vector<MapPlace> places;
+};
+std::string serializeMapBlock(const MapPlaces& places);
+std::optional<MapPlaces> parseMapBlock(const std::string& code);
+std::optional<MapPlaces> findMapBlock(const std::string& markdown);
+// The map note: frontmatter (tags), the map embedded, a list of its places and the block.
+std::string mapNoteText(const MapPlaces& places);
 
 // Saved scales, one map per line: "<image path>\t<units per pixel>\t<unit>".
 std::map<std::string, MapScale> parseMapScales(std::istream& in);

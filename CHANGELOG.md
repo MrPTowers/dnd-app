@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.15.7 - 2026-12-02
+
+- Route on a map: places and snapping (#110). The new Places mode marks towns and landmarks: click to add one (with a name and an optional link to a note), click a place to edit it, right-click to remove it. Places are kept in one note per map in your vault's Maps folder ("Map - <name>.md", with a list of links and a dnd-map block). While drawing or dragging, waypoints snap to places, to markers from the map's Obsidian Leaflet block and to the points of other routes shown; hold Alt to place freely. A saved route lists the places it passes as stops, linked to their notes. Leaflet markers are read with the plugin's default bounds ([[0,0],[height,width]]) unless the block sets bounds.
+
 ## 0.15.6 - 2026-12-02
 
 - Route on a map: saved routes (#111). "Save route" writes the route as a note in your vault's Routes folder (next to the world folder, e.g. Sagar/Routes). The note embeds the map and has a table of legs with miles, the total, and a dnd-route block the app reads back. "Routes (N)" lists the saved routes on the current map: show or hide each one (each in its own colour), edit one and save the changes, open its note, or start a new route. A map picked from outside the vault is copied into the vault's Maps folder first, after you confirm.
