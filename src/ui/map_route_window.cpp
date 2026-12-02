@@ -54,6 +54,8 @@ struct MapRouteState {
     std::vector<std::vector<dnd::MapPoint>> undo, redo; // route edits
     int dragPoint = -1;                                 // waypoint being dragged
     bool panning = false;                               // left-drag on empty map
+    bool minimapDrag = false;                           // dragging the view rectangle on the minimap
+    bool fitRoute = false;                              // fit the route (or the map) on the next frame
     int mode = 0;                                       // 0 route, 1 set the scale
     std::vector<dnd::MapPoint> calibration;
     float calibrationDistance = 10.0f;
@@ -232,13 +234,72 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     ImGui::InvisibleButton("##canvas", size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                ImGuiButtonFlags_MouseButtonMiddle);
-    const bool hovered = ImGui::IsItemHovered();
+    const bool canvasHovered = ImGui::IsItemHovered();
     const ImGuiIO& io = ImGui::GetIO();
     const float texW = static_cast<float>(tex.width), texH = static_cast<float>(tex.height);
-    if (s.zoom <= 0.0f) {
-        s.zoom = std::min(size.x / texW, size.y / texH);
-        s.offset = ImVec2((size.x - texW * s.zoom) * 0.5f, (size.y - texH * s.zoom) * 0.5f);
+    // Shows the image area x0..x1, y0..y1 (image pixels) as large as fits, centered.
+    auto fit = [&](double x0, double y0, double x1, double y1) {
+        const double w = std::max(x1 - x0, 1.0), h = std::max(y1 - y0, 1.0);
+        s.zoom = std::clamp(static_cast<float>(std::min(size.x / w, size.y / h)), 0.02f, 20.0f);
+        s.offset = ImVec2(size.x * 0.5f - static_cast<float>((x0 + x1) * 0.5) * s.zoom,
+                          size.y * 0.5f - static_cast<float>((y0 + y1) * 0.5) * s.zoom);
+    };
+    if (s.fitRoute && s.route.size() >= 2) {
+        double x0 = s.route[0].x, y0 = s.route[0].y, x1 = x0, y1 = y0;
+        for (const auto& pt : s.route) {
+            x0 = std::min(x0, pt.x);
+            y0 = std::min(y0, pt.y);
+            x1 = std::max(x1, pt.x);
+            y1 = std::max(y1, pt.y);
+        }
+        const double margin = std::max(x1 - x0, y1 - y0) * 0.1 + 20.0;
+        fit(x0 - margin, y0 - margin, x1 + margin, y1 + margin);
+    } else if (s.fitRoute || s.zoom <= 0.0f) {
+        fit(0, 0, texW, texH);
     }
+    s.fitRoute = false;
+
+    // Keyboard (while this window is focused): arrows / WASD pan, +/- zoom, F fits the route.
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput && !io.KeyCtrl) {
+        const float step = 700.0f * io.DeltaTime;
+        if (ImGui::IsKeyDown(ImGuiKey_LeftArrow) || ImGui::IsKeyDown(ImGuiKey_A)) s.offset.x += step;
+        if (ImGui::IsKeyDown(ImGuiKey_RightArrow) || ImGui::IsKeyDown(ImGuiKey_D)) s.offset.x -= step;
+        if (ImGui::IsKeyDown(ImGuiKey_UpArrow) || ImGui::IsKeyDown(ImGuiKey_W)) s.offset.y += step;
+        if (ImGui::IsKeyDown(ImGuiKey_DownArrow) || ImGui::IsKeyDown(ImGuiKey_S)) s.offset.y -= step;
+        float zoomBy = 1.0f;
+        if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) zoomBy = 1.25f;
+        if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) zoomBy = 0.8f;
+        if (zoomBy != 1.0f) { // around the middle of the canvas
+            const ImVec2 mid(size.x * 0.5f, size.y * 0.5f);
+            const ImVec2 at((mid.x - s.offset.x) / s.zoom, (mid.y - s.offset.y) / s.zoom);
+            s.zoom = std::clamp(s.zoom * zoomBy, 0.02f, 20.0f);
+            s.offset = ImVec2(mid.x - at.x * s.zoom, mid.y - at.y * s.zoom);
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) s.fitRoute = true;
+    }
+
+    // Minimap (bottom-right) when the map is bigger than the canvas: click or drag to move there.
+    const bool showMinimap = texW * s.zoom > size.x + 1.0f || texH * s.zoom > size.y + 1.0f;
+    float mmW = std::min(180.0f, size.x * 0.25f), mmH = mmW * texH / texW;
+    if (mmH > size.y * 0.3f) {
+        mmH = size.y * 0.3f;
+        mmW = mmH * texW / texH;
+    }
+    const ImVec2 mmMin(origin.x + size.x - mmW - 8.0f, origin.y + size.y - mmH - 8.0f);
+    const ImVec2 mmMax(mmMin.x + mmW, mmMin.y + mmH);
+    const bool inMinimap = showMinimap && canvasHovered && io.MousePos.x >= mmMin.x && io.MousePos.x <= mmMax.x &&
+                           io.MousePos.y >= mmMin.y && io.MousePos.y <= mmMax.y;
+    if (inMinimap && ImGui::IsItemClicked(ImGuiMouseButton_Left)) s.minimapDrag = true;
+    if (s.minimapDrag) {
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            const float ix = std::clamp((io.MousePos.x - mmMin.x) / mmW, 0.0f, 1.0f) * texW;
+            const float iy = std::clamp((io.MousePos.y - mmMin.y) / mmH, 0.0f, 1.0f) * texH;
+            s.offset = ImVec2(size.x * 0.5f - ix * s.zoom, size.y * 0.5f - iy * s.zoom);
+        } else {
+            s.minimapDrag = false;
+        }
+    }
+    const bool hovered = canvasHovered && !inMinimap && !s.minimapDrag;
     const ImVec2 mouse(io.MousePos.x - origin.x, io.MousePos.y - origin.y);
     if (hovered && io.MouseWheel != 0.0f) { // zoom around the cursor
         const ImVec2 at((mouse.x - s.offset.x) / s.zoom, (mouse.y - s.offset.y) / s.zoom);
@@ -262,7 +323,7 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
 
     if (routing) {
         // Press on a waypoint starts dragging it; press elsewhere may become a pan.
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+        if (hovered && ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
             if (hoverPoint >= 0) {
                 beginEdit(s);
                 s.dragPoint = hoverPoint;
@@ -297,7 +358,7 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
                 }
             }
         }
-    } else if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && onImage) {
+    } else if (hovered && ImGui::IsItemClicked(ImGuiMouseButton_Left) && onImage) {
         if (s.calibration.size() >= 2) s.calibration.clear();
         s.calibration.push_back(at);
         if (s.calibration.size() == 2) s.askDistance = true;
@@ -349,7 +410,26 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
             dl->AddLine(screen(points.back()), io.MousePos,
                         ImGui::GetColorU32(ui::WithAlpha(routing ? p.accent : p.info, 0.5f)), 2.0f);
     }
+    if (showMinimap) {
+        dl->AddRectFilled(ImVec2(mmMin.x - 2, mmMin.y - 2), ImVec2(mmMax.x + 2, mmMax.y + 2),
+                          ImGui::GetColorU32(ImVec4(0, 0, 0, 0.75f)), 3.0f);
+        dl->AddImage(tex.id, mmMin, mmMax);
+        auto mini = [&](const dnd::MapPoint& pt) {
+            return ImVec2(mmMin.x + static_cast<float>(pt.x) / texW * mmW,
+                          mmMin.y + static_cast<float>(pt.y) / texH * mmH);
+        };
+        for (std::size_t i = 1; i < s.route.size(); ++i)
+            dl->AddLine(mini(s.route[i - 1]), mini(s.route[i]), ImGui::GetColorU32(p.accent), 1.5f);
+        // The visible part of the map.
+        const dnd::MapPoint v0{-s.offset.x / s.zoom, -s.offset.y / s.zoom};
+        const dnd::MapPoint v1{(size.x - s.offset.x) / s.zoom, (size.y - s.offset.y) / s.zoom};
+        ImVec2 r0 = mini(v0), r1 = mini(v1);
+        r0 = ImVec2(std::max(r0.x, mmMin.x), std::max(r0.y, mmMin.y));
+        r1 = ImVec2(std::min(r1.x, mmMax.x), std::min(r1.y, mmMax.y));
+        dl->AddRect(r0, r1, ImGui::GetColorU32(p.text), 0.0f, 0, 1.5f);
+    }
     dl->PopClipRect();
+    if (inMinimap) ui::ShowTooltip("Click or drag to move the view");
     if (!hovered) return;
 
     // Tooltips: the hovered leg's distance, the total so far, or how to use the canvas.
@@ -371,7 +451,7 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         withCursor.push_back(at);
         ui::ShowTooltip(("Total with this leg: " + distance(dnd::routePixels(withCursor))).c_str());
     } else if (s.route.empty()) {
-        ui::Tooltip("Click to add waypoints. Drag to pan, scroll to zoom.");
+        ui::Tooltip("Click to add waypoints. Drag to pan, scroll to zoom.\nKeys: arrows / WASD pan, +/- zoom, F fits.");
     }
 }
 
@@ -463,6 +543,10 @@ bool DrawMapRouteWindow(float* miles) {
         redoEdit(s);
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_EXPAND, "Fit the map to the window")) s.zoom = 0.0f;
+    ImGui::SameLine();
+    ImGui::BeginDisabled(s.route.size() < 2);
+    if (ui::IconButton(ICON_FA_MAGNIFYING_GLASS_LOCATION, "Fit the route (F)")) s.fitRoute = true;
+    ImGui::EndDisabled();
 
     const dnd::MapScale scale = currentScale(s);
     const bool fromLeaflet = !(s.saved.count(s.key) && s.saved.at(s.key).valid()) && s.leafletScale.valid();
