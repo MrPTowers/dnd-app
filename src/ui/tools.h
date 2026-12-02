@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/changelog.h"
 #include "core/encounter.h"
 #include "core/player_view.h"
 #include "core/quests.h"
@@ -42,7 +43,8 @@ void DrawLootPage(ToolContext& ctx);
 void DrawSettingsPage(ToolContext& ctx);
 // "What's new" after an update (changes since the last version the user saw).
 void DrawWhatsNewDialog(ToolContext& ctx);
-void ShowWhatsNew(); // open it for the current version (screenshots)
+void DrawChangelog(const std::vector<dnd::ChangelogEntry>& entries); // version headings + notes
+void ShowWhatsNew();                                                 // open it for the current version (screenshots)
 void DrawCampaignPage(ToolContext& ctx);
 void DrawNotesPage(ToolContext& ctx);
 void DrawDicePage(ToolContext& ctx);

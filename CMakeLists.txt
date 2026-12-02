@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.24.0 LANGUAGES CXX)
+project(DND-App VERSION 0.24.1 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -79,6 +79,7 @@ add_library(dnd_core STATIC
     src/core/symbiote_link.cpp
     src/core/talespire_follow.cpp
     src/core/tunnel.cpp
+    src/core/app_update.cpp
     src/core/changelog.cpp
     src/core/data_update.cpp
     src/core/homebrew.cpp
@@ -189,6 +190,7 @@ if(DND_BUILD_APP)
         src/ui/monster_builder.cpp
     src/ui/symbiote.cpp
     src/ui/internet_share.cpp
+    src/ui/app_update.cpp
         src/ui/reference_view.cpp
         src/ui/reference_page.cpp
         src/ui/tables_page.cpp
@@ -207,6 +209,9 @@ if(DND_BUILD_APP)
     target_include_directories(qrcodegen SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/external/qrcodegen)
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui qrcodegen nlohmann_json::nlohmann_json)
     target_compile_definitions(${PROJECT_NAME} PRIVATE DND_APP_VERSION="${PROJECT_VERSION}")
+    if(DND_RELEASE_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+        target_compile_definitions(${PROJECT_NAME} PRIVATE DND_RELEASE_BUILD=1) # updates itself
+    endif()
     # CHANGELOG.md is compiled in (Settings > About, "What's new"), in chunks MSVC accepts.
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md)
     file(READ ${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md DND_CHANGELOG)
@@ -291,6 +296,7 @@ if(DND_BUILD_TESTS)
     tests/test_symbiote_link.cpp
     tests/test_talespire_follow.cpp
     tests/test_tunnel.cpp
+    tests/test_app_update.cpp
         tests/test_changelog.cpp
         tests/test_data_update.cpp
         tests/test_homebrew.cpp

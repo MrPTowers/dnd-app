@@ -1,0 +1,58 @@
+#include "test_framework.h"
+
+#include "core/app_update.h"
+#include "core/storage.h"
+
+#include <filesystem>
+
+TEST(app_update_parse_release) {
+    const std::string json =
+        R"({"tag_name":"v0.25.0","html_url":"https://github.com/MrPTowers/dnd-app/releases/tag/v0.25.0",
+        "draft":false,"prerelease":false,"assets":[
+        {"name":"DnD-Toolbox-0.25.0-x86_64.AppImage","size":1000,"browser_download_url":"https://example.com/a"},
+        {"name":"DnD-Toolbox-0.25.0-windows-portable.zip","size":2000,"browser_download_url":"https://example.com/w"}]})";
+    const auto win = dnd::parseLatestRelease(json, "-windows-portable.zip");
+    CHECK(win && win->version == "0.25.0" && win->assetUrl == "https://example.com/w" && win->assetSize == 2000);
+    CHECK(win->pageUrl.find("v0.25.0") != std::string::npos);
+    const auto lin = dnd::parseLatestRelease(json, "-x86_64.AppImage");
+    CHECK(lin && lin->assetName == "DnD-Toolbox-0.25.0-x86_64.AppImage");
+    const auto none = dnd::parseLatestRelease(json, "-macos.dmg");
+    CHECK(none && none->assetUrl.empty());
+    CHECK(!dnd::parseLatestRelease(R"({"message":"Not Found"})", ".zip"));
+    CHECK(!dnd::parseLatestRelease("not json", ".zip"));
+    CHECK(!dnd::parseLatestRelease(R"({"tag_name":"v1.0.0","prerelease":true})", ".zip"));
+    CHECK(dnd::releaseChangelogUrl("0.25.0").find("/v0.25.0/CHANGELOG.md") != std::string::npos);
+}
+
+TEST(app_update_due) {
+    CHECK(dnd::updateCheckDue(0, 1000));
+    CHECK(!dnd::updateCheckDue(1000, 1000 + 3600));
+    CHECK(dnd::updateCheckDue(1000, 1000 + 24 * 3600));
+}
+
+TEST(app_update_install_files) {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "dnd_app_update_test";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    const fs::path install = root / "install", fresh = root / "new";
+    dnd::writeFileAtomic((install / "app.exe").string(), "old exe");
+    dnd::writeFileAtomic((install / "assets" / "a.txt").string(), "old a");
+    dnd::writeFileAtomic((install / "assets" / "mine.txt").string(), "user file");
+    dnd::writeFileAtomic((fresh / "app.exe").string(), "new exe");
+    dnd::writeFileAtomic((fresh / "assets" / "a.txt").string(), "new a");
+    dnd::writeFileAtomic((fresh / "assets" / "b.txt").string(), "new b");
+    const std::string list = (root / "old.txt").string();
+
+    CHECK(dnd::installUpdateFiles(fresh.string(), install.string(), list).empty());
+    CHECK(dnd::readFile((install / "app.exe").string()).value_or("") == "new exe");
+    CHECK(dnd::readFile((install / "assets" / "b.txt").string()).value_or("") == "new b");
+    CHECK(dnd::readFile((install / "assets" / "mine.txt").string()).value_or("") == "user file");
+    CHECK(fs::exists(install / "app.exe.old-update"));
+
+    dnd::removeOldUpdateFiles(list);
+    CHECK(!fs::exists(install / "app.exe.old-update") && !fs::exists(install / "assets" / "a.txt.old-update"));
+    CHECK(!fs::exists(list) && fs::exists(install / "assets" / "mine.txt"));
+    CHECK(!dnd::installUpdateFiles((root / "missing").string(), install.string(), list).empty());
+    fs::remove_all(root, ec);
+}

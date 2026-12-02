@@ -2,6 +2,7 @@
 #include "core/log.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
+#include "ui/app_update.h"
 #include "ui/application.h"
 #include "ui/fonts.h"
 #include "ui/markdown_view.h"
@@ -223,10 +224,13 @@ void DrawSettingsPage(ToolContext& ctx) {
 
     ui::BeginCard("about", "About", ICON_FA_CIRCLE_INFO);
     DrawAbout();
+    DrawUpdateSettings(ctx);
     ui::EndCard();
 }
 
 void ShowWhatsNew() { WhatsNewForced() = true; }
+
+void DrawChangelog(const std::vector<dnd::ChangelogEntry>& entries) { DrawChangelogEntries(entries); }
 
 void DrawWhatsNewDialog(ToolContext& ctx) {
     static bool checked = false, open = false;

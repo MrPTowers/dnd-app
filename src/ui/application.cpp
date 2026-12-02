@@ -10,6 +10,7 @@
 #include "core/rng.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
+#include "ui/app_update.h"
 #include "ui/autosave.h"
 #include "ui/campaign_store.h"
 #include "ui/fivetools_store.h"
@@ -633,6 +634,7 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
         ImGui::SameLine(0, 24);
         DrawSymbioteStatus();
     }
+    DrawUpdateStatus();
 
     const std::string right = std::string("Settings: ") + dnd::userConfigDir() + "    v" DND_APP_VERSION;
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize(right.c_str()).x - 12.0f);
@@ -939,6 +941,9 @@ void DrawWindowBorder(const ImGuiViewport* vp) {
 } // namespace
 
 void SetWindowControls(WindowControls controls) { g_window = std::move(controls); }
+void RequestQuit() {
+    if (g_window.close) g_window.close();
+}
 bool CustomFrameActive() { return g_customFrame; }
 void SetCustomFrameActive(bool active) { g_customFrame = active; }
 void RequestCustomFrame(bool custom) {
@@ -1058,6 +1063,7 @@ void RenderUI() {
     (void)symbioteReady;
     SymbioteTick();
     InternetSharingTick();
+    AppUpdateTick(ctx);
     ui::DrawConfirmDialog();
     DrawToasts();
     AutosaveTick();

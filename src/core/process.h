@@ -32,6 +32,11 @@ private:
 #endif
 };
 
+// This program's full path ("" if unknown).
+std::string executablePath();
+// Starts a program that keeps running after this app exits (used to restart after an update).
+bool launchDetached(const std::vector<std::string>& args);
+
 // Downloads `url` to `outPath` with curl. Returns "" on success, otherwise an error message.
 std::string downloadFile(const std::string& url, const std::string& outPath);
 

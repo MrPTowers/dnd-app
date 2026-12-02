@@ -30,8 +30,10 @@
 
 #include "core/config.h"
 #include "core/log.h"
+#include "core/process.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
+#include "ui/app_update.h"
 #include "ui/application.h"
 #include "ui/autosave.h"
 #include "ui/fonts.h"
@@ -313,5 +315,10 @@ int main(int argc, char** argv) {
 
     glfwDestroyWindow(window);
     glfwTerminate();
+    // After an update: start the new build once this one has saved everything.
+    if (const std::string program = MyApp::TakeRestartProgram(); !program.empty()) {
+        dnd::log::info("Restarting: " + program);
+        dnd::launchDetached({program});
+    }
     return 0;
 }
