@@ -255,6 +255,38 @@ JourneyPosition journeyPosition(const std::vector<double>& legMiles, const std::
     return pos;
 }
 
+JourneyPosition positionAtMiles(const std::vector<double>& legMiles, double miles) {
+    JourneyPosition pos;
+    double left = std::max(0.0, miles);
+    for (std::size_t i = 0; i < legMiles.size(); ++i) {
+        if (left < legMiles[i] - 1e-9) {
+            pos.leg = i;
+            pos.t = legMiles[i] > 0 ? left / legMiles[i] : 0.0;
+            pos.miles += left;
+            return pos;
+        }
+        left -= legMiles[i];
+        pos.miles += legMiles[i];
+    }
+    pos.leg = legMiles.size();
+    pos.arrived = true;
+    return pos;
+}
+
+double milesToDays(const std::vector<double>& legMiles, const std::vector<RouteLeg>& legs, const TravelSpeeds& speeds,
+                   const JourneyOptions& options, double miles) {
+    const double perDay = std::clamp(options.hoursPerDay, 1.0, 24.0);
+    const double factor = paceFactor(options.pace);
+    double left = std::max(0.0, miles), days = 0;
+    for (std::size_t i = 0; i < legs.size() && i < legMiles.size() && left > 0; ++i) {
+        const double part = std::min(left, legMiles[i]);
+        const bool allDay = options.shipsAllDay && legs[i].mode == TravelMode::Ship;
+        days += legHours(part, legs[i], speeds, factor) / (allDay ? 24.0 : perDay);
+        left -= part;
+    }
+    return days;
+}
+
 std::string serializeLegs(const std::vector<RouteLeg>& legs) {
     std::string out;
     for (std::size_t i = 0; i < legs.size(); ++i) {

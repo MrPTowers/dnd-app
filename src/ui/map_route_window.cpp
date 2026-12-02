@@ -71,7 +71,9 @@ struct MapRouteState {
     bool terrainDirty = false;                          // painted since the last save
     struct Journey {
         bool active = false;
-        double progress = 0; // travel days done (planJourney units)
+        double miles = 0;    // distance covered so far
+        float stopHours = 4; // "Stop early": hours travelled before camping
+        std::string reason;  // why they stopped (encounter, detour...)
         int day = 1;         // journey day (1-based)
         std::vector<std::string> log;
     } trip;
@@ -252,8 +254,7 @@ dnd::JourneyResult planCurrentJourney(MapRouteState& s) {
 
 // The party's position on the route during a journey.
 dnd::JourneyPosition partyPosition(MapRouteState& s, dnd::MapPoint* at) {
-    const dnd::JourneyPosition pos =
-        dnd::journeyPosition(legMilesOf(s), s.legs, travelSpeeds(), s.journey, s.trip.progress);
+    const dnd::JourneyPosition pos = dnd::positionAtMiles(legMilesOf(s), s.trip.miles);
     if (at && !s.route.empty()) {
         if (pos.leg + 1 >= s.route.size()) {
             *at = s.route.back();
@@ -424,7 +425,7 @@ void saveRoute(MapRouteState& s, bool quiet = false) {
     route.legs = s.legs;
     route.journey = s.trip.active;
     route.journeyDay = s.trip.day;
-    route.journeyProgress = s.trip.progress;
+    route.journeyMiles = s.trip.miles;
     route.journeyOptions = s.journey;
     route.journeyLog = s.trip.log;
     if (route.name.empty()) route.name = "Route";
@@ -711,6 +712,26 @@ void saveJourney(MapRouteState& s) {
     if (!s.editing.empty() && vaultStore().ready()) saveRoute(s, true);
 }
 
+// Travels `dayFraction` of a travel day from where the party is, logs it and ends the day (the
+// World calendar moves on a day). Pace and terrain changes apply from here on.
+void travelDay(MapRouteState& s, double dayFraction, const std::string& note) {
+    const std::vector<double> legMiles = legMilesOf(s);
+    const dnd::JourneyPosition before = dnd::positionAtMiles(legMiles, s.trip.miles);
+    const double days = dnd::milesToDays(legMiles, s.legs, travelSpeeds(), s.journey, s.trip.miles) + dayFraction;
+    const dnd::JourneyPosition now = dnd::journeyPosition(legMiles, s.legs, travelSpeeds(), s.journey, days);
+    s.trip.miles = now.miles;
+    char text[96];
+    std::snprintf(text, sizeof(text), "travelled %.1f miles%s", now.miles - before.miles,
+                  now.arrived ? ", arrived" : "");
+    journeyLog(s, text + (note.empty() ? std::string() : " (" + note + ")"));
+    const std::vector<std::string> stops = routeStops(s);
+    for (std::size_t i = before.leg + 1; i < stops.size() && i <= now.leg; ++i)
+        if (!stops[i].empty()) journeyLog(s, "reached " + stops[i]);
+    ++s.trip.day;
+    ++s.pendingDays;
+    saveJourney(s);
+}
+
 // Start journey / Day N, Next day, encounter check and the day's log.
 void DrawJourneyControls(MapRouteState& s) {
     const Palette& p = palette();
@@ -733,23 +754,7 @@ void DrawJourneyControls(MapRouteState& s) {
     ui::Tooltip("The journey: log, checks and end");
     ImGui::SameLine();
     ImGui::BeginDisabled(pos.arrived);
-    if (ui::PrimaryButton(ICON_FA_FORWARD "  Next day")) {
-        const dnd::JourneyResult plan = planCurrentJourney(s);
-        const double before = pos.miles;
-        s.trip.progress = std::min(s.trip.progress + 1.0, plan.days);
-        ++s.trip.day;
-        ++s.pendingDays;
-        dnd::MapPoint unused;
-        const dnd::JourneyPosition now = partyPosition(s, &unused);
-        char text[96];
-        std::snprintf(text, sizeof(text), "travelled %.1f miles%s", now.miles - before, now.arrived ? ", arrived" : "");
-        journeyLog(s, text);
-        // Stops reached today.
-        const std::vector<std::string> stops = routeStops(s);
-        for (std::size_t i = pos.leg + 1; i <= std::min(now.leg, stops.size() - 1) && i < stops.size(); ++i)
-            if (!stops[i].empty()) journeyLog(s, "reached " + stops[i]);
-        saveJourney(s);
-    }
+    if (ui::PrimaryButton(ICON_FA_FORWARD "  Next day")) travelDay(s, 1.0, "");
     ImGui::EndDisabled();
     ui::Tooltip(pos.arrived ? "Arrived"
                             : "Travel one day: moves the marker and advances the World calendar and weather");
@@ -769,6 +774,47 @@ void DrawJourneyControls(MapRouteState& s) {
             saveJourney(s);
         }
         ui::Tooltip("Roll a d20 for a random encounter; you decide what it means");
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_CAMPGROUND "  Rest a day")) {
+            journeyLog(s, "rested");
+            ++s.trip.day;
+            ++s.pendingDays;
+            saveJourney(s);
+        }
+        ui::Tooltip("Stay put for a day (the calendar and weather still move on)");
+
+        // Interruptions: stop part-way through the day, or change the route ahead.
+        ImGui::BeginDisabled(pos.arrived);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
+        const float perDay = static_cast<float>(std::clamp(s.journey.hoursPerDay, 1.0, 24.0));
+        s.trip.stopHours = std::clamp(s.trip.stopHours, 0.0f, perDay);
+        ImGui::SliderFloat("##stop_hours", &s.trip.stopHours, 0.0f, perDay, "%.1f hours");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+        ImGui::InputTextWithHint("##reason", "Why (encounter, detour...)", &s.trip.reason);
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_HAND "  Stop and camp")) {
+            travelDay(s, s.trip.stopHours / perDay,
+                      dnd::trim(s.trip.reason).empty() ? "stopped early" : dnd::trim(s.trip.reason));
+            s.trip.reason.clear();
+        }
+        ui::Tooltip("Travel only this many hours today, then make camp");
+        if (ImGui::Button(ICON_FA_ROUTE "  Change the plan")) {
+            dnd::MapPoint party;
+            const dnd::JourneyPosition here = partyPosition(s, &party);
+            if (here.t > 1e-6 && here.leg + 1 < s.route.size()) { // pin the party's spot so the route ahead can change
+                beginEdit(s);
+                fitLegs(s);
+                s.legs.insert(s.legs.begin() + static_cast<std::ptrdiff_t>(here.leg), s.legs[here.leg]);
+                s.route.insert(s.route.begin() + static_cast<std::ptrdiff_t>(here.leg) + 1, party);
+            }
+            journeyLog(s, "changed the plan");
+            s.mode = 0;
+            Toast("Edit the waypoints ahead of the party; the distance already travelled stays", ToastKind::Info);
+            ImGui::CloseCurrentPopup();
+        }
+        ui::Tooltip("Add a waypoint where the party is, so you can move, add or remove the ones ahead");
+        ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::BeginDisabled(s.trip.log.empty());
         if (ImGui::Button(ICON_FA_BOOK "  Log to session")) {
@@ -865,7 +911,7 @@ void DrawSavedRoutes(MapRouteState& s) {
                 s.trip = {};
                 s.trip.active = r.route.journey;
                 s.trip.day = r.route.journeyDay;
-                s.trip.progress = r.route.journeyProgress;
+                s.trip.miles = r.route.journeyMiles;
                 s.trip.log = r.route.journeyLog;
                 if (r.route.journey) s.journey = r.route.journeyOptions;
                 s.editing = r.path;
