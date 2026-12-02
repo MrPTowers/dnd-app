@@ -207,6 +207,8 @@ std::string serializeRouteBlock(const SavedRoute& route) {
         for (std::size_t i = 0; i < route.stops.size(); ++i) out << (i ? "; " : " ") << route.stops[i];
         out << "\n";
     }
+    if (!route.legs.empty() && route.legs.size() + 1 == route.points.size())
+        out << "legs: " << serializeLegs(route.legs) << "\n";
     return out.str();
 }
 
@@ -241,9 +243,11 @@ std::optional<SavedRoute> parseRouteBlock(const std::string& code) {
                                         std::strtod(part.c_str() + comma + 1, nullptr)});
             }
         if (key == "stops") route.stops = split(value);
+        if (key == "legs") route.legs = parseLegs(value);
     }
     if (route.map.empty() || route.points.empty()) return std::nullopt;
     if (route.stops.size() != route.points.size()) route.stops.clear();
+    if (route.legs.size() + 1 != route.points.size()) route.legs.clear();
     return route;
 }
 
@@ -256,7 +260,7 @@ std::optional<SavedRoute> findRouteBlock(const std::string& markdown) {
     return parseRouteBlock(markdown.substr(body + 1, end == std::string::npos ? std::string::npos : end - body - 1));
 }
 
-std::string routeNoteText(const SavedRoute& route, const MapScale& scale) {
+std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const TravelSpeeds& speeds) {
     Note note = Note::parse("");
     note.setList("tags", {"route", "dnd-toolbox/route"});
     note.set("map", "[[" + route.map + "]]");
@@ -273,15 +277,42 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale) {
         return std::string(buffer);
     };
     std::string body = "# " + route.name + "\n\n![[" + route.map + "]]\n\n";
+    const bool withLegs = route.legs.size() + 1 == route.points.size();
+    auto hours = [](double h) {
+        char buffer[32];
+        std::snprintf(buffer, sizeof(buffer), "%.1f", h);
+        return std::string(buffer);
+    };
     if (route.points.size() >= 2) {
-        body += scale.valid() ? "| Leg | From | To | Miles |\n| --- | --- | --- | --- |\n"
-                              : "| Leg | From | To |\n| --- | --- | --- |\n";
+        body += "| Leg | From | To |";
+        if (withLegs) body += " Terrain | Travel |";
+        if (scale.valid()) body += withLegs ? " Miles | Hours |" : " Miles |";
+        body += "\n|";
+        const int columns = 3 + (withLegs ? 2 : 0) + (scale.valid() ? (withLegs ? 2 : 1) : 0);
+        for (int c = 0; c < columns; ++c) body += " --- |";
+        body += "\n";
+        double totalHours = 0;
         for (std::size_t i = 1; i < route.points.size(); ++i) {
             body += "| " + std::to_string(i) + " | " + stop(i - 1) + " | " + stop(i) + " |";
-            if (scale.valid()) body += " " + miles(routePixels({route.points[i - 1], route.points[i]})) + " |";
+            const double px = routePixels({route.points[i - 1], route.points[i]});
+            if (withLegs)
+                body += std::string(" ") + terrainName(route.legs[i - 1].terrain) + " | " +
+                        travelModeName(route.legs[i - 1].mode) + " |";
+            if (scale.valid()) {
+                body += " " + miles(px) + " |";
+                if (withLegs) {
+                    const double h = legHours(scale.miles(px), route.legs[i - 1], speeds);
+                    totalHours += h;
+                    body += " " + hours(h) + " |";
+                }
+            }
             body += "\n";
         }
-        if (scale.valid()) body += "\n**Total:** " + miles(routePixels(route.points)) + " miles\n";
+        if (scale.valid()) {
+            body += "\n**Total:** " + miles(routePixels(route.points)) + " miles";
+            if (withLegs) body += ", " + hours(totalHours) + " hours at a normal pace";
+            body += "\n";
+        }
     }
     std::vector<std::string> places;
     if (named)

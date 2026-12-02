@@ -4,6 +4,8 @@
 // (set by clicking two points a known distance apart, or from a Leaflet block), unit
 // conversion to miles, and the saved scale of each map.
 
+#include "core/travel_legs.h"
+
 #include <istream>
 #include <map>
 #include <optional>
@@ -68,20 +70,23 @@ std::vector<LeafletMap> findLeafletMaps(const std::string& markdown);
 //   color: #d4a24c
 //   points: 100,100; 500,150.5; 700,500
 //   stops: ; Ravenmoor;        (a place name per point, "" = none; optional)
+//   legs: road foot; forest mounted   (terrain and travel mode per leg; optional)
 struct SavedRoute {
     std::string name;
     std::string map;   // vault-relative image path
     std::string color; // "#rrggbb", "" = default
     std::vector<MapPoint> points;
     std::vector<std::string> stops; // empty, or one per point
+    std::vector<RouteLeg> legs;     // empty, or one per leg (points - 1)
 };
 std::string serializeRouteBlock(const SavedRoute& route);
 std::optional<SavedRoute> parseRouteBlock(const std::string& code);
 // The first ```dnd-route block in a note's markdown.
 std::optional<SavedRoute> findRouteBlock(const std::string& markdown);
-// The whole note: frontmatter (tags, map link), title, the map embedded, a table of legs (miles
-// when the scale is known), links to the places it stops at, and the route block.
-std::string routeNoteText(const SavedRoute& route, const MapScale& scale);
+// The whole note: frontmatter (tags, map link), title, the map embedded, a table of legs (terrain,
+// travel mode, and miles and hours when the scale is known), links to the places it stops at, and
+// the route block.
+std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const TravelSpeeds& speeds = {});
 
 // Named places marked on a map, kept in one note per map inside a ```dnd-map block:
 //   map: Maps/Sagar.png

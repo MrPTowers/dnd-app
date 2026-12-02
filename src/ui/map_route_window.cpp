@@ -9,6 +9,7 @@
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/user_paths.h"
+#include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
@@ -62,12 +63,17 @@ struct MapRouteState {
     std::map<std::string, dnd::MapScale> saved;
     bool savedLoaded = false;
     std::vector<dnd::MapPoint> route;
-    std::vector<std::vector<dnd::MapPoint>> undo, redo; // route edits
-    int dragPoint = -1;                                 // waypoint being dragged
-    bool panning = false;                               // left-drag on empty map
-    bool minimapDrag = false;                           // dragging the view rectangle on the minimap
-    bool fitRoute = false;                              // fit the route (or the map) on the next frame
-    int mode = 0;                                       // 0 route, 1 set the scale
+    std::vector<dnd::RouteLeg> legs; // terrain and travel mode per leg (route.size() - 1)
+    struct Snapshot {
+        std::vector<dnd::MapPoint> points;
+        std::vector<dnd::RouteLeg> legs;
+    };
+    std::vector<Snapshot> undo, redo; // route edits
+    int dragPoint = -1;               // waypoint being dragged
+    bool panning = false;             // left-drag on empty map
+    bool minimapDrag = false;         // dragging the view rectangle on the minimap
+    bool fitRoute = false;            // fit the route (or the map) on the next frame
+    int mode = 0;                     // 0 route, 1 set the scale
     std::vector<dnd::MapPoint> calibration;
     std::vector<dnd::MapPoint> ruler; // ruler mode: up to two points
     dnd::MapPlaces places;            // places marked on the current map
@@ -168,6 +174,7 @@ void selectMap(MapRouteState& s, const std::string& path, const std::string& key
     s.key = key;
     s.leafletScale = leaflet;
     s.route.clear();
+    s.legs.clear();
     s.undo.clear();
     s.redo.clear();
     s.dragPoint = -1;
@@ -188,24 +195,35 @@ dnd::MapScale currentScale(const MapRouteState& s) {
     return s.leafletScale;
 }
 
+// Keeps one leg per pair of waypoints; new legs copy the last one (on foot, open ground at first).
+void fitLegs(MapRouteState& s) {
+    const std::size_t want = s.route.size() < 2 ? 0 : s.route.size() - 1;
+    const dnd::RouteLeg last = s.legs.empty() ? dnd::RouteLeg{} : s.legs.back();
+    s.legs.resize(want, last);
+}
+
+dnd::TravelSpeeds travelSpeeds() { return dnd::parseTravelSpeeds(settings().travelSpeeds); }
+
 // Call before changing the route, so the change can be undone.
 void beginEdit(MapRouteState& s) {
-    s.undo.push_back(s.route);
+    s.undo.push_back({s.route, s.legs});
     if (s.undo.size() > 200) s.undo.erase(s.undo.begin());
     s.redo.clear();
 }
 
 void undoEdit(MapRouteState& s) {
     if (s.undo.empty()) return;
-    s.redo.push_back(s.route);
-    s.route = s.undo.back();
+    s.redo.push_back({s.route, s.legs});
+    s.route = s.undo.back().points;
+    s.legs = s.undo.back().legs;
     s.undo.pop_back();
 }
 
 void redoEdit(MapRouteState& s) {
     if (s.redo.empty()) return;
-    s.undo.push_back(s.route);
-    s.route = s.redo.back();
+    s.undo.push_back({s.route, s.legs});
+    s.route = s.redo.back().points;
+    s.legs = s.redo.back().legs;
     s.redo.pop_back();
 }
 
@@ -327,8 +345,9 @@ void savePlaces(MapRouteState& s) {
 
 void saveRoute(MapRouteState& s) {
     const dnd::VaultIndex& index = vaultStore().index();
+    fitLegs(s);
     dnd::SavedRoute route{dnd::trim(s.routeName), s.key, s.routeColor.empty() ? freeColor(s) : s.routeColor, s.route,
-                          routeStops(s)};
+                          routeStops(s),          s.legs};
     if (route.name.empty()) route.name = "Route";
     std::string rel = s.editing;
     if (rel.empty()) {
@@ -340,7 +359,8 @@ void saveRoute(MapRouteState& s) {
         }
     }
     std::string error;
-    if (!dnd::writeFileAtomic(index.absolutePath(rel), dnd::routeNoteText(route, currentScale(s)), &error)) {
+    if (!dnd::writeFileAtomic(index.absolutePath(rel), dnd::routeNoteText(route, currentScale(s), travelSpeeds()),
+                              &error)) {
         Toast("Couldn't save the route: " + error, ToastKind::Error);
         return;
     }
@@ -438,6 +458,125 @@ void DrawPlacePopup(MapRouteState& s) {
     ImGui::EndPopup();
 }
 
+bool TerrainCombo(const char* id, dnd::Terrain* terrain, float width) {
+    int index = static_cast<int>(*terrain);
+    ImGui::SetNextItemWidth(width);
+    const bool changed = ImGui::Combo(
+        id, &index, [](void*, int i) { return dnd::terrainName(static_cast<dnd::Terrain>(i)); }, nullptr,
+        static_cast<int>(dnd::Terrain::Count));
+    if (changed) *terrain = static_cast<dnd::Terrain>(index);
+    return changed;
+}
+
+bool ModeCombo(const char* id, dnd::TravelMode* mode, float width) {
+    int index = static_cast<int>(*mode);
+    ImGui::SetNextItemWidth(width);
+    const bool changed = ImGui::Combo(
+        id, &index, [](void*, int i) { return dnd::travelModeName(static_cast<dnd::TravelMode>(i)); }, nullptr,
+        static_cast<int>(dnd::TravelMode::Count));
+    if (changed) *mode = static_cast<dnd::TravelMode>(index);
+    return changed;
+}
+
+// The Legs popup: terrain and travel mode of each leg, and the speed of each mode.
+void DrawLegsPopup(MapRouteState& s) {
+    if (!ImGui::BeginPopup("##route_legs")) return;
+    fitLegs(s);
+    const dnd::MapScale scale = currentScale(s);
+    dnd::TravelSpeeds speeds = travelSpeeds();
+    const float combo = ImGui::GetFontSize() * 9.0f;
+    const std::vector<std::string> stops = routeStops(s);
+    auto stopName = [&](std::size_t i) {
+        if (i < stops.size() && !stops[i].empty()) return stops[i];
+        return i == 0                    ? std::string("Start")
+               : i + 1 == s.route.size() ? std::string("End")
+                                         : "Waypoint " + std::to_string(i + 1);
+    };
+
+    ui::SectionLabel("All legs");
+    dnd::RouteLeg all = s.legs.empty() ? dnd::RouteLeg{} : s.legs.front();
+    if (TerrainCombo("##all_terrain", &all.terrain, combo)) {
+        beginEdit(s);
+        for (auto& leg : s.legs) leg.terrain = all.terrain;
+    }
+    ImGui::SameLine();
+    if (ModeCombo("##all_mode", &all.mode, combo)) {
+        beginEdit(s);
+        for (auto& leg : s.legs) leg.mode = all.mode;
+    }
+    ui::Tooltip("Set every leg at once");
+
+    ImGui::Spacing();
+    const int columns = scale.valid() ? 5 : 3;
+    if (ImGui::BeginTable("##legs", columns, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit)) {
+        ImGui::TableSetupColumn("Leg");
+        ImGui::TableSetupColumn("Terrain");
+        ImGui::TableSetupColumn("Travel");
+        if (scale.valid()) {
+            ImGui::TableSetupColumn("Miles");
+            ImGui::TableSetupColumn("Hours");
+        }
+        ImGui::TableHeadersRow();
+        double totalHours = 0;
+        for (std::size_t i = 0; i < s.legs.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%d. %s - %s", static_cast<int>(i) + 1, stopName(i).c_str(), stopName(i + 1).c_str());
+            ImGui::TableNextColumn();
+            dnd::RouteLeg leg = s.legs[i];
+            if (TerrainCombo("##terrain", &leg.terrain, combo)) {
+                beginEdit(s);
+                s.legs[i] = leg;
+            }
+            ImGui::TableNextColumn();
+            if (ModeCombo("##mode", &leg.mode, combo)) {
+                beginEdit(s);
+                s.legs[i] = leg;
+            }
+            if (scale.valid()) {
+                const double miles = scale.miles(dnd::routePixels({s.route[i], s.route[i + 1]}));
+                const double hours = dnd::legHours(miles, s.legs[i], speeds);
+                totalHours += hours;
+                ImGui::TableNextColumn();
+                ImGui::Text("%.1f", miles);
+                ImGui::TableNextColumn();
+                ImGui::Text("%.1f", hours);
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+        if (scale.valid())
+            ImGui::TextDisabled("%.1f hours of travel at a normal pace. Forest, hills, mountains, swamp and arctic "
+                                "halve land speed.",
+                                totalHours);
+    }
+
+    if (ImGui::TreeNode("Speeds (miles per hour at a normal pace)")) {
+        bool changed = false;
+        for (int m = 0; m < static_cast<int>(dnd::TravelMode::Count); ++m) {
+            if (static_cast<dnd::TravelMode>(m) == dnd::TravelMode::Portal) continue;
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+            changed |= ImGui::InputDouble(dnd::travelModeName(static_cast<dnd::TravelMode>(m)), &speeds.mph[m], 0.5,
+                                          1.0, "%.1f");
+            speeds.mph[m] = std::clamp(speeds.mph[m], 0.1, 100.0);
+        }
+        if (ImGui::SmallButton("Reset to the rules")) {
+            speeds = dnd::TravelSpeeds{};
+            changed = true;
+        }
+        if (changed) {
+            settings().travelSpeeds = serializeTravelSpeeds(speeds);
+            saveSettings();
+        }
+        ImGui::TextDisabled("Rules: walking 3 mph (also mounts and wagons over a day), rowboat 1.5,\n"
+                            "sailing ship 2, airship 8. Portals take no time.");
+        ImGui::TreePop();
+    }
+    ImGui::EndPopup();
+}
+
 // Save button, the map's saved routes (show / edit / open) and the save popup.
 void DrawSavedRoutes(MapRouteState& s) {
     const Palette& p = palette();
@@ -454,6 +593,12 @@ void DrawSavedRoutes(MapRouteState& s) {
     if (ImGui::Button(label.c_str())) ImGui::OpenPopup("##saved_routes");
     ImGui::EndDisabled();
     ui::Tooltip("Saved routes on this map: show, edit or open them");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(s.route.size() < 2);
+    if (ImGui::Button(ICON_FA_MOUNTAIN_SUN "  Legs")) ImGui::OpenPopup("##route_legs");
+    ImGui::EndDisabled();
+    ui::Tooltip("Terrain and travel mode of each leg, and travel speeds");
+    DrawLegsPopup(s);
     if (ImGui::BeginPopup("##saved_routes")) {
         for (std::size_t i = 0; i < s.routes.size(); ++i) {
             LoadedRoute& r = s.routes[i];
@@ -471,6 +616,7 @@ void DrawSavedRoutes(MapRouteState& s) {
             if (ui::IconButton(ICON_FA_PEN, "Edit this route")) {
                 beginEdit(s);
                 s.route = r.route.points;
+                s.legs = r.route.legs;
                 s.editing = r.path;
                 s.routeName = r.route.name;
                 s.routeColor = r.route.color;
@@ -488,6 +634,7 @@ void DrawSavedRoutes(MapRouteState& s) {
         if (ImGui::Selectable(ICON_FA_PLUS "  New route")) {
             beginEdit(s);
             s.route.clear();
+            s.legs.clear();
             s.editing.clear();
             s.routeName.clear();
             s.routeColor.clear();
@@ -689,7 +836,8 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
                                                                   std::clamp(target.y, 0.0, static_cast<double>(texH))};
             } else {
                 if (io.MouseDragMaxDistanceSqr[0] < 16.0f) { // a click, not a move: drop the undo step
-                    s.route = s.undo.back();
+                    s.route = s.undo.back().points;
+                    s.legs = s.undo.back().legs;
                     s.undo.pop_back();
                 }
                 s.dragPoint = -1;
@@ -703,10 +851,13 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
                 s.panning = false;
                 if (clickRelease && hovered && onImage) { // a click: insert on a leg, or add at the end
                     beginEdit(s);
-                    if (hoverLeg >= 0)
+                    if (hoverLeg >= 0) {
+                        fitLegs(s);
+                        s.legs.insert(s.legs.begin() + hoverLeg, s.legs[static_cast<std::size_t>(hoverLeg)]);
                         s.route.insert(s.route.begin() + hoverLeg + 1, snap ? target : onLeg);
-                    else
+                    } else {
                         s.route.push_back(target);
+                    }
                 }
             }
         }
@@ -728,7 +879,10 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         if (routing && !s.route.empty()) {
             const int under = dnd::nearestPoint(s.route, at, grab);
             beginEdit(s);
-            s.route.erase(s.route.begin() + (under >= 0 ? under : static_cast<int>(s.route.size()) - 1));
+            const int gone = under >= 0 ? under : static_cast<int>(s.route.size()) - 1;
+            fitLegs(s);
+            if (!s.legs.empty()) s.legs.erase(s.legs.begin() + std::min(gone, static_cast<int>(s.legs.size()) - 1));
+            s.route.erase(s.route.begin() + gone);
         }
         if (s.mode == 1 && !s.calibration.empty()) s.calibration.pop_back();
         if (s.mode == 2) s.ruler.clear();
@@ -844,9 +998,17 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         ui::Tooltip("Click two points a known distance apart\n(e.g. the ends of the map's scale bar).");
     } else if (hoverLeg >= 0) {
         const auto i = static_cast<std::size_t>(hoverLeg);
-        ui::ShowTooltip(("Leg " + std::to_string(hoverLeg + 1) + ": " +
-                         distance(dnd::routePixels({s.route[i], s.route[i + 1]})) + "\nClick to add a waypoint here")
-                            .c_str());
+        fitLegs(s);
+        const dnd::RouteLeg& leg = s.legs[i];
+        const double px = dnd::routePixels({s.route[i], s.route[i + 1]});
+        std::string text = "Leg " + std::to_string(hoverLeg + 1) + ": " + distance(px) + "\n" +
+                           dnd::terrainName(leg.terrain) + ", " + dnd::travelModeName(leg.mode);
+        if (scale.valid()) {
+            char hours[48];
+            std::snprintf(hours, sizeof(hours), ", %.1f h", dnd::legHours(scale.miles(px), leg, travelSpeeds()));
+            text += hours;
+        }
+        ui::ShowTooltip((text + "\nClick to add a waypoint here (terrain and travel: Legs button)").c_str());
     } else if (hoverPoint >= 0 || s.dragPoint >= 0) {
         ui::ShowTooltip(snap && !snap->name.empty() ? ("Snaps to " + snap->name).c_str()
                                                     : "Drag to move, right-click to remove (hold Alt: no snapping)");
@@ -947,6 +1109,7 @@ bool DrawMapRouteWindow(float* miles) {
     if (ui::IconButton(ICON_FA_TRASH, "Clear the route")) {
         beginEdit(s);
         s.route.clear();
+        s.legs.clear();
     }
     ImGui::EndDisabled();
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z)) undoEdit(s);

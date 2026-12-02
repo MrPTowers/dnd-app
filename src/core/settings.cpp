@@ -56,6 +56,7 @@ void Settings::readFrom(const Config& cfg) {
     shopSettlement = toInt(cfg.get("shop_settlement"), shopSettlement);
     shopEdition = toInt(cfg.get("shop_edition"), shopEdition);
     shopOptions = cfg.get("shop_options", shopOptions);
+    travelSpeeds = cfg.get("travel_speeds", travelSpeeds);
     clamp();
 }
 
@@ -84,6 +85,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("shop_settlement", std::to_string(shopSettlement));
     cfg.set("shop_edition", std::to_string(shopEdition));
     cfg.set("shop_options", shopOptions);
+    cfg.set("travel_speeds", travelSpeeds);
 }
 
 void Settings::clamp() {
