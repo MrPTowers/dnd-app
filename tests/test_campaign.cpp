@@ -67,26 +67,24 @@ TEST(campaign_party_round_trip_and_conflicts) {
     CHECK(party.size() == 1);
     if (party.empty()) return;
     CHECK(party[0].className == "Ranger" && party[0].maxHp == 44 && party[0].pcNote == "Elm");
-    const auto note = dnd::Note::parse(*dnd::readFile(party[0].file));
-    CHECK(note.get("pc-note", "") == "[[Elm]]");
-    CHECK(note.get("dnd-toolbox", "") == "party-member" && note.getInt("dnd-toolbox-version", 0) == 1);
+    CHECK(party[0].file.find("/Characters/Elm.json") != std::string::npos);
+    CHECK(dnd::readFile(party[0].file)->find("\"dnd-toolbox-character\"") != std::string::npos);
 
-    // The user edits the note in Obsidian (adds a property and text); the app keeps both.
-    { std::ofstream(party[0].file, std::ios::app) << "\nLoves apples.\n"; }
+    // Changed on disk since it was loaded: a conflict, until reloaded.
+    { std::ofstream(party[0].file, std::ios::app) << "\n"; }
     dnd::PartyMember stale = party[0];
     stale.armorClass = 16;
     CHECK(campaign->saveMember(stale) == dnd::SaveResult::Conflict);
     dnd::PartyMember fresh = campaign->loadParty()[0];
     fresh.armorClass = 16;
     CHECK(campaign->saveMember(fresh) == dnd::SaveResult::Saved);
-    const auto text = *dnd::readFile(fresh.file);
-    CHECK(text.find("Loves apples.") != std::string::npos && text.find("ac: 16") != std::string::npos);
+    CHECK(campaign->loadParty()[0].armorClass == 16);
 
-    // Rename moves the note.
+    // Rename moves the file.
     fresh.name = "Elm the Ranger";
     CHECK(campaign->saveMember(fresh) == dnd::SaveResult::Saved);
-    CHECK(fs::exists(campaign->dataDir() + "/Party/Elm the Ranger.md"));
-    CHECK(!fs::exists(campaign->dataDir() + "/Party/Elm.md"));
+    CHECK(fs::exists(campaign->dataDir() + "/Characters/Elm the Ranger.json"));
+    CHECK(!fs::exists(campaign->dataDir() + "/Characters/Elm.json"));
     CHECK(campaign->removeMember(fresh) && campaign->loadParty().empty());
     fs::remove_all(vault);
 }

@@ -1,0 +1,546 @@
+#include "core/character.h"
+
+#include "core/campaign.h"
+#include "core/note.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+
+namespace dnd {
+
+using nlohmann::json;
+
+const std::vector<SkillInfo>& characterSkills() {
+    static const std::vector<SkillInfo> skills = {
+        {"Acrobatics", Dex},    {"Animal Handling", Wis}, {"Arcana", Int},   {"Athletics", Str},
+        {"Deception", Cha},     {"History", Int},         {"Insight", Wis},  {"Intimidation", Cha},
+        {"Investigation", Int}, {"Medicine", Wis},        {"Nature", Int},   {"Perception", Wis},
+        {"Performance", Cha},   {"Persuasion", Cha},      {"Religion", Int}, {"Sleight of Hand", Dex},
+        {"Stealth", Dex},       {"Survival", Wis},
+    };
+    return skills;
+}
+
+// ---- Derived values ---------------------------------------------------------------------------
+
+int Character::level() const {
+    int total = 0;
+    for (const auto& c : classes) total += c.level;
+    return std::clamp(total, 1, 30);
+}
+
+std::string Character::classLine() const {
+    std::string out;
+    for (const auto& c : classes) {
+        if (!out.empty()) out += " / ";
+        out += c.name;
+        if (!c.subclass.empty()) out += " (" + c.subclass + ")";
+        out += " " + std::to_string(c.level);
+    }
+    return out;
+}
+
+int Character::proficiencyBonus() const { return 2 + (level() - 1) / 4; }
+
+int Character::modifier(Ability a) const {
+    const int score = abilities[static_cast<std::size_t>(a)];
+    return score >= 10 ? (score - 10) / 2 : -((11 - score) / 2);
+}
+
+int Character::saveBonus(Ability a) const {
+    return modifier(a) + (saveProficient[static_cast<std::size_t>(a)] ? proficiencyBonus() : 0);
+}
+
+int Character::skillLevel(const std::string& skill) const {
+    for (const auto& [name, level] : skills)
+        if (name == skill) return level;
+    return 0;
+}
+
+int Character::skillBonus(const std::string& skill) const {
+    Ability ability = Str;
+    for (const auto& s : characterSkills())
+        if (skill == s.name) ability = s.ability;
+    const int level = skillLevel(skill);
+    const int prof = level >= 2        ? proficiencyBonus() * 2
+                     : level == 1      ? proficiencyBonus()
+                     : jackOfAllTrades ? proficiencyBonus() / 2
+                                       : 0;
+    return modifier(ability) + prof;
+}
+
+int Character::initiative() const {
+    return initiativeOverride ? *initiativeOverride : modifier(Dex) + (jackOfAllTrades ? proficiencyBonus() / 2 : 0);
+}
+
+int Character::passivePerception() const {
+    return passivePerceptionOverride ? *passivePerceptionOverride : 10 + skillBonus("Perception");
+}
+
+bool characterHasSheet(const Character& c) {
+    if (!c.ddbId.empty() || !c.skills.empty() || !c.attacks.empty() || !c.species.empty()) return true;
+    return std::any_of(c.abilities.begin(), c.abilities.end(), [](int a) { return a != 10; });
+}
+
+// ---- JSON ------------------------------------------------------------------------------------
+
+namespace {
+
+template <typename T>
+void read(const json& j, const char* key, T& out) {
+    if (j.contains(key) && !j[key].is_null()) {
+        try {
+            out = j[key].get<T>();
+        } catch (const json::exception&) {
+            out = T(out); // wrong type: keep the default
+        }
+    }
+}
+
+} // namespace
+
+std::string characterToJson(const Character& c) {
+    nlohmann::ordered_json j;
+    j["format"] = "dnd-toolbox-character";
+    j["version"] = Character::kFormatVersion;
+    j["name"] = c.name;
+    j["player"] = c.player;
+    j["species"] = c.species;
+    j["background"] = c.background;
+    j["alignment"] = c.alignment;
+    j["edition"] = c.edition;
+    nlohmann::ordered_json classes = nlohmann::ordered_json::array();
+    for (const auto& k : c.classes)
+        classes.push_back({{"name", k.name},
+                           {"subclass", k.subclass},
+                           {"level", k.level},
+                           {"hitDie", k.hitDie},
+                           {"hitDiceUsed", k.hitDiceUsed}});
+    j["classes"] = classes;
+    j["experience"] = c.experience;
+    j["pcNote"] = c.pcNote;
+    j["ddbId"] = c.ddbId;
+    j["portrait"] = c.portrait;
+
+    nlohmann::ordered_json abilities, saves = nlohmann::ordered_json::array();
+    for (std::size_t i = 0; i < 6; ++i) {
+        abilities[kAbilityKeys[i]] = c.abilities[i];
+        if (c.saveProficient[i]) saves.push_back(kAbilityKeys[i]);
+    }
+    j["abilities"] = abilities;
+    j["saveProficiencies"] = saves;
+    nlohmann::ordered_json skills = nlohmann::ordered_json::object();
+    for (const auto& [name, level] : c.skills) skills[name] = level;
+    j["skills"] = skills;
+    j["jackOfAllTrades"] = c.jackOfAllTrades;
+    j["armorProficiencies"] = c.armorProficiencies;
+    j["weaponProficiencies"] = c.weaponProficiencies;
+    j["toolProficiencies"] = c.toolProficiencies;
+    j["languages"] = c.languages;
+    j["senses"] = c.senses;
+
+    j["armorClass"] = c.armorClass;
+    j["maxHp"] = c.maxHp;
+    j["speed"] = c.speed;
+    j["initiative"] =
+        c.initiativeOverride ? nlohmann::ordered_json(*c.initiativeOverride) : nlohmann::ordered_json(nullptr);
+    j["passivePerception"] = c.passivePerceptionOverride ? nlohmann::ordered_json(*c.passivePerceptionOverride)
+                                                         : nlohmann::ordered_json(nullptr);
+
+    j["hp"] = c.hp;
+    j["tempHp"] = c.tempHp;
+    j["deathSaves"] = {{"successes", c.deathSaveSuccesses}, {"failures", c.deathSaveFailures}};
+    j["conditions"] = c.conditions;
+    j["inspiration"] = c.inspiration;
+    j["spellSlots"] = c.slotsMax;
+    j["spellSlotsUsed"] = c.slotsUsed;
+    j["pactMagic"] = {{"slots", c.pactSlots}, {"level", c.pactLevel}, {"used", c.pactUsed}};
+    nlohmann::ordered_json resources = nlohmann::ordered_json::array();
+    for (const auto& r : c.resources)
+        resources.push_back({{"name", r.name}, {"max", r.max}, {"used", r.used}, {"shortRest", r.shortRest}});
+    j["resources"] = resources;
+
+    nlohmann::ordered_json attacks = nlohmann::ordered_json::array();
+    for (const auto& a : c.attacks)
+        attacks.push_back(
+            {{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}});
+    j["attacks"] = attacks;
+    nlohmann::ordered_json spells = nlohmann::ordered_json::array();
+    for (const auto& s : c.spells)
+        spells.push_back({{"name", s.name},
+                          {"level", s.level},
+                          {"prepared", s.prepared},
+                          {"alwaysPrepared", s.alwaysPrepared},
+                          {"source", s.source},
+                          {"notes", s.notes}});
+    j["spells"] = spells;
+    j["spellcastingAbility"] = c.spellcastingAbility;
+    j["spellList"] = c.spellList;
+    nlohmann::ordered_json items = nlohmann::ordered_json::array();
+    for (const auto& i : c.items)
+        items.push_back({{"name", i.name},
+                         {"quantity", i.quantity},
+                         {"weight", i.weight},
+                         {"equipped", i.equipped},
+                         {"attuned", i.attuned},
+                         {"notes", i.notes}});
+    j["items"] = items;
+    j["coins"] = {{"cp", c.coins[0]}, {"sp", c.coins[1]}, {"ep", c.coins[2]}, {"gp", c.coins[3]}, {"pp", c.coins[4]}};
+    nlohmann::ordered_json features = nlohmann::ordered_json::array();
+    for (const auto& f : c.features) features.push_back({{"name", f.name}, {"source", f.source}, {"text", f.text}});
+    j["features"] = features;
+    j["notes"] = c.notes;
+    return j.dump(2) + "\n";
+}
+
+std::optional<Character> characterFromJson(const std::string& text) {
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object() || j.value("format", std::string()) != "dnd-toolbox-character") return std::nullopt;
+    Character c;
+    read(j, "name", c.name);
+    read(j, "player", c.player);
+    read(j, "species", c.species);
+    read(j, "background", c.background);
+    read(j, "alignment", c.alignment);
+    read(j, "edition", c.edition);
+    if (j.contains("classes") && j["classes"].is_array())
+        for (const auto& k : j["classes"]) {
+            if (!k.is_object()) continue;
+            CharacterClass cc;
+            read(k, "name", cc.name);
+            read(k, "subclass", cc.subclass);
+            read(k, "level", cc.level);
+            read(k, "hitDie", cc.hitDie);
+            read(k, "hitDiceUsed", cc.hitDiceUsed);
+            cc.level = std::clamp(cc.level, 1, 20);
+            cc.hitDiceUsed = std::clamp(cc.hitDiceUsed, 0, cc.level);
+            c.classes.push_back(cc);
+        }
+    read(j, "experience", c.experience);
+    read(j, "pcNote", c.pcNote);
+    read(j, "ddbId", c.ddbId);
+    read(j, "portrait", c.portrait);
+
+    if (j.contains("abilities") && j["abilities"].is_object())
+        for (std::size_t i = 0; i < 6; ++i) read(j["abilities"], kAbilityKeys[i], c.abilities[i]);
+    std::vector<std::string> saves;
+    read(j, "saveProficiencies", saves);
+    for (std::size_t i = 0; i < 6; ++i)
+        c.saveProficient[i] = std::find(saves.begin(), saves.end(), kAbilityKeys[i]) != saves.end();
+    if (j.contains("skills") && j["skills"].is_object())
+        for (const auto& [name, level] : j["skills"].items())
+            if (level.is_number_integer() && level.get<int>() > 0)
+                c.skills.emplace_back(name, std::min(2, level.get<int>()));
+    read(j, "jackOfAllTrades", c.jackOfAllTrades);
+    read(j, "armorProficiencies", c.armorProficiencies);
+    read(j, "weaponProficiencies", c.weaponProficiencies);
+    read(j, "toolProficiencies", c.toolProficiencies);
+    read(j, "languages", c.languages);
+    read(j, "senses", c.senses);
+
+    read(j, "armorClass", c.armorClass);
+    read(j, "maxHp", c.maxHp);
+    c.maxHp = std::max(1, c.maxHp);
+    read(j, "speed", c.speed);
+    if (j.contains("initiative") && j["initiative"].is_number_integer())
+        c.initiativeOverride = j["initiative"].get<int>();
+    if (j.contains("passivePerception") && j["passivePerception"].is_number_integer())
+        c.passivePerceptionOverride = j["passivePerception"].get<int>();
+
+    c.hp = c.maxHp;
+    read(j, "hp", c.hp);
+    read(j, "tempHp", c.tempHp);
+    if (j.contains("deathSaves") && j["deathSaves"].is_object()) {
+        read(j["deathSaves"], "successes", c.deathSaveSuccesses);
+        read(j["deathSaves"], "failures", c.deathSaveFailures);
+    }
+    read(j, "conditions", c.conditions);
+    read(j, "inspiration", c.inspiration);
+    read(j, "spellSlots", c.slotsMax);
+    read(j, "spellSlotsUsed", c.slotsUsed);
+    for (std::size_t i = 0; i < 9; ++i) c.slotsUsed[i] = std::clamp(c.slotsUsed[i], 0, c.slotsMax[i]);
+    if (j.contains("pactMagic") && j["pactMagic"].is_object()) {
+        read(j["pactMagic"], "slots", c.pactSlots);
+        read(j["pactMagic"], "level", c.pactLevel);
+        read(j["pactMagic"], "used", c.pactUsed);
+    }
+    if (j.contains("resources") && j["resources"].is_array())
+        for (const auto& r : j["resources"]) {
+            if (!r.is_object()) continue;
+            CharacterResource cr;
+            read(r, "name", cr.name);
+            read(r, "max", cr.max);
+            read(r, "used", cr.used);
+            read(r, "shortRest", cr.shortRest);
+            c.resources.push_back(cr);
+        }
+
+    if (j.contains("attacks") && j["attacks"].is_array())
+        for (const auto& a : j["attacks"]) {
+            if (!a.is_object()) continue;
+            CharacterAttack ca;
+            read(a, "name", ca.name);
+            read(a, "toHit", ca.toHit);
+            read(a, "damage", ca.damage);
+            read(a, "range", ca.range);
+            read(a, "notes", ca.notes);
+            c.attacks.push_back(ca);
+        }
+    if (j.contains("spells") && j["spells"].is_array())
+        for (const auto& s : j["spells"]) {
+            if (!s.is_object()) continue;
+            CharacterSpell cs;
+            read(s, "name", cs.name);
+            read(s, "level", cs.level);
+            read(s, "prepared", cs.prepared);
+            read(s, "alwaysPrepared", cs.alwaysPrepared);
+            read(s, "source", cs.source);
+            read(s, "notes", cs.notes);
+            c.spells.push_back(cs);
+        }
+    read(j, "spellcastingAbility", c.spellcastingAbility);
+    read(j, "spellList", c.spellList);
+    if (j.contains("items") && j["items"].is_array())
+        for (const auto& i : j["items"]) {
+            if (!i.is_object()) continue;
+            CharacterItem ci;
+            read(i, "name", ci.name);
+            read(i, "quantity", ci.quantity);
+            read(i, "weight", ci.weight);
+            read(i, "equipped", ci.equipped);
+            read(i, "attuned", ci.attuned);
+            read(i, "notes", ci.notes);
+            c.items.push_back(ci);
+        }
+    if (j.contains("coins") && j["coins"].is_object()) {
+        const char* keys[] = {"cp", "sp", "ep", "gp", "pp"};
+        for (std::size_t i = 0; i < 5; ++i) read(j["coins"], keys[i], c.coins[i]);
+    }
+    if (j.contains("features") && j["features"].is_array())
+        for (const auto& f : j["features"]) {
+            if (!f.is_object()) continue;
+            CharacterFeature cf;
+            read(f, "name", cf.name);
+            read(f, "source", cf.source);
+            read(f, "text", cf.text);
+            c.features.push_back(cf);
+        }
+    read(j, "notes", c.notes);
+    return c;
+}
+
+// ---- Party members --------------------------------------------------------------------------
+
+namespace {
+// The class as PC notes write it: "Warlock, The Fathomless" or "Fighter (3), Wizard (2)".
+std::string partyClassText(const Character& c) {
+    if (c.classes.size() == 1)
+        return c.classes[0].name + (c.classes[0].subclass.empty() ? "" : ", " + c.classes[0].subclass);
+    std::string out;
+    for (const auto& k : c.classes) {
+        if (!out.empty()) out += ", ";
+        out += k.name + (k.subclass.empty() ? "" : ", " + k.subclass) + " (" + std::to_string(k.level) + ")";
+    }
+    return out;
+}
+} // namespace
+
+PartyMember toPartyMember(const Character& c) {
+    PartyMember m;
+    m.name = c.name;
+    m.player = c.player;
+    m.className = partyClassText(c);
+    m.level = c.level();
+    m.armorClass = c.armorClass;
+    m.maxHp = c.maxHp;
+    m.initiativeModifier = c.initiative();
+    m.passivePerception = c.passivePerception();
+    m.pcNote = c.pcNote;
+    m.slotsMax = c.slotsMax;
+    m.slotsUsed = c.slotsUsed;
+    m.pactSlots = c.pactSlots;
+    m.pactLevel = c.pactLevel;
+    m.pactUsed = c.pactUsed;
+    for (const auto& r : c.resources) m.resources.push_back({r.name, r.max, r.used, r.shortRest});
+    m.spellList = c.spellList;
+    m.file = c.file;
+    return m;
+}
+
+namespace {
+int hitDieFor(const std::string& className) {
+    std::string n = className;
+    for (auto& ch : n) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (n == "barbarian") return 12;
+    if (n == "fighter" || n == "paladin" || n == "ranger") return 10;
+    if (n == "sorcerer" || n == "wizard") return 6;
+    return 8;
+}
+
+// "Warlock, The Fathomless (4)" / "Fighter (3), Wizard (2)" / "Wizard" -> classes.
+std::vector<CharacterClass> classesFromLine(const std::string& line, int totalLevel) {
+    std::vector<CharacterClass> out;
+    std::string rest = line;
+    // Split on '/' or on "), " between classes.
+    std::vector<std::string> parts;
+    std::size_t start = 0;
+    for (std::size_t i = 0; i <= rest.size(); ++i) {
+        const bool end = i == rest.size();
+        if (end || rest[i] == '/' || (rest[i] == ',' && i > 0 && rest[i - 1] == ')')) {
+            parts.push_back(rest.substr(start, i - start));
+            start = i + 1;
+        }
+    }
+    for (std::string p : parts) {
+        const auto trim = [](const std::string& s) {
+            const auto b = s.find_first_not_of(" \t");
+            const auto e = s.find_last_not_of(" \t");
+            return b == std::string::npos ? std::string() : s.substr(b, e - b + 1);
+        };
+        p = trim(p);
+        if (p.empty()) continue;
+        CharacterClass k;
+        k.level = 0;
+        if (const auto open = p.rfind('('); open != std::string::npos && p.back() == ')') {
+            const std::string inner = p.substr(open + 1, p.size() - open - 2);
+            if (!inner.empty() && std::all_of(inner.begin(), inner.end(), ::isdigit)) {
+                k.level = std::stoi(inner);
+                p = trim(p.substr(0, open));
+            }
+        }
+        if (const auto comma = p.find(','); comma != std::string::npos) {
+            k.subclass = trim(p.substr(comma + 1));
+            p = trim(p.substr(0, comma));
+        }
+        k.name = p;
+        k.hitDie = hitDieFor(p);
+        out.push_back(k);
+    }
+    if (out.size() == 1 && out[0].level == 0) out[0].level = totalLevel;
+    for (auto& k : out) k.level = std::clamp(k.level, 1, 20);
+    return out;
+}
+} // namespace
+
+void applyPartyMember(Character& c, const PartyMember& m) {
+    c.name = m.name;
+    c.player = m.player;
+    if (m.className != partyClassText(c) || m.level != c.level()) {
+        auto classes = classesFromLine(m.className, m.level);
+        if (classes.size() == 1) classes[0].level = std::clamp(m.level, 1, 20);
+        // Keep hit dice and hit die sizes of classes that are still there.
+        for (auto& k : classes)
+            for (const auto& old : c.classes)
+                if (old.name == k.name) {
+                    k.hitDie = old.hitDie;
+                    k.hitDiceUsed = std::min(old.hitDiceUsed, k.level);
+                    if (k.subclass.empty()) k.subclass = old.subclass;
+                }
+        c.classes = classes;
+    }
+    c.armorClass = m.armorClass;
+    if (c.hp == c.maxHp || c.hp > m.maxHp) c.hp = m.maxHp; // keep damage taken unless it no longer fits
+    c.maxHp = m.maxHp;
+    if (m.initiativeModifier != c.initiative()) c.initiativeOverride = m.initiativeModifier;
+    if (m.passivePerception != c.passivePerception()) c.passivePerceptionOverride = m.passivePerception;
+    c.pcNote = m.pcNote;
+    c.slotsMax = m.slotsMax;
+    c.slotsUsed = m.slotsUsed;
+    c.pactSlots = m.pactSlots;
+    c.pactLevel = m.pactLevel;
+    c.pactUsed = m.pactUsed;
+    c.resources.clear();
+    for (const auto& r : m.resources) c.resources.push_back({r.name, r.max, r.used, r.shortRest});
+    c.spellList = m.spellList;
+}
+
+Character characterFromPartyMember(const PartyMember& m) {
+    Character c;
+    c.classes.clear();
+    applyPartyMember(c, m);
+    c.hp = c.maxHp;
+    c.initiativeOverride = m.initiativeModifier;
+    c.passivePerceptionOverride = m.passivePerception;
+    return c;
+}
+
+// ---- PC note summary ------------------------------------------------------------------------
+
+namespace {
+constexpr const char* kSheetHeading = "## Sheet (DnD Toolbox)";
+
+std::string signedNumber(int v) { return (v >= 0 ? "+" : "") + std::to_string(v); }
+
+std::string sheetSection(const Character& c) {
+    std::string s = std::string(kSheetHeading) + "\n\n";
+    s += "*Written by DnD Toolbox from the character sheet; changes here are replaced.*\n\n";
+    s += "**" + (c.classLine().empty() ? std::string("Level ") + std::to_string(c.level()) : c.classLine()) + "**";
+    if (!c.species.empty()) s += " · " + c.species;
+    if (!c.background.empty()) s += " · " + c.background;
+    s += "\n\n";
+    s += "AC " + std::to_string(c.armorClass) + " · HP " + std::to_string(c.maxHp) + " · Speed " +
+         std::to_string(c.speed) + " ft. · Initiative " + signedNumber(c.initiative()) + " · Passive Perception " +
+         std::to_string(c.passivePerception()) + " · Proficiency " + signedNumber(c.proficiencyBonus()) + "\n\n";
+    s += "| STR | DEX | CON | INT | WIS | CHA |\n| --- | --- | --- | --- | --- | --- |\n|";
+    for (std::size_t i = 0; i < 6; ++i)
+        s += " " + std::to_string(c.abilities[i]) + " (" + signedNumber(c.modifier(static_cast<Ability>(i))) + ") |";
+    s += "\n";
+    std::string saves;
+    for (std::size_t i = 0; i < 6; ++i)
+        if (c.saveProficient[i]) {
+            std::string key = kAbilityKeys[i];
+            key[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(key[0])));
+            saves += (saves.empty() ? "" : ", ") + key + " " + signedNumber(c.saveBonus(static_cast<Ability>(i)));
+        }
+    if (!saves.empty()) s += "\n**Saves:** " + saves + "\n";
+    std::string skills;
+    for (const auto& info : characterSkills())
+        if (c.skillLevel(info.name) > 0)
+            skills +=
+                (skills.empty() ? "" : ", ") + std::string(info.name) + " " + signedNumber(c.skillBonus(info.name));
+    if (!skills.empty()) s += "\n**Skills:** " + skills + "\n";
+    if (!c.attacks.empty()) {
+        s += "\n**Attacks:**\n";
+        for (const auto& a : c.attacks) {
+            s += "- " + a.name;
+            if (!a.toHit.empty()) s += ": " + a.toHit;
+            if (!a.damage.empty()) s += ", " + a.damage;
+            s += "\n";
+        }
+    }
+    return s;
+}
+} // namespace
+
+std::string pcNoteWithSummary(const std::string& noteText, const Character& c) {
+    Note note = Note::parse(noteText);
+    note.set("level", c.level());
+    if (!c.classLine().empty()) note.set("class", c.classLine());
+    note.set("ac", c.armorClass);
+    note.set("max-hp", c.maxHp);
+    for (std::size_t i = 0; i < 6; ++i) note.set(kAbilityKeys[i], c.abilities[i]);
+
+    std::string body = note.body;
+    const std::string section = sheetSection(c);
+    const auto at = body.find(kSheetHeading);
+    if (at != std::string::npos && (at == 0 || body[at - 1] == '\n')) {
+        // Replace up to the next heading of the same or higher level.
+        std::size_t end = body.size();
+        for (std::size_t pos = body.find('\n', at); pos != std::string::npos; pos = body.find('\n', pos + 1)) {
+            if (body.compare(pos + 1, 3, "## ") == 0 || body.compare(pos + 1, 2, "# ") == 0) {
+                end = pos + 1;
+                break;
+            }
+        }
+        const bool more = end < body.size();
+        body = body.substr(0, at) + section + (more ? "\n" : "") + body.substr(end);
+    } else {
+        while (!body.empty() && (body.back() == '\n' || body.back() == ' ')) body.pop_back();
+        body += (body.empty() ? "" : "\n\n") + section;
+    }
+    note.body = body;
+    return note.serialize();
+}
+
+} // namespace dnd

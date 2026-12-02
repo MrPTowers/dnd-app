@@ -5,7 +5,7 @@
 // as markdown notes with YAML frontmatter, readable and editable in Obsidian:
 //
 //   DnD Toolbox/Campaign.md            marks the folder as a linked campaign
-//   DnD Toolbox/Party/<Name>.md        one note per party member (stats as properties)
+//   DnD Toolbox/Characters/<Name>.json one file per character (the party); see core/character.h
 //   DnD Toolbox/Encounters/<Name>.md   saved encounters (combatants as a markdown table)
 //   DnD Toolbox/Loot Log.md            treasure found, one "## date - title" section each
 
@@ -72,6 +72,8 @@ StandardSlots standardSlots(const std::string& className, int level, int edition
 int levelFromClassLine(const std::string& classLine);
 
 // ---- Campaign data --------------------------------------------------------------------------
+
+struct Character;
 
 struct PartyMember {
     std::string name;
@@ -144,9 +146,16 @@ public:
     bool setProperty(const std::string& key, const std::string& value, std::string* error = nullptr) const;
     bool setSessionGroup(const std::string& group, std::string* error = nullptr) const;
 
-    // Party
+    // Characters ("Characters/<Name>.json"); old "Party/" notes are migrated on load.
+    std::vector<Character> loadCharacters() const;
+    // Saves (creating or renaming the file). Conflict if it changed on disk since `stamp`.
+    // Also refreshes the summary in the character's PC note when it changed.
+    SaveResult saveCharacter(Character& character, FileStamp& stamp, bool overwrite = false,
+                             std::string* error = nullptr) const;
+
+    // Party: the characters, seen as party members.
     std::vector<PartyMember> loadParty() const;
-    // Saves a member (creating "Party/<name>.md" if new). Conflict if the note changed on disk.
+    // Saves a member into its character (creating one if new). Conflict if it changed on disk.
     SaveResult saveMember(PartyMember& member, bool overwrite = false, std::string* error = nullptr) const;
     bool removeMember(const PartyMember& member) const;
 
@@ -165,6 +174,9 @@ public:
     std::vector<LootLogEntry> loadLootLog() const; // oldest first
 
 private:
+    void migratePartyNotes() const;
+    void updatePcNote(const Character& c, const Character* before) const;
+
     std::string vaultRoot_;
     std::string folder_;
 };
