@@ -46,7 +46,8 @@ struct Npc {
 };
 
 struct NpcOptions {
-    std::string ancestry; // "" = any
+    std::string ancestry; // race ("Elf"), "" = any
+    std::string variant;  // "Drow", "" = any variant of the race
     NameGender gender = NameGender::Any;
 };
 

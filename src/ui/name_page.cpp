@@ -33,8 +33,10 @@ namespace {
 struct NamePageState {
     bool initialized = false;
     std::vector<dnd::NameTable> tables;
-    int ancestry = 0; // index into tables; tables.size() = invented names
-    int gender = 0;   // dnd::NameGender
+    std::vector<std::string> races; // from tables, plus "Invented" last
+    int race = 0;                   // index into races
+    int variant = -1;               // index into the race's variants, -1 = any
+    int gender = 0;                 // dnd::NameGender
     int count = 6;
     std::vector<std::string> results;
     std::vector<std::string> favorites;
@@ -48,6 +50,10 @@ NamePageState& state() {
     if (!s.initialized) {
         s.initialized = true;
         s.tables = dnd::loadNameTables(dnd::assetPath("data/names.txt"));
+        s.races = dnd::nameRaces(s.tables);
+        s.races.emplace_back(ICON_FA_FEATHER_POINTED "  Invented");
+        if (const auto it = std::find(s.races.begin(), s.races.end(), "Human"); it != s.races.end())
+            s.race = static_cast<int>(it - s.races.begin());
         s.favorites = dnd::loadSpellList(favoritesPath()).value_or(std::vector<std::string>{});
     }
     return s;
@@ -75,23 +81,47 @@ void toggleFavorite(NamePageState& s, const std::string& name) {
     dnd::saveSpellList(favoritesPath(), s.favorites);
 }
 
-std::string ancestryLabel(const NamePageState& s, int index) {
-    return index < static_cast<int>(s.tables.size()) ? s.tables[static_cast<std::size_t>(index)].ancestry : "Invented";
+bool inventedSelected(const NamePageState& s) { return s.race >= static_cast<int>(s.races.size()) - 1; }
+
+// Variant names of the selected race (the race's own table isn't listed: it's part of "Any").
+std::vector<std::string> variantNames(const NamePageState& s) {
+    std::vector<std::string> out;
+    if (inventedSelected(s)) return out;
+    for (const dnd::NameTable* t : dnd::raceTables(s.tables, s.races[static_cast<std::size_t>(s.race)]))
+        if (!t->variant.empty()) out.push_back(t->variant);
+    return out;
+}
+
+std::string ancestryLabel(const NamePageState& s) {
+    if (inventedSelected(s)) return "Invented";
+    std::string label = s.races[static_cast<std::size_t>(s.race)];
+    const auto variants = variantNames(s);
+    if (s.variant >= 0 && s.variant < static_cast<int>(variants.size()))
+        label += " (" + variants[static_cast<std::size_t>(s.variant)] + ")";
+    return label;
 }
 
 void generate(ToolContext& ctx, NamePageState& s) {
     s.results.clear();
-    const int invented = static_cast<int>(s.tables.size());
+    const bool invented = inventedSelected(s);
+    const auto variants = variantNames(s);
+    const std::string race = invented ? "" : s.races[static_cast<std::size_t>(s.race)];
+    const std::string variant = s.variant >= 0 && s.variant < static_cast<int>(variants.size())
+                                    ? variants[static_cast<std::size_t>(s.variant)]
+                                    : "";
     for (int i = 0; i < s.count; ++i) {
-        std::string name = s.ancestry < invented
-                               ? dnd::generateName(s.tables[static_cast<std::size_t>(s.ancestry)],
-                                                   static_cast<dnd::NameGender>(s.gender), ctx.rng)
-                               : dnd::generateSyllableName(ctx.rng) + " " + dnd::generateSyllableName(ctx.rng);
+        std::string name;
+        if (invented) {
+            name = dnd::generateSyllableName(ctx.rng) + " " + dnd::generateSyllableName(ctx.rng);
+        } else if (const dnd::NameTable* table = dnd::findNameTable(s.tables, race, variant, ctx.rng)) {
+            // "Any variant" picks a variant per name, so a batch mixes their naming customs.
+            name = dnd::generateName(*table, static_cast<dnd::NameGender>(s.gender), ctx.rng);
+        }
         if (!name.empty()) s.results.push_back(std::move(name));
     }
     if (!s.results.empty())
         PushHistory("names", ICON_FA_SIGNATURE, "Names",
-                    ancestryLabel(s, s.ancestry) + ": " + s.results.front() +
+                    ancestryLabel(s) + ": " + s.results.front() +
                         (s.results.size() > 1 ? " and " + std::to_string(s.results.size() - 1) + " more" : ""));
 }
 
@@ -104,22 +134,19 @@ std::string joinLines(const std::vector<std::string>& v) {
 void DrawGenerator(ToolContext& ctx, NamePageState& s) {
     const Palette& p = palette();
     ui::SectionLabel("Ancestry");
-    const int options = static_cast<int>(s.tables.size()) + 1;
-    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-    for (int i = 0; i < options; ++i) {
-        const std::string label =
-            (i == options - 1 ? std::string(ICON_FA_FEATHER_POINTED " ") : std::string()) + ancestryLabel(s, i);
-        if (i > 0) {
-            ImGui::SameLine();
-            const float width = ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFontSize() * 1.4f;
-            if (ImGui::GetCursorScreenPos().x + width > right) ImGui::NewLine();
-        }
-        if (ui::Chip(label.c_str(), s.ancestry == i ? p.accent : p.textMuted)) s.ancestry = i;
+    const float comboW = ImGui::GetFontSize() * 13;
+    if (ui::SearchCombo("##race", s.races, &s.race, nullptr, comboW)) s.variant = -1;
+    ui::Tooltip("Every race from the published books. Type to search.");
+    if (const auto variants = variantNames(s); !variants.empty()) {
+        ImGui::SameLine();
+        const std::string any = "Any " + s.races[static_cast<std::size_t>(s.race)];
+        ui::SearchCombo("##variant", variants, &s.variant, any.c_str(), comboW);
+        ui::Tooltip("Subrace, lineage or legacy. \"Any\" mixes them.");
     }
     if (s.tables.empty()) ImGui::TextColored(p.warning, "assets/data/names.txt not found - only invented names.");
 
     ImGui::Spacing();
-    const bool invented = s.ancestry == static_cast<int>(s.tables.size());
+    const bool invented = inventedSelected(s);
     ImGui::BeginDisabled(invented);
     ui::SectionLabel("Gender");
     const char* genders[] = {"Any", "Masculine", "Feminine"};

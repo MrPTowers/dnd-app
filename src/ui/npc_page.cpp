@@ -38,8 +38,10 @@ struct NpcPageState {
     dnd::NpcTables tables;
     int tablesFor = -1;   // campaign generation the vault tables were merged for
     int vaultEntries = 0; // entries added from the vault note
-    int ancestry = 0;     // 0 = any, else index + 1 into names
-    int gender = 0;       // 0 any, 1 male, 2 female
+    std::vector<std::string> races;
+    int race = -1;    // index into races, -1 = any ancestry
+    int variant = -1; // index into the race's variants, -1 = any
+    int gender = 0;   // 0 any, 1 male, 2 female
     std::optional<dnd::Npc> npc;
     std::array<bool, dnd::kNpcFieldCount> locked{};
     bool showStatblock = false;
@@ -56,6 +58,7 @@ NpcPageState& state() {
     if (!s.loaded) {
         s.loaded = true;
         s.names = dnd::loadNameTables(dnd::assetPath("data/names.txt"));
+        s.races = dnd::nameRaces(s.names);
     }
     // Bundled tables plus the campaign's note, re-read when the campaign changes.
     const CampaignStore& camp = campaigns();
@@ -73,10 +76,22 @@ NpcPageState& state() {
     return s;
 }
 
+std::vector<std::string> variantNames(const NpcPageState& s) {
+    std::vector<std::string> out;
+    if (s.race < 0 || s.race >= static_cast<int>(s.races.size())) return out;
+    for (const dnd::NameTable* t : dnd::raceTables(s.names, s.races[static_cast<std::size_t>(s.race)]))
+        if (!t->variant.empty()) out.push_back(t->variant);
+    return out;
+}
+
 dnd::NpcOptions options(const NpcPageState& s) {
     dnd::NpcOptions o;
-    if (s.ancestry > 0 && s.ancestry <= static_cast<int>(s.names.size()))
-        o.ancestry = s.names[static_cast<std::size_t>(s.ancestry - 1)].ancestry;
+    if (s.race >= 0 && s.race < static_cast<int>(s.races.size())) {
+        o.ancestry = s.races[static_cast<std::size_t>(s.race)];
+        const auto variants = variantNames(s);
+        if (s.variant >= 0 && s.variant < static_cast<int>(variants.size()))
+            o.variant = variants[static_cast<std::size_t>(s.variant)];
+    }
     o.gender = s.gender == 1   ? dnd::NameGender::Masculine
                : s.gender == 2 ? dnd::NameGender::Feminine
                                : dnd::NameGender::Any;
@@ -104,15 +119,14 @@ std::string summaryText(const dnd::Npc& n) {
 }
 
 void DrawControls(ToolContext& ctx, NpcPageState& s) {
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
-    const char* current =
-        s.ancestry == 0 ? "Any ancestry" : s.names[static_cast<std::size_t>(s.ancestry - 1)].ancestry.c_str();
-    if (ImGui::BeginCombo("##ancestry", current)) {
-        if (ImGui::Selectable("Any ancestry", s.ancestry == 0)) s.ancestry = 0;
-        for (int i = 0; i < static_cast<int>(s.names.size()); ++i)
-            if (ImGui::Selectable(s.names[static_cast<std::size_t>(i)].ancestry.c_str(), s.ancestry == i + 1))
-                s.ancestry = i + 1;
-        ImGui::EndCombo();
+    const float comboW = ImGui::GetFontSize() * 11;
+    if (ui::SearchCombo("##ancestry", s.races, &s.race, "Any ancestry", comboW)) s.variant = -1;
+    ui::Tooltip("Every race from the published books. Type to search.");
+    if (const auto variants = variantNames(s); !variants.empty()) {
+        ImGui::SameLine();
+        const std::string any = "Any " + s.races[static_cast<std::size_t>(s.race)];
+        ui::SearchCombo("##variant", variants, &s.variant, any.c_str(), comboW);
+        ui::Tooltip("Subrace, lineage or legacy");
     }
     ImGui::SameLine();
     const char* genders[] = {"Any", ICON_FA_MARS "  Male", ICON_FA_VENUS "  Female"};

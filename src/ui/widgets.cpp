@@ -1,6 +1,7 @@
 #include "ui/widgets.h"
 
 #include "core/homebrew.h"
+#include "core/text.h"
 
 #include "ui/app_state.h"
 #include "ui/fonts.h"
@@ -340,6 +341,58 @@ bool SearchBox(const char* id, std::string& query, const char* hint, float width
     ImGui::SetNextItemWidth(width);
     const std::string fullHint = std::string(ICON_FA_MAGNIFYING_GLASS "  ") + hint;
     return ImGui::InputTextWithHint(id, fullHint.c_str(), &query);
+}
+
+bool SearchCombo(const char* id, const std::vector<std::string>& items, int* index, const char* noneLabel,
+                 float width) {
+    static std::string query; // only one combo is open at a time
+    const int count = static_cast<int>(items.size());
+    const bool valid = *index >= 0 && *index < count;
+    const char* preview = valid ? items[static_cast<std::size_t>(*index)].c_str() : (noneLabel ? noneLabel : "");
+    if (width > 0.0f) ImGui::SetNextItemWidth(width);
+    if (!ImGui::BeginCombo(id, preview, ImGuiComboFlags_HeightLarge)) return false;
+    const bool appearing = ImGui::IsWindowAppearing();
+    if (appearing) {
+        query.clear();
+        ImGui::SetKeyboardFocusHere();
+    }
+    SearchBox("##search", query, "Search...");
+    const bool submitted =
+        ImGui::IsItemActive() && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
+    bool changed = false;
+    int first = -2; // first visible entry (-1 = noneLabel)
+    if (noneLabel && query.empty()) {
+        first = -1;
+        if (ImGui::Selectable(noneLabel, *index < 0)) {
+            changed = *index >= 0;
+            *index = -1;
+        }
+    }
+    // Entries starting with the query come first, then the ones containing it.
+    const std::string lowered = dnd::toLower(query);
+    for (int pass = 0; pass < (query.empty() ? 1 : 2); ++pass)
+        for (int i = 0; i < count; ++i) {
+            const std::string& item = items[static_cast<std::size_t>(i)];
+            if (!query.empty()) {
+                const auto at = dnd::toLower(item).find(lowered);
+                if (at == std::string::npos || (pass == 0) != (at == 0)) continue;
+            }
+            if (first == -2) first = i;
+            const bool selected = i == *index;
+            if (ImGui::Selectable(item.c_str(), selected)) {
+                changed = !selected;
+                *index = i;
+            }
+            if (selected && appearing) ImGui::SetScrollHereY();
+        }
+    if (first == -2) ImGui::TextDisabled("No matches");
+    if (submitted && first != -2) {
+        changed = first != *index;
+        *index = first;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndCombo();
+    return changed;
 }
 
 // ---- Confirm dialog ---------------------------------------------------------------------

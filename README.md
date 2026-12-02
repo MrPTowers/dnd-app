@@ -9,7 +9,7 @@ Open any tool from the **Tools** menu; each one is a dockable window.
 - **DC Randomizer** – rolls a difficulty class around the base for Easy … Impossible.
 - **Ability Score Generator** – six scores with a bounded total, or 4d6 drop lowest.
 - **Spell Randomizer** – edit a spell list in the app (or import it from 5etools) and pick prepared spells at random.
-- **Name Generator** – names by ancestry and gender, or invented from syllables.
+- **Name Generator** – names for every official race (with subraces, lineages and legacies) and gender, or invented from syllables.
 - **Encounter Tracker** – initiative order, turns and rounds, HP and conditions.
 - **Campaign & Notes** – connect your Obsidian vault: party, saved encounters and loot log live as notes in the
   campaign folder; browse, search and read every note (callouts, tables, images, embeds, clickable links and dice).
