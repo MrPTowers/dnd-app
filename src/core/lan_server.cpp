@@ -48,6 +48,11 @@ h1 { font-family:Georgia, serif; color:var(--accent); text-align:center; margin:
 .l0 { color:var(--ok); } .l1 { color:#a6b053; } .l2 { color:var(--warn); } .l3 { color:var(--bad); } .l4 { color:var(--muted); }
 img { max-width:100%; max-height:80vh; display:block; margin:0 auto; border-radius:8px; }
 #idle { margin-top:30vh; }
+.jmap { position:relative; width:fit-content; margin:0 auto; }
+.jmap img { margin:0; }
+.jmap svg { position:absolute; inset:0; width:100%; height:100%; }
+.party { position:absolute; width:20px; height:20px; margin:-10px 0 0 -10px; border-radius:50%;
+         background:var(--ok); border:3px solid #000; }
 </style></head>
 <body><div id="app"><p class="center muted">Connecting...</p></div>
 <script>
@@ -67,7 +72,15 @@ async function tick() {
 }
 function render(s) {
   let h = '';
-  if (s.handout) {
+  if (s.journey) {
+    const j = s.journey;
+    const pts = j.path.map(p => p[0] + ',' + p[1]).join(' ');
+    h = '<div class="jmap"><img src="' + esc(j.url) + '" alt=""><svg viewBox="0 0 1 1" preserveAspectRatio="none">' +
+        '<polyline points="' + pts + '" fill="none" stroke="#000" stroke-width="7" vector-effect="non-scaling-stroke"/>' +
+        '<polyline points="' + pts + '" fill="none" stroke="#6cbf6a" stroke-width="4" vector-effect="non-scaling-stroke"/>' +
+        '</svg><div class="party" style="left:' + (j.party[0] * 100) + '%;top:' + (j.party[1] * 100) + '%"></div></div>' +
+        '<h1>' + esc(j.title) + '</h1>';
+  } else if (s.handout) {
     h = '<img src="' + esc(s.handout.url) + '" alt=""><h1>' + esc(s.handout.title) + '</h1>';
   } else if (s.combat) {
     h = '<div class="muted">Round ' + s.round + '</div><h1>' + esc(s.current) + '\'s turn</h1>';

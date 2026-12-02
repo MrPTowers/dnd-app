@@ -752,6 +752,24 @@ void travelDay(MapRouteState& s, double dayFraction, const std::string& note) {
     saveJourney(s);
 }
 
+// What the players see of the journey: the map, the path so far and the party (no stops ahead).
+dnd::PlayerJourney playerJourney(MapRouteState& s) {
+    dnd::PlayerJourney j;
+    j.imagePath = s.path;
+    j.title = (s.routeName.empty() ? std::string("The journey") : s.routeName) + " - day " + std::to_string(s.trip.day);
+    const Texture tex = LoadTexture(s.path);
+    if (!tex.valid() || s.route.empty()) return j;
+    const double w = tex.width, h = tex.height;
+    dnd::MapPoint party;
+    const dnd::JourneyPosition pos = partyPosition(s, &party);
+    for (std::size_t i = 0; i <= pos.leg && i < s.route.size(); ++i)
+        j.path.emplace_back(s.route[i].x / w, s.route[i].y / h);
+    j.path.emplace_back(party.x / w, party.y / h);
+    j.partyX = party.x / w;
+    j.partyY = party.y / h;
+    return j;
+}
+
 // Start journey / Day N, Next day, encounter check and the day's log.
 void DrawJourneyControls(MapRouteState& s) {
     const Palette& p = palette();
@@ -769,6 +787,7 @@ void DrawJourneyControls(MapRouteState& s) {
     }
     dnd::MapPoint at;
     const dnd::JourneyPosition pos = partyPosition(s, &at);
+    if (JourneyMapShown()) UpdateJourneyMap(playerJourney(s));
     if (ImGui::Button((std::string(ICON_FA_PERSON_HIKING "  Day ") + std::to_string(s.trip.day)).c_str()))
         ImGui::OpenPopup("##journey");
     ui::Tooltip("The journey: log, checks and end");
@@ -850,7 +869,16 @@ void DrawJourneyControls(MapRouteState& s) {
             Toast("Journey log copied", ToastKind::Success);
         }
         ImGui::SameLine();
+        if (ImGui::Button(JourneyMapShown() ? ICON_FA_TV "  Hide from players" : ICON_FA_TV "  Show players")) {
+            if (JourneyMapShown())
+                ClearHandout();
+            else
+                ShowJourneyMap(playerJourney(s));
+        }
+        ui::Tooltip("Show the map on the Player View with the path travelled and the party; stops ahead stay hidden");
+        ImGui::SameLine();
         if (ImGui::Button(ICON_FA_FLAG_CHECKERED "  End journey")) {
+            if (JourneyMapShown()) ClearHandout();
             s.trip = {};
             saveJourney(s);
             ImGui::CloseCurrentPopup();
