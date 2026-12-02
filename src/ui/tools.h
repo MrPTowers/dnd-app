@@ -2,6 +2,7 @@
 
 #include "core/changelog.h"
 #include "core/encounter.h"
+#include "core/lan_server.h"
 #include "core/player_view.h"
 #include "core/quests.h"
 #include "core/reference.h"
@@ -173,7 +174,7 @@ void StartPlayerViewSharing();
 // Players' sheet pages on the same server: "http://192.168.1.20:8650/" ("" while sharing is off),
 // the sheets to serve by token, and what players did on them since the last call.
 std::string PlayerSharingBaseUrl();
-void SetPlayerSheets(std::map<std::string, std::string> sheets);
+void SetPlayerParty(std::vector<dnd::PartySheet> party);
 void SetRollFeed(std::string json);
 std::vector<std::pair<std::string, std::string>> TakePlayerActions(); // token, JSON body
 void DrawQrCode(const std::string& text, float size);                 // a QR code (white square)

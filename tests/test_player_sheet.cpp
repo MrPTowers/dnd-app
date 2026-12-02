@@ -61,6 +61,14 @@ TEST(player_sheet_json_hides_private_fields) {
     CHECK(has(R"("name":"Leif")") && has(R"("abilities":[8,14,13,10,12,17])") && has(R"("coins":[0,0,0,0,0])"));
     CHECK(!has("secret") && !has("pcNote") && !has("playerToken"));
     CHECK(has(R"("spellDc":13)") && has(R"("Hex":"Curse someone.")") && has(R"("rolls":["Stealth: 12"])"));
+    // The rest of the party sees no notes, inventory, money or rolls.
+    dnd::Character c = hero();
+    c.notes = "Owes Brin 5 gp";
+    c.coins[3] = 40;
+    const std::string pub = dnd::playerSheetJson(c, {}, {"Stealth: 12"}, false);
+    CHECK(pub.find("Owes Brin") == std::string::npos && pub.find("Rope") == std::string::npos &&
+          pub.find("40") == std::string::npos && pub.find("Stealth: 12") == std::string::npos);
+    CHECK(pub.find(R"("name":"Leif")") != std::string::npos);
 }
 
 TEST(player_actions_change_live_state) {
@@ -105,21 +113,38 @@ TEST(player_actions_rolls_casts_and_limits) {
 
 TEST(player_sheet_requests) {
     dnd::PlayerSheetSite site;
-    site.sheets["secret"] = R"({"character":{}})";
+    site.party.push_back(
+        {"secret", R"({"character":{"name":"Icarus"}})", R"({"character":{"name":"Icarus","public":1}})"});
+    site.party.push_back({"", "", R"({"character":{"name":"Aurel"}})"});
     site.viewJson = R"({"combat":false})";
     std::vector<dnd::PlayerAction> actions;
-    CHECK(dnd::handlePlayerSheetRequest(request("GET", "/c/secret/"), site, actions).status == 200);
-    CHECK(dnd::handlePlayerSheetRequest(request("GET", "/c/secret"), site, actions).status == 301);
-    CHECK(dnd::handlePlayerSheetRequest(request("GET", "/c/secret/sheet.json"), site, actions).body ==
-          site.sheets["secret"]);
-    CHECK(dnd::handlePlayerSheetRequest(request("GET", "/c/secret/view.json"), site, actions).body == site.viewJson);
-    CHECK(dnd::handlePlayerSheetRequest(request("GET", "/c/other/sheet.json"), site, actions).status == 404);
-    CHECK(dnd::handlePlayerSheetRequest(request("POST", "/c/other/action", "{}"), site, actions).status == 404);
-    CHECK(dnd::handlePlayerSheetRequest(request("POST", "/c/secret/action", "nope"), site, actions).status == 400);
+    CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/secret/"), "abcd2345", site, actions).status == 200);
+    CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/secret"), "abcd2345", site, actions).status == 301);
+    const std::string own =
+        dnd::handlePlayerSiteRequest(request("GET", "/c/secret/party.json"), "abcd2345", site, actions).body;
+    CHECK(
+        own.find(
+            R"([{"own":true,"sheet":{"character":{"name":"Icarus"}}},{"own":false,"sheet":{"character":{"name":"Aurel"}}}])") !=
+        std::string::npos);
+    const std::string shared =
+        dnd::handlePlayerSiteRequest(request("GET", "/abcd2345/party.json"), "abcd2345", site, actions).body;
+    CHECK(shared.find(R"("public":1)") != std::string::npos && shared.find(R"("own":true)") == std::string::npos);
+    const std::string version = shared.substr(6, shared.find('"', 6) - 6);
+    CHECK(dnd::handlePlayerSiteRequest(request("GET", "/abcd2345/party.json?v=" + version), "abcd2345", site, actions)
+              .body == "{\"v\":\"" + version + "\"}");
+    CHECK(dnd::handlePlayerSiteRequest(request("POST", "/abcd2345/action", "{}"), "abcd2345", site, actions).status ==
+          405);
+    CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/secret/view.json"), "abcd2345", site, actions).body ==
+          site.viewJson);
+    CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/other/party.json"), "abcd2345", site, actions).status == 404);
+    CHECK(dnd::handlePlayerSiteRequest(request("POST", "/c/other/action", "{}"), "abcd2345", site, actions).status ==
+          404);
+    CHECK(dnd::handlePlayerSiteRequest(request("POST", "/c/secret/action", "nope"), "abcd2345", site, actions).status ==
+          400);
     CHECK(actions.empty());
-    const auto reply = dnd::handlePlayerSheetRequest(
+    const auto reply = dnd::handlePlayerSiteRequest(
         request("POST", "/c/secret/action", R"({"op":"roll","formula":"1d20+2","label":"Stealth","taleSpire":true})"),
-        site, actions);
+        "abcd2345", site, actions);
     CHECK(reply.status == 200 && reply.body.find("talespire://dice/") != std::string::npos);
     CHECK(actions.size() == 1 && actions[0].token == "secret");
 }
@@ -141,10 +166,10 @@ TEST(player_saved_rolls) {
 
 TEST(player_sheet_rejects_bad_formulas) {
     dnd::PlayerSheetSite site;
-    site.sheets["secret"] = "{}";
+    site.party.push_back({"secret", "{}", "{}"});
     std::vector<dnd::PlayerAction> actions;
-    const auto reply = dnd::handlePlayerSheetRequest(
-        request("POST", "/c/secret/action", R"({"op":"roll","formula":"2d","label":"x"})"), site, actions);
+    const auto reply = dnd::handlePlayerSiteRequest(
+        request("POST", "/c/secret/action", R"({"op":"roll","formula":"2d","label":"x"})"), "abcd2345", site, actions);
     CHECK(reply.status == 200 && reply.body.find("\"ok\":false") != std::string::npos &&
           reply.body.find("Can't roll that") != std::string::npos);
     CHECK(actions.empty());
@@ -156,9 +181,9 @@ TEST(player_sheet_roll_feed) {
     CHECK(feed.find(R"({"text":"Icarus: Stealth: 1d20 [17] + 2 = 19","time":"21:42","who":""})") != std::string::npos);
     CHECK(feed.find(R"("who":"DM")") != std::string::npos);
     dnd::PlayerSheetSite site;
-    site.sheets["secret"] = "{}";
+    site.party.push_back({"secret", "{}", "{}"});
     site.feedJson = feed;
     std::vector<dnd::PlayerAction> actions;
-    CHECK(dnd::handlePlayerSheetRequest(request("GET", "/c/secret/feed.json"), site, actions).body == feed);
-    CHECK(dnd::handlePlayerSheetRequest(request("GET", "/c/nobody/feed.json"), site, actions).status == 404);
+    CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/secret/feed.json"), "abcd2345", site, actions).body == feed);
+    CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/nobody/feed.json"), "abcd2345", site, actions).status == 404);
 }

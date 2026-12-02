@@ -534,7 +534,7 @@ void StartPlayerViewSharing() {
 
 std::string PlayerSharingBaseUrl() { return lan().running() ? lan().baseUrl() : ""; }
 
-void SetPlayerSheets(std::map<std::string, std::string> sheets) { lan().setPlayerSheets(std::move(sheets)); }
+void SetPlayerParty(std::vector<dnd::PartySheet> party) { lan().setParty(std::move(party)); }
 
 void SetRollFeed(std::string json) { lan().setRollFeed(std::move(json)); }
 

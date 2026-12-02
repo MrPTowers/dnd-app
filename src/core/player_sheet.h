@@ -1,9 +1,11 @@
 #pragma once
 
-// Players' own sheet pages. A character with a player link is served by the network sharing
-// server at /c/<token>/ (on the LAN and through the internet link): the player sees the sheet and
-// can change live play numbers, inventory, money and notes, and roll. The server thread only
-// queues what the player did; the app applies it to the character on the UI thread.
+// The player page, served by the network sharing server (on the LAN and through the internet
+// link): one page with a Table tab (initiative, handouts, the party's rolls) and a tab per party
+// member. At /<code>/ every sheet is read-only; at /c/<token>/ (a player's own link) that
+// character's sheet is editable: live play numbers, inventory, money and notes, and rolls. Other
+// players' sheets leave out notes, inventory and money. The server thread only queues what the
+// player did; the app applies it to the character on the UI thread.
 
 #include "core/lan_server.h"
 
@@ -20,9 +22,10 @@ std::string newPlayerToken();
 
 // The sheet as the player page reads it: the character (without file paths or links) plus the
 // derived numbers. `spellText` maps a spell name to its details (markdown); `rolls` are the
-// player's latest rolls, most recent first.
+// player's latest rolls, most recent first. The public version (for the rest of the party) leaves
+// out notes, inventory, money, saved rolls and latest rolls.
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
-                            const std::vector<std::string>& rolls);
+                            const std::vector<std::string>& rolls, bool owner = true);
 
 // One roll in the party's roll feed (shown on every player page).
 struct FeedRoll {
@@ -47,18 +50,21 @@ struct PlayerActionResult {
 // can change; anything else is ignored (valid = false).
 PlayerActionResult applyPlayerAction(Character& c, const std::string& body);
 
-// What the player pages serve: sheets by token, and the Player View (initiative, handout).
+// What the player page serves: the party's sheets, the Player View (initiative, handout) and the
+// party's roll feed.
 struct PlayerSheetSite {
-    std::map<std::string, std::string> sheets; // token -> playerSheetJson
-    std::string viewJson = "{}";
+    std::vector<PartySheet> party;
+    std::string viewJson = "{}"; // the Player View state
     std::string feedJson = "[]";
-    std::string handoutPath;
+    std::string handoutPath; // the handout image ("" = none)
 };
 
-// Answers a request under /c/<token>/: the page, sheet.json, view.json, feed.json, the handout image, and
-// POST action (queued in `actions`; a TaleSpire roll's reply carries its talespire:// link).
-// nullopt-like 404 for unknown tokens.
-HttpResponse handlePlayerSheetRequest(const std::string& request, const PlayerSheetSite& site,
-                                      std::vector<PlayerAction>& actions);
+// Answers one request. Under /<code>/ (read-only) and /c/<token>/ (a player's own link): the page,
+// party.json (`?v=` with the last version answers {"v":...} alone when nothing changed),
+// view.json, feed.json and the handout image. /<code>/state.json is the Player View state, which
+// other pages (a TaleSpire Symbiote) may read cross-origin. POST /c/<token>/action queues the
+// player's action in `actions` (a TaleSpire roll's reply carries its talespire:// link).
+HttpResponse handlePlayerSiteRequest(const std::string& request, const std::string& code, const PlayerSheetSite& site,
+                                     std::vector<PlayerAction>& actions);
 
 } // namespace dnd
