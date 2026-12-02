@@ -7,6 +7,7 @@
 #include "core/tables.h"
 #include "core/text.h"
 #include "ui/app_state.h"
+#include "ui/application.h"
 #include "ui/campaign_store.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
@@ -23,6 +24,8 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
+#include <chrono>
+#include <future>
 #include <map>
 #include <optional>
 #include <string>
@@ -44,7 +47,8 @@ struct TablesPageState {
     int vaultFor = -1;
     std::vector<dnd::RandomTable> toolsTables;
     bool toolsLoaded = false;
-    std::map<std::string, const dnd::RandomTable*> byName; // lower-case name -> table
+    std::future<std::vector<dnd::RandomTable>> toolsLoading; // parsed off the UI thread (items.json is big)
+    std::map<std::string, const dnd::RandomTable*> byName;   // lower-case name -> table
     // UI
     int source = 0;  // 0 mine, 1 5etools, 2 all
     int edition = 0; // 0 both, 1 2014, 2 2024
@@ -68,7 +72,8 @@ bool isTableNote(const dnd::VaultNote& n) {
     return folder.find("tables") != std::string::npos || folder.find("random") != std::string::npos;
 }
 
-void refresh(TablesPageState& s) {
+// `wait`: for actions that need the 5etools tables now (rolling from another page).
+void refresh(TablesPageState& s, bool wait = false) {
     bool changed = false;
     if (vaultStore().ready() && s.vaultFor != vaultStore().index().generation()) {
         const dnd::VaultIndex& vault = vaultStore().index();
@@ -83,19 +88,25 @@ void refresh(TablesPageState& s) {
         }
         changed = true;
     }
-    if (!s.toolsLoaded) {
+    if (!s.toolsLoaded && !s.toolsLoading.valid())
+        s.toolsLoading = std::async(std::launch::async, [dir = fiveTools().path()] {
+            std::vector<dnd::RandomTable> tables;
+            if (const auto text = dnd::readTextFile(dir + "/generated/gendata-tables.json"))
+                tables = dnd::parse5etoolsTables(*text);
+            if (const auto text = dnd::readTextFile(dir + "/items.json")) { // trinkets, Bag of Tricks, ...
+                auto embedded = dnd::parse5etoolsEmbeddedTables(*text, "item");
+                for (auto& t : embedded) tables.push_back(std::move(t));
+                std::stable_sort(tables.begin(), tables.end(),
+                                 [](const dnd::RandomTable& a, const dnd::RandomTable& b) {
+                                     return dnd::toLower(a.name) < dnd::toLower(b.name);
+                                 });
+            }
+            return tables;
+        });
+    if (!s.toolsLoaded && s.toolsLoading.valid() &&
+        (wait || IsScreenshotMode() || s.toolsLoading.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
+        s.toolsTables = s.toolsLoading.get();
         s.toolsLoaded = true;
-        const std::string dir = fiveTools().path();
-        if (const auto text = dnd::readTextFile(dir + "/generated/gendata-tables.json"))
-            s.toolsTables = dnd::parse5etoolsTables(*text);
-        if (const auto text = dnd::readTextFile(dir + "/items.json")) { // trinkets, Bag of Tricks, ...
-            auto embedded = dnd::parse5etoolsEmbeddedTables(*text, "item");
-            for (auto& t : embedded) s.toolsTables.push_back(std::move(t));
-            std::stable_sort(s.toolsTables.begin(), s.toolsTables.end(),
-                             [](const dnd::RandomTable& a, const dnd::RandomTable& b) {
-                                 return dnd::toLower(a.name) < dnd::toLower(b.name);
-                             });
-        }
         changed = true;
     }
     if (changed) {
@@ -252,6 +263,10 @@ void DrawList(TablesPageState& s) {
     if (s.source != 1) consider(s.vaultTables, false);
     if (s.source != 0) consider(s.toolsTables, true);
     ImGui::TextColored(p.textMuted, "%zu tables", shown.size());
+    if (s.source != 0 && !s.toolsLoaded) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "(loading 5etools tables...)");
+    }
     if (shown.empty() && s.source == 0)
         ImGui::TextWrapped(
             "No tables in your vault yet. Tag a note #table (or put it in a Tables folder): its markdown "
@@ -395,7 +410,7 @@ void DrawTablesPage(ToolContext& ctx) {
 
 std::optional<dnd::TableRollResult> RollNamedTable(ToolContext& ctx, const std::string& name) {
     TablesPageState& s = state();
-    refresh(s);
+    refresh(s, true);
     const auto it = s.byName.find(dnd::toLower(name));
     if (it == s.byName.end()) return std::nullopt;
     return dnd::rollTable(*it->second, ctx.rng, resolver(s));
@@ -403,7 +418,7 @@ std::optional<dnd::TableRollResult> RollNamedTable(ToolContext& ctx, const std::
 
 std::vector<const dnd::RandomTable*> FindTables(const std::string& nameContains) {
     TablesPageState& s = state();
-    refresh(s);
+    refresh(s, true);
     std::vector<const dnd::RandomTable*> out;
     for (const auto* list : {&s.vaultTables, &s.toolsTables})
         for (const auto& t : *list)
@@ -413,7 +428,7 @@ std::vector<const dnd::RandomTable*> FindTables(const std::string& nameContains)
 
 void DemoTables(ToolContext& ctx) {
     TablesPageState& s = state();
-    refresh(s);
+    refresh(s, true);
     for (const auto& t : s.toolsTables)
         if (t.name == "Wild Magic Surge" && t.source == "XPHB") {
             s.source = 1;
