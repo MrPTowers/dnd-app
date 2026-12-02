@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.14.2 - 2026-12-02
+
+- Fixed: long generated names ran under the buttons on the Names page (#96). They now wrap to two lines.
+
 ## 0.14.1 - 2026-12-02
 
 - Fixed: picking a different PC note for a party member kept the previous note's name, player and class (#95). They now switch with the note, and the level is read from the class line ("Warlock, The Fathomless (4)").
