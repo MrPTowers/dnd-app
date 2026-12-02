@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.26.4 LANGUAGES CXX)
+project(DND-App VERSION 0.26.5 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -84,6 +84,8 @@ add_library(dnd_core STATIC
     src/core/ddb_import.cpp
     src/core/player_sheet.cpp
     src/core/party_sync.cpp
+    src/core/cloud_sync.cpp
+    src/core/http_client.cpp
     src/core/changelog.cpp
     src/core/data_update.cpp
     src/core/homebrew.cpp
@@ -193,6 +195,7 @@ if(DND_BUILD_APP)
         src/ui/shortcuts.cpp
         src/ui/monster_builder.cpp
     src/ui/symbiote.cpp
+    src/ui/cloud_sync.cpp
     src/ui/internet_share.cpp
     src/ui/app_update.cpp
     src/ui/ddb_import_dialog.cpp
@@ -307,6 +310,7 @@ if(DND_BUILD_TESTS)
     tests/test_ddb_import.cpp
     tests/test_player_sheet.cpp
     tests/test_party_sync.cpp
+    tests/test_cloud_sync.cpp
         tests/test_changelog.cpp
         tests/test_data_update.cpp
         tests/test_homebrew.cpp
@@ -322,6 +326,11 @@ if(DND_BUILD_TESTS)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     dnd_set_warnings(dnd_tests)
     add_test(NAME dnd_tests COMMAND dnd_tests WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    # The cloud Worker's own tests (JavaScript), when Node is installed.
+    find_program(DND_NODE node)
+    if(DND_NODE)
+        add_test(NAME cloud_worker COMMAND ${DND_NODE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cloud/worker_test.mjs)
+    endif()
 endif()
 
 # 4. INSTALL / PACKAGING

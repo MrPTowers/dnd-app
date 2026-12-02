@@ -1,0 +1,450 @@
+// DnD Toolbox player pages in the cloud: a Cloudflare Worker the app deploys on the DM's own free
+// account, so players can open (and edit) their sheets while the DM's app is closed.
+//
+// Each campaign is one Durable Object, reached at /p/<campaign key>/...:
+//   /p/<key>/c/<token>/          a player's own page (their sheet editable)
+//   /p/<key>/v/<code>/           the shared page, every sheet read-only
+//   .../live.json?v=<version>    the party, roll feed and Player View; waits up to 20 s for a change
+//   POST /p/<key>/c/<token>/action
+//   POST /p/<key>/api/push       the app: sheets, feed, Player View and the page itself
+//   POST /p/<key>/api/pull       the app: players' actions it doesn't have yet (waits up to 20 s for one)
+// The app's requests carry the sync key (a Worker secret) in X-Sync-Key.
+//
+// While the app is connected, players' actions are only queued: the app applies them, as on the
+// network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
+// for the player, and keeps the actions for the app, which applies them again when it's back.
+
+export const VERSION = 1;
+const WAIT_MS = 20000;
+const APP_AWAY_MS = 30000;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/version') return json({ version: VERSION });
+    const m = /^\/p\/([A-Za-z0-9]{8,40})\//.exec(url.pathname);
+    if (!m) return text('Not found', 404);
+    return env.PARTY.get(env.PARTY.idFromName(m[1])).fetch(request);
+  },
+};
+
+function json(value, status = 200) {
+  return new Response(JSON.stringify(value), {
+    status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+}
+function text(body, status = 200, type = 'text/plain; charset=utf-8') {
+  return new Response(body, { status, headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } });
+}
+
+export class Party {
+  constructor(state, env) {
+    this.storage = state.storage;
+    this.env = env;
+    this.data = null;     // {members, view, feed, code, applied, seq, log}
+    this.page = null;     // the player page (HTML), from the app
+    this.version = 1;     // bumps when what pages show changes
+    this.appSeen = 0;     // last request from the app
+    this.pulling = 0;     // the app's waiting pulls
+    this.pageWaiters = [];
+    this.appWaiters = [];
+  }
+
+  async load() {
+    if (this.data) return;
+    this.data = (await this.storage.get('data')) ||
+                { members: [], view: {}, feed: [], code: '', applied: 0, seq: 0, log: [] };
+    this.page = (await this.storage.get('page')) || null;
+  }
+  async save() { await this.storage.put('data', this.data); }
+
+  appOnline() { return this.pulling > 0 || Date.now() - this.appSeen < APP_AWAY_MS; }
+
+  changed() {
+    ++this.version;
+    for (const wake of this.pageWaiters.splice(0)) wake();
+  }
+
+  async fetch(request) {
+    await this.load();
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/^\/p\/[A-Za-z0-9]+/, '');
+    if (path.startsWith('/api/')) {
+      if (!this.env.SYNC_KEY || request.headers.get('X-Sync-Key') !== this.env.SYNC_KEY) return text('Forbidden', 403);
+      if (request.method !== 'POST') return text('Method not allowed', 405);
+      this.appSeen = Date.now();
+      let body;
+      try { body = await request.json(); } catch (e) { return text('Bad request', 400); }
+      if (path === '/api/push') return this.push(body);
+      if (path === '/api/pull') return this.pull(body);
+      return text('Not found', 404);
+    }
+    let m = /^\/c\/([A-Za-z0-9]+)(\/.*)?$/.exec(path);
+    let token = '';
+    if (m) {
+      token = m[1];
+      if (!this.data.members.some(x => x.token && x.token === token && x.owner)) return text('Not found', 404);
+    } else {
+      m = /^\/v\/([A-Za-z0-9]+)(\/.*)?$/.exec(path);
+      if (!m || !this.data.code || m[1] !== this.data.code) return text('Not found', 404);
+    }
+    const file = (m[2] || '').replace(/^\//, '');
+    if (m[2] === undefined) return new Response(null, { status: 301, headers: { Location: url.pathname + '/' } });
+    if (request.method === 'POST' && token && file === 'action') return this.action(request, token);
+    if (request.method !== 'GET') return text('Method not allowed', 405);
+    if (file === '' || file === 'index.html') {
+      return this.page ? text(this.page, 200, 'text/html; charset=utf-8')
+                       : text('Your DM\'s app hasn\'t sent this page yet.', 503);
+    }
+    if (file === 'live.json') return this.live(token, url.searchParams.get('v') || '');
+    return text('Not found', 404);
+  }
+
+  // ---- the app ----------------------------------------------------------------------------------
+  async push(body) {
+    const d = this.data;
+    if (typeof body.page === 'string' && body.page !== this.page) {
+      this.page = body.page;
+      await this.storage.put('page', this.page);
+    }
+    if (typeof body.code === 'string') d.code = body.code;
+    if (body.view !== undefined) d.view = body.view;
+    if (Array.isArray(body.feed)) d.feed = body.feed;
+    if (Array.isArray(body.members)) {
+      d.applied = Number(body.applied) || 0;
+      d.members = body.members.map(x => ({ token: String(x.token || ''), owner: x.owner || null, public: x.public }));
+      // Actions the app hasn't applied yet that the Worker already showed: show them again.
+      for (const e of d.log)
+        if (e.offline && e.seq > d.applied) {
+          const member = d.members.find(x => x.token === e.token && x.owner);
+          if (member) { applyAction(member.owner.character, JSON.parse(e.body)); member.public = publicSheet(member.owner); }
+        }
+    }
+    await this.save();
+    this.changed();
+    return json({ ok: true, version: VERSION });
+  }
+
+  async pull(body) {
+    const d = this.data;
+    // `ack`: the app applied everything up to it (forget those); `after`: it already has those.
+    const ack = Number(body.ack) || 0, after = Math.max(ack, Number(body.after) || 0);
+    const before = d.log.length;
+    d.log = d.log.filter(e => e.seq > ack);
+    if (d.log.length !== before) await this.save();
+    if (!d.log.some(e => e.seq > after) && body.wait) {
+      ++this.pulling;
+      await new Promise(resolve => {
+        const timer = setTimeout(resolve, WAIT_MS);
+        this.appWaiters.push(() => { clearTimeout(timer); resolve(); });
+      });
+      --this.pulling;
+    }
+    const actions = d.log.filter(e => e.seq > after);
+    for (const e of actions) e.fetched = true;
+    return json({ actions, seq: d.seq });
+  }
+
+  // ---- players ----------------------------------------------------------------------------------
+  partyFor(token) {
+    const own = [], others = [];
+    for (const x of this.data.members) {
+      if (token && x.token === token && x.owner) own.push({ own: true, sheet: x.owner });
+      else others.push({ own: false, sheet: x.public });
+    }
+    return own.concat(others);
+  }
+
+  // Actions queued for the app that it never collected (it went away): apply them here after all.
+  async catchUp() {
+    if (this.appOnline()) return;
+    let any = false;
+    for (const e of this.data.log)
+      if (!e.offline && !e.fetched) {
+        const member = this.data.members.find(x => x.token === e.token && x.owner);
+        if (member) this.applyOffline(e, JSON.parse(e.body), member);
+        e.offline = true;
+        any = true;
+      }
+    if (any) { await this.save(); this.changed(); }
+  }
+
+  // Applies an action while the app is away: the sheet changes here, dice are rolled here.
+  applyOffline(entry, a, member) {
+    const d = this.data, c = member.owner.character;
+    if (!applyAction(c, a)) return false;
+    if (a.op === 'roll' && !a.taleSpire && rollError(String(a.formula || ''))) {
+      entry.rolled = 'couldn\'t roll ' + String(a.formula).slice(0, 100) + ' while the app was closed';
+    } else if (a.op === 'roll' && !a.taleSpire) {
+      const r = roll(String(a.formula || ''));
+      const label = String(a.label || '').slice(0, 80);
+      entry.rolled = (label && label !== a.formula ? label + ': ' : '') + r.text;
+      member.owner.rolls = [entry.rolled].concat(member.owner.rolls || []).slice(0, 10);
+      d.feed = [{ time: clock(), who: '', text: c.name + ': ' + entry.rolled }].concat(d.feed).slice(0, 25);
+    } else if (a.op === 'roll') {
+      const t = taleSpireRoll(String(a.label || ''), String(a.formula || ''));
+      entry.rolled = (a.label ? a.label + ' ' : '') + 'sent to TaleSpire (' + (t ? t.dice : a.formula) + ')';
+    }
+    member.public = publicSheet(member.owner);
+    return true;
+  }
+
+  async live(token, since) {
+    await this.catchUp();
+    if (since && since === String(this.version)) {
+      await new Promise(resolve => {
+        const timer = setTimeout(resolve, WAIT_MS);
+        this.pageWaiters.push(() => { clearTimeout(timer); resolve(); });
+      });
+    }
+    return json({ v: String(this.version), wait: 0, appOnline: this.appOnline(), party: this.partyFor(token),
+                  feed: this.data.feed, view: this.data.view });
+  }
+
+  async action(request, token) {
+    let a;
+    try { a = await request.json(); } catch (e) { return text('Bad request', 400); }
+    if (!a || typeof a !== 'object') return text('Bad request', 400);
+    const d = this.data;
+    const member = d.members.find(x => x.token === token && x.owner);
+    const reply = { ok: true };
+    await this.catchUp();
+    const away = !this.appOnline();
+    if (away && (a.op === 'roll' || a.op === 'addRoll')) { // with the app here, its own roller decides
+      const error = rollError(String(a.formula || ''));
+      if (error) return json({ ok: false, error: 'Can\'t roll that: ' + error });
+    }
+    if (a.op === 'roll' && a.taleSpire) {
+      const t = taleSpireRoll(String(a.label || ''), String(a.formula || ''));
+      if (t) Object.assign(reply, { talespire: t.url, dice: t.dice, name: String(a.label || ''), note: t.note });
+      else a.taleSpire = false; // TaleSpire can't roll it: roll it here
+    }
+    const entry = { seq: d.seq + 1, token, body: JSON.stringify(a), offline: away, rolled: '', fetched: false };
+    if (entry.offline && !this.applyOffline(entry, a, member)) return json({ ok: false, error: 'That change didn\'t work.' });
+    d.seq = entry.seq;
+    d.log.push(entry);
+    if (d.log.length > 2000) d.log.splice(0, d.log.length - 2000);
+    await this.save();
+    for (const wake of this.appWaiters.splice(0)) wake();
+    if (entry.offline) this.changed();
+    return json(reply);
+  }
+}
+
+function clock() {
+  const t = new Date();
+  return String(t.getUTCHours()).padStart(2, '0') + ':' + String(t.getUTCMinutes()).padStart(2, '0') + ' UTC';
+}
+
+// What the rest of the party sees: no notes, inventory, money, saved rolls or latest rolls.
+export function publicSheet(owner) {
+  const s = JSON.parse(JSON.stringify(owner));
+  s.character.notes = '';
+  s.character.items = [];
+  s.character.coins = [0, 0, 0, 0, 0];
+  s.character.customRolls = [];
+  s.rolls = [];
+  return s;
+}
+
+// ---- the same rules as the app's applyPlayerAction (core/player_sheet.cpp) ------------------------
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const isInt = v => typeof v === 'number' && Number.isFinite(v);
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const index = (a, list) => (isInt(a.index) && a.index >= 0 && a.index < list.length ? Math.floor(a.index) : -1);
+
+// Changes the page-shaped character `c`; false when the action isn't valid.
+export function applyAction(c, a) {
+  const n = isInt(a.amount) ? Math.floor(a.amount) : isInt(a.value) ? Math.floor(a.value) : null;
+  let i;
+  switch (a.op) {
+    case 'damage': {
+      if (!isInt(a.amount) || a.amount < 0) return false;
+      const dmg = Math.min(Math.floor(a.amount), 9999), absorbed = Math.min(c.tempHp, dmg);
+      c.tempHp -= absorbed;
+      c.hp = Math.max(0, c.hp - (dmg - absorbed));
+      return true;
+    }
+    case 'heal':
+      if (!isInt(a.amount) || a.amount < 0) return false;
+      if (c.hp === 0 && a.amount > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
+      c.hp = Math.min(c.maxHp, c.hp + Math.min(Math.floor(a.amount), 9999));
+      return true;
+    case 'temp':
+      if (!isInt(a.value) || a.value < 0) return false;
+      c.tempHp = Math.min(Math.floor(a.value), 9999);
+      return true;
+    case 'inspiration':
+      if (typeof a.value !== 'boolean') return false;
+      c.inspiration = a.value;
+      return true;
+    case 'deathSaves':
+      if (n === null) return false;
+      if (a.kind === 'successes') c.deathSaveSuccesses = clamp(n, 0, 3);
+      else if (a.kind === 'failures') c.deathSaveFailures = clamp(n, 0, 3);
+      else return false;
+      return true;
+    case 'condition': {
+      const name = str(a.name, 40);
+      if (!name || typeof a.add !== 'boolean') return false;
+      const at = c.conditions.indexOf(name);
+      if (a.add && at < 0) c.conditions.push(name);
+      if (!a.add && at >= 0) c.conditions.splice(at, 1);
+      return true;
+    }
+    case 'slot':
+      if (!isInt(a.level) || a.level < 1 || a.level > 9 || !isInt(a.used)) return false;
+      c.slotsUsed[a.level - 1] = clamp(Math.floor(a.used), 0, c.slotsMax[a.level - 1]);
+      return true;
+    case 'pact':
+      if (!isInt(a.used)) return false;
+      c.pactUsed = clamp(Math.floor(a.used), 0, c.pactSlots);
+      return true;
+    case 'resource':
+      if ((i = index(a, c.resources)) < 0 || !isInt(a.used)) return false;
+      c.resources[i].used = clamp(Math.floor(a.used), 0, c.resources[i].max);
+      return true;
+    case 'hitDice':
+      if ((i = index(a, c.classes)) < 0 || !isInt(a.used)) return false;
+      c.classes[i].hitDiceUsed = clamp(Math.floor(a.used), 0, c.classes[i].level);
+      return true;
+    case 'coins':
+      if ((i = index(a, c.coins)) < 0 || !isInt(a.value)) return false;
+      c.coins[i] = clamp(Math.floor(a.value), 0, 99999999);
+      return true;
+    case 'notes':
+      if (typeof a.text !== 'string') return false;
+      c.notes = a.text.slice(0, 200000);
+      return true;
+    case 'item':
+      if ((i = index(a, c.items)) < 0) return false;
+      if (isInt(a.quantity)) c.items[i].quantity = clamp(Math.floor(a.quantity), 0, 99999);
+      if (typeof a.equipped === 'boolean') c.items[i].equipped = a.equipped;
+      if (typeof a.attuned === 'boolean') c.items[i].attuned = a.attuned;
+      return true;
+    case 'addItem': {
+      const name = str(a.name, 120);
+      if (!name || c.items.length >= 1000) return false;
+      c.items.push({ name, quantity: 1, weight: 0, equipped: false, attuned: false });
+      return true;
+    }
+    case 'removeItem':
+      if ((i = index(a, c.items)) < 0) return false;
+      c.items.splice(i, 1);
+      return true;
+    case 'addRoll': {
+      const formula = str(a.formula, 100), name = str(a.name, 60) || formula;
+      if (!formula || rollError(formula) || c.customRolls.length >= 100) return false;
+      c.customRolls.push({ name, formula });
+      return true;
+    }
+    case 'removeRoll':
+      if ((i = index(a, c.customRolls)) < 0) return false;
+      c.customRolls.splice(i, 1);
+      return true;
+    case 'rest':
+      if (a.kind === 'short') {
+        c.pactUsed = 0;
+        for (const r of c.resources) if (r.shortRest) r.used = 0;
+      } else if (a.kind === 'long') {
+        c.slotsUsed = c.slotsUsed.map(() => 0);
+        c.pactUsed = 0;
+        for (const r of c.resources) r.used = 0;
+        c.hp = c.maxHp;
+        c.tempHp = 0;
+        c.deathSaveSuccesses = c.deathSaveFailures = 0;
+        for (const k of c.classes) k.hitDiceUsed = Math.max(0, k.hitDiceUsed - Math.max(1, Math.floor(k.level / 2)));
+      } else {
+        return false;
+      }
+      return true;
+    case 'roll':
+      return typeof a.formula === 'string' && a.formula.length > 0;
+    case 'cast': {
+      if ((i = index(a, c.spells)) < 0 || !isInt(a.level)) return false;
+      const spell = c.spells[i], level = Math.floor(a.level);
+      if (spell.level === 0) return true;
+      if (level < spell.level || level > 9) return false;
+      if (c.slotsUsed[level - 1] < c.slotsMax[level - 1]) { ++c.slotsUsed[level - 1]; return true; }
+      if (c.pactSlots > 0 && c.pactLevel >= level && c.pactUsed < c.pactSlots) { ++c.pactUsed; return true; }
+      return false;
+    }
+    default:
+      return false;
+  }
+}
+
+// ---- dice -----------------------------------------------------------------------------------------
+// Sums of dice groups and numbers: 2d6+3, 1d20-1, 4d6kh3, 2d20kl1, d%. (The app's roller takes more;
+// those formulas roll once the app is back, or in TaleSpire.)
+const TERM = /^(\d*)d(\d+|%)(?:(kh|kl|dh|dl|k)(\d+))?$|^(\d+)$/;
+
+function terms(formula) {
+  const f = formula.replace(/\s+/g, '').toLowerCase();
+  if (!f || f.length > 100) return null;
+  const out = [];
+  const re = /([+-]?)([^+-]+)/g;
+  let m, used = 0;
+  while ((m = re.exec(f))) {
+    if (m.index !== used) return null;
+    used = re.lastIndex;
+    const t = TERM.exec(m[2]);
+    if (!t) return null;
+    const sign = m[1] === '-' ? -1 : 1;
+    if (t[5] !== undefined) { out.push({ sign, value: Number(t[5]) }); continue; }
+    const count = t[1] ? Number(t[1]) : 1, sides = t[2] === '%' ? 100 : Number(t[2]);
+    if (count < 1 || count > 100 || sides < 1 || sides > 1000) return null;
+    const keep = t[3] ? { mode: t[3] === 'k' ? 'kh' : t[3], n: Number(t[4]) } : null;
+    if (keep && (keep.n < 0 || keep.n > count)) return null;
+    out.push({ sign, count, sides, keep });
+  }
+  return used === f.length && out.length ? out : null;
+}
+
+export function rollError(formula) {
+  return terms(formula) ? '' : 'use dice like 2d6+3, 1d20-1 or 4d6kh3 while the DM\'s app is away';
+}
+
+export function roll(formula, random = Math.random) {
+  const ts = terms(formula) || [];
+  let total = 0;
+  const parts = [];
+  for (const t of ts) {
+    if (t.value !== undefined) { total += t.sign * t.value; parts.push((t.sign < 0 ? '- ' : '+ ') + t.value); continue; }
+    const dice = [];
+    for (let k = 0; k < t.count; ++k) dice.push(1 + Math.floor(random() * t.sides));
+    let kept = dice.map((v, k) => k);
+    if (t.keep) {
+      const order = kept.slice().sort((x, y) => dice[x] - dice[y]); // lowest first
+      const n = t.keep.n;
+      kept = t.keep.mode === 'kh' ? order.slice(order.length - n) : t.keep.mode === 'kl' ? order.slice(0, n)
+           : t.keep.mode === 'dl' ? order.slice(n) : order.slice(0, order.length - n);
+    }
+    const sum = kept.reduce((s, k) => s + dice[k], 0);
+    total += t.sign * sum;
+    const shown = dice.map((v, k) => (kept.includes(k) ? String(v) : '~' + v + '~')).join(', ');
+    parts.push((t.sign < 0 ? '- ' : '+ ') + t.count + 'd' + t.sides + (t.keep ? t.keep.mode + t.keep.n : '') + ' [' + shown + ']');
+  }
+  const body = parts.join(' ').replace(/^\+ /, '');
+  return { total, text: body + ' = ' + total };
+}
+
+// A TaleSpire dice link, like the app's taleSpireRoll (core/talespire.cpp): sums of dice and numbers,
+// and a single 2d20kh1 / 2d20kl1 as 2d20 with a note. Anything else: null.
+export function taleSpireRoll(name, formula) {
+  const ts = terms(formula);
+  if (!ts) return null;
+  let note = '';
+  const keeps = ts.filter(t => t.keep);
+  if (keeps.length > 1) return null;
+  if (keeps.length === 1) {
+    const k = keeps[0];
+    if (k.count !== 2 || k.sides !== 20 || k.keep.n !== 1 || (k.keep.mode !== 'kh' && k.keep.mode !== 'kl')) return null;
+    note = k.keep.mode === 'kh' ? 'advantage: keep the highest' : 'disadvantage: keep the lowest';
+  }
+  if (ts.some(t => t.sides === 100)) return null;
+  const dice = ts.map((t, k) => (t.sign < 0 ? '-' : k ? '+' : '') + (t.value !== undefined ? t.value : t.count + 'd' + t.sides))
+                 .join('');
+  const url = 'talespire://dice/' + (name ? encodeURIComponent(name) + ':' : '') + dice;
+  return { url, dice, note };
+}

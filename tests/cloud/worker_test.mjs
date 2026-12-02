@@ -1,0 +1,183 @@
+// Tests for the cloud Worker (assets/cloud/worker.mjs), run with Node 18+: node tests/cloud/worker_test.mjs
+import assert from 'node:assert/strict';
+
+// Small stand-ins for the Fetch API classes (some Node builds ship a broken one).
+class Headers {
+  constructor(init = {}) { this.map = new Map(Object.entries(init).map(([k, v]) => [k.toLowerCase(), v])); }
+  get(k) { return this.map.has(k.toLowerCase()) ? this.map.get(k.toLowerCase()) : null; }
+}
+globalThis.Request = class {
+  constructor(url, init = {}) {
+    this.url = url; this.method = init.method || 'GET'; this.headers = new Headers(init.headers); this.body = init.body || '';
+  }
+  async json() { return JSON.parse(this.body); }
+};
+globalThis.Response = class {
+  constructor(body, init = {}) { this.body = body; this.status = init.status || 200; this.headers = new Headers(init.headers); }
+  async text() { return this.body; }
+  async json() { return JSON.parse(this.body); }
+};
+
+const { default: worker, Party, applyAction, roll, rollError, taleSpireRoll, publicSheet } =
+  await import('../../assets/cloud/worker.mjs');
+
+class Storage {
+  constructor() { this.map = new Map(); }
+  async get(k) { return this.map.has(k) ? structuredClone(this.map.get(k)) : undefined; }
+  async put(k, v) { this.map.set(k, structuredClone(v)); }
+}
+
+const env = { SYNC_KEY: 'key123' };
+const objects = new Map();
+env.PARTY = {
+  idFromName: name => name,
+  get: id => {
+    if (!objects.has(id)) objects.set(id, new Party({ storage: new Storage() }, env));
+    return objects.get(id);
+  },
+};
+const base = 'https://dnd.example.workers.dev/p/campaign1234';
+const call = (path, init) => worker.fetch(new Request(base + path, init), env);
+const post = (path, body, key) => call(path, {
+  method: 'POST', body: JSON.stringify(body), headers: key ? { 'X-Sync-Key': key } : {},
+});
+
+function sheet(name) {
+  return {
+    character: {
+      name, hp: 20, maxHp: 24, tempHp: 0, inspiration: false, deathSaveSuccesses: 0, deathSaveFailures: 0,
+      conditions: [], slotsMax: [2, 0, 0, 0, 0, 0, 0, 0, 0], slotsUsed: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+      pactSlots: 0, pactLevel: 0, pactUsed: 0, resources: [{ name: 'Rage', max: 2, used: 1, shortRest: false }],
+      classes: [{ name: 'Fighter', level: 4, hitDie: 10, hitDiceUsed: 3 }], coins: [0, 0, 0, 12, 0],
+      notes: 'secret plan', items: [{ name: 'Rope', quantity: 1, weight: 10, equipped: false, attuned: false }],
+      customRolls: [], spells: [{ name: 'Shield', level: 1 }],
+    },
+    derived: {}, spellText: {}, rolls: [],
+  };
+}
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test('rules match the app', () => {
+  const c = sheet('A').character;
+  assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 15);
+  assert.ok(applyAction(c, { op: 'heal', amount: 100 }) && c.hp === 24);
+  assert.ok(applyAction(c, { op: 'cast', index: 0, level: 1 }) && c.slotsUsed[0] === 1);
+  assert.ok(applyAction(c, { op: 'rest', kind: 'long' }) && c.slotsUsed[0] === 0 && c.resources[0].used === 0);
+  assert.equal(c.classes[0].hitDiceUsed, 1);
+  assert.ok(!applyAction(c, { op: 'set', field: 'armorClass', value: 30 }));
+  assert.ok(!applyAction(c, { op: 'coins', index: 9, value: 3 }));
+});
+
+test('dice', () => {
+  assert.equal(rollError('2d6+3'), '');
+  assert.notEqual(rollError('2d6!'), '');
+  const r = roll('4d6kh3+1', () => 0.5); // every die shows 4
+  assert.equal(r.total, 13);
+  assert.match(r.text, /4d6kh3 \[~4~, 4, 4, 4\] \+ 1 = 13/);
+  assert.deepEqual(taleSpireRoll('Attack', '2d20kh1+5'),
+                   { url: 'talespire://dice/Attack:2d20+5', dice: '2d20+5', note: 'advantage: keep the highest' });
+  assert.equal(taleSpireRoll('', '4d6kh3'), null);
+});
+
+test('the app pushes, players read; others see the public sheet', async () => {
+  assert.equal((await post('/api/push', {}, 'wrong')).status, 403);
+  const owner = sheet('Icarus');
+  const push = await post('/api/push', {
+    page: '<html>page</html>', code: 'view5678', view: { combat: false }, feed: [], applied: 0,
+    members: [{ token: 'tok1', owner, public: publicSheet(owner) }, { token: '', owner: null, public: sheet('Aurel') }],
+  }, 'key123');
+  assert.equal(push.status, 200);
+  assert.equal(await (await call('/c/tok1/')).text(), '<html>page</html>');
+  assert.equal((await call('/c/nope/')).status, 404);
+  assert.equal((await call('/c/tok1')).status, 301);
+  const own = await (await call('/c/tok1/live.json')).json();
+  assert.equal(own.party[0].own, true);
+  assert.equal(own.party[0].sheet.character.notes, 'secret plan');
+  const shared = await (await call('/v/view5678/live.json')).json();
+  assert.ok(shared.party.every(m => !m.own) && shared.party[0].sheet.character.notes === '');
+  assert.equal((await call('/v/wrong/live.json')).status, 404);
+});
+
+test('while the app is away the Worker applies actions and keeps them for the app', async () => {
+  const party = objects.get('campaign1234');
+  party.appSeen = 0; // the app went away
+  let r = await (await post('/c/tok1/action', { op: 'damage', amount: 4 })).json();
+  assert.equal(r.ok, true);
+  r = await (await post('/c/tok1/action', { op: 'roll', formula: '1d20+2', label: 'Stealth' })).json();
+  const live = await (await call('/c/tok1/live.json')).json();
+  assert.equal(live.party[0].sheet.character.hp, 16);
+  assert.match(live.feed[0].text, /^Icarus: Stealth: 1d20 \[\d+\] \+ 2 = \d+$/);
+  assert.equal(live.appOnline, false);
+  // The app comes back: it gets both actions, applies them and pushes; the Worker doesn't apply them twice.
+  const pulled = await (await post('/api/pull', { ack: 0 }, 'key123')).json();
+  assert.equal(pulled.actions.length, 2);
+  assert.ok(pulled.actions.every(a => a.offline));
+  assert.match(pulled.actions[1].rolled, /^Stealth: 1d20/);
+  const after = sheet('Icarus');
+  after.character.hp = 16;
+  await post('/api/push', { applied: 2, members: [{ token: 'tok1', owner: after, public: publicSheet(after) }] }, 'key123');
+  assert.equal((await (await call('/c/tok1/live.json')).json()).party[0].sheet.character.hp, 16);
+  // One the app hasn't applied yet is shown on top of what it pushed.
+  party.appSeen = 0;
+  await post('/c/tok1/action', { op: 'damage', amount: 1 });
+  await post('/api/push', { applied: 2, members: [{ token: 'tok1', owner: after, public: publicSheet(after) }] }, 'key123');
+  assert.equal((await (await call('/c/tok1/live.json')).json()).party[0].sheet.character.hp, 15);
+  assert.equal((await (await post('/api/pull', { ack: 3 }, 'key123')).json()).actions.length, 0);
+  // Already fetched but not applied yet: not sent again, not forgotten.
+  party.appSeen = 0;
+  await post('/c/tok1/action', { op: 'heal', amount: 1 });
+  assert.equal((await (await post('/api/pull', { ack: 3, after: 4 }, 'key123')).json()).actions.length, 0);
+  assert.equal((await (await post('/api/pull', { ack: 3 }, 'key123')).json()).actions.length, 1);
+  await post('/api/pull', { ack: 4 }, 'key123');
+});
+
+test('while the app is connected actions are only queued, and wake its pull', async () => {
+  const party = objects.get('campaign1234');
+  party.appSeen = Date.now();
+  const waiting = post('/api/pull', { ack: 4, wait: true }, 'key123').then(r => r.json());
+  await new Promise(r => setTimeout(r, 20));
+  const reply = await (await post('/c/tok1/action', { op: 'roll', formula: '1d20', label: 'Init', taleSpire: true })).json();
+  assert.equal(reply.dice, '1d20');
+  const pulled = await waiting;
+  assert.equal(pulled.actions.length, 1);
+  assert.equal(pulled.actions[0].offline, false);
+  assert.equal((await (await call('/c/tok1/live.json')).json()).party[0].sheet.character.hp, 16); // not applied here
+  // The app's roller takes more than the Worker's: with the app here, the app decides.
+  const fancy = await (await post('/c/tok1/action', { op: 'roll', formula: '2d6!', label: 'x' })).json();
+  assert.equal(fancy.ok, true);
+  party.appSeen = 0;
+  const bad = await (await post('/c/tok1/action', { op: 'roll', formula: '2d6!', label: 'x' })).json();
+  assert.equal(bad.ok, false);
+});
+
+test('pages wait for a change', async () => {
+  const first = await (await call('/c/tok1/live.json')).json();
+  const waiting = call('/c/tok1/live.json?v=' + first.v).then(r => r.json());
+  await new Promise(r => setTimeout(r, 20));
+  await post('/api/push', { feed: [{ time: '1', who: 'DM', text: 'x' }] }, 'key123');
+  const next = await waiting;
+  assert.notEqual(next.v, first.v);
+  assert.equal(next.feed[0].who, 'DM');
+});
+
+test('actions the app never collected are applied once it is away', async () => {
+  const party = objects.get('campaign1234');
+  const before = party.data.seq;
+  await post('/api/pull', { ack: before }, 'key123');
+  party.appSeen = Date.now();
+  await post('/c/tok1/action', { op: 'damage', amount: 5 }); // queued for the app...
+  party.appSeen = 0;                                         // ...which goes away before collecting it
+  const live = await (await call('/c/tok1/live.json')).json();
+  assert.equal(live.party[0].sheet.character.hp, 11);
+  const pulled = await (await post('/api/pull', { ack: before }, 'key123')).json();
+  assert.ok(pulled.actions.length === 1 && pulled.actions[0].offline);
+});
+
+let failed = 0;
+for (const [name, fn] of tests) {
+  try { await fn(); console.log('[ OK ] ' + name); } catch (e) { ++failed; console.log('[FAIL] ' + name + '\n' + e.stack); }
+}
+console.log(tests.length + ' tests, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

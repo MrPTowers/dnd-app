@@ -6,6 +6,7 @@
 #include "core/process.h"
 #include "ui/application.h"
 #include "ui/campaign_store.h"
+#include "ui/cloud_sync.h"
 #include "ui/fonts.h"
 #include "ui/internet_share.h"
 #include "ui/markdown_view.h"
@@ -367,7 +368,7 @@ bool JourneyMapShown() { return pv().journeyShown; }
 void DrawPlayerViewWindow() {
     PlayerViewState& s = pv();
     // Keep the shared web page's data current (a few times a second is plenty).
-    if (lan().running()) {
+    if (lan().running() || CloudSyncActive()) {
         static double last = -1.0;
         if (ImGui::GetTime() - last > 0.25) {
             last = ImGui::GetTime();
@@ -375,7 +376,8 @@ void DrawPlayerViewWindow() {
             const std::string image = view.journeyShown ? view.journey.imagePath : view.handoutPath;
             const std::string handoutUrl =
                 image.empty() ? "" : "handout?v=" + std::to_string(std::hash<std::string>{}(image));
-            lan().setState(dnd::playerViewJson(view, handoutUrl), image);
+            if (lan().running()) lan().setState(dnd::playerViewJson(view, handoutUrl), image);
+            if (CloudSyncActive()) CloudPublishView(dnd::playerViewJson(view, "")); // images stay at the table
         }
     }
     if (s.picker && s.picker->ready(0)) {

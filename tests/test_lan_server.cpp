@@ -19,7 +19,7 @@ dnd::HttpResponse handle(const std::string& request, const std::string& code, co
 TEST(lan_server_routes) {
     const std::string code = "abcd2345";
     auto r = handle("GET /abcd2345/ HTTP/1.1\r\nHost: x\r\n\r\n", code, "{\"round\":1}", "");
-    CHECK(r.status == 200 && r.contentType.find("text/html") == 0 && r.body.find("party.json") != std::string::npos);
+    CHECK(r.status == 200 && r.contentType.find("text/html") == 0 && r.body.find("live.json") != std::string::npos);
     r = handle("GET /abcd2345/state.json?t=1 HTTP/1.1\r\n\r\n", code, "{\"round\":1}", "");
     CHECK(r.status == 200 && r.body == "{\"round\":1}" && r.contentType == "application/json");
     r = handle("GET /abcd2345 HTTP/1.1\r\n\r\n", code, "{}", "");

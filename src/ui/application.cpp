@@ -2,6 +2,7 @@
 // which shows either one tool page or a docking workspace with several tools.
 
 #include "ui/application.h"
+#include "ui/cloud_sync.h"
 #include "ui/internet_share.h"
 #include "ui/shortcuts.h"
 #include "ui/symbiote.h"
@@ -1065,6 +1066,7 @@ void RenderUI() {
     (void)symbioteReady;
     SymbioteTick();
     InternetSharingTick();
+    CloudSyncTick();
     CharactersTick();
     DrawPartyWindow(ctx);
     AppUpdateTick(ctx);
