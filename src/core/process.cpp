@@ -157,6 +157,27 @@ void BackgroundProcess::stop() {
         job_ = nullptr;
     }
 }
+std::string executablePath() {
+    wchar_t buffer[MAX_PATH * 4];
+    const DWORD length = GetModuleFileNameW(nullptr, buffer, static_cast<DWORD>(std::size(buffer)));
+    return length == 0 ? std::string() : std::filesystem::path(std::wstring(buffer, length)).u8string();
+}
+
+bool launchDetached(const std::vector<std::string>& args) {
+    if (args.empty()) return false;
+    std::wstring command;
+    for (const auto& a : args) {
+        if (!command.empty()) command.push_back(L' ');
+        command += quoted(widen(a));
+    }
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
 #else
 int runProcess(const std::vector<std::string>& args) {
     if (args.empty()) return -1;
@@ -228,6 +249,32 @@ void BackgroundProcess::stop() {
     kill(pid_, SIGKILL);
     waitpid(pid_, nullptr, 0);
     pid_ = -1;
+}
+std::string executablePath() {
+    std::error_code ec;
+    const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+    return ec ? std::string() : exe.string();
+}
+
+bool launchDetached(const std::vector<std::string>& args) {
+    if (args.empty()) return false;
+    std::vector<char*> argv;
+    argv.reserve(args.size() + 1);
+    for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+    // Fork twice so the program isn't this app's child (nothing to reap, survives our exit).
+    const pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        setsid();
+        if (fork() == 0) {
+            execvp(argv[0], argv.data());
+            _exit(127);
+        }
+        _exit(0);
+    }
+    waitpid(pid, nullptr, 0);
+    return true;
 }
 #endif
 

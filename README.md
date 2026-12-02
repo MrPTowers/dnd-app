@@ -111,6 +111,13 @@ free Cloudflare quick tunnel (no account needed) and gives a public link with th
 copy into Discord. The first time, the app asks before downloading Cloudflare's `cloudflared`
 tool into its settings folder; the link stops working as soon as you stop sharing.
 
+## Updates
+
+Release builds look for a new version on GitHub once a day (switch it off, or check now, in
+Settings > About). When one is out, **Update available** shows in the status bar; click it to
+read the changes and **Download and install**. The Windows portable folder or the AppImage is
+replaced in place, and the new version starts when you restart the app.
+
 ## Layout
 
 - `src/core/` – pure logic (randomizers, data loading); no GUI code, unit tested.

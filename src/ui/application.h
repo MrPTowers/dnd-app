@@ -44,6 +44,8 @@ void RequestCustomFrame(bool custom); // switches the frame through WindowContro
 // Resolves the frame setting (0 auto / 1 app-drawn / 2 system) for this platform.
 bool WantsCustomFrame(int frameStyle);
 
+void RequestQuit(); // closes the app as if the window were closed
+
 // Draws the whole application for one frame.
 void RenderUI();
 

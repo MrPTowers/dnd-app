@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.24.1 - 2026-12-02
+
+- Update check (#149). Once a day the app looks for a new release on GitHub. When there is one, "Update available" shows in the status bar; click it to read what changed and press "Download and install". The new version replaces the Windows portable folder or the AppImage in place and starts when you click "Restart now" (or the next time you open the app). Settings > About has "Check now" and a switch to turn the daily check off. This version still has to be installed by hand once; updates after it install themselves.
+
 ## 0.24.0 - 2026-12-02
 
 Release: Soundboard and internet sharing. Quick Tools > Music is now a soundboard built from your Music note's headings and tags: mood buttons, track cards, shuffle, a link copied with one click, and tracks you can add, edit or remove from the page. The Player View can be shared over the internet through a free Cloudflare quick tunnel, so players at home get a link with the same access code. See 0.23.1 and 0.23.2 for details.

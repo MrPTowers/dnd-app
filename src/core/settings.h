@@ -34,9 +34,11 @@ struct Settings {
     std::string shopOptions;                               // Shops "More options" (serializeShopOptions)
     std::string shortcuts;                                 // rebound keyboard shortcuts (serializeShortcutOverrides)
     int rollTarget = 0;                                    // where dice rolls go: 0 the app, 1 TaleSpire (dice links)
-    std::string travelSpeeds;    // map route mph per travel mode (serializeTravelSpeeds; "" = rules)
-    std::string lastSeenVersion; // app version whose changes were last shown ("What's new")
-    std::string symbioteToken;   // pairing code for the TaleSpire Symbiote ("" = made on first use)
+    std::string travelSpeeds;      // map route mph per travel mode (serializeTravelSpeeds; "" = rules)
+    std::string lastSeenVersion;   // app version whose changes were last shown ("What's new")
+    bool autoUpdateCheck = true;   // look for a new release once a day
+    long long lastUpdateCheck = 0; // unix seconds of the last automatic check
+    std::string symbioteToken;     // pairing code for the TaleSpire Symbiote ("" = made on first use)
 
     void readFrom(const Config& cfg);
     void writeTo(Config& cfg) const;

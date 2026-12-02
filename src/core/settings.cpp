@@ -52,6 +52,12 @@ void Settings::readFrom(const Config& cfg) {
     campaignFolder = cfg.get("campaign_folder", campaignFolder);
     lastSeenVersion = cfg.get("last_seen_version", lastSeenVersion);
     symbioteToken = cfg.get("symbiote_token", symbioteToken);
+    autoUpdateCheck = toBool(cfg.get("auto_update_check"), autoUpdateCheck);
+    try {
+        lastUpdateCheck = std::stoll(cfg.get("last_update_check", "0"));
+    } catch (...) {
+        lastUpdateCheck = 0;
+    }
     quickToolsTab = cfg.get("quick_tools_tab", quickToolsTab);
     shopKind = toInt(cfg.get("shop_kind"), shopKind);
     shopSettlement = toInt(cfg.get("shop_settlement"), shopSettlement);
@@ -84,6 +90,8 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("campaign_folder", campaignFolder);
     cfg.set("last_seen_version", lastSeenVersion);
     cfg.set("symbiote_token", symbioteToken);
+    cfg.set("auto_update_check", autoUpdateCheck ? "true" : "false");
+    cfg.set("last_update_check", std::to_string(lastUpdateCheck));
     cfg.set("quick_tools_tab", quickToolsTab);
     cfg.set("shop_kind", std::to_string(shopKind));
     cfg.set("shop_settlement", std::to_string(shopSettlement));
