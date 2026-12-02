@@ -39,6 +39,12 @@ struct CharacterAttack {
     std::string notes;
 };
 
+// A saved roll ("Sneak Attack", "3d6").
+struct CharacterRoll {
+    std::string name;
+    std::string formula;
+};
+
 struct CharacterSpell {
     std::string name;
     int level = 0; // 0 = cantrip
@@ -114,6 +120,7 @@ struct Character {
 
     // Sheet contents
     std::vector<CharacterAttack> attacks;
+    std::vector<CharacterRoll> customRolls; // the player's saved dice rolls
     std::vector<CharacterSpell> spells;
     std::string spellcastingAbility; // "cha" ("" = none)
     std::string spellList;           // linked Spells page list name

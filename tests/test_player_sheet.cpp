@@ -123,3 +123,29 @@ TEST(player_sheet_requests) {
     CHECK(reply.status == 200 && reply.body.find("talespire://dice/") != std::string::npos);
     CHECK(actions.size() == 1 && actions[0].token == "secret");
 }
+
+TEST(player_saved_rolls) {
+    dnd::Character c = hero();
+    auto r = dnd::applyPlayerAction(c, R"({"op":"addRoll","name":"Sneak Attack","formula":"3d6"})");
+    CHECK(r.valid && r.changed && c.customRolls.size() == 1 && c.customRolls[0].formula == "3d6");
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"addRoll","name":"Bad","formula":"3dx"})").valid);
+    dnd::applyPlayerAction(c, R"({"op":"addRoll","formula":"1d4+1"})");
+    CHECK(c.customRolls.size() == 2 && c.customRolls[1].name == "1d4+1"); // unnamed: the formula
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->customRolls.size() == 2 && back->customRolls[0].name == "Sneak Attack");
+    CHECK(dnd::playerSheetJson(c, {}, {}).find(R"("customRolls":[{"formula":"3d6","name":"Sneak Attack"})") !=
+          std::string::npos);
+    dnd::applyPlayerAction(c, R"({"op":"removeRoll","index":0})");
+    CHECK(c.customRolls.size() == 1 && c.customRolls[0].formula == "1d4+1");
+}
+
+TEST(player_sheet_rejects_bad_formulas) {
+    dnd::PlayerSheetSite site;
+    site.sheets["secret"] = "{}";
+    std::vector<dnd::PlayerAction> actions;
+    const auto reply = dnd::handlePlayerSheetRequest(
+        request("POST", "/c/secret/action", R"({"op":"roll","formula":"2d","label":"x"})"), site, actions);
+    CHECK(reply.status == 200 && reply.body.find("\"ok\":false") != std::string::npos &&
+          reply.body.find("Can't roll that") != std::string::npos);
+    CHECK(actions.empty());
+}

@@ -205,6 +205,9 @@ std::string characterToJson(const Character& c) {
         attacks.push_back(
             {{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}});
     j["attacks"] = attacks;
+    nlohmann::ordered_json rolls = nlohmann::ordered_json::array();
+    for (const auto& r : c.customRolls) rolls.push_back({{"name", r.name}, {"formula", r.formula}});
+    j["customRolls"] = rolls;
     nlohmann::ordered_json spells = nlohmann::ordered_json::array();
     for (const auto& s : c.spells)
         spells.push_back({{"name", s.name},
@@ -326,6 +329,14 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(a, "range", ca.range);
             read(a, "notes", ca.notes);
             c.attacks.push_back(ca);
+        }
+    if (j.contains("customRolls") && j["customRolls"].is_array())
+        for (const auto& r : j["customRolls"]) {
+            if (!r.is_object()) continue;
+            CharacterRoll cr;
+            read(r, "name", cr.name);
+            read(r, "formula", cr.formula);
+            if (!cr.formula.empty()) c.customRolls.push_back(cr);
         }
     if (j.contains("spells") && j["spells"].is_array())
         for (const auto& s : j["spells"]) {

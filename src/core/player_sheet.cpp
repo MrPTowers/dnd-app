@@ -1,6 +1,7 @@
 #include "core/player_sheet.h"
 
 #include "core/character.h"
+#include "core/dice_roller.h"
 #include "core/storage.h"
 #include "core/talespire.h"
 
@@ -70,6 +71,9 @@ textarea { width:100%; min-height:16em; }
 .seg button { border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
 .seg button.on { background:var(--accent); color:#1b140c; }
 .order .card.current { outline:2px solid var(--accent); }
+.die { min-width:4.2em; font-weight:600; }
+.die b { color:var(--accent); }
+#error { color:var(--bad); }
 img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto; }
 </style></head>
 <body><main id="app"><p class="muted">Loading...</p></main>
@@ -89,9 +93,18 @@ async function send(action) {
   try {
     const r = await fetch('action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(action)});
     const reply = await r.json();
+    if (reply.error) showError(reply.error);
     if (reply.talespire) window.location.href = reply.talespire;
   } catch (e) {}
   setTimeout(load, 250);
+}
+let errorTimer = 0;
+function showError(text) {
+  const el = document.getElementById('error');
+  if (!el) return;
+  el.textContent = text;
+  clearTimeout(errorTimer);
+  errorTimer = setTimeout(() => { el.textContent = ''; }, 6000);
 }
 function d20(bonus) {
   const dice = mode === 1 ? '2d20kh1' : mode === 2 ? '2d20kl1' : '1d20';
@@ -278,6 +291,47 @@ function addItem() {
   if (name) { send({op:'addItem', name}); el.value = ''; el.blur(); }
 }
 
+const DICE = [4, 6, 8, 10, 12, 20, 100];
+let tray = {}, trayMod = 0;
+function trayFormula() {
+  let f = DICE.filter(d => tray[d]).map(d => tray[d] + 'd' + d).join('+');
+  if (trayMod) f += f ? sign(trayMod) : String(trayMod);
+  return f;
+}
+function addDie(d) { tray[d] = (tray[d] || 0) + 1; render(); }
+function dice(c) {
+  let h = '<p class="muted small">Tap dice to build a roll, or type a formula (2d6+3, 4d6kh3, 2d20kl1).</p><div class="row">' +
+    DICE.map(d => '<button class="die" onclick="addDie(' + d + ')">d' + d + (tray[d] ? ' <b>×' + tray[d] + '</b>' : '') + '</button>').join('') + '</div>';
+  h += '<div class="row" style="margin-top:8px"><span class="muted">Modifier</span><button onclick="trayMod--;render()">−</button><span>' + sign(trayMod) +
+       '</span><button onclick="trayMod++;render()">+</button><button onclick="tray={};trayMod=0;render()">Clear</button></div>';
+  h += '<div class="row" style="margin-top:8px"><input id="formula" class="grow" placeholder="Formula" value="' + esc(trayFormula()) +
+       '" onkeydown="if (event.key === \'Enter\') rollFormula()"><button class="primary" onclick="rollFormula()">Roll</button>' +
+       '<button onclick="saveRoll()" title="Keep this roll on your sheet">Save</button></div><div id="error" class="small"></div>';
+  h += '<h2>Saved rolls</h2>';
+  if (!c.customRolls.length) h += '<p class="muted small">Build or type a roll and press Save to keep it here.</p>';
+  c.customRolls.forEach((r, i) => {
+    h += '<div class="row card"><span class="grow">' + esc(r.name) + ' <span class="muted small">' + esc(r.formula) + '</span></span>' +
+         '<button class="primary" onclick=\'roll(' + esc(JSON.stringify(r.formula)) + ', ' + esc(JSON.stringify(r.name)) + ')\'>Roll</button>' +
+         '<button class="link muted" title="Remove" onclick=\'if (confirm("Remove " + ' + esc(JSON.stringify(r.name)) + ' + "?")) send({op:"removeRoll", index:' + i + '})\'>×</button></div>';
+  });
+  h += '<h2>Your latest rolls</h2>';
+  h += sheet.rolls.length ? sheet.rolls.map(x => '<div class="small">' + esc(x) + '</div>').join('') : '<p class="muted small">None yet.</p>';
+  return h;
+}
+function rollFormula() {
+  const f = document.getElementById('formula').value.trim();
+  if (!f) return;
+  roll(f, f);
+  tray = {}; trayMod = 0;
+  document.getElementById('formula').blur();
+}
+function saveRoll() {
+  const f = document.getElementById('formula').value.trim();
+  if (!f) { showError('Build or type a roll first.'); return; }
+  const name = prompt('Name this roll', f);
+  if (name !== null) send({op:'addRoll', name:name.trim() || f, formula:f});
+}
+
 function features(c) {
   let h = '';
   const lists = [['Armor', c.armorProficiencies], ['Weapons', c.weaponProficiencies], ['Tools', c.toolProficiencies], ['Languages', c.languages], ['Senses', c.senses]];
@@ -320,10 +374,10 @@ function render() {
   if (!sheet) return;
   const c = sheet.character, d = sheet.derived;
   document.title = c.name;
-  const tabs = [['actions','Actions'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes'], ['table','Table' + (view && (view.combat || view.handout || view.journey) ? ' •' : '')]];
+  const tabs = [['actions','Actions'], ['dice','Dice'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes'], ['table','Table' + (view && (view.combat || view.handout || view.journey) ? ' •' : '')]];
   let h = header(c, d) + numbers(c, d) + '<div class="tabs">' +
     tabs.map(([id, label]) => '<button class="' + (tab === id ? 'on' : '') + '" onclick="setTab(\'' + id + '\')">' + label + '</button>').join('') + '</div><div class="card">';
-  h += tab === 'actions' ? actions(c) : tab === 'spells' ? spells(c, d) : tab === 'inventory' ? inventory(c) :
+  h += tab === 'actions' ? actions(c) : tab === 'dice' ? dice(c) : tab === 'spells' ? spells(c, d) : tab === 'inventory' ? inventory(c) :
        tab === 'features' ? features(c) : tab === 'notes' ? notes(c) : table();
   document.getElementById('app').innerHTML = h + '</div>';
   let r = '';
@@ -419,6 +473,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     for (const auto& a : c.attacks)
         character["attacks"].push_back(
             {{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}});
+    character["customRolls"] = json::array();
+    for (const auto& r : c.customRolls) character["customRolls"].push_back({{"name", r.name}, {"formula", r.formula}});
     character["spells"] = json::array();
     for (const auto& sp : c.spells)
         character["spells"].push_back({{"name", sp.name},
@@ -545,6 +601,15 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
     } else if (op == "removeItem" && validIndex(j, c.items.size(), i)) {
         r.summary = "removed " + c.items[i].name + " from their inventory";
         c.items.erase(c.items.begin() + static_cast<std::ptrdiff_t>(i));
+    } else if (op == "addRoll") {
+        CharacterRoll roll{text(j, "name", 60), text(j, "formula", 100)};
+        if (roll.name.empty()) roll.name = roll.formula;
+        if (roll.formula.empty() || !DiceExpression::parse(roll.formula) || c.customRolls.size() >= 100)
+            return PlayerActionResult{};
+        c.customRolls.push_back(roll);
+        r.summary = "saved the roll " + roll.name + " (" + roll.formula + ")";
+    } else if (op == "removeRoll" && validIndex(j, c.customRolls.size(), i)) {
+        c.customRolls.erase(c.customRolls.begin() + static_cast<std::ptrdiff_t>(i));
     } else if (op == "rest") {
         const std::string kind = text(j, "kind", 16);
         if (kind == "short")
@@ -597,7 +662,17 @@ HttpResponse handlePlayerSheetRequest(const std::string& request, const PlayerSh
         json reply{{"ok", true}};
         try {
             const json j = json::parse(body);
-            if (j.is_object() && j.value("op", std::string()) == "roll" && j.value("taleSpire", false)) {
+            const std::string op = j.is_object() ? j.value("op", std::string()) : "";
+            if (op == "roll" || op == "addRoll") {
+                std::string error;
+                if (!DiceExpression::parse(j.value("formula", std::string()), &error)) {
+                    r.status = 200;
+                    r.contentType = "application/json";
+                    r.body = json{{"ok", false}, {"error", "Can't roll that: " + error}}.dump();
+                    return r;
+                }
+            }
+            if (op == "roll" && j.value("taleSpire", false)) {
                 const std::string formula = j.value("formula", std::string());
                 std::string label = j.value("label", std::string());
                 if (const auto roll = taleSpireRoll(label, formula)) reply["talespire"] = roll->url;

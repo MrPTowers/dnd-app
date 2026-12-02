@@ -4,6 +4,7 @@
 
 #include "core/campaign.h"
 #include "core/character.h"
+#include "core/dice_roller.h"
 #include "core/encounter.h"
 #include "core/party_sync.h"
 #include "core/player_sheet.h"
@@ -491,6 +492,47 @@ void DrawResourcePips(SheetState& s, int max, int& used, const char* id) {
     ImGui::PopID();
 }
 
+// Saved rolls ("Sneak Attack: 3d6"); the player can add them from their page too.
+void DrawCustomRolls(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    ui::SectionLabel("Saved rolls");
+    int remove = -1;
+    for (std::size_t i = 0; i < c.customRolls.size(); ++i) {
+        auto& r = c.customRolls[i];
+        ImGui::PushID(static_cast<int>(i));
+        if (s.editing) {
+            bool changed = false;
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+            changed |= ImGui::InputTextWithHint("##name", "Name", &r.name);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
+            changed |= ImGui::InputTextWithHint("##formula", "2d6+3", &r.formula);
+            if (!r.formula.empty() && !dnd::DiceExpression::parse(r.formula)) {
+                ImGui::SameLine();
+                ImGui::TextColored(p.danger, ICON_FA_TRIANGLE_EXCLAMATION);
+                ui::Tooltip("This formula doesn't roll");
+            }
+            ImGui::SameLine();
+            if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
+            if (changed) markDirty(s);
+        } else {
+            if (ImGui::SmallButton((r.name + "##roll").c_str())) roll(c, r.name, r.formula);
+            ImGui::SameLine();
+            ImGui::TextColored(p.textMuted, "%s", r.formula.c_str());
+        }
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        c.customRolls.erase(c.customRolls.begin() + remove);
+        markDirty(s);
+    }
+    if (c.customRolls.empty() && !s.editing) ImGui::TextColored(p.textMuted, "None.");
+    if (s.editing && ImGui::SmallButton(ICON_FA_PLUS " Add a roll")) {
+        c.customRolls.push_back({"New roll", "1d6"});
+        markDirty(s);
+    }
+}
+
 void DrawActions(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
     if (ImGui::BeginTable("attacks", s.editing ? 6 : 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
@@ -562,6 +604,8 @@ void DrawActions(SheetState& s, dnd::Character& c) {
             {"New attack", signedText(c.proficiencyBonus() + c.modifier(dnd::Str)), "1d6", "5 ft.", ""});
         markDirty(s);
     }
+    ImGui::Spacing();
+    DrawCustomRolls(s, c);
     ImGui::Spacing();
     ui::SectionLabel("Limited-use features");
     int remove = -1;
