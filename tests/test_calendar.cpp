@@ -75,3 +75,30 @@ TEST(calendar_travel) {
     r = dnd::planTravel(plan);
     CHECK(r.hours == 48 && r.days == 2 && r.paceEffect.empty());
 }
+
+TEST(calendar_world_events) {
+    const auto c = dnd::parseCalendarNote(kCelecian);
+    CHECK(c.valid());
+    std::string note = std::string(kCelecian);
+    const std::string first = c.months[0].name;
+    note = dnd::calendarNoteWithEvent(note, {0, 0, 14, "Festival of Light"}, c);
+    note = dnd::calendarNoteWithEvent(note, {3, 1, 2, "The ritual completes"}, c);
+    const auto events = dnd::parseCalendarEvents(note, c);
+    CHECK(events.size() == 2);
+    CHECK(events[0].year == 0);
+    CHECK(events[0].day == 14);
+    CHECK(events[1].year == 3);
+    CHECK(dnd::formatEventDate(events[0], c) == first + " 14");
+    CHECK(note.find("## Events\n\n- " + first + " 14: Festival of Light\n- ") != std::string::npos);
+
+    // Moving from day 13 to day 15 of the first month passes the yearly festival.
+    const dnd::GameTime d13{1, 0, 13, 600}, d15{1, 0, 15, 600}, d14{1, 0, 14, 300};
+    CHECK(dnd::eventsPassed(events, d13, d15, c).size() == 1);
+    CHECK(dnd::eventsPassed(events, d14, d15, c).empty()); // already on the 14th
+    CHECK(dnd::eventsPassed(events, d13, d15, c)[0].text == "Festival of Light");
+    // The year-3 ritual is upcoming only in year 3.
+    CHECK(dnd::upcomingEvents(events, d13, 5, c).size() == 1);
+    const auto later = dnd::upcomingEvents(events, dnd::GameTime{3, 0, 28, 0}, 10, c);
+    CHECK(later.size() == 1);
+    CHECK(later[0].second.text == "The ritual completes");
+}

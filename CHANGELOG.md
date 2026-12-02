@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.19.2 - 2026-12-02
+
+- World timeline (#130). The calendar card on the World page lists the events of the next 30 days, read from an "Events" section of your calendar note ("- Celis 14: Festival of Light" for every year, "- Celis 20, 3: The ritual completes" for one year). The + button adds an event to that section. When the clock passes an event's day (travel, rests, +1 day, journeys), a notice says what happened.
+
 ## 0.19.1 - 2026-12-02
 
 - Music by scene (#131). Quick Tools has a new Music tab listing the tracks in your vault's Music note under its headings (Ambient / City, Battle / Fast...), each with a button to copy its Spotify or YouTube link for the Discord music bot. Settings has a Music scenes card where you choose which headings fit each scene (combat, boss fight, tavern, city, travel, sea, exploration, mystery, horror, wonder, sad, celebration, silly). The Music tab then filters by scene and picks Combat on its own while an encounter is running.

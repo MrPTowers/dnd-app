@@ -275,4 +275,140 @@ TravelResult planTravel(const TravelPlan& plan) {
     return r;
 }
 
+namespace {
+
+// "Celis 14" or "Celis 14, 3" (month by name or number) -> event date; false if it doesn't parse.
+bool parseEventDate(const std::string& text, const Calendar& c, WorldEvent& e) {
+    std::string t = trim(text);
+    int year = 0;
+    if (const auto comma = t.find(','); comma != std::string::npos) {
+        year = std::atoi(t.c_str() + comma + 1);
+        if (year <= 0) return false;
+        t = trim(t.substr(0, comma));
+    }
+    const auto space = t.find_last_of(' ');
+    if (space == std::string::npos) return false;
+    const std::string monthText = toLower(trim(t.substr(0, space)));
+    const int day = std::atoi(t.c_str() + space + 1);
+    int month = -1;
+    for (std::size_t i = 0; i < c.months.size(); ++i)
+        if (toLower(c.months[i].name) == monthText) month = static_cast<int>(i);
+    if (month < 0 && !monthText.empty() && std::all_of(monthText.begin(), monthText.end(), ::isdigit))
+        month = std::atoi(monthText.c_str()) - 1;
+    if (month < 0 || month >= static_cast<int>(c.months.size())) return false;
+    if (day < 1 || day > c.months[static_cast<std::size_t>(month)].days) return false;
+    e.year = year;
+    e.month = month;
+    e.day = day;
+    return true;
+}
+
+std::size_t eventsSection(const std::string& body) {
+    std::istringstream in(body);
+    std::string line;
+    std::size_t pos = 0;
+    while (std::getline(in, line)) {
+        const std::string t = toLower(trim(line));
+        if (t.rfind("## events", 0) == 0) return pos;
+        pos += line.size() + 1;
+    }
+    return std::string::npos;
+}
+
+} // namespace
+
+std::vector<WorldEvent> parseCalendarEvents(const std::string& markdown, const Calendar& c) {
+    std::vector<WorldEvent> events;
+    if (!c.valid()) return events;
+    const auto start = eventsSection(markdown);
+    if (start == std::string::npos) return events;
+    std::istringstream in(markdown.substr(start));
+    std::string line;
+    std::getline(in, line); // the heading
+    while (std::getline(in, line)) {
+        const std::string t = trim(line);
+        if (t.rfind('#', 0) == 0) break; // next section
+        if (t.rfind("- ", 0) != 0 && t.rfind("* ", 0) != 0) continue;
+        const std::string item = trim(t.substr(2));
+        const auto colon = item.find(':');
+        if (colon == std::string::npos) continue;
+        WorldEvent e;
+        e.text = trim(item.substr(colon + 1));
+        if (!e.text.empty() && parseEventDate(item.substr(0, colon), c, e)) events.push_back(e);
+    }
+    return events;
+}
+
+std::string formatEventDate(const WorldEvent& e, const Calendar& c) {
+    const std::string month = e.month >= 0 && e.month < static_cast<int>(c.months.size())
+                                  ? c.months[static_cast<std::size_t>(e.month)].name
+                                  : std::to_string(e.month + 1);
+    return month + " " + std::to_string(e.day) + (e.year > 0 ? ", " + std::to_string(e.year) : "");
+}
+
+std::string calendarNoteWithEvent(const std::string& markdown, const WorldEvent& e, const Calendar& c) {
+    const std::string item = "- " + formatEventDate(e, c) + ": " + trim(e.text) + "\n";
+    const auto start = eventsSection(markdown);
+    if (start == std::string::npos) {
+        std::string out = markdown;
+        if (!out.empty() && out.back() != '\n') out += "\n";
+        return out + "\n## Events\n\n" + item;
+    }
+    // Insert after the last list item of the section (or right after the heading).
+    std::size_t insert = markdown.find('\n', start);
+    insert = insert == std::string::npos ? markdown.size() : insert + 1;
+    std::size_t pos = insert;
+    while (pos < markdown.size()) {
+        const auto end = markdown.find('\n', pos);
+        const std::string line = trim(markdown.substr(pos, end == std::string::npos ? std::string::npos : end - pos));
+        if (line.rfind('#', 0) == 0) break;
+        const std::size_t next = end == std::string::npos ? markdown.size() : end + 1;
+        if (line.rfind("- ", 0) == 0 || line.rfind("* ", 0) == 0) insert = next;
+        pos = next;
+    }
+    std::string out = markdown;
+    if (insert > 0 && insert == out.size() && out.back() != '\n') out += "\n", ++insert;
+    out.insert(insert, item);
+    return out;
+}
+
+std::vector<WorldEvent> eventsPassed(const std::vector<WorldEvent>& events, const GameTime& from, const GameTime& to,
+                                     const Calendar& c) {
+    std::vector<WorldEvent> passed;
+    if (!c.valid()) return passed;
+    // An event happens on its day: it's passed when the clock moves into that day.
+    const long long fromDay = toMinutes(from, c) / 1440, toDay = toMinutes(to, c) / 1440;
+    if (toDay <= fromDay) return passed;
+    for (const auto& e : events) {
+        const int first = e.year > 0 ? e.year : from.year, last = e.year > 0 ? e.year : to.year;
+        for (int year = first; year <= last; ++year) {
+            const long long day = toMinutes(GameTime{year, e.month, e.day, 0}, c) / 1440;
+            if (day > fromDay && day <= toDay) {
+                passed.push_back(e);
+                break;
+            }
+        }
+    }
+    return passed;
+}
+
+std::vector<std::pair<int, WorldEvent>> upcomingEvents(const std::vector<WorldEvent>& events, const GameTime& now,
+                                                       int days, const Calendar& c) {
+    std::vector<std::pair<int, WorldEvent>> out;
+    if (!c.valid()) return out;
+    const long long today = toMinutes(GameTime{now.year, now.month, now.day, 0}, c) / 1440;
+    for (const auto& e : events) {
+        for (int year = now.year; year <= now.year + 1; ++year) {
+            if (e.year > 0 && e.year != year) continue;
+            const long long day = toMinutes(GameTime{year, e.month, e.day, 0}, c) / 1440;
+            if (day >= today && day - today <= days) {
+                out.emplace_back(static_cast<int>(day - today), e);
+                break;
+            }
+        }
+    }
+    std::stable_sort(out.begin(), out.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+    return out;
+}
+
 } // namespace dnd
