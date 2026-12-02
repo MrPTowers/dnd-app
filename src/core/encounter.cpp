@@ -281,6 +281,7 @@ CombatSummary summarizeCombat(const Encounter& encounter, int partySize) {
         if (!c.isDefeated()) continue;
         s.defeated.push_back(c.name);
         s.xpTotal += c.xp;
+        s.topXp = std::max(s.topXp, c.xp);
     }
     if (s.pcs == 0) s.pcs = std::max(0, partySize);
     s.xpEach = s.pcs > 0 ? s.xpTotal / s.pcs : 0;

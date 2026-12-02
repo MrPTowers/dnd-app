@@ -87,6 +87,8 @@ void DrawSessionPage(ToolContext& ctx); // tonight's session dashboard (session_
 // Pins for the Session page, kept in the open campaign (no-ops without one).
 bool SessionPinned(const std::string& kind, const std::string& value);
 void ToggleSessionPin(const std::string& kind, const std::string& value);
+// Rolls loot with the Loot page's settings at a CR tier; returns a log title and fills the lines.
+std::string RollLootForEncounter(ToolContext& ctx, int crTier, bool hoard, std::vector<std::string>& lines);
 void DrawQuestLog(ToolContext& ctx);    // quests and faction standing card (quest_log.cpp)
 std::vector<dnd::Quest> ActiveQuests(); // active quests of the open campaign
 void DemoWorld(ToolContext& ctx);

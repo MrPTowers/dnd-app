@@ -23,6 +23,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -1011,6 +1012,23 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
 }
 
 } // namespace
+
+std::string RollLootForEncounter(ToolContext& ctx, int crTier, bool hoard, std::vector<std::string>& lines) {
+    FiveToolsStore& store = ctx.data;
+    store.ensureLoaded();
+    dnd::LootConfig c = state().config; // the Loot page's settings (multipliers, edition)
+    c.mode = dnd::LootMode::DmgTables;
+    c.hoard = hoard;
+    c.crTier = std::clamp(crTier, 0, static_cast<int>(std::size(dnd::kCrTiers)) - 1);
+    const dnd::LootResult r = dnd::generateCustomLoot(store.hasLoot() ? &*store.data.loot : nullptr,
+                                                      store.hasItems() ? &*store.data.items : nullptr, c, ctx.rng);
+    lines.clear();
+    std::istringstream in(resultAsText(r));
+    for (std::string line; std::getline(in, line);)
+        if (!line.empty()) lines.push_back(line);
+    return std::string(hoard ? "Hoard " : "Individual ") + dnd::kCrTiers[static_cast<std::size_t>(c.crTier)].label +
+           " (" + withThousands(r.totalValueGp() + magicValue(r)) + " gp)";
+}
 
 void QuickGenerateLoot(ToolContext& ctx, bool hoard) {
     LootPageState& s = state();

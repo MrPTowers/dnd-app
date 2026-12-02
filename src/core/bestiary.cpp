@@ -613,6 +613,13 @@ int xpForChallenge(const std::string& cr) {
     return whole[static_cast<int>(v)];
 }
 
+int challengeForXp(int xp) {
+    int cr = 0;
+    for (int c = 1; c <= 30; ++c)
+        if (xpForChallenge(std::to_string(c)) <= xp) cr = c;
+    return cr;
+}
+
 std::vector<TextSegment> monsterTextSegments(const std::string& text) {
     std::vector<TextSegment> out;
     auto plain = [&out](const std::string& s, bool bold = false) {

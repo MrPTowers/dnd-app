@@ -4,6 +4,7 @@
 #include "core/dice_roller.h"
 #include "core/difficulty.h"
 #include "core/encounter.h"
+#include "core/loot.h"
 #include "core/note.h"
 #include "core/reorganize.h" // detectWorldFolder
 #include "core/statblock.h"
@@ -219,6 +220,12 @@ struct EncounterPageState {
     };
     std::vector<LogLine> log;
     std::optional<dnd::CombatSummary> summary;
+    // Rewards panel in the summary (offered, nothing logged until clicked)
+    int rewardTier = 0;
+    bool rewardHoard = false;
+    std::string rewardTitle; // "" = no loot rolled yet
+    std::vector<std::string> rewardLines;
+    bool rewardLogged = false;
     bool saveAsTemplate = false;
     int durationRounds = 0; // 0 = until removed
     int durationAnchor = 0; // combatant whose turn counts (0 = the affected creature)
@@ -656,7 +663,63 @@ void DrawTemplatePopup(EncounterPageState& s, ToolContext& ctx) {
 }
 
 // Shown after "End combat" until dismissed.
-void DrawCombatSummary(EncounterPageState& s) {
+// Rewards: the XP split and a loot roll at the encounter's level, sent to the loot log on request.
+void DrawRewards(EncounterPageState& s, ToolContext& ctx) {
+    const Palette& p = palette();
+    const dnd::CombatSummary& sum = *s.summary;
+    ImGui::Spacing();
+    ui::SectionLabel("Rewards");
+    static const char* const kinds[] = {"Individual", "Hoard"};
+    int kind = s.rewardHoard ? 1 : 0;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+    if (ImGui::BeginCombo("##tier", dnd::kCrTiers[static_cast<std::size_t>(s.rewardTier)].label)) {
+        for (int i = 0; i < static_cast<int>(std::size(dnd::kCrTiers)); ++i)
+            if (ImGui::Selectable(dnd::kCrTiers[static_cast<std::size_t>(i)].label, i == s.rewardTier))
+                s.rewardTier = i;
+        ImGui::EndCombo();
+    }
+    ui::Tooltip("Set from the toughest defeated monster");
+    ImGui::SameLine();
+    if (ui::SegmentedControl("##hoard", kinds, 2, &kind)) s.rewardHoard = kind == 1;
+    ImGui::SameLine();
+    if (ImGui::Button(s.rewardTitle.empty() ? ICON_FA_COINS "  Roll loot" : ICON_FA_ROTATE "  Reroll")) {
+        s.rewardTitle = RollLootForEncounter(ctx, s.rewardTier, s.rewardHoard, s.rewardLines);
+        s.rewardLogged = false;
+    }
+    ui::Tooltip("Uses the Loot page's settings (tables and multipliers)");
+    if (!s.rewardTitle.empty()) {
+        ImGui::TextColored(p.accent, "%s", s.rewardTitle.c_str());
+        for (const auto& l : s.rewardLines) {
+            ImGui::Bullet();
+            ImGui::SameLine();
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextUnformatted(l.c_str());
+            ImGui::PopTextWrapPos();
+        }
+    }
+    if (!campaigns().active()) {
+        ImGui::TextColored(p.textMuted, "Open a campaign to send rewards to its loot log.");
+        return;
+    }
+    const bool hasSomething = sum.xpTotal > 0 || !s.rewardTitle.empty();
+    ImGui::BeginDisabled(!hasSomething || s.rewardLogged);
+    if (ui::PrimaryButton(s.rewardLogged ? ICON_FA_CHECK "  Sent to the loot log"
+                                         : ICON_FA_SCROLL "  Send to the loot log")) {
+        std::vector<std::string> lines;
+        if (sum.xpTotal > 0)
+            lines.push_back("XP: " + std::to_string(sum.xpTotal) +
+                            (sum.pcs > 0 ? " (" + std::to_string(sum.xpEach) + " each for " + std::to_string(sum.pcs) +
+                                               " characters)"
+                                         : ""));
+        lines.insert(lines.end(), s.rewardLines.begin(), s.rewardLines.end());
+        const std::string title = s.rewardTitle.empty() ? "Combat XP" : "Combat rewards: " + s.rewardTitle;
+        if (AddLootToLog(title, lines)) s.rewardLogged = true;
+    }
+    ImGui::EndDisabled();
+    if (!hasSomething) ui::Tooltip("No XP from this fight and no loot rolled");
+}
+
+void DrawCombatSummary(EncounterPageState& s, ToolContext& ctx) {
     if (!s.summary) return;
     const Palette& p = palette();
     const dnd::CombatSummary& sum = *s.summary;
@@ -697,6 +760,7 @@ void DrawCombatSummary(EncounterPageState& s) {
     ui::CopyButton("copy_summary", text, "Copy the summary");
     ImGui::SameLine();
     if (ImGui::Button("Dismiss")) s.summary.reset();
+    if (s.summary) DrawRewards(s, ctx);
     ui::EndCard();
     ImGui::Spacing();
 }
@@ -959,6 +1023,11 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
                 PushHistory("encounter", ICON_FA_KHANDA, "Encounter",
                             "Combat ended after " + std::to_string(s.encounter.round()) + " rounds");
                 s.summary = dnd::summarizeCombat(s.encounter, static_cast<int>(campaigns().party.size()));
+                s.rewardTier = dnd::crTierFor(dnd::challengeForXp(s.summary->topXp));
+                s.rewardHoard = false;
+                s.rewardTitle.clear();
+                s.rewardLines.clear();
+                s.rewardLogged = false;
                 logEvent(s, "Combat ends after " + std::to_string(s.encounter.round()) + " rounds");
                 s.encounter.end();
             });
@@ -1677,7 +1746,7 @@ void DrawEncounterPage(ToolContext& ctx) {
     ImGui::Spacing();
 
     DrawConcentrationChecks(s, ctx);
-    DrawCombatSummary(s);
+    DrawCombatSummary(s, ctx);
 
     if (!e.combatants().empty()) {
         ui::BeginCard("difficulty");

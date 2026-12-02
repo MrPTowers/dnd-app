@@ -1,6 +1,8 @@
 #include "test_framework.h"
 
+#include "core/bestiary.h"
 #include "core/encounter.h"
+#include "core/loot.h"
 
 namespace {
 dnd::Combatant make(const char* name, int initiative, int mod = 0, bool player = false, int hp = 10) {
@@ -258,4 +260,15 @@ TEST(encounter_death_saves) {
     const int goblin = e.add(make("Goblin", 5, 0, false, 7));
     e.applyDamage(goblin, 50);
     CHECK(e.find(goblin)->deathFailures == 0 && !e.find(goblin)->isDead());
+}
+
+TEST(encounter_reward_level) {
+    CHECK(dnd::challengeForXp(0) == 0);
+    CHECK(dnd::challengeForXp(100) == 0);
+    CHECK(dnd::challengeForXp(1800) == 5);
+    CHECK(dnd::challengeForXp(2000) == 5);
+    CHECK(dnd::challengeForXp(155000) == 30);
+    CHECK(dnd::crTierFor(dnd::challengeForXp(1800)) == 1);
+    CHECK(dnd::crTierFor(0) == 0);
+    CHECK(dnd::crTierFor(17) == 3);
 }
