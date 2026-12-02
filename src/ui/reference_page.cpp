@@ -407,6 +407,14 @@ void DrawViewer(ToolContext& ctx, ReferencePageState& s, const dnd::ReferenceDat
         savePins(s);
     }
     ImGui::SameLine();
+    {
+        const std::string key = CurrentReferenceKey();
+        const bool onSession = SessionPinned("ref", key);
+        if (ui::IconButton(ICON_FA_THUMBTACK, onSession ? "Unpin from the Session page" : "Pin to the Session page",
+                           onSession))
+            ToggleSessionPin("ref", key);
+    }
+    ImGui::SameLine();
     ui::CopyButton("copy_ref", dnd::referenceNoteText(*e), "Copy as markdown");
     if (e->kind == dnd::RefKind::Monster) {
         ImGui::SameLine();

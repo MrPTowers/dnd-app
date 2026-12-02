@@ -81,6 +81,11 @@ void DrawReferencePage(ToolContext& ctx);
 void DrawTablesPage(ToolContext& ctx);
 void DemoTables(ToolContext& ctx);
 void DrawWorldPage(ToolContext& ctx);
+void DrawSessionTimer();                // the World page's session timer (also on the Session page)
+void DrawSessionPage(ToolContext& ctx); // tonight's session dashboard (session_page.cpp)
+// Pins for the Session page, kept in the open campaign (no-ops without one).
+bool SessionPinned(const std::string& kind, const std::string& value);
+void ToggleSessionPin(const std::string& kind, const std::string& value);
 void DemoWorld(ToolContext& ctx);
 // Tables (vault, 5etools) by name / name part, for the World page generators.
 std::vector<const dnd::RandomTable*> FindTables(const std::string& nameContains);

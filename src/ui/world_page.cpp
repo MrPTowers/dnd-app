@@ -765,6 +765,41 @@ void DrawEventEditor(WorldPageState& s) {
     ImGui::EndPopup();
 }
 
+// Session timer: play time, plus the in-game dates it covered for the session note.
+void DrawTimer(WorldPageState& s) {
+    ImGui::Spacing();
+    ui::SectionLabel("Session timer");
+    const double elapsed = s.timerElapsed + (s.timerRunning ? ImGui::GetTime() - s.timerStartedAt : 0.0);
+    {
+        ScopedFont font(fonts().heading, 1.1f);
+        ImGui::TextUnformatted(clockText(elapsed).c_str());
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(s.timerRunning ? ICON_FA_PAUSE "  Pause" : ICON_FA_PLAY "  Start")) {
+        if (s.timerRunning) {
+            s.timerElapsed += ImGui::GetTime() - s.timerStartedAt;
+        } else {
+            s.timerStartedAt = ImGui::GetTime();
+            if (!s.sessionStarted) {
+                s.sessionStart = s.now;
+                s.sessionStarted = true;
+            }
+        }
+        s.timerRunning = !s.timerRunning;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Reset")) {
+        s.timerRunning = false;
+        s.timerElapsed = 0;
+        s.sessionStarted = false;
+    }
+    if (campaigns().active()) {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Write to session note")) WriteSessionNote(s);
+        ui::Tooltip("Adds play time and the in-game dates to today's session note (and its properties)");
+    }
+}
+
 void DrawClock(ToolContext& ctx, WorldPageState& s) {
     const Palette& p = palette();
     loadCalendar(s);
@@ -834,38 +869,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
     }
     ImGui::Checkbox("Weather follows the season", &s.autoSeason);
 
-    // Session timer.
-    ImGui::Spacing();
-    ui::SectionLabel("Session timer");
-    const double elapsed = s.timerElapsed + (s.timerRunning ? ImGui::GetTime() - s.timerStartedAt : 0.0);
-    {
-        ScopedFont font(fonts().heading, 1.1f);
-        ImGui::TextUnformatted(clockText(elapsed).c_str());
-    }
-    ImGui::SameLine();
-    if (ImGui::Button(s.timerRunning ? ICON_FA_PAUSE "  Pause" : ICON_FA_PLAY "  Start")) {
-        if (s.timerRunning) {
-            s.timerElapsed += ImGui::GetTime() - s.timerStartedAt;
-        } else {
-            s.timerStartedAt = ImGui::GetTime();
-            if (!s.sessionStarted) {
-                s.sessionStart = s.now;
-                s.sessionStarted = true;
-            }
-        }
-        s.timerRunning = !s.timerRunning;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Reset")) {
-        s.timerRunning = false;
-        s.timerElapsed = 0;
-        s.sessionStarted = false;
-    }
-    if (campaigns().active()) {
-        ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Write to session note")) WriteSessionNote(s);
-        ui::Tooltip("Adds play time and the in-game dates to today's session note (and its properties)");
-    }
+    DrawTimer(s);
 
     // Reminders.
     ImGui::Spacing();
@@ -1004,6 +1008,13 @@ void DrawTravel(ToolContext& ctx, WorldPageState& s) {
 }
 
 } // namespace
+
+void DrawSessionTimer() {
+    WorldPageState& s = state();
+    loadCalendar(s);
+    loadDate(s);
+    DrawTimer(s);
+}
 
 void DrawWorldPage(ToolContext& ctx) {
     WorldPageState& s = state();

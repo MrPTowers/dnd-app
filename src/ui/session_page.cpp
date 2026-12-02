@@ -1,0 +1,312 @@
+// Session: one page for tonight. Today's session note, the NPCs, places and other notes linked
+// from tonight's section of the campaign's Session Prep note, items pinned from the Notes and
+// Reference pages, planned encounters, open to-dos as hooks, and the session timer.
+
+#include "core/session_prep.h"
+#include "core/text.h"
+#include "ui/campaign_store.h"
+#include "ui/markdown_view.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+#include "ui/tools.h"
+#include "ui/vault_store.h"
+#include "ui/widgets.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+
+#include <algorithm>
+#include <ctime>
+#include <string>
+#include <vector>
+
+namespace MyApp {
+
+namespace {
+
+constexpr const char* kPinsProperty = "session-pins";
+
+std::vector<dnd::SessionPin> loadPins() {
+    return campaigns().active() ? dnd::parsePins(campaigns().campaign->property(kPinsProperty))
+                                : std::vector<dnd::SessionPin>{};
+}
+
+void savePins(const std::vector<dnd::SessionPin>& pins) {
+    if (campaigns().active()) campaigns().campaign->setProperty(kPinsProperty, dnd::serializePins(pins));
+}
+
+std::string today() {
+    const std::time_t t = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &t);
+#else
+    localtime_r(&t, &local);
+#endif
+    char buffer[16];
+    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
+    return buffer;
+}
+
+// The campaign's Session Prep note: inside the campaign folder, else anywhere in the vault.
+const dnd::VaultNote* findPrepNote() {
+    const dnd::VaultIndex& index = vaultStore().index();
+    const std::string folder = campaigns().campaign->folder() + "/";
+    const dnd::VaultNote* fallback = nullptr;
+    for (const auto& n : index.notes()) {
+        if (!dnd::containsIgnoreCase(n.title, "session prep")) continue;
+        if (n.path.rfind(folder, 0) == 0) return &n;
+        if (!fallback) fallback = &n;
+    }
+    return fallback;
+}
+
+void noteRow(ToolContext& ctx, const dnd::VaultNote& note, const char* icon, bool pinned) {
+    ImGui::PushID(note.path.c_str());
+    if (ui::SmallIconButton(icon, "##open")) OpenNoteInBrowser(ctx, note.path);
+    ui::Tooltip(("Open " + note.path).c_str());
+    ImGui::SameLine();
+    if (ImGui::Selectable(note.title.c_str(), false, 0,
+                          ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() * 1.5f, 0)))
+        OpenNoteInBrowser(ctx, note.path);
+    if (pinned) {
+        ImGui::SameLine();
+        if (ui::SmallIconButton(ICON_FA_XMARK, "##unpin")) ToggleSessionPin("note", note.path);
+        ui::Tooltip("Unpin");
+    }
+    ImGui::PopID();
+}
+
+void DrawPlanned(ToolContext& ctx, const dnd::VaultNote* prep, const dnd::PrepSection& section) {
+    const Palette& p = palette();
+    const dnd::VaultIndex& index = vaultStore().index();
+    std::vector<const dnd::VaultNote*> npcs, places, other;
+    std::vector<std::string> missing;
+    for (const auto& target : dnd::prepLinks(section.body)) {
+        const dnd::VaultNote* note = index.resolve(target, prep ? prep->path : "");
+        if (!note) {
+            missing.push_back(target);
+            continue;
+        }
+        const std::string category = dnd::noteCategory(note->folder, note->tags);
+        (category == "NPC" ? npcs : category == "Place" ? places : other).push_back(note);
+    }
+    // Pinned notes join the same groups.
+    std::vector<std::pair<const dnd::VaultNote*, bool>> pinnedNotes;
+    std::vector<std::string> refs;
+    for (const auto& pin : loadPins()) {
+        if (pin.kind == "ref") {
+            refs.push_back(pin.value);
+        } else if (const dnd::VaultNote* note = index.find(pin.value)) {
+            pinnedNotes.emplace_back(note, true);
+        }
+    }
+    auto group = [&](const char* label, const char* icon, const std::vector<const dnd::VaultNote*>& notes,
+                     const std::string& category) {
+        bool any = !notes.empty();
+        for (const auto& [note, pinned] : pinnedNotes)
+            any = any || dnd::noteCategory(note->folder, note->tags) == category;
+        if (!any) return;
+        ImGui::Spacing();
+        ui::SectionLabel(label);
+        for (const auto* note : notes) noteRow(ctx, *note, icon, false);
+        for (const auto& [note, pinned] : pinnedNotes)
+            if (dnd::noteCategory(note->folder, note->tags) == category &&
+                std::find(notes.begin(), notes.end(), note) == notes.end())
+                noteRow(ctx, *note, ICON_FA_THUMBTACK, true);
+    };
+    group("NPCs", ICON_FA_USER, npcs, "NPC");
+    group("Places", ICON_FA_LOCATION_DOT, places, "Place");
+    group("Other notes", ICON_FA_NOTE_STICKY, other, "");
+    if (!refs.empty()) {
+        ImGui::Spacing();
+        ui::SectionLabel("Pinned from the reference");
+        for (const auto& key : refs) {
+            ImGui::PushID(key.c_str());
+            const auto bar = key.rfind('|');
+            const std::string name = bar == std::string::npos ? key : key.substr(bar + 1);
+            if (ui::SmallIconButton(ICON_FA_BOOK, "##open")) {
+                ShowReferenceKey(key);
+                ctx.navigate("reference");
+            }
+            ImGui::SameLine();
+            if (ImGui::Selectable(name.c_str(), false, 0,
+                                  ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() * 1.5f, 0))) {
+                ShowReferenceKey(key);
+                ctx.navigate("reference");
+            }
+            ImGui::SameLine();
+            if (ui::SmallIconButton(ICON_FA_XMARK, "##unpin")) ToggleSessionPin("ref", key);
+            ui::Tooltip("Unpin");
+            ImGui::PopID();
+        }
+    }
+    if (!missing.empty()) {
+        std::string list;
+        for (const auto& m : missing) list += (list.empty() ? "" : ", ") + m;
+        ImGui::Spacing();
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(p.textMuted, "Not written yet: %s", list.c_str());
+        ImGui::PopTextWrapPos();
+    }
+    if (npcs.empty() && places.empty() && other.empty() && pinnedNotes.empty() && refs.empty())
+        ImGui::TextColored(p.textMuted, "Link NPCs and places in tonight's prep, or pin notes and reference entries "
+                                        "with the " ICON_FA_THUMBTACK " button.");
+}
+
+void DrawEncounters(ToolContext& ctx) {
+    const Palette& p = palette();
+    int shown = 0;
+    for (const auto& e : campaigns().encounters) {
+        if (e.status != "planned" && e.status != "in-progress") continue;
+        ++shown;
+        ImGui::PushID(e.file.c_str());
+        if (ui::SmallIconButton(ICON_FA_UPLOAD, "##load")) {
+            const dnd::SavedEncounter copy = e;
+            auto load = [copy, navigate = ctx.navigate] {
+                CurrentEncounter().restore(copy.combatants, copy.round, copy.activeIndex);
+                Toast("Loaded \"" + copy.name + "\"", ToastKind::Success);
+                navigate("encounter");
+            };
+            if (CurrentEncounter().combatants().empty())
+                load();
+            else
+                ui::RequestConfirm("Replace the current encounter?",
+                                   "The encounter tracker has combatants. Loading \"" + e.name + "\" replaces them.",
+                                   "Replace", load);
+        }
+        ui::Tooltip("Load into the encounter tracker");
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(e.name.c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%d creatures%s", static_cast<int>(e.combatants.size()),
+                           e.status == "in-progress" ? ", in progress" : "");
+        ImGui::PopID();
+    }
+    if (shown == 0) ImGui::TextColored(p.textMuted, "No planned encounters. Save one from the Encounter page.");
+}
+
+} // namespace
+
+bool SessionPinned(const std::string& kind, const std::string& value) {
+    const auto pins = loadPins();
+    return std::find(pins.begin(), pins.end(), dnd::SessionPin{kind, value}) != pins.end();
+}
+
+void ToggleSessionPin(const std::string& kind, const std::string& value) {
+    if (!campaigns().active()) {
+        Toast("Open a campaign to pin items to the Session page", ToastKind::Warning);
+        return;
+    }
+    auto pins = loadPins();
+    const dnd::SessionPin pin{kind, value};
+    const auto it = std::find(pins.begin(), pins.end(), pin);
+    if (it == pins.end()) {
+        pins.push_back(pin);
+        Toast("Pinned to the Session page", ToastKind::Success);
+    } else {
+        pins.erase(it);
+    }
+    savePins(pins);
+}
+
+void DrawSessionPage(ToolContext& ctx) {
+    const Palette& p = palette();
+    CampaignStore& store = campaigns();
+    store.ensureOpened();
+    if (!store.active()) {
+        if (ui::EmptyState(ICON_FA_CLIPBOARD_LIST, "Open a campaign to see tonight's prep, NPCs, encounters and hooks.",
+                           "Go to Campaign"))
+            ctx.navigate("campaign");
+        return;
+    }
+    if (!vaultStore().ready()) {
+        ImGui::TextColored(p.textMuted, "Indexing the vault...");
+        return;
+    }
+    const dnd::VaultIndex& index = vaultStore().index();
+    const dnd::VaultNote* prep = findPrepNote();
+    dnd::PrepSection section;
+    if (prep)
+        if (const auto text = index.text(prep->path)) section = dnd::lastPrepSection(*text);
+
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const bool twoColumns = avail > ImGui::GetFontSize() * 50;
+    const float left = twoColumns ? (avail - ImGui::GetStyle().ItemSpacing.x) * 0.5f : avail;
+    ImGui::BeginChild("##session_left", ImVec2(left, 0), ImGuiChildFlags_AutoResizeY);
+
+    // Session note and timer.
+    ui::BeginCard("session_note", "Tonight", ICON_FA_FEATHER_POINTED);
+    const auto sessions = CampaignSessions();
+    const dnd::SessionNote* todayNote = nullptr;
+    for (const auto& sn : sessions)
+        if (sn.date == today()) todayNote = &sn;
+    if (todayNote) {
+        if (ui::PrimaryButton(ICON_FA_BOOK_OPEN "  Open today's session note")) OpenNoteInBrowser(ctx, todayNote->path);
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "Session %d", todayNote->number);
+    } else {
+        if (ui::PrimaryButton(ICON_FA_PLUS "  New session note")) {
+            const std::string path = CreateTodaySession();
+            if (!path.empty()) OpenNoteInBrowser(ctx, path);
+        }
+        if (!sessions.empty()) {
+            ImGui::SameLine();
+            if (ImGui::Button(ICON_FA_CLOCK_ROTATE_LEFT "  Last session")) OpenNoteInBrowser(ctx, sessions.back().path);
+        }
+    }
+    DrawSessionTimer();
+    ui::EndCard();
+    ImGui::Spacing();
+
+    // Tonight's prep.
+    const std::string prepTitle = section.heading.empty() ? "Prep" : "Prep: " + section.heading;
+    ui::BeginCard("prep", prepTitle.c_str(), ICON_FA_SCROLL);
+    if (!prep) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(p.textMuted, "Add a note called \"Session Prep\" to the campaign folder, with a "
+                                        "\"# Session N\" heading for each session. The last one is tonight.");
+        ImGui::PopTextWrapPos();
+    } else {
+        if (ui::SmallIconButton(ICON_FA_PEN, "##openprep")) OpenNoteInBrowser(ctx, prep->path);
+        ui::Tooltip(("Open " + prep->path).c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%s", prep->path.c_str());
+        ImGui::BeginChild("##prep_text", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 14), ImGuiChildFlags_None);
+        MarkdownContext md;
+        md.vault = &index;
+        md.notePath = prep->path;
+        md.rng = &ctx.rng;
+        md.openNote = [&ctx](const std::string& path) { OpenNoteInBrowser(ctx, path); };
+        RenderMarkdown(section.body, md);
+        ImGui::EndChild();
+    }
+    ui::EndCard();
+    ImGui::EndChild();
+
+    if (twoColumns) ImGui::SameLine();
+    ImGui::BeginChild("##session_right", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+    ui::BeginCard("planned", "Planned NPCs, places and pins", ICON_FA_THUMBTACK);
+    DrawPlanned(ctx, prep, section);
+    ui::EndCard();
+    ImGui::Spacing();
+    ui::BeginCard("encounters", "Prepared encounters", ICON_FA_KHANDA);
+    DrawEncounters(ctx);
+    ui::EndCard();
+    ImGui::Spacing();
+    ui::BeginCard("hooks", "Open hooks", ICON_FA_FLAG);
+    const auto todos = dnd::openTodos(section.body);
+    if (todos.empty()) ImGui::TextColored(p.textMuted, "Unchecked to-dos in tonight's prep (\"- [ ] ...\") show here.");
+    for (const auto& t : todos) {
+        ImGui::Bullet();
+        ImGui::SameLine();
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(t.c_str());
+        ImGui::PopTextWrapPos();
+    }
+    ui::EndCard();
+    ImGui::EndChild();
+}
+
+} // namespace MyApp
