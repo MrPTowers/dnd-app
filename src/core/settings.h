@@ -32,6 +32,7 @@ struct Settings {
     std::string quickToolsTab = "dice";       // last tab on the Quick Tools page (a page id)
     int shopKind = 0, shopSettlement = 1, shopEdition = 2; // last Shops page choices
     std::string shopOptions;                               // Shops "More options" (serializeShopOptions)
+    std::string musicScenes;                               // scene -> Music.md headings (serializeSceneMap)
     int rollTarget = 0;                                    // where dice rolls go: 0 the app, 1 TaleSpire (dice links)
     std::string travelSpeeds;    // map route mph per travel mode (serializeTravelSpeeds; "" = rules)
     std::string lastSeenVersion; // app version whose changes were last shown ("What's new")

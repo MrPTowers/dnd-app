@@ -85,7 +85,7 @@ AppState& state() {
             {"reference", ICON_FA_BOOK, "Reference", "Spells, items, monsters, rules and character options",
              DrawReferencePage},
             {"quicktools", ICON_FA_TOOLBOX, "Quick Tools",
-             "Dice, DCs, abilities, spells, names, NPCs, loot, shops and slabs", DrawQuickToolsPage},
+             "Dice, DCs, abilities, spells, names, NPCs, loot, shops, slabs and music", DrawQuickToolsPage},
             {"dice", ICON_FA_DICE, "Dice Roller", "Any formula, advantage, macros, statistics and note tables",
              DrawDicePage},
             {"dc", ICON_FA_DICE_D20, "DC Randomizer", "Roll a difficulty class for any challenge", DrawDCPage},
@@ -102,6 +102,8 @@ AppState& state() {
              DrawShopPage},
             {"slabs", ICON_FA_CUBES, "Slabs", "Your TaleSpire builds: search them and copy one to paste in TaleSpire",
              DrawSlabsPage},
+            {"music", ICON_FA_MUSIC, "Music", "Tracks from your Music note by scene, with links for the music bot",
+             DrawMusicPage},
             {"gallery", ICON_FA_SWATCHBOOK, "Widget gallery", "Every shared widget (developer page)", DrawGalleryPage,
              false, false, false, true},
         };
@@ -110,7 +112,7 @@ AppState& state() {
             p.inWorkspace = !std::strcmp(p.id, "dc") || !std::strcmp(p.id, "abilities") ||
                             !std::strcmp(p.id, "encounter") || !std::strcmp(p.id, "loot");
             static const char* const quickTools[] = {"dice", "dc",   "abilities", "spells", "names",
-                                                     "npcs", "loot", "shops",     "slabs"};
+                                                     "npcs", "loot", "shops",     "slabs",  "music"};
             p.quickTool = std::any_of(std::begin(quickTools), std::end(quickTools),
                                       [&p](const char* id) { return !std::strcmp(p.id, id); });
         }

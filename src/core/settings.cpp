@@ -57,6 +57,7 @@ void Settings::readFrom(const Config& cfg) {
     shopEdition = toInt(cfg.get("shop_edition"), shopEdition);
     shopOptions = cfg.get("shop_options", shopOptions);
     travelSpeeds = cfg.get("travel_speeds", travelSpeeds);
+    musicScenes = cfg.get("music_scenes", musicScenes);
     rollTarget = toInt(cfg.get("roll_target"), rollTarget) == 1 ? 1 : 0;
     clamp();
 }
@@ -88,6 +89,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("shop_options", shopOptions);
     cfg.set("travel_speeds", travelSpeeds);
     cfg.set("roll_target", std::to_string(rollTarget));
+    cfg.set("music_scenes", musicScenes);
 }
 
 void Settings::clamp() {

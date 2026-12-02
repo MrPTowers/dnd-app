@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.19.1 - 2026-12-02
+
+- Music by scene (#131). Quick Tools has a new Music tab listing the tracks in your vault's Music note under its headings (Ambient / City, Battle / Fast...), each with a button to copy its Spotify or YouTube link for the Discord music bot. Settings has a Music scenes card where you choose which headings fit each scene (combat, boss fight, tavern, city, travel, sea, exploration, mystery, horror, wonder, sad, celebration, silly). The Music tab then filters by scene and picks Combat on its own while an encounter is running.
+
 ## 0.19.0 - 2026-12-02
 
 Release: TaleSpire tools (epic #122). Send dice rolls to TaleSpire so your remote players see them land, keep a searchable library of TaleSpire slabs in your vault, list the minis to place for an encounter, and read what TaleSpire Symbiotes can and can't do (docs/talespire-symbiotes.md). See 0.18.1 to 0.18.4 for details.

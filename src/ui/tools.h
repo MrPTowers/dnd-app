@@ -72,6 +72,9 @@ bool AddMonsterToEncounter(ToolContext& ctx, const std::string& key, int count);
 void DrawNpcPage(ToolContext& ctx);
 void DrawShopPage(ToolContext& ctx);
 void DrawSlabsPage(ToolContext& ctx); // TaleSpire slab library (slabs_page.cpp)
+void DrawMusicPage(ToolContext& ctx); // tracks from the vault's Music note (music_page.cpp)
+void DrawMusicSceneSettings();        // Settings: scene -> Music headings
+std::vector<std::string> MusicHeadings();
 // The slab of a note: the note itself, or a slab note it links to (nullptr if none).
 const dnd::Slab* FindSlabForNote(const std::string& notePath);
 void DrawReferencePage(ToolContext& ctx);
