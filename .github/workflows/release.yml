@@ -45,10 +45,16 @@ jobs:
           cmake --install build-win --prefix "$PWD/stage/DnD Toolbox"
       - name: Portable zip
         run: cd stage && zip -r "../DnD-Toolbox-$VERSION-windows-portable.zip" "DnD Toolbox"
+      - name: Player Symbiote zip # for players, who don't need the app
+        run: |
+          mkdir -p sym && cp -r assets/talespire-player-symbiote "sym/DnD Toolbox Player"
+          cd sym && zip -r "../DnD-Toolbox-Player-Symbiote-$VERSION.zip" "DnD Toolbox Player"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: DnD-Toolbox-*-windows-portable.zip
+          path: |
+            DnD-Toolbox-*-windows-portable.zip
+            DnD-Toolbox-Player-Symbiote-*.zip
 
   linux:
     name: Linux AppImage

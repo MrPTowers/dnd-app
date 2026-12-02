@@ -125,6 +125,12 @@ party's rolls) and one tab per character. A player link opens on that player's o
 only sheet they can change; everyone else's sheet is read-only and leaves out notes, inventory and
 money. The shared Player View link shows the same page with every sheet read-only.
 
+Players who play in TaleSpire can use the **DnD Toolbox Player** Symbiote (the
+`DnD-Toolbox-Player-Symbiote` zip on the release page; no app needed). They put it in TaleSpire's
+Symbiotes folder and paste their player link once. Their page then opens inside TaleSpire, and its
+rolls land straight in TaleSpire's dice tray as that player. Settings > TaleSpire Symbiote has the
+download link.
+
 **Party overview** at the top of the Characters list shows every character on one card: HP, AC,
 conditions, death saves, initiative, speed, passive Perception, Investigation and Insight,
 inspiration and languages. **Pop out** keeps it in its own window, and **Add party to encounter**

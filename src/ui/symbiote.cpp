@@ -60,21 +60,25 @@ std::filesystem::path taleSpireSymbiotesDir() {
 }
 
 std::filesystem::path bundledSymbiote() { return std::filesystem::u8path(dnd::resolveAssetPath("talespire-symbiote")); }
+std::filesystem::path bundledPlayerSymbiote() {
+    return std::filesystem::u8path(dnd::resolveAssetPath("talespire-player-symbiote"));
+}
 
-void install() {
-    const auto target = taleSpireSymbiotesDir() / "DnD Toolbox";
+void install(const std::filesystem::path& source = bundledSymbiote(), const char* name = "DnD Toolbox") {
+    const auto target = taleSpireSymbiotesDir() / name;
     std::error_code ec;
     std::filesystem::create_directories(target, ec);
     if (!ec)
         std::filesystem::copy(
-            bundledSymbiote(), target,
+            source, target,
             std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing, ec);
     if (ec) {
         Toast("Couldn't install the Symbiote: " + ec.message(), ToastKind::Error);
         return;
     }
     dnd::log::info("Installed the TaleSpire Symbiote in " + target.u8string());
-    Toast("Symbiote installed. Open \"DnD Toolbox\" from TaleSpire's Symbiotes panel.", ToastKind::Success);
+    Toast(std::string("Symbiote installed. Open \"") + name + "\" from TaleSpire's Symbiotes panel.",
+          ToastKind::Success);
 }
 
 } // namespace
@@ -203,6 +207,28 @@ void DrawSymbioteSettings() {
     ImGui::TextWrapped("In TaleSpire, turn Symbiotes on in the settings, then open DnD Toolbox from the Symbiotes "
                        "panel. Reinstall after updating the app.");
     ImGui::PopStyleColor();
+
+    ImGui::Spacing();
+    ImGui::SeparatorText("For players");
+    ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+    ImGui::TextWrapped("The DnD Toolbox Player Symbiote shows a player's sheet inside TaleSpire, and rolls made on it "
+                       "land in TaleSpire's dice tray as that player. Players download it from the release page (no "
+                       "app needed), put it in their Symbiotes folder and paste their player link once.");
+    ImGui::PopStyleColor();
+    if (ImGui::Button(ICON_FA_COPY "  Copy the download link")) {
+        ImGui::SetClipboardText("https://github.com/MrPTowers/dnd-app/releases/latest");
+        Toast("Download link copied: players want the DnD-Toolbox-Player-Symbiote zip", ToastKind::Success);
+    }
+    ui::Tooltip("The latest release page; the Player Symbiote is the zip named DnD-Toolbox-Player-Symbiote");
+    ImGui::SameLine();
+    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Show the player Symbiote folder"))
+        OpenExternal(bundledPlayerSymbiote().u8string());
+    ui::Tooltip("To send it yourself, zip this folder");
+    if (!target.empty()) {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_DOWNLOAD "  Install it here")) install(bundledPlayerSymbiote(), "DnD Toolbox Player");
+        ui::Tooltip("Installs the player Symbiote in your TaleSpire too, to try it");
+    }
 }
 
 } // namespace MyApp

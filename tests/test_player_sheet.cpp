@@ -147,6 +147,15 @@ TEST(player_sheet_requests) {
         "abcd2345", site, actions);
     CHECK(reply.status == 200 && reply.body.find("talespire://dice/") != std::string::npos);
     CHECK(actions.size() == 1 && actions[0].token == "secret");
+    // The player Symbiote puts the dice in TaleSpire's tray itself.
+    CHECK(reply.body.find(R"("dice":"1d20+2")") != std::string::npos &&
+          reply.body.find(R"("name":"Stealth")") != std::string::npos);
+    // TaleSpire can't keep the highest 3 of 4d6: the app rolls it instead.
+    const auto kept = dnd::handlePlayerSiteRequest(
+        request("POST", "/c/secret/action", R"({"op":"roll","formula":"4d6kh3","label":"Stats","taleSpire":true})"),
+        "abcd2345", site, actions);
+    CHECK(kept.body.find("dice") == std::string::npos && actions.size() == 2 &&
+          actions[1].body.find(R"("taleSpire":false)") != std::string::npos);
 }
 
 TEST(player_saved_rolls) {
