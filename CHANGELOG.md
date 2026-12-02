@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.18.4 - 2026-12-02
+
+- TaleSpire Symbiote research (#126): docs/talespire-symbiotes.md. Symbiotes can read creatures, HP, stats and the initiative order, roll dice and message other copies of the same Symbiote (1 kB per message). They can't change creature HP, stats or initiative, and two different Symbiotes can't talk. Whether a Symbiote can reach the app on localhost isn't documented and needs a test in TaleSpire, which decides the DM Symbiote and the TaleSpire import ideas.
+
 ## 0.18.3 - 2026-12-02
 
 - Encounter: TaleSpire minis list (#125). The new "TaleSpire minis" button lists the minis to place for the encounter's monsters, with each one's hit points (already rolled) and AC. Which TaleSpire creature stands in for each monster comes from a "TaleSpire Minis" note in your vault (a two-column table you can also edit in Obsidian; "Edit the table" creates it in the world folder). Type a missing mini right in the list to save it for every monster of that kind. "Copy list" copies it as text.
