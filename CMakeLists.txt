@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.19.0 LANGUAGES CXX)
+project(DND-App VERSION 0.19.1 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -78,6 +78,7 @@ add_library(dnd_core STATIC
     src/core/map_route.cpp
     src/core/travel_legs.cpp
     src/core/talespire.cpp
+    src/core/music.cpp
     src/core/nav_history.cpp
     src/core/process.cpp
 )
@@ -170,6 +171,7 @@ if(DND_BUILD_APP)
         src/ui/reorganize_window.cpp
         src/ui/shop_page.cpp
         src/ui/slabs_page.cpp
+        src/ui/music_page.cpp
         src/ui/reference_view.cpp
         src/ui/reference_page.cpp
         src/ui/tables_page.cpp
@@ -271,6 +273,7 @@ if(DND_BUILD_TESTS)
         tests/test_map_route.cpp
         tests/test_travel_legs.cpp
         tests/test_talespire.cpp
+        tests/test_music.cpp
         tests/test_nav_history.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
