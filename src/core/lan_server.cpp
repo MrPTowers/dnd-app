@@ -124,6 +124,12 @@ HttpResponse handleLanRequest(const std::string& request, const std::string& cod
     std::istringstream in(request);
     std::string method, target;
     in >> method >> target;
+    if (method == "OPTIONS" && !code.empty() && target.substr(0, target.find('?')) == "/" + code + "/state.json") {
+        r.status = 204;
+        r.body.clear();
+        r.allowAnyOrigin = true;
+        return r;
+    }
     if (method != "GET" || code.empty()) {
         r.status = method == "GET" ? 404 : 405;
         return r;
@@ -145,6 +151,7 @@ HttpResponse handleLanRequest(const std::string& request, const std::string& cod
         r.status = 200;
         r.contentType = "application/json";
         r.body = stateJson;
+        r.allowAnyOrigin = true;
     } else if (rest == "handout" && !handoutPath.empty()) {
         if (auto data = readFile(handoutPath)) {
             r.status = 200;
@@ -157,6 +164,7 @@ HttpResponse handleLanRequest(const std::string& request, const std::string& cod
 
 std::string httpResponseText(const HttpResponse& response) {
     const char* reason = response.status == 200   ? "OK"
+                         : response.status == 204 ? "No Content"
                          : response.status == 301 ? "Moved Permanently"
                          : response.status == 405 ? "Method Not Allowed"
                                                   : "Not Found";
@@ -164,6 +172,9 @@ std::string httpResponseText(const HttpResponse& response) {
     head += "Content-Type: " + response.contentType + "\r\n";
     head += "Content-Length: " + std::to_string(response.body.size()) + "\r\n";
     if (response.status == 301) head += "Location: " + response.body + "\r\n";
+    if (response.allowAnyOrigin)
+        head += "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET\r\n"
+                "Access-Control-Allow-Private-Network: true\r\n";
     head += "Cache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n";
     return head + response.body;
 }

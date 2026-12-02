@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DnD Toolbox connection test</title>
+<style>
+  body { margin: 0; padding: 16px; background: #1e1b18; color: #e8dcc4; font: 14px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 17px; margin: 0 0 8px; color: #d4a94a; }
+  p { margin: 6px 0; color: #b8ab92; }
+  label { display: block; margin: 12px 0 4px; }
+  input { box-sizing: border-box; width: 100%; padding: 6px 8px; border-radius: 4px; border: 1px solid #5a4e3e;
+          background: #2a2520; color: #e8dcc4; font: inherit; }
+  button { margin-top: 10px; padding: 7px 14px; border: 0; border-radius: 4px; background: #d4a94a; color: #1e1b18;
+           font: inherit; font-weight: 600; cursor: pointer; }
+  #result { margin-top: 14px; padding: 10px; border-radius: 4px; background: #2a2520; display: none; }
+  #result.ok { display: block; border-left: 4px solid #6aa84f; }
+  #result.fail { display: block; border-left: 4px solid #c0392b; }
+  #result strong { display: block; margin-bottom: 4px; }
+  pre { white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; margin: 8px 0 0;
+        font-size: 12px; color: #b8ab92; }
+</style>
+</head>
+<body>
+<h1>DnD Toolbox connection test</h1>
+<p>In DnD Toolbox, open the Player View, turn on "Share the Player View with phones and laptops" and copy the
+  address it shows. Paste it below and press Test.</p>
+<label for="url">Player View address</label>
+<input id="url" placeholder="http://localhost:8650/abcd2345/" spellcheck="false">
+<button id="test">Test</button>
+<div id="result"></div>
+<script>
+  const input = document.getElementById('url');
+  const result = document.getElementById('result');
+  try { input.value = localStorage.getItem('dnd-toolbox-url') || ''; } catch (e) {}
+
+  function show(ok, title, detail) {
+    result.className = ok ? 'ok' : 'fail';
+    result.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    const pre = document.createElement('pre');
+    pre.textContent = detail;
+    result.append(strong, pre);
+  }
+
+  async function test() {
+    let base = input.value.trim();
+    if (!base) { show(false, 'Paste the Player View address first.', ''); return; }
+    if (!/^https?:\/\//i.test(base)) base = 'http://' + base;
+    if (!base.endsWith('/')) base += '/';
+    try { localStorage.setItem('dnd-toolbox-url', input.value.trim()); } catch (e) {}
+    const url = base + 'state.json';
+    show(true, 'Testing ' + url + ' ...', '');
+    result.className = 'ok';
+    const started = performance.now();
+    try {
+      const response = await fetch(url, { cache: 'no-store' });
+      const text = await response.text();
+      const ms = Math.round(performance.now() - started);
+      if (!response.ok) {
+        show(false, 'Reached the app, but it answered ' + response.status + '.',
+             'Check the access code in the address.\n\n' + text);
+        return;
+      }
+      let summary = '';
+      try {
+        const state = JSON.parse(text);
+        if (state.round !== undefined) summary += 'Round: ' + state.round + '\n';
+        if (state.current) summary += 'Current turn: ' + state.current + '\n';
+      } catch (e) {
+        summary += '(the answer was not JSON)\n';
+      }
+      show(true, 'It works: the Symbiote read the app in ' + ms + ' ms.', summary + '\n' + text);
+    } catch (error) {
+      show(false, 'It failed: the Symbiote could not read the app.',
+           String(error) + '\n\nPage origin: ' + location.origin +
+           '\nIf the address opens in a normal browser on this computer, TaleSpire is blocking the request.');
+    }
+  }
+
+  document.getElementById('test').addEventListener('click', test);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') test(); });
+</script>
+</body>
+</html>

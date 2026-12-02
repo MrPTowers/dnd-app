@@ -28,11 +28,18 @@ This answers the open questions behind the Symbiote ideas in [ideas-2026-12.md](
 
 ## The test that decides the rest (needs you and TaleSpire)
 
-A tiny local Symbiote (manifest plus one HTML page) that, when opened in TaleSpire, calls `fetch("http://localhost:<port>/<code>/state.json")` against the app's Player View sharing server and shows whether it worked:
+The test Symbiote is in [tools/talespire-symbiote-test](../tools/talespire-symbiote-test): a manifest and one HTML page that calls `fetch("<Player View address>state.json")` against the app's sharing server and shows whether it worked. The server answers `state.json` with `Access-Control-Allow-Origin: *` (since 0.22.1), so an ordinary browser rule (CORS) doesn't block it; only TaleSpire itself could.
+
+How to run it:
+1. Copy the `talespire-symbiote-test` folder into `%AppData%\..\LocalLow\BouncyRock Entertainment\TaleSpire\Symbiotes\` (the "Open Symbiotes Directory" button in TaleSpire's Symbiotes panel opens it). TaleSpire picks up new folders without a restart.
+2. In TaleSpire's settings, turn Symbiotes on.
+3. In DnD Toolbox, open the Player View, turn on "Share the Player View with phones and laptops" and copy the address. Starting an encounter gives the test something to show.
+4. In TaleSpire, open "DnD Toolbox connection test" from the Symbiotes panel, paste the address and press Test. Try both the address as shown (the network IP) and with the IP replaced by `localhost`.
+5. Report the result on issue #126: green "It works" or red "It failed" plus the error text.
+
+What the result means:
 - **If it works:** import from TaleSpire, the DM Symbiote and rolls in the session log are all buildable.
 - **If it fails:** those ideas fall back to copy and paste through the clipboard, or are dropped.
-
-I can write this test Symbiote, but only you can run it in TaleSpire. It's filed as a question on issue #126.
 
 ## Sources
 - [Symbiote API 0.1](https://symbiote-docs.talespire.com/api_doc_v0_1.md.html)

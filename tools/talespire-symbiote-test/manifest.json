@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 1,
+  "name": "DnD Toolbox connection test",
+  "summary": "Checks whether a Symbiote can read the DnD Toolbox Player View from this computer.",
+  "version": "1.0",
+  "entryPoint": "/index.html",
+  "environment": {
+    "webViewBackgroundColor": "#1e1b18"
+  }
+}
