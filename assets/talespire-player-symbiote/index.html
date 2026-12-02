@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DnD Toolbox Player</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="setup" class="hidden">
+  <main>
+    <h1>DnD Toolbox Player</h1>
+    <p>Paste the player link your DM gave you (it looks like <code>https://.../c/abcd.../</code>). Your sheet opens
+      here, and every roll you make on it lands in TaleSpire's dice tray.</p>
+    <label for="link">Your player link</label>
+    <input id="link" placeholder="https://example.trycloudflare.com/c/abcdefgh23456789/" spellcheck="false"
+           autocomplete="off">
+    <button class="primary" id="save">Open my sheet</button>
+    <p id="error" class="error"></p>
+  </main>
+</section>
+
+<section id="sheet" class="hidden">
+  <iframe id="page" title="Character sheet"></iframe>
+  <footer><span id="last" class="grow"></span><button class="link" id="change">Change link</button></footer>
+</section>
+
+<script src="app.js"></script>
+</body>
+</html>

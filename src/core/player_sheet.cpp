@@ -96,9 +96,10 @@ const ABIL = ['STR','DEX','CON','INT','WIS','CHA'];
 const CONDITIONS = ['Blinded','Charmed','Deafened','Exhaustion','Frightened','Grappled','Incapacitated','Invisible',
   'Paralyzed','Petrified','Poisoned','Prone','Restrained','Stunned','Unconscious','Concentrating'];
 let party = [], partyVersion = '', sheet = null, own = false, view = null, feed = [], lastView = '', lastFeed = '', shown = null, tab = 'actions', mode = 0, pending = false;
+const inSymbiote = /[?&]symbiote=1/.test(location.search) && window.parent !== window;
 const personal = /\/c\/[^/]+\/?$/.test(location.pathname);
 let taleSpire = false;
-try { taleSpire = localStorage.getItem('taleSpire') === '1'; tab = localStorage.getItem('tab') || tab; shown = localStorage.getItem('shown'); } catch (e) {}
+try { taleSpire = inSymbiote ? localStorage.getItem('taleSpireTray') !== '0' : localStorage.getItem('taleSpire') === '1'; tab = localStorage.getItem('tab') || tab; shown = localStorage.getItem('shown'); } catch (e) {}
 const open = new Set();
 
 async function send(action) {
@@ -107,7 +108,8 @@ async function send(action) {
     const r = await fetch('action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(action)});
     const reply = await r.json();
     if (reply.error) showError(reply.error);
-    if (reply.talespire) window.location.href = reply.talespire;
+    if (reply.dice && inSymbiote) window.parent.postMessage({type:'dnd-toolbox-roll', name:reply.name, dice:reply.dice, note:reply.note}, '*');
+    else if (reply.talespire) window.location.href = reply.talespire;
   } catch (e) {}
   setTimeout(load, 250);
 }
@@ -201,7 +203,7 @@ function numbers(c, d) {
     '<div class="tile static"><div class="k">Passive Perc.</div><div class="v">' + d.passivePerception + '</div></div></div>';
   h += '<div class="row edit" style="margin-top:10px"><span class="muted small">d20 rolls:</span><span class="seg">' +
        ['Normal','Advantage','Disadvantage'].map((m, i) => '<button class="' + (mode === i ? 'on' : '') + '" onclick="mode=' + i + ';render()">' + m + '</button>').join('') +
-       '</span><label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> Roll in TaleSpire</label></div>';
+       '</span><label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label></div>';
   h += '<h2>Abilities</h2><div class="tiles">';
   for (let i = 0; i < 6; i++)
     h += '<div class="tile" onclick="check(' + d.modifiers[i] + ', \'' + ABIL[i] + ' check\')"><div class="k">' + ABIL[i] + '</div><div class="v">' +
@@ -216,7 +218,7 @@ function numbers(c, d) {
          (s.level === 2 ? '★ ' : s.level === 1 ? '● ' : '') + esc(s.name) + '</span><span>' + sign(s.bonus) + '</span></button>';
   return h + '</div>';
 }
-function setTaleSpire(on) { taleSpire = on; try { localStorage.setItem('taleSpire', on ? '1' : '0'); } catch (e) {} }
+function setTaleSpire(on) { taleSpire = on; try { localStorage.setItem(inSymbiote ? 'taleSpireTray' : 'taleSpire', on ? '1' : '0'); } catch (e) {} }
 
 function actions(c) {
   let h = '';
@@ -721,10 +723,10 @@ HttpResponse jsonResponse(const std::string& body) {
 
 // POST action from a player's own link.
 HttpResponse playerAction(const std::string& request, const std::string& token, std::vector<PlayerAction>& actions) {
-    const std::string body = httpRequestBody(request);
+    std::string body = httpRequestBody(request);
     json reply{{"ok", true}};
     try {
-        const json j = json::parse(body);
+        json j = json::parse(body);
         const std::string op = j.is_object() ? j.value("op", std::string()) : "";
         if (op == "roll" || op == "addRoll") {
             std::string error;
@@ -734,7 +736,15 @@ HttpResponse playerAction(const std::string& request, const std::string& token, 
         if (op == "roll" && j.value("taleSpire", false)) {
             const std::string formula = j.value("formula", std::string());
             const std::string label = j.value("label", std::string());
-            if (const auto roll = taleSpireRoll(label, formula)) reply["talespire"] = roll->url;
+            if (const auto roll = taleSpireRoll(label, formula)) {
+                reply["talespire"] = roll->url; // a dice link for the browser...
+                reply["dice"] = roll->dice;     // ...or what the player Symbiote puts in the tray
+                reply["name"] = label;
+                reply["note"] = roll->note;
+            } else { // TaleSpire can't roll it: the app rolls it instead
+                j["taleSpire"] = false;
+                body = j.dump();
+            }
         }
     } catch (const json::exception&) {
         HttpResponse r;
