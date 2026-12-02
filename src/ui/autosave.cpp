@@ -38,7 +38,8 @@ void LoadSession() {
         return;
     }
     std::deque<HistoryEntry> history;
-    for (const auto& h : state->history) history.push_back({h.time, h.icon, h.tool, h.text, h.pageId, h.hidden});
+    for (const auto& h : state->history)
+        history.push_back({h.time, h.icon, h.tool, h.text, h.pageId, h.hidden, "", ""});
     RestoreHistory(std::move(history));
     CurrentEncounter() = state->encounter;
     g_lastSaved = currentJson();

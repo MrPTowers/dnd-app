@@ -101,16 +101,18 @@ void AddSymbioteState(const std::string& key, std::function<nlohmann::json()> bu
     self().state.emplace_back(key, std::move(build));
 }
 
+void DispatchSymbioteEvent(const std::string& text) {
+    const nlohmann::json event = nlohmann::json::parse(text, nullptr, false);
+    if (!event.is_object() || !event.contains("type") || !event["type"].is_string()) return;
+    const auto found = self().handlers.find(event["type"].get<std::string>());
+    if (found == self().handlers.end()) return;
+    for (const auto& handler : found->second) handler(event);
+}
+
 void SymbioteTick() {
     SymbioteState& s = self();
     if (!s.link.running()) return;
-    for (const std::string& text : s.link.takeEvents()) {
-        const nlohmann::json event = nlohmann::json::parse(text, nullptr, false);
-        if (!event.is_object() || !event.contains("type") || !event["type"].is_string()) continue;
-        const auto found = s.handlers.find(event["type"].get<std::string>());
-        if (found == s.handlers.end()) continue;
-        for (const auto& handler : found->second) handler(event);
-    }
+    for (const std::string& text : s.link.takeEvents()) DispatchSymbioteEvent(text);
     const bool connected = SymbioteConnected();
     if (connected != s.wasConnected) {
         s.wasConnected = connected;

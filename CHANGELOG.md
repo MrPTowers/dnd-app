@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.22.7 - 2026-12-02
+
+- TaleSpire rolls in the log (#147). With the Symbiote open, every roll on the board (yours and your players', with who rolled) lands in the app's roll history, and in the combat log during combat, which "Add to session note" already writes to the session note. Rolls you send from the app now show their result. Hidden GM rolls stay in the history only. Rolls taken back out of TaleSpire's tray disappear from the log too.
+
 ## 0.22.6 - 2026-12-02
 
 - DM panel in the Symbiote (#146). The Creature tab shows the mini you select in TaleSpire (or whoever's turn it is) with the app's stat block. Attack buttons roll hit and damage in TaleSpire's tray, and dice in the text roll too. Deal damage (resistances apply), heal, add temporary HP, toggle conditions, answer concentration checks and record death saves right from TaleSpire. When a creature drops to 0 HP, a banner reminds you to remove or mark its mini.
