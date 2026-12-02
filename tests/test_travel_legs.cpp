@@ -46,3 +46,29 @@ TEST(travel_legs_in_route_block) {
     // A legs line that doesn't match the points is dropped.
     CHECK(dnd::parseRouteBlock("map: M.png\npoints: 0,0; 1,1\nlegs: road foot; sea ship\n")->legs.empty());
 }
+
+TEST(travel_legs_journey_plan) {
+    const dnd::TravelSpeeds speeds;
+    const std::vector<dnd::RouteLeg> legs = {{dnd::Terrain::Road, dnd::TravelMode::Foot},
+                                             {dnd::Terrain::Forest, dnd::TravelMode::Foot},
+                                             {dnd::Terrain::Sea, dnd::TravelMode::Ship}};
+    dnd::JourneyOptions options;
+    auto r = dnd::planJourney({24, 12, 48}, legs, speeds, options);
+    CHECK(std::abs(r.hours - 40.0) < 1e-9); // 8 + 8 + 24
+    CHECK(r.wholeDays == 5);
+    CHECK((r.arrivalDay == std::vector<int>{1, 1, 2, 5}));
+    CHECK(r.navigation.size() == 2); // forest 15, sea 10 (no check on the road)
+    CHECK(r.navigation[0].second == 15);
+    CHECK(r.forcedMarchDcs.empty());
+
+    options.shipsAllDay = true;
+    options.hoursPerDay = 10;
+    options.pace = dnd::JourneyPace::Fast;
+    r = dnd::planJourney({24, 12, 48}, legs, speeds, options);
+    // 6 h + 6 h on land (fast) = 1.2 days, then 24 h at sea = 1 day.
+    CHECK(std::abs(r.days - 2.2) < 1e-9);
+    CHECK(r.wholeDays == 3);
+    CHECK((r.forcedMarchDcs == std::vector<int>{11, 12}));
+    CHECK(r.paceEffect.find("-5") != std::string::npos);
+    CHECK(dnd::planJourney({}, {}, speeds, {}).wholeDays == 0);
+}

@@ -2,6 +2,8 @@
 
 #include "core/text.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
@@ -109,6 +111,53 @@ double legMph(const RouteLeg& leg, const TravelSpeeds& speeds, double paceFactor
 double legHours(double miles, const RouteLeg& leg, const TravelSpeeds& speeds, double paceFactor) {
     const double mph = legMph(leg, speeds, paceFactor);
     return mph > 0 && miles > 0 ? miles / mph : 0.0;
+}
+
+int navigationDc(Terrain t) {
+    switch (t) {
+    case Terrain::Forest:
+    case Terrain::Swamp:
+    case Terrain::Mountains: return 15;
+    case Terrain::Arctic:
+    case Terrain::Desert:
+    case Terrain::Hills:
+    case Terrain::Sea: return 10;
+    case Terrain::Open: return 5;
+    default: return 0;
+    }
+}
+
+double paceFactor(JourneyPace pace) {
+    return pace == JourneyPace::Slow ? 2.0 / 3.0 : pace == JourneyPace::Fast ? 4.0 / 3.0 : 1.0;
+}
+
+JourneyResult planJourney(const std::vector<double>& legMiles, const std::vector<RouteLeg>& legs,
+                          const TravelSpeeds& speeds, const JourneyOptions& options) {
+    JourneyResult r;
+    const double perDay = std::clamp(options.hoursPerDay, 1.0, 24.0);
+    const double factor = paceFactor(options.pace);
+    r.arrivalDay.push_back(1);
+    for (std::size_t i = 0; i < legs.size(); ++i) {
+        const double miles = i < legMiles.size() ? legMiles[i] : 0.0;
+        const double h = legHours(miles, legs[i], speeds, factor);
+        const bool allDay = options.shipsAllDay && legs[i].mode == TravelMode::Ship;
+        r.hours += h;
+        r.days += h / (allDay ? 24.0 : perDay);
+        r.arrivalDay.push_back(std::max(1, static_cast<int>(std::ceil(r.days - 1e-9))));
+        const int dc = navigationDc(legs[i].terrain);
+        if (dc > 0 && legs[i].mode != TravelMode::Portal &&
+            std::none_of(r.navigation.begin(), r.navigation.end(),
+                         [&](const auto& n) { return n.first == legs[i].terrain; }))
+            r.navigation.emplace_back(legs[i].terrain, dc);
+    }
+    r.wholeDays = r.hours > 0 ? std::max(1, static_cast<int>(std::ceil(r.days - 1e-9))) : 0;
+    // Forced march: each hour past 8 in a day calls for a CON save, DC 10 + 1 per hour past 8.
+    const int extra = static_cast<int>(std::ceil(std::min(perDay, r.hours) - 8.0 - 1e-9));
+    for (int h = 1; h <= extra; ++h) r.forcedMarchDcs.push_back(10 + h);
+    r.paceEffect = options.pace == JourneyPace::Fast   ? "Fast pace: -5 to passive Wisdom (Perception)"
+                   : options.pace == JourneyPace::Slow ? "Slow pace: the group can travel stealthily"
+                                                       : "Normal pace";
+    return r;
 }
 
 std::string serializeLegs(const std::vector<RouteLeg>& legs) {

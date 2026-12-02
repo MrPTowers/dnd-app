@@ -46,6 +46,32 @@ double legMph(const RouteLeg& leg, const TravelSpeeds& speeds, double paceFactor
 // Hours to travel `miles` on a leg (0 for a portal or a zero speed).
 double legHours(double miles, const RouteLeg& leg, const TravelSpeeds& speeds, double paceFactor = 1.0);
 
+// Navigation DC to avoid getting lost (DMG): forest, swamp, mountains 15; arctic, desert, hills,
+// open sea 10; open ground 5; 0 where there's nothing to get lost on (road, trail, river).
+int navigationDc(Terrain t);
+
+enum class JourneyPace { Slow = 0, Normal = 1, Fast = 2 };
+double paceFactor(JourneyPace pace); // 2/3, 1, 4/3
+
+struct JourneyOptions {
+    JourneyPace pace = JourneyPace::Normal;
+    double hoursPerDay = 8;   // past 8 is a forced march
+    bool shipsAllDay = false; // crewed sailing ships travel 24 hours a day
+};
+
+struct JourneyResult {
+    double hours = 0;            // travel time
+    double days = 0;             // travel days as a fraction (2.5 = midway through day 3)
+    int wholeDays = 0;           // days on the road (part days count)
+    std::vector<int> arrivalDay; // day (1-based) each waypoint is reached; [0] = 1
+    std::vector<int> forcedMarchDcs;
+    std::string paceEffect;
+    std::vector<std::pair<Terrain, int>> navigation; // terrains crossed with a navigation DC
+};
+// `legMiles[i]` is the length of legs[i].
+JourneyResult planJourney(const std::vector<double>& legMiles, const std::vector<RouteLeg>& legs,
+                          const TravelSpeeds& speeds, const JourneyOptions& options);
+
 // "road foot; forest mounted" (one per leg) for the route block's `legs:` line.
 std::string serializeLegs(const std::vector<RouteLeg>& legs);
 std::vector<RouteLeg> parseLegs(const std::string& text);
