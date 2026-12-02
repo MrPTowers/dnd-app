@@ -720,6 +720,16 @@ void arrivedAt(const std::string& stop) {
         return;
     }
     const std::string path = note->path;
+    if (const dnd::Slab* slab = FindSlabForNote(path)) {
+        const std::string code = slab->code, name = slab->name;
+        Toast(
+            "TaleSpire slab for " + stop + ": " + name, ToastKind::Info,
+            [code, name] {
+                ImGui::SetClipboardText(code.c_str());
+                Toast("Copied " + name + ": paste it in TaleSpire (Ctrl+V)", ToastKind::Success);
+            },
+            "Copy slab");
+    }
     Toast(
         "Arrived at " + stop, ToastKind::Success,
         [path] {

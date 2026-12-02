@@ -312,6 +312,7 @@ std::string LayoutFolder(const std::string& kind) {
     if (kind == "generated") return base + "Generated";
     if (kind == "route") return base + "Routes";
     if (kind == "map") return base + "Maps";
+    if (kind == "slab") return base + "Slabs";
     return base + "Reference"; // rules, spells, conditions... saved from the Reference page
 }
 
