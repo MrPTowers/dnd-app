@@ -15,6 +15,8 @@ struct CrTier {
     int representativeCr; // any CR inside the tier, used for table lookup
 };
 inline constexpr CrTier kCrTiers[] = {{"CR 0-4", 2}, {"CR 5-10", 7}, {"CR 11-16", 13}, {"CR 17+", 20}};
+// Index into kCrTiers for a CR.
+inline int crTierFor(int cr) { return cr <= 4 ? 0 : cr <= 10 ? 1 : cr <= 16 ? 2 : 3; }
 
 struct LootItem {
     std::string name;

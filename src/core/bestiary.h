@@ -59,6 +59,8 @@ bool is2024Source(const std::string& source);
 double challengeValue(const std::string& cr);
 // XP for a challenge rating (the same in both editions). 0 when unknown.
 int xpForChallenge(const std::string& cr);
+// The highest whole CR worth at most `xp` (0 for CR 0 to 1/2 and below).
+int challengeForXp(int xp);
 
 // A piece of stat block text: plain text, or a roll ("+4" to hit, "1d6 + 2" damage).
 struct TextSegment {

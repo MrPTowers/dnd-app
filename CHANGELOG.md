@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.20.1 - 2026-12-02
+
+- Encounter rewards (#134). The "Combat over" summary has a Rewards section. It sets the loot level from the toughest defeated monster (you can change it), rolls individual or hoard treasure with the Loot page's settings, and sends the XP split plus the loot to the campaign's loot log in one click. Nothing is logged until you click.
+
 ## 0.20.0 - 2026-12-02
 
 Release: Session tools (epic #127). A new Session page puts tonight on one screen: today's session note, the timer, tonight's prep with the NPCs and places it links, pinned notes and reference entries, planned encounters and open hooks. Quick Tools has a Music tab that suggests tracks from your vault's Music note by scene. The World page lists upcoming events from your calendar note and tells you when the clock passes one. The Campaign page keeps a quest log and faction standing. See 0.19.1 to 0.19.4 for details.

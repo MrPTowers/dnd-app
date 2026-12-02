@@ -137,6 +137,7 @@ struct CombatSummary {
     int xpTotal = 0;                   // XP of the defeated monsters
     int pcs = 0;                       // characters sharing the XP
     int xpEach = 0;                    // xpTotal / pcs (rounded down)
+    int topXp = 0;                     // XP of the toughest defeated monster (its CR sets the loot level)
 };
 
 // Summary of a fight. `partySize` is used when no PCs are in the encounter (0 = none).
