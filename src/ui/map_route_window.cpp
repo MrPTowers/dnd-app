@@ -712,6 +712,23 @@ void saveJourney(MapRouteState& s) {
     if (!s.editing.empty() && vaultStore().ready()) saveRoute(s, true);
 }
 
+// Arriving at a stop linked to a note offers to open it.
+void arrivedAt(const std::string& stop) {
+    const dnd::VaultNote* note = vaultStore().ready() ? vaultStore().index().resolve(stop) : nullptr;
+    if (!note) {
+        Toast("Arrived at " + stop, ToastKind::Success);
+        return;
+    }
+    const std::string path = note->path;
+    Toast(
+        "Arrived at " + stop, ToastKind::Success,
+        [path] {
+            ShowNotePath(path);
+            RequestPage("notes");
+        },
+        "Open note");
+}
+
 // Travels `dayFraction` of a travel day from where the party is, logs it and ends the day (the
 // World calendar moves on a day). Pace and terrain changes apply from here on.
 void travelDay(MapRouteState& s, double dayFraction, const std::string& note) {
@@ -726,7 +743,10 @@ void travelDay(MapRouteState& s, double dayFraction, const std::string& note) {
     journeyLog(s, text + (note.empty() ? std::string() : " (" + note + ")"));
     const std::vector<std::string> stops = routeStops(s);
     for (std::size_t i = before.leg + 1; i < stops.size() && i <= now.leg; ++i)
-        if (!stops[i].empty()) journeyLog(s, "reached " + stops[i]);
+        if (!stops[i].empty()) {
+            journeyLog(s, "reached " + stops[i]);
+            arrivedAt(stops[i]);
+        }
     ++s.trip.day;
     ++s.pendingDays;
     saveJourney(s);
