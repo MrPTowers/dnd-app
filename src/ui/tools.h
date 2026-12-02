@@ -116,6 +116,10 @@ bool& PlayerViewOpen();
 void DrawPlayerViewWindow();   // each frame
 void DrawPlayerViewControls(); // inside the top bar popup
 void ShowHandout(const std::string& absolutePath);
+// "Route on a map" for the travel calculator (World page). `image` preselects a map file.
+void OpenMapRoute(const std::string& image = "");
+// Draws the window while open; returns true (and sets `miles`) when a route is sent to travel.
+bool DrawMapRouteWindow(float* miles);
 void ClearHandout();
 void StopPlayerViewSharing(); // at exit
 void StartPlayerViewSharing();

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.13.7 LANGUAGES CXX)
+project(DND-App VERSION 0.13.8 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -75,6 +75,7 @@ add_library(dnd_core STATIC
     src/core/homebrew.cpp
     src/core/player_view.cpp
     src/core/lan_server.cpp
+    src/core/map_route.cpp
     src/core/process.cpp
 )
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -171,6 +172,7 @@ if(DND_BUILD_APP)
         src/ui/world_page.cpp
         src/ui/homebrew_settings.cpp
         src/ui/player_view_window.cpp
+        src/ui/map_route_window.cpp
     )
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
@@ -262,6 +264,7 @@ if(DND_BUILD_TESTS)
         tests/test_homebrew.cpp
         tests/test_player_view.cpp
         tests/test_lan_server.cpp
+        tests/test_map_route.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")

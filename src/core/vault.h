@@ -83,6 +83,9 @@ public:
     // All folders that contain notes (sorted), for the browser tree.
     std::vector<std::string> folders() const;
 
+    // Relative paths of every non-note file (images, PDFs...).
+    const std::vector<std::string>& attachments() const { return attachments_; }
+
 private:
     void indexFile(const std::string& relativePath);
 

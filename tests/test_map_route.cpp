@@ -1,0 +1,46 @@
+#include "test_framework.h"
+
+#include "core/map_route.h"
+
+#include <cmath>
+#include <sstream>
+
+namespace {
+bool near(double a, double b) { return std::fabs(a - b) < 1e-6; }
+} // namespace
+
+TEST(map_route_length_and_scale) {
+    CHECK(near(dnd::routePixels({}), 0));
+    CHECK(near(dnd::routePixels({{0, 0}, {3, 4}, {3, 10}}), 11));
+    const auto scale = dnd::calibrateScale({0, 0}, {0, 200}, 50, "mi");
+    CHECK(scale.valid() && near(scale.unitsPerPixel, 0.25));
+    CHECK(near(scale.miles(400), 100));
+    const auto km = dnd::calibrateScale({10, 10}, {110, 10}, 10, "km");
+    CHECK(near(km.miles(100), 6.21371));
+    CHECK(!dnd::calibrateScale({1, 1}, {1, 1}, 5, "mi").valid());
+    CHECK(near(dnd::milesPerUnit("Leagues"), 3) && near(dnd::milesPerUnit("feet") * 5280, 1));
+    CHECK(near(dnd::milesPerUnit("hexes"), 1)); // unknown: miles
+}
+
+TEST(map_route_leaflet_blocks) {
+    const std::string note = "# Sagar\n\n```leaflet\nid: sagar-map\nimage: [[Maps/Sagar.png|The world]]\n"
+                             "scale: 0.5\nunit: km\n```\n\nText\n```leaflet\nid: no-image\nlat: 1\n```\n"
+                             "```leaflet\nimage: ![[Coast.jpg]]\n```\n";
+    const auto maps = dnd::findLeafletMaps(note);
+    CHECK(maps.size() == 2);
+    if (maps.size() != 2) return;
+    CHECK(maps[0].id == "sagar-map" && maps[0].image == "Maps/Sagar.png");
+    CHECK(near(maps[0].scale, 0.5) && maps[0].unit == "km");
+    CHECK(maps[1].image == "Coast.jpg" && maps[1].scale == 0 && maps[1].unit.empty());
+}
+
+TEST(map_route_saved_scales_round_trip) {
+    std::map<std::string, dnd::MapScale> scales;
+    scales["Maps/Sagar.png"] = dnd::calibrateScale({0, 0}, {300, 400}, 25, "leagues");
+    scales["/abs/coast map.jpg"] = {0.125, "mi"};
+    std::istringstream in(dnd::serializeMapScales(scales) + "garbage line\n\tbad\t1\n");
+    const auto back = dnd::parseMapScales(in);
+    CHECK(back.size() == 2);
+    CHECK(near(back.at("Maps/Sagar.png").unitsPerPixel, 0.05) && back.at("Maps/Sagar.png").unit == "leagues");
+    CHECK(near(back.at("/abs/coast map.jpg").unitsPerPixel, 0.125));
+}
