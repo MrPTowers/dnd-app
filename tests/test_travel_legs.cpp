@@ -178,3 +178,15 @@ TEST(terrain_grid_resample) {
     blank.resample(4);
     CHECK(blank.cell == 4 && blank.empty());
 }
+
+TEST(terrain_grid_paint_circle) {
+    dnd::TerrainGrid grid;
+    grid.cell = 10;
+    grid.paintCircle(55, 55, 2, dnd::Terrain::Hills); // smaller than a cell: just the cell under it
+    CHECK(grid.at(55, 55) == dnd::Terrain::Hills && !grid.at(45, 55) && !grid.at(65, 55));
+    grid.paintCircle(55, 55, 10, dnd::Terrain::Forest); // centres 10 px away: the 4 neighbours too
+    CHECK(grid.at(45, 55) == dnd::Terrain::Forest && grid.at(55, 65) == dnd::Terrain::Forest);
+    CHECK(!grid.at(45, 45)); // the diagonal centre is 14 px away
+    grid.paintCircle(55, 55, 30, std::nullopt);
+    CHECK(grid.empty());
+}

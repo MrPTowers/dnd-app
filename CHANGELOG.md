@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.22.3 - 2026-12-02
+
+- The terrain brush is sized in map pixels (2 to 1000, starting at three cells wide), and its outline shows before you start painting. Pick a brush narrower than a cell and the cells get smaller to match, keeping what's already painted. Making the cells bigger than the brush widens the brush so the two don't fight.
+
 ## 0.22.2 - 2026-12-02
 
 - Fix: setting a map's scale ignored the distance you typed unless you pressed Enter; clicking "Set scale" used the default 10. The encounter's exact HP amount had the same problem.

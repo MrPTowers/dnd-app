@@ -68,7 +68,7 @@ struct MapRouteState {
     std::vector<dnd::RouteLeg> legs;                    // terrain and travel mode per leg (route.size() - 1)
     dnd::JourneyOptions journey;                        // pace, hours a day, ships at night
     int brush = static_cast<int>(dnd::Terrain::Forest); // terrain painting: Terrain::Count = erase
-    int brushSize = 2;                                  // radius in cells + 1
+    int brushPixels = 0;                                // brush diameter in map pixels (0 = 3 cells)
     bool terrainDirty = false;                          // painted since the last save
     int terrainCell = 0;     // chosen cell size in image pixels for a map not painted yet (0 = automatic)
     int autoTerrainCell = 8; // the automatic cell size for the open map
@@ -202,6 +202,7 @@ void selectMap(MapRouteState& s, const std::string& path, const std::string& key
     s.routeColor.clear();
     s.zoom = 0.0f;
     s.terrainCell = 0;
+    s.brushPixels = 0;
     // A map without a scale starts in "set the scale" mode.
     const auto it = s.saved.find(key);
     s.mode = (it != s.saved.end() && it->second.valid()) || leaflet.valid() ? 0 : 1;
@@ -211,6 +212,12 @@ dnd::MapScale currentScale(const MapRouteState& s) {
     const auto it = s.saved.find(s.key);
     if (it != s.saved.end() && it->second.valid()) return it->second;
     return s.leafletScale;
+}
+
+// The terrain cell size in map pixels: the painted grid's, else the chosen or automatic one.
+int currentTerrainCell(const MapRouteState& s) {
+    if (s.places.terrain.cell > 0) return s.places.terrain.cell;
+    return s.terrainCell > 0 ? s.terrainCell : s.autoTerrainCell;
 }
 
 ImVec4 terrainColor(dnd::Terrain t) {
@@ -940,17 +947,17 @@ void DrawSavedRoutes(MapRouteState& s) {
             nullptr, static_cast<int>(dnd::Terrain::Count) + 1);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-        ImGui::SliderInt("##brush_size", &s.brushSize, 1, 6, "Size %d");
-        ui::Tooltip("Brush radius in cells");
+        if (s.brushPixels <= 0) s.brushPixels = 3 * currentTerrainCell(s);
+        ImGui::SliderInt("##brush_size", &s.brushPixels, 2, 1000, "Brush %d px", ImGuiSliderFlags_Logarithmic);
+        ui::Tooltip("Brush width in map pixels. A brush smaller than a cell makes the cells smaller to match.");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
-        const int shown = s.places.terrain.cell > 0 ? s.places.terrain.cell
-                          : s.terrainCell > 0       ? s.terrainCell
-                                                    : s.autoTerrainCell;
+        const int shown = currentTerrainCell(s);
         static int cellEdit = 0;
         if (!ImGui::IsAnyItemActive()) cellEdit = shown;
         ImGui::SliderInt("##terrain_cell", &cellEdit, 2, 64, "Cell %d px", ImGuiSliderFlags_Logarithmic);
         if (ImGui::IsItemDeactivatedAfterEdit() && cellEdit != shown) {
+            s.brushPixels = std::max(s.brushPixels, cellEdit); // else the next stroke refines the cells again
             if (s.places.terrain.cell > 0) {
                 s.places.terrain.resample(cellEdit);
                 s.terrainDirty = true; // saved on the next frame (the mouse is up)
@@ -1249,12 +1256,14 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         }
     } else if (s.mode == 4) { // paint terrain while the left button is down; save when it's let go
         if (canvasActive && ImGui::IsMouseDown(ImGuiMouseButton_Left) && onImage) {
-            if (s.places.terrain.cell <= 0)
-                s.places.terrain.cell = s.terrainCell > 0 ? s.terrainCell : s.autoTerrainCell;
+            if (s.places.terrain.cell <= 0) s.places.terrain.cell = currentTerrainCell(s);
+            // A brush narrower than a cell: make the grid finer to match (keeps the paint).
+            if (s.brushPixels > 0 && s.brushPixels < s.places.terrain.cell)
+                s.places.terrain.resample(std::max(2, s.brushPixels));
             const bool erase = s.brush >= static_cast<int>(dnd::Terrain::Count);
-            s.places.terrain.paint(at.x, at.y, s.brushSize - 1,
-                                   erase ? std::nullopt
-                                         : std::optional<dnd::Terrain>(static_cast<dnd::Terrain>(s.brush)));
+            s.places.terrain.paintCircle(at.x, at.y, s.brushPixels / 2.0,
+                                         erase ? std::nullopt
+                                               : std::optional<dnd::Terrain>(static_cast<dnd::Terrain>(s.brush)));
             s.terrainDirty = true;
         }
         if (s.terrainDirty && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
@@ -1313,11 +1322,10 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
                                   ImGui::GetColorU32(ui::WithAlpha(terrainColor(*t), 0.45f)));
             }
         }
-        if (hovered && onImage) {
-            const float r = (static_cast<float>(s.brushSize) - 0.5f) * static_cast<float>(cell) * s.zoom;
-            dl->AddCircle(screen(at), r, ImGui::GetColorU32(p.text), 0, 1.5f);
-        }
     }
+    if (s.mode == 4 && hovered && onImage) // brush outline
+        dl->AddCircle(screen(at), std::max(2.0f, static_cast<float>(s.brushPixels) * 0.5f * s.zoom),
+                      ImGui::GetColorU32(p.text), 0, 1.5f);
     auto drawPath = [&](const std::vector<dnd::MapPoint>& points, const ImVec4& color) {
         const ImU32 col = ImGui::GetColorU32(color);
         const ImU32 outline = ImGui::GetColorU32(ImVec4(0, 0, 0, 0.7f));
