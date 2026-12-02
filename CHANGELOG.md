@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.26.1 - 2026-12-02
+
+- Dice tray on the player page (#158). A new Dice tab: tap d4 to d100 to build a roll, set a modifier, or type any formula (2d6+3, 4d6kh3, 2d20kl1), then Roll. Rolls show on the page and in your roll history and combat log, or go to TaleSpire when "Roll in TaleSpire" is ticked. A formula that doesn't roll shows why. "Save" keeps a roll on the character ("Sneak Attack: 3d6") so it's one tap next time. Saved rolls are also on the character's Actions tab in the app, where you can roll, rename or remove them in edit mode.
+
 ## 0.26.0 - 2026-12-02
 
 Release: Characters, the first big step towards replacing D&D Beyond. The party is now a list of full characters, saved in the campaign. Import them from D&D Beyond with a link or a JSON file. The new Characters page shows each sheet with rollable scores, saves, skills and attacks, spells with Cast, inventory, features and notes, rests, and an edit mode. Each character can get a private link: the player's page works on the network or over the internet, and shows the sheet, rolls and live changes, plus the initiative order and handouts. The Party overview (also as its own window) shows everyone at a glance, and the encounter tracker now shares HP and conditions with the characters. See 0.25.1 to 0.25.5 for details.
