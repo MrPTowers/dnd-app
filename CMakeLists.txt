@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.23.1 LANGUAGES CXX)
+project(DND-App VERSION 0.23.2 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -78,6 +78,7 @@ add_library(dnd_core STATIC
     src/core/cr_calc.cpp
     src/core/symbiote_link.cpp
     src/core/talespire_follow.cpp
+    src/core/tunnel.cpp
     src/core/changelog.cpp
     src/core/data_update.cpp
     src/core/homebrew.cpp
@@ -187,6 +188,7 @@ if(DND_BUILD_APP)
         src/ui/shortcuts.cpp
         src/ui/monster_builder.cpp
     src/ui/symbiote.cpp
+    src/ui/internet_share.cpp
         src/ui/reference_view.cpp
         src/ui/reference_page.cpp
         src/ui/tables_page.cpp
@@ -288,6 +290,7 @@ if(DND_BUILD_TESTS)
         tests/test_cr_calc.cpp
     tests/test_symbiote_link.cpp
     tests/test_talespire_follow.cpp
+    tests/test_tunnel.cpp
         tests/test_changelog.cpp
         tests/test_data_update.cpp
         tests/test_homebrew.cpp

@@ -12,6 +12,8 @@
 // windows.h first
 #include <shellapi.h>
 #else
+#include <csignal>
+#include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -96,6 +98,65 @@ std::string allowThroughFirewall(const std::string& ruleName) {
     CloseHandle(info.hProcess);
     return code == 0 ? "" : "netsh failed (exit code " + std::to_string(code) + ")";
 }
+BackgroundProcess::~BackgroundProcess() { stop(); }
+
+bool BackgroundProcess::start(const std::vector<std::string>& args, const std::string& outputPath) {
+    stop();
+    if (args.empty()) return false;
+    std::wstring command;
+    for (const auto& a : args) {
+        if (!command.empty()) command.push_back(L' ');
+        command += quoted(widen(a));
+    }
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    HANDLE output = INVALID_HANDLE_VALUE;
+    if (!outputPath.empty()) {
+        SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE}; // inherited by the child
+        output = CreateFileW(widen(outputPath).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                             CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (output != INVALID_HANDLE_VALUE) {
+            si.dwFlags |= STARTF_USESTDHANDLES;
+            si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+            si.hStdOutput = output;
+            si.hStdError = output;
+        }
+    }
+    PROCESS_INFORMATION pi{};
+    const BOOL ok = CreateProcessW(nullptr, command.data(), nullptr, nullptr, output != INVALID_HANDLE_VALUE,
+                                   CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, nullptr, &si, &pi);
+    if (output != INVALID_HANDLE_VALUE) CloseHandle(output); // the child has its own copy
+    if (!ok) return false;
+    // A job that kills the process when the app's handle to it closes (also on a crash).
+    job_ = CreateJobObjectW(nullptr, nullptr);
+    if (job_) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        SetInformationJobObject(job_, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
+        AssignProcessToJobObject(job_, pi.hProcess);
+    }
+    ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
+    process_ = pi.hProcess;
+    return true;
+}
+
+bool BackgroundProcess::running() {
+    return process_ && WaitForSingleObject(static_cast<HANDLE>(process_), 0) == WAIT_TIMEOUT;
+}
+
+void BackgroundProcess::stop() {
+    if (process_) {
+        TerminateProcess(static_cast<HANDLE>(process_), 0);
+        WaitForSingleObject(static_cast<HANDLE>(process_), 2000);
+        CloseHandle(static_cast<HANDLE>(process_));
+        process_ = nullptr;
+    }
+    if (job_) {
+        CloseHandle(static_cast<HANDLE>(job_));
+        job_ = nullptr;
+    }
+}
 #else
 int runProcess(const std::vector<std::string>& args) {
     if (args.empty()) return -1;
@@ -116,6 +177,57 @@ int runProcess(const std::vector<std::string>& args) {
 
 std::string allowThroughFirewall(const std::string& /*ruleName*/) {
     return "only Windows firewall rules can be added from the app";
+}
+BackgroundProcess::~BackgroundProcess() { stop(); }
+
+bool BackgroundProcess::start(const std::vector<std::string>& args, const std::string& outputPath) {
+    stop();
+    if (args.empty()) return false;
+    std::vector<char*> argv;
+    argv.reserve(args.size() + 1);
+    for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+    const pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        setpgid(0, 0);
+        if (!outputPath.empty()) {
+            const int fd = open(outputPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+            if (fd >= 0) {
+                dup2(fd, STDOUT_FILENO);
+                dup2(fd, STDERR_FILENO);
+                close(fd);
+            }
+        }
+        execvp(argv[0], argv.data());
+        _exit(127);
+    }
+    pid_ = pid;
+    return true;
+}
+
+bool BackgroundProcess::running() {
+    if (pid_ <= 0) return false;
+    int status = 0;
+    if (waitpid(pid_, &status, WNOHANG) == 0) return true;
+    pid_ = -1; // exited (and reaped)
+    return false;
+}
+
+void BackgroundProcess::stop() {
+    if (pid_ <= 0) return;
+    kill(pid_, SIGTERM);
+    for (int i = 0; i < 40; ++i) { // up to 2 s, then force it
+        int status = 0;
+        if (waitpid(pid_, &status, WNOHANG) != 0) {
+            pid_ = -1;
+            return;
+        }
+        usleep(50000);
+    }
+    kill(pid_, SIGKILL);
+    waitpid(pid_, nullptr, 0);
+    pid_ = -1;
 }
 #endif
 

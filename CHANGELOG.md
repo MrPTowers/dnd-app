@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.23.2 - 2026-12-02
+
+- Share the Player View over the internet (#141). Next to "Share on this network", tick "Also share over the internet" to get a public link for players at home, with the same access code, and copy it into Discord. It uses a free Cloudflare quick tunnel, so there's no account or router setup. The first time, the app asks before downloading Cloudflare's cloudflared tool (about 40 MB) into its settings folder. The tunnel closes when you stop sharing or quit, and if Cloudflare is busy or unreachable the app says so.
+
 ## 0.23.1 - 2026-12-02
 
 - Music soundboard (#148). Quick Tools > Music is a soundboard. Your Music note's headings become mood buttons grouped like the note (Ambient, Battle, Sad...), with nothing to set up, and the Music scenes card is gone from Settings. Pick a mood to see its tracks as cards, or shuffle one straight away. Clicking a track copies its link for the Discord bot; right-click opens it in Spotify or YouTube, or edits or removes it. Add tracks from the page: paste a link and the name is looked up for you. Tags ("- tags: tavern, night" under the link) put a track in more moods. During combat the battle moods are highlighted, and Boss moods when a legendary creature is in the fight.
