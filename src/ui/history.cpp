@@ -2,8 +2,11 @@
 
 #include "core/dice_roller.h"
 #include "core/rng.h"
+#include "core/talespire.h"
 
+#include "ui/app_state.h"
 #include "ui/toast.h"
+#include "ui/window_utils.h"
 
 #include <IconsFontAwesome6.h>
 
@@ -48,9 +51,38 @@ void RestoreHistory(std::deque<HistoryEntry> list) {
     while (entries().size() > kMaxEntries) entries().pop_back();
 }
 
-bool RollToHistory(const std::string& formula, const std::string& pageId) {
+bool RollsGoToTaleSpire(RollTarget target) {
+    if (target == RollTarget::Default) return settings().rollTarget == 1;
+    return target == RollTarget::TaleSpire;
+}
+
+RollTarget OtherRollTarget() { return settings().rollTarget == 1 ? RollTarget::App : RollTarget::TaleSpire; }
+
+const char* OtherRollTargetHint() {
+    return settings().rollTarget == 1 ? "Right-click: roll in the app" : "Right-click: roll in TaleSpire";
+}
+
+bool SendRollToTaleSpire(const std::string& name, const std::string& formula, const std::string& pageId) {
+    const auto roll = dnd::taleSpireRoll(name, formula);
+    if (!roll) {
+        Toast("TaleSpire can't roll " + formula + ", so it was rolled here", ToastKind::Warning);
+        return false;
+    }
+    if (!OpenExternal(roll->url)) {
+        Toast("Couldn't open TaleSpire (is it installed?), so it was rolled here", ToastKind::Error);
+        return false;
+    }
+    const std::string text = "Sent to TaleSpire: " + (name.empty() ? "" : name + " ") + roll->dice +
+                             (roll->note.empty() ? "" : " (" + roll->note + ")");
+    Toast(ICON_FA_DICE_D20 "  " + text, ToastKind::Info);
+    PushHistory(pageId, ICON_FA_DICE_D20, "TaleSpire", text);
+    return true;
+}
+
+bool RollToHistory(const std::string& formula, const std::string& pageId, RollTarget target, const std::string& name) {
     const auto expression = dnd::DiceExpression::parse(formula);
     if (!expression) return false;
+    if (RollsGoToTaleSpire(target) && SendRollToTaleSpire(name, formula, pageId)) return true;
     static dnd::Rng rng;
     const dnd::DiceRollResult result = expression->roll(rng);
     const std::string suffix = result.critical ? "  (natural 20!)" : result.fumble ? "  (natural 1)" : "";

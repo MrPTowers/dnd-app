@@ -212,9 +212,9 @@ ImFont* fontFor(unsigned style) {
     return f.ui;
 }
 
-void rollDiceSpan(const std::string& expression, MarkdownContext& ctx) {
+void rollDiceSpan(const std::string& expression, MarkdownContext& ctx, RollTarget target = RollTarget::Default) {
     if (expression.rfind("[[", 0) != 0) {
-        RollToHistory(expression, "notes");
+        RollToHistory(expression, "notes", target);
         return;
     }
     // A table roll: `dice: [[Note]]` or `dice: [[Note#Heading]]`.
@@ -321,7 +321,10 @@ void renderSpans(const std::vector<Span>& spans, MarkdownContext& ctx, ImU32 col
                     dl->AddLine(ImVec2(pos.x, pos.y + size.y), ImVec2(pos.x + trimmed, pos.y + size.y),
                                 ImGui::GetColorU32(textColor));
                     if (span.kind == SpanKind::Dice)
-                        ui::ShowTooltip(("Roll " + span.target).c_str());
+                        ui::ShowTooltip(
+                            ("Roll " + span.target +
+                             (span.target.rfind("[[", 0) == 0 ? "" : std::string("\n") + OtherRollTargetHint()))
+                                .c_str());
                     else if (span.kind == SpanKind::WikiLink) {
                         const bool exists = !ctx.vault || ctx.vault->resolve(span.target, ctx.notePath);
                         ui::ShowTooltip(exists ? span.target.c_str()
@@ -333,6 +336,8 @@ void renderSpans(const std::vector<Span>& spans, MarkdownContext& ctx, ImU32 col
                     else if (span.kind == SpanKind::Url)
                         ui::ShowTooltip(span.target.c_str());
                 }
+                if (span.kind == SpanKind::Dice && ImGui::IsItemClicked(ImGuiMouseButton_Right))
+                    rollDiceSpan(span.target, ctx, OtherRollTarget());
                 if (ImGui::IsItemClicked()) {
                     if (span.kind == SpanKind::Dice)
                         rollDiceSpan(span.target, ctx);

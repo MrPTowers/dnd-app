@@ -154,6 +154,22 @@ void DrawSettingsPage(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
 
+    ui::BeginCard("dice_rolls", "Dice rolls", ICON_FA_DICE_D20);
+    {
+        const char* targets[] = {ICON_FA_DESKTOP "  In the app", ICON_FA_DICE_D20 "  In TaleSpire"};
+        if (ui::SegmentedControl("roll_target", targets, 2, &settings().rollTarget)) saveSettings();
+        ImGui::PushStyleColor(ImGuiCol_Text, palette().textMuted);
+        ImGui::TextWrapped("In TaleSpire: dice buttons and dice links (Dice page, stat blocks, dice in notes, the "
+                           "palette) open a talespire://dice link, so the dice land in TaleSpire's tray where your "
+                           "players see them. Rolls are named (\"Goblin 2 Scimitar\"). Formulas TaleSpire can't "
+                           "take (keep/drop, exploding, rerolls) and hidden GM rolls are rolled in the app. "
+                           "Right-click a dice link, or use the button next to Roll, to roll in the other place "
+                           "just once.");
+        ImGui::PopStyleColor();
+    }
+    ui::EndCard();
+    ImGui::Spacing();
+
     ui::BeginCard("rules", "Rules", ICON_FA_SCALE_BALANCED);
     {
         int edition = settings().rulesEdition == 2024 ? 1 : 0;

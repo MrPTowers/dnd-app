@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.18.1 - 2026-12-02
+
+- Roll in TaleSpire (#123). Settings has a new Dice rolls card: in the app, or in TaleSpire. In TaleSpire, rolls from the Dice page, stat blocks, dice in notes and the palette open a talespire://dice link, so the dice land in TaleSpire's tray where your remote players see them. Rolls are named ("Goblin 2 Scimitar"), and the app's roll history logs "Sent to TaleSpire: <name> <dice>". Advantage and disadvantage go as 2d20 with a note. Formulas TaleSpire can't take (keep/drop, exploding, rerolls, success counting) and hidden GM rolls are rolled in the app. For a one-off roll in the other place, use the new button next to Roll on the Dice page, or right-click a dice link.
+
 ## 0.18.0 - 2026-12-02
 
 Release: Map travel Phase C, Journey mode (epic #116). Travel a route day by day with a party marker. Next day moves the World calendar and weather, and you can rest, stop early or change the plan. Encounter checks, navigation and foraging DCs and a log that can go to the session note are in the journey popup. The journey is saved in the route note, stops linked to notes offer to open them, and the players can follow the journey on the Player View. See 0.17.1 to 0.17.5 for details.
