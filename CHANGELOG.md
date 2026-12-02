@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.24.2 - 2026-12-02
+
+- Tables open smoothly (#150). The first time you opened Tables, the app froze briefly while it read the 5etools tables (about 1,800 of them, partly from items.json). They now load in the background: your own tables show straight away and the 5etools ones appear a moment later ("loading 5etools tables..."). Rolling a table from the World page still waits for them.
+
 ## 0.24.1 - 2026-12-02
 
 - Update check (#149). Once a day the app looks for a new release on GitHub. When there is one, "Update available" shows in the status bar; click it to read what changed and press "Download and install". The new version replaces the Windows portable folder or the AppImage in place and starts when you click "Restart now" (or the next time you open the app). Settings > About has "Check now" and a switch to turn the daily check off. This version still has to be installed by hand once; updates after it install themselves.
