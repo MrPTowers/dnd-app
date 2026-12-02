@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.14.6 - 2026-12-02
+
+- Fixed: hovering a rarity chip on the Shops page showed an ImGui "conflicting ID" error when two items shared a rarity (#101).
+
 ## 0.14.5 - 2026-12-02
 
 - Fixed: the Encounter HP (±) and add-condition (+) buttons were smaller than the HP bar, and their icons sat off-center (#100). Both are now square, frame-height buttons with the icon centered.
