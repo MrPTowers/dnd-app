@@ -29,7 +29,7 @@ struct Shortcut {
 
 constexpr Shortcut kShortcuts[] = {
     {"Ctrl+K", "Command palette"},
-    {"Ctrl+1 ... Ctrl+0", "Home, Campaign, Notes, World, Tables, Reference, Quick Tools, Names, NPCs, Encounter"},
+    {"Ctrl+1 ... Ctrl+8", "Home, Campaign, Notes, World, Tables, Reference, Quick Tools, Encounter"},
     {"Ctrl+,", "Settings"},
     {"Ctrl+H", "Roll history"},
     {"Ctrl+B", "Collapse / expand the sidebar"},

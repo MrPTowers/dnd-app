@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.13.5 - 2026-12-01
+
+- **More Quick Tools (#94):** Names, NPCs, Loot and Shops are now Quick Tools tabs too, grouped as rolling (Dice, DC, Abilities, Spells), people (Names, NPCs) and treasure (Loot, Shops). The sidebar is down to Home, Campaign, Notes, World, Tables, Reference, Quick Tools and Encounter (Ctrl+1 to Ctrl+8).
+
 ## 0.13.4 - 2026-12-01
 
 - **Quick Tools (#93):** the Dice Roller, DC Randomizer, Ability Scores and Spells now share one sidebar page with a tab for each, and it reopens on the last tab you used. The command palette, Home cards and roll history still open the right tool, and in Workspace mode each tool is still its own tab. Ctrl+7 opens Quick Tools.
