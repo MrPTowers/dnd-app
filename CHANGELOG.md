@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.20.0 - 2026-12-02
+
+Release: Session tools (epic #127). A new Session page puts tonight on one screen: today's session note, the timer, tonight's prep with the NPCs and places it links, pinned notes and reference entries, planned encounters and open hooks. Quick Tools has a Music tab that suggests tracks from your vault's Music note by scene. The World page lists upcoming events from your calendar note and tells you when the clock passes one. The Campaign page keeps a quest log and faction standing. See 0.19.1 to 0.19.4 for details.
+
 ## 0.19.4 - 2026-12-02
 
 - Quest log and factions (#129). The Campaign page has a Quests and factions card, kept in one note per campaign (`<campaign>/Quests.md`) with a section per quest. Add and edit quests with a status (open, active, done or failed) and notes that link NPCs and places. Click a quest's status to move it along, and filter by status. Track the party's standing with any group note tagged #group or #faction, from -3 (Hostile) to +3 (Allied). Active quests also show on the Session page under Open hooks.
