@@ -210,6 +210,19 @@ void TerrainGrid::paint(double x, double y, int radius, std::optional<Terrain> t
     while (!rows.empty() && rows.back().empty()) rows.pop_back();
 }
 
+void TerrainGrid::paintCircle(double x, double y, double radius, std::optional<Terrain> terrain) {
+    if (cell <= 0 || x < 0 || y < 0) return;
+    paint(x, y, 0, terrain);
+    const int reach = static_cast<int>(std::ceil(std::max(0.0, radius) / cell));
+    const int cx = static_cast<int>(x / cell), cy = static_cast<int>(y / cell);
+    for (int py = cy - reach; py <= cy + reach; ++py)
+        for (int px = cx - reach; px <= cx + reach; ++px) {
+            if (px < 0 || py < 0) continue;
+            const double mx = (px + 0.5) * cell - x, my = (py + 0.5) * cell - y;
+            if (mx * mx + my * my <= radius * radius) paint((px + 0.5) * cell, (py + 0.5) * cell, 0, terrain);
+        }
+}
+
 void TerrainGrid::resample(int newCell) {
     if (newCell <= 0 || newCell == cell) return;
     if (cell <= 0) {

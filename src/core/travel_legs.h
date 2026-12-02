@@ -82,6 +82,9 @@ struct TerrainGrid {
     std::optional<Terrain> at(double x, double y) const;
     // Paints (or with no terrain, erases) the cells within `radius` cells of the cell at x, y.
     void paint(double x, double y, int radius, std::optional<Terrain> terrain);
+    // Paints (or erases) every cell whose centre is within `radius` image pixels of x, y, and
+    // always the cell under x, y.
+    void paintCircle(double x, double y, double radius, std::optional<Terrain> terrain);
     // Changes the cell size (in image pixels), keeping the painted terrain: each new cell takes
     // the terrain under its centre.
     void resample(int newCell);
