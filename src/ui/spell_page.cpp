@@ -511,7 +511,7 @@ void DrawSpellPage(ToolContext& ctx) {
     DrawListPicker(s);
     DrawAddField(s, ctx.data);
     if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import from 5etools", ImVec2(-FLT_MIN, 0))) {
-        ctx.data.ensureLoaded();
+        ctx.data.ensureReady();
         ImGui::OpenPopup("Import spells from 5etools");
     }
     DrawImportModal(s, ctx.data);

@@ -486,8 +486,13 @@ std::optional<std::string> readTextFile(const std::string& path) {
     return ss.str();
 }
 
-FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<std::string>& homebrew) {
+FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<std::string>& homebrew,
+                                const LoadProgress& progress) {
+    auto report = [&](int percent, const char* step) {
+        if (progress) progress(percent, step);
+    };
     FiveToolsData data;
+    report(0, "loot tables");
     std::string error;
     auto warn = [&](const std::string& file, const std::string& why) { data.warnings.push_back(file + ": " + why); };
 
@@ -498,6 +503,7 @@ FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<st
         warn("loot.json", "not found");
     }
 
+    report(5, "items");
     if (auto text = readTextFile(dataDir + "/items.json")) {
         data.items = parseItems(*text, error);
         if (!data.items) warn("items.json", error);
@@ -511,6 +517,7 @@ FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<st
                 if (!parseItemVariants(*data.items, *base, *variants, error)) warn("magicvariants.json", error);
 
     // Monsters: every file listed in bestiary/index.json, parsed together for _copy.
+    report(25, "monsters");
     if (const auto bestiaryIndex = readTextFile(dataDir + "/bestiary/index.json")) {
         const auto files = parseJson(*bestiaryIndex, error);
         std::vector<std::string> texts;
@@ -531,6 +538,7 @@ FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<st
     } // no bestiary: optional (older data folders); the tracker shows how to get it
 
     // Homebrew items (shops, loot cards, the Reference).
+    report(70, "spells");
     for (const auto& text : homebrew) {
         if (text.find("\"item\"") == std::string::npos) continue;
         std::string ignored;
@@ -563,7 +571,10 @@ FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<st
         addHomebrewSpells();
         return data;
     }
+    const std::size_t spellFiles = std::max<std::size_t>(index->size(), 1);
+    std::size_t spellFile = 0;
     for (const auto& [source, file] : index->items()) {
+        report(70 + static_cast<int>(28 * spellFile++ / spellFiles), "spells");
         if (!file.is_string()) continue;
         const std::string name = "spells/" + file.get<std::string>();
         std::string path = dataDir;

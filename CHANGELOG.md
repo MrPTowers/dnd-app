@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.20.6 - 2026-12-02
+
+- Background 5etools loading (#140). The 5etools data (monsters, spells, items, loot tables) now loads on a background thread shortly after the app starts, instead of freezing the window the first time a tool needs it. The status bar and the Home page show what is loading, with a progress bar. Actions that need the data right away (generate loot, stock a shop, import spells) wait for it. Reloading while a load is running starts again with the new folder or homebrew.
+
 ## 0.20.5 - 2026-12-02
 
 - Player-safe handouts (#139). A new button in a note's header on the Notes page previews the note as players would see it, with Obsidian %% comments %% removed (inline or spanning lines), links as plain text and embeds dropped. "Show to players" puts it in the Player View (and on the shared LAN page) as a text handout, and "Copy as text" copies it for a chat.

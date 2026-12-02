@@ -606,7 +606,13 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
                            st.total > 0
                                ? (std::to_string(st.done) + " / " + std::to_string(st.total) + " files").c_str()
                                : "checking for updates");
-    else if (!data.attempted)
+    else if (data.loading()) {
+        ImGui::TextColored(p.textMuted, "Loading 5etools %s", data.step().c_str());
+        ImGui::SameLine();
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetFontSize() * 0.3f);
+        ImGui::ProgressBar(static_cast<float>(data.progress()) / 100.0f,
+                           ImVec2(ImGui::GetFontSize() * 6, ImGui::GetFontSize() * 0.5f), "");
+    } else if (!data.attempted)
         ImGui::TextColored(p.textMuted, "5etools data not loaded yet");
     else if (loaded)
         ImGui::TextColored(p.textMuted, "5etools: %zu spells, %zu items, %zu monsters", data.data.spells.size(),
@@ -782,10 +788,7 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
     commands.push_back({"Theme: dark fantasy", "", [&app] { setTheme(app, dnd::ThemeId::DarkFantasy); }});
     commands.push_back({"Theme: parchment", "", [&app] { setTheme(app, dnd::ThemeId::Parchment); }});
     commands.push_back({"Theme: high contrast", "", [&app] { setTheme(app, dnd::ThemeId::HighContrast); }});
-    commands.push_back({"Reload 5etools data", "", [&ctx] {
-                            ctx.data.load();
-                            Toast(ctx.data.status, ToastKind::Info);
-                        }});
+    commands.push_back({"Reload 5etools data", "", [&ctx] { ctx.data.load(true); }});
     commands.push_back({"Toggle fullscreen", "F11", [] { RequestFullscreenToggle(); }});
     commands.push_back({"Keyboard shortcuts", ShortcutLabel("shortcuts"), [] { OpenShortcutSheet(); }});
     return commands;

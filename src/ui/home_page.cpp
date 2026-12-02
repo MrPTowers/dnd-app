@@ -105,6 +105,11 @@ void DrawDataStatus(ToolContext& ctx) {
                     data.hasItems() ? data.data.items->items.size() : 0);
         return;
     }
+    if (data.loading()) {
+        ImGui::TextColored(p.textMuted, "Loading %s...", data.step().c_str());
+        ImGui::ProgressBar(static_cast<float>(data.progress()) / 100.0f, ImVec2(-FLT_MIN, 0));
+        return;
+    }
     ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
     ImGui::TextWrapped(data.attempted ? "The 5etools data folder wasn't found. Loot tables and spell import need it."
                                       : "Loot tables and spell import use 5etools data.");

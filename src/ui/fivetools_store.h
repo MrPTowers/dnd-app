@@ -3,6 +3,9 @@
 #include "core/data_update.h"
 #include "core/fivetools.h"
 
+#include <atomic>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -25,12 +28,34 @@ struct FiveToolsStore {
     // The folder the data is read from.
     std::string path() const;
 
-    // (Re)loads the data from dataDir and remembers the path in app.conf.
-    void load();
-    // Loads once, the first time any window needs the data.
+    // (Re)loads the data from dataDir in the background and remembers the path in app.conf.
+    // `announce`: show a toast with the result when it finishes.
+    void load(bool announce = false);
+    // Starts loading once, the first time any window needs the data (returns right away).
     void ensureLoaded() {
         if (!attempted) load();
     }
+    // For actions that need the data now (generate loot, stock a shop): loads and waits.
+    void ensureReady();
+    bool loading() const { return job != nullptr; }
+    int progress() const; // 0-100 while loading
+    std::string step() const;
+    // Each frame: moves a finished background load in.
+    void tick();
+
+    struct Job {
+        std::atomic<bool> done{false};
+        std::atomic<int> percent{0};
+        mutable std::mutex mutex;
+        std::string step; // guarded by mutex
+        dnd::FiveToolsData data;
+    };
+    std::shared_ptr<Job> job; // the load in progress (nullptr = none)
+    bool announce = false;    // toast the result when the load finishes
+    bool reloadAfter = false; // load() was called during a load: load again with the new folder/homebrew
+
+private:
+    void apply();
 };
 
 FiveToolsStore& fiveTools();

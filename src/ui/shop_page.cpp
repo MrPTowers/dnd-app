@@ -92,7 +92,7 @@ dnd::Npc makeOwner(dnd::ShopKind kind, dnd::Rng& rng) {
 
 void generate(ToolContext& ctx, ShopPageState& s) {
     FiveToolsStore& store = fiveTools();
-    store.ensureLoaded();
+    store.ensureReady();
     if (!store.hasItems()) {
         Toast("Load the 5etools data (items.json) to stock shops", ToastKind::Warning);
         return;

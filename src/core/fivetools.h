@@ -6,6 +6,7 @@
 #include "core/bestiary.h"
 #include "core/rng.h"
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -185,7 +186,10 @@ struct FiveToolsData {
 // Loads loot.json, items.json, the bestiary and all spell files listed in spells/index.json.
 // Missing files are reported as warnings, not errors. `homebrew`: the text of homebrew files
 // (5etools format) whose monsters, spells and items are added.
-FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<std::string>& homebrew = {});
+// `progress` (optional) is called with 0-100 and what is being read, from the loading thread.
+using LoadProgress = std::function<void(int percent, const char* step)>;
+FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<std::string>& homebrew = {},
+                                const LoadProgress& progress = {});
 
 std::optional<std::string> readTextFile(const std::string& path);
 
