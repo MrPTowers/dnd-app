@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.21.1 - 2026-12-02
+
+- Monster builder (#133). Quick Tools has a Monster builder tab. Start blank or from any monster (it fills in estimates of damage per round and the attack bonus or save DC), then edit the stat block. The challenge rating card works out the defensive CR (hit points, adjusted for resistances or immunities, and AC), the offensive CR (damage per round and attack bonus or save DC) and a suggested CR, using the 2014 DMG table for both editions. Save it as a Fantasy Statblocks note in your vault's monster folder, and it shows up as a homebrew monster in Add monster and the Reference.
+
 ## 0.21.0 - 2026-12-02
 
 Release: App quality (epic #137) and most of Prep tools (epic #132). Rebind every keyboard shortcut in Settings, share notes with players without the %% DM comments %%, and the 5etools data now loads in the background with a progress bar. From Prep tools: a rewards panel when combat ends (XP split and a loot roll), an NPC relationship graph, and a Maps tab on the World page. The monster builder (#133) waits on a question about 2024 CR rules. See 0.20.1 to 0.20.6 for details.
