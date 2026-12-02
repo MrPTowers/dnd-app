@@ -1,5 +1,7 @@
 #include "ui/history.h"
 
+#include "core/text.h"
+
 #include "core/dice_roller.h"
 #include "core/rng.h"
 #include "core/talespire.h"
@@ -10,6 +12,7 @@
 
 #include <IconsFontAwesome6.h>
 
+#include <algorithm>
 #include <ctime>
 
 namespace MyApp {
@@ -38,7 +41,7 @@ std::string nowHHMM() {
 void PushHistory(const std::string& pageId, const std::string& icon, const std::string& tool, const std::string& text,
                  bool hidden) {
     auto& list = entries();
-    list.push_front({nowHHMM(), icon, tool, text, pageId, hidden});
+    list.push_front({nowHHMM(), icon, tool, text, pageId, hidden, "", ""});
     if (list.size() > kMaxEntries) list.pop_back();
 }
 
@@ -76,7 +79,35 @@ bool SendRollToTaleSpire(const std::string& name, const std::string& formula, co
                              (roll->note.empty() ? "" : " (" + roll->note + ")");
     Toast(ICON_FA_DICE_D20 "  " + text, ToastKind::Info);
     PushHistory(pageId, ICON_FA_DICE_D20, "TaleSpire", text);
+    entries().front().awaitingResult = name.empty() ? roll->dice : name;
     return true;
+}
+
+bool FillTaleSpireResult(const std::string& name, const std::string& text, const std::string& rollId) {
+    auto& list = entries();
+    const std::size_t window = std::min<std::size_t>(list.size(), 30); // only recent entries
+    for (std::size_t i = 0; i < window; ++i) {
+        HistoryEntry& e = list[i];
+        if (e.awaitingResult.empty() || dnd::toLower(e.awaitingResult) != dnd::toLower(name)) continue;
+        e.text = text;
+        e.taleSpireRoll = rollId;
+        e.awaitingResult.clear();
+        return true;
+    }
+    return false;
+}
+
+void PushTaleSpireRoll(const std::string& text, const std::string& rollId, bool hidden) {
+    PushHistory("dice", ICON_FA_DICE_D20, "TaleSpire", text, hidden);
+    entries().front().taleSpireRoll = rollId;
+}
+
+void RemoveTaleSpireRoll(const std::string& rollId) {
+    if (rollId.empty()) return;
+    auto& list = entries();
+    list.erase(
+        std::remove_if(list.begin(), list.end(), [&](const HistoryEntry& e) { return e.taleSpireRoll == rollId; }),
+        list.end());
 }
 
 bool RollToHistory(const std::string& formula, const std::string& pageId, RollTarget target, const std::string& name) {

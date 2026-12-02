@@ -223,6 +223,7 @@ struct EncounterPageState {
     struct LogLine {
         int round;
         std::string text;
+        std::string taleSpireRoll; // TaleSpire roll id ("" for other lines)
     };
     std::vector<LogLine> log;
     std::optional<dnd::CombatSummary> summary;
@@ -251,7 +252,7 @@ EncounterPageState& state() {
 }
 
 void logEvent(EncounterPageState& s, const std::string& text) {
-    s.log.push_back({s.encounter.round(), text});
+    s.log.push_back({s.encounter.round(), text, ""});
     if (s.log.size() > 500) s.log.erase(s.log.begin());
 }
 
@@ -2009,6 +2010,37 @@ void RegisterTaleSpireFollow() {
                                {"active", static_cast<int>(i) == e.activeIndex()}});
         }
         return nlohmann::json{{"follow", s.followTaleSpire}, {"round", e.round()}, {"entries", entries}};
+    });
+    // TaleSpire rolls: the roll history, and the combat log while combat runs (never hidden rolls).
+    OnSymbioteEvent("roll", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        const std::string rollId = event.value("rollId", std::string());
+        const std::string who = event.value("who", std::string());
+        const bool hidden = event.value("gmOnly", false);
+        std::string body;
+        std::string firstName;
+        if (event.contains("groups") && event["groups"].is_array())
+            for (const auto& g : event["groups"]) {
+                const std::string name = g.value("name", std::string());
+                if (firstName.empty()) firstName = name;
+                if (!body.empty()) body += "; ";
+                body += (name.empty() ? "" : name + ": ") + std::to_string(g.value("total", 0));
+                const std::string detail = g.value("detail", std::string());
+                if (!detail.empty()) body += " (" + detail + ")";
+            }
+        if (body.empty()) return;
+        const std::string text = (who.empty() ? "" : who + ": ") + body + (hidden ? " (hidden)" : "");
+        if (!FillTaleSpireResult(firstName, "TaleSpire: " + text, rollId)) PushTaleSpireRoll(text, rollId, hidden);
+        if (!hidden && s.encounter.started()) s.log.push_back({s.encounter.round(), "Roll: " + text, rollId});
+    });
+    OnSymbioteEvent("rollRemoved", [](const nlohmann::json& event) {
+        EncounterPageState& s = state();
+        const std::string rollId = event.value("rollId", std::string());
+        if (rollId.empty()) return;
+        RemoveTaleSpireRoll(rollId);
+        s.log.erase(std::remove_if(s.log.begin(), s.log.end(),
+                                   [&](const EncounterPageState::LogLine& l) { return l.taleSpireRoll == rollId; }),
+                    s.log.end());
     });
     OnSymbioteEvent("select",
                     [](const nlohmann::json& event) { state().selectedMini = event.value("id", std::string()); });
