@@ -63,6 +63,28 @@ std::string formatGameTime(const GameTime& t, const Calendar& c);
 std::string gameTimeToString(const GameTime& t);
 GameTime gameTimeFromString(const std::string& text, const Calendar& c); // defaults on bad input
 
+// ---- Timeline ----------------------------------------------------------------------------------
+
+// A world event kept in the calendar note's "## Events" section, one per list item:
+//   - Celis 14: Festival of Light            (every year)
+//   - Celis 20, 3: The ritual completes      (once, in year 3)
+struct WorldEvent {
+    int year = 0; // 0 = every year
+    int month = 0;
+    int day = 1;
+    std::string text;
+};
+std::vector<WorldEvent> parseCalendarEvents(const std::string& markdown, const Calendar& c);
+std::string formatEventDate(const WorldEvent& e, const Calendar& c); // "Celis 14" / "Celis 20, 3"
+// The note with the event added to "## Events" (the section is created when missing).
+std::string calendarNoteWithEvent(const std::string& markdown, const WorldEvent& e, const Calendar& c);
+// Events whose date falls after `from` and up to `to` (yearly events in every year crossed).
+std::vector<WorldEvent> eventsPassed(const std::vector<WorldEvent>& events, const GameTime& from, const GameTime& to,
+                                     const Calendar& c);
+// Events in the next `days` days from `now` (today included), soonest first, with days until each.
+std::vector<std::pair<int, WorldEvent>> upcomingEvents(const std::vector<WorldEvent>& events, const GameTime& now,
+                                                       int days, const Calendar& c);
+
 // ---- Travel ------------------------------------------------------------------------------------
 
 enum class TravelPace { Slow = 0, Normal = 1, Fast = 2 };

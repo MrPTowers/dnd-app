@@ -95,6 +95,11 @@ struct WorldPageState {
     std::string reminderLabel;
     int reminderMinutes = 60;
     int setYear = 1, setMonth = 0, setDay = 1, setHour = 8;
+    // Timeline: events in the calendar note's "## Events" section
+    std::vector<dnd::WorldEvent> events;
+    bool askEvent = false;
+    dnd::WorldEvent eventDraft;
+    bool eventYearly = true;
     // Travel
     float miles = 24;
     int pace = 1;
@@ -549,11 +554,13 @@ void loadCalendar(WorldPageState& s) {
     s.calendarFor = vault.generation();
     s.calendar = {};
     s.calendarPath.clear();
+    s.events.clear();
     for (const auto& n : vault.notes()) {
         if (!dnd::containsIgnoreCase(n.title, "calendar") || dnd::isProtectedFolder(n.folder)) continue;
         if (const auto text = vault.text(n.path)) {
             auto c = dnd::parseCalendarNote(*text);
             if (c.valid()) {
+                s.events = dnd::parseCalendarEvents(*text, c);
                 s.calendar = std::move(c);
                 s.calendarPath = n.path;
                 s.dateFor = -1; // re-read the campaign date against this calendar (and sync the season)
@@ -588,7 +595,10 @@ void saveDate(const WorldPageState& s) {
 void advanceClock(ToolContext& ctx, WorldPageState& s, long long minutes) {
     if (!s.calendar.valid() || minutes <= 0) return;
     const long long before = dnd::toMinutes(s.now, s.calendar);
+    const dnd::GameTime from = s.now;
     s.now = dnd::advance(s.now, minutes, s.calendar);
+    for (const auto& e : dnd::eventsPassed(s.events, from, s.now, s.calendar))
+        Toast(ICON_FA_FLAG "  " + e.text + " (" + dnd::formatEventDate(e, s.calendar) + ")", ToastKind::Info);
     const long long after = before + minutes;
     syncSeason(s);
     const long long newDays = after / 1440 - before / 1440;
@@ -689,6 +699,67 @@ void DrawCalendarEditor(WorldPageState& s) {
         }
         ImGui::CloseCurrentPopup();
     }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void DrawEventEditor(WorldPageState& s) {
+    if (s.askEvent) {
+        ImGui::OpenPopup("Add event");
+        s.askEvent = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    if (!ImGui::BeginPopupModal("Add event", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    dnd::WorldEvent& e = s.eventDraft;
+    ImGui::TextColored(palette().textMuted, "Saved into the \"Events\" list of %s", s.calendarPath.c_str());
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::InputTextWithHint("##text", "Festival of Light, the ritual completes...", &e.text);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    const int months = static_cast<int>(s.calendar.months.size());
+    e.month = std::clamp(e.month, 0, std::max(0, months - 1));
+    if (ImGui::BeginCombo("##month", months ? s.calendar.months[static_cast<std::size_t>(e.month)].name.c_str() : "")) {
+        for (int m = 0; m < months; ++m)
+            if (ImGui::Selectable(s.calendar.months[static_cast<std::size_t>(m)].name.c_str(), m == e.month))
+                e.month = m;
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+    ImGui::InputInt("day", &e.day);
+    const int monthDays = months ? s.calendar.months[static_cast<std::size_t>(e.month)].days : 1;
+    e.day = std::clamp(e.day, 1, std::max(1, monthDays));
+    ImGui::Checkbox("Every year", &s.eventYearly);
+    if (!s.eventYearly) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        if (e.year <= 0) e.year = s.now.year;
+        ImGui::InputInt("year", &e.year);
+        e.year = std::max(1, e.year);
+    }
+    ImGui::Spacing();
+    ImGui::BeginDisabled(dnd::trim(e.text).empty());
+    if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Add to the calendar")) {
+        dnd::WorldEvent event = e;
+        event.text = dnd::trim(event.text);
+        if (s.eventYearly) event.year = 0;
+        const dnd::VaultIndex& vault = vaultStore().index();
+        if (const auto text = vault.text(s.calendarPath)) {
+            std::string error;
+            if (dnd::writeFileAtomic(vault.absolutePath(s.calendarPath),
+                                     dnd::calendarNoteWithEvent(*text, event, s.calendar), &error)) {
+                s.events.push_back(event);
+                vaultStore().refreshSoon();
+                Toast("Added " + event.text + " on " + dnd::formatEventDate(event, s.calendar), ToastKind::Success);
+            } else {
+                Toast("Couldn't save: " + error, ToastKind::Error);
+            }
+        }
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
@@ -833,6 +904,29 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
         ImGui::PopID();
     }
     if (remove >= 0) s.reminders.erase(s.reminders.begin() + remove);
+
+    // Timeline.
+    ImGui::Spacing();
+    ui::SectionLabel("Upcoming events (next 30 days)");
+    ImGui::SameLine();
+    if (ui::SmallIconButton(ICON_FA_PLUS, "##addevent")) {
+        s.eventDraft = {0, s.now.month, s.now.day, ""};
+        s.eventYearly = true;
+        s.askEvent = true;
+    }
+    ui::Tooltip("Add an event to the calendar note (festivals, deadlines, plot events)");
+    const auto upcoming = dnd::upcomingEvents(s.events, s.now, 30, s.calendar);
+    if (upcoming.empty())
+        ImGui::TextColored(p.textMuted, s.events.empty() ? "No events yet: add festivals or plot deadlines with +."
+                                                         : "Nothing in the next 30 days.");
+    for (const auto& [days, e] : upcoming) {
+        ImGui::TextColored(days == 0 ? p.accent : p.textMuted, "%s",
+                           days == 0 ? "Today"
+                                     : (days == 1 ? "Tomorrow" : ("In " + std::to_string(days) + " days")).c_str());
+        ImGui::SameLine();
+        ImGui::Text("%s: %s", dnd::formatEventDate(e, s.calendar).c_str(), e.text.c_str());
+    }
+    DrawEventEditor(s);
     DrawCalendarEditor(s);
 }
 
