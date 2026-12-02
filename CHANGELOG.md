@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.21.0 - 2026-12-02
+
+Release: App quality (epic #137) and most of Prep tools (epic #132). Rebind every keyboard shortcut in Settings, share notes with players without the %% DM comments %%, and the 5etools data now loads in the background with a progress bar. From Prep tools: a rewards panel when combat ends (XP split and a loot roll), an NPC relationship graph, and a Maps tab on the World page. The monster builder (#133) waits on a question about 2024 CR rules. See 0.20.1 to 0.20.6 for details.
+
 ## 0.20.6 - 2026-12-02
 
 - Background 5etools loading (#140). The 5etools data (monsters, spells, items, loot tables) now loads on a background thread shortly after the app starts, instead of freezing the window the first time a tool needs it. The status bar and the Home page show what is loading, with a progress bar. Actions that need the data right away (generate loot, stock a shop, import spells) wait for it. Reloading while a load is running starts again with the new folder or homebrew.
