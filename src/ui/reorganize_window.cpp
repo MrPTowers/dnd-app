@@ -287,7 +287,8 @@ void DrawNewNoteFolders() {
     ImGui::Spacing();
     ui::SectionLabel("New notes go to");
     static const char* kinds[][2] = {{"npc", "NPCs"},   {"monster", "Monsters"}, {"session", "Sessions"},
-                                     {"shop", "Shops"}, {"item", "Items"},       {"route", "Routes"}};
+                                     {"shop", "Shops"}, {"item", "Items"},       {"route", "Routes"},
+                                     {"slab", "Slabs"}};
     for (const auto& k : kinds) {
         const std::string folder = LayoutFolder(k[0]);
         ImGui::TextColored(palette().textMuted, "%s:", k[1]);

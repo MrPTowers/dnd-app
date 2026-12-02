@@ -5,6 +5,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace dnd {
 
@@ -19,5 +20,31 @@ struct TaleSpireRoll {
 // exploding, rerolls, success counting, Fudge or percentile dice, brackets, * and /) returns
 // nullopt, and the caller rolls in the app instead.
 std::optional<TaleSpireRoll> taleSpireRoll(const std::string& name, const std::string& formula);
+
+// ---- Slab library ------------------------------------------------------------------------------
+
+// A TaleSpire build kept as a vault note (one note per slab):
+//   ---
+//   tags: [slab, dnd-toolbox/slab, tavern, interior]
+//   image: "[[Assets/Tavern.png]]"
+//   ---
+//   # The Rusty Anchor
+//   ![[Assets/Tavern.png]]
+//   A two-floor harbour tavern.
+//   ```talespire-slab
+//   H4sIAAAAAAAACzv...
+//   ```
+struct Slab {
+    std::string name;
+    std::vector<std::string> tags; // the note's tags, minus slab / dnd-toolbox/slab
+    std::string image;             // vault path of a preview image ("" = none)
+    std::string description;
+    std::string code; // the slab text TaleSpire pastes
+};
+std::string slabNoteText(const Slab& slab);
+// nullopt when the note has no talespire-slab block. `title` names it when there's no heading.
+std::optional<Slab> parseSlabNote(const std::string& markdown, const std::string& title);
+// Every word of `query` appears in the name, a tag or the description (case-insensitive).
+bool slabMatches(const Slab& slab, const std::string& query);
 
 } // namespace dnd

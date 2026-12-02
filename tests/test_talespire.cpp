@@ -19,3 +19,25 @@ TEST(talespire_dice_links) {
     CHECK(!dnd::taleSpireRoll("", "4dF").has_value());
     CHECK(!dnd::taleSpireRoll("", "").has_value());
 }
+
+TEST(talespire_slab_notes) {
+    dnd::Slab slab;
+    slab.name = "The Rusty Anchor";
+    slab.tags = {"tavern", "interior"};
+    slab.image = "Assets/Tavern.png";
+    slab.description = "A two-floor harbour tavern.";
+    slab.code = "H4sIAAAAAAAACzv\n";
+    const std::string text = dnd::slabNoteText(slab);
+    CHECK(text.find("dnd-toolbox/slab") != std::string::npos);
+    CHECK(text.find("```talespire-slab\nH4sIAAAAAAAACzv\n```") != std::string::npos);
+    const auto back = dnd::parseSlabNote(text, "Rusty Anchor");
+    CHECK(back.has_value());
+    CHECK(back->name == "The Rusty Anchor");
+    CHECK((back->tags == std::vector<std::string>{"tavern", "interior"}));
+    CHECK(back->image == "Assets/Tavern.png");
+    CHECK(back->description == "A two-floor harbour tavern.");
+    CHECK(back->code == "H4sIAAAAAAAACzv");
+    CHECK(dnd::slabMatches(*back, "harbour TAVERN"));
+    CHECK(!dnd::slabMatches(*back, "forest"));
+    CHECK(!dnd::parseSlabNote("# Just a note\n", "Note").has_value());
+}

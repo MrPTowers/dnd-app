@@ -4,6 +4,7 @@
 #include "core/player_view.h"
 #include "core/rng.h"
 #include "core/settings.h"
+#include "core/talespire.h"
 
 #include <functional>
 #include <optional>
@@ -70,6 +71,9 @@ void OpenMonsterPicker(const std::string& search = ""); // opens the add-monster
 bool AddMonsterToEncounter(ToolContext& ctx, const std::string& key, int count);
 void DrawNpcPage(ToolContext& ctx);
 void DrawShopPage(ToolContext& ctx);
+void DrawSlabsPage(ToolContext& ctx); // TaleSpire slab library (slabs_page.cpp)
+// The slab of a note: the note itself, or a slab note it links to (nullptr if none).
+const dnd::Slab* FindSlabForNote(const std::string& notePath);
 void DrawReferencePage(ToolContext& ctx);
 void DrawTablesPage(ToolContext& ctx);
 void DemoTables(ToolContext& ctx);
