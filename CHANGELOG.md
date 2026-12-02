@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.17.0 - 2026-12-02
+
+Release: Map travel Phase B (epic #112). Routes now know their terrain and how the party travels each leg, plan the journey's pace, days, arrival days, navigation DCs and forced marches, and can take their terrain from paint on the map. See 0.16.1 to 0.16.3 for details.
+
 ## 0.16.3 - 2026-12-02
 
 - Route on a map: paint terrain (#115). The new Terrain mode paints terrain onto the map with a round brush on a grid (pick the terrain or Erase, and a size; right-drag pans). The paint is saved in the map's note (the same "Map - <name>" note as its places). New legs take the terrain they mostly cross, and "Apply to legs" resets every leg from the paint (legs over unpainted map keep theirs). The route window opens a little wider so the toolbar fits.
