@@ -759,6 +759,10 @@ void DrawCampaignPage(ToolContext& ctx) {
     ImGui::EndChild();
     if (twoColumns) ImGui::SameLine();
     ImGui::BeginChild("##right", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+    ui::BeginCard("quests", "Quests and factions", ICON_FA_SCROLL);
+    DrawQuestLog(ctx);
+    ui::EndCard();
+    ImGui::Spacing();
     ui::BeginCard("encounters", "Saved encounters", ICON_FA_KHANDA);
     DrawEncounters(ctx);
     ui::EndCard();

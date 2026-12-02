@@ -297,7 +297,15 @@ void DrawSessionPage(ToolContext& ctx) {
     ImGui::Spacing();
     ui::BeginCard("hooks", "Open hooks", ICON_FA_FLAG);
     const auto todos = dnd::openTodos(section.body);
-    if (todos.empty()) ImGui::TextColored(p.textMuted, "Unchecked to-dos in tonight's prep (\"- [ ] ...\") show here.");
+    const auto quests = ActiveQuests();
+    for (const auto& q : quests) {
+        ui::Chip("Quest", p.accent);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(q.title.c_str());
+    }
+    if (todos.empty() && quests.empty())
+        ImGui::TextColored(p.textMuted,
+                           "Active quests and unchecked to-dos in tonight's prep (\"- [ ] ...\") show here.");
     for (const auto& t : todos) {
         ImGui::Bullet();
         ImGui::SameLine();

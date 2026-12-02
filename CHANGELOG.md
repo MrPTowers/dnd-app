@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.19.4 - 2026-12-02
+
+- Quest log and factions (#129). The Campaign page has a Quests and factions card, kept in one note per campaign (`<campaign>/Quests.md`) with a section per quest. Add and edit quests with a status (open, active, done or failed) and notes that link NPCs and places. Click a quest's status to move it along, and filter by status. Track the party's standing with any group note tagged #group or #faction, from -3 (Hostile) to +3 (Allied). Active quests also show on the Session page under Open hooks.
+
 ## 0.19.3 - 2026-12-02
 
 - Session dashboard (#128). A new Session page shows everything for tonight on one screen. It has today's session note (or a button to create it), the session timer, and tonight's section of the campaign's Session Prep note (the last "# Session N" heading). It also lists the NPCs, places and other notes that section links to, with links to missing notes marked "not written yet". Planned encounters can be loaded into the tracker, and unchecked to-dos ("- [ ] ...") in the prep show as open hooks. Pin any note (Notes page) or reference entry (Reference page) with the new pin button to add it to the page; pins are kept per campaign.
