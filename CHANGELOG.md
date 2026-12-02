@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.22.1 - 2026-12-02
+
+- TaleSpire connection test (#126). A small test Symbiote in tools/talespire-symbiote-test checks whether TaleSpire lets a Symbiote read the app's Player View sharing server; docs/talespire-symbiotes.md explains how to install and run it. The sharing server now lets other pages read state.json (CORS), which a Symbiote needs.
+
 ## 0.22.0 - 2026-12-02
 
 Release: Prep tools (epic #132). The monster builder joins the rewards panel, the NPC relationship graph and the World page's Maps tab (released in 0.21.0). See 0.20.1 to 0.20.3 and 0.21.1 for details.

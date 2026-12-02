@@ -19,3 +19,16 @@ TEST(lan_server_routes) {
     const std::string a = dnd::randomAccessCode();
     CHECK(a.size() == 8 && a != dnd::randomAccessCode());
 }
+
+TEST(lan_server_cors) {
+    const std::string code = "abcd2345";
+    // state.json may be read by other pages (a TaleSpire Symbiote); the page itself may not.
+    auto r = dnd::handleLanRequest("GET /abcd2345/state.json HTTP/1.1\r\n\r\n", code, "{}", "");
+    CHECK(dnd::httpResponseText(r).find("Access-Control-Allow-Origin: *\r\n") != std::string::npos);
+    r = dnd::handleLanRequest("GET /abcd2345/ HTTP/1.1\r\n\r\n", code, "{}", "");
+    CHECK(dnd::httpResponseText(r).find("Access-Control") == std::string::npos);
+    r = dnd::handleLanRequest("OPTIONS /abcd2345/state.json HTTP/1.1\r\n\r\n", code, "{}", "");
+    CHECK(r.status == 204 && r.body.empty());
+    CHECK(dnd::httpResponseText(r).rfind("HTTP/1.1 204 No Content\r\n", 0) == 0);
+    CHECK(dnd::handleLanRequest("OPTIONS /wrongcode/state.json HTTP/1.1\r\n\r\n", code, "{}", "").status == 405);
+}

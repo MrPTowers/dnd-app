@@ -15,10 +15,12 @@ struct HttpResponse {
     int status = 404;
     std::string contentType = "text/plain; charset=utf-8";
     std::string body;
+    bool allowAnyOrigin = false; // CORS: other pages (a TaleSpire Symbiote) may read it
 };
 
 // Answers one request ("GET /code/state.json HTTP/1.1 ..."). `handoutPath` is the image file
-// served at /code/handout ("" for none).
+// served at /code/handout ("" for none). state.json may be read cross-origin (its URL holds
+// the access code); an OPTIONS preflight for it is answered with 204.
 HttpResponse handleLanRequest(const std::string& request, const std::string& code, const std::string& stateJson,
                               const std::string& handoutPath);
 std::string httpResponseText(const HttpResponse& response); // status line, headers and body
