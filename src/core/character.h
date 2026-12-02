@@ -1,0 +1,156 @@
+#pragma once
+
+// Characters: everything a character sheet holds, stored as JSON in the campaign
+// ("<campaign>/DnD Toolbox/Characters/<Name>.json"), with a short summary written into the
+// character's PC note. Characters are the party: the encounter tracker and the party card see
+// them as PartyMembers (see toPartyMember).
+
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace dnd {
+
+struct PartyMember;
+
+enum Ability { Str, Dex, Con, Int, Wis, Cha };
+inline constexpr std::array<const char*, 6> kAbilityKeys{"str", "dex", "con", "int", "wis", "cha"};
+
+struct SkillInfo {
+    const char* name; // "Sleight of Hand"
+    Ability ability;
+};
+const std::vector<SkillInfo>& characterSkills(); // the 18 skills, alphabetical
+
+struct CharacterClass {
+    std::string name;     // "Warlock"
+    std::string subclass; // "The Fathomless"
+    int level = 1;
+    int hitDie = 8; // d8
+    int hitDiceUsed = 0;
+};
+
+struct CharacterAttack {
+    std::string name;   // "Longsword"
+    std::string toHit;  // "+5" (or a save: "DC 13 DEX")
+    std::string damage; // "1d8+3 slashing"
+    std::string range;  // "5 ft." / "80/320 ft."
+    std::string notes;
+};
+
+struct CharacterSpell {
+    std::string name;
+    int level = 0; // 0 = cantrip
+    bool prepared = false;
+    bool alwaysPrepared = false;
+    std::string source; // class or feature that grants it ("Warlock", "Fey Touched")
+    std::string notes;
+};
+
+struct CharacterItem {
+    std::string name;
+    int quantity = 1;
+    double weight = 0; // lb, each
+    bool equipped = false;
+    bool attuned = false;
+    std::string notes;
+};
+
+struct CharacterFeature {
+    std::string name;
+    std::string source; // "Warlock 1", "Aarakocra", "Feat"
+    std::string text;
+};
+
+struct CharacterResource {
+    std::string name; // "Rage"
+    int max = 1;
+    int used = 0;
+    bool shortRest = false; // recharges on a short rest (else long rest)
+};
+
+struct Character {
+    static constexpr int kFormatVersion = 1;
+
+    // Identity
+    std::string name;
+    std::string player;
+    std::string species; // race / species
+    std::string background;
+    std::string alignment;
+    int edition = 2014; // rules the character was built with (2014 or 2024)
+    std::vector<CharacterClass> classes;
+    int experience = 0;
+    std::string pcNote;   // linked vault note title (without [[ ]])
+    std::string ddbId;    // D&D Beyond character id, when imported
+    std::string portrait; // image URL or vault path
+
+    // Scores and proficiencies
+    std::array<int, 6> abilities{10, 10, 10, 10, 10, 10};
+    std::array<bool, 6> saveProficient{};
+    std::vector<std::pair<std::string, int>> skills; // skill name -> 1 proficient, 2 expertise
+    bool jackOfAllTrades = false;                    // half proficiency on other ability checks
+    std::vector<std::string> armorProficiencies, weaponProficiencies, toolProficiencies, languages;
+    std::vector<std::string> senses; // "Darkvision 60 ft."
+
+    // Combat numbers (as on the sheet; an import fills them in)
+    int armorClass = 10;
+    int maxHp = 10;
+    int speed = 30;
+    std::optional<int> initiativeOverride;        // else DEX modifier (+ bonuses the import folded in)
+    std::optional<int> passivePerceptionOverride; // else 10 + Perception
+
+    // Live play state
+    int hp = 10;
+    int tempHp = 0;
+    int deathSaveSuccesses = 0, deathSaveFailures = 0;
+    std::vector<std::string> conditions;
+    bool inspiration = false;
+    std::array<int, 9> slotsMax{}, slotsUsed{};
+    int pactSlots = 0, pactLevel = 0, pactUsed = 0;
+    std::vector<CharacterResource> resources;
+
+    // Sheet contents
+    std::vector<CharacterAttack> attacks;
+    std::vector<CharacterSpell> spells;
+    std::string spellcastingAbility; // "cha" ("" = none)
+    std::string spellList;           // linked Spells page list name
+    std::vector<CharacterItem> items;
+    std::array<int, 5> coins{}; // cp, sp, ep, gp, pp
+    std::vector<CharacterFeature> features;
+    std::string notes; // the player's notes / backstory (markdown)
+
+    std::string file; // absolute path once loaded or saved (not stored)
+
+    // Derived values
+    int level() const;             // total of all classes (at least 1)
+    std::string classLine() const; // "Warlock (The Fathomless) 4 / Fighter 1"
+    int proficiencyBonus() const;
+    int modifier(Ability a) const;
+    int saveBonus(Ability a) const;
+    int skillLevel(const std::string& skill) const; // 0, 1 or 2
+    int skillBonus(const std::string& skill) const;
+    int initiative() const;
+    int passivePerception() const;
+};
+
+// True once the character has more than party-member numbers (imported or filled in), so its
+// PC note summary is worth writing.
+bool characterHasSheet(const Character& c);
+
+std::string characterToJson(const Character& c);
+// Unknown fields are ignored; missing ones keep their defaults. nullopt if it isn't a character.
+std::optional<Character> characterFromJson(const std::string& json);
+
+// The party-member view of a character, and folding party-member edits back into it.
+PartyMember toPartyMember(const Character& c);
+void applyPartyMember(Character& c, const PartyMember& m);
+Character characterFromPartyMember(const PartyMember& m); // migrating old party notes
+
+// The PC note summary: properties (level, class, ac, max-hp, ability scores) and a managed
+// "## Sheet (DnD Toolbox)" section, replaced in place or added at the end. The rest of the note
+// is kept exactly as it was.
+std::string pcNoteWithSummary(const std::string& noteText, const Character& c);
+
+} // namespace dnd

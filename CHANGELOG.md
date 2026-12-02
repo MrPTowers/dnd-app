@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.25.1 - 2026-12-02
+
+- Characters (#152), the first step towards replacing D&D Beyond. Party members are now characters, saved as "DnD Toolbox/Characters/<Name>.json" in the campaign folder. A character can hold a full sheet: abilities, saves, skills, classes, attacks, spells, slots, resources, items, coins, features and notes. Your existing party moves over by itself the first time the campaign opens; the old party notes are kept in "DnD Toolbox/Archive/Party". The party card and the encounter tracker work as before. Once a character has a sheet (after the D&D Beyond import that comes next), its PC note gets the key numbers as properties and a "Sheet (DnD Toolbox)" section; the rest of the note is never touched.
+
 ## 0.25.0 - 2026-12-02
 
 Release: Updates. The app checks GitHub once a day for a new release, shows "Update available" in the status bar with the list of changes, and downloads and installs it with one click (the Windows portable folder or the AppImage); "Restart now" starts the new version. Install this version by hand once; later updates install themselves. Also, the Tables page no longer stalls the first time it opens. See 0.24.1 and 0.24.2 for details.

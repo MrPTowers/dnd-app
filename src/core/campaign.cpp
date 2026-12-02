@@ -1,5 +1,6 @@
 #include "core/campaign.h"
 
+#include "core/character.h"
 #include "core/note.h"
 #include "core/text.h"
 
@@ -590,40 +591,113 @@ bool Campaign::setSessionGroup(const std::string& group, std::string* error) con
     return writeFileAtomic(path, note.serialize(), error);
 }
 
-std::vector<PartyMember> Campaign::loadParty() const {
-    std::vector<PartyMember> party;
-    for (const fs::path& file : markdownFiles(fs::u8path(join(dataDir(), "Party")))) {
+// Old campaigns kept party members as notes in "Party/"; they become characters and the notes
+// move to "Archive/Party/" (kept, not deleted).
+void Campaign::migratePartyNotes() const {
+    const fs::path partyDir = fs::u8path(join(dataDir(), "Party"));
+    for (const fs::path& file : markdownFiles(partyDir)) {
         const auto text = readFile(file.u8string());
         if (!text) continue;
-        PartyMember m = parsePartyMemberNote(*text, file.stem().u8string());
-        m.file = file.u8string();
+        const PartyMember m = parsePartyMemberNote(*text, file.stem().u8string());
+        const std::string target = join(join(dataDir(), "Characters"), safeNoteName(m.name) + ".json");
+        std::error_code ec;
+        if (!fs::exists(fs::u8path(target), ec) &&
+            !writeFileAtomic(target, characterToJson(characterFromPartyMember(m))))
+            continue; // try again next time
+        const fs::path archive = fs::u8path(join(dataDir(), "Archive/Party"));
+        fs::create_directories(archive, ec);
+        fs::rename(file, archive / file.filename(), ec);
+    }
+    std::error_code ec;
+    if (fs::is_empty(partyDir, ec)) fs::remove(partyDir, ec);
+}
+
+std::vector<Character> Campaign::loadCharacters() const {
+    migratePartyNotes();
+    std::vector<Character> out;
+    std::error_code ec;
+    std::vector<fs::path> files;
+    for (const auto& entry : fs::directory_iterator(fs::u8path(join(dataDir(), "Characters")), ec))
+        if (entry.is_regular_file(ec) && entry.path().extension() == ".json") files.push_back(entry.path());
+    std::sort(files.begin(), files.end());
+    for (const fs::path& file : files) {
+        const auto text = readFile(file.u8string());
+        if (!text) continue;
+        auto c = characterFromJson(*text);
+        if (!c) continue;
+        if (c->name.empty()) c->name = file.stem().u8string();
+        c->file = file.u8string();
+        out.push_back(std::move(*c));
+    }
+    return out;
+}
+
+std::vector<PartyMember> Campaign::loadParty() const {
+    std::vector<PartyMember> party;
+    for (const Character& c : loadCharacters()) {
+        PartyMember m = toPartyMember(c);
         m.stamp = fileStamp(m.file);
         party.push_back(std::move(m));
     }
     return party;
 }
 
-SaveResult Campaign::saveMember(PartyMember& member, bool overwrite, std::string* error) const {
-    member.name = safeNoteName(member.name);
-    const std::string target = join(join(dataDir(), "Party"), member.name + ".md");
-    // Renamed in the app: move the note so links in the vault keep working on that file.
-    if (!member.file.empty() && fs::u8path(member.file) != fs::u8path(target)) {
+SaveResult Campaign::saveCharacter(Character& character, FileStamp& stamp, bool overwrite, std::string* error) const {
+    character.name = safeNoteName(character.name);
+    const std::string target = join(join(dataDir(), "Characters"), character.name + ".json");
+    std::optional<Character> before;
+    if (!character.file.empty())
+        if (const auto text = readFile(character.file)) before = characterFromJson(*text);
+    // Renamed: move the file.
+    if (!character.file.empty() && fs::u8path(character.file) != fs::u8path(target)) {
         std::error_code ec;
         if (fs::exists(fs::u8path(target), ec)) {
-            if (error) *error = "a party member called " + member.name + " already exists";
+            if (error) *error = "a character called " + character.name + " already exists";
             return SaveResult::Error;
         }
-        fs::rename(fs::u8path(member.file), fs::u8path(target), ec);
+        fs::rename(fs::u8path(character.file), fs::u8path(target), ec);
         if (ec) {
             if (error) *error = ec.message();
             return SaveResult::Error;
         }
-        member.file = target;
-        member.stamp = fileStamp(target);
+        stamp = fileStamp(target);
     }
-    if (member.file.empty()) member.file = target;
-    const std::string existing = readFile(member.file).value_or("");
-    return saveNote(member.file, partyMemberNoteText(member, existing), member.stamp, overwrite, error);
+    character.file = target;
+    const SaveResult result = saveNote(target, characterToJson(character), stamp, overwrite, error);
+    if (result == SaveResult::Saved) updatePcNote(character, before ? &*before : nullptr);
+    return result;
+}
+
+void Campaign::updatePcNote(const Character& c, const Character* before) const {
+    if (c.pcNote.empty() || !characterHasSheet(c)) return; // nothing worth writing over the user's note
+    if (before && before->pcNote == c.pcNote && characterHasSheet(*before) &&
+        pcNoteWithSummary("", *before) == pcNoteWithSummary("", c))
+        return; // the summary didn't change (HP, slots and the like aren't in it)
+    for (const auto& ref : findNotesWithTag(vaultRoot_, "pc")) {
+        if (ref.title != c.pcNote) continue;
+        const std::string path = join(vaultRoot_, ref.relativePath);
+        const auto text = readFile(path);
+        if (!text) return;
+        const std::string updated = pcNoteWithSummary(*text, c);
+        if (updated != *text) writeFileAtomic(path, updated);
+        return;
+    }
+}
+
+SaveResult Campaign::saveMember(PartyMember& member, bool overwrite, std::string* error) const {
+    Character c;
+    if (!member.file.empty()) {
+        if (const auto text = readFile(member.file))
+            if (auto loaded = characterFromJson(*text)) c = std::move(*loaded);
+        c.file = member.file;
+        applyPartyMember(c, member);
+    } else {
+        c = characterFromPartyMember(member);
+    }
+    const SaveResult result = saveCharacter(c, member.stamp, overwrite, error);
+    member.name = c.name;
+    member.file = c.file;
+    return result;
 }
 
 bool Campaign::removeMember(const PartyMember& member) const {

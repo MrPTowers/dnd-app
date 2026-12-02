@@ -1,0 +1,133 @@
+#include "test_framework.h"
+
+#include "core/campaign.h"
+#include "core/character.h"
+#include "core/note.h"
+
+#include <filesystem>
+#include <fstream>
+
+#ifndef DND_TEST_FIXTURES
+#define DND_TEST_FIXTURES "tests/fixtures"
+#endif
+
+namespace fs = std::filesystem;
+
+namespace {
+dnd::Character sampleCharacter() {
+    dnd::Character c;
+    c.name = "Leif";
+    c.player = "Sam";
+    c.species = "Aarakocra";
+    c.classes = {{"Warlock", "The Fathomless", 4, 8, 1}, {"Fighter", "", 1, 10, 0}};
+    c.abilities = {8, 14, 13, 10, 12, 17};
+    c.saveProficient[dnd::Wis] = c.saveProficient[dnd::Cha] = true;
+    c.skills = {{"Perception", 1}, {"Deception", 2}};
+    c.armorClass = 13;
+    c.maxHp = 38;
+    c.hp = 20;
+    c.pcNote = "Leif";
+    c.attacks = {{"Eldritch Blast", "+6", "1d10+3 force", "120 ft.", ""}};
+    c.spells = {{"Hex", 1, true, false, "Warlock", ""}};
+    c.items = {{"Rope", 1, 10, false, false, "hempen"}};
+    c.coins = {0, 5, 0, 42, 1};
+    c.slotsMax[0] = 2;
+    c.conditions = {"Poisoned"};
+    return c;
+}
+} // namespace
+
+TEST(character_derived_values) {
+    const dnd::Character c = sampleCharacter();
+    CHECK(c.level() == 5 && c.proficiencyBonus() == 3);
+    CHECK(c.modifier(dnd::Str) == -1 && c.modifier(dnd::Cha) == 3);
+    CHECK(c.saveBonus(dnd::Cha) == 6 && c.saveBonus(dnd::Str) == -1);
+    CHECK(c.skillBonus("Perception") == 4 && c.skillBonus("Deception") == 9 && c.skillBonus("Stealth") == 2);
+    CHECK(c.initiative() == 2 && c.passivePerception() == 14);
+    CHECK(c.classLine() == "Warlock (The Fathomless) 4 / Fighter 1");
+    CHECK(dnd::characterSkills().size() == 18);
+}
+
+TEST(character_json_round_trip) {
+    const dnd::Character c = sampleCharacter();
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back.has_value());
+    if (!back) return;
+    CHECK(back->name == "Leif" && back->classes.size() == 2 && back->classes[0].subclass == "The Fathomless");
+    CHECK(back->abilities == c.abilities && back->saveProficient == c.saveProficient);
+    CHECK(back->skillLevel("Deception") == 2 && back->hp == 20 && back->maxHp == 38);
+    CHECK(back->attacks.size() == 1 && back->attacks[0].damage == "1d10+3 force");
+    CHECK(back->spells[0].prepared && back->items[0].notes == "hempen" && back->coins[3] == 42);
+    CHECK(back->slotsMax[0] == 2 && back->conditions.size() == 1 && !back->initiativeOverride);
+    CHECK(!dnd::characterFromJson("{}") && !dnd::characterFromJson("nope"));
+    // Missing fields keep defaults; HP starts full.
+    const auto bare = dnd::characterFromJson(R"({"format":"dnd-toolbox-character","name":"X","maxHp":12})");
+    CHECK(bare && bare->hp == 12 && bare->armorClass == 10);
+}
+
+TEST(character_party_member_view) {
+    dnd::Character c = sampleCharacter();
+    dnd::PartyMember m = dnd::toPartyMember(c);
+    CHECK(m.level == 5 && m.initiativeModifier == 2 && m.passivePerception == 14 && m.maxHp == 38);
+    // Editing the member's AC and initiative folds back into the character.
+    m.armorClass = 15;
+    m.initiativeModifier = 4;
+    dnd::applyPartyMember(c, m);
+    CHECK(c.armorClass == 15 && c.initiative() == 4 && c.classes.size() == 2 && c.hp == 20);
+    // Old party notes: class line with levels.
+    dnd::PartyMember old;
+    old.name = "Elm";
+    old.className = "Warlock, The Fathomless (4)";
+    old.level = 4;
+    old.maxHp = 30;
+    const dnd::Character migrated = dnd::characterFromPartyMember(old);
+    CHECK(migrated.classes.size() == 1 && migrated.classes[0].name == "Warlock" &&
+          migrated.classes[0].subclass == "The Fathomless" && migrated.classes[0].level == 4);
+    CHECK(migrated.hp == 30 && !dnd::characterHasSheet(migrated));
+}
+
+TEST(character_pc_note_summary) {
+    const dnd::Character c = sampleCharacter();
+    const std::string note = "---\ntags: [pc]\nmood: calm\n---\n# Leif\n\n## Backstory\n\nBorn at sea.\n";
+    const std::string once = dnd::pcNoteWithSummary(note, c);
+    CHECK(once.find("mood: calm") != std::string::npos && once.find("Born at sea.") != std::string::npos);
+    CHECK(once.find("## Sheet (DnD Toolbox)") != std::string::npos && once.find("cha: 17") != std::string::npos);
+    CHECK(once.find("Eldritch Blast") != std::string::npos);
+    // Updating replaces the section in place and keeps what follows it.
+    dnd::Character changed = c;
+    changed.armorClass = 18;
+    const std::string withAfter = once + "\n## Connections\n\nMarcus\n";
+    const std::string twice = dnd::pcNoteWithSummary(withAfter, changed);
+    CHECK(twice.find("AC 18") != std::string::npos && twice.find("AC 13") == std::string::npos);
+    CHECK(twice.find("## Connections\n\nMarcus") != std::string::npos);
+    CHECK(twice.find("## Sheet (DnD Toolbox)") == twice.rfind("## Sheet (DnD Toolbox)"));
+    CHECK(dnd::pcNoteWithSummary(twice, changed) == twice);
+}
+
+TEST(character_campaign_migration_and_pc_note) {
+    const std::string vault = "test_vault_characters";
+    fs::remove_all(vault);
+    fs::copy(std::string(DND_TEST_FIXTURES) + "/vault", vault, fs::copy_options::recursive);
+    auto campaign = dnd::Campaign::open(vault, "World/Campaigns/The Test", true);
+    CHECK(campaign.has_value());
+    if (!campaign) return;
+    // An old party note becomes a character, and the note is archived.
+    fs::create_directories(campaign->dataDir() + "/Party");
+    {
+        std::ofstream(campaign->dataDir() + "/Party/Elm.md")
+            << "---\nclass: Ranger\nlevel: 3\nmax-hp: 25\nac: 14\n---\n";
+    }
+    const auto party = campaign->loadParty();
+    CHECK(party.size() == 1 && party[0].className == "Ranger" && party[0].level == 3 && party[0].maxHp == 25);
+    CHECK(fs::exists(campaign->dataDir() + "/Characters/Elm.json"));
+    CHECK(fs::exists(campaign->dataDir() + "/Archive/Party/Elm.md") && !fs::exists(campaign->dataDir() + "/Party"));
+
+    // A character with a sheet writes its summary into the PC note.
+    dnd::Character leif = sampleCharacter();
+    dnd::FileStamp stamp;
+    CHECK(campaign->saveCharacter(leif, stamp) == dnd::SaveResult::Saved);
+    const auto pcNote = dnd::readFile(vault + "/World/Characters/PCs/Leif.md").value_or("");
+    CHECK(pcNote.find("## Sheet (DnD Toolbox)") != std::string::npos && pcNote.find("# Leif") != std::string::npos);
+    CHECK(campaign->loadCharacters().size() == 2);
+    fs::remove_all(vault);
+}
