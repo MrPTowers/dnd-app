@@ -4,6 +4,7 @@
 #include "core/encounter.h"
 #include "core/player_view.h"
 #include "core/quests.h"
+#include "core/reference.h"
 #include "core/rng.h"
 #include "core/settings.h"
 #include "core/talespire.h"
@@ -46,6 +47,10 @@ void DrawWhatsNewDialog(ToolContext& ctx);
 void DrawChangelog(const std::vector<dnd::ChangelogEntry>& entries); // version headings + notes
 void ShowWhatsNew();                                                 // open it for the current version (screenshots)
 void DrawCampaignPage(ToolContext& ctx);
+void DrawCharactersPage(ToolContext& ctx);
+void OpenCharacterSheet(const std::string& name); // shown the next time the Characters page draws
+std::string TakeCharacterToOpen();
+void StartNewCharacter(); // the Characters page makes a new character and opens it for editing
 void DrawNotesPage(ToolContext& ctx);
 void DrawDicePage(ToolContext& ctx);
 // Shows a vault note (path relative to the vault) on the Notes page.
@@ -103,8 +108,10 @@ std::vector<const dnd::RandomTable*> FindTables(const std::string& nameContains)
 std::optional<dnd::TableRollResult> RollNamedTable(ToolContext& ctx, const std::string& name);
 bool ReferenceHas(const std::string& name);        // an entry with this name exists (data loaded)
 void OpenReferenceByName(const std::string& name); // first entry with this name
-void ReloadReference();                            // after the 5etools data changes
-void DemoReference();                              // sample entry for --demo
+// A Reference entry by kind and name (the 2024 version for edition 2024); nullptr while the data loads.
+const dnd::RefEntry* FindReferenceEntry(dnd::RefKind kind, const std::string& name, int edition);
+void ReloadReference(); // after the 5etools data changes
+void DemoReference();   // sample entry for --demo
 // Command palette lookups: "ref: grappled", "spell: fire", or any 3+ letter query.
 // Returns label + reference link pairs (best matches first).
 std::vector<std::pair<std::string, std::string>> ReferenceLookups(const std::string& query, std::size_t limit);

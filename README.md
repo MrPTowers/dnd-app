@@ -107,6 +107,12 @@ Public in D&D Beyond first) or from a saved JSON file. The import happens once; 
 copy is the character. A character's PC note gets its key numbers as properties and a
 "Sheet (DnD Toolbox)" section; nothing else in the note changes.
 
+The **Characters** page shows each character's sheet: hit points with damage and healing, AC and
+the other key numbers, ability scores, saves and skills (click any of them to roll), and tabs for
+actions, spells, inventory, features and notes. Rolls go to the roll history. Spells show their
+5etools text and **Cast** spends a slot. Short and long rests restore what they should. The pencil
+makes everything editable, and changes save by themselves.
+
 ## Player View
 
 The TV icon in the top bar opens the **Player View**: a window for a TV or second monitor (or

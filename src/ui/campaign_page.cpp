@@ -36,27 +36,12 @@ struct CampaignPageState {
     std::string vaultInput;
     std::string linkFolder;
     std::string saveName;
-    dnd::PartyMember editing;
-    bool editingExisting = false;
-    bool openEditor = false; // opened next time the editor is drawn (same ID scope as the popup)
     std::unique_ptr<pfd::select_folder> folderDialog;
 };
 
 CampaignPageState& state() {
     static CampaignPageState s;
     return s;
-}
-
-// "Player: Sam" / "Class: Ranger" lines from the vault's PC template.
-std::string bodyField(const std::string& body, const char* label) {
-    std::istringstream in(body);
-    std::string line;
-    const std::string prefix = std::string(label) + ":";
-    while (std::getline(in, line)) {
-        const std::string t = dnd::trim(line);
-        if (t.rfind(prefix, 0) == 0) return dnd::trim(t.substr(prefix.size()));
-    }
-    return "";
 }
 
 // ---- Vault -----------------------------------------------------------------------------------
@@ -165,115 +150,7 @@ void DrawCampaignChooser() {
 
 // ---- Party -----------------------------------------------------------------------------------
 
-void OpenMemberEditor(const dnd::PartyMember* member) {
-    CampaignPageState& s = state();
-    s.editing = member ? *member : dnd::PartyMember{};
-    s.editingExisting = member != nullptr;
-    // Opening here would use the caller's ID scope (a table row), not the editor's.
-    s.openEditor = true;
-}
-
-void SaveMember(dnd::PartyMember member, bool overwrite) {
-    CampaignStore& store = campaigns();
-    std::string error;
-    const dnd::SaveResult result = store.campaign->saveMember(member, overwrite, &error);
-    if (result == dnd::SaveResult::Conflict) {
-        ui::RequestConfirm("\"" + member.name + "\" changed in Obsidian",
-                           "The note was edited outside DnD Toolbox since it was loaded. Overwrite it with your "
-                           "changes, or cancel and reload the campaign to see the other version.",
-                           "Overwrite", [member] { SaveMember(member, true); });
-        return;
-    }
-    if (result == dnd::SaveResult::Error) {
-        Toast("Couldn't save " + member.name + ": " + error, ToastKind::Error);
-        return;
-    }
-    store.reload();
-    Toast("Saved " + member.name, ToastKind::Success);
-}
-
-void DrawMemberEditor() {
-    CampaignPageState& s = state();
-    CampaignStore& store = campaigns();
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    if (s.openEditor) {
-        ImGui::OpenPopup("Party member");
-        s.openEditor = false;
-    }
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal("Party member", nullptr,
-                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
-        return;
-    dnd::PartyMember& m = s.editing;
-    const float w = ImGui::GetFontSize() * 16;
-
-    ImGui::SetNextItemWidth(w);
-    const std::string preview = m.pcNote.empty() ? "None" : "[[" + m.pcNote + "]]";
-    if (ImGui::BeginCombo("PC note", preview.c_str())) {
-        if (ImGui::Selectable("None", m.pcNote.empty())) m.pcNote.clear();
-        for (const auto& note : store.pcNotes) {
-            if (!ImGui::Selectable(note.title.c_str(), m.pcNote == note.title)) continue;
-            m.pcNote = note.title;
-            // Fill in from the PC note (its template has Player: and Class: lines); switching
-            // notes replaces what the previous note filled in.
-            m.name = note.title;
-            if (const auto text = dnd::readFile(settings().vaultPath + "/" + note.relativePath)) {
-                const auto parsed = dnd::Note::parse(*text);
-                // Improved templates keep these as properties; older notes as "Player:" lines.
-                m.player = parsed.get("player", bodyField(parsed.body, "Player"));
-                m.className = parsed.get("class", bodyField(parsed.body, "Class"));
-                // "Warlock, The Fathomless (4)": the level in parentheses at the end.
-                const std::string level = parsed.get("level", "");
-                if (const int fromClass = dnd::levelFromClassLine(m.className); fromClass > 0)
-                    m.level = fromClass;
-                else if (!level.empty() && std::isdigit(static_cast<unsigned char>(level[0])))
-                    m.level = std::clamp(std::atoi(level.c_str()), 1, 20);
-            }
-        }
-        ImGui::EndCombo();
-    }
-    ui::Tooltip("Notes tagged #pc in your vault");
-    ImGui::SetNextItemWidth(w);
-    ImGui::InputText("Name", &m.name);
-    ImGui::SetNextItemWidth(w);
-    ImGui::InputText("Player", &m.player);
-    ImGui::SetNextItemWidth(w);
-    ImGui::InputText("Class", &m.className);
-    const float n = ImGui::GetFontSize() * 6;
-    ImGui::SetNextItemWidth(n);
-    ImGui::InputInt("Level", &m.level, 0);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(n);
-    ImGui::InputInt("AC", &m.armorClass, 0);
-    ImGui::SetNextItemWidth(n);
-    ImGui::InputInt("Max HP", &m.maxHp, 0);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(n);
-    ImGui::InputInt("Initiative", &m.initiativeModifier, 0);
-    ImGui::SetNextItemWidth(n);
-    ImGui::InputInt("Passive Perception", &m.passivePerception, 0);
-    m.level = std::clamp(m.level, 1, 30);
-    m.maxHp = std::max(1, m.maxHp);
-
-    ImGui::Spacing();
-    if (ImGui::CollapsingHeader(ICON_FA_WAND_SPARKLES "  Spell slots, resources and spell list")) DrawResourceEditor(m);
-
-    ImGui::Spacing();
-    ImGui::BeginDisabled(dnd::trim(m.name).empty());
-    if (ui::PrimaryButton(s.editingExisting ? "Save" : "Add to party")) {
-        m.resources.erase(std::remove_if(m.resources.begin(), m.resources.end(),
-                                         [](const dnd::PartyMember::Resource& r) { return dnd::trim(r.name).empty(); }),
-                          m.resources.end());
-        SaveMember(m, false);
-        ImGui::CloseCurrentPopup();
-    }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
-}
-
-void DrawParty() {
+void DrawParty(ToolContext& ctx) {
     CampaignStore& store = campaigns();
     const Palette& p = palette();
     if (store.party.empty()) {
@@ -314,7 +191,10 @@ void DrawParty() {
             ImGui::TableNextColumn();
             ImGui::Text("%d", m.passivePerception);
             ImGui::TableNextColumn();
-            if (ui::IconButton(ICON_FA_PEN, "Edit")) OpenMemberEditor(&m);
+            if (ui::IconButton(ICON_FA_PEN, "Open the character sheet")) {
+                OpenCharacterSheet(m.name);
+                ctx.navigate("characters");
+            }
             ImGui::SameLine(0, 2);
             if (ui::IconButton(ICON_FA_TRASH, "Remove from the party")) toRemove = &m;
             ImGui::PopID();
@@ -351,7 +231,10 @@ void DrawParty() {
         }
     }
     ImGui::Spacing();
-    if (ImGui::Button(ICON_FA_USER_PLUS "  Add party member")) OpenMemberEditor(nullptr);
+    if (ImGui::Button(ICON_FA_USER_PLUS "  New character")) {
+        StartNewCharacter();
+        ctx.navigate("characters");
+    }
     ImGui::SameLine();
     if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import from D&D Beyond")) OpenDdbImport();
     ui::Tooltip("Bring a character over from D&D Beyond (its link or a saved JSON file)");
@@ -375,7 +258,6 @@ void DrawParty() {
         Toast("Long rest: all spell slots and resources restored", ToastKind::Success);
     }
     ImGui::EndDisabled();
-    DrawMemberEditor();
     DrawDdbImportDialog();
 }
 
@@ -751,7 +633,7 @@ void DrawCampaignPage(ToolContext& ctx) {
     const float left = twoColumns ? (avail - ImGui::GetStyle().ItemSpacing.x) * 0.55f : avail;
     ImGui::BeginChild("##left", ImVec2(left, 0), ImGuiChildFlags_AutoResizeY);
     ui::BeginCard("party", "Party", ICON_FA_USERS);
-    DrawParty();
+    DrawParty(ctx);
     ui::EndCard();
     ImGui::Spacing();
     ui::BeginCard("loot", "Loot log", ICON_FA_COINS);

@@ -81,6 +81,8 @@ AppState& state() {
             {"home", ICON_FA_HOUSE, "Home", "Your DM toolbox at a glance", DrawHomePage, false},
             {"campaign", ICON_FA_BOOK_ATLAS, "Campaign", "Party, saved encounters and loot log in your Obsidian vault",
              DrawCampaignPage, false},
+            {"characters", ICON_FA_USERS, "Characters", "Character sheets for the party: stats, rolls, spells and gear",
+             DrawCharactersPage, false},
             {"session", ICON_FA_CLIPBOARD_LIST, "Session",
              "Tonight: session note, prep, planned NPCs and places, encounters, hooks and the timer", DrawSessionPage,
              true},
