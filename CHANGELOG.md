@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.18.0 - 2026-12-02
+
+Release: Map travel Phase C, Journey mode (epic #116). Travel a route day by day with a party marker. Next day moves the World calendar and weather, and you can rest, stop early or change the plan. Encounter checks, navigation and foraging DCs and a log that can go to the session note are in the journey popup. The journey is saved in the route note, stops linked to notes offer to open them, and the players can follow the journey on the Player View. See 0.17.1 to 0.17.5 for details.
+
 ## 0.17.5 - 2026-12-02
 
 - Journey mode: the map on the Player View (#121). "Show players" in the journey popup puts the whole map on the Player View (window and shared LAN page) with only the path travelled so far and the party marker; stops ahead stay hidden. It follows the journey as days pass. "Hide from players", "Back to initiative" or ending the journey takes it down.
