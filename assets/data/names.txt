@@ -1,38 +1,436 @@
-# Name lists for the name generator.
-# [ancestry] starts a section; each line is "category: name, name, ...".
-# Categories: masculine, feminine, surname. A category may span several lines.
+# Name lists for the name generator: every race from the published D&D books (no Plane Shift,
+# Unearthed Arcana or third-party races). The names are original, written in each race's style.
+#
+# [Race] starts a race; [Race / Variant] a variant with its own lists. Lines are "category: name, ...",
+# and a category may continue on the next lines. Categories: masculine, feminine, surname, neutral
+# (names for any gender), and variants (subraces, lineages, legacies... that share the race's names).
+# A variant section only needs the categories that differ; the rest come from its race.
 
-[Human]
-masculine: Aldric, Bram, Cedric, Darian, Edmund, Falk, Garrick, Hal, Ivo, Jorin, Kester, Leoric, Marten, Nolan, Osric, Perrin, Quint, Rowan, Silas, Tobin, Ulric, Varick, Wendel
-feminine: Adela, Brielle, Corra, Delphine, Elsbeth, Fenna, Greta, Hesper, Isolde, Junia, Kerra, Linnea, Maren, Nessa, Oriel, Petra, Rosalind, Sabine, Tamsin, Ursa, Vera, Wren
-surname: Ashford, Blackwood, Brightwater, Coldbrook, Dunmore, Fairweather, Greymantle, Hawthorne, Ironside, Kettleby, Larkspur, Marlowe, Oakheart, Redfern, Stonebridge, Thorne, Underhill, Wexley
+[Aarakocra]
+neutral: Kirrik, Aeekra, Skreeyo, Tolliw, Quorrak, Fiirwee, Ka-kaal, Rrrisk, Ulleeo, Peetchak, Ssarrao, Hookaw,
+  Yiirit, Clekkar, Owwoli, Treeshh
+surname:
 
-[Elf]
-masculine: Aerendil, Caelthas, Elorin, Faelan, Ilvaris, Kaelith, Laerion, Mirthal, Orinel, Saelthir, Thalorien, Vaelis, Yrthos, Zephiran
-feminine: Aelwyn, Caelira, Elaria, Faelyn, Ilyndra, Laethra, Miravel, Saelia, Sylvara, Thessaly, Vaelora, Yliss, Zerith
-surname: Brightleaf, Dawnwhisper, Evenwood, Moonbrook, Nightbreeze, Silverfrond, Starbloom, Sunmantle, Thistlewind, Windriver
+[Aasimar]
+variants: Protector, Scourge, Fallen
+masculine: Auriel, Castiel, Ezren, Halcyon, Ithiel, Lucan, Mikael, Orifiel, Raziel, Solenne, Tavian, Uzziel, Zadkiel
+feminine: Amarael, Celestine, Dione, Elarin, Gloria, Iriel, Lumina, Nuriel, Ophanie, Seraphel, Taliah, Vesna, Zerafiel
+surname: Brightbrow, Dawnward, Goldvow, Haloran, Lightborn, Morningstar, Silverglow, Sunreach, Truehand, Vigilant
+
+[Autognome]
+neutral: Cog, Gimlet, Lug Nut, Spindle, Ratchet, Tick, Whirr, Rivet, Sprocket, Bolt, Pinion, Flywheel, Gasket,
+  Ballcock, Tumbler, Unit Nine
+surname:
+
+[Boggart]
+masculine: Grub, Snitch, Tadge, Nubbin, Wort, Pilch, Skulk, Rumble, Gobble, Fen, Burr, Squib
+feminine: Nettle, Tansy, Midge, Bramble, Sedge, Tatter, Pucker, Wicky, Mossy, Rue, Thistle, Pip
+surname: Bogtrotter, Mudlark, Rootgnaw, Puddlejump, Moldwhistle, Gristlebone, Rushwick, Toadstool
+
+[Bugbear]
+masculine: Brakk, Durgash, Grunk, Hrogg, Kragmar, Mogg, Rukk, Skarbash, Throkk, Vurg, Zhakk
+feminine: Bruga, Grisk, Hosha, Krogga, Mugra, Ruskka, Shuva, Thogga, Vashna, Yurgha
+surname: Bonepile, Darkreach, Gutgrin, Longarm, Quietfoot, Skulltaker, Snatcher
+
+[Bullywug]
+neutral: Glorp, Bulrrup, Croakus, Mubb, Ribbik, Squelch, Gubbagub, Plurk, Throbb, Wumpus, Blubb, Skreeg, Oggle
+surname:
+
+[Centaur]
+masculine: Aethon, Cheiron, Daryon, Eurytas, Kalos, Lykon, Pholos, Rhoikos, Thessan, Xanthor
+feminine: Aelia, Callira, Demyra, Eudora, Halia, Ioleia, Melanthe, Phaedra, Rhodessa, Thalassa
+surname: Broadhoof, Galewind, Longrunner, Oakmane, Starfollower, Swiftstride, Thundertrot, Wildgrass
+
+[Changeling]
+neutral: Aph, Bink, Cas, Dox, Esk, Fyra, Hix, Jin, Kell, Lox, Moxa, Nyx, Oss, Pell, Quin, Rix, Sel, Tavi, Vex, Wyn,
+  Yeva, Zane
+surname:
+
+[Dhampir]
+masculine: Alexei, Bastian, Corvin, Dmitri, Evander, Grigor, Lucien, Matthias, Radu, Severin, Stefan, Vladek
+feminine: Anastasia, Carmilla, Dacia, Elisabet, Ilona, Katarin, Lenore, Mirela, Nadja, Sorina, Valeska, Zora
+surname: Ashgrave, Blackthorn, Crimsonvale, Dusk, Halloway, Morrow, Nightshade, Ravensworth, Thornhallow, Vasilescu
+
+[Dragonborn]
+variants: Chromatic, Metallic, Gem
+masculine: Akrahn, Balzhar, Dorvash, Ghaurin, Hessakar, Korrith, Mezhran, Nadrakor, Pyrrhan, Rhazgar, Sarthax, Tazhur,
+  Turvok, Vorrimar
+feminine: Aesra, Birinyx, Dazhira, Fyrra, Haskira, Jhessa, Kavrinn, Korrixa, Mirrah, Nazhra, Pyrrith, Raskara, Sorvyn,
+  Thessira, Vyxa
+surname: Ardrakulith, Baskanthor, Delvarrix, Ghostranakor, Irrimathar, Kelvesharn, Myrrkatal, Nazhurion,
+  Ostravellin, Pyrrakthan, Saluvarrak, Turimmasharn, Vexhalorr, Yarrovast, Zhaltesarrin
+
+[Dragonborn / Draconblood]
+masculine: Ambrazir, Corvaxis, Draevon, Heskaroth, Irizan, Kethrys, Orvanax, Sarrovek, Tazmyr, Vyrmaxis
+feminine: Aerixa, Belazhra, Cyrinth, Dravira, Imsara, Nythraxa, Ozhira, Sevrinyx, Talvara, Zyrrha
+surname: of House Arrovax, of House Ketheryn, of House Syldrath, of House Vorrandyr, of House Zalthaxis
+
+[Dragonborn / Ravenite]
+masculine: Brask, Dorrik, Gaddar, Holk, Kesk, Morrath, Rekkor, Tholm, Vask, Zorrun
+feminine: Agga, Braska, Dessa, Hadra, Kaska, Morra, Resha, Tuvva, Varna, Zesk
+surname: Ashscale, Blackmaw, Forgeborn, Ironclaw, Redhide, Stonejaw, Unbroken, Wyrmfree
 
 [Dwarf]
 masculine: Balgrim, Brokkar, Dunrik, Durgan, Fargus, Gorvald, Hakrim, Korgan, Morgrum, Orvek, Rurik, Thorgar, Ulfrik, Vondar
 feminine: Belka, Dagny, Eldra, Grenna, Hildra, Ketta, Marga, Runa, Sigrun, Thyra, Vistra, Yrsa
 surname: Anvilfist, Brawnbeard, Coalbraid, Deepdelver, Fireforge, Goldvein, Hammerfall, Ironmantle, Rockjaw, Stonehelm, Stoutbelly
+variants: Hill, Mountain, Mark of Warding
 
-[Halfling]
-masculine: Alby, Bramble, Cade, Corbin, Eldon, Fennick, Garret, Hob, Lyle, Milo, Osbert, Pip, Roscoe, Tucker, Wendell
-feminine: Bree, Callie, Clover, Daisy, Fern, Hazel, Juniper, Lavinia, Marigold, Nell, Pansy, Rosie, Tilly, Wilma
-surname: Applebottom, Barleycorn, Copperkettle, Goodbarrel, Greenbottle, Highhill, Puddlefoot, Quickstep, Tealeaf, Underbough
+[Dwarf / Duergar]
+masculine: Brazzik, Draugr, Ghazrim, Klagg, Morduin, Narzoth, Ozrik, Thrazzak, Ulgrimm, Vrok
+feminine: Ashkra, Dravna, Ghelda, Krusa, Morgra, Nazra, Skelda, Thrask, Varkha, Zelda
+surname: Ashcutter, Blackanvil, Chainmaker, Deepgloom, Grimlode, Hollowforge, Ironwill, Slagborn, Underdark
+
+[Elf]
+masculine: Aerendil, Caelthas, Elorin, Faelan, Ilvaris, Kaelith, Laerion, Mirthal, Orinel, Saelthir, Thalorien, Vaelis, Yrthos, Zephiran
+feminine: Aelwyn, Caelira, Elaria, Faelyn, Ilyndra, Laethra, Miravel, Saelia, Sylvara, Thessaly, Vaelora, Yliss, Zerith
+surname: Brightleaf, Dawnwhisper, Evenwood, Moonbrook, Nightbreeze, Silverfrond, Starbloom, Sunmantle, Thistlewind, Windriver
+variants: High, Wood, Pallid, Mark of Shadow
+
+[Elf / Drow]
+masculine: Alakhar, Belaern, Chaszmyr, Dinyn, Ilphrin, Jaezred, Kalannar, Masoj, Nilonim, Ryld, Tarlyn, Vorn,
+  Zaknafein
+feminine: Akordia, Briza, Chalithra, Ilharess, Jhulae, Lirielle, Malaggar, Nedylene, Quave, Shri'neth, Viconia,
+  Zesstra
+surname: Auvryndar, Baenreth, Despana, Faertala, Hun'ett, Mizzrym, Oblodra, Tlabbar, Vandree, Xorlarrin
+
+[Elf / Eladrin]
+masculine: Aerendyl, Caelynn, Elluin, Fenmarel, Hollin, Ilyrandor, Myrthil, Sylvaril, Theodred, Verance
+feminine: Amarandra, Brisa, Elenwe, Faelinor, Ilsabet, Liadon, Mialee, Rowanmyr, Sylvarie, Velene
+surname: of the Spring Court, of the Summer Court, of the Autumn Court, of the Winter Court, Feywild, Thornrose,
+  Brightsong, Duskpetal
+
+[Elf / Sea]
+masculine: Aquilan, Corallis, Fathom, Kelpar, Maerin, Nerevar, Pelagon, Seyrin, Tidewyn, Undor
+feminine: Amphira, Coralie, Ilmara, Marisol, Naida, Nerissa, Pearlyn, Shalira, Thalassie, Wavelle
+surname: Deepcurrent, Foamcrest, Pearlshell, Saltspray, Shoalsinger, Tidewalker, Wavecaller
+
+[Elf / Shadar-kai]
+masculine: Ashrem, Calistor, Dolorin, Grevan, Kethril, Mornis, Rhazien, Sorrowyn, Thanatar, Vesryn
+feminine: Cyrene, Dolora, Elegia, Ilveth, Lamentia, Morwen, Nerith, Sylene, Tenebra, Veyra
+surname: Ashveil, Duskfall, Gravemist, Hollowsong, Nightrue, Palebrook, Shadowmere, Ravenquill
+
+[Elf / Astral]
+masculine: Aethelion, Caelestor, Elyndris, Ivaran, Lumeth, Orrion, Selvaris, Stellanor, Thyrion, Zenith
+feminine: Aurelith, Celandra, Eloweth, Illumia, Lyraniel, Nova, Seline, Sirithel, Starwyn, Vaeliss
+surname: Astralis, Brightvoid, Cometsong, Dreamdrift, Moonwake, Silverdrift, Starstrider, Voidglimmer
+
+[Elf / Lorwyn]
+masculine: Aedhrin, Caelor, Fennaril, Lysander, Maelthir, Orlan, Peridel, Sunveil, Thessian, Vaunt
+feminine: Aerith, Celestra, Eilanne, Faewyn, Lirael, Maelis, Oriana, Perrine, Sunniva, Vesperal
+surname: Brightglen, Dawnblossom, Goldmeadow, Larkhollow, Morningdew, Sunbower, Thornperfect
+
+[Elf / Shadowmoor]
+masculine: Brannoch, Corvane, Draith, Grimwald, Hollis, Morrigan, Nettlar, Ravnir, Thornwyck, Wraithe
+feminine: Blight, Corvina, Duskra, Glooma, Hemlock, Morra, Nightra, Ravena, Sloe, Wither
+surname: Ashthorn, Blackbriar, Dimhollow, Gloomwood, Murkwater, Nightbramble, Rotroot, Shadeglen
+
+[Faerie]
+neutral: Bluebell, Dewdrop, Flicker, Gossamer, Hollyhock, Lark, Mote, Nettle, Puck, Quickthistle, Shimmer, Sorrel,
+  Twinkle, Wisp, Zephyr
+surname:
+
+[Fairy]
+neutral: Acorn, Buttercup, Chime, Dandelion, Elderflower, Fiddlefern, Glimmerwing, Honeydew, Lilt, Moonpetal,
+  Periwinkle, Snapdragon, Thimble, Tinsel, Willowisp
+surname:
+
+[Firbolg]
+masculine: Aodhan, Bran, Cormac, Daithi, Eamonn, Fergal, Lorcan, Niall, Oisin, Ronan, Tadhg
+feminine: Aisling, Bronagh, Caoimhe, Deirdre, Eithne, Fionnuala, Grainne, Muireann, Niamh, Orla, Saoirse
+surname:
+
+[Flamekin]
+neutral: Ash, Blaze, Cinder, Ember, Flare, Glow, Ignis, Kindle, Pyre, Scorch, Sear, Smolder, Spark, Tinder, Wick
+surname: of the Burning Path, of the Ninth Pyre, Brightflame, Emberwalk, Everburn, Sunkindled
+
+[Genasi]
+masculine: Abeyon, Calidor, Deron, Esk, Halvan, Ilyon, Kesh, Morrow, Rasim, Tarek, Zeph
+feminine: Adira, Calla, Della, Esme, Ilsa, Kaya, Mira, Nesrin, Sahar, Tamsin, Yara
+surname:
+
+[Genasi / Air]
+masculine: Aeolus, Breezan, Cirrus, Gale, Hurric, Mistral, Sirocco, Tempest, Zephran, Zonda
+feminine: Aura, Brisa, Cirra, Halia, Lyra, Nimbia, Sylph, Vanta, Wynd, Zephyrine
+surname: Cloudborn, Galewalker, Highwind, Skydancer, Stormcall, Whisperwind
+
+[Genasi / Earth]
+masculine: Basalt, Cobalt, Dolomar, Flint, Granitas, Jasper, Obsid, Pumic, Shale, Tor
+feminine: Agate, Beryl, Cinnabar, Geode, Jade, Malachia, Onyx, Quartzia, Sandra, Terra
+surname: Bedrock, Deepstone, Mountainheart, Rockborn, Stillearth, Stoneskin
+
+[Genasi / Fire]
+masculine: Ashar, Brand, Calor, Embris, Fuego, Ignan, Kael, Pyrros, Sear, Vulkan
+feminine: Ashra, Brasa, Candela, Emberly, Flamma, Ignia, Kindra, Pyra, Scintilla, Solara
+surname: Brazier, Burnheart, Cinderborn, Flameblood, Kilnwalker, Sunforge
+
+[Genasi / Water]
+masculine: Brook, Caspian, Delmar, Fjord, Lagoon, Marin, Nereus, Rill, Torrent, Undin
+feminine: Brina, Cascadia, Delta, Lagua, Marina, Naiara, Ondine, Rain, Sirena, Tidea
+surname: Deepwell, Rainborn, Riverkin, Seaheart, Stillwater, Tidecaller
+
+[Giff]
+masculine: Bartholomew, Cuthbert, Gideon, Horatio, Montague, Percival, Reginald, Thaddeus, Wellington, Winthrop
+feminine: Agatha, Beatrix, Constance, Euphemia, Henrietta, Millicent, Prudence, Theodora, Victoria, Winifred
+surname: Blastington, Boomwell, Fusewick, Gunderson, Hippobottom, Powderkeg, Smoothbore, Thunderbuss
+
+[Gith]
+variants: Githyanki, Githzerai
+masculine: Dak, Gaath, Kaarz, Lath, Muurg, Ra'ak, Tagg, Vaan, Xaark, Zhet
+feminine: Aaryl, Dulla, Ezhet, Kaal, Lazza, Ryzza, Sirruth, Teesh, Vlaakith, Zarra
+surname:
+
+[Gith / Githyanki]
+masculine: Baakhar, Elaaz, Gaxx, Jhaan, Kalaaz, Quith, Ralzz, Sirtaag, Truuth, Vilkaar, Xaakik, Zhamaar
+feminine: Aaxith, Ezzara, Jeeth, Kaazra, Lazrith, Mazzet, Raazha, Siirka, Truuva, Vithra, Xaezzi, Zarrith
+
+[Gith / Githzerai]
+masculine: Daxar, Ezzan, Halaan, Kalain, Menyar, Nurm, Ostaal, Siran, Tarrak, Uraan, Ziran
+feminine: Adaya, Eloon, Imaya, Kella, Lanya, Myraal, Oola, Saaria, Teshaal, Uzala, Ylani
+
+[Gnoll]
+neutral: Ghaark, Hyrrek, Kreesh, Ruukh, Snarl, Thrak, Yeenar, Gnash, Rrakka, Skrell, Vorrk, Hrruk
+surname:
 
 [Gnome]
 masculine: Bimble, Dabbin, Fizwick, Gizmo, Jorbo, Nackwin, Orbix, Pemble, Quillon, Sprock, Tinker, Widget, Zibble
 feminine: Bixie, Dimma, Fennie, Glimmer, Jinx, Lilwyn, Mipsy, Nimbla, Pippa, Quilla, Sprinkle, Twila, Zinnia
 surname: Bramblecog, Cogsworth, Fizzlebang, Gearloose, Pocketwhistle, Sparkspindle, Sprocketwhistle, Tumblewick, Wobblegear
+variants: Forest, Rock, Mark of Scribing
+
+[Gnome / Deep]
+masculine: Belwar, Brimmur, Dorrin, Gelmbar, Krieg, Mollik, Rurrok, Thrumm, Urrik, Zeffek
+feminine: Ammeta, Beryn, Dolka, Enna, Grinna, Kerra, Nalla, Pemma, Rissa, Vella
+surname: Cragbiter, Deepdigger, Gemfinder, Rockfeeler, Shadowseam, Silentstep, Stonepicker
+
+[Goblin]
+variants: Dankwood
+masculine: Blitz, Dribb, Grabbit, Krux, Nob, Pik, Rakk, Snig, Squee, Taz, Vex, Zogg
+feminine: Bix, Dizzy, Grizza, Kix, Nixie, Pell, Riska, Snit, Tikka, Vixa, Yipsa, Zizzi
+surname: Bonegnaw, Fleetfoot, Gutsnatch, Moldbread, Quickgrab, Ratcatcher, Stickypaw
+
+[Goliath]
+variants: Cloud Giant, Fire Giant, Frost Giant, Hill Giant, Stone Giant, Storm Giant
+masculine: Aukai, Benoth, Ghalaku, Iruthan, Kavai, Lo-Thak, Manuthi, Novakai, Orakalo, Pauthi, Rokani, Tavoka,
+  Thuvai, Ulakan, Vaomeki
+feminine: Aelai, Ekavi, Gaeolo, Kalani, Mauvea, Nethai, Olaki, Saumea, Tholai, Uvani, Velaki, Ivathe
+surname: Akanulathi, Dovakalea, Gavolu-Thakani, Hulakiano, Kathu-Melavi, Lomaga-Venithi, Oruvakatha, Thalikumai,
+  Uvalugathi, Vaeko-Lanu
+
+[Grimlock]
+neutral: Gruk, Hrrm, Kesh, Mrok, Nakk, Rukk, Skrrt, Thokk, Ukk, Vrrn, Zhukk, Grath
+surname:
+
+[Grung]
+neutral: Achkik, Brrip, Chirrup, Gikk, Kroop, Pikk, Rribba, Tikik, Ulluk, Vreep, Yipyip, Zzik
+surname:
+
+[Hadozee]
+masculine: Brask, Chakka, Davi, Hoola, Kiki-Ro, Makko, Ooran, Puckaw, Rigger, Tamba, Zazu
+feminine: Ammi, Belu, Chee-Chee, Dalla, Kora, Mimba, Nuka, Pella, Saffi, Tika, Zuri
+surname: Deckhand, Ropeswing, Sailkeeper, Starwind, Tailgrip, Topmast, Voidglider
+
+[Half-Elf]
+variants: Aquatic Elf Descent, Drow Descent, Moon Elf or Sun Elf Descent, Wood Elf Descent, Mark of Detection,
+  Mark of Storm
+masculine: Aeric, Brannon, Calen, Daeros, Elric, Faeron, Gareth, Haldor, Ilian, Kieran, Lorien, Merric, Tarian,
+  Varis
+feminine: Aerin, Briala, Calia, Elora, Faelia, Gwyneth, Ilyse, Kaelith, Lirien, Maera, Selene, Talia, Vanya
+surname: Amberly, Brightwood, Evenshore, Fairmoor, Hollowell, Moonfield, Silverbrook, Starling, Thornwood, Whitlock
 
 [Half-Orc]
 masculine: Brug, Drogan, Gorath, Grusk, Harg, Krell, Murg, Rokhar, Throg, Urzul, Vrag, Zarn
 feminine: Bagha, Grisha, Kerga, Morna, Ozra, Ruka, Shagra, Thura, Ulga, Vashka, Yrga
+surname:
+variants: Mark of Finding
+
+[Halfling]
+masculine: Alby, Bramble, Cade, Corbin, Eldon, Fennick, Garret, Hob, Lyle, Milo, Osbert, Pip, Roscoe, Tucker, Wendell
+feminine: Bree, Callie, Clover, Daisy, Fern, Hazel, Juniper, Lavinia, Marigold, Nell, Pansy, Rosie, Tilly, Wilma
+surname: Applebottom, Barleycorn, Copperkettle, Goodbarrel, Greenbottle, Highhill, Puddlefoot, Quickstep, Tealeaf, Underbough
+variants: Lightfoot, Stout, Lotusden, Mark of Healing, Mark of Hospitality
+
+[Halfling / Ghostwise]
+masculine: Aldo, Brin, Corrin, Hollis, Lark, Moss, Reed, Sparrow, Thistle, Wren
+feminine: Bryony, Clove, Dove, Fern, Ivy, Linnet, Nettle, Sage, Teal, Willow
+surname: Hushwhisper, Mosswalker, Quietwood, Silentbrook, Thornhollow, Treeshadow
+
+[Harengon]
+masculine: Bramblefoot, Clover, Dandy, Hopkin, Jack, Nibbs, Pip, Rufus, Sorrel, Thumper, Whiskers
+feminine: Bluebell, Daisy, Flopsy, Hazel, Hollyhop, Juniper, Mopsy, Poppy, Sweetpea, Tansy, Willa
+surname: Briarhop, Carrotfield, Fernfoot, Longear, Meadowleap, Quickbound, Thistledown
+
+[Hexblood]
+masculine: Ambrose, Briar, Corvin, Hawthorn, Jasper, Mordecai, Osric, Rowan, Sorrel, Thaddeus
+feminine: Agatha, Belladonna, Crone, Ember, Hecate, Ivy, Morgana, Nettle, Salem, Wilhelmina
+surname: Ashwillow, Blackbriar, Cauldron, Gallowmere, Hagsworth, Mistwood, Nightingale, Wormwood
+
+[Hobgoblin]
+masculine: Azhrak, Drevkar, Gorzan, Hakkar, Khurdan, Morzak, Radzar, Suldrak, Tarkhan, Vazgar, Zarduk
+feminine: Azhra, Draksa, Ghaera, Khessa, Morza, Rakshi, Suldra, Tazira, Vashka, Zarkha
+surname: of the Black Banner, of the Iron Legion, of the Red Hand, Bladesworn, Ironvow, Shieldbreaker
+
+[Human]
+masculine: Aldric, Bram, Cedric, Darian, Edmund, Falk, Garrick, Hal, Ivo, Jorin, Kester, Leoric, Marten, Nolan, Osric, Perrin, Quint, Rowan, Silas, Tobin, Ulric, Varick, Wendel
+feminine: Adela, Brielle, Corra, Delphine, Elsbeth, Fenna, Greta, Hesper, Isolde, Junia, Kerra, Linnea, Maren, Nessa, Oriel, Petra, Rosalind, Sabine, Tamsin, Ursa, Vera, Wren
+surname: Ashford, Blackwood, Brightwater, Coldbrook, Dunmore, Fairweather, Greymantle, Hawthorne, Ironside, Kettleby, Larkspur, Marlowe, Oakheart, Redfern, Stonebridge, Thorne, Underhill, Wexley
+variants: Variant, Mark of Finding, Mark of Handling, Mark of Making, Mark of Passage, Mark of Sentinel
+
+[Kalashtar]
+masculine: Coratash, Dhakaan, Halakas, Kanatash, Lanhareth, Molavar, Narathun, Sharatash, Tashkara, Vakarath
+feminine: Ashana, Coralanah, Halara, Kalaya, Lanaya, Meleshan, Navanah, Shalara, Tavanah, Yeshana
+surname:
+
+[Kender]
+masculine: Burrfoot, Dandle, Flick, Kipper, Merrimack, Nimble, Pipkin, Quirk, Tasslehopper, Wiggin
+feminine: Bellasandra, Cricket, Dimple, Flutter, Gimmeall, Juniper, Lollipop, Merrily, Pockets, Twinkle
+surname: Burrfoot, Fiddlefinger, Lightfingers, Mapcollector, Nimblewhit, Pouchdipper, Quickwit, Trinketfinder
+
+[Kenku]
+neutral: Banging Shutter, Barking Hound, Clanging Pot, Clinking Glass, Cracking Ice, Creaking Floorboard,
+  Crackling Fire, Dripping Gutter, Falling Rocks, Grinding Mill, Hammer on Nail, Howling Wind, Jangling Keys,
+  Rattling Cart, Ringing Anvil, Shuffling Cards, Slamming Door, Snoring Guard
+surname:
+
+[Khoravar]
+masculine: Aeren, Daelin, Elathan, Galen, Ilvar, Kaelan, Merrin, Raedan, Sorin, Thalion
+feminine: Aelra, Daelia, Elaith, Galina, Ilsa, Kaela, Merra, Raeleth, Sorrel, Thalia
+surname: d'Lyrandar, d'Medani, Brightvale, Greenward, Halfmoon, Silverline, Twinsong
+
+[Kithkin]
+masculine: Abbot, Brannick, Cobble, Dunstan, Gaffer, Hobb, Kip, Mudge, Pell, Tolly, Wick
+feminine: Ada, Brigid, Cally, Dulcie, Effie, Hettie, Kit, Maddy, Nell, Tibby, Winnie
+surname: Brightfield, Goldmeadow, Hearthstone, Kettlewell, Millbrook, Plumtree, Thistledown
+
+[Kobold]
+neutral: Arix, Draz, Eks, Gnak, Irrk, Kib, Merk, Nax, Pog, Sniv, Sordo, Tixx, Urak, Vurr, Yip, Zek
+surname:
+
+[Kuo-toa]
+neutral: Bloppa, Glubb, Gurgle, Ploonk, Sloosh, Throop, Ulbb, Wubba, Blorg, Skloosh, Graaap, Dubbloo
+surname:
+
+[Leonin]
+masculine: Aethon, Deimos, Kalaron, Leandros, Mykos, Nikandros, Pallos, Ramos, Taxeos, Xandros
+feminine: Atala, Chryse, Damara, Ianthe, Kelaine, Leda, Myra, Phoebe, Seline, Thera
+surname: Brightmane, Dawnpride, Goldpaw, Ironclaw, Sunroar, Swiftfang
+
+[Lizardfolk]
+neutral: Achrak, Basshik, Dhurrak, Ess-thal, Garrok, Hissarth, Ikresh, Jhassik, Kethrak, Krosska, Lurrath, Mazzik,
+  Othrask, Sauvek, Sskarn, Tharrok, Urrsk, Vaszhar, Vrekka, Zhuss
+surname:
+
+[Locathah]
+masculine: Bloobar, Gilmar, Kurrok, Muurl, Ollob, Ploon, Sharrok, Tulloo, Wurrog, Yubbo
+feminine: Beela, Gulla, Kooma, Meela, Olloo, Poola, Sheela, Tumma, Wulla, Yulla
+surname: of the Coral Shoal, of the Deep Reef, of the Kelp Bed, of the Sunlit Shallows
+
+[Lorwyn Changeling]
+neutral: Aspen, Brambleglass, Dapple, Flutterkin, Glimmerfade, Mimic, Moonmirror, Quillshift, Shimmerdown,
+  Twistwhistle, Turncloak, Wobbleface
+surname:
+
+[Loxodon]
+masculine: Bahdan, Ganesh, Hadrabo, Jumbal, Kavati, Mbuto, Nkosi, Radulo, Tembo, Zubar
+feminine: Adanna, Bimbala, Chiwa, Dala, Imani, Kisa, Mahlia, Nandi, Temba, Zuri
+surname: Ivoryheart, Steadfoot, Stonehide, Trunkwise, Wallwarden, Whitetusk
+
+[Merfolk]
+masculine: Aegir, Coral, Dorado, Kai, Marlin, Nautilus, Pelagio, Reef, Triton, Ulan
+feminine: Ariel, Coralee, Doris, Kaimana, Lorelei, Moana, Nerida, Pearl, Sirena, Waverly
+surname: Coralcrest, Deepsong, Kelpweaver, Seaborne, Shellcomb, Tidemark
+
+[Minotaur]
+masculine: Asterion, Bovarr, Dargo, Gorrath, Hurak, Kaval, Mordred, Taurag, Thoros, Vargas
+feminine: Aster, Bovina, Damara, Gorra, Hesta, Kavva, Mora, Tauria, Thora, Vessa
+surname: Bullheart, Hornbreaker, Ironhoof, Labyrinth, Mazewalker, Redhorn, Stormhorn
+
+[Orc]
+masculine: Bashrak, Dorgh, Ghazz, Hurk, Igrash, Karnak, Krog, Mugrak, Rokhar, Shagg, Tharg, Urzhak, Vrogg, Zurgash
+feminine: Aghra, Brukka, Dushna, Ghurza, Kesha, Murgha, Oshka, Rokha, Shagra, Thursa, Urzha, Volka, Yazga
+surname: Bonecleaver, Bloodfist, Ironhide, Skullsplitter, Stormcaller, Tuskbreaker, Wolfbane
+
+[Owlin]
+masculine: Athenor, Brannoc, Cyrus, Hooten, Ollivander, Pellam, Quillan, Strix, Tyto, Wyndham
+feminine: Athena, Brynn, Cerise, Hootie, Minerva, Nyctea, Ollie, Pallas, Strixa, Wyla
+surname: Featherquill, Hollowtree, Midnightwing, Moonfeather, Nightglide, Silentwing
+
+[Plasmoid]
+neutral: Blob, Drip, Glim, Gloop, Jelly, Mire, Ooze, Plip, Quiver, Sludge, Splosh, Wobble, Gelatina, Puddle
+surname:
+
+[Reborn]
+masculine: Abel, Ashen, Born-Again, Crow, Graves, Lazarus, Mortimer, Patch, Requiem, Stitch
+feminine: Anwen, Ashlyn, Cinder, Dusk, Ghislaine, Lenore, Morwenna, Seam, Sorrow, Winter
+surname: Afterward, Coldgrave, Hollowmoor, Lastbreath, Nameless, Remade, Stillheart
+
+[Rimekin]
+neutral: Brume, Chill, Crystal, Floe, Frostwick, Gelid, Hail, Hoar, Icicle, Rime, Shiver, Sleet, Snowmote, Verglas
+surname:
+
+[Satyr]
+masculine: Bacchon, Dorian, Faunus, Kallos, Lyric, Pan, Pipes, Silenos, Thyrsos, Zephyros
+feminine: Daphne, Echo, Euterpe, Ivy, Lyra, Melody, Nysa, Pipa, Syrinx, Thalia
+surname: Goatfoot, Hornpipe, Merryhoof, Revelwild, Vinecrown, Winecup
+
+[Shifter]
+variants: Beasthide, Longtooth, Swiftstride, Wildhunt
+neutral: Ash, Bark, Brindle, Claw, Dusk, Fang, Feral, Grit, Hawk, Moon, Rook, Scar, Shade, Tracker, Wolf, Yarrow
+surname:
+
+[Simic Hybrid]
+masculine: Azor, Cytor, Gennaro, Helix, Kelvos, Mutaro, Nucleus, Plasmar, Synthor, Vorel
+feminine: Amoeba, Cilia, Genna, Helica, Kelpia, Mitosa, Nuclea, Plasma, Synthia, Vesica
+surname: Adaptus, Cytoplast, Gillfin, Krasis, Morphcrest, Novobiont
+
+[Tabaxi]
+neutral: Amber Lantern, Breath of Morning, Cloud Over Still Water, Copper Kettle, Dancing Flame, Falling Petal,
+  Four Winds, Hidden Path, Laughing River, Little Thunder, Night Orchid, Quiet Ember, Silver Bell, Song of Rain,
+  Three Lost Feathers, Velvet Shadow, Yesterday's Sun
+surname: Highcanopy, Mistvalley, Riverbend, Stonepeak, Sunhollow, Tallgrass
+
+[Thri-kreen]
+neutral: Chak'tik, Kik-tik, Klikla, Ktchak, Pak'tchik, Rik'chirr, Tchak, Tik-tak-tor, Trik'ka, Ztik, Xik'chal,
+  Kreetch
 surname:
 
 [Tiefling]
 masculine: Azrael, Belethor, Caspian, Dravos, Ignatius, Kalderon, Malachar, Moloch, Nerevan, Sarvos, Vexis, Zariel
 feminine: Azura, Belisarda, Cinder, Lilith, Mavra, Nyxara, Ophira, Seraphine, Vesperine, Xira, Zerafina
 surname: Ash, Cinder, Ember, Hope, Quill, Reverie, Sorrow, Torment, Vigil, Weary
+variants: Abyssal, Chthonic, Infernal, Asmodeus, Baalzebul, Dispater, Fierna, Glasya, Levistus, Mammon,
+  Mephistopheles, Zariel, Devil's Tongue, Hellfire, Winged
+
+[Tortle]
+neutral: Abo, Bolk, Dunno, Gubb, Haku, Jollo, Kemba, Lumo, Mabbo, Nuku, Obo, Pakka, Quob, Rumbo, Shello, Tukka,
+  Ulo, Wobo, Yallo, Zubb
+surname:
+
+[Triton]
+masculine: Corvath, Delthos, Jharos, Kelvos, Morvas, Nethis, Oruvos, Pelthas, Thalvos, Zarnis
+feminine: Aquyn, Belvyn, Coryn, Delmyn, Ishryn, Myrthyn, Nalryn, Selyn, Thessyn, Volyn
+surname: Ahlvoranath, Delmuvath, Kessaroth, Pelvanath, Zhorovath
+
+[Troglodyte]
+neutral: Grukk, Hiss, Kragg, Rrask, Sssik, Thrug, Uggrash, Vrask, Zukk, Ghhrr, Skreth, Muskar
+surname:
+
+[Vedalken]
+masculine: Arvel, Belloc, Daxim, Fenwick, Kalvin, Lucan, Mathis, Nebrin, Orrin, Pellam, Rennick, Tavish, Zorin
+feminine: Ahvra, Belvia, Cerrin, Dallis, Essiva, Ilvane, Lumira, Nessil, Oriva, Pyrsa, Telvia, Uvanna, Zellis
+surname:
+
+[Verdan]
+masculine: Brokk, Duvak, Fugg, Grill, Kuzz, Muddik, Plunk, Skaff, Thimm, Vosh
+feminine: Avva, Bekka, Gloria, Ishka, Lulu, Mipsa, Poppa, Rizza, Tesha, Viska
+surname:
+
+[Warforged]
+neutral: Anchor, Banner, Bastion, Blade, Blue, Bolt, Bulwark, Cart, Crunch, Echo, Glaive, Hammer, Iron, Lantern,
+  Lens, Mace, Oak, Pierce, Rune, Scout, Seven, Shield, Slate, Steel, Torch, Vault, Wall, Watcher
+surname:
+
+[Yuan-ti]
+masculine: Asutlan, Ehtzal, Hessat, Itzamal, Kassuth, Matlazi, Nessuk, Ozzatl, Sesshat, Tlahuix, Yssith, Zhatlo
+feminine: Ahsatla, Ehnessa, Ixtessa, Kuazha, Nessatli, Quessa, Sissatl, Tlazessa, Xissara, Ytzessa, Zhyalli
+surname:

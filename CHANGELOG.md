@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.13.3 - 2026-12-01
+
+- **All official races for Names and NPCs (#92):** every race from the published D&D books (Plane Shift, Unearthed Arcana and third-party races are left out), each with its own name list. Pick the race from a searchable dropdown; races with subraces, lineages or legacies get a second dropdown, where "Any" mixes them. Races without gendered names (Warforged, Kenku, Changeling...) use names for any gender.
+
 ## 0.13.2 - 2026-12-01
 
 - Fixed: the top bar icons ran past the right edge of the window (#91). The sidebar's page list now also scrolls instead of running into Settings when the window is short.

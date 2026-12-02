@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace MyApp::ui {
 
@@ -58,6 +59,11 @@ bool EmptyState(const char* icon, const char* message, const char* actionLabel =
 
 // Search field with a magnifier hint. Returns true when the text changed.
 bool SearchBox(const char* id, std::string& query, const char* hint = "Search...", float width = -FLT_MIN);
+
+// Dropdown with a search field at the top (Enter picks the first match). `*index` is -1 for
+// `noneLabel` (when given, it's listed first). Returns true when the selection changed.
+bool SearchCombo(const char* id, const std::vector<std::string>& items, int* index, const char* noneLabel = nullptr,
+                 float width = 0.0f);
 
 // ---- Colors ----------------------------------------------------------------------------
 ImVec4 WithAlpha(const ImVec4& c, float alpha);

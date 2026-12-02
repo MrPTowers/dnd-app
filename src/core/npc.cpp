@@ -125,10 +125,14 @@ void rerollNpcField(Npc& npc, NpcField field, const NpcTables& tables, const std
     };
     switch (field) {
     case NpcField::Ancestry: {
-        std::vector<std::string> options2;
-        options2.reserve(names.size());
-        for (const auto& t : names) options2.push_back(t.ancestry);
-        npc.get(field) = options.ancestry.empty() ? pick(options2, rng) : options.ancestry;
+        if (names.empty()) {
+            npc.get(field) = options.ancestry;
+            break;
+        }
+        // Any ancestry: a random race first, so races with many variants aren't favoured.
+        const std::string race = options.ancestry.empty() ? pick(nameRaces(names), rng) : options.ancestry;
+        const NameTable* table = findNameTable(names, race, options.ancestry.empty() ? "" : options.variant, rng);
+        npc.get(field) = table ? table->ancestry : race;
         break;
     }
     case NpcField::Gender: {
