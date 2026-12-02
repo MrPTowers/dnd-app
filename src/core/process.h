@@ -10,6 +10,28 @@ namespace dnd {
 // args[0] is the program (looked up on PATH). Returns its exit code, or -1 if it couldn't start.
 int runProcess(const std::vector<std::string>& args);
 
+// A program running in the background (no console window) until stop() or destruction. On
+// Windows it's tied to this app, so it also ends if the app crashes.
+class BackgroundProcess {
+public:
+    BackgroundProcess() = default;
+    BackgroundProcess(const BackgroundProcess&) = delete;
+    BackgroundProcess& operator=(const BackgroundProcess&) = delete;
+    ~BackgroundProcess();
+    // False if it couldn't start. With `outputPath`, its output and errors are written to that file.
+    bool start(const std::vector<std::string>& args, const std::string& outputPath = "");
+    bool running();
+    void stop();
+
+private:
+#ifdef _WIN32
+    void* process_ = nullptr;
+    void* job_ = nullptr;
+#else
+    int pid_ = -1;
+#endif
+};
+
 // Downloads `url` to `outPath` with curl. Returns "" on success, otherwise an error message.
 std::string downloadFile(const std::string& url, const std::string& outPath);
 

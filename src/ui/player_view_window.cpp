@@ -7,6 +7,7 @@
 #include "ui/application.h"
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
+#include "ui/internet_share.h"
 #include "ui/markdown_view.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
@@ -497,6 +498,7 @@ void DrawPlayerViewControls() {
             std::string error;
             if (!lan().start(8650, error)) Toast("Couldn't start sharing: " + error, ToastKind::Error);
         } else {
+            StopInternetSharing();
             lan().stop();
         }
     }
@@ -511,10 +513,15 @@ void DrawPlayerViewControls() {
         drawQrCode(url, ImGui::GetFontSize() * 9);
         ImGui::TextColored(p.textMuted, "Players open the address or scan the code (same network).");
         DrawSharingHelp();
+        ImGui::Spacing();
+        DrawInternetSharing(lan().port(), lan().code());
     }
 }
 
-void StopPlayerViewSharing() { lan().stop(); }
+void StopPlayerViewSharing() {
+    StopInternetSharing();
+    lan().stop();
+}
 
 void StartPlayerViewSharing() {
     std::string error;

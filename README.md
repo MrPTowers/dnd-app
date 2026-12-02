@@ -106,7 +106,10 @@ fullscreen on a chosen monitor) with the initiative order, whose turn it is and 
 descriptors instead of hit points. Show a handout by right-clicking an image in a note or
 picking an image file. **Share on this network** serves the same view as a read-only web page
 (with a random code in its address and a QR code) to phones and laptops on the same Wi-Fi; it
-is off until you switch it on.
+is off until you switch it on. For players at home, **Also share over the internet** opens a
+free Cloudflare quick tunnel (no account needed) and gives a public link with the same code to
+copy into Discord. The first time, the app asks before downloading Cloudflare's `cloudflared`
+tool into its settings folder; the link stops working as soon as you stop sharing.
 
 ## Layout
 

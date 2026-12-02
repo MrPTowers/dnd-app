@@ -2,6 +2,7 @@
 // which shows either one tool page or a docking workspace with several tools.
 
 #include "ui/application.h"
+#include "ui/internet_share.h"
 #include "ui/shortcuts.h"
 #include "ui/symbiote.h"
 
@@ -1056,6 +1057,7 @@ void RenderUI() {
     static const bool symbioteReady = (RegisterTaleSpireFollow(), true);
     (void)symbioteReady;
     SymbioteTick();
+    InternetSharingTick();
     ui::DrawConfirmDialog();
     DrawToasts();
     AutosaveTick();
