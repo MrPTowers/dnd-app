@@ -120,6 +120,12 @@ in your roll history and in the combat log, or in TaleSpire if they tick "Roll i
 can also change HP, conditions, slots, features with uses, hit dice, inventory, money and notes, and
 see spell details, the initiative order and your handouts. "Reset the link" turns off the old link.
 
+**Party overview** at the top of the Characters list shows every character on one card: HP, AC,
+conditions, death saves, initiative, speed, passive Perception, Investigation and Insight,
+inspiration and languages. **Pop out** keeps it in its own window, and **Add party to encounter**
+puts the party in the tracker. Once there, hit points, temporary HP, death saves and conditions stay
+in step: damage in the tracker shows on the sheet and the player's page, and the other way round.
+
 ## Player View
 
 The TV icon in the top bar opens the **Player View**: a window for a TV or second monitor (or

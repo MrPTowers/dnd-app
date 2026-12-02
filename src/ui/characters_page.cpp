@@ -5,6 +5,7 @@
 #include "core/campaign.h"
 #include "core/character.h"
 #include "core/encounter.h"
+#include "core/party_sync.h"
 #include "core/player_sheet.h"
 #include "core/reference.h"
 #include "core/text.h"
@@ -52,6 +53,12 @@ struct SheetState {
     std::map<std::string, std::string> spellText;                // "name|edition" -> details (markdown)
     double spellTextAt = 0;                                      // when the cache was started
     double publishedAt = -1;
+    // Party overview and the encounter sync
+    bool partyView = false;
+    bool partyWindow = false;
+    std::map<std::string, dnd::CombatState> synced; // character name -> state at the last sync
+    std::vector<std::string> pendingSave;           // characters changed by the encounter tracker
+    double pendingAt = 0;
 };
 
 SheetState& state() {
@@ -136,12 +143,16 @@ void newCharacter(SheetState& s) {
 
 void DrawList(SheetState& s) {
     const Palette& p = palette();
+    if (ImGui::Selectable(ICON_FA_USERS "  Party overview", s.partyView, 0, ImVec2(0, ImGui::GetFontSize() * 1.6f)))
+        s.partyView = true;
+    ImGui::Separator();
     for (const auto& c : s.characters) {
-        const bool open = c.name == s.selected;
+        const bool open = !s.partyView && c.name == s.selected;
         std::string label = c.name + "##char";
         if (ImGui::Selectable(label.c_str(), open, 0, ImVec2(0, ImGui::GetFontSize() * 2.4f))) {
             s.selected = c.name;
             s.editing = false;
+            s.partyView = false;
         }
         const ImVec2 min = ImGui::GetItemRectMin();
         const ImVec2 max = ImGui::GetItemRectMax();
@@ -933,6 +944,91 @@ std::string TakeCharacterToOpen() { return std::exchange(characterToOpen(), std:
 
 namespace {
 
+// One card per character: HP, AC, conditions, passive scores, inspiration and languages.
+// Clicking "Sheet" opens the character; `inWindow` is the pop-out window (no pop-out button).
+void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    if (ImGui::Button(ICON_FA_KHANDA "  Add party to encounter")) AddPartyToEncounter();
+    ui::Tooltip("Adds the characters that aren't in the encounter yet. Their HP and conditions stay in step with "
+                "the tracker.");
+    if (!inWindow) {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Pop out")) s.partyWindow = true;
+        ui::Tooltip("Open the party overview in its own window");
+    }
+    if (s.characters.empty()) {
+        ImGui::TextColored(p.textMuted, "No characters yet.");
+        return;
+    }
+    const float cardWidth = em * 17;
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const int columns =
+        std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + spacing) / (cardWidth + spacing)));
+    int column = 0;
+    for (const auto& c : s.characters) {
+        if (column > 0) ImGui::SameLine();
+        ImGui::PushID(c.name.c_str());
+        ImGui::BeginChild("card", ImVec2(cardWidth, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+        {
+            ScopedFont heading(fonts().heading, 1.25f);
+            ImGui::TextUnformatted(c.name.c_str());
+        }
+        if (c.inspiration) {
+            ImGui::SameLine();
+            ImGui::TextColored(p.accent, ICON_FA_STAR);
+            ui::Tooltip("Inspiration");
+        }
+        ImGui::SameLine(cardWidth - em * 3.6f);
+        if (ImGui::SmallButton("Sheet")) {
+            s.selected = c.name;
+            s.partyView = false;
+            s.editing = false;
+            if (inWindow) ctx.navigate(kPage);
+        }
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardWidth - em * 1.2f);
+        ImGui::TextColored(p.textMuted, "%s%s", c.classLine().c_str(),
+                           c.player.empty() ? "" : (" \xc2\xb7 " + c.player).c_str());
+        ImGui::PopTextWrapPos();
+        // HP
+        const float hpWidth = cardWidth - em * 1.4f;
+        const float fraction =
+            c.maxHp > 0 ? std::clamp(static_cast<float>(c.hp) / static_cast<float>(c.maxHp), 0.0f, 1.0f) : 0.0f;
+        const ImVec4 hpColor = fraction > 0.5f ? p.success : fraction > 0.0f ? p.warning : p.danger;
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, hpColor);
+        const std::string hpText = std::to_string(c.hp) + " / " + std::to_string(c.maxHp) +
+                                   (c.tempHp > 0 ? "  +" + std::to_string(c.tempHp) + " temp" : "");
+        ImGui::ProgressBar(fraction, ImVec2(hpWidth, 0), hpText.c_str());
+        ImGui::PopStyleColor();
+        if (c.hp <= 0)
+            ImGui::TextColored(p.danger, "Death saves: %d success%s, %d failure%s", c.deathSaveSuccesses,
+                               c.deathSaveSuccesses == 1 ? "" : "es", c.deathSaveFailures,
+                               c.deathSaveFailures == 1 ? "" : "s");
+        ImGui::Text(ICON_FA_SHIELD_HALVED " %d   Init %s   Speed %d ft.", c.armorClass,
+                    signedText(c.initiative()).c_str(), c.speed);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardWidth - em * 1.2f);
+        ImGui::TextWrapped("Passive Perception %d \xc2\xb7 Investigation %d \xc2\xb7 Insight %d", c.passivePerception(),
+                           10 + c.skillBonus("Investigation"), 10 + c.skillBonus("Insight"));
+        ImGui::PopTextWrapPos();
+        if (!c.conditions.empty()) {
+            for (std::size_t i = 0; i < c.conditions.size(); ++i) {
+                if (i > 0) ImGui::SameLine();
+                ui::Chip(c.conditions[i].c_str(), p.warning);
+            }
+        }
+        if (!c.languages.empty()) {
+            std::string languages;
+            for (const auto& l : c.languages) languages += (languages.empty() ? "" : ", ") + l;
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardWidth - em * 1.2f);
+            ImGui::TextColored(p.textMuted, ICON_FA_LANGUAGE " %s", languages.c_str());
+            ImGui::PopTextWrapPos();
+        }
+        ImGui::EndChild();
+        ImGui::PopID();
+        column = (column + 1) % columns;
+    }
+}
+
 // The "Player link" popup: create, share (LAN and internet, QR code) or reset the player's page.
 void DrawPlayerLink(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
@@ -996,23 +1092,54 @@ void DrawPlayerLink(SheetState& s, dnd::Character& c) {
 
 } // namespace
 
-void PlayerSheetsTick() {
-    const bool sharing = !PlayerSharingBaseUrl().empty();
-    if (!sharing) return;
+namespace {
+
+// Keeps HP, temporary HP, death saves and conditions in step with the encounter tracker; what the
+// tracker changed is saved a moment later.
+void syncWithEncounter(SheetState& s) {
+    const auto changed = dnd::syncPartyWithEncounter(s.characters, CurrentEncounter(), s.synced);
+    const double now = ImGui::GetTime();
+    for (const std::size_t i : changed) {
+        const std::string& name = s.characters[i].name;
+        if (std::find(s.pendingSave.begin(), s.pendingSave.end(), name) == s.pendingSave.end())
+            s.pendingSave.push_back(name);
+        s.pendingAt = now;
+    }
+    if (s.pendingSave.empty() || now - s.pendingAt < 1.0) return;
+    const auto pending = std::exchange(s.pendingSave, {});
+    if (s.dirty) { // the DM's pending edit goes first: saving clears the flag
+        const auto it = std::find_if(s.characters.begin(), s.characters.end(),
+                                     [&s](const auto& c) { return c.name == s.selected; });
+        if (it != s.characters.end()) saveNow(s, *it, static_cast<std::size_t>(it - s.characters.begin()));
+    }
+    for (const auto& name : pending)
+        for (std::size_t i = 0; i < s.characters.size(); ++i)
+            if (s.characters[i].name == name) saveNow(s, s.characters[i], i, false);
+}
+
+} // namespace
+
+void CharactersTick() {
     SheetState& s = state();
     CampaignStore& store = campaigns();
+    const bool sharing = !PlayerSharingBaseUrl().empty();
     if (!store.active()) {
-        TakePlayerActions();
-        SetPlayerSheets({});
+        if (sharing) {
+            TakePlayerActions();
+            SetPlayerSheets({});
+        }
         return;
     }
+    if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
+    syncWithEncounter(s);
+    if (!sharing) return;
     auto actions = TakePlayerActions();
     if (!actions.empty() && s.dirty) { // save the DM's pending edit first: saving clears the flag
         const auto it = std::find_if(s.characters.begin(), s.characters.end(),
                                      [&s](const auto& c) { return c.name == s.selected; });
         if (it != s.characters.end()) saveNow(s, *it, static_cast<std::size_t>(it - s.characters.begin()));
     }
-    if (s.generation != store.generation && !s.dirty) reload(s);
+    if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
     for (const auto& [token, body] : actions) {
         const auto it = std::find_if(s.characters.begin(), s.characters.end(),
                                      [&t = token](const auto& c) { return !t.empty() && c.playerToken == t; });
@@ -1075,6 +1202,19 @@ void PlayerSheetsTick() {
     SetPlayerSheets(std::move(sheets));
 }
 
+void DrawPartyWindow(ToolContext& ctx) {
+    SheetState& s = state();
+    if (!s.partyWindow) return;
+    if (!campaigns().active()) {
+        s.partyWindow = false;
+        return;
+    }
+    const float em = ImGui::GetFontSize();
+    ImGui::SetNextWindowSize(ImVec2(em * 39, em * 32), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(ICON_FA_USERS "  Party###party_window", &s.partyWindow)) DrawPartyCards(s, ctx, true);
+    ImGui::End();
+}
+
 void DrawCharactersPage(ToolContext& ctx) {
     SheetState& s = state();
     const Palette& p = palette();
@@ -1083,12 +1223,16 @@ void DrawCharactersPage(ToolContext& ctx) {
         ui::EmptyState(ICON_FA_USERS, "Open a campaign on the Campaign page to see its characters.");
         return;
     }
-    if (s.generation != store.generation && !s.dirty) reload(s);
+    if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
     if (const auto wanted = TakeCharacterToOpen(); !wanted.empty()) {
         s.selected = wanted;
         s.editing = false;
+        s.partyView = false;
     }
-    if (std::exchange(newRequested(), false)) newCharacter(s);
+    if (std::exchange(newRequested(), false)) {
+        newCharacter(s);
+        s.partyView = false;
+    }
 
     const float listWidth = ImGui::GetFontSize() * 13;
     ImGui::BeginChild("char_list", ImVec2(listWidth, 0), ImGuiChildFlags_Borders);
@@ -1096,6 +1240,12 @@ void DrawCharactersPage(ToolContext& ctx) {
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("sheet", ImVec2(0, 0));
+    if (s.partyView) {
+        DrawPartyCards(s, ctx, false);
+        ImGui::EndChild();
+        DrawDdbImportDialog();
+        return;
+    }
     auto it =
         std::find_if(s.characters.begin(), s.characters.end(), [&s](const auto& c) { return c.name == s.selected; });
     if (it == s.characters.end()) {

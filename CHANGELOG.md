@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.25.5 - 2026-12-02
+
+- Party overview (#156). "Party overview" at the top of the Characters list shows the whole party as cards: HP (with temporary HP), AC, conditions, death saves at 0 HP, initiative, speed, passive Perception, Investigation and Insight, inspiration and languages. "Sheet" opens a character. "Pop out" puts the overview in its own window to keep next to the encounter tracker. "Add party to encounter" adds the characters that aren't in the fight yet, with their current HP, AC and conditions. During combat the tracker and the characters stay in step: damage, healing, temporary HP, death saves and conditions changed in the tracker are saved to the character (and show on the player's page), and changes on the sheet or the player's page show in the tracker.
+
 ## 0.25.4 - 2026-12-02
 
 - Player pages (#155). Each character can now have a private web page for its player: the link icon on the character's sheet creates the link and shows it with a QR code. It works on the same network while the Player View is shared, and through the internet link for players at home. On the page, players see their sheet and can:
