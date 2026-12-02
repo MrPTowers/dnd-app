@@ -14,6 +14,7 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25 # a stuck runner fails instead of hanging
     strategy:
       fail-fast: false
       matrix:
@@ -30,10 +31,12 @@ jobs:
           submodules: recursive
 
       - name: Install dependencies (Linux)
+        timeout-minutes: 10 # package mirrors sometimes hang
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libglfw3-dev libgl-dev libx11-dev libxrandr-dev
 
       - name: Install dependencies (macOS)
+        timeout-minutes: 10 # package mirrors sometimes hang
         if: runner.os == 'macOS'
         run: brew install glfw
 
@@ -49,12 +52,14 @@ jobs:
   mingw:
     name: Windows (MinGW cross-compile)
     runs-on: ubuntu-latest
+    timeout-minutes: 25 # a stuck runner fails instead of hanging
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
       - name: Install MinGW-w64
+        timeout-minutes: 10 # package mirrors sometimes hang
         run: sudo apt-get update && sudo apt-get install -y mingw-w64
 
       - name: Configure
@@ -77,12 +82,14 @@ jobs:
   lint:
     name: Format and static analysis
     runs-on: ubuntu-latest
+    timeout-minutes: 25 # a stuck runner fails instead of hanging
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
       - name: Install tools
+        timeout-minutes: 10 # package mirrors sometimes hang
         run: |
           sudo apt-get update && sudo apt-get install -y libglfw3-dev libgl-dev libx11-dev libxrandr-dev
           pip install clang-format==18.1.8 clang-tidy==18.1.8
