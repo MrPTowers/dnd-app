@@ -166,7 +166,7 @@ std::string resultAsText(const dnd::LootResult& r) {
 
 void generate(ToolContext& ctx, LootPageState& s) {
     FiveToolsStore& store = ctx.data;
-    store.ensureLoaded();
+    store.ensureReady();
     const dnd::LootConfig& c = s.config;
     s.result = dnd::generateCustomLoot(store.hasLoot() ? &*store.data.loot : nullptr,
                                        store.hasItems() ? &*store.data.items : nullptr, c, ctx.rng);
@@ -1015,7 +1015,7 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
 
 std::string RollLootForEncounter(ToolContext& ctx, int crTier, bool hoard, std::vector<std::string>& lines) {
     FiveToolsStore& store = ctx.data;
-    store.ensureLoaded();
+    store.ensureReady();
     dnd::LootConfig c = state().config; // the Loot page's settings (multipliers, edition)
     c.mode = dnd::LootMode::DmgTables;
     c.hoard = hoard;

@@ -20,6 +20,7 @@
 #include <chrono>
 #include <filesystem>
 #include <memory>
+#include <thread>
 
 namespace MyApp {
 
@@ -37,11 +38,59 @@ std::string FiveToolsStore::path() const {
     return dnd::resolveAssetPath(dataDir);
 }
 
-void FiveToolsStore::load() {
+void FiveToolsStore::load(bool announceResult) {
     attempted = true;
-    ++generation;
+    announce = announce || announceResult;
+    if (job) { // a load is running with the old folder / homebrew: load again when it finishes
+        reloadAfter = true;
+        return;
+    }
     ApplyHomebrewSources();
-    data = dnd::loadFiveToolsData(path(), EnabledHomebrewTexts());
+    auto running = std::make_shared<Job>();
+    job = running;
+    status = "Loading...";
+    std::thread([running, dir = path(), brew = EnabledHomebrewTexts()] {
+        running->data = dnd::loadFiveToolsData(dir, brew, [&running](int percent, const char* step) {
+            running->percent = percent;
+            const std::lock_guard<std::mutex> lock(running->mutex);
+            running->step = step;
+        });
+        running->done = true;
+    }).detach();
+    // Screenshots render too fast for a background load: wait for it.
+    if (IsScreenshotMode()) ensureReady();
+}
+
+void FiveToolsStore::ensureReady() {
+    ensureLoaded();
+    while (job) {
+        while (!job->done) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        tick(); // may start the queued reload
+    }
+}
+
+int FiveToolsStore::progress() const { return job ? job->percent.load() : 100; }
+
+std::string FiveToolsStore::step() const {
+    if (!job) return "";
+    const std::lock_guard<std::mutex> lock(job->mutex);
+    return job->step;
+}
+
+void FiveToolsStore::tick() {
+    if (job && job->done) apply();
+}
+
+void FiveToolsStore::apply() {
+    if (reloadAfter) { // stale (old folder / homebrew): drop it and load again
+        job.reset();
+        reloadAfter = false;
+        load();
+        return;
+    }
+    data = std::move(job->data);
+    job.reset();
+    ++generation;
     AppendVaultMonsters(data.monsters);
     ReloadReference();
     status = "Loaded " + std::to_string(data.spells.size()) + " spells, " +
@@ -52,6 +101,8 @@ void FiveToolsStore::load() {
     for (const auto& w : data.warnings) dnd::log::warning("5etools: " + w);
     settings().fivetoolsDir = dataDir;
     saveSettings();
+    if (announce) Toast(status, hasSpells() || hasLoot() ? ToastKind::Success : ToastKind::Warning);
+    announce = false;
 }
 
 FiveToolsStore& fiveTools() {
@@ -107,6 +158,10 @@ void StartDataUpdate(bool manual) {
 
 void DataUpdateTick() {
     static int frames = 0;
+    // Load the 5etools data in the background shortly after start, so tools have it when opened.
+    FiveToolsStore& five = fiveTools();
+    if (frames == 20 && !five.attempted && !IsScreenshotMode()) five.ensureLoaded();
+    five.tick();
     // Weekly check, a few seconds after start so the first frames stay smooth.
     if (++frames == 180 && !IsScreenshotMode() && fiveTools().automatic() && HasDownloadedData() &&
         dnd::dataUpdateDue(downloadedManifest(), nowSeconds()))
@@ -212,8 +267,7 @@ void DrawDataSettings(ToolContext&) {
     if (!dialogsAvailable()) ui::Tooltip("No native dialog tool found (install zenity or kdialog on Linux)");
     ImGui::SameLine();
     if (ui::PrimaryButton(store.attempted ? ICON_FA_ROTATE "  Reload" : ICON_FA_DOWNLOAD "  Load")) {
-        store.load();
-        Toast(store.status, store.hasSpells() || store.hasLoot() ? ToastKind::Success : ToastKind::Warning);
+        store.load(true);
     }
 
     if (auto& dialog = folderDialog(); dialog && dialog->ready(0)) {
@@ -221,8 +275,7 @@ void DrawDataSettings(ToolContext&) {
         dialog.reset();
         if (!chosen.empty()) {
             store.dataDir = chosen;
-            store.load();
-            Toast(store.status, store.hasSpells() || store.hasLoot() ? ToastKind::Success : ToastKind::Warning);
+            store.load(true);
         }
     }
 
