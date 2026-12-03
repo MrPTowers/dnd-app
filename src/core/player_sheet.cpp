@@ -344,6 +344,14 @@ function header(c, d) {
     h += '<h2>Death saves</h2><div class="row">' + deathRow('Successes', 'successes', c.deathSaveSuccesses) + deathRow('Failures', 'failures', c.deathSaveFailures) +
          '<button class="edit" onclick="roll(\'1d20\', \'Death save\')">Roll death save</button></div>';
   }
+  if (c.classes.length) { // hit dice: tap a pip to mark it used or back; Reset brings them all back
+    h += '<div class="row" style="margin-top:6px"><span class="muted small">HIT DICE</span>';
+    c.classes.forEach((k, i) => {
+      h += '<span>' + (c.classes.length > 1 ? esc(k.name) + ' ' : '') + 'd' + k.hitDie + '</span> ' + pips(k.level, k.hitDiceUsed, {op:'hitDice', index:i});
+    });
+    if (own && c.classes.some(k => k.hitDiceUsed > 0)) h += '<button class="edit" onclick="resetHitDice()" title="Bring back every hit die (without resting)">Reset</button>';
+    h += '</div>';
+  }
   h += '<div class="row" style="margin-top:6px">' + (own ? '<label><input type="checkbox" ' + (c.inspiration ? 'checked' : '') +
        ' onchange="send({op:\'inspiration\', value:this.checked})"> Inspiration</label>' : c.inspiration ? '<span class="chip">Inspiration</span>' : '');
   for (const cond of c.conditions) h += '<span class="chip">' + esc(cond) + '<button class="edit" onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
@@ -467,6 +475,9 @@ function actions(c) {
     }
   }
   return h;
+}
+function resetHitDice() {
+  sheet.character.classes.forEach((k, i) => { if (k.hitDiceUsed > 0) send({op:'hitDice', index:i, used:0}); });
 }
 function spendHitDie(i) {
   const k = sheet.character.classes[i];

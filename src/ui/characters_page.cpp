@@ -353,6 +353,8 @@ void DrawIdentity(SheetState& s, dnd::Character& c) { // edit mode (the header b
     if (changed) markDirty(s);
 }
 
+void DrawResourcePips(SheetState& s, int max, int& used, const char* id);
+
 void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     const Palette& p = palette();
     const ImVec2 tile(ImGui::GetFontSize() * 5.2f, ImGui::GetFontSize() * 3.6f);
@@ -485,6 +487,31 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         }
         ImGui::SameLine();
         if (ImGui::SmallButton("Roll")) roll(c, "death save", "1d20");
+    }
+    // Hit dice: click a pip to mark it used or back, Reset brings them all back (rests do it too).
+    if (!c.classes.empty()) {
+        ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(p.textMuted, "Hit dice");
+        bool anyUsed = false;
+        for (std::size_t i = 0; i < c.classes.size(); ++i) {
+            auto& k = c.classes[i];
+            ImGui::SameLine(0, 12 * dpi);
+            ImGui::TextUnformatted(
+                (c.classes.size() > 1 ? k.name + " d" + std::to_string(k.hitDie) : "d" + std::to_string(k.hitDie))
+                    .c_str());
+            ImGui::SameLine();
+            DrawResourcePips(s, k.level, k.hitDiceUsed, ("hd" + std::to_string(i)).c_str());
+            anyUsed |= k.hitDiceUsed > 0;
+        }
+        ImGui::SameLine(0, 12 * dpi);
+        ImGui::BeginDisabled(!anyUsed);
+        if (ImGui::SmallButton("Reset##hit_dice")) {
+            for (auto& k : c.classes) k.hitDiceUsed = 0;
+            markDirty(s);
+        }
+        ImGui::EndDisabled();
+        ui::Tooltip("Bring back every hit die (without resting)");
     }
 }
 
