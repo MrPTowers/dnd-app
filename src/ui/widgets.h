@@ -19,10 +19,18 @@ void ShowTooltip(const char* text);
 void BeginContainedTooltip();      // same, for custom tooltip content (EndTooltip after)
 void HelpMarker(const char* text); // "(?)" icon with a tooltip
 
-// Rounded panel with optional header. Always call EndCard() after BeginCard().
-// height 0 = grow to fit content.
+// Framed panel (thin outline, cut corners) with optional header. Always call EndCard() after
+// BeginCard(). height 0 = grow to fit content.
 void BeginCard(const char* id, const char* title = nullptr, const char* icon = nullptr, float height = 0.0f);
 void EndCard();
+// The app's panel frame: an octagon (corners cut by `cut`) filled and outlined.
+void DrawFrame(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 fill, ImU32 line, float cut);
+// The frame colors for a panel on the current theme.
+ImU32 FrameFill();
+ImU32 FrameLine();
+// A darker framed strip across the width (the character sheet's header). EndHeaderBar() after.
+void BeginHeaderBar(const char* id, float height);
+void EndHeaderBar();
 
 // ---- Buttons ---------------------------------------------------------------------------
 bool PrimaryButton(const char* label, const ImVec2& size = ImVec2(0, 0)); // accent-filled

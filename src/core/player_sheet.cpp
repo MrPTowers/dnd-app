@@ -27,14 +27,23 @@ const char* kPage = R"page(<!doctype html>
 <title>Player View</title>
 <style>
 :root { --bg:#16120f; --surface:#221c17; --raised:#2c241d; --text:#efe6d4; --muted:#9c8f7c; --accent:#d4a548;
-        --ok:#6cbf6a; --warn:#e0a03c; --bad:#d9534f; --line:#3a3027; }
+        --ok:#6cbf6a; --warn:#e0a03c; --bad:#d9534f; --line:#3a3027; --frame:#5e4b30; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui, sans-serif; }
 main { max-width:60em; margin:0 auto; padding:12px 16px 7em; }
 h1 { font-family:Georgia, serif; color:var(--accent); margin:.1em 0 0; font-size:1.9em; }
 h2 { font-size:.8em; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:1.2em 0 .4em; }
 .muted { color:var(--muted); } .small { font-size:.85em; }
-.card { background:var(--surface); border-radius:10px; padding:10px 12px; margin:8px 0; }
+.card, .sheethead { --cut:8px; position:relative; isolation:isolate; padding:10px 12px; margin:8px 0; background:var(--frame);
+  clip-path:polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
+.card::before, .sheethead::before { content:''; position:absolute; inset:1px; z-index:-1; background:var(--surface);
+  clip-path:polygon(calc(var(--cut) - .5px) 0, calc(100% - var(--cut) + .5px) 0, 100% calc(var(--cut) - .5px), 100% calc(100% - var(--cut) + .5px), calc(100% - var(--cut) + .5px) 100%, calc(var(--cut) - .5px) 100%, 0 calc(100% - var(--cut) + .5px), 0 calc(var(--cut) - .5px)); }
+.sheethead { --frame:#8a6d3b; display:flex; gap:14px; align-items:center; flex-wrap:wrap; padding:12px 14px; }
+.sheethead::before { background:#0f0c0a; }
+.portrait { width:3.4em; height:3.4em; border-radius:50%; border:2px solid var(--accent); background:var(--raised); color:var(--accent);
+  display:flex; align-items:center; justify-content:center; font:1.3em Georgia, serif; flex:none; }
+.sheethead h1 { margin:0; font-size:1.6em; }
+.sheethead .tools { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; }
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .grow { flex:1 1 auto; }
 button, select, input, textarea { font:inherit; color:var(--text); background:var(--raised); border:1px solid var(--line);
@@ -57,7 +66,9 @@ input[type=number] { width:5.5em; }
 .pip { width:1.6em; height:1.6em; padding:0; border-radius:50%; }
 .pip.on { background:var(--accent); border-color:var(--accent); }
 .skills { columns:2 13em; column-gap:16px; }
-.skill { display:flex; justify-content:space-between; width:100%; padding:3px 6px; break-inside:avoid; }
+.skill { display:flex; justify-content:space-between; align-items:center; width:100%; padding:2px 6px; break-inside:avoid; }
+.skill .mark { display:inline-block; width:1.1em; font-size:.75em; color:var(--accent); }
+.skill .bonus { min-width:3.2em; padding:2px 8px; font-weight:600; color:var(--text); }
 .skill.p { color:var(--text); font-weight:600; } .skill:not(.p) { color:var(--muted); }
 .tabs { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--line); margin-top:16px; }
 .tabs button { border:none; border-radius:8px 8px 0 0; background:none; color:var(--muted); }
@@ -216,7 +227,12 @@ function pips(n, used, action) {
 }
 
 function header(c, d) {
-  let h = (own ? '<span class="edit" style="float:right;margin-top:8px"><button class="primary" onclick="startLevelUp()">Level up</button> <button onclick="startEdit()">Edit sheet</button></span>' : '') + '<h1>' + esc(c.name) + '</h1><div class="muted">' + esc([d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div>';
+  const initials = c.name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+  let h = '<div class="sheethead"><div class="portrait">' + esc(initials) + '</div><div><h1>' + esc(c.name) + '</h1><div class="muted">' +
+    esc([(c.classes.length > 1 ? 'Level ' + d.level + ' ' : '') + d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div></div>' +
+    (own ? '<div class="tools edit"><button onclick="if (confirm(\'Take a short rest?\')) send({op:\'rest\', kind:\'short\'})">Short rest</button>' +
+      '<button onclick="if (confirm(\'Take a long rest?\')) send({op:\'rest\', kind:\'long\'})">Long rest</button>' +
+      '<button class="primary" onclick="startLevelUp()">Level up</button><button onclick="startEdit()">Edit sheet</button></div>' : '') + '</div>';
   const pct = c.maxHp > 0 ? Math.max(0, Math.min(100, c.hp * 100 / c.maxHp)) : 0;
   h += '<div class="card"><div class="row"><div class="grow"><span class="muted small">HIT POINTS</span><br><span style="font-size:1.6em;font-family:Georgia,serif">' +
        c.hp + ' / ' + c.maxHp + '</span>' + (c.tempHp ? ' <span class="muted">+' + c.tempHp + ' temp</span>' : '') + '</div>' +
@@ -265,8 +281,8 @@ function numbers(c, d) {
          (c.saveProficient[i] ? '● ' : '') + 'Save ' + sign(d.saves[i]) + '</button>';
   h += '</div><h2>Skills</h2><div class="skills">';
   for (const s of d.skills)
-    h += '<button class="link skill' + (s.level ? ' p' : '') + '" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'><span>' +
-         (s.level === 2 ? '★ ' : s.level === 1 ? '● ' : '') + esc(s.name) + '</span><span>' + sign(s.bonus) + '</span></button>';
+    h += '<div class="skill' + (s.level ? ' p' : '') + '"><span><span class="mark">' + (s.level === 2 ? '★' : s.level === 1 ? '●' : '') + '</span>' + esc(s.name) +
+         '</span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
   return h + '</div>';
 }
 function setTaleSpire(on) { taleSpire = on; try { localStorage.setItem(inSymbiote ? 'taleSpireTray' : 'taleSpire', on ? '1' : '0'); } catch (e) {} }
@@ -298,8 +314,6 @@ function actions(c) {
     h += '<div class="row card"><span class="grow">' + esc(k.name) + ': ' + left + ' of ' + k.level + ' d' + k.hitDie + '</span>' +
          '<button class="edit" ' + (left > 0 ? '' : 'disabled') + ' onclick="spendHitDie(' + i + ')">Spend one</button></div>';
   });
-  h += '<h2 class="edit">Rest</h2><div class="row edit"><button onclick="if (confirm(\'Take a short rest?\')) send({op:\'rest\', kind:\'short\'})">Short rest</button>' +
-       '<button onclick="if (confirm(\'Take a long rest?\')) send({op:\'rest\', kind:\'long\'})">Long rest</button></div>';
   return h;
 }
 function spendHitDie(i) {
