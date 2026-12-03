@@ -417,8 +417,11 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons) 
     std::snprintf(label, sizeof(label), "%d / %d", hp, maxHp);
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, WithAlpha(p.background, 0.8f));
+    // The label sits on the bright fill unless the bar is nearly empty: dark text reads better there.
+    const bool onFill = fraction > 0.3f;
+    ImGui::PushStyleColor(ImGuiCol_Text, onFill ? ImVec4(0.07f, 0.06f, 0.05f, 1.0f) : p.text);
     ImGui::ProgressBar(fraction, ImVec2(barWidth, ImGui::GetFrameHeight()), label);
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleColor(3);
 
     int delta = 0;
     if (!quickButtons) {
