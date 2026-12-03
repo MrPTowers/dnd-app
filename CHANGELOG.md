@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.5 - 2026-12-02
+
+- Player page: removing a condition (or any change after picking from + Condition or Cast) shows right away. The dropdown kept the focus after a pick, which held back the page's updates until you clicked somewhere else (#182).
+
 ## 0.28.4 - 2026-12-02
 
 - Fixed the Windows build: a variable on the Characters page was named `far`, which Windows headers define as a macro.
