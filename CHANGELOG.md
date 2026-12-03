@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.6 - 2026-12-02
+
+- Saving throws have their own card, like D&D Beyond, in the app and on the player page (#183): each ability with its bonus, a filled circle when proficient and an empty one otherwise, click to roll. The check marks and dashes under the ability tiles are gone.
+
 ## 0.28.5 - 2026-12-02
 
 - Player page: removing a condition (or any change after picking from + Condition or Cast) shows right away. The dropdown kept the focus after a pick, which held back the page's updates until you clicked somewhere else (#182).

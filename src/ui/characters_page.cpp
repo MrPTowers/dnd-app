@@ -488,8 +488,51 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     }
 }
 
-void DrawScores(SheetState& s, dnd::Character& c) {
+// Saving throws in their own card: a filled circle for proficiency, click to roll.
+void DrawSaves(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
+    const char* names[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+    const float em = ImGui::GetFontSize();
+    ImGui::Spacing();
+    ui::BeginCard("saves", "Saving throws");
+    if (ImGui::BeginTable("saves_table", 3, ImGuiTableFlags_SizingStretchSame)) {
+        for (std::size_t i = 0; i < 6; ++i) {
+            const auto a = static_cast<dnd::Ability>(i);
+            ImGui::TableNextColumn();
+            ImGui::PushID(static_cast<int>(i));
+            bool proficient = c.saveProficient[i];
+            if (s.editing) {
+                if (ImGui::Checkbox("##saveprof", &proficient)) {
+                    c.saveProficient[i] = proficient;
+                    markDirty(s);
+                }
+                ui::Tooltip("Proficient in this saving throw");
+                ImGui::SameLine();
+            } else {
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                const ImVec2 centre(at.x + em * 0.35f, at.y + ImGui::GetTextLineHeight() / 2 + 1);
+                ImDrawList* draw = ImGui::GetWindowDrawList();
+                if (proficient)
+                    draw->AddCircleFilled(centre, em * 0.22f, ImGui::GetColorU32(p.accent));
+                else
+                    draw->AddCircle(centre, em * 0.22f, ImGui::GetColorU32(p.textMuted), 0, 1.2f);
+                ImGui::Dummy(ImVec2(em * 0.7f, 0));
+                ImGui::SameLine(0, em * 0.3f);
+            }
+            const std::string label = std::string(names[i]) + "  " + signedText(c.saveBonus(a));
+            ImGui::PushStyleColor(ImGuiCol_Text, proficient ? p.text : p.textMuted);
+            if (ImGui::Selectable(label.c_str(), false, 0, ImVec2(em * 4.5f, 0)))
+                roll(c, std::string(names[i]) + " save", d20(c.saveBonus(a)));
+            ImGui::PopStyleColor();
+            ui::Tooltip("Click: saving throw");
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    ui::EndCard();
+}
+
+void DrawScores(SheetState& s, dnd::Character& c) {
     const char* names[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
     const ImVec2 tile(ImGui::GetFontSize() * 4.6f, ImGui::GetFontSize() * 3.6f);
     for (std::size_t i = 0; i < 6; ++i) {
@@ -507,24 +550,11 @@ void DrawScores(SheetState& s, dnd::Character& c) {
                 markDirty(s);
             }
         }
-        // Save
-        bool proficient = c.saveProficient[i];
-        if (s.editing) {
-            if (ImGui::Checkbox("##saveprof", &proficient)) {
-                c.saveProficient[i] = proficient;
-                markDirty(s);
-            }
-            ImGui::SameLine();
-        }
-        const std::string save = std::string(proficient ? ICON_FA_CIRCLE_CHECK " " : ICON_FA_MINUS " ") + "Save " +
-                                 signedText(c.saveBonus(a));
-        ImGui::PushStyleColor(ImGuiCol_Text, proficient ? p.text : p.textMuted);
-        if (ImGui::SmallButton(save.c_str())) roll(c, std::string(names[i]) + " save", d20(c.saveBonus(a)));
-        ImGui::PopStyleColor();
         ImGui::EndGroup();
         ImGui::PopID();
         if (i < 5) ImGui::SameLine();
     }
+    DrawSaves(s, c);
 }
 
 void DrawSkills(SheetState& s, dnd::Character& c) {

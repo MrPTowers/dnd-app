@@ -139,6 +139,13 @@ table.spells select { max-width:100%; }
 @media (max-width:560px) { .wide { display:none; } }
 .ro .item button { pointer-events:none; }
 .ro table button.link { pointer-events:auto; }
+.savegrid { display:grid; grid-template-columns:repeat(3, 1fr); gap:4px 12px; }
+.save { background:none; border:none; text-align:left; padding:4px 6px; color:var(--muted); display:flex; align-items:center; gap:8px; }
+.save b { margin-left:auto; }
+.save.p { color:var(--text); font-weight:600; }
+.save .dot { width:.6em; height:.6em; border-radius:50%; border:1.5px solid var(--muted); flex:none; }
+.save.p .dot { background:var(--accent); border-color:var(--accent); }
+.ro .save { pointer-events:none; }
 .ro .edit { display:none !important; }
 .ro .tile, .ro .skill, .ro .card button, .ro table button, .ro .pip, .ro input, .ro .tiles button { pointer-events:none; }
 .jmap { position:relative; width:fit-content; margin:8px auto; }
@@ -333,11 +340,11 @@ function numbers(c, d) {
   for (let i = 0; i < 6; i++)
     h += '<div class="tile" onclick="check(' + d.modifiers[i] + ', \'' + ABIL[i] + ' check\')"><div class="k">' + ABIL[i] + '</div><div class="v">' +
          sign(d.modifiers[i]) + '</div><div class="s">' + c.abilities[i] + '</div></div>';
-  h += '</div><div class="tiles abil" style="margin-top:6px">';
+  h += '</div><div class="card saves"><h2 style="margin-top:0">Saving throws</h2><div class="savegrid">';
   for (let i = 0; i < 6; i++)
-    h += '<button onclick="check(' + d.saves[i] + ', \'' + ABIL[i] + ' save\')" style="' + (c.saveProficient[i] ? 'font-weight:600' : 'color:var(--muted)') + '">' +
-         (c.saveProficient[i] ? '● ' : '') + 'Save ' + sign(d.saves[i]) + '</button>';
-  h += '</div><h2>Skills</h2><div class="skills">';
+    h += '<button class="save' + (c.saveProficient[i] ? ' p' : '') + '" onclick="check(' + d.saves[i] + ', \'' + ABIL[i] + ' save\')"><span class="dot"></span>' +
+         ABIL[i] + ' <b>' + sign(d.saves[i]) + '</b></button>';
+  h += '</div></div><h2>Skills</h2><div class="skills">';
   for (const s of d.skills)
     h += '<div class="skill' + (s.level ? ' p' : '') + '"><span><span class="mark">' + (s.level === 2 ? '★' : s.level === 1 ? '●' : '') + '</span>' + esc(s.name) +
          '</span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
