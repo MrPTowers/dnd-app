@@ -109,4 +109,9 @@ struct TravelResult {
 double paceMph(TravelPace pace); // 2, 3 or 4 (the same in 2014 and 2024)
 TravelResult planTravel(const TravelPlan& plan);
 
+// The forced march rule for those DCs, in words: "Forced march: 2 Constitution saves each day, one
+// for each hour past 8 (hour 9: DC 11, hour 10: DC 12). Each failure means a level of exhaustion."
+// "" when there are none.
+std::string forcedMarchText(const std::vector<int>& dcs);
+
 } // namespace dnd

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.3 - 2026-12-02
+
+- Forced marches are explained in words (#166): past 8 travel hours the route window and the World page's travel calculator say how many Constitution saves that is, one for each hour past 8, with each hour's DC ("hour 9: DC 11, hour 10: DC 12"), and that each failure means a level of exhaustion.
+
 ## 0.28.2 - 2026-12-02
 
 - The route window's travel speed fields are wider and their numbers centred, so "3.0" no longer shows as "3.C" (#167).

@@ -975,9 +975,9 @@ void DrawTravel(ToolContext& ctx, WorldPageState& s) {
     ImGui::Text("%.1f mph, %.1f hours of travel: %d %s", r.mph, r.hours, r.days, r.days == 1 ? "day" : "days");
     if (!r.paceEffect.empty()) ImGui::TextColored(p.textMuted, "%s", r.paceEffect.c_str());
     if (!r.forcedMarchDcs.empty() && s.vehicle == 0) {
-        std::string dcs;
-        for (int dc : r.forcedMarchDcs) dcs += (dcs.empty() ? "" : ", ") + std::to_string(dc);
-        ImGui::TextColored(p.warning, "Forced march: CON saves DC %s each day (exhaustion on a failure)", dcs.c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, p.warning);
+        ImGui::TextWrapped("%s", dnd::forcedMarchText(r.forcedMarchDcs).c_str());
+        ImGui::PopStyleColor();
     }
     ImGui::BeginDisabled(!s.calendar.valid());
     if (ui::PrimaryButton(ICON_FA_ROUTE "  Travel (advance the clock)")) {
