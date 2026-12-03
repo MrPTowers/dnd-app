@@ -288,14 +288,34 @@ function pips(n, used, action) {
   return h;
 }
 
+let rest = null; // 'short' or 'long' while choosing
+function setRest(kind) { rest = kind; render(); }
+function restPanel(c) {
+  if (rest === 'long') {
+    const newer = c.edition === 2024;
+    const all = '<button ' + (newer ? 'class="primary" ' : '') + 'onclick="send({op:\'rest\', kind:\'long\', hitDice:\'all\'}); setRest(null)">All hit dice back (2024)</button>';
+    const half = '<button ' + (newer ? '' : 'class="primary" ') + 'onclick="send({op:\'rest\', kind:\'long\', hitDice:\'half\'}); setRest(null)">Half the hit dice back (2014)</button>';
+    return '<div class="card"><h2 style="margin-top:0">Long rest</h2><div class="row">' + (newer ? all + half : half + all) +
+           '<button onclick="setRest(null)">Cancel</button></div></div>';
+  }
+  let h = '<div class="card"><h2 style="margin-top:0">Short rest</h2><p class="muted small">Spend hit dice to heal (each rolls the die + CON; add the result with Heal), then finish the rest.</p>';
+  c.classes.forEach((k, i) => {
+    const left = k.level - k.hitDiceUsed;
+    h += '<div class="row item"><span class="grow">' + esc(k.name) + ': ' + left + ' of ' + k.level + ' d' + k.hitDie + ' left</span>' +
+         '<button ' + (left > 0 ? '' : 'disabled') + ' onclick="spendHitDie(' + i + ')">Spend one</button></div>';
+  });
+  return h + '<div class="row" style="margin-top:8px"><button class="primary" onclick="send({op:\'rest\', kind:\'short\'}); setRest(null)">Finish short rest</button>' +
+         '<button onclick="setRest(null)">Cancel</button></div></div>';
+}
 function header(c, d) {
   const initials = c.name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   const pic = portraits[c.name];
   let h = '<div class="sheethead">' + (pic ? '<img class="portrait" alt="" src="' + esc(pic) + '">' : '<div class="portrait">' + esc(initials) + '</div>') + '<div><h1>'  + esc(c.name) + '</h1><div class="muted">' +
     esc([(c.classes.length > 1 ? 'Level ' + d.level + ' ' : '') + d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div></div>' +
-    (own ? '<div class="tools edit"><button onclick="if (confirm(\'Take a short rest?\')) send({op:\'rest\', kind:\'short\'})">Short rest</button>' +
-      '<button onclick="if (confirm(\'Take a long rest?\')) send({op:\'rest\', kind:\'long\'})">Long rest</button>' +
+    (own ? '<div class="tools edit"><button onclick="setRest(\'short\')">Short rest</button>' +
+      '<button onclick="setRest(\'long\')">Long rest</button>' +
       '<button class="primary" onclick="startLevelUp()">Level up</button><button onclick="startEdit()">Edit sheet</button></div>' : '') + '</div>';
+  if (own && rest) h += restPanel(c);
   const pct = c.maxHp > 0 ? Math.max(0, Math.min(100, c.hp * 100 / c.maxHp)) : 0;
   h += '<div class="card"><div class="row"><div class="grow"><span class="muted small">HIT POINTS</span><br><span style="font-size:1.6em;font-family:Georgia,serif">' +
        c.hp + ' / ' + c.maxHp + '</span>' + (c.tempHp ? ' <span class="muted">+' + c.tempHp + ' temp</span>' : '') + '</div>' +
@@ -428,12 +448,6 @@ function actions(c) {
              pips(r.max, r.used, {op:'resource', index:i}) + '</div>';
       });
     }
-    h += '<h2>Hit dice</h2>';
-    c.classes.forEach((k, i) => {
-      const left = k.level - k.hitDiceUsed;
-      h += '<div class="row item"><span class="grow">' + esc(k.name) + ': ' + left + ' of ' + k.level + ' d' + k.hitDie + '</span>' +
-           '<button class="edit" ' + (left > 0 ? '' : 'disabled') + ' onclick="spendHitDie(' + i + ')">Spend one</button></div>';
-    });
   }
   return h;
 }
@@ -1534,7 +1548,7 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         if (kind == "short")
             shortRest(c);
         else if (kind == "long")
-            longRest(c);
+            longRest(c, text(j, "hitDice", 8) == "all");
         else
             return PlayerActionResult{};
         r.summary = "took a " + kind + " rest";

@@ -173,3 +173,13 @@ TEST(character_portraits) {
     c.portrait = "portraits/Brin.png";
     CHECK(dnd::portraitPath(c) == "/v/Characters/portraits/Brin.png");
 }
+
+TEST(long_rest_hit_dice_half_or_all) {
+    dnd::Character c;
+    c.classes = {{"Fighter", "", 6, 10, 6}};
+    dnd::longRest(c);
+    CHECK(c.classes[0].hitDiceUsed == 3); // 2014: half the level back
+    c.classes[0].hitDiceUsed = 6;
+    dnd::longRest(c, true);
+    CHECK(c.classes[0].hitDiceUsed == 0); // 2024: all of them
+}

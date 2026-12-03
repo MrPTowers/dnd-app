@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.8 - 2026-12-02
+
+- Hit dice belong to the short rest (#181). **Short rest** (in the app and on the player page) lists each class's hit dice with Spend one (rolls the die + CON; in the app the HP goes up by the result), then Finish short rest. The separate Hit dice section on the Actions tab is gone. **Long rest** asks how many hit dice come back: half (2014 rule) or all (2024 rule), with the character's own edition first. The cloud Worker is now version 5; the app updates it by itself.
+
 ## 0.28.7 - 2026-12-02
 
 - The HP bar's numbers are dark on the coloured fill, so they read clearly on the bright green (they stay light when the bar is nearly empty).

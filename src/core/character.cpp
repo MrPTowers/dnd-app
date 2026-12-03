@@ -188,14 +188,14 @@ void shortRest(Character& c) {
     applyPartyMember(c, m);
 }
 
-void longRest(Character& c) {
+void longRest(Character& c, bool allHitDice) {
     PartyMember m = toPartyMember(c);
     m.longRest();
     applyPartyMember(c, m);
     c.hp = c.maxHp;
     c.tempHp = 0;
     c.deathSaveSuccesses = c.deathSaveFailures = 0;
-    for (auto& k : c.classes) k.hitDiceUsed = std::max(0, k.hitDiceUsed - std::max(1, k.level / 2));
+    for (auto& k : c.classes) k.hitDiceUsed = allHitDice ? 0 : std::max(0, k.hitDiceUsed - std::max(1, k.level / 2));
 }
 
 bool characterHasSheet(const Character& c) {

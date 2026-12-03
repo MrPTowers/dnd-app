@@ -158,7 +158,8 @@ struct Character {
 // False (nothing spent) if none is left.
 bool spendSpellSlot(Character& c, int level);
 void shortRest(Character& c); // pact slots and short-rest resources
-void longRest(Character& c);  // HP, slots, resources, death saves and half the hit dice
+void longRest(Character& c,
+              bool allHitDice = false); // HP, slots, resources, death saves and half the hit dice (2014) or all (2024)
 
 // What a feature or spell takes to use, read from its text or casting time ("1 bonus action",
 // "As a reaction...", "you can use your action to..."): the first one the text mentions.
