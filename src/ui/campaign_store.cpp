@@ -296,6 +296,8 @@ std::string LayoutFolder(const std::string& kind) {
             return store.campaign->folder() + "/Sessions";
         return dnd::sessionFolder(vault);
     }
+    // Player characters belong to the campaign: its "PCs" folder.
+    if (kind == "pc") return store.active() ? store.campaign->folder() + "/PCs" : "PCs";
     // NPCs, shops, items and monsters are shared world material: never a campaign folder.
     std::string world = dnd::detectWorldFolder(vault);
     auto inCampaign = [&store](const std::string& folder) {

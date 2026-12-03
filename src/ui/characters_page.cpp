@@ -12,6 +12,7 @@
 #include "core/player_sheet.h"
 #include "core/process.h"
 #include "core/reference.h"
+#include "core/statblock.h"
 #include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
@@ -25,6 +26,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_store.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -33,6 +35,7 @@
 #include <portable-file-dialogs.h>
 
 #include <algorithm>
+#include <ctime>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -76,7 +79,10 @@ struct SheetState {
         bool attack = false;                         // a spell attack
         bool concentration = false;                  // its duration is "Concentration, ..."
     };
-    std::string concCheckFor; // the character who must make a concentration save (after damage)
+    std::string pcPromptName;  // the PC note prompt's character
+    int pcPromptLink = -1;     // the existing PC note picked in it
+    bool removePcNote = false; // the Remove dialog's "also the PC note"
+    std::string concCheckFor;  // the character who must make a concentration save (after damage)
     int concCheckDc = 0;
     std::map<std::string, SpellRow> spellRows; // "name|edition" -> the table's columns
     std::string levelUpSignature;              // what the level-up data was built for
@@ -251,6 +257,7 @@ void newCharacter(SheetState& s) {
         reload(s);
         s.selected = c.name;
         s.editing = true;
+        AskForPcNote(c.name);
     } else {
         Toast("Couldn't create the character: " + error, ToastKind::Error);
     }
@@ -1637,6 +1644,62 @@ void DrawNotes(SheetState& s, dnd::Character& c) {
 void DrawPlayerLink(SheetState& s, dnd::Character& c);
 
 // The header bar: portrait, name and class line; rests and the sheet's tools on the right.
+
+// Moves a vault note to the vault's .trash folder (like Obsidian's "move to Obsidian trash").
+bool moveNoteToVaultTrash(const std::string& relativePath, std::string* error) {
+    namespace fs = std::filesystem;
+    const fs::path vault = fs::u8path(settings().vaultPath);
+    const fs::path from = vault / fs::u8path(relativePath);
+    const fs::path trash = vault / ".trash";
+    std::error_code ec;
+    fs::create_directories(trash, ec);
+    fs::path to = trash / from.filename();
+    for (int n = 2; fs::exists(to, ec) && n < 1000; ++n)
+        to = trash / fs::u8path(from.stem().u8string() + " " + std::to_string(n) + from.extension().u8string());
+    fs::rename(from, to, ec);
+    if (ec) {
+        fs::copy_file(from, to, ec);
+        if (!ec) fs::remove(from, ec);
+    }
+    if (ec && error) *error = ec.message();
+    return !ec;
+}
+
+// Removing a character: the file, and (if asked) its PC note to the vault's .trash.
+void DrawRemoveCharacter(SheetState& s, const dnd::Character& c) {
+    if (!ImGui::BeginPopupModal("Remove character###remove_character", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    const Palette& p = palette();
+    CampaignStore& store = campaigns();
+    const dnd::VaultNoteRef* note = nullptr;
+    for (const auto& ref : store.pcNotes)
+        if (!c.pcNote.empty() && ref.title == c.pcNote) note = &ref;
+    ImGui::Text("Remove %s?", c.name.c_str());
+    ImGui::TextColored(p.textMuted, "Deletes the character file.");
+    if (note)
+        ImGui::Checkbox(("Also move the PC note (" + note->relativePath + ") to the vault's .trash").c_str(),
+                        &s.removePcNote);
+    else
+        s.removePcNote = false;
+    ImGui::Spacing();
+    if (ui::DangerButton("Remove")) {
+        std::string error;
+        if (s.removePcNote && note && !moveNoteToVaultTrash(note->relativePath, &error))
+            Toast("Couldn't move the PC note: " + error, ToastKind::Error);
+        else if (s.removePcNote && note)
+            Toast("Moved " + note->relativePath + " to the vault's .trash", ToastKind::Info);
+        dnd::PartyMember m;
+        m.file = c.file;
+        store.campaign->removeMember(m);
+        store.reload();
+        vaultStore().refreshSoon();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
@@ -1795,15 +1858,10 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     }
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_TRASH, "Remove this character")) {
-        const std::string file = c.file, name = c.name;
-        ui::RequestConfirm("Remove " + name + "?", "Deletes the character file. The PC note is not touched.", "Remove",
-                           [file] {
-                               dnd::PartyMember m;
-                               m.file = file;
-                               campaigns().campaign->removeMember(m);
-                               campaigns().reload();
-                           });
+        s.removePcNote = false;
+        ImGui::OpenPopup("Remove character###remove_character");
     }
+    DrawRemoveCharacter(s, c);
     ui::EndHeaderBar();
 }
 
@@ -1820,6 +1878,98 @@ std::string& characterToOpen() {
 } // namespace
 
 void OpenCharacterSheet(const std::string& name) { characterToOpen() = name; }
+
+std::string& pcNotePromptFor() {
+    static std::string name;
+    return name;
+}
+void AskForPcNote(const std::string& name) { pcNotePromptFor() = name; }
+
+// The vault's PC template ("Template, PC" in a Templates folder), filled in for the title and today.
+std::string filledPcTemplate(const std::string& title) {
+    if (!vaultStore().ready()) return "";
+    const dnd::VaultIndex& vault = vaultStore().index();
+    for (const auto& folder : vault.folders()) {
+        if (folder != "Templates" && folder.rfind("Templates/", 0) != 0) continue;
+        if (const auto text = vault.text(folder + "/Template, PC.md")) {
+            char date[16];
+            const std::time_t now = std::time(nullptr);
+            std::strftime(date, sizeof(date), "%Y-%m-%d", std::localtime(&now));
+            return dnd::applyTemplate(*text, title, date);
+        }
+    }
+    return "";
+}
+
+// After New character or an import: create the PC note in the campaign, link an existing one, or skip.
+void DrawPcNotePrompt(SheetState& s) {
+    if (!pcNotePromptFor().empty() && !ImGui::IsPopupOpen("PC note###pc_note_prompt")) {
+        s.pcPromptName = pcNotePromptFor();
+        s.pcPromptLink = -1;
+        ImGui::OpenPopup("PC note###pc_note_prompt");
+    }
+    pcNotePromptFor().clear();
+    if (!ImGui::BeginPopupModal("PC note###pc_note_prompt", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    const Palette& p = palette();
+    CampaignStore& store = campaigns();
+    auto it = std::find_if(s.characters.begin(), s.characters.end(),
+                           [&s](const dnd::Character& c) { return c.name == s.pcPromptName; });
+    if (it == s.characters.end() || !store.active()) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    dnd::Character& c = *it;
+    const std::string folder = LayoutFolder("pc");
+    const std::string title = dnd::safeNoteName(c.name);
+    ImGui::Text("Give %s a PC note in the vault?", c.name.c_str());
+    ImGui::TextColored(p.textMuted, "Its summary (class, level, AC, HP, scores) stays in sync with the sheet.");
+    ImGui::Spacing();
+    const auto link = [&](const std::string& note) {
+        c.pcNote = note;
+        markDirty(s);
+        Toast(c.name + " is linked to [[" + note + "]]", ToastKind::Success);
+        ImGui::CloseCurrentPopup();
+    };
+    if (ui::PrimaryButton((ICON_FA_PLUS "  Create " + folder + "/" + title + ".md").c_str())) {
+        const std::string rel = folder + "/" + title + ".md";
+        const std::string path =
+            (std::filesystem::u8path(settings().vaultPath) / std::filesystem::u8path(rel)).u8string();
+        std::error_code ec;
+        std::filesystem::create_directories(std::filesystem::u8path(path).parent_path(), ec);
+        std::string error;
+        if (std::filesystem::exists(std::filesystem::u8path(path), ec)) {
+            link(title); // already there: just link it
+        } else if (dnd::writeFileAtomic(path, dnd::newPcNoteText(filledPcTemplate(title), c), &error)) {
+            vaultStore().refreshSoon();
+            store.reload();
+            link(title);
+        } else {
+            Toast("Couldn't create the PC note: " + error, ToastKind::Error);
+        }
+    }
+    if (!store.pcNotes.empty()) {
+        if (s.pcPromptLink < 0)
+            for (std::size_t i = 0; i < store.pcNotes.size(); ++i)
+                if (store.pcNotes[i].title == title) s.pcPromptLink = static_cast<int>(i);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+        const char* shown = s.pcPromptLink >= 0 && s.pcPromptLink < static_cast<int>(store.pcNotes.size())
+                                ? store.pcNotes[static_cast<std::size_t>(s.pcPromptLink)].title.c_str()
+                                : "An existing PC note...";
+        if (ImGui::BeginCombo("##pc_link", shown)) {
+            for (std::size_t i = 0; i < store.pcNotes.size(); ++i)
+                if (ImGui::Selectable(store.pcNotes[i].title.c_str(), static_cast<int>(i) == s.pcPromptLink))
+                    s.pcPromptLink = static_cast<int>(i);
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(s.pcPromptLink < 0);
+        if (ImGui::Button(ICON_FA_LINK "  Link")) link(store.pcNotes[static_cast<std::size_t>(s.pcPromptLink)].title);
+        ImGui::EndDisabled();
+    }
+    if (ImGui::Button("Skip")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
 void StartNewCharacter() { newRequested() = true; }
 std::string TakeCharacterToOpen() { return std::exchange(characterToOpen(), std::string()); }
 
@@ -2297,6 +2447,7 @@ void DrawCharactersPage(ToolContext& ctx) {
         return;
     }
     if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
+    DrawPcNotePrompt(s);
     if (getenv("DND_CHANGES") && ImGui::GetFrameCount() == 5) OpenCharacterSheet(getenv("DND_CHANGES"));
     if (const auto wanted = TakeCharacterToOpen(); !wanted.empty()) {
         s.selected = wanted;

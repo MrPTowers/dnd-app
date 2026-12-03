@@ -245,3 +245,15 @@ TEST(concentration_starts_and_ends) {
     dnd::applyPlayerAction(c, R"({"op":"condition","name":"Stunned","add":true})");
     CHECK(c.concentration.empty());
 }
+
+TEST(new_pc_note_text) {
+    dnd::Character c;
+    c.name = "Leif";
+    c.classes = {{"Sorcerer", "", 5, 6, 0}};
+    c.armorClass = 12;
+    std::string text = dnd::newPcNoteText("", c);
+    CHECK(text.find("  - pc") != std::string::npos && text.find("# Leif") != std::string::npos);
+    // A template without the tag gets it.
+    text = dnd::newPcNoteText("---\ntags:\n  - character\n---\n# Leif\n\n## Character Info\n", c);
+    CHECK(text.find("  - pc") != std::string::npos && text.find("## Character Info") != std::string::npos);
+}

@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.21 - 2026-12-03
+
+- Characters and their PC notes are linked both ways (#185):
+  - A new character (New character, or a D&D Beyond import with no note of the same name) asks whether to create its PC note in the campaign's PCs folder (from your "Template, PC" when the vault has one), link an existing PC note, or skip.
+  - Removing a character asks whether to also move its PC note to the vault's .trash folder (unchecked by default).
+  - The note's summary keeps following the sheet as before.
+
 ## 0.28.20 - 2026-12-03
 
 - Quick wins for the sheet and the player page (#184):
