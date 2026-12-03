@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.15 - 2026-12-03
+
+- Milestone or XP leveling, chosen per campaign on the party overview (#179). It's saved as `leveling` in Campaign.md, and milestone stays the default. With XP:
+  - Award XP gives the party experience, split evenly or the full amount each, and says who can level up.
+  - Each sheet shows progress to the next level with a + XP button.
+  - The player page shows the same progress, and its Level up button lights up once the next level is reached.
+
 ## 0.28.14 - 2026-12-03
 
 - The player page's dice roller moved into a sidebar on the left (#177), mirroring the party rolls on the right. It holds the dice tray, modifier, formula box, saved rolls and your latest rolls, and replaces the Dice tab. It's open by default on wide screens and remembers whether you closed it. On phones it slides in from a Dice button. It only shows on your own character.
