@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.27.6 - 2026-12-02
+
+- Style overhaul (#173): on the player page, armor class sits in a shield and the other numbers in framed boxes. The Actions tab has the filter chips, attacks roll from framed hit and damage boxes, and features and spells are grouped as actions, bonus actions and reactions, with the standard actions in combat. Spells are a table per level with their slots in the header (casting time, range, attack or save DC, and an effect box that rolls), and a click opens the spell's text. Features are grouped by where they come from, with proficiencies and languages in their own panel. The app works out these details and sends them with the sheet, so the cloud pages show them too.
+
 ## 0.27.5 - 2026-12-02
 
 - Style overhaul (#172): portraits. A D&D Beyond import's avatar is downloaded once into the campaign's `Characters/portraits/` folder and shown in the sheet's header (initials without one); **Portrait...** in edit mode picks an image instead. A **Rolls** panel beside the sheet lists the character's rolls, the DM's and the player's, newest first (the dice button in the header hides it). Rolls from the sheet now say whose they are in toasts and the history.

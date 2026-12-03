@@ -3,6 +3,8 @@
 #include "core/character.h"
 #include "core/player_sheet.h"
 
+#include <nlohmann/json.hpp>
+
 #include <string>
 
 namespace {
@@ -237,4 +239,21 @@ TEST(player_sheet_level_up_edit) {
     // Undo: back to level 3, and HP no higher than the old max.
     CHECK(dnd::undoPlayerChange(c, 0));
     CHECK(c.level() == 3 && c.maxHp == 24 && c.hp == 24 && c.playerChanges.empty());
+}
+
+TEST(player_sheet_json_spell_and_feature_details) {
+    dnd::Character c;
+    c.name = "Ash";
+    c.classes = {{"Wizard", "", 3, 6, 0}};
+    c.spells = {{"Fire Bolt", 0, false, false, "", ""}};
+    c.features = {{"Arcane Recovery", "Wizard 1", "Once a day as an action you recover slots."}};
+    const std::string text =
+        "# Fire Bolt\n\n*Evocation cantrip*\n\n**Casting Time:** 1 action  \n**Range:** 120 feet  \n\n"
+        "Make a ranged spell attack. It takes 1d10 fire damage.\n";
+    const auto j = nlohmann::json::parse(dnd::playerSheetJson(c, {{"Fire Bolt", text}}, {}));
+    const auto& s = j["character"]["spells"][0];
+    CHECK(s["time"] == "1 action" && s["range"] == "120 feet" && s["school"] == "Evocation cantrip");
+    CHECK(s["attack"] == true && s["save"] == "" && s["dice"] == "1d10" && s["activation"] == 1);
+    const auto& f = j["character"]["features"][0];
+    CHECK(f["activation"] == 1 && f["group"] == 0);
 }

@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <random>
+#include <regex>
 #include <set>
 #include <sstream>
 
@@ -34,9 +35,9 @@ main { max-width:60em; margin:0 auto; padding:12px 16px 7em; }
 h1 { font-family:Georgia, serif; color:var(--accent); margin:.1em 0 0; font-size:1.9em; }
 h2 { font-size:.8em; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:1.2em 0 .4em; }
 .muted { color:var(--muted); } .small { font-size:.85em; }
-.card, .sheethead { --cut:8px; position:relative; isolation:isolate; padding:10px 12px; margin:8px 0; background:var(--frame);
+.card, .sheethead, .tile { --cut:8px; position:relative; isolation:isolate; padding:10px 12px; margin:8px 0; background:var(--frame);
   clip-path:polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
-.card::before, .sheethead::before { content:''; position:absolute; inset:1px; z-index:-1; background:var(--surface);
+.card::before, .sheethead::before, .tile::before { content:''; position:absolute; inset:1px; z-index:-1; background:var(--surface);
   clip-path:polygon(calc(var(--cut) - .5px) 0, calc(100% - var(--cut) + .5px) 0, 100% calc(var(--cut) - .5px), 100% calc(100% - var(--cut) + .5px), calc(100% - var(--cut) + .5px) 100%, calc(var(--cut) - .5px) 100%, 0 calc(100% - var(--cut) + .5px), 0 calc(var(--cut) - .5px)); }
 .sheethead { --frame:#8a6d3b; display:flex; gap:14px; align-items:center; flex-wrap:wrap; padding:12px 14px; }
 .sheethead::before { background:#0f0c0a; }
@@ -54,7 +55,10 @@ button.bad { color:var(--bad); } button.ok { color:var(--ok); }
 button.link { background:none; border:none; padding:2px 4px; color:var(--text); text-align:left; }
 input[type=number] { width:5.5em; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(5.4em, 1fr)); gap:8px; }
-.tile { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:6px; text-align:center; cursor:pointer; }
+.tile { --cut:6px; margin:0; padding:6px; text-align:center; cursor:pointer; }
+.tile:not(.static):hover::before { background:var(--raised); }
+.tile.shield { --frame:#8a6d3b; padding-bottom:18px; clip-path:polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%); }
+.tile.shield::before { clip-path:polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%); }
 .tile .k { font-size:.75em; color:var(--muted); text-transform:uppercase; }
 .tile .v { font-family:Georgia, serif; font-size:1.6em; }
 .tile .s { font-size:.8em; color:var(--accent); }
@@ -93,6 +97,19 @@ img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto;
 .shown { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
 .shown button { border-radius:999px; }
 .shown button.on { background:var(--accent); color:#1b140c; border-color:var(--accent); font-weight:600; }
+.box { border-color:#8a6d3b; border-radius:4px; min-width:2.8em; padding:2px 8px; font-weight:600; display:inline-block; text-align:center; }
+.box.static { border:1px solid #8a6d3b; background:var(--raised); cursor:default; }
+.item { border-bottom:1px solid var(--line); padding:6px 2px; }
+.lvlhead { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:1.2em; }
+.lvlhead h2 { margin:0; }
+table.spells { table-layout:fixed; width:100%; }
+table.spells td { vertical-align:middle; overflow-wrap:anywhere; }
+table.spells th:nth-child(1) { width:30%; } table.spells th:nth-child(2) { width:14%; } table.spells th:nth-child(3) { width:16%; }
+table.spells th:nth-child(4), table.spells th:nth-child(5) { width:12%; } table.spells th:nth-child(6) { width:16%; }
+table.spells select { max-width:100%; }
+@media (max-width:560px) { .wide { display:none; } }
+.ro .item button { pointer-events:none; }
+.ro table button.link { pointer-events:auto; }
 .ro .edit { display:none !important; }
 .ro .tile, .ro .skill, .ro .card button, .ro table button, .ro .pip, .ro input, .ro .tiles button { pointer-events:none; }
 .jmap { position:relative; width:fit-content; margin:8px auto; }
@@ -263,7 +280,7 @@ function hp(op) {
 
 function numbers(c, d) {
   let h = '<div class="tiles">' +
-    '<div class="tile static"><div class="k">AC</div><div class="v">' + c.armorClass + '</div></div>' +
+    '<div class="tile static shield"><div class="k">AC</div><div class="v">' + c.armorClass + '</div></div>' +
     '<div class="tile" onclick="check(' + d.initiative + ', \'Initiative\')"><div class="k">Initiative</div><div class="v">' + sign(d.initiative) + '</div></div>' +
     '<div class="tile static"><div class="k">Speed</div><div class="v">' + c.speed + '</div><div class="s">ft.</div></div>' +
     '<div class="tile static"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
@@ -287,33 +304,89 @@ function numbers(c, d) {
 }
 function setTaleSpire(on) { taleSpire = on; try { localStorage.setItem(inSymbiote ? 'taleSpireTray' : 'taleSpire', on ? '1' : '0'); } catch (e) {} }
 
+let actFilter = 0;
+try { actFilter = parseInt(localStorage.getItem('actFilter') || '0', 10) || 0; } catch (e) {}
+const ACT_CHIPS = ['All', 'Attack', 'Action', 'Bonus action', 'Reaction', 'Other', 'Limited use'];
+const STANDARD = [['Attack', 'Make a weapon or unarmed attack.'], ['Dash', 'Move up to your speed again this turn.'],
+  ['Disengage', 'Moving doesn\'t provoke opportunity attacks this turn.'],
+  ['Dodge', 'Attacks against you have disadvantage and you have advantage on DEX saves until your next turn.'],
+  ['Help', 'Give an ally advantage on their next check or attack.'], ['Hide', 'Make a DEX (Stealth) check to hide.'],
+  ['Ready', 'Choose an action and a trigger; use your reaction to take it when the trigger happens.'],
+  ['Search', 'Make a WIS (Perception) or INT (Investigation) check.']];
+const STANDARD_2014 = [['Use an Object', 'Use an object that needs an action.']];
+const STANDARD_2024 = [['Influence', 'Make a CHA or WIS check to sway a creature.'], ['Magic', 'Cast a spell, use a magic item or a magical feature.'],
+  ['Study', 'Make an INT check to recall or work out something.'], ['Utilize', 'Use an object that needs an action.']];
+function setActFilter(i) { actFilter = i; try { localStorage.setItem('actFilter', i); } catch (e) {} render(); }
+function rollBox(formula, label, text) {
+  return '<button class="box" onclick=\'roll(' + esc(JSON.stringify(formula)) + ', ' + esc(JSON.stringify(label)) + ')\'>' + esc(text) + '</button>';
+}
+function checkBox(bonus, label) {
+  return '<button class="box" onclick=\'check(' + bonus + ', ' + esc(JSON.stringify(label)) + ')\'>' + sign(bonus) + '</button>';
+}
+function detailsCard(id, title, sub, body) {
+  return '<details class="item" ' + (open.has(id) ? 'open' : '') + ' ontoggle=\'toggle(this, ' + esc(JSON.stringify(id)) + ')\'><summary>' + esc(title) +
+         (sub ? ' <span class="muted small">' + esc(sub) + '</span>' : '') + '</summary>' + body + '</details>';
+}
+// The Hit / DC and Effect boxes of a spell.
+function spellBoxes(s, d) {
+  const hit = s.attack ? checkBox(d.spellAttack, s.name + ' attack') : s.save ? '<span class="box static">' + esc(s.save) + ' ' + d.spellDc + '</span>' : '';
+  return [hit, s.dice ? rollBox(s.dice, s.name, s.dice) : ''];
+}
+
 function actions(c) {
-  let h = '';
-  if (c.attacks.length) {
-    h += '<table><tr><th>Attack</th><th>Hit / DC</th><th>Damage</th><th>Range</th></tr>';
-    for (const a of c.attacks) {
-      const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null;
-      const dmg = damageFormula(a.damage);
-      h += '<tr><td>' + esc(a.name) + (a.notes ? '<div class="muted small">' + esc(a.notes) + '</div>' : '') + '</td><td>' +
-           (hit !== null ? '<button onclick=\'check(' + hit + ', ' + esc(JSON.stringify(a.name + ' attack')) + ')\'>' + esc(a.toHit) + '</button>' : esc(a.toHit)) + '</td><td>' +
-           (dmg ? '<button onclick=\'roll(' + esc(JSON.stringify(dmg)) + ', ' + esc(JSON.stringify(a.name + ' damage')) + ')\'>' + esc(a.damage) + '</button>' : esc(a.damage)) +
-           '</td><td class="muted">' + esc(a.range) + '</td></tr>';
+  const f = actFilter, d = derive(c);
+  let h = '<div class="shown chips">' + ACT_CHIPS.map((n, i) => '<button class="' + (f === i ? 'on' : '') + '" onclick="setActFilter(' + i + ')">' + n + '</button>').join('') + '</div>';
+  if (f === 0 || f === 1) {
+    if (c.attacks.length) {
+      h += '<table><tr><th>Attack</th><th>Hit / DC</th><th>Damage</th><th class="wide">Range</th></tr>';
+      for (const a of c.attacks) {
+        const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null;
+        const dmg = damageFormula(a.damage);
+        h += '<tr><td>' + esc(a.name) + (a.notes ? '<div class="muted small">' + esc(a.notes) + '</div>' : '') + '</td><td>' +
+             (hit !== null ? checkBox(hit, a.name + ' attack') : esc(a.toHit)) + '</td><td>' +
+             (dmg ? rollBox(dmg, a.name + ' damage', a.damage) : esc(a.damage)) + '</td><td class="muted wide">' + esc(a.range) + '</td></tr>';
+      }
+      h += '</table>';
+    } else if (f === 1) h += '<p class="muted">No attacks.</p>';
+  }
+  for (const [id, kind, title] of [[2, 1, 'Actions'], [3, 2, 'Bonus actions'], [4, 3, 'Reactions']]) {
+    if (f !== 0 && f !== id) continue;
+    const feats = c.features.map((x, i) => [x, i]).filter(([x]) => x.activation === kind);
+    const spells = c.spells.filter(s => s.activation === kind && (s.level === 0 || s.prepared || s.alwaysPrepared));
+    if (!feats.length && !spells.length && kind === 2) { if (f === id) h += '<p class="muted">No bonus actions.</p>'; continue; }
+    h += '<h2>' + title + '</h2>';
+    for (const [x, i] of feats) h += detailsCard('act:' + i, x.name, x.source, '<div class="pre small">' + esc(x.text) + '</div>');
+    for (const s of spells) {
+      const [hit, eff] = spellBoxes(s, d);
+      h += '<div class="row item"><span class="grow">' + esc(s.name) + ' <span class="muted small">' + (s.level ? 'Level ' + s.level + ' spell' : 'Cantrip') + '</span></span>' + hit + eff + '</div>';
     }
-    h += '</table>';
-  } else h += '<p class="muted">No attacks.</p>';
-  if (c.resources.length) {
-    h += '<h2>Limited-use features</h2>';
-    c.resources.forEach((r, i) => {
-      h += '<div class="row card"><span class="grow">' + esc(r.name) + ' <span class="muted small">' + (r.shortRest ? 'short rest' : 'long rest') + '</span></span>' +
-           pips(r.max, r.used, {op:'resource', index:i}) + '</div>';
+    if (kind === 1) {
+      const list = STANDARD.concat(c.edition === 2024 ? STANDARD_2024 : STANDARD_2014);
+      h += detailsCard('act:standard', 'Actions in combat', '', list.map(([n, t]) => '<div class="small"><b>' + n + '</b> <span class="muted">' + t + '</span></div>').join(''));
+    }
+    if (kind === 3) h += '<div class="item small"><b>Opportunity Attack</b> <span class="muted">When a creature you can see leaves your reach, make one melee attack against it.</span></div>';
+  }
+  if (f === 0 || f === 5) {
+    if (c.customRolls.length) {
+      h += '<h2>Other</h2>';
+      for (const r of c.customRolls) h += '<div class="row item"><span class="grow">' + esc(r.name) + '</span>' + rollBox(r.formula, r.name, r.formula) + '</div>';
+    } else if (f === 5) h += '<p class="muted">No saved rolls. Save some on the Dice tab.</p>';
+  }
+  if (f === 0 || f === 6) {
+    if (c.resources.length) {
+      h += '<h2>Limited-use features</h2>';
+      c.resources.forEach((r, i) => {
+        h += '<div class="row item"><span class="grow">' + esc(r.name) + ' <span class="muted small">' + (r.shortRest ? 'short rest' : 'long rest') + '</span></span>' +
+             pips(r.max, r.used, {op:'resource', index:i}) + '</div>';
+      });
+    }
+    h += '<h2>Hit dice</h2>';
+    c.classes.forEach((k, i) => {
+      const left = k.level - k.hitDiceUsed;
+      h += '<div class="row item"><span class="grow">' + esc(k.name) + ': ' + left + ' of ' + k.level + ' d' + k.hitDie + '</span>' +
+           '<button class="edit" ' + (left > 0 ? '' : 'disabled') + ' onclick="spendHitDie(' + i + ')">Spend one</button></div>';
     });
   }
-  h += '<h2>Hit dice</h2>';
-  c.classes.forEach((k, i) => {
-    const left = k.level - k.hitDiceUsed;
-    h += '<div class="row card"><span class="grow">' + esc(k.name) + ': ' + left + ' of ' + k.level + ' d' + k.hitDie + '</span>' +
-         '<button class="edit" ' + (left > 0 ? '' : 'disabled') + ' onclick="spendHitDie(' + i + ')">Spend one</button></div>';
-  });
   return h;
 }
 function spendHitDie(i) {
@@ -323,32 +396,42 @@ function spendHitDie(i) {
   roll('1d' + k.hitDie + (con ? sign(con) : ''), 'Hit die');
 }
 
+function castControl(c, s, i) {
+  if (!own) return '';
+  if (s.level === 0) return '<button onclick="send({op:\'cast\', index:' + i + ', level:0})">Cast</button>';
+  let cast = '<select onchange="if (this.value) send({op:\'cast\', index:' + i + ', level:+this.value}); this.value=\'\'"><option value="">Cast</option>';
+  for (let l = s.level; l <= 9; l++) {
+    const left = (c.slotsMax[l - 1] - c.slotsUsed[l - 1]) + (c.pactLevel === l ? c.pactSlots - c.pactUsed : 0);
+    if (c.slotsMax[l - 1] > 0 || c.pactLevel === l) cast += '<option value="' + l + '"' + (left > 0 ? '' : ' disabled') + '>Level ' + l + ' (' + left + ' left)</option>';
+  }
+  return cast + '</select>';
+}
+function toggleSpell(id) { if (open.has(id)) open.delete(id); else open.add(id); render(); }
 function spells(c, d) {
   let h = '';
-  if (c.spellcastingAbility) h += '<p>Spell attack ' + sign(d.spellAttack) + ' · Save DC ' + d.spellDc + '</p>';
-  for (let i = 0; i < 9; i++)
-    if (c.slotsMax[i] > 0) h += '<div class="row">Level ' + (i + 1) + ' ' + pips(c.slotsMax[i], c.slotsUsed[i], {op:'slot', level:i + 1}) + '</div>';
-  if (c.pactSlots > 0) h += '<div class="row">Pact (level ' + c.pactLevel + ') ' + pips(c.pactSlots, c.pactUsed, {op:'pact'}) + '</div>';
+  if (c.spellcastingAbility)
+    h += '<div class="row"><span class="muted">Spell attack</span>' + checkBox(d.spellAttack, 'Spell attack') +
+         '<span class="muted" style="margin-left:12px">Save DC</span><span class="box static">' + d.spellDc + '</span></div>';
   const sorted = c.spells.map((s, i) => [s, i]).sort((a, b) => a[0].level - b[0].level);
-  let level = -1;
-  for (const [s, i] of sorted) {
-    if (s.level !== level) { level = s.level; h += '<h2>' + (level === 0 ? 'Cantrips' : 'Level ' + level) + '</h2>'; }
-    const text = sheet.spellText[s.name];
-    let cast = '';
-    if (s.level === 0) cast = '<button onclick="send({op:\'cast\', index:' + i + ', level:0})">Cast</button>';
-    else {
-      cast = '<select onchange="if (this.value) send({op:\'cast\', index:' + i + ', level:+this.value}); this.value=\'\'"><option value="">Cast</option>';
-      for (let l = s.level; l <= 9; l++) {
-        const left = (c.slotsMax[l - 1] - c.slotsUsed[l - 1]) + (c.pactLevel === l ? c.pactSlots - c.pactUsed : 0);
-        if (c.slotsMax[l - 1] > 0 || c.pactLevel === l) cast += '<option value="' + l + '"' + (left > 0 ? '' : ' disabled') + '>Level ' + l + ' (' + left + ' left)</option>';
-      }
-      cast += '</select>';
+  const levels = new Set(sorted.map(x => x[0].level));
+  for (let l = 1; l <= 9; l++) if (c.slotsMax[l - 1] > 0 || (c.pactLevel === l && c.pactSlots > 0)) levels.add(l);
+  for (const level of [...levels].sort((a, b) => a - b)) {
+    h += '<div class="lvlhead"><h2>' + (level === 0 ? 'Cantrips' : 'Level ' + level) + '</h2>';
+    if (level > 0 && c.slotsMax[level - 1] > 0) h += '<span class="row">' + pips(c.slotsMax[level - 1], c.slotsUsed[level - 1], {op:'slot', level}) + '</span>';
+    if (level > 0 && c.pactLevel === level && c.pactSlots > 0) h += '<span class="row"><span class="muted small">Pact</span> ' + pips(c.pactSlots, c.pactUsed, {op:'pact'}) + '</span>';
+    h += '</div>';
+    const rows = sorted.filter(x => x[0].level === level);
+    if (!rows.length) continue;
+    h += '<table class="spells"><tr><th>Name</th><th class="wide">Time</th><th class="wide">Range</th><th>Hit / DC</th><th>Effect</th><th></th></tr>';
+    for (const [s, i] of rows) {
+      const id = 'spell:' + s.name, isOpen = open.has(id), text = (sheet.spellText[s.name] || '').replace(/^---[\s\S]*?\n---\s*/, '');
+      const [hit, eff] = spellBoxes(s, d);
+      h += '<tr><td><button class="link" onclick=\'toggleSpell(' + esc(JSON.stringify(id)) + ')\'>' +
+           (s.level > 0 ? (s.prepared || s.alwaysPrepared ? '● ' : '○ ') : '') + esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + '</div></td>' +
+           '<td class="muted small wide">' + esc(s.time || '') + '</td><td class="muted small wide">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td>' + castControl(c, s, i) + '</td></tr>';
+      if (isOpen) h += '<tr><td colspan="6">' + (text ? '<div class="pre small">' + esc(text) + '</div>' : '<p class="muted small">No details available.</p>') + '</td></tr>';
     }
-    if (!own) cast = '';
-    const id = 'spell:' + s.name;
-    h += '<details ' + (open.has(id) ? 'open' : '') + ' ontoggle=\'toggle(this, ' + esc(JSON.stringify(id)) + ')\'><summary><span class="row" style="display:inline-flex;width:calc(100% - 1.5em)"><span class="grow">' +
-         (s.level > 0 ? (s.prepared || s.alwaysPrepared ? '● ' : '○ ') : '') + esc(s.name) + ' <span class="muted small">' + esc(s.source) + '</span></span>' + cast + '</span></summary>' +
-         (text ? '<div class="pre small">' + esc(text) + '</div>' : '<p class="muted small">No details available.</p>') + '</details>';
+    h += '</table>';
   }
   if (!c.spells.length) h += '<p class="muted">No spells.</p>';
   return h;
@@ -419,15 +502,19 @@ function saveRoll() {
   if (name !== null) send({op:'addRoll', name:name.trim() || f, formula:f});
 }
 
+const FEATURE_GROUPS = ['Class features', 'Species traits', 'Feats', 'Background', 'Other'];
 function features(c) {
   let h = '';
+  for (let g = 0; g < FEATURE_GROUPS.length; g++) {
+    const list = c.features.map((f, i) => [f, i]).filter(([f]) => (f.group == null ? 4 : f.group) === g);
+    if (!list.length) continue;
+    h += '<h2>' + FEATURE_GROUPS[g] + '</h2>';
+    for (const [f, i] of list) h += detailsCard('feature:' + i, f.name, f.source, '<div class="pre small">' + esc(f.text) + '</div>');
+  }
+  if (!c.features.length) h += '<p class="muted">No features.</p>';
   const lists = [['Armor', c.armorProficiencies], ['Weapons', c.weaponProficiencies], ['Tools', c.toolProficiencies], ['Languages', c.languages], ['Senses', c.senses]];
-  for (const [label, list] of lists) if (list && list.length) h += '<div><span class="muted">' + label + ':</span> ' + esc(list.join(', ')) + '</div>';
-  h += '<h2>Features and traits</h2>';
-  c.features.forEach((f, i) => {
-    const id = 'feature:' + i;
-    h += '<details ' + (open.has(id) ? 'open' : '') + ' ontoggle="toggle(this, \'' + id + '\')"><summary>' + esc(f.name) + ' <span class="muted small">' + esc(f.source) + '</span></summary><div class="pre small">' + esc(f.text) + '</div></details>';
-  });
+  const prof = lists.filter(([, list]) => list && list.length).map(([label, list]) => '<div><span class="muted">' + label + ':</span> ' + esc(list.join(', ')) + '</div>').join('');
+  if (prof) h += '<div class="card"><h2 style="margin-top:0">Proficiencies and languages</h2>' + prof + '</div>';
   return h;
 }
 
@@ -832,6 +919,50 @@ std::string newPlayerToken() {
     return token;
 }
 
+namespace {
+
+// "**Casting Time:** 1 action" -> "1 action" from a spell's reference text, "" if missing.
+std::string factFrom(const std::string& text, const std::string& name) {
+    const std::string key = "**" + name + ":** ";
+    const auto at = text.find(key);
+    if (at == std::string::npos) return "";
+    const auto start = at + key.size();
+    std::string value = text.substr(start, text.find('\n', start) - start);
+    while (!value.empty() && value.back() == ' ') value.pop_back();
+    return value;
+}
+
+// What the page's spells table and Actions tab show for a spell, from its reference text.
+void addSpellInfo(json& spell, const std::string& text) {
+    spell["time"] = factFrom(text, "Casting Time");
+    spell["range"] = factFrom(text, "Range");
+    spell["activation"] = static_cast<int>(activationOf(spell["time"].get<std::string>()));
+    const auto subtitle = text.find("\n*");
+    if (subtitle != std::string::npos) { // "*1st-level evocation*" or "*Level 1 Evocation (Wizard)*"
+        const auto end = text.find('*', subtitle + 2);
+        spell["school"] = end == std::string::npos ? "" : text.substr(subtitle + 2, end - subtitle - 2);
+    }
+    static const std::pair<const char*, const char*> saves[] = {
+        {"Strength saving throw", "STR"},     {"Dexterity saving throw", "DEX"}, {"Constitution saving throw", "CON"},
+        {"Intelligence saving throw", "INT"}, {"Wisdom saving throw", "WIS"},    {"Charisma saving throw", "CHA"}};
+    spell["save"] = "";
+    for (const auto& [phrase, ability] : saves)
+        if (text.find(phrase) != std::string::npos) {
+            spell["save"] = ability;
+            break;
+        }
+    spell["attack"] = text.find("spell attack") != std::string::npos;
+    // The first dice in the description (after the facts block).
+    const auto facts = text.rfind(":** ");
+    const auto body = facts == std::string::npos ? 0 : text.find('\n', facts);
+    static const std::regex dice(R"(\b(\d+d\d+(?:\s*\+\s*\d+)?)\b)");
+    std::smatch m;
+    const std::string rest = body == std::string::npos ? "" : text.substr(body);
+    spell["dice"] = std::regex_search(rest, m, dice) ? std::regex_replace(m[1].str(), std::regex("\\s+"), "") : "";
+}
+
+} // namespace
+
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls, bool owner) {
     // The page's own shape (arrays by ability / level / coin), independent of the file format.
@@ -890,13 +1021,13 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     character["customRolls"] = json::array();
     for (const auto& r : c.customRolls) character["customRolls"].push_back({{"name", r.name}, {"formula", r.formula}});
     character["spells"] = json::array();
-    for (const auto& sp : c.spells)
-        character["spells"].push_back({{"name", sp.name},
-                                       {"level", sp.level},
-                                       {"prepared", sp.prepared},
-                                       {"alwaysPrepared", sp.alwaysPrepared},
-                                       {"source", sp.source},
-                                       {"notes", sp.notes}});
+    for (const auto& sp : c.spells) {
+        json spell{{"name", sp.name},         {"level", sp.level},
+                   {"prepared", sp.prepared}, {"alwaysPrepared", sp.alwaysPrepared},
+                   {"source", sp.source},     {"notes", sp.notes}};
+        if (const auto it = spellText.find(sp.name); it != spellText.end()) addSpellInfo(spell, it->second);
+        character["spells"].push_back(spell);
+    }
     character["items"] = json::array();
     for (const auto& it : c.items)
         character["items"].push_back({{"name", it.name},
@@ -906,7 +1037,11 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                       {"attuned", it.attuned}});
     character["features"] = json::array();
     for (const auto& f : c.features)
-        character["features"].push_back({{"name", f.name}, {"source", f.source}, {"text", f.text}});
+        character["features"].push_back({{"name", f.name},
+                                         {"source", f.source},
+                                         {"text", f.text},
+                                         {"activation", static_cast<int>(activationOf(f.text))},
+                                         {"group", static_cast<int>(featureGroup(c, f))}});
     json spells = json::object();
     for (const auto& s : c.spells)
         if (const auto it = spellText.find(s.name); it != spellText.end()) spells[s.name] = it->second;
