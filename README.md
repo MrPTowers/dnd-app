@@ -111,7 +111,10 @@ The **Characters** page shows each character's sheet: hit points with damage and
 the other key numbers, ability scores, saves and skills (click any of them to roll), and tabs for
 actions, spells, inventory, features and notes. Rolls go to the roll history. Spells show their
 5etools text and **Cast** spends a slot. Short and long rests restore what they should. The pencil
-makes everything editable, and changes save by themselves.
+makes everything editable, and changes save by themselves. The character's rolls (yours and the
+player's) are listed in the **Rolls** panel beside the sheet; the dice button in the header hides it.
+The portrait comes from the D&D Beyond import (downloaded once into `Characters/portraits/`), or pick
+an image with **Portrait...** while editing.
 
 Each character can have a **player link** (the link icon on the sheet): a private page with that
 character's sheet, for the player's phone or laptop. It works while the app shares the Player View

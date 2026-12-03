@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.27.5 - 2026-12-02
+
+- Style overhaul (#172): portraits. A D&D Beyond import's avatar is downloaded once into the campaign's `Characters/portraits/` folder and shown in the sheet's header (initials without one); **Portrait...** in edit mode picks an image instead. A **Rolls** panel beside the sheet lists the character's rolls, the DM's and the player's, newest first (the dice button in the header hides it). Rolls from the sheet now say whose they are in toasts and the history.
+
 ## 0.27.4 - 2026-12-02
 
 - Style overhaul (#172): the Features tab groups features by where they come from (class, species, feats, background, other), each in its own collapsible section. Proficiencies and languages sit in their own panel.

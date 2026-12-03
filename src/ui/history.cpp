@@ -128,7 +128,7 @@ bool RollToHistory(const std::string& formula, const std::string& pageId, RollTa
     const auto expression = dnd::DiceExpression::parse(formula);
     if (!expression) return false;
     if (RollsGoToTaleSpire(target) && SendRollToTaleSpire(name, formula, pageId)) return true;
-    rollInApp(*expression, pageId, "");
+    rollInApp(*expression, pageId, name);
     return true;
 }
 

@@ -35,8 +35,8 @@ const char* OtherRollTargetHint();
 bool SendRollToTaleSpire(const std::string& name, const std::string& formula, const std::string& pageId);
 
 // Rolls a Dice Roller formula ("4d6kh3", "1d20+5"), shows the breakdown in a toast and adds it
-// to the history under `pageId`; or sends it to TaleSpire, depending on `target`. Returns false
-// (and does nothing) if the formula doesn't parse.
+// to the history under `pageId` (as "<name>: <breakdown>" when named); or sends it to TaleSpire, depending on `target`.
+// Returns false (and does nothing) if the formula doesn't parse.
 bool RollToHistory(const std::string& formula, const std::string& pageId, RollTarget target = RollTarget::Default,
                    const std::string& name = "");
 
