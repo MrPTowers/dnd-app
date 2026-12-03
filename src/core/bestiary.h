@@ -40,6 +40,7 @@ struct Monster {
     int legendaryResistances = 0; // per day (from "Legendary Resistance (3/Day)")
     bool hasLair = false;
     std::string reprintedAs;               // "Goblin Warrior|XMM" if a newer version exists
+    std::string edition;                   // 5etools "edition": "one" (2024), "classic" (2014) or ""
     std::vector<std::string> environments; // "forest", "underdark", "planar" ... (lower case)
 
     std::string key() const { return name + "|" + source; }
@@ -53,7 +54,11 @@ std::vector<Monster> parseBestiary(const std::vector<std::string>& jsonTexts,
 // Monsters for one rules edition: 2014 hides the 2024 Monster Manual (XMM) and other 2024
 // books; 2024 hides monsters that were reprinted in a 2024 book.
 bool monsterInEdition(const Monster& m, int edition);
+// True for the 2024 core books (XMM, XPHB, XDMG). Prefer editionOf when the entry is at hand.
 bool is2024Source(const std::string& source);
+// An entry's rules edition (2014 or 2024): its 5etools "edition" field when set ("one" = 2024,
+// "classic" = 2014), else from its book (is2024Source).
+int editionOf(const std::string& editionField, const std::string& source);
 
 // "1/4" -> 0.25, "10" -> 10. -1 when unknown.
 double challengeValue(const std::string& cr);

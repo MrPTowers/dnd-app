@@ -104,3 +104,20 @@ TEST(reference_quick_reference_sections) {
     CHECK(dnd::refKindForTag("quickref") == dnd::RefKind::QuickRef);
     fs::remove_all(dir);
 }
+
+TEST(reference_edition_field) {
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, R"({
+      "background":[{"name":"Sailor","source":"EFA","edition":"one"},{"name":"Sailor","source":"HB"},
+                    {"name":"Squire","source":"XPHB","edition":"classic"}]})");
+    const auto* modern = data.find(dnd::RefKind::Background, "Sailor", "", true);
+    const auto* classic = data.find(dnd::RefKind::Background, "Sailor", "", false);
+    CHECK(modern && modern->source == "EFA" && modern->edition() == 2024);
+    CHECK(classic && classic->source == "HB" && classic->edition() == 2014);
+    const auto* squire = data.find(dnd::RefKind::Background, "Squire");
+    CHECK(squire && squire->edition() == 2014); // the field wins over the 2024 book
+    // The 2014 filter hides entries marked "one", even from books outside the 2024 core.
+    const auto old = dnd::searchReference(data, dnd::RefKind::Background, "", 2014, {}, {});
+    CHECK(old.size() == 2 && old[0]->source == "HB" && old[1]->name == "Squire");
+    CHECK(dnd::referenceNoteText(*modern).find("edition: 2024") != std::string::npos);
+}

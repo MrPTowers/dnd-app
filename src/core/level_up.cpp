@@ -107,7 +107,7 @@ json classJson(const RefEntry& e, int maxLevel, const std::string& subclass) {
         if (n.kind != EntryNode::Kind::Section || !n.collapsible) continue;
         std::string name, source;
         splitSource(n.name, name, source);
-        if (is2024Source(source) != (e.edition() == 2024)) continue;
+        if ((n.edition ? n.edition : editionOf("", source)) != e.edition()) continue;
         for (const auto& f : n.children) {
             std::string ignored;
             const int level = featureLevel(f.name, ignored);

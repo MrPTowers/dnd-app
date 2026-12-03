@@ -147,6 +147,16 @@ TEST(loot_magic_variants) {
     CHECK(armor && armor->attunement == "by a fighter");
     CHECK(dnd::resolveVariant(items, *armor, rng) == "+1 Chain Mail");
 
+    // The "edition" field decides when present: a classic variant from an unlisted book takes 2014 bases.
+    dnd::ItemData marked;
+    CHECK(dnd::parseItemVariants(marked, base,
+                                 R"json({"magicvariant": [{"name": "+2 Weapon", "edition": "one",
+                                   "requires": [{"weapon": true}], "excludes": {"net": true},
+                                   "inherits": {"namePrefix": "+2 ", "source": "HB", "rarity": "rare"}}]})json",
+                                 error));
+    const auto modern = dnd::variantBases(marked, marked.variants[0]);
+    CHECK(modern.size() == 1 && modern[0]->source == "XPHB");
+
     dnd::LootItem loot;
     loot.name = "+1 Longsword";
     loot.variant = "+1 Weapon";

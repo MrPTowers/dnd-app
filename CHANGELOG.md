@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.19 - 2026-12-03
+
+- Rules edition now follows the 5etools `edition` field ("one" = 2024, "classic" = 2014) when an entry has one, and falls back to the book list (XPHB, XDMG, XMM) otherwise. This fixes 2024 content from other books being shown as 2014, for example the EFA Artificer, the FRHoF and other 2024 subclasses, races and backgrounds.
+  - A 2014 character's Artificer now uses TCE, so Manage spells shows the right prepared-spell limit (half level + INT modifier, not the 2024 table).
+  - A 2024 class's subclass level counts only subclasses marked 2024.
+  - The Reference page's 2014/2024 filter, magic weapon/armor bases and the blacksmith's stock use the field too, as do monsters that carry it (homebrew).
+
 ## 0.28.18 - 2026-12-03
 
 - Homebrew subclasses work better (#186, Tenzin and Leif):

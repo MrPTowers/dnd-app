@@ -444,6 +444,7 @@ Monster toMonster(const json& j) {
     Monster m;
     m.name = str(j, "name", "");
     m.source = str(j, "source", "");
+    m.edition = str(j, "edition", "");
     std::vector<std::string> sizes;
     if (j.contains("size") && j["size"].is_array())
         for (const auto& s : j["size"])
@@ -581,12 +582,18 @@ bool is2024Source(const std::string& source) {
     return sources.count(source) > 0;
 }
 
+int editionOf(const std::string& editionField, const std::string& source) {
+    if (editionField == "one") return 2024;
+    if (editionField == "classic") return 2014;
+    return is2024Source(source) ? 2024 : 2014;
+}
+
 bool monsterInEdition(const Monster& m, int edition) {
     if (edition == 2024) {
         const auto bar = m.reprintedAs.find('|');
         return m.reprintedAs.empty() || !is2024Source(bar == std::string::npos ? "" : m.reprintedAs.substr(bar + 1));
     }
-    return !is2024Source(m.source);
+    return editionOf(m.edition, m.source) != 2024;
 }
 
 double challengeValue(const std::string& cr) {

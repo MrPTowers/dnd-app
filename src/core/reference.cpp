@@ -229,6 +229,7 @@ RefEntry baseEntry(RefKind kind, const json& j) {
     r.source = str(j, "source");
     r.page = num(j, "page");
     r.reprinted = isReprinted(j);
+    r.editionField = str(j, "edition");
     if (j.contains("entries")) r.body = nodesOf(j["entries"]);
     return r;
 }
@@ -593,6 +594,7 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
             sub.kind = EntryNode::Kind::Section;
             sub.collapsible = true;
             sub.name = str(s, "name") + " (" + str(s, "source") + ")";
+            sub.edition = editionOf(str(s, "edition"), str(s, "source"));
             std::vector<const json*> sf;
             for (const auto& f : subFeatures)
                 if (str(f, "className") == r.name && str(f, "subclassShortName") == str(s, "shortName") &&
@@ -816,7 +818,7 @@ std::optional<RefKind> refKindForTag(const std::string& tag) {
     return it->second;
 }
 
-int RefEntry::edition() const { return is2024Source(source) ? 2024 : 2014; }
+int RefEntry::edition() const { return editionOf(editionField, source); }
 
 const RefEntry* ReferenceData::find(RefKind kind, const std::string& name, const std::string& source,
                                     bool prefer2024) const {
@@ -839,6 +841,7 @@ void addMonsters(ReferenceData& data, const std::vector<Monster>& monsters) {
         r.name = m.name;
         r.source = m.source;
         r.reprinted = !m.reprintedAs.empty();
+        r.editionField = m.edition;
         r.subtitle = m.sizeType;
         r.filters["cr"] = m.challenge;
         const std::string type = m.sizeType.substr(m.sizeType.find(' ') + 1);

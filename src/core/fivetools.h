@@ -111,6 +111,7 @@ struct BaseItem {
     std::string name;
     std::string source;
     std::string type;                  // "M", "LA", "A|XPHB" (as written, with the book for 2024 types)
+    std::string edition;               // 5etools "edition": "one" (2024), "classic" (2014) or ""
     std::map<std::string, bool> flags; // weapon, armor, sword, net, ...
     int valueCp = 0;
 };
@@ -119,6 +120,7 @@ struct BaseItem {
 struct MagicVariant {
     std::string name;
     std::string source;
+    std::string edition; // 5etools "edition": "one" (2024), "classic" (2014) or ""
     std::vector<std::map<std::string, std::string>> requirements; // any one must match ("weapon" -> "true")
     std::map<std::string, std::vector<std::string>> excludes;     // none may match
     std::string prefix, suffix, rarity, attunement;

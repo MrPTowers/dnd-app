@@ -21,6 +21,7 @@ struct EntryNode {
     std::string name; // Section / Inset / list item title
     std::vector<EntryNode> children;
     bool collapsible = false; // Section shown folded (e.g. subclasses)
+    int edition = 0;          // a folded subclass: its rules edition (2014 / 2024), 0 otherwise
     // Table
     std::string caption;
     std::vector<std::string> columns;
@@ -71,9 +72,10 @@ struct RefEntry {
     std::string subtitle;                       // "3rd-level evocation", "Wondrous item, rare"
     std::string section;                        // QuickRef: "Combat", "DM Screen: Running the Game", ...
     int sectionOrder = 0;                       // QuickRef: book order of the section
+    std::string editionField;                   // 5etools "edition": "one", "classic" or "" (not given)
 
     std::string key() const { return name + "|" + source; }
-    int edition() const; // 2024 for the 2024 books, else 2014
+    int edition() const; // 2014 or 2024: the "edition" field when given, else by book (editionOf)
 };
 
 struct ReferenceData {

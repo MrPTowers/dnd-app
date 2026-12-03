@@ -308,7 +308,7 @@ Shop generateShop(const ItemData& items, ShopKind kind, Settlement settlement, c
     if (kind == ShopKind::Blacksmith)
         for (const auto& b : items.baseItems) {
             const bool gear = b.flags.count("weapon") || b.flags.count("armor") || b.type.rfind('S', 0) == 0;
-            const bool modern = is2024Source(b.source);
+            const bool modern = editionOf(b.edition, b.source) == 2024;
             const bool wanted =
                 sources.empty() || std::any_of(sources.begin(), sources.end(),
                                                [&](const std::string& s) { return is2024Source(s) == modern; });
