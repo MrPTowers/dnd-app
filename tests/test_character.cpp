@@ -143,3 +143,17 @@ TEST(character_activation_from_text) {
           Activation::Reaction);
     CHECK(dnd::activationOf("You have darkvision.") == Activation::None);
 }
+
+TEST(character_feature_groups) {
+    dnd::Character c;
+    c.classes = {{"Artificer", "Battle Smith", 3, 8, 0}};
+    c.species = "Metallic Dragonborn";
+    c.background = "Hermit";
+    using G = dnd::FeatureGroup;
+    CHECK(dnd::featureGroup(c, {"Magical Tinkering", "Artificer 1", ""}) == G::Class);
+    CHECK(dnd::featureGroup(c, {"Steel Defender", "Battle Smith 3", ""}) == G::Class);
+    CHECK(dnd::featureGroup(c, {"Breath Weapon", "Metallic Dragonborn", ""}) == G::Species);
+    CHECK(dnd::featureGroup(c, {"Alert", "Feat", ""}) == G::Feat);
+    CHECK(dnd::featureGroup(c, {"Discovery", "Hermit", ""}) == G::Background);
+    CHECK(dnd::featureGroup(c, {"Blessing", "", ""}) == G::Other);
+}

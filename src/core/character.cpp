@@ -110,6 +110,25 @@ Activation activationOf(const std::string& text) {
     return found;
 }
 
+FeatureGroup featureGroup(const Character& c, const CharacterFeature& f) {
+    std::string source = f.source, lower;
+    for (char ch : source) lower += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (lower.empty()) return FeatureGroup::Other;
+    const auto startsWith = [&lower](const std::string& name) {
+        std::string n;
+        for (char ch : name) n += static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return !n.empty() && lower.rfind(n, 0) == 0;
+    };
+    if (lower == "feat" || lower.rfind("feat", 0) == 0 || lower.find(" feat") != std::string::npos)
+        return FeatureGroup::Feat;
+    for (const auto& k : c.classes)
+        if (startsWith(k.name) || startsWith(k.subclass)) return FeatureGroup::Class;
+    if (startsWith(c.species) || lower.find("species") != std::string::npos || lower.find("race") != std::string::npos)
+        return FeatureGroup::Species;
+    if (startsWith(c.background) || lower.find("background") != std::string::npos) return FeatureGroup::Background;
+    return FeatureGroup::Other;
+}
+
 bool spendSpellSlot(Character& c, int level) {
     if (level < 1 || level > 9) return false;
     const auto i = static_cast<std::size_t>(level - 1);
