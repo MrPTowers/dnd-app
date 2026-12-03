@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 4;
+export const VERSION = 5;
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -367,7 +367,7 @@ export function applyAction(c, a) {
         c.hp = c.maxHp;
         c.tempHp = 0;
         c.deathSaveSuccesses = c.deathSaveFailures = 0;
-        for (const k of c.classes) k.hitDiceUsed = Math.max(0, k.hitDiceUsed - Math.max(1, Math.floor(k.level / 2)));
+        for (const k of c.classes) k.hitDiceUsed = a.hitDice === 'all' ? 0 : Math.max(0, k.hitDiceUsed - Math.max(1, Math.floor(k.level / 2)));
       } else {
         return false;
       }

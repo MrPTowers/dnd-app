@@ -1489,19 +1489,56 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     // On the name's row, so a long class line below never runs under them.
     ImGui::SetCursorPos(
         ImVec2(std::max(d + em * 8, ImGui::GetWindowWidth() - width - st.WindowPadding.x), st.WindowPadding.y));
-    if (ImGui::Button(shortLabel)) {
-        dnd::shortRest(c);
-        markDirty(s);
-        Toast(c.name + " took a short rest", ToastKind::Success);
+    if (ImGui::Button(shortLabel)) ImGui::OpenPopup("short_rest");
+    ui::Tooltip("Short rest: spend hit dice, then pact slots and short-rest features come back");
+    if (ImGui::BeginPopup("short_rest")) {
+        ImGui::TextColored(p.textMuted, "Spend hit dice to heal (each rolls the die + CON), then finish the rest.");
+        const int con = c.modifier(dnd::Con);
+        for (std::size_t i = 0; i < c.classes.size(); ++i) {
+            auto& k = c.classes[i];
+            ImGui::PushID(static_cast<int>(i));
+            const int left = k.level - k.hitDiceUsed;
+            ImGui::Text("%s: %d of %d d%d left", k.name.c_str(), left, k.level, k.hitDie);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(left <= 0);
+            if (ImGui::SmallButton("Spend one")) {
+                const std::string formula = "1d" + std::to_string(k.hitDie) + (con ? signedText(con) : "");
+                const std::string result = RollInApp(formula, kPage, c.name + ": Hit die");
+                const auto eq = result.rfind("= ");
+                const int healed = eq == std::string::npos ? 0 : std::max(0, std::atoi(result.c_str() + eq + 2));
+                ++k.hitDiceUsed;
+                c.hp = std::min(c.maxHp, c.hp + healed);
+                markDirty(s);
+            }
+            ImGui::EndDisabled();
+            ImGui::PopID();
+        }
+        if (ui::PrimaryButton("Finish short rest")) {
+            dnd::shortRest(c);
+            markDirty(s);
+            Toast(c.name + " took a short rest", ToastKind::Success);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
-    ui::Tooltip("Short rest: pact slots and short-rest features");
     ImGui::SameLine();
-    if (ImGui::Button(longLabel)) {
-        dnd::longRest(c);
-        markDirty(s);
-        Toast(c.name + " took a long rest", ToastKind::Success);
+    if (ImGui::Button(longLabel)) ImGui::OpenPopup("long_rest");
+    ui::Tooltip("Long rest: HP, slots, features and hit dice");
+    if (ImGui::BeginPopup("long_rest")) {
+        ImGui::TextColored(p.textMuted, "Hit dice back on this long rest:");
+        const auto take = [&](bool all) {
+            dnd::longRest(c, all);
+            markDirty(s);
+            Toast(c.name + " took a long rest", ToastKind::Success);
+            ImGui::CloseCurrentPopup();
+        };
+        // The character's own rules first.
+        const bool newer = c.edition == 2024;
+        if (ui::PrimaryButton(newer ? "All of them (2024)" : "Half of them (2014)")) take(newer);
+        ImGui::SameLine();
+        if (ImGui::Button(newer ? "Half of them (2014)" : "All of them (2024)")) take(!newer);
+        ImGui::EndPopup();
     }
-    ui::Tooltip("Long rest: HP, slots, features and half the hit dice");
     ImGui::SameLine(0, st.ItemSpacing.x * 3);
     if (ui::IconButton(ICON_FA_DICE, s.feedOpen ? "Hide the roll feed" : "Show the roll feed", s.feedOpen))
         s.feedOpen = !s.feedOpen;
