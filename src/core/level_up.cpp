@@ -115,12 +115,22 @@ json classJson(const RefEntry& e, int maxLevel, const std::string& subclass) {
         }
     }
     if (subclassLevel == 0) subclassLevel = 3;
+    // The character's subclass: an exact name first ("Way of the Four Elements: Remastered" must not
+    // pick up "Way of the Four Elements"), else one name containing the other.
+    bool exact = false;
+    for (const auto& n : e.body) {
+        if (n.kind != EntryNode::Kind::Section || !n.collapsible || subclass.empty()) continue;
+        std::string name, source;
+        splitSource(n.name, name, source);
+        exact |= equalsIgnoreCase(name, subclass);
+    }
     for (const auto& n : e.body) {
         if (n.kind != EntryNode::Kind::Section || !n.collapsible) continue;
         std::string name, source;
         splitSource(n.name, name, source);
         const bool mine =
-            !subclass.empty() && (containsIgnoreCase(name, subclass) || containsIgnoreCase(subclass, name));
+            !subclass.empty() && (exact ? equalsIgnoreCase(name, subclass)
+                                        : containsIgnoreCase(name, subclass) || containsIgnoreCase(subclass, name));
         if (!subclass.empty() && !mine) continue;
         const int upTo = mine ? maxLevel : std::min(maxLevel, subclassLevel);
         subs.push_back({{"name", name}, {"source", source}, {"features", features(n.children, upTo)}});
@@ -141,15 +151,15 @@ json spellList(const ReferenceData& data, const std::string& className, int edit
         if (e.kind != RefKind::Spell) continue;
         if (edition == 2024 ? e.reprinted : e.edition() == 2024) continue;
         const auto cls = e.filters.find("class");
-        if (cls == e.filters.end()) continue;
+        if (cls == e.filters.end() && className != "*") continue;
         bool listed = false;
         std::size_t start = 0;
-        while (start <= cls->second.size() && !listed) { // "Bard, Sorcerer, Wizard"
+        while (className != "*" && start <= cls->second.size() && !listed) { // "Bard, Sorcerer, Wizard"
             const auto comma = std::min(cls->second.find(',', start), cls->second.size());
             listed = equalsIgnoreCase(trim(cls->second.substr(start, comma - start)), className);
             start = comma + 1;
         }
-        if (!listed) continue;
+        if (!listed && className != "*") continue;
         const auto lv = e.filters.find("level");
         const int level = lv == e.filters.end() ? 0 : leadingNumber(lv->second, 0); // "Cantrip" -> 0
         out.push_back(json::array({e.name, level}));
@@ -207,6 +217,9 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
             addSpells(*e, edition);
         }
     }
+    // Every spell of each edition ("<edition>|*"): the fallback for a class without a list (a homebrew
+    // caster, or a subclass that casts from a class that doesn't).
+    for (const int edition : editions) spells[std::to_string(edition) + "|*"] = spellList(data, "*", edition);
     return json{{"classes", classes}, {"spells", spells}}.dump();
 }
 

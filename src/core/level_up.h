@@ -5,7 +5,7 @@
 //   {"classes":[{"name","source","edition","hitDie","subclassLevel",
 //                "features":[{"level","name","text"}],
 //                "subclasses":[{"name","source","features":[...]}]}],
-//    "spells":{"<edition>|<class>":[["Fireball",3], ...]}}
+//    "spells":{"<edition>|<class>":[["Fireball",3], ...], "<edition>|*":[every spell]}}
 // Classes in the party come with all their features: the character's own subclass in full, or
 // every subclass up to the level it's chosen at when they have none yet. The other classes (for
 // multiclassing) only have their level 1 features. Each class lists its spells.
