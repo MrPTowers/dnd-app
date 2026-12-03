@@ -59,7 +59,9 @@ struct SheetState {
     bool dirty = false;
     double dirtyAt = 0;
     int hpAmount = 1;
-    int maxHpChange = 0; // the Max HP popup's value
+    int maxHpChange = 0;     // the Max HP popup's value
+    int xpAward = 0;         // the Award XP / Add XP popups' value
+    bool xpLeveling = false; // the campaign levels by XP (Campaign.md "leveling: xp"), else by milestone
     std::string newSpell;
     std::string openSpell; // spell whose details are shown
     // Player pages
@@ -100,6 +102,7 @@ void reload(SheetState& s) {
     CampaignStore& store = campaigns();
     s.generation = store.generation;
     s.characters = store.active() ? store.campaign->loadCharacters() : std::vector<dnd::Character>{};
+    s.xpLeveling = store.active() && dnd::toLower(dnd::trim(store.campaign->property("leveling"))) == "xp";
     s.stamps.clear();
     for (const auto& c : s.characters) s.stamps.push_back(dnd::fileStamp(c.file));
     if (!s.characters.empty() &&
@@ -356,6 +359,50 @@ void DrawIdentity(SheetState& s, dnd::Character& c) { // edit mode (the header b
 
 void DrawResourcePips(SheetState& s, int max, int& used, const char* id);
 
+// XP leveling: progress to the next level, Add XP, and a note once the next level is reached.
+void DrawExperience(SheetState& s, dnd::Character& c, float dpi) {
+    const Palette& p = palette();
+    const int level = c.level();
+    const int from = dnd::xpForLevel(level), to = dnd::xpForLevel(level + 1);
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(p.textMuted, "Experience");
+    ImGui::SameLine(0, 12 * dpi);
+    char text[64];
+    if (to > 0) {
+        std::snprintf(text, sizeof(text), "%d / %d XP", c.experience, to);
+        const float fraction =
+            std::clamp(static_cast<float>(c.experience - from) / static_cast<float>(to - from), 0.0f, 1.0f);
+        ImGui::ProgressBar(fraction, ImVec2(ImGui::GetFontSize() * 10, 0), text);
+    } else {
+        std::snprintf(text, sizeof(text), "%d XP (level 20)", c.experience);
+        ImGui::TextUnformatted(text);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton(ICON_FA_PLUS " XP")) {
+        s.xpAward = 0;
+        ImGui::OpenPopup("add_xp");
+    }
+    ui::Tooltip("Add experience to this character (Award XP on the party overview gives it to everyone)");
+    if (ImGui::BeginPopup("add_xp")) {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        const bool enter = ImGui::InputInt("##add_xp", &s.xpAward, 50, 500, ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::SameLine();
+        if (ui::PrimaryButton("Add") || enter) {
+            c.experience = std::clamp(c.experience + s.xpAward, 0, 10000000);
+            markDirty(s);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    if (const int reached = dnd::levelForXp(c.experience); reached > level) {
+        ImGui::SameLine(0, 12 * dpi);
+        ImGui::TextColored(p.accent, ICON_FA_ARROW_UP " Ready for level %d", reached > level + 1 ? reached : level + 1);
+        ui::Tooltip("Level up on the player page, or add the level to the classes in Edit");
+    }
+}
+
 void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     const Palette& p = palette();
     const ImVec2 tile(ImGui::GetFontSize() * 5.2f, ImGui::GetFontSize() * 3.6f);
@@ -547,6 +594,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         ImGui::EndDisabled();
         ui::Tooltip("Bring back every hit die (without resting)");
     }
+    if (s.xpLeveling) DrawExperience(s, c, dpi);
 }
 
 // Saving throws in their own card: a filled circle for proficiency, click to roll.
@@ -1681,6 +1729,58 @@ namespace {
 
 // One card per character: HP, AC, conditions, passive scores, inspiration and languages.
 // Clicking "Sheet" opens the character; `inWindow` is the pop-out window (no pop-out button).
+// How the campaign levels up (milestone or XP, kept in Campaign.md) and, with XP, awarding it.
+void DrawLevelingControls(SheetState& s) {
+    if (!campaigns().active()) return;
+    ImGui::SameLine(0, ImGui::GetFontSize() * 1.5f);
+    const char* modes[] = {"Milestone", "XP"};
+    int mode = s.xpLeveling ? 1 : 0;
+    if (ui::SegmentedControl("leveling", modes, 2, &mode)) {
+        std::string error;
+        if (campaigns().campaign->setProperty("leveling", mode == 1 ? "xp" : "milestone", &error))
+            s.xpLeveling = mode == 1;
+        else
+            Toast("Couldn't save the leveling choice: " + error, ToastKind::Error);
+    }
+    ui::Tooltip("How this campaign levels up: at milestones the DM picks, or by experience points");
+    if (!s.xpLeveling || s.characters.empty()) return;
+    ImGui::SameLine();
+    if (ImGui::Button(ICON_FA_STAR "  Award XP")) {
+        s.xpAward = 0;
+        ImGui::OpenPopup("award_xp");
+    }
+    if (ImGui::BeginPopup("award_xp")) {
+        ImGui::TextColored(palette().textMuted, "Experience for the whole party (%zu characters)", s.characters.size());
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::InputInt("##award", &s.xpAward, 50, 500);
+        s.xpAward = std::clamp(s.xpAward, 0, 1000000);
+        const int party = static_cast<int>(s.characters.size());
+        const auto award = [&](int each) {
+            std::vector<std::string> ready;
+            for (std::size_t i = 0; i < s.characters.size(); ++i) {
+                auto& c = s.characters[i];
+                const int before = dnd::levelForXp(c.experience);
+                c.experience = std::min(c.experience + each, 10000000);
+                if (dnd::levelForXp(c.experience) > before && dnd::levelForXp(c.experience) > c.level())
+                    ready.push_back(c.name);
+                saveNow(s, c, i, false);
+            }
+            Toast("Each character gets " + std::to_string(each) + " XP", ToastKind::Success);
+            for (const auto& name : ready) Toast(name + " can level up", ToastKind::Info);
+            ImGui::CloseCurrentPopup();
+        };
+        ImGui::BeginDisabled(s.xpAward <= 0);
+        if (ui::PrimaryButton(("Split: " + std::to_string(s.xpAward / party) + " each").c_str()))
+            award(s.xpAward / party);
+        ui::Tooltip("Divide it evenly (an encounter's XP)");
+        ImGui::SameLine();
+        if (ImGui::Button(("Each gets " + std::to_string(s.xpAward)).c_str())) award(s.xpAward);
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+}
+
 void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
@@ -1692,6 +1792,7 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
         if (ImGui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Pop out")) s.partyWindow = true;
         ui::Tooltip("Open the party overview in its own window");
     }
+    DrawLevelingControls(s);
     if (s.characters.empty()) {
         ImGui::TextColored(p.textMuted, "No characters yet.");
         return;
@@ -2001,8 +2102,9 @@ void CharactersTick() {
             }
             if (!cached->second.empty()) spellText[spell.name] = cached->second;
         }
-        dnd::PartySheet sheet{c.playerToken, "", dnd::playerSheetJson(c, spellText, {}, false)};
-        if (!c.playerToken.empty()) sheet.ownerJson = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken]);
+        dnd::PartySheet sheet{c.playerToken, "", dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling)};
+        if (!c.playerToken.empty())
+            sheet.ownerJson = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling);
         party.push_back(std::move(sheet));
     }
     // What Level up on the player pages needs (rebuilt when the party's classes change).

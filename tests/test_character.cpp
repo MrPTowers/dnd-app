@@ -202,3 +202,10 @@ TEST(temporary_max_hp_change) {
     dnd::applyPlayerAction(c, R"({"op":"heal","amount":100})");
     CHECK(c.hp == 35);
 }
+
+TEST(xp_leveling_thresholds) {
+    CHECK(dnd::xpForLevel(1) == 0 && dnd::xpForLevel(2) == 300 && dnd::xpForLevel(20) == 355000);
+    CHECK(dnd::xpForLevel(21) == -1);
+    CHECK(dnd::levelForXp(0) == 1 && dnd::levelForXp(299) == 1 && dnd::levelForXp(300) == 2);
+    CHECK(dnd::levelForXp(2700) == 4 && dnd::levelForXp(9999999) == 20);
+}

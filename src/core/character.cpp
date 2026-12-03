@@ -188,6 +188,20 @@ void shortRest(Character& c) {
     applyPartyMember(c, m);
 }
 
+int xpForLevel(int level) {
+    static constexpr std::array<int, 20> kXp = {0,      300,    900,    2700,   6500,   14000,  23000,
+                                                34000,  48000,  64000,  85000,  100000, 120000, 140000,
+                                                165000, 195000, 225000, 265000, 305000, 355000};
+    if (level < 1) return 0;
+    return level > 20 ? -1 : kXp[static_cast<std::size_t>(level - 1)];
+}
+
+int levelForXp(int xp) {
+    int level = 1;
+    while (level < 20 && xp >= xpForLevel(level + 1)) ++level;
+    return level;
+}
+
 void setMaxHpChange(Character& c, int change) {
     const int before = c.currentMaxHp();
     c.maxHpChange = std::clamp(change, -9999, 9999);

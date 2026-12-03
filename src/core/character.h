@@ -164,6 +164,10 @@ void shortRest(Character& c); // pact slots and short-rest resources
 // A temporary change to max HP (Aid +5, a reduction -8, 0 to end it). Raising the maximum raises
 // the current HP by as much; lowering it caps them.
 void setMaxHpChange(Character& c, int change);
+// XP leveling: the experience needed to reach `level` (0 for level 1; -1 past 20), and the level an
+// amount of experience reaches.
+int xpForLevel(int level);
+int levelForXp(int xp);
 void longRest(Character& c,
               bool allHitDice = false); // HP, slots, resources, death saves and half the hit dice (2014) or all (2024)
 

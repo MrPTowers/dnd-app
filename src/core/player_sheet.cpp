@@ -166,6 +166,9 @@ table.spells select { max-width:100%; }
 .jtools button { min-width:2.4em; }
 .jmap svg { position:absolute; inset:0; width:100%; height:100%; }
 .party { position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; background:var(--ok); border:3px solid #000; transform:scale(calc(1 / var(--z, 1))); }
+.xp { display:flex; align-items:center; gap:10px; margin:4px 0 8px; }
+.xp .hpbar { flex:1; max-width:16em; margin:0; height:6px; }
+button.ready { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
 .big { font-family:Georgia, serif; color:var(--accent); font-size:1.5em; }
 label.f { display:inline-flex; flex-direction:column; gap:2px; margin:4px 8px 4px 0; vertical-align:top; }
 label.f input[type=text] { width:12em; } label.f.wide, label.f.wide input, label.f.wide textarea { width:100%; }
@@ -337,6 +340,15 @@ function restPanel(c) {
   return h + '<div class="row" style="margin-top:8px"><button class="primary" onclick="send({op:\'rest\', kind:\'short\'}); setRest(null)">Finish short rest</button>' +
          '<button onclick="setRest(null)">Cancel</button></div></div>';
 }
+// XP leveling (the DM's choice for the campaign): progress to the next level.
+const XP = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
+function xpReady(c, d) { return !!sheet.xpLeveling && d.level < 20 && c.experience >= XP[d.level]; }
+function xpLine(c, d) {
+  if (d.level >= 20) return '<div class="xp muted small">' + c.experience + ' XP</div>';
+  const from = XP[d.level - 1], to = XP[d.level], pct = Math.max(0, Math.min(100, (c.experience - from) * 100 / (to - from)));
+  return '<div class="xp"><span class="muted small">EXPERIENCE</span><div class="hpbar"><div style="width:' + pct + '%"></div></div><span class="small">' +
+    c.experience + ' / ' + to + ' XP' + (xpReady(c, d) ? ' · <b style="color:var(--accent)">level ' + (d.level + 1) + ' reached</b>' : '') + '</span></div>';
+}
 function header(c, d) {
   const initials = c.name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   const pic = portraits[c.name];
@@ -344,7 +356,8 @@ function header(c, d) {
     esc([(c.classes.length > 1 ? 'Level ' + d.level + ' ' : '') + d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div></div>' +
     (own ? '<div class="tools edit"><button onclick="setRest(\'short\')">Short rest</button>' +
       '<button onclick="setRest(\'long\')">Long rest</button>' +
-      '<button class="primary" onclick="startLevelUp()">Level up</button><button onclick="startEdit()">Edit sheet</button></div>' : '') + '</div>';
+      '<button class="primary' + (xpReady(c, d) ? ' ready' : '') + '" onclick="startLevelUp()">' + (xpReady(c, d) ? 'Level up!' : 'Level up') + '</button><button onclick="startEdit()">Edit sheet</button></div>' : '') + '</div>';
+  if (sheet.xpLeveling) h += xpLine(c, d);
   if (own && rest) h += restPanel(c);
   const change = c.maxHpChange || 0, max = Math.max(1, c.maxHp + change);
   const pct = Math.max(0, Math.min(100, c.hp * 100 / max));
@@ -1188,7 +1201,7 @@ std::string portraitsJson(const std::vector<Character>& party) {
 }
 
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
-                            const std::vector<std::string>& rolls, bool owner) {
+                            const std::vector<std::string>& rolls, bool owner, bool xpLeveling) {
     // The page's own shape (arrays by ability / level / coin), independent of the file format.
     json character{
         {"name", c.name},
@@ -1277,7 +1290,10 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         character["coins"] = json::array({0, 0, 0, 0, 0});
         character["customRolls"] = json::array();
     }
-    return json{{"character", character}, {"spellText", spells}, {"rolls", owner ? rolls : std::vector<std::string>()}}
+    return json{{"character", character},
+                {"spellText", spells},
+                {"rolls", owner ? rolls : std::vector<std::string>()},
+                {"xpLeveling", xpLeveling}}
         .dump();
 }
 
