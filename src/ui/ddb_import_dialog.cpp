@@ -10,6 +10,7 @@
 #include "ui/campaign_store.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
+#include "ui/tools.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -91,6 +92,7 @@ void save(dnd::Character c) {
           ToastKind::Success);
     self().close = true;
     self().link.clear();
+    if (c.pcNote.empty()) AskForPcNote(c.name);
 }
 
 // Asks before replacing a character of the same name.

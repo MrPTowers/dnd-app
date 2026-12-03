@@ -703,6 +703,22 @@ std::string sheetSection(const Character& c) {
 }
 } // namespace
 
+std::string newPcNoteText(const std::string& filledTemplate, const Character& c) {
+    std::string text = filledTemplate;
+    if (text.empty()) text = "---\ntags:\n  - pc\n---\n# " + c.name + "\n";
+    // Make sure the note carries the tag the app finds PC notes by.
+    if (text.find("\n  - pc\n") == std::string::npos && text.find("tags: pc") == std::string::npos &&
+        text.find("[pc") == std::string::npos) {
+        if (text.rfind("---\n", 0) == 0 && text.find("\ntags:\n") != std::string::npos)
+            text.insert(text.find("\ntags:\n") + 7, "  - pc\n");
+        else if (text.rfind("---\n", 0) == 0)
+            text.insert(4, "tags:\n  - pc\n");
+        else
+            text = "---\ntags:\n  - pc\n---\n" + text;
+    }
+    return pcNoteWithSummary(text, c);
+}
+
 std::string pcNoteWithSummary(const std::string& noteText, const Character& c) {
     Note note = Note::parse(noteText);
     note.set("level", c.level());

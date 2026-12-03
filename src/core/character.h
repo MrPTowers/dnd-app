@@ -212,5 +212,8 @@ Character characterFromPartyMember(const PartyMember& m); // migrating old party
 // "## Sheet (DnD Toolbox)" section, replaced in place or added at the end. The rest of the note
 // is kept exactly as it was.
 std::string pcNoteWithSummary(const std::string& noteText, const Character& c);
+// A new PC note for the character: the vault's PC template (already filled in for the title and
+// date, or "" for none) tagged "pc", with the summary.
+std::string newPcNoteText(const std::string& filledTemplate, const Character& c);
 
 } // namespace dnd

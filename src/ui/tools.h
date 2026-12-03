@@ -52,6 +52,7 @@ void ShowWhatsNew();                                                 // open it 
 void DrawCampaignPage(ToolContext& ctx);
 void DrawCharactersPage(ToolContext& ctx);
 void OpenCharacterSheet(const std::string& name); // shown the next time the Characters page draws
+void AskForPcNote(const std::string& name);       // a new character: offer to create or link its PC note
 std::string TakeCharacterToOpen();
 void StartNewCharacter(); // the Characters page makes a new character and opens it for editing
 void DrawNotesPage(ToolContext& ctx);
