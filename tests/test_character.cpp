@@ -224,7 +224,7 @@ TEST(manage_spells_actions) {
 
 TEST(duplicate_spells_from_one_source_load_once) {
     const auto c = dnd::characterFromJson(
-        R"({"name":"T","spells":[{"name":"Levitate","level":2,"source":"Race"},{"name":"Levitate","level":2,"source":"Race"},
+        R"({"format":"dnd-toolbox-character","name":"T","spells":[{"name":"Levitate","level":2,"source":"Race"},{"name":"Levitate","level":2,"source":"Race"},
             {"name":"Levitate","level":2,"source":"Wizard"}]})");
     CHECK(c && c->spells.size() == 2);
 }
