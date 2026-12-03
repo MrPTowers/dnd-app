@@ -160,6 +160,11 @@ bool spendSpellSlot(Character& c, int level);
 void shortRest(Character& c); // pact slots and short-rest resources
 void longRest(Character& c);  // HP, slots, resources, death saves and half the hit dice
 
+// What a feature or spell takes to use, read from its text or casting time ("1 bonus action",
+// "As a reaction...", "you can use your action to..."): the first one the text mentions.
+enum class Activation { None, Action, BonusAction, Reaction };
+Activation activationOf(const std::string& text);
+
 // True once the character has more than party-member numbers (imported or filled in), so its
 // PC note summary is worth writing.
 bool characterHasSheet(const Character& c);

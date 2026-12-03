@@ -100,6 +100,22 @@ void BeginHeaderBar(const char* id, float height) {
     ImGui::PopStyleColor();
 }
 
+bool FramedButton(const char* label, const char* id, float minWidth) {
+    const Palette& p = palette();
+    const ImVec2 ts = ImGui::CalcTextSize(label);
+    const ImVec2 pad(ImGui::GetFontSize() * 0.55f, ImGui::GetFontSize() * 0.18f);
+    const ImVec2 size(std::max(minWidth, ts.x + pad.x * 2), ts.y + pad.y * 2);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton(id, size);
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 to(at.x + size.x, at.y + size.y);
+    DrawFrame(draw, at, to, ImGui::GetColorU32(hovered ? Mix(p.surfaceRaised, p.accent, 0.18f) : p.surfaceRaised),
+              hovered ? ImGui::GetColorU32(p.accent) : FrameLine(), ImGui::GetFontSize() * 0.3f);
+    draw->AddText(ImVec2(at.x + (size.x - ts.x) / 2, at.y + pad.y), ImGui::GetColorU32(p.text), label);
+    return clicked;
+}
+
 void EndHeaderBar() {
     ImGui::EndChild();
     const Palette& p = palette();
@@ -333,14 +349,38 @@ bool Chip(const char* text, const ImVec4& color, bool closable, bool* closed) {
 }
 
 void StatTile(const char* id, const char* label, const char* value, const char* sublabel, const ImVec2& size,
-              bool highlighted) {
+              bool highlighted, TileShape shape) {
     const Palette& p = palette();
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton(id, size);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max(pos.x + size.x, pos.y + size.y);
-    dl->AddRectFilled(pos, max, U32(p.surfaceRaised), 8.0f);
-    dl->AddRect(pos, max, U32(highlighted ? p.accent : WithAlpha(p.border, 0.7f)), 8.0f, 0, highlighted ? 2.0f : 1.0f);
+    const ImU32 edge = highlighted ? U32(p.accent) : FrameLine();
+    if (shape == TileShape::Framed) {
+        DrawFrame(dl, pos, max, U32(p.surfaceRaised), edge, ImGui::GetFontSize() * 0.45f);
+    } else if (shape == TileShape::Shield) {
+        // Flat top with a small peak, straight sides, curving to a point at the bottom.
+        const float w = size.x, h = size.y, cx = pos.x + w / 2;
+        const auto path = [&] {
+            dl->PathLineTo(ImVec2(pos.x + w * 0.04f, pos.y + h * 0.10f));
+            dl->PathLineTo(ImVec2(cx, pos.y + h * 0.02f));
+            dl->PathLineTo(ImVec2(max.x - w * 0.04f, pos.y + h * 0.10f));
+            dl->PathLineTo(ImVec2(max.x - w * 0.04f, pos.y + h * 0.52f));
+            dl->PathBezierCubicCurveTo(ImVec2(max.x - w * 0.04f, pos.y + h * 0.80f),
+                                       ImVec2(cx + w * 0.2f, max.y - h * 0.06f), ImVec2(cx, max.y - h * 0.01f));
+            dl->PathBezierCubicCurveTo(ImVec2(cx - w * 0.2f, max.y - h * 0.06f),
+                                       ImVec2(pos.x + w * 0.04f, pos.y + h * 0.80f),
+                                       ImVec2(pos.x + w * 0.04f, pos.y + h * 0.52f));
+        };
+        path();
+        dl->PathFillConvex(U32(p.surfaceRaised));
+        path();
+        dl->PathStroke(edge, ImDrawFlags_Closed, 1.5f);
+    } else {
+        dl->AddRectFilled(pos, max, U32(p.surfaceRaised), 8.0f);
+        dl->AddRect(pos, max, U32(highlighted ? p.accent : WithAlpha(p.border, 0.7f)), 8.0f, 0,
+                    highlighted ? 2.0f : 1.0f);
+    }
 
     const float base = ImGui::GetStyle().FontSizeBase;
     auto centered = [&](ImFont* font, float sizeMul, float y, const char* text, const ImVec4& c) {

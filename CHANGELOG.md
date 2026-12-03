@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.27.2 - 2026-12-02
+
+- Style overhaul (#172): armor class sits in a shield, and the other combat numbers in framed boxes. The Actions tab has filter chips (All, Attack, Action, Bonus action, Reaction, Other, Limited use). Attacks roll from framed hit and damage boxes. Below them, features and spells are grouped as actions, bonus actions and reactions: features by what their text says, spells by their casting time. The standard actions in combat (the 2024 list for 2024 characters) and Opportunity Attack are listed too.
+
 ## 0.27.1 - 2026-12-02
 
 - Style overhaul, first step (#171). The character sheet has a header bar: a round portrait spot, the name and class line, Short rest and Long rest buttons, and the sheet's tools (edit, player link, player changes, remove) on the right. Panels across the app have a thin framed outline with cut corners, in both themes. Proficiency marks on the sheet's skills are smaller, and the HP bar has a bit more room around it. The player page has the same header bar (with Short rest, Long rest, Level up and Edit sheet) and framed panels, and on its skills only the bonus button rolls.
