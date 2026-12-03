@@ -1702,10 +1702,10 @@ void DrawPlayerLink(SheetState& s, dnd::Character& c) {
         DrawQrCode(url, ImGui::GetFontSize() * 9);
         const std::string internet = InternetSharingBaseUrl();
         if (!internet.empty()) {
-            const std::string far = internet + "c/" + c.playerToken + "/";
-            ui::UrlLink(far);
+            const std::string internetLink = internet + "c/" + c.playerToken + "/";
+            ui::UrlLink(internetLink);
             ImGui::SameLine();
-            ui::CopyButton("copy_player_internet", far, "Copy the internet link");
+            ui::CopyButton("copy_player_internet", internetLink, "Copy the internet link");
             ImGui::TextColored(p.textMuted, "The internet link changes each session.");
         } else {
             ImGui::TextColored(p.textMuted, "For players at home: turn on \"Also share over the internet\" in the "
