@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.27.0 - 2026-12-02
+
+Release: Player page and dice. Players get one page for the whole table: a Table tab (initiative, handouts, the journey map and the party's rolls) and a tab per character, with their own sheet editable and everyone else's read-only. A dice tray with formulas and saved rolls, and a shared roll feed on every page. The DnD Toolbox Player Symbiote rolls straight into TaleSpire's dice tray. With a free Cloudflare account, player links work anywhere, any time, even while your app is closed. Players can edit their whole sheet and level up with a guided walkthrough (class or multiclass, hit points, features, slots and spells from your 5etools data). Every edit shows on the sheet in the app under Player changes, with Undo. See 0.26.1 to 0.26.9 for details.
+
 ## 0.26.9 - 2026-12-02
 
 - Guided level up on the player page (#164). "Level up" on a player's own sheet: choose the class to level, or a new one to multiclass, and the subclass when the class gets it. Hit points: roll (shown to the party in the roll feed), take the average, or type an amount after rolling real dice. Then the new class and subclass features (with their text), spell slots filled in from the multiclass spellcaster table, and new spells from the class's spell list up to the highest slot level. The app sends the party's class features and spell lists from your 5etools data with the pages, so level up also works in the cloud while the app is closed. The level up arrives as one change under "Player changes" (for example "Wizard 4 -> 5; added the feature ...; max HP 27 -> 31"), and Undo takes it all back.
