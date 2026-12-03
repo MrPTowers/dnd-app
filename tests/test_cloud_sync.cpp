@@ -23,6 +23,9 @@ TEST(cloud_sync_formats) {
     push.levelUpJson = R"({"classes":[]})";
     CHECK(dnd::cloudPushJson(push) == R"({"applied":7,"levelUp":{"classes":[]}})");
     push.levelUpJson.reset();
+    push.portraitsJson = R"({"Ash":"data:x"})";
+    CHECK(dnd::cloudPushJson(push) == R"({"applied":7,"portraits":{"Ash":"data:x"}})");
+    push.portraitsJson.reset();
     push.party = std::vector<dnd::PartySheet>{{"tok", R"({"a":1})", R"({"a":2})"}, {"", "", R"({"b":1})"}};
     push.feedJson = "[]";
     push.page = "<p>\"hi\"</p>";

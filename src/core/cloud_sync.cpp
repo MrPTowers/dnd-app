@@ -57,6 +57,7 @@ std::string cloudPushJson(const CloudPush& push) {
     if (push.page) out += ",\"page\":" + json(*push.page).dump();
     if (push.code) out += ",\"code\":" + json(*push.code).dump();
     if (push.levelUpJson) out += ",\"levelUp\":" + *push.levelUpJson;
+    if (push.portraitsJson) out += ",\"portraits\":" + *push.portraitsJson;
     return out + "}";
 }
 

@@ -43,6 +43,7 @@ h2 { font-size:.8em; letter-spacing:.08em; text-transform:uppercase; color:var(-
 .sheethead::before { background:#0f0c0a; }
 .portrait { width:3.4em; height:3.4em; border-radius:50%; border:2px solid var(--accent); background:var(--raised); color:var(--accent);
   display:flex; align-items:center; justify-content:center; font:1.3em Georgia, serif; flex:none; }
+img.portrait { object-fit:cover; padding:0; margin:0; }
 .sheethead h1 { margin:0; font-size:1.6em; }
 .sheethead .tools { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; }
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
@@ -199,6 +200,10 @@ function busy() {
 // One request brings the party, the roll feed and the Player View. `wait` says how long to wait
 // before asking again (0: the server holds the request until something changes).
 let liveVersion = '', appOnline = true;
+let portraits = {}, portraitSig = null;
+async function fetchPortraits() {
+  try { const r = await fetch('portraits.json', {cache:'no-store'}); if (r.ok) { portraits = await r.json(); render(); } } catch (e) {}
+}
 function take(p) {
   const online = p.appOnline !== false;
   if (online !== appOnline) { appOnline = online; renderFeed(); }
@@ -207,6 +212,8 @@ function take(p) {
   party = p.party; view = p.view; pending = true;
   if (shown === null && personal && party.length && party[0].own) shown = party[0].sheet.character.name;
   if (lvl && lvl.hpMode === 'rolling') levelUpRollArrived();
+  const sig = party.map(m => m.sheet.character.name + (m.sheet.character.portrait ? '*' : '')).join('|');
+  if (sig !== portraitSig) { portraitSig = sig; fetchPortraits(); }
   const f = JSON.stringify(p.feed);
   if (f !== lastFeed) { lastFeed = f; feed = p.feed; renderFeed(); }
 }
@@ -245,7 +252,8 @@ function pips(n, used, action) {
 
 function header(c, d) {
   const initials = c.name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-  let h = '<div class="sheethead"><div class="portrait">' + esc(initials) + '</div><div><h1>' + esc(c.name) + '</h1><div class="muted">' +
+  const pic = portraits[c.name];
+  let h = '<div class="sheethead">' + (pic ? '<img class="portrait" alt="" src="' + esc(pic) + '">' : '<div class="portrait">' + esc(initials) + '</div>') + '<div><h1>'  + esc(c.name) + '</h1><div class="muted">' +
     esc([(c.classes.length > 1 ? 'Level ' + d.level + ' ' : '') + d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div></div>' +
     (own ? '<div class="tools edit"><button onclick="if (confirm(\'Take a short rest?\')) send({op:\'rest\', kind:\'short\'})">Short rest</button>' +
       '<button onclick="if (confirm(\'Take a long rest?\')) send({op:\'rest\', kind:\'long\'})">Long rest</button>' +
@@ -963,6 +971,38 @@ void addSpellInfo(json& spell, const std::string& text) {
 
 } // namespace
 
+std::string portraitsJson(const std::vector<Character>& party) {
+    static const char* digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    json out = json::object();
+    for (const auto& c : party) {
+        const std::string path = portraitPath(c);
+        if (path.empty()) continue;
+        const auto data = readFile(path);
+        if (!data || data->empty() || data->size() > 1024 * 1024) continue;
+        const auto dot = path.rfind('.');
+        std::string ext = dot == std::string::npos ? "" : path.substr(dot + 1);
+        for (auto& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        const std::string type = ext == "png"   ? "image/png"
+                                 : ext == "gif" ? "image/gif"
+                                 : ext == "bmp" ? "image/bmp"
+                                                : "image/jpeg";
+        std::string b64;
+        b64.reserve((data->size() + 2) / 3 * 4);
+        for (std::size_t i = 0; i < data->size(); i += 3) {
+            const auto byte = [&data](std::size_t k) {
+                return k < data->size() ? static_cast<unsigned char>((*data)[k]) : 0u;
+            };
+            const unsigned v = (byte(i) << 16) | (byte(i + 1) << 8) | byte(i + 2);
+            b64 += digits[(v >> 18) & 63];
+            b64 += digits[(v >> 12) & 63];
+            b64 += i + 1 < data->size() ? digits[(v >> 6) & 63] : '=';
+            b64 += i + 2 < data->size() ? digits[v & 63] : '=';
+        }
+        out[c.name] = "data:" + type + ";base64," + std::move(b64);
+    }
+    return out.dump();
+}
+
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls, bool owner) {
     // The page's own shape (arrays by ability / level / coin), independent of the file format.
@@ -971,6 +1011,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"player", c.player},
         {"species", c.species},
         {"background", c.background},
+        {"portrait", !portraitPath(c).empty()},
         {"abilities", c.abilities},
         {"saveProficient", c.saveProficient},
         {"armorClass", c.armorClass},
@@ -1576,6 +1617,8 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
         r.body = kPage;
     } else if (file == "live.json") {
         r = jsonResponse(liveJson(site, token));
+    } else if (file == "portraits.json") {
+        r = jsonResponse(site.portraitsJson ? *site.portraitsJson : std::string("{}"));
     } else if (file == "levelup.json" && !token.empty()) {
         r = jsonResponse(site.levelUpJson ? *site.levelUpJson : std::string("{\"classes\":[],\"spells\":{}}"));
     } else if (file == "state.json" && token.empty()) {

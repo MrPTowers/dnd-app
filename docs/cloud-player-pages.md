@@ -31,9 +31,10 @@ per run.
 - Players' pages: `/p/<key>/c/<token>/` (own sheet editable) and `/p/<key>/v/<code>/`
   (all read-only). `live.json?v=` holds the request for up to 20 s until something changes.
   `POST .../action` is the same action format as the network page. `/c/<token>/levelup.json`
-  is the class and spell data for Level up (`core/level_up.h`).
+  is the class and spell data for Level up (`core/level_up.h`), and `.../portraits.json` the
+  characters' portraits as `data:` URLs by name.
 - App (`X-Sync-Key` header):
-  - `POST /p/<key>/api/push` with `{applied, members, feed, view, page, code, levelUp}`. Only sent
+  - `POST /p/<key>/api/push` with `{applied, members, feed, view, page, code, levelUp, portraits}`. Only sent
     when something changed. `page` and `levelUp` (a few hundred KB) are sent until a push carrying
     them succeeds, then only when they change.
   - `POST /p/<key>/api/pull` with `{ack, after, wait}`. Returns the actions after `after`, waiting

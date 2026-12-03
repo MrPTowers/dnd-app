@@ -74,6 +74,7 @@ struct SheetState {
     };
     std::map<std::string, SpellRow> spellRows; // "name|edition" -> the table's columns
     std::string levelUpSignature;              // what the level-up data was built for
+    std::string portraitSignature;             // what the portraits sent to the pages were built from
     double publishedAt = -1;
     int offlineChanges = 0;                         // players' changes from while the app was closed, not yet announced
     std::unique_ptr<pfd::open_file> portraitPicker; // the DM choosing a portrait
@@ -1886,6 +1887,21 @@ void CharactersTick() {
             SetLevelUpData(json);
             CloudPublishLevelUp(json);
         }
+    }
+    // The portraits (sent again when one changes).
+    std::string portraits;
+    for (const auto& c : s.characters) {
+        const std::string path = dnd::portraitPath(c);
+        std::error_code ec;
+        const auto time = path.empty() ? std::filesystem::file_time_type{}
+                                       : std::filesystem::last_write_time(std::filesystem::u8path(path), ec);
+        portraits += c.name + "|" + path + "|" + std::to_string(time.time_since_epoch().count()) + ";";
+    }
+    if (portraits != s.portraitSignature) {
+        s.portraitSignature = portraits;
+        auto json = std::make_shared<const std::string>(dnd::portraitsJson(s.characters));
+        SetPortraitData(json);
+        CloudPublishPortraits(json);
     }
     const std::string feed = dnd::rollFeedJson(rollFeed());
     CloudPublishParty(party, feed);

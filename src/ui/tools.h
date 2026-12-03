@@ -177,7 +177,8 @@ void StartPlayerViewSharing();
 // the sheets to serve by token, and what players did on them since the last call.
 std::string PlayerSharingBaseUrl();
 void SetPlayerParty(std::vector<dnd::PartySheet> party);
-void SetLevelUpData(std::shared_ptr<const std::string> json); // core/level_up.h, for the player pages' Level up
+void SetLevelUpData(std::shared_ptr<const std::string> json);  // core/level_up.h, for the player pages' Level up
+void SetPortraitData(std::shared_ptr<const std::string> json); // dnd::portraitsJson(), for the player pages
 void SetRollFeed(std::string json);
 std::vector<std::pair<std::string, std::string>> TakePlayerActions(); // token, JSON body
 void DrawQrCode(const std::string& text, float size);                 // a QR code (white square)
