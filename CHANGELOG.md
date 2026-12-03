@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.9 - 2026-12-03
+
+- The player page keeps up with what the DM shows and hides (#169). Hiding the journey map or a handout now disappears from the page within a couple of seconds, without a refresh. The network server answers each connection on its own, so a browser's idle spare connection can no longer hold up everyone's updates. The page also drops a request that hangs and asks again, checks for changes as soon as it's back in view, and checks every 5 seconds (instead of 20) while it's in the background.
+
 ## 0.28.8 - 2026-12-02
 
 - Hit dice belong to the short rest (#181). **Short rest** (in the app and on the player page) lists each class's hit dice with Spend one (rolls the die + CON; in the app the HP goes up by the result), then Finish short rest. The separate Hit dice section on the Actions tab is gone. **Long rest** asks how many hit dice come back: half (2014 rule) or all (2024 rule), with the character's own edition first. The cloud Worker is now version 5; the app updates it by itself.

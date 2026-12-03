@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <optional>
 #include <random>
@@ -186,13 +187,15 @@ void HttpServer::stop() {
     if (!running_) return;
     running_ = false;
     if (thread_.joinable()) thread_.join();
+    // Let the connections being answered finish (they time out within a few seconds).
+    for (int i = 0; i < 100 && active_ > 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     DND_CLOSE_SOCKET(static_cast<SocketHandle>(socket_));
     socket_ = -1;
 }
 
 void HttpServer::serve() {
     const auto listener = static_cast<SocketHandle>(socket_);
-    constexpr std::size_t kMaxRequest = 512 * 1024;
+    constexpr int kMaxConnections = 32;
     while (running_) {
         // Wake up regularly so stop() doesn't wait on accept().
         fd_set set;
@@ -210,30 +213,46 @@ void HttpServer::serve() {
 #endif
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&wait), sizeof(wait));
         setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&wait), sizeof(wait));
-        std::string request;
-        char buffer[4096];
-        auto complete = [&request] {
-            const auto end = request.find("\r\n\r\n");
-            if (end == std::string::npos) return false;
-            if (isChunked(request.substr(0, end + 2))) return dechunk(request.substr(end + 4)).has_value();
-            return request.size() >= end + 4 + contentLength(request.substr(0, end + 2));
-        };
-        while (!complete() && request.size() < kMaxRequest) {
-            const auto n = recv(client, buffer, sizeof(buffer), 0);
-            if (n <= 0) break;
-            request.append(buffer, static_cast<std::size_t>(n));
+        // Each connection on its own thread: a browser's idle spare connection (sent nothing yet)
+        // would otherwise hold up every other request until it times out.
+        if (active_ >= kMaxConnections) {
+            DND_CLOSE_SOCKET(client);
+            continue;
         }
-        if (!request.empty()) {
-            const std::string reply = httpResponseText(handler_(request));
-            std::size_t sent = 0;
-            while (sent < reply.size()) {
-                const auto n = send(client, reply.data() + sent, static_cast<int>(reply.size() - sent), 0);
-                if (n <= 0) break;
-                sent += static_cast<std::size_t>(n);
-            }
-        }
-        DND_CLOSE_SOCKET(client);
+        ++active_;
+        std::thread([this, client] {
+            answer(static_cast<long long>(client));
+            --active_;
+        }).detach();
     }
+}
+
+void HttpServer::answer(long long handle) {
+    const auto client = static_cast<SocketHandle>(handle);
+    constexpr std::size_t kMaxRequest = 512 * 1024;
+    std::string request;
+    char buffer[4096];
+    auto complete = [&request] {
+        const auto end = request.find("\r\n\r\n");
+        if (end == std::string::npos) return false;
+        if (isChunked(request.substr(0, end + 2))) return dechunk(request.substr(end + 4)).has_value();
+        return request.size() >= end + 4 + contentLength(request.substr(0, end + 2));
+    };
+    while (!complete() && request.size() < kMaxRequest) {
+        const auto n = recv(client, buffer, sizeof(buffer), 0);
+        if (n <= 0) break;
+        request.append(buffer, static_cast<std::size_t>(n));
+    }
+    if (!request.empty()) {
+        const std::string reply = httpResponseText(handler_(request));
+        std::size_t sent = 0;
+        while (sent < reply.size()) {
+            const auto n = send(client, reply.data() + sent, static_cast<int>(reply.size() - sent), 0);
+            if (n <= 0) break;
+            sent += static_cast<std::size_t>(n);
+        }
+    }
+    DND_CLOSE_SOCKET(client);
 }
 
 bool LanServer::start(int port, std::string& error) {
