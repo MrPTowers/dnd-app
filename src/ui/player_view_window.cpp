@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -192,8 +193,17 @@ void drawHandout(const dnd::PlayerView& view, float scale) {
     centeredText(view.handoutTitle, palette().text);
 }
 
-// The journey map: the image, the path travelled so far and the party marker.
+// The journey map: the image, the path travelled so far and the party marker. The wheel zooms
+// (around the mouse), dragging moves it and a double-click fits it again.
 void drawJourney(const dnd::PlayerView& view, float scale) {
+    static std::string shownImage;
+    static float zoom = 1.0f;
+    static ImVec2 pan(0, 0); // from the centred position, in pixels
+    if (shownImage != view.journey.imagePath) {
+        shownImage = view.journey.imagePath;
+        zoom = 1.0f;
+        pan = ImVec2(0, 0);
+    }
     const Texture tex = LoadTexture(view.journey.imagePath);
     const ImVec2 avail = ImGui::GetContentRegionAvail();
     const float captionHeight = ImGui::GetFontSize() * 1.6f * scale + ImGui::GetStyle().ItemSpacing.y;
@@ -203,12 +213,37 @@ void drawJourney(const dnd::PlayerView& view, float scale) {
     }
     const float maxW = avail.x, maxH = std::max(10.0f, avail.y - captionHeight);
     const float k = std::min(maxW / static_cast<float>(tex.width), maxH / static_cast<float>(tex.height));
-    const ImVec2 size(static_cast<float>(tex.width) * k, static_cast<float>(tex.height) * k);
-    ImGui::SetCursorPos(
-        ImVec2(ImGui::GetCursorPosX() + (maxW - size.x) * 0.5f, ImGui::GetCursorPosY() + (maxH - size.y) * 0.5f));
-    const ImVec2 origin = ImGui::GetCursorScreenPos();
-    ImGui::Image(ImTextureRef(tex.id), size);
+    const ImVec2 area = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("##journey_map", ImVec2(maxW, maxH));
+    const ImVec2 centre(area.x + maxW * 0.5f, area.y + maxH * 0.5f);
+    if (ImGui::IsItemHovered()) {
+        const float wheel = ImGui::GetIO().MouseWheel;
+        if (wheel != 0.0f) {
+            const float next = std::clamp(zoom * std::pow(1.2f, wheel), 1.0f, 8.0f);
+            const ImVec2 m = ImGui::GetMousePos();
+            const ImVec2 c(centre.x + pan.x, centre.y + pan.y); // the image's centre on screen
+            pan = ImVec2(m.x - centre.x - (m.x - c.x) * (next / zoom), m.y - centre.y - (m.y - c.y) * (next / zoom));
+            zoom = next;
+        }
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            zoom = 1.0f;
+            pan = ImVec2(0, 0);
+        }
+    }
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f)) {
+        const ImVec2 d = ImGui::GetIO().MouseDelta;
+        pan = ImVec2(pan.x + d.x, pan.y + d.y);
+    }
+    const ImVec2 size(static_cast<float>(tex.width) * k * zoom, static_cast<float>(tex.height) * k * zoom);
+    // Keep the map covering the area (or centred where it's smaller).
+    const float roomX = std::max(0.0f, (size.x - maxW) * 0.5f), roomY = std::max(0.0f, (size.y - maxH) * 0.5f);
+    pan = ImVec2(std::clamp(pan.x, -roomX, roomX), std::clamp(pan.y, -roomY, roomY));
+    if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+        ImGui::SetMouseCursor(ImGui::IsItemActive() ? ImGuiMouseCursor_ResizeAll : ImGuiMouseCursor_Hand);
+    const ImVec2 origin(centre.x + pan.x - size.x * 0.5f, centre.y + pan.y - size.y * 0.5f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(area, ImVec2(area.x + maxW, area.y + maxH), true);
+    dl->AddImage(ImTextureRef(tex.id), origin, ImVec2(origin.x + size.x, origin.y + size.y));
     auto at = [&](double x, double y) {
         return ImVec2(origin.x + static_cast<float>(x) * size.x, origin.y + static_cast<float>(y) * size.y);
     };
@@ -223,6 +258,7 @@ void drawJourney(const dnd::PlayerView& view, float scale) {
     const ImVec2 party = at(view.journey.partyX, view.journey.partyY);
     dl->AddCircleFilled(party, 11.0f * scale, black);
     dl->AddCircleFilled(party, 8.0f * scale, green);
+    dl->PopClipRect();
     ScopedFont font(fonts().heading, 1.4f * scale);
     centeredText(view.journey.title, palette().text);
 }
