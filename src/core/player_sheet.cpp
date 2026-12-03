@@ -225,7 +225,8 @@ function damageFormula(text) { const m = /^\s*([0-9]*d[0-9]+(\s*[+-]\s*[0-9]*d?[
 function busy() {
   if (editing || lvl) return true;
   const a = document.activeElement;
-  return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
+  // Not the live-play dropdowns (+ Condition, Cast): they reset right away, and keep focus after a pick.
+  return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
 }
 // One request brings the party, the roll feed and the Player View. `wait` says how long to wait
 // before asking again (0: the server holds the request until something changes).
