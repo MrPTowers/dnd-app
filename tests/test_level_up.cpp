@@ -9,7 +9,7 @@ namespace {
 dnd::ReferenceData sampleData() {
     dnd::ReferenceData data;
     dnd::addReferenceDocument(data, R"({
-      "class":[{"name":"Mage","source":"HB","hd":{"faces":6}},{"name":"Brute","source":"HB","hd":{"faces":12}}],
+      "class":[{"name":"Mage","source":"HB","hd":{"faces":6},"preparedSpells":"<$level$> + <$int_mod$>"},{"name":"Brute","source":"HB","hd":{"faces":12}}],
       "classFeature":[
         {"name":"Spellcasting","className":"Mage","classSource":"HB","level":1,"source":"HB","entries":["You cast spells."]},
         {"name":"Arcane Tradition","className":"Mage","classSource":"HB","level":2,"source":"HB","entries":["Pick one."]},
@@ -45,6 +45,7 @@ TEST(level_up_data_for_the_party) {
     const auto& b = j["classes"][1];
     CHECK(b["name"] == "Brute" && b["hitDie"] == 12 && b["features"].size() == 1);
     CHECK(j["spells"]["2014|Mage"].size() == 2 && j["spells"]["2014|Mage"][1][1] == 3);
+    CHECK(m["prepared"]["ability"] == "int" && m["prepared"]["half"] == false && b["prepared"].is_null());
 
     // With a subclass: only that one, in full.
     mage.classes[0].subclass = "Fire";

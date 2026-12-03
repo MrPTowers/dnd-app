@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.16 - 2026-12-03
+
+- Manage spells on the player page, for prepared casters (#180). A button on the Spells tab opens a sidebar. It shows your spell slots (and pact magic) at the top, then each class's spell list from the DM's 5etools data, up to the highest level you can cast, with search.
+  - Prepare or Unprepare with one tap. Preparing a spell that isn't on the sheet adds it, and the app fills in its details.
+  - Cantrips can be learned or forgotten.
+  - An unprepared spell can be removed from the sheet.
+  - Each class shows its prepared count against its limit (2014: level or half level + ability modifier; 2024: the class table) and warns when you're over.
+  - Works on the cloud page too.
+
 ## 0.28.15 - 2026-12-03
 
 - Milestone or XP leveling, chosen per campaign on the party overview (#179). It's saved as `leveling` in Campaign.md, and milestone stays the default. With XP:

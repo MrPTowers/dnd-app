@@ -71,6 +71,33 @@ void splitSource(const std::string& text, std::string& name, std::string& source
     }
 }
 
+// How many spells the class prepares (see the "Prepared Spells" fact): {"ability":"wis","half":false},
+// {"table":[4,5,...]}, or null when it doesn't prepare spells.
+json preparedRule(const RefEntry& e) {
+    for (const auto& [k, v] : e.facts) {
+        if (k != "Prepared Spells") continue;
+        if (v.find("(by level)") != std::string::npos) {
+            json table = json::array();
+            std::size_t start = 0;
+            while (start < v.size()) {
+                char* end = nullptr;
+                const long n = std::strtol(v.c_str() + start, &end, 10);
+                if (end == v.c_str() + start) break;
+                table.push_back(n);
+                start = static_cast<std::size_t>(end - v.c_str());
+                while (start < v.size() && (v[start] == ',' || v[start] == ' ')) ++start;
+            }
+            return {{"table", table}};
+        }
+        static const std::pair<const char*, const char*> kAbilities[] = {
+            {"Strength", "str"},     {"Dexterity", "dex"}, {"Constitution", "con"},
+            {"Intelligence", "int"}, {"Wisdom", "wis"},    {"Charisma", "cha"}};
+        for (const auto& [name, key] : kAbilities)
+            if (v.find(name) != std::string::npos) return {{"ability", key}, {"half", v.rfind("Half", 0) == 0}};
+    }
+    return nullptr;
+}
+
 json classJson(const RefEntry& e, int maxLevel, const std::string& subclass) {
     json subs = json::array();
     // The level the subclass is chosen at: its first feature (only this edition's subclasses count:
@@ -103,6 +130,7 @@ json classJson(const RefEntry& e, int maxLevel, const std::string& subclass) {
             {"edition", e.edition()},
             {"hitDie", hitDie(e)},
             {"subclassLevel", subclassLevel},
+            {"prepared", preparedRule(e)},
             {"features", features(e.body, maxLevel)},
             {"subclasses", subs}};
 }

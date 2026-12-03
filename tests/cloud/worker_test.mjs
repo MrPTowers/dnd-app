@@ -70,6 +70,11 @@ test('rules match the app', () => {
   assert.ok(applyAction(c, { op: 'heal', amount: 100 }) && c.hp === 29);
   assert.ok(applyAction(c, { op: 'maxHpChange', value: -10 }) && c.hp === 14); // a reduction caps HP
   assert.ok(applyAction(c, { op: 'rest', kind: 'long' }) && c.maxHpChange === 0 && c.hp === 24);
+  assert.ok(applyAction(c, { op: 'prepare', name: 'Shield', level: 1, source: 'Wizard', prepared: true }));
+  assert.ok(c.spells.some(s => s.name === 'Shield' && s.prepared && s.level === 1));
+  assert.ok(applyAction(c, { op: 'prepare', name: 'shield', prepared: false }) && !c.spells.find(s => s.name === 'Shield').prepared);
+  assert.ok(applyAction(c, { op: 'removeSpell', name: 'Shield' }) && !c.spells.some(s => s.name === 'Shield'));
+  assert.ok(!applyAction(c, { op: 'prepare', name: 'Nope', prepared: false }));
   assert.ok(!applyAction(c, { op: 'set', field: 'armorClass', value: 30 }));
   assert.ok(!applyAction(c, { op: 'coins', index: 9, value: 3 }));
 });
