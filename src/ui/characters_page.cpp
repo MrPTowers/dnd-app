@@ -1396,6 +1396,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         return s.spellSearch.empty() || dnd::containsIgnoreCase(sp.name, s.spellSearch);
     };
     std::vector<int> levels;
+    levels.reserve(c.spells.size() + 9);
     for (const auto& sp : c.spells) levels.push_back(sp.level);
     for (int i = 0; i < 9; ++i)
         if (c.slotsMax[static_cast<std::size_t>(i)] > 0 || (c.pactSlots > 0 && c.pactLevel == i + 1))
@@ -2146,6 +2147,7 @@ std::vector<std::string> CampaignCharacterNames() {
     if (!campaigns().active()) return {};
     if (s.generation != campaigns().generation && !s.dirty) reload(s);
     std::vector<std::string> names;
+    names.reserve(s.characters.size());
     for (const auto& c : s.characters) names.push_back(c.name);
     return names;
 }
@@ -2818,7 +2820,8 @@ void CharactersTick() {
         std::error_code ec;
         const auto time = path.empty() ? std::filesystem::file_time_type{}
                                        : std::filesystem::last_write_time(std::filesystem::u8path(path), ec);
-        portraits += c.name + "|" + path + "|" + std::to_string(time.time_since_epoch().count()) + ";";
+        portraits +=
+            c.name + "|" + path + "|" + std::to_string(static_cast<long long>(time.time_since_epoch().count())) + ";";
     }
     if (portraits != s.portraitSignature) {
         s.portraitSignature = portraits;
