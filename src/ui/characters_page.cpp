@@ -74,7 +74,10 @@ struct SheetState {
         bool found = false;
         std::string time, range, school, save, dice; // save: "DEX" for a saving throw spell
         bool attack = false;                         // a spell attack
+        bool concentration = false;                  // its duration is "Concentration, ..."
     };
+    std::string concCheckFor; // the character who must make a concentration save (after damage)
+    int concCheckDc = 0;
     std::map<std::string, SpellRow> spellRows; // "name|edition" -> the table's columns
     std::string levelUpSignature;              // what the level-up data was built for
     std::string portraitSignature;             // what the portraits sent to the pages were built from
@@ -206,7 +209,10 @@ void takePortraitPick(SheetState& s) {
 void roll(const dnd::Character& c, const std::string& what, const std::string& formula,
           std::vector<std::string>* playerRolls = nullptr) {
     if (!playerRolls) {
-        RollToHistory(formula, kPage, RollTarget::Default, c.name + ": " + what);
+        const std::string note = formula.rfind("2d20kh1", 0) == 0   ? " (advantage)"
+                                 : formula.rfind("2d20kl1", 0) == 0 ? " (disadvantage)"
+                                                                    : "";
+        RollToHistory(formula, kPage, RollTarget::Default, c.name + ": " + what + note);
         return;
     }
     const std::string label = what.empty() ? formula : what;
@@ -221,7 +227,13 @@ std::string upper(std::string text) {
     return text;
 }
 
-std::string d20(int bonus) { return "1d20" + (bonus != 0 ? signedText(bonus) : std::string()); }
+// A d20 roll: Shift-click rolls with advantage, Ctrl-click with disadvantage.
+std::string d20(int bonus) {
+    const ImGuiIO& io = ImGui::GetIO();
+    const char* dice = io.KeyShift ? "2d20kh1" : io.KeyCtrl ? "2d20kl1" : "1d20";
+    return dice + (bonus != 0 ? signedText(bonus) : std::string());
+}
+constexpr const char* kAdvantageTip = "\nShift-click: advantage, Ctrl-click: disadvantage";
 
 void newCharacter(SheetState& s) {
     dnd::Character c;
@@ -359,6 +371,70 @@ void DrawIdentity(SheetState& s, dnd::Character& c) { // edit mode (the header b
 
 void DrawResourcePips(SheetState& s, int max, int& used, const char* id);
 
+// HP changes on the sheet: Undo in the toast, and a concentration save after damage.
+struct HpSnapshot {
+    std::string name;
+    int hp, tempHp, successes, failures;
+    std::string concentration;
+};
+
+void afterHpChange(SheetState& s, dnd::Character& c, const HpSnapshot& before, int damage) {
+    markDirty(s);
+    if (damage > 0 && !before.concentration.empty()) {
+        if (dnd::checkConcentration(c)) {
+            Toast(c.name + " lost concentration on " + before.concentration, ToastKind::Warning);
+        } else {
+            s.concCheckFor = c.name;
+            s.concCheckDc = dnd::concentrationDc(damage);
+        }
+    }
+    const int change = (c.hp + c.tempHp) - (before.hp + before.tempHp);
+    if (change == 0 && c.tempHp == before.tempHp) return;
+    const std::string what = c.tempHp != before.tempHp && c.hp == before.hp
+                                 ? std::to_string(c.tempHp) + " temp HP"
+                                 : (change > 0 ? "+" : "") + std::to_string(change) + " HP";
+    Toast(c.name + ": " + what, ToastKind::Info, [before]() {
+        SheetState& st = state();
+        for (auto& ch : st.characters)
+            if (ch.name == before.name) {
+                ch.hp = before.hp;
+                ch.tempHp = before.tempHp;
+                ch.deathSaveSuccesses = before.successes;
+                ch.deathSaveFailures = before.failures;
+                ch.concentration = before.concentration;
+                if (st.concCheckFor == ch.name) st.concCheckFor.clear();
+                st.selected = ch.name;
+                markDirty(st);
+            }
+    });
+}
+
+void roll(const dnd::Character& c, const std::string& what, const std::string& formula, std::vector<std::string>* made);
+
+// After damage while concentrating: the save to make, with Roll save and Lost it.
+void DrawConcentrationCheck(SheetState& s, dnd::Character& c) {
+    if (s.concCheckFor != c.name || c.concentration.empty()) return;
+    const Palette& p = palette();
+    ImGui::TextColored(p.warning, ICON_FA_BRAIN "  CON save DC %d to keep concentrating on %s", s.concCheckDc,
+                       c.concentration.c_str());
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Roll save")) {
+        const int bonus = c.saveBonus(dnd::Con);
+        roll(c, "Concentration (DC " + std::to_string(s.concCheckDc) + ")", d20(bonus), nullptr);
+        s.concCheckFor.clear();
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Lost it")) {
+        Toast(c.name + " stops concentrating on " + c.concentration, ToastKind::Info);
+        c.concentration.clear();
+        s.concCheckFor.clear();
+        markDirty(s);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton(ICON_FA_XMARK "##conc")) s.concCheckFor.clear();
+    ui::Tooltip("Dismiss");
+}
+
 // XP leveling: progress to the next level, Add XP, and a note once the next level is reached.
 void DrawExperience(SheetState& s, dnd::Character& c, float dpi) {
     const Palette& p = palette();
@@ -419,9 +495,10 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         ImGui::SameLine();
         ImGui::TextColored(p.accent, "+%d temp", c.tempHp);
     }
+    const HpSnapshot before{c.name, c.hp, c.tempHp, c.deathSaveSuccesses, c.deathSaveFailures, c.concentration};
     if (const int delta = ui::HpBar("sheet_hp", c.hp, c.currentMaxHp(), ImGui::GetFontSize() * 10); delta != 0) {
         c.hp = std::clamp(c.hp + delta, 0, c.currentMaxHp());
-        markDirty(s);
+        afterHpChange(s, c, before, delta < 0 ? -delta : 0);
     }
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
@@ -434,18 +511,18 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         c.tempHp -= fromTemp;
         dmg -= fromTemp;
         c.hp = std::max(0, c.hp - dmg);
-        markDirty(s);
+        afterHpChange(s, c, before, s.hpAmount);
     }
     ImGui::SameLine();
     if (ImGui::Button("Heal")) {
         c.hp = std::min(c.currentMaxHp(), c.hp + s.hpAmount);
         if (c.hp > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
-        markDirty(s);
+        afterHpChange(s, c, before, 0);
     }
     ImGui::SameLine();
     if (ImGui::Button("Temp")) {
         c.tempHp = std::max(c.tempHp, s.hpAmount);
-        markDirty(s);
+        afterHpChange(s, c, before, 0);
     }
     ImGui::SameLine();
     if (ImGui::Button("Max HP")) {
@@ -491,7 +568,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         ui::StatTile(id, label, value.c_str(), sub, tile, false, shape);
         if (!formula.empty()) {
             if (ImGui::IsItemClicked()) roll(c, what, formula);
-            ui::Tooltip(("Roll " + what).c_str());
+            ui::Tooltip(("Roll " + what + (formula.find("d20") != std::string::npos ? kAdvantageTip : "")).c_str());
         }
         ImGui::SameLine();
     };
@@ -518,6 +595,16 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
     if (ImGui::Checkbox("Inspiration", &c.inspiration)) markDirty(s);
     ImGui::SameLine(0, 18 * dpi);
+    if (!c.concentration.empty()) {
+        bool closed = false;
+        ui::Chip((ICON_FA_BRAIN " " + c.concentration).c_str(), p.info, true, &closed);
+        ui::Tooltip("Concentrating (casting another concentration spell, 0 HP or being incapacitated ends it)");
+        if (closed) {
+            c.concentration.clear();
+            markDirty(s);
+        }
+        ImGui::SameLine();
+    }
     int removeCondition = -1;
     for (std::size_t i = 0; i < c.conditions.size(); ++i) {
         bool closed = false;
@@ -537,10 +624,13 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
             if (std::find(c.conditions.begin(), c.conditions.end(), name) == c.conditions.end() &&
                 ImGui::Selectable(name)) {
                 c.conditions.emplace_back(name);
+                const std::string spell = c.concentration;
+                if (dnd::checkConcentration(c)) Toast(c.name + " lost concentration on " + spell, ToastKind::Warning);
                 markDirty(s);
             }
         ImGui::EndPopup();
     }
+    DrawConcentrationCheck(s, c);
     if (c.hp == 0) {
         ImGui::SameLine(0, 18 * dpi);
         ImGui::TextColored(p.danger, "Death saves");
@@ -567,7 +657,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
             ImGui::PopID();
         }
         ImGui::SameLine();
-        if (ImGui::SmallButton("Roll")) roll(c, "death save", "1d20");
+        if (ImGui::SmallButton("Roll")) roll(c, "death save", d20(0));
     }
     // Hit dice: click a pip to mark it used or back, Reset brings them all back (rests do it too).
     if (!c.classes.empty()) {
@@ -633,7 +723,7 @@ void DrawSaves(SheetState& s, dnd::Character& c) {
             if (ImGui::Selectable(label.c_str(), false, 0, ImVec2(em * 4.5f, 0)))
                 roll(c, std::string(names[i]) + " save", d20(c.saveBonus(a)));
             ImGui::PopStyleColor();
-            ui::Tooltip("Click: saving throw");
+            ui::Tooltip((std::string("Click: saving throw") + kAdvantageTip).c_str());
             ImGui::PopID();
         }
         ImGui::EndTable();
@@ -651,7 +741,7 @@ void DrawScores(SheetState& s, dnd::Character& c) {
         const std::string mod = signedText(c.modifier(a));
         ui::StatTile("score", names[i], mod.c_str(), std::to_string(c.abilities[i]).c_str(), tile);
         if (ImGui::IsItemClicked()) roll(c, std::string(names[i]) + " check", d20(c.modifier(a)));
-        ui::Tooltip("Click: ability check");
+        ui::Tooltip((std::string("Click: ability check") + kAdvantageTip).c_str());
         if (s.editing) {
             ImGui::SetNextItemWidth(tile.x);
             if (ImGui::InputInt("##score", &c.abilities[i], 0)) {
@@ -941,7 +1031,7 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 if (!a.toHit.empty() && !isSave) {
                     if (ui::FramedButton(a.toHit.c_str(), "##hit", em * 2.6f))
                         roll(c, a.name + " attack", d20(std::atoi(a.toHit.c_str())));
-                    ui::Tooltip(("Roll " + a.name + " attack").c_str());
+                    ui::Tooltip(("Roll " + a.name + " attack" + kAdvantageTip).c_str());
                 } else {
                     ImGui::TextUnformatted(a.toHit.c_str());
                 }
@@ -1050,12 +1140,19 @@ void castRolls(const dnd::Character& c, const dnd::CharacterSpell& spell, int sl
     if (const std::string dice = firstDice(entry->body); !dice.empty()) roll(c, spell.name, dice, playerRolls);
 }
 
+const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name);
+
 void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spell, int slotLevel) {
     if (slotLevel > 0) {
         if (!dnd::spendSpellSlot(c, slotLevel)) {
             Toast("No level " + std::to_string(slotLevel) + " slots left", ToastKind::Warning);
             return;
         }
+        markDirty(s);
+    }
+    if (spellRow(s, c, spell.name).concentration && c.concentration != spell.name) {
+        if (!c.concentration.empty()) Toast(c.name + " stops concentrating on " + c.concentration, ToastKind::Info);
+        c.concentration = spell.name;
         markDirty(s);
     }
     castRolls(c, spell, slotLevel);
@@ -1072,6 +1169,7 @@ const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, con
         for (const auto& [k, v] : e->facts) {
             if (k == "Casting Time") row.time = v;
             if (k == "Range") row.range = v;
+            if (k == "Duration") row.concentration = v.find("Concentration") != std::string::npos;
         }
         if (const auto school = e->filters.find("school"); school != e->filters.end()) row.school = school->second;
         row.attack = mentions(e->body, "spell attack");
@@ -1096,7 +1194,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         ImGui::SameLine();
         if (ui::FramedButton(signedText(attack).c_str(), "##spellattack", em * 2.6f))
             roll(c, "Spell attack", d20(attack));
-        ui::Tooltip("Roll a spell attack");
+        ui::Tooltip((std::string("Roll a spell attack") + kAdvantageTip).c_str());
         ImGui::SameLine(0, em);
         ImGui::TextColored(p.textMuted, "Save DC");
         ImGui::SameLine();
@@ -1845,6 +1943,8 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
         ImGui::TextWrapped("Passive Perception %d \xc2\xb7 Investigation %d \xc2\xb7 Insight %d", c.passivePerception(),
                            10 + c.skillBonus("Investigation"), 10 + c.skillBonus("Insight"));
         ImGui::PopTextWrapPos();
+        if (!c.concentration.empty())
+            ImGui::TextColored(p.info, ICON_FA_BRAIN "  Concentrating: %s", c.concentration.c_str());
         if (!c.conditions.empty()) {
             for (std::size_t i = 0; i < c.conditions.size(); ++i) {
                 if (i > 0) ImGui::SameLine();

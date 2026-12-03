@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 7;
+export const VERSION = 8;
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -265,6 +265,11 @@ export function publicSheet(owner) {
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const isInt = v => typeof v === 'number' && Number.isFinite(v);
 // Max HP with the temporary change (see the app's Character::currentMaxHp).
+// Concentration ends at 0 HP or when incapacitated (see the app's checkConcentration).
+const endConcentration = c => {
+  if (c.concentration && (c.hp <= 0 || c.conditions.some(x => ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconscious'].includes(x))))
+    c.concentration = '';
+};
 const maxHpOf = c => Math.max(1, c.maxHp + (c.maxHpChange || 0));
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const index = (a, list) => (isInt(a.index) && a.index >= 0 && a.index < list.length ? Math.floor(a.index) : -1);
@@ -279,6 +284,7 @@ export function applyAction(c, a) {
       const dmg = Math.min(Math.floor(a.amount), 9999), absorbed = Math.min(c.tempHp, dmg);
       c.tempHp -= absorbed;
       c.hp = Math.max(0, c.hp - (dmg - absorbed));
+      endConcentration(c);
       return true;
     }
     case 'heal':
@@ -313,10 +319,13 @@ export function applyAction(c, a) {
       const name = str(a.name, 40);
       if (!name || typeof a.add !== 'boolean') return false;
       const at = c.conditions.indexOf(name);
-      if (a.add && at < 0) c.conditions.push(name);
+      if (a.add && at < 0) { c.conditions.push(name); endConcentration(c); }
       if (!a.add && at >= 0) c.conditions.splice(at, 1);
       return true;
     }
+    case 'concentrate':
+      c.concentration = str(a.name, 120);
+      return true;
     case 'slot':
       if (!isInt(a.level) || a.level < 1 || a.level > 9 || !isInt(a.used)) return false;
       c.slotsUsed[a.level - 1] = clamp(Math.floor(a.used), 0, c.slotsMax[a.level - 1]);
@@ -410,6 +419,7 @@ export function applyAction(c, a) {
     case 'cast': {
       if ((i = index(a, c.spells)) < 0 || !isInt(a.level)) return false;
       const spell = c.spells[i], level = Math.floor(a.level);
+      if (a.concentration === true) c.concentration = spell.name;
       if (spell.level === 0) return true;
       if (level < spell.level || level > 9) return false;
       if (c.slotsUsed[level - 1] < c.slotsMax[level - 1]) { ++c.slotsUsed[level - 1]; return true; }

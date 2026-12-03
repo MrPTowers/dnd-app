@@ -228,3 +228,20 @@ TEST(duplicate_spells_from_one_source_load_once) {
             {"name":"Levitate","level":2,"source":"Wizard"}]})");
     CHECK(c && c->spells.size() == 2);
 }
+
+TEST(concentration_starts_and_ends) {
+    dnd::Character c;
+    c.maxHp = c.hp = 20;
+    c.slotsMax[0] = 2;
+    c.spells.push_back({"Bless", 1, true, false, "Cleric", ""});
+    auto r = dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1,"concentration":true})");
+    CHECK(c.concentration == "Bless" && c.slotsUsed[0] == 1);
+    r = dnd::applyPlayerAction(c, R"({"op":"damage","amount":24})"); // drops to 0: it ends
+    CHECK(c.concentration.empty() && r.summary.find("lost concentration") != std::string::npos);
+    c.hp = 20;
+    dnd::applyPlayerAction(c, R"({"op":"concentrate","name":"Bless"})");
+    r = dnd::applyPlayerAction(c, R"({"op":"damage","amount":5})");
+    CHECK(c.concentration == "Bless" && r.summary.find("DC 10") != std::string::npos);
+    dnd::applyPlayerAction(c, R"({"op":"condition","name":"Stunned","add":true})");
+    CHECK(c.concentration.empty());
+}

@@ -202,6 +202,16 @@ int levelForXp(int xp) {
     return level;
 }
 
+bool checkConcentration(Character& c) {
+    if (c.concentration.empty()) return false;
+    static const char* const kEnds[] = {"Incapacitated", "Paralyzed", "Petrified", "Stunned", "Unconscious"};
+    bool ends = c.hp <= 0;
+    for (const auto& name : c.conditions)
+        for (const char* e : kEnds) ends |= name == e;
+    if (ends) c.concentration.clear();
+    return ends;
+}
+
 void setMaxHpChange(Character& c, int change) {
     const int before = c.currentMaxHp();
     c.maxHpChange = std::clamp(change, -9999, 9999);
@@ -287,6 +297,7 @@ std::string characterToJson(const Character& c) {
     j["armorClass"] = c.armorClass;
     j["maxHp"] = c.maxHp;
     if (c.maxHpChange != 0) j["maxHpChange"] = c.maxHpChange;
+    if (!c.concentration.empty()) j["concentration"] = c.concentration;
     j["speed"] = c.speed;
     j["initiative"] =
         c.initiativeOverride ? nlohmann::ordered_json(*c.initiativeOverride) : nlohmann::ordered_json(nullptr);
@@ -404,6 +415,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
         c.passivePerceptionOverride = j["passivePerception"].get<int>();
 
     read(j, "maxHpChange", c.maxHpChange);
+    read(j, "concentration", c.concentration);
     c.maxHpChange = std::clamp(c.maxHpChange, -9999, 9999);
     c.hp = c.currentMaxHp();
     read(j, "hp", c.hp);
