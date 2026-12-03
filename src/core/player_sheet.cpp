@@ -148,10 +148,13 @@ table.spells select { max-width:100%; }
 .ro .save { pointer-events:none; }
 .ro .edit { display:none !important; }
 .ro .tile, .ro .skill, .ro .card button, .ro table button, .ro .pip, .ro input, .ro .tiles button { pointer-events:none; }
-.jmap { position:relative; width:fit-content; margin:8px auto; }
-.jmap img { margin:0; }
+.jwrap { position:relative; width:fit-content; max-width:100%; margin:8px auto; overflow:hidden; border-radius:8px; touch-action:none; cursor:grab; }
+.jmap { position:relative; transform-origin:0 0; }
+.jmap img { margin:0; border-radius:0; }
+.jtools { display:flex; justify-content:center; gap:6px; }
+.jtools button { min-width:2.4em; }
 .jmap svg { position:absolute; inset:0; width:100%; height:100%; }
-.party { position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; background:var(--ok); border:3px solid #000; }
+.party { position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; background:var(--ok); border:3px solid #000; transform:scale(calc(1 / var(--z, 1))); }
 .big { font-family:Georgia, serif; color:var(--accent); font-size:1.5em; }
 label.f { display:inline-flex; flex-direction:column; gap:2px; margin:4px 8px 4px 0; vertical-align:top; }
 label.f input[type=text] { width:12em; } label.f.wide, label.f.wide input, label.f.wide textarea { width:100%; }
@@ -230,7 +233,7 @@ function derive(c) {
 function damageFormula(text) { const m = /^\s*([0-9]*d[0-9]+(\s*[+-]\s*[0-9]*d?[0-9]+)*)/.exec(text || ''); return m ? m[1].replace(/\s+/g, '') : ''; }
 
 function busy() {
-  if (editing || lvl) return true;
+  if (editing || lvl || mapPointers.size) return true;
   const a = document.activeElement;
   // Not the live-play dropdowns (+ Condition, Cast): they reset right away, and keep focus after a pick.
   return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
@@ -604,6 +607,53 @@ function saveNotes() {
   if (el && el.value !== sheet.character.notes) { sheet.character.notes = el.value; send({op:'notes', text:el.value}); }
 }
 
+// The journey map zooms (wheel, pinch, + / -) and moves (drag); it keeps that across updates.
+let mapZ = 1, mapX = 0, mapY = 0, mapUrl = '';
+const mapPointers = new Map();
+function mapStyle() { return 'transform:translate(' + mapX + 'px,' + mapY + 'px) scale(' + mapZ + ');--z:' + mapZ; }
+function mapApply() {
+  const w = document.getElementById('jwrap'), m = document.getElementById('jmap');
+  if (!w || !m) return;
+  mapZ = Math.min(8, Math.max(1, mapZ));
+  mapX = Math.min(0, Math.max(w.clientWidth * (1 - mapZ), mapX));
+  mapY = Math.min(0, Math.max(w.clientHeight * (1 - mapZ), mapY));
+  m.setAttribute('style', mapStyle());
+}
+function mapZoomAt(x, y, next) { // x, y: from the map area's corner
+  next = Math.min(8, Math.max(1, next));
+  mapX = x - (x - mapX) * next / mapZ; mapY = y - (y - mapY) * next / mapZ; mapZ = next;
+  mapApply();
+}
+function mapZoomBy(f) { const w = document.getElementById('jwrap'); if (w) mapZoomAt(w.clientWidth / 2, w.clientHeight / 2, mapZ * f); }
+function mapFit() { mapZ = 1; mapX = 0; mapY = 0; mapApply(); }
+function mapLocal(e) { const r = document.getElementById('jwrap').getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; }
+document.addEventListener('wheel', e => {
+  if (!e.target.closest || !e.target.closest('#jwrap')) return;
+  e.preventDefault();
+  const p = mapLocal(e);
+  mapZoomAt(p.x, p.y, mapZ * Math.pow(1.2, -Math.sign(e.deltaY)));
+}, {passive: false});
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest || !e.target.closest('#jwrap')) return;
+  e.preventDefault();
+  mapPointers.set(e.pointerId, mapLocal(e));
+});
+document.addEventListener('pointermove', e => {
+  if (!mapPointers.has(e.pointerId) || !document.getElementById('jwrap')) return;
+  const before = [...mapPointers.values()], was = mapPointers.get(e.pointerId), now = mapLocal(e);
+  mapPointers.set(e.pointerId, now);
+  if (before.length === 1) { mapX += now.x - was.x; mapY += now.y - was.y; mapApply(); return; }
+  const other = before.find(p => p !== was); // pinch: zoom around the middle, follow it
+  const d0 = Math.hypot(was.x - other.x, was.y - other.y), d1 = Math.hypot(now.x - other.x, now.y - other.y);
+  const mid0 = {x: (was.x + other.x) / 2, y: (was.y + other.y) / 2}, mid1 = {x: (now.x + other.x) / 2, y: (now.y + other.y) / 2};
+  mapX += mid1.x - mid0.x; mapY += mid1.y - mid0.y;
+  if (d0 > 0) mapZoomAt(mid1.x, mid1.y, mapZ * d1 / d0); else mapApply();
+});
+const mapUp = e => { mapPointers.delete(e.pointerId); };
+document.addEventListener('pointerup', mapUp);
+document.addEventListener('pointercancel', mapUp);
+document.addEventListener('dblclick', e => { if (e.target.closest && e.target.closest('#jwrap')) mapFit(); });
+
 function table() {
   if (!view) return '<p class="muted">Nothing shared right now.</p>';
   let h = '';
@@ -612,10 +662,12 @@ function table() {
   else if (view.journey && !view.journey.url) h += '<h2>' + esc(view.journey.title) + '</h2><p class="muted">The journey map: see it at the table.</p>';
   else if (view.journey) {
     const j = view.journey, pts = j.path.map(p => p[0] + ',' + p[1]).join(' ');
-    h += '<h2>' + esc(j.title) + '</h2><div class="jmap"><img class="handout" src="' + esc(j.url) + '" alt=""><svg viewBox="0 0 1 1" preserveAspectRatio="none">' +
+    if (j.url !== mapUrl) { mapUrl = j.url; mapZ = 1; mapX = 0; mapY = 0; }
+    h += '<h2>' + esc(j.title) + '</h2><div class="jwrap" id="jwrap"><div class="jmap" id="jmap" style="' + mapStyle() + '"><img class="handout" src="' + esc(j.url) + '" alt=""><svg viewBox="0 0 1 1" preserveAspectRatio="none">' +
          '<polyline points="' + pts + '" fill="none" stroke="#000" stroke-width="7" vector-effect="non-scaling-stroke"/>' +
          '<polyline points="' + pts + '" fill="none" stroke="#6cbf6a" stroke-width="4" vector-effect="non-scaling-stroke"/></svg>' +
-         '<div class="party" style="left:' + (j.party[0] * 100) + '%;top:' + (j.party[1] * 100) + '%"></div></div>';
+         '<div class="party" style="left:' + (j.party[0] * 100) + '%;top:' + (j.party[1] * 100) + '%"></div></div></div>' +
+         '<div class="jtools"><button onclick="mapZoomBy(1.5)" title="Zoom in">+</button><button onclick="mapZoomBy(1/1.5)" title="Zoom out">&minus;</button><button onclick="mapFit()">Fit</button></div>';
   }
   if (view.combat) {
     h += '<h2>Initiative · round ' + view.round + '</h2><div class="big">' + esc(view.current) + '\'s turn</div>' +

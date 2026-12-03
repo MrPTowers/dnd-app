@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.10 - 2026-12-03
+
+- The journey map can be zoomed and moved when it's shown to the players (#168). In the Player View window, the mouse wheel zooms around the pointer, dragging moves the map and a double-click fits it again. On the player page, the wheel or a two-finger pinch zooms, dragging moves it, and + / − / Fit buttons sit under the map. The zoom stays put when the page updates, and resets when a different map is shown.
+
 ## 0.28.9 - 2026-12-03
 
 - The player page keeps up with what the DM shows and hides (#169). Hiding the journey map or a handout now disappears from the page within a couple of seconds, without a refresh. The network server answers each connection on its own, so a browser's idle spare connection can no longer hold up everyone's updates. The page also drops a request that hangs and asks again, checks for changes as soon as it's back in view, and checks every 5 seconds (instead of 20) while it's in the background.
