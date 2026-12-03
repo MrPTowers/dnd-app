@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.26.9 - 2026-12-02
+
+- Guided level up on the player page (#164). "Level up" on a player's own sheet: choose the class to level, or a new one to multiclass, and the subclass when the class gets it. Hit points: roll (shown to the party in the roll feed), take the average, or type an amount after rolling real dice. Then the new class and subclass features (with their text), spell slots filled in from the multiclass spellcaster table, and new spells from the class's spell list up to the highest slot level. The app sends the party's class features and spell lists from your 5etools data with the pages, so level up also works in the cloud while the app is closed. The level up arrives as one change under "Player changes" (for example "Wizard 4 -> 5; added the feature ...; max HP 27 -> 31"), and Undo takes it all back.
+- Player changes now name class level changes and skill changes ("Arcana not proficient -> expertise").
+
 ## 0.26.8 - 2026-12-02
 
 - Players can edit their whole sheet (#163). "Edit sheet" on a player's own page opens a form for everything on the sheet: basics, classes and levels, ability scores and saves, skills (with expertise and Jack of All Trades), AC, max HP, speed, initiative and passive Perception, spellcasting, spell slots and pact magic, proficiencies, languages and senses, features with uses, attacks, spells and features. The page works out its numbers itself, so they're right after an edit even while the app is closed. Edits work with the app closed too (the cloud pages update by themselves). Each saved edit shows on the sheet in the app under "Player changes" with a summary (for example "max HP 24 -> 31; added the spell Fireball") and an Undo button.

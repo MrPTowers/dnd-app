@@ -7,6 +7,7 @@
 #include <atomic>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -86,6 +87,7 @@ public:
     // the last call.
     void setParty(std::vector<PartySheet> party);
     void setRollFeed(std::string json); // the party's roll feed (JSON array) for every sheet page
+    void setLevelUpData(std::shared_ptr<const std::string> json); // core/level_up.h, for Level up
     std::vector<PlayerAction> takePlayerActions();
 
 private:
@@ -94,6 +96,7 @@ private:
     std::string json_ = "{}", handout_;
     std::vector<PartySheet> party_;
     std::string feed_ = "[]";
+    std::shared_ptr<const std::string> levelUp_;
     std::vector<PlayerAction> actions_;
     HttpServer server_; // last: stopped before the state it reads goes away
 };

@@ -1,0 +1,185 @@
+#include "core/level_up.h"
+
+#include "core/bestiary.h"
+#include "core/text.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cstdlib>
+#include <map>
+#include <set>
+
+namespace dnd {
+
+using nlohmann::json;
+
+namespace {
+
+// The number a text starts with ("12 ft." -> 12), or `fallback`.
+int leadingNumber(const std::string& text, int fallback) {
+    char* end = nullptr;
+    const long v = std::strtol(text.c_str(), &end, 10);
+    return end == text.c_str() ? fallback : static_cast<int>(v);
+}
+
+// "Level 3: Spellcasting" -> 3 and "Spellcasting" (0 if the name isn't like that).
+int featureLevel(const std::string& sectionName, std::string& name) {
+    if (sectionName.rfind("Level ", 0) != 0) return 0;
+    const auto colon = sectionName.find(": ");
+    if (colon == std::string::npos) return 0;
+    name = sectionName.substr(colon + 2);
+    return leadingNumber(sectionName.substr(6, colon - 6), 0);
+}
+
+json features(const std::vector<EntryNode>& nodes, int maxLevel) {
+    json out = json::array();
+    for (const auto& n : nodes) {
+        if (n.kind != EntryNode::Kind::Section || n.collapsible) continue;
+        std::string name;
+        const int level = featureLevel(n.name, name);
+        if (level < 1 || level > maxLevel) continue;
+        out.push_back({{"level", level}, {"name", name}, {"text", nodesMarkdown(n.children)}});
+    }
+    return out;
+}
+
+int hitDie(const RefEntry& e) {
+    for (const auto& [k, v] : e.facts)
+        if (k == "Hit Die" && v.size() > 1) return leadingNumber(v.substr(1), 8);
+    return 8;
+}
+
+const RefEntry* classEntry(const ReferenceData& data, const std::string& name, int edition) {
+    const RefEntry* best = nullptr;
+    for (const auto& e : data.entries) {
+        if (e.kind != RefKind::Class || e.subtitle != "Class" || !equalsIgnoreCase(e.name, name)) continue;
+        if (e.edition() == edition) return &e;
+        if (!best) best = &e;
+    }
+    return best;
+}
+
+// "School of Evocation (PHB)" -> "School of Evocation", "PHB".
+void splitSource(const std::string& text, std::string& name, std::string& source) {
+    name = text;
+    source.clear();
+    const auto open = text.rfind(" (");
+    if (open != std::string::npos && text.back() == ')') {
+        name = text.substr(0, open);
+        source = text.substr(open + 2, text.size() - open - 3);
+    }
+}
+
+json classJson(const RefEntry& e, int maxLevel, const std::string& subclass) {
+    json subs = json::array();
+    // The level the subclass is chosen at: its first feature (only this edition's subclasses count:
+    // a 2024 class also lists the older subclasses, which start earlier).
+    int subclassLevel = 0;
+    for (const auto& n : e.body) {
+        if (n.kind != EntryNode::Kind::Section || !n.collapsible) continue;
+        std::string name, source;
+        splitSource(n.name, name, source);
+        if (is2024Source(source) != (e.edition() == 2024)) continue;
+        for (const auto& f : n.children) {
+            std::string ignored;
+            const int level = featureLevel(f.name, ignored);
+            if (level > 0 && (subclassLevel == 0 || level < subclassLevel)) subclassLevel = level;
+        }
+    }
+    if (subclassLevel == 0) subclassLevel = 3;
+    for (const auto& n : e.body) {
+        if (n.kind != EntryNode::Kind::Section || !n.collapsible) continue;
+        std::string name, source;
+        splitSource(n.name, name, source);
+        const bool mine =
+            !subclass.empty() && (containsIgnoreCase(name, subclass) || containsIgnoreCase(subclass, name));
+        if (!subclass.empty() && !mine) continue;
+        const int upTo = mine ? maxLevel : std::min(maxLevel, subclassLevel);
+        subs.push_back({{"name", name}, {"source", source}, {"features", features(n.children, upTo)}});
+    }
+    return {{"name", e.name},
+            {"source", e.source},
+            {"edition", e.edition()},
+            {"hitDie", hitDie(e)},
+            {"subclassLevel", subclassLevel},
+            {"features", features(e.body, maxLevel)},
+            {"subclasses", subs}};
+}
+
+json spellList(const ReferenceData& data, const std::string& className, int edition) {
+    json out = json::array();
+    for (const auto& e : data.entries) {
+        if (e.kind != RefKind::Spell) continue;
+        if (edition == 2024 ? e.reprinted : e.edition() == 2024) continue;
+        const auto cls = e.filters.find("class");
+        if (cls == e.filters.end()) continue;
+        bool listed = false;
+        std::size_t start = 0;
+        while (start <= cls->second.size() && !listed) { // "Bard, Sorcerer, Wizard"
+            const auto comma = std::min(cls->second.find(',', start), cls->second.size());
+            listed = equalsIgnoreCase(trim(cls->second.substr(start, comma - start)), className);
+            start = comma + 1;
+        }
+        if (!listed) continue;
+        const auto lv = e.filters.find("level");
+        const int level = lv == e.filters.end() ? 0 : leadingNumber(lv->second, 0); // "Cantrip" -> 0
+        out.push_back(json::array({e.name, level}));
+    }
+    return out;
+}
+
+} // namespace
+
+std::string levelUpSignature(const std::vector<Character>& party) {
+    std::set<std::string> parts;
+    for (const auto& c : party)
+        for (const auto& k : c.classes)
+            parts.insert(std::to_string(c.edition) + "|" + toLower(k.name) + "|" + toLower(k.subclass));
+    std::string out;
+    for (const auto& p : parts) out += p + ";";
+    return out;
+}
+
+std::string levelUpDataJson(const ReferenceData& data, const std::vector<Character>& party) {
+    json classes = json::array();
+    json spells = json::object();
+    std::set<std::string> done; // "<edition>|<name>" with all features
+    std::set<int> editions;
+    const auto addSpells = [&](const RefEntry& e, int edition) {
+        const std::string key = std::to_string(edition) + "|" + e.name;
+        if (!spells.contains(key)) spells[key] = spellList(data, e.name, edition);
+    };
+    // Classes in the party: everything (one entry per class and subclass choice).
+    std::set<std::string> added;
+    for (const auto& c : party) {
+        editions.insert(c.edition);
+        for (const auto& k : c.classes) {
+            const RefEntry* e = classEntry(data, k.name, c.edition);
+            if (!e) continue;
+            const std::string key = std::to_string(e->edition()) + "|" + e->name + "|" + toLower(k.subclass);
+            done.insert(std::to_string(c.edition) + "|" + toLower(e->name));
+            addSpells(*e, c.edition);
+            if (!added.insert(key).second) continue;
+            classes.push_back(classJson(*e, 20, k.subclass));
+        }
+    }
+    // Every other class, for multiclassing: level 1 only.
+    for (const int edition : editions) {
+        std::set<std::string> names;
+        for (const auto& e : data.entries)
+            if (e.kind == RefKind::Class && e.subtitle == "Class" && e.source.rfind("UA", 0) != 0 &&
+                e.name.find("Sidekick") == std::string::npos)
+                names.insert(e.name);
+        for (const auto& name : names) {
+            if (done.count(std::to_string(edition) + "|" + toLower(name))) continue;
+            const RefEntry* e = classEntry(data, name, edition);
+            if (!e || !added.insert(std::to_string(e->edition()) + "|" + e->name + "|").second) continue;
+            classes.push_back(classJson(*e, 1, ""));
+            addSpells(*e, edition);
+        }
+    }
+    return json{{"classes", classes}, {"spells", spells}}.dump();
+}
+
+} // namespace dnd

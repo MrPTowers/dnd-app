@@ -32,6 +32,7 @@ struct CloudPush {
     std::optional<std::vector<PartySheet>> party;  // ownerJson/publicJson are JSON texts
     std::optional<std::string> feedJson, viewJson; // JSON texts
     std::optional<std::string> page, code;         // the player page (HTML), the shared page's code
+    std::optional<std::string> levelUpJson;        // core/level_up.h (sent when it changed)
 };
 std::string cloudPushJson(const CloudPush& push);
 

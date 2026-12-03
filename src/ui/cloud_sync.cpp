@@ -180,8 +180,10 @@ struct Sync {
     std::string pending; // next push body
     bool hasPending = false;
     bool pendingHasPage = false;
-    std::vector<dnd::CloudAction> actions; // pulled, not yet taken
-    long long applied = 0, fetched = 0;    // what the app applied / already has
+    std::size_t pendingLevelUp = 0;               // hash of the level-up data in `pending` (0 = none)
+    std::atomic<std::size_t> levelUpDelivered{0}; // hash of the level-up data the Worker has
+    std::vector<dnd::CloudAction> actions;        // pulled, not yet taken
+    long long applied = 0, fetched = 0;           // what the app applied / already has
     std::string lastError;
 };
 
@@ -227,22 +229,26 @@ void pushLoop(const std::shared_ptr<Sync>& s) {
     while (s->running) {
         std::string body;
         bool withPage = false;
+        std::size_t levelUp = 0;
         {
             std::unique_lock<std::mutex> lock(s->mutex);
             s->wake.wait(lock, [&s] { return !s->running || s->hasPending; });
             if (!s->running) return;
             body = std::move(s->pending);
             withPage = s->pendingHasPage;
+            levelUp = s->pendingLevelUp;
             s->hasPending = false;
         }
         const auto r = post(*s, "api/push", body, 30);
         note(*s, r);
         if (r.status == 200 && withPage) s->pageDelivered = true;
+        if (r.status == 200 && levelUp) s->levelUpDelivered = levelUp;
         if (r.status != 200) {
             std::unique_lock<std::mutex> lock(s->mutex);
             if (!s->hasPending) { // try again with this, unless something newer came
                 s->pending = std::move(body);
                 s->pendingHasPage = withPage;
+                s->pendingLevelUp = levelUp;
                 s->hasPending = true;
             }
             s->wake.wait_for(lock, std::chrono::seconds(5), [&s] { return !s->running; });
@@ -256,6 +262,8 @@ struct CloudState {
     std::string key, code;      // its campaign key and shared-page code
     std::size_t partyHash = 0, viewHash = 0;
     std::string viewJson = "{}";
+    std::shared_ptr<const std::string> levelUp; // core/level_up.h
+    std::size_t levelUpHash = 0;
     std::shared_ptr<Deploy> deploy; // a setup or update running
     bool versionChecked = false;
     char tokenInput[256] = {};
@@ -375,7 +383,8 @@ void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::str
     for (const auto& m : party) hash = hash * 31 + std::hash<std::string>{}(m.token + m.ownerJson + m.publicJson);
     const std::size_t viewHash = std::hash<std::string>{}(c.viewJson);
     const bool withPage = !c.sync->pageDelivered;
-    if (hash == c.partyHash && viewHash == c.viewHash && !withPage) return;
+    const bool withLevelUp = c.levelUp && c.levelUpHash != c.sync->levelUpDelivered;
+    if (hash == c.partyHash && viewHash == c.viewHash && !withPage && !withLevelUp) return;
     c.partyHash = hash;
     c.viewHash = viewHash;
     dnd::CloudPush push;
@@ -390,14 +399,22 @@ void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::str
         push.page = dnd::playerPageHtml();
         push.code = c.code;
     }
+    if (withLevelUp) push.levelUpJson = *c.levelUp;
     const std::lock_guard<std::mutex> lock(c.sync->mutex);
     c.sync->pending = dnd::cloudPushJson(push);
     c.sync->pendingHasPage = withPage;
+    c.sync->pendingLevelUp = withLevelUp ? c.levelUpHash : 0;
     c.sync->hasPending = true;
     c.sync->wake.notify_all();
 }
 
 void CloudPublishView(const std::string& viewJson) { cloud().viewJson = viewJson; }
+
+void CloudPublishLevelUp(std::shared_ptr<const std::string> json) {
+    CloudState& c = cloud();
+    c.levelUpHash = json ? std::max<std::size_t>(1, std::hash<std::string>{}(*json)) : 0;
+    c.levelUp = std::move(json);
+}
 
 std::vector<dnd::CloudAction> TakeCloudActions() {
     CloudState& c = cloud();

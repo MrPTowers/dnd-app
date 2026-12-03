@@ -102,6 +102,8 @@ std::vector<const RefEntry*> searchReference(const ReferenceData& data, RefKind 
                                              int edition, const std::vector<std::string>& books,
                                              const std::map<std::string, std::string>& filters);
 
+// Markdown for some entry nodes (headings start at `depth` #s).
+std::string nodesMarkdown(const std::vector<EntryNode>& nodes, int depth = 3);
 // Markdown for a vault note of the entry (tags removed, tables as markdown tables).
 std::string referenceNoteText(const RefEntry& entry);
 
