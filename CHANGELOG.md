@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.29.4 - 2026-12-03
+
+- Quick wins, fifth set (#192):
+  - **Critical damage:** after a natural 20 on an attack, its damage box offers Crit (in the app and on the player page) until that damage is rolled or the character attacks with something else. Each campaign picks the rule on the Party overview: max + roll (the default: the dice count as their maximum, plus one more set rolled) or double dice.
+  - **Temp HP on the bar:** temporary hit points show as their own blue segment on the HP bars (sheet, party cards, encounter tracker and the player page), so damage visibly takes them first.
+  - **Portraits in initiative:** characters' portraits show next to their names in the encounter tracker and on the player page's Table tab.
+  - **DM notes:** a private DM notes box on each sheet's Notes tab that never reaches the player page.
+  - **Caster numbers on party cards:** spell save DC and spell attack on each caster's card.
+  - **Resources on party cards:** limited-use features (Rage, Ki, Channel Divinity...) show as pips on the party cards; click one to spend it or get it back.
+
 ## 0.29.3 - 2026-12-03
 
 - Quick wins, fourth set (#191):

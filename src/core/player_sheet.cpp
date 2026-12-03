@@ -56,6 +56,7 @@ h2 { font-size:.8em; letter-spacing:.08em; text-transform:uppercase; color:var(-
 .portrait { width:3.4em; height:3.4em; border-radius:50%; border:2px solid var(--accent); background:var(--raised); color:var(--accent);
   display:flex; align-items:center; justify-content:center; font:1.3em Georgia, serif; flex:none; }
 img.portrait { object-fit:cover; padding:0; margin:0; }
+img.portrait.face { width:1.6em; height:1.6em; border-width:1px; vertical-align:middle; margin-right:4px; }
 .sheethead h1 { margin:0; font-size:1.6em; }
 .sheethead .tools { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; }
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
@@ -77,7 +78,9 @@ input[type=number] { width:5.5em; }
 .tile .s { font-size:.8em; color:var(--accent); }
 .tile.static { cursor:default; }
 .hpbar { height:12px; border-radius:6px; background:var(--raised); overflow:hidden; margin:6px 0; }
+.hpbar { display:flex; }
 .hpbar div { height:100%; background:var(--ok); }
+.hpbar div.temp { background:#5b9bd5; }
 .chip { display:inline-block; border:1px solid var(--warn); color:var(--warn); border-radius:999px; padding:1px 10px; margin:2px; }
 .chip button { background:none; border:none; color:inherit; padding:0 0 0 6px; }
 .pip { width:1.6em; height:1.6em; padding:0; border-radius:50%; }
@@ -423,7 +426,9 @@ function header(c, d) {
   if (sheet.xpLeveling) h += xpLine(c, d);
   if (own && rest) h += restPanel(c);
   const change = c.maxHpChange || 0, max = Math.max(1, c.maxHp + change);
-  const pct = Math.max(0, Math.min(100, c.hp * 100 / max));
+  // Temp HP: its own segment after the fill (the bar holds HP + temp when that's more than the max).
+  const temp = Math.max(0, c.tempHp || 0), scale = Math.max(max, Math.max(0, c.hp) + temp);
+  const pct = Math.max(0, Math.min(100, c.hp * 100 / scale)), tempPct = Math.min(100 - pct, temp * 100 / scale);
   h += '<div class="card"><div class="row"><div class="grow"><span class="muted small">HIT POINTS</span><br><span style="font-size:1.6em;font-family:Georgia,serif">' +
        c.hp + ' / ' + max + '</span>' +
        (change ? ' <span style="color:var(' + (change > 0 ? '--accent' : '--bad') + ')" title="A temporary change to max HP (a long rest ends it)">(' + sign(change) + ' max)</span>' : '') +
@@ -431,7 +436,7 @@ function header(c, d) {
        '<span class="row edit"><input id="amount" type="number" min="0" value="1" inputmode="numeric">' +
        '<button class="bad" onclick="hp(\'damage\')">Damage</button><button class="ok" onclick="hp(\'heal\')">Heal</button>' +
        '<button onclick="hp(\'temp\')">Temp</button><button onclick="maxHpChange()" title="A temporary change to max HP, like Aid or a reduction">Max HP</button></span></div>' +
-       '<div class="hpbar"><div style="width:' + pct + '%"></div></div>';
+       '<div class="hpbar"><div style="width:' + pct + '%"></div>' + (temp ? '<div class="temp" style="width:' + tempPct + '%" title="' + temp + ' temporary hit points"></div>' : '') + '</div>';
   if (own && concCheck && concCheck.name === c.name && c.concentration)
     h += '<div class="row small" style="color:var(--warn)">◈ CON save DC ' + concCheck.dc + ' to keep concentrating on ' + esc(c.concentration) +
          '<button onclick="concSave()">Roll save</button><button onclick="concLost()">Lost it</button><button class="link muted" onclick="concCheck = null; render()" title="Dismiss">×</button></div>';
@@ -587,7 +592,7 @@ function actions(c) {
           : checkBox(hit, a.name + ' attack');
         h += '<tr><td>' + esc(a.name) + (a.notes ? '<div class="muted small">' + esc(a.notes) + '</div>' : '') + ammoLine + '</td><td>' +
              hitBox + '</td><td>' +
-             (dmg ? rollBox(dmg, a.name + ' damage', a.damage) : esc(a.damage)) + '</td><td class="muted wide">' + esc(a.range) + '</td></tr>';
+             (dmg ? rollBox(dmg, a.name + ' damage', a.damage) + critButton(a.name, dmg) : esc(a.damage)) + '</td><td class="muted wide">' + esc(a.range) + '</td></tr>';
       }
       h += '</table>';
     } else if (f === 1) h += '<p class="muted">No attacks.</p>';
@@ -778,6 +783,25 @@ function spellBadges(s) {
 }
 function toggle(el, id) { if (el.open) open.add(id); else open.delete(id); }
 
+// Critical hits: after a natural 20 attack (your newest roll with it), its damage offers a crit roll
+// by the campaign's rule (core critFormula / critDue).
+function critFormula(f, double) {
+  return f.replace(/(\d*)d(\d+)/g, (m, n, faces) => { n = n ? +n : 1; return double ? (2 * n) + 'd' + faces : (n * faces) + '+' + n + 'd' + faces; });
+}
+function critDue(name) {
+  for (const r of (sheet.rolls || [])) {
+    if (r.indexOf(name + ' attack') === 0) return natural(r) === 20;
+    if (r.indexOf(name + ' damage') === 0 || r.indexOf(name + ':') === 0) return false;
+    if (r.includes(' attack')) return false;
+  }
+  return false;
+}
+function critButton(name, dmg) {
+  if (!own || !critDue(name)) return '';
+  const f = critFormula(dmg, !!sheet.critDouble);
+  return ' <button class="box" style="color:var(--accent);border-color:var(--accent)" title="Natural 20: ' + esc(f) + (sheet.critDouble ? ' (double dice)' : ' (max + roll)') +
+         '" onclick=\'roll(' + esc(JSON.stringify(f)) + ', ' + esc(JSON.stringify(name + ' damage (critical)')) + ')\'>Crit!</button>';
+}
 // Ammunition (when the character tracks it): the same matching as the app (core ammunitionFor).
 function ammoWord(w) {
   w = w.toLowerCase();
@@ -1006,7 +1030,7 @@ function table() {
     h += '<h2>Initiative · round ' + view.round + '</h2><div class="big">' + esc(view.current) + '\'s turn</div>' +
          (view.upNext ? '<div class="muted small">Up next: ' + esc(view.upNext) + '</div>' : '') + '<div class="order">';
     for (const e of view.entries)
-      h += '<div class="card row' + (e.current ? ' current' : '') + '" style="' + (e.down ? 'opacity:.55' : '') + '"><span class="grow">' + esc(e.name) + '</span>' +
+      h += '<div class="card row' + (e.current ? ' current' : '') + '" style="' + (e.down ? 'opacity:.55' : '') + '"><span class="grow">' + (e.player && portraits[e.name] ? '<img class="portrait face" alt="" src="' + esc(portraits[e.name]) + '"> ' : '') + esc(e.name) + '</span>' +
            (e.health ? '<span class="muted">' + esc(e.health) + '</span>' : '') + (e.player && e.down && e.deathSaves ? deathSaves(e.deathSaves[0], e.deathSaves[1]) : '') + e.conditions.map(x => '<span class="chip"' + (condText[x] ? ' title="' + esc(condText[x]) + '"' : '') + '>' + esc(x) + '</span>').join('') + '</div>';
     h += '</div>';
   }
@@ -1536,7 +1560,8 @@ std::string portraitsJson(const std::vector<Character>& party) {
 
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls, bool owner, bool xpLeveling,
-                            const std::map<std::string, std::string>& conditionText, bool encumbrance) {
+                            const std::map<std::string, std::string>& conditionText, bool encumbrance,
+                            bool critDouble) {
     // The page's own shape (arrays by ability / level / coin), independent of the file format.
     json character{
         {"name", c.name},
@@ -1639,7 +1664,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     return json{{"character", character},      {"spellText", spells},
                 {"conditionText", conditions}, {"rolls", owner ? rolls : std::vector<std::string>()},
                 {"xpLeveling", xpLeveling},    {"encumbrance", encumbrance},
-                {"slotRecovery", recovery}}
+                {"critDouble", critDouble},    {"slotRecovery", recovery}}
         .dump();
 }
 

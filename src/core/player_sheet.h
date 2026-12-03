@@ -33,7 +33,8 @@ std::string newPlayerToken();
 // to its rules (shown when a player taps the chip). `encumbrance`: the campaign tracks carried weight.
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls, bool owner = true, bool xpLeveling = false,
-                            const std::map<std::string, std::string>& conditionText = {}, bool encumbrance = false);
+                            const std::map<std::string, std::string>& conditionText = {}, bool encumbrance = false,
+                            bool critDouble = false);
 
 // One roll in the party's roll feed (shown on every player page).
 struct FeedRoll {

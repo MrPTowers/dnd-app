@@ -408,24 +408,38 @@ void StatTile(const char* id, const char* label, const char* value, const char* 
     if (sublabel) centered(fonts().ui, 0.95f, pos.y + size.y * 0.72f, sublabel, p.accent);
 }
 
-int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons) {
+int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons, int tempHp) {
     const Palette& p = palette();
     ImGui::PushID(id);
-    const float fraction = maxHp > 0 ? std::clamp(static_cast<float>(hp) / maxHp, 0.0f, 1.0f) : 0.0f;
-    const ImVec4 color = fraction > 0.5f ? p.success : fraction > 0.25f ? p.warning : p.danger;
-    char label[32];
-    std::snprintf(label, sizeof(label), "%d / %d", hp, maxHp);
+    tempHp = std::max(0, tempHp);
+    // With temp HP the bar holds HP + temp when that's more than the maximum.
+    const int scale = std::max(maxHp, std::max(0, hp) + tempHp);
+    const float health = maxHp > 0 ? std::clamp(static_cast<float>(hp) / maxHp, 0.0f, 1.0f) : 0.0f;
+    const float fraction = scale > 0 ? std::clamp(static_cast<float>(hp) / scale, 0.0f, 1.0f) : 0.0f;
+    const float tempFraction = scale > 0 ? std::clamp(static_cast<float>(tempHp) / scale, 0.0f, 1.0f - fraction) : 0.0f;
+    const ImVec4 color = health > 0.5f ? p.success : health > 0.25f ? p.warning : p.danger;
+    char label[40];
+    if (tempHp > 0)
+        std::snprintf(label, sizeof(label), "%d / %d +%d", hp, maxHp, tempHp);
+    else
+        std::snprintf(label, sizeof(label), "%d / %d", hp, maxHp);
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, WithAlpha(p.background, 0.8f));
     ImGui::ProgressBar(fraction, ImVec2(barWidth, ImGui::GetFrameHeight()), "");
     ImGui::PopStyleColor(2);
+    if (tempHp > 0) ui::Tooltip((std::to_string(tempHp) + " temporary hit points (damage takes them first)").c_str());
     // The label, centred: dark where it sits on the bright fill, light over the empty part.
     {
         const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
         const ImVec2 text = ImGui::CalcTextSize(label);
         const ImVec2 at(std::floor((lo.x + hi.x - text.x) * 0.5f), std::floor((lo.y + hi.y - text.y) * 0.5f));
-        const float fillX = lo.x + (hi.x - lo.x) * fraction;
+        const float hpX = lo.x + (hi.x - lo.x) * fraction;
+        const float fillX = lo.x + (hi.x - lo.x) * (fraction + tempFraction);
         ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (tempFraction > 0) { // the temp HP segment, after the fill
+            const float pad = ImGui::GetStyle().FrameBorderSize;
+            dl->AddRectFilled(ImVec2(hpX, lo.y + pad), ImVec2(fillX, hi.y - pad), ImGui::GetColorU32(p.info));
+        }
         dl->PushClipRect(lo, ImVec2(fillX, hi.y), true);
         dl->AddText(at, ImGui::GetColorU32(ImVec4(0.07f, 0.06f, 0.05f, 1.0f)), label);
         dl->PopClipRect();

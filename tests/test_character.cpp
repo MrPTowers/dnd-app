@@ -352,3 +352,17 @@ TEST(arcane_recovery_on_a_short_rest) {
     fighter.classes = {{"Fighter", "", 5, 10, 0}};
     CHECK(!dnd::slotRecovery(fighter).available());
 }
+
+TEST(critical_damage_rules) {
+    CHECK(dnd::critFormula("1d8+3", true) == "2d8+3");
+    CHECK(dnd::critFormula("1d8+3", false) == "8+1d8+3");
+    CHECK(dnd::critFormula("2d6+1d4+2", false) == "12+2d6+4+1d4+2");
+    CHECK(dnd::critFormula("d10", true) == "2d10");
+    const std::vector<std::string> rolls = {"Longbow attack: 1d20 [20] + 5 = 25", "Longbow damage: 1d8 [3] + 3 = 6"};
+    CHECK(dnd::critDue(rolls, "Longbow") && !dnd::critDue(rolls, "Dagger"));
+    CHECK(!dnd::critDue({"Longbow damage (critical): 2d8 [5, 6] + 3 = 14", rolls[0]}, "Longbow")); // already rolled
+    CHECK(!dnd::critDue({"Dagger attack: 1d20 [9] + 5 = 14", rolls[0]}, "Longbow")); // attacked again since
+    CHECK(dnd::critDue({"Stealth: 1d20 [4] + 2 = 6", rolls[0]}, "Longbow"));
+    CHECK(dnd::critDue({"Fire Bolt attack: 2d20kh1 [20, (3)] + 5 = 25"}, "Fire Bolt"));
+    CHECK(!dnd::critDue({"Fire Bolt: 2d10 [3, 4] = 7", "Fire Bolt attack: 1d20 [20] + 5 = 25"}, "Fire Bolt"));
+}

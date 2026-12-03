@@ -79,7 +79,8 @@ void StatTile(const char* id, const char* label, const char* value, const char* 
               bool highlighted = false, TileShape shape = TileShape::Rounded);
 
 // Hit point bar with optional -5/-1/+1/+5 buttons. Returns the HP change the user requested (0 if none).
-int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons = true);
+// `tempHp` shows as its own segment after the fill (damage takes it first).
+int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons = true, int tempHp = 0);
 
 // Centered icon + message (+ optional button). Returns true when the button is clicked.
 bool EmptyState(const char* icon, const char* message, const char* actionLabel = nullptr);
