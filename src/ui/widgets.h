@@ -23,6 +23,11 @@ void HelpMarker(const char* text); // "(?)" icon with a tooltip
 // BeginCard(). height 0 = grow to fit content.
 void BeginCard(const char* id, const char* title = nullptr, const char* icon = nullptr, float height = 0.0f);
 void EndCard();
+// A framed panel (a scrolling child window with the card frame, no title): side lists, previews.
+// `flags` are extra child flags (AutoResizeY, AlwaysUseWindowPadding...). EndPanel(true) lights the
+// frame (a hovered clickable card).
+void BeginPanel(const char* id, const ImVec2& size, ImGuiChildFlags flags = 0, ImGuiWindowFlags windowFlags = 0);
+void EndPanel(bool highlight = false);
 // The app's panel frame: an octagon (corners cut by `cut`) filled and outlined.
 void DrawFrame(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 fill, ImU32 line, float cut);
 // The frame colors for a panel on the current theme.

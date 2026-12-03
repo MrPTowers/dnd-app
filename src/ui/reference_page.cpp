@@ -288,7 +288,7 @@ void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
     const dnd::RefEntry* selected = current(s, data);
     // Quick reference without a search: topics grouped by section, in book order.
     if (kind == dnd::RefKind::QuickRef && dnd::trim(s.query).empty() && active["section"].empty()) {
-        ImGui::BeginChild("##sections", ImVec2(0, 0), ImGuiChildFlags_Borders);
+        ui::BeginPanel("##sections", ImVec2(0, 0));
         std::map<int, std::string> sections; // book order -> name
         for (const auto* e : results) sections.emplace(e->sectionOrder, e->section);
         std::vector<std::string> order;
@@ -304,10 +304,10 @@ void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
             }
             ImGui::TreePop();
         }
-        ImGui::EndChild();
+        ui::EndPanel();
         return;
     }
-    ImGui::BeginChild("##results", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    ui::BeginPanel("##results", ImVec2(0, 0));
     ImGuiListClipper clipper;
     clipper.Begin(static_cast<int>(results.size()));
     if (s.scrollToSelection && selected)
@@ -339,7 +339,7 @@ void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
             ImGui::PopID();
         }
     }
-    ImGui::EndChild();
+    ui::EndPanel();
 }
 
 void SaveNote(const dnd::RefEntry& e) {

@@ -311,7 +311,7 @@ void DrawResults(NamePageState& s) {
         const std::string& name = s.results[i];
         ImGui::PushID(static_cast<int>(i));
         ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::Mix(p.surfaceRaised, p.border, 0.2f));
-        ImGui::BeginChild("##name", ImVec2(cardW, cardH), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar);
+        ui::BeginPanel("##name", ImVec2(cardW, cardH), 0, ImGuiWindowFlags_NoScrollbar);
         ImGui::PopStyleColor();
         {
             ScopedFont font(fonts().heading, 1.1f);
@@ -342,7 +342,7 @@ void DrawResults(NamePageState& s) {
             toggleFavorite(s, name);
         ImGui::SameLine();
         ui::CopyButton("copy", name);
-        ImGui::EndChild();
+        ui::EndPanel();
         ImGui::PopID();
     }
 }

@@ -159,6 +159,20 @@ void EndCard() {
               frameCut());
 }
 
+void BeginPanel(const char* id, const ImVec2& size, ImGuiChildFlags flags, ImGuiWindowFlags windowFlags) {
+    // Like a card, the frame goes behind the panel on the parent window, in EndPanel.
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+    ImGui::BeginChild(id, size, flags | ImGuiChildFlags_AlwaysUseWindowPadding, windowFlags);
+    ImGui::PopStyleColor();
+}
+
+void EndPanel(bool highlight) {
+    ImGui::EndChild();
+    const ImU32 line = highlight ? ImGui::GetColorU32(palette().accent) : FrameLine();
+    DrawFrame(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), FrameFill(), line,
+              frameCut());
+}
+
 // ---- Buttons ---------------------------------------------------------------------------
 
 bool PrimaryButton(const char* label, const ImVec2& size) {
