@@ -119,7 +119,7 @@ an image with **Portrait...** while editing.
 Each character can have a **player link** (the link icon on the sheet): a private page with that
 character's sheet, for the player's phone or laptop. It works while the app shares the Player View
 on the network, and through the internet link. Players roll from it (the results show on their page,
-in your roll history and in the combat log, or in TaleSpire if they tick "Roll in TaleSpire"), and the Dice tab has a dice tray, formulas and saved rolls. Every page shows the party's rolls as they happen, with yours as "DM" unless you make them GM rolls (or turn that off in Settings). They
+in your roll history and in the combat log, or in TaleSpire if they tick "Roll in TaleSpire"), and the Dice tab has a dice tray, formulas and saved rolls. The party's rolls are in a sidebar on the right (tap the roll bar at the bottom on a phone). Every page shows the party's rolls as they happen, with yours as "DM" unless you make them GM rolls (or turn that off in Settings). They
 can also change HP, conditions, slots, features with uses, hit dice, inventory, money and notes, and
 see spell details, the initiative order and your handouts. "Reset the link" turns off the old link.
 

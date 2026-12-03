@@ -87,6 +87,34 @@ summary { cursor:pointer; }
 textarea { width:100%; min-height:16em; }
 #rolls { position:fixed; left:0; right:0; bottom:0; background:rgba(22,18,15,.96); border-top:1px solid var(--line);
          padding:8px max(16px, calc((100% - 60em) / 2 + 16px)); }
+#feed { position:fixed; top:0; right:0; bottom:0; width:19em; max-width:85vw; z-index:5; background:var(--surface);
+        border-left:1px solid var(--frame); padding:12px 14px 2em; overflow-y:auto; transform:translateX(100%); transition:transform .2s; }
+#feed .head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+#feed .head h2 { margin:0; }
+#feed .entry { border-bottom:1px solid var(--line); padding:6px 0; }
+#feed .entry .r { color:var(--accent); }
+body.feedopen #feed { transform:none; }
+#feedBtn { position:fixed; right:12px; top:12px; z-index:4; border-radius:999px; }
+body.feedopen #feedBtn { display:none; }
+#rolls { cursor:pointer; }
+@media (min-width:1200px) {
+  body.feedopen main { max-width:calc(60em + 19em); padding-right:calc(19em + 16px); }
+  body.feedopen #rolls { display:none; }
+}
+@media (max-width:1199px) { body.feedopen::before { content:''; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:4; } }
+.mini { display:none; }
+@media (max-width:560px) {
+  main { padding:8px 10px 7em; }
+  .abil { grid-template-columns:repeat(3, 1fr); }
+  .tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  .tabs button { flex:none; }
+  .sheethead .tools { margin-left:0; }
+  .mini { display:flex; position:sticky; top:0; z-index:3; gap:10px; align-items:center; background:var(--bg); padding:6px 0;
+          border-bottom:1px solid var(--line); margin:0 0 6px; }
+  .mini b { font-family:Georgia, serif; color:var(--accent); }
+  .mini .hpbar { flex:1; margin:0; }
+  #feedBtn { display:none; }
+}
 #rolls .last { font-family:Georgia, serif; font-size:1.2em; color:var(--accent); }
 .seg button { border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
 .seg button.on { background:var(--accent); color:#1b140c; }
@@ -127,7 +155,9 @@ label.c { display:inline-flex; gap:4px; align-items:center; margin:4px 8px 4px 0
 .editrow > .x { position:absolute; right:6px; top:6px; }
 </style></head>
 <body><main id="app"><p class="muted">Loading...</p></main>
-<div id="rolls"></div>
+<div id="rolls" onclick="toggleFeed(true)"></div>
+<button id="feedBtn" onclick="toggleFeed(true)">Rolls</button>
+<aside id="feed"><div class="head"><h2>Party rolls</h2><button class="link" onclick="toggleFeed(false)" title="Hide">×</button></div><div id="feedSide"></div></aside>
 <script>
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sign = n => (n >= 0 ? '+' : '') + n;
@@ -274,6 +304,8 @@ function header(c, d) {
   for (const cond of c.conditions) h += '<span class="chip">' + esc(cond) + '<button class="edit" onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
   h += '<select class="edit" onchange="if (this.value) send({op:\'condition\', name:this.value, add:true}); this.value=\'\'"><option value="">+ Condition</option>' +
        CONDITIONS.filter(x => !c.conditions.includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
+  h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + c.maxHp + '</span><div class="hpbar"><div style="width:' + pct + '%"></div></div>' +
+       '<span class="muted small">AC</span> <b>' + c.armorClass + '</b></div>';
   return h;
 }
 function deathRow(label, kind, n) {
@@ -296,11 +328,11 @@ function numbers(c, d) {
   h += '<div class="row edit" style="margin-top:10px"><span class="muted small">d20 rolls:</span><span class="seg">' +
        ['Normal','Advantage','Disadvantage'].map((m, i) => '<button class="' + (mode === i ? 'on' : '') + '" onclick="mode=' + i + ';render()">' + m + '</button>').join('') +
        '</span><label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label></div>';
-  h += '<h2>Abilities</h2><div class="tiles">';
+  h += '<h2>Abilities</h2><div class="tiles abil">';
   for (let i = 0; i < 6; i++)
     h += '<div class="tile" onclick="check(' + d.modifiers[i] + ', \'' + ABIL[i] + ' check\')"><div class="k">' + ABIL[i] + '</div><div class="v">' +
          sign(d.modifiers[i]) + '</div><div class="s">' + c.abilities[i] + '</div></div>';
-  h += '</div><div class="tiles" style="margin-top:6px">';
+  h += '</div><div class="tiles abil" style="margin-top:6px">';
   for (let i = 0; i < 6; i++)
     h += '<button onclick="check(' + d.saves[i] + ', \'' + ABIL[i] + ' save\')" style="' + (c.saveProficient[i] ? 'font-weight:600' : 'color:var(--muted)') + '">' +
          (c.saveProficient[i] ? '● ' : '') + 'Save ' + sign(d.saves[i]) + '</button>';
@@ -605,7 +637,22 @@ function renderFeed() {
   document.getElementById('rolls').innerHTML = r;
   const list = document.getElementById('feedList');
   if (list) list.innerHTML = feedList();
+  const side = document.getElementById('feedSide');
+  if (side) side.innerHTML = feed.length ? feed.map(x => '<div class="entry small"><span class="muted">' + esc(x.time) + (x.who ? ' · ' + esc(x.who) : '') +
+    '</span><div class="r">' + esc(x.text) + '</div></div>').join('') : '<p class="muted small">No rolls yet.</p>';
 }
+function toggleFeed(on) {
+  document.body.classList.toggle('feedopen', on);
+  try { localStorage.setItem('feedOpen', on ? '1' : '0'); } catch (e) {}
+}
+document.addEventListener('click', e => { // a tap beside the slide-in closes it
+  if (window.innerWidth < 1200 && document.body.classList.contains('feedopen') && !e.target.closest('#feed, #rolls, #feedBtn')) toggleFeed(false);
+});
+(function () {
+  let stored = null;
+  try { stored = localStorage.getItem('feedOpen'); } catch (e) {}
+  if (stored === '1' || (stored === null && window.innerWidth >= 1200)) document.body.classList.add('feedopen');
+})();
 function feedList() {
   if (!feed.length) return '<p class="muted small">No rolls yet.</p>';
   return feed.map(x => '<div class="row small"><span class="muted">' + esc(x.time) + '</span><span class="grow">' + esc(feedLine(x)) + '</span></div>').join('');
