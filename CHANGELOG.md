@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.12 - 2026-12-03
+
+- Hit dice can be set by hand, apart from rests (#175). The sheet's hit points area (in the app and on the player page) shows each class's hit dice as pips: click one to mark it used or back. Reset brings them all back.
+
 ## 0.28.11 - 2026-12-03
 
 - The map has a Pan tool, first in the toolbar and the default (#165). It only moves (drag) and zooms (scroll) the map, with no tool messages under the mouse and no clicks adding waypoints. A map without a scale still starts on Set scale, then goes back to Pan once the scale is saved. Editing a saved route switches to the Route tool.
