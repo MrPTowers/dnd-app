@@ -30,7 +30,17 @@ const char* kPage = R"page(<!doctype html>
 <title>Player View</title>
 <style>
 :root { --bg:#16120f; --surface:#221c17; --raised:#2c241d; --text:#efe6d4; --muted:#9c8f7c; --accent:#d4a548;
-        --ok:#6cbf6a; --warn:#e0a03c; --bad:#d9534f; --line:#3a3027; --frame:#5e4b30; }
+        --ok:#6cbf6a; --warn:#e0a03c; --bad:#d9534f; --line:#3a3027; --frame:#5e4b30; --gold:#8a6d3b; --head:#0f0c0a;
+        --onaccent:#1b140c; --bar:rgba(22,18,15,.96); color-scheme:dark; }
+/* Light: parchment. It follows the device unless the player picks one (html.light / html.dark). */
+@media (prefers-color-scheme: light) {
+  html:not(.dark) { --bg:#efe4cc; --surface:#f7efdc; --raised:#e8dabd; --text:#2b2118; --muted:#6e604c; --accent:#8b2e1a;
+        --ok:#2f7d32; --warn:#a4620f; --bad:#b3261e; --line:#cdbb98; --frame:#b39568; --gold:#9a7a45; --head:#f3e8d0;
+        --onaccent:#fff8ec; --bar:rgba(239,228,204,.97); color-scheme:light; }
+}
+html.light { --bg:#efe4cc; --surface:#f7efdc; --raised:#e8dabd; --text:#2b2118; --muted:#6e604c; --accent:#8b2e1a;
+        --ok:#2f7d32; --warn:#a4620f; --bad:#b3261e; --line:#cdbb98; --frame:#b39568; --gold:#9a7a45; --head:#f3e8d0;
+        --onaccent:#fff8ec; --bar:rgba(239,228,204,.97); color-scheme:light; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui, sans-serif; }
 main { max-width:60em; margin:0 auto; padding:12px 16px 7em; }
@@ -41,8 +51,8 @@ h2 { font-size:.8em; letter-spacing:.08em; text-transform:uppercase; color:var(-
   clip-path:polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
 .card::before, .sheethead::before, .tile::before { content:''; position:absolute; inset:1px; z-index:-1; background:var(--surface);
   clip-path:polygon(calc(var(--cut) - .5px) 0, calc(100% - var(--cut) + .5px) 0, 100% calc(var(--cut) - .5px), 100% calc(100% - var(--cut) + .5px), calc(100% - var(--cut) + .5px) 100%, calc(var(--cut) - .5px) 100%, 0 calc(100% - var(--cut) + .5px), 0 calc(var(--cut) - .5px)); }
-.sheethead { --frame:#8a6d3b; display:flex; gap:14px; align-items:center; flex-wrap:wrap; padding:12px 14px; }
-.sheethead::before { background:#0f0c0a; }
+.sheethead { --frame:var(--gold); display:flex; gap:14px; align-items:center; flex-wrap:wrap; padding:12px 14px; }
+.sheethead::before { background:var(--head); }
 .portrait { width:3.4em; height:3.4em; border-radius:50%; border:2px solid var(--accent); background:var(--raised); color:var(--accent);
   display:flex; align-items:center; justify-content:center; font:1.3em Georgia, serif; flex:none; }
 img.portrait { object-fit:cover; padding:0; margin:0; }
@@ -53,14 +63,14 @@ img.portrait { object-fit:cover; padding:0; margin:0; }
 button, select, input, textarea { font:inherit; color:var(--text); background:var(--raised); border:1px solid var(--line);
   border-radius:8px; padding:6px 10px; }
 button { cursor:pointer; } button:active { transform:translateY(1px); } button:disabled { opacity:.45; cursor:default; }
-button.primary { background:var(--accent); color:#1b140c; border-color:var(--accent); font-weight:600; }
+button.primary { background:var(--accent); color:var(--onaccent); border-color:var(--accent); font-weight:600; }
 button.bad { color:var(--bad); } button.ok { color:var(--ok); }
 button.link { background:none; border:none; padding:2px 4px; color:var(--text); text-align:left; }
 input[type=number] { width:5.5em; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(5.4em, 1fr)); gap:8px; }
 .tile { --cut:6px; margin:0; padding:6px; text-align:center; cursor:pointer; }
 .tile:not(.static):hover::before { background:var(--raised); }
-.tile.shield { --frame:#8a6d3b; padding-bottom:18px; clip-path:polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%); }
+.tile.shield { --frame:var(--gold); padding-bottom:18px; clip-path:polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%); }
 .tile.shield::before { clip-path:polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%); }
 .tile .k { font-size:.75em; color:var(--muted); text-transform:uppercase; }
 .tile .v { font-family:Georgia, serif; font-size:1.6em; }
@@ -87,7 +97,7 @@ details { background:var(--surface); border-radius:8px; margin:6px 0; padding:6p
 summary { cursor:pointer; }
 .pre { white-space:pre-wrap; }
 textarea { width:100%; min-height:16em; }
-#rolls { position:fixed; left:0; right:0; bottom:0; background:rgba(22,18,15,.96); border-top:1px solid var(--line);
+#rolls { position:fixed; left:0; right:0; bottom:0; background:var(--bar); border-top:1px solid var(--line);
          padding:8px max(16px, calc((100% - 60em) / 2 + 16px)); }
 #feed { position:fixed; top:0; right:0; bottom:0; width:19em; max-width:85vw; z-index:5; background:var(--surface);
         border-left:1px solid var(--frame); padding:12px 14px 2em; overflow-y:auto; transform:translateX(100%); transition:transform .2s; }
@@ -130,7 +140,7 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
 }
 #rolls .last { font-family:Georgia, serif; font-size:1.2em; color:var(--accent); }
 .seg button { border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
-.seg button.on { background:var(--accent); color:#1b140c; }
+.seg button.on { background:var(--accent); color:var(--onaccent); }
 .order .card.current { outline:2px solid var(--accent); }
 .die { min-width:4.2em; font-weight:600; }
 .die b { color:var(--accent); }
@@ -138,9 +148,9 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
 img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto; }
 .shown { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
 .shown button { border-radius:999px; }
-.shown button.on { background:var(--accent); color:#1b140c; border-color:var(--accent); font-weight:600; }
-.box { border-color:#8a6d3b; border-radius:4px; min-width:2.8em; padding:2px 8px; font-weight:600; display:inline-block; text-align:center; }
-.box.static { border:1px solid #8a6d3b; background:var(--raised); cursor:default; }
+.shown button.on { background:var(--accent); color:var(--onaccent); border-color:var(--accent); font-weight:600; }
+.box { border-color:var(--gold); border-radius:4px; min-width:2.8em; padding:2px 8px; font-weight:600; display:inline-block; text-align:center; }
+.box.static { border:1px solid var(--gold); background:var(--raised); cursor:default; }
 .item { border-bottom:1px solid var(--line); padding:6px 2px; }
 .lvlhead { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:1.2em; }
 .lvlhead h2 { margin:0; }
@@ -175,7 +185,7 @@ table.spells select { max-width:100%; }
 .drawer input#spellq { width:100%; margin:8px 0; }
 .mrow { display:flex; align-items:center; gap:8px; padding:3px 0; border-bottom:1px solid var(--line); }
 .mrow .grow { min-width:0; }
-.mrow button.on { background:var(--accent); color:#1b140c; }
+.mrow button.on { background:var(--accent); color:var(--onaccent); }
 .xp { display:flex; align-items:center; gap:10px; margin:4px 0 8px; }
 .xp .hpbar { flex:1; max-width:16em; margin:0; height:6px; }
 button.ready { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
@@ -228,6 +238,8 @@ function showError(text) {
 }
 function d20(bonus) {
   const dice = mode === 1 ? '2d20kh1' : mode === 2 ? '2d20kl1' : '1d20';
+  const c = sheet && sheet.character;
+  if (c && c.edition === 2024) bonus -= 2 * (c.exhaustion || 0); // exhaustion (2024 rules)
   return dice + (bonus ? sign(bonus) : '');
 }
 function roll(formula, label) { send({op:'roll', formula, label, taleSpire}); }
@@ -396,6 +408,9 @@ function header(c, d) {
   }
   h += '<div class="row" style="margin-top:6px">' + (own ? '<label><input type="checkbox" ' + (c.inspiration ? 'checked' : '') +
        ' onchange="send({op:\'inspiration\', value:this.checked})"> Inspiration</label>' : c.inspiration ? '<span class="chip">Inspiration</span>' : '');
+  h += '<span class="chip"' + (c.exhaustion ? ' style="color:var(--warn)" title="' + esc(exhaustionText(c)) + ' A long rest removes one level."' : '') + '>Exhaustion ' + (c.exhaustion || 0) +
+    '<button class="edit" ' + (c.exhaustion ? '' : 'disabled ') + 'onclick="send({op:\'exhaustion\', level:' + ((c.exhaustion || 0) - 1) + '})">−</button>' +
+    '<button class="edit" ' + ((c.exhaustion || 0) >= 6 ? 'disabled ' : '') + 'onclick="send({op:\'exhaustion\', level:' + ((c.exhaustion || 0) + 1) + '})">+</button></span>';
   if (c.concentration) h += '<span class="chip" title="Concentrating (another concentration spell, 0 HP or being incapacitated ends it)">◈ ' + esc(c.concentration) +
     '<button class="edit" onclick="send({op:\'concentrate\', name:\'\'})">×</button></span>';
   for (const cond of c.conditions) h += '<span class="chip">' + esc(cond) + '<button class="edit" onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
@@ -419,6 +434,17 @@ function hp(op) {
   if (op === 'damage' && c.concentration && n > 0) concCheck = {name:c.name, dc:Math.min(30, Math.max(10, Math.floor(n / 2)))};
   send(op === 'temp' ? {op, value:n} : {op, amount:n});
 }
+function speedNow(c) {
+  const n = c.exhaustion || 0;
+  if (!n) return c.speed;
+  return c.edition === 2024 ? Math.max(0, c.speed - 5 * n) : n >= 5 ? 0 : n >= 2 ? Math.floor(c.speed / 2) : c.speed;
+}
+const EXH14 = ['Disadvantage on ability checks', 'Speed halved', 'Disadvantage on attack rolls and saving throws', 'Hit point maximum halved', 'Speed reduced to 0'];
+function exhaustionText(c) {
+  const n = c.exhaustion || 0;
+  if (n >= 6) return 'Exhaustion 6: death.';
+  return c.edition === 2024 ? 'Exhaustion ' + n + ': -' + 2 * n + ' to d20 tests, speed -' + 5 * n + ' ft.' : 'Exhaustion ' + n + ': ' + EXH14.slice(0, n).join('; ') + '.';
+}
 function concSave() {
   const c = sheet.character, d = derive(c);
   roll('1d20' + (d.saves[2] ? sign(d.saves[2]) : ''), 'Concentration (DC ' + concCheck.dc + ')');
@@ -430,12 +456,14 @@ function numbers(c, d) {
   let h = '<div class="tiles">' +
     '<div class="tile static shield"><div class="k">AC</div><div class="v">' + c.armorClass + '</div></div>' +
     '<div class="tile" onclick="check(' + d.initiative + ', \'Initiative\')"><div class="k">Initiative</div><div class="v">' + sign(d.initiative) + '</div></div>' +
-    '<div class="tile static"><div class="k">Speed</div><div class="v">' + c.speed + '</div><div class="s">ft.</div></div>' +
+    '<div class="tile static"><div class="k">Speed</div><div class="v">' + speedNow(c) + '</div><div class="s"' + (c.exhaustion ? ' title="Exhaustion: ' + c.speed + ' ft. normally">ft. *' : '>ft.') + '</div></div>' +
     '<div class="tile static"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
     '<div class="tile static"><div class="k">Passive Perc.</div><div class="v">' + d.passivePerception + '</div></div></div>';
   h += '<div class="row edit" style="margin-top:10px"><span class="muted small">d20 rolls:</span><span class="seg">' +
        ['Normal','Advantage','Disadvantage'].map((m, i) => '<button class="' + (mode === i ? 'on' : '') + '" onclick="mode=' + i + ';render()">' + m + '</button>').join('') +
-       '</span><label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label></div>';
+       '</span><label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label>' +
+       '<span class="muted small" style="margin-left:auto">Theme:</span><span class="seg">' +
+       [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => '<button class="' + (theme === k ? 'on' : '') + '" onclick="setTheme(\'' + k + '\')">' + n + '</button>').join('') + '</span></div>';
   h += '<h2>Abilities</h2><div class="tiles abil">';
   for (let i = 0; i < 6; i++)
     h += '<div class="tile" onclick="check(' + d.modifiers[i] + ', \'' + ABIL[i] + ' check\')"><div class="k">' + ABIL[i] + '</div><div class="v">' +
@@ -450,6 +478,12 @@ function numbers(c, d) {
          '</span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
   return h + '</div>';
 }
+// Theme: '' follows the device, else 'light' or 'dark'.
+let theme = '';
+try { theme = localStorage.getItem('theme') || ''; } catch (e) {}
+function applyTheme() { document.documentElement.classList.toggle('light', theme === 'light'); document.documentElement.classList.toggle('dark', theme === 'dark'); }
+function setTheme(t) { theme = t; try { localStorage.setItem('theme', t); } catch (e) {} applyTheme(); render(); }
+applyTheme();
 function setTaleSpire(on) { taleSpire = on; try { localStorage.setItem(inSymbiote ? 'taleSpireTray' : 'taleSpire', on ? '1' : '0'); } catch (e) {} }
 
 let actFilter = 0;
@@ -490,8 +524,19 @@ function actions(c) {
       for (const a of c.attacks) {
         const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null;
         const dmg = damageFormula(a.damage);
-        h += '<tr><td>' + esc(a.name) + (a.notes ? '<div class="muted small">' + esc(a.notes) + '</div>' : '') + '</td><td>' +
-             (hit !== null ? checkBox(hit, a.name + ' attack') : esc(a.toHit)) + '</td><td>' +
+        const ammo = c.trackAmmo && usesAmmo(a) ? ammoFor(c, a) : null;
+        let ammoLine = '';
+        if (ammo !== null) {
+          const it = c.items[ammo];
+          ammoLine = ammo < 0 ? '<div class="small" style="color:var(--bad)">No ammunition in the inventory</div>'
+            : '<div class="small' + (it.quantity ? ' muted"' : '" style="color:var(--bad)"') + '>' + esc(it.name) + ': ' + it.quantity + ' left' +
+              (it.spent ? ' <button class="link" onclick="send({op:\'ammo\', index:' + ammo + ', delta:1})">Undo</button>' : '') + '</div>';
+        }
+        const hitBox = hit === null ? esc(a.toHit) : ammo !== null && ammo >= 0
+          ? '<button class="box" onclick=\'check(' + hit + ', ' + esc(JSON.stringify(a.name + ' attack')) + '); send({op:"ammo", index:' + ammo + ', delta:-1})\'>' + sign(hit) + '</button>'
+          : checkBox(hit, a.name + ' attack');
+        h += '<tr><td>' + esc(a.name) + (a.notes ? '<div class="muted small">' + esc(a.notes) + '</div>' : '') + ammoLine + '</td><td>' +
+             hitBox + '</td><td>' +
              (dmg ? rollBox(dmg, a.name + ' damage', a.damage) : esc(a.damage)) + '</td><td class="muted wide">' + esc(a.range) + '</td></tr>';
       }
       h += '</table>';
@@ -632,9 +677,21 @@ function spells(c, d) {
   if (c.spellcastingAbility)
     h += '<div class="row"><span class="muted">Spell attack</span>' + checkBox(d.spellAttack, 'Spell attack') +
          '<span class="muted" style="margin-left:12px">Save DC</span><span class="box static">' + d.spellDc + '</span></div>';
-  const sorted = c.spells.map((s, i) => [s, i]).sort((a, b) => a[0].level - b[0].level);
+  if (c.spells.length > 8) h += searchBox('spells', 'Search spells');
+  return h + '<div id="tabList">' + spellList(c, d) + '</div>';
+}
+// Search on the long tabs: the list below the box redraws as you type (the box keeps focus).
+const tabQ = {spells: '', features: ''};
+function searchBox(tab, hint) {
+  return '<div class="row"><input class="grow" placeholder="' + hint + '" value="' + esc(tabQ[tab]) + '" oninput="tabQ.' + tab + ' = this.value; ' +
+         'document.getElementById(\'tabList\').innerHTML = ' + (tab === 'spells' ? 'spellList(sheet.character, derive(sheet.character))' : 'featureList(sheet.character)') + '"></div>';
+}
+function matches(q, ...texts) { q = q.trim().toLowerCase(); return !q || texts.some(t => (t || '').toLowerCase().includes(q)); }
+function spellList(c, d) {
+  let h = '';
+  const sorted = c.spells.map((s, i) => [s, i]).filter(x => matches(tabQ.spells, x[0].name)).sort((a, b) => a[0].level - b[0].level);
   const levels = new Set(sorted.map(x => x[0].level));
-  for (let l = 1; l <= 9; l++) if (c.slotsMax[l - 1] > 0 || (c.pactLevel === l && c.pactSlots > 0)) levels.add(l);
+  if (!tabQ.spells) for (let l = 1; l <= 9; l++) if (c.slotsMax[l - 1] > 0 || (c.pactLevel === l && c.pactSlots > 0)) levels.add(l);
   for (const level of [...levels].sort((a, b) => a - b)) {
     h += '<div class="lvlhead"><h2>' + (level === 0 ? 'Cantrips' : 'Level ' + level) + '</h2>';
     if (level > 0 && c.slotsMax[level - 1] > 0) h += '<span class="row">' + pips(c.slotsMax[level - 1], c.slotsUsed[level - 1], {op:'slot', level}) + '</span>';
@@ -654,10 +711,30 @@ function spells(c, d) {
     h += '</table>';
   }
   if (!c.spells.length) h += '<p class="muted">No spells.</p>';
+  else if (!sorted.length) h += '<p class="muted">No spells match.</p>';
   return h;
 }
 function toggle(el, id) { if (el.open) open.add(id); else open.delete(id); }
 
+// Ammunition (when the character tracks it): the same matching as the app (core ammunitionFor).
+function ammoWord(w) {
+  w = w.toLowerCase();
+  return w.includes('crossbow') ? 'bolt' : w.includes('bow') ? 'arrow' : w.includes('blowgun') ? 'needle' :
+         /sling|pistol|musket|rifle/.test(w) ? 'bullet' : '';
+}
+function usesAmmo(a) { return (a.notes || '').toLowerCase().includes('ammunition') || !!ammoWord(a.name); }
+function ammoFor(c, a) {
+  const word = ammoWord(a.name);
+  let first = -1;
+  for (let i = 0; i < c.items.length; i++) {
+    const it = c.items[i], n = it.name.toLowerCase();
+    const match = word ? n.includes(word) : /ammunition|arrow|bolt|bullet/.test(n);
+    if (!match || it.name === a.name) continue;
+    if (it.quantity > 0) return i;
+    if (first < 0) first = i;
+  }
+  return first;
+}
 function inventory(c) {
   const names = ['CP','SP','EP','GP','PP'];
   let h = '<div class="row">';
@@ -669,10 +746,12 @@ function inventory(c) {
     h += '<tr><td>' + esc(it.name) + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') + '</td><td style="white-space:nowrap">' +
          '<button onclick="send({op:\'item\', index:' + i + ', quantity:' + Math.max(0, it.quantity - 1) + '})">−</button> ' + it.quantity +
          ' <button onclick="send({op:\'item\', index:' + i + ', quantity:' + (it.quantity + 1) + '})">+</button></td>' +
+         (c.trackAmmo && it.spent > 1 ? ' <button title="' + it.spent + ' used since the last recovery" onclick="send({op:\'recoverAmmo\', index:' + i + '})">Recover ' + Math.floor(it.spent / 2) + '</button>' : '') + '</td>' +
          '<td><input type="checkbox" ' + (it.equipped ? 'checked' : '') + ' onchange="send({op:\'item\', index:' + i + ', equipped:this.checked})"></td>' +
          '<td><button class="link muted" title="Remove" onclick=\'if (confirm("Remove " + ' + esc(JSON.stringify(it.name)) + ' + "?")) send({op:"removeItem", index:' + i + '})\'>×</button></td></tr>';
   });
   h += '</table><div class="row" style="margin-top:8px"><input id="newItem" class="grow" placeholder="Add an item"><button onclick="addItem()">Add</button></div>';
+  h += '<label class="muted small"><input type="checkbox" ' + (c.trackAmmo ? 'checked' : '') + ' onchange="send({op:\'trackAmmo\', on:this.checked})"> Track ammunition (attack rolls use arrows, bolts and bullets)</label>';
   return h;
 }
 function addItem() {
@@ -724,17 +803,23 @@ function saveRoll() {
 
 const FEATURE_GROUPS = ['Class features', 'Species traits', 'Feats', 'Background', 'Other'];
 function features(c) {
+  let h = c.features.length > 6 ? searchBox('features', 'Search features') : '';
+  h += '<div id="tabList">' + featureList(c) + '</div>';
+  const lists = [['Armor', c.armorProficiencies], ['Weapons', c.weaponProficiencies], ['Tools', c.toolProficiencies], ['Languages', c.languages], ['Senses', c.senses]];
+  const prof = lists.filter(([, list]) => list && list.length).map(([label, list]) => '<div><span class="muted">' + label + ':</span> ' + esc(list.join(', ')) + '</div>').join('');
+  if (prof) h += '<div class="card"><h2 style="margin-top:0">Proficiencies and languages</h2>' + prof + '</div>';
+  return h;
+}
+function featureList(c) {
   let h = '';
   for (let g = 0; g < FEATURE_GROUPS.length; g++) {
-    const list = c.features.map((f, i) => [f, i]).filter(([f]) => (f.group == null ? 4 : f.group) === g);
+    const list = c.features.map((f, i) => [f, i]).filter(([f]) => (f.group == null ? 4 : f.group) === g && matches(tabQ.features, f.name, f.text));
     if (!list.length) continue;
     h += '<h2>' + FEATURE_GROUPS[g] + '</h2>';
     for (const [f, i] of list) h += detailsCard('feature:' + i, f.name, f.source, '<div class="pre small">' + esc(f.text) + '</div>');
   }
   if (!c.features.length) h += '<p class="muted">No features.</p>';
-  const lists = [['Armor', c.armorProficiencies], ['Weapons', c.weaponProficiencies], ['Tools', c.toolProficiencies], ['Languages', c.languages], ['Senses', c.senses]];
-  const prof = lists.filter(([, list]) => list && list.length).map(([label, list]) => '<div><span class="muted">' + label + ':</span> ' + esc(list.join(', ')) + '</div>').join('');
-  if (prof) h += '<div class="card"><h2 style="margin-top:0">Proficiencies and languages</h2>' + prof + '</div>';
+  else if (!h) h += '<p class="muted">No features match.</p>';
   return h;
 }
 
@@ -1328,6 +1413,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"maxHp", c.maxHp},
         {"maxHpChange", c.maxHpChange},
         {"concentration", c.concentration},
+        {"exhaustion", c.exhaustion},
+        {"trackAmmo", c.trackAmmo},
         {"hp", c.hp},
         {"tempHp", c.tempHp},
         {"speed", c.speed},
@@ -1387,7 +1474,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                       {"quantity", it.quantity},
                                       {"weight", it.weight},
                                       {"equipped", it.equipped},
-                                      {"attuned", it.attuned}});
+                                      {"attuned", it.attuned},
+                                      {"spent", it.spent}});
     character["features"] = json::array();
     for (const auto& f : c.features)
         character["features"].push_back({{"name", f.name},
@@ -1862,6 +1950,31 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
             c.concentration = spell.name;
             r.changed = true;
         }
+    } else if (op == "ammo" && validIndex(j, c.items.size(), i) && readNumber(j, "delta", n)) {
+        auto& item = c.items[i]; // -1: one used by an attack roll; +1: undo that
+        if (n < 0 && item.quantity > 0) {
+            --item.quantity;
+            ++item.spent;
+        } else if (n > 0 && item.spent > 0) {
+            ++item.quantity;
+            --item.spent;
+        } else {
+            return unchanged();
+        }
+    } else if (op == "recoverAmmo" && validIndex(j, c.items.size(), i)) {
+        auto& item = c.items[i];
+        const int back = item.spent / 2;
+        item.spent = 0;
+        item.quantity += back;
+        r.summary = "recovered " + std::to_string(back) + " " + item.name;
+    } else if (op == "trackAmmo" && j.contains("on") && j["on"].is_boolean()) {
+        if (c.trackAmmo == j["on"].get<bool>()) return unchanged();
+        c.trackAmmo = j["on"].get<bool>();
+    } else if (op == "exhaustion" && readNumber(j, "level", n)) {
+        n = std::clamp(n, 0, 6);
+        if (n == c.exhaustion) return unchanged();
+        c.exhaustion = n;
+        r.summary = n == 0 ? "is no longer exhausted" : "has exhaustion " + std::to_string(n);
     } else if (op == "concentrate") { // "" ends it
         const std::string name = text(j, "name", 120);
         if (name == c.concentration) return unchanged();

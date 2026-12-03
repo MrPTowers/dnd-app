@@ -10,6 +10,7 @@
 #include "core/settings.h"
 #include "core/talespire.h"
 
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -51,8 +52,13 @@ void DrawChangelog(const std::vector<dnd::ChangelogEntry>& entries); // version 
 void ShowWhatsNew();                                                 // open it for the current version (screenshots)
 void DrawCampaignPage(ToolContext& ctx);
 void DrawCharactersPage(ToolContext& ctx);
-void OpenCharacterSheet(const std::string& name); // shown the next time the Characters page draws
-void AskForPcNote(const std::string& name);       // a new character: offer to create or link its PC note
+void OpenCharacterSheet(const std::string& name);  // shown the next time the Characters page draws
+void AskForPcNote(const std::string& name);        // a new character: offer to create or link its PC note
+std::vector<std::string> CampaignCharacterNames(); // the active campaign's characters
+// Adds coins (cp, sp, ep, gp, pp) to each named character and `extra` to `extraTo`; saves them.
+// Returns how many were saved.
+int GiveCoinsToCharacters(const std::vector<std::string>& names, const std::array<int, 5>& each,
+                          const std::string& extraTo, const std::array<int, 5>& extra);
 std::string TakeCharacterToOpen();
 void StartNewCharacter(); // the Characters page makes a new character and opens it for editing
 void DrawNotesPage(ToolContext& ctx);

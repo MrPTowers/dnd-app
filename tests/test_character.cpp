@@ -257,3 +257,52 @@ TEST(new_pc_note_text) {
     text = dnd::newPcNoteText("---\ntags:\n  - character\n---\n# Leif\n\n## Character Info\n", c);
     CHECK(text.find("  - pc") != std::string::npos && text.find("## Character Info") != std::string::npos);
 }
+
+TEST(exhaustion_levels_and_rest) {
+    dnd::Character c;
+    c.speed = 30;
+    c.edition = 2024;
+    auto r = dnd::applyPlayerAction(c, R"({"op":"exhaustion","level":2})");
+    CHECK(r.changed && c.exhaustion == 2 && dnd::exhaustionD20Penalty(c) == 4 && dnd::currentSpeed(c) == 20);
+    dnd::applyPlayerAction(c, R"({"op":"exhaustion","level":9})");
+    CHECK(c.exhaustion == 6);
+    c.edition = 2014;
+    c.exhaustion = 2;
+    CHECK(dnd::exhaustionD20Penalty(c) == 0 && dnd::currentSpeed(c) == 15);
+    CHECK(dnd::exhaustionEffects(c).find("Speed halved") != std::string::npos);
+    dnd::longRest(c);
+    CHECK(c.exhaustion == 1);
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->exhaustion == 1);
+}
+
+TEST(ammunition_use_undo_and_recover) {
+    dnd::Character c;
+    c.attacks.push_back({"Longbow", "+5", "1d8+3 piercing", "150/600 ft.", "Ammunition, Heavy, Two-Handed"});
+    c.attacks.push_back({"Hand Crossbow", "+5", "1d6+3 piercing", "30/120 ft.", "Ammunition, Light, Loading"});
+    c.attacks.push_back({"Dagger", "+5", "1d4+3 piercing", "20/60 ft.", "Finesse, Light, Thrown"});
+    c.items.push_back({"Crossbow Bolts", 0, 0, false, false, "", 0});
+    c.items.push_back({"Arrows", 20, 0, false, false, "", 0});
+    c.items.push_back({"Crossbow Bolts", 10, 0, false, false, "", 0});
+    CHECK(dnd::ammunitionFor(c, c.attacks[0]) == 1);
+    CHECK(dnd::ammunitionFor(c, c.attacks[1]) == 2); // the one with bolts left
+    CHECK(dnd::ammunitionFor(c, c.attacks[2]) == -1 && !dnd::usesAmmunition(c.attacks[2]));
+    for (int i = 0; i < 5; ++i) dnd::applyPlayerAction(c, R"({"op":"ammo","index":1,"delta":-1})");
+    CHECK(c.items[1].quantity == 15 && c.items[1].spent == 5);
+    dnd::applyPlayerAction(c, R"({"op":"ammo","index":1,"delta":1})"); // undo one
+    CHECK(c.items[1].quantity == 16 && c.items[1].spent == 4);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"ammo","index":0,"delta":-1})").changed); // none left
+    dnd::applyPlayerAction(c, R"({"op":"recoverAmmo","index":1})");
+    CHECK(c.items[1].quantity == 18 && c.items[1].spent == 0);
+    dnd::applyPlayerAction(c, R"({"op":"trackAmmo","on":true})");
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->trackAmmo);
+}
+
+TEST(coins_split_evenly) {
+    const auto split = dnd::splitCoins({7, 0, 0, 100, 1}, 3); // cp, sp, ep, gp, pp
+    CHECK(split.share[0] == 2 && split.remainder[0] == 1);
+    CHECK(split.share[3] == 33 && split.remainder[3] == 1);
+    CHECK(split.share[4] == 0 && split.remainder[4] == 1);
+    CHECK(dnd::splitCoins({5, 0, 0, 0, 0}, 0).remainder[0] == 5);
+}

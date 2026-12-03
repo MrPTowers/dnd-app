@@ -62,6 +62,7 @@ struct CharacterItem {
     bool equipped = false;
     bool attuned = false;
     std::string notes;
+    int spent = 0; // ammunition used since the last "Recover half"
 };
 
 struct CharacterFeature {
@@ -113,6 +114,8 @@ struct Character {
     // Combat numbers (as on the sheet; an import fills them in)
     int armorClass = 10;
     int maxHp = 10;
+    int exhaustion = 0;        // 0-6
+    bool trackAmmo = false;    // attack rolls with Ammunition weapons use up the matching item
     std::string concentration; // the spell being concentrated on ("" = none)
     int maxHpChange = 0;       // temporary: Aid (+5) or a reduction (-8); a long rest clears it
     int speed = 30;
@@ -168,6 +171,24 @@ void setMaxHpChange(Character& c, int change);
 // Concentration ends at 0 HP or with a condition that incapacitates (Incapacitated, Paralyzed,
 // Petrified, Stunned, Unconscious). Returns true when it just ended.
 bool checkConcentration(Character& c);
+// Exhaustion: 2024 rules take 2 per level off d20 tests and 5 ft per level off speed; 2014 rules
+// halve speed from level 2 and stop it at 5 (the other effects are disadvantage, shown as text).
+int exhaustionD20Penalty(const Character& c);
+int currentSpeed(const Character& c);
+std::string exhaustionEffects(const Character& c); // "" at level 0
+
+// Ammunition: an attack with the Ammunition property (or a bow, crossbow, sling, blowgun or
+// firearm) and the item it uses ("Arrows" for a bow, "Crossbow Bolts", "Sling Bullets"...): the
+// first one with some left, else the first match; -1 when there's none.
+bool usesAmmunition(const CharacterAttack& a);
+
+// Coins split evenly between `people` (cp, sp, ep, gp, pp like Character::coins): each gets
+// `share`, and `remainder` is what's left over for one of them.
+struct CoinSplit {
+    std::array<int, 5> share{}, remainder{};
+};
+CoinSplit splitCoins(const std::array<int, 5>& coins, int people);
+int ammunitionFor(const Character& c, const CharacterAttack& a);
 // XP leveling: the experience needed to reach `level` (0 for level 1; -1 past 20), and the level an
 // amount of experience reaches.
 int xpForLevel(int level);

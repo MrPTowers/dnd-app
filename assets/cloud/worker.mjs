@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 8;
+export const VERSION = 9;
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -323,6 +323,29 @@ export function applyAction(c, a) {
       if (!a.add && at >= 0) c.conditions.splice(at, 1);
       return true;
     }
+    case 'ammo': { // -1: one used by an attack roll; +1: undo that
+      const it = c.items[a.index];
+      if (!isInt(a.index) || !it || !isInt(a.delta)) return false;
+      it.spent = it.spent || 0;
+      if (a.delta < 0 && it.quantity > 0) { it.quantity--; it.spent++; return true; }
+      if (a.delta > 0 && it.spent > 0) { it.quantity++; it.spent--; return true; }
+      return false;
+    }
+    case 'recoverAmmo': {
+      const it = c.items[a.index];
+      if (!isInt(a.index) || !it) return false;
+      it.quantity += Math.floor((it.spent || 0) / 2);
+      it.spent = 0;
+      return true;
+    }
+    case 'trackAmmo':
+      if (typeof a.on !== 'boolean') return false;
+      c.trackAmmo = a.on;
+      return true;
+    case 'exhaustion':
+      if (!isInt(a.level)) return false;
+      c.exhaustion = clamp(Math.floor(a.level), 0, 6);
+      return true;
     case 'concentrate':
       c.concentration = str(a.name, 120);
       return true;
@@ -402,6 +425,7 @@ export function applyAction(c, a) {
         c.pactUsed = 0;
         for (const r of c.resources) r.used = 0;
         c.maxHpChange = 0;
+        c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
         c.hp = c.maxHp;
         c.tempHp = 0;
         c.deathSaveSuccesses = c.deathSaveFailures = 0;

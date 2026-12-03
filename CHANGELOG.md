@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.29.1 - 2026-12-03
+
+- More small improvements (#189):
+  - **Exhaustion levels (1-6):** a stepper on the sheet and the player page. 2014 rules show the classic penalties (speed halved at 2, 0 at 5); 2024 rules take 2 per level off d20 rolls and 5 ft per level off speed. A long rest removes one level.
+  - **Character list at a glance:** each character shows their AC and a thin HP bar.
+  - **Search on long tabs:** a filter box on the Spells and Features tabs, in the app and on the player page.
+  - **Ammunition:** a per-character "Track ammunition" switch (Inventory, off by default). When on, attack rolls with an Ammunition weapon take one arrow, bolt or bullet from the inventory, with Undo, and "Recover half" gets half of the used ones back.
+  - **Light and dark on the player page:** Auto (follows the device), Light (parchment) or Dark.
+  - **Loot to the party:** Split coins on a Loot result gives each picked character an even share, and the remainder to one of them.
+
 ## 0.29.0 - 2026-12-03
 
 Release: table play. The player page keeps up with the DM (Hide from players shows up right away), the journey map zooms and pans, and the map has a neutral Pan tool. Sheets gain hit dice pips with a reset, temporary max HP (Aid, reductions), concentration with a save reminder, Shift/Ctrl-click advantage, HP undo, milestone or XP leveling with Award XP, and links to PC notes in the vault. The player page moves its dice roller into a left sidebar and adds Manage spells for prepared casters. Homebrew subclasses and casters level up properly, and 2024-rules books such as EFA count as 2024. See 0.28.1 to 0.28.21 for details.
