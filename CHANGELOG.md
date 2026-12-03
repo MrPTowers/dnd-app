@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.29.0 - 2026-12-03
+
+Release: table play. The player page keeps up with the DM (Hide from players shows up right away), the journey map zooms and pans, and the map has a neutral Pan tool. Sheets gain hit dice pips with a reset, temporary max HP (Aid, reductions), concentration with a save reminder, Shift/Ctrl-click advantage, HP undo, milestone or XP leveling with Award XP, and links to PC notes in the vault. The player page moves its dice roller into a left sidebar and adds Manage spells for prepared casters. Homebrew subclasses and casters level up properly, and 2024-rules books such as EFA count as 2024. See 0.28.1 to 0.28.21 for details.
+
 ## 0.28.21 - 2026-12-03
 
 - Characters and their PC notes are linked both ways (#185):
