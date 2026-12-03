@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.27.3 - 2026-12-02
+
+- Style overhaul (#172): the Spells tab is a table per level, with that level's slots (and pact slots) in its header. Each spell shows its school and class, casting time, range, a spell attack box or save DC, and an effect box that rolls the spell's dice, plus Cast. Click a spell for its full text under the table. The spell attack at the top is a box you click to roll.
+
 ## 0.27.2 - 2026-12-02
 
 - Style overhaul (#172): armor class sits in a shield, and the other combat numbers in framed boxes. The Actions tab has filter chips (All, Attack, Action, Bonus action, Reaction, Other, Limited use). Attacks roll from framed hit and damage boxes. Below them, features and spells are grouped as actions, bonus actions and reactions: features by what their text says, spells by their casting time. The standard actions in combat (the 2024 list for 2024 characters) and Opportunity Attack are listed too.

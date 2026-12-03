@@ -59,7 +59,13 @@ struct SheetState {
     double spellTextAt = 0;                                      // when the cache was started
     int actionFilter = 0;                                        // Actions tab chip (ActionFilter)
     std::map<std::string, dnd::Activation> spellActivation;      // "name|edition" -> from its casting time
-    std::string levelUpSignature;                                // what the level-up data was built for
+    struct SpellRow {
+        bool found = false;
+        std::string time, range, school, save, dice; // save: "DEX" for a saving throw spell
+        bool attack = false;                         // a spell attack
+    };
+    std::map<std::string, SpellRow> spellRows; // "name|edition" -> the table's columns
+    std::string levelUpSignature;              // what the level-up data was built for
     double publishedAt = -1;
     int offlineChanges = 0; // players' changes from while the app was closed, not yet announced
     // Party overview and the encounter sync
@@ -815,7 +821,171 @@ void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spel
     castRolls(c, spell, slotLevel);
 }
 
+// The spells table's columns for one spell (cached; empty until the 5etools data has it).
+const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name) {
+    const std::string key = name + "|" + std::to_string(c.edition);
+    auto it = s.spellRows.find(key);
+    if (it != s.spellRows.end() && it->second.found) return it->second;
+    SheetState::SpellRow row;
+    if (const dnd::RefEntry* e = FindReferenceEntry(dnd::RefKind::Spell, name, c.edition)) {
+        row.found = true;
+        for (const auto& [k, v] : e->facts) {
+            if (k == "Casting Time") row.time = v;
+            if (k == "Range") row.range = v;
+        }
+        if (const auto school = e->filters.find("school"); school != e->filters.end()) row.school = school->second;
+        row.attack = mentions(e->body, "spell attack");
+        static const std::pair<const char*, const char*> saves[] = {
+            {"Strength saving throw", "STR"},     {"Dexterity saving throw", "DEX"},
+            {"Constitution saving throw", "CON"}, {"Intelligence saving throw", "INT"},
+            {"Wisdom saving throw", "WIS"},       {"Charisma saving throw", "CHA"}};
+        for (const auto& [text, ability] : saves)
+            if (row.save.empty() && mentions(e->body, text)) row.save = ability;
+        row.dice = firstDice(e->body);
+    }
+    return s.spellRows[key] = row;
+}
+
+// View mode: a table per level with its slots in the header row.
+void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    const int attack = c.spellAttackBonus();
+    if (!c.spellcastingAbility.empty()) {
+        ImGui::TextColored(p.textMuted, "Spell attack");
+        ImGui::SameLine();
+        if (ui::FramedButton(signedText(attack).c_str(), "##spellattack", em * 2.6f))
+            roll(c, "Spell attack", d20(attack));
+        ui::Tooltip("Roll a spell attack");
+        ImGui::SameLine(0, em);
+        ImGui::TextColored(p.textMuted, "Save DC");
+        ImGui::SameLine();
+        ImGui::Text("%d", 8 + attack);
+        ImGui::SameLine(0, em);
+        ImGui::TextColored(p.textMuted, "Ability %s", upper(c.spellcastingAbility).c_str());
+    }
+    std::vector<int> levels;
+    for (const auto& sp : c.spells) levels.push_back(sp.level);
+    for (int i = 0; i < 9; ++i)
+        if (c.slotsMax[static_cast<std::size_t>(i)] > 0 || (c.pactSlots > 0 && c.pactLevel == i + 1))
+            levels.push_back(i + 1);
+    std::sort(levels.begin(), levels.end());
+    levels.erase(std::unique(levels.begin(), levels.end()), levels.end());
+    for (const int level : levels) {
+        ImGui::PushID(level);
+        ImGui::Spacing();
+        ui::SectionLabel(level == 0 ? "Cantrips" : ("Level " + std::to_string(level)).c_str());
+        if (level > 0) {
+            const auto i = static_cast<std::size_t>(level - 1);
+            if (c.slotsMax[i] > 0) {
+                ImGui::SameLine(em * 6);
+                DrawResourcePips(s, c.slotsMax[i], c.slotsUsed[i], "slots");
+                ImGui::SameLine();
+                ImGui::TextColored(p.textMuted, "slots");
+            }
+            if (c.pactSlots > 0 && c.pactLevel == level) {
+                ImGui::SameLine(0, em);
+                DrawResourcePips(s, c.pactSlots, c.pactUsed, "pact");
+                ImGui::SameLine();
+                ImGui::TextColored(p.textMuted, "pact");
+            }
+        }
+        int openIdx = -1;
+        const bool any =
+            std::any_of(c.spells.begin(), c.spells.end(), [level](const auto& sp) { return sp.level == level; });
+        if (any && ImGui::BeginTable("spells", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em * 1.4f);
+            ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.4f);
+            ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthStretch, 1.1f);
+            ImGui::TableSetupColumn("Range", ImGuiTableColumnFlags_WidthStretch, 1.1f);
+            ImGui::TableSetupColumn("Hit / DC", ImGuiTableColumnFlags_WidthStretch, 0.9f);
+            ImGui::TableSetupColumn("Effect", ImGuiTableColumnFlags_WidthStretch, 1.2f);
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em * 3.2f);
+            ImGui::TableHeadersRow();
+            for (std::size_t idx = 0; idx < c.spells.size(); ++idx) {
+                auto& spell = c.spells[idx];
+                if (spell.level != level) continue;
+                const auto& row = spellRow(s, c, spell.name);
+                ImGui::PushID(static_cast<int>(idx));
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                if (spell.level > 0) {
+                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+                    if (ImGui::Checkbox("##prep", &spell.prepared)) markDirty(s);
+                    ImGui::PopStyleVar();
+                    ui::Tooltip(spell.alwaysPrepared ? "Always prepared" : "Prepared");
+                }
+                ImGui::TableNextColumn();
+                const bool open = s.openSpell == spell.name;
+                if (ImGui::Selectable((spell.name + "##name").c_str(), open, ImGuiSelectableFlags_AllowOverlap))
+                    s.openSpell = open ? "" : spell.name;
+                if (!spell.source.empty() || !row.school.empty()) {
+                    ImGui::TextColored(
+                        p.textMuted, "%s",
+                        (row.school + (row.school.empty() || spell.source.empty() ? "" : " \xc2\xb7 ") + spell.source)
+                            .c_str());
+                }
+                ImGui::TableNextColumn();
+                ImGui::TextColored(p.textMuted, "%s", row.time.c_str());
+                ImGui::TableNextColumn();
+                ImGui::TextColored(p.textMuted, "%s", row.range.c_str());
+                ImGui::TableNextColumn();
+                if (row.attack) {
+                    if (ui::FramedButton(signedText(attack).c_str(), "##hit", em * 2.6f))
+                        roll(c, spell.name + " attack", d20(attack));
+                } else if (!row.save.empty()) {
+                    ImGui::Text("%s %d", row.save.c_str(), 8 + attack);
+                }
+                ImGui::TableNextColumn();
+                if (!row.dice.empty()) {
+                    if (ui::FramedButton(row.dice.c_str(), "##fx")) roll(c, spell.name, row.dice);
+                }
+                ImGui::TableNextColumn();
+                if (spell.level == 0) {
+                    if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, 0);
+                } else {
+                    if (ImGui::SmallButton("Cast")) ImGui::OpenPopup("cast_level");
+                    if (ImGui::BeginPopup("cast_level")) {
+                        for (int lv = spell.level; lv <= 9; ++lv) {
+                            const auto i = static_cast<std::size_t>(lv - 1);
+                            const int left =
+                                c.slotsMax[i] - c.slotsUsed[i] + (c.pactLevel == lv ? c.pactSlots - c.pactUsed : 0);
+                            if (c.slotsMax[i] == 0 && c.pactLevel != lv) continue;
+                            if (ImGui::Selectable(
+                                    ("Level " + std::to_string(lv) + " (" + std::to_string(left) + " left)").c_str(),
+                                    false, left > 0 ? 0 : ImGuiSelectableFlags_Disabled))
+                                castSpell(s, c, spell, lv);
+                        }
+                        ImGui::EndPopup();
+                    }
+                }
+                if (open) openIdx = static_cast<int>(idx);
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+        if (openIdx >= 0) { // the open spell's full text, under its level's table
+            const auto& spell = c.spells[static_cast<std::size_t>(openIdx)];
+            ui::BeginCard("spell_text", spell.name.c_str());
+            if (const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition)) {
+                if (!entry->subtitle.empty()) ImGui::TextColored(p.textMuted, "%s", entry->subtitle.c_str());
+                for (const auto& [k, v] : entry->facts) ImGui::TextWrapped("%s: %s", k.c_str(), v.c_str());
+                DrawEntryNodes(ctx, entry->body, c.name);
+            } else {
+                ImGui::TextColored(p.textMuted, "No details: load the 5etools data in Settings (or it's homebrew).");
+            }
+            ui::EndCard();
+        }
+        ImGui::PopID();
+    }
+    if (c.spells.empty()) ImGui::TextColored(p.textMuted, "No spells.");
+}
+
 void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
+    if (!s.editing) {
+        DrawSpellTable(s, c, ctx);
+        return;
+    }
     const Palette& p = palette();
     const int attack = c.spellAttackBonus();
     if (!c.spellcastingAbility.empty())
