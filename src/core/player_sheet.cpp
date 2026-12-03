@@ -256,7 +256,12 @@ function take(p) {
   if (f !== lastFeed) { lastFeed = f; feed = p.feed; renderFeed(); }
 }
 async function fetchLive(since) {
-  const r = await fetch('live.json' + (since ? '?v=' + encodeURIComponent(since) : ''), {cache:'no-store'});
+  // A request that hangs (a stalled connection) is dropped after a while so the page keeps updating;
+  // the cloud holds a request up to 20 s on purpose, so it gets longer.
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), since && lastWait === 0 ? 26000 : 6000);
+  let r;
+  try { r = await fetch('live.json' + (since ? '?v=' + encodeURIComponent(since) : ''), {cache:'no-store', signal:ctrl.signal}); }
+  finally { clearTimeout(timer); }
   if (r.status === 404) {
     document.getElementById('app').innerHTML = '<h1>Link not valid</h1><p class="muted">This link no longer works. Ask your DM for a new one.</p>';
     return null;
@@ -264,18 +269,27 @@ async function fetchLive(since) {
   if (!r.ok) throw new Error();
   return r.json();
 }
+let lastWait = 1500, inFlight = false;
 async function poll() {
   let wait = 3000;
+  inFlight = true;
   try {
     const p = await fetchLive(liveVersion);
+    inFlight = false;
     if (!p) return;
     take(p);
-    wait = p.wait;
+    wait = lastWait = p.wait;
   } catch (e) {
+    inFlight = false;
     document.getElementById('rolls').innerHTML = '<span class="muted">Can\'t reach the DM\'s sheets right now. Retrying...</span>';
   }
-  setTimeout(poll, document.hidden ? Math.max(wait, 20000) : wait);
+  pollTimer = setTimeout(poll, document.hidden ? Math.max(wait, 5000) : wait);
 }
+let pollTimer = 0;
+// Back on the page (tab shown, window focused): look right away instead of waiting for the next poll.
+function pollNow() { if (inFlight) return; clearTimeout(pollTimer); poll(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollNow(); });
+window.addEventListener('focus', pollNow);
 // Right after an action: one more look without waiting.
 async function load() { try { const p = await fetchLive(''); if (p) take(p); } catch (e) {} }
 setInterval(() => { if (pending && !busy()) { pending = false; render(); } }, 300);

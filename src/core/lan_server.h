@@ -63,8 +63,10 @@ public:
 
 private:
     void serve();
+    void answer(long long client); // reads one request and replies (on its own thread)
 
     Handler handler_;
+    std::atomic<int> active_{0}; // connections being answered
     std::thread thread_;
     std::atomic<bool> running_{false};
     long long socket_ = -1;
