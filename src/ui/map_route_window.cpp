@@ -694,9 +694,18 @@ void DrawLegsPopup(MapRouteState& s) {
         bool changed = false;
         for (int m = 0; m < static_cast<int>(dnd::TravelMode::Count); ++m) {
             if (static_cast<dnd::TravelMode>(m) == dnd::TravelMode::Portal) continue;
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+            // Wide enough for "100.0" beside the - and + buttons, with the number centred in its box.
+            const ImGuiStyle& style = ImGui::GetStyle();
+            const float width = ImGui::GetFontSize() * 9.0f;
+            const float box = width - 2 * (ImGui::GetFrameHeight() + style.ItemInnerSpacing.x);
+            char text[16];
+            std::snprintf(text, sizeof(text), "%.1f", speeds.mph[m]);
+            const float pad = std::max(style.FramePadding.x, (box - ImGui::CalcTextSize(text).x) / 2);
+            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(pad, style.FramePadding.y));
+            ImGui::SetNextItemWidth(width);
             changed |= ImGui::InputDouble(dnd::travelModeName(static_cast<dnd::TravelMode>(m)), &speeds.mph[m], 0.5,
                                           1.0, "%.1f");
+            ImGui::PopStyleVar();
             speeds.mph[m] = std::clamp(speeds.mph[m], 0.1, 100.0);
         }
         if (ImGui::SmallButton("Reset to the rules")) {
