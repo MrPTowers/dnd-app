@@ -36,6 +36,10 @@ PlayerView buildPlayerView(const Encounter& encounter) {
             e.healthLevel = healthLevel(c.hp, c.maxHp);
             e.health = healthDescriptor(c.hp, c.maxHp);
             e.down = c.hp <= 0;
+            if (c.isPlayer && e.down) {
+                e.deathSuccesses = c.deathSuccesses;
+                e.deathFailures = c.deathFailures;
+            }
             for (std::size_t k = 0; k < kConditionNames.size(); ++k)
                 if (c.hasCondition(k)) e.conditions.emplace_back(kConditionNames[k]);
         }
@@ -87,7 +91,8 @@ std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl
                                 {"down", e.down},
                                 {"health", e.health},
                                 {"level", e.healthLevel},
-                                {"conditions", e.conditions}});
+                                {"conditions", e.conditions},
+                                {"deathSaves", {e.deathSuccesses, e.deathFailures}}});
     return j.dump();
 }
 

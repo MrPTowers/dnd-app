@@ -28,6 +28,7 @@ struct Combatant {
     std::string name;
     int initiativeModifier = 0;
     int initiative = 0;
+    int tieBreak = 0; // a d20 roll-off for initiative ties (after the modifier); Encounter::add rolls it
     int maxHp = 1;
     int hp = 1;
     int armorClass = 10;

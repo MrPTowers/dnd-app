@@ -67,3 +67,25 @@ TEST(player_view_text_handout_json) {
     CHECK(json.find("\"text\":\"A scholar.\"") != std::string::npos);
     CHECK(json.find("handout?v=1") == std::string::npos); // no image for a text handout
 }
+
+TEST(player_view_shows_a_dying_characters_death_saves) {
+    dnd::Encounter e;
+    dnd::Combatant a;
+    a.name = "Elara";
+    a.isPlayer = true;
+    a.maxHp = 30;
+    a.hp = 0;
+    a.deathSuccesses = 2;
+    a.deathFailures = 1;
+    dnd::Combatant b;
+    b.name = "Goblin";
+    b.maxHp = 7;
+    b.hp = 0;
+    b.deathFailures = 2; // not a character: never shown
+    e.add(a);
+    e.add(b);
+    const auto view = dnd::buildPlayerView(e);
+    CHECK(view.entries[0].deathSuccesses == 2 && view.entries[0].deathFailures == 1);
+    CHECK(view.entries[1].deathSuccesses == 0 && view.entries[1].deathFailures == 0);
+    CHECK(dnd::playerViewJson(view, "").find("\"deathSaves\":[2,1]") != std::string::npos);
+}

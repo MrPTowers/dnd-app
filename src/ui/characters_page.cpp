@@ -62,9 +62,10 @@ struct SheetState {
     bool dirty = false;
     double dirtyAt = 0;
     int hpAmount = 1;
-    int maxHpChange = 0;     // the Max HP popup's value
-    int xpAward = 0;         // the Award XP / Add XP popups' value
-    bool xpLeveling = false; // the campaign levels by XP (Campaign.md "leveling: xp"), else by milestone
+    int maxHpChange = 0;      // the Max HP popup's value
+    int xpAward = 0;          // the Award XP / Add XP popups' value
+    bool xpLeveling = false;  // the campaign levels by XP (Campaign.md "leveling: xp"), else by milestone
+    bool encumbrance = false; // the campaign tracks carried weight (Campaign.md "encumbrance: on")
     std::string newSpell;
     std::string openSpell; // spell whose details are shown
     // Player pages
@@ -87,6 +88,7 @@ struct SheetState {
     bool removePcNote = false;              // the Remove dialog's "also the PC note"
     std::string spellSearch, featureSearch; // filters on the Spells and Features tabs
     int d20Penalty = 0;                     // exhaustion (2024) on the sheet being drawn
+    std::vector<int> recoverPick;           // slot levels picked for Arcane / Natural Recovery
     std::vector<std::string> partyEvents;   // this run's notable events for the party recap ("Icarus took a long rest")
     std::map<std::string, int> levelsAtStart; // each character's level when this run first saw them
     std::string concCheckFor;                 // the character who must make a concentration save (after damage)
@@ -119,6 +121,7 @@ void reload(SheetState& s) {
     s.generation = store.generation;
     s.characters = store.active() ? store.campaign->loadCharacters() : std::vector<dnd::Character>{};
     s.xpLeveling = store.active() && dnd::toLower(dnd::trim(store.campaign->property("leveling"))) == "xp";
+    s.encumbrance = store.active() && dnd::toLower(dnd::trim(store.campaign->property("encumbrance"))) == "on";
     s.stamps.clear();
     for (const auto& c : s.characters) {
         s.stamps.push_back(dnd::fileStamp(c.file));
@@ -430,6 +433,7 @@ void conditionTooltip(SheetState& s, const std::string& name, int edition) {
     ImGui::EndTooltip();
 }
 void SpendHitDie(dnd::Character& c, dnd::CharacterClass& k);
+void DrawSlotRecovery(SheetState& s, dnd::Character& c);
 
 // HP changes on the sheet: Undo in the toast, and a concentration save after damage.
 struct HpSnapshot {
@@ -1638,8 +1642,36 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         if (i < 4) ImGui::SameLine();
     }
     double weight = 0;
-    for (const auto& item : c.items) weight += item.weight * item.quantity;
-    ImGui::TextColored(p.textMuted, "Carrying %.1f lb (capacity %d lb)", weight, c.abilities[dnd::Str] * 15);
+    int attuned = 0;
+    for (const auto& item : c.items) {
+        weight += item.weight * item.quantity;
+        attuned += item.attuned ? 1 : 0;
+    }
+    if (s.encumbrance) {
+        const int capacity = c.abilities[dnd::Str] * 15;
+        if (weight > capacity)
+            ImGui::TextColored(p.danger,
+                               ICON_FA_TRIANGLE_EXCLAMATION "  Carrying %.1f lb of %d lb: over the carrying capacity",
+                               weight, capacity);
+        else
+            ImGui::TextColored(p.textMuted, "Carrying %.1f lb of %d lb (STR x 15)", weight, capacity);
+        ImGui::SameLine(0, ImGui::GetFontSize() * 1.5f);
+    }
+    if (attuned > 3)
+        ImGui::TextColored(p.danger, ICON_FA_TRIANGLE_EXCLAMATION "  Attuned to %d items (3 at most)", attuned);
+    else
+        ImGui::TextColored(p.textMuted, "Attuned to %d of 3", attuned);
+    ImGui::SameLine(0, ImGui::GetFontSize() * 1.5f);
+    bool track = s.encumbrance;
+    if (ImGui::Checkbox("Encumbrance", &track)) {
+        std::string error;
+        if (campaigns().campaign->setProperty("encumbrance", track ? "on" : "off", &error))
+            s.encumbrance = track;
+        else
+            Toast("Couldn't save the encumbrance choice: " + error, ToastKind::Error);
+    }
+    ui::Tooltip("Track carried weight against carrying capacity, for every character in this campaign (also on the "
+                "player pages)");
     if (ImGui::Checkbox("Track ammunition", &c.trackAmmo)) markDirty(s);
     ui::Tooltip("Attack rolls with an Ammunition weapon use one arrow, bolt or bullet from the inventory");
     if (ImGui::BeginTable("items", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
@@ -1959,6 +1991,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
             ImGui::EndDisabled();
             ImGui::PopID();
         }
+        DrawSlotRecovery(s, c);
         if (ui::PrimaryButton("Finish short rest")) {
             dnd::shortRest(c);
             markDirty(s);
@@ -2242,6 +2275,51 @@ void DrawLevelingControls(SheetState& s) {
         ImGui::EndDisabled();
         ImGui::EndPopup();
     }
+}
+
+// Arcane Recovery / Natural Recovery in the short rest popup: pick spent slots up to the budget.
+void DrawSlotRecovery(SheetState& s, dnd::Character& c) {
+    const dnd::SlotRecovery rule = dnd::slotRecovery(c);
+    if (!rule.available()) return;
+    const Palette& p = palette();
+    ImGui::Spacing();
+    ImGui::TextUnformatted(rule.feature.c_str());
+    ImGui::SameLine();
+    ImGui::TextColored(p.textMuted, "up to %d slot levels, none above %d (once per long rest)", rule.budget,
+                       rule.maxLevel);
+    int spent = 0;
+    for (const int l : s.recoverPick) spent += l;
+    bool any = false;
+    for (int l = 1; l <= rule.maxLevel; ++l) {
+        const int used = c.slotsUsed[static_cast<std::size_t>(l - 1)];
+        if (used <= 0) continue;
+        const int picked = static_cast<int>(std::count(s.recoverPick.begin(), s.recoverPick.end(), l));
+        if (any) ImGui::SameLine();
+        any = true;
+        ImGui::BeginDisabled(picked >= used || spent + l > rule.budget);
+        if (ImGui::SmallButton(("Level " + std::to_string(l) + (picked ? " x" + std::to_string(picked) : "") + "##rec" +
+                                std::to_string(l))
+                                   .c_str()))
+            s.recoverPick.push_back(l);
+        ImGui::EndDisabled();
+    }
+    if (!any) {
+        ImGui::TextColored(p.textMuted, "No spent slots to recover.");
+        return;
+    }
+    if (s.recoverPick.empty()) return;
+    ImGui::SameLine(0, ImGui::GetFontSize());
+    if (ImGui::SmallButton(
+            ("Recover (" + std::to_string(spent) + " of " + std::to_string(rule.budget) + ")").c_str())) {
+        if (dnd::recoverSlots(c, s.recoverPick)) {
+            markDirty(s);
+            s.partyEvents.push_back(c.name + " used " + rule.feature);
+            Toast(c.name + " recovered " + std::to_string(s.recoverPick.size()) + " spell slots", ToastKind::Success);
+        }
+        s.recoverPick.clear();
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Clear##rec")) s.recoverPick.clear();
 }
 
 // Short rest: roll one hit die of a class (+ CON) and heal that much.
@@ -2660,11 +2738,12 @@ void CharactersTick() {
         std::map<std::string, std::string> conditionText;
         for (const auto& name : c.conditions)
             if (const std::string& text = conditionRules(s, name, c.edition); !text.empty()) conditionText[name] = text;
-        dnd::PartySheet sheet{c.playerToken, "",
-                              dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling, conditionText)};
+        dnd::PartySheet sheet{
+            c.playerToken, "",
+            dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling, conditionText, s.encumbrance)};
         if (!c.playerToken.empty())
-            sheet.ownerJson =
-                dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling, conditionText);
+            sheet.ownerJson = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling,
+                                                   conditionText, s.encumbrance);
         party.push_back(std::move(sheet));
     }
     // What Level up on the player pages needs (rebuilt when the party's classes change).

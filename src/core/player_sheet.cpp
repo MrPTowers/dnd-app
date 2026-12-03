@@ -151,6 +151,10 @@ img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto;
 .shown button.on { background:var(--accent); color:var(--onaccent); border-color:var(--accent); font-weight:600; }
 .last.nat20 { color:var(--accent); font-weight:700; text-shadow:0 0 8px rgba(212,165,72,.6); }
 .last.nat1 { color:var(--bad); font-weight:700; }
+.notes h2, .notes h3, .notes h4 { text-transform:none; letter-spacing:0; color:var(--accent); font-family:Georgia, serif; }
+.notes h2 { font-size:1.3em; } .notes h3 { font-size:1.1em; } .notes h4 { font-size:1em; }
+.notes blockquote { margin:.4em 0; padding-left:.8em; border-left:3px solid var(--gold); color:var(--muted); }
+.notes a { color:var(--accent); }
 .badge { display:inline-block; font-size:.75em; font-weight:700; line-height:1.3; padding:0 .35em; border:1px solid var(--gold); border-radius:3px; color:var(--accent); }
 .comp { font-size:.85em; letter-spacing:.05em; cursor:help; border-bottom:1px dotted var(--muted); }
 .box { border-color:var(--gold); border-radius:4px; min-width:2.8em; padding:2px 8px; font-weight:600; display:inline-block; text-align:center; }
@@ -348,7 +352,28 @@ function pips(n, used, action) {
 }
 
 let rest = null; // 'short' or 'long' while choosing
-function setRest(kind) { rest = kind; render(); }
+function setRest(kind) { rest = kind; recoverPick = []; render(); }
+// Arcane Recovery / Natural Recovery in the short rest: pick spent slots worth up to the budget.
+let recoverPick = [];
+function recoveryPanel(c) {
+  const rule = sheet.slotRecovery;
+  if (!rule) return '';
+  const spent = recoverPick.reduce((a, b) => a + b, 0), left = rule.budget - spent;
+  let h = '<h2>' + esc(rule.feature) + '</h2><p class="muted small">Recover spent slots worth up to ' + rule.budget + ' levels (none above level ' + rule.maxLevel + '), once per long rest.</p><div class="row">';
+  let any = false;
+  for (let l = 1; l <= rule.maxLevel; l++) {
+    const free = c.slotsUsed[l - 1] - recoverPick.filter(x => x === l).length;
+    if (c.slotsUsed[l - 1] <= 0) continue;
+    any = true;
+    h += '<button ' + (free > 0 && l <= left ? '' : 'disabled ') + 'onclick="recoverPick.push(' + l + '); render()">Level ' + l + '</button>';
+  }
+  if (!any) return h + '<span class="muted small">No spent slots to recover.</span></div>';
+  h += '</div>';
+  if (recoverPick.length)
+    h += '<div class="row"><span class="grow small">Recovering ' + recoverPick.slice().sort().map(l => 'level ' + l).join(', ') + ' (' + spent + ' of ' + rule.budget + ')</span>' +
+         '<button class="primary" onclick="send({op:\'recoverSlots\', levels:recoverPick}); recoverPick = []">Recover</button><button onclick="recoverPick = []; render()">Clear</button></div>';
+  return h;
+}
 function restPanel(c) {
   if (rest === 'long') {
     const newer = c.edition === 2024;
@@ -363,6 +388,7 @@ function restPanel(c) {
     h += '<div class="row item"><span class="grow">' + esc(k.name) + ': ' + left + ' of ' + k.level + ' d' + k.hitDie + ' left</span>' +
          '<button ' + (left > 0 ? '' : 'disabled') + ' onclick="spendHitDie(' + i + ')">Spend one</button></div>';
   });
+  h += recoveryPanel(c);
   return h + '<div class="row" style="margin-top:8px"><button class="primary" onclick="send({op:\'rest\', kind:\'short\'}); setRest(null)">Finish short rest</button>' +
          '<button onclick="setRest(null)">Cancel</button></div></div>';
 }
@@ -379,6 +405,13 @@ function xpLine(c, d) {
 let ruleOpen = '';
 const condText = {};
 function toggleRule(name) { ruleOpen = ruleOpen === name ? '' : name; render(); }
+// Death saves of a character at 0 HP: ● successes, ✖ failures.
+function deathSaves(ok, bad) {
+  const pips = (n, on, off) => on.repeat(Math.min(3, n)) + off.repeat(3 - Math.min(3, n));
+  const label = ok >= 3 ? 'stable' : bad >= 3 ? 'dead' : 'dying';
+  return '<span class="small" title="Death saves: ' + ok + ' successes, ' + bad + ' failures"><span style="color:var(--ok)">' + pips(ok, '●', '○') +
+         '</span> <span style="color:var(--bad)">' + pips(bad, '✖', '○') + '</span> <span class="muted">' + label + '</span></span>';
+}
 function header(c, d) {
   const initials = c.name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   const pic = portraits[c.name];
@@ -770,7 +803,13 @@ function inventory(c) {
   names.forEach((n, i) => h += '<label>' + n + ' <input type="number" min="0" value="' + c.coins[i] + '" onchange="send({op:\'coins\', index:' + i + ', value:+this.value})"></label>');
   let weight = 0;
   for (const it of c.items) weight += it.weight * it.quantity;
-  h += '</div><p class="muted small">Carrying ' + weight.toFixed(1) + ' lb (capacity ' + c.abilities[0] * 15 + ' lb)</p><table><tr><th>Item</th><th>Qty</th><th>Equipped</th><th></th></tr>';
+  const capacity = c.abilities[0] * 15, attuned = c.items.filter(it => it.attuned).length;
+  h += '</div>';
+  if (sheet.encumbrance)
+    h += '<p class="small"' + (weight > capacity ? ' style="color:var(--bad)"' : ' class="muted"') + '>Carrying ' + weight.toFixed(1) + ' lb of ' + capacity + ' lb' +
+         (weight > capacity ? ': over your carrying capacity' : '') + '</p>';
+  if (attuned) h += '<p class="small"' + (attuned > 3 ? ' style="color:var(--bad)"' : ' class="muted"') + '>Attuned to ' + attuned + ' of 3 items' + (attuned > 3 ? ': one too many' + (attuned > 4 ? ' (or more)' : '') : '') + '</p>';
+  h += '<table><tr><th>Item</th><th>Qty</th><th>Equipped</th><th></th></tr>';
   c.items.forEach((it, i) => {
     h += '<tr><td>' + esc(it.name) + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') + '</td><td style="white-space:nowrap">' +
          '<button onclick="send({op:\'item\', index:' + i + ', quantity:' + Math.max(0, it.quantity - 1) + '})">−</button> ' + it.quantity +
@@ -852,9 +891,48 @@ function featureList(c) {
   return h;
 }
 
-let notesTimer = 0;
+let notesTimer = 0, notesPreview = false;
 function notes(c) {
-  return '<p class="muted small">Your notes (saved as you type).</p><textarea id="notes" oninput="clearTimeout(notesTimer); notesTimer = setTimeout(saveNotes, 1000)" onblur="saveNotes()">' + esc(c.notes) + '</textarea>';
+  const seg = '<span class="seg"><button class="' + (notesPreview ? '' : 'on') + '" onclick="saveNotes(); notesPreview = false; render()">Edit</button>' +
+              '<button class="' + (notesPreview ? 'on' : '') + '" onclick="saveNotes(); notesPreview = true; render()">Preview</button></span>';
+  if (notesPreview)
+    return '<div class="row">' + seg + '</div><div class="card notes">' + (c.notes.trim() ? md(c.notes) : '<p class="muted">No notes yet.</p>') + '</div>';
+  return '<div class="row"><span class="muted small grow">Your notes, in markdown (saved as you type).</span>' + seg + '</div>' +
+         '<textarea id="notes" oninput="clearTimeout(notesTimer); notesTimer = setTimeout(saveNotes, 1000)" onblur="saveNotes()">' + esc(c.notes) + '</textarea>';
+}
+// A small markdown renderer for the notes preview: headings, bold, italics, lists, quotes, rules,
+// [[wiki links]] and [links](https://...). Everything is escaped first.
+function mdInline(t) {
+  return t.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1')
+          .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+          .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>')
+          .replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+function md(text) {
+  let h = '', list = '', para = [];
+  const flush = () => {
+    if (para.length) { h += '<p>' + para.map(mdInline).join('<br>') + '</p>'; para = []; }
+    if (list) { h += '</' + list + '>'; list = ''; }
+  };
+  for (const raw of esc(text).split('\n')) {
+    const line = raw.trimEnd();
+    let m;
+    if (!line.trim()) { flush(); continue; }
+    if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { flush(); const n = Math.min(4, m[1].length + 1); h += '<h' + n + '>' + mdInline(m[2]) + '</h' + n + '>'; continue; }
+    if (/^(-{3,}|\*{3,})$/.test(line.trim())) { flush(); h += '<hr>'; continue; }
+    if ((m = /^\s*[-*+]\s+(.*)$/.exec(line)) || (m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {
+      const kind = /^\s*\d/.test(line) ? 'ol' : 'ul';
+      if (para.length) { h += '<p>' + para.map(mdInline).join('<br>') + '</p>'; para = []; }
+      if (list !== kind) { if (list) h += '</' + list + '>'; h += '<' + kind + '>'; list = kind; }
+      h += '<li>' + mdInline(m[1]) + '</li>';
+      continue;
+    }
+    if ((m = /^&gt;\s?(.*)$/.exec(line))) { flush(); h += '<blockquote>' + mdInline(m[1]) + '</blockquote>'; continue; }
+    if (list) { h += '</' + list + '>'; list = ''; }
+    para.push(line);
+  }
+  flush();
+  return h;
 }
 function saveNotes() {
   clearTimeout(notesTimer);
@@ -929,7 +1007,7 @@ function table() {
          (view.upNext ? '<div class="muted small">Up next: ' + esc(view.upNext) + '</div>' : '') + '<div class="order">';
     for (const e of view.entries)
       h += '<div class="card row' + (e.current ? ' current' : '') + '" style="' + (e.down ? 'opacity:.55' : '') + '"><span class="grow">' + esc(e.name) + '</span>' +
-           (e.health ? '<span class="muted">' + esc(e.health) + '</span>' : '') + e.conditions.map(x => '<span class="chip"' + (condText[x] ? ' title="' + esc(condText[x]) + '"' : '') + '>' + esc(x) + '</span>').join('') + '</div>';
+           (e.health ? '<span class="muted">' + esc(e.health) + '</span>' : '') + (e.player && e.down && e.deathSaves ? deathSaves(e.deathSaves[0], e.deathSaves[1]) : '') + e.conditions.map(x => '<span class="chip"' + (condText[x] ? ' title="' + esc(condText[x]) + '"' : '') + '>' + esc(x) + '</span>').join('') + '</div>';
     h += '</div>';
   }
   if (!h) h = '<p class="muted">No combat or handout right now.</p>';
@@ -1458,7 +1536,7 @@ std::string portraitsJson(const std::vector<Character>& party) {
 
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls, bool owner, bool xpLeveling,
-                            const std::map<std::string, std::string>& conditionText) {
+                            const std::map<std::string, std::string>& conditionText, bool encumbrance) {
     // The page's own shape (arrays by ability / level / coin), independent of the file format.
     json character{
         {"name", c.name},
@@ -1545,6 +1623,10 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     json spells = json::object();
     for (const auto& s : c.spells)
         if (const auto it = spellText.find(s.name); it != spellText.end()) spells[s.name] = it->second;
+    const SlotRecovery rule = slotRecovery(c);
+    const json recovery = rule.available()
+                              ? json{{"feature", rule.feature}, {"budget", rule.budget}, {"maxLevel", rule.maxLevel}}
+                              : json();
     json conditions = json::object();
     for (const auto& name : c.conditions)
         if (const auto it = conditionText.find(name); it != conditionText.end()) conditions[name] = it->second;
@@ -1554,11 +1636,10 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         character["coins"] = json::array({0, 0, 0, 0, 0});
         character["customRolls"] = json::array();
     }
-    return json{{"character", character},
-                {"spellText", spells},
-                {"conditionText", conditions},
-                {"rolls", owner ? rolls : std::vector<std::string>()},
-                {"xpLeveling", xpLeveling}}
+    return json{{"character", character},      {"spellText", spells},
+                {"conditionText", conditions}, {"rolls", owner ? rolls : std::vector<std::string>()},
+                {"xpLeveling", xpLeveling},    {"encumbrance", encumbrance},
+                {"slotRecovery", recovery}}
         .dump();
 }
 
@@ -2030,6 +2111,14 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         item.spent = 0;
         item.quantity += back;
         r.summary = "recovered " + std::to_string(back) + " " + item.name;
+    } else if (op == "recoverSlots" && j.contains("levels") && j["levels"].is_array()) {
+        std::vector<int> levels;
+        for (const auto& v : j["levels"])
+            if (v.is_number_integer() && levels.size() < 20) levels.push_back(v.get<int>());
+        const std::string feature = slotRecovery(c).feature;
+        if (!recoverSlots(c, levels)) return PlayerActionResult{};
+        r.summary =
+            "used " + feature + " (" + std::to_string(levels.size()) + (levels.size() == 1 ? " slot)" : " slots)");
     } else if (op == "trackAmmo" && j.contains("on") && j["on"].is_boolean()) {
         if (c.trackAmmo == j["on"].get<bool>()) return unchanged();
         c.trackAmmo = j["on"].get<bool>();

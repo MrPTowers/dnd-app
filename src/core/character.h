@@ -190,6 +190,20 @@ struct CoinSplit {
 };
 CoinSplit splitCoins(const std::array<int, 5>& coins, int people);
 
+// Short-rest slot recovery (Arcane Recovery for wizards, Natural Recovery for Circle of the Land
+// druids): slot levels worth up to `budget` (half the class level, rounded up), none above level 5,
+// once per long rest (`resource` is the matching limited-use feature, -1 when there's none).
+struct SlotRecovery {
+    std::string feature; // "Arcane Recovery"
+    int budget = 0;
+    int maxLevel = 5;
+    int resource = -1;
+    bool available() const { return budget > 0; }
+};
+SlotRecovery slotRecovery(const Character& c);
+// Recovers the given slot levels ([1, 1, 2]); false (and no change) when they don't fit the rules.
+bool recoverSlots(Character& c, const std::vector<int>& levels);
+
 // A natural 20 or 1 in a roll's text ("1d20 [20] + 5 = 25", "2d20kh1 [20, (4)]"): 20, 1 or 0.
 int naturalD20(const std::string& rollText);
 

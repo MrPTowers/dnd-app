@@ -27,6 +27,7 @@ struct PlayerViewEntry {
     std::string health; // "" for lair actions
     int healthLevel = 0;
     std::vector<std::string> conditions;
+    int deathSuccesses = 0, deathFailures = 0; // a character at 0 HP
 };
 
 // A journey shown to the players: the map, the path travelled so far and the party marker, in

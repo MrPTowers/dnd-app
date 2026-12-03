@@ -333,3 +333,22 @@ TEST(party_recap_lines) {
     CHECK(text.find("**Brin** (level 1): HP 20/20\n    - took a short rest\n") != std::string::npos);
     CHECK(dnd::naturalD20("2d20kl1 [~20~, 1]") == 1 && dnd::naturalD20("1d8 [1]") == 0);
 }
+
+TEST(arcane_recovery_on_a_short_rest) {
+    dnd::Character c;
+    c.classes = {{"Wizard", "", 5, 6, 0}};
+    c.features.push_back({"Arcane Recovery", "Wizard 1", ""});
+    c.resources.push_back({"Arcane Recovery", 1, 0, false});
+    c.slotsMax = {4, 3, 2};
+    c.slotsUsed = {2, 2, 1};
+    auto rule = dnd::slotRecovery(c);
+    CHECK(rule.available() && rule.budget == 3 && rule.feature == "Arcane Recovery" && rule.resource == 0);
+    CHECK(!dnd::recoverSlots(c, {2, 2})); // 4 levels: over the budget
+    CHECK(!dnd::recoverSlots(c, {3, 1}));
+    CHECK(dnd::recoverSlots(c, {1, 2}));
+    CHECK(c.slotsUsed[0] == 1 && c.slotsUsed[1] == 1 && c.resources[0].used == 1);
+    CHECK(!dnd::slotRecovery(c).available()); // once per long rest
+    dnd::Character fighter;
+    fighter.classes = {{"Fighter", "", 5, 10, 0}};
+    CHECK(!dnd::slotRecovery(fighter).available());
+}

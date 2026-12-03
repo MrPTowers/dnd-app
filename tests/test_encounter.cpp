@@ -272,3 +272,29 @@ TEST(encounter_reward_level) {
     CHECK(dnd::crTierFor(0) == 0);
     CHECK(dnd::crTierFor(17) == 3);
 }
+
+TEST(initiative_ties_by_modifier_then_roll_off) {
+    dnd::Encounter e;
+    dnd::Combatant a, b, c;
+    a.name = "Aria";
+    a.initiative = 15;
+    a.initiativeModifier = 1;
+    a.tieBreak = 18;
+    b.name = "Bram";
+    b.initiative = 15;
+    b.initiativeModifier = 3; // higher DEX wins the tie
+    b.tieBreak = 2;
+    c.name = "Cass";
+    c.initiative = 15;
+    c.initiativeModifier = 1;
+    c.tieBreak = 19; // same modifier as Aria: the roll-off decides
+    e.add(a);
+    e.add(b);
+    e.add(c);
+    e.sortByInitiative();
+    CHECK(e.combatants()[0].name == "Bram" && e.combatants()[1].name == "Cass" && e.combatants()[2].name == "Aria");
+    dnd::Combatant d;
+    d.name = "Dax";
+    e.add(d);
+    CHECK(e.combatants().back().tieBreak >= 1 && e.combatants().back().tieBreak <= 20); // rolled when added
+}
