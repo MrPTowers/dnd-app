@@ -1,6 +1,7 @@
 #include "core/ddb_import.h"
 
 #include "core/campaign.h"
+#include "core/text.h"
 
 #include <nlohmann/json.hpp>
 
@@ -14,6 +15,14 @@ namespace dnd {
 using nlohmann::json;
 
 namespace {
+
+// D&D Beyond can list the same spell twice for one source (an Air Genasi's Feather Fall and
+// Levitate): keep one.
+void addSpellOnce(Character& c, const CharacterSpell& spell) {
+    for (const auto& s : c.spells)
+        if (s.level == spell.level && s.source == spell.source && equalsIgnoreCase(s.name, spell.name)) return;
+    c.spells.push_back(spell);
+}
 
 const char* const kAbilityNames[6] = {"strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"};
 
@@ -464,7 +473,7 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             spell.prepared = flag(s, "prepared") || spell.level == 0;
             spell.alwaysPrepared = flag(s, "alwaysPrepared");
             spell.source = source;
-            if (!spell.name.empty()) c.spells.push_back(spell);
+            if (!spell.name.empty()) addSpellOnce(c, spell);
         }
     }
     for (const auto& [group, list] : field(d, "spells").items()) {
@@ -476,7 +485,7 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             spell.prepared = true;
             spell.alwaysPrepared = true;
             spell.source = titleCase(group);
-            if (!spell.name.empty()) c.spells.push_back(spell);
+            if (!spell.name.empty()) addSpellOnce(c, spell);
         }
     }
 

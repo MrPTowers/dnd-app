@@ -1002,7 +1002,7 @@ function suggestedSlots(classes, edition) {
 }
 async function startLevelUp() {
   lvl = {name:sheet.character.name, data:null, cls:sheet.character.classes.length ? 0 : -1, newName:'', newHitDie:8, subclass:'',
-         hpMode:'', hp:null, rollLabel:'', skip:new Set(), spells:new Set(), filter:'', slots:null, pactSlots:0, pactLevel:0};
+         hpMode:'', hp:null, rollLabel:'', skip:new Set(), spells:new Set(), filter:'', topLevel:0, slots:null, pactSlots:0, pactLevel:0};
   resetLevelUp();
   render(); window.scrollTo(0, 0);
   try { const r = await fetch('levelup.json', {cache:'no-store'}); const d = await r.json(); if (lvl) lvl.data = d; }
@@ -1024,7 +1024,8 @@ function levelUpInfo() {
   const needsSubclass = !hasSubclass && data && level >= data.subclassLevel && data.subclasses.length > 0;
   const subName = (hasSubclass ? existing.subclass : lvl.subclass).toLowerCase();
   const sub = !data ? null : !hasSubclass && lvl.subKey ? data.subclasses.find(x => x.name + '|' + x.source === lvl.subKey) :
-    subName ? data.subclasses.find(x => x.name.toLowerCase().includes(subName) || subName.includes(x.name.toLowerCase())) : null;
+    subName ? data.subclasses.find(x => x.name.toLowerCase() === subName) ||
+              data.subclasses.find(x => x.name.toLowerCase().includes(subName) || subName.includes(x.name.toLowerCase())) : null;
   const features = [];
   if (data) for (const f of data.features) if (f.level === level) features.push({key:'c:' + f.name, name:f.name, from:name + ' ' + level, text:f.text});
   if (sub) for (const f of sub.features) if (f.level === level) features.push({key:'s:' + f.name, name:f.name, from:sub.name + ' ' + level, text:f.text});
@@ -1032,13 +1033,21 @@ function levelUpInfo() {
   if (existing) { classes[lvl.cls].level = level; if (needsSubclass) classes[lvl.cls].subclass = lvl.subclass; }
   else if (name) classes.push({name, subclass:lvl.subclass, level:1, hitDie, hitDiceUsed:0});
   const caster = name ? casterKind({name, subclass:hasSubclass ? existing.subclass : lvl.subclass}) : '';
+  // The class's spell list; without one (a homebrew caster, or a casting subclass of a class that has
+  // no list, like a Four Elements monk) every spell, if the character casts at all.
+  const own = (lvl.data && lvl.data.spells[c.edition + '|' + (data ? data.name : name)]) || [];
+  const casts = caster || c.spells.length > 0 || c.slotsMax.some(n => n > 0) || c.pactSlots > 0;
+  const allSpells = !own.length && casts && lvl.data ? lvl.data.spells[c.edition + '|*'] || [] : [];
   return {c, name, level, data, hitDie, needsSubclass, sub, features, classes, caster,
-          spells:(lvl.data && lvl.data.spells[c.edition + '|' + (data ? data.name : name)]) || []};
+          spells:own.length ? own : allSpells, allSpells:!own.length && allSpells.length > 0};
 }
 // After the class changes: hit points, features, spells and slots start over.
 function resetLevelUp() {
   lvl.hpMode = ''; lvl.hp = null; lvl.skip = new Set(); lvl.spells = new Set();
   const info = levelUpInfo(), c = info.c;
+  // Without a class list: spells up to the highest slot, else the highest level the character already has.
+  lvl.topLevel = Math.max(c.slotsMax.reduce((t, n, i) => n > 0 ? i + 1 : t, 0), c.pactSlots > 0 ? c.pactLevel : 0,
+                          ...c.spells.map(x => x.level), 0);
   lvl.slots = c.slotsMax.slice(); lvl.pactSlots = c.pactSlots; lvl.pactLevel = c.pactLevel;
   if (info.caster) {
     const s = suggestedSlots(info.classes, c.edition);
@@ -1082,6 +1091,7 @@ function levelUpSpellList() {
   let top = 0;
   lvl.slots.forEach((n, i) => { if (n > 0) top = i + 1; });
   if (lvl.pactSlots > 0) top = Math.max(top, lvl.pactLevel);
+  if (info.allSpells) top = lvl.topLevel;
   const list = info.spells.filter(([n, l]) => l <= top && !known.has(n.toLowerCase()) && (!q || n.toLowerCase().includes(q)))
                           .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
   if (!list.length) return '<p class="muted small">No spells match.</p>';
@@ -1137,7 +1147,11 @@ function levelUpForm() {
          '<label class="f"><span class="muted small">Pact slot level</span><input type="number" min="0" max="9" value="' + lvl.pactLevel + '" onchange="lvl.pactLevel = Math.max(0, parseInt(this.value, 10) || 0)"></label></div>';
   }
   if (info.spells.length) {
-    h += '<h2>5. New spells</h2><div class="card"><div class="row"><input class="grow" placeholder="Search ' + esc(info.name) + ' spells" value="' + esc(lvl.filter) + '" oninput="filterLevelUpSpells(this.value)">' +
+    h += '<h2>5. New spells</h2><div class="card">' +
+      (info.allSpells ? '<p class="muted small">The DM\'s data has no ' + esc(info.name) + ' spell list, so every spell is here: pick the ones your class or subclass grants.</p>' +
+        '<div class="row"><span class="muted small">Spell levels up to</span><select onchange="lvl.topLevel = +this.value; filterLevelUpSpells(lvl.filter)">' +
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(l => '<option value="' + l + '"' + (l === lvl.topLevel ? ' selected' : '') + '>' + (l ? l : 'cantrips') + '</option>').join('') + '</select></div>' : '') +
+      '<div class="row"><input class="grow" placeholder="Search ' + esc(info.allSpells ? 'all' : info.name) + ' spells" value="' + esc(lvl.filter) + '" oninput="filterLevelUpSpells(this.value)">' +
       '<span class="muted small"><span id="lvlPicked">' + lvl.spells.size + '</span> picked</span></div><div id="lvlSpells" style="margin-top:6px">' + levelUpSpellList() + '</div></div>';
   }
   const ready = lvl.hp > 0;

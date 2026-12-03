@@ -221,3 +221,10 @@ TEST(manage_spells_actions) {
     dnd::applyPlayerAction(c, R"({"op":"removeSpell","name":"Shield"})");
     CHECK(c.spells.size() == 1 && c.spells[0].name == "Light");
 }
+
+TEST(duplicate_spells_from_one_source_load_once) {
+    const auto c = dnd::characterFromJson(
+        R"({"name":"T","spells":[{"name":"Levitate","level":2,"source":"Race"},{"name":"Levitate","level":2,"source":"Race"},
+            {"name":"Levitate","level":2,"source":"Wizard"}]})");
+    CHECK(c && c->spells.size() == 2);
+}

@@ -471,7 +471,11 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(s, "alwaysPrepared", cs.alwaysPrepared);
             read(s, "source", cs.source);
             read(s, "notes", cs.notes);
-            c.spells.push_back(cs);
+            // The same spell twice from one source (older D&D Beyond imports): keep one.
+            const bool twice = std::any_of(c.spells.begin(), c.spells.end(), [&cs](const CharacterSpell& o) {
+                return o.name == cs.name && o.level == cs.level && o.source == cs.source && o.notes == cs.notes;
+            });
+            if (!twice) c.spells.push_back(cs);
         }
     read(j, "spellcastingAbility", c.spellcastingAbility);
     read(j, "spellList", c.spellList);

@@ -53,3 +53,24 @@ TEST(level_up_data_for_the_party) {
     CHECK(j["classes"][0]["subclasses"].size() == 1 && j["classes"][0]["subclasses"][0]["features"].size() == 2);
     CHECK(dnd::levelUpSignature({mage}) != dnd::levelUpSignature({}));
 }
+
+TEST(level_up_data_homebrew_fallbacks) {
+    const auto data = sampleData();
+    dnd::Character brute;
+    brute.edition = 2014;
+    brute.classes = {{"Brute", "", 3, 12, 0}};
+    auto j = nlohmann::json::parse(dnd::levelUpDataJson(data, {brute}));
+    // No Brute spell list: every spell of the edition is there for the page to fall back on.
+    CHECK(!j["spells"].contains("2014|Brute") || j["spells"]["2014|Brute"].empty());
+    CHECK(j["spells"]["2014|*"].size() == 2);
+
+    // A subclass with an exact name wins over one whose name it contains.
+    dnd::Character mage;
+    mage.edition = 2014;
+    mage.classes = {{"Mage", "Fire School: Remastered", 6, 6, 0}};
+    j = nlohmann::json::parse(dnd::levelUpDataJson(data, {mage}));
+    CHECK(j["classes"][0]["subclasses"].size() == 1 && j["classes"][0]["subclasses"][0]["name"] == "Fire School");
+    mage.classes[0].subclass = "Ice School";
+    j = nlohmann::json::parse(dnd::levelUpDataJson(data, {mage}));
+    CHECK(j["classes"][0]["subclasses"].size() == 1 && j["classes"][0]["subclasses"][0]["name"] == "Ice School");
+}

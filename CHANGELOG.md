@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.18 - 2026-12-03
+
+- Homebrew subclasses work better (#186, Tenzin and Leif):
+  - Level up no longer comes up empty for a caster whose class has no spell list in the DM's data (a Four Elements monk, a homebrew class). It offers every spell, with a "spell levels up to" choice, and you pick the ones your class or subclass grants.
+  - A subclass is matched by its exact name first, so "Way of the Four Elements: Remastered" gets its own features when the homebrew is loaded, instead of the original subclass's.
+  - The same spell listed twice by D&D Beyond for one source (an Air Genasi's Feather Fall and Levitate) now shows once, both on import and in characters imported before.
+
 ## 0.28.17 - 2026-12-03
 
 - HP bar numbers stay readable at any amount of HP. The label is centred, dark over the coloured fill and light over the empty part. Before, a half-full bar put the dark label on the empty part, where it vanished.
