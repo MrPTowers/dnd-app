@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.20 - 2026-12-03
+
+- Quick wins for the sheet and the player page (#184):
+  - **Concentration:** casting a concentration spell (in the app, on the player page or on the cloud page) marks the character as concentrating, shown as a chip on the sheet and the page and on the party card. After damage, a reminder shows the CON save DC (10 or half the damage) with Roll save and Lost it. Casting another concentration spell, dropping to 0 HP or an incapacitating condition ends it. The chip's × ends it by hand.
+  - **Advantage from the mouse:** on the app's sheet, Shift-click rolls a d20 with advantage and Ctrl-click with disadvantage (checks, saves, skills, attacks, initiative, death saves). The tooltips say so.
+  - **Undo HP changes:** after Damage, Heal, Temp or the ±buttons, the toast offers Undo.
+  - Player links already showed a QR code.
+
 ## 0.28.19 - 2026-12-03
 
 - Rules edition now follows the 5etools `edition` field ("one" = 2024, "classic" = 2014) when an entry has one, and falls back to the book list (XPHB, XDMG, XMM) otherwise. This fixes 2024 content from other books being shown as 2014, for example the EFA Artificer, the FRHoF and other 2024 subclasses, races and backgrounds.

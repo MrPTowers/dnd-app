@@ -75,6 +75,8 @@ test('rules match the app', () => {
   assert.ok(applyAction(c, { op: 'prepare', name: 'shield', prepared: false }) && !c.spells.find(s => s.name === 'Shield').prepared);
   assert.ok(applyAction(c, { op: 'removeSpell', name: 'Shield' }) && !c.spells.some(s => s.name === 'Shield'));
   assert.ok(!applyAction(c, { op: 'prepare', name: 'Nope', prepared: false }));
+  assert.ok(applyAction(c, { op: 'concentrate', name: 'Bless' }) && c.concentration === 'Bless');
+  assert.ok(applyAction(c, { op: 'condition', name: 'Unconscious', add: true }) && c.concentration === '');
   assert.ok(!applyAction(c, { op: 'set', field: 'armorClass', value: 30 }));
   assert.ok(!applyAction(c, { op: 'coins', index: 9, value: 3 }));
 });

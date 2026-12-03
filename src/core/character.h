@@ -113,7 +113,8 @@ struct Character {
     // Combat numbers (as on the sheet; an import fills them in)
     int armorClass = 10;
     int maxHp = 10;
-    int maxHpChange = 0; // temporary: Aid (+5) or a reduction (-8); a long rest clears it
+    std::string concentration; // the spell being concentrated on ("" = none)
+    int maxHpChange = 0;       // temporary: Aid (+5) or a reduction (-8); a long rest clears it
     int speed = 30;
     std::optional<int> initiativeOverride;        // else DEX modifier (+ bonuses the import folded in)
     std::optional<int> passivePerceptionOverride; // else 10 + Perception
@@ -164,6 +165,9 @@ void shortRest(Character& c); // pact slots and short-rest resources
 // A temporary change to max HP (Aid +5, a reduction -8, 0 to end it). Raising the maximum raises
 // the current HP by as much; lowering it caps them.
 void setMaxHpChange(Character& c, int change);
+// Concentration ends at 0 HP or with a condition that incapacitates (Incapacitated, Paralyzed,
+// Petrified, Stunned, Unconscious). Returns true when it just ended.
+bool checkConcentration(Character& c);
 // XP leveling: the experience needed to reach `level` (0 for level 1; -1 past 20), and the level an
 // amount of experience reaches.
 int xpForLevel(int level);

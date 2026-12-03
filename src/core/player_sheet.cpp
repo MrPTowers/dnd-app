@@ -2,6 +2,7 @@
 
 #include "core/character.h"
 #include "core/dice_roller.h"
+#include "core/encounter.h"
 #include "core/storage.h"
 #include "core/talespire.h"
 #include "core/text.h"
@@ -378,6 +379,9 @@ function header(c, d) {
        '<button class="bad" onclick="hp(\'damage\')">Damage</button><button class="ok" onclick="hp(\'heal\')">Heal</button>' +
        '<button onclick="hp(\'temp\')">Temp</button><button onclick="maxHpChange()" title="A temporary change to max HP, like Aid or a reduction">Max HP</button></span></div>' +
        '<div class="hpbar"><div style="width:' + pct + '%"></div></div>';
+  if (own && concCheck && concCheck.name === c.name && c.concentration)
+    h += '<div class="row small" style="color:var(--warn)">◈ CON save DC ' + concCheck.dc + ' to keep concentrating on ' + esc(c.concentration) +
+         '<button onclick="concSave()">Roll save</button><button onclick="concLost()">Lost it</button><button class="link muted" onclick="concCheck = null; render()" title="Dismiss">×</button></div>';
   if (c.hp <= 0) {
     h += '<h2>Death saves</h2><div class="row">' + deathRow('Successes', 'successes', c.deathSaveSuccesses) + deathRow('Failures', 'failures', c.deathSaveFailures) +
          '<button class="edit" onclick="roll(\'1d20\', \'Death save\')">Roll death save</button></div>';
@@ -392,6 +396,8 @@ function header(c, d) {
   }
   h += '<div class="row" style="margin-top:6px">' + (own ? '<label><input type="checkbox" ' + (c.inspiration ? 'checked' : '') +
        ' onchange="send({op:\'inspiration\', value:this.checked})"> Inspiration</label>' : c.inspiration ? '<span class="chip">Inspiration</span>' : '');
+  if (c.concentration) h += '<span class="chip" title="Concentrating (another concentration spell, 0 HP or being incapacitated ends it)">◈ ' + esc(c.concentration) +
+    '<button class="edit" onclick="send({op:\'concentrate\', name:\'\'})">×</button></span>';
   for (const cond of c.conditions) h += '<span class="chip">' + esc(cond) + '<button class="edit" onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
   h += '<select class="edit" onchange="if (this.value) send({op:\'condition\', name:this.value, add:true}); this.value=\'\'"><option value="">+ Condition</option>' +
        CONDITIONS.filter(x => !c.conditions.includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
@@ -404,10 +410,21 @@ function deathRow(label, kind, n) {
   for (let i = 0; i < 3; i++) h += '<button class="pip' + (i < n ? ' on' : '') + '" onclick="send({op:\'deathSaves\', kind:\'' + kind + '\', value:' + (i < n ? i : i + 1) + '})"></button> ';
   return h;
 }
+// After damage while concentrating: the CON save to make (10 or half the damage), with Roll save and Lost it.
+let concCheck = null; // {name, dc}
 function hp(op) {
   const n = parseInt(document.getElementById('amount').value, 10);
-  if (n >= 0) send(op === 'temp' ? {op, value:n} : {op, amount:n});
+  if (!(n >= 0)) return;
+  const c = sheet.character;
+  if (op === 'damage' && c.concentration && n > 0) concCheck = {name:c.name, dc:Math.min(30, Math.max(10, Math.floor(n / 2)))};
+  send(op === 'temp' ? {op, value:n} : {op, amount:n});
 }
+function concSave() {
+  const c = sheet.character, d = derive(c);
+  roll('1d20' + (d.saves[2] ? sign(d.saves[2]) : ''), 'Concentration (DC ' + concCheck.dc + ')');
+  concCheck = null; render();
+}
+function concLost() { concCheck = null; send({op:'concentrate', name:''}); }
 
 function numbers(c, d) {
   let h = '<div class="tiles">' +
@@ -532,8 +549,9 @@ function spendHitDie(i) {
 
 function castControl(c, s, i) {
   if (!own) return '';
-  if (s.level === 0) return '<button onclick="send({op:\'cast\', index:' + i + ', level:0})">Cast</button>';
-  let cast = '<select onchange="if (this.value) send({op:\'cast\', index:' + i + ', level:+this.value}); this.value=\'\'"><option value="">Cast</option>';
+  const conc = s.concentration ? ', concentration:true' : '';
+  if (s.level === 0) return '<button onclick="send({op:\'cast\', index:' + i + ', level:0' + conc + '})">Cast</button>';
+  let cast = '<select onchange="if (this.value) send({op:\'cast\', index:' + i + ', level:+this.value' + conc + '}); this.value=\'\'"><option value="">Cast</option>';
   for (let l = s.level; l <= 9; l++) {
     const left = (c.slotsMax[l - 1] - c.slotsUsed[l - 1]) + (c.pactLevel === l ? c.pactSlots - c.pactUsed : 0);
     if (c.slotsMax[l - 1] > 0 || c.pactLevel === l) cast += '<option value="' + l + '"' + (left > 0 ? '' : ' disabled') + '>Level ' + l + ' (' + left + ' left)</option>';
@@ -1235,6 +1253,7 @@ std::string factFrom(const std::string& text, const std::string& name) {
 void addSpellInfo(json& spell, const std::string& text) {
     spell["time"] = factFrom(text, "Casting Time");
     spell["range"] = factFrom(text, "Range");
+    spell["concentration"] = factFrom(text, "Duration").find("Concentration") != std::string::npos;
     spell["activation"] = static_cast<int>(activationOf(spell["time"].get<std::string>()));
     const auto subtitle = text.find("\n*");
     if (subtitle != std::string::npos) { // "*1st-level evocation*" or "*Level 1 Evocation (Wizard)*"
@@ -1308,6 +1327,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"armorClass", c.armorClass},
         {"maxHp", c.maxHp},
         {"maxHpChange", c.maxHpChange},
+        {"concentration", c.concentration},
         {"hp", c.hp},
         {"tempHp", c.tempHp},
         {"speed", c.speed},
@@ -1696,6 +1716,11 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         c.hp = std::max(0, c.hp - (n - absorbed));
         r.summary = "took " + std::to_string(n) + " damage (" + std::to_string(c.hp) + "/" +
                     std::to_string(c.currentMaxHp()) + " HP)";
+        const std::string spell = c.concentration;
+        if (!spell.empty() && checkConcentration(c))
+            r.summary += "; lost concentration on " + spell;
+        else if (!spell.empty() && n > 0)
+            r.summary += "; CON save DC " + std::to_string(concentrationDc(n)) + " to keep concentrating on " + spell;
     } else if (op == "heal" && readNumber(j, "amount", n) && n >= 0) {
         if (c.hp == 0 && n > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
         c.hp = std::min(c.currentMaxHp(), c.hp + std::min(n, 9999));
@@ -1732,6 +1757,8 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
             if (it != c.conditions.end()) return unchanged();
             c.conditions.push_back(name);
             r.summary = "is " + name;
+            const std::string spell = c.concentration;
+            if (checkConcentration(c)) r.summary += " and lost concentration on " + spell;
         } else {
             if (it == c.conditions.end()) return unchanged();
             c.conditions.erase(it);
@@ -1831,6 +1858,15 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         r.castLevel = spell.level == 0 ? 0 : n;
         if (spell.level > 0 && (n < spell.level || n > 9 || !spendSpellSlot(c, n))) return PlayerActionResult{};
         r.changed = spell.level > 0;
+        if (j.contains("concentration") && j["concentration"] == true) { // casting another one ends the first
+            c.concentration = spell.name;
+            r.changed = true;
+        }
+    } else if (op == "concentrate") { // "" ends it
+        const std::string name = text(j, "name", 120);
+        if (name == c.concentration) return unchanged();
+        r.summary = name.empty() ? "stopped concentrating on " + c.concentration : "is concentrating on " + name;
+        c.concentration = name;
     } else {
         return PlayerActionResult{};
     }
