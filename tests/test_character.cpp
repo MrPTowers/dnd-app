@@ -131,3 +131,15 @@ TEST(character_campaign_migration_and_pc_note) {
     CHECK(campaign->loadCharacters().size() == 2);
     fs::remove_all(vault);
 }
+
+TEST(character_activation_from_text) {
+    using dnd::Activation;
+    CHECK(dnd::activationOf("1 bonus action") == Activation::BonusAction);
+    CHECK(dnd::activationOf("1 action") == Activation::Action);
+    CHECK(dnd::activationOf("1 reaction, which you take when you are hit") == Activation::Reaction);
+    CHECK(dnd::activationOf("As a bonus action, you can enter a rage. As an action...") == Activation::BonusAction);
+    CHECK(dnd::activationOf("You can use your action to channel divinity.") == Activation::Action);
+    CHECK(dnd::activationOf("When a creature hits you, you can use your reaction to halve it.") ==
+          Activation::Reaction);
+    CHECK(dnd::activationOf("You have darkvision.") == Activation::None);
+}

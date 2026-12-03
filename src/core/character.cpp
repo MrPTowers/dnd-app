@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 
 namespace dnd {
 
@@ -85,6 +86,29 @@ int Character::spellAttackBonus() const {
 }
 
 int Character::spellSaveDc() const { return 8 + spellAttackBonus(); }
+
+Activation activationOf(const std::string& text) {
+    std::string t = text;
+    for (char& ch : t) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    static const std::pair<const char*, Activation> patterns[] = {
+        {"bonus action", Activation::BonusAction}, {"as a reaction", Activation::Reaction},
+        {"your reaction", Activation::Reaction},   {"use a reaction", Activation::Reaction},
+        {"1 reaction", Activation::Reaction},      {"as an action", Activation::Action},
+        {"use an action", Activation::Action},     {"use your action", Activation::Action},
+        {"magic action", Activation::Action},      {"1 action", Activation::Action},
+        {"take an action", Activation::Action},    {"utilize action", Activation::Action}};
+    std::size_t best = std::string::npos;
+    Activation found = Activation::None;
+    for (const auto& [pattern, kind] : patterns) {
+        const auto at = t.find(pattern);
+        // "bonus action" also contains "action": the earliest match wins, ties go to the longer one.
+        if (at != std::string::npos && (best == std::string::npos || at < best)) {
+            best = at;
+            found = kind;
+        }
+    }
+    return found;
+}
 
 bool spendSpellSlot(Character& c, int level) {
     if (level < 1 || level > 9) return false;

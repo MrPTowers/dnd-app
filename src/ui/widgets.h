@@ -30,6 +30,8 @@ ImU32 FrameFill();
 ImU32 FrameLine();
 // A darker framed strip across the width (the character sheet's header). EndHeaderBar() after.
 void BeginHeaderBar(const char* id, float height);
+// A small framed button (hit/DC and damage boxes); `id` is the ImGui ID ("##hit").
+bool FramedButton(const char* label, const char* id, float minWidth = 0.0f);
 void EndHeaderBar();
 
 // ---- Buttons ---------------------------------------------------------------------------
@@ -65,9 +67,11 @@ float SourceTextWidth(const std::string& source);
 // On the same line: a "Homebrew" chip if `source` is homebrew (nothing otherwise).
 void HomebrewMark(const std::string& source);
 
-// Tile with a small label, a large value and an optional sublabel.
+// Tile with a small label, a large value and an optional sublabel. The shape: rounded (ability
+// scores), framed (cut corners: the sheet's combat numbers) or a shield (armor class).
+enum class TileShape { Rounded, Framed, Shield };
 void StatTile(const char* id, const char* label, const char* value, const char* sublabel, const ImVec2& size,
-              bool highlighted = false);
+              bool highlighted = false, TileShape shape = TileShape::Rounded);
 
 // Hit point bar with optional -5/-1/+1/+5 buttons. Returns the HP change the user requested (0 if none).
 int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons = true);
