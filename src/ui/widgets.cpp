@@ -417,11 +417,22 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons) 
     std::snprintf(label, sizeof(label), "%d / %d", hp, maxHp);
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, WithAlpha(p.background, 0.8f));
-    // The label sits on the bright fill unless the bar is nearly empty: dark text reads better there.
-    const bool onFill = fraction > 0.3f;
-    ImGui::PushStyleColor(ImGuiCol_Text, onFill ? ImVec4(0.07f, 0.06f, 0.05f, 1.0f) : p.text);
-    ImGui::ProgressBar(fraction, ImVec2(barWidth, ImGui::GetFrameHeight()), label);
-    ImGui::PopStyleColor(3);
+    ImGui::ProgressBar(fraction, ImVec2(barWidth, ImGui::GetFrameHeight()), "");
+    ImGui::PopStyleColor(2);
+    // The label, centred: dark where it sits on the bright fill, light over the empty part.
+    {
+        const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+        const ImVec2 text = ImGui::CalcTextSize(label);
+        const ImVec2 at(std::floor((lo.x + hi.x - text.x) * 0.5f), std::floor((lo.y + hi.y - text.y) * 0.5f));
+        const float fillX = lo.x + (hi.x - lo.x) * fraction;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->PushClipRect(lo, ImVec2(fillX, hi.y), true);
+        dl->AddText(at, ImGui::GetColorU32(ImVec4(0.07f, 0.06f, 0.05f, 1.0f)), label);
+        dl->PopClipRect();
+        dl->PushClipRect(ImVec2(fillX, lo.y), hi, true);
+        dl->AddText(at, ImGui::GetColorU32(p.text), label);
+        dl->PopClipRect();
+    }
 
     int delta = 0;
     if (!quickButtons) {

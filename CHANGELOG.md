@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.17 - 2026-12-03
+
+- HP bar numbers stay readable at any amount of HP. The label is centred, dark over the coloured fill and light over the empty part. Before, a half-full bar put the dark label on the empty part, where it vanished.
+
 ## 0.28.16 - 2026-12-03
 
 - Manage spells on the player page, for prepared casters (#180). A button on the Spells tab opens a sidebar. It shows your spell slots (and pact magic) at the top, then each class's spell list from the DM's 5etools data, up to the highest level you can cast, with search.
