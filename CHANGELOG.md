@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.27.8 - 2026-12-02
+
+- Style overhaul (#173): the player page's roll feed is a sidebar on the right, open by default on wide screens and sliding in on phones (tap the roll bar at the bottom); it remembers whether you closed it. On phones the page has a compact header that stays at the top while you scroll (name, HP bar, AC), the abilities sit in a 3 by 2 grid, and the tabs scroll sideways.
+
 ## 0.27.7 - 2026-12-02
 
 - Style overhaul (#173): portraits on the player pages. The app sends the characters' portrait files with the pages (on the network and to the cloud, once per change), so players see them in the sheet header without ever contacting D&D Beyond. The cloud Worker is now version 4; the app updates it by itself.
