@@ -188,10 +188,19 @@ void shortRest(Character& c) {
     applyPartyMember(c, m);
 }
 
+void setMaxHpChange(Character& c, int change) {
+    const int before = c.currentMaxHp();
+    c.maxHpChange = std::clamp(change, -9999, 9999);
+    const int after = c.currentMaxHp();
+    if (after > before) c.hp += after - before;
+    c.hp = std::clamp(c.hp, 0, after);
+}
+
 void longRest(Character& c, bool allHitDice) {
     PartyMember m = toPartyMember(c);
     m.longRest();
     applyPartyMember(c, m);
+    c.maxHpChange = 0;
     c.hp = c.maxHp;
     c.tempHp = 0;
     c.deathSaveSuccesses = c.deathSaveFailures = 0;
@@ -263,6 +272,7 @@ std::string characterToJson(const Character& c) {
 
     j["armorClass"] = c.armorClass;
     j["maxHp"] = c.maxHp;
+    if (c.maxHpChange != 0) j["maxHpChange"] = c.maxHpChange;
     j["speed"] = c.speed;
     j["initiative"] =
         c.initiativeOverride ? nlohmann::ordered_json(*c.initiativeOverride) : nlohmann::ordered_json(nullptr);
@@ -379,7 +389,9 @@ std::optional<Character> characterFromJson(const std::string& text) {
     if (j.contains("passivePerception") && j["passivePerception"].is_number_integer())
         c.passivePerceptionOverride = j["passivePerception"].get<int>();
 
-    c.hp = c.maxHp;
+    read(j, "maxHpChange", c.maxHpChange);
+    c.maxHpChange = std::clamp(c.maxHpChange, -9999, 9999);
+    c.hp = c.currentMaxHp();
     read(j, "hp", c.hp);
     read(j, "tempHp", c.tempHp);
     if (j.contains("deathSaves") && j["deathSaves"].is_object()) {

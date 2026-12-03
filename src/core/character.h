@@ -5,6 +5,7 @@
 // character's PC note. Characters are the party: the encounter tracker and the party card see
 // them as PartyMembers (see toPartyMember).
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <string>
@@ -84,6 +85,7 @@ struct CharacterChange {
 };
 
 struct Character {
+    int currentMaxHp() const { return std::max(1, maxHp + maxHpChange); } // with the temporary change
     static constexpr int kFormatVersion = 1;
 
     // Identity
@@ -111,6 +113,7 @@ struct Character {
     // Combat numbers (as on the sheet; an import fills them in)
     int armorClass = 10;
     int maxHp = 10;
+    int maxHpChange = 0; // temporary: Aid (+5) or a reduction (-8); a long rest clears it
     int speed = 30;
     std::optional<int> initiativeOverride;        // else DEX modifier (+ bonuses the import folded in)
     std::optional<int> passivePerceptionOverride; // else 10 + Perception
@@ -158,6 +161,9 @@ struct Character {
 // False (nothing spent) if none is left.
 bool spendSpellSlot(Character& c, int level);
 void shortRest(Character& c); // pact slots and short-rest resources
+// A temporary change to max HP (Aid +5, a reduction -8, 0 to end it). Raising the maximum raises
+// the current HP by as much; lowering it caps them.
+void setMaxHpChange(Character& c, int change);
 void longRest(Character& c,
               bool allHitDice = false); // HP, slots, resources, death saves and half the hit dice (2014) or all (2024)
 
