@@ -66,6 +66,10 @@ test('rules match the app', () => {
   assert.ok(applyAction(c, { op: 'cast', index: 0, level: 1 }) && c.slotsUsed[0] === 1);
   assert.ok(applyAction(c, { op: 'rest', kind: 'long' }) && c.slotsUsed[0] === 0 && c.resources[0].used === 0);
   assert.equal(c.classes[0].hitDiceUsed, 1);
+  assert.ok(applyAction(c, { op: 'maxHpChange', value: 5 }) && c.hp === 29); // Aid
+  assert.ok(applyAction(c, { op: 'heal', amount: 100 }) && c.hp === 29);
+  assert.ok(applyAction(c, { op: 'maxHpChange', value: -10 }) && c.hp === 14); // a reduction caps HP
+  assert.ok(applyAction(c, { op: 'rest', kind: 'long' }) && c.maxHpChange === 0 && c.hp === 24);
   assert.ok(!applyAction(c, { op: 'set', field: 'armorClass', value: 30 }));
   assert.ok(!applyAction(c, { op: 'coins', index: 9, value: 3 }));
 });

@@ -59,6 +59,7 @@ struct SheetState {
     bool dirty = false;
     double dirtyAt = 0;
     int hpAmount = 1;
+    int maxHpChange = 0; // the Max HP popup's value
     std::string newSpell;
     std::string openSpell; // spell whose details are shown
     // Player pages
@@ -361,13 +362,18 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     // HP
     ImGui::BeginGroup();
     ui::SectionLabel("Hit points");
-    ImGui::Text("%d / %d", c.hp, c.maxHp);
+    ImGui::Text("%d / %d", c.hp, c.currentMaxHp());
+    if (c.maxHpChange != 0) {
+        ImGui::SameLine();
+        ImGui::TextColored(c.maxHpChange > 0 ? p.accent : p.danger, "(%+d max)", c.maxHpChange);
+        ui::Tooltip("A temporary change to max HP (a long rest ends it)");
+    }
     if (c.tempHp > 0) {
         ImGui::SameLine();
         ImGui::TextColored(p.accent, "+%d temp", c.tempHp);
     }
-    if (const int delta = ui::HpBar("sheet_hp", c.hp, c.maxHp, ImGui::GetFontSize() * 10); delta != 0) {
-        c.hp = std::clamp(c.hp + delta, 0, c.maxHp);
+    if (const int delta = ui::HpBar("sheet_hp", c.hp, c.currentMaxHp(), ImGui::GetFontSize() * 10); delta != 0) {
+        c.hp = std::clamp(c.hp + delta, 0, c.currentMaxHp());
         markDirty(s);
     }
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
@@ -385,7 +391,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     }
     ImGui::SameLine();
     if (ImGui::Button("Heal")) {
-        c.hp = std::min(c.maxHp, c.hp + s.hpAmount);
+        c.hp = std::min(c.currentMaxHp(), c.hp + s.hpAmount);
         if (c.hp > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
         markDirty(s);
     }
@@ -394,9 +400,37 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         c.tempHp = std::max(c.tempHp, s.hpAmount);
         markDirty(s);
     }
+    ImGui::SameLine();
+    if (ImGui::Button("Max HP")) {
+        s.maxHpChange = c.maxHpChange;
+        ImGui::OpenPopup("max_hp_change");
+    }
+    ui::Tooltip("A temporary change to max HP, like Aid or a max HP reduction");
+    if (ImGui::BeginPopup("max_hp_change")) {
+        ImGui::TextColored(p.textMuted, "Temporary change to max HP (Aid: +5, a reduction: -8).\nA long rest ends it.");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        const bool enter = ImGui::InputInt("##max_change", &s.maxHpChange, 1, 5, ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "max %d", std::max(1, c.maxHp + s.maxHpChange));
+        if (ui::PrimaryButton("Apply") || enter) {
+            dnd::setMaxHpChange(c, s.maxHpChange);
+            markDirty(s);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(c.maxHpChange == 0);
+        if (ImGui::Button("End it")) {
+            dnd::setMaxHpChange(c, 0);
+            markDirty(s);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
     if (s.editing) {
         bool changed = EditInt("Max HP", c.maxHp, 1, 999);
-        if (changed) c.hp = std::min(c.hp, c.maxHp);
+        if (changed) c.hp = std::min(c.hp, c.currentMaxHp());
         changed |= EditInt("Temp HP", c.tempHp, 0, 999);
         if (changed) markDirty(s);
     }
@@ -1534,7 +1568,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
                 const auto eq = result.rfind("= ");
                 const int healed = eq == std::string::npos ? 0 : std::max(0, std::atoi(result.c_str() + eq + 2));
                 ++k.hitDiceUsed;
-                c.hp = std::min(c.maxHp, c.hp + healed);
+                c.hp = std::min(c.currentMaxHp(), c.hp + healed);
                 markDirty(s);
             }
             ImGui::EndDisabled();
@@ -1693,11 +1727,10 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
         ImGui::PopTextWrapPos();
         // HP
         const float hpWidth = cardWidth - em * 1.4f;
-        const float fraction =
-            c.maxHp > 0 ? std::clamp(static_cast<float>(c.hp) / static_cast<float>(c.maxHp), 0.0f, 1.0f) : 0.0f;
+        const float fraction = std::clamp(static_cast<float>(c.hp) / static_cast<float>(c.currentMaxHp()), 0.0f, 1.0f);
         const ImVec4 hpColor = fraction > 0.5f ? p.success : fraction > 0.0f ? p.warning : p.danger;
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, hpColor);
-        const std::string hpText = std::to_string(c.hp) + " / " + std::to_string(c.maxHp) +
+        const std::string hpText = std::to_string(c.hp) + " / " + std::to_string(c.currentMaxHp()) +
                                    (c.tempHp > 0 ? "  +" + std::to_string(c.tempHp) + " temp" : "");
         ImGui::ProgressBar(fraction, ImVec2(hpWidth, 0), hpText.c_str());
         ImGui::PopStyleColor();

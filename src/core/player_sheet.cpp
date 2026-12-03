@@ -333,12 +333,15 @@ function header(c, d) {
       '<button onclick="setRest(\'long\')">Long rest</button>' +
       '<button class="primary" onclick="startLevelUp()">Level up</button><button onclick="startEdit()">Edit sheet</button></div>' : '') + '</div>';
   if (own && rest) h += restPanel(c);
-  const pct = c.maxHp > 0 ? Math.max(0, Math.min(100, c.hp * 100 / c.maxHp)) : 0;
+  const change = c.maxHpChange || 0, max = Math.max(1, c.maxHp + change);
+  const pct = Math.max(0, Math.min(100, c.hp * 100 / max));
   h += '<div class="card"><div class="row"><div class="grow"><span class="muted small">HIT POINTS</span><br><span style="font-size:1.6em;font-family:Georgia,serif">' +
-       c.hp + ' / ' + c.maxHp + '</span>' + (c.tempHp ? ' <span class="muted">+' + c.tempHp + ' temp</span>' : '') + '</div>' +
+       c.hp + ' / ' + max + '</span>' +
+       (change ? ' <span style="color:var(' + (change > 0 ? '--accent' : '--bad') + ')" title="A temporary change to max HP (a long rest ends it)">(' + sign(change) + ' max)</span>' : '') +
+       (c.tempHp ? ' <span class="muted">+' + c.tempHp + ' temp</span>' : '') + '</div>' +
        '<span class="row edit"><input id="amount" type="number" min="0" value="1" inputmode="numeric">' +
        '<button class="bad" onclick="hp(\'damage\')">Damage</button><button class="ok" onclick="hp(\'heal\')">Heal</button>' +
-       '<button onclick="hp(\'temp\')">Temp</button></span></div>' +
+       '<button onclick="hp(\'temp\')">Temp</button><button onclick="maxHpChange()" title="A temporary change to max HP, like Aid or a reduction">Max HP</button></span></div>' +
        '<div class="hpbar"><div style="width:' + pct + '%"></div></div>';
   if (c.hp <= 0) {
     h += '<h2>Death saves</h2><div class="row">' + deathRow('Successes', 'successes', c.deathSaveSuccesses) + deathRow('Failures', 'failures', c.deathSaveFailures) +
@@ -357,7 +360,7 @@ function header(c, d) {
   for (const cond of c.conditions) h += '<span class="chip">' + esc(cond) + '<button class="edit" onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
   h += '<select class="edit" onchange="if (this.value) send({op:\'condition\', name:this.value, add:true}); this.value=\'\'"><option value="">+ Condition</option>' +
        CONDITIONS.filter(x => !c.conditions.includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
-  h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + c.maxHp + '</span><div class="hpbar"><div style="width:' + pct + '%"></div></div>' +
+  h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + max + '</span><div class="hpbar"><div style="width:' + pct + '%"></div></div>' +
        '<span class="muted small">AC</span> <b>' + c.armorClass + '</b></div>';
   return h;
 }
@@ -475,6 +478,12 @@ function actions(c) {
     }
   }
   return h;
+}
+function maxHpChange() {
+  const c = sheet.character;
+  const v = prompt('Temporary change to max HP (Aid: 5, a reduction: -8, 0 to end it). A long rest ends it.', String(c.maxHpChange || 0));
+  if (v === null || v.trim() === '' || isNaN(parseInt(v, 10))) return;
+  send({op:'maxHpChange', value:parseInt(v, 10)});
 }
 function resetHitDice() {
   sheet.character.classes.forEach((k, i) => { if (k.hitDiceUsed > 0) send({op:'hitDice', index:i, used:0}); });
@@ -1162,6 +1171,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"saveProficient", c.saveProficient},
         {"armorClass", c.armorClass},
         {"maxHp", c.maxHp},
+        {"maxHpChange", c.maxHpChange},
         {"hp", c.hp},
         {"tempHp", c.tempHp},
         {"speed", c.speed},
@@ -1317,7 +1327,7 @@ void applySheetEdit(Character& c, const json& e) {
     setList("senses", c.senses, 20);
     c.armorClass = number(e, "armorClass", c.armorClass, 0, 50);
     c.maxHp = number(e, "maxHp", c.maxHp, 1, 9999);
-    c.hp = std::min(c.hp, c.maxHp);
+    c.hp = std::min(c.hp, c.currentMaxHp());
     c.speed = number(e, "speed", c.speed, 0, 500);
     const auto optionalNumber = [&e](const char* key, std::optional<int>& out, int lo, int hi) {
         if (!e.contains(key)) return;
@@ -1520,7 +1530,7 @@ bool undoPlayerChange(Character& c, std::size_t index) {
     back->playerToken = c.playerToken;
     back->playerChanges = c.playerChanges;
     back->playerChanges.erase(back->playerChanges.begin() + static_cast<std::ptrdiff_t>(index));
-    back->hp = std::min(back->hp, back->maxHp); // e.g. undoing a level up
+    back->hp = std::min(back->hp, back->currentMaxHp()); // e.g. undoing a level up
     for (auto& k : back->classes) k.hitDiceUsed = std::min(k.hitDiceUsed, k.level);
     c = std::move(*back);
     return true;
@@ -1545,13 +1555,19 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         const int absorbed = std::min(c.tempHp, n);
         c.tempHp -= absorbed;
         c.hp = std::max(0, c.hp - (n - absorbed));
-        r.summary =
-            "took " + std::to_string(n) + " damage (" + std::to_string(c.hp) + "/" + std::to_string(c.maxHp) + " HP)";
+        r.summary = "took " + std::to_string(n) + " damage (" + std::to_string(c.hp) + "/" +
+                    std::to_string(c.currentMaxHp()) + " HP)";
     } else if (op == "heal" && readNumber(j, "amount", n) && n >= 0) {
         if (c.hp == 0 && n > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
-        c.hp = std::min(c.maxHp, c.hp + std::min(n, 9999));
-        r.summary =
-            "healed " + std::to_string(n) + " (" + std::to_string(c.hp) + "/" + std::to_string(c.maxHp) + " HP)";
+        c.hp = std::min(c.currentMaxHp(), c.hp + std::min(n, 9999));
+        r.summary = "healed " + std::to_string(n) + " (" + std::to_string(c.hp) + "/" +
+                    std::to_string(c.currentMaxHp()) + " HP)";
+    } else if (op == "maxHpChange" && readNumber(j, "value", n)) {
+        setMaxHpChange(c, n);
+        const int after = c.currentMaxHp();
+        r.summary = c.maxHpChange == 0 ? "max HP back to " + std::to_string(after)
+                                       : "max HP " + std::string(c.maxHpChange > 0 ? "+" : "") +
+                                             std::to_string(c.maxHpChange) + " (" + std::to_string(after) + ")";
     } else if (op == "temp" && readNumber(j, "value", n) && n >= 0) {
         c.tempHp = std::min(n, 9999);
         r.summary = "has " + std::to_string(c.tempHp) + " temporary HP";

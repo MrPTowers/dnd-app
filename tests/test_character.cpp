@@ -3,6 +3,7 @@
 #include "core/campaign.h"
 #include "core/character.h"
 #include "core/note.h"
+#include "core/player_sheet.h"
 
 #include <filesystem>
 #include <fstream>
@@ -182,4 +183,22 @@ TEST(long_rest_hit_dice_half_or_all) {
     c.classes[0].hitDiceUsed = 6;
     dnd::longRest(c, true);
     CHECK(c.classes[0].hitDiceUsed == 0); // 2024: all of them
+}
+
+TEST(temporary_max_hp_change) {
+    dnd::Character c;
+    c.maxHp = 30;
+    c.hp = 20;
+    dnd::setMaxHpChange(c, 5); // Aid: the maximum and the current HP go up
+    CHECK(c.currentMaxHp() == 35 && c.hp == 25);
+    dnd::setMaxHpChange(c, -12); // a reduction caps the current HP
+    CHECK(c.currentMaxHp() == 18 && c.hp == 18);
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->maxHpChange == -12 && back->hp == 18);
+    dnd::longRest(c); // ends it
+    CHECK(c.maxHpChange == 0 && c.hp == 30);
+    dnd::applyPlayerAction(c, R"({"op":"maxHpChange","value":5})");
+    CHECK(c.currentMaxHp() == 35 && c.hp == 35);
+    dnd::applyPlayerAction(c, R"({"op":"heal","amount":100})");
+    CHECK(c.hp == 35);
 }

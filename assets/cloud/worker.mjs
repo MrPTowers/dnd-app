@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 5;
+export const VERSION = 6;
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -264,6 +264,8 @@ export function publicSheet(owner) {
 // ---- the same rules as the app's applyPlayerAction (core/player_sheet.cpp) ------------------------
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const isInt = v => typeof v === 'number' && Number.isFinite(v);
+// Max HP with the temporary change (see the app's Character::currentMaxHp).
+const maxHpOf = c => Math.max(1, c.maxHp + (c.maxHpChange || 0));
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const index = (a, list) => (isInt(a.index) && a.index >= 0 && a.index < list.length ? Math.floor(a.index) : -1);
 
@@ -282,8 +284,17 @@ export function applyAction(c, a) {
     case 'heal':
       if (!isInt(a.amount) || a.amount < 0) return false;
       if (c.hp === 0 && a.amount > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
-      c.hp = Math.min(c.maxHp, c.hp + Math.min(Math.floor(a.amount), 9999));
+      c.hp = Math.min(maxHpOf(c), c.hp + Math.min(Math.floor(a.amount), 9999));
       return true;
+    case 'maxHpChange': { // temporary (Aid, a reduction): raising it raises HP by as much, lowering it caps them
+      if (!isInt(a.value)) return false;
+      const before = maxHpOf(c);
+      c.maxHpChange = clamp(Math.floor(a.value), -9999, 9999);
+      const after = maxHpOf(c);
+      if (after > before) c.hp += after - before;
+      c.hp = clamp(c.hp, 0, after);
+      return true;
+    }
     case 'temp':
       if (!isInt(a.value) || a.value < 0) return false;
       c.tempHp = Math.min(Math.floor(a.value), 9999);
@@ -364,6 +375,7 @@ export function applyAction(c, a) {
         c.slotsUsed = c.slotsUsed.map(() => 0);
         c.pactUsed = 0;
         for (const r of c.resources) r.used = 0;
+        c.maxHpChange = 0;
         c.hp = c.maxHp;
         c.tempHp = 0;
         c.deathSaveSuccesses = c.deathSaveFailures = 0;
@@ -429,7 +441,7 @@ export function editSheet(c, e) {
   }
   c.armorClass = num(e.armorClass, c.armorClass, 0, 50);
   c.maxHp = num(e.maxHp, c.maxHp, 1, 9999);
-  c.hp = Math.min(c.hp, c.maxHp);
+  c.hp = Math.min(c.hp, maxHpOf(c));
   c.speed = num(e.speed, c.speed, 0, 500);
   for (const [key, lo, hi] of [['initiativeOverride', -20, 30], ['passivePerceptionOverride', 0, 50]]) {
     if (e[key] === null) c[key] = null;

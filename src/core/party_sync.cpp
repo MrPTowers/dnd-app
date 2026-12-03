@@ -37,7 +37,7 @@ CombatState combatStateOf(const Combatant& c) {
 }
 
 void applyCombatState(Character& c, const CombatState& s) {
-    c.hp = std::clamp(s.hp, 0, std::max(0, c.maxHp));
+    c.hp = std::clamp(s.hp, 0, c.currentMaxHp());
     c.tempHp = std::max(0, s.tempHp);
     c.deathSaveSuccesses = std::clamp(s.deathSuccesses, 0, 3);
     c.deathSaveFailures = std::clamp(s.deathFailures, 0, 3);
@@ -87,13 +87,13 @@ std::vector<std::size_t> syncPartyWithEncounter(std::vector<Character>& characte
         const CombatState fromCombatant = combatStateOf(combatant);
         const auto seen = last.find(character.name);
         if (seen == last.end()) { // first link: the character's numbers win
-            combatant.maxHp = character.maxHp;
+            combatant.maxHp = character.currentMaxHp();
             combatant.armorClass = character.armorClass;
             applyCombatState(combatant, fromCharacter);
             last[character.name] = combatStateOf(combatant);
             continue;
         }
-        combatant.maxHp = character.maxHp; // the sheet owns max HP and AC
+        combatant.maxHp = character.currentMaxHp(); // the sheet owns max HP and AC
         combatant.armorClass = character.armorClass;
         if (fromCombatant != seen->second) { // changed in the tracker
             applyCombatState(character, fromCombatant);
