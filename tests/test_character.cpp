@@ -172,7 +172,7 @@ TEST(character_portraits) {
     c.portrait = url;
     CHECK(dnd::portraitPath(c).empty());
     c.portrait = "portraits/Brin.png";
-    CHECK(dnd::portraitPath(c) == "/v/Characters/portraits/Brin.png");
+    CHECK(std::filesystem::u8path(dnd::portraitPath(c)) == std::filesystem::u8path("/v/Characters/portraits/Brin.png"));
 }
 
 TEST(long_rest_hit_dice_half_or_all) {
