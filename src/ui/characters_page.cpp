@@ -79,10 +79,12 @@ struct SheetState {
         bool attack = false;                         // a spell attack
         bool concentration = false;                  // its duration is "Concentration, ..."
     };
-    std::string pcPromptName;  // the PC note prompt's character
-    int pcPromptLink = -1;     // the existing PC note picked in it
-    bool removePcNote = false; // the Remove dialog's "also the PC note"
-    std::string concCheckFor;  // the character who must make a concentration save (after damage)
+    std::string pcPromptName;               // the PC note prompt's character
+    int pcPromptLink = -1;                  // the existing PC note picked in it
+    bool removePcNote = false;              // the Remove dialog's "also the PC note"
+    std::string spellSearch, featureSearch; // filters on the Spells and Features tabs
+    int d20Penalty = 0;                     // exhaustion (2024) on the sheet being drawn
+    std::string concCheckFor;               // the character who must make a concentration save (after damage)
     int concCheckDc = 0;
     std::map<std::string, SpellRow> spellRows; // "name|edition" -> the table's columns
     std::string levelUpSignature;              // what the level-up data was built for
@@ -237,6 +239,7 @@ std::string upper(std::string text) {
 std::string d20(int bonus) {
     const ImGuiIO& io = ImGui::GetIO();
     const char* dice = io.KeyShift ? "2d20kh1" : io.KeyCtrl ? "2d20kl1" : "1d20";
+    bonus -= state().d20Penalty;
     return dice + (bonus != 0 ? signedText(bonus) : std::string());
 }
 constexpr const char* kAdvantageTip = "\nShift-click: advantage, Ctrl-click: disadvantage";
@@ -273,7 +276,7 @@ void DrawList(SheetState& s) {
     for (const auto& c : s.characters) {
         const bool open = !s.partyView && c.name == s.selected;
         std::string label = c.name + "##char";
-        if (ImGui::Selectable(label.c_str(), open, 0, ImVec2(0, ImGui::GetFontSize() * 2.4f))) {
+        if (ImGui::Selectable(label.c_str(), open, 0, ImVec2(0, ImGui::GetFontSize() * 2.8f))) {
             s.selected = c.name;
             s.editing = false;
             s.partyView = false;
@@ -285,7 +288,22 @@ void DrawList(SheetState& s) {
         draw->AddText(ImVec2(min.x + 6, min.y + ImGui::GetFontSize() * 1.15f), ImGui::GetColorU32(p.textMuted),
                       c.classLine().c_str());
         draw->PopClipRect();
-        ui::Tooltip(c.classLine().c_str());
+        // At a glance: AC on the name's row, and a thin HP bar along the bottom.
+        const float em = ImGui::GetFontSize();
+        const std::string ac = ICON_FA_SHIELD_HALVED " " + std::to_string(c.armorClass);
+        const float acWidth = ImGui::CalcTextSize(ac.c_str()).x;
+        draw->AddText(ImVec2(max.x - acWidth - 8, min.y + 2), ImGui::GetColorU32(p.textMuted), ac.c_str());
+        const float fraction = std::clamp(static_cast<float>(c.hp) / static_cast<float>(c.currentMaxHp()), 0.0f, 1.0f);
+        const ImVec4 hpColor = fraction > 0.5f ? p.success : fraction > 0.25f ? p.warning : p.danger;
+        const ImVec2 bar0(min.x + 6, max.y - em * 0.32f), bar1(max.x - 8, max.y - em * 0.32f + 4);
+        draw->AddRectFilled(bar0, bar1, ImGui::GetColorU32(ui::WithAlpha(p.textMuted, 0.25f)), 2.0f);
+        if (fraction > 0)
+            draw->AddRectFilled(bar0, ImVec2(bar0.x + (bar1.x - bar0.x) * fraction, bar1.y),
+                                ImGui::GetColorU32(hpColor), 2.0f);
+        ui::Tooltip((c.classLine() + "\nHP " + std::to_string(c.hp) + " / " + std::to_string(c.currentMaxHp()) +
+                     (c.tempHp > 0 ? " (+" + std::to_string(c.tempHp) + " temp)" : "") + ", AC " +
+                     std::to_string(c.armorClass))
+                        .c_str());
     }
     if (s.characters.empty()) ImGui::TextColored(p.textMuted, "No characters yet.");
     ImGui::Spacing();
@@ -581,7 +599,8 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     };
     tileButton("t_ac", "AC", std::to_string(c.armorClass), "", "", "", ui::TileShape::Shield);
     tileButton("t_init", "Initiative", signedText(c.initiative()), "click to roll", "initiative", d20(c.initiative()));
-    tileButton("t_speed", "Speed", std::to_string(c.speed), "ft.", "", "");
+    tileButton("t_speed", "Speed", std::to_string(dnd::currentSpeed(c)), c.exhaustion > 0 ? "ft. *" : "ft.", "", "");
+    if (c.exhaustion > 0 && ImGui::IsItemHovered()) ImGui::SetTooltip("Exhaustion: %d ft. normally", c.speed);
     tileButton("t_prof", "Proficiency", signedText(c.proficiencyBonus()), "", "", "");
     tileButton("t_pp", "Passive Perc.", std::to_string(c.passivePerception()), "", "", "");
     ImGui::NewLine();
@@ -602,6 +621,29 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
     if (ImGui::Checkbox("Inspiration", &c.inspiration)) markDirty(s);
     ImGui::SameLine(0, 18 * dpi);
+    {
+        ImGui::BeginGroup();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(c.exhaustion > 0 ? p.warning : p.textMuted, "Exhaustion %d", c.exhaustion);
+        ImGui::SameLine(0, 4);
+        ImGui::BeginDisabled(c.exhaustion <= 0);
+        if (ImGui::SmallButton("-##exh")) {
+            --c.exhaustion;
+            markDirty(s);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine(0, 2);
+        ImGui::BeginDisabled(c.exhaustion >= 6);
+        if (ImGui::SmallButton("+##exh")) {
+            ++c.exhaustion;
+            markDirty(s);
+        }
+        ImGui::EndDisabled();
+        ImGui::EndGroup();
+        ui::Tooltip(c.exhaustion > 0 ? dnd::exhaustionEffects(c).c_str()
+                                     : "Exhaustion level (a long rest removes one)");
+        ImGui::SameLine(0, 18 * dpi);
+    }
     if (!c.concentration.empty()) {
         bool closed = false;
         ui::Chip((ICON_FA_BRAIN " " + c.concentration).c_str(), p.info, true, &closed);
@@ -982,6 +1024,31 @@ void DrawActivationGroups(SheetState& s, dnd::Character& c, int filter) {
     }
 }
 
+// An attack roll used one piece of ammunition: take it from the item, with Undo in the toast.
+void UseAmmunition(SheetState& s, dnd::Character& c, std::size_t index) {
+    auto& item = c.items[index];
+    if (item.quantity <= 0) {
+        Toast(c.name + " is out of " + item.name, ToastKind::Warning);
+        return;
+    }
+    --item.quantity;
+    ++item.spent;
+    markDirty(s);
+    const std::string name = c.name, itemName = item.name;
+    Toast(itemName + ": " + std::to_string(item.quantity) + " left", ToastKind::Info, [name, itemName]() {
+        SheetState& st = state();
+        for (auto& ch : st.characters)
+            if (ch.name == name)
+                for (auto& it : ch.items)
+                    if (it.name == itemName && it.spent > 0) {
+                        ++it.quantity;
+                        --it.spent;
+                        markDirty(st);
+                        return;
+                    }
+    });
+}
+
 void DrawActions(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
     const int filter = s.editing ? kAll : s.actionFilter;
@@ -1035,9 +1102,12 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 ImGui::TableNextColumn();
                 const bool isSave = a.toHit.rfind("DC", 0) == 0;
                 const float em = ImGui::GetFontSize();
+                const int ammo = c.trackAmmo ? dnd::ammunitionFor(c, a) : -1;
                 if (!a.toHit.empty() && !isSave) {
-                    if (ui::FramedButton(a.toHit.c_str(), "##hit", em * 2.6f))
+                    if (ui::FramedButton(a.toHit.c_str(), "##hit", em * 2.6f)) {
                         roll(c, a.name + " attack", d20(std::atoi(a.toHit.c_str())));
+                        if (ammo >= 0) UseAmmunition(s, c, static_cast<std::size_t>(ammo));
+                    }
                     ui::Tooltip(("Roll " + a.name + " attack" + kAdvantageTip).c_str());
                 } else {
                     ImGui::TextUnformatted(a.toHit.c_str());
@@ -1054,6 +1124,15 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 ImGui::TextColored(p.textMuted, "%s", a.range.c_str());
                 ImGui::TableNextColumn();
                 ImGui::TextColored(p.textMuted, "%s", a.notes.c_str());
+                if (c.trackAmmo && dnd::usesAmmunition(a)) {
+                    if (ammo >= 0) {
+                        const auto& item = c.items[static_cast<std::size_t>(ammo)];
+                        ImGui::TextColored(item.quantity > 0 ? p.textMuted : p.danger, "%s: %d left", item.name.c_str(),
+                                           item.quantity);
+                    } else {
+                        ImGui::TextColored(p.danger, "No ammunition in the inventory");
+                    }
+                }
             }
             ImGui::PopID();
         }
@@ -1209,6 +1288,13 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         ImGui::SameLine(0, em);
         ImGui::TextColored(p.textMuted, "Ability %s", upper(c.spellcastingAbility).c_str());
     }
+    if (c.spells.size() > 8) {
+        if (!c.spellcastingAbility.empty()) ImGui::SameLine(0, em * 2);
+        ui::SearchBox("##spellsearch", s.spellSearch, "Search spells...", em * 14);
+    }
+    const auto shown = [&s](const dnd::CharacterSpell& sp) {
+        return s.spellSearch.empty() || dnd::containsIgnoreCase(sp.name, s.spellSearch);
+    };
     std::vector<int> levels;
     for (const auto& sp : c.spells) levels.push_back(sp.level);
     for (int i = 0; i < 9; ++i)
@@ -1236,8 +1322,8 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
             }
         }
         int openIdx = -1;
-        const bool any =
-            std::any_of(c.spells.begin(), c.spells.end(), [level](const auto& sp) { return sp.level == level; });
+        const bool any = std::any_of(c.spells.begin(), c.spells.end(),
+                                     [&](const auto& sp) { return sp.level == level && shown(sp); });
         if (any && ImGui::BeginTable("spells", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em * 1.4f);
             ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.4f);
@@ -1249,7 +1335,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
             ImGui::TableHeadersRow();
             for (std::size_t idx = 0; idx < c.spells.size(); ++idx) {
                 auto& spell = c.spells[idx];
-                if (spell.level != level) continue;
+                if (spell.level != level || !shown(spell)) continue;
                 const auto& row = spellRow(s, c, spell.name);
                 ImGui::PushID(static_cast<int>(idx));
                 ImGui::TableNextRow();
@@ -1479,6 +1565,8 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
     double weight = 0;
     for (const auto& item : c.items) weight += item.weight * item.quantity;
     ImGui::TextColored(p.textMuted, "Carrying %.1f lb (capacity %d lb)", weight, c.abilities[dnd::Str] * 15);
+    if (ImGui::Checkbox("Track ammunition", &c.trackAmmo)) markDirty(s);
+    ui::Tooltip("Attack rolls with an Ammunition weapon use one arrow, bolt or bullet from the inventory");
     if (ImGui::BeginTable("items", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch, 3.0f);
         ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthStretch, 0.8f);
@@ -1494,8 +1582,22 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             ImGui::TableNextRow();
             bool changed = false;
             ImGui::TableNextColumn();
-            ImGui::SetNextItemWidth(-1);
+            const bool recover = c.trackAmmo && item.spent > 1;
+            const std::string recoverLabel = "Recover half (" + std::to_string(item.spent / 2) + ")";
+            ImGui::SetNextItemWidth(recover ? -(ImGui::CalcTextSize(recoverLabel.c_str()).x +
+                                                ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetStyle().ItemSpacing.x)
+                                            : -1);
             changed |= ImGui::InputText("##n", &item.name);
+            if (recover) {
+                ImGui::SameLine();
+                if (ImGui::SmallButton(recoverLabel.c_str())) {
+                    item.quantity += item.spent / 2;
+                    item.spent = 0;
+                    changed = true;
+                }
+                ui::Tooltip(
+                    (std::to_string(item.spent) + " used since the last recovery: get half of them back").c_str());
+            }
             ImGui::TableNextColumn();
             ImGui::SetNextItemWidth(-1);
             if (ImGui::InputInt("##q", &item.quantity, 0)) {
@@ -1521,7 +1623,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         }
     }
     if (ImGui::SmallButton(ICON_FA_PLUS " Add an item")) {
-        c.items.push_back({"New item", 1, 0, false, false, ""});
+        c.items.push_back({"New item", 1, 0, false, false, "", 0});
         markDirty(s);
     }
 }
@@ -1572,6 +1674,8 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         ui::EndCard();
     }
     ImGui::Spacing();
+    if (!s.editing && c.features.size() > 6)
+        ui::SearchBox("##featsearch", s.featureSearch, "Search features...", ImGui::GetFontSize() * 16);
     if (!s.editing) { // grouped by where they come from
         static const std::pair<dnd::FeatureGroup, const char*> groups[] = {
             {dnd::FeatureGroup::Class, "Class features"},
@@ -1584,6 +1688,9 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
             for (std::size_t i = 0; i < c.features.size(); ++i) {
                 const auto& f = c.features[i];
                 if (dnd::featureGroup(c, f) != group) continue;
+                if (!s.featureSearch.empty() && !dnd::containsIgnoreCase(f.name, s.featureSearch) &&
+                    !dnd::containsIgnoreCase(f.text, s.featureSearch))
+                    continue;
                 if (!any) {
                     ImGui::Spacing();
                     ui::SectionLabel(title);
@@ -1884,6 +1991,33 @@ std::string& pcNotePromptFor() {
     return name;
 }
 void AskForPcNote(const std::string& name) { pcNotePromptFor() = name; }
+
+std::vector<std::string> CampaignCharacterNames() {
+    SheetState& s = state();
+    if (!campaigns().active()) return {};
+    if (s.generation != campaigns().generation && !s.dirty) reload(s);
+    std::vector<std::string> names;
+    for (const auto& c : s.characters) names.push_back(c.name);
+    return names;
+}
+
+int GiveCoinsToCharacters(const std::vector<std::string>& names, const std::array<int, 5>& each,
+                          const std::string& extraTo, const std::array<int, 5>& extra) {
+    SheetState& s = state();
+    if (!campaigns().active()) return 0;
+    if (s.generation != campaigns().generation && !s.dirty) reload(s);
+    int saved = 0;
+    for (std::size_t i = 0; i < s.characters.size(); ++i) {
+        dnd::Character& c = s.characters[i];
+        const bool share = std::find(names.begin(), names.end(), c.name) != names.end();
+        const bool rest = c.name == extraTo;
+        if (!share && !rest) continue;
+        for (std::size_t k = 0; k < 5; ++k) c.coins[k] += (share ? each[k] : 0) + (rest ? extra[k] : 0);
+        saveNow(s, c, i, false);
+        ++saved;
+    }
+    return saved;
+}
 
 // The vault's PC template ("Template, PC" in a Templates folder), filled in for the title and today.
 std::string filledPcTemplate(const std::string& title) {
@@ -2489,6 +2623,7 @@ void DrawCharactersPage(ToolContext& ctx) {
     }
     dnd::Character& c = *it;
     const auto index = static_cast<std::size_t>(it - s.characters.begin());
+    s.d20Penalty = dnd::exhaustionD20Penalty(c);
 
     DrawSheetHeader(s, c, index);
     ImGui::Spacing();

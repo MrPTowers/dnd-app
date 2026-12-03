@@ -77,6 +77,13 @@ test('rules match the app', () => {
   assert.ok(!applyAction(c, { op: 'prepare', name: 'Nope', prepared: false }));
   assert.ok(applyAction(c, { op: 'concentrate', name: 'Bless' }) && c.concentration === 'Bless');
   assert.ok(applyAction(c, { op: 'condition', name: 'Unconscious', add: true }) && c.concentration === '');
+  assert.ok(applyAction(c, { op: 'exhaustion', level: 2 }) && c.exhaustion === 2);
+  assert.ok(applyAction(c, { op: 'rest', kind: 'long' }) && c.exhaustion === 1);
+  c.items = [{ name: 'Arrows', quantity: 3, weight: 0, equipped: false, attuned: false }];
+  assert.ok(applyAction(c, { op: 'ammo', index: 0, delta: -1 }) && applyAction(c, { op: 'ammo', index: 0, delta: -1 }) && c.items[0].quantity === 1);
+  assert.ok(applyAction(c, { op: 'ammo', index: 0, delta: 1 }) && c.items[0].quantity === 2 && c.items[0].spent === 1);
+  assert.ok(applyAction(c, { op: 'recoverAmmo', index: 0 }) && c.items[0].quantity === 2 && c.items[0].spent === 0);
+  assert.ok(applyAction(c, { op: 'trackAmmo', on: true }) && c.trackAmmo === true);
   assert.ok(!applyAction(c, { op: 'set', field: 'armorClass', value: 30 }));
   assert.ok(!applyAction(c, { op: 'coins', index: 9, value: 3 }));
 });

@@ -202,6 +202,73 @@ int levelForXp(int xp) {
     return level;
 }
 
+int exhaustionD20Penalty(const Character& c) { return c.edition == 2024 ? 2 * c.exhaustion : 0; }
+
+int currentSpeed(const Character& c) {
+    if (c.exhaustion <= 0) return c.speed;
+    if (c.edition == 2024) return std::max(0, c.speed - 5 * c.exhaustion);
+    return c.exhaustion >= 5 ? 0 : c.exhaustion >= 2 ? c.speed / 2 : c.speed;
+}
+
+namespace {
+// The ammunition word for a weapon: "bolt" for crossbows, "arrow" for bows... ("" = not known).
+std::string ammunitionWord(const std::string& weapon) {
+    if (containsIgnoreCase(weapon, "crossbow")) return "bolt";
+    if (containsIgnoreCase(weapon, "bow")) return "arrow";
+    if (containsIgnoreCase(weapon, "blowgun")) return "needle";
+    if (containsIgnoreCase(weapon, "sling") || containsIgnoreCase(weapon, "pistol") ||
+        containsIgnoreCase(weapon, "musket") || containsIgnoreCase(weapon, "rifle"))
+        return "bullet";
+    return "";
+}
+} // namespace
+
+CoinSplit splitCoins(const std::array<int, 5>& coins, int people) {
+    CoinSplit out;
+    for (std::size_t i = 0; i < 5; ++i) {
+        const int total = std::max(0, coins[i]);
+        out.share[i] = people > 0 ? total / people : 0;
+        out.remainder[i] = people > 0 ? total % people : total;
+    }
+    return out;
+}
+
+bool usesAmmunition(const CharacterAttack& a) {
+    return containsIgnoreCase(a.notes, "ammunition") || !ammunitionWord(a.name).empty();
+}
+
+int ammunitionFor(const Character& c, const CharacterAttack& a) {
+    if (!usesAmmunition(a)) return -1;
+    const std::string word = ammunitionWord(a.name);
+    int first = -1;
+    for (std::size_t i = 0; i < c.items.size(); ++i) {
+        const auto& item = c.items[i];
+        const bool match =
+            word.empty() ? containsIgnoreCase(item.name, "ammunition") || containsIgnoreCase(item.name, "arrow") ||
+                               containsIgnoreCase(item.name, "bolt") || containsIgnoreCase(item.name, "bullet")
+                         : containsIgnoreCase(item.name, word);
+        if (!match || item.name == a.name) continue;
+        if (item.quantity > 0) return static_cast<int>(i);
+        if (first < 0) first = static_cast<int>(i);
+    }
+    return first;
+}
+
+std::string exhaustionEffects(const Character& c) {
+    const int n = std::clamp(c.exhaustion, 0, 6);
+    if (n == 0) return "";
+    if (n == 6) return "Exhaustion 6: death.";
+    if (c.edition == 2024)
+        return "Exhaustion " + std::to_string(n) + ": -" + std::to_string(2 * n) + " to d20 tests, speed -" +
+               std::to_string(5 * n) + " ft. A long rest removes one level.";
+    static const char* const kLevels[] = {"Disadvantage on ability checks", "Speed halved",
+                                          "Disadvantage on attack rolls and saving throws", "Hit point maximum halved",
+                                          "Speed reduced to 0"};
+    std::string text = "Exhaustion " + std::to_string(n) + ":";
+    for (int i = 0; i < n; ++i) text += std::string("\n- ") + kLevels[i];
+    return text + "\nA long rest removes one level.";
+}
+
 bool checkConcentration(Character& c) {
     if (c.concentration.empty()) return false;
     static const char* const kEnds[] = {"Incapacitated", "Paralyzed", "Petrified", "Stunned", "Unconscious"};
@@ -225,6 +292,7 @@ void longRest(Character& c, bool allHitDice) {
     m.longRest();
     applyPartyMember(c, m);
     c.maxHpChange = 0;
+    c.exhaustion = std::max(0, c.exhaustion - 1);
     c.hp = c.maxHp;
     c.tempHp = 0;
     c.deathSaveSuccesses = c.deathSaveFailures = 0;
@@ -298,6 +366,8 @@ std::string characterToJson(const Character& c) {
     j["maxHp"] = c.maxHp;
     if (c.maxHpChange != 0) j["maxHpChange"] = c.maxHpChange;
     if (!c.concentration.empty()) j["concentration"] = c.concentration;
+    if (c.exhaustion > 0) j["exhaustion"] = c.exhaustion;
+    if (c.trackAmmo) j["trackAmmo"] = true;
     j["speed"] = c.speed;
     j["initiative"] =
         c.initiativeOverride ? nlohmann::ordered_json(*c.initiativeOverride) : nlohmann::ordered_json(nullptr);
@@ -349,7 +419,8 @@ std::string characterToJson(const Character& c) {
                          {"weight", i.weight},
                          {"equipped", i.equipped},
                          {"attuned", i.attuned},
-                         {"notes", i.notes}});
+                         {"notes", i.notes},
+                         {"spent", i.spent}});
     j["items"] = items;
     j["coins"] = {{"cp", c.coins[0]}, {"sp", c.coins[1]}, {"ep", c.coins[2]}, {"gp", c.coins[3]}, {"pp", c.coins[4]}};
     nlohmann::ordered_json features = nlohmann::ordered_json::array();
@@ -416,6 +487,9 @@ std::optional<Character> characterFromJson(const std::string& text) {
 
     read(j, "maxHpChange", c.maxHpChange);
     read(j, "concentration", c.concentration);
+    read(j, "exhaustion", c.exhaustion);
+    read(j, "trackAmmo", c.trackAmmo);
+    c.exhaustion = std::clamp(c.exhaustion, 0, 6);
     c.maxHpChange = std::clamp(c.maxHpChange, -9999, 9999);
     c.hp = c.currentMaxHp();
     read(j, "hp", c.hp);
@@ -501,6 +575,8 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(i, "equipped", ci.equipped);
             read(i, "attuned", ci.attuned);
             read(i, "notes", ci.notes);
+            read(i, "spent", ci.spent);
+            ci.spent = std::max(0, ci.spent);
             c.items.push_back(ci);
         }
     if (j.contains("coins") && j["coins"].is_object()) {

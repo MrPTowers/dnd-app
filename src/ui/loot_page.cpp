@@ -1,3 +1,4 @@
+#include "core/character.h"
 #include "core/homebrew.h"
 #include "core/loot_custom.h"
 #include "core/note.h"
@@ -45,6 +46,11 @@ struct LootPageState {
     dnd::LootConfig resultConfig; // config the result was generated with
     int resultBudget = 0;
     std::optional<dnd::LootItem> card; // item shown in the item card window
+    // Split coins: who shares, and who gets the remainder.
+    std::vector<std::string> splitNames;
+    std::vector<char> splitPick;
+    int splitExtra = 0;
+    bool splitDone = false; // this result's coins were given out
 };
 
 std::string presetsPath() { return dnd::userFile("loot_presets.json"); }
@@ -171,6 +177,7 @@ void generate(ToolContext& ctx, LootPageState& s) {
     s.result = dnd::generateCustomLoot(store.hasLoot() ? &*store.data.loot : nullptr,
                                        store.hasItems() ? &*store.data.items : nullptr, c, ctx.rng);
     s.resultConfig = c;
+    s.splitDone = false;
     s.resultBudget = dnd::baseBudget(c);
 
     const int total = s.result->totalValueGp() + magicValue(*s.result);
@@ -672,6 +679,70 @@ void DrawMagicSettings(LootPageState& s, FiveToolsStore& store) {
 
 // ---- Result ------------------------------------------------------------------------------------
 
+// The Split coins popup: an even share to each picked character, the remainder to one of them.
+void DrawSplitCoins(LootPageState& s, const dnd::LootResult& r) {
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 24, 0), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("Split coins", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    const Palette& p = palette();
+    static const char* kKeys[] = {"cp", "sp", "ep", "gp", "pp"}; // Character::coins order
+    std::array<int, 5> coins{};
+    for (std::size_t k = 0; k < 5; ++k)
+        if (const auto it = r.coins.find(kKeys[k]); it != r.coins.end()) coins[k] = it->second;
+    if (s.splitNames.empty()) {
+        ImGui::TextColored(p.textMuted, "This campaign has no characters yet.");
+    } else {
+        ImGui::TextColored(p.textMuted, "Share between:");
+        for (std::size_t i = 0; i < s.splitNames.size(); ++i) {
+            bool on = s.splitPick[i] != 0;
+            if (ImGui::Checkbox(s.splitNames[i].c_str(), &on)) s.splitPick[i] = on ? 1 : 0;
+        }
+    }
+    std::vector<std::string> picked;
+    for (std::size_t i = 0; i < s.splitNames.size(); ++i)
+        if (s.splitPick[i]) picked.push_back(s.splitNames[i]);
+    const dnd::CoinSplit split = dnd::splitCoins(coins, static_cast<int>(picked.size()));
+    const auto describe = [](const std::array<int, 5>& v) {
+        std::string text;
+        for (int k = 4; k >= 0; --k)
+            if (v[static_cast<std::size_t>(k)] > 0)
+                text += (text.empty() ? "" : ", ") + withThousands(v[static_cast<std::size_t>(k)]) + " " + kKeys[k];
+        return text.empty() ? std::string("nothing") : text;
+    };
+    const bool anyRemainder = std::any_of(split.remainder.begin(), split.remainder.end(), [](int v) { return v > 0; });
+    ImGui::Spacing();
+    if (!picked.empty()) {
+        ImGui::Text("Each gets %s", describe(split.share).c_str());
+        if (anyRemainder) {
+            s.splitExtra = std::clamp(s.splitExtra, 0, static_cast<int>(picked.size()) - 1);
+            ImGui::Text("Left over: %s, to", describe(split.remainder).c_str());
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+            if (ImGui::BeginCombo("##extra", picked[static_cast<std::size_t>(s.splitExtra)].c_str())) {
+                for (std::size_t i = 0; i < picked.size(); ++i)
+                    if (ImGui::Selectable(picked[i].c_str(), static_cast<int>(i) == s.splitExtra))
+                        s.splitExtra = static_cast<int>(i);
+                ImGui::EndCombo();
+            }
+        }
+    }
+    ImGui::Spacing();
+    ImGui::BeginDisabled(picked.empty());
+    if (ImGui::Button(ICON_FA_COINS "  Give")) {
+        const std::string extraTo = anyRemainder ? picked[static_cast<std::size_t>(s.splitExtra)] : "";
+        const int saved = GiveCoinsToCharacters(picked, split.share, extraTo, split.remainder);
+        if (saved > 0) {
+            s.splitDone = true;
+            Toast("Coins added to " + std::to_string(saved) + (saved == 1 ? " character" : " characters"),
+                  ToastKind::Success);
+        }
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void DrawCoins(const dnd::LootResult& r) {
     const Palette& p = palette();
     ui::SectionLabel("Coins");
@@ -970,6 +1041,22 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
         Toast("Treasure copied to clipboard", ToastKind::Success);
     }
     if (campaigns().active()) {
+        const bool anyCoins =
+            std::any_of(r.coins.begin(), r.coins.end(), [](const auto& coin) { return coin.second > 0; });
+        if (anyCoins) {
+            ImGui::SameLine();
+            ImGui::BeginDisabled(s.splitDone);
+            if (ImGui::Button(ICON_FA_COINS "  Split coins")) {
+                s.splitNames = CampaignCharacterNames();
+                s.splitPick.assign(s.splitNames.size(), 1);
+                s.splitExtra = 0;
+                ImGui::OpenPopup("Split coins");
+            }
+            ImGui::EndDisabled();
+            ui::Tooltip(s.splitDone ? "These coins were already given out"
+                                    : "Give each character an even share of the coins");
+            DrawSplitCoins(s, r);
+        }
         ImGui::SameLine();
         if (ImGui::Button(ICON_FA_BOOK_ATLAS "  Add to loot log")) {
             std::vector<std::string> lines;
