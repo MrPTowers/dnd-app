@@ -411,4 +411,14 @@ std::vector<std::pair<int, WorldEvent>> upcomingEvents(const std::vector<WorldEv
     return out;
 }
 
+std::string forcedMarchText(const std::vector<int>& dcs) {
+    if (dcs.empty()) return "";
+    std::string hours;
+    for (std::size_t i = 0; i < dcs.size(); ++i)
+        hours += (i ? ", hour " : "hour ") + std::to_string(9 + i) + ": DC " + std::to_string(dcs[i]);
+    const bool one = dcs.size() == 1;
+    return "Forced march: " + std::to_string(dcs.size()) + " Constitution save" + (one ? "" : "s") +
+           " each day, one for each hour past 8 (" + hours + "). Each failure means a level of exhaustion.";
+}
+
 } // namespace dnd

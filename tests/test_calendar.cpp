@@ -102,3 +102,12 @@ TEST(calendar_world_events) {
     CHECK(later.size() == 1);
     CHECK(later[0].second.text == "The ritual completes");
 }
+
+TEST(forced_march_text) {
+    CHECK(dnd::forcedMarchText({}).empty());
+    CHECK(dnd::forcedMarchText({11}) ==
+          "Forced march: 1 Constitution save each day, one for each hour past 8 (hour 9: DC 11). Each failure means a "
+          "level of exhaustion.");
+    CHECK(dnd::forcedMarchText({11, 12}).find("2 Constitution saves each day, one for each hour past 8 (hour 9: DC 11, "
+                                              "hour 10: DC 12)") != std::string::npos);
+}

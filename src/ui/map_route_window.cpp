@@ -2,6 +2,7 @@
 // Leaflet block's map or any file), set its scale by clicking two points a known distance
 // apart, then click waypoints. The total in miles can be sent to the travel calculator.
 
+#include "core/calendar.h"
 #include "core/campaign.h"  // safeNoteName
 #include "core/fivetools.h" // readTextFile
 #include "core/map_route.h"
@@ -681,11 +682,9 @@ void DrawLegsPopup(MapRouteState& s) {
             ImGui::TextWrapped("Navigation (Wisdom (Survival) to avoid getting lost): %s", nav.c_str());
         }
         if (!journey.forcedMarchDcs.empty()) {
-            std::string dcs;
-            for (const int dc : journey.forcedMarchDcs) dcs += (dcs.empty() ? "" : ", ") + std::to_string(dc);
-            ImGui::TextColored(palette().warning,
-                               "Forced march: CON saves each day at DC %s (a failure means a level of exhaustion)",
-                               dcs.c_str());
+            ImGui::PushStyleColor(ImGuiCol_Text, palette().warning);
+            ImGui::TextWrapped("%s", dnd::forcedMarchText(journey.forcedMarchDcs).c_str());
+            ImGui::PopStyleColor();
         }
         ImGui::Spacing();
     }
