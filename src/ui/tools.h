@@ -12,6 +12,7 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -112,8 +113,9 @@ bool ReferenceHas(const std::string& name);        // an entry with this name ex
 void OpenReferenceByName(const std::string& name); // first entry with this name
 // A Reference entry by kind and name (the 2024 version for edition 2024); nullptr while the data loads.
 const dnd::RefEntry* FindReferenceEntry(dnd::RefKind kind, const std::string& name, int edition);
-void ReloadReference(); // after the 5etools data changes
-void DemoReference();   // sample entry for --demo
+const dnd::ReferenceData* LoadedReference(); // nullptr while the data loads
+void ReloadReference();                      // after the 5etools data changes
+void DemoReference();                        // sample entry for --demo
 // Command palette lookups: "ref: grappled", "spell: fire", or any 3+ letter query.
 // Returns label + reference link pairs (best matches first).
 std::vector<std::pair<std::string, std::string>> ReferenceLookups(const std::string& query, std::size_t limit);
@@ -175,6 +177,7 @@ void StartPlayerViewSharing();
 // the sheets to serve by token, and what players did on them since the last call.
 std::string PlayerSharingBaseUrl();
 void SetPlayerParty(std::vector<dnd::PartySheet> party);
+void SetLevelUpData(std::shared_ptr<const std::string> json); // core/level_up.h, for the player pages' Level up
 void SetRollFeed(std::string json);
 std::vector<std::pair<std::string, std::string>> TakePlayerActions(); // token, JSON body
 void DrawQrCode(const std::string& text, float size);                 // a QR code (white square)

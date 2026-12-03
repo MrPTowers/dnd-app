@@ -902,6 +902,13 @@ std::vector<const RefEntry*> searchReference(const ReferenceData& data, RefKind 
     return out;
 }
 
+std::string nodesMarkdown(const std::vector<EntryNode>& nodes, int depth) {
+    std::string out;
+    nodesToMarkdown(nodes, out, depth);
+    while (!out.empty() && out.back() == '\n') out.pop_back();
+    return out;
+}
+
 std::string referenceNoteText(const RefEntry& entry) {
     Note note = Note::parse("");
     note.setList("tags", {refKindSingular(entry.kind), "dnd-toolbox/reference"});

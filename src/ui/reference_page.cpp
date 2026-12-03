@@ -533,6 +533,11 @@ bool ReferenceHas(const std::string& name) {
     return st.ready() && st.byName.count(dnd::toLower(dnd::trim(name))) > 0;
 }
 
+const dnd::ReferenceData* LoadedReference() {
+    ReferenceStore& st = store();
+    return st.ready() ? st.data.get() : nullptr;
+}
+
 const dnd::RefEntry* FindReferenceEntry(dnd::RefKind kind, const std::string& name, int edition) {
     ReferenceStore& st = store();
     if (!st.ready()) return nullptr;

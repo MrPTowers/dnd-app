@@ -11,6 +11,7 @@
 #include "core/lan_server.h"
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -67,7 +68,8 @@ struct PlayerSheetSite {
     std::vector<PartySheet> party;
     std::string viewJson = "{}"; // the Player View state
     std::string feedJson = "[]";
-    std::string handoutPath; // the handout image ("" = none)
+    std::string handoutPath;                        // the handout image ("" = none)
+    std::shared_ptr<const std::string> levelUpJson; // core/level_up.h (null = none yet)
 };
 
 // Answers one request. Under /<code>/ (read-only) and /c/<token>/ (a player's own link): the page,

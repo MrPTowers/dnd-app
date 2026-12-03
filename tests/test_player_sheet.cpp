@@ -221,3 +221,20 @@ TEST(player_sheet_edit_and_undo) {
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"edit","character":{"speed":35}})").changed);
     CHECK(!dnd::undoPlayerChange(c, 5));
 }
+
+TEST(player_sheet_level_up_edit) {
+    dnd::Character c = hero();
+    // What the page's Level up sends: one edit, then a heal for the new hit points.
+    dnd::applyPlayerAction(
+        c, R"({"op":"edit","character":{"classes":[{"name":"Warlock","subclass":"","level":4,"hitDie":8}],
+        "maxHp":31,"features":[{"name":"Ability Score Improvement","source":"Warlock 4","text":"+2"}]}})");
+    dnd::applyPlayerAction(c, R"({"op":"heal","amount":7})");
+    CHECK(c.level() == 4 && c.maxHp == 31 && c.hp == 31);
+    CHECK(c.playerChanges.size() == 1);
+    const std::string& summary = c.playerChanges[0].summary;
+    CHECK(summary.find("Warlock 3 -> 4") != std::string::npos && summary.find("changed classes") == std::string::npos);
+    CHECK(summary.find("added the feature Ability Score Improvement") != std::string::npos);
+    // Undo: back to level 3, and HP no higher than the old max.
+    CHECK(dnd::undoPlayerChange(c, 0));
+    CHECK(c.level() == 3 && c.maxHp == 24 && c.hp == 24 && c.playerChanges.empty());
+}

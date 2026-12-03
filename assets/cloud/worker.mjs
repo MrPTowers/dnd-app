@@ -5,6 +5,7 @@
 //   /p/<key>/c/<token>/          a player's own page (their sheet editable)
 //   /p/<key>/v/<code>/           the shared page, every sheet read-only
 //   .../live.json?v=<version>    the party, roll feed and Player View; waits up to 20 s for a change
+//   /p/<key>/c/<token>/levelup.json   class features and spell lists for Level up
 //   POST /p/<key>/c/<token>/action
 //   POST /p/<key>/api/push       the app: sheets, feed, Player View and the page itself
 //   POST /p/<key>/api/pull       the app: players' actions it doesn't have yet (waits up to 20 s for one)
@@ -14,7 +15,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 2;
+export const VERSION = 3;
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -55,6 +56,7 @@ export class Party {
     this.data = (await this.storage.get('data')) ||
                 { members: [], view: {}, feed: [], code: '', applied: 0, seq: 0, log: [] };
     this.page = (await this.storage.get('page')) || null;
+    this.levelUp = (await this.storage.get('levelUp')) || null;
   }
   async save() { await this.storage.put('data', this.data); }
 
@@ -97,6 +99,7 @@ export class Party {
                        : text('Your DM\'s app hasn\'t sent this page yet.', 503);
     }
     if (file === 'live.json') return this.live(token, url.searchParams.get('v') || '');
+    if (file === 'levelup.json' && token) return text(this.levelUp || '{"classes":[],"spells":{}}', 200, 'application/json');
     return text('Not found', 404);
   }
 
@@ -106,6 +109,10 @@ export class Party {
     if (typeof body.page === 'string' && body.page !== this.page) {
       this.page = body.page;
       await this.storage.put('page', this.page);
+    }
+    if (body.levelUp && typeof body.levelUp === 'object') {
+      this.levelUp = JSON.stringify(body.levelUp);
+      await this.storage.put('levelUp', this.levelUp);
     }
     if (typeof body.code === 'string') d.code = body.code;
     if (body.view !== undefined) d.view = body.view;

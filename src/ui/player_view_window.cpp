@@ -540,6 +540,8 @@ void SetPlayerParty(std::vector<dnd::PartySheet> party) { lan().setParty(std::mo
 
 void SetRollFeed(std::string json) { lan().setRollFeed(std::move(json)); }
 
+void SetLevelUpData(std::shared_ptr<const std::string> json) { lan().setLevelUpData(std::move(json)); }
+
 std::vector<std::pair<std::string, std::string>> TakePlayerActions() {
     std::vector<std::pair<std::string, std::string>> out;
     for (auto& a : lan().takePlayerActions()) out.emplace_back(std::move(a.token), std::move(a.body));

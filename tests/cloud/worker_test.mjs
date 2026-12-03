@@ -115,6 +115,13 @@ test('the app pushes, players read; others see the public sheet', async () => {
   assert.equal((await call('/v/wrong/live.json')).status, 404);
 });
 
+test('level-up data is kept for players', async () => {
+  assert.deepEqual(await (await call('/c/tok1/levelup.json')).json(), { classes: [], spells: {} });
+  await post('/api/push', { levelUp: { classes: [{ name: 'Mage', hitDie: 6 }], spells: {} } }, 'key123');
+  assert.equal((await (await call('/c/tok1/levelup.json')).json()).classes[0].name, 'Mage');
+  assert.equal((await call('/v/view5678/levelup.json')).status, 404);
+});
+
 test('while the app is away the Worker applies actions and keeps them for the app', async () => {
   const party = objects.get('campaign1234');
   party.appSeen = 0; // the app went away

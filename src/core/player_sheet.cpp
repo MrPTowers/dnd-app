@@ -39,7 +39,7 @@ h2 { font-size:.8em; letter-spacing:.08em; text-transform:uppercase; color:var(-
 .grow { flex:1 1 auto; }
 button, select, input, textarea { font:inherit; color:var(--text); background:var(--raised); border:1px solid var(--line);
   border-radius:8px; padding:6px 10px; }
-button { cursor:pointer; } button:active { transform:translateY(1px); }
+button { cursor:pointer; } button:active { transform:translateY(1px); } button:disabled { opacity:.45; cursor:default; }
 button.primary { background:var(--accent); color:#1b140c; border-color:var(--accent); font-weight:600; }
 button.bad { color:var(--bad); } button.ok { color:var(--ok); }
 button.link { background:none; border:none; padding:2px 4px; color:var(--text); text-align:left; }
@@ -164,7 +164,7 @@ function derive(c) {
 function damageFormula(text) { const m = /^\s*([0-9]*d[0-9]+(\s*[+-]\s*[0-9]*d?[0-9]+)*)/.exec(text || ''); return m ? m[1].replace(/\s+/g, '') : ''; }
 
 function busy() {
-  if (editing) return true;
+  if (editing || lvl) return true;
   const a = document.activeElement;
   return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
 }
@@ -178,6 +178,7 @@ function take(p) {
   liveVersion = p.v;
   party = p.party; view = p.view; pending = true;
   if (shown === null && personal && party.length && party[0].own) shown = party[0].sheet.character.name;
+  if (lvl && lvl.hpMode === 'rolling') levelUpRollArrived();
   const f = JSON.stringify(p.feed);
   if (f !== lastFeed) { lastFeed = f; feed = p.feed; renderFeed(); }
 }
@@ -215,7 +216,7 @@ function pips(n, used, action) {
 }
 
 function header(c, d) {
-  let h = (own ? '<button class="edit" style="float:right;margin-top:8px" onclick="startEdit()">Edit sheet</button>' : '') + '<h1>' + esc(c.name) + '</h1><div class="muted">' + esc([d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div>';
+  let h = (own ? '<span class="edit" style="float:right;margin-top:8px"><button class="primary" onclick="startLevelUp()">Level up</button> <button onclick="startEdit()">Edit sheet</button></span>' : '') + '<h1>' + esc(c.name) + '</h1><div class="muted">' + esc([d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div>';
   const pct = c.maxHp > 0 ? Math.max(0, Math.min(100, c.hp * 100 / c.maxHp)) : 0;
   h += '<div class="card"><div class="row"><div class="grow"><span class="muted small">HIT POINTS</span><br><span style="font-size:1.6em;font-family:Georgia,serif">' +
        c.hp + ' / ' + c.maxHp + '</span>' + (c.tempHp ? ' <span class="muted">+' + c.tempHp + ' temp</span>' : '') + '</div>' +
@@ -470,6 +471,8 @@ function render() {
   const c = sheet.character, d = derive(c);
   document.title = c.name;
   if (editing && (!own || editing.name !== c.name)) editing = null;
+  if (lvl && (!own || lvl.name !== c.name)) lvl = null;
+  if (lvl) { document.getElementById('app').innerHTML = h + levelUpForm(); renderFeed(); return; }
   if (editing) { document.getElementById('app').innerHTML = h + editForm(); renderFeed(); return; }
   const tabs = own ? [['actions','Actions'], ['dice','Dice'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes']]
                    : [['actions','Actions'], ['spells','Spells'], ['features','Features']];
@@ -578,6 +581,198 @@ function editForm() {
     ['From', 'source']], {name:'', level:0, prepared:false, alwaysPrepared:false, source:'', notes:''});
   h += rows('Features and traits', 'features', [['Name', 'name'], ['From', 'source'], ['Text', 'text', 'area']], {name:'', source:'', text:''});
   return h + '<div class="row" style="margin-top:16px"><span class="grow"></span><button onclick="stopEdit(false)">Cancel</button><button class="primary" onclick="stopEdit(true)">Save</button></div>';
+}
+// Level up: pick the class (or a new one), hit points, then the new features, spell slots and
+// spells from the DM's 5etools data (levelup.json, see core/level_up.h). Saving sends one edit, so
+// the DM sees it under Player changes and can undo it.
+let lvl = null;
+const FULL_CASTERS = ['bard', 'cleric', 'druid', 'sorcerer', 'wizard'], HALF_CASTERS = ['paladin', 'ranger'];
+const THIRD_CASTERS = ['eldritch knight', 'arcane trickster'];
+const SLOT_TABLE = [[], [2], [3], [4,2], [4,3], [4,3,2], [4,3,3], [4,3,3,1], [4,3,3,2], [4,3,3,3,1], [4,3,3,3,2], [4,3,3,3,2,1],
+  [4,3,3,3,2,1], [4,3,3,3,2,1,1], [4,3,3,3,2,1,1], [4,3,3,3,2,1,1,1], [4,3,3,3,2,1,1,1], [4,3,3,3,2,1,1,1,1], [4,3,3,3,3,1,1,1,1],
+  [4,3,3,3,3,2,1,1,1], [4,3,3,3,3,2,2,1,1]];
+function casterKind(k) {
+  const n = k.name.toLowerCase(), sub = (k.subclass || '').toLowerCase();
+  if (FULL_CASTERS.includes(n)) return 'full';
+  if (HALF_CASTERS.includes(n)) return 'half';
+  if (n === 'artificer') return 'artificer';
+  if (n === 'warlock') return 'pact';
+  if (THIRD_CASTERS.some(x => sub.includes(x))) return 'third';
+  return '';
+}
+// Spell slots from the multiclass spellcaster table (a suggestion the player can change).
+function suggestedSlots(classes, edition) {
+  let level = 0, pact = null;
+  for (const k of classes) {
+    const kind = casterKind(k);
+    if (kind === 'full') level += k.level;
+    else if (kind === 'half') level += edition === 2024 ? Math.ceil(k.level / 2) : Math.floor(k.level / 2);
+    else if (kind === 'artificer') level += Math.ceil(k.level / 2);
+    else if (kind === 'third') level += Math.floor(k.level / 3);
+    else if (kind === 'pact') pact = {slots:k.level >= 17 ? 4 : k.level >= 11 ? 3 : k.level >= 2 ? 2 : 1, level:Math.min(5, Math.ceil(k.level / 2))};
+  }
+  const row = SLOT_TABLE[Math.min(20, level)];
+  return {slots:[...Array(9).keys()].map(i => row[i] || 0), pact};
+}
+async function startLevelUp() {
+  lvl = {name:sheet.character.name, data:null, cls:sheet.character.classes.length ? 0 : -1, newName:'', newHitDie:8, subclass:'',
+         hpMode:'', hp:null, rollLabel:'', skip:new Set(), spells:new Set(), filter:'', slots:null, pactSlots:0, pactLevel:0};
+  resetLevelUp();
+  render(); window.scrollTo(0, 0);
+  try { const r = await fetch('levelup.json', {cache:'no-store'}); const d = await r.json(); if (lvl) lvl.data = d; }
+  catch (e) { if (lvl) lvl.data = {classes:[], spells:{}}; }
+  if (lvl) { resetLevelUp(); render(); }
+}
+function dataClass(name, edition) {
+  const all = (lvl.data && lvl.data.classes) || [], n = name.trim().toLowerCase();
+  return all.find(k => k.name.toLowerCase() === n && k.edition === edition) || all.find(k => k.name.toLowerCase() === n) || null;
+}
+// What the current choices mean: the class, its new level, its data and the features that come with it.
+function levelUpInfo() {
+  const c = sheet.character, existing = lvl.cls >= 0 ? c.classes[lvl.cls] : null;
+  const name = existing ? existing.name : lvl.newName;
+  const level = existing ? existing.level + 1 : 1;
+  const data = name ? dataClass(name, c.edition) : null;
+  const hitDie = existing ? existing.hitDie : data ? data.hitDie : lvl.newHitDie;
+  const hasSubclass = existing && existing.subclass;
+  const needsSubclass = !hasSubclass && data && level >= data.subclassLevel && data.subclasses.length > 0;
+  const subName = (hasSubclass ? existing.subclass : lvl.subclass).toLowerCase();
+  const sub = !data ? null : !hasSubclass && lvl.subKey ? data.subclasses.find(x => x.name + '|' + x.source === lvl.subKey) :
+    subName ? data.subclasses.find(x => x.name.toLowerCase().includes(subName) || subName.includes(x.name.toLowerCase())) : null;
+  const features = [];
+  if (data) for (const f of data.features) if (f.level === level) features.push({key:'c:' + f.name, name:f.name, from:name + ' ' + level, text:f.text});
+  if (sub) for (const f of sub.features) if (f.level === level) features.push({key:'s:' + f.name, name:f.name, from:sub.name + ' ' + level, text:f.text});
+  const classes = c.classes.map(k => Object.assign({}, k));
+  if (existing) { classes[lvl.cls].level = level; if (needsSubclass) classes[lvl.cls].subclass = lvl.subclass; }
+  else if (name) classes.push({name, subclass:lvl.subclass, level:1, hitDie, hitDiceUsed:0});
+  const caster = name ? casterKind({name, subclass:hasSubclass ? existing.subclass : lvl.subclass}) : '';
+  return {c, name, level, data, hitDie, needsSubclass, sub, features, classes, caster,
+          spells:(lvl.data && lvl.data.spells[c.edition + '|' + (data ? data.name : name)]) || []};
+}
+// After the class changes: hit points, features, spells and slots start over.
+function resetLevelUp() {
+  lvl.hpMode = ''; lvl.hp = null; lvl.skip = new Set(); lvl.spells = new Set();
+  const info = levelUpInfo(), c = info.c;
+  lvl.slots = c.slotsMax.slice(); lvl.pactSlots = c.pactSlots; lvl.pactLevel = c.pactLevel;
+  if (info.caster) {
+    const s = suggestedSlots(info.classes, c.edition);
+    if (info.caster === 'pact' && s.pact) { lvl.pactSlots = s.pact.slots; lvl.pactLevel = s.pact.level; }
+    else if (info.caster !== 'pact') lvl.slots = s.slots;
+  }
+}
+function setLevelUpClass(value) {
+  if (value === 'new') lvl.cls = -1; else lvl.cls = +value;
+  lvl.subclass = ''; lvl.subKey = ''; resetLevelUp(); render();
+}
+function levelUpHp(mode) {
+  const info = levelUpInfo(), con = derive(info.c).modifiers[2];
+  lvl.hpMode = mode;
+  if (mode === 'average') lvl.hp = Math.max(1, Math.floor(info.hitDie / 2) + 1 + con);
+  else if (mode === 'manual') lvl.hp = null;
+  else if (mode === 'roll') {
+    lvl.hpMode = 'rolling';
+    lvl.rollLabel = 'Hit points for ' + info.name + ' ' + info.level;
+    lvl.rollsBefore = (sheet.rolls || []).length ? sheet.rolls[0] : '';
+    send({op:'roll', formula:'1d' + info.hitDie + (con ? sign(con) : ''), label:lvl.rollLabel, taleSpire:false});
+  }
+  render();
+}
+// The roll comes back in the player's own roll list ("Hit points for Wizard 5: 1d6+2 = 6").
+function levelUpRollArrived() {
+  const m = party.find(x => x.own && x.sheet.character.name === lvl.name);
+  if (!m) return;
+  const line = (m.sheet.rolls || []).find(x => x.indexOf(lvl.rollLabel + ':') === 0);
+  if (!line) return;
+  const total = /=\s*(-?\d+)\s*$/.exec(line);
+  lvl.hpMode = 'rolled';
+  lvl.rollText = line;
+  lvl.hp = total ? Math.max(1, parseInt(total[1], 10)) : null;
+  if (lvl.hp === null) lvl.hpMode = 'manual';
+  setTimeout(render, 0);
+}
+function levelUpSpellList() {
+  const info = levelUpInfo(), q = lvl.filter.trim().toLowerCase();
+  const known = new Set(info.c.spells.map(x => x.name.toLowerCase()));
+  let top = 0;
+  lvl.slots.forEach((n, i) => { if (n > 0) top = i + 1; });
+  if (lvl.pactSlots > 0) top = Math.max(top, lvl.pactLevel);
+  const list = info.spells.filter(([n, l]) => l <= top && !known.has(n.toLowerCase()) && (!q || n.toLowerCase().includes(q)))
+                          .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
+  if (!list.length) return '<p class="muted small">No spells match.</p>';
+  return list.slice(0, 150).map(([n, l]) => '<label class="c" style="width:15em"><input type="checkbox" ' + (lvl.spells.has(n) ? 'checked' : '') +
+    ' onchange=\'toggleLevelUpSpell(' + esc(JSON.stringify(n)) + ', this.checked)\'> ' + esc(n) + ' <span class="muted small">' + (l ? l : 'cantrip') + '</span></label>').join('');
+}
+function toggleLevelUpSpell(name, on) { if (on) lvl.spells.add(name); else lvl.spells.delete(name); const el = document.getElementById('lvlPicked'); if (el) el.textContent = lvl.spells.size; }
+function filterLevelUpSpells(text) { lvl.filter = text; document.getElementById('lvlSpells').innerHTML = levelUpSpellList(); }
+function levelUpForm() {
+  const info = levelUpInfo(), c = info.c;
+  let h = '<div class="editbar row"><h1 class="grow">Level up ' + esc(c.name) + '</h1><button onclick="lvl = null; render()">Cancel</button></div>';
+  if (!lvl.data) return h + '<p class="muted">Loading the class options...</p>';
+  const noData = !lvl.data.classes.length;
+  if (noData) h += '<p class="muted small">Your DM\'s app has no 5etools class data, so add the new features and spells yourself.</p>';
+  h += '<h2>1. Class</h2><div class="card"><select onchange="setLevelUpClass(this.value)">' +
+    c.classes.map((k, i) => '<option value="' + i + '"' + (lvl.cls === i ? ' selected' : '') + '>' + esc(k.name) + ' ' + k.level + ' → ' + (k.level + 1) + '</option>').join('') +
+    '<option value="new"' + (lvl.cls < 0 ? ' selected' : '') + '>A new class (multiclass)</option></select> ';
+  if (lvl.cls < 0) {
+    const have = new Set(c.classes.map(k => k.name.toLowerCase()));
+    const options = lvl.data.classes.filter(k => k.edition === c.edition && !have.has(k.name.toLowerCase())).map(k => k.name);
+    if (options.length)
+      h += '<select onchange="lvl.newName = this.value; lvl.subclass = lvl.subKey = \'\'; resetLevelUp(); render()"><option value="">Choose...</option>' +
+        [...new Set(options)].sort().map(n => '<option' + (lvl.newName === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
+    else
+      h += '<input placeholder="Class name" value="' + esc(lvl.newName) + '" onchange="lvl.newName = this.value.trim(); resetLevelUp(); render()"> Hit die <select onchange="lvl.newHitDie = +this.value; render()">' +
+        [6, 8, 10, 12].map(d => '<option value="' + d + '"' + (lvl.newHitDie === d ? ' selected' : '') + '>d' + d + '</option>').join('') + '</select>';
+  }
+  h += '</div>';
+  if (!info.name) return h + '<p class="muted">Choose a class to go on.</p>';
+  if (info.needsSubclass || (lvl.cls < 0 && info.data && info.data.subclassLevel <= 1 && info.data.subclasses.length)) {
+    h += '<h2>' + esc(info.name) + ' subclass</h2><div class="card"><select onchange="lvl.subKey = this.value; lvl.subclass = this.value.split(\'|\')[0]; render()"><option value="">Choose...</option>' +
+      info.data.subclasses.map(x => '<option value="' + esc(x.name + '|' + x.source) + '"' + (lvl.subKey === x.name + '|' + x.source ? ' selected' : '') + '>' + esc(x.name) + ' (' + esc(x.source) + ')</option>').join('') + '</select></div>';
+  }
+  const con = derive(c).modifiers[2];
+  h += '<h2>2. Hit points</h2><div class="card"><div class="muted small">d' + info.hitDie + (con ? ' ' + sign(con) + ' (CON)' : '') + '</div><div class="row seg" style="margin:6px 0">' +
+    [['roll', 'Roll'], ['average', 'Average (' + Math.max(1, Math.floor(info.hitDie / 2) + 1 + con) + ')'], ['manual', 'Enter an amount']].map(([m, label]) =>
+      '<button class="' + (lvl.hpMode === m || (m === 'roll' && (lvl.hpMode === 'rolling' || lvl.hpMode === 'rolled')) ? 'on' : '') + '"' +
+      (lvl.hpMode === 'rolling' || lvl.hpMode === 'rolled' ? ' disabled' : '') + ' onclick="levelUpHp(\'' + m + '\')">' + label + '</button>').join('') + '</div>';
+  if (lvl.hpMode === 'rolling') h += '<div class="muted">Rolling...</div>';
+  if (lvl.hpMode === 'rolled') h += '<div>' + esc(lvl.rollText) + '</div>';
+  if (lvl.hpMode === 'manual') h += '<input type="number" min="1" value="' + (lvl.hp || '') + '" oninput="lvl.hp = Math.max(0, parseInt(this.value, 10) || 0) || null; document.getElementById(\'lvlGo\').disabled = !lvl.hp" placeholder="HP">';
+  if (lvl.hp && lvl.hpMode !== 'manual') h += '<div class="big">+' + lvl.hp + ' HP → ' + (c.maxHp + lvl.hp) + '</div>';
+  h += '</div><h2>3. New features</h2><div class="card">';
+  if (!info.features.length) h += '<p class="muted small">' + (info.data ? 'No new ' + esc(info.name) + ' features at level ' + info.level + (info.needsSubclass && !lvl.subclass ? ' (choose a subclass to see its features)' : '') + '.' : 'No class data: add features with Edit sheet afterwards.') + '</p>';
+  for (const f of info.features)
+    h += '<details><summary><label class="c" onclick="event.stopPropagation()"><input type="checkbox" ' + (lvl.skip.has(f.key) ? '' : 'checked') +
+      ' onchange=\'if (this.checked) lvl.skip.delete(' + esc(JSON.stringify(f.key)) + '); else lvl.skip.add(' + esc(JSON.stringify(f.key)) + ')\'> ' + esc(f.name) + '</label> <span class="muted small">' + esc(f.from) + '</span></summary><div class="pre small">' + esc(f.text) + '</div></details>';
+  h += '</div>';
+  if (info.caster || c.slotsMax.some(n => n > 0) || c.pactSlots > 0) {
+    h += '<h2>4. Spell slots</h2><div class="card">' + (info.caster ? '<div class="muted small">Filled in from the multiclass spellcaster table: check it against your class.</div>' : '');
+    for (let i = 0; i < 9; i++) h += '<label class="f"><span class="muted small">Level ' + (i + 1) + '</span><input type="number" min="0" max="9" value="' + lvl.slots[i] + '" onchange="lvl.slots[' + i + '] = Math.max(0, parseInt(this.value, 10) || 0)"></label>';
+    h += '<br><label class="f"><span class="muted small">Pact slots</span><input type="number" min="0" max="9" value="' + lvl.pactSlots + '" onchange="lvl.pactSlots = Math.max(0, parseInt(this.value, 10) || 0)"></label>' +
+         '<label class="f"><span class="muted small">Pact slot level</span><input type="number" min="0" max="9" value="' + lvl.pactLevel + '" onchange="lvl.pactLevel = Math.max(0, parseInt(this.value, 10) || 0)"></label></div>';
+  }
+  if (info.spells.length) {
+    h += '<h2>5. New spells</h2><div class="card"><div class="row"><input class="grow" placeholder="Search ' + esc(info.name) + ' spells" value="' + esc(lvl.filter) + '" oninput="filterLevelUpSpells(this.value)">' +
+      '<span class="muted small"><span id="lvlPicked">' + lvl.spells.size + '</span> picked</span></div><div id="lvlSpells" style="margin-top:6px">' + levelUpSpellList() + '</div></div>';
+  }
+  const ready = lvl.hp > 0;
+  return h + '<div class="row" style="margin-top:16px"><span class="grow muted small">' + (ready ? '' : 'Choose your hit points first.') + '</span><button onclick="lvl = null; render()">Cancel</button>' +
+    '<button id="lvlGo" class="primary" ' + (ready ? '' : 'disabled') + ' onclick="finishLevelUp()">Level up</button></div>';
+}
+async function finishLevelUp() {
+  const info = levelUpInfo();
+  if (!(lvl.hp > 0)) return;
+  const c = JSON.parse(JSON.stringify(info.c));
+  c.classes = info.classes;
+  c.maxHp += lvl.hp;
+  for (const f of info.features) if (!lvl.skip.has(f.key)) c.features.push({name:f.name, source:f.from, text:f.text});
+  for (const [n, l] of info.spells) if (lvl.spells.has(n)) c.spells.push({name:n, level:l, prepared:true, alwaysPrepared:false, source:info.name, notes:''});
+  c.slotsMax = lvl.slots.slice(); c.pactSlots = lvl.pactSlots; c.pactLevel = lvl.pactLevel;
+  const gain = lvl.hp;
+  const e = JSON.parse(editedPart(c));
+  for (const k of Object.keys(e.skills)) if (!e.skills[k]) delete e.skills[k];
+  lvl = null; render(); window.scrollTo(0, 0);
+  await send({op:'edit', character:e});
+  send({op:'heal', amount:gain});
 }
 function setTab(id) { tab = id; try { localStorage.setItem('tab', id); } catch (e) {} render(); }
 </script></body></html>
@@ -884,6 +1079,14 @@ std::string describeChanges(const json& before, const json& after, std::vector<s
             const auto show = [](const json& v) { return v.is_string() ? v.get<std::string>() : v.dump(); };
             parts.push_back(l->second + " " + (old.is_null() ? "-" : show(old)) + " -> " + show(value));
         } else if (const auto n = lists.find(key); n != lists.end() && value.is_array() && old.is_array()) {
+            const std::size_t partsBefore = parts.size();
+            if (key == "classes") // "Wizard 4 -> 5"
+                for (const auto& k : value)
+                    for (const auto& o : old)
+                        if (o.value("name", std::string()) == k.value("name", std::string()) &&
+                            o.value("level", 0) != k.value("level", 0))
+                            parts.push_back(k.value("name", std::string()) + " " + std::to_string(o.value("level", 0)) +
+                                            " -> " + std::to_string(k.value("level", 0)));
             std::set<std::string> was, now;
             for (const auto& x : old) was.insert(x.value("name", std::string()));
             for (const auto& x : value) now.insert(x.value("name", std::string()));
@@ -898,7 +1101,7 @@ std::string describeChanges(const json& before, const json& after, std::vector<s
                     parts.push_back("removed the " + n->second + " " + x);
                     named = true;
                 }
-            if (!named) parts.push_back("changed " + key);
+            if (!named && parts.size() == partsBefore) parts.push_back("changed " + key);
         } else if (key == "abilities" && value.is_object() && old.is_object()) { // {"str": 10, ...}
             static const char* keys6[] = {"str", "dex", "con", "int", "wis", "cha"};
             static const char* names[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
@@ -981,6 +1184,8 @@ bool undoPlayerChange(Character& c, std::size_t index) {
     back->playerToken = c.playerToken;
     back->playerChanges = c.playerChanges;
     back->playerChanges.erase(back->playerChanges.begin() + static_cast<std::ptrdiff_t>(index));
+    back->hp = std::min(back->hp, back->maxHp); // e.g. undoing a level up
+    for (auto& k : back->classes) k.hitDiceUsed = std::min(k.hitDiceUsed, k.level);
     c = std::move(*back);
     return true;
 }
@@ -1222,6 +1427,8 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
         r.body = kPage;
     } else if (file == "live.json") {
         r = jsonResponse(liveJson(site, token));
+    } else if (file == "levelup.json" && !token.empty()) {
+        r = jsonResponse(site.levelUpJson ? *site.levelUpJson : std::string("{\"classes\":[],\"spells\":{}}"));
     } else if (file == "state.json" && token.empty()) {
         r = jsonResponse(site.viewJson);
         r.allowAnyOrigin = true;

@@ -6,6 +6,7 @@
 #include "core/character.h"
 #include "core/dice_roller.h"
 #include "core/encounter.h"
+#include "core/level_up.h"
 #include "core/log.h"
 #include "core/party_sync.h"
 #include "core/player_sheet.h"
@@ -56,6 +57,7 @@ struct SheetState {
     std::map<std::string, std::vector<std::string>> playerRolls; // token -> latest rolls, newest first
     std::map<std::string, std::string> spellText;                // "name|edition" -> details (markdown)
     double spellTextAt = 0;                                      // when the cache was started
+    std::string levelUpSignature;                                // what the level-up data was built for
     double publishedAt = -1;
     int offlineChanges = 0; // players' changes from while the app was closed, not yet announced
     // Party overview and the encounter sync
@@ -1316,6 +1318,16 @@ void CharactersTick() {
         dnd::PartySheet sheet{c.playerToken, "", dnd::playerSheetJson(c, spellText, {}, false)};
         if (!c.playerToken.empty()) sheet.ownerJson = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken]);
         party.push_back(std::move(sheet));
+    }
+    // What Level up on the player pages needs (rebuilt when the party's classes change).
+    if (const dnd::ReferenceData* data = LoadedReference()) {
+        const std::string signature = dnd::levelUpSignature(s.characters) + "@" + std::to_string(data->entries.size());
+        if (signature != s.levelUpSignature) {
+            s.levelUpSignature = signature;
+            auto json = std::make_shared<const std::string>(dnd::levelUpDataJson(*data, s.characters));
+            SetLevelUpData(json);
+            CloudPublishLevelUp(json);
+        }
     }
     const std::string feed = dnd::rollFeedJson(rollFeed());
     CloudPublishParty(party, feed);

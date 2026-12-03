@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.26.8 LANGUAGES CXX)
+project(DND-App VERSION 0.26.9 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -66,6 +66,7 @@ add_library(dnd_core STATIC
     src/core/npc.cpp
     src/core/reorganize.cpp
     src/core/shop.cpp
+    src/core/level_up.cpp
     src/core/reference.cpp
     src/core/tables.cpp
     src/core/worldgen.cpp
@@ -308,6 +309,7 @@ if(DND_BUILD_TESTS)
     tests/test_app_update.cpp
     tests/test_character.cpp
     tests/test_ddb_import.cpp
+    tests/test_level_up.cpp
     tests/test_player_sheet.cpp
     tests/test_party_sync.cpp
     tests/test_cloud_sync.cpp
@@ -322,7 +324,7 @@ if(DND_BUILD_TESTS)
         tests/test_music.cpp
         tests/test_nav_history.cpp
     )
-    target_link_libraries(dnd_tests PRIVATE dnd_core)
+    target_link_libraries(dnd_tests PRIVATE dnd_core nlohmann_json::nlohmann_json)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     dnd_set_warnings(dnd_tests)
     add_test(NAME dnd_tests COMMAND dnd_tests WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})

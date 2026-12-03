@@ -130,6 +130,12 @@ ability scores and saves, skills, AC, max HP, speed, spell slots, proficiencies,
 attacks, spells and features. Each saved edit shows on the sheet in the app under **Player changes**,
 with what changed and an **Undo** button.
 
+**Level up** walks a player through a new level: pick the class (or a new one to multiclass) and
+the subclass when it's time, then hit points (roll, which the party sees in the roll feed; take
+the average; or type an amount), the new class and subclass features, suggested spell slots and new
+spells from the class's list. The features and spells come from your 5etools data, which the app
+sends with the pages, so it also works in the cloud while your app is closed.
+
 **Player pages anywhere** (Settings): like D&D Beyond, players open and edit their sheets any time,
 even while your app is closed. Paste a Cloudflare API token once (a free account; the "Edit
 Cloudflare Workers" template) and the app sets up a small Worker on your own account. Player links

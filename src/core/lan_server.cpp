@@ -249,6 +249,7 @@ bool LanServer::start(int port, std::string& error) {
                 site.handoutPath = handout_;
                 site.party = party_;
                 site.feedJson = feed_;
+                site.levelUpJson = levelUp_;
             }
             std::vector<PlayerAction> actions;
             HttpResponse response = handlePlayerSiteRequest(request, code_, site, actions);
@@ -280,6 +281,11 @@ std::string LanServer::url() const { return baseUrl() + code_ + "/"; }
 void LanServer::setParty(std::vector<PartySheet> party) {
     const std::lock_guard<std::mutex> lock(mutex_);
     party_ = std::move(party);
+}
+
+void LanServer::setLevelUpData(std::shared_ptr<const std::string> json) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    levelUp_ = std::move(json);
 }
 
 void LanServer::setRollFeed(std::string json) {
