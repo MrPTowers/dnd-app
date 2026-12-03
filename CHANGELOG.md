@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.11 - 2026-12-03
+
+- The map has a Pan tool, first in the toolbar and the default (#165). It only moves (drag) and zooms (scroll) the map, with no tool messages under the mouse and no clicks adding waypoints. A map without a scale still starts on Set scale, then goes back to Pan once the scale is saved. Editing a saved route switches to the Route tool.
+
 ## 0.28.10 - 2026-12-03
 
 - The journey map can be zoomed and moved when it's shown to the players (#168). In the Player View window, the mouse wheel zooms around the pointer, dragging moves the map and a double-click fits it again. On the player page, the wheel or a two-finger pinch zooms, dragging moves it, and + / − / Fit buttons sit under the map. The zoom stays put when the page updates, and resets when a different map is shown.

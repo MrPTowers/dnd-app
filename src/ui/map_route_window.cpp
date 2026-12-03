@@ -91,7 +91,7 @@ struct MapRouteState {
     bool panning = false;             // left-drag on empty map
     bool minimapDrag = false;         // dragging the view rectangle on the minimap
     bool fitRoute = false;            // fit the route (or the map) on the next frame
-    int mode = 0;                     // 0 route, 1 set the scale
+    int mode = 5;                     // 0 route, 1 set the scale, 2 ruler, 3 places, 4 terrain, 5 pan (no tool)
     std::vector<dnd::MapPoint> calibration;
     std::vector<dnd::MapPoint> ruler; // ruler mode: up to two points
     dnd::MapPlaces places;            // places marked on the current map
@@ -183,7 +183,7 @@ void buildChoices(MapRouteState& s) {
             s.choice = static_cast<int>(i);
             s.key = s.choices[i].key;
             s.leafletScale = s.choices[i].leaflet;
-            if (s.mode == 1 && currentScale(s).valid() && s.calibration.empty()) s.mode = 0;
+            if (s.mode == 1 && currentScale(s).valid() && s.calibration.empty()) s.mode = 5;
         }
 }
 
@@ -204,9 +204,9 @@ void selectMap(MapRouteState& s, const std::string& path, const std::string& key
     s.zoom = 0.0f;
     s.terrainCell = 0;
     s.brushPixels = 0;
-    // A map without a scale starts in "set the scale" mode.
+    // A map without a scale starts in "set the scale" mode, else just panning.
     const auto it = s.saved.find(key);
-    s.mode = (it != s.saved.end() && it->second.valid()) || leaflet.valid() ? 0 : 1;
+    s.mode = (it != s.saved.end() && it->second.valid()) || leaflet.valid() ? 5 : 1;
 }
 
 dnd::MapScale currentScale(const MapRouteState& s) {
@@ -1011,6 +1011,7 @@ void DrawSavedRoutes(MapRouteState& s) {
                 s.trip.log = r.route.journeyLog;
                 if (r.route.journey) s.journey = r.route.journeyOptions;
                 s.editing = r.path;
+                s.mode = 0; // editing it: the Route tool
                 s.routeName = r.route.name;
                 s.routeColor = r.route.color;
                 s.fitRoute = true;
@@ -1095,7 +1096,7 @@ void DrawDistancePopup(MapRouteState& s) {
         else
             Toast("Couldn't save the scale: " + error, ToastKind::Error);
         s.calibration.clear();
-        s.mode = 0;
+        s.mode = 5;
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndDisabled();
@@ -1194,7 +1195,8 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     }
     const bool canvasActive = ImGui::IsItemActive();
     if (canvasActive &&
-        (ImGui::IsMouseDragging(ImGuiMouseButton_Right) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle))) {
+        (ImGui::IsMouseDragging(ImGuiMouseButton_Right) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle) ||
+         (s.mode == 5 && ImGui::IsMouseDragging(ImGuiMouseButton_Left)))) {
         s.offset.x += io.MouseDelta.x;
         s.offset.y += io.MouseDelta.y;
     }
@@ -1285,6 +1287,8 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
                 hoverPlace >= 0 ? s.places.places[static_cast<std::size_t>(hoverPlace)] : dnd::MapPlace{"", at, ""};
             s.askPlace = true;
         }
+    } else if (s.mode == 5) {
+        // Pan: dragging moves the map (above), clicks do nothing.
     } else if (hovered && ImGui::IsItemClicked(ImGuiMouseButton_Left) && onImage) {
         auto& points = s.mode == 1 ? s.calibration : s.ruler; // a third click starts over
         if (points.size() >= 2) points.clear();
@@ -1429,7 +1433,9 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     auto distance = [&](double pixels) {
         return scale.valid() ? formatMiles(scale.miles(pixels)) : std::to_string(static_cast<int>(pixels)) + " px";
     };
-    if (s.mode == 4) {
+    if (s.mode == 5) {
+        if (canvasActive) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll); // no tool, no messages
+    } else if (s.mode == 4) {
         if (hovered && onImage && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             const auto t = s.places.terrain.at(at.x, at.y);
             ui::ShowTooltip((std::string(t ? dnd::terrainName(*t) : "Not painted") +
@@ -1550,9 +1556,16 @@ bool DrawMapRouteWindow(float* miles) {
     }
 
     ImGui::SameLine(0, 16);
-    const char* modes[] = {ICON_FA_ROUTE "  Route", ICON_FA_RULER "  Set scale", ICON_FA_RULER_HORIZONTAL "  Ruler",
-                           ICON_FA_LOCATION_DOT "  Places", ICON_FA_PAINTBRUSH "  Terrain"};
-    if (ui::SegmentedControl("mode", modes, 5, &s.mode)) {
+    // Pan comes first on screen; the others keep their numbers (s.mode 5 is shown at 0).
+    const char* modes[] = {ICON_FA_HAND "  Pan",
+                           ICON_FA_ROUTE "  Route",
+                           ICON_FA_RULER "  Set scale",
+                           ICON_FA_RULER_HORIZONTAL "  Ruler",
+                           ICON_FA_LOCATION_DOT "  Places",
+                           ICON_FA_PAINTBRUSH "  Terrain"};
+    int shownMode = s.mode == 5 ? 0 : s.mode + 1;
+    if (ui::SegmentedControl("mode", modes, 6, &shownMode)) {
+        s.mode = shownMode == 0 ? 5 : shownMode - 1;
         s.calibration.clear();
         s.ruler.clear();
     }
@@ -1612,7 +1625,9 @@ bool DrawMapRouteWindow(float* miles) {
     const double pixels = dnd::routePixels(s.route);
     ImGui::AlignTextToFramePadding();
     if (s.route.size() < 2) {
-        ImGui::TextColored(p.textMuted, "Click the map to place waypoints.");
+        ImGui::TextColored(p.textMuted, "%s",
+                           s.mode == 5 ? "Drag to move, scroll to zoom. Pick Route to place waypoints."
+                                       : "Click the map to place waypoints.");
     } else if (!scale.valid()) {
         ImGui::Text("%d waypoints, %.0f px (set the scale to get miles)", static_cast<int>(s.route.size()), pixels);
     } else {
