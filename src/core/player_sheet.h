@@ -64,12 +64,17 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body);
 
 // What the player page serves: the party's sheets, the Player View (initiative, handout) and the
 // party's roll feed.
+// The characters' portraits for the pages: {"<name>":"data:image/jpeg;base64,..."} from their
+// files (portraitPath); web addresses and files over 1 MB are left out.
+std::string portraitsJson(const std::vector<Character>& party);
+
 struct PlayerSheetSite {
     std::vector<PartySheet> party;
     std::string viewJson = "{}"; // the Player View state
     std::string feedJson = "[]";
-    std::string handoutPath;                        // the handout image ("" = none)
-    std::shared_ptr<const std::string> levelUpJson; // core/level_up.h (null = none yet)
+    std::string handoutPath;                          // the handout image ("" = none)
+    std::shared_ptr<const std::string> levelUpJson;   // core/level_up.h (null = none yet)
+    std::shared_ptr<const std::string> portraitsJson; // portraitsJson() (null = none)
 };
 
 // Answers one request. Under /<code>/ (read-only) and /c/<token>/ (a player's own link): the page,

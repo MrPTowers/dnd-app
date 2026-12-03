@@ -5,6 +5,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <filesystem>
+#include <fstream>
+
 #include <string>
 
 namespace {
@@ -256,4 +259,20 @@ TEST(player_sheet_json_spell_and_feature_details) {
     CHECK(s["attack"] == true && s["save"] == "" && s["dice"] == "1d10" && s["activation"] == 1);
     const auto& f = j["character"]["features"][0];
     CHECK(f["activation"] == 1 && f["group"] == 0);
+}
+
+TEST(player_sheet_portraits_json) {
+    const auto root = std::filesystem::temp_directory_path() / "dnd_portraits_test";
+    std::filesystem::create_directories(root / "portraits");
+    { std::ofstream(root / "portraits" / "Ash.png", std::ios::binary) << "abcd"; }
+    dnd::Character ash, web;
+    ash.name = "Ash";
+    ash.file = (root / "Ash.json").string();
+    ash.portrait = "portraits/Ash.png";
+    web.name = "Web";
+    web.portrait = "https://example.com/a.png";
+    const auto j = nlohmann::json::parse(dnd::portraitsJson({ash, web}));
+    CHECK(j.size() == 1 && j["Ash"] == "data:image/png;base64,YWJjZA==");
+    CHECK(nlohmann::json::parse(dnd::playerSheetJson(ash, {}, {}))["character"]["portrait"] == true);
+    std::filesystem::remove_all(root);
 }

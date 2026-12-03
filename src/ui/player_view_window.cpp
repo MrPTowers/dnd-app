@@ -541,6 +541,7 @@ void SetPlayerParty(std::vector<dnd::PartySheet> party) { lan().setParty(std::mo
 void SetRollFeed(std::string json) { lan().setRollFeed(std::move(json)); }
 
 void SetLevelUpData(std::shared_ptr<const std::string> json) { lan().setLevelUpData(std::move(json)); }
+void SetPortraitData(std::shared_ptr<const std::string> json) { lan().setPortraits(std::move(json)); }
 
 std::vector<std::pair<std::string, std::string>> TakePlayerActions() {
     std::vector<std::pair<std::string, std::string>> out;

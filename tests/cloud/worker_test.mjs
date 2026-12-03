@@ -122,6 +122,12 @@ test('level-up data is kept for players', async () => {
   assert.equal((await call('/v/view5678/levelup.json')).status, 404);
 });
 
+test('portraits are kept for every page', async () => {
+  assert.deepEqual(await (await call('/c/tok1/portraits.json')).json(), {});
+  await post('/api/push', { portraits: { Icarus: 'data:image/png;base64,AAAA' } }, 'key123');
+  assert.equal((await (await call('/v/view5678/portraits.json')).json()).Icarus, 'data:image/png;base64,AAAA');
+});
+
 test('while the app is away the Worker applies actions and keeps them for the app', async () => {
   const party = objects.get('campaign1234');
   party.appSeen = 0; // the app went away

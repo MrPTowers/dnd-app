@@ -23,7 +23,8 @@ std::string CloudSharedUrl();     // the read-only page for the whole party ("" 
 // the sheets don't have yet on top of them.
 void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::string& feedJson);
 void CloudPublishView(const std::string& viewJson);
-void CloudPublishLevelUp(std::shared_ptr<const std::string> json); // core/level_up.h, sent once per change
+void CloudPublishLevelUp(std::shared_ptr<const std::string> json);   // core/level_up.h, sent once per change
+void CloudPublishPortraits(std::shared_ptr<const std::string> json); // dnd::portraitsJson(), sent once per change
 // Players' actions that arrived, oldest first; CloudActionsApplied once they're in the sheets.
 std::vector<dnd::CloudAction> TakeCloudActions();
 void CloudActionsApplied(long long seq);

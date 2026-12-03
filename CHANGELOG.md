@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.27.7 - 2026-12-02
+
+- Style overhaul (#173): portraits on the player pages. The app sends the characters' portrait files with the pages (on the network and to the cloud, once per change), so players see them in the sheet header without ever contacting D&D Beyond. The cloud Worker is now version 4; the app updates it by itself.
+
 ## 0.27.6 - 2026-12-02
 
 - Style overhaul (#173): on the player page, armor class sits in a shield and the other numbers in framed boxes. The Actions tab has the filter chips, attacks roll from framed hit and damage boxes, and features and spells are grouped as actions, bonus actions and reactions, with the standard actions in combat. Spells are a table per level with their slots in the header (casting time, range, attack or save DC, and an effect box that rolls), and a click opens the spell's text. Features are grouped by where they come from, with proficiencies and languages in their own panel. The app works out these details and sends them with the sheet, so the cloud pages show them too.
