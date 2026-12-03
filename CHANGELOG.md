@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.2 - 2026-12-02
+
+- The route window's travel speed fields are wider and their numbers centred, so "3.0" no longer shows as "3.C" (#167).
+
 ## 0.28.1 - 2026-12-02
 
 - The Characters list is wide enough for its "Import from D&D Beyond" button at any font size, so the label is no longer cut off (#170).
