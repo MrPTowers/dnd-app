@@ -74,3 +74,33 @@ TEST(level_up_data_homebrew_fallbacks) {
     j = nlohmann::json::parse(dnd::levelUpDataJson(data, {mage}));
     CHECK(j["classes"][0]["subclasses"].size() == 1 && j["classes"][0]["subclasses"][0]["name"] == "Ice School");
 }
+
+TEST(level_up_class_edition_from_the_field) {
+    // Two Artificers, as in 5etools: TCE (classic, a formula) and EFA (one, a table). A 2014
+    // character must get TCE, a 2024 character EFA, though neither is a 2024 core book.
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, R"({
+      "class":[{"name":"Artificer","source":"EFA","edition":"one","hd":{"faces":8},"preparedSpellsProgression":[2,3,4]},
+               {"name":"Artificer","source":"TCE","edition":"classic","hd":{"faces":8},"preparedSpells":"<$level$> / 2 + <$int_mod$>"}],
+      "subclass":[{"name":"Alchemist","shortName":"Alchemist","source":"TCE","className":"Artificer","classSource":"EFA","edition":"classic"},
+                  {"name":"Cartographer","shortName":"Cartographer","source":"FRHoF","className":"Artificer","classSource":"EFA","edition":"one"}],
+      "subclassFeature":[
+        {"name":"Alchemist","className":"Artificer","classSource":"EFA","subclassShortName":"Alchemist","subclassSource":"TCE","level":1,"source":"TCE","entries":["Old."]},
+        {"name":"Cartographer","className":"Artificer","classSource":"EFA","subclassShortName":"Cartographer","subclassSource":"FRHoF","level":3,"source":"FRHoF","entries":["New."]}]})");
+    dnd::Character c;
+    c.edition = 2014;
+    c.classes = {{"Artificer", "", 1, 8, 0}};
+    auto j = nlohmann::json::parse(dnd::levelUpDataJson(data, {c}));
+    CHECK(j["classes"].size() == 1);
+    const auto& old = j["classes"][0];
+    CHECK(old["source"] == "TCE" && old["edition"] == 2014);
+    CHECK(old["prepared"]["ability"] == "int" && old["prepared"]["half"] == true);
+
+    c.edition = 2024;
+    j = nlohmann::json::parse(dnd::levelUpDataJson(data, {c}));
+    const auto& modern = j["classes"][0];
+    CHECK(modern["source"] == "EFA" && modern["edition"] == 2024);
+    CHECK(modern["prepared"]["table"].size() == 3 && modern["prepared"]["table"][0] == 2);
+    // The subclass level comes from this edition's subclasses only (FRHoF, marked "one"): 3, not 1.
+    CHECK(modern["subclassLevel"] == 3);
+}

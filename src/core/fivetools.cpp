@@ -310,6 +310,7 @@ bool parseItemVariants(ItemData& items, const std::string& baseJson, const std::
         item.name = str(b, "name");
         item.source = str(b, "source");
         item.type = str(b, "type");
+        item.edition = str(b, "edition");
         item.valueCp = integer(b, "value");
         for (auto it = b.begin(); it != b.end(); ++it)
             if (it.value().is_boolean()) item.flags[it.key()] = it.value().get<bool>();
@@ -320,6 +321,7 @@ bool parseItemVariants(ItemData& items, const std::string& baseJson, const std::
         variant.name = str(v, "name");
         const json inherits = v.value("inherits", json::object());
         variant.source = str(inherits, "source");
+        variant.edition = str(v, "edition", str(inherits, "edition"));
         variant.prefix = str(inherits, "namePrefix");
         variant.suffix = str(inherits, "nameSuffix");
         variant.rarity = str(inherits, "rarity");
@@ -372,7 +374,7 @@ const MagicVariant* findVariant(const ItemData& items, const std::string& name, 
 
 std::vector<const BaseItem*> variantBases(const ItemData& items, const MagicVariant& variant) {
     std::vector<const BaseItem*> same, any;
-    const bool modern = is2024Source(variant.source);
+    const int edition = editionOf(variant.edition, variant.source);
     for (const auto& b : items.baseItems) {
         auto matchesReq = [&b](const std::map<std::string, std::string>& req) {
             for (const auto& [key, value] : req) {
@@ -400,7 +402,7 @@ std::vector<const BaseItem*> variantBases(const ItemData& items, const MagicVari
             }
         if (excluded) continue;
         any.push_back(&b);
-        if (is2024Source(b.source) == modern) same.push_back(&b);
+        if (editionOf(b.edition, b.source) == edition) same.push_back(&b);
     }
     return same.empty() ? any : same;
 }

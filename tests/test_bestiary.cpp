@@ -139,3 +139,16 @@ TEST(bestiary_text_links_and_styles) {
     }
     CHECK(link && cond && bold && italic && filter);
 }
+
+TEST(bestiary_edition_field) {
+    // The 5etools "edition" field wins over the book; without it the book decides.
+    CHECK(dnd::editionOf("one", "EFA") == 2024 && dnd::editionOf("classic", "XPHB") == 2014);
+    CHECK(dnd::editionOf("", "XMM") == 2024 && dnd::editionOf("", "MM") == 2014);
+    const auto monsters = dnd::parseBestiary(
+        {R"({"monster":[{"name":"New Imp","source":"HB","edition":"one","size":["T"],"type":"fiend","cr":"1"},
+                        {"name":"Old Imp","source":"HB","size":["T"],"type":"fiend","cr":"1"}]})"});
+    const auto* n = find(monsters, "New Imp");
+    const auto* o = find(monsters, "Old Imp");
+    CHECK(n && n->edition == "one" && !dnd::monsterInEdition(*n, 2014) && dnd::monsterInEdition(*n, 2024));
+    CHECK(o && dnd::monsterInEdition(*o, 2014));
+}
