@@ -1979,7 +1979,11 @@ void DrawCharactersPage(ToolContext& ctx) {
         s.partyView = false;
     }
 
-    const float listWidth = ImGui::GetFontSize() * 13;
+    // Wide enough for the longest button label ("Import from D&D Beyond") at any font size.
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float listWidth = std::max(ImGui::GetFontSize() * 13,
+                                     ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import from D&D Beyond").x +
+                                         style.FramePadding.x * 2 + style.WindowPadding.x * 2 + style.ScrollbarSize);
     ui::BeginPanel("char_list", ImVec2(listWidth, 0));
     DrawList(s);
     ui::EndPanel();

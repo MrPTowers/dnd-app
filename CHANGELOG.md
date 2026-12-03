@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.1 - 2026-12-02
+
+- The Characters list is wide enough for its "Import from D&D Beyond" button at any font size, so the label is no longer cut off (#170).
+
 ## 0.28.0 - 2026-12-02
 
 Release: Style overhaul. The character sheet, in the app and on the player pages, takes its layout cues from D&D Beyond while keeping the HP bar, ability tiles and skills list. A header bar with the portrait (downloaded once from a D&D Beyond import, or an image you pick), name, class line, rests and tools. Armor class in a shield, the other numbers in framed boxes. The Actions tab has filter chips, framed hit and damage boxes, and features and spells grouped as actions, bonus actions and reactions. Spells are a table per level with the slots in its header; features are grouped by where they come from. The roll feed sits beside the sheet in the app and in a sidebar on the player page, which also gets a compact phone layout. Every panel in the app now has the same thin framed look. See 0.27.1 to 0.27.9 for details.
