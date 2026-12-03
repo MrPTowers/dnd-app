@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.27.9 - 2026-12-02
+
+- Style overhaul (#174): the rest of the app uses the same framed panels as the sheet. The Home tool cards, the Characters list and party cards, the Reference and Tables lists, the name cards, the campaign import preview, the vault reorganizer and the update notes all have the thin gold-brown frame with cut corners; a Home card's frame lights up under the mouse.
+
 ## 0.27.8 - 2026-12-02
 
 - Style overhaul (#173): the player page's roll feed is a sidebar on the right, open by default on wide screens and sliding in on phones (tap the roll bar at the bottom); it remembers whether you closed it. On phones the page has a compact header that stays at the top while you scroll (name, HP bar, AC), the abilities sit in a 3 by 2 grid, and the tabs scroll sideways.

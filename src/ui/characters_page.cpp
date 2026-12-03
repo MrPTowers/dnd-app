@@ -1576,7 +1576,7 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
     for (const auto& c : s.characters) {
         if (column > 0) ImGui::SameLine();
         ImGui::PushID(c.name.c_str());
-        ImGui::BeginChild("card", ImVec2(cardWidth, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+        ui::BeginPanel("card", ImVec2(cardWidth, 0), ImGuiChildFlags_AutoResizeY);
         {
             ScopedFont heading(fonts().heading, 1.25f);
             ImGui::TextUnformatted(c.name.c_str());
@@ -1630,7 +1630,7 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
             ImGui::TextColored(p.textMuted, ICON_FA_LANGUAGE " %s", languages.c_str());
             ImGui::PopTextWrapPos();
         }
-        ImGui::EndChild();
+        ui::EndPanel();
         ImGui::PopID();
         column = (column + 1) % columns;
     }
@@ -1912,7 +1912,7 @@ void CharactersTick() {
 // The character's rolls, newest first: the DM's from the sheet and the player's from their page.
 void DrawRollFeed(SheetState& s, const dnd::Character& c, float width) {
     const Palette& p = palette();
-    ImGui::BeginChild("roll_feed", ImVec2(width, 0), ImGuiChildFlags_Borders);
+    ui::BeginPanel("roll_feed", ImVec2(width, 0));
     ui::SectionLabel(ICON_FA_DICE "  Rolls");
     ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
     if (ui::IconButton(ICON_FA_XMARK, "Hide the roll feed (the dice button in the header brings it back)"))
@@ -1943,7 +1943,7 @@ void DrawRollFeed(SheetState& s, const dnd::Character& c, float width) {
         ImGui::TextWrapped("No rolls yet. Rolls from the sheet and the player's page show here.");
         ImGui::PopStyleColor();
     }
-    ImGui::EndChild();
+    ui::EndPanel();
 }
 
 void DrawPartyWindow(ToolContext& ctx) {
@@ -1980,9 +1980,9 @@ void DrawCharactersPage(ToolContext& ctx) {
     }
 
     const float listWidth = ImGui::GetFontSize() * 13;
-    ImGui::BeginChild("char_list", ImVec2(listWidth, 0), ImGuiChildFlags_Borders);
+    ui::BeginPanel("char_list", ImVec2(listWidth, 0));
     DrawList(s);
-    ImGui::EndChild();
+    ui::EndPanel();
     ImGui::SameLine();
     const auto selected =
         std::find_if(s.characters.begin(), s.characters.end(), [&s](const auto& c) { return c.name == s.selected; });

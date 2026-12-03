@@ -559,7 +559,7 @@ void DrawTemplates(ToolContext& ctx) {
         const float footer = ImGui::GetFrameHeightWithSpacing() + 8.0f;
         if (ImGui::BeginTabBar("##tpl_tabs")) {
             if (ImGui::BeginTabItem("Preview")) {
-                ImGui::BeginChild("##preview", ImVec2(0, -footer), ImGuiChildFlags_Borders);
+                ui::BeginPanel("##preview", ImVec2(0, -footer));
                 const dnd::Note parsed = dnd::Note::parse(t.improved);
                 std::string props;
                 for (const auto& prop : parsed.properties())
@@ -571,7 +571,7 @@ void DrawTemplates(ToolContext& ctx) {
                 md.notePath = t.path;
                 md.rng = &ctx.rng;
                 RenderMarkdown(parsed.body, md);
-                ImGui::EndChild();
+                ui::EndPanel();
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem("Markdown")) {

@@ -105,7 +105,7 @@ void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
         if (n.folder.empty() || dnd::isProtectedFolder(n.folder)) continue;
         ++counts[sectionOf(n.folder)];
     }
-    ImGui::BeginChild("##folders", ImVec2(0, ImGui::GetFontSize() * 11), ImGuiChildFlags_Borders);
+    ui::BeginPanel("##folders", ImVec2(0, ImGui::GetFontSize() * 11));
     for (const auto& [folder, count] : counts) {
         bool on = s.folders.count(folder) > 0;
         const bool isCampaign = std::find(campaignList.begin(), campaignList.end(), folder) != campaignList.end();
@@ -125,7 +125,7 @@ void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
             s.dirty = true;
         }
     }
-    ImGui::EndChild();
+    ui::EndPanel();
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextColored(p.textMuted, "Notes at the vault root (DM tools), Templates, attachments, .obsidian and DnD "
                                     "Toolbox folders are never moved. Shared world notes never move into a campaign.");
@@ -213,7 +213,7 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
         else
             byFolder[folderOf(s.plan[i].to)].push_back(i);
     }
-    ImGui::BeginChild("##plan", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    ui::BeginPanel("##plan", ImVec2(0, 0));
     if (!pending.empty()) {
         ImGui::SetNextItemOpen(true, ImGuiCond_Once);
         if (ImGui::TreeNode((std::string(ICON_FA_CIRCLE_QUESTION "  Needs a folder (") +
@@ -279,7 +279,7 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
         }
         ImGui::TreePop();
     }
-    ImGui::EndChild();
+    ui::EndPanel();
 }
 
 // Where notes the app creates will go (follows the layout; Campaign.md can override).

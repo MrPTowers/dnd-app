@@ -271,7 +271,7 @@ void DrawList(TablesPageState& s) {
         ImGui::TextWrapped(
             "No tables in your vault yet. Tag a note #table (or put it in a Tables folder): its markdown "
             "tables and lists become rollable. Or click + to make one.");
-    ImGui::BeginChild("##tables", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    ui::BeginPanel("##tables", ImVec2(0, 0));
     ImGuiListClipper clipper;
     clipper.Begin(static_cast<int>(shown.size()));
     while (clipper.Step())
@@ -297,7 +297,7 @@ void DrawList(TablesPageState& s) {
                         tag.c_str());
             ImGui::PopID();
         }
-    ImGui::EndChild();
+    ui::EndPanel();
 }
 
 void DrawSelected(ToolContext& ctx, TablesPageState& s) {

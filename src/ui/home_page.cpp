@@ -27,21 +27,11 @@ struct ToolCard {
 void DrawToolCard(ToolContext& ctx, const ToolCard& card, const ImVec2& size) {
     const Palette& p = palette();
     ImGui::PushID(card.pageId);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, p.surfaceRaised);
-    ImGui::PushStyleColor(ImGuiCol_Border, ui::WithAlpha(p.border, 0.7f));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 14));
-    ImGui::BeginChild("##card", size, ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
-                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(2);
+    ui::BeginPanel("##card", size, 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar();
 
     const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
-    if (hovered)
-        ImGui::GetWindowDrawList()->AddRect(ImGui::GetWindowPos(),
-                                            ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(),
-                                                   ImGui::GetWindowPos().y + ImGui::GetWindowHeight()),
-                                            ImGui::GetColorU32(ui::WithAlpha(p.accent, 0.8f)), 8.0f, 0, 1.5f);
     {
         ScopedFont font(fonts().ui, 1.6f);
         ImGui::TextColored(p.accent, "%s", card.icon);
@@ -68,7 +58,7 @@ void DrawToolCard(ToolContext& ctx, const ToolCard& card, const ImVec2& size) {
     } else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered()) {
         ctx.navigate(card.pageId);
     }
-    ImGui::EndChild();
+    ui::EndPanel(hovered);
     ImGui::PopID();
 }
 

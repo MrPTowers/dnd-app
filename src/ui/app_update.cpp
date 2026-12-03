@@ -268,12 +268,12 @@ void DrawDialog(ToolContext& ctx) {
         ImGui::TextWrapped("DnD Toolbox %s is out (you have v%s).", s.release.version.c_str(), DND_APP_VERSION);
 
     const float buttons = ImGui::GetFrameHeightWithSpacing() * 2 + ImGui::GetStyle().ItemSpacing.y;
-    ImGui::BeginChild("changes", ImVec2(0, -buttons), ImGuiChildFlags_Borders);
+    ui::BeginPanel("changes", ImVec2(0, -buttons));
     if (s.changes.empty())
         ImGui::TextColored(p.textMuted, "The list of changes couldn't be loaded; it's on the release page.");
     else
         DrawChangelog(s.changes);
-    ImGui::EndChild();
+    ui::EndPanel();
 
     const ImVec2 button(170 * ctx.dpiScale, 0);
     if (s.stage == Stage::Downloading) {
