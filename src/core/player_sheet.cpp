@@ -149,6 +149,10 @@ img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto;
 .shown { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
 .shown button { border-radius:999px; }
 .shown button.on { background:var(--accent); color:var(--onaccent); border-color:var(--accent); font-weight:600; }
+.last.nat20 { color:var(--accent); font-weight:700; text-shadow:0 0 8px rgba(212,165,72,.6); }
+.last.nat1 { color:var(--bad); font-weight:700; }
+.badge { display:inline-block; font-size:.75em; font-weight:700; line-height:1.3; padding:0 .35em; border:1px solid var(--gold); border-radius:3px; color:var(--accent); }
+.comp { font-size:.85em; letter-spacing:.05em; cursor:help; border-bottom:1px dotted var(--muted); }
 .box { border-color:var(--gold); border-radius:4px; min-width:2.8em; padding:2px 8px; font-weight:600; display:inline-block; text-align:center; }
 .box.static { border:1px solid var(--gold); background:var(--raised); cursor:default; }
 .item { border-bottom:1px solid var(--line); padding:6px 2px; }
@@ -371,6 +375,10 @@ function xpLine(c, d) {
   return '<div class="xp"><span class="muted small">EXPERIENCE</span><div class="hpbar"><div style="width:' + pct + '%"></div></div><span class="small">' +
     c.experience + ' / ' + to + ' XP' + (xpReady(c, d) ? ' · <b style="color:var(--accent)">level ' + (d.level + 1) + ' reached</b>' : '') + '</span></div>';
 }
+// Condition rules (from the DM's 5etools data): tap a condition chip to read them.
+let ruleOpen = '';
+const condText = {};
+function toggleRule(name) { ruleOpen = ruleOpen === name ? '' : name; render(); }
 function header(c, d) {
   const initials = c.name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   const pic = portraits[c.name];
@@ -413,9 +421,16 @@ function header(c, d) {
     '<button class="edit" ' + ((c.exhaustion || 0) >= 6 ? 'disabled ' : '') + 'onclick="send({op:\'exhaustion\', level:' + ((c.exhaustion || 0) + 1) + '})">+</button></span>';
   if (c.concentration) h += '<span class="chip" title="Concentrating (another concentration spell, 0 HP or being incapacitated ends it)">◈ ' + esc(c.concentration) +
     '<button class="edit" onclick="send({op:\'concentrate\', name:\'\'})">×</button></span>';
-  for (const cond of c.conditions) h += '<span class="chip">' + esc(cond) + '<button class="edit" onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
+  const rules = (sheet && sheet.conditionText) || {};
+  Object.assign(condText, rules);
+  for (const cond of c.conditions)
+    h += '<span class="chip">' + (rules[cond] ? '<button class="link" title="' + esc(rules[cond]) + '" onclick=\'toggleRule(' + esc(JSON.stringify(cond)) + ')\'>' + esc(cond) + ' ⓘ</button>' : esc(cond)) +
+         '<button class="edit" onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
   h += '<select class="edit" onchange="if (this.value) send({op:\'condition\', name:this.value, add:true}); this.value=\'\'"><option value="">+ Condition</option>' +
-       CONDITIONS.filter(x => !c.conditions.includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select></div></div>';
+       CONDITIONS.filter(x => !c.conditions.includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select></div>';
+  if (ruleOpen && c.conditions.includes(ruleOpen) && rules[ruleOpen])
+    h += '<div class="card small"><b>' + esc(ruleOpen) + '</b> <button class="link muted" onclick="toggleRule(\'\')">×</button><div class="pre">' + esc(rules[ruleOpen]) + '</div></div>';
+  h += '</div>';
   h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + max + '</span><div class="hpbar"><div style="width:' + pct + '%"></div></div>' +
        '<span class="muted small">AC</span> <b>' + c.armorClass + '</b></div>';
   return h;
@@ -458,7 +473,9 @@ function numbers(c, d) {
     '<div class="tile" onclick="check(' + d.initiative + ', \'Initiative\')"><div class="k">Initiative</div><div class="v">' + sign(d.initiative) + '</div></div>' +
     '<div class="tile static"><div class="k">Speed</div><div class="v">' + speedNow(c) + '</div><div class="s"' + (c.exhaustion ? ' title="Exhaustion: ' + c.speed + ' ft. normally">ft. *' : '>ft.') + '</div></div>' +
     '<div class="tile static"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
-    '<div class="tile static"><div class="k">Passive Perc.</div><div class="v">' + d.passivePerception + '</div></div></div>';
+    '<div class="tile static"><div class="k">Passive Perc.</div><div class="v">' + d.passivePerception + '</div></div>' +
+    '<div class="tile static"><div class="k">Passive Insight</div><div class="v">' + (10 + d.skills[6].bonus) + '</div></div>' +
+    '<div class="tile static"><div class="k">Passive Invest.</div><div class="v">' + (10 + d.skills[8].bonus) + '</div></div></div>';
   h += '<div class="row edit" style="margin-top:10px"><span class="muted small">d20 rolls:</span><span class="seg">' +
        ['Normal','Advantage','Disadvantage'].map((m, i) => '<button class="' + (mode === i ? 'on' : '') + '" onclick="mode=' + i + ';render()">' + m + '</button>').join('') +
        '</span><label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label>' +
@@ -704,7 +721,7 @@ function spellList(c, d) {
       const id = 'spell:' + s.name, isOpen = open.has(id), text = (sheet.spellText[s.name] || '').replace(/^---[\s\S]*?\n---\s*/, '');
       const [hit, eff] = spellBoxes(s, d);
       h += '<tr><td><button class="link" onclick=\'toggleSpell(' + esc(JSON.stringify(id)) + ')\'>' +
-           (s.level > 0 ? (s.prepared || s.alwaysPrepared ? '● ' : '○ ') : '') + esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + '</div></td>' +
+           (s.level > 0 ? (s.prepared || s.alwaysPrepared ? '● ' : '○ ') : '') + esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + spellBadges(s) + '</div></td>' +
            '<td class="muted small wide">' + esc(s.time || '') + '</td><td class="muted small wide">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td>' + castControl(c, s, i) + '</td></tr>';
       if (isOpen) h += '<tr><td colspan="6">' + (text ? '<div class="pre small">' + esc(text) + '</div>' : '<p class="muted small">No details available.</p>') + '</td></tr>';
     }
@@ -712,6 +729,18 @@ function spellList(c, d) {
   }
   if (!c.spells.length) h += '<p class="muted">No spells.</p>';
   else if (!sorted.length) h += '<p class="muted">No spells match.</p>';
+  return h;
+}
+// Concentration and Ritual badges and the components (the material on hover / tap).
+function spellBadges(s) {
+  let h = '';
+  if (s.concentration) h += ' <span class="badge" title="Concentration">C</span>';
+  if (s.ritual) h += ' <span class="badge" title="Ritual: can be cast in 10 more minutes without a slot">R</span>';
+  if (s.components) {
+    const parts = s.components.split(', ').map(p => p[0]).filter(l => 'VSM'.includes(l) );
+    const short = [...new Set(parts)].join(' ');
+    if (short) h += ' <span class="comp" title="' + esc(s.components) + '" onclick="event.stopPropagation(); alert(this.title)">' + short + '</span>';
+  }
   return h;
 }
 function toggle(el, id) { if (el.open) open.add(id); else open.delete(id); }
@@ -900,7 +929,7 @@ function table() {
          (view.upNext ? '<div class="muted small">Up next: ' + esc(view.upNext) + '</div>' : '') + '<div class="order">';
     for (const e of view.entries)
       h += '<div class="card row' + (e.current ? ' current' : '') + '" style="' + (e.down ? 'opacity:.55' : '') + '"><span class="grow">' + esc(e.name) + '</span>' +
-           (e.health ? '<span class="muted">' + esc(e.health) + '</span>' : '') + e.conditions.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>';
+           (e.health ? '<span class="muted">' + esc(e.health) + '</span>' : '') + e.conditions.map(x => '<span class="chip"' + (condText[x] ? ' title="' + esc(condText[x]) + '"' : '') + '>' + esc(x) + '</span>').join('') + '</div>';
     h += '</div>';
   }
   if (!h) h = '<p class="muted">No combat or handout right now.</p>';
@@ -945,9 +974,34 @@ function render() {
 function setTop(name) { shown = name; try { localStorage.setItem('shown', name); } catch (e) {} render(); window.scrollTo(0, 0); }
 function feedLine(x) { return (x.who ? x.who + ': ' : '') + x.text; }
 // The footer: the party's latest rolls (yours included), newest first.
+// A natural 20 or 1 on a d20 ("1d20 [20]", "2d20kh1 [20, (5)]"; dropped dice are in () or ~ ~): 20, 1 or 0.
+function natural(text) {
+  const m = /\b\d*d20(?:k[hl]1)?\s*\[([^\]]*)\]/.exec(text || '');
+  if (!m) return 0;
+  const kept = m[1].split(',').map(x => x.trim()).filter(x => /^\d/.test(x)).map(x => parseInt(x, 10));
+  return kept.length === 1 && (kept[0] === 20 || kept[0] === 1) ? kept[0] : 0;
+}
+// The newest roll flashes gold (20) or red (1) for a moment; your own also buzzes the phone.
+let flashKey = '', flashUntil = 0, flashNat = 0;
+function checkFlash() {
+  if (!feed.length) return;
+  const key = feed[0].time + '|' + feedLine(feed[0]);
+  if (key === flashKey) return;
+  const first = flashKey === '';
+  flashKey = key;
+  const nat = natural(feed[0].text);
+  if (!nat || first) return; // not on the rolls already there when the page opens
+  flashNat = nat;
+  flashUntil = Date.now() + 2500;
+  setTimeout(renderFeed, 2600);
+  const me = sheet && own ? sheet.character.name : '';
+  if (me && feedLine(feed[0]).indexOf(me) === 0 && navigator.vibrate) navigator.vibrate(nat === 20 ? [60, 40, 60] : 200);
+}
 function renderFeed() {
   let r = '';
-  if (feed.length) r = '<div class="last">' + esc(feedLine(feed[0])) + ' <span class="muted small">' + esc(feed[0].time) + '</span></div>' +
+  checkFlash();
+  const flash = Date.now() < flashUntil ? (flashNat === 20 ? ' nat20' : ' nat1') : '';
+  if (feed.length) r = '<div class="last' + flash + '">' + esc(feedLine(feed[0])) + ' <span class="muted small">' + esc(feed[0].time) + '</span></div>' +
     feed.slice(1, 3).map(x => '<div class="muted small">' + esc(feedLine(x)) + '</div>').join('');
   else r = '<span class="muted small">' + (party.some(m => m.own) ? 'Tap a score, save, skill or attack on your sheet to roll. The whole party sees the rolls.' : 'The party\'s rolls show here.') + '</span>';
   if (!appOnline) r = '<div class="small" style="color:var(--warn)">The DM\'s app is closed: your changes are saved and reach the DM when it opens.</div>' + r;
@@ -1339,12 +1393,16 @@ void addSpellInfo(json& spell, const std::string& text) {
     spell["time"] = factFrom(text, "Casting Time");
     spell["range"] = factFrom(text, "Range");
     spell["concentration"] = factFrom(text, "Duration").find("Concentration") != std::string::npos;
+    spell["components"] = factFrom(text, "Components");
     spell["activation"] = static_cast<int>(activationOf(spell["time"].get<std::string>()));
     const auto subtitle = text.find("\n*");
     if (subtitle != std::string::npos) { // "*1st-level evocation*" or "*Level 1 Evocation (Wizard)*"
         const auto end = text.find('*', subtitle + 2);
         spell["school"] = end == std::string::npos ? "" : text.substr(subtitle + 2, end - subtitle - 2);
     }
+    std::string school = spell.value("school", "");
+    spell["ritual"] = school.find("(ritual)") != std::string::npos;
+    if (spell["ritual"].get<bool>()) spell["school"] = trim(school.substr(0, school.find("(ritual)")));
     static const std::pair<const char*, const char*> saves[] = {
         {"Strength saving throw", "STR"},     {"Dexterity saving throw", "DEX"}, {"Constitution saving throw", "CON"},
         {"Intelligence saving throw", "INT"}, {"Wisdom saving throw", "WIS"},    {"Charisma saving throw", "CHA"}};
@@ -1399,7 +1457,8 @@ std::string portraitsJson(const std::vector<Character>& party) {
 }
 
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
-                            const std::vector<std::string>& rolls, bool owner, bool xpLeveling) {
+                            const std::vector<std::string>& rolls, bool owner, bool xpLeveling,
+                            const std::map<std::string, std::string>& conditionText) {
     // The page's own shape (arrays by ability / level / coin), independent of the file format.
     json character{
         {"name", c.name},
@@ -1486,6 +1545,9 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     json spells = json::object();
     for (const auto& s : c.spells)
         if (const auto it = spellText.find(s.name); it != spellText.end()) spells[s.name] = it->second;
+    json conditions = json::object();
+    for (const auto& name : c.conditions)
+        if (const auto it = conditionText.find(name); it != conditionText.end()) conditions[name] = it->second;
     if (!owner) {
         character["notes"] = "";
         character["items"] = json::array();
@@ -1494,6 +1556,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     }
     return json{{"character", character},
                 {"spellText", spells},
+                {"conditionText", conditions},
                 {"rolls", owner ? rolls : std::vector<std::string>()},
                 {"xpLeveling", xpLeveling}}
         .dump();

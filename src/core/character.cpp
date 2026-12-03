@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <regex>
 
 namespace dnd {
 
@@ -229,6 +230,63 @@ CoinSplit splitCoins(const std::array<int, 5>& coins, int people) {
         const int total = std::max(0, coins[i]);
         out.share[i] = people > 0 ? total / people : 0;
         out.remainder[i] = people > 0 ? total % people : total;
+    }
+    return out;
+}
+
+int naturalD20(const std::string& rollText) {
+    static const std::regex d20(R"(\b\d*d20(?:k[hl]1)?\s*\[([^\]]*)\])");
+    std::smatch m;
+    if (!std::regex_search(rollText, m, d20)) return 0;
+    std::vector<int> kept;
+    const std::string dice = m[1].str();
+    std::size_t start = 0;
+    while (start <= dice.size()) {
+        const auto comma = std::min(dice.find(',', start), dice.size());
+        const std::string part = trim(dice.substr(start, comma - start));
+        if (!part.empty() && std::isdigit(static_cast<unsigned char>(part[0]))) kept.push_back(std::atoi(part.c_str()));
+        start = comma + 1;
+    }
+    return kept.size() == 1 && (kept[0] == 20 || kept[0] == 1) ? kept[0] : 0;
+}
+
+std::vector<std::string> partyRecap(const std::vector<Character>& party,
+                                    const std::map<std::string, int>& levelsAtStart,
+                                    const std::vector<std::string>& events, const std::vector<std::string>& rolls) {
+    std::vector<std::string> out;
+    for (const auto& c : party) {
+        std::string state = "HP " + std::to_string(c.hp) + "/" + std::to_string(c.currentMaxHp());
+        if (c.tempHp > 0) state += " (+" + std::to_string(c.tempHp) + " temp)";
+        if (c.hp == 0) state += ", down";
+        for (const auto& condition : c.conditions) state += ", " + condition;
+        if (c.exhaustion > 0) state += ", exhaustion " + std::to_string(c.exhaustion);
+        out.push_back("- **" + c.name + "** (level " + std::to_string(c.level()) + "): " + state);
+        if (const auto it = levelsAtStart.find(c.name); it != levelsAtStart.end() && c.level() > it->second)
+            out.push_back("    - Gained " + std::string(c.level() - it->second == 1 ? "a level" : "levels") + " (" +
+                          std::to_string(it->second) + " → " + std::to_string(c.level()) + ")");
+        const std::string prefix = c.name + " ";
+        for (const auto& e : events)
+            if (e.rfind(prefix, 0) == 0) out.push_back("    - " + e.substr(prefix.size()));
+        int twenties = 0, ones = 0, best = 0;
+        std::string bestWhat;
+        const std::string mine = c.name + ": ";
+        for (const auto& r : rolls) {
+            if (r.rfind(mine, 0) != 0) continue;
+            const int nat = naturalD20(r);
+            twenties += nat == 20;
+            ones += nat == 1;
+            const auto damage = r.find(" damage:");
+            const auto eq = r.rfind("= ");
+            if (damage == std::string::npos || eq == std::string::npos) continue;
+            const int total = std::atoi(r.c_str() + eq + 2);
+            if (total > best) {
+                best = total;
+                bestWhat = r.substr(mine.size(), damage - mine.size());
+            }
+        }
+        if (twenties || ones)
+            out.push_back("    - Natural 20s: " + std::to_string(twenties) + ", natural 1s: " + std::to_string(ones));
+        if (best > 0) out.push_back("    - Biggest hit: " + std::to_string(best) + " damage (" + bestWhat + ")");
     }
     return out;
 }

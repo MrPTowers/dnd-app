@@ -70,6 +70,7 @@ struct SheetState {
     // Player pages
     std::map<std::string, std::vector<std::string>> playerRolls; // token -> latest rolls, newest first
     std::map<std::string, std::string> spellText;                // "name|edition" -> details (markdown)
+    std::map<std::string, std::string> conditionText;            // "name|edition" -> rules (5etools)
     double spellTextAt = 0;                                      // when the cache was started
     int actionFilter = 0;                                        // Actions tab chip (ActionFilter)
     std::map<std::string, dnd::Activation> spellActivation;      // "name|edition" -> from its casting time
@@ -78,13 +79,17 @@ struct SheetState {
         std::string time, range, school, save, dice; // save: "DEX" for a saving throw spell
         bool attack = false;                         // a spell attack
         bool concentration = false;                  // its duration is "Concentration, ..."
+        bool ritual = false;
+        std::string components; // "V, S, M (a pinch of salt)"
     };
     std::string pcPromptName;               // the PC note prompt's character
     int pcPromptLink = -1;                  // the existing PC note picked in it
     bool removePcNote = false;              // the Remove dialog's "also the PC note"
     std::string spellSearch, featureSearch; // filters on the Spells and Features tabs
     int d20Penalty = 0;                     // exhaustion (2024) on the sheet being drawn
-    std::string concCheckFor;               // the character who must make a concentration save (after damage)
+    std::vector<std::string> partyEvents;   // this run's notable events for the party recap ("Icarus took a long rest")
+    std::map<std::string, int> levelsAtStart; // each character's level when this run first saw them
+    std::string concCheckFor;                 // the character who must make a concentration save (after damage)
     int concCheckDc = 0;
     std::map<std::string, SpellRow> spellRows; // "name|edition" -> the table's columns
     std::string levelUpSignature;              // what the level-up data was built for
@@ -115,7 +120,10 @@ void reload(SheetState& s) {
     s.characters = store.active() ? store.campaign->loadCharacters() : std::vector<dnd::Character>{};
     s.xpLeveling = store.active() && dnd::toLower(dnd::trim(store.campaign->property("leveling"))) == "xp";
     s.stamps.clear();
-    for (const auto& c : s.characters) s.stamps.push_back(dnd::fileStamp(c.file));
+    for (const auto& c : s.characters) {
+        s.stamps.push_back(dnd::fileStamp(c.file));
+        s.levelsAtStart.emplace(c.name, c.level()); // the first time only
+    }
     if (!s.characters.empty() &&
         std::none_of(s.characters.begin(), s.characters.end(), [&s](const auto& c) { return c.name == s.selected; }))
         s.selected = s.characters.front().name;
@@ -396,6 +404,33 @@ void DrawIdentity(SheetState& s, dnd::Character& c) { // edit mode (the header b
 
 void DrawResourcePips(SheetState& s, int max, int& used, const char* id);
 
+// A condition's rules from the 5etools data ("" when it isn't loaded or has none).
+const std::string& conditionRules(SheetState& s, const std::string& name, int edition) {
+    const std::string key = name + "|" + std::to_string(edition);
+    auto it = s.conditionText.find(key);
+    if (it == s.conditionText.end()) {
+        const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Condition, name, edition);
+        std::string text = entry ? dnd::nodesMarkdown(entry->body) : "";
+        while (!text.empty() && (text.back() == '\n' || text.back() == ' ')) text.pop_back();
+        it = s.conditionText.emplace(key, text).first;
+    }
+    return it->second;
+}
+
+void conditionTooltip(SheetState& s, const std::string& name, int edition) {
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) return;
+    const std::string& text = conditionRules(s, name, edition);
+    if (text.empty()) return;
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 26, 0));
+    ImGui::BeginTooltip();
+    ImGui::TextColored(palette().accent, "%s", name.c_str());
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+void SpendHitDie(dnd::Character& c, dnd::CharacterClass& k);
+
 // HP changes on the sheet: Undo in the toast, and a concentration save after damage.
 struct HpSnapshot {
     std::string name;
@@ -602,7 +637,12 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     tileButton("t_speed", "Speed", std::to_string(dnd::currentSpeed(c)), c.exhaustion > 0 ? "ft. *" : "ft.", "", "");
     if (c.exhaustion > 0 && ImGui::IsItemHovered()) ImGui::SetTooltip("Exhaustion: %d ft. normally", c.speed);
     tileButton("t_prof", "Proficiency", signedText(c.proficiencyBonus()), "", "", "");
-    tileButton("t_pp", "Passive Perc.", std::to_string(c.passivePerception()), "", "", "");
+    const int insight = 10 + c.skillBonus("Insight"), investigation = 10 + c.skillBonus("Investigation");
+    const std::string passives = "Ins " + std::to_string(insight) + " \xc2\xb7 Inv " + std::to_string(investigation);
+    tileButton("t_pp", "Passive Perc.", std::to_string(c.passivePerception()), passives.c_str(), "", "");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Passive Perception %d\nPassive Insight %d\nPassive Investigation %d", c.passivePerception(),
+                          insight, investigation);
     ImGui::NewLine();
     if (s.editing) {
         bool changed = EditInt("AC", c.armorClass, 0, 40);
@@ -659,6 +699,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         bool closed = false;
         ImGui::PushID(static_cast<int>(i));
         ui::Chip(c.conditions[i].c_str(), p.warning, true, &closed);
+        conditionTooltip(s, c.conditions[i], c.edition);
         ImGui::PopID();
         if (closed) removeCondition = static_cast<int>(i);
         ImGui::SameLine();
@@ -1256,7 +1297,9 @@ const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, con
             if (k == "Casting Time") row.time = v;
             if (k == "Range") row.range = v;
             if (k == "Duration") row.concentration = v.find("Concentration") != std::string::npos;
+            if (k == "Components") row.components = v;
         }
+        row.ritual = e->filters.count("ritual") > 0;
         if (const auto school = e->filters.find("school"); school != e->filters.end()) row.school = school->second;
         row.attack = mentions(e->body, "spell attack");
         static const std::pair<const char*, const char*> saves[] = {
@@ -1268,6 +1311,35 @@ const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, con
         row.dice = firstDice(e->body);
     }
     return s.spellRows[key] = row;
+}
+
+// Concentration and Ritual badges and the components (the material on hover).
+void DrawSpellBadges(const SheetState::SpellRow& row, bool sameLine) {
+    const Palette& p = palette();
+    const auto badge = [&](const char* text, const ImVec4& color, const char* tip) {
+        if (sameLine) ImGui::SameLine(0, ImGui::GetFontSize() * 0.5f);
+        sameLine = true;
+        ImGui::TextColored(color, "%s", text);
+        ui::Tooltip(tip);
+    };
+    if (row.concentration) badge("[C]", p.info, "Concentration");
+    if (row.ritual) badge("[R]", p.accent, "Ritual: can be cast in 10 more minutes without a slot");
+    if (row.components.empty()) return;
+    // "V, S, M (a pinch of salt)" -> "V S M" (the material's text has commas too: only the parts' first letters).
+    std::string shortForm;
+    std::size_t at = 0;
+    while (at < row.components.size()) {
+        const char letter = row.components[at];
+        const bool part =
+            (letter == 'V' || letter == 'S' || letter == 'M') &&
+            (at + 1 == row.components.size() || row.components[at + 1] == ',' || row.components[at + 1] == ' ');
+        if (part) shortForm += (shortForm.empty() ? "" : " ") + std::string(1, letter);
+        if (letter == 'M') break; // the material comes last (before R, which isn't shown)
+        const auto comma = row.components.find(", ", at);
+        if (comma == std::string::npos) break;
+        at = comma + 2;
+    }
+    if (!shortForm.empty()) badge(shortForm.c_str(), p.textMuted, ("Components: " + row.components).c_str());
 }
 
 // View mode: a table per level with its slots in the header row.
@@ -1350,12 +1422,15 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
                 const bool open = s.openSpell == spell.name;
                 if (ImGui::Selectable((spell.name + "##name").c_str(), open, ImGuiSelectableFlags_AllowOverlap))
                     s.openSpell = open ? "" : spell.name;
+                bool line = false;
                 if (!spell.source.empty() || !row.school.empty()) {
                     ImGui::TextColored(
                         p.textMuted, "%s",
                         (row.school + (row.school.empty() || spell.source.empty() ? "" : " \xc2\xb7 ") + spell.source)
                             .c_str());
+                    line = true;
                 }
+                DrawSpellBadges(row, line);
                 ImGui::TableNextColumn();
                 ImGui::TextColored(p.textMuted, "%s", row.time.c_str());
                 ImGui::TableNextColumn();
@@ -1870,7 +1945,6 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     ui::Tooltip("Short rest: spend hit dice, then pact slots and short-rest features come back");
     if (ImGui::BeginPopup("short_rest")) {
         ImGui::TextColored(p.textMuted, "Spend hit dice to heal (each rolls the die + CON), then finish the rest.");
-        const int con = c.modifier(dnd::Con);
         for (std::size_t i = 0; i < c.classes.size(); ++i) {
             auto& k = c.classes[i];
             ImGui::PushID(static_cast<int>(i));
@@ -1879,12 +1953,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
             ImGui::SameLine();
             ImGui::BeginDisabled(left <= 0);
             if (ImGui::SmallButton("Spend one")) {
-                const std::string formula = "1d" + std::to_string(k.hitDie) + (con ? signedText(con) : "");
-                const std::string result = RollInApp(formula, kPage, c.name + ": Hit die");
-                const auto eq = result.rfind("= ");
-                const int healed = eq == std::string::npos ? 0 : std::max(0, std::atoi(result.c_str() + eq + 2));
-                ++k.hitDiceUsed;
-                c.hp = std::min(c.currentMaxHp(), c.hp + healed);
+                SpendHitDie(c, k);
                 markDirty(s);
             }
             ImGui::EndDisabled();
@@ -1893,6 +1962,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         if (ui::PrimaryButton("Finish short rest")) {
             dnd::shortRest(c);
             markDirty(s);
+            s.partyEvents.push_back(c.name + " took a short rest");
             Toast(c.name + " took a short rest", ToastKind::Success);
             ImGui::CloseCurrentPopup();
         }
@@ -1906,6 +1976,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         const auto take = [&](bool all) {
             dnd::longRest(c, all);
             markDirty(s);
+            s.partyEvents.push_back(c.name + " took a long rest");
             Toast(c.name + " took a long rest", ToastKind::Success);
             ImGui::CloseCurrentPopup();
         };
@@ -1991,6 +2062,16 @@ std::string& pcNotePromptFor() {
     return name;
 }
 void AskForPcNote(const std::string& name) { pcNotePromptFor() = name; }
+
+std::vector<std::string> PartyRecapLines() {
+    SheetState& s = state();
+    if (!campaigns().active()) return {};
+    if (s.generation != campaigns().generation && !s.dirty) reload(s);
+    std::vector<std::string> rolls;
+    for (const auto& e : History())
+        if (!e.hidden && e.pageId == kPage) rolls.push_back(e.text);
+    return dnd::partyRecap(s.characters, s.levelsAtStart, s.partyEvents, rolls);
+}
 
 std::vector<std::string> CampaignCharacterNames() {
     SheetState& s = state();
@@ -2163,6 +2244,89 @@ void DrawLevelingControls(SheetState& s) {
     }
 }
 
+// Short rest: roll one hit die of a class (+ CON) and heal that much.
+void SpendHitDie(dnd::Character& c, dnd::CharacterClass& k) {
+    const int con = c.modifier(dnd::Con);
+    const std::string formula = "1d" + std::to_string(k.hitDie) + (con ? signedText(con) : "");
+    const std::string result = RollInApp(formula, kPage, c.name + ": Hit die");
+    const auto eq = result.rfind("= ");
+    const int healed = eq == std::string::npos ? 0 : std::max(0, std::atoi(result.c_str() + eq + 2));
+    ++k.hitDiceUsed;
+    c.hp = std::min(c.currentMaxHp(), c.hp + healed);
+}
+
+void saveAll(SheetState& s) {
+    for (std::size_t i = 0; i < s.characters.size(); ++i) saveNow(s, s.characters[i], i, false);
+}
+
+// Short rest / Long rest for the whole party, from the Party overview.
+void DrawPartyRests(SheetState& s) {
+    const Palette& p = palette();
+    if (ImGui::Button(ICON_FA_MUG_HOT "  Party short rest")) ImGui::OpenPopup("party_short_rest");
+    ui::Tooltip("Everyone takes a short rest: spend hit dice for each, then pact slots and short-rest features "
+                "come back");
+    if (ImGui::BeginPopup("party_short_rest")) {
+        ImGui::TextColored(p.textMuted, "Spend hit dice to heal (each rolls the die + CON), then finish the rest.");
+        for (std::size_t ci = 0; ci < s.characters.size(); ++ci) {
+            auto& c = s.characters[ci];
+            ImGui::PushID(static_cast<int>(ci));
+            ImGui::Spacing();
+            ImGui::Text("%s", c.name.c_str());
+            ImGui::SameLine();
+            ImGui::TextColored(p.textMuted, "HP %d / %d", c.hp, c.currentMaxHp());
+            for (std::size_t i = 0; i < c.classes.size(); ++i) {
+                auto& k = c.classes[i];
+                ImGui::PushID(static_cast<int>(i));
+                const int left = k.level - k.hitDiceUsed;
+                ImGui::Indent();
+                ImGui::TextColored(p.textMuted, "%s: %d of %d d%d left", k.name.c_str(), left, k.level, k.hitDie);
+                ImGui::SameLine();
+                ImGui::BeginDisabled(left <= 0 || c.hp >= c.currentMaxHp());
+                if (ImGui::SmallButton("Spend one")) {
+                    SpendHitDie(c, k);
+                    saveNow(s, c, ci, false);
+                }
+                ImGui::EndDisabled();
+                ImGui::Unindent();
+                ImGui::PopID();
+            }
+            ImGui::PopID();
+        }
+        ImGui::Spacing();
+        if (ui::PrimaryButton("Finish short rest for everyone")) {
+            for (auto& c : s.characters) {
+                dnd::shortRest(c);
+                s.partyEvents.push_back(c.name + " took a short rest");
+            }
+            saveAll(s);
+            Toast("The party took a short rest", ToastKind::Success);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(ICON_FA_BED "  Party long rest")) ImGui::OpenPopup("party_long_rest");
+    ui::Tooltip("Everyone takes a long rest: HP, slots, features and hit dice");
+    if (ImGui::BeginPopup("party_long_rest")) {
+        ImGui::TextColored(p.textMuted, "Hit dice back on this long rest, for everyone:");
+        const auto take = [&](bool all) {
+            for (auto& c : s.characters) {
+                dnd::longRest(c, all);
+                s.partyEvents.push_back(c.name + " took a long rest");
+            }
+            saveAll(s);
+            Toast("The party took a long rest", ToastKind::Success);
+            ImGui::CloseCurrentPopup();
+        };
+        const bool newer = std::any_of(s.characters.begin(), s.characters.end(),
+                                       [](const dnd::Character& c) { return c.edition == 2024; });
+        if (ui::PrimaryButton(newer ? "All of them (2024)" : "Half of them (2014)")) take(newer);
+        ImGui::SameLine();
+        if (ImGui::Button(newer ? "Half of them (2014)" : "All of them (2024)")) take(!newer);
+        ImGui::EndPopup();
+    }
+}
+
 void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
@@ -2173,6 +2337,10 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
         ImGui::SameLine();
         if (ImGui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Pop out")) s.partyWindow = true;
         ui::Tooltip("Open the party overview in its own window");
+    }
+    if (!s.characters.empty()) {
+        ImGui::SameLine();
+        DrawPartyRests(s);
     }
     DrawLevelingControls(s);
     if (s.characters.empty()) {
@@ -2233,6 +2401,7 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
             for (std::size_t i = 0; i < c.conditions.size(); ++i) {
                 if (i > 0) ImGui::SameLine();
                 ui::Chip(c.conditions[i].c_str(), p.warning);
+                conditionTooltip(s, c.conditions[i], c.edition);
             }
         }
         if (!c.languages.empty()) {
@@ -2451,6 +2620,7 @@ void CharactersTick() {
             } else {
                 Toast(ICON_FA_USER "  " + c.name + " " + result.summary, ToastKind::Info);
                 LogCombatEvent(c.name + " " + result.summary);
+                s.partyEvents.push_back(c.name + " " + result.summary);
             }
         }
         if (action.offline) ++s.offlineChanges;
@@ -2472,6 +2642,7 @@ void CharactersTick() {
     s.publishedAt = now;
     if (now - s.spellTextAt > 60) { // spells missing before the 5etools data loaded get another look
         s.spellText.clear();
+        s.conditionText.clear();
         s.spellTextAt = now;
     }
     std::vector<dnd::PartySheet> party;
@@ -2486,9 +2657,14 @@ void CharactersTick() {
             }
             if (!cached->second.empty()) spellText[spell.name] = cached->second;
         }
-        dnd::PartySheet sheet{c.playerToken, "", dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling)};
+        std::map<std::string, std::string> conditionText;
+        for (const auto& name : c.conditions)
+            if (const std::string& text = conditionRules(s, name, c.edition); !text.empty()) conditionText[name] = text;
+        dnd::PartySheet sheet{c.playerToken, "",
+                              dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling, conditionText)};
         if (!c.playerToken.empty())
-            sheet.ownerJson = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling);
+            sheet.ownerJson =
+                dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling, conditionText);
         party.push_back(std::move(sheet));
     }
     // What Level up on the player pages needs (rebuilt when the party's classes change).

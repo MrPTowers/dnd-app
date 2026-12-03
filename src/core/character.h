@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -188,6 +189,17 @@ struct CoinSplit {
     std::array<int, 5> share{}, remainder{};
 };
 CoinSplit splitCoins(const std::array<int, 5>& coins, int people);
+
+// A natural 20 or 1 in a roll's text ("1d20 [20] + 5 = 25", "2d20kh1 [20, (4)]"): 20, 1 or 0.
+int naturalD20(const std::string& rollText);
+
+// The session's party recap, as markdown bullets for the session note: each character's state at
+// the end (HP, conditions, exhaustion), levels gained since `levelsAtStart`, the `events` that
+// start with their name ("Icarus took a long rest"), natural 20s and 1s and the biggest damage roll
+// among `rolls` (roll texts: "Icarus: Longsword damage: 1d8 [6] + 3 = 9").
+std::vector<std::string> partyRecap(const std::vector<Character>& party,
+                                    const std::map<std::string, int>& levelsAtStart,
+                                    const std::vector<std::string>& events, const std::vector<std::string>& rolls);
 int ammunitionFor(const Character& c, const CharacterAttack& a);
 // XP leveling: the experience needed to reach `level` (0 for level 1; -1 past 20), and the level an
 // amount of experience reaches.

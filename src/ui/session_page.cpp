@@ -256,6 +256,11 @@ void DrawSessionPage(ToolContext& ctx) {
             if (ImGui::Button(ICON_FA_CLOCK_ROTATE_LEFT "  Last session")) OpenNoteInBrowser(ctx, sessions.back().path);
         }
     }
+    if (!CampaignCharacterNames().empty()) {
+        if (ImGui::Button(ICON_FA_USERS "  Add party recap")) AppendToSession("Party recap", PartyRecapLines());
+        ui::Tooltip("Adds each character's HP and conditions now, levels gained, rests, natural 20s and 1s and "
+                    "their biggest hit to today's session note");
+    }
     DrawSessionTimer();
     ui::EndCard();
     ImGui::Spacing();

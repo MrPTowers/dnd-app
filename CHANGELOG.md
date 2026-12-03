@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.29.2 - 2026-12-03
+
+- Quick wins, third set (#190):
+  - **Party rests:** Party short rest and Party long rest on the Party overview. The short rest lets you spend hit dice for each character before finishing; the long rest asks the half/all hit dice question once for everyone.
+  - **Condition rules:** hovering a condition chip on the sheet or a party card shows its rules from the 5etools data. On the player page, tap the condition (marked ⓘ) to read them.
+  - **Spell badges:** the spells table shows C (concentration) and R (ritual) badges and the components (V S M, with the material on hover or tap), in the app and on the page. Ritual spells come from the 5etools data.
+  - **More passive scores:** passive Insight and Investigation on the sheet (under passive Perception) and as tiles on the player page.
+  - **Natural 20s and 1s on the page:** the newest roll flashes gold for a natural 20 and red for a natural 1, and your own roll vibrates phones that support it.
+  - **Party recap:** Add party recap on the Session page writes each character's HP, conditions and exhaustion, levels gained, rests and other changes, natural 20s and 1s and their biggest hit to today's session note.
+
 ## 0.29.1 - 2026-12-03
 
 - More small improvements (#189):
