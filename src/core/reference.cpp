@@ -315,6 +315,8 @@ void addSpells(ReferenceData& data, const json& file, std::map<std::string, std:
         const int level = num(s, "level");
         const std::string school = schoolName(str(s, "school"));
         r.subtitle = level == 0 ? school + " cantrip" : ordinal(level) + "-level " + toLower(school);
+        const bool ritual = s.contains("meta") && s["meta"].is_object() && s["meta"].value("ritual", false);
+        if (ritual) r.subtitle += " (ritual)";
         r.facts.emplace_back("Casting Time", timeText(s.value("time", json::array())));
         if (s.contains("range")) r.facts.emplace_back("Range", rangeText(s["range"]));
         if (s.contains("components")) r.facts.emplace_back("Components", componentsText(s["components"]));
@@ -332,6 +334,7 @@ void addSpells(ReferenceData& data, const json& file, std::map<std::string, std:
         r.filters["level"] = level == 0 ? "Cantrip" : std::to_string(level);
         r.filters["school"] = school;
         r.filters["class"] = classList;
+        if (ritual) r.filters["ritual"] = "Yes";
         data.entries.push_back(std::move(r));
     }
 }

@@ -29,9 +29,11 @@ std::string newPlayerToken();
 // derived numbers. `spellText` maps a spell name to its details (markdown); `rolls` are the
 // player's latest rolls, most recent first. The public version (for the rest of the party) leaves
 // out notes, inventory, money, saved rolls and latest rolls. `xpLeveling`: the campaign levels by XP
-// (the page shows progress to the next level), else by milestone.
+// (the page shows progress to the next level), else by milestone. `conditionText` maps a condition
+// to its rules (shown when a player taps the chip).
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
-                            const std::vector<std::string>& rolls, bool owner = true, bool xpLeveling = false);
+                            const std::vector<std::string>& rolls, bool owner = true, bool xpLeveling = false,
+                            const std::map<std::string, std::string>& conditionText = {});
 
 // One roll in the party's roll feed (shown on every player page).
 struct FeedRoll {

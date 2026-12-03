@@ -306,3 +306,30 @@ TEST(coins_split_evenly) {
     CHECK(split.share[4] == 0 && split.remainder[4] == 1);
     CHECK(dnd::splitCoins({5, 0, 0, 0, 0}, 0).remainder[0] == 5);
 }
+
+TEST(party_recap_lines) {
+    dnd::Character a;
+    a.name = "Leif";
+    a.classes = {{"Sorcerer", "", 4, 6, 0}};
+    a.maxHp = 30;
+    a.hp = 12;
+    a.conditions = {"Poisoned"};
+    a.exhaustion = 1;
+    dnd::Character b;
+    b.name = "Brin";
+    b.maxHp = b.hp = 20;
+    const auto lines =
+        dnd::partyRecap({a, b}, {{"Leif", 3}, {"Brin", 1}}, {"Leif took a long rest", "Brin took a short rest"},
+                        {"Leif: Fire Bolt attack: 1d20 [20] + 5 = 25", "Leif: Fire Bolt damage: 2d10 [9, 8] = 17",
+                         "Leif: Fireball damage: 8d6 [6, 5, 4, 3, 2, 1, 6, 5] = 32",
+                         "Leif: Stealth: 2d20kh1 [1, (1)] + 1 = 2", "Brin: Athletics: 1d20 [12] + 4 = 16"});
+    std::string text;
+    for (const auto& l : lines) text += l + "\n";
+    CHECK(text.find("**Leif** (level 4): HP 12/30, Poisoned, exhaustion 1") != std::string::npos);
+    CHECK(text.find("Gained a level (3 → 4)") != std::string::npos);
+    CHECK(text.find("    - took a long rest") != std::string::npos);
+    CHECK(text.find("Natural 20s: 1, natural 1s: 1") != std::string::npos);
+    CHECK(text.find("Biggest hit: 32 damage (Fireball)") != std::string::npos);
+    CHECK(text.find("**Brin** (level 1): HP 20/20\n    - took a short rest\n") != std::string::npos);
+    CHECK(dnd::naturalD20("2d20kl1 [~20~, 1]") == 1 && dnd::naturalD20("1d8 [1]") == 0);
+}
