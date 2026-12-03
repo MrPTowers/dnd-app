@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.30.0 - 2026-12-03
+
+Release: quick wins. Sheets track exhaustion levels, ammunition (optional), encumbrance (per campaign) and attunement, and gain search on the Spells and Features tabs, spell badges, more passive scores, DM-only notes, temp HP on the HP bars and critical damage after a natural 20 (max + roll or double dice, per campaign). The Party overview adds party rests, coin splits from Loot, caster numbers and resource pips. Short rests offer Arcane and Natural Recovery. The player page gets a light parchment theme, condition rules, natural 20/1 highlights, a notes preview and death saves on the Table tab. The Session page can add a party recap to the session note, and the encounter tracker shows portraits and breaks initiative ties. See 0.29.1 to 0.29.4 for details.
+
 ## 0.29.4 - 2026-12-03
 
 - Quick wins, fifth set (#192):
