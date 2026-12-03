@@ -556,6 +556,22 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
         for (const auto& w : start.value("weapons", json::array())) weapons.push_back(inlineText(w));
         if (!armor.empty()) r.facts.emplace_back("Armor", join(armor));
         if (!weapons.empty()) r.facts.emplace_back("Weapons", join(weapons));
+        // Prepared spells: a formula (2014: "<$level$> + <$wis_mod$>") or a number per level (2024).
+        const std::string formula = str(c, "preparedSpells");
+        if (!formula.empty()) {
+            const bool half = formula.find("/ 2") != std::string::npos;
+            std::string ability;
+            for (const char* a : {"str", "dex", "con", "int", "wis", "cha"})
+                if (formula.find(std::string("<$") + a + "_mod$>") != std::string::npos) ability = abilityName(a);
+            if (!ability.empty())
+                r.facts.emplace_back("Prepared Spells", std::string(half ? "Half your level" : "Your level") + " + " +
+                                                            ability + " modifier");
+        } else if (c.contains("preparedSpellsProgression") && c["preparedSpellsProgression"].is_array()) {
+            std::string list;
+            for (const auto& n : c["preparedSpellsProgression"])
+                if (n.is_number_integer()) list += (list.empty() ? "" : ", ") + std::to_string(n.get<int>());
+            if (!list.empty()) r.facts.emplace_back("Prepared Spells", list + " (by level)");
+        }
         r.subtitle = "Class";
         // Features by level.
         std::vector<const json*> own;

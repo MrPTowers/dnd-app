@@ -209,3 +209,15 @@ TEST(xp_leveling_thresholds) {
     CHECK(dnd::levelForXp(0) == 1 && dnd::levelForXp(299) == 1 && dnd::levelForXp(300) == 2);
     CHECK(dnd::levelForXp(2700) == 4 && dnd::levelForXp(9999999) == 20);
 }
+
+TEST(manage_spells_actions) {
+    dnd::Character c;
+    dnd::applyPlayerAction(c, R"({"op":"prepare","name":"Shield","level":1,"source":"Wizard","prepared":true})");
+    CHECK(c.spells.size() == 1 && c.spells[0].prepared && c.spells[0].level == 1 && c.spells[0].source == "Wizard");
+    dnd::applyPlayerAction(c, R"({"op":"prepare","name":"shield","prepared":false})");
+    CHECK(c.spells.size() == 1 && !c.spells[0].prepared);
+    dnd::applyPlayerAction(c, R"({"op":"prepare","name":"Light","level":0,"prepared":true})");
+    CHECK(c.spells.size() == 2 && !c.spells[1].prepared); // a cantrip is known, not prepared
+    dnd::applyPlayerAction(c, R"({"op":"removeSpell","name":"Shield"})");
+    CHECK(c.spells.size() == 1 && c.spells[0].name == "Light");
+}

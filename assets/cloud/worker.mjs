@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 6;
+export const VERSION = 7;
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -357,6 +357,23 @@ export function applyAction(c, a) {
       if ((i = index(a, c.items)) < 0) return false;
       c.items.splice(i, 1);
       return true;
+    case 'prepare': { // Manage spells: by name; preparing one that isn't on the sheet adds it
+      const name = str(a.name, 120);
+      if (!name || typeof a.prepared !== 'boolean') return false;
+      const s = c.spells.find(x => x.name.toLowerCase() === name.toLowerCase());
+      if (s) { s.prepared = a.prepared; return true; }
+      if (!a.prepared || c.spells.length >= 1000) return false;
+      const level = isInt(a.level) ? clamp(Math.floor(a.level), 0, 9) : 0;
+      c.spells.push({ name, level, prepared: level > 0, alwaysPrepared: false, source: str(a.source, 60) || '', notes: '' });
+      return true;
+    }
+    case 'removeSpell': {
+      const name = str(a.name, 120);
+      const at = c.spells.findIndex(x => x.name.toLowerCase() === String(name).toLowerCase());
+      if (at < 0) return false;
+      c.spells.splice(at, 1);
+      return true;
+    }
     case 'addRoll': {
       const formula = str(a.formula, 100), name = str(a.name, 60) || formula;
       if (!formula || rollError(formula) || c.customRolls.length >= 100) return false;
