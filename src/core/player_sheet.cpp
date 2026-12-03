@@ -97,11 +97,21 @@ body.feedopen #feed { transform:none; }
 #feedBtn { position:fixed; right:12px; top:12px; z-index:4; border-radius:999px; }
 body.feedopen #feedBtn { display:none; }
 #rolls { cursor:pointer; }
+#dice { position:fixed; top:0; left:0; bottom:0; width:19em; max-width:85vw; z-index:5; background:var(--surface);
+        border-right:1px solid var(--frame); padding:12px 14px 2em; overflow-y:auto; transform:translateX(-100%); transition:transform .2s; }
+#dice .head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+#dice .head h2 { margin:0; }
+#dice .die { min-width:3.2em; }
+body.diceopen #dice { transform:none; }
+#diceBtn { position:fixed; left:12px; top:12px; z-index:4; border-radius:999px; }
+body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { display:none; }
 @media (min-width:1200px) {
   body.feedopen main { max-width:calc(60em + 19em); padding-right:calc(19em + 16px); }
+  body.diceopen.canroll main { max-width:calc(60em + 19em); padding-left:calc(19em + 16px); }
+  body.feedopen.diceopen.canroll main { max-width:calc(60em + 38em); }
   body.feedopen #rolls { display:none; }
 }
-@media (max-width:1199px) { body.feedopen::before { content:''; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:4; } }
+@media (max-width:1199px) { body.feedopen::before, body.diceopen.canroll::before { content:''; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:4; } }
 .mini { display:none; }
 @media (max-width:560px) {
   main { padding:8px 10px 7em; }
@@ -114,6 +124,7 @@ body.feedopen #feedBtn { display:none; }
   .mini b { font-family:Georgia, serif; color:var(--accent); }
   .mini .hpbar { flex:1; margin:0; }
   #feedBtn { display:none; }
+  #diceBtn { top:auto; bottom:6.5em; }
 }
 #rolls .last { font-family:Georgia, serif; font-size:1.2em; color:var(--accent); }
 .seg button { border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
@@ -167,6 +178,8 @@ label.c { display:inline-flex; gap:4px; align-items:center; margin:4px 8px 4px 0
 <body><main id="app"><p class="muted">Loading...</p></main>
 <div id="rolls" onclick="toggleFeed(true)"></div>
 <button id="feedBtn" onclick="toggleFeed(true)">Rolls</button>
+<button id="diceBtn" onclick="toggleDice(true)">Dice</button>
+<aside id="dice"><div class="head"><h2>Dice</h2><button class="link" onclick="toggleDice(false)" title="Hide">×</button></div><div id="diceSide"></div></aside>
 <aside id="feed"><div class="head"><h2>Party rolls</h2><button class="link" onclick="toggleFeed(false)" title="Hide">×</button></div><div id="feedSide"></div></aside>
 <script>
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -466,7 +479,7 @@ function actions(c) {
     if (c.customRolls.length) {
       h += '<h2>Other</h2>';
       for (const r of c.customRolls) h += '<div class="row item"><span class="grow">' + esc(r.name) + '</span>' + rollBox(r.formula, r.name, r.formula) + '</div>';
-    } else if (f === 5) h += '<p class="muted">No saved rolls. Save some on the Dice tab.</p>';
+    } else if (f === 5) h += '<p class="muted">No saved rolls. Save some in the Dice sidebar.</p>';
   }
   if (f === 0 || f === 6) {
     if (c.resources.length) {
@@ -714,24 +727,24 @@ function render() {
   if (!sheet) {
     document.title = 'Table';
     document.getElementById('app').innerHTML = h + '<div class="card">' + table() + '</div>';
-    renderFeed();
+    renderFeed(); renderDice();
     return;
   }
   const c = sheet.character, d = derive(c);
   document.title = c.name;
   if (editing && (!own || editing.name !== c.name)) editing = null;
   if (lvl && (!own || lvl.name !== c.name)) lvl = null;
-  if (lvl) { document.getElementById('app').innerHTML = h + levelUpForm(); renderFeed(); return; }
-  if (editing) { document.getElementById('app').innerHTML = h + editForm(); renderFeed(); return; }
-  const tabs = own ? [['actions','Actions'], ['dice','Dice'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes']]
+  if (lvl) { document.getElementById('app').innerHTML = h + levelUpForm(); renderFeed(); renderDice(); return; }
+  if (editing) { document.getElementById('app').innerHTML = h + editForm(); renderFeed(); renderDice(); return; }
+  const tabs = own ? [['actions','Actions'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes']]
                    : [['actions','Actions'], ['spells','Spells'], ['features','Features']];
   const t = tabs.some(x => x[0] === tab) ? tab : 'actions';
   h += '<div class="' + (own ? '' : 'ro') + '">' + header(c, d) + numbers(c, d) + '<div class="tabs">' +
     tabs.map(([id, label]) => '<button class="' + (t === id ? 'on' : '') + '" onclick="setTab(\'' + id + '\')">' + label + '</button>').join('') + '</div><div class="card">';
-  h += t === 'actions' ? actions(c) : t === 'dice' ? dice(c) : t === 'spells' ? spells(c, d) : t === 'inventory' ? inventory(c) :
+  h += t === 'actions' ? actions(c) : t === 'spells' ? spells(c, d) : t === 'inventory' ? inventory(c) :
        t === 'features' ? features(c) : notes(c);
   document.getElementById('app').innerHTML = h + '</div></div>';
-  renderFeed();
+  renderFeed(); renderDice();
 }
 function setTop(name) { shown = name; try { localStorage.setItem('shown', name); } catch (e) {} render(); window.scrollTo(0, 0); }
 function feedLine(x) { return (x.who ? x.who + ': ' : '') + x.text; }
@@ -753,13 +766,29 @@ function toggleFeed(on) {
   document.body.classList.toggle('feedopen', on);
   try { localStorage.setItem('feedOpen', on ? '1' : '0'); } catch (e) {}
 }
-document.addEventListener('click', e => { // a tap beside the slide-in closes it
-  if (window.innerWidth < 1200 && document.body.classList.contains('feedopen') && !e.target.closest('#feed, #rolls, #feedBtn')) toggleFeed(false);
+// The dice roller: a sidebar on the left (your own sheet only), like the feed on the right.
+function toggleDice(on) {
+  document.body.classList.toggle('diceopen', on);
+  try { localStorage.setItem('diceOpen', on ? '1' : '0'); } catch (e) {}
+}
+function renderDice() {
+  const el = document.getElementById('diceSide');
+  document.body.classList.toggle('canroll', !!(sheet && own && !lvl && !editing));
+  if (!el || !sheet || !own) return;
+  const a = document.activeElement;
+  if (a && a.id === 'formula') return; // typing a formula
+  el.innerHTML = dice(sheet.character);
+}
+document.addEventListener('click', e => { // a tap beside a slide-in closes it
+  if (window.innerWidth >= 1200 || !e.target.closest) return;
+  if (document.body.classList.contains('feedopen') && !e.target.closest('#feed, #rolls, #feedBtn')) toggleFeed(false);
+  if (document.body.classList.contains('diceopen') && !e.target.closest('#dice, #diceBtn')) toggleDice(false);
 });
 (function () {
-  let stored = null;
-  try { stored = localStorage.getItem('feedOpen'); } catch (e) {}
+  let stored = null, dice = null;
+  try { stored = localStorage.getItem('feedOpen'); dice = localStorage.getItem('diceOpen'); } catch (e) {}
   if (stored === '1' || (stored === null && window.innerWidth >= 1200)) document.body.classList.add('feedopen');
+  if (dice === '1' || (dice === null && window.innerWidth >= 1200)) document.body.classList.add('diceopen');
 })();
 function feedList() {
   if (!feed.length) return '<p class="muted small">No rolls yet.</p>';

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.28.14 - 2026-12-03
+
+- The player page's dice roller moved into a sidebar on the left (#177), mirroring the party rolls on the right. It holds the dice tray, modifier, formula box, saved rolls and your latest rolls, and replaces the Dice tab. It's open by default on wide screens and remembers whether you closed it. On phones it slides in from a Dice button. It only shows on your own character.
+
 ## 0.28.13 - 2026-12-03
 
 - Temporary changes to max HP, like Aid or a max HP reduction (#176). Use the Max HP button next to Temp, on the sheet and the player page. Raising the maximum raises current HP by as much; lowering it caps them. The sheet shows "26 / 29 (+5 max)", the encounter tracker uses the changed maximum, and a long rest ends the change. Also works on the cloud page while the app is closed.
