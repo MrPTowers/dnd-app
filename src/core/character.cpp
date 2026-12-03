@@ -234,6 +234,46 @@ CoinSplit splitCoins(const std::array<int, 5>& coins, int people) {
     return out;
 }
 
+SlotRecovery slotRecovery(const Character& c) {
+    SlotRecovery out;
+    static const std::pair<const char*, const char*> kFeatures[] = {{"Arcane Recovery", "Wizard"},
+                                                                    {"Natural Recovery", "Druid"}};
+    for (const auto& [feature, cls] : kFeatures) {
+        const bool has = std::any_of(c.features.begin(), c.features.end(),
+                                     [&](const CharacterFeature& f) { return containsIgnoreCase(f.name, feature); });
+        if (!has) continue;
+        for (const auto& k : c.classes)
+            if (equalsIgnoreCase(k.name, cls)) out.budget = (k.level + 1) / 2;
+        if (out.budget == 0) continue;
+        out.feature = feature;
+        for (std::size_t i = 0; i < c.resources.size(); ++i)
+            if (containsIgnoreCase(c.resources[i].name, feature)) out.resource = static_cast<int>(i);
+        if (out.resource >= 0 && c.resources[static_cast<std::size_t>(out.resource)].used >=
+                                     c.resources[static_cast<std::size_t>(out.resource)].max)
+            out.budget = 0; // already used since the last long rest
+        return out;
+    }
+    return out;
+}
+
+bool recoverSlots(Character& c, const std::vector<int>& levels) {
+    const SlotRecovery rule = slotRecovery(c);
+    if (!rule.available() || levels.empty()) return false;
+    std::array<int, 9> used = c.slotsUsed;
+    int total = 0;
+    for (const int level : levels) {
+        if (level < 1 || level > rule.maxLevel) return false;
+        auto& u = used[static_cast<std::size_t>(level - 1)];
+        if (u <= 0) return false;
+        --u;
+        total += level;
+    }
+    if (total > rule.budget) return false;
+    c.slotsUsed = used;
+    if (rule.resource >= 0) ++c.resources[static_cast<std::size_t>(rule.resource)].used;
+    return true;
+}
+
 int naturalD20(const std::string& rollText) {
     static const std::regex d20(R"(\b\d*d20(?:k[hl]1)?\s*\[([^\]]*)\])");
     std::smatch m;

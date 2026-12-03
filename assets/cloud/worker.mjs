@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 9;
+export const VERSION = 10;
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -264,6 +264,18 @@ export function publicSheet(owner) {
 // ---- the same rules as the app's applyPlayerAction (core/player_sheet.cpp) ------------------------
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const isInt = v => typeof v === 'number' && Number.isFinite(v);
+// Short-rest slot recovery, as core slotRecovery: {budget, resource} or null.
+function slotRecovery(c) {
+  for (const [feature, cls] of [['arcane recovery', 'wizard'], ['natural recovery', 'druid']]) {
+    if (!(c.features || []).some(f => (f.name || '').toLowerCase().includes(feature))) continue;
+    const k = (c.classes || []).find(k => (k.name || '').toLowerCase() === cls);
+    if (!k) continue;
+    const resource = (c.resources || []).filter(r => (r.name || '').toLowerCase().includes(feature)).pop() || null;
+    if (resource && resource.used >= resource.max) return null;
+    return {budget: Math.floor((k.level + 1) / 2), resource};
+  }
+  return null;
+}
 // Max HP with the temporary change (see the app's Character::currentMaxHp).
 // Concentration ends at 0 HP or when incapacitated (see the app's checkConcentration).
 const endConcentration = c => {
@@ -336,6 +348,21 @@ export function applyAction(c, a) {
       if (!isInt(a.index) || !it) return false;
       it.quantity += Math.floor((it.spent || 0) / 2);
       it.spent = 0;
+      return true;
+    }
+    case 'recoverSlots': { // Arcane / Natural Recovery (core slotRecovery)
+      const rule = slotRecovery(c);
+      if (!rule || !Array.isArray(a.levels) || !a.levels.length || a.levels.length > 20) return false;
+      const used = c.slotsUsed.slice();
+      let total = 0;
+      for (const l of a.levels) {
+        if (!isInt(l) || l < 1 || l > 5 || used[l - 1] <= 0) return false;
+        used[l - 1]--;
+        total += l;
+      }
+      if (total > rule.budget) return false;
+      c.slotsUsed = used;
+      if (rule.resource) rule.resource.used++;
       return true;
     }
     case 'trackAmmo':

@@ -34,6 +34,7 @@ json combatantJson(const Combatant& c) {
             {"name", c.name},
             {"initiativeModifier", c.initiativeModifier},
             {"initiative", c.initiative},
+            {"tieBreak", c.tieBreak},
             {"maxHp", c.maxHp},
             {"hp", c.hp},
             {"armorClass", c.armorClass},
@@ -49,6 +50,7 @@ Combatant combatantFrom(const json& j) {
     c.name = j.value("name", std::string("?"));
     c.initiativeModifier = j.value("initiativeModifier", 0);
     c.initiative = j.value("initiative", 0);
+    c.tieBreak = j.value("tieBreak", 0);
     c.maxHp = std::max(1, j.value("maxHp", 1));
     c.hp = std::clamp(j.value("hp", c.maxHp), 0, c.maxHp);
     c.armorClass = j.value("armorClass", 10);

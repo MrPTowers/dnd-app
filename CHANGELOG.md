@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.29.3 - 2026-12-03
+
+- Quick wins, fourth set (#191):
+  - **Encumbrance:** an Encumbrance switch on the Inventory tab, per campaign and off by default. When it's on, the app and the player page show carried weight against carrying capacity (STR x 15) and warn when a character is over it.
+  - **Attunement limit:** the Inventory tab shows how many items are attuned (3 at most) and warns when there are more, in the app and on the page.
+  - **Slot recovery on a short rest:** Arcane Recovery (wizards) and Natural Recovery (Circle of the Land druids) show in the short rest panel in the app and on the page. Pick spent slots worth up to half the class level (none above level 5). It uses the feature's limited-use tracker when the sheet has one.
+  - **Dying allies:** death saves show on the page's Table tab and in the Player View window when a character is at 0 HP (the party cards already showed them).
+  - **Notes preview on the page:** the Notes tab switches between Edit and a rendered markdown Preview.
+  - **Initiative ties:** the encounter tracker breaks ties by initiative modifier (DEX), then by a d20 roll-off made when the combatant is added. Manual reordering still works.
+
 ## 0.29.2 - 2026-12-03
 
 - Quick wins, third set (#190):

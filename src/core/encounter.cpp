@@ -3,6 +3,7 @@
 #include "core/text.h"
 
 #include <algorithm>
+#include <random>
 
 namespace dnd {
 
@@ -21,6 +22,10 @@ const ConditionTimer* Combatant::timerFor(std::size_t index) const {
 
 int Encounter::add(Combatant combatant) {
     combatant.id = nextId_++;
+    if (combatant.tieBreak == 0) {
+        static std::mt19937 gen{std::random_device{}()};
+        combatant.tieBreak = std::uniform_int_distribution<int>(1, 20)(gen);
+    }
     combatant.maxHp = std::max(1, combatant.maxHp);
     combatant.hp = std::clamp(combatant.hp, 0, combatant.maxHp);
     combatants_.push_back(std::move(combatant));
@@ -102,6 +107,7 @@ void Encounter::sortByInitiative() {
         if (a.initiative != b.initiative) return a.initiative > b.initiative;
         if (a.isLair != b.isLair) return b.isLair; // lair actions lose initiative ties
         if (a.initiativeModifier != b.initiativeModifier) return a.initiativeModifier > b.initiativeModifier;
+        if (a.tieBreak != b.tieBreak) return a.tieBreak > b.tieBreak; // the roll-off
         return a.name < b.name;
     });
     setActiveById(keepId);

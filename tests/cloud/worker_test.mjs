@@ -84,6 +84,11 @@ test('rules match the app', () => {
   assert.ok(applyAction(c, { op: 'ammo', index: 0, delta: 1 }) && c.items[0].quantity === 2 && c.items[0].spent === 1);
   assert.ok(applyAction(c, { op: 'recoverAmmo', index: 0 }) && c.items[0].quantity === 2 && c.items[0].spent === 0);
   assert.ok(applyAction(c, { op: 'trackAmmo', on: true }) && c.trackAmmo === true);
+  c.classes = [{ name: 'Wizard', level: 3, hitDie: 6, hitDiceUsed: 0 }];
+  c.features = [{ name: 'Arcane Recovery', source: 'Wizard 1', text: '' }];
+  c.slotsUsed = [2, 1, 0, 0, 0, 0, 0, 0, 0];
+  assert.ok(!applyAction(c, { op: 'recoverSlots', levels: [2, 1] })); // 3 levels: over the budget of 2
+  assert.ok(applyAction(c, { op: 'recoverSlots', levels: [1, 1] }) && c.slotsUsed[0] === 0 && c.slotsUsed[1] === 1);
   assert.ok(!applyAction(c, { op: 'set', field: 'armorClass', value: 30 }));
   assert.ok(!applyAction(c, { op: 'coins', index: 9, value: 3 }));
 });

@@ -329,6 +329,13 @@ void drawCombat(const dnd::PlayerView& view, float scale) {
             centerY(ImGui::GetFontSize());
             ImGui::TextColored(healthColor(e.healthLevel), ICON_FA_HEART "  %s", e.health.c_str());
         }
+        if (e.player && e.down) {
+            ImGui::SameLine(0, ImGui::GetFontSize() * 1.2f);
+            centerY(ImGui::GetFontSize());
+            const char* state = e.deathSuccesses >= 3 ? "stable" : e.deathFailures >= 3 ? "dead" : "dying";
+            ImGui::TextColored(p.danger, "Death saves %d / %d (%s)", e.deathSuccesses, e.deathFailures, state);
+            ui::Tooltip("Successes / failures");
+        }
         for (const auto& c : e.conditions) {
             ImGui::SameLine(0, ImGui::GetFontSize() * 0.6f);
             centerY(ImGui::GetFrameHeight());
