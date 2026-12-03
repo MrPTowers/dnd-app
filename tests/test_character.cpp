@@ -157,3 +157,19 @@ TEST(character_feature_groups) {
     CHECK(dnd::featureGroup(c, {"Discovery", "Hermit", ""}) == G::Background);
     CHECK(dnd::featureGroup(c, {"Blessing", "", ""}) == G::Other);
 }
+
+TEST(character_portraits) {
+    const std::string url = "https://www.dndbeyond.com/avatars/19/100/6363.jpeg?width=350&height=350&auto=webp";
+    CHECK(dnd::isWebPortrait(url) && !dnd::isWebPortrait("portraits/a.png"));
+    CHECK(dnd::portraitDownloadUrl(url) == "https://www.dndbeyond.com/avatars/19/100/6363.jpeg?width=350&height=350");
+    CHECK(dnd::portraitDownloadUrl("https://x/a.png?auto=webp") == "https://x/a.png");
+    CHECK(dnd::portraitFileFor("Icarus Vale", url) == "portraits/Icarus_Vale.jpeg");
+    CHECK(dnd::portraitFileFor("Brin", "https://x/a.PNG") == "portraits/Brin.png");
+    CHECK(dnd::portraitFileFor("Brin", "https://x/avatar") == "portraits/Brin.jpeg");
+    dnd::Character c;
+    c.file = "/v/Characters/Brin.json";
+    c.portrait = url;
+    CHECK(dnd::portraitPath(c).empty());
+    c.portrait = "portraits/Brin.png";
+    CHECK(dnd::portraitPath(c) == "/v/Characters/portraits/Brin.png");
+}

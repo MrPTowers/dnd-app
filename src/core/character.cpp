@@ -2,11 +2,13 @@
 
 #include "core/campaign.h"
 #include "core/note.h"
+#include "core/text.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 
 namespace dnd {
 
@@ -108,6 +110,43 @@ Activation activationOf(const std::string& text) {
         }
     }
     return found;
+}
+
+bool isWebPortrait(const std::string& portrait) {
+    return portrait.rfind("http://", 0) == 0 || portrait.rfind("https://", 0) == 0;
+}
+
+std::string portraitFileFor(const std::string& name, const std::string& url) {
+    std::string path = url.substr(0, url.find_first_of("?#"));
+    path = path.substr(path.find_last_of('/') + 1);
+    std::string ext = path.find('.') == std::string::npos ? "" : toLower(path.substr(path.rfind('.')));
+    if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".gif" && ext != ".bmp") ext = ".jpeg";
+    std::string file;
+    for (const char ch : name)
+        file += std::isalnum(static_cast<unsigned char>(ch)) || ch == '-' || ch == '_' ? ch : '_';
+    if (file.empty()) file = "portrait";
+    return "portraits/" + file + ext;
+}
+
+std::string portraitDownloadUrl(const std::string& url) {
+    const auto q = url.find('?');
+    if (q == std::string::npos) return url;
+    std::string kept;
+    std::size_t start = q + 1;
+    while (start <= url.size()) {
+        const auto amp = std::min(url.find('&', start), url.size());
+        const std::string param = url.substr(start, amp - start);
+        if (!param.empty() && param.rfind("auto=", 0) != 0) kept += (kept.empty() ? "" : "&") + param;
+        start = amp + 1;
+    }
+    return url.substr(0, q) + (kept.empty() ? "" : "?" + kept);
+}
+
+std::string portraitPath(const Character& c) {
+    if (c.portrait.empty() || isWebPortrait(c.portrait)) return "";
+    const std::filesystem::path p = std::filesystem::u8path(c.portrait);
+    if (p.is_absolute() || c.file.empty()) return c.portrait;
+    return (std::filesystem::u8path(c.file).parent_path() / p).u8string();
 }
 
 FeatureGroup featureGroup(const Character& c, const CharacterFeature& f) {

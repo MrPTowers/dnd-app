@@ -97,7 +97,7 @@ struct Character {
     int experience = 0;
     std::string pcNote;      // linked vault note title (without [[ ]])
     std::string ddbId;       // D&D Beyond character id, when imported
-    std::string portrait;    // image URL or vault path
+    std::string portrait;    // image URL, a file next to the character ("portraits/Icarus.jpeg") or an absolute path
     std::string playerToken; // secret part of the player's web page link ("" = no link yet)
 
     // Scores and proficiencies
@@ -169,6 +169,16 @@ Activation activationOf(const std::string& text);
 // subclass), the species, "Feat", the background, or something else.
 enum class FeatureGroup { Class, Species, Feat, Background, Other };
 FeatureGroup featureGroup(const Character& c, const CharacterFeature& f);
+
+// Portraits. A web address (from a D&D Beyond import) is downloaded once into a "portraits" folder
+// next to the character files, so pages never fetch it from the web.
+bool isWebPortrait(const std::string& portrait);
+// Where that download goes, relative to the characters folder: "portraits/Icarus.jpeg".
+std::string portraitFileFor(const std::string& name, const std::string& url);
+// The address to download: without D&D Beyond's "auto=webp" (a format the app can't show).
+std::string portraitDownloadUrl(const std::string& url);
+// The portrait's file on disk, "" for none or a web address.
+std::string portraitPath(const Character& c);
 
 // True once the character has more than party-member numbers (imported or filled in), so its
 // PC note summary is worth writing.

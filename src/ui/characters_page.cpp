@@ -10,6 +10,7 @@
 #include "core/log.h"
 #include "core/party_sync.h"
 #include "core/player_sheet.h"
+#include "core/process.h"
 #include "core/reference.h"
 #include "core/text.h"
 #include "ui/app_state.h"
@@ -20,6 +21,7 @@
 #include "ui/history.h"
 #include "ui/internet_share.h"
 #include "ui/reference_view.h"
+#include "ui/textures.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -28,11 +30,17 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
+#include <portable-file-dialogs.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -67,7 +75,10 @@ struct SheetState {
     std::map<std::string, SpellRow> spellRows; // "name|edition" -> the table's columns
     std::string levelUpSignature;              // what the level-up data was built for
     double publishedAt = -1;
-    int offlineChanges = 0; // players' changes from while the app was closed, not yet announced
+    int offlineChanges = 0;                         // players' changes from while the app was closed, not yet announced
+    std::unique_ptr<pfd::open_file> portraitPicker; // the DM choosing a portrait
+    std::string portraitFor;                        // ...for this character
+    bool feedOpen = true;                           // the roll feed beside the sheet
     // Party overview and the encounter sync
     bool partyView = false;
     bool partyWindow = false;
@@ -94,6 +105,35 @@ void reload(SheetState& s) {
         s.selected = s.characters.front().name;
 }
 
+// Portrait downloads (D&D Beyond avatars), off the UI thread. Each address is tried once a session.
+struct PortraitJobs {
+    std::mutex mutex;
+    std::set<std::string> started;                             // addresses
+    std::vector<std::pair<std::string, std::string>> finished; // address, file in the characters folder ("" = failed)
+};
+
+std::shared_ptr<PortraitJobs> portraitJobs() {
+    static const auto jobs = std::make_shared<PortraitJobs>(); // shared: a download may outlive the page
+    return jobs;
+}
+
+void downloadPortrait(const std::shared_ptr<PortraitJobs>& jobs, const std::string& url,
+                      const std::filesystem::path& folder, const std::string& file) {
+    std::thread([jobs, url, folder, file] {
+        const std::filesystem::path target = folder / std::filesystem::u8path(file);
+        const std::string part = target.u8string() + ".part";
+        std::string error = dnd::downloadFile(dnd::portraitDownloadUrl(url), part);
+        std::error_code ec;
+        if (error.empty()) {
+            std::filesystem::rename(std::filesystem::u8path(part), target, ec);
+            if (ec) error = ec.message();
+        }
+        if (!error.empty()) dnd::log::warning("Couldn't download a portrait: " + error);
+        const std::lock_guard<std::mutex> lock(jobs->mutex);
+        jobs->finished.emplace_back(url, error.empty() ? file : "");
+    }).detach();
+}
+
 void markDirty(SheetState& s) {
     s.dirty = true;
     s.dirtyAt = ImGui::GetTime();
@@ -109,6 +149,51 @@ void saveNow(SheetState& s, dnd::Character& c, std::size_t index, bool select = 
     s.dirty = false;
     campaigns().reload(); // the party card and encounter tracker see the change
     s.generation = campaigns().generation;
+}
+
+// Starts downloads for web portraits and points the characters at the files once they're in.
+void downloadPortraits(SheetState& s) {
+    const auto jobs = portraitJobs();
+    std::vector<std::pair<std::string, std::string>> finished;
+    {
+        const std::lock_guard<std::mutex> lock(jobs->mutex);
+        for (const auto& c : s.characters)
+            if (dnd::isWebPortrait(c.portrait) && !c.file.empty() && jobs->started.insert(c.portrait).second)
+                downloadPortrait(jobs, c.portrait, std::filesystem::u8path(c.file).parent_path(),
+                                 dnd::portraitFileFor(c.name, c.portrait));
+        if (!s.dirty) finished.swap(jobs->finished); // saving below would drop the DM's pending edit
+    }
+    for (const auto& [url, file] : finished) {
+        if (file.empty()) continue;
+        for (std::size_t i = 0; i < s.characters.size(); ++i)
+            if (s.characters[i].portrait == url) {
+                s.characters[i].portrait = file;
+                saveNow(s, s.characters[i], i, false);
+            }
+    }
+}
+
+// The DM's chosen image, copied next to the character files.
+void takePortraitPick(SheetState& s) {
+    if (!s.portraitPicker || !s.portraitPicker->ready(0)) return;
+    const auto files = s.portraitPicker->result();
+    s.portraitPicker.reset();
+    if (files.empty()) return;
+    for (auto& c : s.characters) {
+        if (c.name != s.portraitFor || c.file.empty()) continue;
+        const std::filesystem::path from = std::filesystem::u8path(files.front());
+        const std::string file = dnd::portraitFileFor(c.name, from.filename().u8string());
+        const std::filesystem::path to = std::filesystem::u8path(c.file).parent_path() / std::filesystem::u8path(file);
+        std::error_code ec;
+        std::filesystem::create_directories(to.parent_path(), ec);
+        std::filesystem::copy_file(from, to, std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) {
+            Toast("Couldn't copy the image: " + ec.message(), ToastKind::Error);
+            return;
+        }
+        c.portrait = file;
+        markDirty(s);
+    }
 }
 
 // A roll for the character. From the player's page (`playerRolls` set) it's always rolled in the
@@ -214,6 +299,21 @@ void DrawIdentity(SheetState& s, dnd::Character& c) { // edit mode (the header b
     if (ui::SegmentedControl("sheet_edition", editions, 2, &edition)) {
         c.edition = edition == 1 ? 2024 : 2014;
         changed = true;
+    }
+    ImGui::BeginDisabled(s.portraitPicker != nullptr || !pfd::settings::available());
+    if (ImGui::Button(ICON_FA_IMAGE "  Portrait...")) {
+        s.portraitFor = c.name;
+        s.portraitPicker =
+            std::make_unique<pfd::open_file>("Choose a portrait for " + c.name, "",
+                                             std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});
+    }
+    ImGui::EndDisabled();
+    if (!c.portrait.empty()) {
+        ImGui::SameLine();
+        if (ImGui::Button("Remove portrait")) {
+            c.portrait.clear();
+            changed = true;
+        }
     }
     ui::SectionLabel("Classes");
     int remove = -1;
@@ -1303,18 +1403,27 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
     ui::BeginHeaderBar("sheet_header", em * 5.0f);
-    // Portrait (initials until portraits arrive).
+    // Portrait (initials without one).
     const float d = em * 3.2f;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const ImVec2 centre(at.x + d / 2, at.y + d / 2);
     draw->AddCircleFilled(centre, d / 2, ImGui::GetColorU32(p.surfaceRaised));
+    const std::string portrait = dnd::portraitPath(c);
+    const Texture image = portrait.empty() ? Texture{} : LoadTexture(portrait);
+    if (image.valid() && image.width > 0 && image.height > 0) {
+        // Fill the circle: crop the longer side.
+        const float aspect = static_cast<float>(image.width) / static_cast<float>(image.height);
+        const ImVec2 uv0(aspect > 1 ? (1 - 1 / aspect) / 2 : 0, aspect < 1 ? (1 - aspect) / 2 : 0);
+        const ImVec2 uv1(1 - uv0.x, 1 - uv0.y);
+        draw->AddImageRounded(image.id, at, ImVec2(at.x + d, at.y + d), uv0, uv1, IM_COL32_WHITE, d / 2);
+    }
     draw->AddCircle(centre, d / 2, ImGui::GetColorU32(p.accent), 0, 1.5f);
     std::string initials;
     for (std::size_t i = 0; i < c.name.size() && initials.size() < 2; ++i)
         if ((i == 0 || c.name[i - 1] == ' ') && std::isalpha(static_cast<unsigned char>(c.name[i])))
             initials += static_cast<char>(std::toupper(static_cast<unsigned char>(c.name[i])));
-    {
+    if (!image.valid()) {
         ScopedFont heading(fonts().heading, 1.3f);
         const ImVec2 size = ImGui::CalcTextSize(initials.c_str());
         draw->AddText(ImVec2(centre.x - size.x / 2, centre.y - size.y / 2), ImGui::GetColorU32(p.accent),
@@ -1343,7 +1452,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const char* shortLabel = ICON_FA_MUG_HOT "  Short rest";
     const char* longLabel = ICON_FA_BED "  Long rest";
     const float icon = ImGui::GetFrameHeight();
-    const int icons = 3 + (c.playerChanges.empty() ? 0 : 1);
+    const int icons = 4 + (c.playerChanges.empty() ? 0 : 1);
     const float width = ImGui::CalcTextSize(shortLabel).x + ImGui::CalcTextSize(longLabel).x + st.FramePadding.x * 4 +
                         icons * (icon + st.ItemSpacing.x) + st.ItemSpacing.x * 2;
     // On the name's row, so a long class line below never runs under them.
@@ -1363,6 +1472,9 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     }
     ui::Tooltip("Long rest: HP, slots, features and half the hit dice");
     ImGui::SameLine(0, st.ItemSpacing.x * 3);
+    if (ui::IconButton(ICON_FA_DICE, s.feedOpen ? "Hide the roll feed" : "Show the roll feed", s.feedOpen))
+        s.feedOpen = !s.feedOpen;
+    ImGui::SameLine();
     if (ui::IconButton(s.editing ? ICON_FA_CHECK : ICON_FA_PEN, s.editing ? "Done editing" : "Edit the sheet",
                        s.editing))
         s.editing = !s.editing;
@@ -1665,6 +1777,8 @@ void CharactersTick() {
     }
     if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
     syncWithEncounter(s);
+    takePortraitPick(s);
+    downloadPortraits(s);
     if (!sharing) return;
     // Players' actions from the network pages and from the cloud ones (some made while the app was
     // closed: the cloud already showed those and rolled their dice).
@@ -1779,6 +1893,43 @@ void CharactersTick() {
     SetRollFeed(feed);
 }
 
+// The character's rolls, newest first: the DM's from the sheet and the player's from their page.
+void DrawRollFeed(SheetState& s, const dnd::Character& c, float width) {
+    const Palette& p = palette();
+    ImGui::BeginChild("roll_feed", ImVec2(width, 0), ImGuiChildFlags_Borders);
+    ui::SectionLabel(ICON_FA_DICE "  Rolls");
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+    if (ui::IconButton(ICON_FA_XMARK, "Hide the roll feed (the dice button in the header brings it back)"))
+        s.feedOpen = false;
+    const std::string prefix = c.name + ": ";
+    int shown = 0;
+    for (const auto& entry : History()) {
+        if (entry.text.rfind(prefix, 0) != 0) continue;
+        ImGui::PushID(shown);
+        ImGui::TextColored(p.textMuted, "%s", entry.time.c_str());
+        ImGui::PushTextWrapPos(0);
+        const std::string text = entry.text.substr(prefix.size());
+        const auto colon = text.find(": ");
+        if (colon != std::string::npos) { // "Arcana: 1d20+5 [12] + 5 = 17": the name, then the roll
+            ImGui::TextUnformatted(text.substr(0, colon).c_str());
+            ImGui::TextColored(p.accent, "%s", text.substr(colon + 2).c_str());
+        } else {
+            ImGui::TextUnformatted(text.c_str());
+        }
+        if (!entry.awaitingResult.empty()) ImGui::TextColored(p.textMuted, "Waiting for TaleSpire...");
+        ImGui::PopTextWrapPos();
+        ImGui::Separator();
+        ImGui::PopID();
+        if (++shown >= 60) break;
+    }
+    if (shown == 0) {
+        ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+        ImGui::TextWrapped("No rolls yet. Rolls from the sheet and the player's page show here.");
+        ImGui::PopStyleColor();
+    }
+    ImGui::EndChild();
+}
+
 void DrawPartyWindow(ToolContext& ctx) {
     SheetState& s = state();
     if (!s.partyWindow) return;
@@ -1801,6 +1952,7 @@ void DrawCharactersPage(ToolContext& ctx) {
         return;
     }
     if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
+    if (getenv("DND_CHANGES") && ImGui::GetFrameCount() == 5) OpenCharacterSheet(getenv("DND_CHANGES"));
     if (const auto wanted = TakeCharacterToOpen(); !wanted.empty()) {
         s.selected = wanted;
         s.editing = false;
@@ -1816,15 +1968,19 @@ void DrawCharactersPage(ToolContext& ctx) {
     DrawList(s);
     ImGui::EndChild();
     ImGui::SameLine();
-    ImGui::BeginChild("sheet", ImVec2(0, 0));
+    const auto selected =
+        std::find_if(s.characters.begin(), s.characters.end(), [&s](const auto& c) { return c.name == s.selected; });
+    const float feedWidth = ImGui::GetFontSize() * 16;
+    const bool showFeed = s.feedOpen && !s.partyView && selected != s.characters.end() &&
+                          ImGui::GetContentRegionAvail().x > ImGui::GetFontSize() * 68;
+    ImGui::BeginChild("sheet", ImVec2(showFeed ? -(feedWidth + ImGui::GetStyle().ItemSpacing.x) : 0, 0));
     if (s.partyView) {
         DrawPartyCards(s, ctx, false);
         ImGui::EndChild();
         DrawDdbImportDialog();
         return;
     }
-    auto it =
-        std::find_if(s.characters.begin(), s.characters.end(), [&s](const auto& c) { return c.name == s.selected; });
+    const auto it = selected;
     if (it == s.characters.end()) {
         ImGui::TextColored(p.textMuted, "Pick a character, or make a new one.");
         ImGui::EndChild();
@@ -1873,6 +2029,10 @@ void DrawCharactersPage(ToolContext& ctx) {
         ImGui::EndTabBar();
     }
     ImGui::EndChild();
+    if (showFeed) {
+        ImGui::SameLine();
+        DrawRollFeed(s, c, feedWidth);
+    }
 
     // Save shortly after the last change (not while a text field is being typed in).
     if (s.dirty && ImGui::GetTime() - s.dirtyAt > 0.8 && !ImGui::IsAnyItemActive()) saveNow(s, c, index);
