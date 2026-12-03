@@ -185,22 +185,7 @@ bool EditInt(const char* label, int& value, int min, int max, float width = 0) {
     return true;
 }
 
-void DrawIdentity(SheetState& s, dnd::Character& c) {
-    const Palette& p = palette();
-    if (!s.editing) {
-        {
-            ScopedFont heading(fonts().heading, 1.8f);
-            ImGui::TextUnformatted(c.name.c_str());
-        }
-        // classLine already has the level for one class: "Warlock (The Fathomless) 4".
-        std::string line =
-            c.classes.size() > 1 ? "Level " + std::to_string(c.level()) + " " + c.classLine() : c.classLine();
-        if (!c.species.empty()) line += " \xc2\xb7 " + c.species;
-        if (!c.background.empty()) line += " \xc2\xb7 " + c.background;
-        if (!c.player.empty()) line += " \xc2\xb7 played by " + c.player;
-        ImGui::TextColored(p.textMuted, "%s", line.c_str());
-        return;
-    }
+void DrawIdentity(SheetState& s, dnd::Character& c) { // edit mode (the header bar shows these otherwise)
     bool changed = false;
     const float w = ImGui::GetFontSize() * 12;
     ImGui::SetNextItemWidth(w);
@@ -274,6 +259,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         c.hp = std::clamp(c.hp + delta, 0, c.maxHp);
         markDirty(s);
     }
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
     ImGui::InputInt("##hp_amount", &s.hpAmount, 0);
     s.hpAmount = std::max(0, s.hpAmount);
@@ -336,6 +322,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     }
 
     // Inspiration, conditions, death saves
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
     if (ImGui::Checkbox("Inspiration", &c.inspiration)) markDirty(s);
     ImGui::SameLine(0, 18 * dpi);
     int removeCondition = -1;
@@ -452,13 +439,25 @@ void DrawSkills(SheetState& s, dnd::Character& c) {
             }
             ImGui::SameLine();
         }
-        const std::string label = std::string(level == 2   ? ICON_FA_STAR " "
-                                              : level == 1 ? ICON_FA_CIRCLE " "
-                                                           : "   ") +
-                                  info.name + "  " + signedText(c.skillBonus(info.name));
+        // Room on the left for a small proficiency mark (dot) or expertise mark (star).
+        const std::string label = std::string("     ") + info.name + "  " + signedText(c.skillBonus(info.name));
         ImGui::PushStyleColor(ImGuiCol_Text, level > 0 ? p.text : p.textMuted);
         if (ImGui::Selectable(label.c_str())) roll(c, info.name, d20(c.skillBonus(info.name)));
         ImGui::PopStyleColor();
+        if (level > 0) {
+            const float em = ImGui::GetFontSize();
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            const ImVec2 mark(a.x + em * 0.55f, (a.y + b.y) / 2);
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            if (level == 1) {
+                draw->AddCircleFilled(mark, em * 0.2f, ImGui::GetColorU32(p.text));
+            } else {
+                const float size = em * 0.62f;
+                const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, ICON_FA_STAR);
+                draw->AddText(ImGui::GetFont(), size, ImVec2(mark.x - ts.x / 2, mark.y - ts.y / 2),
+                              ImGui::GetColorU32(p.accent), ICON_FA_STAR);
+            }
+        }
         ImGui::PopID();
     }
     ImGui::EndTable();
@@ -976,6 +975,130 @@ void DrawNotes(SheetState& s, dnd::Character& c) {
     if (!c.pcNote.empty()) ImGui::TextColored(p.textMuted, "PC note: [[%s]]", c.pcNote.c_str());
 }
 
+void DrawPlayerLink(SheetState& s, dnd::Character& c);
+
+// The header bar: portrait, name and class line; rests and the sheet's tools on the right.
+void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    ui::BeginHeaderBar("sheet_header", em * 5.0f);
+    // Portrait (initials until portraits arrive).
+    const float d = em * 3.2f;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 centre(at.x + d / 2, at.y + d / 2);
+    draw->AddCircleFilled(centre, d / 2, ImGui::GetColorU32(p.surfaceRaised));
+    draw->AddCircle(centre, d / 2, ImGui::GetColorU32(p.accent), 0, 1.5f);
+    std::string initials;
+    for (std::size_t i = 0; i < c.name.size() && initials.size() < 2; ++i)
+        if ((i == 0 || c.name[i - 1] == ' ') && std::isalpha(static_cast<unsigned char>(c.name[i])))
+            initials += static_cast<char>(std::toupper(static_cast<unsigned char>(c.name[i])));
+    {
+        ScopedFont heading(fonts().heading, 1.3f);
+        const ImVec2 size = ImGui::CalcTextSize(initials.c_str());
+        draw->AddText(ImVec2(centre.x - size.x / 2, centre.y - size.y / 2), ImGui::GetColorU32(p.accent),
+                      initials.c_str());
+    }
+    ImGui::Dummy(ImVec2(d, d));
+    ImGui::SameLine(0, em * 0.9f);
+    ImGui::BeginGroup();
+    {
+        ScopedFont heading(fonts().heading, 1.6f);
+        ImGui::TextUnformatted(c.name.c_str());
+    }
+    ImGui::Dummy(ImVec2(0, em * 0.35f)); // room between the name row (with the buttons) and the class line
+    // classLine already has the level for one class: "Warlock (The Fathomless) 4".
+    std::string line =
+        c.classes.size() > 1 ? "Level " + std::to_string(c.level()) + " " + c.classLine() : c.classLine();
+    if (!c.species.empty()) line += " \xc2\xb7 " + c.species;
+    if (!c.background.empty()) line += " \xc2\xb7 " + c.background;
+    if (!c.player.empty()) line += " \xc2\xb7 played by " + c.player;
+    ImGui::TextColored(p.textMuted, "%s", line.c_str());
+    if (s.dirty) ImGui::TextColored(p.textMuted, "Saving...");
+    ImGui::EndGroup();
+
+    // Right side: rests, then the tools.
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const char* shortLabel = ICON_FA_MUG_HOT "  Short rest";
+    const char* longLabel = ICON_FA_BED "  Long rest";
+    const float icon = ImGui::GetFrameHeight();
+    const int icons = 3 + (c.playerChanges.empty() ? 0 : 1);
+    const float width = ImGui::CalcTextSize(shortLabel).x + ImGui::CalcTextSize(longLabel).x + st.FramePadding.x * 4 +
+                        icons * (icon + st.ItemSpacing.x) + st.ItemSpacing.x * 2;
+    // On the name's row, so a long class line below never runs under them.
+    ImGui::SetCursorPos(
+        ImVec2(std::max(d + em * 8, ImGui::GetWindowWidth() - width - st.WindowPadding.x), st.WindowPadding.y));
+    if (ImGui::Button(shortLabel)) {
+        dnd::shortRest(c);
+        markDirty(s);
+        Toast(c.name + " took a short rest", ToastKind::Success);
+    }
+    ui::Tooltip("Short rest: pact slots and short-rest features");
+    ImGui::SameLine();
+    if (ImGui::Button(longLabel)) {
+        dnd::longRest(c);
+        markDirty(s);
+        Toast(c.name + " took a long rest", ToastKind::Success);
+    }
+    ui::Tooltip("Long rest: HP, slots, features and half the hit dice");
+    ImGui::SameLine(0, st.ItemSpacing.x * 3);
+    if (ui::IconButton(s.editing ? ICON_FA_CHECK : ICON_FA_PEN, s.editing ? "Done editing" : "Edit the sheet",
+                       s.editing))
+        s.editing = !s.editing;
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_LINK, "Player link: the player's own page for this character", !c.playerToken.empty()))
+        ImGui::OpenPopup("player_link");
+    if (ImGui::BeginPopup("player_link")) {
+        DrawPlayerLink(s, c);
+        ImGui::EndPopup();
+    }
+    if (!c.playerChanges.empty()) {
+        ImGui::SameLine();
+        const std::string tip = "Player changes (" + std::to_string(c.playerChanges.size()) +
+                                "): what the player changed on their page, with Undo";
+        if (ui::IconButton(ICON_FA_CLOCK_ROTATE_LEFT, tip.c_str(), true)) ImGui::OpenPopup("player_changes");
+    }
+    if (ImGui::BeginPopup("player_changes")) {
+        ImGui::TextColored(p.textMuted, "Changes the player made, newest first. Undo puts those fields back.");
+        ImGui::Separator();
+        std::optional<std::size_t> undo;
+        const float width = ImGui::GetFontSize() * 30;
+        for (std::size_t i = c.playerChanges.size(); i-- > 0;) {
+            const auto& change = c.playerChanges[i];
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TextColored(p.textMuted, "%s", change.time.c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton(ICON_FA_ROTATE_LEFT " Undo")) undo = i;
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+            ImGui::TextUnformatted(change.summary.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::Separator();
+            ImGui::PopID();
+        }
+        if (undo) {
+            const std::string summary = c.playerChanges[*undo].summary;
+            if (dnd::undoPlayerChange(c, *undo)) {
+                saveNow(s, c, index);
+                Toast("Undid: " + summary, ToastKind::Success);
+            }
+            if (c.playerChanges.empty()) ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_TRASH, "Remove this character")) {
+        const std::string file = c.file, name = c.name;
+        ui::RequestConfirm("Remove " + name + "?", "Deletes the character file. The PC note is not touched.", "Remove",
+                           [file] {
+                               dnd::PartyMember m;
+                               m.file = file;
+                               campaigns().campaign->removeMember(m);
+                               campaigns().reload();
+                           });
+    }
+    ui::EndHeaderBar();
+}
+
 bool& newRequested() {
     static bool requested = false;
     return requested;
@@ -1390,80 +1513,13 @@ void DrawCharactersPage(ToolContext& ctx) {
     dnd::Character& c = *it;
     const auto index = static_cast<std::size_t>(it - s.characters.begin());
 
-    // Toolbar
-    if (ui::IconButton(s.editing ? ICON_FA_CHECK : ICON_FA_PEN, s.editing ? "Done editing" : "Edit the sheet",
-                       s.editing))
-        s.editing = !s.editing;
-    ImGui::SameLine();
-    if (ui::IconButton(ICON_FA_MUG_HOT, "Short rest: pact slots and short-rest features")) {
-        dnd::shortRest(c);
-        markDirty(s);
-        Toast(c.name + " took a short rest", ToastKind::Success);
-    }
-    ImGui::SameLine();
-    if (ui::IconButton(ICON_FA_BED, "Long rest: HP, slots, features and half the hit dice")) {
-        dnd::longRest(c);
-        markDirty(s);
-        Toast(c.name + " took a long rest", ToastKind::Success);
-    }
-    ImGui::SameLine();
-    if (ui::IconButton(ICON_FA_TRASH, "Remove this character")) {
-        const std::string file = c.file, name = c.name;
-        ui::RequestConfirm("Remove " + name + "?", "Deletes the character file. The PC note is not touched.", "Remove",
-                           [file] {
-                               dnd::PartyMember m;
-                               m.file = file;
-                               campaigns().campaign->removeMember(m);
-                               campaigns().reload();
-                           });
-    }
-    ImGui::SameLine();
-    if (ui::IconButton(ICON_FA_LINK, "Player link: the player's own page for this character", !c.playerToken.empty()))
-        ImGui::OpenPopup("player_link");
-    if (ImGui::BeginPopup("player_link")) {
-        DrawPlayerLink(s, c);
-        ImGui::EndPopup();
-    }
-    if (!c.playerChanges.empty()) {
-        ImGui::SameLine();
-        const std::string label =
-            std::string(ICON_FA_CLOCK_ROTATE_LEFT "  Player changes (") + std::to_string(c.playerChanges.size()) + ")";
-        if (ImGui::SmallButton(label.c_str())) ImGui::OpenPopup("player_changes");
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("What the player changed on their page's edit mode");
-    }
-    if (ImGui::BeginPopup("player_changes")) {
-        ImGui::TextColored(p.textMuted, "Changes the player made, newest first. Undo puts those fields back.");
-        ImGui::Separator();
-        std::optional<std::size_t> undo;
-        const float width = ImGui::GetFontSize() * 30;
-        for (std::size_t i = c.playerChanges.size(); i-- > 0;) {
-            const auto& change = c.playerChanges[i];
-            ImGui::PushID(static_cast<int>(i));
-            ImGui::TextColored(p.textMuted, "%s", change.time.c_str());
-            ImGui::SameLine();
-            if (ImGui::SmallButton(ICON_FA_ROTATE_LEFT " Undo")) undo = i;
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-            ImGui::TextUnformatted(change.summary.c_str());
-            ImGui::PopTextWrapPos();
-            ImGui::Separator();
-            ImGui::PopID();
-        }
-        if (undo) {
-            const std::string summary = c.playerChanges[*undo].summary;
-            if (dnd::undoPlayerChange(c, *undo)) {
-                saveNow(s, c, index);
-                Toast("Undid: " + summary, ToastKind::Success);
-            }
-            if (c.playerChanges.empty()) ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-    if (s.dirty) {
-        ImGui::SameLine();
-        ImGui::TextColored(p.textMuted, "Saving...");
+    DrawSheetHeader(s, c, index);
+    ImGui::Spacing();
+    if (s.editing) {
+        DrawIdentity(s, c);
+        ImGui::Spacing();
     }
 
-    DrawIdentity(s, c);
     ImGui::Spacing();
     DrawCombatNumbers(s, c, ctx.dpiScale);
     ImGui::Spacing();

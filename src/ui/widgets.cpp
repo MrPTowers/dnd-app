@@ -73,17 +73,52 @@ void HelpMarker(const char* text) {
     Tooltip(text);
 }
 
+void DrawFrame(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 line, float cut) {
+    cut = std::min({cut, (b.x - a.x) / 3, (b.y - a.y) / 3});
+    const ImVec2 pts[8] = {{a.x + cut, a.y}, {b.x - cut, a.y}, {b.x, a.y + cut}, {b.x, b.y - cut},
+                           {b.x - cut, b.y}, {a.x + cut, b.y}, {a.x, b.y - cut}, {a.x, a.y + cut}};
+    if (fill & IM_COL32_A_MASK) draw->AddConvexPolyFilled(pts, 8, fill);
+    if (line & IM_COL32_A_MASK) draw->AddPolyline(pts, 8, line, ImDrawFlags_Closed, 1.0f);
+}
+
+ImU32 FrameFill() { return ImGui::GetColorU32(palette().surfaceRaised); }
+ImU32 FrameLine() {
+    const Palette& p = palette();
+    return ImGui::GetColorU32(Mix(p.border, p.accent, 0.38f));
+}
+
+namespace {
+float frameCut() { return ImGui::GetFontSize() * 0.5f; }
+} // namespace
+
+void BeginHeaderBar(const char* id, float height) {
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14, 10));
+    ImGui::BeginChild(id, ImVec2(0, height), ImGuiChildFlags_AlwaysUseWindowPadding,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+}
+
+void EndHeaderBar() {
+    ImGui::EndChild();
+    const Palette& p = palette();
+    const bool light = p.background.x + p.background.y + p.background.z > 1.5f;
+    const ImVec4 fill = light ? Mix(p.surfaceRaised, p.accent, 0.10f) : Mix(p.background, ImVec4(0, 0, 0, 1), 0.25f);
+    DrawFrame(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(fill),
+              ImGui::GetColorU32(Mix(p.border, p.accent, 0.6f)), frameCut());
+}
+
 void BeginCard(const char* id, const char* title, const char* icon, float height) {
     const Palette& p = palette();
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, p.surfaceRaised);
-    ImGui::PushStyleColor(ImGuiCol_Border, WithAlpha(p.border, 0.7f));
+    // The frame is drawn behind the card on the parent window in EndCard (child windows draw on top).
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 14));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
-    ImGuiChildFlags flags = ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding;
+    ImGuiChildFlags flags = ImGuiChildFlags_AlwaysUseWindowPadding;
     if (height <= 0.0f) flags |= ImGuiChildFlags_AutoResizeY;
     ImGui::BeginChild(id, ImVec2(0, std::max(0.0f, height)), flags);
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
     // Controls inside a card need to stand out from the card background.
     const ImVec4 frame = Mix(p.surfaceRaised, p.border, 0.45f), frameHover = Mix(p.surfaceRaised, p.border, 0.75f);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, frame);
@@ -104,6 +139,8 @@ void BeginCard(const char* id, const char* title, const char* icon, float height
 void EndCard() {
     ImGui::PopStyleColor(5);
     ImGui::EndChild();
+    DrawFrame(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), FrameFill(), FrameLine(),
+              frameCut());
 }
 
 // ---- Buttons ---------------------------------------------------------------------------
@@ -337,7 +374,7 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons) 
     const int steps[] = {-5, -1, 1, 5};
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 0));
     for (int step : steps) {
-        ImGui::SameLine();
+        ImGui::SameLine(0, step == steps[0] ? ImGui::GetFontSize() * 0.6f : 2.0f); // a gap after the bar
         char text[8];
         std::snprintf(text, sizeof(text), "%+d", step);
         ImGui::PushStyleColor(ImGuiCol_Text, step < 0 ? p.danger : p.success);

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.27.1 - 2026-12-02
+
+- Style overhaul, first step (#171). The character sheet has a header bar: a round portrait spot, the name and class line, Short rest and Long rest buttons, and the sheet's tools (edit, player link, player changes, remove) on the right. Panels across the app have a thin framed outline with cut corners, in both themes. Proficiency marks on the sheet's skills are smaller, and the HP bar has a bit more room around it. The player page has the same header bar (with Short rest, Long rest, Level up and Edit sheet) and framed panels, and on its skills only the bonus button rolls.
+
 ## 0.27.0 - 2026-12-02
 
 Release: Player page and dice. Players get one page for the whole table: a Table tab (initiative, handouts, the journey map and the party's rolls) and a tab per character, with their own sheet editable and everyone else's read-only. A dice tray with formulas and saved rolls, and a shared roll feed on every page. The DnD Toolbox Player Symbiote rolls straight into TaleSpire's dice tray. With a free Cloudflare account, player links work anywhere, any time, even while your app is closed. Players can edit their whole sheet and level up with a guided walkthrough (class or multiclass, hit points, features, slots and spells from your 5etools data). Every edit shows on the sheet in the app under Player changes, with Undo. See 0.26.1 to 0.26.9 for details.
