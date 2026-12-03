@@ -274,6 +274,33 @@ bool recoverSlots(Character& c, const std::vector<int>& levels) {
     return true;
 }
 
+std::string critFormula(const std::string& formula, bool doubleDice) {
+    static const std::regex dice(R"((\d*)d(\d+))");
+    std::string out;
+    auto it = std::sregex_iterator(formula.begin(), formula.end(), dice);
+    std::size_t last = 0;
+    for (; it != std::sregex_iterator(); ++it) {
+        const auto& m = *it;
+        const int count = m[1].length() ? std::atoi(m[1].str().c_str()) : 1;
+        const int faces = std::atoi(m[2].str().c_str());
+        out += formula.substr(last, static_cast<std::size_t>(m.position()) - last);
+        const std::string die = std::to_string(count) + "d" + std::to_string(faces);
+        out += doubleDice ? std::to_string(count * 2) + "d" + std::to_string(faces)
+                          : std::to_string(count * faces) + "+" + die;
+        last = static_cast<std::size_t>(m.position() + m.length());
+    }
+    return out + formula.substr(last);
+}
+
+bool critDue(const std::vector<std::string>& rollsNewestFirst, const std::string& name) {
+    for (const auto& r : rollsNewestFirst) {
+        if (r.rfind(name + " attack", 0) == 0) return naturalD20(r) == 20;
+        if (r.rfind(name + " damage", 0) == 0 || r.rfind(name + ":", 0) == 0) return false;
+        if (r.find(" attack") != std::string::npos) return false; // another attack since
+    }
+    return false;
+}
+
 int naturalD20(const std::string& rollText) {
     static const std::regex d20(R"(\b\d*d20(?:k[hl]1)?\s*\[([^\]]*)\])");
     std::smatch m;
@@ -525,6 +552,7 @@ std::string characterToJson(const Character& c) {
     for (const auto& f : c.features) features.push_back({{"name", f.name}, {"source", f.source}, {"text", f.text}});
     j["features"] = features;
     j["notes"] = c.notes;
+    if (!c.dmNotes.empty()) j["dmNotes"] = c.dmNotes;
     return j.dump(2) + "\n";
 }
 
@@ -691,6 +719,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
             c.features.push_back(cf);
         }
     read(j, "notes", c.notes);
+    read(j, "dmNotes", c.dmNotes);
     return c;
 }
 

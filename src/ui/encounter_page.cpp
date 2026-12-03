@@ -21,6 +21,7 @@
 #include "ui/monsters.h"
 #include "ui/shortcuts.h"
 #include "ui/symbiote.h"
+#include "ui/textures.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -1317,7 +1318,8 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
         }
         return;
     }
-    const int delta = ui::HpBar("hp", c.hp, c.maxHp, ImGui::GetFontSize() * (compact ? 5.0f : 6.5f), !compact);
+    const int delta =
+        ui::HpBar("hp", c.hp, c.maxHp, ImGui::GetFontSize() * (compact ? 5.0f : 6.5f), !compact, c.tempHp);
     if (delta < 0)
         dealDamage(s, c, -delta);
     else if (delta > 0) {
@@ -1559,7 +1561,22 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
         } else if (defeatedOnly) {
             ImGui::TextColored(p.textMuted, ICON_FA_SKULL "  %s", c.name.c_str());
         } else {
-            ImGui::TextColored(c.isPlayer ? p.info : p.textMuted, "%s", c.isPlayer ? ICON_FA_USER : ICON_FA_DRAGON);
+            const std::string portrait = c.isPlayer ? CharacterPortraitPath(c.name) : "";
+            const Texture image = portrait.empty() ? Texture{} : LoadTexture(portrait);
+            if (image.valid() && image.width > 0 && image.height > 0) { // the character's portrait, round
+                const float d = ImGui::GetTextLineHeight() * 1.25f;
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                const float aspect = static_cast<float>(image.width) / static_cast<float>(image.height);
+                const ImVec2 uv0(aspect > 1 ? (1 - 1 / aspect) / 2 : 0, aspect < 1 ? (1 - aspect) / 2 : 0);
+                const ImVec2 uv1(1 - uv0.x, 1 - uv0.y);
+                const ImVec2 top(at.x, at.y - (d - ImGui::GetTextLineHeight()) * 0.5f);
+                ImDrawList* draw = ImGui::GetWindowDrawList();
+                draw->AddImageRounded(image.id, top, ImVec2(top.x + d, top.y + d), uv0, uv1, IM_COL32_WHITE, d / 2);
+                draw->AddCircle(ImVec2(top.x + d / 2, top.y + d / 2), d / 2, ImGui::GetColorU32(p.info), 0, 1.2f);
+                ImGui::Dummy(ImVec2(d, ImGui::GetTextLineHeight()));
+            } else {
+                ImGui::TextColored(c.isPlayer ? p.info : p.textMuted, "%s", c.isPlayer ? ICON_FA_USER : ICON_FA_DRAGON);
+            }
             ImGui::SameLine();
             {
                 ScopedFont font(fonts().heading, 1.05f);

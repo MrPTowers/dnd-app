@@ -142,7 +142,8 @@ struct Character {
     std::vector<CharacterItem> items;
     std::array<int, 5> coins{}; // cp, sp, ep, gp, pp
     std::vector<CharacterFeature> features;
-    std::string notes;                          // the player's notes / backstory (markdown)
+    std::string notes;   // the player's notes / backstory (markdown)
+    std::string dmNotes; // the DM's private notes (secrets, hooks): never sent to the player pages
     std::vector<CharacterChange> playerChanges; // newest last, at most kMaxPlayerChanges
     static constexpr std::size_t kMaxPlayerChanges = 30;
 
@@ -203,6 +204,15 @@ struct SlotRecovery {
 SlotRecovery slotRecovery(const Character& c);
 // Recovers the given slot levels ([1, 1, 2]); false (and no change) when they don't fit the rules.
 bool recoverSlots(Character& c, const std::vector<int>& levels);
+
+// Critical hit damage: "double" rolls twice the dice (2d8+3 for 1d8+3); otherwise "max + roll":
+// the dice count as their maximum plus one more set rolled (8+1d8+3).
+std::string critFormula(const std::string& formula, bool doubleDice);
+
+// Whether the newest of a character's attack and damage rolls for `name` (roll texts, newest first,
+// like "Longsword attack: 1d20 [20] + 5 = 25") is a natural 20 attack: its crit damage is due.
+// A later attack with something else, or its damage already rolled, means no.
+bool critDue(const std::vector<std::string>& rollsNewestFirst, const std::string& name);
 
 // A natural 20 or 1 in a roll's text ("1d20 [20] + 5 = 25", "2d20kh1 [20, (4)]"): 20, 1 or 0.
 int naturalD20(const std::string& rollText);

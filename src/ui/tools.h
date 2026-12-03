@@ -52,10 +52,11 @@ void DrawChangelog(const std::vector<dnd::ChangelogEntry>& entries); // version 
 void ShowWhatsNew();                                                 // open it for the current version (screenshots)
 void DrawCampaignPage(ToolContext& ctx);
 void DrawCharactersPage(ToolContext& ctx);
-void OpenCharacterSheet(const std::string& name);  // shown the next time the Characters page draws
-void AskForPcNote(const std::string& name);        // a new character: offer to create or link its PC note
-std::vector<std::string> CampaignCharacterNames(); // the active campaign's characters
-std::vector<std::string> PartyRecapLines();        // the party's recap for the session note (core partyRecap)
+void OpenCharacterSheet(const std::string& name);           // shown the next time the Characters page draws
+void AskForPcNote(const std::string& name);                 // a new character: offer to create or link its PC note
+std::vector<std::string> CampaignCharacterNames();          // the active campaign's characters
+std::string CharacterPortraitPath(const std::string& name); // "" when the character has none
+std::vector<std::string> PartyRecapLines();                 // the party's recap for the session note (core partyRecap)
 // Adds coins (cp, sp, ep, gp, pp) to each named character and `extra` to `extraTo`; saves them.
 // Returns how many were saved.
 int GiveCoinsToCharacters(const std::vector<std::string>& names, const std::array<int, 5>& each,

@@ -276,3 +276,14 @@ TEST(player_sheet_portraits_json) {
     CHECK(nlohmann::json::parse(dnd::playerSheetJson(ash, {}, {}))["character"]["portrait"] == true);
     std::filesystem::remove_all(root);
 }
+
+TEST(dm_notes_stay_off_the_player_page) {
+    dnd::Character c;
+    c.name = "Leif";
+    c.notes = "Grew up in Arcas.";
+    c.dmNotes = "Secretly the heir of House Vesper.";
+    CHECK(dnd::playerSheetJson(c, {}, {}, true).find("House Vesper") == std::string::npos);
+    CHECK(dnd::playerSheetJson(c, {}, {}, false).find("House Vesper") == std::string::npos);
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->dmNotes == c.dmNotes);
+}

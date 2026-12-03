@@ -66,6 +66,7 @@ struct SheetState {
     int xpAward = 0;          // the Award XP / Add XP popups' value
     bool xpLeveling = false;  // the campaign levels by XP (Campaign.md "leveling: xp"), else by milestone
     bool encumbrance = false; // the campaign tracks carried weight (Campaign.md "encumbrance: on")
+    bool critDouble = false;  // crits roll double dice (Campaign.md "crit: double"), else max + roll
     std::string newSpell;
     std::string openSpell; // spell whose details are shown
     // Player pages
@@ -122,6 +123,7 @@ void reload(SheetState& s) {
     s.characters = store.active() ? store.campaign->loadCharacters() : std::vector<dnd::Character>{};
     s.xpLeveling = store.active() && dnd::toLower(dnd::trim(store.campaign->property("leveling"))) == "xp";
     s.encumbrance = store.active() && dnd::toLower(dnd::trim(store.campaign->property("encumbrance"))) == "on";
+    s.critDouble = store.active() && dnd::toLower(dnd::trim(store.campaign->property("crit"))) == "double";
     s.stamps.clear();
     for (const auto& c : s.characters) {
         s.stamps.push_back(dnd::fileStamp(c.file));
@@ -560,7 +562,8 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         ImGui::TextColored(p.accent, "+%d temp", c.tempHp);
     }
     const HpSnapshot before{c.name, c.hp, c.tempHp, c.deathSaveSuccesses, c.deathSaveFailures, c.concentration};
-    if (const int delta = ui::HpBar("sheet_hp", c.hp, c.currentMaxHp(), ImGui::GetFontSize() * 10); delta != 0) {
+    if (const int delta = ui::HpBar("sheet_hp", c.hp, c.currentMaxHp(), ImGui::GetFontSize() * 10, true, c.tempHp);
+        delta != 0) {
         c.hp = std::clamp(c.hp + delta, 0, c.currentMaxHp());
         afterHpChange(s, c, before, delta < 0 ? -delta : 0);
     }
@@ -1069,6 +1072,17 @@ void DrawActivationGroups(SheetState& s, dnd::Character& c, int filter) {
     }
 }
 
+// A character's rolls on the sheet and their page, newest first, without the "Name: " prefix.
+std::vector<std::string> characterRolls(const dnd::Character& c) {
+    std::vector<std::string> out;
+    const std::string prefix = c.name + ": ";
+    for (const auto& e : History()) {
+        if (out.size() >= 30) break;
+        if (e.pageId == kPage && e.text.rfind(prefix, 0) == 0) out.push_back(e.text.substr(prefix.size()));
+    }
+    return out;
+}
+
 // An attack roll used one piece of ammunition: take it from the item, with Undo in the toast.
 void UseAmmunition(SheetState& s, dnd::Character& c, std::size_t index) {
     auto& item = c.items[index];
@@ -1162,6 +1176,16 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 if (!formula.empty() && formula.find('d') != std::string::npos) {
                     if (ui::FramedButton(a.damage.c_str(), "##dmg")) roll(c, a.name + " damage", formula);
                     ui::Tooltip(("Roll " + a.name + " damage").c_str());
+                    if (dnd::critDue(characterRolls(c), a.name)) {
+                        const std::string crit = dnd::critFormula(formula, s.critDouble);
+                        ImGui::SameLine();
+                        ImGui::PushStyleColor(ImGuiCol_Text, p.accent);
+                        if (ImGui::SmallButton(ICON_FA_BURST " Crit")) roll(c, a.name + " damage (critical)", crit);
+                        ImGui::PopStyleColor();
+                        ui::Tooltip(("Natural 20: roll critical damage, " + crit +
+                                     (s.critDouble ? " (double dice)" : " (max + roll)"))
+                                        .c_str());
+                    }
                 } else {
                     ImGui::TextUnformatted(a.damage.c_str());
                 }
@@ -1851,8 +1875,13 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
 void DrawNotes(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
     ImGui::TextColored(p.textMuted, "Backstory, personality and anything else (markdown).");
-    if (ImGui::InputTextMultiline("##notes", &c.notes, ImVec2(-1, ImGui::GetFontSize() * 18))) markDirty(s);
+    if (ImGui::InputTextMultiline("##notes", &c.notes, ImVec2(-1, ImGui::GetFontSize() * 14))) markDirty(s);
     if (!c.pcNote.empty()) ImGui::TextColored(p.textMuted, "PC note: [[%s]]", c.pcNote.c_str());
+    ImGui::Spacing();
+    ImGui::TextColored(p.accent, ICON_FA_EYE_SLASH "  DM notes");
+    ImGui::SameLine();
+    ImGui::TextColored(p.textMuted, "secrets, hooks and reminders: never shown on the player's page");
+    if (ImGui::InputTextMultiline("##dmnotes", &c.dmNotes, ImVec2(-1, ImGui::GetFontSize() * 8))) markDirty(s);
 }
 
 void DrawPlayerLink(SheetState& s, dnd::Character& c);
@@ -2096,6 +2125,12 @@ std::string& pcNotePromptFor() {
 }
 void AskForPcNote(const std::string& name) { pcNotePromptFor() = name; }
 
+std::string CharacterPortraitPath(const std::string& name) {
+    for (const auto& c : state().characters)
+        if (c.name == name) return dnd::portraitPath(c);
+    return "";
+}
+
 std::vector<std::string> PartyRecapLines() {
     SheetState& s = state();
     if (!campaigns().active()) return {};
@@ -2239,6 +2274,18 @@ void DrawLevelingControls(SheetState& s) {
             Toast("Couldn't save the leveling choice: " + error, ToastKind::Error);
     }
     ui::Tooltip("How this campaign levels up: at milestones the DM picks, or by experience points");
+    ImGui::SameLine(0, ImGui::GetFontSize());
+    const char* crits[] = {"Max + roll", "Double dice"};
+    int crit = s.critDouble ? 1 : 0;
+    if (ui::SegmentedControl("crits", crits, 2, &crit)) {
+        std::string error;
+        if (campaigns().campaign->setProperty("crit", crit == 1 ? "double" : "max", &error))
+            s.critDouble = crit == 1;
+        else
+            Toast("Couldn't save the critical hit rule: " + error, ToastKind::Error);
+    }
+    ui::Tooltip("Critical hits in this campaign: max + roll (the dice count as their maximum, plus one more set "
+                "rolled) or double dice (the rules as written)");
     if (!s.xpLeveling || s.characters.empty()) return;
     ImGui::SameLine();
     if (ImGui::Button(ICON_FA_STAR "  Award XP")) {
@@ -2430,7 +2477,8 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
     const int columns =
         std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + spacing) / (cardWidth + spacing)));
     int column = 0;
-    for (const auto& c : s.characters) {
+    for (std::size_t index = 0; index < s.characters.size(); ++index) {
+        dnd::Character& c = s.characters[index];
         if (column > 0) ImGui::SameLine();
         ImGui::PushID(c.name.c_str());
         ui::BeginPanel("card", ImVec2(cardWidth, 0), ImGuiChildFlags_AutoResizeY);
@@ -2455,14 +2503,7 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
                            c.player.empty() ? "" : (" \xc2\xb7 " + c.player).c_str());
         ImGui::PopTextWrapPos();
         // HP
-        const float hpWidth = cardWidth - em * 1.4f;
-        const float fraction = std::clamp(static_cast<float>(c.hp) / static_cast<float>(c.currentMaxHp()), 0.0f, 1.0f);
-        const ImVec4 hpColor = fraction > 0.5f ? p.success : fraction > 0.0f ? p.warning : p.danger;
-        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, hpColor);
-        const std::string hpText = std::to_string(c.hp) + " / " + std::to_string(c.currentMaxHp()) +
-                                   (c.tempHp > 0 ? "  +" + std::to_string(c.tempHp) + " temp" : "");
-        ImGui::ProgressBar(fraction, ImVec2(hpWidth, 0), hpText.c_str());
-        ImGui::PopStyleColor();
+        ui::HpBar("hp", c.hp, c.currentMaxHp(), cardWidth - em * 1.4f, false, c.tempHp);
         if (c.hp <= 0)
             ImGui::TextColored(p.danger, "Death saves: %d success%s, %d failure%s", c.deathSaveSuccesses,
                                c.deathSaveSuccesses == 1 ? "" : "es", c.deathSaveFailures,
@@ -2473,6 +2514,20 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
         ImGui::TextWrapped("Passive Perception %d \xc2\xb7 Investigation %d \xc2\xb7 Insight %d", c.passivePerception(),
                            10 + c.skillBonus("Investigation"), 10 + c.skillBonus("Insight"));
         ImGui::PopTextWrapPos();
+        if (!c.spellcastingAbility.empty())
+            ImGui::TextColored(p.info, ICON_FA_WAND_SPARKLES "  Spell save DC %d \xc2\xb7 Spell attack %s",
+                               8 + c.spellAttackBonus(), signedText(c.spellAttackBonus()).c_str());
+        // Limited-use features: click a pip to spend it (or get it back).
+        for (std::size_t r = 0; r < c.resources.size(); ++r) {
+            auto& res = c.resources[r];
+            if (res.max <= 0 || res.max > 12) continue;
+            ImGui::PushID(static_cast<int>(r));
+            ImGui::TextColored(p.textMuted, "%s", res.name.c_str());
+            const int before = res.used;
+            DrawResourcePips(s, res.max, res.used, "res");
+            if (res.used != before) saveNow(s, c, index, false);
+            ImGui::PopID();
+        }
         if (!c.concentration.empty())
             ImGui::TextColored(p.info, ICON_FA_BRAIN "  Concentrating: %s", c.concentration.c_str());
         if (!c.conditions.empty()) {
@@ -2740,10 +2795,10 @@ void CharactersTick() {
             if (const std::string& text = conditionRules(s, name, c.edition); !text.empty()) conditionText[name] = text;
         dnd::PartySheet sheet{
             c.playerToken, "",
-            dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling, conditionText, s.encumbrance)};
+            dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling, conditionText, s.encumbrance, s.critDouble)};
         if (!c.playerToken.empty())
             sheet.ownerJson = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling,
-                                                   conditionText, s.encumbrance);
+                                                   conditionText, s.encumbrance, s.critDouble);
         party.push_back(std::move(sheet));
     }
     // What Level up on the player pages needs (rebuilt when the party's classes change).
