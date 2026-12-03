@@ -165,6 +165,11 @@ void longRest(Character& c);  // HP, slots, resources, death saves and half the 
 enum class Activation { None, Action, BonusAction, Reaction };
 Activation activationOf(const std::string& text);
 
+// Where a feature comes from, by its source: "Artificer 2" or "Battle Smith 3" (a class or
+// subclass), the species, "Feat", the background, or something else.
+enum class FeatureGroup { Class, Species, Feat, Background, Other };
+FeatureGroup featureGroup(const Character& c, const CharacterFeature& f);
+
 // True once the character has more than party-member numbers (imported or filled in), so its
 // PC note summary is worth writing.
 bool characterHasSheet(const Character& c);

@@ -1210,6 +1210,7 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         EditList(s, "Languages", c.languages);
         EditList(s, "Senses", c.senses);
     } else {
+        ui::BeginCard("proficiencies");
         const auto line = [&p](const char* label, const std::vector<std::string>& list) {
             if (list.empty()) return;
             std::string text;
@@ -1223,8 +1224,38 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         line("Tools", c.toolProficiencies);
         line("Languages", c.languages);
         line("Senses", c.senses);
+        ui::EndCard();
     }
     ImGui::Spacing();
+    if (!s.editing) { // grouped by where they come from
+        static const std::pair<dnd::FeatureGroup, const char*> groups[] = {
+            {dnd::FeatureGroup::Class, "Class features"},
+            {dnd::FeatureGroup::Species, "Species traits"},
+            {dnd::FeatureGroup::Feat, "Feats"},
+            {dnd::FeatureGroup::Background, "Background"},
+            {dnd::FeatureGroup::Other, "Other"}};
+        for (const auto& [group, title] : groups) {
+            bool any = false;
+            for (std::size_t i = 0; i < c.features.size(); ++i) {
+                const auto& f = c.features[i];
+                if (dnd::featureGroup(c, f) != group) continue;
+                if (!any) {
+                    ImGui::Spacing();
+                    ui::SectionLabel(title);
+                    any = true;
+                }
+                ImGui::PushID(static_cast<int>(i));
+                if (ImGui::CollapsingHeader((f.name + (f.source.empty() ? "" : "  \xc2\xb7  " + f.source)).c_str())) {
+                    ImGui::PushTextWrapPos(0);
+                    ImGui::TextUnformatted(f.text.c_str());
+                    ImGui::PopTextWrapPos();
+                }
+                ImGui::PopID();
+            }
+        }
+        if (c.features.empty()) ImGui::TextColored(p.textMuted, "No features.");
+        return;
+    }
     ui::SectionLabel("Features and traits");
     int remove = -1;
     for (std::size_t i = 0; i < c.features.size(); ++i) {

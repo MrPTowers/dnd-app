@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.27.4 - 2026-12-02
+
+- Style overhaul (#172): the Features tab groups features by where they come from (class, species, feats, background, other), each in its own collapsible section. Proficiencies and languages sit in their own panel.
+
 ## 0.27.3 - 2026-12-02
 
 - Style overhaul (#172): the Spells tab is a table per level, with that level's slots (and pact slots) in its header. Each spell shows its school and class, casting time, range, a spell attack box or save DC, and an effect box that rolls the spell's dice, plus Cast. Click a spell for its full text under the table. The spell attack at the top is a box you click to roll.
