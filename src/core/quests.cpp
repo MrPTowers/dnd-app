@@ -1,6 +1,9 @@
 #include "core/quests.h"
 
+#include "core/handout.h"
 #include "core/text.h"
+
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cstdlib>
@@ -37,6 +40,16 @@ FactionStanding parseFaction(const std::string& line) {
     return f;
 }
 
+// "Players: yes" -> 1, "Players: no" -> 0, anything else -> -1.
+int playersLine(const std::string& line) {
+    std::string t = trim(line);
+    if (t.rfind("- ", 0) == 0) t = trim(t.substr(2));
+    t.erase(std::remove(t.begin(), t.end(), '*'), t.end());
+    if (toLower(t).rfind("players:", 0) != 0) return -1;
+    const std::string value = toLower(trim(t.substr(8)));
+    return value == "yes" ? 1 : value == "no" ? 0 : -1;
+}
+
 } // namespace
 
 const char* standingLabel(int standing) {
@@ -71,7 +84,7 @@ QuestLog parseQuestLog(const std::string& markdown) {
                 where = InFactions;
             } else {
                 where = InQuest;
-                log.quests.push_back({title, "open", ""});
+                log.quests.push_back({title, "open", "", false});
             }
             continue;
         }
@@ -81,6 +94,9 @@ QuestLog parseQuestLog(const std::string& markdown) {
             if (const std::string s = statusLine(line); !s.empty() && log.quests.back().status == "open" &&
                                                         notes.find_first_not_of(" \n\t") == std::string::npos)
                 log.quests.back().status = s;
+            else if (const int shown = playersLine(line);
+                     shown >= 0 && notes.find_first_not_of(" \n\t") == std::string::npos)
+                log.quests.back().players = shown == 1;
             else
                 notes.append(line).append("\n");
             break;
@@ -100,6 +116,7 @@ std::string questLogText(const QuestLog& log, const std::string& campaignName) {
     out += "\n";
     for (const auto& q : log.quests) {
         out.append("\n## ").append(q.title).append("\nStatus: ").append(q.status).append("\n");
+        if (q.players) out.append("Players: yes\n");
         if (!q.notes.empty()) out.append(q.notes).append("\n");
     }
     if (!log.factions.empty()) {
@@ -116,6 +133,31 @@ std::string questLogText(const QuestLog& log, const std::string& campaignName) {
         }
     }
     return out;
+}
+
+std::string questBoardJson(const QuestLog& log) {
+    nlohmann::json out = nlohmann::json::array();
+    for (int pass = 0; pass < 2; ++pass) // open and active first, then done and failed
+        for (const auto& q : log.quests) {
+            const bool finished = q.status == "done" || q.status == "failed";
+            if (!q.players || finished != (pass == 1)) continue;
+            out.push_back({{"title", q.title}, {"status", q.status}, {"text", playerSafeText(q.notes)}});
+        }
+    return out.dump();
+}
+
+bool addPlayerQuestNote(QuestLog& log, const std::string& title, const std::string& who, const std::string& date,
+                        const std::string& text) {
+    std::string line = trim(text);
+    std::replace(line.begin(), line.end(), '\n', ' ');
+    if (line.empty()) return false;
+    for (auto& q : log.quests)
+        if (q.players && q.title == title) {
+            if (!q.notes.empty()) q.notes += "\n";
+            q.notes.append("- **").append(who).append("** (").append(date).append("): ").append(line);
+            return true;
+        }
+    return false;
 }
 
 } // namespace dnd

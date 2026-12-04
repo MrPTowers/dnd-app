@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.36.3 - 2026-12-04
+
+- Party quest board (#277):
+  - Each quest in the campaign's quest log has an eye toggle. The quest editor has the same switch: "On the players' quest board". It is saved as a `Players: yes` line in `Quests.md`.
+  - The players' pages show a Quest board on the Table tab. Open and active quests come first, and finished ones are behind a button.
+  - Each quest shows its notes as player-safe text, so `%% DM comments %%` stay hidden.
+  - Players add notes to a quest from their page. Each note goes into the quest log as "- **Name** (date): note", and the DM gets a toast.
+  - It works on the cloud pages too.
+
 ## 0.36.2 - 2026-12-04
 
 - Player journal (#276):

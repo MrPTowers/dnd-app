@@ -17,6 +17,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -92,6 +93,8 @@ void DrawEditor(QuestState& s) {
         if (s.draft.status == dnd::kQuestStatuses[i]) status = i;
     static const char* const labels[] = {"Open", "Active", "Done", "Failed"};
     if (ui::SegmentedControl("##status", labels, 4, &status)) s.draft.status = dnd::kQuestStatuses[status];
+    ImGui::Checkbox(ICON_FA_EYE "  On the players' quest board", &s.draft.players);
+    ui::Tooltip("Players see it on their page with these notes. Hide secrets in %% comments %%.");
     ImGui::TextUnformatted("Notes");
     ImGui::SameLine();
     ui::HelpMarker("Who gave it, the reward, what's next. Link NPCs and places with [[Name]].");
@@ -195,6 +198,34 @@ void DrawFactions(ToolContext& ctx, QuestState& s) {
 
 } // namespace
 
+std::string QuestBoardJson() {
+    QuestState& s = state();
+    if (!campaigns().active() || !vaultStore().ready()) return "[]";
+    load(s);
+    return dnd::questBoardJson(s.log);
+}
+
+bool AddPlayerQuestNote(const std::string& quest, const std::string& who, const std::string& text) {
+    QuestState& s = state();
+    if (!campaigns().active() || !vaultStore().ready()) return false;
+    load(s);
+    const std::time_t t = std::time(nullptr);
+    std::tm local{};
+#if defined(_WIN32)
+    localtime_s(&local, &t);
+#else
+    localtime_r(&t, &local);
+#endif
+    char date[16];
+    std::strftime(date, sizeof(date), "%Y-%m-%d", &local);
+    if (!dnd::addPlayerQuestNote(s.log, quest, who, date, text)) {
+        Toast(who + "'s note: the quest " + quest + " isn't on the board", ToastKind::Warning);
+        return false;
+    }
+    save(s);
+    return true;
+}
+
 std::vector<dnd::Quest> ActiveQuests() {
     QuestState& s = state();
     load(s);
@@ -252,6 +283,13 @@ void DrawQuestLog(ToolContext& ctx) {
         ui::Tooltip("Click to change the status");
         ImGui::SameLine();
         const bool open = ImGui::TreeNodeEx(q.title.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() * 2 - 4.0f);
+        if (ui::SmallIconButton(q.players ? ICON_FA_EYE : ICON_FA_EYE_SLASH, "##players")) {
+            q.players = !q.players;
+            save(s);
+        }
+        ui::Tooltip(q.players ? "On the players' quest board: click to hide it"
+                              : "Hidden from players: click to put it on their quest board");
         ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
         if (ui::SmallIconButton(ICON_FA_PEN, "##edit")) {
             s.editIndex = static_cast<int>(i);

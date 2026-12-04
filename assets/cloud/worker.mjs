@@ -466,6 +466,8 @@ export function applyAction(c, a) {
       if (typeof a.text !== 'string') return false;
       c.notes = a.text.slice(0, 200000);
       return true;
+    case 'questNote': // for the app's quest board; the character doesn't change
+      return typeof a.quest === 'string' && a.quest.length > 0 && typeof a.text === 'string' && a.text.trim().length > 0;
     case 'journalAdd': { // core: a dated entry, title or text needed
       const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
       const e = {date: str(a.date, 20), title: str(a.title, 200), text: str(a.text, 100000)};

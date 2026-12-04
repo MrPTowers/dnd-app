@@ -124,6 +124,9 @@ void ToggleSessionPin(const std::string& kind, const std::string& value);
 std::string RollLootForEncounter(ToolContext& ctx, int crTier, bool hoard, std::vector<std::string>& lines);
 void DrawQuestLog(ToolContext& ctx);    // quests and faction standing card (quest_log.cpp)
 std::vector<dnd::Quest> ActiveQuests(); // active quests of the open campaign
+std::string QuestBoardJson();           // the players' quest board (dnd::questBoardJson), "[]" without one
+// A player's note on a quest shown to them; false (with a toast) if it couldn't be added.
+bool AddPlayerQuestNote(const std::string& quest, const std::string& who, const std::string& text);
 void DemoWorld(ToolContext& ctx);
 // Tables (vault, 5etools) by name / name part, for the World page generators.
 std::vector<const dnd::RandomTable*> FindTables(const std::string& nameContains);
