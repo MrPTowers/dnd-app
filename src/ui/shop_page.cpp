@@ -209,6 +209,13 @@ void DrawControls(ToolContext& ctx, ShopPageState& s) {
     ui::SegmentedControl("edition", editions, 3, &s.edition);
     ImGui::SameLine(0, 16);
     if (ui::PrimaryButton(ICON_FA_STORE "  Stock the shop")) generate(ctx, s);
+    if (s.shop) {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_XMARK "  Clear")) {
+            s.shop.reset();
+            s.owner.reset();
+        }
+    }
     DrawMoreOptions(s);
 }
 

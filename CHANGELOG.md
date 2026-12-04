@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.5 - 2026-12-04
+
+- Quick tools: once there are results, Ability Scores, Names, NPC, Loot and Shop show a Clear button next to their generate button (#283). The DC, Dice and Spells tools already had one.
+
 ## 0.38.4 - 2026-12-04
 
 - Player level-up: no spell slots section (#285). The slots still come from the class tables and are applied with the new level.
