@@ -131,3 +131,18 @@ TEST(ddb_html_to_text) {
           dnd::ddbHtmlToText("<p>One &amp; two.</p>\r\n<p>Three</p>") == "One & two.\nThree");
     CHECK(dnd::ddbHtmlToText("<ul><li>a</li><li>b</li></ul>") == "- a\n- b");
 }
+
+TEST(ddb_html_tables_become_markdown) {
+    const std::string html =
+        "<p>Your druid level determines the beasts.</p>\n<table>\n<caption>Beast Shapes</caption>\n<thead>\n<tr>\n"
+        "<th>Level</th>\n<th>Max CR</th>\n<th>Limitations</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><p>2nd</p></td>\n"
+        "<td>1/4</td>\n<td>No flying or swimming speed</td>\n</tr>\n<tr>\n<td>8th</td>\n<td>1</td>\n<td>&mdash;</td>\n"
+        "</tr>\n</tbody>\n</table>\n<p>You can stay in a beast shape.</p>";
+    const std::string text = dnd::ddbHtmlToText(html);
+    CHECK(text.find("**Beast Shapes**") != std::string::npos);
+    CHECK(
+        text.find("| Level | Max CR | Limitations |\n| --- | --- | --- |\n| 2nd | 1/4 | No flying or swimming speed |\n"
+                  "| 8th | 1 | \xe2\x80\x94 |") != std::string::npos);
+    CHECK(text.find("You can stay in a beast shape.") != std::string::npos);
+    CHECK(text.rfind("Your druid level determines the beasts.", 0) == 0);
+}

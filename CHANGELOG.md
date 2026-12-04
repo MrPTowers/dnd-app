@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.6 - 2026-12-04
+
+- Tables in feature text (#286):
+  - The D&D Beyond import turns HTML tables into real tables, with a bold caption, instead of one cell per line with stray bars.
+  - The app's sheet now renders feature text as markdown (bold, lists, tables) on the Features and Actions tabs.
+  - The player page renders tables in feature and action text too.
+  - Characters imported before this keep the old broken text until you import them again, which replaces the whole character.
+
 ## 0.38.5 - 2026-12-04
 
 - Quick tools: once there are results, Ability Scores, Names, NPC, Loot and Shop show a Clear button next to their generate button (#283). The DC, Dice and Spells tools already had one.

@@ -101,6 +101,7 @@ input.search { width:100%; }
 .tabs button { border:none; border-radius:8px 8px 0 0; background:none; color:var(--muted); }
 .tabs button.on { background:var(--surface); color:var(--accent); }
 table { width:100%; border-collapse:collapse; }
+table.mdt { margin:6px 0; } table.mdt th, table.mdt td { border-bottom:1px solid var(--line, #444); padding:3px 6px; text-align:left; vertical-align:top; }
 td, th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:middle; }
 th { font-size:.8em; color:var(--muted); font-weight:normal; }
 details { background:var(--surface); border-radius:8px; margin:6px 0; padding:6px 10px; }
@@ -821,7 +822,7 @@ function actions(c) {
     const spells = c.spells.filter(s => s.activation === kind && (s.level === 0 || s.prepared || s.alwaysPrepared));
     if (!feats.length && !spells.length && kind === 2) { if (f === id) h += '<p class="muted">No bonus actions.</p>'; continue; }
     h += '<h2>' + title + '</h2>';
-    for (const [x, i] of feats) h += detailsCard('act:' + i, x.name, x.source, '<div class="pre small">' + esc(x.text) + '</div>');
+    for (const [x, i] of feats) h += detailsCard('act:' + i, x.name, x.source, '<div class="small">' + md(x.text) + '</div>');
     for (const s of spells) {
       const [hit, eff] = spellBoxes(s, d);
       h += '<div class="row item"><span class="grow">' + esc(s.name) + ' <span class="muted small">' + (s.level ? 'Level ' + s.level + ' spell' : 'Cantrip') + '</span></span>' + hit + eff + '</div>';
@@ -1140,7 +1141,7 @@ function featureList(c) {
     const list = c.features.map((f, i) => [f, i]).filter(([f]) => (f.group == null ? 4 : f.group) === g && matches(tabQ.features, f.name, f.text));
     if (!list.length) continue;
     h += '<h2>' + FEATURE_GROUPS[g] + '</h2>';
-    for (const [f, i] of list) h += detailsCard('feature:' + i, f.name, f.source, '<div class="pre small">' + esc(f.text) + '</div>');
+    for (const [f, i] of list) h += detailsCard('feature:' + i, f.name, f.source, '<div class="small">' + md(f.text) + '</div>');
   }
   if (!c.features.length) h += '<p class="muted">No features.</p>';
   else if (!h) h += '<p class="muted">No features match.</p>';
@@ -1198,16 +1199,31 @@ function mdInline(t) {
           .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>')
           .replace(/`([^`]+)`/g, '<code>$1</code>');
 }
+// "| a | b |" rows (the second may be "| --- |") as a table; escaped pipes ("\\|") stay in their cell.
+function mdTable(rows) {
+  const cells = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map(x => mdInline(x.trim().replace(/\\\|/g, '|')));
+  const sep = rows.length > 1 && /^[\s|:-]+$/.test(rows[1]);
+  let h = '<table class="mdt">';
+  rows.forEach((r, i) => {
+    if (sep && i === 1) return;
+    const tag = sep && i === 0 ? 'th' : 'td';
+    h += '<tr>' + cells(r).map(c => '<' + tag + '>' + c + '</' + tag + '>').join('') + '</tr>';
+  });
+  return h + '</table>';
+}
 function md(text) {
-  let h = '', list = '', para = [];
+  let h = '', list = '', para = [], tbl = [];
   const flush = () => {
     if (para.length) { h += '<p>' + para.map(mdInline).join('<br>') + '</p>'; para = []; }
     if (list) { h += '</' + list + '>'; list = ''; }
+    if (tbl.length) { h += mdTable(tbl); tbl = []; }
   };
   for (const raw of esc(text).split('\n')) {
     const line = raw.trimEnd();
     let m;
     if (!line.trim()) { flush(); continue; }
+    if (line.trim()[0] === '|') { if (!tbl.length) flush(); tbl.push(line); continue; }
+    if (tbl.length) flush();
     if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { flush(); const n = Math.min(4, m[1].length + 1); h += '<h' + n + '>' + mdInline(m[2]) + '</h' + n + '>'; continue; }
     if (/^(-{3,}|\*{3,})$/.test(line.trim())) { flush(); h += '<hr>'; continue; }
     if ((m = /^\s*[-*+]\s+(.*)$/.exec(line)) || (m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {
