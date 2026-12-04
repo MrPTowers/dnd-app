@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.32.2 - 2026-12-04
+
+- Player page: spells you cast without a slot (from a feat or your species, like Feather Fall or Levitate with no slots of that level) show a plain **Cast** button instead of an empty dropdown, and casting them spends no slot (#216).
+
 ## 0.32.1 - 2026-12-03
 
 - Character builder: slots, rules and approval (#209):

@@ -311,3 +311,11 @@ TEST(character_builder_slot) {
     c.buildState.clear();
     CHECK(dnd::characterToJson(c).find("buildRules") == std::string::npos);
 }
+
+TEST(cast_without_a_slot) {
+    dnd::Character c;
+    c.spells.push_back({"Feather Fall", 1, true, false, "Fey Touched", ""});
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1})").valid); // no slots
+    const auto r = dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1,"free":true})");
+    CHECK(r.valid && r.castSpell == "Feather Fall" && r.castLevel == 1 && !r.changed);
+}
