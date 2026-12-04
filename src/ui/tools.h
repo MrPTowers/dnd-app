@@ -156,6 +156,12 @@ void DrawDataSettings(ToolContext& ctx);
 void DrawVaultSettings(ToolContext& ctx);
 void DrawHomebrewSettings(ToolContext& ctx);
 
+// The world's own homebrew file (homebrew_page.cpp).
+void DrawHomebrewPage(ToolContext& ctx);
+std::string WorldHomebrewText(); // its JSON for the data loaders ("" when it's empty)
+void AddWorldHomebrewSource(std::map<std::string, std::string>& sources);
+void WorldHomebrewTick(); // reloads the 5etools data and Reference when the file changes
+
 // Draws a ```statblock block as a card with "Add to encounter"; false if it can't be parsed.
 bool DrawStatblockCard(const std::string& yaml);
 

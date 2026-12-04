@@ -291,6 +291,7 @@ std::vector<std::string> EnabledHomebrewTexts() {
         else
             dnd::log::warning("Homebrew file missing: " + f.path);
     }
+    if (std::string world = WorldHomebrewText(); !world.empty()) out.push_back(std::move(world));
     return out;
 }
 
@@ -321,6 +322,7 @@ void ApplyHomebrewSources() {
         }
     }
     if (state().manifest.vaultStatblocks) sources[dnd::kVaultSource] = "your vault's statblocks";
+    AddWorldHomebrewSource(sources);
     dnd::setHomebrewSources(std::move(sources));
 }
 
@@ -331,6 +333,7 @@ void ShowHomebrewBrowser(const std::string& query) {
 }
 
 void HomebrewTick() {
+    WorldHomebrewTick();
     HomebrewState& s = state();
     // Screenshots render too fast for downloads: wait for them.
     if (IsScreenshotMode())

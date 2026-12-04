@@ -94,6 +94,10 @@ AppState& state() {
              DrawTablesPage},
             {"reference", ICON_FA_BOOK, "Reference", "Spells, items, monsters, rules and character options",
              DrawReferencePage},
+            {"homebrew", ICON_FA_FLASK, "Homebrew",
+             "Your world's own monsters, items, spells, feats, classes, species and backgrounds, and homebrew to "
+             "download",
+             DrawHomebrewPage},
             {"quicktools", ICON_FA_TOOLBOX, "Quick Tools",
              "Dice, DCs, abilities, spells, names, NPCs, loot, shops, slabs, music, the NPC graph and the monster "
              "builder",

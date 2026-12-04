@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.31.1 - 2026-12-03
+
+- Homebrew workshop, first part (#202):
+  - **A Homebrew page** in the sidebar, with a tab for monsters, items, spells, feats, classes, species and backgrounds, plus Browse: the homebrew repository browser, moved here from Settings.
+  - **Your world's own homebrew file:** everything you make is saved to `<World>/DnD Toolbox/Homebrew.json` (a 5etools homebrew file), so every campaign in the world uses it. It loads with the 5etools data like downloaded homebrew, so the Reference, encounters, loot, sheets and level up see it, and it reloads when you save or when the file changes on disk.
+  - **One source per world**, named after it ("Sagar Homebrew", SAGAR), which you can rename.
+  - **Editing:** start a new entry, or copy any official or homebrew one, edit its JSON with buttons that insert 5etools tags (dice, damage, to hit, DC, conditions, links...), and see it rendered beside the editor the way the Reference shows it (monsters as stat blocks). Forms for each kind come next.
+  - **Import and export** of 5etools homebrew files.
+
 ## 0.31.0 - 2026-12-03
 
 Release: level up. Leveling up on the player page now handles ability score improvements (one-tap +2 or +1/+1 with a preview, or a feat from a list of feats the character qualifies for, half-feats included), asks for the new cantrips and spells the level grants, and raises limited-use features like Rage and Ki from the class table. See 0.30.1 for details.
