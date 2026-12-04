@@ -1,0 +1,196 @@
+#include "core/effect_table.h"
+
+#include "core/text.h"
+
+#include <algorithm>
+
+namespace dnd {
+
+namespace {
+
+constexpr int kMinute = 10, kTenMinutes = 100, kHour = 600, kEightHours = 4800;
+
+CharacterEffect effect(const char* name, const char* source, int rounds, bool concentration) {
+    CharacterEffect e;
+    e.name = name;
+    e.source = source;
+    e.rounds = rounds;
+    e.concentration = concentration;
+    return e;
+}
+
+int classLevel(const Character& c, const std::string& name) {
+    int level = 0;
+    for (const auto& k : c.classes)
+        if (toLower(k.name) == toLower(name)) level += k.level;
+    return level;
+}
+
+} // namespace
+
+std::vector<CharacterEffect> effectTable(const Character& c) {
+    std::vector<CharacterEffect> t;
+    const bool rules2024 = c.edition == 2024;
+    const auto add = [&t](CharacterEffect e) -> CharacterEffect& { return t.emplace_back(std::move(e)); };
+
+    // Spells
+    add(effect("Aid", "Spell", kEightHours, false)).notes =
+        "Hit point maximum and current HP +5 (+5 per slot level above 2nd).";
+    {
+        auto& e = add(effect("Bane", "Spell", kMinute, true));
+        e.attack = "-1d4";
+        e.save = "-1d4";
+    }
+    add(effect("Barkskin", "Spell", kHour, !rules2024)).notes =
+        rules2024 ? "AC can't be less than 17." : "AC can't be less than 16.";
+    {
+        auto& e = add(effect("Bless", "Spell", kMinute, true));
+        e.attack = "+1d4";
+        e.save = "+1d4";
+    }
+    add(effect("Blur", "Spell", kMinute, true)).notes =
+        "Attack rolls against you have disadvantage (unless the attacker doesn't rely on sight).";
+    {
+        auto& e = add(effect("Divine Favor", "Spell", kMinute, !rules2024));
+        e.damage = "+1d4";
+        e.notes = "Weapon attacks deal an extra 1d4 radiant damage.";
+    }
+    {
+        auto& e = add(effect("Enlarge", "Spell", kMinute, true));
+        e.damage = "+1d4";
+        e.advantage = "str checks, str saves";
+        e.notes = "Size one larger; weapon attacks deal an extra 1d4 damage.";
+    }
+    {
+        auto& e = add(effect("Reduce", "Spell", kMinute, true));
+        e.damage = "-1d4";
+        e.disadvantage = "str checks, str saves";
+        e.notes = "Size one smaller; weapon attacks deal 1d4 less damage (minimum 1).";
+    }
+    add(effect("Expeditious Retreat", "Spell", kTenMinutes, true)).notes =
+        "Dash as a bonus action on each of your turns.";
+    add(effect("Fly", "Spell", kTenMinutes, true)).notes = "Flying speed 60 ft.";
+    {
+        auto& e = add(effect("Foresight", "Spell", kEightHours, false));
+        e.advantage = "attacks, saves, checks";
+        e.notes = "Attack rolls against you have disadvantage.";
+    }
+    {
+        auto& e = add(effect("Guidance", "Spell", kMinute, true));
+        e.check = "+1d4";
+        e.notes = "One ability check (then it ends).";
+    }
+    {
+        auto& e = add(effect("Haste", "Spell", kMinute, true));
+        e.ac = 2;
+        e.speedPercent = 200;
+        e.advantage = "dex saves";
+        e.notes =
+            "One extra action each turn (one weapon attack, Dash, Disengage, Hide or Use an Object). When it ends, "
+            "you can't move or take actions until after your next turn.";
+    }
+    add(effect("Heroism", "Spell", kMinute, true)).notes = "Immune to the Frightened condition; temporary HP equal to "
+                                                           "your spellcasting modifier at the start of each turn.";
+    {
+        auto& e = add(effect("Hex", "Spell", kHour, true));
+        e.damage = "+1d6";
+        e.notes =
+            "Extra 1d6 necrotic damage against the cursed target only; disadvantage on its checks with one ability.";
+    }
+    {
+        auto& e = add(effect("Hunter's Mark", "Spell", kHour, true));
+        e.damage = "+1d6";
+        e.notes = "Extra 1d6 damage against the marked target only; advantage on checks to find it.";
+    }
+    add(effect("Invisibility", "Spell", kHour, true)).notes =
+        "Invisible until you attack, cast a spell or deal damage.";
+    {
+        auto& e = add(effect("Longstrider", "Spell", kHour, false));
+        e.speed = 10;
+    }
+    {
+        auto& e = add(effect("Mage Armor", "Spell", kEightHours, false));
+        e.ac = 3;
+        e.until = "long";
+        e.notes = "Base AC 13 + Dexterity modifier while wearing no armor (+3 over unarmored).";
+    }
+    add(effect("Mirror Image", "Spell", kMinute, false)).notes =
+        "Three illusory duplicates may take hits meant for you.";
+    add(effect("Protection from Evil and Good", "Spell", kTenMinutes, true)).notes =
+        "Aberrations, celestials, elementals, fey, fiends and undead have disadvantage to attack you; you can't be "
+        "charmed, frightened or possessed by them.";
+    {
+        auto& e = add(effect("Resistance", "Spell", kMinute, true));
+        e.save = "+1d4";
+        e.notes = "One saving throw (then it ends).";
+    }
+    {
+        auto& e = add(effect("Shield", "Spell", 1, false));
+        e.ac = 5;
+        e.notes = "Until the start of your next turn; no damage from Magic Missile.";
+    }
+    {
+        auto& e = add(effect("Shield of Faith", "Spell", kTenMinutes, true));
+        e.ac = 2;
+    }
+    {
+        auto& e = add(effect("Slow", "Spell", kMinute, true));
+        e.ac = -2;
+        e.speedPercent = 50;
+        e.notes = "-2 to Dexterity saves; no reactions; one action or bonus action per turn; one attack.";
+    }
+    {
+        auto& e = add(effect("Stoneskin", "Spell", kHour, true));
+        e.resist = rules2024 ? "bludgeoning, piercing, slashing" : "nonmagical bludgeoning, piercing, slashing";
+    }
+    {
+        auto& e = add(effect("Warding Bond", "Spell", kHour, false));
+        e.ac = 1;
+        e.save = "+1";
+        e.resist = "all damage";
+        e.notes = "The caster takes the same damage you take.";
+    }
+
+    // Class features and actions
+    {
+        const int level = classLevel(c, "Barbarian");
+        auto& e = add(effect("Rage", "Feature", rules2024 ? kTenMinutes : kMinute, false));
+        e.damage = level >= 16 ? "+4" : level >= 9 ? "+3" : "+2";
+        e.advantage = "str checks, str saves";
+        e.resist = "bludgeoning, piercing, slashing";
+        e.notes = "Strength melee attacks only for the damage bonus; no spellcasting or concentration.";
+    }
+    {
+        auto& e = add(effect("Reckless Attack", "Feature", 1, false));
+        e.advantage = "attacks";
+        e.notes = "Strength attacks this turn; attack rolls against you have advantage until your next turn.";
+    }
+    {
+        auto& e = add(effect("Bladesong", "Feature", kMinute, false));
+        e.ac = std::max(1, c.modifier(Int));
+        e.speed = 10;
+        e.notes =
+            "Advantage on Acrobatics checks; + Intelligence modifier to Constitution saves to keep concentration.";
+    }
+    {
+        auto& e = add(effect("Dodge", "Action", 1, false));
+        e.advantage = "dex saves";
+        e.notes = "Attack rolls against you have disadvantage until your next turn.";
+    }
+    add(effect("Bardic Inspiration", "Feature", kTenMinutes, false)).notes =
+        "Add the Bardic Inspiration die to one attack, save or check.";
+    return t;
+}
+
+std::vector<CharacterEffect> builtInEffects(const Character& c, const std::string& name) {
+    std::string key = toLower(trim(name));
+    if (key == "rages") key = "rage";
+    std::vector<CharacterEffect> out;
+    for (auto& e : effectTable(c)) {
+        const std::string n = toLower(e.name);
+        if (n == key || (key == "enlarge/reduce" && (n == "enlarge" || n == "reduce"))) out.push_back(std::move(e));
+    }
+    return out;
+}
+
+} // namespace dnd

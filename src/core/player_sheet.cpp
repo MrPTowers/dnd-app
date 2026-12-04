@@ -2,6 +2,7 @@
 
 #include "core/character.h"
 #include "core/dice_roller.h"
+#include "core/effect_table.h"
 #include "core/encounter.h"
 #include "core/storage.h"
 #include "core/talespire.h"
@@ -236,6 +237,7 @@ const open = new Set();
 
 async function send(action) {
   if (!own) return;
+  offerFor(action);
   try {
     const r = await fetch('action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(action)});
     const reply = await r.json();
@@ -475,7 +477,11 @@ function header(c, d) {
   (c.effects || []).forEach((e, i) => {
     h += '<span class="chip" title="' + esc(effectText(e)) + '">✦ ' + esc(e.name) + '<button class="edit" onclick="send({op:\'removeEffect\', index:' + i + '})">×</button></span>';
   });
-  h += '<button class="edit" onclick="effectForm=!effectForm;render()" title="Add an active effect: AC, speed, roll bonuses, advantage">+ Effect</button></div>';
+  const table = (sheet && sheet.effectTable) || [];
+  if (table.length) h += '<select class="edit" onchange="addTableEffect(this)" title="Add a common effect"><option value="">+ Effect</option>' +
+    table.map((e, i) => '<option value="' + i + '">' + esc(e.name) + ' (' + esc(e.source) + ')</option>').join('') + '</select>';
+  h += '<button class="edit" onclick="effectForm=!effectForm;render()" title="Add your own active effect: AC, speed, roll bonuses, advantage">+ Custom effect</button></div>';
+  h += offerHtml();
   if (effectForm) h += effectFormHtml();
   if (ruleOpen && c.conditions.includes(ruleOpen) && rules[ruleOpen])
     h += '<div class="card small"><b>' + esc(ruleOpen) + '</b> <button class="link muted" onclick="toggleRule(\'\')">×</button><div class="pre">' + esc(rules[ruleOpen]) + '</div></div>';
@@ -520,6 +526,34 @@ function effectText(e) {
   if (e.until) p.push(e.until === 'short' ? 'until a short rest' : 'until a long rest');
   return e.name + (e.source ? ' (' + e.source + ')' : '') + (p.length ? ': ' + p.join(', ') : '') + (e.notes ? '. ' + e.notes : '');
 }
+// Built-in effects (core effectTable): offered after casting a spell or using a feature of the same name.
+let effectOffer = [];
+function tableEffects(name) {
+  let key = (name || '').trim().toLowerCase();
+  if (key === 'rages') key = 'rage';
+  return ((sheet && sheet.effectTable) || []).filter(e => { const n = e.name.toLowerCase(); return n === key || (key === 'enlarge/reduce' && (n === 'enlarge' || n === 'reduce')); });
+}
+function offerFor(action) {
+  const c = sheet && sheet.character;
+  if (!c) return;
+  let name = '';
+  if (action.op === 'cast' && c.spells[action.index]) name = c.spells[action.index].name;
+  else if (action.op === 'resource' && c.resources[action.index] && action.used > c.resources[action.index].used) name = c.resources[action.index].name;
+  const found = name ? tableEffects(name).filter(e => !(c.effects || []).some(x => x.name === e.name)) : [];
+  if (found.length) effectOffer = found;
+}
+function applyOffer(i) { const e = effectOffer[i]; effectOffer = []; if (e) send({op:'addEffect', effect:e}); else render(); }
+function offerHtml() {
+  if (!effectOffer.length) return '';
+  return '<div class="card small">' + effectOffer.map((e, i) => '<button onclick="applyOffer(' + i + ')" title="' + esc(effectText(e)) + '">Apply ' + esc(e.name) + '</button> ').join('') +
+    '<button class="link muted" onclick="effectOffer=[];render()">Not now</button></div>';
+}
+function addTableEffect(sel) {
+  const e = ((sheet && sheet.effectTable) || [])[+sel.value];
+  sel.value = '';
+  if (e) send({op:'addEffect', effect:e});
+}
+
 // "+ Effect": a custom active effect (the app adds it to rolls, AC and speed).
 let effectForm = false;
 function addEffect() {
@@ -3089,10 +3123,15 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         character["coins"] = json::array({0, 0, 0, 0, 0});
         character["customRolls"] = json::array();
     }
-    return json{{"character", character},      {"spellText", spells},
-                {"conditionText", conditions}, {"rolls", owner ? rolls : std::vector<std::string>()},
-                {"xpLeveling", xpLeveling},    {"encumbrance", encumbrance},
-                {"critDouble", critDouble},    {"slotRecovery", recovery}}
+    return json{{"character", character},
+                {"spellText", spells},
+                {"conditionText", conditions},
+                {"rolls", owner ? rolls : std::vector<std::string>()},
+                {"xpLeveling", xpLeveling},
+                {"encumbrance", encumbrance},
+                {"critDouble", critDouble},
+                {"slotRecovery", recovery},
+                {"effectTable", owner ? effectsJson(effectTable(c)) : json::array()}}
         .dump();
 }
 
