@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.31.8 - 2026-12-03
+
+- Homebrew workshop: species and backgrounds (#208):
+  - **Species form:** name, creature type, sizes, walking, flying, swimming and climbing speeds, darkvision, languages (named plus "any other"), resistances, optional ability bonuses for 2014-style species, a description and named traits with tag buttons, and **subraces or lineages** ("Emberkin (Ashen)") with their own bonuses and traits. Copy any species to start from it, subraces included.
+  - **Background form:** the 2024 rules (three ability scores to raise, origin feat, skills, tools, equipment) and the 2014 extras (languages, a named feature, and the personality trait, ideal, bond and flaw tables, one per line), plus a description and extra sections.
+  - Species and background cards in the Reference now list creature type, every speed, darkvision, languages, resistances, ability scores, the origin feat and tools.
+  - Fixed subraces sometimes losing their parent species' details when the 5etools data loaded.
+
 ## 0.31.7 - 2026-12-03
 
 - Homebrew workshop: classes and subclasses (#207):

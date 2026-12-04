@@ -47,6 +47,27 @@ std::string join(const std::vector<std::string>& items, const std::string& sep =
     return out;
 }
 
+// [{"common": true, "elvish": true, "anyStandard": 1}] -> "Common, Elvish, any 1 other language".
+std::string flagNames(const json& list, const std::string& word) {
+    if (!list.is_array() || list.empty() || !list[0].is_object()) return "";
+    std::vector<std::string> out, choices; // named ones first, then "any 1 other language"
+    for (auto it = list[0].begin(); it != list[0].end(); ++it) {
+        if (it.value() == true) {
+            out.push_back(capitalize(it.key().substr(0, it.key().find('|'))));
+        } else if (it.value().is_number_integer() && it.key().rfind("any", 0) == 0) {
+            const int n = it.value().get<int>();
+            choices.push_back("any " + std::to_string(n) + " other " + word + (n == 1 ? "" : "s"));
+        } else if (it.key() == "choose" && it.value().is_object()) {
+            std::vector<std::string> from;
+            for (const auto& x : it.value().value("from", json::array()))
+                if (x.is_string()) from.push_back(capitalize(x.get<std::string>()));
+            choices.push_back("choose " + std::to_string(it.value().value("count", 1)) + " from " + join(from));
+        }
+    }
+    out.insert(out.end(), choices.begin(), choices.end());
+    return join(out);
+}
+
 std::string ordinal(int n) {
     const char* suffix = n == 1 ? "st" : n == 2 ? "nd" : n == 3 ? "rd" : "th";
     return std::to_string(n) + suffix;
@@ -518,12 +539,29 @@ void addSimple(ReferenceData& data, const json& j, const char* key, RefKind kind
             }
             if (e.value("repeatable", false)) r.filters["repeatable"] = "1";
         }
-        if (kind == RefKind::Background && e.contains("skillProficiencies") && e["skillProficiencies"].is_array() &&
-            !e["skillProficiencies"].empty()) {
-            std::vector<std::string> skills;
-            for (auto it = e["skillProficiencies"][0].begin(); it != e["skillProficiencies"][0].end(); ++it)
-                if (it.value().is_boolean()) skills.push_back(capitalize(it.key()));
-            if (!skills.empty()) r.facts.emplace_back("Skills", join(skills));
+        if (kind == RefKind::Background) {
+            // 2024: "Ability Scores: Constitution, Wisdom, Charisma" (from the weighted choice).
+            for (const auto& a : e.value("ability", json::array()))
+                if (a.is_object() && a.contains("choose") && a["choose"].is_object() &&
+                    a["choose"].contains("weighted")) {
+                    std::vector<std::string> from;
+                    for (const auto& k : a["choose"]["weighted"].value("from", json::array()))
+                        if (k.is_string()) from.push_back(abilityName(k.get<std::string>()));
+                    if (!from.empty()) r.facts.emplace_back("Ability Scores", join(from));
+                    break;
+                }
+            std::vector<std::string> feats;
+            for (const auto& f : e.value("feats", json::array()))
+                if (f.is_object())
+                    for (auto it = f.begin(); it != f.end(); ++it)
+                        feats.push_back(capitalize(it.key().substr(0, it.key().find('|'))));
+            if (!feats.empty()) r.facts.emplace_back("Feat", join(feats));
+            const std::string skills = flagNames(e.value("skillProficiencies", json::array()), "skill");
+            if (!skills.empty()) r.facts.emplace_back("Skills", skills);
+            const std::string tools = flagNames(e.value("toolProficiencies", json::array()), "tool");
+            if (!tools.empty()) r.facts.emplace_back("Tools", tools);
+            const std::string languages = flagNames(e.value("languageProficiencies", json::array()), "language");
+            if (!languages.empty()) r.facts.emplace_back("Languages", languages);
         }
         if (!r.name.empty()) data.entries.push_back(std::move(r));
     }
@@ -544,7 +582,28 @@ void raceFacts(RefEntry& r, const json& e) {
     }
     if (e.contains("speed")) {
         const json& s = e["speed"];
-        r.facts.emplace_back("Speed", s.is_number() ? s.dump() + " ft." : std::to_string(num(s, "walk", 30)) + " ft.");
+        std::string speed = s.is_number() ? s.dump() + " ft." : std::to_string(num(s, "walk", 30)) + " ft.";
+        if (s.is_object())
+            for (const char* other : {"fly", "swim", "climb"})
+                if (s.contains(other) && s[other].is_number())
+                    speed += std::string(", ") + other + " " + s[other].dump() + " ft.";
+        r.facts.emplace_back("Speed", speed);
+    }
+    if (e.contains("creatureTypes") && e["creatureTypes"].is_array()) {
+        std::vector<std::string> types;
+        for (const auto& c : e["creatureTypes"])
+            if (c.is_string()) types.push_back(capitalize(c.get<std::string>()));
+        if (!types.empty()) r.facts.emplace_back("Creature Type", join(types, " or "));
+    }
+    if (e.contains("darkvision") && e["darkvision"].is_number())
+        r.facts.emplace_back("Darkvision", e["darkvision"].dump() + " ft.");
+    const std::string languages = flagNames(e.value("languageProficiencies", json::array()), "language");
+    if (!languages.empty()) r.facts.emplace_back("Languages", languages);
+    if (e.contains("resist") && e["resist"].is_array()) {
+        std::vector<std::string> resist;
+        for (const auto& x : e["resist"])
+            if (x.is_string()) resist.push_back(capitalize(x.get<std::string>()));
+        if (!resist.empty()) r.facts.emplace_back("Resistances", join(resist));
     }
     if (e.contains("ability") && e["ability"].is_array() && !e["ability"].empty()) {
         std::vector<std::string> parts;
@@ -560,7 +619,8 @@ void loadSimple(ReferenceData& data, const std::string& path, const char* key, R
 
 void addRaces(ReferenceData& data, const json& j) {
     std::map<std::string, const json*> byKey;
-    for (const auto& e : j.value("race", json::array())) {
+    const json races = j.value("race", json::array()); // kept: byKey points into it
+    for (const auto& e : races) {
         RefEntry r = baseEntry(RefKind::Race, e);
         raceFacts(r, e);
         r.subtitle = "Ancestry";
