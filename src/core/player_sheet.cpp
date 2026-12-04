@@ -577,16 +577,12 @@ function header(c, d) {
     h += '<span class="chip" title="' + esc(effectText(e)) + '">✦ ' + esc(e.name) + (e.rounds > 0 ? ' <span class="muted small">' + roundsText(e.rounds) + '</span>' : '') +
          '<button class="edit" onclick="send({op:\'removeEffect\', index:' + i + '})">×</button></span>';
   });
-  if ((c.effects || []).some(e => e.rounds > 0))
-    h += '<select class="edit" title="Count down the effects (outside combat; the DM\'s encounter tracker counts rounds)" onchange="if (this.value) send({op:\'passTime\', rounds:+this.value}); this.value=\'\'">' +
-         '<option value="">⧗ Pass time</option><option value="1">1 round</option><option value="10">1 minute</option><option value="100">10 minutes</option><option value="600">1 hour</option></select>';
   for (const it of c.items || []) if (itemOn(it)) h += '<span class="chip muted" title="' + esc(effectText(Object.assign({}, it.effect, {name:it.name, source:'equipped item'}))) + '">✦ ' + esc(it.name) + '</span>';
   const table = (sheet && sheet.effectTable) || [];
   if (table.length) h += '<select class="edit" onchange="addTableEffect(this)" title="Add a common effect"><option value="">+ Effect</option>' +
     table.map((e, i) => '<option value="' + i + '">' + esc(e.name) + ' (' + esc(e.source) + ')</option>').join('') + '</select>';
-  h += '<button class="edit" onclick="effectForm=!effectForm;render()" title="Add your own active effect: AC, speed, roll bonuses, advantage">+ Custom effect</button></div>';
+  h += '</div>';
   h += offerHtml();
-  if (effectForm) h += effectFormHtml();
   if (ruleOpen && c.conditions.includes(ruleOpen) && rules[ruleOpen])
     h += '<div class="card small"><b>' + esc(ruleOpen) + '</b> <button class="link muted" onclick="toggleRule(\'\')">×</button><div class="pre">' + esc(rules[ruleOpen]) + '</div></div>';
   h += '</div>';
@@ -661,27 +657,6 @@ function addTableEffect(sel) {
   if (e) send({op:'addEffect', effect:e});
 }
 
-// "+ Effect": a custom active effect (the app adds it to rolls, AC and speed).
-let effectForm = false;
-function addEffect() {
-  const v = id => document.getElementById('ef_' + id).value.trim(), n = id => parseInt(v(id), 10) || 0;
-  const e = {name:v('name'), source:v('source') || 'Custom', ac:n('ac'), speed:n('speed'), speedPercent:parseInt(v('pct'), 10) || 100,
-    attack:v('attack'), damage:v('damage'), save:v('save'), check:v('check'), advantage:v('adv'), disadvantage:v('dis'), resist:v('resist'), notes:v('notes'),
-    until:v('until'), concentration:document.getElementById('ef_conc').checked};
-  if (!e.name) return;
-  effectForm = false;
-  send({op:'addEffect', effect:e});
-}
-function effectFormHtml() {
-  const f = (id, label, hint, type) => '<label class="small">' + label + ' <input id="ef_' + id + '" ' + (type ? 'type="number" ' : '') + 'placeholder="' + hint + '"></label> ';
-  return '<div class="card small"><b>New effect</b> <button class="link muted" onclick="effectForm=false;render()">×</button><div class="row" style="flex-wrap:wrap;gap:6px">' +
-    f('name', 'Name', 'Bless') + f('source', 'Source', 'Spell, Feature, Item') + f('ac', 'AC', '+2', 1) + f('speed', 'Speed', '+10', 1) + f('pct', 'Speed %', '100', 1) +
-    f('attack', 'Attacks', '+1d4') + f('damage', 'Damage', '+1d6') + f('save', 'Saves', '+1d4') + f('check', 'Checks', '+2') +
-    f('adv', 'Advantage on', 'attacks, dex saves') + f('dis', 'Disadvantage on', 'checks') + f('resist', 'Resistance', 'fire') + f('notes', 'Notes', '') +
-    '<label class="small">Ends <select id="ef_until"><option value="">When removed</option><option value="short">Short rest</option><option value="long">Long rest</option></select></label> ' +
-    '<label class="small"><input type="checkbox" id="ef_conc"> With concentration on a spell of this name</label></div>' +
-    '<button onclick="addEffect()">Add</button></div>';
-}
 const EXH14 = ['Disadvantage on ability checks', 'Speed halved', 'Disadvantage on attack rolls and saving throws', 'Hit point maximum halved', 'Speed reduced to 0'];
 function exhaustionText(c) {
   const n = c.exhaustion || 0;
