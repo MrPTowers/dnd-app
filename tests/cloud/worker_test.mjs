@@ -69,6 +69,23 @@ test('character builder drafts and submit', () => {
   assert.ok(!applyAction(c, { op: 'buildDraft', draft: { step: 3 } })); // waits for the DM now
 });
 
+test('limited-use spells', () => {
+  const c = sheet('A').character;
+  c.slotsMax = c.slotsMax.map(() => 0);
+  c.pactSlots = 0;
+  c.resources = [{ name: 'Fey Touched', max: 1, used: 0, shortRest: false }];
+  c.spells = [{ name: 'Misty Step', level: 2, resource: 'Fey Touched' }, { name: 'Speak with Animals', level: 1, uses: 2, used: 0, shortRest: true }];
+  assert.ok(applyAction(c, { op: 'cast', index: 1, level: 1, free: true }) && c.spells[1].used === 1);
+  assert.ok(applyAction(c, { op: 'cast', index: 1, level: 1, free: true }));
+  assert.ok(!applyAction(c, { op: 'cast', index: 1, level: 1, free: true }));
+  assert.ok(applyAction(c, { op: 'cast', index: 0, level: 2, free: true }) && c.resources[0].used === 1);
+  assert.ok(!applyAction(c, { op: 'cast', index: 0, level: 2, free: true }));
+  assert.ok(applyAction(c, { op: 'spellUses', index: 1, used: 1 }) && c.spells[1].used === 1);
+  assert.ok(applyAction(c, { op: 'rest', kind: 'short' }) && c.spells[1].used === 0 && c.resources[0].used === 1);
+  editSheet(c, { spells: [{ name: 'Shield', level: 1, uses: 1, shortRest: true }] });
+  assert.ok(c.spells[0].uses === 1 && c.spells[0].used === 0 && c.spells[0].shortRest);
+});
+
 test('rules match the app', () => {
   const c = sheet('A').character;
   assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 15);

@@ -1341,8 +1341,16 @@ void castRolls(const dnd::Character& c, const dnd::CharacterSpell& spell, int sl
 
 const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name);
 
-void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spell, int slotLevel) {
-    if (slotLevel > 0) {
+void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spell, int slotLevel, int freeIndex = -1) {
+    if (freeIndex >= 0) { // without a slot: spends one of its uses or one from its resource
+        const bool limited = dnd::spellUsesLeft(c, spell) >= 0;
+        if (!dnd::castWithoutSlot(c, static_cast<std::size_t>(freeIndex))) {
+            Toast("No uses of " + spell.name + " left", ToastKind::Warning);
+            return;
+        }
+        if (limited) markDirty(s);
+        slotLevel = spell.level;
+    } else if (slotLevel > 0) {
         if (!dnd::spendSpellSlot(c, slotLevel)) {
             Toast("No level " + std::to_string(slotLevel) + " slots left", ToastKind::Warning);
             return;
@@ -1355,6 +1363,92 @@ void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spel
         markDirty(s);
     }
     castRolls(c, spell, slotLevel);
+}
+
+// The Cast button for spell `idx`: a cantrip casts at once; otherwise a menu of slot levels, plus
+// "Without a slot" when the spell has its own uses or a linked resource (or when there are no
+// slots at all). Its own uses show as pips next to it.
+// Editing a spell's slotless casts: its own uses and rest, or a limited-use feature it spends from.
+void drawSpellUsesPopup(SheetState& s, dnd::Character& c, dnd::CharacterSpell& spell) {
+    if (!ImGui::BeginPopup("spell_uses")) return;
+    ImGui::TextDisabled("Casting %s without a slot", spell.name.c_str());
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+    if (ImGui::InputInt("Own uses", &spell.uses)) {
+        spell.uses = std::clamp(spell.uses, 0, 99);
+        spell.used = std::min(spell.used, spell.uses);
+        if (spell.uses > 0) spell.resource.clear();
+        markDirty(s);
+    }
+    if (spell.uses > 0 && ImGui::Checkbox("Back on a short rest", &spell.shortRest)) markDirty(s);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+    if (ImGui::BeginCombo("Or spends from", spell.resource.empty() ? "Nothing" : spell.resource.c_str())) {
+        if (ImGui::Selectable("Nothing", spell.resource.empty())) {
+            spell.resource.clear();
+            markDirty(s);
+        }
+        for (const auto& r : c.resources)
+            if (ImGui::Selectable(r.name.c_str(), spell.resource == r.name)) {
+                spell.resource = r.name;
+                spell.uses = spell.used = 0;
+                markDirty(s);
+            }
+        ImGui::EndCombo();
+    }
+    ImGui::TextDisabled("Neither: casting it without a slot is unlimited.");
+    ImGui::EndPopup();
+}
+
+void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx) {
+    auto& spell = c.spells[idx];
+    if (spell.level == 0) {
+        if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, 0);
+        return;
+    }
+    const int poolLeft = dnd::spellUsesLeft(c, spell);
+    if (spell.uses > 0) {
+        for (int u = 0; u < spell.uses; ++u) {
+            ImGui::PushID(u);
+            bool on = u >= spell.used;
+            if (ImGui::Checkbox("##use", &on)) {
+                spell.used = on ? u : u + 1;
+                markDirty(s);
+            }
+            ui::Tooltip(spell.shortRest ? "Uses without a slot, back on a short rest"
+                                        : "Uses without a slot, back on a long rest");
+            ImGui::PopID();
+            ImGui::SameLine(0, 2);
+        }
+        ImGui::SameLine();
+    } else if (const dnd::CharacterResource* r = dnd::spellResource(c, spell)) {
+        ImGui::TextDisabled("%s %d/%d", r->name.c_str(), r->max - r->used, r->max);
+        ui::Tooltip("Casts without a slot spend from this");
+        ImGui::SameLine();
+    }
+    bool anySlots = false;
+    for (int lv = spell.level; lv <= 9; ++lv)
+        anySlots = anySlots || c.slotsMax[static_cast<std::size_t>(lv - 1)] > 0 || c.pactLevel == lv;
+    if (!anySlots) {
+        ImGui::BeginDisabled(poolLeft == 0);
+        if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, 0, static_cast<int>(idx));
+        ImGui::EndDisabled();
+        ui::Tooltip("Cast without a spell slot");
+        return;
+    }
+    if (ImGui::SmallButton("Cast")) ImGui::OpenPopup("cast_level");
+    if (ImGui::BeginPopup("cast_level")) {
+        if (poolLeft >= 0 && ImGui::Selectable(("Without a slot (" + std::to_string(poolLeft) + " left)").c_str(),
+                                               false, poolLeft > 0 ? 0 : ImGuiSelectableFlags_Disabled))
+            castSpell(s, c, spell, 0, static_cast<int>(idx));
+        for (int lv = spell.level; lv <= 9; ++lv) {
+            const auto i = static_cast<std::size_t>(lv - 1);
+            const int left = c.slotsMax[i] - c.slotsUsed[i] + (c.pactLevel == lv ? c.pactSlots - c.pactUsed : 0);
+            if (c.slotsMax[i] == 0 && c.pactLevel != lv) continue;
+            if (ImGui::Selectable(("Level " + std::to_string(lv) + " (" + std::to_string(left) + " left)").c_str(),
+                                  false, left > 0 ? 0 : ImGuiSelectableFlags_Disabled))
+                castSpell(s, c, spell, lv);
+        }
+        ImGui::EndPopup();
+    }
 }
 
 // The spells table's columns for one spell (cached; empty until the 5etools data has it).
@@ -1520,24 +1614,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
                     if (ui::FramedButton(row.dice.c_str(), "##fx")) roll(c, spell.name, row.dice);
                 }
                 ImGui::TableNextColumn();
-                if (spell.level == 0) {
-                    if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, 0);
-                } else {
-                    if (ImGui::SmallButton("Cast")) ImGui::OpenPopup("cast_level");
-                    if (ImGui::BeginPopup("cast_level")) {
-                        for (int lv = spell.level; lv <= 9; ++lv) {
-                            const auto i = static_cast<std::size_t>(lv - 1);
-                            const int left =
-                                c.slotsMax[i] - c.slotsUsed[i] + (c.pactLevel == lv ? c.pactSlots - c.pactUsed : 0);
-                            if (c.slotsMax[i] == 0 && c.pactLevel != lv) continue;
-                            if (ImGui::Selectable(
-                                    ("Level " + std::to_string(lv) + " (" + std::to_string(left) + " left)").c_str(),
-                                    false, left > 0 ? 0 : ImGuiSelectableFlags_Disabled))
-                                castSpell(s, c, spell, lv);
-                        }
-                        ImGui::EndPopup();
-                    }
-                }
+                drawCastControl(s, c, idx);
                 if (open) openIdx = static_cast<int>(idx);
                 ImGui::PopID();
             }
@@ -1633,25 +1710,14 @@ void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         ImGui::SameLine(rowX + em * 16.2f);
         ImGui::TextColored(p.textMuted, "%s", spell.source.c_str());
         ImGui::SameLine(rowX + em * 24);
-        if (spell.level == 0) {
-            if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, 0);
-        } else {
-            if (ImGui::SmallButton("Cast")) ImGui::OpenPopup("cast_level");
-            if (ImGui::BeginPopup("cast_level")) {
-                for (int lv = spell.level; lv <= 9; ++lv) {
-                    const auto i = static_cast<std::size_t>(lv - 1);
-                    const int left =
-                        c.slotsMax[i] - c.slotsUsed[i] + (c.pactLevel == lv ? c.pactSlots - c.pactUsed : 0);
-                    if (c.slotsMax[i] == 0 && c.pactLevel != lv) continue;
-                    if (ImGui::Selectable(
-                            ("Level " + std::to_string(lv) + " (" + std::to_string(left) + " left)").c_str(), false,
-                            left > 0 ? 0 : ImGuiSelectableFlags_Disabled))
-                        castSpell(s, c, spell, lv);
-                }
-                ImGui::EndPopup();
-            }
-        }
+        drawCastControl(s, c, static_cast<std::size_t>(idx));
         if (s.editing) {
+            if (spell.level > 0) {
+                ImGui::SameLine();
+                if (ui::SmallIconButton(ICON_FA_HOURGLASS_HALF, "##uses")) ImGui::OpenPopup("spell_uses");
+                ui::Tooltip("Uses without a slot (from a feat or species)");
+                drawSpellUsesPopup(s, c, spell);
+            }
             ImGui::SameLine();
             if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = idx;
         }

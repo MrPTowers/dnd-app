@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.32.3 - 2026-12-04
+
+- Limited-use spells (#232): spells from a feat or species can have their own uses (for example 1, back on a long or short rest) or spend from a limited-use feature on the sheet that several spells share (like Fey Touched).
+  - Casting without a slot spends a use; when none are left, Cast is greyed out. A slot can still be used when the character has one: the Cast menu offers "Without a slot (n left)" next to the slot levels.
+  - Uses show as pips next to Cast in the app and on the player page. A linked feature shows its count instead.
+  - Set them in the app's spell editing (hourglass button) or in the player page's edit mode. Rests bring them back. They also work on cloud player pages.
+  - The app's Cast button no longer opens an empty menu for spells with no slots of their level.
+
 ## 0.32.2 - 2026-12-04
 
 - Player page: spells you cast without a slot (from a feat or your species, like Feather Fall or Levitate with no slots of that level) show a plain **Cast** button instead of an empty dropdown, and casting them spends no slot (#216).
