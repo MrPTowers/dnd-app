@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.4 - 2026-12-04
+
+- Player level-up: no spell slots section (#285). The slots still come from the class tables and are applied with the new level.
+
 ## 0.38.3 - 2026-12-04
 
 - Player page: players apply effects from the list only, so they remember they have them (#284). Pass time and the custom effect form are gone from their page and stay in the DM app.
