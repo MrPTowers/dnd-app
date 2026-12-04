@@ -227,8 +227,9 @@ void takePortraitPick(SheetState& s) {
 
 // A roll for the character. From the player's page (`playerRolls` set) it's always rolled in the
 // app, so the result can go back to the page, and it's added to the combat log.
-void roll(const dnd::Character& c, const std::string& what, const std::string& formula,
+void roll(const dnd::Character& c, const std::string& what, const std::string& rawFormula,
           std::vector<std::string>* playerRolls = nullptr) {
+    const std::string formula = dnd::withEffects(c, what, rawFormula); // Bless, Bane, advantage from effects
     if (!playerRolls) {
         const std::string note = formula.rfind("2d20kh1", 0) == 0   ? " (advantage)"
                                  : formula.rfind("2d20kl1", 0) == 0 ? " (disadvantage)"
@@ -521,6 +522,95 @@ void afterHpChange(SheetState& s, dnd::Character& c, const HpSnapshot& before, i
 
 void roll(const dnd::Character& c, const std::string& what, const std::string& formula, std::vector<std::string>* made);
 
+// What an effect does, for its chip's tooltip: "AC +2, attacks +1d4, until a long rest".
+std::string effectSummary(const dnd::CharacterEffect& e) {
+    std::vector<std::string> parts;
+    if (e.ac != 0) parts.push_back("AC " + signedText(e.ac));
+    if (e.speed != 0) parts.push_back("speed " + signedText(e.speed) + " ft.");
+    if (e.speedPercent != 100) parts.push_back("speed x" + std::to_string(e.speedPercent) + "%");
+    const std::pair<const char*, const std::string*> terms[] = {
+        {"attacks ", &e.attack},      {"damage ", &e.damage},          {"saves ", &e.save},
+        {"checks ", &e.check},        {"advantage on ", &e.advantage}, {"disadvantage on ", &e.disadvantage},
+        {"resistance to ", &e.resist}};
+    for (const auto& [label, text] : terms)
+        if (!text->empty()) parts.push_back(label + *text);
+    if (e.rounds > 0) parts.push_back(std::to_string(e.rounds) + " rounds left");
+    if (e.concentration) parts.emplace_back("ends with concentration");
+    if (!e.until.empty()) parts.emplace_back(e.until == "short" ? "until a short rest" : "until a long rest");
+    std::string text = e.name + (e.source.empty() ? "" : " (" + e.source + ")");
+    for (std::size_t i = 0; i < parts.size(); ++i) text += (i == 0 ? "\n" : ", ") + parts[i];
+    if (!e.notes.empty()) text += "\n" + e.notes;
+    return text;
+}
+
+// Active effects as chips (x ends one), and "+ Effect" for a custom one: a buff, a curse, a homebrew boon.
+void DrawEffects(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    int remove = -1;
+    for (std::size_t i = 0; i < c.effects.size(); ++i) {
+        bool closed = false;
+        ImGui::PushID(1000 + static_cast<int>(i));
+        ui::Chip((ICON_FA_WAND_MAGIC_SPARKLES " " + c.effects[i].name).c_str(), p.accent, true, &closed);
+        ui::Tooltip(effectSummary(c.effects[i]).c_str());
+        ImGui::PopID();
+        if (closed) remove = static_cast<int>(i);
+        ImGui::SameLine();
+    }
+    if (remove >= 0) {
+        c.effects.erase(c.effects.begin() + remove);
+        markDirty(s);
+    }
+    static dnd::CharacterEffect draft;
+    if (ImGui::SmallButton(ICON_FA_PLUS " Effect")) {
+        draft = dnd::CharacterEffect{};
+        draft.source = "Custom";
+        ImGui::OpenPopup("add_effect");
+    }
+    ui::Tooltip("Add an active effect: AC, speed, roll bonuses, advantage, resistances");
+    if (ImGui::BeginPopup("add_effect")) {
+        const float w = ImGui::GetFontSize() * 14;
+        const auto text = [&](const char* label, std::string& value, const char* hint) {
+            ImGui::SetNextItemWidth(w);
+            ImGui::InputTextWithHint(label, hint, &value);
+        };
+        text("Name", draft.name, "Bless");
+        text("Source", draft.source, "Spell, Feature, Item, Custom");
+        ImGui::SetNextItemWidth(w);
+        ImGui::InputInt("AC bonus", &draft.ac);
+        ImGui::SetNextItemWidth(w);
+        ImGui::InputInt("Speed (ft.)", &draft.speed, 5);
+        ImGui::SetNextItemWidth(w);
+        ImGui::InputInt("Speed %", &draft.speedPercent, 50);
+        text("Attack rolls", draft.attack, "+1d4");
+        text("Damage rolls", draft.damage, "+1d6");
+        text("Saving throws", draft.save, "+1d4");
+        text("Ability checks", draft.check, "+2");
+        text("Advantage on", draft.advantage, "attacks, dex saves, checks");
+        text("Disadvantage on", draft.disadvantage, "attacks, saves");
+        text("Resistance to", draft.resist, "fire, cold");
+        text("Notes", draft.notes, "");
+        ImGui::SetNextItemWidth(w);
+        ImGui::InputInt("Rounds", &draft.rounds);
+        int until = draft.until == "short" ? 1 : draft.until == "long" ? 2 : 0;
+        ImGui::SetNextItemWidth(w);
+        if (ImGui::Combo("Ends", &until, "When removed\0On a short rest\0On a long rest\0"))
+            draft.until = until == 1 ? "short" : until == 2 ? "long" : "";
+        ImGui::Checkbox("Ends with concentration on a spell of this name", &draft.concentration);
+        draft.ac = std::clamp(draft.ac, -20, 20);
+        draft.speed = std::clamp(draft.speed, -200, 200);
+        draft.speedPercent = std::clamp(draft.speedPercent, 0, 400);
+        draft.rounds = std::clamp(draft.rounds, 0, 14400);
+        ImGui::BeginDisabled(draft.name.empty() || c.effects.size() >= 50);
+        if (ImGui::Button(ICON_FA_PLUS " Add")) {
+            c.effects.push_back(draft);
+            markDirty(s);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+}
+
 // After damage while concentrating: the save to make, with Roll save and Lost it.
 void DrawConcentrationCheck(SheetState& s, dnd::Character& c) {
     if (s.concCheckFor != c.name || c.concentration.empty()) return;
@@ -536,7 +626,7 @@ void DrawConcentrationCheck(SheetState& s, dnd::Character& c) {
     ImGui::SameLine();
     if (ImGui::SmallButton("Lost it")) {
         Toast(c.name + " stops concentrating on " + c.concentration, ToastKind::Info);
-        c.concentration.clear();
+        dnd::endConcentration(c);
         s.concCheckFor.clear();
         markDirty(s);
     }
@@ -683,10 +773,15 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         }
         ImGui::SameLine();
     };
-    tileButton("t_ac", "AC", std::to_string(c.armorClass), "", "", "", ui::TileShape::Shield);
+    const int armorClass = dnd::effectiveArmorClass(c);
+    tileButton("t_ac", "AC", std::to_string(armorClass), armorClass != c.armorClass ? "with effects" : "", "", "",
+               ui::TileShape::Shield);
+    if (armorClass != c.armorClass && ImGui::IsItemHovered()) ImGui::SetTooltip("AC %d without effects", c.armorClass);
     tileButton("t_init", "Initiative", signedText(c.initiative()), "click to roll", "initiative", d20(c.initiative()));
-    tileButton("t_speed", "Speed", std::to_string(dnd::currentSpeed(c)), c.exhaustion > 0 ? "ft. *" : "ft.", "", "");
-    if (c.exhaustion > 0 && ImGui::IsItemHovered()) ImGui::SetTooltip("Exhaustion: %d ft. normally", c.speed);
+    const int speed = dnd::currentSpeed(c);
+    tileButton("t_speed", "Speed", std::to_string(speed), speed != c.speed ? "ft. *" : "ft.", "", "");
+    if (speed != c.speed && ImGui::IsItemHovered())
+        ImGui::SetTooltip("Exhaustion and effects: %d ft. normally", c.speed);
     tileButton("t_prof", "Proficiency", signedText(c.proficiencyBonus()), "", "", "");
     const int insight = 10 + c.skillBonus("Insight"), investigation = 10 + c.skillBonus("Investigation");
     const std::string passives = "Ins " + std::to_string(insight) + " \xc2\xb7 Inv " + std::to_string(investigation);
@@ -740,7 +835,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         ui::Chip((ICON_FA_BRAIN " " + c.concentration).c_str(), p.info, true, &closed);
         ui::Tooltip("Concentrating (casting another concentration spell, 0 HP or being incapacitated ends it)");
         if (closed) {
-            c.concentration.clear();
+            dnd::endConcentration(c);
             markDirty(s);
         }
         ImGui::SameLine();
@@ -771,6 +866,8 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
             }
         ImGui::EndPopup();
     }
+    ImGui::SameLine();
+    DrawEffects(s, c);
     DrawConcentrationCheck(s, c);
     if (c.hp == 0) {
         ImGui::SameLine(0, 18 * dpi);
@@ -1359,6 +1456,7 @@ void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spel
     }
     if (spellRow(s, c, spell.name).concentration && c.concentration != spell.name) {
         if (!c.concentration.empty()) Toast(c.name + " stops concentrating on " + c.concentration, ToastKind::Info);
+        dnd::endConcentration(c);
         c.concentration = spell.name;
         markDirty(s);
     }
@@ -2620,8 +2718,8 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
             ImGui::TextColored(p.danger, "Death saves: %d success%s, %d failure%s", c.deathSaveSuccesses,
                                c.deathSaveSuccesses == 1 ? "" : "es", c.deathSaveFailures,
                                c.deathSaveFailures == 1 ? "" : "s");
-        ImGui::Text(ICON_FA_SHIELD_HALVED " %d   Init %s   Speed %d ft.", c.armorClass,
-                    signedText(c.initiative()).c_str(), c.speed);
+        ImGui::Text(ICON_FA_SHIELD_HALVED " %d   Init %s   Speed %d ft.", dnd::effectiveArmorClass(c),
+                    signedText(c.initiative()).c_str(), dnd::currentSpeed(c));
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardWidth - em * 1.2f);
         ImGui::TextWrapped("Passive Perception %d \xc2\xb7 Investigation %d \xc2\xb7 Insight %d", c.passivePerception(),
                            10 + c.skillBonus("Investigation"), 10 + c.skillBonus("Insight"));

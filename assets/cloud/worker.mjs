@@ -288,7 +288,7 @@ function slotRecovery(c) {
 // Concentration ends at 0 HP or when incapacitated (see the app's checkConcentration).
 const endConcentration = c => {
   if (c.concentration && (c.hp <= 0 || c.conditions.some(x => ['Incapacitated', 'Paralyzed', 'Petrified', 'Stunned', 'Unconscious'].includes(x))))
-    c.concentration = '';
+    dropConcentration(c);
 };
 const maxHpOf = c => Math.max(1, c.maxHp + (c.maxHpChange || 0));
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -382,7 +382,18 @@ export function applyAction(c, a) {
       c.exhaustion = clamp(Math.floor(a.level), 0, 6);
       return true;
     case 'concentrate':
+      dropConcentration(c);
       c.concentration = str(a.name, 120);
+      return true;
+    case 'addEffect': { // core applyPlayerAction / effectsFromJson
+      const e = effectOf(a.effect);
+      if (!e || (c.effects || []).length >= 50) return false;
+      c.effects = (c.effects || []).concat([e]);
+      return true;
+    }
+    case 'removeEffect':
+      if ((i = index(a, c.effects || [])) < 0) return false;
+      c.effects.splice(i, 1);
       return true;
     case 'slot':
       if (!isInt(a.level) || a.level < 1 || a.level > 9 || !isInt(a.used)) return false;
@@ -460,8 +471,10 @@ export function applyAction(c, a) {
         c.pactUsed = 0;
         for (const r of c.resources) if (r.shortRest) r.used = 0;
         for (const sp of c.spells) if (sp.shortRest) sp.used = 0;
+        c.effects = (c.effects || []).filter(e => e.until !== 'short');
       } else if (a.kind === 'long') {
         for (const sp of c.spells) sp.used = 0;
+        c.effects = (c.effects || []).filter(e => !e.until);
         c.slotsUsed = c.slotsUsed.map(() => 0);
         c.pactUsed = 0;
         for (const r of c.resources) r.used = 0;
@@ -505,7 +518,7 @@ export function applyAction(c, a) {
     case 'cast': {
       if ((i = index(a, c.spells)) < 0 || !isInt(a.level)) return false;
       const spell = c.spells[i], level = Math.floor(a.level);
-      if (a.concentration === true) c.concentration = spell.name;
+      if (a.concentration === true) { dropConcentration(c); c.concentration = spell.name; }
       if (spell.level === 0) return true;
       if (a.free === true && level === spell.level) { // no slot: from a feat or species (core castWithoutSlot)
         if (spell.uses > 0) { if ((spell.used || 0) >= spell.uses) return false; spell.used = (spell.used || 0) + 1; return true; }
@@ -585,6 +598,24 @@ export function editSheet(c, e) {
   if (spells) c.spells = spells;
   const features = list(e.features, 300, x => ({ name: str(x.name, 120), source: str(x.source, 80), text: str(x.text, 20000) }));
   if (features) c.features = features;
+}
+
+// Active effects (core CharacterEffect): concentration ends the ones tied to it; rests end the timed ones.
+function dropConcentration(c) {
+  const spell = c.concentration;
+  c.concentration = '';
+  if (spell) c.effects = (c.effects || []).filter(e => !(e.concentration && e.name === spell));
+}
+function effectOf(x) {
+  if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !x.name) return null;
+  const e = { name: str(x.name, 80), source: str(x.source, 40) };
+  const n = (k, lo, hi, def) => { const v = num(x[k], def, lo, hi); if (v !== def) e[k] = v; };
+  n('ac', -20, 20, 0); n('speed', -200, 200, 0); n('speedPercent', 0, 400, 100); n('rounds', 0, 14400, 0);
+  for (const [k, max] of [['attack', 30], ['damage', 30], ['save', 30], ['check', 30], ['advantage', 120], ['disadvantage', 120], ['resist', 200], ['notes', 1000]])
+    if (typeof x[k] === 'string' && x[k]) e[k] = x[k].slice(0, max);
+  if (x.until === 'short' || x.until === 'long') e.until = x.until;
+  if (x.concentration === true) e.concentration = true;
+  return e;
 }
 
 function spellUses(x) {

@@ -91,6 +91,20 @@ test('limited-use spells', () => {
   assert.ok(c.spells[0].uses === 1 && c.spells[0].used === 0 && c.spells[0].shortRest);
 });
 
+test('active effects', () => {
+  const c = sheet('A').character;
+  assert.ok(applyAction(c, { op: 'addEffect', effect: { name: 'Bless', attack: '+1d4', concentration: true, bogus: 1 } }));
+  assert.ok(applyAction(c, { op: 'addEffect', effect: { name: 'Haste', ac: 2, speedPercent: 200, until: 'long' } }));
+  assert.ok(applyAction(c, { op: 'addEffect', effect: { name: 'Mage Armor', ac: 3, until: 'short' } }));
+  assert.ok(!applyAction(c, { op: 'addEffect', effect: { ac: 1 } }));
+  assert.deepEqual(c.effects[0], { name: 'Bless', source: '', attack: '+1d4', concentration: true });
+  c.concentration = 'Bless';
+  assert.ok(applyAction(c, { op: 'damage', amount: 1000 }) && c.concentration === '' && c.effects.length === 2); // 0 HP ends it
+  assert.ok(applyAction(c, { op: 'rest', kind: 'short' }) && c.effects.length === 1);
+  assert.ok(applyAction(c, { op: 'removeEffect', index: 0 }) && c.effects.length === 0);
+  assert.ok(!applyAction(c, { op: 'removeEffect', index: 0 }));
+});
+
 test('rules match the app', () => {
   const c = sheet('A').character;
   assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 15);

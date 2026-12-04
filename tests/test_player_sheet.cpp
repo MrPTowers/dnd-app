@@ -370,3 +370,50 @@ TEST(builder_submit_with_equipment) {
     CHECK(c.items.size() == 2 && c.items[0].equipped && c.items[0].weight == 55 && c.items[1].quantity == 10);
     CHECK(c.coins[0] == 5 && c.coins[3] == 12 && c.attacks.size() == 1 && c.attacks[0].damage == "2d6+3 slashing");
 }
+
+TEST(active_effects) {
+    dnd::Character c;
+    c.armorClass = 15;
+    c.speed = 30;
+    c.attacks.push_back({"Longsword", "+5", "1d8+3 slashing", "", ""});
+    CHECK(dnd::withEffects(c, "Longsword attack", "1d20+5") == "1d20+5"); // no effects: unchanged
+    // Added from the page: Bless (concentration), a Ring of Protection, Haste.
+    CHECK(
+        dnd::applyPlayerAction(
+            c,
+            R"({"op":"addEffect","effect":{"name":"Bless","source":"Spell","attack":"+1d4","save":"1d4","concentration":true}})")
+            .valid);
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"addEffect","effect":{"name":"Ring","ac":1,"save":"+1"}})").valid);
+    CHECK(
+        dnd::applyPlayerAction(
+            c,
+            R"({"op":"addEffect","effect":{"name":"Haste","ac":2,"speedPercent":200,"advantage":"dex saves","until":"long"}})")
+            .valid);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"addEffect","effect":{"ac":1}})").valid); // needs a name
+    CHECK(c.effects.size() == 3 && dnd::effectiveArmorClass(c) == 18 && dnd::currentSpeed(c) == 60);
+    CHECK(dnd::withEffects(c, "Longsword attack", "1d20+5") == "1d20+5+1d4");
+    CHECK(dnd::withEffects(c, "Dexterity save", "1d20+2") == "2d20kh1+2+1d4+1");
+    CHECK(dnd::withEffects(c, "Dexterity save (disadvantage)", "2d20kl1+2") == "1d20+2+1d4+1"); // they cancel
+    CHECK(dnd::withEffects(c, "Wisdom save", "1d20") == "1d20+1d4+1");
+    CHECK(dnd::withEffects(c, "Concentration (DC 10)", "1d20+2") == "1d20+2+1d4+1");
+    CHECK(dnd::withEffects(c, "Athletics", "1d20+3") == "1d20+3");      // no check terms
+    CHECK(dnd::withEffects(c, "Longsword damage", "1d8+3") == "1d8+3"); // no damage terms
+    CHECK(dnd::withEffects(c, "Initiative", "1d20+2") == "1d20+2");
+    // Saved with the character.
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->effects.size() == 3 && back->effects[0].concentration && back->effects[2].speedPercent == 200 &&
+          back->effects[2].until == "long" && back->effects[1].ac == 1);
+    // Concentrating on Bless: a new concentration spell ends it, and its effect.
+    c.concentration = "Bless";
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"concentrate","name":"Hold Person"})").valid);
+    CHECK(c.effects.size() == 2 && c.concentration == "Hold Person");
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"removeEffect","index":0})").valid && c.effects[0].name == "Haste");
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"removeEffect","index":5})").valid);
+    dnd::shortRest(c);
+    CHECK(c.effects.size() == 1);
+    dnd::longRest(c);
+    CHECK(c.effects.empty());
+    // The sheet shows AC with effects.
+    c.effects.push_back({"Shield of Faith", "Spell", 2, 0, 100, "", "", "", "", "", "", "", "", 0, "", true});
+    CHECK(dnd::playerSheetJson(c, {}, {}).find("\"armorClassWithEffects\":17") != std::string::npos);
+}
