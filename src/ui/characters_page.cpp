@@ -791,6 +791,25 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         ImGui::TextColored(p.accent, "+%d temp", c.tempHp);
     }
     const HpSnapshot before{c.name, c.hp, c.tempHp, c.deathSaveSuccesses, c.deathSaveFailures, c.concentration};
+    if (c.wildShape) { // the form, with its own HP under 2014 rules
+        ImGui::TextColored(palette().accent, ICON_FA_PAW " %s", c.wildShape->name.c_str());
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Revert")) {
+            dnd::endWildShape(c);
+            markDirty(s);
+        }
+        ui::Tooltip("End Wild Shape and return to your normal form");
+        if (c.wildShape && c.wildShape->ownHp) {
+            if (const int delta = ui::HpBar("form_hp", c.wildShape->hp, c.wildShape->maxHp, ImGui::GetFontSize() * 10);
+                delta != 0) {
+                if (delta < 0)
+                    dnd::damageCharacter(c, -delta);
+                else
+                    dnd::healCharacter(c, delta);
+                afterHpChange(s, c, before, delta < 0 ? -delta : 0);
+            }
+        }
+    }
     if (const int delta = ui::HpBar("sheet_hp", c.hp, c.currentMaxHp(), ImGui::GetFontSize() * 10, true, c.tempHp);
         delta != 0) {
         c.hp = std::clamp(c.hp + delta, 0, c.currentMaxHp());
@@ -802,17 +821,12 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     s.hpAmount = std::max(0, s.hpAmount);
     ImGui::SameLine();
     if (ImGui::Button("Damage")) {
-        int dmg = s.hpAmount;
-        const int fromTemp = std::min(dmg, c.tempHp);
-        c.tempHp -= fromTemp;
-        dmg -= fromTemp;
-        c.hp = std::max(0, c.hp - dmg);
+        dnd::damageCharacter(c, s.hpAmount); // temp HP, then a 2014 Wild Shape form's own HP
         afterHpChange(s, c, before, s.hpAmount);
     }
     ImGui::SameLine();
     if (ImGui::Button("Heal")) {
-        c.hp = std::min(c.currentMaxHp(), c.hp + s.hpAmount);
-        if (c.hp > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
+        dnd::healCharacter(c, s.hpAmount);
         afterHpChange(s, c, before, 0);
     }
     ImGui::SameLine();
@@ -1353,6 +1367,27 @@ void DrawActions(SheetState& s, dnd::Character& c) {
             if (i > 0) ImGui::SameLine();
             ImGui::PushID(i);
             if (ui::Chip(names[i], i == filter ? p.accent : p.textMuted)) s.actionFilter = i;
+            ImGui::PopID();
+        }
+        ImGui::Spacing();
+    }
+    if (c.wildShape && !s.editing && (filter == kAll || filter == kAttack)) { // the beast form's attacks
+        ui::SectionLabel(("Wild Shape: " + c.wildShape->name).c_str());
+        for (std::size_t k = 0; k < c.wildShape->attacks.size(); ++k) {
+            const auto& a = c.wildShape->attacks[k];
+            ImGui::PushID(static_cast<int>(k) + 900);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(a.name.c_str());
+            ImGui::SameLine();
+            if (!a.toHit.empty() && ImGui::SmallButton(a.toHit.c_str()))
+                roll(c, a.name + " attack", d20(std::atoi(a.toHit.c_str())));
+            ui::Tooltip(("Roll " + a.name + " attack" + kAdvantageTip).c_str());
+            const std::string dice = a.damage.substr(0, a.damage.find(' '));
+            if (!a.damage.empty()) {
+                ImGui::SameLine();
+                if (ImGui::SmallButton((a.damage + "##wsd").c_str()) && !dice.empty())
+                    roll(c, a.name + " damage", dice);
+            }
             ImGui::PopID();
         }
         ImGui::Spacing();
@@ -2282,11 +2317,59 @@ void DrawAddCompanion(SheetState& s, dnd::Character& c) {
     ImGui::EndPopup();
 }
 
+// Wild Shape (Druids): the beasts allowed now, searched; the form shows on the HP card with Revert.
+void DrawWildShape(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    bool druid = false;
+    for (const auto& k : c.classes) druid = druid || dnd::toLower(k.name) == "druid";
+    if (!druid && !c.wildShape) return;
+    ui::SectionLabel("Wild Shape");
+    if (c.wildShape) {
+        const auto& w = *c.wildShape;
+        ImGui::Text(ICON_FA_PAW " %s   " ICON_FA_SHIELD_HALVED " %d   %s   STR %d DEX %d CON %d", w.name.c_str(),
+                    w.armorClass, w.speed.c_str(), w.physical[0], w.physical[1], w.physical[2]);
+        if (w.ownHp) ImGui::TextColored(p.textMuted, "Form HP %d / %d (damage past 0 carries over)", w.hp, w.maxHp);
+        if (ImGui::Button("Revert")) {
+            dnd::endWildShape(c);
+            markDirty(s);
+        }
+        ImGui::Spacing();
+        return;
+    }
+    static std::string query;
+    ImGui::TextColored(p.textMuted, "Allowed: %s", dnd::wildShapeLimit(c).c_str());
+    ui::SearchBox("##wildshape_search", query, "Beast: Wolf, Brown Bear...", ImGui::GetFontSize() * 14);
+    if (query.size() < 2) return;
+    const std::string q = dnd::toLower(query);
+    int shown = 0;
+    for (const dnd::Monster* m : MonstersForEdition()) {
+        if (dnd::toLower(m->name).find(q) == std::string::npos) continue;
+        std::string why;
+        if (!dnd::canWildShapeInto(c, *m, &why)) {
+            if (dnd::toLower(m->sizeType).find("beast") == std::string::npos) continue;
+            ImGui::TextDisabled("%s (CR %s): %s", m->name.c_str(), m->challenge.c_str(), why.c_str());
+        } else if (ImGui::Selectable((ICON_FA_PAW " " + m->name + "  (CR " + m->challenge + ", AC " +
+                                      std::to_string(m->armorClass) + ", " + std::to_string(m->hitPoints) + " HP, " +
+                                      m->speed + ")")
+                                         .c_str())) {
+            if (dnd::startWildShape(c, dnd::wildShapeFrom(*m))) {
+                markDirty(s);
+                query.clear();
+            } else {
+                Toast("No Wild Shape uses left", ToastKind::Warning);
+            }
+            break;
+        }
+        if (++shown >= 12) break;
+    }
+}
+
 // The Companions tab: each companion's mini sheet (HP, conditions, attacks, notes, stat block),
 // editable in edit mode; scaling class companions offer "Rescale" when the owner's level changes them.
 void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
+    DrawWildShape(s, c);
     if (c.companions.empty())
         ImGui::TextColored(p.textMuted, "No companions. Familiars, beast companions, summons and mounts go here.");
     int remove = -1;

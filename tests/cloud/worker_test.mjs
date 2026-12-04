@@ -131,6 +131,13 @@ test('initiative is for the DM', () => {
   assert.ok(!applyAction(c, { op: 'initiative', value: 'x' }));
 });
 
+test('wild shape damage', () => {
+  const c = sheet('A').character;
+  c.wildShape = { name: 'Brown Bear', ownHp: true, hp: 4, maxHp: 34 };
+  assert.ok(applyAction(c, { op: 'heal', amount: 3 }) && c.wildShape.hp === 7 && c.hp === 20);
+  assert.ok(applyAction(c, { op: 'damage', amount: 10 }) && !c.wildShape && c.hp === 17);
+});
+
 test('rules match the app', () => {
   const c = sheet('A').character;
   assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 15);

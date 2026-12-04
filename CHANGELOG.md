@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.35.2 - 2026-12-04
+
+- Wild Shape (#273):
+  - Druids get a Wild Shape section on the Companions tab. It shows the beasts allowed now and lets you search for one. Beasts beyond the limit are listed greyed out with the reason.
+  - The limits follow edition, Druid level and Circle of the Moon. 2014: CR 1/4 with no flying or swimming at level 2, CR 1/2 with no flying at 4, CR 1 at 8. 2024: swimming is fine and flying comes at 8. Moon: CR 1 from level 2, then level ÷ 3.
+  - While transformed, the sheet uses the beast's STR, DEX and CON (saves, skills and checks follow), its AC and its speed. The beast's attacks lead the Actions tab. The character keeps its INT, WIS, CHA, proficiencies and features.
+  - Hit points by edition. 2014: the form has its own HP, shown in its own bar. Damage takes it first, and when the form drops to 0 the character reverts and the rest carries over. Healing goes to the form. 2024: the character keeps its HP and gains temp HP equal to its Druid level.
+  - Starting it spends a use of a "Wild Shape" resource when the sheet has one (none left: it says so). Revert from the HP card or the Companions tab. A long rest ends it.
+  - Damage and healing from the player page, the cloud page, the app's Damage and Heal buttons, and the form's HP bar all follow these rules.
+
 ## 0.35.1 - 2026-12-04
 
 - Companions (#272):

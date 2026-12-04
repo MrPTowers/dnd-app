@@ -53,3 +53,52 @@ TEST(class_companions_scale) {
     CHECK(back && back->companions.size() == 1 && back->companions[0].scaling == "Steel Defender" &&
           back->companions[0].hp == 25 && back->companions[0].attacks.size() == 1);
 }
+
+TEST(wild_shape) {
+    dnd::Monster bear;
+    bear.name = "Brown Bear";
+    bear.source = "MM";
+    bear.sizeType = "Large beast";
+    bear.challenge = "1";
+    bear.armorClass = 11;
+    bear.hitPoints = 34;
+    bear.speed = "40 ft., climb 30 ft.";
+    bear.stats = {19, 10, 16, 2, 13, 7};
+    dnd::Monster hawk = bear;
+    hawk.name = "Hawk";
+    hawk.challenge = "0";
+    hawk.speed = "10 ft., fly 60 ft.";
+    dnd::Monster wolf = bear;
+    wolf.name = "Wolf";
+    wolf.challenge = "1/4";
+    wolf.speed = "40 ft.";
+    dnd::Character c;
+    c.classes.push_back({"Druid", "Circle of the Land", 2, 8});
+    c.abilities = {8, 14, 12, 10, 16, 10};
+    c.armorClass = 13;
+    c.speed = 30;
+    c.hp = c.maxHp = 17;
+    c.resources.push_back({"Wild Shape", 2, 0, true});
+    std::string why;
+    CHECK(dnd::canWildShapeInto(c, wolf) && !dnd::canWildShapeInto(c, bear, &why) && why.find("CR 1") == 0);
+    CHECK(!dnd::canWildShapeInto(c, hawk, &why) && why.find("Flying") == 0);
+    c.classes[0].subclass = "Circle of the Moon";
+    CHECK(dnd::canWildShapeInto(c, bear) && dnd::wildShapeLimit(c).find("CR 1 or lower") == 0);
+    // 2014: the form's STR, DEX, CON, AC, speed and its own HP; damage past 0 carries over.
+    CHECK(dnd::startWildShape(c, dnd::wildShapeFrom(bear)) && c.resources[0].used == 1);
+    CHECK(c.score(dnd::Str) == 19 && c.score(dnd::Wis) == 16 && dnd::effectiveArmorClass(c) == 11 &&
+          dnd::currentSpeed(c) == 40 && c.wildShape->ownHp && c.wildShape->hp == 34);
+    CHECK(dnd::damageCharacter(c, 30) == 0 && c.wildShape->hp == 4 && c.hp == 17);
+    CHECK(dnd::damageCharacter(c, 10) == 6 && !c.wildShape && c.hp == 11 && c.score(dnd::Str) == 8);
+    // Saved with the character; a long rest ends it.
+    CHECK(dnd::startWildShape(c, dnd::wildShapeFrom(wolf)));
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->wildShape && back->wildShape->name == "Wolf" && back->wildShape->physical[0] == 19);
+    CHECK(!dnd::startWildShape(c, dnd::wildShapeFrom(wolf))); // no uses left
+    dnd::longRest(c);
+    CHECK(!c.wildShape);
+    // 2024: keeps its own HP and gains temp HP equal to the Druid level.
+    c.edition = 2024;
+    CHECK(dnd::startWildShape(c, dnd::wildShapeFrom(bear)) && !c.wildShape->ownHp && c.tempHp == 2);
+    CHECK(dnd::damageCharacter(c, 5) == 3 && c.wildShape);
+}

@@ -142,6 +142,77 @@ std::optional<Companion> classCompanion(const std::string& name, const Character
     return c;
 }
 
+WildShape wildShapeFrom(const Monster& m) {
+    WildShape w;
+    w.name = m.name;
+    w.monster = m.key();
+    w.armorClass = m.armorClass;
+    w.speed = m.speed;
+    w.physical = {m.stats[0], m.stats[1], m.stats[2]};
+    w.attacks = monsterAttacks(m);
+    w.maxHp = w.hp = std::max(1, m.hitPoints);
+    return w;
+}
+
+namespace {
+double crNumber(const std::string& cr) {
+    if (cr == "1/8") return 0.125;
+    if (cr == "1/4") return 0.25;
+    if (cr == "1/2") return 0.5;
+    return std::atof(cr.c_str());
+}
+std::string challengeText(double cr) {
+    if (cr == 0.125) return "1/8";
+    if (cr == 0.25) return "1/4";
+    if (cr == 0.5) return "1/2";
+    return std::to_string(static_cast<int>(cr));
+}
+struct ShapeLimit {
+    double cr = -1; // -1: can't Wild Shape yet
+    bool fly = false, swim = false;
+};
+ShapeLimit shapeLimit(const Character& c) {
+    int level = 0;
+    bool moon = false;
+    for (const auto& k : c.classes)
+        if (toLower(k.name) == "druid") {
+            level += k.level;
+            moon = moon || toLower(k.subclass).find("moon") != std::string::npos;
+        }
+    ShapeLimit l;
+    if (level < 2) return l;
+    const bool rules2024 = c.edition == 2024;
+    l.cr = level >= 8 ? 1 : level >= 4 ? 0.5 : 0.25;
+    l.fly = level >= 8;
+    l.swim = rules2024 || level >= 4;
+    if (moon) l.cr = std::max(l.cr, std::max(1.0, static_cast<double>(level / 3)));
+    return l;
+}
+} // namespace
+
+std::string wildShapeLimit(const Character& c) {
+    const ShapeLimit l = shapeLimit(c);
+    if (l.cr < 0) return "Druid level 2 needed";
+    std::string text = "CR " + challengeText(l.cr) + " or lower";
+    if (!l.fly) text += !l.swim ? ", no flying or swimming speed" : ", no flying speed";
+    return text;
+}
+
+bool canWildShapeInto(const Character& c, const Monster& m, std::string* why) {
+    const auto fail = [why](const std::string& text) {
+        if (why) *why = text;
+        return false;
+    };
+    const ShapeLimit l = shapeLimit(c);
+    if (l.cr < 0) return fail("Wild Shape needs Druid level 2");
+    if (toLower(m.sizeType).find("beast") == std::string::npos) return fail("Not a beast");
+    if (crNumber(m.challenge) > l.cr) return fail("CR " + m.challenge + " is above " + challengeText(l.cr));
+    const std::string speed = toLower(m.speed);
+    if (!l.fly && speed.find("fly") != std::string::npos) return fail("Flying speed not allowed yet");
+    if (!l.swim && speed.find("swim") != std::string::npos) return fail("Swimming speed not allowed yet");
+    return true;
+}
+
 bool companionNeedsRescale(const Companion& m, const Character& owner) {
     if (m.scaling.empty()) return false;
     const auto fresh = classCompanion(m.scaling, owner);

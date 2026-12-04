@@ -301,14 +301,19 @@ export function applyAction(c, a) {
   switch (a.op) {
     case 'damage': {
       if (!isInt(a.amount) || a.amount < 0) return false;
-      const dmg = Math.min(Math.floor(a.amount), 9999), absorbed = Math.min(c.tempHp, dmg);
+      let dmg = Math.min(Math.floor(a.amount), 9999);
+      const absorbed = Math.min(c.tempHp, dmg);
       c.tempHp -= absorbed;
-      c.hp = Math.max(0, c.hp - (dmg - absorbed));
+      dmg -= absorbed;
+      const w = c.wildShape; // core damageCharacter: a 2014 form's own HP first, the rest carries over
+      if (w && w.ownHp && dmg > 0) { const toForm = Math.min(w.hp, dmg); w.hp -= toForm; dmg -= toForm; if (w.hp <= 0) delete c.wildShape; }
+      c.hp = Math.max(0, c.hp - dmg);
       endConcentration(c);
       return true;
     }
     case 'heal':
       if (!isInt(a.amount) || a.amount < 0) return false;
+      if (c.wildShape && c.wildShape.ownHp) { c.wildShape.hp = Math.min(c.wildShape.maxHp, c.wildShape.hp + Math.min(Math.floor(a.amount), 9999)); return true; }
       if (c.hp === 0 && a.amount > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
       c.hp = Math.min(maxHpOf(c), c.hp + Math.min(Math.floor(a.amount), 9999));
       return true;
