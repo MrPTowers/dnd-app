@@ -42,6 +42,7 @@ json features(const std::vector<EntryNode>& nodes, int maxLevel) {
         json f{{"level", level}, {"name", name}, {"text", nodesMarkdown(n.children)}};
         const json meta = n.meta.empty() ? json() : json::parse(n.meta, nullptr, false);
         if (meta.is_object() && meta.contains("resource")) f["resource"] = meta["resource"];
+        if (meta.is_object() && meta.value("optional", false)) f["optional"] = true;
         out.push_back(f);
     }
     return out;

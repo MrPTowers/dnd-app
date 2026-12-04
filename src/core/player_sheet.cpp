@@ -1315,7 +1315,7 @@ function levelUpInfo() {
     subName ? data.subclasses.find(x => x.name.toLowerCase() === subName) ||
               data.subclasses.find(x => x.name.toLowerCase().includes(subName) || subName.includes(x.name.toLowerCase())) : null;
   const features = [];
-  if (data) for (const f of data.features) if (f.level === level) features.push({key:'c:' + f.name, name:f.name, from:name + ' ' + level, text:f.text, resource:f.resource});
+  if (data) for (const f of data.features) if (f.level === level && !f.optional) features.push({key:'c:' + f.name, name:f.name, from:name + ' ' + level, text:f.text, resource:f.resource});
   if (sub) for (const f of sub.features) if (f.level === level) features.push({key:'s:' + f.name, name:f.name, from:sub.name + ' ' + level, text:f.text, resource:f.resource});
   const classes = c.classes.map(k => Object.assign({}, k));
   if (existing) { classes[lvl.cls].level = level; if (needsSubclass) classes[lvl.cls].subclass = lvl.subclass; }
@@ -1954,7 +1954,7 @@ function classInfo(c) {
   const skills = choiceFields(c, sp.skills, 'skill', 'class.skills', 'Skills');
   out.skills = skills.fixed; out.tools = tools.fixed;
   out.html += skills.html + tools.html;
-  const feats1 = (k.features || []).filter(f => f.level === 1);
+  const feats1 = (k.features || []).filter(f => f.level === 1 && !f.optional);
   // Subclass at level 1 (2014 clerics, sorcerers, warlocks).
   if (k.subclassLevel <= 1 && (k.subclasses || []).length) {
     const ok = (bldData.b.core || []).concat(bldData.b.worldSources || []);
@@ -2004,6 +2004,19 @@ function classInfo(c) {
     if (choice && picked('class.choice.' + f.name)[0]) out.features[out.features.length - 1].text += '\n\nChosen: ' + picked('class.choice.' + f.name)[0];
   }
   if (list) out.html += '<div class="small"><b>Level 1 features</b></div>' + list;
+  // Optional class features (Tasha's), like D&D Beyond's optional feature manager: tick to use.
+  const level = (c.buildRules || {}).level || 1;
+  const optional = (k.features || []).filter(f => f.optional && f.level <= level);
+  if (optional.length) {
+    const n = bldReg.push({id:'class.optional', options:optional.map(f => [f.name, f.name]), count:optional.length}) - 1;
+    out.html += '<div class="small" style="margin-top:10px"><b>Optional class features</b> <span class="muted">tick the ones you want; your DM sees them when approving</span></div>';
+    optional.forEach((f, i) => {
+      const on = picked('class.optional').includes(f.name);
+      out.html += '<details><summary><label onclick="event.stopPropagation()"><input type="checkbox"' + (on ? ' checked' : '') + ' onchange="bldToggle(' + n + ', ' + i + ')"> ' +
+        esc(f.name) + '</label> <span class="muted small">level ' + f.level + '</span></summary><div class="small">' + md(f.text || '') + '</div></details>';
+      if (on) out.features.push({name:f.name, source:k.name + ' ' + f.level + ' (optional)', text:f.text});
+    });
+  }
   return out;
 }
 function backgroundInfo(c) {

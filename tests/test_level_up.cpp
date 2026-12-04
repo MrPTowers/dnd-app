@@ -193,3 +193,21 @@ TEST(builder_data_while_a_slot_is_built) {
     auto none = dnd::splitBuilderData(std::make_shared<const std::string>(dnd::levelUpDataJson(data, {slot})));
     CHECK(none.first && !none.second);
 }
+
+TEST(level_up_marks_optional_class_features) {
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, R"({
+      "class":[{"name":"Scout","source":"HB","hd":{"faces":10}}],
+      "classFeature":[
+        {"name":"Favored Enemy","className":"Scout","classSource":"HB","level":1,"source":"HB","entries":["Foes."]},
+        {"name":"Favored Foe","className":"Scout","classSource":"HB","level":1,"source":"HB","isClassFeatureVariant":true,"entries":["Instead."]}]})");
+    dnd::Character c;
+    c.classes.push_back({"Scout", "", 1, 10, 0});
+    const auto j = nlohmann::json::parse(dnd::levelUpDataJson(data, {c}));
+    bool plain = false, optional = false;
+    for (const auto& f : j["classes"][0]["features"]) {
+        if (f["name"] == "Favored Enemy") plain = !f.contains("optional");
+        if (f["name"] == "Favored Foe") optional = f.value("optional", false);
+    }
+    CHECK(plain && optional);
+}
