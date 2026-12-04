@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.32.0 - 2026-12-03
+
+Release: homebrew workshop. A new Homebrew page keeps your world's own homebrew in one 5etools file (`<World>/DnD Toolbox/Homebrew.json`) that every campaign in the world loads: monsters (replacing the monster builder, still saved as stat block notes), items and generic item variants, spells, feats, classes, subclasses, species and backgrounds, each with a form, a live preview, a JSON tab and tag buttons. Start blank or copy any entry; import and export the file; the downloadable homebrew browser moved here too. Level up uses the new feats, subclasses, homebrew casters and feature resources. See 0.31.1 to 0.31.8 for details.
+
 ## 0.31.8 - 2026-12-03
 
 - Homebrew workshop: species and backgrounds (#208):
