@@ -47,7 +47,16 @@ public:
     // Adds or replaces (by name, or at `replace` when it's a valid index): the entry gets this
     // file's source. Returns its index.
     int put(const std::string& prop, nlohmann::json entry, int replace = -1);
+    // Removes an entry (a class or subclass takes its features with it).
     bool remove(const std::string& prop, int index);
+
+    // Classes and subclasses as the workshop edits them: the entry with its features inside, under
+    // "dndToolboxFeatures" ([{"level", "name", "entries", ...}]), instead of the separate
+    // classFeature / subclassFeature entries 5etools keeps.
+    nlohmann::json withFeatures(const std::string& prop, int index) const;
+    // Saves such an entry: the features become classFeature / subclassFeature entries (replacing the
+    // old ones) and the entry gets the references 5etools uses. Returns its index.
+    int putWithFeatures(const std::string& prop, nlohmann::json entry, int replace = -1);
     std::size_t size() const; // all entries
 
     // Merges the workshop kinds from another 5etools homebrew file, moved to this file's source
@@ -63,8 +72,14 @@ private:
     std::string id_;
 };
 
-// The raw 5etools JSON of an entry, from the 5etools data folder or the homebrew texts (null when
-// it isn't found). Reads files, so call it off the UI thread for big folders.
+// "classFeature" for "class", "subclassFeature" for "subclass", "" otherwise.
+std::string featurePropOf(const std::string& prop);
+// The entry with the features (from a 5etools file's feature list) that belong to it, under
+// "dndToolboxFeatures", sorted by level.
+nlohmann::json joinFeatures(const std::string& prop, nlohmann::json entry, const nlohmann::json& features);
+
+// The raw 5etools JSON of an entry (a class or subclass comes with its features joined), from the 5etools data folder
+// or the homebrew texts (null when it isn't found). Reads files, so call it off the UI thread for big folders.
 nlohmann::json findRawEntry(const std::string& dataDir, const std::vector<std::string>& homebrew,
                             const std::string& prop, const std::string& name, const std::string& source);
 

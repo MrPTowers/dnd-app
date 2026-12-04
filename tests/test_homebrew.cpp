@@ -231,3 +231,45 @@ TEST(homebrew_magic_variants_expand) {
     dnd::addReferenceDocument(data, brew);
     CHECK(data.find(dnd::RefKind::Item, "Longsword of Ash") != nullptr);
 }
+
+TEST(world_homebrew_class_features) {
+    auto h = dnd::WorldHomebrew::fresh("Sagar");
+    const std::string id = h.sourceId();
+    nlohmann::json cls = {
+        {"name", "Ashwalker"},
+        {"hd", {{"faces", 10}}},
+        {"dndToolboxFeatures",
+         {{{"level", 3}, {"name", "Ashen Path"}, {"gainSubclassFeature", true}, {"entries", {"Pick."}}},
+          {{"level", 1}, {"name", "Cinder Stride"}, {"entries", {"Walk."}}}}}};
+    const int at = h.putWithFeatures("class", cls);
+    CHECK(h.entries("classFeature").size() == 2);
+    const auto& saved = h.entries("class")[static_cast<std::size_t>(at)];
+    CHECK(!saved.contains("dndToolboxFeatures") && saved["classFeatures"].size() == 2);
+    CHECK(saved["classFeatures"][0] == "Cinder Stride|Ashwalker|" + id + "|1"); // sorted by level
+    CHECK(saved["classFeatures"][1]["gainSubclassFeature"] == true);
+    CHECK(h.entries("classFeature")[0]["className"] == "Ashwalker" &&
+          h.entries("classFeature")[0]["classSource"] == id);
+    // Back in the editor: the features inside again, the subclass marker kept.
+    const auto back = h.withFeatures("class", at);
+    CHECK(back["dndToolboxFeatures"].size() == 2 && !back.contains("classFeatures"));
+    CHECK(back["dndToolboxFeatures"][1]["gainSubclassFeature"] == true &&
+          !back["dndToolboxFeatures"][0].contains("source"));
+    // Renamed and saved again: the old features go.
+    auto renamed = back;
+    renamed["name"] = "Ashstrider";
+    renamed["dndToolboxFeatures"].erase(1);
+    h.putWithFeatures("class", renamed, at);
+    CHECK(h.entries("class").size() == 1 && h.entries("classFeature").size() == 1);
+    CHECK(h.entries("classFeature")[0]["className"] == "Ashstrider");
+    // A subclass of an official class keeps that class's source.
+    const int sub = h.putWithFeatures("subclass", {{"name", "Ember Domain"},
+                                                   {"className", "Cleric"},
+                                                   {"classSource", "XPHB"},
+                                                   {"dndToolboxFeatures", {{{"level", 3}, {"name", "Spark"}}}}});
+    CHECK(h.entries("subclass")[static_cast<std::size_t>(sub)]["shortName"] == "Ember Domain");
+    const auto& sf = h.entries("subclassFeature")[0];
+    CHECK(sf["classSource"] == "XPHB" && sf["subclassSource"] == id && sf["subclassShortName"] == "Ember Domain");
+    // Removing an entry takes its features with it.
+    CHECK(h.remove("class", 0) && h.entries("classFeature").empty() && h.entries("subclassFeature").size() == 1);
+    CHECK(h.remove("subclass", 0) && h.entries("subclassFeature").empty());
+}

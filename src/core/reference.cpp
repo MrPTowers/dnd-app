@@ -590,6 +590,51 @@ void loadRaces(ReferenceData& data, const std::string& dir) {
     if (const auto j = readJson(dir + "/races.json", data.warnings)) addRaces(data, *j);
 }
 
+// "Uses: 2 (3 at level 6); regained on a long rest." for a workshop feature's limited uses.
+std::string resourceText(const json& r) {
+    const json uses = r.value("uses", json());
+    std::string out;
+    if (uses.is_string() && uses == "pb")
+        out = "your proficiency bonus";
+    else if (uses.is_string())
+        out = "your " + abilityName(uses.get<std::string>()) + " modifier (minimum of 1)";
+    else if (uses.is_number_integer())
+        out = uses.dump();
+    else if (uses.is_object()) {
+        std::vector<std::pair<int, int>> steps;
+        for (auto it = uses.begin(); it != uses.end(); ++it)
+            if (it.value().is_number_integer()) steps.emplace_back(std::atoi(it.key().c_str()), it.value().get<int>());
+        std::sort(steps.begin(), steps.end());
+        for (std::size_t i = 0; i < steps.size(); ++i)
+            out += i == 0 ? std::to_string(steps[i].second)
+                          : (i == 1 ? " (" : ", ") + std::to_string(steps[i].second) + " at level " +
+                                std::to_string(steps[i].first);
+        if (steps.size() > 1) out += ")";
+    }
+    if (out.empty()) return "";
+    const std::string name = str(r, "name");
+    return "{@b " + (name.empty() ? std::string("Uses") : name) + ":} " + out + "; you regain all of them on a " +
+           (str(r, "rest") == "short" ? "short or long rest." : "long rest.");
+}
+
+// A class or subclass feature as a "Level 3: Name" section (with its limited uses, if any).
+EntryNode featureNode(const json& f) {
+    EntryNode n;
+    n.kind = EntryNode::Kind::Section;
+    n.name = "Level " + std::to_string(num(f, "level")) + ": " + str(f, "name");
+    if (f.contains("entries")) n.children = nodesOf(f["entries"]);
+    if (f.contains("dndToolboxResource") && f["dndToolboxResource"].is_object()) {
+        const std::string text = resourceText(f["dndToolboxResource"]);
+        if (!text.empty()) {
+            EntryNode p;
+            p.text = text;
+            n.children.push_back(std::move(p));
+            n.meta = json{{"resource", f["dndToolboxResource"]}}.dump();
+        }
+    }
+    return n;
+}
+
 void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
     const json features = file.value("classFeature", json::array());
     const json subFeatures = file.value("subclassFeature", json::array());
@@ -678,19 +723,15 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
             }
         }
         r.subtitle = "Class";
+        if (c.contains("casterProgression") && c["casterProgression"].is_string())
+            r.filters["caster"] = c["casterProgression"].get<std::string>();
         // Features by level.
         std::vector<const json*> own;
         for (const auto& f : features)
             if (str(f, "className") == r.name && str(f, "classSource") == r.source) own.push_back(&f);
         std::stable_sort(own.begin(), own.end(),
                          [](const json* a, const json* b) { return num(*a, "level") < num(*b, "level"); });
-        for (const json* f : own) {
-            EntryNode n;
-            n.kind = EntryNode::Kind::Section;
-            n.name = "Level " + std::to_string(num(*f, "level")) + ": " + str(*f, "name");
-            if (f->contains("entries")) n.children = nodesOf((*f)["entries"]);
-            r.body.push_back(std::move(n));
-        }
+        for (const json* f : own) r.body.push_back(featureNode(*f));
         // Subclasses, folded.
         for (const auto& s : file.value("subclass", json::array())) {
             if (str(s, "className") != r.name || str(s, "classSource") != r.source) continue;
@@ -706,13 +747,9 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
                     sf.push_back(&f);
             std::stable_sort(sf.begin(), sf.end(),
                              [](const json* a, const json* b) { return num(*a, "level") < num(*b, "level"); });
-            for (const json* f : sf) {
-                EntryNode n;
-                n.kind = EntryNode::Kind::Section;
-                n.name = "Level " + std::to_string(num(*f, "level")) + ": " + str(*f, "name");
-                if (f->contains("entries")) n.children = nodesOf((*f)["entries"]);
-                sub.children.push_back(std::move(n));
-            }
+            for (const json* f : sf) sub.children.push_back(featureNode(*f));
+            if (s.contains("casterProgression") && s["casterProgression"].is_string())
+                sub.meta = json{{"caster", s["casterProgression"]}}.dump();
             r.body.push_back(std::move(sub));
         }
         if (!r.name.empty()) data.entries.push_back(std::move(r));
@@ -734,13 +771,10 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
                 sf.push_back(&f);
         std::stable_sort(sf.begin(), sf.end(),
                          [](const json* a, const json* b) { return num(*a, "level") < num(*b, "level"); });
-        for (const json* f : sf) {
-            EntryNode n;
-            n.kind = EntryNode::Kind::Section;
-            n.name = "Level " + std::to_string(num(*f, "level")) + ": " + str(*f, "name");
-            if (f->contains("entries")) n.children = nodesOf((*f)["entries"]);
-            r.body.push_back(std::move(n));
-        }
+        for (const json* f : sf) r.body.push_back(featureNode(*f));
+        r.filters["className"] = str(s, "className");
+        if (s.contains("casterProgression") && s["casterProgression"].is_string())
+            r.filters["caster"] = s["casterProgression"].get<std::string>();
         if (!str(s, "name").empty()) data.entries.push_back(std::move(r));
     }
 }
