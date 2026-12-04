@@ -24,6 +24,7 @@
 #include "ui/fonts.h"
 #include "ui/history.h"
 #include "ui/internet_share.h"
+#include "ui/markdown_view.h"
 #include "ui/monsters.h"
 #include "ui/reference_view.h"
 #include "ui/textures.h"
@@ -54,6 +55,12 @@
 namespace MyApp {
 
 namespace {
+
+// A feature's text (markdown: bold, lists and tables from the imports and the 5etools data).
+void DrawFeatureText(const std::string& text) {
+    MarkdownContext md;
+    RenderMarkdown(text, md);
+}
 
 constexpr const char* kPage = "characters";
 
@@ -2252,9 +2259,7 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
                 }
                 ImGui::PushID(static_cast<int>(i));
                 if (ImGui::CollapsingHeader((f.name + (f.source.empty() ? "" : "  \xc2\xb7  " + f.source)).c_str())) {
-                    ImGui::PushTextWrapPos(0);
-                    ImGui::TextUnformatted(f.text.c_str());
-                    ImGui::PopTextWrapPos();
+                    DrawFeatureText(f.text);
                 }
                 ImGui::PopID();
             }
@@ -2279,9 +2284,7 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
             changed |= ImGui::InputTextMultiline("##text", &f.text, ImVec2(-1, ImGui::GetFontSize() * 5));
             if (changed) markDirty(s);
         } else if (ImGui::CollapsingHeader((f.name + (f.source.empty() ? "" : "  \xc2\xb7  " + f.source)).c_str())) {
-            ImGui::PushTextWrapPos(0);
-            ImGui::TextUnformatted(f.text.c_str());
-            ImGui::PopTextWrapPos();
+            DrawFeatureText(f.text);
         }
         ImGui::PopID();
     }

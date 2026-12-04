@@ -88,6 +88,62 @@ std::string ddbCharacterApiUrl(const std::string& id) {
     return "https://character-service.dndbeyond.com/character/v5/character/" + id;
 }
 
+namespace {
+
+// A <table>...</table> (the inner HTML) as a markdown table: one row per <tr>, cells from <td>/<th>
+// as one line each, a separator after the first row. A <caption> becomes a bold line above it.
+std::string htmlTableToMarkdown(const std::string& inner) {
+    const std::string low = lower(inner);
+    std::vector<std::vector<std::string>> rows;
+    std::string caption;
+    if (const auto c = low.find("<caption"); c != std::string::npos) {
+        const auto open = low.find('>', c), close = low.find("</caption>", c);
+        if (open != std::string::npos && close != std::string::npos && open < close)
+            caption = ddbHtmlToText(inner.substr(open + 1, close - open - 1));
+    }
+    std::size_t at = 0;
+    while ((at = low.find("<tr", at)) != std::string::npos) {
+        const auto rowEnd = std::min(low.find("</tr>", at), low.size());
+        std::vector<std::string> cells;
+        std::size_t c = at;
+        while (true) {
+            const auto td = low.find("<td", c), th = low.find("<th", c);
+            const auto cell = std::min(td, th);
+            if (cell == std::string::npos || cell >= rowEnd) break;
+            const auto open = low.find('>', cell);
+            if (open == std::string::npos) break;
+            auto close = std::min(low.find("</td>", open), low.find("</th>", open));
+            close = std::min(close, rowEnd);
+            std::string text = ddbHtmlToText(inner.substr(open + 1, close - open - 1));
+            std::replace(text.begin(), text.end(), '\n', ' ');
+            std::string escaped;
+            for (char ch : text) escaped += ch == '|' ? std::string("\\|") : std::string(1, ch);
+            cells.push_back(escaped);
+            c = close + 1;
+        }
+        if (!cells.empty()) rows.push_back(std::move(cells));
+        at = rowEnd + 1;
+    }
+    if (rows.empty()) return "";
+    std::size_t columns = 0;
+    for (const auto& r : rows) columns = std::max(columns, r.size());
+    std::string out = caption.empty() ? "\n" : "\n**" + caption + "**\n\n";
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        out += "|";
+        for (std::size_t k = 0; k < columns; ++k)
+            out.append(" ").append(k < rows[r].size() ? rows[r][k] : "").append(" |");
+        out += "\n";
+        if (r == 0) {
+            out += "|";
+            for (std::size_t k = 0; k < columns; ++k) out += " --- |";
+            out += "\n";
+        }
+    }
+    return out + "\n";
+}
+
+} // namespace
+
 std::string ddbHtmlToText(const std::string& html) {
     std::string out;
     std::size_t i = 0;
@@ -100,6 +156,13 @@ std::string ddbHtmlToText(const std::string& html) {
             const bool closing = !tag.empty() && tag[0] == '/';
             if (closing) tag.erase(0, 1);
             tag = tag.substr(0, tag.find_first_of(" /"));
+            if (tag == "table" && !closing) { // the whole table at once, as markdown
+                const auto close = lower(html).find("</table>", end);
+                const std::size_t stop = close == std::string::npos ? html.size() : close;
+                out += htmlTableToMarkdown(html.substr(end + 1, stop - end - 1));
+                i = close == std::string::npos ? html.size() : close + 8;
+                continue;
+            }
             if (tag == "li" && !closing)
                 out += "\n- ";
             else if (((tag == "p" || tag == "ul" || tag == "ol" || tag == "table" || tag == "tr" || tag == "h4" ||
