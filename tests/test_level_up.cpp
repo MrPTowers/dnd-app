@@ -130,3 +130,29 @@ TEST(level_up_data_tables_progressions_and_feats) {
             keen = f["pre"]["level"] == 4 && f["pre"]["ability"][0]["int"] == 13 && f["ability"][0]["int"] == 1;
     CHECK(keen);
 }
+
+TEST(level_up_workshop_subclass_and_resources) {
+    auto data = sampleData();
+    // A world's own subclass for a class from another file, with limited uses and spellcasting.
+    dnd::addReferenceDocument(data, R"j({
+      "subclass":[{"name":"Ember Path","shortName":"Ember","source":"WB","className":"Brute","classSource":"HB",
+                   "casterProgression":"1/3","spellcastingAbility":"int"}],
+      "subclassFeature":[{"name":"Ember Spark","className":"Brute","classSource":"HB","subclassShortName":"Ember",
+                          "subclassSource":"WB","level":3,"source":"WB","entries":["Sparks."],
+                          "dndToolboxResource":{"name":"Ember Points","uses":{"3":2,"6":3},"rest":"short"}}]})j");
+    dnd::Character brute;
+    brute.edition = 2014;
+    brute.classes = {{"Brute", "Ember Path", 3, 12, 0}};
+    const auto j = nlohmann::json::parse(dnd::levelUpDataJson(data, {brute}));
+    const nlohmann::json* b = nullptr;
+    for (const auto& k : j["classes"])
+        if (k["name"] == "Brute") b = &k;
+    CHECK(b != nullptr);
+    if (!b) return;
+    CHECK((*b)["subclasses"].size() == 1);
+    const auto& sub = (*b)["subclasses"][0];
+    CHECK(sub["name"] == "Ember Path" && sub["source"] == "WB" && sub["caster"] == "third");
+    CHECK(sub["features"].size() == 1 && sub["features"][0]["resource"]["name"] == "Ember Points");
+    CHECK(sub["features"][0]["text"].get<std::string>().find("Ember Points:") != std::string::npos);
+    CHECK((*b)["caster"].get<std::string>().empty());
+}

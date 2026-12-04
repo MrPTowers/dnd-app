@@ -39,7 +39,10 @@ json features(const std::vector<EntryNode>& nodes, int maxLevel) {
         std::string name;
         const int level = featureLevel(n.name, name);
         if (level < 1 || level > maxLevel) continue;
-        out.push_back({{"level", level}, {"name", name}, {"text", nodesMarkdown(n.children)}});
+        json f{{"level", level}, {"name", name}, {"text", nodesMarkdown(n.children)}};
+        const json meta = n.meta.empty() ? json() : json::parse(n.meta, nullptr, false);
+        if (meta.is_object() && meta.contains("resource")) f["resource"] = meta["resource"];
+        out.push_back(f);
     }
     return out;
 }
@@ -143,7 +146,39 @@ json featList(const ReferenceData& data, int edition) {
     return out;
 }
 
-json classJson(const RefEntry& e, int maxLevel, const std::string& subclass) {
+// 5etools casterProgression -> level up's caster kind ("" for none).
+std::string casterOf(const std::string& progression) {
+    if (progression == "full") return "full";
+    if (progression == "1/2") return "half";
+    if (progression == "1/3") return "third";
+    if (progression == "pact") return "pact";
+    if (progression == "artificer") return "artificer";
+    return "";
+}
+
+std::string metaCaster(const std::string& meta) {
+    const json m = meta.empty() ? json() : json::parse(meta, nullptr, false);
+    return m.is_object() && m.contains("caster") && m["caster"].is_string() ? casterOf(m["caster"].get<std::string>())
+                                                                            : "";
+}
+
+json classJson(const ReferenceData& data, const RefEntry& entry, int maxLevel, const std::string& subclass) {
+    // The class with the workshop's subclasses for it (their own entries, "Cleric: Ember Domain")
+    // folded in like the book ones. Edition -1 keeps them out of the subclass level below.
+    RefEntry e = entry;
+    for (const auto& o : data.entries) {
+        if (o.kind != RefKind::Class || o.subtitle != "Subclass of " + entry.name) continue;
+        EntryNode sub;
+        sub.kind = EntryNode::Kind::Section;
+        sub.collapsible = true;
+        sub.edition = -1;
+        const auto colon = o.name.find(": ");
+        sub.name = (colon == std::string::npos ? o.name : o.name.substr(colon + 2)) + " (" + o.source + ")";
+        sub.children = o.body;
+        const auto caster = o.filters.find("caster");
+        if (caster != o.filters.end()) sub.meta = json{{"caster", caster->second}}.dump();
+        e.body.push_back(std::move(sub));
+    }
     json subs = json::array();
     // The level the subclass is chosen at: its first feature (only this edition's subclasses count:
     // a 2024 class also lists the older subclasses, which start earlier).
@@ -178,13 +213,17 @@ json classJson(const RefEntry& e, int maxLevel, const std::string& subclass) {
                                         : containsIgnoreCase(name, subclass) || containsIgnoreCase(subclass, name));
         if (!subclass.empty() && !mine) continue;
         const int upTo = mine ? maxLevel : std::min(maxLevel, subclassLevel);
-        subs.push_back({{"name", name}, {"source", source}, {"features", features(n.children, upTo)}});
+        subs.push_back({{"name", name},
+                        {"source", source},
+                        {"caster", metaCaster(n.meta)},
+                        {"features", features(n.children, upTo)}});
     }
     json out{{"name", e.name},
              {"source", e.source},
              {"edition", e.edition()},
              {"hitDie", hitDie(e)},
              {"subclassLevel", subclassLevel},
+             {"caster", e.filters.count("caster") ? casterOf(e.filters.at("caster")) : ""},
              {"prepared", preparedRule(e)},
              {"features", features(e.body, maxLevel)},
              {"subclasses", subs}};
@@ -246,7 +285,7 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
             done.insert(std::to_string(c.edition) + "|" + toLower(e->name));
             addSpells(*e, c.edition);
             if (!added.insert(key).second) continue;
-            classes.push_back(classJson(*e, 20, k.subclass));
+            classes.push_back(classJson(data, *e, 20, k.subclass));
         }
     }
     // Every other class, for multiclassing: level 1 only.
@@ -260,7 +299,7 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
             if (done.count(std::to_string(edition) + "|" + toLower(name))) continue;
             const RefEntry* e = classEntry(data, name, edition);
             if (!e || !added.insert(std::to_string(e->edition()) + "|" + e->name + "|").second) continue;
-            classes.push_back(classJson(*e, 1, ""));
+            classes.push_back(classJson(data, *e, 1, ""));
             addSpells(*e, edition);
         }
     }

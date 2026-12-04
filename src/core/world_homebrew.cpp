@@ -12,14 +12,10 @@ namespace dnd {
 using nlohmann::json;
 
 const std::vector<WorkshopKind>& workshopKinds() {
-    static const std::vector<WorkshopKind> kinds = {{"monster", "Monsters"},
-                                                    {"item", "Items"},
-                                                    {"magicvariant", "Item variants"},
-                                                    {"spell", "Spells"},
-                                                    {"feat", "Feats"},
-                                                    {"class", "Classes"},
-                                                    {"race", "Species"},
-                                                    {"background", "Backgrounds"}};
+    static const std::vector<WorkshopKind> kinds = {
+        {"monster", "Monsters"},    {"item", "Items"},   {"magicvariant", "Item variants"},
+        {"spell", "Spells"},        {"feat", "Feats"},   {"class", "Classes"},
+        {"subclass", "Subclasses"}, {"race", "Species"}, {"background", "Backgrounds"}};
     return kinds;
 }
 
@@ -69,7 +65,55 @@ std::string abbreviationFrom(const std::string& name) {
 
 json& source(json& doc) { return doc["_meta"]["sources"][0]; }
 
+std::string text(const json& j, const char* key) {
+    const auto it = j.find(key);
+    return it != j.end() && it->is_string() ? it->get<std::string>() : "";
+}
+
+// Does the feature `f` belong to the class or subclass `entry`?
+bool featureOf(const std::string& prop, const json& entry, const json& f) {
+    if (!f.is_object()) return false;
+    if (prop == "class")
+        return text(f, "className") == text(entry, "name") && text(f, "classSource") == text(entry, "source");
+    const std::string shortName = text(entry, "shortName").empty() ? text(entry, "name") : text(entry, "shortName");
+    return text(f, "className") == text(entry, "className") && text(f, "classSource") == text(entry, "classSource") &&
+           text(f, "subclassShortName") == shortName && text(f, "subclassSource") == text(entry, "source");
+}
+
+const char* const kFeatureIdentity[] = {"source", "className", "classSource", "subclassShortName", "subclassSource"};
+
 } // namespace
+
+std::string featurePropOf(const std::string& prop) {
+    return prop == "class" ? "classFeature" : prop == "subclass" ? "subclassFeature" : "";
+}
+
+json joinFeatures(const std::string& prop, json entry, const json& features) {
+    json list = json::array();
+    if (features.is_array())
+        for (const auto& f : features) {
+            if (!featureOf(prop, entry, f)) continue;
+            json own = f;
+            for (const char* key : kFeatureIdentity) own.erase(key);
+            list.push_back(own);
+        }
+    std::stable_sort(list.begin(), list.end(),
+                     [](const json& a, const json& b) { return a.value("level", 0) < b.value("level", 0); });
+    // Class features marked as where the subclass is chosen.
+    if (prop == "class" && entry.contains("classFeatures") && entry["classFeatures"].is_array())
+        for (const auto& ref : entry["classFeatures"]) {
+            if (!ref.is_object() || !ref.value("gainSubclassFeature", false)) continue;
+            const std::string r = text(ref, "classFeature");
+            for (auto& f : list)
+                if (r.rfind(text(f, "name") + "|", 0) == 0 && r.size() > 2 &&
+                    r.substr(r.rfind('|') + 1) == std::to_string(f.value("level", 0)))
+                    f["gainSubclassFeature"] = true;
+        }
+    entry.erase("classFeatures");
+    entry.erase("subclassFeatures");
+    entry["dndToolboxFeatures"] = list;
+    return entry;
+}
 
 WorldHomebrew WorldHomebrew::fresh(const std::string& name) {
     const std::string world = trim(name).empty() ? std::string("World") : trim(name);
@@ -148,9 +192,80 @@ int WorldHomebrew::put(const std::string& prop, json entry, int replace) {
 bool WorldHomebrew::remove(const std::string& prop, int index) {
     const auto it = doc_.find(prop);
     if (it == doc_.end() || !it->is_array() || index < 0 || index >= static_cast<int>(it->size())) return false;
-    it->erase(static_cast<std::size_t>(index));
-    if (it->empty()) doc_.erase(it);
+    const std::string featureProp = featurePropOf(prop);
+    if (!featureProp.empty() && doc_.contains(featureProp) && doc_[featureProp].is_array()) {
+        json& features = doc_[featureProp];
+        const json entry = (*it)[static_cast<std::size_t>(index)];
+        json kept = json::array();
+        for (const auto& f : features)
+            if (!featureOf(prop, entry, f)) kept.push_back(f);
+        if (kept.empty())
+            doc_.erase(featureProp);
+        else
+            features = kept;
+    }
+    const auto at = doc_.find(prop); // the erase above may have moved things
+    at->erase(static_cast<std::size_t>(index));
+    if (at->empty()) doc_.erase(at);
     return true;
+}
+
+json WorldHomebrew::withFeatures(const std::string& prop, int index) const {
+    const json& list = entries(prop);
+    if (index < 0 || index >= static_cast<int>(list.size())) return nullptr;
+    return joinFeatures(prop, list[static_cast<std::size_t>(index)], entries(featurePropOf(prop)));
+}
+
+int WorldHomebrew::putWithFeatures(const std::string& prop, json entry, int replace) {
+    const std::string featureProp = featurePropOf(prop);
+    if (featureProp.empty()) return put(prop, std::move(entry), replace);
+    json features = entry.value("dndToolboxFeatures", json::array());
+    entry.erase("dndToolboxFeatures");
+    // The old version's features go (it may have had another name).
+    const json& list = entries(prop);
+    int at = replace >= 0 && replace < static_cast<int>(list.size()) ? replace : find(prop, entry.value("name", ""));
+    if (at >= 0) {
+        const json old = list[static_cast<std::size_t>(at)];
+        if (doc_.contains(featureProp) && doc_[featureProp].is_array()) {
+            json kept = json::array();
+            for (const auto& f : doc_[featureProp])
+                if (!featureOf(prop, old, f)) kept.push_back(f);
+            doc_[featureProp] = kept;
+        }
+    }
+    entry["source"] = id_;
+    const std::string name = text(entry, "name");
+    if (prop == "subclass" && text(entry, "shortName").empty()) entry["shortName"] = name;
+    std::stable_sort(features.begin(), features.end(),
+                     [](const json& a, const json& b) { return a.value("level", 0) < b.value("level", 0); });
+    json refs = json::array();
+    json& out = doc_[featureProp];
+    if (!out.is_array()) out = json::array();
+    for (json f : features) {
+        if (!f.is_object() || trim(text(f, "name")).empty()) continue;
+        const int level = std::clamp(f.value("level", 1), 1, 20);
+        const bool gain = f.value("gainSubclassFeature", false);
+        f.erase("gainSubclassFeature");
+        f["level"] = level;
+        f["source"] = id_;
+        if (prop == "class") {
+            f["className"] = name;
+            f["classSource"] = id_;
+            const std::string ref = text(f, "name") + "|" + name + "|" + id_ + "|" + std::to_string(level);
+            refs.push_back(gain ? json{{"classFeature", ref}, {"gainSubclassFeature", true}} : json(ref));
+        } else {
+            f["className"] = text(entry, "className");
+            f["classSource"] = text(entry, "classSource");
+            f["subclassShortName"] = text(entry, "shortName");
+            f["subclassSource"] = id_;
+            refs.push_back(text(f, "name") + "|" + text(entry, "className") + "|" + text(entry, "classSource") + "|" +
+                           text(entry, "shortName") + "|" + id_ + "|" + std::to_string(level));
+        }
+        out.push_back(f);
+    }
+    if (out.empty()) doc_.erase(featureProp);
+    entry[prop == "class" ? "classFeatures" : "subclassFeatures"] = refs;
+    return put(prop, std::move(entry), at);
 }
 
 std::size_t WorldHomebrew::size() const {
@@ -209,7 +324,9 @@ json findRawEntry(const std::string& dataDir, const std::vector<std::string>& ho
             for (const auto& e : *it)
                 if (e.is_object() && equalsIgnoreCase(e.value("name", ""), name) &&
                     (source.empty() || equalsIgnoreCase(e.value("source", ""), source)))
-                    return e;
+                    return featurePropOf(prop).empty()
+                               ? e
+                               : joinFeatures(prop, e, doc.value(featurePropOf(prop), json::array()));
         }
         return nullptr;
     };

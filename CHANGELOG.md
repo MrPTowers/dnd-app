@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.31.7 - 2026-12-03
+
+- Homebrew workshop: classes and subclasses (#207):
+  - **Subclasses tab:** make a subclass for any class (official or your own): name, short name, class, optional spellcasting (third, half or full caster, pact magic) and its features. Copy any book subclass to start from it, features included.
+  - **Classes tab with a form:** hit die, saving throws, armor and weapon proficiencies, skill choices, tools, starting gear, subclass title, ability score improvement levels, spellcasting (caster type, ability, cantrips by level, and prepared or known spells) and the features.
+  - **Features by level:** each with a name, its text with tag buttons, "the subclass is chosen here" for classes, and optional **limited uses**: a number that grows by level ("2, 3 at level 6"), your proficiency bonus or an ability modifier, regained on a short or a long rest.
+  - **Level up uses them:** your world's subclasses show up in the subclass choice of their class, homebrew casters get spell slots, and features with limited uses add the resource to the sheet (and grow it at later levels).
+
 ## 0.31.6 - 2026-12-03
 
 - Homebrew workshop: feats (#206):

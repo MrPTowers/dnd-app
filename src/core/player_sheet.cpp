@@ -1235,6 +1235,11 @@ const SLOT_TABLE = [[], [2], [3], [4,2], [4,3], [4,3,2], [4,3,3], [4,3,3,1], [4,
   [4,3,3,3,3,2,1,1,1], [4,3,3,3,3,2,2,1,1]];
 function casterKind(k) {
   const n = k.name.toLowerCase(), sub = (k.subclass || '').toLowerCase();
+  // The DM's data says so for homebrew classes and subclasses (and any class that has the field).
+  const d = lvl && lvl.data ? dataClass(k.name, sheet.character.edition) : null;
+  if (d && d.caster) return d.caster;
+  const ds = d && sub ? d.subclasses.find(x => x.name.toLowerCase() === sub) : null;
+  if (ds && ds.caster) return ds.caster;
   if (FULL_CASTERS.includes(n)) return 'full';
   if (HALF_CASTERS.includes(n)) return 'half';
   if (n === 'artificer') return 'artificer';
@@ -1284,8 +1289,8 @@ function levelUpInfo() {
     subName ? data.subclasses.find(x => x.name.toLowerCase() === subName) ||
               data.subclasses.find(x => x.name.toLowerCase().includes(subName) || subName.includes(x.name.toLowerCase())) : null;
   const features = [];
-  if (data) for (const f of data.features) if (f.level === level) features.push({key:'c:' + f.name, name:f.name, from:name + ' ' + level, text:f.text});
-  if (sub) for (const f of sub.features) if (f.level === level) features.push({key:'s:' + f.name, name:f.name, from:sub.name + ' ' + level, text:f.text});
+  if (data) for (const f of data.features) if (f.level === level) features.push({key:'c:' + f.name, name:f.name, from:name + ' ' + level, text:f.text, resource:f.resource});
+  if (sub) for (const f of sub.features) if (f.level === level) features.push({key:'s:' + f.name, name:f.name, from:sub.name + ' ' + level, text:f.text, resource:f.resource});
   const classes = c.classes.map(k => Object.assign({}, k));
   if (existing) { classes[lvl.cls].level = level; if (needsSubclass) classes[lvl.cls].subclass = lvl.subclass; }
   else if (name) classes.push({name, subclass:lvl.subclass, level:1, hitDie, hitDiceUsed:0});
@@ -1552,15 +1557,44 @@ function asiSection(info, n) {
   return h + '</div>';
 }
 
-// Limited-use features that grow with the class table ("Rages" 3 → 4).
+// A workshop feature's uses at a class level: {"uses": 2 | "pb" | "wis" | {"3": 2, "6": 3}}.
+function resourceUses(r, info) {
+  const u = r && r.uses;
+  if (typeof u === 'number') return u;
+  if (u === 'pb') return 2 + Math.floor((totalLevel(info) - 1) / 4);
+  if (typeof u === 'string') { const i = KEYS.indexOf(u); return i < 0 ? 0 : Math.max(1, Math.floor(((info.c.abilities[i] || 10) - 10) / 2)); }
+  let n = 0;
+  if (u && typeof u === 'object') for (const [l, v] of Object.entries(u)) if (+l <= info.level && +l >= 0) n = Math.max(n, v);
+  return n;
+}
+// The workshop resources of the class and subclass features up to the new level, by name.
+function featureResources(info) {
+  const out = {};
+  const add = list => { for (const f of list || []) if (f.resource && f.level <= info.level) out[(f.resource.name || f.name).toLowerCase()] = f.resource; };
+  if (info.data) add(info.data.features);
+  if (info.sub) add(info.sub.features);
+  return out;
+}
+// Limited-use features that grow with the class table ("Rages" 3 → 4) or a workshop feature's uses.
 function resourceChanges(info) {
-  const t = (info.data && info.data.tables) || {}, out = [];
+  const t = (info.data && info.data.tables) || {}, out = [], own = featureResources(info);
   const norm = s => s.toLowerCase().replace(/\bpoints?\b/g, '').replace(/s\b/g, '').replace(/\s+/g, ' ').trim();
   info.c.resources.forEach((r, i) => {
     const label = Object.keys(t).find(l => norm(l) === norm(r.name));
-    const n = label ? t[label][info.level - 1] : 0;
+    const def = own[r.name.toLowerCase()];
+    const n = def ? resourceUses(def, info) : label ? t[label][info.level - 1] : 0;
     if (n > r.max) out.push({i, name:r.name, from:r.max, to:n});
   });
+  return out;
+}
+// Limited-use features this level adds (a workshop feature's resource the character doesn't have yet).
+function newResources(info) {
+  const have = new Set(info.c.resources.map(r => r.name.toLowerCase())), out = [];
+  for (const f of info.features) {
+    if (!f.resource || lvl.skip.has(f.key)) continue;
+    const name = f.resource.name || f.name, n = resourceUses(f.resource, info);
+    if (n > 0 && !have.has(name.toLowerCase())) { have.add(name.toLowerCase()); out.push({name, max:n, used:0, shortRest:f.resource.rest === 'short'}); }
+  }
   return out;
 }
 
@@ -1624,8 +1658,9 @@ function levelUpForm() {
   for (const f of info.features)
     h += '<details><summary><label class="c" onclick="event.stopPropagation()"><input type="checkbox" ' + (lvl.skip.has(f.key) ? '' : 'checked') +
       ' onchange=\'if (this.checked) lvl.skip.delete(' + esc(JSON.stringify(f.key)) + '); else lvl.skip.add(' + esc(JSON.stringify(f.key)) + '); render()\'> ' + esc(f.name) + '</label> <span class="muted small">' + esc(f.from) + '</span></summary><div class="pre small">' + esc(f.text) + '</div></details>';
-  const grow = resourceChanges(info);
-  if (grow.length) h += '<div class="row small" style="margin-top:8px">' + grow.map(r => '<span class="chip">' + esc(r.name) + ' ' + r.from + ' → ' + r.to + '</span>').join('') + '</div>';
+  const grow = resourceChanges(info), fresh = newResources(info);
+  if (grow.length || fresh.length) h += '<div class="row small" style="margin-top:8px">' + grow.map(r => '<span class="chip">' + esc(r.name) + ' ' + r.from + ' → ' + r.to + '</span>').join('') +
+    fresh.map(r => '<span class="chip">New: ' + esc(r.name) + ' ×' + r.max + (r.shortRest ? ' (short rest)' : ' (long rest)') + '</span>').join('') + '</div>';
   h += '</div>';
   let n = 4;
   if (asiFeature(info)) h += asiSection(info, n++);
@@ -1669,6 +1704,7 @@ async function finishLevelUp() {
     else c.features.push({name:f.name, source:f.from, text:asiText(d) + '\n\n' + f.text});
   }
   for (const r of resourceChanges(info)) c.resources[r.i].max = r.to;
+  for (const r of newResources(info)) c.resources.push(r);
   for (const [n, l] of levelUpChoices(info)) if (lvl.spells.has(n)) c.spells.push({name:n, level:l, prepared:true, alwaysPrepared:false, source:info.name, notes:''});
   c.slotsMax = lvl.slots.slice(); c.pactSlots = lvl.pactSlots; c.pactLevel = lvl.pactLevel;
   const gain = lvl.hp + Math.max(0, conGain);

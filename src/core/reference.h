@@ -22,6 +22,9 @@ struct EntryNode {
     std::vector<EntryNode> children;
     bool collapsible = false; // Section shown folded (e.g. subclasses)
     int edition = 0;          // a folded subclass: its rules edition (2014 / 2024), 0 otherwise
+    // Workshop extras as JSON for level up: a class feature's {"resource": ...} or a folded
+    // subclass's {"caster": "1/3"}; empty otherwise.
+    std::string meta;
     // Table
     std::string caption;
     std::vector<std::string> columns;
