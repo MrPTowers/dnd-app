@@ -468,7 +468,10 @@ void addSimple(ReferenceData& data, const json& j, const char* key, RefKind kind
                 if (p.contains("race")) pre.emplace_back("specific ancestry");
                 if (p.contains("feat")) pre.emplace_back("another feat");
                 if (!pre.empty()) r.facts.emplace_back("Prerequisite", join(pre));
+                r.filters["pre"] = p.dump(); // the raw prerequisite (level up checks who qualifies)
             }
+            if (e.contains("ability") && e["ability"].is_array()) r.filters["ability"] = e["ability"].dump();
+            if (e.value("repeatable", false)) r.filters["repeatable"] = "1";
         }
         if (kind == RefKind::Background && e.contains("skillProficiencies") && e["skillProficiencies"].is_array() &&
             !e["skillProficiencies"].empty()) {
@@ -575,6 +578,59 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
             for (const auto& n : c["preparedSpellsProgression"])
                 if (n.is_number_integer()) list += (list.empty() ? "" : ", ") + std::to_string(n.get<int>());
             if (!list.empty()) r.facts.emplace_back("Prepared Spells", list + " (by level)");
+        }
+        // For level up (hidden filters): spell counts by level and the class table's number columns
+        // ("Rages", "Ki Points"), as "2,2,3,...".
+        const auto numbers = [](const json& list) {
+            std::string out;
+            for (const auto& n : list) out += (out.empty() ? "" : ",") + (n.is_number_integer() ? n.dump() : "0");
+            return out;
+        };
+        if (c.contains("cantripProgression") && c["cantripProgression"].is_array())
+            r.filters["progression:cantrips"] = numbers(c["cantripProgression"]);
+        if (c.contains("spellsKnownProgression") && c["spellsKnownProgression"].is_array())
+            r.filters["progression:known"] = numbers(c["spellsKnownProgression"]);
+        for (const auto& g : c.value("classTableGroups", json::array())) {
+            const json labels = g.value("colLabels", json::array());
+            const json rows = g.value("rows", json::array());
+            for (std::size_t col = 0; col < labels.size(); ++col) {
+                if (!labels[col].is_string()) continue;
+                std::string values;
+                bool numeric = !rows.empty();
+                for (const auto& row : rows) {
+                    if (!row.is_array() || col >= row.size()) {
+                        numeric = false;
+                        break;
+                    }
+                    const json& cell = row[col];
+                    int v = 0;
+                    if (cell.is_number_integer())
+                        v = cell.get<int>();
+                    else if (cell.is_object() && cell.contains("value") && cell["value"].is_number_integer())
+                        v = cell["value"].get<int>(); // {"type":"bonus","value":2}
+                    else if (cell.is_string()) {
+                        const std::string text = stripTags(cell.get<std::string>());
+                        if (text == "\u2014" || text == "-" || text == "—" ||
+                            text == "Unlimited") // Rages at 20th level
+                            v = 0;
+                        else if (!text.empty() && std::isdigit(static_cast<unsigned char>(text[0])))
+                            v = std::atoi(text.c_str());
+                        else
+                            numeric = false;
+                    } else
+                        numeric = false;
+                    if (!numeric) break;
+                    values += (values.empty() ? "" : ",") + std::to_string(v);
+                }
+                if (!numeric) continue;
+                // "{@filter Invocations Known|optionalfeatures|feature type=ei}": the shown text is the first part.
+                std::string label = labels[col].get<std::string>();
+                if (label.rfind("{@", 0) == 0 && label.find(' ') != std::string::npos) {
+                    const std::size_t start = label.find(' ') + 1;
+                    label = label.substr(start, label.find_first_of("|}", start) - start);
+                }
+                r.filters["table:" + stripTags(label)] = values;
+            }
         }
         r.subtitle = "Class";
         // Features by level.

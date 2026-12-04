@@ -104,3 +104,29 @@ TEST(level_up_class_edition_from_the_field) {
     // The subclass level comes from this edition's subclasses only (FRHoF, marked "one"): 3, not 1.
     CHECK(modern["subclassLevel"] == 3);
 }
+
+TEST(level_up_data_tables_progressions_and_feats) {
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, R"({
+      "class":[{"name":"Brute","source":"HB","hd":{"faces":12},"cantripProgression":[0,0,1],"spellsKnownProgression":[2,3,4],
+                "classTableGroups":[{"colLabels":["{@filter Rages|classes|x=1}","Rage Damage","Notes"],
+                                     "rows":[[2,{"type":"bonus","value":2},"{@i x}"],[2,{"type":"bonus","value":2},"y"],["Unlimited",{"type":"bonus","value":2},"z"]]}]}],
+      "feat":[{"name":"Tough","source":"HB","category":"G","entries":["More HP."]},
+              {"name":"Keen Mind","source":"HB","category":"G","prerequisite":[{"level":4,"ability":[{"int":13}]}],"ability":[{"int":1}],"entries":["Smart."]},
+              {"name":"Ability Score Improvement","source":"HB","category":"G","entries":["x"]}]})");
+    dnd::Character c;
+    c.edition = 2014;
+    c.classes = {{"Brute", "", 2, 12, 0}};
+    const auto j = nlohmann::json::parse(dnd::levelUpDataJson(data, {c}));
+    const auto& k = j["classes"][0];
+    CHECK(k["tables"]["Rages"] == nlohmann::json::array({2, 2, 0}) && k["tables"]["Rage Damage"][0] == 2);
+    CHECK(!k["tables"].contains("Notes"));
+    CHECK(k["cantrips"][2] == 1 && k["known"][1] == 3);
+    const auto& feats = j["feats"]["2014"];
+    CHECK(feats.size() == 2); // not the Ability Score Improvement feat
+    bool keen = false;
+    for (const auto& f : feats)
+        if (f["name"] == "Keen Mind")
+            keen = f["pre"]["level"] == 4 && f["pre"]["ability"][0]["int"] == 13 && f["ability"][0]["int"] == 1;
+    CHECK(keen);
+}

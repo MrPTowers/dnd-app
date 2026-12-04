@@ -707,10 +707,7 @@ function manageList(c) {
     const count = c.spells.filter(mine).length, limit = preparedLimit(c, k, info);
     h += '<h2>' + esc(k.name) + '</h2><div class="small ' + (limit != null && count > limit ? '' : 'muted') + '"' + (limit != null && count > limit ? ' style="color:var(--warn)"' : '') + '>' +
          count + (limit != null ? ' / ' + limit : '') + ' prepared' + (top ? ' · spells up to ' + ORD(top) + ' level' : '') + '</div>';
-    let level = -1;
-    for (const [name, l] of list) {
-      if (l > top || (q && !name.toLowerCase().includes(q))) continue;
-      if (l !== level) { level = l; h += '<div class="muted small" style="margin-top:8px">' + (l === 0 ? 'CANTRIPS' : ORD(l).toUpperCase() + ' LEVEL') + '</div>'; }
+    h += spellGroups(list, q, top, (name, l) => {
       const s = c.spells.find(x => x.name.toLowerCase() === name.toLowerCase());
       const arg = j => esc(JSON.stringify(j));
       let btn;
@@ -720,8 +717,8 @@ function manageList(c) {
       else btn = (s && s.prepared ? '<button class="on" onclick=\'send(' + arg({op:'prepare', name, prepared:false}) + ')\'>Prepared</button>'
                                   : '<button onclick=\'send(' + arg({op:'prepare', name, level:l, source:k.name, prepared:true}) + ')\'>Prepare</button>') +
                  (s && !s.prepared ? '<button class="link muted" title="Remove from the sheet" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\'>×</button>' : '');
-      h += '<div class="mrow"><span class="grow">' + esc(name) + '</span>' + btn + '</div>';
-    }
+      return btn;
+    });
   }
   if (!any) h += '<p class="muted small">No class spell lists: the DM\'s app needs the 5etools data loaded, and a spellcasting class.</p>';
   return h;
@@ -1261,7 +1258,8 @@ function suggestedSlots(classes, edition) {
 }
 async function startLevelUp() {
   lvl = {name:sheet.character.name, data:null, cls:sheet.character.classes.length ? 0 : -1, newName:'', newHitDie:8, subclass:'',
-         hpMode:'', hp:null, rollLabel:'', skip:new Set(), spells:new Set(), filter:'', topLevel:0, slots:null, pactSlots:0, pactLevel:0};
+         hpMode:'', hp:null, rollLabel:'', skip:new Set(), spells:new Set(), filter:'', topLevel:0, slots:null, pactSlots:0, pactLevel:0,
+         asi:null, later:false};
   resetLevelUp();
   render(); window.scrollTo(0, 0);
   try { const r = await fetch('levelup.json', {cache:'no-store'}); const d = await r.json(); if (lvl) lvl.data = d; }
@@ -1302,7 +1300,8 @@ function levelUpInfo() {
 }
 // After the class changes: hit points, features, spells and slots start over.
 function resetLevelUp() {
-  lvl.hpMode = ''; lvl.hp = null; lvl.skip = new Set(); lvl.spells = new Set();
+  lvl.hpMode = ''; lvl.hp = null; lvl.skip = new Set(); lvl.spells = new Set(); lvl.later = false;
+  lvl.asi = {mode:'', picks:[], feat:'', featPick:-1, q:''};
   const info = levelUpInfo(), c = info.c;
   // Without a class list: spells up to the highest slot, else the highest level the character already has.
   lvl.topLevel = Math.max(c.slotsMax.reduce((t, n, i) => n > 0 ? i + 1 : t, 0), c.pactSlots > 0 ? c.pactLevel : 0,
@@ -1344,21 +1343,248 @@ function levelUpRollArrived() {
   if (lvl.hp === null) lvl.hpMode = 'manual';
   setTimeout(render, 0);
 }
-function levelUpSpellList() {
-  const info = levelUpInfo(), q = lvl.filter.trim().toLowerCase();
-  const known = new Set(info.c.spells.map(x => x.name.toLowerCase()));
+// The new spells the level grants: cantrips from the class's cantrip table, spells from its known (or
+// prepared) table, a wizard's two spellbook spells (six at 1st level) when neither exists.
+function spellNeeds(info) {
+  const k = info.data, i = info.level - 1;
+  const diff = t => Array.isArray(t) ? Math.max(0, (t[i] || 0) - (i > 0 ? t[i - 1] || 0 : 0)) : 0;
+  let spells = 0;
+  if (k && k.known) spells = diff(k.known);
+  else if (k && k.prepared && k.prepared.table) spells = diff(k.prepared.table);
+  else if (k && k.name === 'Wizard') spells = info.level === 1 ? 6 : 2;
+  return {cantrips:k ? diff(k.cantrips) : 0, spells};
+}
+function levelUpTop(info) {
+  if (info.allSpells) return lvl.topLevel;
   let top = 0;
   lvl.slots.forEach((n, i) => { if (n > 0) top = i + 1; });
-  if (lvl.pactSlots > 0) top = Math.max(top, lvl.pactLevel);
-  if (info.allSpells) top = lvl.topLevel;
-  const list = info.spells.filter(([n, l]) => l <= top && !known.has(n.toLowerCase()) && (!q || n.toLowerCase().includes(q)))
-                          .sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
-  if (!list.length) return '<p class="muted small">No spells match.</p>';
-  return list.slice(0, 150).map(([n, l]) => '<label class="c" style="width:15em"><input type="checkbox" ' + (lvl.spells.has(n) ? 'checked' : '') +
-    ' onchange=\'toggleLevelUpSpell(' + esc(JSON.stringify(n)) + ', this.checked)\'> ' + esc(n) + ' <span class="muted small">' + (l ? l : 'cantrip') + '</span></label>').join('');
+  return lvl.pactSlots > 0 ? Math.max(top, lvl.pactLevel) : top;
 }
-function toggleLevelUpSpell(name, on) { if (on) lvl.spells.add(name); else lvl.spells.delete(name); const el = document.getElementById('lvlPicked'); if (el) el.textContent = lvl.spells.size; }
-function filterLevelUpSpells(text) { lvl.filter = text; document.getElementById('lvlSpells').innerHTML = levelUpSpellList(); }
+// The spells the character can still take (not on the sheet, up to the highest slot), sorted.
+function levelUpChoices(info) {
+  const known = new Set(info.c.spells.map(x => x.name.toLowerCase())), top = levelUpTop(info);
+  return info.spells.filter(([n, l]) => l <= top && !known.has(n.toLowerCase())).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
+}
+function spellCounts(info) {
+  const choices = levelUpChoices(info), n = spellNeeds(info);
+  const picked = choices.filter(([name]) => lvl.spells.has(name));
+  const has = {cantrips:choices.filter(x => x[1] === 0).length, spells:choices.filter(x => x[1] > 0).length};
+  return {need:{cantrips:Math.min(n.cantrips, has.cantrips), spells:Math.min(n.spells, has.spells)},
+          picked:{cantrips:picked.filter(x => x[1] === 0).length, spells:picked.filter(x => x[1] > 0).length}};
+}
+function spellCountText(info) {
+  const s = spellCounts(info), part = (k, word) => s.need[k] ? word + ' ' + s.picked[k] + ' / ' + s.need[k] : s.picked[k] ? word + ' ' + s.picked[k] : '';
+  return [part('cantrips', 'Cantrips'), part('spells', 'Spells')].filter(x => x).join(' · ') || '0 picked';
+}
+// One list for the level up and the Manage spells drawer: spells grouped by level, a button on each.
+function spellGroups(list, q, top, button) {
+  let h = '', level = -1;
+  for (const [name, l] of list) {
+    if (l > top || (q && !name.toLowerCase().includes(q))) continue;
+    if (l !== level) { level = l; h += '<div class="muted small" style="margin-top:8px">' + (l === 0 ? 'CANTRIPS' : ORD(l).toUpperCase() + ' LEVEL') + '</div>'; }
+    h += '<div class="mrow"><span class="grow">' + esc(name) + '</span>' + button(name, l) + '</div>';
+  }
+  return h;
+}
+function levelUpSpellList() {
+  const info = levelUpInfo();
+  const h = spellGroups(levelUpChoices(info), lvl.filter.trim().toLowerCase(), 9, name => {
+    const on = lvl.spells.has(name);
+    return '<button class="' + (on ? 'on' : '') + '" onclick=\'toggleLevelUpSpell(' + esc(JSON.stringify(name)) + ')\'>' + (on ? 'Picked' : 'Pick') + '</button>';
+  });
+  return h || '<p class="muted small">No spells match.</p>';
+}
+function toggleLevelUpSpell(name) {
+  if (lvl.spells.has(name)) lvl.spells.delete(name); else lvl.spells.add(name);
+  filterLevelUpSpells(lvl.filter);
+}
+function filterLevelUpSpells(text) {
+  lvl.filter = text;
+  const el = document.getElementById('lvlSpells');
+  if (el) el.innerHTML = levelUpSpellList();
+  updateLevelUpReady();
+}
+
+// Ability score improvement: +2 to one score, +1 to two, or a feat the character qualifies for.
+const ABBR = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+function asiFeature(info) {
+  return info.features.find(f => (f.name === 'Ability Score Improvement' || f.name === 'Epic Boon') && !lvl.skip.has(f.key)) || null;
+}
+function totalLevel(info) { return info.classes.reduce((n, k) => n + k.level, 0); }
+// null when the character can't take the feat, else a note on what to check by hand ('' for nothing).
+function featCheck(f, c, info) {
+  const lower = s => String(s).toLowerCase(), strip = s => lower(typeof s === 'string' ? s : (s && s.name) || '').split('|')[0];
+  const featureNames = c.features.map(x => lower(x.name));
+  const proficient = (t, n) => ((t === 'armor' ? c.armorProficiencies : t === 'weapon' ? c.weaponProficiencies : c.toolProficiencies) || [])
+    .some(x => lower(x).includes(lower(n)));
+  const notes = [];
+  for (const [kind, v] of Object.entries(f.pre || {})) {
+    if (kind === 'level') {
+      const need = typeof v === 'number' ? v : v.level, cls = v && v.class && v.class.name;
+      const k = cls ? info.classes.find(x => lower(x.name) === lower(cls)) : null;
+      if (cls ? !k || k.level < need : totalLevel(info) < need) return null;
+    } else if (kind === 'ability') {
+      if (!v.some(o => Object.entries(o).every(([a, n]) => (c.abilities[KEYS.indexOf(a)] || 0) >= n))) return null;
+    } else if (kind.indexOf('spellcasting') === 0) {
+      if (!(info.classes.some(k => casterKind(k)) || c.spells.length || c.slotsMax.some(n => n > 0) || c.pactSlots > 0)) return null;
+    } else if (kind === 'race') {
+      if (!v.some(r => lower(c.species).includes(lower(r.name || '')))) return null;
+    } else if (kind === 'feature') {
+      if (!v.some(n => featureNames.some(x => x.includes(strip(n))))) return null;
+    } else if (kind === 'feat') {
+      if (!v.some(n => featureNames.includes(strip(n)))) return null;
+    } else if (kind === 'proficiency') {
+      if (!v.some(o => Object.entries(o).every(([t, n]) => proficient(t, n)))) return null;
+    } else if (kind === 'campaign') notes.push('Campaign: ' + [].concat(v).join(', '));
+    else if (kind === 'other' || kind === 'otherSummary') notes.push(typeof v === 'string' ? v : v.entrySummary || v.entry || 'see the text');
+  }
+  return notes.join(' · ');
+}
+function featOptions(info) {
+  const c = info.c, all = ((lvl.data.feats || {})[c.edition]) || [], boon = asiFeature(info).name === 'Epic Boon';
+  const taken = new Set(c.features.map(x => x.name.toLowerCase())), out = [];
+  for (const f of all) {
+    if (c.edition === 2024 && !(f.category === 'Epic Boon feat' || (!boon && f.category === 'General feat'))) continue;
+    if (taken.has(f.name.toLowerCase()) && !f.repeatable) continue;
+    const note = featCheck(f, c, info);
+    if (note !== null) out.push(Object.assign({key:f.name + '|' + f.source, note}, f));
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name) || a.source.localeCompare(b.source));
+}
+function chosenFeat(info) { return lvl.asi.feat ? featOptions(info).find(f => f.key === lvl.asi.feat) || null : null; }
+// What a feat does to the scores: fixed increases, a choice ("+1 to STR or DEX"), and the cap.
+function featGrant(f) {
+  const a = f && Array.isArray(f.ability) && f.ability[0];
+  if (!a) return null;
+  const g = {fixed:{}, choose:null, max:a.max || 20};
+  for (const [k, n] of Object.entries(a)) { const i = KEYS.indexOf(k); if (i >= 0 && typeof n === 'number') g.fixed[i] = n; }
+  if (a.choose && a.choose.from) g.choose = a.choose.from.map(k => KEYS.indexOf(k)).filter(i => i >= 0);
+  return g;
+}
+// The change to each score, or null while the choice isn't made.
+function asiChanges(info) {
+  const a = lvl.asi, d = [0, 0, 0, 0, 0, 0];
+  let max = 20;
+  if (a.mode === 'two' && a.picks.length === 1) d[a.picks[0]] = 2;
+  else if (a.mode === 'split' && a.picks.length === 2) { d[a.picks[0]] = 1; d[a.picks[1]] = 1; }
+  else if (a.mode === 'feat') {
+    const f = chosenFeat(info);
+    if (!f) return null;
+    const g = featGrant(f);
+    if (g) {
+      max = g.max;
+      for (const [i, n] of Object.entries(g.fixed)) d[i] += n;
+      if (g.choose) { if (!g.choose.includes(a.featPick)) return null; d[a.featPick] += 1; }
+    }
+  } else return null;
+  return d.map((n, i) => Math.max(0, Math.min(n, max - info.c.abilities[i])));
+}
+function asiText(d) { return d.map((n, i) => n ? ABBR[i] + ' +' + n : '').filter(x => x).join(', '); }
+function conHpGain(info, d) {
+  const c = info.c, mod = s => Math.floor((s - 10) / 2);
+  return (mod(c.abilities[2] + d[2]) - mod(c.abilities[2])) * totalLevel(info);
+}
+function asiPreview(info, d) {
+  const c = info.c, before = Object.assign({}, c, {classes:info.classes});
+  const after = Object.assign({}, before, {abilities:c.abilities.map((s, i) => s + d[i])});
+  const b = derive(before), n = derive(after);
+  let h = '<div class="row small" style="margin-top:8px">';
+  d.forEach((x, i) => { if (x) h += '<span class="chip">' + ABBR[i] + ' ' + c.abilities[i] + ' → ' + after.abilities[i] + ' (' + sign(n.modifiers[i]) + ')</span>'; });
+  const hp = conHpGain(info, d);
+  if (hp) h += '<span class="chip">Max HP ' + sign(hp) + '</span>';
+  if (c.spellcastingAbility && n.spellDc !== b.spellDc) h += '<span class="chip">Save DC ' + b.spellDc + ' → ' + n.spellDc + ' · attack ' + sign(n.spellAttack) + '</span>';
+  if (n.modifiers[1] !== b.modifiers[1]) h += '<span class="chip">Initiative ' + sign(n.initiative) + '</span><span class="chip">AC ' + c.armorClass + ': check it, DEX changed</span>';
+  return h + '</div>';
+}
+function asiPick(mode, i) {
+  const a = lvl.asi;
+  if (mode === 'two') a.picks = a.mode === 'two' && a.picks[0] === i ? [] : [i];
+  else if (a.mode === 'split' && a.picks.includes(i)) a.picks = a.picks.filter(x => x !== i);
+  else a.picks = (a.mode === 'split' ? a.picks : []).concat([i]).slice(-2);
+  a.mode = a.picks.length ? mode : '';
+  a.feat = ''; a.featPick = -1;
+  render();
+}
+function pickFeat(key) {
+  const a = lvl.asi;
+  a.feat = a.feat === key ? '' : key; a.featPick = -1; a.picks = [];
+  a.mode = a.feat ? 'feat' : '';
+  render();
+}
+function featRows(info) {
+  const q = lvl.asi.q.trim().toLowerCase();
+  const list = featOptions(info).filter(f => !q || f.name.toLowerCase().includes(q) || f.text.toLowerCase().includes(q));
+  if (!list.length) return '<p class="muted small">' + ((lvl.data.feats || {})[info.c.edition] ? 'No feats match.' : 'The DM\'s app has no feat data.') + '</p>';
+  return list.map(f => {
+    const on = lvl.asi.feat === f.key, g = featGrant(f);
+    const fixed = g ? asiText([0, 1, 2, 3, 4, 5].map(i => g.fixed[i] || 0)) : '';
+    return '<div class="mrow"><span class="grow">' + esc(f.name) + ' <span class="muted small">' + esc(f.source) + (fixed ? ' · ' + fixed : '') +
+      (g && g.choose ? ' · +1 ' + g.choose.map(i => ABBR[i]).join('/') : '') + (f.note ? ' · ' + esc(f.note) : '') + '</span></span>' +
+      '<button class="' + (on ? 'on' : '') + '" onclick=\'pickFeat(' + esc(JSON.stringify(f.key)) + ')\'>' + (on ? 'Chosen' : 'Choose') + '</button></div>';
+  }).join('');
+}
+function filterFeats(text) { lvl.asi.q = text; document.getElementById('featList').innerHTML = featRows(levelUpInfo()); }
+function asiSection(info, n) {
+  const f = asiFeature(info);
+  if (!f) return '';
+  const a = lvl.asi, c = info.c, boon = f.name === 'Epic Boon';
+  let h = '<h2>' + n + '. ' + (boon ? 'Epic boon' : 'Ability score improvement') + '</h2><div class="card">';
+  if (!boon) {
+    const row = (mode, label, amount) => '<div class="muted small" style="margin-top:4px">' + label + '</div><div class="row">' + KEYS.map((k, i) => {
+      const on = a.mode === mode && a.picks.includes(i);
+      return '<button class="' + (on ? 'on' : '') + '"' + (!on && c.abilities[i] + amount > 20 ? ' disabled' : '') + ' onclick="asiPick(\'' + mode + '\', ' + i + ')">+' + amount + ' ' + ABBR[i] +
+        ' <span class="muted small">' + c.abilities[i] + '</span></button>';
+    }).join('') + '</div>';
+    h += row('two', '+2 to one score', 2) + row('split', '+1 to two scores', 1) + '<div class="muted small" style="margin-top:10px">Or take a feat</div>';
+  }
+  h += '<input placeholder="Search feats" value="' + esc(a.q) + '" oninput="filterFeats(this.value)"><div id="featList" style="max-height:320px;overflow:auto">' + featRows(info) + '</div>';
+  const feat = a.mode === 'feat' ? chosenFeat(info) : null;
+  if (feat) {
+    const g = featGrant(feat);
+    h += '<details open><summary>' + esc(feat.name) + '</summary><div class="pre small">' + esc(feat.text) + '</div></details>';
+    if (g && g.choose)
+      h += '<div class="muted small">Increase one score by 1</div><div class="row">' + g.choose.map(i =>
+        '<button class="' + (a.featPick === i ? 'on' : '') + '"' + (c.abilities[i] >= g.max ? ' disabled' : '') + ' onclick="lvl.asi.featPick = ' + i + '; render()">+1 ' + ABBR[i] +
+        ' <span class="muted small">' + c.abilities[i] + '</span></button>').join('') + '</div>';
+  }
+  const d = asiChanges(info);
+  if (d && d.some(x => x)) h += asiPreview(info, d);
+  return h + '</div>';
+}
+
+// Limited-use features that grow with the class table ("Rages" 3 → 4).
+function resourceChanges(info) {
+  const t = (info.data && info.data.tables) || {}, out = [];
+  const norm = s => s.toLowerCase().replace(/\bpoints?\b/g, '').replace(/s\b/g, '').replace(/\s+/g, ' ').trim();
+  info.c.resources.forEach((r, i) => {
+    const label = Object.keys(t).find(l => norm(l) === norm(r.name));
+    const n = label ? t[label][info.level - 1] : 0;
+    if (n > r.max) out.push({i, name:r.name, from:r.max, to:n});
+  });
+  return out;
+}
+
+function levelUpReady(info) {
+  if (!(lvl.hp > 0)) return 'Choose your hit points first.';
+  if (asiFeature(info) && !asiChanges(info)) return 'Choose an ability score improvement or a feat.';
+  if (!lvl.later) {
+    const s = spellCounts(info), left = [];
+    for (const [k, word] of [['cantrips', 'cantrip'], ['spells', 'spell']]) {
+      const n = s.need[k] - s.picked[k];
+      if (s.need[k] && n > 0) left.push(n + ' more ' + word + (n > 1 ? 's' : ''));
+      if (s.need[k] && n < 0) left.push(-n + ' fewer ' + word + (n < -1 ? 's' : ''));
+    }
+    if (left.length) return 'Pick ' + left.join(' and ') + ', or tick "Pick later".';
+  }
+  return '';
+}
+function updateLevelUpReady() {
+  const info = levelUpInfo(), why = levelUpReady(info);
+  const go = document.getElementById('lvlGo'), w = document.getElementById('lvlWhy'), n = document.getElementById('lvlCount');
+  if (go) go.disabled = !!why;
+  if (w) w.textContent = why;
+  if (n) n.textContent = spellCountText(info);
+}
 function levelUpForm() {
   const info = levelUpInfo(), c = info.c;
   let h = '<div class="editbar row"><h1 class="grow">Level up ' + esc(c.name) + '</h1><button onclick="lvl = null; render()">Cancel</button></div>';
@@ -1391,42 +1617,61 @@ function levelUpForm() {
       (lvl.hpMode === 'rolling' || lvl.hpMode === 'rolled' ? ' disabled' : '') + ' onclick="levelUpHp(\'' + m + '\')">' + label + '</button>').join('') + '</div>';
   if (lvl.hpMode === 'rolling') h += '<div class="muted">Rolling...</div>';
   if (lvl.hpMode === 'rolled') h += '<div>' + esc(lvl.rollText) + '</div>';
-  if (lvl.hpMode === 'manual') h += '<input type="number" min="1" value="' + (lvl.hp || '') + '" oninput="lvl.hp = Math.max(0, parseInt(this.value, 10) || 0) || null; document.getElementById(\'lvlGo\').disabled = !lvl.hp" placeholder="HP">';
+  if (lvl.hpMode === 'manual') h += '<input type="number" min="1" value="' + (lvl.hp || '') + '" oninput="lvl.hp = Math.max(0, parseInt(this.value, 10) || 0) || null; updateLevelUpReady()" placeholder="HP">';
   if (lvl.hp && lvl.hpMode !== 'manual') h += '<div class="big">+' + lvl.hp + ' HP → ' + (c.maxHp + lvl.hp) + '</div>';
   h += '</div><h2>3. New features</h2><div class="card">';
   if (!info.features.length) h += '<p class="muted small">' + (info.data ? 'No new ' + esc(info.name) + ' features at level ' + info.level + (info.needsSubclass && !lvl.subclass ? ' (choose a subclass to see its features)' : '') + '.' : 'No class data: add features with Edit sheet afterwards.') + '</p>';
   for (const f of info.features)
     h += '<details><summary><label class="c" onclick="event.stopPropagation()"><input type="checkbox" ' + (lvl.skip.has(f.key) ? '' : 'checked') +
-      ' onchange=\'if (this.checked) lvl.skip.delete(' + esc(JSON.stringify(f.key)) + '); else lvl.skip.add(' + esc(JSON.stringify(f.key)) + ')\'> ' + esc(f.name) + '</label> <span class="muted small">' + esc(f.from) + '</span></summary><div class="pre small">' + esc(f.text) + '</div></details>';
+      ' onchange=\'if (this.checked) lvl.skip.delete(' + esc(JSON.stringify(f.key)) + '); else lvl.skip.add(' + esc(JSON.stringify(f.key)) + '); render()\'> ' + esc(f.name) + '</label> <span class="muted small">' + esc(f.from) + '</span></summary><div class="pre small">' + esc(f.text) + '</div></details>';
+  const grow = resourceChanges(info);
+  if (grow.length) h += '<div class="row small" style="margin-top:8px">' + grow.map(r => '<span class="chip">' + esc(r.name) + ' ' + r.from + ' → ' + r.to + '</span>').join('') + '</div>';
   h += '</div>';
-  if (info.caster || c.slotsMax.some(n => n > 0) || c.pactSlots > 0) {
-    h += '<h2>4. Spell slots</h2><div class="card">' + (info.caster ? '<div class="muted small">Filled in from the multiclass spellcaster table: check it against your class.</div>' : '');
-    for (let i = 0; i < 9; i++) h += '<label class="f"><span class="muted small">Level ' + (i + 1) + '</span><input type="number" min="0" max="9" value="' + lvl.slots[i] + '" onchange="lvl.slots[' + i + '] = Math.max(0, parseInt(this.value, 10) || 0)"></label>';
-    h += '<br><label class="f"><span class="muted small">Pact slots</span><input type="number" min="0" max="9" value="' + lvl.pactSlots + '" onchange="lvl.pactSlots = Math.max(0, parseInt(this.value, 10) || 0)"></label>' +
-         '<label class="f"><span class="muted small">Pact slot level</span><input type="number" min="0" max="9" value="' + lvl.pactLevel + '" onchange="lvl.pactLevel = Math.max(0, parseInt(this.value, 10) || 0)"></label></div>';
+  let n = 4;
+  if (asiFeature(info)) h += asiSection(info, n++);
+  if (info.caster || c.slotsMax.some(x => x > 0) || c.pactSlots > 0) {
+    h += '<h2>' + n++ + '. Spell slots</h2><div class="card">' + (info.caster ? '<div class="muted small">Filled in from the multiclass spellcaster table: check it against your class.</div>' : '');
+    for (let i = 0; i < 9; i++) h += '<label class="f"><span class="muted small">Level ' + (i + 1) + '</span><input type="number" min="0" max="9" value="' + lvl.slots[i] + '" onchange="lvl.slots[' + i + '] = Math.max(0, parseInt(this.value, 10) || 0); render()"></label>';
+    h += '<br><label class="f"><span class="muted small">Pact slots</span><input type="number" min="0" max="9" value="' + lvl.pactSlots + '" onchange="lvl.pactSlots = Math.max(0, parseInt(this.value, 10) || 0); render()"></label>' +
+         '<label class="f"><span class="muted small">Pact slot level</span><input type="number" min="0" max="9" value="' + lvl.pactLevel + '" onchange="lvl.pactLevel = Math.max(0, parseInt(this.value, 10) || 0); render()"></label></div>';
   }
   if (info.spells.length) {
-    h += '<h2>5. New spells</h2><div class="card">' +
+    const need = spellNeeds(info);
+    const what = [need.cantrips ? need.cantrips + ' new cantrip' + (need.cantrips > 1 ? 's' : '') : '', need.spells ? need.spells + ' new spell' + (need.spells > 1 ? 's' : '') : ''].filter(x => x).join(' and ');
+    h += '<h2>' + n++ + '. New spells</h2><div class="card">' +
+      (what ? '<p class="small">' + esc(info.name) + ' ' + info.level + ' gives you ' + what + '.</p>' :
+              '<p class="muted small">No new spells to learn at this level' + (info.data ? '' : ' that the DM\'s data knows of') + ': pick any your class grants, or none.</p>') +
       (info.allSpells ? '<p class="muted small">The DM\'s data has no ' + esc(info.name) + ' spell list, so every spell is here: pick the ones your class or subclass grants.</p>' +
         '<div class="row"><span class="muted small">Spell levels up to</span><select onchange="lvl.topLevel = +this.value; filterLevelUpSpells(lvl.filter)">' +
         [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(l => '<option value="' + l + '"' + (l === lvl.topLevel ? ' selected' : '') + '>' + (l ? l : 'cantrips') + '</option>').join('') + '</select></div>' : '') +
       '<div class="row"><input class="grow" placeholder="Search ' + esc(info.allSpells ? 'all' : info.name) + ' spells" value="' + esc(lvl.filter) + '" oninput="filterLevelUpSpells(this.value)">' +
-      '<span class="muted small"><span id="lvlPicked">' + lvl.spells.size + '</span> picked</span></div><div id="lvlSpells" style="margin-top:6px">' + levelUpSpellList() + '</div></div>';
+      '<span class="muted small" id="lvlCount">' + spellCountText(info) + '</span></div>' +
+      (what ? '<label class="c small"><input type="checkbox"' + (lvl.later ? ' checked' : '') + ' onchange="lvl.later = this.checked; updateLevelUpReady()"> Pick later</label>' : '') +
+      '<div id="lvlSpells" style="margin-top:6px;max-height:420px;overflow:auto">' + levelUpSpellList() + '</div></div>';
   }
-  const ready = lvl.hp > 0;
-  return h + '<div class="row" style="margin-top:16px"><span class="grow muted small">' + (ready ? '' : 'Choose your hit points first.') + '</span><button onclick="lvl = null; render()">Cancel</button>' +
-    '<button id="lvlGo" class="primary" ' + (ready ? '' : 'disabled') + ' onclick="finishLevelUp()">Level up</button></div>';
+  const why = levelUpReady(info);
+  return h + '<div class="row" style="margin-top:16px"><span class="grow muted small" id="lvlWhy">' + esc(why) + '</span><button onclick="lvl = null; render()">Cancel</button>' +
+    '<button id="lvlGo" class="primary" ' + (why ? 'disabled' : '') + ' onclick="finishLevelUp()">Level up</button></div>';
 }
 async function finishLevelUp() {
   const info = levelUpInfo();
-  if (!(lvl.hp > 0)) return;
+  if (levelUpReady(info)) return;
   const c = JSON.parse(JSON.stringify(info.c));
   c.classes = info.classes;
-  c.maxHp += lvl.hp;
-  for (const f of info.features) if (!lvl.skip.has(f.key)) c.features.push({name:f.name, source:f.from, text:f.text});
-  for (const [n, l] of info.spells) if (lvl.spells.has(n)) c.spells.push({name:n, level:l, prepared:true, alwaysPrepared:false, source:info.name, notes:''});
+  const asi = asiFeature(info), d = asi ? asiChanges(info) : null, feat = d && lvl.asi.mode === 'feat' ? chosenFeat(info) : null;
+  const conGain = d ? conHpGain(info, d) : 0;
+  c.maxHp += lvl.hp + conGain;
+  if (d) c.abilities = c.abilities.map((s, i) => s + d[i]);
+  for (const f of info.features) {
+    if (lvl.skip.has(f.key)) continue;
+    if (f !== asi) c.features.push({name:f.name, source:f.from, text:f.text});
+    else if (feat) c.features.push({name:feat.name, source:'Feat, ' + f.from, text:feat.text + (d.some(x => x) ? '\n\nChosen: ' + asiText(d) : '')});
+    else c.features.push({name:f.name, source:f.from, text:asiText(d) + '\n\n' + f.text});
+  }
+  for (const r of resourceChanges(info)) c.resources[r.i].max = r.to;
+  for (const [n, l] of levelUpChoices(info)) if (lvl.spells.has(n)) c.spells.push({name:n, level:l, prepared:true, alwaysPrepared:false, source:info.name, notes:''});
   c.slotsMax = lvl.slots.slice(); c.pactSlots = lvl.pactSlots; c.pactLevel = lvl.pactLevel;
-  const gain = lvl.hp;
+  const gain = lvl.hp + Math.max(0, conGain);
   const e = JSON.parse(editedPart(c));
   for (const k of Object.keys(e.skills)) if (!e.skills[k]) delete e.skills[k];
   lvl = null; render(); window.scrollTo(0, 0);

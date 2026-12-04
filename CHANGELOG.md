@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.30.1 - 2026-12-03
+
+- Level up on the player page does more of the work (#178):
+  - **Ability score improvements:** one-tap +2 to one score or +1 to two (capped at 20), or a feat. The feat list shows only feats the character qualifies for: level, ability scores, spellcasting, species, features, proficiencies and earlier feats are checked; feats already taken are hidden unless repeatable; 2024 characters see General feats (and Epic Boons from level 19). Half-feats ask for their +1 right there. A preview shows the new scores and modifiers, extra max HP from CON, the new spell save DC and attack, and a reminder to check AC when DEX changes. The 2024 Epic Boon at level 19 picks from Epic Boon feats.
+  - **New spells:** the step says how many new cantrips and spells the level gives (from the class's cantrip and spells known or prepared tables, two spellbook spells for a wizard) and Level up waits until they're picked, unless "Pick later" is ticked. The list is grouped by spell level, the same as the Manage spells drawer.
+  - **Limited-use features grow with the class table:** Rage, Ki, Sorcery Points and the like get their new maximum (shown under New features).
+  - The DM's level up data now carries the class tables, cantrip and spells known progressions and feats with their prerequisites.
+
 ## 0.30.0 - 2026-12-03
 
 Release: quick wins. Sheets track exhaustion levels, ammunition (optional), encumbrance (per campaign) and attunement, and gain search on the Spells and Features tabs, spell badges, more passive scores, DM-only notes, temp HP on the HP bars and critical damage after a natural 20 (max + roll or double dice, per campaign). The Party overview adds party rests, coin splits from Loot, caster numbers and resource pips. Short rests offer Arcane and Natural Recovery. The player page gets a light parchment theme, condition rules, natural 20/1 highlights, a notes preview and death saves on the Table tab. The Session page can add a party recap to the session note, and the encounter tracker shows portraits and breaks initiative ties. See 0.29.1 to 0.29.4 for details.
