@@ -706,45 +706,52 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
         if (ImGui::SmallButton("Not now")) s.effectOffer.clear();
         ImGui::SameLine();
     }
-    // One click: an effect from the built-in list (spells and features this character has first).
-    if (ImGui::SmallButton(ICON_FA_PLUS " Effect")) ImGui::OpenPopup("pick_effect");
-    ui::Tooltip("Apply a common effect: Bless, Haste, Rage, Shield of Faith...");
-    if (ImGui::BeginPopup("pick_effect")) {
-        const auto table = dnd::effectTable(c);
-        if (table.empty()) ImGui::TextColored(palette().textMuted, "No effects in the list.");
-        for (std::size_t i = 0; i < table.size(); ++i) {
-            ImGui::PushID(static_cast<int>(i));
-            std::string label = table[i].name;
-            label.append("  (").append(table[i].source).append(")");
-            ImGui::BeginDisabled(c.effects.size() >= 50);
-            if (ImGui::Selectable(label.c_str())) {
-                c.effects.push_back(table[i]);
-                markDirty(s);
-                Toast(c.name + ": " + table[i].name, ToastKind::Success);
-            }
-            ImGui::EndDisabled();
-            ui::Tooltip(dnd::effectSummary(table[i]).c_str());
-            ImGui::PopID();
-        }
-        ImGui::EndPopup();
-    }
-    ImGui::SameLine();
+    // One button: a window with the common effects (one click applies) and a Custom tab.
     static dnd::CharacterEffect draft;
-    if (ImGui::SmallButton(ICON_FA_PEN " Custom")) {
+    if (ImGui::SmallButton(ICON_FA_PLUS " Effect")) {
         draft = dnd::CharacterEffect{};
         draft.source = "Custom";
         ImGui::OpenPopup("add_effect");
     }
-    ui::Tooltip("Your own active effect: AC, speed, roll bonuses, advantage, resistances");
+    ui::Tooltip("Add an active effect: pick a common one (Bless, Haste, Rage...) or make your own");
     if (ImGui::BeginPopup("add_effect")) {
-        EditEffectFields(draft, true);
-        ImGui::BeginDisabled(draft.name.empty() || c.effects.size() >= 50);
-        if (ImGui::Button(ICON_FA_PLUS " Add")) {
-            c.effects.push_back(draft);
-            markDirty(s);
-            ImGui::CloseCurrentPopup();
+        const bool full = c.effects.size() >= 50;
+        if (ImGui::BeginTabBar("##effect_tabs")) {
+            if (ImGui::BeginTabItem("From the list")) {
+                const auto table = dnd::effectTable(c);
+                if (table.empty()) ImGui::TextColored(palette().textMuted, "No effects in the list.");
+                ImGui::BeginChild("##effect_list", ImVec2(ImGui::GetFontSize() * 20, ImGui::GetFontSize() * 18));
+                for (std::size_t i = 0; i < table.size(); ++i) {
+                    ImGui::PushID(static_cast<int>(i));
+                    std::string label = table[i].name;
+                    label.append("  (").append(table[i].source).append(")");
+                    ImGui::BeginDisabled(full);
+                    if (ImGui::Selectable(label.c_str())) {
+                        c.effects.push_back(table[i]);
+                        markDirty(s);
+                        Toast(c.name + ": " + table[i].name, ToastKind::Success);
+                        ImGui::CloseCurrentPopup();
+                    }
+                    ImGui::EndDisabled();
+                    ui::Tooltip(dnd::effectSummary(table[i]).c_str());
+                    ImGui::PopID();
+                }
+                ImGui::EndChild();
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Custom")) {
+                EditEffectFields(draft, true);
+                ImGui::BeginDisabled(draft.name.empty() || full);
+                if (ImGui::Button(ICON_FA_PLUS " Add")) {
+                    c.effects.push_back(draft);
+                    markDirty(s);
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndDisabled();
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
         }
-        ImGui::EndDisabled();
         ImGui::EndPopup();
     }
 }
