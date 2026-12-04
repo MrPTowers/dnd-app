@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.32.6 - 2026-12-04
+
+- Character builder: ability scores (#211). Only the methods the slot allows show:
+  - point buy (27 points, scores 8 to 15, live cost)
+  - standard array (15, 14, 13, 12, 10, 8 given to the abilities)
+  - rolled: the DM's app rolls 4d6 drop lowest six times into the party feed, so everyone sees them, and you give each roll to an ability
+  - manual scores
+- The result table adds the background, species and feat bonuses and shows each modifier and saving throw. Hit points, armor class without armor, initiative and skills are previewed live.
+
 ## 0.32.5 - 2026-12-04
 
 - Character builder: optional class features (#233). The class step lists the class's optional features from Tasha's (Favored Foe, Deft Explorer, ...) up to the starting level, each with its level, full text and a checkbox, like D&D Beyond's optional feature manager. Ticked ones go on the sheet, marked "(optional)", so the DM sees them when approving. They're always available.
