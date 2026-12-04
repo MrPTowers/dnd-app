@@ -160,6 +160,10 @@ void DrawGenerator(ToolContext& ctx, NamePageState& s) {
     ImGui::Spacing();
     if (ui::PrimaryButton(ICON_FA_FEATHER_POINTED "  Generate names", ImVec2(ImGui::GetFontSize() * 13, 0)))
         generate(ctx, s);
+    if (!s.results.empty()) {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_XMARK "  Clear")) s.results.clear();
+    }
 }
 
 // ---- Vault: existing names and "Save as NPC note" ------------------------------------------

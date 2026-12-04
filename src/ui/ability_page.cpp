@@ -173,6 +173,10 @@ void DrawControls(ToolContext& ctx, AbilityPageState& s) {
     }
     ImGui::Spacing();
     if (ui::PrimaryButton(ICON_FA_DICE "  Roll ability scores", ImVec2(ImGui::GetFontSize() * 14, 0))) roll(ctx);
+    if (s.hasResult) {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_XMARK "  Clear")) s.hasResult = false;
+    }
 }
 
 void DrawTiles(ToolContext& ctx, AbilityPageState& s) {

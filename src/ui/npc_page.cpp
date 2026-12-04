@@ -134,6 +134,10 @@ void DrawControls(ToolContext& ctx, NpcPageState& s) {
     ImGui::SameLine(0, 24);
     if (ui::PrimaryButton(ICON_FA_USER_SECRET "  Generate NPC")) generate(ctx, s);
     ui::Tooltip("Locked fields are kept");
+    if (s.npc) {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_XMARK "  Clear")) s.npc.reset();
+    }
 
     const Palette& p = palette();
     ImGui::TextColored(

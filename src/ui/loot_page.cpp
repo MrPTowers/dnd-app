@@ -458,6 +458,13 @@ void DrawControls(ToolContext& ctx, LootPageState& s) {
 
     ImGui::Spacing();
     if (ui::PrimaryButton(ICON_FA_DICE "  Generate loot", ImVec2(ImGui::GetFontSize() * 12, 0))) generate(ctx, s);
+    if (s.result) {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_XMARK "  Clear")) {
+            s.result.reset();
+            s.card.reset();
+        }
+    }
     if (ctx.data.attempted && !ctx.data.hasLoot()) {
         ImGui::SameLine();
         ImGui::TextColored(palette().warning, ICON_FA_TRIANGLE_EXCLAMATION "  No 5etools data: limited results.");
