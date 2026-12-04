@@ -1,6 +1,7 @@
 // Scenes for tonight's session, kept in the campaign's Session Prep note as "## Scene: ..."
 // sections (core/session_prep.h): a planner to add, edit, reorder and delete them.
 
+#include "core/handout.h"
 #include "core/music.h"
 #include "core/session_prep.h"
 #include "core/storage.h"
@@ -12,6 +13,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/window_utils.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -26,6 +28,8 @@ namespace MyApp {
 namespace {
 
 struct ScenesState {
+    bool running = false; // run mode: one scene at a time
+    int current = -1;     // the scene being played (-1 = the first one not played)
     bool askEdit = false;
     int editIndex = -1; // -1 = new scene
     dnd::Scene draft;
@@ -132,6 +136,144 @@ void DrawEditor(const std::string& prepPath, std::vector<dnd::Scene>& scenes) {
     ImGui::EndPopup();
 }
 
+// The Music note's first track for a mood or track name, if any.
+const dnd::MusicTrack* findTrack(const std::vector<dnd::MusicTrack>& tracks, const std::string& name) {
+    for (const auto& t : tracks)
+        if (dnd::toLower(t.name) == dnd::toLower(name)) return &t;
+    for (const auto& t : tracks) {
+        if (dnd::toLower(t.mood) == dnd::toLower(name)) return &t;
+        for (const auto& tag : t.tags)
+            if (dnd::toLower(tag) == dnd::toLower(name)) return &t;
+    }
+    return nullptr;
+}
+
+void DrawRun(ToolContext& ctx, const std::string& prepPath, std::vector<dnd::Scene>& scenes) {
+    ScenesState& s = state();
+    const Palette& p = palette();
+    const dnd::VaultIndex& index = vaultStore().index();
+    if (s.current < 0 || s.current >= static_cast<int>(scenes.size())) {
+        s.current = 0;
+        while (s.current + 1 < static_cast<int>(scenes.size()) && scenes[static_cast<std::size_t>(s.current)].done)
+            ++s.current;
+    }
+    const auto at = static_cast<std::size_t>(s.current);
+    dnd::Scene& sc = scenes[at];
+    ImGui::BeginDisabled(s.current == 0);
+    if (ui::IconButton(ICON_FA_ARROW_LEFT, "Previous scene")) --s.current;
+    ImGui::EndDisabled();
+    ImGui::SameLine(0, 2);
+    ImGui::BeginDisabled(at + 1 >= scenes.size());
+    if (ui::IconButton(ICON_FA_ARROW_RIGHT, "Next scene")) ++s.current;
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(p.textMuted, "Scene %d of %d", s.current + 1, static_cast<int>(scenes.size()));
+    if (sc.done) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.success, ICON_FA_CIRCLE_CHECK "  played");
+    }
+    ImGui::TextColored(p.accent, "%s", sc.title.c_str());
+    ImGui::Separator();
+
+    if (!sc.encounter.empty()) {
+        ImGui::PushID("enc");
+        const dnd::SavedEncounter* found = nullptr;
+        for (const auto& e : campaigns().encounters)
+            if (dnd::toLower(e.name) == dnd::toLower(sc.encounter)) found = &e;
+        ImGui::BeginDisabled(!found);
+        if (ui::SmallIconButton(ICON_FA_UPLOAD, "##load") && found) {
+            const dnd::SavedEncounter copy = *found;
+            auto load = [copy, navigate = ctx.navigate] {
+                CurrentEncounter().restore(copy.combatants, copy.round, copy.activeIndex);
+                Toast("Loaded \"" + copy.name + "\"", ToastKind::Success);
+                navigate("encounter");
+            };
+            if (CurrentEncounter().combatants().empty())
+                load();
+            else
+                ui::RequestConfirm("Replace the current encounter?",
+                                   "The encounter tracker has combatants. Loading \"" + copy.name + "\" replaces them.",
+                                   "Replace", load);
+        }
+        ImGui::EndDisabled();
+        ui::Tooltip(found ? "Load into the encounter tracker" : "No saved encounter has this name");
+        ImGui::SameLine();
+        ImGui::TextUnformatted((ICON_FA_KHANDA "  " + sc.encounter).c_str());
+        ImGui::PopID();
+    }
+    if (!sc.music.empty()) {
+        ImGui::PushID("music");
+        std::vector<dnd::MusicTrack> tracks;
+        if (const dnd::VaultNote* note = index.resolve("Music"))
+            if (const auto text = index.text(note->path)) tracks = dnd::parseMusicNote(*text);
+        const dnd::MusicTrack* track = findTrack(tracks, sc.music);
+        ImGui::BeginDisabled(!track);
+        if (ui::SmallIconButton(ICON_FA_PLAY, "##play") && track && !OpenExternal(track->url))
+            Toast("Couldn't open the link", ToastKind::Error);
+        ui::Tooltip(track ? ("Open " + track->name).c_str() : "Not in the Music note");
+        ImGui::SameLine(0, 2);
+        if (ui::SmallIconButton(ICON_FA_LINK, "##copy") && track) {
+            ImGui::SetClipboardText(track->url.c_str());
+            Toast("Copied the link to " + track->name, ToastKind::Success);
+        }
+        ui::Tooltip("Copy the link (for the Discord bot)");
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::TextUnformatted(
+            (ICON_FA_MUSIC "  " + sc.music + (track && track->name != sc.music ? ": " + track->name : "")).c_str());
+        ImGui::PopID();
+    }
+    if (!sc.loot.empty()) {
+        ImGui::PushID("loot");
+        if (ui::SmallIconButton(ICON_FA_COINS, "##loot")) ctx.navigate("loot");
+        ui::Tooltip("Go to the Loot page");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(sc.loot.c_str());
+        ImGui::PopID();
+    }
+    // Linked notes: open, or show to the players without the DM comments.
+    for (const auto& target : dnd::prepLinks(sc.notes)) {
+        const dnd::VaultNote* note = index.resolve(target, prepPath);
+        if (!note) continue;
+        ImGui::PushID(note->path.c_str());
+        if (ui::SmallIconButton(ICON_FA_BOOK_OPEN, "##open")) OpenNoteInBrowser(ctx, note->path);
+        ui::Tooltip("Open the note");
+        ImGui::SameLine(0, 2);
+        if (ui::SmallIconButton(ICON_FA_TV, "##show"))
+            ShowTextHandout(note->title, dnd::playerSafeText(index.text(note->path).value_or(""), note->title));
+        ui::Tooltip("Show to players (without the %% DM comments %%)");
+        ImGui::SameLine();
+        const std::string category = dnd::noteCategory(note->folder, note->tags);
+        ImGui::TextUnformatted(((category == "NPC"     ? ICON_FA_USER "  "
+                                 : category == "Place" ? ICON_FA_LOCATION_DOT "  "
+                                                       : ICON_FA_NOTE_STICKY "  ") +
+                                note->title)
+                                   .c_str());
+        ImGui::PopID();
+    }
+    if (!sc.notes.empty()) {
+        ImGui::Spacing();
+        MarkdownContext md;
+        md.vault = &index;
+        md.notePath = prepPath;
+        md.rng = &ctx.rng;
+        md.openNote = [&ctx](const std::string& path) { OpenNoteInBrowser(ctx, path); };
+        RenderMarkdown(sc.notes, md);
+    }
+    ImGui::Spacing();
+    if (!sc.done) {
+        if (ui::PrimaryButton(at + 1 < scenes.size() ? ICON_FA_CHECK "  Done, next scene" : ICON_FA_CHECK "  Done")) {
+            sc.done = true;
+            if (saveScenes(prepPath, scenes) && at + 1 < scenes.size()) ++s.current;
+        }
+        ui::Tooltip("Marks it played (Status: done in the Session Prep note)");
+    } else if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Not played yet")) {
+        sc.done = false;
+        saveScenes(prepPath, scenes);
+    }
+}
+
 } // namespace
 
 void DrawSessionScenes(ToolContext& ctx, const std::string& prepPath) {
@@ -145,6 +287,17 @@ void DrawSessionScenes(ToolContext& ctx, const std::string& prepPath) {
     }
     const dnd::VaultIndex& index = vaultStore().index();
     std::vector<dnd::Scene> scenes = dnd::parseScenes(index.text(prepPath).value_or(""));
+    if (!scenes.empty()) {
+        if (ImGui::Checkbox(ICON_FA_PLAY "  Run", &s.running)) s.current = -1;
+        ui::Tooltip("Step through the scenes during play: one at a time, with its encounter, music, notes and loot");
+        ImGui::SameLine();
+    } else {
+        s.running = false;
+    }
+    if (s.running) {
+        DrawRun(ctx, prepPath, scenes);
+        return;
+    }
     if (ui::PrimaryButton(ICON_FA_PLUS "  New scene")) {
         s.editIndex = -1;
         s.draft = {};

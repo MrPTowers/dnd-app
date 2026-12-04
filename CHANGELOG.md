@@ -2,6 +2,21 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.0 - 2026-12-04
+
+Release: session planner and run mode. Scenes for tonight live in the Session Prep note as "## Scene:" sections, each linking an encounter, music, loot and notes. The Session page plans them and then runs them during play. See 0.37.1 and 0.37.2 for details.
+
+## 0.37.2 - 2026-12-04
+
+- Session run mode (#279):
+  - The Scenes card's Run switch steps through tonight's scenes one at a time. It starts at the first scene not yet played.
+  - Each scene has one-click actions:
+    - Load its saved encounter into the tracker.
+    - Open or copy its music link from the Music note.
+    - Go to the Loot page.
+    - Open each linked NPC, place or note, or show it to players without the DM comments.
+  - "Done, next scene" writes `Status: done` into the Session Prep note and moves on, so the note remembers where play stopped.
+
 ## 0.37.1 - 2026-12-04
 
 - Session scenes (#278):
