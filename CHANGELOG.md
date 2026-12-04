@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.36.2 - 2026-12-04
+
+- Player journal (#276):
+  - Each character has a journal of dated entries, each with a title and markdown text.
+  - Players write entries in the Notes tab of their own page. They can open, edit and delete them.
+  - The DM sees and edits the same entries on the character's Notes tab in the app.
+  - Other players never get the journal, and neither does the read-only page.
+  - It works on the cloud pages too.
+- CI: fixed the clang-tidy warnings (string concatenations) that had been failing the analysis job since 0.32.
+
 ## 0.36.1 - 2026-12-04
 
 - Revealed handouts (#275):

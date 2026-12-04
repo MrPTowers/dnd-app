@@ -772,10 +772,12 @@ void DrawCopyPicker(PageState& s, const std::string& prop) {
     for (const auto& [shownName, name, source] : rows) {
         if (!q.empty() && dnd::toLower(shownName).find(q) == std::string::npos) continue;
         if (++shown > 200) break;
-        const std::string label = shownName + "  (" + source + ")##" + shownName + "|" + source;
+        std::string label = shownName;
+        label.append("  (").append(source).append(")##").append(shownName).append("|").append(source);
         if (ImGui::Selectable(label.c_str())) {
             c.waitingFor = name;
-            c.waitingKey = name + "|" + source;
+            c.waitingKey = name;
+            c.waitingKey.append("|").append(source);
             c.found = std::async(std::launch::async,
                                  [dir = fiveTools().path(), texts = EnabledHomebrewTexts(), prop, name = name,
                                   source = source] { return dnd::findRawEntry(dir, texts, prop, name, source); });
@@ -1861,7 +1863,7 @@ void DrawSubclassForm(Editor& e) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
     if (ImGui::BeginCombo("##class", shown.c_str())) {
         for (const auto& [name, source] : classes)
-            if (ImGui::Selectable((name + " (" + source + ")").c_str(),
+            if (ImGui::Selectable(std::string(name).append(" (").append(source).append(")").c_str(),
                                   name == j.value("className", "") && source == j.value("classSource", ""))) {
                 j["className"] = name;
                 j["classSource"] = source;

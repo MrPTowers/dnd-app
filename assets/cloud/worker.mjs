@@ -262,6 +262,7 @@ function clock() {
 export function publicSheet(owner) {
   const s = JSON.parse(JSON.stringify(owner));
   s.character.notes = '';
+  s.character.journal = [];
   s.character.items = [];
   s.character.coins = [0, 0, 0, 0, 0];
   s.character.customRolls = [];
@@ -464,6 +465,22 @@ export function applyAction(c, a) {
     case 'notes':
       if (typeof a.text !== 'string') return false;
       c.notes = a.text.slice(0, 200000);
+      return true;
+    case 'journalAdd': { // core: a dated entry, title or text needed
+      const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+      const e = {date: str(a.date, 20), title: str(a.title, 200), text: str(a.text, 100000)};
+      if ((!e.title && !e.text) || (c.journal || []).length >= 2000) return false;
+      (c.journal = c.journal || []).push(e);
+      return true;
+    }
+    case 'journalEdit':
+      if ((i = index(a, c.journal || [])) < 0) return false;
+      c.journal[i].title = typeof a.title === 'string' ? a.title.slice(0, 200) : '';
+      c.journal[i].text = typeof a.text === 'string' ? a.text.slice(0, 100000) : '';
+      return true;
+    case 'journalRemove':
+      if ((i = index(a, c.journal || [])) < 0) return false;
+      c.journal.splice(i, 1);
       return true;
     case 'item':
       if ((i = index(a, c.items)) < 0) return false;

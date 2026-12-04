@@ -568,3 +568,20 @@ TEST(companions_and_wild_shape_from_the_page) {
           theirs.find("\"wildShapes\":[]") != std::string::npos &&
           theirs.find("\"companions\":[{") != std::string::npos);
 }
+
+TEST(player_sheet_journal) {
+    dnd::Character c;
+    c.name = "Icarus";
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"journalAdd","date":"2026-12-04","title":"","text":""})").valid);
+    auto r =
+        dnd::applyPlayerAction(c, R"({"op":"journalAdd","date":"2026-12-04","title":"Session 1","text":"We met."})");
+    CHECK(r.valid && r.changed && c.journal.size() == 1 && c.journal[0].date == "2026-12-04");
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"journalEdit","index":0,"title":"Session one","text":"Hi"})").valid);
+    CHECK(c.journal[0].title == "Session one" && c.journal[0].text == "Hi");
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->journal == c.journal);
+    CHECK(dnd::playerSheetJson(c, {}, {}, true).find("Session one") != std::string::npos);
+    CHECK(dnd::playerSheetJson(c, {}, {}, false).find("Session one") == std::string::npos);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"journalRemove","index":4})").valid);
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"journalRemove","index":0})").valid && c.journal.empty());
+}
