@@ -589,30 +589,11 @@ const std::optional<std::pair<dnd::CharacterEffect, bool>>& itemDataFor(SheetSta
     return cached->second;
 }
 
-// What an effect does, for its chip's tooltip: "AC +2, attacks +1d4, until a long rest".
-std::string effectSummary(const dnd::CharacterEffect& e) {
-    std::vector<std::string> parts;
-    if (e.ac != 0) parts.push_back("AC " + signedText(e.ac));
-    if (e.speed != 0) parts.push_back("speed " + signedText(e.speed) + " ft.");
-    if (e.speedPercent != 100) parts.push_back("speed x" + std::to_string(e.speedPercent) + "%");
-    const std::pair<const char*, const std::string*> terms[] = {
-        {"attacks ", &e.attack},      {"damage ", &e.damage},          {"saves ", &e.save},
-        {"checks ", &e.check},        {"advantage on ", &e.advantage}, {"disadvantage on ", &e.disadvantage},
-        {"resistance to ", &e.resist}};
-    for (const auto& [label, text] : terms)
-        if (!text->empty()) parts.push_back(label + *text);
-    if (e.rounds > 0) parts.push_back(std::to_string(e.rounds) + " rounds left");
-    if (e.concentration) parts.emplace_back("ends with concentration");
-    static const char* kNames[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
-    for (std::size_t i = 0; i < 6; ++i) {
-        if (e.abilitySet[i] > 0) parts.push_back(std::string(kNames[i]) + " " + std::to_string(e.abilitySet[i]));
-        if (e.abilityBonus[i] != 0) parts.push_back(std::string(kNames[i]) + " " + signedText(e.abilityBonus[i]));
-    }
-    if (!e.until.empty()) parts.emplace_back(e.until == "short" ? "until a short rest" : "until a long rest");
-    std::string text = e.name + (e.source.empty() ? "" : " (" + e.source + ")");
-    for (std::size_t i = 0; i < parts.size(); ++i) text += (i == 0 ? "\n" : ", ") + parts[i];
-    if (!e.notes.empty()) text += "\n" + e.notes;
-    return text;
+// A duration in rounds as text: "7 rnd", "10 min", "8 h".
+std::string roundsText(int rounds) {
+    if (rounds >= 600 && rounds % 600 == 0) return std::to_string(rounds / 600) + " h";
+    if (rounds >= 10 && rounds % 10 == 0) return std::to_string(rounds / 10) + " min";
+    return std::to_string(rounds) + " rnd";
 }
 
 // After casting a spell or using a feature with a built-in effect: offer to apply it (not when it's already on).
@@ -636,8 +617,10 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
     for (std::size_t i = 0; i < c.effects.size(); ++i) {
         bool closed = false;
         ImGui::PushID(1000 + static_cast<int>(i));
-        ui::Chip((ICON_FA_WAND_MAGIC_SPARKLES " " + c.effects[i].name).c_str(), p.accent, true, &closed);
-        ui::Tooltip(effectSummary(c.effects[i]).c_str());
+        const auto& e = c.effects[i];
+        ui::Chip((ICON_FA_WAND_MAGIC_SPARKLES " " + e.name + (e.rounds > 0 ? " " + roundsText(e.rounds) : "")).c_str(),
+                 p.accent, true, &closed);
+        ui::Tooltip(dnd::effectSummary(c.effects[i]).c_str());
         ImGui::PopID();
         if (closed) remove = static_cast<int>(i);
         ImGui::SameLine();
@@ -651,8 +634,26 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
         if (!item.effect || !item.equipped || (item.needsAttunement && !item.attuned)) continue;
         ImGui::PushID(3000 + static_cast<int>(i));
         ui::Chip((ICON_FA_WAND_MAGIC_SPARKLES " " + item.name).c_str(), p.textMuted, false, nullptr);
-        ui::Tooltip((effectSummary(*item.effect) + "\nFrom an equipped item (change it in the inventory)").c_str());
+        ui::Tooltip(
+            (dnd::effectSummary(*item.effect) + "\nFrom an equipped item (change it in the inventory)").c_str());
         ImGui::PopID();
+        ImGui::SameLine();
+    }
+    if (std::any_of(c.effects.begin(), c.effects.end(), [](const dnd::CharacterEffect& e) { return e.rounds > 0; })) {
+        if (ImGui::SmallButton(ICON_FA_HOURGLASS_HALF)) ImGui::OpenPopup("pass_time");
+        ui::Tooltip("Pass time: count down the effects' durations (outside combat; the encounter tracker counts "
+                    "rounds on its own)");
+        if (ImGui::BeginPopup("pass_time")) {
+            const std::pair<const char*, int> steps[] = {
+                {"1 round", 1}, {"1 minute", 10}, {"10 minutes", 100}, {"1 hour", 600}};
+            for (const auto& [label, rounds] : steps)
+                if (ImGui::Selectable(label)) {
+                    for (const auto& name : dnd::passTime(c, rounds))
+                        Toast(c.name + ": " + name + " ended", ToastKind::Info);
+                    markDirty(s);
+                }
+            ImGui::EndPopup();
+        }
         ImGui::SameLine();
     }
     if (s.effectOfferFor == c.name && !s.effectOffer.empty()) {
@@ -661,7 +662,7 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
             ImGui::PushID(2000 + static_cast<int>(i));
             if (ImGui::SmallButton((ICON_FA_WAND_MAGIC_SPARKLES " Apply " + s.effectOffer[i].name).c_str()))
                 apply = static_cast<int>(i);
-            ui::Tooltip(effectSummary(s.effectOffer[i]).c_str());
+            ui::Tooltip(dnd::effectSummary(s.effectOffer[i]).c_str());
             ImGui::PopID();
             ImGui::SameLine();
         }
@@ -1961,13 +1962,13 @@ bool DrawItemEffectButton(SheetState& s, const dnd::Character& c, dnd::Character
     ImGui::PopStyleColor();
     bool changed = false;
     if (item.effect)
-        ui::Tooltip(
-            (effectSummary(*item.effect) + (on                     ? "\nIn effect. Click to edit."
-                                            : item.needsAttunement ? "\nEquip and attune it for this. Click to edit."
-                                                                   : "\nEquip it for this. Click to edit."))
-                .c_str());
+        ui::Tooltip((dnd::effectSummary(*item.effect) + (on ? "\nIn effect. Click to edit."
+                                                         : item.needsAttunement
+                                                             ? "\nEquip and attune it for this. Click to edit."
+                                                             : "\nEquip it for this. Click to edit."))
+                        .c_str());
     else if (data)
-        ui::Tooltip(("Apply its bonuses from the item data:\n" + effectSummary(data->first) +
+        ui::Tooltip(("Apply its bonuses from the item data:\n" + dnd::effectSummary(data->first) +
                      (data->second ? "\n(needs attunement)" : ""))
                         .c_str());
     else
@@ -1978,7 +1979,7 @@ bool DrawItemEffectButton(SheetState& s, const dnd::Character& c, dnd::Character
         if (!item.effect && data) {
             item.effect = data->first;
             item.needsAttunement = data->second;
-            Toast(item.name + ": " + effectSummary(data->first), ToastKind::Info);
+            Toast(item.name + ": " + dnd::effectSummary(data->first), ToastKind::Info);
             return true;
         }
         draft = item.effect.value_or(dnd::CharacterEffect{});
@@ -2511,6 +2512,23 @@ std::vector<std::string> CampaignCharacterNames() {
     names.reserve(s.characters.size());
     for (const auto& c : s.characters) names.push_back(c.name);
     return names;
+}
+
+std::vector<std::string> TickCharacterEffects(const std::string& name, int rounds) {
+    SheetState& s = state();
+    if (!campaigns().active()) return {};
+    if (s.generation != campaigns().generation && !s.dirty) reload(s);
+    for (std::size_t i = 0; i < s.characters.size(); ++i) {
+        dnd::Character& c = s.characters[i];
+        if (c.name != name) continue;
+        const bool timed =
+            std::any_of(c.effects.begin(), c.effects.end(), [](const dnd::CharacterEffect& e) { return e.rounds > 0; });
+        if (!timed) return {};
+        auto ended = dnd::passTime(c, rounds);
+        saveNow(s, c, i, false);
+        return ended;
+    }
+    return {};
 }
 
 int GiveCoinsToCharacters(const std::vector<std::string>& names, const std::array<int, 5>& each,

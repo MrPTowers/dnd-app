@@ -3,6 +3,7 @@
 #include "core/bestiary.h"
 #include "core/encounter.h"
 #include "core/loot.h"
+#include "core/session.h"
 
 namespace {
 dnd::Combatant make(const char* name, int initiative, int mod = 0, bool player = false, int hp = 10) {
@@ -297,4 +298,43 @@ TEST(initiative_ties_by_modifier_then_roll_off) {
     d.name = "Dax";
     e.add(d);
     CHECK(e.combatants().back().tieBreak >= 1 && e.combatants().back().tieBreak <= 20); // rolled when added
+}
+
+TEST(encounter_effects_count_down) {
+    dnd::Encounter e;
+    dnd::Combatant a;
+    a.name = "Goblin";
+    a.initiative = 15;
+    dnd::Combatant b;
+    b.name = "Orc";
+    b.initiative = 10;
+    const int goblin = e.add(a);
+    e.add(b);
+    dnd::CharacterEffect shield;
+    shield.name = "Shield";
+    shield.ac = 5;
+    shield.rounds = 1;
+    dnd::CharacterEffect bless;
+    bless.name = "Bless";
+    bless.rounds = 2;
+    e.find(goblin)->effects = {shield, bless};
+    e.sortByInitiative();
+    e.start();                    // the goblin's turn
+    auto messages = e.nextTurn(); // the orc's
+    CHECK(messages.empty() && e.find(goblin)->effects.size() == 2);
+    messages = e.nextTurn(); // the goblin's again: Shield ends at the start of its turn
+    CHECK(messages.size() == 1 && messages[0] == "Goblin: Shield ended" && e.find(goblin)->effects.size() == 1);
+    e.nextTurn();
+    messages = e.nextTurn();
+    CHECK(messages.size() == 1 && messages[0] == "Goblin: Bless ended" && e.find(goblin)->effects.empty());
+    // Saved with the session.
+    e.find(goblin)->effects = {bless};
+    dnd::SessionState state;
+    state.encounter = e;
+    const auto back = dnd::sessionFromJson(dnd::sessionToJson(state));
+    CHECK(back && back->encounter.combatants().size() == 2);
+    bool found = false;
+    for (const auto& c : back->encounter.combatants())
+        if (c.name == "Goblin") found = c.effects.size() == 1 && c.effects[0].rounds == 2;
+    CHECK(found);
 }

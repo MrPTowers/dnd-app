@@ -28,7 +28,35 @@ int classLevel(const Character& c, const std::string& name) {
     return level;
 }
 
+std::string withSign(int v) { return (v >= 0 ? "+" : "") + std::to_string(v); }
+
 } // namespace
+
+// What an effect does, for its chip's tooltip: "AC +2, attacks +1d4, until a long rest".
+std::string effectSummary(const dnd::CharacterEffect& e) {
+    std::vector<std::string> parts;
+    if (e.ac != 0) parts.push_back("AC " + withSign(e.ac));
+    if (e.speed != 0) parts.push_back("speed " + withSign(e.speed) + " ft.");
+    if (e.speedPercent != 100) parts.push_back("speed x" + std::to_string(e.speedPercent) + "%");
+    const std::pair<const char*, const std::string*> terms[] = {
+        {"attacks ", &e.attack},      {"damage ", &e.damage},          {"saves ", &e.save},
+        {"checks ", &e.check},        {"advantage on ", &e.advantage}, {"disadvantage on ", &e.disadvantage},
+        {"resistance to ", &e.resist}};
+    for (const auto& [label, text] : terms)
+        if (!text->empty()) parts.push_back(label + *text);
+    if (e.rounds > 0) parts.push_back(std::to_string(e.rounds) + " rounds left");
+    if (e.concentration) parts.emplace_back("ends with concentration");
+    static const char* kNames[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+    for (std::size_t i = 0; i < 6; ++i) {
+        if (e.abilitySet[i] > 0) parts.push_back(std::string(kNames[i]) + " " + std::to_string(e.abilitySet[i]));
+        if (e.abilityBonus[i] != 0) parts.push_back(std::string(kNames[i]) + " " + withSign(e.abilityBonus[i]));
+    }
+    if (!e.until.empty()) parts.emplace_back(e.until == "short" ? "until a short rest" : "until a long rest");
+    std::string text = e.name + (e.source.empty() ? "" : " (" + e.source + ")");
+    for (std::size_t i = 0; i < parts.size(); ++i) text += (i == 0 ? "\n" : ", ") + parts[i];
+    if (!e.notes.empty()) text += "\n" + e.notes;
+    return text;
+}
 
 std::vector<CharacterEffect> effectTable(const Character& c) {
     std::vector<CharacterEffect> t;

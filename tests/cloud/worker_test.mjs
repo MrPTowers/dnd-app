@@ -115,6 +115,16 @@ test('item effects', () => {
   assert.ok(applyAction(c, { op: 'itemEffect', index: 0, effect: null }) && !('effect' in c.items[0]));
 });
 
+test('effect durations', () => {
+  const c = sheet('A').character;
+  c.concentration = 'Bless';
+  c.effects = [{ name: 'Bless', rounds: 10, concentration: true }, { name: 'Aid', rounds: 4800 }, { name: 'Mark' }];
+  assert.ok(applyAction(c, { op: 'passTime', rounds: 10 }) && c.effects.length === 2 && c.concentration === '');
+  assert.ok(!applyAction(c, { op: 'passTime', rounds: 0 }));
+  assert.ok(applyAction(c, { op: 'rest', kind: 'short' }) && c.effects[0].rounds === 4190);
+  assert.ok(applyAction(c, { op: 'rest', kind: 'long' }) && c.effects.length === 1 && c.effects[0].name === 'Mark');
+});
+
 test('rules match the app', () => {
   const c = sheet('A').character;
   assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 15);

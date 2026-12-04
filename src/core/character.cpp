@@ -206,6 +206,7 @@ void shortRest(Character& c) {
     c.effects.erase(
         std::remove_if(c.effects.begin(), c.effects.end(), [](const CharacterEffect& e) { return e.until == "short"; }),
         c.effects.end());
+    passTime(c, 600); // a short rest is an hour
 }
 
 const CharacterResource* spellResource(const Character& c, const CharacterSpell& spell) {
@@ -391,6 +392,29 @@ std::string withEffects(const Character& c, const std::string& label, const std:
                                                      : "2d20kl1") +
               out.substr(dieLength);
     return out;
+}
+
+std::vector<std::string> tickEffects(std::vector<CharacterEffect>& effects, int rounds) {
+    std::vector<std::string> ended;
+    if (rounds <= 0) return ended;
+    for (std::size_t i = 0; i < effects.size();) {
+        CharacterEffect& e = effects[i];
+        if (e.rounds <= 0 || (e.rounds -= rounds) > 0) {
+            ++i;
+            continue;
+        }
+        ended.push_back(e.name);
+        effects.erase(effects.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+    return ended;
+}
+
+std::vector<std::string> passTime(Character& c, int rounds) {
+    auto ended = tickEffects(c.effects, rounds);
+    // A concentration spell that ran out ends the concentration too.
+    if (!c.concentration.empty() && std::find(ended.begin(), ended.end(), c.concentration) != ended.end())
+        endConcentration(c);
+    return ended;
 }
 
 void endConcentration(Character& c) {
@@ -688,6 +712,7 @@ void longRest(Character& c, bool allHitDice) {
     c.effects.erase(
         std::remove_if(c.effects.begin(), c.effects.end(), [](const CharacterEffect& e) { return !e.until.empty(); }),
         c.effects.end());
+    passTime(c, 4800); // eight hours
     for (auto& k : c.classes) k.hitDiceUsed = allHitDice ? 0 : std::max(0, k.hitDiceUsed - std::max(1, k.level / 2));
 }
 

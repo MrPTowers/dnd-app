@@ -493,8 +493,12 @@ function header(c, d) {
   h += '<select class="edit" onchange="if (this.value) send({op:\'condition\', name:this.value, add:true}); this.value=\'\'"><option value="">+ Condition</option>' +
        CONDITIONS.filter(x => !c.conditions.includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select>';
   (c.effects || []).forEach((e, i) => {
-    h += '<span class="chip" title="' + esc(effectText(e)) + '">✦ ' + esc(e.name) + '<button class="edit" onclick="send({op:\'removeEffect\', index:' + i + '})">×</button></span>';
+    h += '<span class="chip" title="' + esc(effectText(e)) + '">✦ ' + esc(e.name) + (e.rounds > 0 ? ' <span class="muted small">' + roundsText(e.rounds) + '</span>' : '') +
+         '<button class="edit" onclick="send({op:\'removeEffect\', index:' + i + '})">×</button></span>';
   });
+  if ((c.effects || []).some(e => e.rounds > 0))
+    h += '<select class="edit" title="Count down the effects (outside combat; the DM\'s encounter tracker counts rounds)" onchange="if (this.value) send({op:\'passTime\', rounds:+this.value}); this.value=\'\'">' +
+         '<option value="">⧗ Pass time</option><option value="1">1 round</option><option value="10">1 minute</option><option value="100">10 minutes</option><option value="600">1 hour</option></select>';
   for (const it of c.items || []) if (itemOn(it)) h += '<span class="chip muted" title="' + esc(effectText(Object.assign({}, it.effect, {name:it.name, source:'equipped item'}))) + '">✦ ' + esc(it.name) + '</span>';
   const table = (sheet && sheet.effectTable) || [];
   if (table.length) h += '<select class="edit" onchange="addTableEffect(this)" title="Add a common effect"><option value="">+ Effect</option>' +
@@ -532,6 +536,7 @@ function speedNow(c) {
   if (!n) return speed;
   return c.edition === 2024 ? Math.max(0, speed - 5 * n) : n >= 5 ? 0 : n >= 2 ? Math.trunc(speed / 2) : speed;
 }
+function roundsText(n) { return n >= 600 && n % 600 === 0 ? n / 600 + ' h' : n >= 10 && n % 10 === 0 ? n / 10 + ' min' : n + ' rnd'; }
 function acNow(c) { return allEffects(c).reduce((ac, e) => ac + (e.ac || 0), c.armorClass); }
 function effectText(e) {
   const p = [];
@@ -2884,6 +2889,12 @@ bool readNumber(const json& j, const char* key, T& out) {
     return true;
 }
 
+std::string joinNames(const std::vector<std::string>& names) {
+    std::string out;
+    for (const auto& n : names) out += (out.empty() ? "" : ", ") + n;
+    return out;
+}
+
 std::string text(const json& j, const char* key, std::size_t maxLength) {
     if (!j.contains(key) || !j[key].is_string()) return "";
     std::string s = j[key].get<std::string>();
@@ -3728,6 +3739,10 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
     } else if (op == "removeEffect" && validIndex(j, c.effects.size(), i)) {
         r.summary = "ended the effect " + c.effects[i].name;
         c.effects.erase(c.effects.begin() + static_cast<std::ptrdiff_t>(i));
+    } else if (op == "passTime" && readNumber(j, "rounds", n) && n >= 1 && n <= 14400) {
+        const auto ended = passTime(c, n);
+        r.summary = "let " + std::to_string(n / 10) + " minutes pass" +
+                    (ended.empty() ? "" : " (" + joinNames(ended) + " ended)");
     } else if (op == "itemEffect" && validIndex(j, c.items.size(), i)) {
         // An item's always-on effect (from its data or written by hand); null removes it.
         auto& item = c.items[i];

@@ -495,3 +495,22 @@ TEST(item_and_condition_effects) {
     CHECK(json.find("\"Poisoned\":{") != std::string::npos && json.find("\"dataEffect\"") != std::string::npos &&
           json.find("\"dataNeedsAttunement\":true") != std::string::npos);
 }
+
+TEST(effect_durations) {
+    dnd::Character c;
+    c.concentration = "Bless";
+    c.effects = dnd::builtInEffects(c, "Bless");    // 10 rounds, concentration
+    auto aid = dnd::builtInEffects(c, "Aid");       // 8 hours
+    auto shield = dnd::builtInEffects(c, "Shield"); // 1 round
+    c.effects.push_back(aid[0]);
+    c.effects.push_back(shield[0]);
+    CHECK(dnd::passTime(c, 1) == std::vector<std::string>{"Shield"} && c.effects.size() == 2);
+    // A minute later Bless runs out, and the concentration with it.
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"passTime","rounds":10})").valid);
+    CHECK(c.effects.size() == 1 && c.effects[0].name == "Aid" && c.concentration.empty());
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"passTime","rounds":0})").valid);
+    dnd::shortRest(c); // an hour
+    CHECK(c.effects.size() == 1 && c.effects[0].rounds == 4800 - 10 - 1 - 600);
+    dnd::longRest(c); // eight hours
+    CHECK(c.effects.empty());
+}

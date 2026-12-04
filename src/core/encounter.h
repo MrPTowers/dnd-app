@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/character.h"
 #include "core/rng.h"
 
 #include <array>
@@ -46,6 +47,7 @@ struct Combatant {
     bool isLair = false;    // "Lair actions" entry: initiative 20, loses ties, no HP
     std::string playerName; // name on the Player View ("" = the real name, "???" = hidden)
     std::vector<ConditionTimer> timers;
+    std::vector<CharacterEffect> effects;      // Bless, Bane, Haste...: counted down at the start of its turn
     int deathSuccesses = 0, deathFailures = 0; // PCs at 0 HP (0-3 each); cleared when healed
     std::string taleSpireId;                   // the TaleSpire mini it follows ("" = none)
     bool hpTracked = true; // false: HP unknown (a TaleSpire mini with no monster or party member yet)
@@ -118,7 +120,7 @@ public:
     int activeIndex() const { return active_; }
 
 private:
-    void beginTurn(Combatant& c, std::vector<std::string>& messages);
+    void beginTurn(Combatant& c, std::vector<std::string>& messages, bool tickEffectRounds = true);
     void endTurn(Combatant& c, std::vector<std::string>& messages);
     void tickTimers(int anchorId, bool atEnd, std::vector<std::string>& messages);
     int activeId() const;

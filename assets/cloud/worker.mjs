@@ -391,6 +391,10 @@ export function applyAction(c, a) {
       c.effects = (c.effects || []).concat([e]);
       return true;
     }
+    case 'passTime': // core passTime: counts down effects with a duration
+      if (!isInt(a.rounds) || a.rounds < 1 || a.rounds > 14400) return false;
+      passTime(c, Math.floor(a.rounds));
+      return true;
     case 'itemEffect': // core applyPlayerAction: an item's always-on effect; null removes it
       if ((i = index(a, c.items)) < 0) return false;
       if (a.effect === null) delete c.items[i].effect;
@@ -478,9 +482,11 @@ export function applyAction(c, a) {
         for (const r of c.resources) if (r.shortRest) r.used = 0;
         for (const sp of c.spells) if (sp.shortRest) sp.used = 0;
         c.effects = (c.effects || []).filter(e => e.until !== 'short');
+        passTime(c, 600);
       } else if (a.kind === 'long') {
         for (const sp of c.spells) sp.used = 0;
         c.effects = (c.effects || []).filter(e => !e.until);
+        passTime(c, 4800);
         c.slotsUsed = c.slotsUsed.map(() => 0);
         c.pactUsed = 0;
         for (const r of c.resources) r.used = 0;
@@ -611,6 +617,11 @@ function dropConcentration(c) {
   const spell = c.concentration;
   c.concentration = '';
   if (spell) c.effects = (c.effects || []).filter(e => !(e.concentration && e.name === spell));
+}
+function passTime(c, rounds) {
+  const ended = [];
+  c.effects = (c.effects || []).filter(e => { if (!(e.rounds > 0)) return true; e.rounds -= rounds; if (e.rounds > 0) return true; ended.push(e.name); return false; });
+  if (c.concentration && ended.includes(c.concentration)) dropConcentration(c);
 }
 function effectOf(x) {
   if (!x || typeof x !== 'object' || typeof x.name !== 'string' || !x.name) return null;

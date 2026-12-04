@@ -125,7 +125,8 @@ void Encounter::start() {
             break;
         }
     std::vector<std::string> ignored;
-    beginTurn(combatants_[static_cast<std::size_t>(active_)], ignored);
+    beginTurn(combatants_[static_cast<std::size_t>(active_)], ignored,
+              false); // effects cast before the fight keep their rounds
 }
 
 void Encounter::end() {
@@ -172,10 +173,13 @@ void Encounter::tickTimers(int anchorId, bool atEnd, std::vector<std::string>& m
     }
 }
 
-void Encounter::beginTurn(Combatant& c, std::vector<std::string>& messages) {
+void Encounter::beginTurn(Combatant& c, std::vector<std::string>& messages, bool tickEffectRounds) {
     c.reactionUsed = false;
     c.legendaryActionsUsed = 0;
     tickTimers(c.id, false, messages);
+    // Effects count down at the start of the creature's turn: Shield ends then, a 1-minute spell lasts 10 of its turns.
+    if (tickEffectRounds)
+        for (const auto& name : tickEffects(c.effects, 1)) messages.push_back(c.name + ": " + name + " ended");
 }
 
 void Encounter::endTurn(Combatant& c, std::vector<std::string>& messages) { tickTimers(c.id, true, messages); }

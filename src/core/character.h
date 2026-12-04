@@ -209,6 +209,11 @@ std::vector<CharacterEffect> allEffects(const Character& c);
 // for none. 2014 exhaustion is "Exhaustion 1" to "Exhaustion 3" (each with the levels below).
 std::optional<CharacterEffect> conditionEffect(const std::string& condition, int edition);
 std::string withEffects(const Character& c, const std::string& label, const std::string& formula);
+// Counts down effects with a duration (`rounds` > 0) and removes the ones that run out; returns their
+// names. passTime does it for a character (10 rounds a minute; rests pass an hour or eight), ending
+// concentration when its spell runs out. The encounter tracker passes one round per turn.
+std::vector<std::string> tickEffects(std::vector<CharacterEffect>& effects, int rounds);
+std::vector<std::string> passTime(Character& c, int rounds);
 // Ends concentration: clears it and removes the effects that depended on it.
 void endConcentration(Character& c);
 // Effects as JSON (the player page and the cloud) and back.
