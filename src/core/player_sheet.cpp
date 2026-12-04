@@ -2378,6 +2378,67 @@ function equipmentInfo(c, ci, bi) {
   return out;
 }
 
+// ---- starting spells: the class's cantrips and spells, with its known or prepared count ----
+function builderCaster(k, subclass) {
+  const sub = subclass && (k.subclasses || []).find(s => s.name === subclass);
+  if (k.caster) return k.caster;
+  if (sub && sub.caster) return sub.caster;
+  const n = k.name.toLowerCase(), sn = (subclass || '').toLowerCase();
+  if (FULL_CASTERS.includes(n)) return 'full';
+  if (HALF_CASTERS.includes(n)) return 'half';
+  if (n === 'artificer') return 'artificer';
+  if (n === 'warlock') return 'pact';
+  if (THIRD_CASTERS.some(x => sn.includes(x))) return 'third';
+  return '';
+}
+function builderSlots(kind, level, edition) {
+  let caster = 0, pact = null;
+  if (kind === 'full') caster = level;
+  else if (kind === 'half') caster = edition === 2024 ? Math.ceil(level / 2) : Math.floor(level / 2);
+  else if (kind === 'artificer') caster = Math.ceil(level / 2);
+  else if (kind === 'third') caster = Math.floor(level / 3);
+  else if (kind === 'pact') pact = {slots:level >= 17 ? 4 : level >= 11 ? 3 : level >= 2 ? 2 : 1, level:Math.min(5, Math.ceil(level / 2))};
+  const row = SLOT_TABLE[Math.min(20, caster)] || [];
+  return {slots:[...Array(9).keys()].map(i => row[i] || 0), pact};
+}
+function spellsInfo(c, ci, abilities) {
+  const k = ci.k, out = {html:'', spells:[], slots:null, pact:null, need:{cantrips:0, spells:0}};
+  if (!k) return out;
+  const level = Math.max(1, (c.buildRules || {}).level || 1), kind = builderCaster(k, ci.subclass);
+  const {slots, pact} = builderSlots(kind, level, c.edition);
+  out.slots = slots; out.pact = pact;
+  const top = Math.max(slots.reduce((t, n, i) => n > 0 ? i + 1 : t, 0), pact ? pact.level : 0);
+  const at = (arr) => Array.isArray(arr) ? arr[Math.min(level, arr.length) - 1] || 0 : 0;
+  out.need.cantrips = at(k.cantrips);
+  if (Array.isArray(k.known)) out.need.spells = at(k.known);
+  else if (k.prepared && k.prepared.table) out.need.spells = at(k.prepared.table);
+  else if (k.prepared && k.prepared.ability && top > 0) {
+    const mod = Math.floor(((abilities || [])[KEYS.indexOf(k.prepared.ability)] - 10) / 2) || 0;
+    out.need.spells = Math.max(1, (k.prepared.half ? Math.floor(level / 2) : level) + mod);
+  }
+  const list = ((bldData.lu.spells || {})[c.edition + '|' + k.name]) || [];
+  if (!out.need.cantrips && !out.need.spells && !top) return out;
+  out.html += '<p class="small">' + esc(k.name) + ' ' + level + ': ' + [out.need.cantrips ? out.need.cantrips + ' cantrips' : '', out.need.spells ? out.need.spells + (Array.isArray(k.known) ? ' spells known' : ' prepared spells') : ''].filter(Boolean).join(', ') +
+    (top ? ' · spell slots: ' + slots.map((n, i) => n ? ORD(i + 1) + ' ×' + n : '').filter(Boolean).join(', ') + (pact ? 'pact ' + ORD(pact.level) + ' ×' + pact.slots : '') : '') + '</p>';
+  if (out.need.cantrips) out.html += pickBox('spells.cantrips', 'Cantrips', list.filter(x => x[1] === 0).map(x => [x[0], x[0]]), out.need.cantrips);
+  if (out.need.spells && top) {
+    const pool = list.filter(x => x[1] > 0 && x[1] <= top);
+    out.html += pickBox('spells.spells', top > 1 ? 'Spells (up to ' + ORD(top) + ' level)' : 'Level 1 spells', pool.map(x => [x[0], x[1] > 1 ? x[0] + ' (' + x[1] + ')' : x[0]]), out.need.spells);
+    for (const n of picked('spells.spells')) { const x = pool.find(y => y[0] === n); if (x) out.spells.push({name:n, level:x[1]}); }
+  }
+  for (const n of picked('spells.cantrips')) if (list.some(x => x[0] === n && x[1] === 0)) out.spells.push({name:n, level:0});
+  if (!list.length && (out.need.cantrips || out.need.spells)) out.html += '<p class="muted small">Your DM\'s app has no spell list for this class: add the spells on the sheet after approval.</p>';
+  return out;
+}
+function spellsStep(c) {
+  const ci = classInfo(c), ch = builderCharacter(c), sp = spellsInfo(c, ci, ch.abilities);
+  let h = ci.k ? sp.html : '<p class="muted small">Pick a class first.</p>';
+  if (ci.k && !sp.html) h += '<p class="small">' + esc(ci.k.name) + ' doesn\'t cast spells at this level.</p>';
+  const granted = ch.spells.filter(s => s.alwaysPrepared);
+  if (granted.length) h += '<p class="small"><b>Also from your species and feats:</b> ' + esc(granted.map(s => s.name).join(', ')) + '</p>';
+  return h;
+}
+
 // The sheet so far, from the draft (sent with Finish; later steps add to it).
 function builderCharacter(c) {
   const d = bld.draft, ci = classInfo(c), bi = backgroundInfo(c), si = speciesInfo(c);
@@ -2406,6 +2467,11 @@ function builderCharacter(c) {
     languages:uniq([...bi.languages, ...si.languages, ...featC.flatMap(f => f.languages)]),
     senses:si.darkvision ? ['Darkvision ' + si.darkvision + ' ft.'] : [], speed:si.speed, features, spells};
   if (k) out.maxHp = Math.max(1, (k.hitDie || 8) + con);
+  // The class's spells and slots.
+  const sp = spellsInfo(c, ci, abilities);
+  for (const x of sp.spells) out.spells.push({name:x.name, level:x.level, prepared:true, alwaysPrepared:false, source:k.name, notes:'', uses:0, used:0, shortRest:false, resource:''});
+  if (sp.slots) out.slotsMax = sp.slots;
+  if (sp.pact) { out.pactSlots = sp.pact.slots; out.pactLevel = sp.pact.level; }
   // Starting equipment: items (weapons and the armor worn), attacks, armor class and coins.
   const eq = equipmentInfo(c, ci, bi), gear = gearSheet(c, out, eq.items, ci);
   out.items = eq.items.map(it => ({name:it.name, quantity:it.quantity, weight:it.weight || 0, equipped:!!it.equipped, notes:''}));
@@ -2442,6 +2508,7 @@ function builderStepBody(c, step) {
   }
   if (step === 'abilities') return abilitiesStep(c);
   if (step === 'equipment') return equipmentStep(c);
+  if (step === 'spells') return spellsStep(c);
   if (step === 'review') {
     const ch = builderCharacter(c), name = ch.name;
     let h = '<p><b>' + esc(name || 'No name yet') + '</b></p><p class="muted small">' + esc(builderRulesText(c)) + '</p>';

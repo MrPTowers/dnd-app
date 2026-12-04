@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.32.8 - 2026-12-04
+
+- Character builder: starting spells (#213). The Spells step shows your class's cantrips and spells for the starting level, with the right count: cantrips, spells known, or prepared spells (from the class table, or your ability modifier plus level). Only spell levels you have slots for are offered.
+  - Spells from your species and feats are listed as already granted.
+  - Finish adds the picked spells as prepared, and sets the spell slots or pact slots.
+
 ## 0.32.7 - 2026-12-04
 
 - Character builder: proficiencies, languages and equipment (#212). The step is now "Proficiencies & equipment":
