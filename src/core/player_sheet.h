@@ -74,6 +74,7 @@ struct PlayerActionResult {
     int castLevel = 0;                  // ...at this level (0 = cantrip); the slot is already spent
     std::optional<int> initiative;      // the player entered their initiative (for the encounter)
     bool rollWithoutEffects = false;    // a companion's roll: the character's active effects don't apply
+    std::string questTitle, questNote;  // a note for the party's quest board (core/quests.h)
 };
 
 // A player's change to their sheet: records what differs from `before` in c.playerChanges (with the

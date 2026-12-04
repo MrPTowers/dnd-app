@@ -421,12 +421,16 @@ void DrawPlayerViewWindow() {
             const std::string handoutUrl =
                 image.empty() ? "" : "handout?v=" + std::to_string(std::hash<std::string>{}(image));
             const std::string handouts = HandoutsPageJson(""); // everyone's (each player's own come with their sheet)
+            const std::string quests = QuestBoardJson();
+            const auto table = [&](const std::string& json) {
+                return dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts), "quests", quests);
+            };
             if (lan().running()) {
-                lan().setState(dnd::withJsonField(dnd::playerViewJson(view, handoutUrl), "handouts", handouts), image);
+                lan().setState(table(dnd::playerViewJson(view, handoutUrl)), image);
                 lan().setHandoutImages(HandoutImages());
             }
             if (CloudSyncActive()) // images stay at the table
-                CloudPublishView(dnd::withJsonField(dnd::playerViewJson(view, ""), "handouts", handouts));
+                CloudPublishView(table(dnd::playerViewJson(view, "")));
         }
     }
     if (s.picker && s.picker->ready(0)) {

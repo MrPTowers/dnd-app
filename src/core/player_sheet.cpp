@@ -1326,7 +1326,37 @@ function table() {
     h += '</div>';
   }
   if (!h) h = '<p class="muted">No combat or handout right now.</p>';
-  return h + '<h2>Party rolls</h2><div id="feedList">' + feedList() + '</div>';
+  return h + questBoard() + '<h2>Party rolls</h2><div id="feedList">' + feedList() + '</div>';
+}
+// The party's quest board: the quests the DM shows, with notes players add.
+let questOpen = '', questDone = false;
+function questBoard() {
+  const all = view && view.quests || [];
+  if (!all.length) return '';
+  const done = all.filter(q => q.status === 'done' || q.status === 'failed'), list = questDone ? all : all.filter(q => !done.includes(q));
+  let h = '<h2>Quest board</h2>';
+  for (const q of list) {
+    const open = questOpen === q.title, key = esc(JSON.stringify(q.title));
+    h += '<div class="card"><div class="row" style="cursor:pointer" onclick=\'questOpen = questOpen === ' + key + ' ? "" : ' + key + '; render()\'><span class="grow"><b>' + esc(q.title) + '</b></span><span class="chip">' + esc(q.status) + '</span></div>';
+    if (open) {
+      h += q.text ? '<div>' + md(q.text) + '</div>' : '<p class="muted small">No details yet.</p>';
+      if (mine().length) h += '<div class="row"><input id="questNote" class="grow" placeholder="Add a note for the party"><button onclick=\'addQuestNote(' + key + ')\'>Add</button></div>';
+    }
+    h += '</div>';
+  }
+  if (!list.length) h += '<p class="muted">No open quests.</p>';
+  if (done.length) h += '<button onclick="questDone = !questDone; render()">' + (questDone ? 'Hide finished quests' : 'Show finished quests (' + done.length + ')') + '</button>';
+  return h;
+}
+function addQuestNote(title) {
+  const el = document.getElementById('questNote'), text = el ? el.value.trim() : '';
+  if (!text) return;
+  el.value = '';
+  document.activeElement.blur();
+  const keep = own;
+  own = mine().length > 0; // the Table tab isn't a sheet, but the page is the player's own link
+  send({op:'questNote', quest:title, text});
+  own = keep;
 }
 
 function topTabs() {
@@ -3782,6 +3812,13 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         c.coins[i] = std::clamp(n, 0, 99999999);
     } else if (op == "notes" && j.contains("text") && j["text"].is_string()) {
         c.notes = text(j, "text", 200000);
+    } else if (op == "questNote") {
+        r.questTitle = text(j, "quest", 200);
+        r.questNote = text(j, "text", 2000);
+        if (r.questTitle.empty() || r.questNote.find_first_not_of(" \n\t") == std::string::npos)
+            return PlayerActionResult{};
+        r.changed = false; // the quest log changes, not the character
+        r.summary = "added a note to the quest " + r.questTitle;
     } else if (op == "journalAdd") {
         JournalEntry e{text(j, "date", 20), text(j, "title", 200), text(j, "text", 100000)};
         if ((e.title.empty() && e.text.empty()) || c.journal.size() >= 2000) return PlayerActionResult{};

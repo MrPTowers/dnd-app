@@ -100,6 +100,8 @@ test('journal', () => {
   assert.equal(publicSheet({ character: c, rolls: [] }).character.journal.length, 0);
   assert.ok(!applyAction(c, { op: 'journalRemove', index: 3 }));
   assert.ok(applyAction(c, { op: 'journalRemove', index: 0 }) && c.journal.length === 0);
+  assert.ok(applyAction(c, { op: 'questNote', quest: 'The bridge', text: 'Ask' }));
+  assert.ok(!applyAction(c, { op: 'questNote', quest: 'The bridge', text: ' ' }));
 });
 
 test('active effects', () => {

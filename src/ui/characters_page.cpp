@@ -3513,7 +3513,7 @@ void CharactersTick() {
         if (it == s.characters.end()) continue;
         dnd::Character& c = *it;
         const auto index = static_cast<std::size_t>(it - s.characters.begin());
-        const dnd::PlayerActionResult result = dnd::applyPlayerAction(c, action.body);
+        dnd::PlayerActionResult result = dnd::applyPlayerAction(c, action.body);
         if (!result.valid) continue;
         // A built character's new name must not take over another character's file.
         const auto taken = [&s, &c](const std::string& name) {
@@ -3560,6 +3560,8 @@ void CharactersTick() {
             }
         }
         if (result.initiative && !action.offline) SetEncounterInitiative(c.name, *result.initiative);
+        if (!result.questTitle.empty() && !AddPlayerQuestNote(result.questTitle, c.name, result.questNote))
+            result.summary.clear();
         if (!result.castSpell.empty() && !action.offline)
             for (const auto& spell : c.spells)
                 if (spell.name == result.castSpell) {

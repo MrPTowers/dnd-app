@@ -585,3 +585,11 @@ TEST(player_sheet_journal) {
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"journalRemove","index":4})").valid);
     CHECK(dnd::applyPlayerAction(c, R"({"op":"journalRemove","index":0})").valid && c.journal.empty());
 }
+
+TEST(player_sheet_quest_note) {
+    dnd::Character c;
+    auto r = dnd::applyPlayerAction(c, R"({"op":"questNote","quest":"The bridge","text":"Ask the ferryman"})");
+    CHECK(r.valid && !r.changed && r.questTitle == "The bridge" && r.questNote == "Ask the ferryman");
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"questNote","quest":"The bridge","text":"  "})").valid);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"questNote","text":"x"})").valid);
+}
