@@ -73,6 +73,8 @@ std::string text(const json& j, const char* key) {
 // Does the feature `f` belong to the class or subclass `entry`?
 bool featureOf(const std::string& prop, const json& entry, const json& f) {
     if (!f.is_object()) return false;
+    if (prop == "race")
+        return text(f, "raceName") == text(entry, "name") && text(f, "raceSource") == text(entry, "source");
     if (prop == "class")
         return text(f, "className") == text(entry, "name") && text(f, "classSource") == text(entry, "source");
     const std::string shortName = text(entry, "shortName").empty() ? text(entry, "name") : text(entry, "shortName");
@@ -80,12 +82,16 @@ bool featureOf(const std::string& prop, const json& entry, const json& f) {
            text(f, "subclassShortName") == shortName && text(f, "subclassSource") == text(entry, "source");
 }
 
-const char* const kFeatureIdentity[] = {"source", "className", "classSource", "subclassShortName", "subclassSource"};
+const char* const kFeatureIdentity[] = {"source",         "className", "classSource", "subclassShortName",
+                                        "subclassSource", "raceName",  "raceSource"};
+
+// Where the workshop keeps the parts inside an entry while editing it.
+const char* partsKey(const std::string& prop) { return prop == "race" ? "dndToolboxSubraces" : "dndToolboxFeatures"; }
 
 } // namespace
 
 std::string featurePropOf(const std::string& prop) {
-    return prop == "class" ? "classFeature" : prop == "subclass" ? "subclassFeature" : "";
+    return prop == "class" ? "classFeature" : prop == "subclass" ? "subclassFeature" : prop == "race" ? "subrace" : "";
 }
 
 json joinFeatures(const std::string& prop, json entry, const json& features) {
@@ -111,7 +117,7 @@ json joinFeatures(const std::string& prop, json entry, const json& features) {
         }
     entry.erase("classFeatures");
     entry.erase("subclassFeatures");
-    entry["dndToolboxFeatures"] = list;
+    entry[partsKey(prop)] = list;
     return entry;
 }
 
@@ -219,8 +225,8 @@ json WorldHomebrew::withFeatures(const std::string& prop, int index) const {
 int WorldHomebrew::putWithFeatures(const std::string& prop, json entry, int replace) {
     const std::string featureProp = featurePropOf(prop);
     if (featureProp.empty()) return put(prop, std::move(entry), replace);
-    json features = entry.value("dndToolboxFeatures", json::array());
-    entry.erase("dndToolboxFeatures");
+    json features = entry.value(partsKey(prop), json::array());
+    entry.erase(partsKey(prop));
     // The old version's features go (it may have had another name).
     const json& list = entries(prop);
     int at = replace >= 0 && replace < static_cast<int>(list.size()) ? replace : find(prop, entry.value("name", ""));
@@ -243,6 +249,13 @@ int WorldHomebrew::putWithFeatures(const std::string& prop, json entry, int repl
     if (!out.is_array()) out = json::array();
     for (json f : features) {
         if (!f.is_object() || trim(text(f, "name")).empty()) continue;
+        if (prop == "race") { // subraces: no levels or references
+            f["source"] = id_;
+            f["raceName"] = name;
+            f["raceSource"] = id_;
+            out.push_back(f);
+            continue;
+        }
         const int level = std::clamp(f.value("level", 1), 1, 20);
         const bool gain = f.value("gainSubclassFeature", false);
         f.erase("gainSubclassFeature");
@@ -264,7 +277,7 @@ int WorldHomebrew::putWithFeatures(const std::string& prop, json entry, int repl
         out.push_back(f);
     }
     if (out.empty()) doc_.erase(featureProp);
-    entry[prop == "class" ? "classFeatures" : "subclassFeatures"] = refs;
+    if (prop != "race") entry[prop == "class" ? "classFeatures" : "subclassFeatures"] = refs;
     return put(prop, std::move(entry), at);
 }
 

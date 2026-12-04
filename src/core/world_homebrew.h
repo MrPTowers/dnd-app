@@ -72,7 +72,8 @@ private:
     std::string id_;
 };
 
-// "classFeature" for "class", "subclassFeature" for "subclass", "" otherwise.
+// "classFeature" for "class", "subclassFeature" for "subclass", "subrace" for "race", "" otherwise.
+// (Species keep their subraces under "dndToolboxSubraces" while edited.)
 std::string featurePropOf(const std::string& prop);
 // The entry with the features (from a 5etools file's feature list) that belong to it, under
 // "dndToolboxFeatures", sorted by level.

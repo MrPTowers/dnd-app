@@ -273,3 +273,35 @@ TEST(world_homebrew_class_features) {
     CHECK(h.remove("class", 0) && h.entries("classFeature").empty() && h.entries("subclassFeature").size() == 1);
     CHECK(h.remove("subclass", 0) && h.entries("subclassFeature").empty());
 }
+
+TEST(world_homebrew_species_subraces) {
+    auto h = dnd::WorldHomebrew::fresh("Sagar");
+    const std::string id = h.sourceId();
+    const int at =
+        h.putWithFeatures("race", {{"name", "Emberkin"},
+                                   {"size", {"M"}},
+                                   {"darkvision", 60},
+                                   {"languageProficiencies", {{{"common", true}, {"anyStandard", 1}}}},
+                                   {"dndToolboxSubraces", {{{"name", "Ashen"}, {"ability", {{{"con", 1}}}}}}}});
+    CHECK(h.entries("subrace").size() == 1);
+    const auto& sub = h.entries("subrace")[0];
+    CHECK(sub["raceName"] == "Emberkin" && sub["raceSource"] == id && sub["source"] == id);
+    CHECK(!h.entries("race")[static_cast<std::size_t>(at)].contains("dndToolboxSubraces"));
+    const auto back = h.withFeatures("race", at);
+    CHECK(back["dndToolboxSubraces"].size() == 1 && back["dndToolboxSubraces"][0]["name"] == "Ashen" &&
+          !back["dndToolboxSubraces"][0].contains("raceName"));
+    // In the Reference: the species with its facts and the subrace.
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, h.dump());
+    const auto* species = data.find(dnd::RefKind::Race, "Emberkin");
+    const auto* ashen = data.find(dnd::RefKind::Race, "Emberkin (Ashen)");
+    CHECK(species != nullptr && ashen != nullptr);
+    if (!species) return;
+    std::string languages, darkvision;
+    for (const auto& [k, v] : species->facts) {
+        if (k == "Languages") languages = v;
+        if (k == "Darkvision") darkvision = v;
+    }
+    CHECK(languages == "Common, any 1 other language" && darkvision == "60 ft.");
+    CHECK(h.remove("race", at) && h.entries("subrace").empty());
+}
