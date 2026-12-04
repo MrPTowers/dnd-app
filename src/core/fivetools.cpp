@@ -287,6 +287,7 @@ std::optional<ItemData> parseItems(const std::string& jsonText, std::string& err
         item.valueCp = integer(i, "value");
         item.wondrous = i.value("wondrous", false);
         item.staff = i.value("staff", false);
+        item.loot = !i.value("dndToolboxNoLoot", false);
         item.attunement = attunementText(i);
         if (i.contains("entries")) flattenItemEntries(i["entries"], item.entries);
         if (!item.name.empty()) data.items.push_back(std::move(item));
@@ -298,6 +299,74 @@ std::optional<ItemData> parseItems(const std::string& jsonText, std::string& err
             if (m.is_string()) members.push_back(stripSource(m.get<std::string>()));
     }
     return data;
+}
+
+std::string expandMagicVariants(const std::string& baseJson, const std::string& variantsJson) {
+    json out = {{"item", json::array()}};
+    const json base = json::parse(baseJson, nullptr, false), variants = json::parse(variantsJson, nullptr, false);
+    if (!base.is_object() || !variants.is_object()) return out.dump();
+    const auto matches = [](const json& b, const json& want) { // {"sword": true} or {"type": "M"}
+        if (!want.is_object()) return false;
+        for (auto it = want.begin(); it != want.end(); ++it) {
+            const auto have = b.find(it.key());
+            if (have == b.end()) return false;
+            if (*have == it.value()) continue;
+            // "type": "M" also matches "M|XPHB".
+            if (have->is_string() && it.value().is_string() &&
+                have->get<std::string>().rfind(it.value().get<std::string>() + "|", 0) == 0)
+                continue;
+            return false;
+        }
+        return true;
+    };
+    for (const json& v : variants.value("magicvariant", json::array())) {
+        if (!v.is_object()) continue;
+        const json inherits = v.value("inherits", json::object());
+        for (const json& b : base.value("baseitem", json::array())) {
+            if (!b.is_object()) continue;
+            bool ok = false;
+            for (const json& r : v.value("requires", json::array())) ok = ok || matches(b, r);
+            const json excludes = v.value("excludes", json::object());
+            for (auto it = excludes.begin(); ok && it != excludes.end(); ++it) {
+                const auto have = b.find(it.key());
+                if (have == b.end()) continue;
+                const json list = it.value().is_array() ? it.value() : json::array({it.value()});
+                for (const auto& x : list)
+                    ok = ok && *have != x &&
+                         !(have->is_string() && x.is_string() &&
+                           equalsIgnoreCase(have->get<std::string>(), x.get<std::string>()));
+            }
+            if (!ok) continue;
+            json item = b;
+            for (auto it = inherits.begin(); it != inherits.end(); ++it)
+                if (it.key() != "namePrefix" && it.key() != "nameSuffix" && it.key() != "nameRemove")
+                    item[it.key()] = it.value();
+            std::string name = str(b, "name");
+            if (const std::string remove = str(inherits, "nameRemove"); !remove.empty())
+                if (const auto at = name.find(remove); at != std::string::npos) name.erase(at, remove.size());
+            item["name"] = str(inherits, "namePrefix") + name + str(inherits, "nameSuffix");
+            item["baseItem"] = str(b, "name") + "|" + str(b, "source");
+            if (v.value("dndToolboxNoLoot", false)) item["dndToolboxNoLoot"] = true;
+            // {=bonusWeapon}, {=dmgType} and the like: the item's own values.
+            std::string text = item.value("entries", json::array()).dump();
+            for (std::size_t open = text.find("{="); open != std::string::npos; open = text.find("{=", open)) {
+                const auto close = text.find('}', open);
+                if (close == std::string::npos) break;
+                const std::string key = text.substr(open + 2, close - open - 2);
+                std::string value = item.contains(key) && item[key].is_string() ? item[key].get<std::string>() : "";
+                if (key == "dmgType") {
+                    static const std::map<std::string, std::string> types = {
+                        {"B", "bludgeoning"}, {"P", "piercing"}, {"S", "slashing"}};
+                    const auto t = types.find(value);
+                    if (t != types.end()) value = t->second;
+                }
+                text.replace(open, close - open + 1, value);
+            }
+            item["entries"] = json::parse(text, nullptr, false).is_discarded() ? json::array() : json::parse(text);
+            out["item"].push_back(std::move(item));
+        }
+    }
+    return out.dump();
 }
 
 bool parseItemVariants(ItemData& items, const std::string& baseJson, const std::string& variantsJson,
@@ -541,7 +610,17 @@ FiveToolsData loadFiveToolsData(const std::string& dataDir, const std::vector<st
 
     // Homebrew items (shops, loot cards, the Reference).
     report(70, "spells");
+    std::optional<std::string> baseItems;
     for (const auto& text : homebrew) {
+        // Generic variants become one item per base item they fit.
+        if (text.find("\"magicvariant\"") != std::string::npos) {
+            if (!baseItems) baseItems = readTextFile(dataDir + "/items-base.json").value_or("{}");
+            std::string ignored;
+            if (auto items = parseItems(expandMagicVariants(*baseItems, text), ignored)) {
+                if (!data.items) data.items = ItemData{};
+                data.items->items.insert(data.items->items.end(), items->items.begin(), items->items.end());
+            }
+        }
         if (text.find("\"item\"") == std::string::npos) continue;
         std::string ignored;
         if (auto items = parseItems(text, ignored)) {

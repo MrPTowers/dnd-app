@@ -298,6 +298,7 @@ Shop generateShop(const ItemData& items, ShopKind kind, Settlement settlement, c
 
     std::vector<const Item*> mundane, magic;
     for (const Item& item : items.items) {
+        if (!item.loot) continue;
         if (!allowedSource(sources, item.source) && !(item.rarity == "none" && allowedSource(sources, "PHB"))) continue;
         if (!o.allows(stockCategoryOf(item))) continue;
         if (item.rarity == "none" && sellsMundane(kind, item) && item.valueCp > 0) mundane.push_back(&item);

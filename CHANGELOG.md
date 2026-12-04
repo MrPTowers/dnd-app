@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.31.4 - 2026-12-03
+
+- Homebrew workshop: items and magic items (#204):
+  - **Items tab with a form:** name, type (wondrous item, gear, weapons, armor, shield, potion, scroll, rod, wand, ring, focus, tools...), rarity, attunement (with an optional "by a wizard"), weight, value, weapon damage, damage type, versatile damage, range and properties, armor class, Strength and Stealth for armor, weapon/AC/spell attack/saving throw bonuses, charges and recharge, and the description as paragraphs with tag buttons. Copy any official or homebrew item (a longsword, a cloak) to start from it.
+  - **Item variants tab:** generic magic items like "Ashen (any sword)" that apply to swords, axes, bows, crossbows, any weapon, any armor or shields, with a name prefix and suffix, rarity, attunement, bonuses and description. Each becomes one item per base item it fits ("Longsword of Ash", "Scimitar of Ash"...) in loot, shops and the Reference; the preview shows how many.
+  - **"Can appear in random loot and shops"** on each item and variant (on by default): checked items join the pool for their rarity in random loot and shop stock; unchecked ones only appear when added by hand.
+
 ## 0.31.3 - 2026-12-03
 
 - Fix the Windows (MSVC) build of the Homebrew page: a variable named `small` clashed with a Windows macro.

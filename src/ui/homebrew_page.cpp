@@ -152,6 +152,10 @@ struct Editor {
     dnd::Statblock before, form;
     std::string traits, actions, bonus, reactions, legendary; // "Name: description" per line
     dnd::CrInput cr;
+    // Item forms: the description as paragraphs.
+    std::string entriesText;
+    bool entriesPlain = true;
+    int entriesCursor = 0;
 };
 
 struct CopyPicker {
@@ -193,6 +197,7 @@ dnd::RefKind refKindOf(const std::string& prop) {
     if (prop == "class") return dnd::RefKind::Class;
     if (prop == "race") return dnd::RefKind::Race;
     if (prop == "background") return dnd::RefKind::Background;
+    if (prop == "magicvariant") return dnd::RefKind::Item;
     return dnd::RefKind::Spell;
 }
 
@@ -220,6 +225,12 @@ json blank(const std::string& prop) {
                                           {"{@atk mw} {@hit 2} to hit, reach 5 ft., one target. {@h}3 "
                                            "({@damage 1d4}) bludgeoning damage."}}}})}};
     if (prop == "item") return {{"name", "New item"}, {"type", "G"}, {"rarity", "none"}, {"entries", text}};
+    if (prop == "magicvariant")
+        return {{"name", "New variant"},
+                {"type", "GV"},
+                {"requires", json::array({{{"weapon", true}}})},
+                {"inherits",
+                 {{"nameSuffix", " of Ash"}, {"rarity", "uncommon"}, {"entries", {"Describe what it adds here."}}}}};
     if (prop == "spell")
         return {{"name", "New spell"},
                 {"level", 1},
@@ -280,6 +291,8 @@ void rebuildPreview(Editor& e) {
     if (j.is_null()) return;
     WorldBrew& b = brew();
     j["source"] = b.file.sourceId();
+    if (e.prop == "magicvariant" && j.contains("inherits") && j["inherits"].is_object())
+        j["inherits"]["source"] = b.file.sourceId();
     json doc = {{"_meta",
                  {{"sources", json::array({{{"json", b.file.sourceId()},
                                             {"abbreviation", b.file.abbreviation()},
@@ -290,6 +303,7 @@ void rebuildPreview(Editor& e) {
         return;
     }
     e.preview = std::make_unique<dnd::ReferenceData>();
+    if (const dnd::ReferenceData* loaded = LoadedReference()) e.preview->baseItemsJson = loaded->baseItemsJson;
     dnd::addReferenceDocument(*e.preview, doc.dump());
 }
 
@@ -706,7 +720,7 @@ void DrawCopyPicker(PageState& s, const std::string& prop) {
 }
 
 // Buttons that put a 5etools tag where the text cursor was.
-void DrawTagHelpers(Editor& e) {
+void DrawTagHelpers(std::string& text, int& cursor) {
     static const char* const tags[][2] = {
         {"Dice", "{@dice 1d6}"},
         {"Damage", "{@damage 2d6}"},
@@ -727,18 +741,342 @@ void DrawTagHelpers(Editor& e) {
         ImGui::SameLine();
         if (ImGui::GetCursorScreenPos().x + w > right) ImGui::NewLine();
         if (ImGui::SmallButton(t[0])) {
-            const std::size_t at =
-                std::min<std::size_t>(static_cast<std::size_t>(std::max(e.cursor, 0)), e.text.size());
-            e.text.insert(at, t[1]);
-            e.cursor = static_cast<int>(at + std::char_traits<char>::length(t[1]));
+            const std::size_t at = std::min<std::size_t>(static_cast<std::size_t>(std::max(cursor, 0)), text.size());
+            text.insert(at, t[1]);
+            cursor = static_cast<int>(at + std::char_traits<char>::length(t[1]));
         }
         ui::Tooltip(t[1]);
     }
 }
 
 int trackCursor(ImGuiInputTextCallbackData* data) {
-    static_cast<Editor*>(data->UserData)->cursor = data->CursorPos;
+    *static_cast<int*>(data->UserData) = data->CursorPos;
     return 0;
+}
+
+// ---- Items and item variants: form fields bound to the entry's JSON keys ---------------------------
+
+void syncRaw(Editor& e) {
+    if (e.formOf == e.text) return;
+    e.formOf = e.text;
+    e.raw = json::parse(e.text, nullptr, false);
+    e.formOk = e.raw.is_object();
+    e.entriesText.clear();
+    e.entriesPlain = true;
+    const json& obj = e.prop == "magicvariant" && e.formOk ? e.raw.value("inherits", json::object()) : e.raw;
+    if (e.formOk)
+        for (const auto& p : obj.value("entries", json::array())) {
+            if (!p.is_string())
+                e.entriesPlain = false;
+            else
+                e.entriesText += (e.entriesText.empty() ? "" : "\n\n") + p.get<std::string>();
+        }
+}
+
+void formRow(const char* label) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(palette().textMuted, "%s", label);
+    ImGui::SameLine(ImGui::GetFontSize() * 9);
+}
+
+bool keyText(json& obj, const char* key, const char* label, const char* hint = "") {
+    formRow(label);
+    std::string v = obj.contains(key) && obj[key].is_string() ? obj[key].get<std::string>() : "";
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (!ImGui::InputTextWithHint((std::string("##") + key).c_str(), hint, &v)) return false;
+    if (dnd::trim(v).empty())
+        obj.erase(key);
+    else
+        obj[key] = v;
+    return true;
+}
+
+bool keyInt(json& obj, const char* key, const char* label, int scale = 1) {
+    formRow(label);
+    int v = obj.contains(key) && obj[key].is_number() ? static_cast<int>(obj[key].get<double>() / scale) : 0;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
+    if (!ImGui::InputInt((std::string("##") + key).c_str(), &v)) return false;
+    if (v <= 0)
+        obj.erase(key);
+    else
+        obj[key] = v * scale;
+    return true;
+}
+
+bool keyCombo(json& obj, const char* key, const char* label,
+              const std::vector<std::pair<std::string, std::string>>& options) {
+    formRow(label);
+    const std::string v = obj.contains(key) && obj[key].is_string() ? obj[key].get<std::string>() : "";
+    std::string shown = v.empty() ? "-" : v;
+    for (const auto& [code, name] : options)
+        if (code == v.substr(0, v.find('|'))) shown = name;
+    bool changed = false;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+    if (ImGui::BeginCombo((std::string("##") + key).c_str(), shown.c_str())) {
+        for (const auto& [code, name] : options)
+            if (ImGui::Selectable(name.c_str(), code == v)) {
+                if (code.empty())
+                    obj.erase(key);
+                else
+                    obj[key] = code;
+                changed = true;
+            }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+const std::vector<std::pair<std::string, std::string>>& rarities() {
+    static const std::vector<std::pair<std::string, std::string>> r = {
+        {"none", "None (mundane)"}, {"common", "Common"},       {"uncommon", "Uncommon"}, {"rare", "Rare"},
+        {"very rare", "Very rare"}, {"legendary", "Legendary"}, {"artifact", "Artifact"}, {"unknown", "Unknown"}};
+    return r;
+}
+
+bool attunement(json& obj) {
+    formRow("Attunement");
+    bool on = obj.contains("reqAttune") && obj["reqAttune"] != false;
+    std::string by =
+        obj.contains("reqAttune") && obj["reqAttune"].is_string() ? obj["reqAttune"].get<std::string>() : "";
+    bool changed = ImGui::Checkbox("Requires attunement", &on);
+    if (on) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        changed = ImGui::InputTextWithHint("##attuneby", "by a wizard (optional)", &by) || changed;
+    }
+    if (changed) {
+        if (!on)
+            obj.erase("reqAttune");
+        else if (dnd::trim(by).empty())
+            obj["reqAttune"] = true;
+        else
+            obj["reqAttune"] = by;
+    }
+    return changed;
+}
+
+bool bonuses(json& obj) {
+    bool c = keyText(obj, "bonusWeapon", "Weapon bonus", "+1 to attack and damage");
+    c = keyText(obj, "bonusAc", "AC bonus", "+1") || c;
+    c = keyText(obj, "bonusSpellAttack", "Spell attack bonus", "+1") || c;
+    c = keyText(obj, "bonusSavingThrow", "Saving throw bonus", "+1") || c;
+    return c;
+}
+
+bool description(Editor& e, json& obj) {
+    ui::SectionLabel("Description");
+    if (!e.entriesPlain) {
+        ImGui::TextColored(palette().textMuted, "It has lists or tables: edit the text in the JSON tab.");
+        return false;
+    }
+    const std::string was = e.entriesText;
+    DrawTagHelpers(e.entriesText, e.entriesCursor);
+    ImGui::TextColored(palette().textMuted, "A blank line starts a new paragraph.");
+    const bool typed =
+        ImGui::InputTextMultiline("##entries", &e.entriesText, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 8),
+                                  ImGuiInputTextFlags_CallbackAlways, trackCursor, &e.entriesCursor);
+    if (!typed && was == e.entriesText) return false;
+    json paragraphs = json::array();
+    std::string part;
+    std::istringstream in(e.entriesText);
+    for (std::string line; std::getline(in, line);) {
+        if (dnd::trim(line).empty()) {
+            if (!dnd::trim(part).empty()) paragraphs.push_back(dnd::trim(part));
+            part.clear();
+        } else {
+            part += (part.empty() ? "" : " ") + line;
+        }
+    }
+    if (!dnd::trim(part).empty()) paragraphs.push_back(dnd::trim(part));
+    obj["entries"] = paragraphs;
+    return true;
+}
+
+bool lootBox(json& obj) {
+    formRow("Loot and shops");
+    bool on = !obj.value("dndToolboxNoLoot", false);
+    if (!ImGui::Checkbox("Can appear in random loot and shops", &on)) return false;
+    if (on)
+        obj.erase("dndToolboxNoLoot");
+    else
+        obj["dndToolboxNoLoot"] = true;
+    return true;
+}
+
+void DrawItemForm(Editor& e) {
+    syncRaw(e);
+    if (!e.formOk) {
+        ImGui::TextColored(palette().warning, "The form can't read this JSON yet: fix it in the JSON tab.");
+        return;
+    }
+    ImGui::BeginChild("##itemform", ImVec2(0, 0));
+    json& j = e.raw;
+    bool c = keyText(j, "name", "Name");
+    static const std::vector<std::pair<std::string, std::string>> types = {{"", "Wondrous item"},
+                                                                           {"G", "Adventuring gear"},
+                                                                           {"M", "Melee weapon"},
+                                                                           {"R", "Ranged weapon"},
+                                                                           {"A", "Ammunition"},
+                                                                           {"LA", "Light armor"},
+                                                                           {"MA", "Medium armor"},
+                                                                           {"HA", "Heavy armor"},
+                                                                           {"S", "Shield"},
+                                                                           {"P", "Potion"},
+                                                                           {"SC", "Scroll"},
+                                                                           {"RD", "Rod"},
+                                                                           {"WD", "Wand"},
+                                                                           {"RG", "Ring"},
+                                                                           {"SCF", "Spellcasting focus"},
+                                                                           {"INS", "Instrument"},
+                                                                           {"AT", "Artisan's tools"},
+                                                                           {"T", "Tools"},
+                                                                           {"TG", "Trade good"},
+                                                                           {"FD", "Food and drink"}};
+    if (keyCombo(j, "type", "Type", types)) {
+        c = true;
+        if (j.contains("type"))
+            j.erase("wondrous");
+        else
+            j["wondrous"] = true;
+    }
+    c = keyCombo(j, "rarity", "Rarity", rarities()) || c;
+    c = attunement(j) || c;
+    formRow("Weight");
+    float weight = j.contains("weight") && j["weight"].is_number() ? j["weight"].get<float>() : 0.0f;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
+    if (ImGui::InputFloat("lb.##weight", &weight, 0, 0, "%.2g")) {
+        c = true;
+        if (weight <= 0)
+            j.erase("weight");
+        else
+            j["weight"] = weight;
+    }
+    c = keyInt(j, "value", "Value (gp)", 100) || c;
+    const std::string type = j.value("type", "");
+    const std::string base = type.substr(0, type.find('|'));
+    if (base == "M" || base == "R" || base == "A") {
+        ui::SectionLabel("Weapon");
+        c = keyText(j, "dmg1", "Damage", "1d8") || c;
+        static const std::vector<std::pair<std::string, std::string>> damage = {
+            {"B", "Bludgeoning"}, {"P", "Piercing"}, {"S", "Slashing"},  {"A", "Acid"},     {"C", "Cold"},
+            {"F", "Fire"},        {"O", "Force"},    {"L", "Lightning"}, {"N", "Necrotic"}, {"I", "Poison"},
+            {"Y", "Psychic"},     {"R", "Radiant"},  {"T", "Thunder"}};
+        c = keyCombo(j, "dmgType", "Damage type", damage) || c;
+        c = keyText(j, "dmg2", "Versatile damage", "1d10") || c;
+        c = keyText(j, "range", "Range", "80/320") || c;
+        formRow("Properties");
+        static const char* const props[][2] = {{"F", "Finesse"},     {"L", "Light"},      {"H", "Heavy"},
+                                               {"2H", "Two-handed"}, {"V", "Versatile"},  {"T", "Thrown"},
+                                               {"R", "Reach"},       {"A", "Ammunition"}, {"LD", "Loading"}};
+        json list = j.value("property", json::array());
+        int n = 0;
+        for (const auto& pr : props) {
+            bool on = false;
+            for (const auto& x : list)
+                on = on || (x.is_string() && x.get<std::string>().substr(0, x.get<std::string>().find('|')) == pr[0]);
+            if (n++ % 3)
+                ImGui::SameLine();
+            else if (n > 1)
+                ImGui::SetCursorPosX(ImGui::GetFontSize() * 9 + ImGui::GetStyle().WindowPadding.x);
+            if (ImGui::Checkbox(pr[1], &on)) {
+                c = true;
+                json next = json::array();
+                for (const auto& x : list)
+                    if (!(x.is_string() && x.get<std::string>().substr(0, x.get<std::string>().find('|')) == pr[0]))
+                        next.push_back(x);
+                if (on) next.push_back(pr[0]);
+                if (next.empty())
+                    j.erase("property");
+                else
+                    j["property"] = next;
+            }
+        }
+    }
+    if (base == "LA" || base == "MA" || base == "HA" || base == "S") {
+        ui::SectionLabel("Armor");
+        c = keyInt(j, "ac", base == "S" ? "AC bonus" : "Armor class") || c;
+        c = keyInt(j, "strength", "Strength needed") || c;
+        formRow("Stealth");
+        bool stealth = j.value("stealth", false);
+        if (ImGui::Checkbox("Disadvantage on Stealth", &stealth)) {
+            c = true;
+            if (stealth)
+                j["stealth"] = true;
+            else
+                j.erase("stealth");
+        }
+    }
+    ui::SectionLabel("Magic");
+    c = bonuses(j) || c;
+    c = keyInt(j, "charges", "Charges") || c;
+    c = keyText(j, "recharge", "Recharge", "dawn") || c;
+    c = lootBox(j) || c;
+    c = description(e, j) || c;
+    ImGui::EndChild();
+    if (c) {
+        e.text = editorText(j);
+        e.formOf = e.text;
+    }
+}
+
+void DrawVariantForm(Editor& e) {
+    syncRaw(e);
+    if (!e.formOk) {
+        ImGui::TextColored(palette().warning, "The form can't read this JSON yet: fix it in the JSON tab.");
+        return;
+    }
+    ImGui::BeginChild("##variantform", ImVec2(0, 0));
+    json& j = e.raw;
+    if (!j.contains("inherits") || !j["inherits"].is_object()) j["inherits"] = json::object();
+    json& in = j["inherits"];
+    bool c = keyText(j, "name", "Name", "Flametongue");
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextColored(palette().textMuted, "Becomes one item per base item it applies to, named prefix + base item + "
+                                            "suffix (\"Longsword of Ash\").");
+    ImGui::PopTextWrapPos();
+    formRow("Applies to");
+    static const char* const groups[][2] = {{"weapon", "Any weapon"},  {"sword", "Swords"},
+                                            {"axe", "Axes"},           {"bow", "Bows"},
+                                            {"crossbow", "Crossbows"}, {"armor", "Any armor"}};
+    json req = j.value("requires", json::array());
+    for (int i = 0; i < 6; ++i) {
+        const json want = {{groups[i][0], true}};
+        bool on = std::find(req.begin(), req.end(), want) != req.end();
+        if (i % 3)
+            ImGui::SameLine();
+        else if (i)
+            ImGui::SetCursorPosX(ImGui::GetFontSize() * 9 + ImGui::GetStyle().WindowPadding.x);
+        if (ImGui::Checkbox(groups[i][1], &on)) {
+            c = true;
+            req.erase(std::remove(req.begin(), req.end(), want), req.end());
+            if (on) req.push_back(want);
+            j["requires"] = req;
+        }
+    }
+    formRow("Shields");
+    {
+        const json want = {{"type", "S"}};
+        bool on = std::find(req.begin(), req.end(), want) != req.end();
+        if (ImGui::Checkbox("Shields##s", &on)) {
+            c = true;
+            req.erase(std::remove(req.begin(), req.end(), want), req.end());
+            if (on) req.push_back(want);
+            j["requires"] = req;
+        }
+    }
+    c = keyText(in, "namePrefix", "Name prefix", "+1 ") || c;
+    c = keyText(in, "nameSuffix", "Name suffix", " of Ash") || c;
+    c = keyCombo(in, "rarity", "Rarity", rarities()) || c;
+    c = attunement(in) || c;
+    c = bonuses(in) || c;
+    c = lootBox(j) || c;
+    c = description(e, in) || c;
+    ImGui::EndChild();
+    if (c) {
+        in["source"] = brew().file.sourceId();
+        e.text = editorText(j);
+        e.formOf = e.text;
+    }
 }
 
 void DrawEditor(ToolContext& ctx, PageState& s, WorldBrew& b) {
@@ -783,11 +1121,19 @@ void DrawEditor(ToolContext& ctx, PageState& s, WorldBrew& b) {
             DrawMonsterForm(e);
             ImGui::EndTabItem();
         }
+        if (e.prop == "item" && ImGui::BeginTabItem("Form")) {
+            DrawItemForm(e);
+            ImGui::EndTabItem();
+        }
+        if (e.prop == "magicvariant" && ImGui::BeginTabItem("Form")) {
+            DrawVariantForm(e);
+            ImGui::EndTabItem();
+        }
         if (ImGui::BeginTabItem("JSON")) {
-            DrawTagHelpers(e);
+            DrawTagHelpers(e.text, e.cursor);
             ImGui::InputTextMultiline("##json", &e.text, ImVec2(-FLT_MIN, -FLT_MIN),
                                       ImGuiInputTextFlags_AllowTabInput | ImGuiInputTextFlags_CallbackAlways,
-                                      trackCursor, &e);
+                                      trackCursor, &e.cursor);
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();
@@ -796,8 +1142,13 @@ void DrawEditor(ToolContext& ctx, PageState& s, WorldBrew& b) {
     ImGui::BeginChild("##preview", ImVec2(0, 0));
     if (!e.monsters.empty())
         DrawMonsterCard(ctx, e.monsters.front(), e.monsters.front().name);
-    else if (e.preview && !e.preview->entries.empty())
+    else if (e.preview && !e.preview->entries.empty()) {
+        if (e.prop == "magicvariant")
+            ImGui::TextColored(p.textMuted, "Makes %zu items, like this one:", e.preview->entries.size());
         DrawReferenceEntry(ctx, e.preview->entries.front());
+    } else if (e.prop == "magicvariant" && e.error.empty())
+        ui::EmptyState(ICON_FA_EYE,
+                       LoadedReference() ? "No base item fits what it applies to." : "The 5etools data is loading...");
     else
         ui::EmptyState(ICON_FA_EYE, e.error.empty() ? "Nothing to preview." : e.error.c_str());
     ImGui::EndChild();
@@ -813,12 +1164,14 @@ void DrawKind(ToolContext& ctx, PageState& s, WorldBrew& b, int k) {
     ImGui::TableSetupColumn("editor", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableNextColumn();
     if (ImGui::Button((ICON_FA_PLUS "  New " + singular(prop)).c_str())) openEntry(s.editor, prop, -1, blank(prop));
-    ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_COPY "  Copy...")) {
-        s.copy.open = true;
-        s.copy.query.clear();
+    if (prop != "magicvariant") {
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_COPY "  Copy...")) {
+            s.copy.open = true;
+            s.copy.query.clear();
+        }
+        ui::Tooltip(("Start from any " + singular(prop) + ", official or homebrew").c_str());
     }
-    ui::Tooltip(("Start from any " + singular(prop) + ", official or homebrew").c_str());
     DrawCopyPicker(s, prop);
     std::string& q = s.search[k];
     ui::SearchBox("##q", q);
