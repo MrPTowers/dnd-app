@@ -89,3 +89,30 @@ TEST(player_view_shows_a_dying_characters_death_saves) {
     CHECK(view.entries[1].deathSuccesses == 0 && view.entries[1].deathFailures == 0);
     CHECK(dnd::playerViewJson(view, "").find("\"deathSaves\":[2,1]") != std::string::npos);
 }
+
+TEST(player_view_visibility) {
+    dnd::Encounter e;
+    const auto add = [&e](const char* name, int init, int visibility, bool player = false) {
+        dnd::Combatant c;
+        c.name = name;
+        c.initiative = init;
+        c.maxHp = c.hp = 10;
+        c.visibility = visibility;
+        c.isPlayer = player;
+        return e.add(c);
+    };
+    add("Ilsa", 20, 0, true);
+    const int lurker = add("Lurker", 15, 2);
+    const int veteran = add("Veteran", 10, 1);
+    add("Goblin", 5, 0);
+    e.sortByInitiative();
+    e.start();
+    e.nextTurn(); // the hidden lurker's turn
+    auto view = dnd::buildPlayerView(e);
+    CHECK(view.entries.size() == 3 && view.current.empty() && view.upNext == "Veteran");
+    CHECK(view.entries[1].name == "Veteran" && view.entries[1].health.empty() && view.entries[1].id == veteran);
+    CHECK(!view.entries[2].health.empty()); // the goblin: name and health
+    CHECK(dnd::playerViewJson(view, "").find("\"id\":" + std::to_string(veteran)) != std::string::npos);
+    CHECK(dnd::playerViewJson(view, "").find("Lurker") == std::string::npos);
+    (void)lurker;
+}

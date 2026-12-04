@@ -514,3 +514,10 @@ TEST(effect_durations) {
     dnd::longRest(c); // eight hours
     CHECK(c.effects.empty());
 }
+
+TEST(player_enters_initiative) {
+    dnd::Character c;
+    const auto r = dnd::applyPlayerAction(c, R"({"op":"initiative","value":17})");
+    CHECK(r.valid && !r.changed && r.initiative && *r.initiative == 17);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"initiative","value":99})").valid);
+}

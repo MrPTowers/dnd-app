@@ -391,6 +391,8 @@ export function applyAction(c, a) {
       c.effects = (c.effects || []).concat([e]);
       return true;
     }
+    case 'initiative': // for the DM's encounter (core applyPlayerAction); the sheet doesn't change
+      return isInt(a.value) && a.value >= -10 && a.value <= 50;
     case 'passTime': // core passTime: counts down effects with a duration
       if (!isInt(a.rounds) || a.rounds < 1 || a.rounds > 14400) return false;
       passTime(c, Math.floor(a.rounds));

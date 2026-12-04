@@ -68,6 +68,7 @@ struct PlayerActionResult {
     bool rollInTaleSpire = false;       // the player rolled it in TaleSpire themselves
     std::string castSpell;              // cast this spell ("" = none)...
     int castLevel = 0;                  // ...at this level (0 = cantrip); the slot is already spent
+    std::optional<int> initiative;      // the player entered their initiative (for the encounter)
 };
 
 // A player's change to their sheet: records what differs from `before` in c.playerChanges (with the

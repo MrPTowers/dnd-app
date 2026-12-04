@@ -125,6 +125,12 @@ test('effect durations', () => {
   assert.ok(applyAction(c, { op: 'rest', kind: 'long' }) && c.effects.length === 1 && c.effects[0].name === 'Mark');
 });
 
+test('initiative is for the DM', () => {
+  const c = sheet('A').character;
+  assert.ok(applyAction(c, { op: 'initiative', value: 12 }));
+  assert.ok(!applyAction(c, { op: 'initiative', value: 'x' }));
+});
+
 test('rules match the app', () => {
   const c = sheet('A').character;
   assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 15);

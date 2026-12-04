@@ -111,9 +111,11 @@ void RemoveTaleSpireRoll(const std::string& rollId) {
 }
 
 namespace {
-std::string rollInApp(const dnd::DiceExpression& expression, const std::string& pageId, const std::string& name) {
+std::string rollInApp(const dnd::DiceExpression& expression, const std::string& pageId, const std::string& name,
+                      dnd::DiceRollResult* out = nullptr) {
     static dnd::Rng rng;
     const dnd::DiceRollResult result = expression.roll(rng);
+    if (out) *out = result;
     const std::string suffix = result.critical ? "  (natural 20!)" : result.fumble ? "  (natural 1)" : "";
     const std::string prefix = name.empty() ? "" : name + ": ";
     Toast(ICON_FA_DICE "  " + prefix + result.breakdown + suffix, result.critical ? ToastKind::Success
@@ -132,9 +134,10 @@ bool RollToHistory(const std::string& formula, const std::string& pageId, RollTa
     return true;
 }
 
-std::string RollInApp(const std::string& formula, const std::string& pageId, const std::string& name) {
+std::string RollInApp(const std::string& formula, const std::string& pageId, const std::string& name,
+                      dnd::DiceRollResult* out) {
     const auto expression = dnd::DiceExpression::parse(formula);
-    return expression ? rollInApp(*expression, pageId, name) : "";
+    return expression ? rollInApp(*expression, pageId, name, out) : "";
 }
 
 } // namespace MyApp

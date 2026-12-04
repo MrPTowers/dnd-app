@@ -152,6 +152,7 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
 .seg button { border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
 .seg button.on { background:var(--accent); color:var(--onaccent); }
 .order .card.current { outline:2px solid var(--accent); }
+.yourturn { border:2px solid var(--accent); font-weight:600; text-align:center; }
 .die { min-width:4.2em; font-weight:600; }
 .die b { color:var(--accent); }
 #error { color:var(--bad); }
@@ -1150,7 +1151,7 @@ function table() {
          '<div class="jtools"><button onclick="mapZoomBy(1.5)" title="Zoom in">+</button><button onclick="mapZoomBy(1/1.5)" title="Zoom out">&minus;</button><button onclick="mapFit()">Fit</button></div>';
   }
   if (view.combat) {
-    h += '<h2>Initiative · round ' + view.round + '</h2><div class="big">' + esc(view.current) + '\'s turn</div>' +
+    h += '<h2>Initiative · round ' + view.round + '</h2><div class="big">' + (view.current ? esc(view.current) + '\'s turn' : 'Another creature\'s turn') + '</div>' +
          (view.upNext ? '<div class="muted small">Up next: ' + esc(view.upNext) + '</div>' : '') + '<div class="order">';
     for (const e of view.entries)
       h += '<div class="card row' + (e.current ? ' current' : '') + '" style="' + (e.down ? 'opacity:.55' : '') + '"><span class="grow">' + (e.player && portraits[e.name] ? '<img class="portrait face" alt="" src="' + esc(portraits[e.name]) + '"> ' : '') + esc(e.name) + '</span>' +
@@ -1166,11 +1167,35 @@ function topTabs() {
   return '<div class="shown"><button class="' + (!shown ? 'on' : '') + '" onclick="setTop(\'\')">Table' + (table ? ' •' : '') + '</button>' +
     party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + '</div>';
 }
+// Combat on every tab: "Your turn" on the player's own turn; before combat, their initiative.
+function mine() { return party.filter(m => m.own); }
+function turnBanner() {
+  if (!view || !view.entries) return '';
+  const names = mine().map(m => m.sheet.character.name);
+  if (view.combat) return view.current && names.includes(view.current) ? '<div class="card yourturn">⚔ Your turn, ' + esc(view.current) + '!</div>' : '';
+  return mine().filter(m => view.entries.some(e => e.player && e.name === m.sheet.character.name)).map(m => {
+    const c = m.sheet.character, i = names.indexOf(c.name);
+    return '<div class="card row">⚔ <span class="grow">Combat is about to start: <b>' + esc(c.name) + '</b>, your initiative</span>' +
+      '<input type="number" id="ini' + i + '" style="width:5em" placeholder="' + sign(derive(c).initiative) + '">' +
+      '<button onclick="setInitiative(' + i + ')">Set</button><button onclick="rollInitiative(' + i + ')" title="Roll ' + sign(derive(c).initiative) + '">Roll</button></div>';
+  }).join('');
+}
+function setInitiative(i) {
+  const v = parseInt(document.getElementById('ini' + i).value, 10);
+  if (!isNaN(v)) { document.activeElement.blur(); send({op:'initiative', value:v}); }
+}
+function rollInitiative(i) {
+  const c = mine()[i].sheet.character, keep = sheet;
+  sheet = mine()[i].sheet; // d20() reads the sheet for 2024 exhaustion
+  roll(d20(derive(c).initiative), 'Initiative');
+  sheet = keep;
+}
 function render() {
   const m = party.find(x => x.sheet.character.name === shown);
   if (!m) { if (shown && party.length) shown = ''; sheet = null; own = false; }
   else { sheet = m.sheet; own = m.own; }
-  let h = topTabs();
+  let h = topTabs() + turnBanner();
+  setTimeout(() => { if (view && view.combat && view.current && mine().some(x => x.sheet.character.name === view.current) && document.title.indexOf('⚔') !== 0) document.title = '⚔ ' + document.title; }, 0);
   if (!sheet) {
     document.title = 'Table';
     document.getElementById('app').innerHTML = h + '<div class="card">' + table() + '</div>';
@@ -3739,6 +3764,10 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
     } else if (op == "removeEffect" && validIndex(j, c.effects.size(), i)) {
         r.summary = "ended the effect " + c.effects[i].name;
         c.effects.erase(c.effects.begin() + static_cast<std::ptrdiff_t>(i));
+    } else if (op == "initiative" && readNumber(j, "value", n) && n >= -10 && n <= 50) {
+        r.changed = false;
+        r.initiative = n;
+        r.summary = "rolled " + std::to_string(n) + " for initiative";
     } else if (op == "passTime" && readNumber(j, "rounds", n) && n >= 1 && n <= 14400) {
         const auto ended = passTime(c, n);
         r.summary = "let " + std::to_string(n / 10) + " minutes pass" +

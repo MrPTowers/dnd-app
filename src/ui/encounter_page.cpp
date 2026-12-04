@@ -79,6 +79,7 @@ struct EditBuffer {
     int maxHp = 1, armorClass = 10, initiativeModifier = 0, xp = 0;
     bool isPlayer = false;
     std::string playerName; // name on the Player View ("" = real name, "???" = hidden)
+    int visibility = 0;     // Combatant::visibility
 };
 
 // ---- TaleSpire minis ------------------------------------------------------------------------------
@@ -1500,7 +1501,8 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
         ImGui::EndPopup();
     }
     if (openEdit) {
-        s.edit = {c.id, c.name, c.maxHp, c.armorClass, c.initiativeModifier, c.xp, c.isPlayer, c.playerName};
+        s.edit = {c.id, c.name,     c.maxHp,      c.armorClass, c.initiativeModifier,
+                  c.xp, c.isPlayer, c.playerName, c.visibility};
         ImGui::OpenPopup("edit_combatant");
     }
     if (ImGui::BeginPopup("edit_combatant")) {
@@ -1527,6 +1529,12 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
         ImGui::EndDisabled();
         ui::Tooltip("What players see on the Player View, e.g. \"Hooded figure\"");
         if (ImGui::Checkbox("Hide the name (\"???\")", &hidden)) b.playerName = hidden ? "???" : "";
+        if (!b.isPlayer) {
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+            ImGui::Combo("Players see", &b.visibility, "Name and health\0Name only\0Nothing (hidden)\0");
+            ui::Tooltip("On the Player View and the player pages: the health word (bloodied...), only the name, or not "
+                        "listed at all (lurking, invisible)");
+        }
         if (ui::PrimaryButton("Save")) {
             if (dnd::Combatant* target = s.encounter.find(b.id)) {
                 if (!b.name.empty()) target->name = b.name;
@@ -1537,6 +1545,7 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
                 target->isPlayer = b.isPlayer;
                 target->xp = std::max(0, b.xp);
                 target->playerName = dnd::trim(b.playerName);
+                target->visibility = std::clamp(b.visibility, 0, 2);
             }
             ImGui::CloseCurrentPopup();
         }
@@ -1650,6 +1659,12 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
                 ImGui::SameLine();
                 ImGui::TextColored(p.textMuted, ICON_FA_MASK);
                 ui::Tooltip(("Players see: " + c.playerName).c_str());
+            }
+            if (!c.isPlayer && c.visibility > 0) {
+                ImGui::SameLine();
+                ImGui::TextColored(p.textMuted, c.visibility == 2 ? ICON_FA_EYE_SLASH : ICON_FA_HEART_CIRCLE_XMARK);
+                ui::Tooltip(c.visibility == 2 ? "Hidden from the players (edit to change)"
+                                              : "Players see its name, not its health (edit to change)");
             }
             if (const dnd::VaultNote* note = noteFor(c)) {
                 ImGui::SameLine();
@@ -2472,6 +2487,19 @@ void DrawEncounterPage(ToolContext& ctx) {
 void LogCombatEvent(const std::string& text) {
     EncounterPageState& s = state();
     if (s.encounter.started()) logEvent(s, text);
+}
+
+bool SetEncounterInitiative(const std::string& name, int value) {
+    EncounterPageState& s = state();
+    if (s.encounter.started()) return false; // during combat the DM reorders by hand
+    for (auto& c : s.encounter.combatants()) {
+        if (!c.isPlayer || c.name != name) continue;
+        c.initiative = value;
+        s.encounter.sortByInitiative();
+        Toast(ICON_FA_LIST_OL "  " + name + ": initiative " + std::to_string(value), ToastKind::Info);
+        return true;
+    }
+    return false;
 }
 
 } // namespace MyApp
