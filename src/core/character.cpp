@@ -1017,6 +1017,11 @@ std::string characterToJson(const Character& c) {
     j["features"] = features;
     j["notes"] = c.notes;
     if (!c.dmNotes.empty()) j["dmNotes"] = c.dmNotes;
+    if (!c.journal.empty()) {
+        nlohmann::ordered_json journal = nlohmann::ordered_json::array();
+        for (const auto& e : c.journal) journal.push_back({{"date", e.date}, {"title", e.title}, {"text", e.text}});
+        j["journal"] = journal;
+    }
     return j.dump(2) + "\n";
 }
 
@@ -1200,6 +1205,15 @@ std::optional<Character> characterFromJson(const std::string& text) {
         }
     read(j, "notes", c.notes);
     read(j, "dmNotes", c.dmNotes);
+    if (j.contains("journal") && j["journal"].is_array())
+        for (const auto& e : j["journal"]) {
+            if (!e.is_object()) continue;
+            JournalEntry entry;
+            read(e, "date", entry.date);
+            read(e, "title", entry.title);
+            read(e, "text", entry.text);
+            c.journal.push_back(std::move(entry));
+        }
     return c;
 }
 

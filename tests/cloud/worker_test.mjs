@@ -91,6 +91,17 @@ test('limited-use spells', () => {
   assert.ok(c.spells[0].uses === 1 && c.spells[0].used === 0 && c.spells[0].shortRest);
 });
 
+test('journal', () => {
+  const c = { name: 'A', notes: '', items: [], coins: [0, 0, 0, 0, 0], customRolls: [] };
+  assert.ok(!applyAction(c, { op: 'journalAdd', date: '2026-12-04', title: '', text: '' }));
+  assert.ok(applyAction(c, { op: 'journalAdd', date: '2026-12-04', title: 'Session 1', text: 'We met.' }));
+  assert.equal(c.journal.length, 1);
+  assert.ok(applyAction(c, { op: 'journalEdit', index: 0, title: 'Session one', text: 'We met Elm.' }) && c.journal[0].text === 'We met Elm.');
+  assert.equal(publicSheet({ character: c, rolls: [] }).character.journal.length, 0);
+  assert.ok(!applyAction(c, { op: 'journalRemove', index: 3 }));
+  assert.ok(applyAction(c, { op: 'journalRemove', index: 0 }) && c.journal.length === 0);
+});
+
 test('active effects', () => {
   const c = sheet('A').character;
   assert.ok(applyAction(c, { op: 'addEffect', effect: { name: 'Bless', attack: '+1d4', concentration: true, bogus: 1 } }));

@@ -135,6 +135,14 @@ struct WildShape {
     int maxHp = 1, hp = 1;
 };
 
+// A dated entry in the player's journal (their page's Notes tab; never shown to other players).
+struct JournalEntry {
+    std::string date; // "2026-12-04", the player's day
+    std::string title;
+    std::string text; // markdown
+    bool operator==(const JournalEntry& o) const { return date == o.date && title == o.title && text == o.text; }
+};
+
 // A change a player made to their own sheet (edit mode or level-up), for the DM's list and Undo.
 struct CharacterChange {
     std::string time;    // "2026-12-02 21:40"
@@ -207,8 +215,9 @@ struct Character {
     std::vector<CharacterItem> items;
     std::array<int, 5> coins{}; // cp, sp, ep, gp, pp
     std::vector<CharacterFeature> features;
-    std::string notes;   // the player's notes / backstory (markdown)
-    std::string dmNotes; // the DM's private notes (secrets, hooks): never sent to the player pages
+    std::string notes;                 // the player's notes / backstory (markdown)
+    std::string dmNotes;               // the DM's private notes (secrets, hooks): never sent to the player pages
+    std::vector<JournalEntry> journal; // the player's journal, oldest first
     std::vector<CharacterChange> playerChanges; // newest last, at most kMaxPlayerChanges
     static constexpr std::size_t kMaxPlayerChanges = 30;
 

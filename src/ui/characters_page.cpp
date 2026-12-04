@@ -2398,7 +2398,7 @@ void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         ImGui::PushID(static_cast<int>(i) + 500);
         const std::string who = c.name + "'s " + m.name;
         const auto rollFor = [&](const std::string& what, const std::string& formula) {
-            RollToHistory(formula, kPage, RollTarget::Default, who + ": " + what);
+            RollToHistory(formula, kPage, RollTarget::Default, std::string(who).append(": ").append(what));
         };
         ImGui::Spacing();
         ImGui::PushFont(nullptr, em * 1.15f);
@@ -2591,6 +2591,45 @@ void DrawNotes(SheetState& s, dnd::Character& c) {
     ImGui::SameLine();
     ImGui::TextColored(p.textMuted, "secrets, hooks and reminders: never shown on the player's page");
     if (ImGui::InputTextMultiline("##dmnotes", &c.dmNotes, ImVec2(-1, ImGui::GetFontSize() * 8))) markDirty(s);
+    ImGui::Spacing();
+    ImGui::TextColored(p.accent, ICON_FA_BOOK "  Journal");
+    ImGui::SameLine();
+    ImGui::TextColored(p.textMuted, "the player's dated entries (they write them on their page)");
+    if (ui::IconButton(ICON_FA_PLUS, "New entry")) {
+        const std::time_t t = std::time(nullptr);
+        std::tm local{};
+#if defined(_WIN32)
+        localtime_s(&local, &t);
+#else
+        localtime_r(&t, &local);
+#endif
+        char date[16];
+        std::strftime(date, sizeof(date), "%Y-%m-%d", &local);
+        c.journal.push_back({date, "New entry", ""});
+        markDirty(s);
+    }
+    if (c.journal.empty()) ImGui::TextColored(p.textMuted, "No entries yet.");
+    int remove = -1;
+    for (int i = static_cast<int>(c.journal.size()) - 1; i >= 0; --i) {
+        dnd::JournalEntry& e = c.journal[static_cast<std::size_t>(i)];
+        ImGui::PushID(i);
+        std::string header = e.title.empty() ? std::string("Untitled") : e.title;
+        header += "  (";
+        header += e.date;
+        header += ")###j";
+        if (ImGui::CollapsingHeader(header.c_str())) {
+            ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() - 8.0f);
+            if (ImGui::InputText("##title", &e.title)) markDirty(s);
+            ImGui::SameLine();
+            if (ui::IconButton(ICON_FA_TRASH, "Delete this entry")) remove = i;
+            if (ImGui::InputTextMultiline("##text", &e.text, ImVec2(-1, ImGui::GetFontSize() * 8))) markDirty(s);
+        }
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        c.journal.erase(c.journal.begin() + remove);
+        markDirty(s);
+    }
 }
 
 void DrawPlayerLink(SheetState& s, dnd::Character& c);

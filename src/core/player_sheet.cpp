@@ -1179,7 +1179,41 @@ function notes(c) {
   if (notesPreview)
     return '<div class="row">' + seg + '</div><div class="card notes">' + (c.notes.trim() ? md(c.notes) : '<p class="muted">No notes yet.</p>') + '</div>';
   return '<div class="row"><span class="muted small grow">Your notes, in markdown (saved as you type).</span>' + seg + '</div>' +
-         '<textarea id="notes" oninput="clearTimeout(notesTimer); notesTimer = setTimeout(saveNotes, 1000)" onblur="saveNotes()">' + esc(c.notes) + '</textarea>';
+         '<textarea id="notes" oninput="clearTimeout(notesTimer); notesTimer = setTimeout(saveNotes, 1000)" onblur="saveNotes()">' + esc(c.notes) + '</textarea>' + journal(c);
+}
+// The journal: dated entries, newest first; only the player and the DM see it.
+let journalOpen = -1, journalEditing = null; // null, 'new' or an entry's index
+function journal(c) {
+  const list = c.journal || [];
+  let h = '<h2>Journal</h2>';
+  const form = (title, text) => '<div class="card"><input id="jTitle" placeholder="Title (a session, a place...)" value="' + esc(title) + '" style="width:100%;margin-bottom:6px">' +
+    '<textarea id="jText" placeholder="What happened? (markdown)" style="min-height:8em">' + esc(text) + '</textarea>' +
+    '<div class="row"><button onclick="saveJournal()">Save</button><button onclick="journalEditing = null; render()">Cancel</button></div></div>';
+  if (journalEditing === 'new') h += form('', '');
+  else h += '<button onclick="journalEditing = \'new\'; render()">+ New entry</button>';
+  if (!list.length && journalEditing !== 'new') return h + '<p class="muted">No entries yet. Write down what happened each session.</p>';
+  for (let i = list.length - 1; i >= 0; --i) {
+    const e = list[i];
+    if (journalEditing === i) { h += form(e.title, e.text); continue; }
+    h += '<div class="card"><div class="row" style="cursor:pointer" onclick="journalOpen = journalOpen === ' + i + ' ? -1 : ' + i + '; render()"><span class="grow"><b>' + esc(e.title || 'Untitled') + '</b></span><span class="muted small">' + esc(e.date) + '</span></div>';
+    if (journalOpen === i) h += '<div>' + md(e.text) + '</div><div class="row"><button onclick="journalEditing = ' + i + '; render()">Edit</button><button onclick="removeJournal(' + i + ')">Delete</button></div>';
+    h += '</div>';
+  }
+  return h;
+}
+function saveJournal() {
+  const title = document.getElementById('jTitle').value.trim(), text = document.getElementById('jText').value;
+  if (!title && !text.trim()) return;
+  const d = new Date(), date = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  if (journalEditing === 'new') { send({op:'journalAdd', date, title, text}); journalOpen = (sheet.character.journal || []).length; }
+  else send({op:'journalEdit', index:journalEditing, title, text});
+  journalEditing = null;
+  document.activeElement.blur();
+}
+function removeJournal(i) {
+  if (!confirm('Delete this journal entry?')) return;
+  journalOpen = -1;
+  send({op:'journalRemove', index:i});
 }
 // A small markdown renderer for the notes preview: headings, bold, italics, lists, quotes, rules,
 // [[wiki links]] and [links](https://...). Everything is escaped first.
@@ -3340,8 +3374,12 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     json conditions = json::object();
     for (const auto& name : c.conditions)
         if (const auto it = conditionText.find(name); it != conditionText.end()) conditions[name] = it->second;
+    json journal = json::array();
+    for (const auto& e : c.journal) journal.push_back({{"date", e.date}, {"title", e.title}, {"text", e.text}});
+    character["journal"] = journal;
     if (!owner) {
         character["notes"] = "";
+        character["journal"] = json::array();
         character["items"] = json::array();
         character["coins"] = json::array({0, 0, 0, 0, 0});
         character["customRolls"] = json::array();
@@ -3744,6 +3782,16 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         c.coins[i] = std::clamp(n, 0, 99999999);
     } else if (op == "notes" && j.contains("text") && j["text"].is_string()) {
         c.notes = text(j, "text", 200000);
+    } else if (op == "journalAdd") {
+        JournalEntry e{text(j, "date", 20), text(j, "title", 200), text(j, "text", 100000)};
+        if ((e.title.empty() && e.text.empty()) || c.journal.size() >= 2000) return PlayerActionResult{};
+        c.journal.push_back(std::move(e));
+        r.summary = "wrote in their journal";
+    } else if (op == "journalEdit" && validIndex(j, c.journal.size(), i)) {
+        c.journal[i].title = text(j, "title", 200);
+        c.journal[i].text = text(j, "text", 100000);
+    } else if (op == "journalRemove" && validIndex(j, c.journal.size(), i)) {
+        c.journal.erase(c.journal.begin() + static_cast<std::ptrdiff_t>(i));
     } else if (op == "item" && validIndex(j, c.items.size(), i)) {
         auto& item = c.items[i];
         if (readNumber(j, "quantity", n)) item.quantity = std::clamp(n, 0, 99999);
