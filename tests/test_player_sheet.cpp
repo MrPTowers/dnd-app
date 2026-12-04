@@ -1,6 +1,7 @@
 #include "test_framework.h"
 
 #include "core/character.h"
+#include "core/effect_table.h"
 #include "core/player_sheet.h"
 
 #include <nlohmann/json.hpp>
@@ -416,4 +417,23 @@ TEST(active_effects) {
     // The sheet shows AC with effects.
     c.effects.push_back({"Shield of Faith", "Spell", 2, 0, 100, "", "", "", "", "", "", "", "", 0, "", true});
     CHECK(dnd::playerSheetJson(c, {}, {}).find("\"armorClassWithEffects\":17") != std::string::npos);
+}
+
+TEST(built_in_effects) {
+    dnd::Character c;
+    c.classes.push_back({"Barbarian", "", 9, 12});
+    c.abilities[dnd::Int] = 16;
+    const auto bless = dnd::builtInEffects(c, "bless");
+    CHECK(bless.size() == 1 && bless[0].attack == "+1d4" && bless[0].concentration && bless[0].rounds == 10);
+    const auto rage = dnd::builtInEffects(c, "Rages"); // a resource named after the feature
+    CHECK(rage.size() == 1 && rage[0].damage == "+3" && rage[0].resist.find("slashing") != std::string::npos);
+    CHECK(dnd::builtInEffects(c, "Enlarge/Reduce").size() == 2);
+    CHECK(dnd::builtInEffects(c, "Fireball").empty());
+    for (const auto& e : dnd::effectTable(c))
+        if (e.name == "Bladesong") CHECK(e.ac == 3);
+    // Applied, Bless adds to attacks; the sheet sends the table to the owner only.
+    c.effects.push_back(bless[0]);
+    CHECK(dnd::withEffects(c, "Spell attack", "1d20+5") == "1d20+5+1d4");
+    CHECK(dnd::playerSheetJson(c, {}, {}).find("\"effectTable\":[{") != std::string::npos);
+    CHECK(dnd::playerSheetJson(c, {}, {}, false).find("\"effectTable\":[]") != std::string::npos);
 }

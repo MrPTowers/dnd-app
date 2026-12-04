@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.33.2 - 2026-12-04
+
+- Built-in effects for common spells and features (#267):
+  - Spells: Aid, Bane, Barkskin, Bless, Blur, Divine Favor, Enlarge and Reduce, Expeditious Retreat, Fly, Foresight, Guidance, Haste, Heroism, Hex, Hunter's Mark, Invisibility, Longstrider, Mage Armor, Mirror Image, Protection from Evil and Good, Resistance, Shield, Shield of Faith, Slow, Stoneskin, Warding Bond.
+  - Features and actions: Rage (damage by Barbarian level), Reckless Attack, Bladesong (AC from Intelligence), Dodge, Bardic Inspiration.
+  - Each has its numbers, duration and concentration, following the character's edition (Barkskin, Divine Favor, Rage and Stoneskin differ in 2024). Anything the numbers can't express is in the notes.
+  - Casting one of these spells, or spending a use of a feature with the same name (a "Rages" resource counts), offers "Apply" next to the effects on the app's sheet and the player page. Concentration spells end their effect when concentration ends.
+  - "+ Effect" lists them all. Custom effects stay: in the app, picking one from the list fills the form so it can be adjusted; the page has "+ Custom effect".
+
 ## 0.33.1 - 2026-12-04
 
 - Active effects (#266):

@@ -5,6 +5,7 @@
 #include "core/campaign.h"
 #include "core/character.h"
 #include "core/dice_roller.h"
+#include "core/effect_table.h"
 #include "core/encounter.h"
 #include "core/level_up.h"
 #include "core/log.h"
@@ -91,8 +92,10 @@ struct SheetState {
     int d20Penalty = 0;                     // exhaustion (2024) on the sheet being drawn
     std::vector<int> recoverPick;           // slot levels picked for Arcane / Natural Recovery
     std::vector<std::string> partyEvents;   // this run's notable events for the party recap ("Icarus took a long rest")
-    std::map<std::string, int> levelsAtStart; // each character's level when this run first saw them
-    std::string concCheckFor;                 // the character who must make a concentration save (after damage)
+    std::map<std::string, int> levelsAtStart;      // each character's level when this run first saw them
+    std::string effectOfferFor;                    // the character offered built-in effects (after a cast)
+    std::vector<dnd::CharacterEffect> effectOffer; // Bless, Rage... from the effect table
+    std::string concCheckFor;                      // the character who must make a concentration save (after damage)
     int concCheckDc = 0;
     std::map<std::string, SpellRow> spellRows; // "name|edition" -> the table's columns
     std::string levelUpSignature;              // what the level-up data was built for
@@ -543,6 +546,20 @@ std::string effectSummary(const dnd::CharacterEffect& e) {
     return text;
 }
 
+// After casting a spell or using a feature with a built-in effect: offer to apply it (not when it's already on).
+void offerEffects(SheetState& s, const dnd::Character& c, const std::string& name) {
+    auto found = dnd::builtInEffects(c, name);
+    found.erase(std::remove_if(found.begin(), found.end(),
+                               [&c](const dnd::CharacterEffect& e) {
+                                   return std::any_of(c.effects.begin(), c.effects.end(),
+                                                      [&e](const dnd::CharacterEffect& x) { return x.name == e.name; });
+                               }),
+                found.end());
+    if (found.empty()) return;
+    s.effectOfferFor = c.name;
+    s.effectOffer = std::move(found);
+}
+
 // Active effects as chips (x ends one), and "+ Effect" for a custom one: a buff, a curse, a homebrew boon.
 void DrawEffects(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
@@ -560,6 +577,24 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
         c.effects.erase(c.effects.begin() + remove);
         markDirty(s);
     }
+    if (s.effectOfferFor == c.name && !s.effectOffer.empty()) {
+        int apply = -1;
+        for (std::size_t i = 0; i < s.effectOffer.size(); ++i) {
+            ImGui::PushID(2000 + static_cast<int>(i));
+            if (ImGui::SmallButton((ICON_FA_WAND_MAGIC_SPARKLES " Apply " + s.effectOffer[i].name).c_str()))
+                apply = static_cast<int>(i);
+            ui::Tooltip(effectSummary(s.effectOffer[i]).c_str());
+            ImGui::PopID();
+            ImGui::SameLine();
+        }
+        if (apply >= 0) {
+            c.effects.push_back(s.effectOffer[static_cast<std::size_t>(apply)]);
+            markDirty(s);
+            s.effectOffer.clear();
+        }
+        if (ImGui::SmallButton("Not now")) s.effectOffer.clear();
+        ImGui::SameLine();
+    }
     static dnd::CharacterEffect draft;
     if (ImGui::SmallButton(ICON_FA_PLUS " Effect")) {
         draft = dnd::CharacterEffect{};
@@ -569,6 +604,12 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
     ui::Tooltip("Add an active effect: AC, speed, roll bonuses, advantage, resistances");
     if (ImGui::BeginPopup("add_effect")) {
         const float w = ImGui::GetFontSize() * 14;
+        ImGui::SetNextItemWidth(w);
+        if (ImGui::BeginCombo("From the list", "Bless, Haste, Rage...")) {
+            for (const auto& e : dnd::effectTable(c))
+                if (ImGui::Selectable((e.name + " (" + e.source + ")").c_str())) draft = e;
+            ImGui::EndCombo();
+        }
         const auto text = [&](const char* label, std::string& value, const char* hint) {
             ImGui::SetNextItemWidth(w);
             ImGui::InputTextWithHint(label, hint, &value);
@@ -1382,7 +1423,9 @@ void DrawActions(SheetState& s, dnd::Character& c) {
             if (changed) markDirty(s);
         } else {
             ImGui::Text("%s", r.name.c_str());
+            const int usedBefore = r.used;
             DrawResourcePips(s, r.max, r.used, "pips");
+            if (r.used > usedBefore) offerEffects(s, c, r.name);
             ImGui::SameLine();
             ImGui::TextColored(p.textMuted, "%s", r.shortRest ? "short rest" : "long rest");
         }
@@ -1460,6 +1503,7 @@ void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spel
         c.concentration = spell.name;
         markDirty(s);
     }
+    offerEffects(s, c, spell.name);
     castRolls(c, spell, slotLevel);
 }
 
