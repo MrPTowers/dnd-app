@@ -101,6 +101,7 @@ struct PlayerSheetSite {
     std::shared_ptr<const std::string> levelUpJson;   // core/level_up.h (null = none yet)
     std::shared_ptr<const std::string> builderJson;   // its "builder" part (null = no slot being built)
     std::shared_ptr<const std::string> portraitsJson; // portraitsJson() (null = none)
+    std::map<std::string, std::string> handoutImages; // revealed image handouts: id -> file
 };
 
 // Answers one request. Under /<code>/ (read-only) and /c/<token>/ (a player's own link): the page,

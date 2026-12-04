@@ -359,6 +359,55 @@ function take(p) {
   if (sig !== portraitSig) { portraitSig = sig; fetchPortraits(); }
   const f = JSON.stringify(p.feed);
   if (f !== lastFeed) { lastFeed = f; feed = p.feed; renderFeed(); }
+  checkShowNow();
+}
+// Revealed handouts: the player's own (everyone's plus the ones for their characters), else everyone's.
+let openHandout = '', handoutQuery = '', seenHandouts = null, handoutShown = null;
+function myHandouts() {
+  const out = [], ids = new Set();
+  const lists = mine().length ? mine().map(m => m.sheet.handouts || []) : [view && view.handouts || []];
+  for (const l of lists) for (const x of l) if (!ids.has(x.id)) { ids.add(x.id); out.push(x); }
+  return out.sort((a, b) => (b.revealed || '').localeCompare(a.revealed || ''));
+}
+function seen() {
+  if (seenHandouts === null) { try { seenHandouts = new Set(JSON.parse(localStorage.getItem('seenHandouts') || 'null') || []); } catch (e) { seenHandouts = new Set(); } }
+  return seenHandouts;
+}
+function markSeen(id) { seen().add(id); try { localStorage.setItem('seenHandouts', JSON.stringify([...seen()])); } catch (e) {} }
+function unseenHandouts() {
+  const list = myHandouts();
+  if (seenHandouts === null && list.length && localStorage.getItem('seenHandouts') === null) list.forEach(x => markSeen(x.id)); // first visit: nothing is new
+  return list.filter(x => !seen().has(x.id)).length;
+}
+// Show now: the DM bumped a handout's "shown"; open it (not for the ones already there when the page opened).
+function checkShowNow() {
+  const list = myHandouts(), top = list.reduce((m, x) => Math.max(m, x.shown || 0), 0);
+  if (handoutShown === null) { handoutShown = top; return; }
+  if (top <= handoutShown) return;
+  handoutShown = top;
+  const x = list.find(y => (y.shown || 0) === top);
+  if (!x) return;
+  openHandout = x.id; markSeen(x.id); shown = '#handouts';
+  if (navigator.vibrate) navigator.vibrate(80);
+}
+function toggleHandout(id) { openHandout = openHandout === id ? '' : id; markSeen(id); render(); }
+function filterHandouts(text) { handoutQuery = text; document.getElementById('handoutList').innerHTML = handoutList(); }
+function handoutList() {
+  const q = handoutQuery.trim().toLowerCase();
+  const list = myHandouts().filter(x => !q || x.title.toLowerCase().includes(q) || (x.text || '').toLowerCase().includes(q));
+  if (!list.length) return '<p class="muted">' + (q ? 'No handout matches.' : 'Nothing revealed yet. Handouts the DM reveals show up here.') + '</p>';
+  return list.map(x => {
+    const open = openHandout === x.id, isNew = !seen().has(x.id);
+    let h = '<div class="card"><div class="row" style="cursor:pointer" onclick=\'toggleHandout(' + esc(JSON.stringify(x.id)) + ')\'><span class="grow"><b>' + (x.picture ? '🖼 ' : '📜 ') + esc(x.title) + '</b>' +
+      (isNew ? ' <span class="chip">New</span>' : '') + '</span><span class="muted small">' + esc(x.revealed || '') + '</span></div>';
+    if (open) h += x.picture ? '<img class="handout" src="handout-' + esc(x.id) + '" alt="" onerror="this.outerHTML=\'<p class=&quot;muted&quot;>An image handout: see it at the table.</p>\'">'
+                             : '<div>' + md(x.text || '') + '</div>';
+    return h + '</div>';
+  }).join('');
+}
+function handoutsPage() {
+  return '<h2>Handouts</h2><input id="handoutQ" placeholder="Search the handouts" value="' + esc(handoutQuery) + '" oninput="filterHandouts(this.value)" style="width:100%;margin-bottom:8px">' +
+    '<div id="handoutList">' + handoutList() + '</div>';
 }
 async function fetchLive(since) {
   // A request that hangs (a stalled connection) is dropped after a while so the page keeps updating;
@@ -1248,7 +1297,9 @@ function table() {
 
 function topTabs() {
   const table = view && (view.combat || view.handout || view.journey);
+  const fresh = unseenHandouts(), any = myHandouts().length;
   return '<div class="shown"><button class="' + (!shown ? 'on' : '') + '" onclick="setTop(\'\')">Table' + (table ? ' •' : '') + '</button>' +
+    (any ? '<button class="' + (shown === '#handouts' ? 'on' : '') + '" onclick="setTop(\'#handouts\')">Handouts' + (fresh ? ' (' + fresh + ' new)' : '') + '</button>' : '') +
     party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + '</div>';
 }
 // Combat on every tab: "Your turn" on the player's own turn; before combat, their initiative.
@@ -1275,6 +1326,14 @@ function rollInitiative(i) {
   sheet = keep;
 }
 function render() {
+  if (shown === '#handouts') {
+    sheet = null; own = false; document.title = 'Handouts';
+    const keep = document.activeElement && document.activeElement.id === 'handoutQ';
+    document.getElementById('app').innerHTML = topTabs() + turnBanner() + '<div class="card">' + handoutsPage() + '</div>';
+    if (keep) { const q = document.getElementById('handoutQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+    renderFeed(); renderDice();
+    return;
+  }
   const m = party.find(x => x.sheet.character.name === shown);
   if (!m) { if (shown && party.length) shown = ''; sheet = null; own = false; }
   else { sheet = m.sheet; own = m.own; }
@@ -4048,6 +4107,14 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
             r.contentType = imageContentType(site.handoutPath);
             r.body = std::move(*data);
         }
+    } else if (file.rfind("handout-", 0) == 0) {
+        const auto image = site.handoutImages.find(file.substr(8));
+        if (image != site.handoutImages.end())
+            if (auto data = readFile(image->second)) {
+                r.status = 200;
+                r.contentType = imageContentType(image->second);
+                r.body = std::move(*data);
+            }
     }
     return r;
 }

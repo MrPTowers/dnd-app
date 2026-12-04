@@ -15,6 +15,7 @@ struct CampaignStore {
     std::vector<dnd::PartyMember> party;
     std::vector<dnd::SavedEncounter> encounters;
     std::vector<dnd::LootLogEntry> lootLog;
+    std::vector<dnd::Handout> handouts; // revealed to players (handouts.cpp)
 
     // Vault-level information (refreshed with refreshVault()).
     std::vector<std::string> campaignFolders;

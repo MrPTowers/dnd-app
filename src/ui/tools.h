@@ -189,6 +189,16 @@ void DrawPlayerViewControls(); // inside the top bar popup
 void ShowHandout(const std::string& absolutePath);
 // A text handout (already player-safe markdown) in the Player View.
 void ShowTextHandout(const std::string& title, const std::string& text);
+// Revealed handouts (handouts.cpp): the players' library, kept with the campaign.
+// Reveal controls for a note (inside the note's Player handout popup): who sees it, Update, Show now.
+void DrawNoteRevealControls(const std::string& notePath, const std::string& title, const std::string& safeText);
+// Keeps an image in the players' handouts (everyone), or shows it again if it's there.
+void RevealImageHandout(const std::string& absolutePath, bool showNow);
+// The revealed handouts with who sees them, Show now and Hide (Player View controls).
+void DrawRevealedHandouts();
+// The players' pages: everyone's handouts for the view, one character's for their sheet, images by id.
+std::string HandoutsPageJson(const std::string& character);
+std::map<std::string, std::string> HandoutImages();
 // "Route on a map" for the travel calculator (World page). `image` preselects a map file.
 void OpenMapRoute(const std::string& image = "");
 // Draws the window while open; returns true (and sets `miles`) when a route is sent to travel.

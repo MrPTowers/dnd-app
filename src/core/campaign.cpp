@@ -740,6 +740,15 @@ bool Campaign::saveMacros(const std::vector<DiceMacro>& macros, std::string* err
     return writeFileAtomic(path, macroNoteText(macros, readFile(path).value_or("")), error);
 }
 
+std::vector<Handout> Campaign::loadHandouts() const {
+    const auto text = readFile(join(dataDir(), "Handouts.json"));
+    return text ? handoutsFromJson(*text) : std::vector<Handout>{};
+}
+
+bool Campaign::saveHandouts(const std::vector<Handout>& handouts, std::string* error) const {
+    return writeFileAtomic(join(dataDir(), "Handouts.json"), handoutsToJson(handouts), error);
+}
+
 bool Campaign::appendLoot(const std::string& date, const std::string& title, const std::vector<std::string>& lines,
                           std::string* error) const {
     const std::string path = join(dataDir(), "Loot Log.md");

@@ -385,7 +385,7 @@ void DrawEditor(VaultStore& store, const std::string& path) {
 }
 
 // Preview of the note as players would see it, with Show to players and Copy as text.
-void DrawHandoutPopup(const std::string& title, const std::string& text) {
+void DrawHandoutPopup(const std::string& path, const std::string& title, const std::string& text) {
     ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 34, ImGui::GetFontSize() * 26), ImGuiCond_Appearing);
     if (!ImGui::BeginPopup("Player handout")) return;
     const std::string safe = dnd::playerSafeText(text, title);
@@ -401,6 +401,7 @@ void DrawHandoutPopup(const std::string& title, const std::string& text) {
         ImGui::SetClipboardText((title + "\n\n" + safe).c_str());
         Toast("Copied the player handout", ToastKind::Success);
     }
+    DrawNoteRevealControls(path, title, safe);
     ImGui::Separator();
     ImGui::BeginChild("##handout_preview");
     MarkdownContext md;
@@ -441,7 +442,7 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
     ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::GetFrameHeight() * 5 - 16.0f);
     if (ui::IconButton(ICON_FA_USERS, "Player handout: this note without the %% DM comments %%"))
         ImGui::OpenPopup("Player handout");
-    DrawHandoutPopup(note->title, text);
+    DrawHandoutPopup(note->path, note->title, text);
     ImGui::SameLine(0, 2);
     {
         const bool pinned = SessionPinned("note", note->path);

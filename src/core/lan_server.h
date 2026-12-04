@@ -91,6 +91,8 @@ public:
     void setRollFeed(std::string json); // the party's roll feed (JSON array) for every sheet page
     void setLevelUpData(std::shared_ptr<const std::string> json); // core/level_up.h, for Level up
     void setPortraits(std::shared_ptr<const std::string> json);   // portraitsJson()
+    // Revealed image handouts by id (served at handout-<id>).
+    void setHandoutImages(std::map<std::string, std::string> images);
     std::vector<PlayerAction> takePlayerActions();
 
 private:
@@ -102,6 +104,7 @@ private:
     std::shared_ptr<const std::string> levelUp_;
     std::shared_ptr<const std::string> builder_; // the level-up data's "builder" part, served apart
     std::shared_ptr<const std::string> portraits_;
+    std::map<std::string, std::string> handoutImages_;
     std::vector<PlayerAction> actions_;
     HttpServer server_; // last: stopped before the state it reads goes away
 };

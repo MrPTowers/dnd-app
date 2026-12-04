@@ -8,6 +8,7 @@
 #include "core/dice_roller.h"
 #include "core/effect_table.h"
 #include "core/encounter.h"
+#include "core/handout.h"
 #include "core/level_up.h"
 #include "core/log.h"
 #include "core/party_sync.h"
@@ -3588,6 +3589,8 @@ void CharactersTick() {
             sheet.ownerJson =
                 dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling, conditionText,
                                      s.encumbrance, s.critDouble, itemData, wildShapesFor(s, c));
+        if (!sheet.ownerJson.empty())
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "handouts", HandoutsPageJson(c.name));
         party.push_back(std::move(sheet));
     }
     // What Level up on the player pages needs (rebuilt when the party's classes change).
