@@ -471,12 +471,17 @@ function header(c, d) {
     h += '<span class="chip">' + (rules[cond] ? '<button class="link" title="' + esc(rules[cond]) + '" onclick=\'toggleRule(' + esc(JSON.stringify(cond)) + ')\'>' + esc(cond) + ' ⓘ</button>' : esc(cond)) +
          '<button class="edit" onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
   h += '<select class="edit" onchange="if (this.value) send({op:\'condition\', name:this.value, add:true}); this.value=\'\'"><option value="">+ Condition</option>' +
-       CONDITIONS.filter(x => !c.conditions.includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select></div>';
+       CONDITIONS.filter(x => !c.conditions.includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select>';
+  (c.effects || []).forEach((e, i) => {
+    h += '<span class="chip" title="' + esc(effectText(e)) + '">✦ ' + esc(e.name) + '<button class="edit" onclick="send({op:\'removeEffect\', index:' + i + '})">×</button></span>';
+  });
+  h += '<button class="edit" onclick="effectForm=!effectForm;render()" title="Add an active effect: AC, speed, roll bonuses, advantage">+ Effect</button></div>';
+  if (effectForm) h += effectFormHtml();
   if (ruleOpen && c.conditions.includes(ruleOpen) && rules[ruleOpen])
     h += '<div class="card small"><b>' + esc(ruleOpen) + '</b> <button class="link muted" onclick="toggleRule(\'\')">×</button><div class="pre">' + esc(rules[ruleOpen]) + '</div></div>';
   h += '</div>';
   h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + max + '</span><div class="hpbar"><div style="width:' + pct + '%"></div></div>' +
-       '<span class="muted small">AC</span> <b>' + c.armorClass + '</b></div>';
+       '<span class="muted small">AC</span> <b>' + acNow(c) + '</b></div>';
   return h;
 }
 function deathRow(label, kind, n) {
@@ -493,10 +498,48 @@ function hp(op) {
   if (op === 'damage' && c.concentration && n > 0) concCheck = {name:c.name, dc:Math.min(30, Math.max(10, Math.floor(n / 2)))};
   send(op === 'temp' ? {op, value:n} : {op, amount:n});
 }
+// Speed and AC with active effects (core currentSpeed / effectiveArmorClass).
 function speedNow(c) {
+  let speed = c.speed, percent = 100;
+  for (const e of c.effects || []) { speed += e.speed || 0; percent = Math.trunc(percent * (e.speedPercent ?? 100) / 100); }
+  speed = Math.max(0, Math.trunc(speed * percent / 100));
   const n = c.exhaustion || 0;
-  if (!n) return c.speed;
-  return c.edition === 2024 ? Math.max(0, c.speed - 5 * n) : n >= 5 ? 0 : n >= 2 ? Math.floor(c.speed / 2) : c.speed;
+  if (!n) return speed;
+  return c.edition === 2024 ? Math.max(0, speed - 5 * n) : n >= 5 ? 0 : n >= 2 ? Math.trunc(speed / 2) : speed;
+}
+function acNow(c) { return (c.effects || []).reduce((ac, e) => ac + (e.ac || 0), c.armorClass); }
+function effectText(e) {
+  const p = [];
+  if (e.ac) p.push('AC ' + sign(e.ac));
+  if (e.speed) p.push('speed ' + sign(e.speed) + ' ft.');
+  if ((e.speedPercent ?? 100) !== 100) p.push('speed x' + e.speedPercent + '%');
+  for (const [k, label] of [['attack', 'attacks '], ['damage', 'damage '], ['save', 'saves '], ['check', 'checks '], ['advantage', 'advantage on '], ['disadvantage', 'disadvantage on '], ['resist', 'resistance to ']])
+    if (e[k]) p.push(label + e[k]);
+  if (e.rounds) p.push(e.rounds + ' rounds left');
+  if (e.concentration) p.push('ends with concentration');
+  if (e.until) p.push(e.until === 'short' ? 'until a short rest' : 'until a long rest');
+  return e.name + (e.source ? ' (' + e.source + ')' : '') + (p.length ? ': ' + p.join(', ') : '') + (e.notes ? '. ' + e.notes : '');
+}
+// "+ Effect": a custom active effect (the app adds it to rolls, AC and speed).
+let effectForm = false;
+function addEffect() {
+  const v = id => document.getElementById('ef_' + id).value.trim(), n = id => parseInt(v(id), 10) || 0;
+  const e = {name:v('name'), source:v('source') || 'Custom', ac:n('ac'), speed:n('speed'), speedPercent:parseInt(v('pct'), 10) || 100,
+    attack:v('attack'), damage:v('damage'), save:v('save'), check:v('check'), advantage:v('adv'), disadvantage:v('dis'), resist:v('resist'), notes:v('notes'),
+    until:v('until'), concentration:document.getElementById('ef_conc').checked};
+  if (!e.name) return;
+  effectForm = false;
+  send({op:'addEffect', effect:e});
+}
+function effectFormHtml() {
+  const f = (id, label, hint, type) => '<label class="small">' + label + ' <input id="ef_' + id + '" ' + (type ? 'type="number" ' : '') + 'placeholder="' + hint + '"></label> ';
+  return '<div class="card small"><b>New effect</b> <button class="link muted" onclick="effectForm=false;render()">×</button><div class="row" style="flex-wrap:wrap;gap:6px">' +
+    f('name', 'Name', 'Bless') + f('source', 'Source', 'Spell, Feature, Item') + f('ac', 'AC', '+2', 1) + f('speed', 'Speed', '+10', 1) + f('pct', 'Speed %', '100', 1) +
+    f('attack', 'Attacks', '+1d4') + f('damage', 'Damage', '+1d6') + f('save', 'Saves', '+1d4') + f('check', 'Checks', '+2') +
+    f('adv', 'Advantage on', 'attacks, dex saves') + f('dis', 'Disadvantage on', 'checks') + f('resist', 'Resistance', 'fire') + f('notes', 'Notes', '') +
+    '<label class="small">Ends <select id="ef_until"><option value="">When removed</option><option value="short">Short rest</option><option value="long">Long rest</option></select></label> ' +
+    '<label class="small"><input type="checkbox" id="ef_conc"> With concentration on a spell of this name</label></div>' +
+    '<button onclick="addEffect()">Add</button></div>';
 }
 const EXH14 = ['Disadvantage on ability checks', 'Speed halved', 'Disadvantage on attack rolls and saving throws', 'Hit point maximum halved', 'Speed reduced to 0'];
 function exhaustionText(c) {
@@ -513,9 +556,9 @@ function concLost() { concCheck = null; send({op:'concentrate', name:''}); }
 
 function numbers(c, d) {
   let h = '<div class="tiles">' +
-    '<div class="tile static shield"><div class="k">AC</div><div class="v">' + c.armorClass + '</div></div>' +
+    '<div class="tile static shield"' + (acNow(c) !== c.armorClass ? ' title="AC ' + c.armorClass + ' without effects"' : '') + '><div class="k">AC</div><div class="v">' + acNow(c) + '</div></div>' +
     '<div class="tile" onclick="check(' + d.initiative + ', \'Initiative\')"><div class="k">Initiative</div><div class="v">' + sign(d.initiative) + '</div></div>' +
-    '<div class="tile static"><div class="k">Speed</div><div class="v">' + speedNow(c) + '</div><div class="s"' + (c.exhaustion ? ' title="Exhaustion: ' + c.speed + ' ft. normally">ft. *' : '>ft.') + '</div></div>' +
+    '<div class="tile static"><div class="k">Speed</div><div class="v">' + speedNow(c) + '</div><div class="s"' + (speedNow(c) !== c.speed ? ' title="Exhaustion and effects: ' + c.speed + ' ft. normally">ft. *' : '>ft.') + '</div></div>' +
     '<div class="tile static"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
     '<div class="tile static"><div class="k">Passive Perc.</div><div class="v">' + d.passivePerception + '</div></div>' +
     '<div class="tile static"><div class="k">Passive Insight</div><div class="v">' + (10 + d.skills[6].bonus) + '</div></div>' +
@@ -2993,6 +3036,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                         {"level", k.level},
                                         {"hitDie", k.hitDie},
                                         {"hitDiceUsed", k.hitDiceUsed}});
+    character["effects"] = effectsJson(c.effects);
+    character["armorClassWithEffects"] = effectiveArmorClass(c);
     character["resources"] = json::array();
     for (const auto& r : c.resources)
         character["resources"].push_back(
@@ -3548,6 +3593,7 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
             return PlayerActionResult{};
         r.changed = spell.level > 0 && (!free || limited);
         if (j.contains("concentration") && j["concentration"] == true) { // casting another one ends the first
+            endConcentration(c);
             c.concentration = spell.name;
             r.changed = true;
         }
@@ -3592,7 +3638,16 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         const std::string name = text(j, "name", 120);
         if (name == c.concentration) return unchanged();
         r.summary = name.empty() ? "stopped concentrating on " + c.concentration : "is concentrating on " + name;
+        endConcentration(c);
         c.concentration = name;
+    } else if (op == "addEffect" && j.contains("effect") && j["effect"].is_object()) {
+        const auto list = effectsFromJson(json::array({j["effect"]}));
+        if (list.empty() || c.effects.size() >= 50) return PlayerActionResult{};
+        c.effects.push_back(list[0]);
+        r.summary = "is under the effect " + list[0].name;
+    } else if (op == "removeEffect" && validIndex(j, c.effects.size(), i)) {
+        r.summary = "ended the effect " + c.effects[i].name;
+        c.effects.erase(c.effects.begin() + static_cast<std::ptrdiff_t>(i));
     } else {
         return PlayerActionResult{};
     }

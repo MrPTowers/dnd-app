@@ -2,6 +2,20 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.33.1 - 2026-12-04
+
+- Active effects (#266):
+  - Each character has a list of active effects. An effect has a name and source, and can change:
+    - AC and speed, including a speed multiplier (Haste x2, Slow x0.5)
+    - attack, damage, save and check rolls, by adding terms ("+1d4", "-2")
+    - advantage or disadvantage on attacks, saves or checks; one ability's saves also work ("dex saves")
+    - resistances and notes
+  - Effects can end on a short or long rest, when concentration on the spell of the same name ends, or when removed. Rounds are stored for the encounter tracker (#269).
+  - Shown as chips next to the conditions on the app's sheet and the player page (also on cloud pages). A tooltip lists what each one does, and × removes it. "+ Effect" adds a custom one: a homebrew boon, a curse, a buff the app doesn't know yet.
+  - The AC and speed tiles include effects; hover for the base value.
+  - Rolls from the sheet and the player page pick up the effects' terms. Advantage and disadvantage cancel out, the roller's own choice included. A concentration save counts as a Constitution save, and death saves count as saves.
+  - Ability score changes (a Belt of Giant Strength) come with magic items (#268).
+
 ## 0.33.0 - 2026-12-04
 
 Release: character builder. The DM's **New character** makes a slot with its own rules: edition, starting level, allowed ability score methods, books and homebrew. The player builds the character step by step on their player page (also on cloud pages): class, background, species, ability scores, proficiencies and equipment, spells, optional details, and a full review. Every choice the 5etools data defines is a structured pick: skills, subclasses, fighting styles, invocations, weapon masteries, Tasha's optional features, origin feats and their spells, lineages, languages, starting packages or gold, and ability score improvements for higher levels. Rolled scores and gold are rolled by the DM's app into the party feed. The finished sheet waits for the DM's approval. Also in this release: limited-use spells with their own uses or a shared resource, and a Cast button for spells without slots. See 0.32.1 to 0.32.9 for details.

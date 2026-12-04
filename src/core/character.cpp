@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <filesystem>
 #include <regex>
 
@@ -189,6 +190,9 @@ void shortRest(Character& c) {
     applyPartyMember(c, m);
     for (auto& sp : c.spells)
         if (sp.shortRest) sp.used = 0;
+    c.effects.erase(
+        std::remove_if(c.effects.begin(), c.effects.end(), [](const CharacterEffect& e) { return e.until == "short"; }),
+        c.effects.end());
 }
 
 const CharacterResource* spellResource(const Character& c, const CharacterSpell& spell) {
@@ -237,9 +241,163 @@ int levelForXp(int xp) {
 int exhaustionD20Penalty(const Character& c) { return c.edition == 2024 ? 2 * c.exhaustion : 0; }
 
 int currentSpeed(const Character& c) {
-    if (c.exhaustion <= 0) return c.speed;
-    if (c.edition == 2024) return std::max(0, c.speed - 5 * c.exhaustion);
-    return c.exhaustion >= 5 ? 0 : c.exhaustion >= 2 ? c.speed / 2 : c.speed;
+    int speed = c.speed, percent = 100;
+    for (const auto& e : c.effects) {
+        speed += e.speed;
+        percent = percent * e.speedPercent / 100;
+    }
+    speed = std::max(0, speed * percent / 100);
+    if (c.exhaustion <= 0) return speed;
+    if (c.edition == 2024) return std::max(0, speed - 5 * c.exhaustion);
+    return c.exhaustion >= 5 ? 0 : c.exhaustion >= 2 ? speed / 2 : speed;
+}
+
+int effectiveArmorClass(const Character& c) {
+    int ac = c.armorClass;
+    for (const auto& e : c.effects) ac += e.ac;
+    return ac;
+}
+
+namespace {
+// Whether a list of roll kinds ("attacks, dex saves") covers this roll: its kind ("saves"), or
+// the ability's ("dex saves").
+bool coversRoll(const std::string& list, const std::string& kind, const std::string& ability) {
+    if (list.empty()) return false;
+    const std::string l = toLower(list);
+    std::size_t start = 0;
+    while (start <= l.size()) {
+        const auto comma = std::min(l.find(',', start), l.size());
+        const std::string item = trim(l.substr(start, comma - start));
+        const std::string withAbility = ability.empty() ? std::string() : (ability + ' ').append(kind); // "dex saves"
+        if (item == kind || item == kind.substr(0, kind.size() - 1) || (!withAbility.empty() && item == withAbility))
+            return true;
+        start = comma + 1;
+    }
+    return false;
+}
+} // namespace
+
+std::string withEffects(const Character& c, const std::string& label, const std::string& formula) {
+    if (c.effects.empty()) return formula;
+    static const char* kFull[] = {"strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"};
+    static const char* kShort[] = {"str", "dex", "con", "int", "wis", "cha"};
+    std::string l = toLower(label);
+    for (const char* tail : {" (advantage)", " (disadvantage)"}) // the page's labels say how it was rolled
+        if (const auto at = l.rfind(tail); at != std::string::npos && at + std::strlen(tail) == l.size()) l.erase(at);
+    std::string kind, ability;
+    const bool d20 = formula.find("d20") != std::string::npos;
+    const auto ends = [&l](const std::string& tail) {
+        return l.size() >= tail.size() && l.compare(l.size() - tail.size(), tail.size(), tail) == 0;
+    };
+    if (d20 && (ends("attack") || l.find("attack ") != std::string::npos))
+        kind = "attacks";
+    else if (d20 && (ends(" save") || ends(" saving throw") || l.rfind("concentration", 0) == 0))
+        kind = "saves"; // a death save too; a concentration save is a CON save
+    else if (d20 && l.find("initiative") == std::string::npos)
+        kind = "checks"; // an ability or skill check
+    else if (!d20)
+        for (const auto& a : c.attacks)
+            if (!a.name.empty() && l.rfind(toLower(a.name), 0) == 0) kind = "damage";
+    if (kind.empty()) return formula;
+    for (int i = 0; i < 6; ++i)
+        if (l.rfind(kFull[i], 0) == 0 || l.rfind(std::string(kShort[i]) + " ", 0) == 0) ability = kShort[i];
+    if (l.rfind("concentration", 0) == 0) ability = "con";
+    std::string out = formula;
+    int advantage = 0, disadvantage = 0;
+    for (const auto& e : c.effects) {
+        const std::string& term = kind == "attacks"  ? e.attack
+                                  : kind == "saves"  ? e.save
+                                  : kind == "checks" ? e.check
+                                                     : e.damage;
+        const std::string t = trim(term);
+        if (!t.empty()) out += (t[0] == '+' || t[0] == '-') ? t : "+" + t;
+        if (kind != "damage") {
+            advantage += coversRoll(e.advantage, kind, ability) ? 1 : 0;
+            disadvantage += coversRoll(e.disadvantage, kind, ability) ? 1 : 0;
+        }
+    }
+    // Advantage and disadvantage cancel out, the roller's own choice included (Shift or Ctrl, or the page's mode).
+    if (out.rfind("2d20kh1", 0) == 0) ++advantage;
+    if (out.rfind("2d20kl1", 0) == 0) ++disadvantage;
+    const std::size_t dieLength = out.rfind("1d20", 0) == 0 ? 4 : out.rfind("2d20k", 0) == 0 ? 7 : 0;
+    if (dieLength > 0)
+        out = ((advantage > 0) == (disadvantage > 0) ? "1d20"
+               : advantage > 0                       ? "2d20kh1"
+                                                     : "2d20kl1") +
+              out.substr(dieLength);
+    return out;
+}
+
+void endConcentration(Character& c) {
+    const std::string spell = c.concentration;
+    c.concentration.clear();
+    if (spell.empty()) return;
+    c.effects.erase(std::remove_if(c.effects.begin(), c.effects.end(),
+                                   [&spell](const CharacterEffect& e) { return e.concentration && e.name == spell; }),
+                    c.effects.end());
+}
+
+json effectsJson(const std::vector<CharacterEffect>& effects) {
+    json out = json::array();
+    for (const auto& e : effects) {
+        json j{{"name", e.name}, {"source", e.source}};
+        const auto num = [&j](const char* k, int v, int def = 0) {
+            if (v != def) j[k] = v;
+        };
+        const auto text = [&j](const char* k, const std::string& v) {
+            if (!v.empty()) j[k] = v;
+        };
+        num("ac", e.ac);
+        num("speed", e.speed);
+        num("speedPercent", e.speedPercent, 100);
+        text("attack", e.attack);
+        text("damage", e.damage);
+        text("save", e.save);
+        text("check", e.check);
+        text("advantage", e.advantage);
+        text("disadvantage", e.disadvantage);
+        text("resist", e.resist);
+        text("notes", e.notes);
+        num("rounds", e.rounds);
+        text("until", e.until);
+        if (e.concentration) j["concentration"] = true;
+        out.push_back(j);
+    }
+    return out;
+}
+
+std::vector<CharacterEffect> effectsFromJson(const json& list) {
+    std::vector<CharacterEffect> out;
+    if (!list.is_array()) return out;
+    for (const auto& j : list) {
+        if (!j.is_object() || out.size() >= 50) continue;
+        CharacterEffect e;
+        const auto text = [&j](const char* k, std::size_t max) {
+            return j.contains(k) && j[k].is_string() ? j[k].get<std::string>().substr(0, max) : std::string();
+        };
+        const auto num = [&j](const char* k, int def, int lo, int hi) {
+            return j.contains(k) && j[k].is_number_integer() ? std::clamp(j[k].get<int>(), lo, hi) : def;
+        };
+        e.name = text("name", 80);
+        e.source = text("source", 40);
+        e.ac = num("ac", 0, -20, 20);
+        e.speed = num("speed", 0, -200, 200);
+        e.speedPercent = num("speedPercent", 100, 0, 400);
+        e.attack = text("attack", 30);
+        e.damage = text("damage", 30);
+        e.save = text("save", 30);
+        e.check = text("check", 30);
+        e.advantage = text("advantage", 120);
+        e.disadvantage = text("disadvantage", 120);
+        e.resist = text("resist", 200);
+        e.notes = text("notes", 1000);
+        e.rounds = num("rounds", 0, 0, 14400);
+        e.until = text("until", 8);
+        if (e.until != "short" && e.until != "long") e.until.clear();
+        e.concentration = j.value("concentration", false);
+        if (!e.name.empty()) out.push_back(e);
+    }
+    return out;
 }
 
 namespace {
@@ -431,7 +589,7 @@ bool checkConcentration(Character& c) {
     bool ends = c.hp <= 0;
     for (const auto& name : c.conditions)
         for (const char* e : kEnds) ends |= name == e;
-    if (ends) c.concentration.clear();
+    if (ends) endConcentration(c);
     return ends;
 }
 
@@ -453,6 +611,9 @@ void longRest(Character& c, bool allHitDice) {
     c.tempHp = 0;
     c.deathSaveSuccesses = c.deathSaveFailures = 0;
     for (auto& sp : c.spells) sp.used = 0;
+    c.effects.erase(
+        std::remove_if(c.effects.begin(), c.effects.end(), [](const CharacterEffect& e) { return !e.until.empty(); }),
+        c.effects.end());
     for (auto& k : c.classes) k.hitDiceUsed = allHitDice ? 0 : std::max(0, k.hitDiceUsed - std::max(1, k.level / 2));
 }
 
@@ -549,6 +710,7 @@ std::string characterToJson(const Character& c) {
     for (const auto& r : c.resources)
         resources.push_back({{"name", r.name}, {"max", r.max}, {"used", r.used}, {"shortRest", r.shortRest}});
     j["resources"] = resources;
+    if (!c.effects.empty()) j["effects"] = effectsJson(c.effects);
 
     nlohmann::ordered_json attacks = nlohmann::ordered_json::array();
     for (const auto& a : c.attacks)
@@ -681,6 +843,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
         read(j["pactMagic"], "level", c.pactLevel);
         read(j["pactMagic"], "used", c.pactUsed);
     }
+    if (j.contains("effects")) c.effects = effectsFromJson(j["effects"]);
     if (j.contains("resources") && j["resources"].is_array())
         for (const auto& r : j["resources"]) {
             if (!r.is_object()) continue;
