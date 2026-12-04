@@ -140,3 +140,65 @@ TEST(world_homebrew_raw_entries) {
     CHECK(dnd::findRawEntry(data, {}, "item", "Potion of Healing", "XDMG").value("source", "") == "XDMG");
     CHECK(dnd::findRawEntry(data, {}, "spell", "Fireball", "PHB").is_null());
 }
+
+#include "core/monster_form.h"
+
+TEST(monster_form_round_trip) {
+    const nlohmann::json raw =
+        R"j({"name":"Ash Wight","source":"X","size":["M"],"type":{"type":"undead","tags":["wight"]},
+      "alignment":["N","E"],"ac":[{"ac":14,"from":["{@item studded leather armor|phb}"]}],"hp":{"average":45,"formula":"6d8 + 18"},
+      "speed":{"walk":30,"fly":{"number":20,"condition":"(only in smoke)"}},"str":15,"dex":14,"con":16,"int":10,"wis":13,"cha":15,
+      "senses":["darkvision 60 ft."],"passive":13,"languages":["Common"],"resist":[{"resist":["bludgeoning","piercing"],"note":"from nonmagical attacks","cond":true}],
+      "cr":{"cr":"3","xp":700},"trait":[{"name":"Sunlight Sensitivity","entries":["Disadvantage in {@b sunlight}."]}],
+      "spellcasting":[{"name":"Spellcasting","headerEntries":["It casts:"],"will":["{@spell fire bolt}"]}],
+      "action":[{"name":"Ash Blade","entries":["{@atk mw} {@hit 4} to hit.","Second paragraph."]}]})j"_json;
+    const auto form = dnd::monsterFormFromJson(raw);
+    CHECK(form.has_value());
+    CHECK(form->name == "Ash Wight" && form->armorClass == 14 && form->hitPoints == 45 && form->challenge == "3");
+    CHECK(form->actions.size() == 1 && form->actions[0].second == "{@atk mw} {@hit 4} to hit. Second paragraph.");
+    CHECK(form->traits.size() == 2); // the spellcasting block shows as a trait
+
+    // Nothing changed: the raw comes back as it was.
+    CHECK(dnd::monsterJsonFromForm(raw, *form, *form) == raw);
+
+    // Changed fields only.
+    auto edited = *form;
+    edited.armorClass = 16;
+    edited.challenge = "4";
+    edited.stats[4] = 16; // WIS: passive follows
+    auto out = dnd::monsterJsonFromForm(raw, *form, edited);
+    CHECK(out["ac"][0]["ac"] == 16 && out["ac"][0].contains("from"));
+    CHECK(out["cr"]["cr"] == "4" && out["cr"]["xp"] == 700);
+    CHECK(out["wis"] == 16 && out["passive"] == 13); // 10 + WIS +3
+    CHECK(out["speed"] == raw["speed"] && out["resist"] == raw["resist"] && out.contains("spellcasting"));
+
+    // A feature edit rewrites the lists and drops the spellcasting block (its text is a trait now).
+    edited.actions[0].second = "{@atk mw} {@hit 5} to hit.";
+    out = dnd::monsterJsonFromForm(raw, *form, edited);
+    CHECK(!out.contains("spellcasting") && out["trait"].size() == 2 &&
+          out["action"][0]["entries"][0] == "{@atk mw} {@hit 5} to hit.");
+
+    // A new monster gets every field.
+    dnd::Statblock fresh;
+    fresh.name = "Bog Imp";
+    fresh.sizeType = "Small fiend (devil)";
+    fresh.alignment = "lawful evil";
+    fresh.speed = "20 ft., fly 40 ft. (hover)";
+    fresh.senses = "darkvision 120 ft., passive Perception 11";
+    fresh.languages = "Infernal, Common";
+    fresh.resistances = "cold; fire";
+    fresh.challenge = "1";
+    fresh.actions = {{"Sting", "{@hit 5} to hit."}};
+    out = dnd::monsterJsonFromForm(nlohmann::json::object(), dnd::Statblock{}, fresh);
+    CHECK(out["size"][0] == "S" && out["type"]["type"] == "fiend" && out["type"]["tags"][0] == "devil");
+    CHECK(out["alignment"] == nlohmann::json::array({"L", "E"}));
+    CHECK(out["speed"]["walk"] == 20 && out["speed"]["fly"] == 40 && out["speed"]["canHover"] == true);
+    CHECK(out["senses"] == nlohmann::json::array({"darkvision 120 ft."}) && out["passive"] == 11);
+    CHECK(out["languages"].size() == 2 && out["resist"] == nlohmann::json::array({"cold", "fire"}));
+    CHECK(out["cr"] == "1" && out["action"][0]["name"] == "Sting");
+    // It reads back as the same form.
+    const auto back = dnd::monsterFormFromJson(out);
+    CHECK(back && back->name == "Bog Imp" && back->challenge == "1" && back->actions.size() == 1);
+    CHECK(dnd::alignmentJson("unaligned") == nlohmann::json::array({"U"}));
+    CHECK(dnd::alignmentJson("any non-good alignment")[0].contains("special"));
+}

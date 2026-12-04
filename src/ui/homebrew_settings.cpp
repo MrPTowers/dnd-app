@@ -306,6 +306,7 @@ void AppendVaultMonsters(std::vector<dnd::Monster>& monsters) {
     s.vaultGeneration = vault.index().generation();
     if (!s.manifest.vaultStatblocks) return;
     for (const auto& b : dnd::findStatblocks(vault.index())) {
+        if (WorldHomebrewHas("monster", b.statblock.name)) continue; // the workshop's note: the JSON has it
         monsters.push_back(dnd::monsterFromStatblock(b.statblock));
         ++s.vaultMonsters;
     }

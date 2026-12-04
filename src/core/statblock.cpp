@@ -174,7 +174,29 @@ std::string statblockBlock(const Statblock& s) {
     out += "stats: [";
     for (std::size_t i = 0; i < 6; ++i) out += (i ? ", " : "") + std::to_string(s.stats[i]);
     out += "]\n";
+    const auto text = [&out](const char* key, const std::string& value) {
+        if (!trim(value).empty()) out += std::string(key) + ": " + yamlScalar(value) + "\n";
+    };
+    text("alignment", s.alignment);
+    text("speed", s.speed);
+    text("damage_vulnerabilities", s.vulnerabilities);
+    text("damage_resistances", s.resistances);
+    text("damage_immunities", s.immunities);
+    text("condition_immunities", s.conditionImmunities);
+    text("senses", s.senses);
+    text("languages", s.languages);
     if (!s.challenge.empty()) out += "cr: " + yamlScalar(s.challenge) + "\n";
+    const auto list = [&out](const char* key, const Statblock::Features& features) {
+        if (features.empty()) return;
+        out += std::string(key) + ":\n";
+        for (const auto& [name, desc] : features)
+            out += "  - name: " + yamlScalar(name) + "\n    desc: " + yamlScalar(desc) + "\n";
+    };
+    list("traits", s.traits);
+    list("actions", s.actions);
+    list("bonus_actions", s.bonusActions);
+    list("reactions", s.reactions);
+    list("legendary_actions", s.legendary);
     return out + "```\n";
 }
 
