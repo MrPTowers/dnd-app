@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.31.5 - 2026-12-03
+
+- Homebrew workshop: spells (#205):
+  - **Spells tab with a full-card form:** name, level (0 for cantrips), school, casting time (with the trigger for reactions), range (distance in feet or miles, self, touch, sight, unlimited, or a cone, line, radius, cube or emanation from yourself), components with the material, its cost and whether the spell consumes it, duration (instantaneous, timed with concentration, until dispelled, special), ritual, damage types, saving throws, description with tag buttons, and "At Higher Levels".
+  - **Spell lists:** a checkbox for every loaded class, plus optional subclasses ("Cleric: Light Domain"), so the spell shows up in those lists in the Reference, character sheets and level up.
+  - Level up picks up homebrew changes right away instead of keeping its cached spell lists.
+
 ## 0.31.4 - 2026-12-03
 
 - Homebrew workshop: items and magic items (#204):
