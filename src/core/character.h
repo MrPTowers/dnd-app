@@ -121,6 +121,20 @@ struct Companion {
     std::string notes; // traits and actions as text
 };
 
+// A Druid's Wild Shape form: the beast's physical side (STR, DEX, CON, AC, speed, attacks); the
+// character keeps its mental scores, proficiencies and features. `ownHp`: 2014 rules, the form has
+// its own hit points (excess damage carries over when it drops to 0); 2024 keeps the character's.
+struct WildShape {
+    std::string name;    // "Brown Bear"
+    std::string monster; // bestiary key
+    int armorClass = 10;
+    std::string speed = "30 ft.";
+    std::array<int, 3> physical{10, 10, 10}; // STR, DEX, CON
+    std::vector<CharacterAttack> attacks;
+    bool ownHp = false;
+    int maxHp = 1, hp = 1;
+};
+
 // A change a player made to their own sheet (edit mode or level-up), for the DM's list and Undo.
 struct CharacterChange {
     std::string time;    // "2026-12-02 21:40"
@@ -182,6 +196,7 @@ struct Character {
     std::vector<CharacterResource> resources;
     std::vector<CharacterEffect> effects;
     std::vector<Companion> companions;
+    std::optional<WildShape> wildShape; // transformed (Druid)
 
     // Sheet contents
     std::vector<CharacterAttack> attacks;
@@ -235,6 +250,16 @@ void endConcentration(Character& c);
 // Effects as JSON (the player page and the cloud) and back.
 nlohmann::json effectsJson(const std::vector<CharacterEffect>& effects);
 std::vector<CharacterEffect> effectsFromJson(const nlohmann::json& list);
+// Damage and healing that respect temp HP and a 2014 Wild Shape form's own hit points (damage that
+// drops the form to 0 ends it and carries over). Returns the HP the character itself lost or gained.
+int damageCharacter(Character& c, int amount);
+int healCharacter(Character& c, int amount);
+// Wild Shape: start (2024: temp HP equal to the Druid level; spends a use of a "Wild Shape"
+// resource when there is one, false when none are left) and end.
+bool startWildShape(Character& c, WildShape form);
+void endWildShape(Character& c);
+nlohmann::json wildShapeJson(const WildShape& w);
+std::optional<WildShape> wildShapeFromJson(const nlohmann::json& j);
 // Companions as JSON (the character file, the player page) and back (at most 20, values clamped).
 nlohmann::json companionsJson(const std::vector<Companion>& companions);
 std::vector<Companion> companionsFromJson(const nlohmann::json& list);

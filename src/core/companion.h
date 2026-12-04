@@ -27,4 +27,13 @@ std::optional<Companion> classCompanion(const std::string& name, const Character
 bool companionNeedsRescale(const Companion& m, const Character& owner);
 void rescaleCompanion(Companion& m, const Character& owner);
 
+// Wild Shape: a form from a beast (its own HP are set by startWildShape's edition rule).
+WildShape wildShapeFrom(const Monster& m);
+// The beasts a Druid can become, by Druid level, Circle of the Moon and edition (2014: CR 1/4 and
+// no flying or swimming at 2, CR 1/2 and no flying at 4, CR 1 at 8; Moon CR 1 at 2, then level / 3.
+// 2024: swimming is fine, flying from 8; Moon CR = level / 3, at least 1). False with a reason when
+// it isn't a beast or is beyond the limit. wildShapeLimit says it: "CR 1/2 or lower, no flying speed".
+bool canWildShapeInto(const Character& c, const Monster& m, std::string* why = nullptr);
+std::string wildShapeLimit(const Character& c);
+
 } // namespace dnd

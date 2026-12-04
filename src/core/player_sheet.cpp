@@ -3541,21 +3541,27 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
     std::size_t i = 0;
     if (op == "damage" && readNumber(j, "amount", n) && n >= 0) {
         n = std::min(n, 9999);
-        const int absorbed = std::min(c.tempHp, n);
-        c.tempHp -= absorbed;
-        c.hp = std::max(0, c.hp - (n - absorbed));
-        r.summary = "took " + std::to_string(n) + " damage (" + std::to_string(c.hp) + "/" +
-                    std::to_string(c.currentMaxHp()) + " HP)";
+        const bool shaped = c.wildShape.has_value();
+        damageCharacter(c, n); // temp HP, then a 2014 Wild Shape form's own HP
+        r.summary =
+            "took " + std::to_string(n) + " damage (" +
+            (c.wildShape && c.wildShape->ownHp
+                 ? c.wildShape->name + " " + std::to_string(c.wildShape->hp) + "/" + std::to_string(c.wildShape->maxHp)
+                 : std::to_string(c.hp) + "/" + std::to_string(c.currentMaxHp())) +
+            " HP)" + (shaped && !c.wildShape ? ", dropping out of Wild Shape" : "");
         const std::string spell = c.concentration;
         if (!spell.empty() && checkConcentration(c))
             r.summary += "; lost concentration on " + spell;
         else if (!spell.empty() && n > 0)
             r.summary += "; CON save DC " + std::to_string(concentrationDc(n)) + " to keep concentrating on " + spell;
     } else if (op == "heal" && readNumber(j, "amount", n) && n >= 0) {
-        if (c.hp == 0 && n > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
-        c.hp = std::min(c.currentMaxHp(), c.hp + std::min(n, 9999));
-        r.summary = "healed " + std::to_string(n) + " (" + std::to_string(c.hp) + "/" +
-                    std::to_string(c.currentMaxHp()) + " HP)";
+        healCharacter(c, std::min(n, 9999)); // a 2014 Wild Shape form heals instead
+        r.summary =
+            "healed " + std::to_string(n) + " (" +
+            (c.wildShape && c.wildShape->ownHp
+                 ? c.wildShape->name + " " + std::to_string(c.wildShape->hp) + "/" + std::to_string(c.wildShape->maxHp)
+                 : std::to_string(c.hp) + "/" + std::to_string(c.currentMaxHp())) +
+            " HP)";
     } else if (op == "maxHpChange" && readNumber(j, "value", n)) {
         setMaxHpChange(c, n);
         const int after = c.currentMaxHp();

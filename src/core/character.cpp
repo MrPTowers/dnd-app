@@ -51,6 +51,7 @@ int Character::proficiencyBonus() const { return 2 + (level() - 1) / 4; }
 int Character::score(Ability a) const {
     const auto i = static_cast<std::size_t>(a);
     int set = 0, bonus = 0;
+    const int base = wildShape && i < 3 ? wildShape->physical[i] : abilities[i]; // a beast's STR, DEX, CON
     const auto apply = [&](const CharacterEffect& e) {
         set = std::max(set, e.abilitySet[i]);
         bonus += e.abilityBonus[i];
@@ -58,7 +59,7 @@ int Character::score(Ability a) const {
     for (const auto& e : effects) apply(e);
     for (const auto& item : items)
         if (item.effect && item.equipped && (!item.needsAttunement || item.attuned)) apply(*item.effect);
-    return std::clamp(std::max(abilities[i] + bonus, set), 1, 30);
+    return std::clamp(std::max(base + bonus, set), 1, 30);
 }
 
 int Character::modifier(Ability a) const {
@@ -306,7 +307,7 @@ std::vector<CharacterEffect> allEffects(const Character& c) {
 }
 
 int currentSpeed(const Character& c) {
-    int speed = c.speed, percent = 100;
+    int speed = c.wildShape ? std::atoi(c.wildShape->speed.c_str()) : c.speed, percent = 100;
     for (const auto& e : allEffects(c)) {
         speed += e.speed;
         percent = percent * e.speedPercent / 100;
@@ -318,7 +319,7 @@ int currentSpeed(const Character& c) {
 }
 
 int effectiveArmorClass(const Character& c) {
-    int ac = c.armorClass;
+    int ac = c.wildShape ? c.wildShape->armorClass : c.armorClass;
     for (const auto& e : allEffects(c)) ac += e.ac;
     return ac;
 }
@@ -455,6 +456,85 @@ json effectsJson(const std::vector<CharacterEffect>& effects) {
         out.push_back(j);
     }
     return out;
+}
+
+int damageCharacter(Character& c, int amount) {
+    amount = std::max(0, amount);
+    const int absorbed = std::min(c.tempHp, amount);
+    c.tempHp -= absorbed;
+    amount -= absorbed;
+    if (c.wildShape && c.wildShape->ownHp && amount > 0) {
+        const int toForm = std::min(c.wildShape->hp, amount);
+        c.wildShape->hp -= toForm;
+        amount -= toForm;
+        if (c.wildShape->hp <= 0) c.wildShape.reset(); // back to normal form; the rest carries over
+    }
+    const int before = c.hp;
+    c.hp = std::max(0, c.hp - amount);
+    return before - c.hp;
+}
+
+int healCharacter(Character& c, int amount) {
+    amount = std::max(0, amount);
+    if (c.wildShape && c.wildShape->ownHp) {
+        c.wildShape->hp = std::min(c.wildShape->maxHp, c.wildShape->hp + amount);
+        return 0;
+    }
+    const int before = c.hp;
+    c.hp = std::min(c.currentMaxHp(), c.hp + amount);
+    if (c.hp > 0) c.deathSaveSuccesses = c.deathSaveFailures = 0;
+    return c.hp - before;
+}
+
+bool startWildShape(Character& c, WildShape form) {
+    for (auto& r : c.resources)
+        if (toLower(r.name) == "wild shape") {
+            if (r.used >= r.max) return false;
+            ++r.used;
+            break;
+        }
+    int druid = 0;
+    for (const auto& k : c.classes)
+        if (toLower(k.name) == "druid") druid += k.level;
+    form.ownHp = c.edition != 2024;
+    form.hp = std::clamp(form.hp, 1, form.maxHp);
+    if (!form.ownHp) c.tempHp = std::max(c.tempHp, druid); // 2024: temp HP equal to the Druid level
+    c.wildShape = std::move(form);
+    return true;
+}
+
+void endWildShape(Character& c) { c.wildShape.reset(); }
+
+json wildShapeJson(const WildShape& w) {
+    json attacks = json::array();
+    for (const auto& a : w.attacks)
+        attacks.push_back(
+            {{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}});
+    return {{"name", w.name},   {"monster", w.monster},   {"armorClass", w.armorClass},
+            {"speed", w.speed}, {"physical", w.physical}, {"attacks", attacks},
+            {"ownHp", w.ownHp}, {"maxHp", w.maxHp},       {"hp", w.hp}};
+}
+
+std::optional<WildShape> wildShapeFromJson(const json& j) {
+    if (!j.is_object() || !j.contains("name") || !j["name"].is_string()) return std::nullopt;
+    // The same checks as a companion (name, AC, HP, speed, attacks), then the physical scores.
+    json asCompanion = j;
+    asCompanion["abilities"] = json::array({10, 10, 10, 10, 10, 10});
+    const auto list = companionsFromJson(json::array({asCompanion}));
+    if (list.empty()) return std::nullopt;
+    WildShape w;
+    w.name = list[0].name;
+    w.monster = list[0].monster;
+    w.armorClass = list[0].armorClass;
+    w.speed = list[0].speed;
+    w.attacks = list[0].attacks;
+    w.maxHp = list[0].maxHp;
+    w.hp = list[0].hp;
+    w.ownHp = j.value("ownHp", false);
+    if (j.contains("physical") && j["physical"].is_array() && j["physical"].size() == 3)
+        for (std::size_t i = 0; i < 3; ++i)
+            if (j["physical"][i].is_number_integer()) w.physical[i] = std::clamp(j["physical"][i].get<int>(), 1, 30);
+    return w;
 }
 
 json companionsJson(const std::vector<Companion>& companions) {
@@ -782,6 +862,7 @@ void longRest(Character& c, bool allHitDice) {
         std::remove_if(c.effects.begin(), c.effects.end(), [](const CharacterEffect& e) { return !e.until.empty(); }),
         c.effects.end());
     passTime(c, 4800); // eight hours
+    c.wildShape.reset();
     for (auto& k : c.classes) k.hitDiceUsed = allHitDice ? 0 : std::max(0, k.hitDiceUsed - std::max(1, k.level / 2));
 }
 
@@ -880,6 +961,7 @@ std::string characterToJson(const Character& c) {
     j["resources"] = resources;
     if (!c.effects.empty()) j["effects"] = effectsJson(c.effects);
     if (!c.companions.empty()) j["companions"] = companionsJson(c.companions);
+    if (c.wildShape) j["wildShape"] = wildShapeJson(*c.wildShape);
 
     nlohmann::ordered_json attacks = nlohmann::ordered_json::array();
     for (const auto& a : c.attacks)
@@ -1017,6 +1099,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
     }
     if (j.contains("effects")) c.effects = effectsFromJson(j["effects"]);
     if (j.contains("companions")) c.companions = companionsFromJson(j["companions"]);
+    if (j.contains("wildShape")) c.wildShape = wildShapeFromJson(j["wildShape"]);
     if (j.contains("resources") && j["resources"].is_array())
         for (const auto& r : j["resources"]) {
             if (!r.is_object()) continue;
