@@ -1053,6 +1053,12 @@ function render() {
   }
   const c = sheet.character, d = derive(c);
   document.title = c.name;
+  if (c.buildState) { // the character builder, or a note for the rest of the party
+    document.getElementById('app').innerHTML = h + (own ? builderPage(c) :
+      '<div class="card"><h2>' + esc(c.name) + '</h2><p class="muted small">This character is still being made.</p></div>');
+    renderFeed(); renderDice();
+    return;
+  }
   if (editing && (!own || editing.name !== c.name)) editing = null;
   if (lvl && (!own || lvl.name !== c.name)) lvl = null;
   if (lvl) { document.getElementById('app').innerHTML = h + levelUpForm(); renderFeed(); renderDice(); return; }
@@ -1619,6 +1625,69 @@ function updateLevelUpReady() {
   if (w) w.textContent = why;
   if (n) n.textContent = spellCountText(info);
 }
+// ---- Character builder: a new character made step by step (the DM's slot rules in buildRules) ----
+// bld = {name, step, draft}; the draft is saved to the DM's app as you go (op buildDraft).
+let bld = null, bldTimer = 0;
+const BUILD_STEPS = [['basics', 'Basics'], ['species', 'Species'], ['background', 'Background'], ['class', 'Class'],
+  ['abilities', 'Ability scores'], ['equipment', 'Equipment'], ['spells', 'Spells'], ['details', 'Details'], ['review', 'Review']];
+const BUILD_METHODS = {pointbuy:'point buy', array:'standard array', roll:'rolled 4d6', manual:'manual scores'};
+function builderRulesText(c) {
+  const r = c.buildRules || {}, m = (r.methods || []).map(x => BUILD_METHODS[x] || x);
+  return 'Level ' + (r.level || 1) + ' · ' + c.edition + ' rules · ' + (m.length ? m.join(', ') : 'any scores') + ' · ' +
+    (r.books === 'core' ? 'core books' : 'all books') + (r.worldHomebrew ? ', world homebrew' : '') + (r.otherHomebrew ? ', other homebrew' : '');
+}
+function builderState(c) {
+  if (!bld || bld.name !== c.name) {
+    const draft = (c.buildDraft && typeof c.buildDraft === 'object') ? c.buildDraft : {};
+    bld = {name:c.name, step:BUILD_STEPS.some(s => s[0] === draft.step) ? draft.step : 'basics', draft};
+    if (!bld.draft.name) bld.draft.name = /^New Character/.test(c.name) ? '' : c.name;
+  }
+  return bld;
+}
+// Saves the draft shortly after the last change.
+function builderSave() {
+  clearTimeout(bldTimer);
+  bldTimer = setTimeout(() => { if (bld) send({op:'buildDraft', draft:Object.assign({}, bld.draft, {step:bld.step})}); }, 800);
+}
+function builderSet(key, value) { if (!bld) return; bld.draft[key] = value; builderSave(); }
+function builderGo(step) { if (!bld) return; bld.step = step; builderSave(); render(); window.scrollTo(0, 0); }
+function builderStepBody(c, step) {
+  const d = bld.draft;
+  if (step === 'basics')
+    return '<label class="f"><span class="muted small">Character name</span><input value="' + esc(d.name || '') +
+      '" placeholder="Name your character" oninput="builderSet(\'name\', this.value)"></label>' +
+      '<p class="muted small">Pick the rest step by step; you can come back to any step before you finish.</p>';
+  if (step === 'review') {
+    const name = (d.name || '').trim();
+    return '<p><b>' + esc(name || 'No name yet') + '</b></p><p class="muted small">' + esc(builderRulesText(c)) + '</p>' +
+      (name ? '<button class="primary" onclick="builderSubmit()">Finish and send to the DM</button>'
+            : '<p class="muted small">Give your character a name in Basics first.</p>');
+  }
+  return '<p class="muted small">This step comes in a later update of the builder: for now, fill it in on the sheet after the DM approves it.</p>';
+}
+function builderPage(c) {
+  if (c.buildState === 'pending')
+    return '<div class="card"><h2>Waiting for the DM</h2><p class="small">' + esc(c.name) + ' is done. Your DM checks the sheet and approves it, or sends it back with a note.</p></div>';
+  const b = builderState(c), i = BUILD_STEPS.findIndex(s => s[0] === b.step);
+  let h = '<div class="card"><h2>New character</h2><p class="muted small">' + esc(builderRulesText(c)) + '</p>';
+  if (c.buildNote) h += '<p class="small"><b>Your DM asks:</b> ' + esc(c.buildNote) + '</p>';
+  h += '<div class="tabs">' + BUILD_STEPS.map(([id, label], k) => '<button class="' + (id === b.step ? 'on' : '') +
+    '" onclick="builderGo(\'' + id + '\')">' + (k + 1) + '. ' + label + '</button>').join('') + '</div>';
+  h += '<h3>' + BUILD_STEPS[i][1] + '</h3>' + builderStepBody(c, b.step);
+  h += '<div class="row" style="margin-top:16px"><span class="grow"></span>' +
+    (i > 0 ? '<button onclick="builderGo(\'' + BUILD_STEPS[i - 1][0] + '\')">Back</button>' : '') +
+    (i < BUILD_STEPS.length - 1 ? '<button class="primary" onclick="builderGo(\'' + BUILD_STEPS[i + 1][0] + '\')">Next</button>' : '') + '</div>';
+  return h + '</div>';
+}
+async function builderSubmit() {
+  if (!bld) return;
+  clearTimeout(bldTimer);
+  const name = (bld.draft.name || '').trim();
+  if (!name) return;
+  await send({op:'buildDraft', draft:Object.assign({}, bld.draft, {step:'review'})});
+  await send({op:'buildSubmit', character:{name}});
+  bld = null; shown = name;
+}
 function levelUpForm() {
   const info = levelUpInfo(), c = info.c;
   let h = '<div class="editbar row"><h1 class="grow">Level up ' + esc(c.name) + '</h1><button onclick="lvl = null; render()">Cancel</button></div>';
@@ -1748,6 +1817,43 @@ bool validIndex(const json& j, std::size_t size, std::size_t& out) {
 } // namespace
 
 const char* playerPageHtml() { return kPage; }
+
+const std::vector<std::string>& builderMethods() {
+    static const std::vector<std::string> methods = {"pointbuy", "array", "roll", "manual"};
+    return methods;
+}
+
+json builderRules(const Character& c) {
+    json r = json::parse(c.buildRules.empty() ? "{}" : c.buildRules, nullptr, false);
+    if (!r.is_object()) r = json::object();
+    json out{{"level", std::clamp(r.value("level", 1), 1, 20)},
+             {"methods", json::array()},
+             {"books", r.value("books", std::string("all")) == "core" ? "core" : "all"},
+             {"worldHomebrew", r.value("worldHomebrew", true)},
+             {"otherHomebrew", r.value("otherHomebrew", true)}};
+    for (const auto& m : r.value("methods", json(builderMethods())))
+        if (m.is_string() &&
+            std::find(builderMethods().begin(), builderMethods().end(), m.get<std::string>()) != builderMethods().end())
+            out["methods"].push_back(m);
+    if (out["methods"].empty()) out["methods"] = builderMethods();
+    return out;
+}
+
+std::string builderRulesText(const Character& c) {
+    const json r = builderRules(c);
+    static const std::map<std::string, std::string> names = {
+        {"pointbuy", "point buy"}, {"array", "standard array"}, {"roll", "rolled"}, {"manual", "manual scores"}};
+    std::string methods;
+    for (std::size_t i = 0; i < r["methods"].size(); ++i) {
+        if (i) methods += i + 1 == r["methods"].size() ? " or " : ", ";
+        methods += names.at(r["methods"][i].get<std::string>());
+    }
+    std::string sources = r["books"] == "core" ? "core books" : "all books";
+    if (r["worldHomebrew"].get<bool>()) sources += ", world homebrew";
+    if (r["otherHomebrew"].get<bool>()) sources += ", other homebrew";
+    return "Level " + std::to_string(r["level"].get<int>()) + ", " + std::to_string(c.edition) + " rules, " + methods +
+           ", " + sources;
+}
 
 std::string newPlayerToken() {
     static const char* alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -1884,6 +1990,12 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"jackOfAllTrades", c.jackOfAllTrades},
         {"initiativeOverride", c.initiativeOverride ? json(*c.initiativeOverride) : json()},
         {"passivePerceptionOverride", c.passivePerceptionOverride ? json(*c.passivePerceptionOverride) : json()}};
+    if (!c.buildState.empty()) { // the character builder
+        character["buildState"] = c.buildState;
+        character["buildNote"] = c.buildNote;
+        character["buildRules"] = builderRules(c);
+        if (owner) character["buildDraft"] = json::parse(c.buildDraft.empty() ? "{}" : c.buildDraft, nullptr, false);
+    }
     character["skills"] = json::object();
     for (const auto& [name, level] : c.skills) character["skills"][name] = level;
     character["classes"] = json::array();
@@ -2384,6 +2496,18 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         std::string summary;
         if (!recordPlayerChange(c, before, &summary)) return unchanged();
         r.summary = "changed their sheet: " + summary;
+    } else if (op == "buildDraft" && c.buildState == "building" && j.contains("draft") && j["draft"].is_object()) {
+        std::string draft = j["draft"].dump();
+        if (draft.size() > 200000) return PlayerActionResult{};
+        c.buildDraft = std::move(draft); // no toast: it's saved as they go
+    } else if (op == "buildSubmit" && c.buildState == "building" && j.contains("character") &&
+               j["character"].is_object()) {
+        applySheetEdit(c, j["character"]);
+        const std::string name = trim(text(j["character"], "name", 80)); // the builder names it
+        if (!name.empty()) c.name = name;
+        c.buildState = "pending";
+        c.buildNote.clear();
+        r.summary = "finished building their character: it waits for your approval on the Characters page";
     } else if (op == "roll") {
         r.changed = false;
         r.rollFormula = text(j, "formula", 100);

@@ -103,6 +103,12 @@ struct Character {
     std::string ddbId;       // D&D Beyond character id, when imported
     std::string portrait;    // image URL, a file next to the character ("portraits/Icarus.jpeg") or an absolute path
     std::string playerToken; // secret part of the player's web page link ("" = no link yet)
+    // Character builder: "building" while the player makes it on their page, "pending" until the DM
+    // approves it, "" for a finished sheet.
+    std::string buildState;
+    std::string buildNote;  // the DM's note when sending it back
+    std::string buildRules; // JSON: builderRules() below
+    std::string buildDraft; // JSON: the builder page's progress
 
     // Scores and proficiencies
     std::array<int, 6> abilities{10, 10, 10, 10, 10, 10};

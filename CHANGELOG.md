@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.32.1 - 2026-12-03
+
+- Character builder: slots, rules and approval (#209):
+  - **New character** asks whether the player builds it step by step or you fill in a blank sheet. For the builder you set the name (optional), player, 2014 or 2024 rules, starting level, which ability score methods are allowed (point buy, standard array, rolled, manual) and which books and homebrew show.
+  - The slot gets its player link right away: send it, or open it to build the character yourself. While it's being built the sheet shows the link and the rules (and "Fill it in by hand instead").
+  - The player's page runs the builder: steps from Basics to Review, saved as they go (a reload picks up where they were). The species, background, class, ability, equipment, spell and details steps fill in over the next updates.
+  - **Approval:** when the player finishes, the character waits on the Characters page; you check the sheet and approve it, or send it back with a note the player sees.
+  - Works through the cloud player pages too.
+
 ## 0.32.0 - 2026-12-03
 
 Release: homebrew workshop. A new Homebrew page keeps your world's own homebrew in one 5etools file (`<World>/DnD Toolbox/Homebrew.json`) that every campaign in the world loads: monsters (replacing the monster builder, still saved as stat block notes), items and generic item variants, spells, feats, classes, subclasses, species and backgrounds, each with a form, a live preview, a JSON tab and tag buttons. Start blank or copy any entry; import and export the file; the downloadable homebrew browser moved here too. Level up uses the new feats, subclasses, homebrew casters and feature resources. See 0.31.1 to 0.31.8 for details.

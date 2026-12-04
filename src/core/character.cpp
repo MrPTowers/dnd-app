@@ -469,6 +469,12 @@ std::string characterToJson(const Character& c) {
     j["ddbId"] = c.ddbId;
     j["portrait"] = c.portrait;
     if (!c.playerToken.empty()) j["playerToken"] = c.playerToken;
+    if (!c.buildState.empty()) {
+        j["buildState"] = c.buildState;
+        if (!c.buildNote.empty()) j["buildNote"] = c.buildNote;
+        j["buildRules"] = nlohmann::ordered_json::parse(c.buildRules.empty() ? "{}" : c.buildRules, nullptr, false);
+        if (!c.buildDraft.empty()) j["buildDraft"] = nlohmann::ordered_json::parse(c.buildDraft, nullptr, false);
+    }
 
     nlohmann::ordered_json abilities, saves = nlohmann::ordered_json::array();
     for (std::size_t i = 0; i < 6; ++i) {
@@ -584,6 +590,10 @@ std::optional<Character> characterFromJson(const std::string& text) {
     read(j, "ddbId", c.ddbId);
     read(j, "portrait", c.portrait);
     read(j, "playerToken", c.playerToken);
+    read(j, "buildState", c.buildState);
+    read(j, "buildNote", c.buildNote);
+    if (j.contains("buildRules") && j["buildRules"].is_object()) c.buildRules = j["buildRules"].dump();
+    if (j.contains("buildDraft") && j["buildDraft"].is_object()) c.buildDraft = j["buildDraft"].dump();
 
     if (j.contains("abilities") && j["abilities"].is_object())
         for (std::size_t i = 0; i < 6; ++i) read(j["abilities"], kAbilityKeys[i], c.abilities[i]);

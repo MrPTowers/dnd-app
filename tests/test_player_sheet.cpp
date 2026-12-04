@@ -256,7 +256,7 @@ TEST(player_sheet_json_spell_and_feature_details) {
     const auto j = nlohmann::json::parse(dnd::playerSheetJson(c, {{"Fire Bolt", text}}, {}));
     const auto& s = j["character"]["spells"][0];
     CHECK(s["time"] == "1 action" && s["range"] == "120 feet" && s["school"] == "Evocation cantrip");
-    CHECK(s["attack"] == true && s["save"] == "" && s["dice"] == "1d10" && s["activation"] == 1);
+    CHECK(s["attack"] == true && s["save"].get<std::string>().empty() && s["dice"] == "1d10" && s["activation"] == 1);
     const auto& f = j["character"]["features"][0];
     CHECK(f["activation"] == 1 && f["group"] == 0);
 }
@@ -286,4 +286,28 @@ TEST(dm_notes_stay_off_the_player_page) {
     CHECK(dnd::playerSheetJson(c, {}, {}, false).find("House Vesper") == std::string::npos);
     const auto back = dnd::characterFromJson(dnd::characterToJson(c));
     CHECK(back && back->dmNotes == c.dmNotes);
+}
+
+TEST(character_builder_slot) {
+    dnd::Character c;
+    c.name = "New Character";
+    c.edition = 2024;
+    c.buildState = "building";
+    c.buildRules = R"({"level":3,"methods":["array","bogus"],"books":"core","otherHomebrew":false})";
+    const auto rules = dnd::builderRules(c);
+    CHECK(rules["level"] == 3 && rules["methods"] == nlohmann::json::array({"array"}) && rules["books"] == "core");
+    CHECK(rules["worldHomebrew"] == true && rules["otherHomebrew"] == false);
+    CHECK(dnd::builderRulesText(c) == "Level 3, 2024 rules, standard array, core books, world homebrew");
+    // Drafts are saved quietly; submitting applies the sheet and waits for the DM.
+    auto r = dnd::applyPlayerAction(c, R"({"op":"buildDraft","draft":{"step":"species","species":"Elf"}})");
+    CHECK(r.valid && r.changed && r.summary.empty() && c.buildDraft.find("Elf") != std::string::npos);
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->buildState == "building" && back->buildDraft == c.buildDraft &&
+          dnd::builderRules(*back)["level"] == 3);
+    r = dnd::applyPlayerAction(c, R"({"op":"buildSubmit","character":{"name":"Iri","species":"Elf"}})");
+    CHECK(r.valid && c.buildState == "pending" && c.species == "Elf" && c.name == "Iri" && !r.summary.empty());
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"buildDraft","draft":{}})").valid); // waits for the DM
+    // A finished sheet keeps no builder fields in its file.
+    c.buildState.clear();
+    CHECK(dnd::characterToJson(c).find("buildRules") == std::string::npos);
 }
