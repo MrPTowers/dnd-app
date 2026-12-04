@@ -98,6 +98,51 @@ json preparedRule(const RefEntry& e) {
     return nullptr;
 }
 
+// "2,2,3" -> [2,2,3].
+json numberList(const std::string& text) {
+    json out = json::array();
+    std::size_t start = 0;
+    while (start < text.size()) {
+        const auto comma = std::min(text.find(',', start), text.size());
+        out.push_back(std::atoi(text.substr(start, comma - start).c_str()));
+        start = comma + 1;
+    }
+    return out;
+}
+
+// The class table's number columns ({"Rages":[2,2,3,...]}) and spell counts by level.
+void addTables(json& out, const RefEntry& e) {
+    json tables = json::object();
+    for (const auto& [k, v] : e.filters)
+        if (k.rfind("table:", 0) == 0) tables[k.substr(6)] = numberList(v);
+    out["tables"] = tables;
+    const auto cantrips = e.filters.find("progression:cantrips");
+    out["cantrips"] = cantrips == e.filters.end() ? json() : numberList(cantrips->second);
+    const auto known = e.filters.find("progression:known");
+    out["known"] = known == e.filters.end() ? json() : numberList(known->second);
+}
+
+// Feats for the ASI step: name, category, prerequisite and ability increase as 5etools has them.
+json featList(const ReferenceData& data, int edition) {
+    json out = json::array();
+    for (const auto& e : data.entries) {
+        if (e.kind != RefKind::Feat || e.name == "Ability Score Improvement") continue;
+        if (edition == 2024 ? e.reprinted : e.edition() == 2024) continue;
+        json f{{"name", e.name}, {"source", e.source}, {"category", e.subtitle}, {"text", nodesMarkdown(e.body)}};
+        const auto field = [&](const char* key) -> json {
+            const auto it = e.filters.find(key);
+            if (it == e.filters.end()) return nullptr;
+            const json parsed = json::parse(it->second, nullptr, false);
+            return parsed.is_discarded() ? json() : parsed;
+        };
+        f["pre"] = field("pre");
+        f["ability"] = field("ability");
+        f["repeatable"] = e.filters.count("repeatable") > 0;
+        out.push_back(f);
+    }
+    return out;
+}
+
 json classJson(const RefEntry& e, int maxLevel, const std::string& subclass) {
     json subs = json::array();
     // The level the subclass is chosen at: its first feature (only this edition's subclasses count:
@@ -135,14 +180,16 @@ json classJson(const RefEntry& e, int maxLevel, const std::string& subclass) {
         const int upTo = mine ? maxLevel : std::min(maxLevel, subclassLevel);
         subs.push_back({{"name", name}, {"source", source}, {"features", features(n.children, upTo)}});
     }
-    return {{"name", e.name},
-            {"source", e.source},
-            {"edition", e.edition()},
-            {"hitDie", hitDie(e)},
-            {"subclassLevel", subclassLevel},
-            {"prepared", preparedRule(e)},
-            {"features", features(e.body, maxLevel)},
-            {"subclasses", subs}};
+    json out{{"name", e.name},
+             {"source", e.source},
+             {"edition", e.edition()},
+             {"hitDie", hitDie(e)},
+             {"subclassLevel", subclassLevel},
+             {"prepared", preparedRule(e)},
+             {"features", features(e.body, maxLevel)},
+             {"subclasses", subs}};
+    addTables(out, e);
+    return out;
 }
 
 json spellList(const ReferenceData& data, const std::string& className, int edition) {
@@ -220,7 +267,9 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
     // Every spell of each edition ("<edition>|*"): the fallback for a class without a list (a homebrew
     // caster, or a subclass that casts from a class that doesn't).
     for (const int edition : editions) spells[std::to_string(edition) + "|*"] = spellList(data, "*", edition);
-    return json{{"classes", classes}, {"spells", spells}}.dump();
+    json feats = json::object();
+    for (const int edition : editions) feats[std::to_string(edition)] = featList(data, edition);
+    return json{{"classes", classes}, {"spells", spells}, {"feats", feats}}.dump();
 }
 
 } // namespace dnd
