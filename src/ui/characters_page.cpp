@@ -257,22 +257,63 @@ std::string d20(int bonus) {
 }
 constexpr const char* kAdvantageTip = "\nShift-click: advantage, Ctrl-click: disadvantage";
 
-void newCharacter(SheetState& s) {
+// The "New character" dialog: a builder slot with its rules, or a blank sheet.
+struct NewCharacterForm {
+    bool open = false;
+    int mode = 0; // 0 = the player builds it step by step, 1 = a blank sheet
+    std::string name, player;
+    int edition = 2024;
+    int level = 1;
+    bool methods[4] = {true, true, true, true}; // builderMethods() order
+    int books = 0;                              // 0 = all books, 1 = core books
+    bool worldHomebrew = true, otherHomebrew = true;
+};
+
+NewCharacterForm& newForm() {
+    static NewCharacterForm f;
+    return f;
+}
+
+void newCharacter(SheetState& /*s*/) {
+    NewCharacterForm& f = newForm();
+    const NewCharacterForm defaults;
+    f = defaults;
+    f.open = true;
+}
+
+void createCharacter(SheetState& s, const NewCharacterForm& f) {
     dnd::Character c;
+    const bool builder = f.mode == 0;
     int n = 1;
+    const std::string base = dnd::trim(f.name).empty() ? std::string("New Character") : dnd::trim(f.name);
     do {
-        c.name = "New Character" + (n > 1 ? " " + std::to_string(n) : std::string());
+        c.name = base + (n > 1 ? " " + std::to_string(n) : std::string());
         ++n;
     } while (std::any_of(s.characters.begin(), s.characters.end(),
                          [&c](const auto& other) { return other.name == c.name; }));
-    c.classes = {{"Fighter", "", 1, 10, 0}};
+    c.player = dnd::trim(f.player);
+    c.edition = f.edition;
+    if (builder) { // the player makes it on their page
+        c.buildState = "building";
+        c.playerToken = dnd::newPlayerToken();
+        nlohmann::json rules{{"level", f.level},
+                             {"methods", nlohmann::json::array()},
+                             {"books", f.books == 1 ? "core" : "all"},
+                             {"worldHomebrew", f.worldHomebrew},
+                             {"otherHomebrew", f.otherHomebrew}};
+        for (std::size_t i = 0; i < dnd::builderMethods().size(); ++i)
+            if (f.methods[i]) rules["methods"].push_back(dnd::builderMethods()[i]);
+        c.buildRules = rules.dump();
+    } else {
+        c.classes = {{"Fighter", "", 1, 10, 0}};
+    }
     dnd::FileStamp stamp;
     std::string error;
     if (campaigns().campaign->saveCharacter(c, stamp, true, &error) == dnd::SaveResult::Saved) {
         campaigns().reload();
         reload(s);
         s.selected = c.name;
-        s.editing = true;
+        s.editing = !builder;
         AskForPcNote(c.name);
     } else {
         Toast("Couldn't create the character: " + error, ToastKind::Error);
@@ -298,8 +339,11 @@ void DrawList(SheetState& s) {
         const ImVec2 max = ImGui::GetItemRectMax();
         ImDrawList* draw = ImGui::GetWindowDrawList();
         draw->PushClipRect(min, ImVec2(max.x - 4, max.y), true);
-        draw->AddText(ImVec2(min.x + 6, min.y + ImGui::GetFontSize() * 1.15f), ImGui::GetColorU32(p.textMuted),
-                      c.classLine().c_str());
+        const std::string line = c.buildState == "building"  ? ICON_FA_HAMMER " Being built"
+                                 : c.buildState == "pending" ? ICON_FA_HOURGLASS_HALF " Waiting for your approval"
+                                                             : c.classLine();
+        draw->AddText(ImVec2(min.x + 6, min.y + ImGui::GetFontSize() * 1.15f),
+                      ImGui::GetColorU32(c.buildState.empty() ? p.textMuted : p.warning), line.c_str());
         draw->PopClipRect();
         // At a glance: AC on the name's row, and a thin HP bar along the bottom.
         const float em = ImGui::GetFontSize();
@@ -2724,6 +2768,15 @@ void CharactersTick() {
         const auto index = static_cast<std::size_t>(it - s.characters.begin());
         const dnd::PlayerActionResult result = dnd::applyPlayerAction(c, action.body);
         if (!result.valid) continue;
+        // A built character's new name must not take over another character's file.
+        const auto taken = [&s, &c](const std::string& name) {
+            return std::any_of(s.characters.begin(), s.characters.end(),
+                               [&](const auto& other) { return &other != &c && other.name == name; });
+        };
+        if (taken(c.name)) {
+            const std::string base = c.name;
+            for (int n = 2; taken(c.name); ++n) c.name = base + " " + std::to_string(n);
+        }
         std::vector<std::string> made;
         if (action.offline) { // the cloud rolled it already; casts roll nothing while away
             if (!action.rolled.empty()) {
@@ -2886,6 +2939,121 @@ void DrawPartyWindow(ToolContext& ctx) {
     ImGui::End();
 }
 
+void DrawNewCharacterDialog(SheetState& s) {
+    NewCharacterForm& f = newForm();
+    if (std::exchange(f.open, false)) ImGui::OpenPopup("New character");
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 30, 0), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("New character", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+    const Palette& p = palette();
+    const float label = ImGui::GetFontSize() * 9;
+    const auto row = [label](const char* text) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(palette().textMuted, "%s", text);
+        ImGui::SameLine(label);
+    };
+    ImGui::RadioButton("The player builds it step by step", &f.mode, 0);
+    ImGui::RadioButton("A blank sheet to fill in by hand", &f.mode, 1);
+    ImGui::Spacing();
+    row("Name");
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::InputTextWithHint("##name", f.mode == 0 ? "the player can pick it" : "New Character", &f.name);
+    row("Player");
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::InputText("##player", &f.player);
+    row("Rules");
+    ImGui::RadioButton("2024", &f.edition, 2024);
+    ImGui::SameLine();
+    ImGui::RadioButton("2014", &f.edition, 2014);
+    if (f.mode == 0) {
+        row("Starting level");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        if (ImGui::InputInt("##level", &f.level)) f.level = std::clamp(f.level, 1, 20);
+        static const char* const methodNames[] = {"Point buy", "Standard array", "Rolled (4d6)", "Manual"};
+        row("Ability scores");
+        for (int i = 0; i < 4; ++i) {
+            if (i == 2)
+                row("");
+            else if (i)
+                ImGui::SameLine(label + ImGui::GetFontSize() * 9);
+            ImGui::Checkbox(methodNames[i], &f.methods[i]);
+        }
+        row("Books");
+        ImGui::RadioButton("All", &f.books, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("Core rules only", &f.books, 1);
+        row("Homebrew");
+        ImGui::Checkbox("The world's own", &f.worldHomebrew);
+        ImGui::SameLine();
+        ImGui::Checkbox("Other enabled homebrew", &f.otherHomebrew);
+        ImGui::Spacing();
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextColored(p.textMuted, "You get the player's link to send them; you can also open it to build the "
+                                        "character yourself. When they finish, you approve it here.");
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::Spacing();
+    const bool anyMethod =
+        f.mode == 1 || std::any_of(std::begin(f.methods), std::end(f.methods), [](bool b) { return b; });
+    ImGui::BeginDisabled(!anyMethod);
+    if (ui::PrimaryButton(ICON_FA_USER_PLUS "  Create")) {
+        createCharacter(s, f);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+// A builder slot: the player link while they build it, or the DM's approval once they're done.
+void DrawBuilderCard(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    ui::BeginPanel("builder_card", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
+    if (c.buildState == "building") {
+        ImGui::TextColored(p.accent, ICON_FA_HAMMER "  %s is being built",
+                           c.player.empty() ? "This character" : (c.player + "'s character").c_str());
+        ImGui::TextColored(p.textMuted, "%s", dnd::builderRulesText(c).c_str());
+        if (!c.buildNote.empty()) ImGui::TextWrapped("Sent back with your note: %s", c.buildNote.c_str());
+        ImGui::Spacing();
+        DrawPlayerLink(s, c);
+        ImGui::Spacing();
+        if (ImGui::Button("Fill it in by hand instead")) {
+            c.buildState.clear();
+            c.buildNote.clear();
+            c.buildDraft.clear();
+            c.buildRules.clear();
+            if (c.classes.empty()) c.classes = {{"Fighter", "", 1, 10, 0}};
+            s.editing = true;
+            markDirty(s);
+        }
+    } else {
+        ImGui::TextColored(p.warning, ICON_FA_HOURGLASS_HALF "  %s finished building: check the sheet below",
+                           c.player.empty() ? "The player" : c.player.c_str());
+        ImGui::TextColored(p.textMuted, "%s  ·  %s", c.classLine().c_str(), dnd::builderRulesText(c).c_str());
+        static std::string note;
+        if (ui::PrimaryButton(ICON_FA_CHECK "  Approve")) {
+            c.buildState.clear();
+            c.buildNote.clear();
+            c.buildDraft.clear();
+            c.buildRules.clear();
+            markDirty(s);
+            Toast(c.name + " is ready to play", ToastKind::Success);
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
+        ImGui::InputTextWithHint("##sendback_note", "What to change (optional)", &note);
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Send back")) {
+            c.buildState = "building";
+            c.buildNote = dnd::trim(note);
+            note.clear();
+            markDirty(s);
+            Toast("Sent back to " + (c.player.empty() ? c.name : c.player), ToastKind::Info);
+        }
+    }
+    ui::EndPanel();
+}
+
 void DrawCharactersPage(ToolContext& ctx) {
     SheetState& s = state();
     const Palette& p = palette();
@@ -2896,6 +3064,7 @@ void DrawCharactersPage(ToolContext& ctx) {
     }
     if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
     DrawPcNotePrompt(s);
+    DrawNewCharacterDialog(s);
     if (getenv("DND_CHANGES") && ImGui::GetFrameCount() == 5) OpenCharacterSheet(getenv("DND_CHANGES"));
     if (const auto wanted = TakeCharacterToOpen(); !wanted.empty()) {
         s.selected = wanted;
@@ -2941,42 +3110,48 @@ void DrawCharactersPage(ToolContext& ctx) {
 
     DrawSheetHeader(s, c, index);
     ImGui::Spacing();
-    if (s.editing) {
-        DrawIdentity(s, c);
+    if (!c.buildState.empty()) {
+        DrawBuilderCard(s, c);
         ImGui::Spacing();
     }
+    if (c.buildState != "building") {
+        if (s.editing) {
+            DrawIdentity(s, c);
+            ImGui::Spacing();
+        }
 
-    ImGui::Spacing();
-    DrawCombatNumbers(s, c, ctx.dpiScale);
-    ImGui::Spacing();
-    DrawScores(s, c);
-    ImGui::Spacing();
-    DrawSkills(s, c);
-    ImGui::Spacing();
+        ImGui::Spacing();
+        DrawCombatNumbers(s, c, ctx.dpiScale);
+        ImGui::Spacing();
+        DrawScores(s, c);
+        ImGui::Spacing();
+        DrawSkills(s, c);
+        ImGui::Spacing();
 
-    if (ImGui::BeginTabBar("sheet_tabs")) {
-        if (ImGui::BeginTabItem(ICON_FA_KHANDA "  Actions")) {
-            DrawActions(s, c);
-            ImGui::EndTabItem();
+        if (ImGui::BeginTabBar("sheet_tabs")) {
+            if (ImGui::BeginTabItem(ICON_FA_KHANDA "  Actions")) {
+                DrawActions(s, c);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem(ICON_FA_WAND_SPARKLES "  Spells")) {
+                DrawSpells(s, c, ctx);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem(ICON_FA_SACK_DOLLAR "  Inventory")) {
+                DrawInventory(s, c);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem(ICON_FA_SCROLL "  Features")) {
+                DrawFeatures(s, c, ctx);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem(ICON_FA_FEATHER "  Notes")) {
+                DrawNotes(s, c);
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
         }
-        if (ImGui::BeginTabItem(ICON_FA_WAND_SPARKLES "  Spells")) {
-            DrawSpells(s, c, ctx);
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem(ICON_FA_SACK_DOLLAR "  Inventory")) {
-            DrawInventory(s, c);
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem(ICON_FA_SCROLL "  Features")) {
-            DrawFeatures(s, c, ctx);
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem(ICON_FA_FEATHER "  Notes")) {
-            DrawNotes(s, c);
-            ImGui::EndTabItem();
-        }
-        ImGui::EndTabBar();
-    }
+    } // not while the player builds it
     ImGui::EndChild();
     if (showFeed) {
         ImGui::SameLine();

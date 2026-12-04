@@ -10,6 +10,8 @@
 
 #include "core/lan_server.h"
 
+#include <nlohmann/json.hpp>
+
 #include <map>
 #include <memory>
 #include <string>
@@ -24,6 +26,14 @@ const char* playerPageHtml();
 
 // A new secret for a player link: 16 letters and digits.
 std::string newPlayerToken();
+
+// The ability score methods the character builder knows ("pointbuy", "array", "roll", "manual").
+const std::vector<std::string>& builderMethods();
+// A builder slot's rules (Character::buildRules) with the defaults filled in:
+// {"level": 1, "methods": [...], "books": "all" | "core", "worldHomebrew": true, "otherHomebrew": true}.
+nlohmann::json builderRules(const Character& c);
+// "Level 1, 2024 rules, point buy or standard array, core books and world homebrew".
+std::string builderRulesText(const Character& c);
 
 // The sheet as the player page reads it: the character (without file paths or links) plus the
 // derived numbers. `spellText` maps a spell name to its details (markdown); `rolls` are the

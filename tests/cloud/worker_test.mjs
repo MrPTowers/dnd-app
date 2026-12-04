@@ -59,6 +59,16 @@ function sheet(name) {
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+test('character builder drafts and submit', () => {
+  const c = sheet('A').character;
+  assert.ok(!applyAction(c, { op: 'buildDraft', draft: { step: 1 } })); // not a builder slot
+  c.buildState = 'building';
+  assert.ok(applyAction(c, { op: 'buildDraft', draft: { step: 2 } }) && c.buildDraft.step === 2);
+  assert.ok(applyAction(c, { op: 'buildSubmit', character: { name: 'A', species: 'Elf' } }));
+  assert.ok(c.buildState === 'pending' && c.species === 'Elf');
+  assert.ok(!applyAction(c, { op: 'buildDraft', draft: { step: 3 } })); // waits for the DM now
+});
+
 test('rules match the app', () => {
   const c = sheet('A').character;
   assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 15);

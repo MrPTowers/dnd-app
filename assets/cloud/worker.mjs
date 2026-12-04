@@ -465,6 +465,18 @@ export function applyAction(c, a) {
       if (!a.character || typeof a.character !== 'object') return false;
       editSheet(c, a.character);
       return true;
+    case 'buildDraft': // the character builder's progress (core applyPlayerAction)
+      if (c.buildState !== 'building' || !a.draft || typeof a.draft !== 'object' || Array.isArray(a.draft)) return false;
+      if (JSON.stringify(a.draft).length > 200000) return false;
+      c.buildDraft = a.draft;
+      return true;
+    case 'buildSubmit':
+      if (c.buildState !== 'building' || !a.character || typeof a.character !== 'object') return false;
+      editSheet(c, a.character);
+      if (typeof a.character.name === 'string' && a.character.name.trim()) c.name = a.character.name.trim().slice(0, 80);
+      c.buildState = 'pending';
+      c.buildNote = '';
+      return true;
     case 'roll':
       return typeof a.formula === 'string' && a.formula.length > 0;
     case 'cast': {
