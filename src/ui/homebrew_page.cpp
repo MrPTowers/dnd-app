@@ -156,6 +156,8 @@ struct Editor {
     std::string entriesText;
     bool entriesPlain = true;
     int entriesCursor = 0;
+    std::string higherText;   // spells: "At higher levels"
+    std::string subclassText; // spells: "Cleric: Light Domain, ..."
 };
 
 struct CopyPicker {
@@ -764,6 +766,18 @@ void syncRaw(Editor& e) {
     e.entriesText.clear();
     e.entriesPlain = true;
     const json& obj = e.prop == "magicvariant" && e.formOk ? e.raw.value("inherits", json::object()) : e.raw;
+    e.higherText.clear();
+    e.subclassText.clear();
+    if (e.formOk && e.prop == "spell") {
+        for (const auto& h : e.raw.value("entriesHigherLevel", json::array()))
+            for (const auto& p : h.is_object() ? h.value("entries", json::array()) : json::array())
+                if (p.is_string()) e.higherText += (e.higherText.empty() ? "" : "\n\n") + p.get<std::string>();
+        const json cls = e.raw.value("classes", json::object());
+        for (const auto& sc : cls.is_object() ? cls.value("fromSubclass", json::array()) : json::array())
+            if (sc.is_object() && sc.contains("class") && sc.contains("subclass"))
+                e.subclassText += (e.subclassText.empty() ? "" : ", ") + sc["class"].value("name", "") + ": " +
+                                  sc["subclass"].value("name", "");
+    }
     if (e.formOk)
         for (const auto& p : obj.value("entries", json::array())) {
             if (!p.is_string())
@@ -1019,6 +1033,330 @@ void DrawItemForm(Editor& e) {
     }
 }
 
+json paragraphsOf(const std::string& text) {
+    json out = json::array();
+    std::string part;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) {
+        if (dnd::trim(line).empty()) {
+            if (!dnd::trim(part).empty()) out.push_back(dnd::trim(part));
+            part.clear();
+        } else {
+            part += (part.empty() ? "" : " ") + line;
+        }
+    }
+    if (!dnd::trim(part).empty()) out.push_back(dnd::trim(part));
+    return out;
+}
+
+// A list of strings ("fire, cold") as one text field.
+bool keyList(json& obj, const char* key, const char* label, const char* hint) {
+    formRow(label);
+    std::string v;
+    for (const auto& x : obj.value(key, json::array()))
+        if (x.is_string()) v += (v.empty() ? "" : ", ") + x.get<std::string>();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (!ImGui::InputTextWithHint((std::string("##") + key).c_str(), hint, &v)) return false;
+    json list = json::array();
+    std::istringstream in(v);
+    for (std::string part; std::getline(in, part, ',');)
+        if (!dnd::trim(part).empty()) list.push_back(dnd::toLower(dnd::trim(part)));
+    if (list.empty())
+        obj.erase(key);
+    else
+        obj[key] = list;
+    return true;
+}
+
+bool spellTime(json& j, float narrow) {
+    bool c = false;
+    json& t = j["time"];
+    if (!t.is_array() || t.empty() || !t[0].is_object()) t = json::array({{{"number", 1}, {"unit", "action"}}});
+    formRow("Casting time");
+    int n = t[0].value("number", 1);
+    ImGui::SetNextItemWidth(narrow);
+    if (ImGui::InputInt("##timen", &n)) {
+        t[0]["number"] = std::max(1, n);
+        c = true;
+    }
+    ImGui::SameLine();
+    static const char* const units[] = {"action", "bonus", "reaction", "minute", "hour"};
+    static const char* const unitNames[] = {"Action", "Bonus action", "Reaction", "Minute(s)", "Hour(s)"};
+    int u = 0;
+    for (int i = 0; i < 5; ++i)
+        if (t[0].value("unit", "action") == units[i]) u = i;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    if (ImGui::Combo("##timeu", &u, unitNames, 5)) {
+        t[0]["unit"] = units[u];
+        c = true;
+    }
+    if (u == 2) c = keyText(t[0], "condition", "Reaction trigger", "which you take when...") || c;
+    return c;
+}
+
+bool spellRange(json& j, float narrow) {
+    json& r = j["range"];
+    if (!r.is_object()) r = {{"type", "point"}, {"distance", {{"type", "feet"}, {"amount", 60}}}};
+    static const char* const shapes[] = {
+        "Distance",    "Self",        "Touch",         "Sight",       "Unlimited",
+        "Cone (self)", "Line (self)", "Radius (self)", "Cube (self)", "Emanation (self)"};
+    static const char* const areas[] = {"cone", "line", "radius", "cube", "emanation"};
+    static const char* const points[] = {"", "self", "touch", "sight", "unlimited"};
+    const std::string type = r.value("type", "point");
+    const json dist = r.value("distance", json::object());
+    const std::string dtype = dist.value("type", "feet");
+    int shape = 0;
+    if (type == "point")
+        for (int i = 1; i < 5; ++i)
+            if (dtype == points[i]) shape = i;
+    for (int i = 0; i < 5; ++i)
+        if (type == areas[i] || (i == 2 && type == "sphere")) shape = 5 + i;
+    formRow("Range");
+    int amount = dist.value("amount", 60);
+    bool miles = dtype == "miles";
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11);
+    bool changed = ImGui::Combo("##shape", &shape, shapes, 10);
+    if (shape == 0 || shape >= 5) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(narrow);
+        changed = ImGui::InputInt("##amount", &amount, 0) || changed;
+        ImGui::SameLine();
+        if (shape == 0)
+            changed = ImGui::Checkbox("miles", &miles) || changed;
+        else
+            ImGui::TextUnformatted("ft.");
+    }
+    if (!changed) return false;
+    amount = std::max(1, amount);
+    if (shape == 0)
+        r = {{"type", "point"}, {"distance", {{"type", miles ? "miles" : "feet"}, {"amount", amount}}}};
+    else if (shape < 5)
+        r = {{"type", "point"}, {"distance", {{"type", points[shape]}}}};
+    else
+        r = {{"type", areas[shape - 5]}, {"distance", {{"type", "feet"}, {"amount", amount}}}};
+    return true;
+}
+
+bool spellComponents(json& j) {
+    bool c = false;
+    json& comp = j["components"];
+    if (!comp.is_object()) comp = json::object();
+    formRow("Components");
+    bool v = comp.value("v", false), s = comp.value("s", false), m = comp.contains("m");
+    bool changed = ImGui::Checkbox("V", &v);
+    ImGui::SameLine();
+    changed = ImGui::Checkbox("S", &s) || changed;
+    ImGui::SameLine();
+    changed = ImGui::Checkbox("M", &m) || changed;
+    if (changed) {
+        c = true;
+        const auto flag = [&comp](const char* key, bool on) {
+            if (on)
+                comp[key] = true;
+            else
+                comp.erase(key);
+        };
+        flag("v", v);
+        flag("s", s);
+        if (m && !comp.contains("m")) comp["m"] = "a pinch of ash";
+        if (!m) comp.erase("m");
+    }
+    if (!comp.contains("m")) return c;
+    json mat =
+        comp["m"].is_object() ? comp["m"] : json{{"text", comp["m"].is_string() ? comp["m"].get<std::string>() : ""}};
+    bool edited = keyText(mat, "text", "Material", "a diamond worth 300+ GP, which the spell consumes");
+    edited = keyInt(mat, "cost", "Cost (gp)", 100) || edited;
+    formRow("Consumed");
+    bool consume = mat.value("consume", false);
+    if (ImGui::Checkbox("The spell consumes it", &consume)) {
+        edited = true;
+        if (consume)
+            mat["consume"] = true;
+        else
+            mat.erase("consume");
+    }
+    if (edited) {
+        c = true;
+        comp["m"] = mat.size() == 1 && mat.contains("text") ? mat["text"] : mat;
+    }
+    return c;
+}
+
+bool spellDuration(json& j, float narrow) {
+    bool c = false;
+    json& d = j["duration"];
+    if (!d.is_array() || d.empty() || !d[0].is_object()) d = json::array({{{"type", "instant"}}});
+    static const char* const kinds[] = {"Instantaneous", "Timed", "Until dispelled", "Special"};
+    static const char* const codes[] = {"instant", "timed", "permanent", "special"};
+    int kind = 0;
+    for (int i = 0; i < 4; ++i)
+        if (d[0].value("type", "instant") == codes[i]) kind = i;
+    formRow("Duration");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    if (ImGui::Combo("##dkind", &kind, kinds, 4)) {
+        c = true;
+        d[0] = {{"type", codes[kind]}};
+        if (kind == 1) d[0]["duration"] = {{"type", "minute"}, {"amount", 1}};
+        if (kind == 2) d[0]["ends"] = json::array({"dispel"});
+    }
+    if (kind != 1) return c;
+    json& span = d[0]["duration"];
+    if (!span.is_object()) span = {{"type", "minute"}, {"amount", 1}};
+    ImGui::SameLine();
+    int amount = span.value("amount", 1);
+    ImGui::SetNextItemWidth(narrow);
+    if (ImGui::InputInt("##damount", &amount, 0)) {
+        span["amount"] = std::max(1, amount);
+        c = true;
+    }
+    ImGui::SameLine();
+    static const char* const spans[] = {"round", "minute", "hour", "day"};
+    int si = 1;
+    for (int i = 0; i < 4; ++i)
+        if (span.value("type", "minute") == spans[i]) si = i;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+    if (ImGui::Combo("##dspan", &si, spans, 4)) {
+        span["type"] = spans[si];
+        c = true;
+    }
+    formRow("Concentration");
+    bool conc = d[0].value("concentration", false);
+    if (ImGui::Checkbox("Needs concentration", &conc)) {
+        c = true;
+        if (conc)
+            d[0]["concentration"] = true;
+        else
+            d[0].erase("concentration");
+    }
+    return c;
+}
+
+bool spellLists(Editor& e, json& j) {
+    bool c = false;
+    json& cls = j["classes"];
+    if (!cls.is_object()) cls = json::object();
+    json from = cls.value("fromClassList", json::array());
+    std::vector<std::pair<std::string, std::string>> classes; // name, source
+    const auto known = [&classes](const std::string& name) {
+        return std::any_of(classes.begin(), classes.end(), [&name](const auto& x) { return x.first == name; });
+    };
+    if (const dnd::ReferenceData* data = LoadedReference())
+        for (const auto& r : data->entries)
+            if (r.kind == dnd::RefKind::Class && r.name.find(':') == std::string::npos &&
+                r.source.rfind("UA", 0) != 0 && !known(r.name))
+                classes.emplace_back(r.name, r.source);
+    for (const auto& x : from)
+        if (x.is_object() && !known(x.value("name", "")))
+            classes.emplace_back(x.value("name", ""), x.value("source", ""));
+    std::sort(classes.begin(), classes.end());
+    const float col = ImGui::GetFontSize() * 9.5f;
+    const int cols = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / col));
+    int n = 0;
+    for (const auto& [name, source] : classes) {
+        bool on = std::any_of(from.begin(), from.end(),
+                              [&name](const json& x) { return x.is_object() && x.value("name", "") == name; });
+        if (n % cols) ImGui::SameLine(col * static_cast<float>(n % cols));
+        ++n;
+        if (ImGui::Checkbox(name.c_str(), &on)) {
+            c = true;
+            json next = json::array();
+            for (const auto& x : from)
+                if (!(x.is_object() && x.value("name", "") == name)) next.push_back(x);
+            if (on) next.push_back({{"name", name}, {"source", source}});
+            from = next;
+            if (next.empty())
+                cls.erase("fromClassList");
+            else
+                cls["fromClassList"] = next;
+        }
+    }
+    if (classes.empty()) ImGui::TextColored(palette().textMuted, "The 5etools data is loading...");
+    formRow("Subclasses");
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::InputTextWithHint("##subclasses", "Cleric: Light Domain, Warlock: The Fiend", &e.subclassText)) {
+        c = true;
+        json subs = json::array();
+        std::istringstream in(e.subclassText);
+        for (std::string part; std::getline(in, part, ',');) {
+            const auto colon = part.find(':');
+            if (colon == std::string::npos) continue;
+            const std::string className = dnd::trim(part.substr(0, colon)), sub = dnd::trim(part.substr(colon + 1));
+            if (className.empty() || sub.empty()) continue;
+            std::string source = "PHB";
+            for (const auto& [name, src] : classes)
+                if (dnd::equalsIgnoreCase(name, className)) source = src;
+            subs.push_back({{"class", {{"name", className}, {"source", source}}},
+                            {"subclass", {{"name", sub}, {"shortName", sub}, {"source", source}}}});
+        }
+        if (subs.empty())
+            cls.erase("fromSubclass");
+        else
+            cls["fromSubclass"] = subs;
+    }
+    if (cls.empty()) j.erase("classes");
+    return c;
+}
+
+void DrawSpellForm(Editor& e) {
+    syncRaw(e);
+    if (!e.formOk) {
+        ImGui::TextColored(palette().warning, "The form can't read this JSON yet: fix it in the JSON tab.");
+        return;
+    }
+    ImGui::BeginChild("##spellform", ImVec2(0, 0));
+    json& j = e.raw;
+    const float narrow = ImGui::GetFontSize() * 6;
+    bool c = keyText(j, "name", "Name");
+    formRow("Level");
+    int level = j.value("level", 1);
+    ImGui::SetNextItemWidth(narrow);
+    if (ImGui::InputInt("##level", &level)) {
+        j["level"] = std::clamp(level, 0, 9);
+        c = true;
+    }
+    ImGui::SameLine();
+    ImGui::TextColored(palette().textMuted, "%s", j.value("level", 1) == 0 ? "cantrip" : "");
+    static const std::vector<std::pair<std::string, std::string>> schools = {
+        {"A", "Abjuration"}, {"C", "Conjuration"}, {"D", "Divination"}, {"E", "Enchantment"},
+        {"V", "Evocation"},  {"I", "Illusion"},    {"N", "Necromancy"}, {"T", "Transmutation"}};
+    c = keyCombo(j, "school", "School", schools) || c;
+    c = spellTime(j, narrow) || c;
+    c = spellRange(j, narrow) || c;
+    c = spellComponents(j) || c;
+    c = spellDuration(j, narrow) || c;
+    formRow("Ritual");
+    bool ritual = j.contains("meta") && j["meta"].is_object() && j["meta"].value("ritual", false);
+    if (ImGui::Checkbox("Can be cast as a ritual", &ritual)) {
+        c = true;
+        if (ritual) {
+            j["meta"]["ritual"] = true;
+        } else if (j.contains("meta")) {
+            j["meta"].erase("ritual");
+            if (j["meta"].empty()) j.erase("meta");
+        }
+    }
+    c = keyList(j, "damageInflict", "Damage types", "fire, radiant") || c;
+    c = keyList(j, "savingThrow", "Saving throws", "dexterity") || c;
+    ui::SectionLabel("Spell lists");
+    c = spellLists(e, j) || c;
+    c = description(e, j) || c;
+    ui::SectionLabel("At higher levels");
+    if (ImGui::InputTextMultiline("##higher", &e.higherText, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 4))) {
+        c = true;
+        const json paragraphs = paragraphsOf(e.higherText);
+        if (paragraphs.empty())
+            j.erase("entriesHigherLevel");
+        else
+            j["entriesHigherLevel"] =
+                json::array({{{"type", "entries"}, {"name", "At Higher Levels"}, {"entries", paragraphs}}});
+    }
+    ImGui::EndChild();
+    if (c) {
+        e.text = editorText(j);
+        e.formOf = e.text;
+    }
+}
+
 void DrawVariantForm(Editor& e) {
     syncRaw(e);
     if (!e.formOk) {
@@ -1125,6 +1463,10 @@ void DrawEditor(ToolContext& ctx, PageState& s, WorldBrew& b) {
             DrawItemForm(e);
             ImGui::EndTabItem();
         }
+        if (e.prop == "spell" && ImGui::BeginTabItem("Form")) {
+            DrawSpellForm(e);
+            ImGui::EndTabItem();
+        }
         if (e.prop == "magicvariant" && ImGui::BeginTabItem("Form")) {
             DrawVariantForm(e);
             ImGui::EndTabItem();
@@ -1208,6 +1550,8 @@ std::string WorldHomebrewText() {
     b.served = b.version;
     return b.file.size() ? b.file.dump() : "";
 }
+
+int WorldHomebrewVersion() { return brew().version; }
 
 bool WorldHomebrewHas(const std::string& prop, const std::string& name) {
     WorldBrew& b = brew();

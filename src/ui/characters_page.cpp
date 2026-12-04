@@ -2805,7 +2805,8 @@ void CharactersTick() {
     }
     // What Level up on the player pages needs (rebuilt when the party's classes change).
     if (const dnd::ReferenceData* data = LoadedReference()) {
-        const std::string signature = dnd::levelUpSignature(s.characters) + "@" + std::to_string(data->entries.size());
+        const std::string signature = dnd::levelUpSignature(s.characters) + "@" + std::to_string(data->entries.size()) +
+                                      "@" + std::to_string(WorldHomebrewVersion());
         if (signature != s.levelUpSignature) {
             s.levelUpSignature = signature;
             auto json = std::make_shared<const std::string>(dnd::levelUpDataJson(*data, s.characters));

@@ -160,6 +160,7 @@ void DrawHomebrewPage(ToolContext& ctx);
 std::string WorldHomebrewText(); // its JSON for the data loaders ("" when it's empty)
 void AddWorldHomebrewSource(std::map<std::string, std::string>& sources);
 void WorldHomebrewTick();
+int WorldHomebrewVersion(); // changes whenever the file's content does
 bool WorldHomebrewHas(const std::string& prop,
                       const std::string& name); // reloads the 5etools data and Reference when the file changes
 
