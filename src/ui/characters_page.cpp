@@ -4,6 +4,7 @@
 
 #include "core/campaign.h"
 #include "core/character.h"
+#include "core/companion.h"
 #include "core/dice_roller.h"
 #include "core/effect_table.h"
 #include "core/encounter.h"
@@ -22,6 +23,7 @@
 #include "ui/fonts.h"
 #include "ui/history.h"
 #include "ui/internet_share.h"
+#include "ui/monsters.h"
 #include "ui/reference_view.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
@@ -2238,6 +2240,244 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     }
 }
 
+// "Add a companion": any bestiary creature (search) or a class companion built for the owner.
+void DrawAddCompanion(SheetState& s, dnd::Character& c) {
+    static std::string query;
+    static int kind = 0;
+    static const char* kKinds[] = {"Companion", "Familiar", "Summon", "Mount"};
+    if (ImGui::Button(ICON_FA_PLUS " Add a companion")) {
+        query.clear();
+        ImGui::OpenPopup("add_companion");
+    }
+    if (!ImGui::BeginPopup("add_companion")) return;
+    const auto add = [&](const dnd::Companion& m) {
+        if (c.companions.size() >= 20) return;
+        c.companions.push_back(m);
+        markDirty(s);
+        ImGui::CloseCurrentPopup();
+    };
+    ui::SectionLabel("Class companions (scale with your level)");
+    for (const auto& name : dnd::classCompanionNames())
+        if (ImGui::Selectable(name.c_str()))
+            if (auto m = dnd::classCompanion(name, c)) add(*m);
+    ImGui::Separator();
+    ui::SectionLabel("From the bestiary");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
+    ImGui::Combo("as", &kind, kKinds, 4);
+    ImGui::SameLine();
+    ui::SearchBox("##companion_search", query, "Owl, Wolf, Riding Horse...", ImGui::GetFontSize() * 14);
+    if (query.size() >= 2) {
+        const std::string q = dnd::toLower(query);
+        int shown = 0;
+        ImGui::BeginChild("##companion_results", ImVec2(ImGui::GetFontSize() * 24, ImGui::GetFontSize() * 12));
+        for (const dnd::Monster* m : MonstersForEdition()) {
+            if (dnd::toLower(m->name).find(q) == std::string::npos) continue;
+            if (++shown > 60) break;
+            if (ImGui::Selectable((m->name + "  (CR " + m->challenge + ", " + m->source + ")").c_str()))
+                add(dnd::companionFromMonster(*m, kKinds[kind]));
+        }
+        if (shown == 0) ImGui::TextDisabled("No creature matches.");
+        ImGui::EndChild();
+    }
+    ImGui::EndPopup();
+}
+
+// The Companions tab: each companion's mini sheet (HP, conditions, attacks, notes, stat block),
+// editable in edit mode; scaling class companions offer "Rescale" when the owner's level changes them.
+void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    if (c.companions.empty())
+        ImGui::TextColored(p.textMuted, "No companions. Familiars, beast companions, summons and mounts go here.");
+    int remove = -1;
+    for (std::size_t i = 0; i < c.companions.size(); ++i) {
+        dnd::Companion& m = c.companions[i];
+        ImGui::PushID(static_cast<int>(i) + 500);
+        const std::string who = c.name + "'s " + m.name;
+        const auto rollFor = [&](const std::string& what, const std::string& formula) {
+            RollToHistory(formula, kPage, RollTarget::Default, who + ": " + what);
+        };
+        ImGui::Spacing();
+        ImGui::PushFont(nullptr, em * 1.15f);
+        ImGui::TextUnformatted(m.name.c_str());
+        ImGui::PopFont();
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%s   " ICON_FA_SHIELD_HALVED " %d   %s", m.kind.c_str(), m.armorClass,
+                           m.speed.c_str());
+        if (dnd::companionNeedsRescale(m, c)) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton(ICON_FA_ARROWS_ROTATE " Rescale")) {
+                dnd::rescaleCompanion(m, c);
+                markDirty(s);
+            }
+            ui::Tooltip(("Your level or scores changed its numbers: update its AC, HP and attacks for level " +
+                         std::to_string(c.level()) + " (other edits stay)")
+                            .c_str());
+        }
+        ImGui::SameLine();
+        if (ui::SmallIconButton(ICON_FA_XMARK, "##rmc")) ImGui::OpenPopup("remove_companion");
+        ui::Tooltip("Remove this companion");
+        if (ImGui::BeginPopup("remove_companion")) {
+            ImGui::Text("Remove %s?", m.name.c_str());
+            if (ImGui::Button("Remove")) {
+                remove = static_cast<int>(i);
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
+        }
+        // HP
+        if (const int change = ui::HpBar("##chp", m.hp, m.maxHp, em * 14, true, m.tempHp); change != 0) {
+            if (change < 0) {
+                const int fromTemp = std::min(m.tempHp, -change);
+                m.tempHp -= fromTemp;
+                m.hp = std::max(0, m.hp + change + fromTemp);
+            } else {
+                m.hp = std::min(m.maxHp, m.hp + change);
+            }
+            markDirty(s);
+        }
+        // Conditions
+        int removeCondition = -1;
+        for (std::size_t k = 0; k < m.conditions.size(); ++k) {
+            bool closed = false;
+            ImGui::PushID(static_cast<int>(k));
+            ui::Chip(m.conditions[k].c_str(), p.warning, true, &closed);
+            ImGui::PopID();
+            if (closed) removeCondition = static_cast<int>(k);
+            ImGui::SameLine();
+        }
+        if (removeCondition >= 0) {
+            m.conditions.erase(m.conditions.begin() + removeCondition);
+            markDirty(s);
+        }
+        if (ImGui::SmallButton(ICON_FA_PLUS " Condition")) ImGui::OpenPopup("companion_condition");
+        if (ImGui::BeginPopup("companion_condition")) {
+            for (const char* name : dnd::kConditionNames)
+                if (std::find(m.conditions.begin(), m.conditions.end(), name) == m.conditions.end() &&
+                    ImGui::Selectable(name)) {
+                    m.conditions.emplace_back(name);
+                    markDirty(s);
+                }
+            ImGui::EndPopup();
+        }
+        // Scores: click for a check
+        static const char* kNames[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+        for (std::size_t a = 0; a < 6; ++a) {
+            const int mod = m.abilities[a] >= 10 ? (m.abilities[a] - 10) / 2 : -((11 - m.abilities[a]) / 2);
+            if (a > 0) ImGui::SameLine();
+            ImGui::PushID(static_cast<int>(a));
+            if (s.editing) {
+                ImGui::SetNextItemWidth(em * 3.2f);
+                if (ImGui::InputInt(kNames[a], &m.abilities[a], 0)) {
+                    m.abilities[a] = std::clamp(m.abilities[a], 1, 30);
+                    markDirty(s);
+                }
+            } else if (ImGui::SmallButton((std::string(kNames[a]) + " " + std::to_string(m.abilities[a]) + " (" +
+                                           signedText(mod) + ")")
+                                              .c_str())) {
+                rollFor(std::string(kNames[a]) + " check", d20(mod));
+            }
+            ImGui::PopID();
+        }
+        // Attacks
+        int removeAttack = -1;
+        for (std::size_t k = 0; k < m.attacks.size(); ++k) {
+            auto& a = m.attacks[k];
+            ImGui::PushID(static_cast<int>(k) + 100);
+            if (s.editing) {
+                bool changed = false;
+                ImGui::SetNextItemWidth(em * 9);
+                changed |= ImGui::InputTextWithHint("##an", "Attack", &a.name);
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(em * 3.5f);
+                changed |= ImGui::InputTextWithHint("##ah", "+4", &a.toHit);
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(em * 9);
+                changed |= ImGui::InputTextWithHint("##ad", "1d6+2 piercing", &a.damage);
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(em * 5);
+                changed |= ImGui::InputTextWithHint("##ar", "5 ft.", &a.range);
+                ImGui::SameLine();
+                if (ui::SmallIconButton(ICON_FA_XMARK, "##rma")) removeAttack = static_cast<int>(k);
+                if (changed) markDirty(s);
+            } else {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted(a.name.c_str());
+                ImGui::SameLine();
+                if (!a.toHit.empty() && ImGui::SmallButton(a.toHit.c_str()))
+                    rollFor(a.name + " attack", d20(std::atoi(a.toHit.c_str())));
+                ui::Tooltip(("Roll " + a.name + " attack" + kAdvantageTip).c_str());
+                std::string dice = a.damage.substr(0, a.damage.find(' '));
+                if (!a.damage.empty()) {
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton((a.damage + "##dmg").c_str()) && !dice.empty())
+                        rollFor(a.name + " damage", dice);
+                }
+                if (!a.range.empty()) {
+                    ImGui::SameLine();
+                    ImGui::TextColored(p.textMuted, "%s", a.range.c_str());
+                }
+            }
+            ImGui::PopID();
+        }
+        if (removeAttack >= 0) {
+            m.attacks.erase(m.attacks.begin() + removeAttack);
+            markDirty(s);
+        }
+        if (s.editing) {
+            bool changed = false;
+            if (ImGui::SmallButton(ICON_FA_PLUS " Attack")) {
+                m.attacks.push_back({"Attack", "+0", "1d4 bludgeoning", "5 ft.", ""});
+                changed = true;
+            }
+            ImGui::SetNextItemWidth(em * 12);
+            changed |= ImGui::InputText("Name", &m.name);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(em * 8);
+            changed |= ImGui::InputText("Kind", &m.kind);
+            ImGui::SetNextItemWidth(em * 5);
+            if (ImGui::InputInt("AC", &m.armorClass, 0)) {
+                m.armorClass = std::clamp(m.armorClass, 0, 50);
+                changed = true;
+            }
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(em * 5);
+            if (ImGui::InputInt("Max HP", &m.maxHp, 0)) {
+                m.maxHp = std::clamp(m.maxHp, 1, 9999);
+                m.hp = std::min(m.hp, m.maxHp);
+                changed = true;
+            }
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(em * 5);
+            if (ImGui::InputInt("Temp HP", &m.tempHp, 0)) {
+                m.tempHp = std::clamp(m.tempHp, 0, 999);
+                changed = true;
+            }
+            ImGui::SetNextItemWidth(em * 14);
+            changed |= ImGui::InputText("Speed", &m.speed);
+            changed |= ImGui::InputTextMultiline("Notes", &m.notes, ImVec2(-em * 4, em * 5));
+            if (changed) markDirty(s);
+        } else if (!m.notes.empty() && ImGui::TreeNode("Traits and notes")) {
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextUnformatted(m.notes.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::TreePop();
+        }
+        if (const dnd::Monster* monster = m.monster.empty() ? nullptr : FindMonster(m.monster))
+            if (ImGui::TreeNode("Stat block")) {
+                DrawMonsterCard(ctx, *monster, who);
+                ImGui::TreePop();
+            }
+        ImGui::Separator();
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        c.companions.erase(c.companions.begin() + remove);
+        markDirty(s);
+    }
+    DrawAddCompanion(s, c);
+}
+
 void DrawNotes(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
     ImGui::TextColored(p.textMuted, "Backstory, personality and anything else (markdown).");
@@ -3513,6 +3753,13 @@ void DrawCharactersPage(ToolContext& ctx) {
             }
             if (ImGui::BeginTabItem(ICON_FA_SCROLL "  Features")) {
                 DrawFeatures(s, c, ctx);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem(c.companions.empty() ? ICON_FA_PAW "  Companions###companions"
+                                                         : (ICON_FA_PAW "  Companions (" +
+                                                            std::to_string(c.companions.size()) + ")###companions")
+                                                               .c_str())) {
+                DrawCompanions(s, c, ctx);
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem(ICON_FA_FEATHER "  Notes")) {

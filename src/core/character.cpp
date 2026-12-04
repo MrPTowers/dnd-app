@@ -457,6 +457,75 @@ json effectsJson(const std::vector<CharacterEffect>& effects) {
     return out;
 }
 
+json companionsJson(const std::vector<Companion>& companions) {
+    json out = json::array();
+    for (const auto& m : companions) {
+        json attacks = json::array();
+        for (const auto& a : m.attacks)
+            attacks.push_back(
+                {{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}});
+        out.push_back({{"name", m.name},
+                       {"kind", m.kind},
+                       {"monster", m.monster},
+                       {"scaling", m.scaling},
+                       {"armorClass", m.armorClass},
+                       {"maxHp", m.maxHp},
+                       {"hp", m.hp},
+                       {"tempHp", m.tempHp},
+                       {"speed", m.speed},
+                       {"abilities", m.abilities},
+                       {"attacks", attacks},
+                       {"conditions", m.conditions},
+                       {"notes", m.notes}});
+    }
+    return out;
+}
+
+std::vector<Companion> companionsFromJson(const json& list) {
+    std::vector<Companion> out;
+    if (!list.is_array()) return out;
+    for (const auto& j : list) {
+        if (!j.is_object() || out.size() >= 20) continue;
+        const auto text = [&j](const char* k, std::size_t max) {
+            return j.contains(k) && j[k].is_string() ? j[k].get<std::string>().substr(0, max) : std::string();
+        };
+        const auto num = [&j](const char* k, int def, int lo, int hi) {
+            return j.contains(k) && j[k].is_number_integer() ? std::clamp(j[k].get<int>(), lo, hi) : def;
+        };
+        Companion m;
+        m.name = text("name", 80);
+        if (m.name.empty()) continue;
+        m.kind = text("kind", 20);
+        m.monster = text("monster", 120);
+        m.scaling = text("scaling", 80);
+        m.armorClass = num("armorClass", 10, 0, 50);
+        m.maxHp = num("maxHp", 1, 1, 9999);
+        m.hp = num("hp", m.maxHp, 0, m.maxHp);
+        m.tempHp = num("tempHp", 0, 0, 999);
+        m.speed = text("speed", 80);
+        if (j.contains("abilities") && j["abilities"].is_array() && j["abilities"].size() == 6)
+            for (std::size_t i = 0; i < 6; ++i)
+                if (j["abilities"][i].is_number_integer())
+                    m.abilities[i] = std::clamp(j["abilities"][i].get<int>(), 1, 30);
+        if (j.contains("attacks") && j["attacks"].is_array())
+            for (const auto& a : j["attacks"]) {
+                if (!a.is_object() || m.attacks.size() >= 20) continue;
+                const auto field = [&a](const char* k, std::size_t max) {
+                    return a.contains(k) && a[k].is_string() ? a[k].get<std::string>().substr(0, max) : std::string();
+                };
+                m.attacks.push_back({field("name", 80), field("toHit", 30), field("damage", 80), field("range", 40),
+                                     field("notes", 500)});
+            }
+        if (j.contains("conditions") && j["conditions"].is_array())
+            for (const auto& x : j["conditions"])
+                if (x.is_string() && m.conditions.size() < 20)
+                    m.conditions.push_back(x.get<std::string>().substr(0, 40));
+        m.notes = text("notes", 20000);
+        out.push_back(std::move(m));
+    }
+    return out;
+}
+
 std::vector<CharacterEffect> effectsFromJson(const json& list) {
     std::vector<CharacterEffect> out;
     if (!list.is_array()) return out;
@@ -810,6 +879,7 @@ std::string characterToJson(const Character& c) {
         resources.push_back({{"name", r.name}, {"max", r.max}, {"used", r.used}, {"shortRest", r.shortRest}});
     j["resources"] = resources;
     if (!c.effects.empty()) j["effects"] = effectsJson(c.effects);
+    if (!c.companions.empty()) j["companions"] = companionsJson(c.companions);
 
     nlohmann::ordered_json attacks = nlohmann::ordered_json::array();
     for (const auto& a : c.attacks)
@@ -946,6 +1016,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
         read(j["pactMagic"], "used", c.pactUsed);
     }
     if (j.contains("effects")) c.effects = effectsFromJson(j["effects"]);
+    if (j.contains("companions")) c.companions = companionsFromJson(j["companions"]);
     if (j.contains("resources") && j["resources"].is_array())
         for (const auto& r : j["resources"]) {
             if (!r.is_object()) continue;

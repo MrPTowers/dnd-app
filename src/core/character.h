@@ -106,6 +106,21 @@ struct CharacterResource {
     bool shortRest = false; // recharges on a short rest (else long rest)
 };
 
+// A creature attached to the character (familiar, beast companion, summon, mount): a mini sheet.
+struct Companion {
+    std::string name;    // "Steel Defender", "Owl"
+    std::string kind;    // "Familiar", "Companion", "Summon", "Mount"
+    std::string monster; // 5etools bestiary key ("Owl|MM") for the stat block, or ""
+    std::string scaling; // a class companion that scales with the owner ("Steel Defender"), or ""
+    int armorClass = 10;
+    int maxHp = 1, hp = 1, tempHp = 0;
+    std::string speed = "30 ft.";
+    std::array<int, 6> abilities{10, 10, 10, 10, 10, 10};
+    std::vector<CharacterAttack> attacks;
+    std::vector<std::string> conditions;
+    std::string notes; // traits and actions as text
+};
+
 // A change a player made to their own sheet (edit mode or level-up), for the DM's list and Undo.
 struct CharacterChange {
     std::string time;    // "2026-12-02 21:40"
@@ -166,6 +181,7 @@ struct Character {
     int pactSlots = 0, pactLevel = 0, pactUsed = 0;
     std::vector<CharacterResource> resources;
     std::vector<CharacterEffect> effects;
+    std::vector<Companion> companions;
 
     // Sheet contents
     std::vector<CharacterAttack> attacks;
@@ -219,6 +235,9 @@ void endConcentration(Character& c);
 // Effects as JSON (the player page and the cloud) and back.
 nlohmann::json effectsJson(const std::vector<CharacterEffect>& effects);
 std::vector<CharacterEffect> effectsFromJson(const nlohmann::json& list);
+// Companions as JSON (the character file, the player page) and back (at most 20, values clamped).
+nlohmann::json companionsJson(const std::vector<Companion>& companions);
+std::vector<Companion> companionsFromJson(const nlohmann::json& list);
 
 // Casting at `level` (1-9): a regular slot first, then a pact slot of that level or higher.
 // False (nothing spent) if none is left.

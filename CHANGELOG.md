@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.35.1 - 2026-12-04
+
+- Companions (#272):
+  - A Companions tab on the character sheet holds mini sheets for familiars, beast companions, summons and mounts. Each has its name, kind, AC, speed, HP with temp HP (the −5 to +5 bar), conditions, ability scores (click for a check), attacks (click to roll to hit and damage), traits and notes, and the full stat block when it came from the bestiary.
+  - "Add a companion" takes any bestiary creature by search, as a companion, familiar, summon or mount. Attacks are read from its actions.
+  - It can also take a class companion built for the character. Steel Defender and Homunculus Servant scale with Artificer level and Intelligence. Beast of the Land, Sea and Sky (Primal Companion) scale with Ranger level: proficiency bonus under Tasha's, Wisdom in 2024. The Drake Companion gains its flight and essence bite at level 7.
+  - Everything can be edited in edit mode, for a homebrewed Steel Defender upgrade, say. Scaled numbers never overwrite edits on their own: "Rescale" appears when the owner's level or scores change the formula's AC, HP or attacks, and keeps the HP lost.
+  - Companion rolls go to the roll history as "Name's Companion: Bite attack". The owner's active effects don't apply to them.
+
 ## 0.35.0 - 2026-12-04
 
 Release: player-side combat. Players take part in the encounter from their page. They enter or roll their initiative before combat, and see "Your turn!" when it comes. They pick a target and their attack rolls are checked against its AC, effects included, with Hit, Miss or Critical in the feed. Their damage waits on the DM's Encounter page for one-click Apply, with resistances. The DM chooses per monster what players see: name and health, name only, or nothing. See 0.34.1 and 0.34.2 for details.
