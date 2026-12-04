@@ -2,6 +2,23 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.32.9 - 2026-12-04
+
+- Character builder: higher levels, details and review (#214):
+  - A starting level above 1 runs the level ups in the builder:
+    - The DM's app sends the picked class's later levels a moment after the pick (it has to be open).
+    - Hit points: the full die at level 1, then the average each level.
+    - Every class and subclass feature up to the starting level, listed by level. The subclass pick appears when its level is reached.
+    - Each Ability Score Improvement asks for +2 to one score, +1 to two, or a feat (with the feat's own choices).
+    - Fighting styles, invocations, weapon masteries and spells use the starting level's counts. Proficiency bonus, attacks and saves follow the level.
+    - Limited-use features from the class table (Rages, Ki or Focus Points, Channel Divinity, Wild Shape, Second Wind...) and workshop features go on the sheet.
+  - Details, all optional:
+    - alignment
+    - personality traits, ideals, bonds and flaws, picked from the 2014 background's tables or written in your own words
+    - appearance and backstory, which go into the character's notes
+    - a portrait link
+  - Review shows the whole sheet (scores, saves, skills, proficiencies, attacks, resources, slots, spells, features, equipment, coins, notes) and what's still missing, before you send it to the DM.
+
 ## 0.32.8 - 2026-12-04
 
 - Character builder: starting spells (#213). The Spells step shows your class's cantrips and spells for the starting level, with the right count: cantrips, spells known, or prepared spells (from the class table, or your ability modifier plus level). Only spell levels you have slots for are offered.

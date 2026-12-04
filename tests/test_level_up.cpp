@@ -211,3 +211,18 @@ TEST(level_up_marks_optional_class_features) {
     }
     CHECK(plain && optional);
 }
+
+TEST(builder_draft_class_in_full) {
+    const dnd::ReferenceData data = sampleData();
+    dnd::Character slot;
+    slot.buildState = "building";
+    slot.buildDraft = R"({"class":"Brute|HB","picks":{}})";
+    // The picked class comes with all its levels (Extra Attack at 5), not only level 1.
+    CHECK(dnd::levelUpSignature({slot}).find("brute") != std::string::npos);
+    const auto j = nlohmann::json::parse(dnd::levelUpDataJson(data, {slot}));
+    bool extra = false;
+    for (const auto& k : j["classes"])
+        if (k["name"] == "Brute")
+            for (const auto& f : k["features"]) extra |= f["name"] == "Extra Attack";
+    CHECK(extra);
+}
