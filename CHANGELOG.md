@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.33.3 - 2026-12-04
+
+- Effects from magic items and conditions (#268):
+  - An item can have an always-on effect. It applies while the item is equipped, and also attuned when the item needs attunement. Effects can raise AC, saves and checks, set or raise ability scores (Belt of Hill Giant Strength: STR 21; Amulet of Health: CON 19), and give resistances.
+  - The wand next to each inventory item applies the bonuses from the 5etools item data (bonusAc, bonusSavingThrow, bonusAbilityCheck, ability, resist, attunement). Without data, the name is used: "+1 Chain Mail", "Shield, +2". Click it again to edit or remove the effect, or to write one for a homebrew item.
+  - Players can do the same on their page: "Apply its bonuses" under the item, × to remove, and an Attuned box for items that need it.
+  - Effects aren't added on their own: AC on imported or hand-made sheets usually already counts rings and magic armor, and adding them again would count them twice.
+  - Weapon bonuses stay on the attack's own line.
+  - Items' effects show as chips next to the other effects. Ability scores, modifiers, saves, skills and carrying capacity use the scores with items and effects; hover a score for the base value.
+  - Conditions apply their roll effects. Blinded, Frightened, Poisoned and Prone give disadvantage on attacks (Frightened and Poisoned on checks too). Invisible gives advantage on attacks. Restrained gives disadvantage on Dexterity saves. Grappled, Restrained, Paralyzed, Petrified and Unconscious (and Stunned in 2014) stop movement. 2014 exhaustion gives disadvantage on checks, then on attacks and saves from level 3.
+
 ## 0.33.2 - 2026-12-04
 
 - Built-in effects for common spells and features (#267):

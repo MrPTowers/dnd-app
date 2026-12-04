@@ -2,6 +2,8 @@
 
 #include "core/text.h"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 
 namespace dnd {
@@ -191,6 +193,55 @@ std::vector<CharacterEffect> builtInEffects(const Character& c, const std::strin
         if (n == key || (key == "enlarge/reduce" && (n == "enlarge" || n == "reduce"))) out.push_back(std::move(e));
     }
     return out;
+}
+
+std::optional<CharacterEffect> itemEffect(const std::string& name, const std::string& raw, bool* needsAttunement) {
+    using nlohmann::json;
+    const json j = raw.empty() ? json::object() : json::parse(raw, nullptr, false);
+    if (!j.is_object()) return std::nullopt;
+    CharacterEffect e;
+    e.name = name;
+    e.source = "Item";
+    const auto bonus = [&j](const char* k) {
+        if (!j.contains(k)) return std::string();
+        const std::string v = j[k].is_string() ? j[k].get<std::string>() : j[k].is_number() ? j[k].dump() : "";
+        return v.empty() || v[0] == '+' || v[0] == '-' ? v : "+" + v;
+    };
+    e.ac = std::atoi(bonus("bonusAc").c_str());
+    e.save = bonus("bonusSavingThrow");
+    e.check = bonus("bonusAbilityCheck");
+    if (j.contains("ability") && j["ability"].is_object()) {
+        const json& a = j["ability"];
+        for (std::size_t i = 0; i < kAbilityKeys.size(); ++i) {
+            if (a.contains("static") && a["static"].is_object() && a["static"].contains(kAbilityKeys[i]) &&
+                a["static"][kAbilityKeys[i]].is_number_integer())
+                e.abilitySet[i] = std::clamp(a["static"][kAbilityKeys[i]].get<int>(), 0, 30);
+            if (a.contains(kAbilityKeys[i]) && a[kAbilityKeys[i]].is_number_integer())
+                e.abilityBonus[i] = std::clamp(a[kAbilityKeys[i]].get<int>(), -10, 10);
+        }
+    }
+    if (j.contains("resist") && j["resist"].is_array())
+        for (const auto& r : j["resist"])
+            if (r.is_string()) e.resist += (e.resist.empty() ? "" : ", ") + r.get<std::string>();
+    // Magic armor and shields by name ("+1 Chain Mail", "Shield, +2") when the data has no bonus.
+    if (e.ac == 0) {
+        const std::string type = j.value("type", std::string());
+        const std::string lower = toLower(name);
+        static const char* kArmor[] = {"armor", "shield", "plate", "mail", "leather", "breastplate", "hide", "padded"};
+        const bool armor = type.rfind("LA", 0) == 0 || type.rfind("MA", 0) == 0 || type.rfind("HA", 0) == 0 ||
+                           type.rfind("S|", 0) == 0 || type == "S" ||
+                           std::any_of(std::begin(kArmor), std::end(kArmor),
+                                       [&lower](const char* w) { return lower.find(w) != std::string::npos; });
+        if (const auto plus = name.find('+'); armor && plus != std::string::npos && plus + 1 < name.size() &&
+                                              std::isdigit(static_cast<unsigned char>(name[plus + 1])))
+            e.ac = name[plus + 1] - '0';
+    }
+    if (needsAttunement)
+        *needsAttunement = j.contains("reqAttune") && (j["reqAttune"].is_string() || j["reqAttune"] == true);
+    const bool any = e.ac != 0 || !e.save.empty() || !e.check.empty() || !e.resist.empty() ||
+                     e.abilitySet != std::array<int, 6>{} || e.abilityBonus != std::array<int, 6>{};
+    if (!any) return std::nullopt;
+    return e;
 }
 
 } // namespace dnd

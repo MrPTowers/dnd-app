@@ -2,6 +2,7 @@
 
 #include "core/character.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,5 +16,12 @@ std::vector<CharacterEffect> effectTable(const Character& c);
 // The table's effects for a spell, feature or resource name (case-insensitive). "Enlarge/Reduce"
 // gives both; "Rage" also matches a resource named "Rages". Empty when there's none.
 std::vector<CharacterEffect> builtInEffects(const Character& c, const std::string& name);
+
+// An equipped magic item's always-on effect from its 5etools fields (`raw`: bonusAc,
+// bonusSavingThrow, bonusAbilityCheck, ability, resist, reqAttune) or, without them, its name
+// ("+1 Chain Mail", "Shield, +2"). Weapon bonuses are left to the attack's own line. Sets
+// `needsAttunement`. nullopt when it has nothing to apply.
+std::optional<CharacterEffect> itemEffect(const std::string& name, const std::string& raw,
+                                          bool* needsAttunement = nullptr);
 
 } // namespace dnd

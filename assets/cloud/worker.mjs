@@ -391,6 +391,12 @@ export function applyAction(c, a) {
       c.effects = (c.effects || []).concat([e]);
       return true;
     }
+    case 'itemEffect': // core applyPlayerAction: an item's always-on effect; null removes it
+      if ((i = index(a, c.items)) < 0) return false;
+      if (a.effect === null) delete c.items[i].effect;
+      else { const e = effectOf(a.effect); if (!e) return false; c.items[i].effect = e; }
+      if (typeof a.needsAttunement === 'boolean') c.items[i].needsAttunement = a.needsAttunement;
+      return true;
     case 'removeEffect':
       if ((i = index(a, c.effects || [])) < 0) return false;
       c.effects.splice(i, 1);
@@ -615,6 +621,8 @@ function effectOf(x) {
     if (typeof x[k] === 'string' && x[k]) e[k] = x[k].slice(0, max);
   if (x.until === 'short' || x.until === 'long') e.until = x.until;
   if (x.concentration === true) e.concentration = true;
+  for (const [k, lo, hi] of [['abilitySet', 0, 30], ['abilityBonus', -10, 10]])
+    if (Array.isArray(x[k]) && x[k].length === 6 && x[k].some(v => v)) e[k] = x[k].map(v => num(v, 0, lo, hi));
   return e;
 }
 

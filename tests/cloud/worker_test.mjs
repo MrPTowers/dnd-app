@@ -105,6 +105,16 @@ test('active effects', () => {
   assert.ok(!applyAction(c, { op: 'removeEffect', index: 0 }));
 });
 
+test('item effects', () => {
+  const c = sheet('A').character;
+  c.items = [{ name: 'Ring of Protection', quantity: 1, weight: 0, equipped: true, attuned: false }];
+  assert.ok(applyAction(c, { op: 'itemEffect', index: 0, effect: { name: 'Ring', ac: 1, save: '+1', abilitySet: [0, 0, 19, 0, 0, 0] }, needsAttunement: true }));
+  assert.deepEqual(c.items[0].effect, { name: 'Ring', source: '', ac: 1, save: '+1', abilitySet: [0, 0, 19, 0, 0, 0] });
+  assert.ok(c.items[0].needsAttunement);
+  assert.ok(!applyAction(c, { op: 'itemEffect', index: 0, effect: { ac: 1 } }));
+  assert.ok(applyAction(c, { op: 'itemEffect', index: 0, effect: null }) && !('effect' in c.items[0]));
+});
+
 test('rules match the app', () => {
   const c = sheet('A').character;
   assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 15);
