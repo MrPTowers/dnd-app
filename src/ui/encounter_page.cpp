@@ -7,6 +7,7 @@
 #include "core/encounter.h"
 #include "core/loot.h"
 #include "core/note.h"
+#include "core/player_view.h"
 #include "core/reorganize.h" // detectWorldFolder
 #include "core/statblock.h"
 #include "core/storage.h"
@@ -195,7 +196,16 @@ void DrawMinisPopup(const dnd::Encounter& e) {
     ImGui::EndPopup();
 }
 
+// Damage a player rolled against a combatant from their page, waiting for the DM.
+struct PendingDamage {
+    std::string who; // the player's character
+    int targetId = 0;
+    int amount = 0;
+    std::string type; // "slashing" or ""
+};
+
 struct EncounterPageState {
+    std::vector<PendingDamage> pendingDamage;
     dnd::Encounter encounter;
     AddForm form;
     EditBuffer edit;
@@ -1293,6 +1303,37 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
         }
         ImGui::EndPopup();
     }
+}
+
+// Players' damage from their pages: Apply (with the target's resistances) or Dismiss.
+void DrawPendingDamage(EncounterPageState& s) {
+    const Palette& p = palette();
+    int done = -1;
+    for (std::size_t i = 0; i < s.pendingDamage.size(); ++i) {
+        const PendingDamage& d = s.pendingDamage[i];
+        dnd::Combatant* target = s.encounter.find(d.targetId);
+        ImGui::PushID(static_cast<int>(i) + 7000);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(p.accent, ICON_FA_HAND_FIST);
+        ImGui::SameLine();
+        ImGui::Text("%s: %d%s%s damage to %s", d.who.c_str(), d.amount, d.type.empty() ? "" : " ", d.type.c_str(),
+                    target ? target->name.c_str() : "(gone)");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!target);
+        if (ui::PrimaryButton("Apply")) {
+            dealDamage(s, *target, d.amount, d.type);
+            logEvent(s, d.who + " deals " + std::to_string(d.amount) + (d.type.empty() ? "" : " " + d.type) +
+                            " damage to " + target->name);
+            done = static_cast<int>(i);
+        }
+        ImGui::EndDisabled();
+        ui::Tooltip("Apply it, with the monster's resistances, immunities and vulnerabilities to the type");
+        ImGui::SameLine();
+        if (ImGui::Button("Dismiss")) done = static_cast<int>(i);
+        ImGui::PopID();
+    }
+    if (done >= 0) s.pendingDamage.erase(s.pendingDamage.begin() + done);
+    if (!s.pendingDamage.empty()) ImGui::Spacing();
 }
 
 // Logs what a death save change did ("is stable", "dies", ...), comparing with the state before.
@@ -2441,6 +2482,7 @@ void DrawEncounterPage(ToolContext& ctx) {
     const std::string cardName = cardFor ? cardFor->name : "";
 
     auto drawRows = [&] {
+        DrawPendingDamage(s);
         DrawCombatantRows(s, false, "##active_rows");
         const auto defeated = std::count_if(e.combatants().begin(), e.combatants().end(),
                                             [](const dnd::Combatant& c) { return c.isDefeated(); });
@@ -2487,6 +2529,34 @@ void DrawEncounterPage(ToolContext& ctx) {
 void LogCombatEvent(const std::string& text) {
     EncounterPageState& s = state();
     if (s.encounter.started()) logEvent(s, text);
+}
+
+std::string CheckPlayerAttack(const std::string& who, int targetId, int total, bool natural20, bool natural1) {
+    EncounterPageState& s = state();
+    const dnd::Combatant* c = s.encounter.find(targetId);
+    if (!c) return "";
+    int ac = c->armorClass;
+    for (const auto& e : c->effects) ac += e.ac;
+    const bool hit = natural20 || (!natural1 && total >= ac);
+    const std::string shown = dnd::playerFacingName(*c);
+    const std::string text = natural20 ? "Critical hit on " + shown : hit ? "Hit " + shown : "Miss " + shown;
+    logEvent(s, who + ": " + std::to_string(total) + " against " + c->name + " (AC " + std::to_string(ac) + "): " +
+                    (natural20 ? "critical hit"
+                     : hit     ? "hit"
+                               : "miss"));
+    return text;
+}
+
+std::string QueuePlayerDamage(const std::string& who, int targetId, int amount, const std::string& type) {
+    EncounterPageState& s = state();
+    const dnd::Combatant* c = s.encounter.find(targetId);
+    if (!c || amount <= 0) return "";
+    s.pendingDamage.push_back({who, targetId, amount, type});
+    if (s.pendingDamage.size() > 30) s.pendingDamage.erase(s.pendingDamage.begin());
+    Toast(ICON_FA_HAND_FIST "  " + who + ": " + std::to_string(amount) + " damage to " + c->name +
+              " (apply it on the Encounter page)",
+          ToastKind::Info);
+    return dnd::playerFacingName(*c);
 }
 
 bool SetEncounterInitiative(const std::string& name, int value) {

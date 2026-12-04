@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.34.2 - 2026-12-04
+
+- Player combat: attack a target, hit against AC, damage to the DM (#271):
+  - During combat, the Actions tab of a player's page has a Target picker. It lists the monsters the players can see that are still up, with their health word when shown.
+  - With a target chosen, attack rolls (weapons, and spell attacks named "... attack") go to the DM's app. The app rolls them with active effects and checks them against the target's AC, effects included. The page and the party feed say "Hit Goblin 2", "Critical hit on Goblin 2" (natural 20) or "Miss Goblin 2" (natural 1 always misses). The AC itself isn't shown, and the encounter log keeps the numbers.
+  - Weapon damage at a target, including the Crit! button, is sent to the DM. The Encounter page lists it above the turn order (who, how much, the type from the attack's damage text, the target) with Apply and Dismiss. Apply uses the monster's resistances, immunities and vulnerabilities and asks for a concentration check like any damage.
+  - Not covered: rolls sent to TaleSpire, and spell damage rolled by a cast. The DM applies those as before.
+
 ## 0.34.1 - 2026-12-04
 
 - Player combat: turn order, visibility, initiative and your turn (#270):

@@ -521,3 +521,15 @@ TEST(player_enters_initiative) {
     CHECK(r.valid && !r.changed && r.initiative && *r.initiative == 17);
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"initiative","value":99})").valid);
 }
+
+TEST(player_attack_at_a_target) {
+    dnd::Character c;
+    auto r = dnd::applyPlayerAction(c, R"({"op":"roll","formula":"1d20+5","label":"Longsword attack","target":3})");
+    CHECK(r.valid && r.rollTarget == 3 && !r.rollDamage);
+    r = dnd::applyPlayerAction(
+        c,
+        R"({"op":"roll","formula":"1d8+3","label":"Longsword damage","target":3,"damage":true,"damageType":"slashing"})");
+    CHECK(r.valid && r.rollTarget == 3 && r.rollDamage && r.rollDamageType == "slashing");
+    r = dnd::applyPlayerAction(c, R"({"op":"roll","formula":"1d20","label":"Stealth"})");
+    CHECK(r.valid && r.rollTarget == 0);
+}

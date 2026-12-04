@@ -262,7 +262,31 @@ function d20(bonus) {
   if (c && c.edition === 2024) bonus -= 2 * (c.exhaustion || 0); // exhaustion (2024 rules)
   return dice + (bonus ? sign(bonus) : '');
 }
-function roll(formula, label) { send({op:'roll', formula, label, taleSpire}); }
+function roll(formula, label) { send(Object.assign({op:'roll', formula, label, taleSpire}, targetFor(label))); }
+// Player combat: the chosen target (a combatant id from the initiative list). Attack rolls at it are
+// checked against its AC by the DM's app; weapon damage goes to the DM to apply.
+let target = 0;
+const DAMAGE_TYPES = /\b(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\b/i;
+function targets() { return view && view.combat ? (view.entries || []).filter(e => !e.player && !e.lair && !e.down) : []; }
+function targetFor(label) {
+  if (!target || !own || taleSpire || !targets().some(e => e.id === target)) return {};
+  const l = (label || '').toLowerCase().replace(/ \((dis)?advantage\)$/, '');
+  if (/ attack$/.test(l)) return {target};
+  const m = / damage( \(critical\))?$/.exec(l);
+  if (!m) return {};
+  const a = ((sheet && sheet.character.attacks) || []).find(x => l === x.name.toLowerCase() + m[0]);
+  if (!a) return {};
+  const type = DAMAGE_TYPES.exec(a.damage || '');
+  return {target, damage:true, damageType:type ? type[1].toLowerCase() : ''};
+}
+function targetPicker() {
+  const list = targets();
+  if (!own || !list.length) return '';
+  if (target && !list.some(e => e.id === target)) target = 0;
+  return '<div class="row small" style="margin:6px 0">⚔ Target <select onchange="target=+this.value;render()" title="Attack rolls are checked against its AC; damage goes to the DM">' +
+    '<option value="0">none</option>' + list.map(e => '<option value="' + e.id + '"' + (e.id === target ? ' selected' : '') + '>' + esc(e.name) + (e.health ? ' (' + esc(e.health) + ')' : '') + '</option>').join('') +
+    '</select>' + (target ? '<span class="muted">attacks and damage go to the DM</span>' : '') + '</div>';
+}
 function check(bonus, label) {
   roll(d20(bonus), label + (mode === 1 ? ' (advantage)' : mode === 2 ? ' (disadvantage)' : ''));
 }
@@ -685,6 +709,7 @@ function actions(c) {
   let h = '<div class="shown chips">' + ACT_CHIPS.map((n, i) => '<button class="' + (f === i ? 'on' : '') + '" onclick="setActFilter(' + i + ')">' + n + '</button>').join('') + '</div>';
   if (f === 0 || f === 1) {
     if (c.attacks.length) {
+      h += targetPicker();
       h += '<table><tr><th>Attack</th><th>Hit / DC</th><th>Damage</th><th class="wide">Range</th></tr>';
       for (const a of c.attacks) {
         const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null;
@@ -3696,6 +3721,11 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         r.rollLabel = text(j, "label", 80);
         r.rollInTaleSpire = j.value("taleSpire", false);
         if (r.rollFormula.empty()) return PlayerActionResult{};
+        if (readNumber(j, "target", n) && n > 0) {
+            r.rollTarget = n;
+            r.rollDamage = j.value("damage", false);
+            r.rollDamageType = text(j, "damageType", 20);
+        }
     } else if (op == "cast" && validIndex(j, c.spells.size(), i) && readNumber(j, "level", n)) {
         const auto& spell = c.spells[i];
         r.castSpell = spell.name;

@@ -211,6 +211,13 @@ void LogCombatEvent(const std::string& text);
 // A player's initiative from their page: sets the PC's initiative in the encounter and re-sorts it,
 // before combat starts. False when the character isn't in it or combat is running.
 bool SetEncounterInitiative(const std::string& name, int value);
+// A player's attack roll against combatant `targetId`: checked against its AC (with its effects); a
+// natural 20 always hits (critical), a natural 1 always misses. "Hit Goblin 2", "Critical hit on
+// Goblin 2", "Miss Goblin 2"; "" when the target isn't in the encounter.
+std::string CheckPlayerAttack(const std::string& who, int targetId, int total, bool natural20, bool natural1);
+// A player's damage to combatant `targetId`, listed on the encounter page for the DM to apply
+// (resistances by `type`) or dismiss. The target's player-facing name, or "" when it isn't there.
+std::string QueuePlayerDamage(const std::string& who, int targetId, int amount, const std::string& type);
 
 // "Round 3 - Goblin 2's turn" while combat is running, empty otherwise.
 std::string EncounterStatusLine();
