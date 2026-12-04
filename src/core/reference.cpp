@@ -463,17 +463,59 @@ void addSimple(ReferenceData& data, const json& j, const char* key, RefKind kind
                 const json& p = e["prerequisite"][0];
                 if (p.contains("level"))
                     pre.push_back("Level " + (p["level"].is_number() ? p["level"].dump() : str(p["level"], "level")));
-                if (p.contains("ability") && p["ability"].is_array())
+                if (p.contains("ability") && p["ability"].is_array()) {
+                    // [{"str": 13}, {"con": 13}] is "Strength or Constitution 13+".
+                    std::vector<std::string> names;
+                    std::string score;
                     for (const auto& a : p["ability"])
-                        for (auto it2 = a.begin(); it2 != a.end(); ++it2)
-                            pre.push_back(abilityName(it2.key()) + " " + it2.value().dump() + "+");
+                        for (auto it2 = a.begin(); it2 != a.end(); ++it2) {
+                            if (!score.empty() && score != it2.value().dump()) {
+                                pre.push_back(join(names, " or ") + " " + score + "+");
+                                names.clear();
+                            }
+                            names.push_back(abilityName(it2.key()));
+                            score = it2.value().dump();
+                        }
+                    if (!names.empty()) pre.push_back(join(names, " or ") + " " + score + "+");
+                }
                 if (p.contains("spellcasting") || p.contains("spellcasting2020")) pre.emplace_back("Spellcasting");
-                if (p.contains("race")) pre.emplace_back("specific ancestry");
-                if (p.contains("feat")) pre.emplace_back("another feat");
+                // Names from a list of strings ("alert|xphb") or objects with a name.
+                const auto names = [&p](const char* key, const char* fallback) {
+                    std::vector<std::string> out;
+                    for (const auto& x : p.value(key, json::array())) {
+                        std::string n = x.is_string() ? x.get<std::string>() : x.is_object() ? str(x, "name") : "";
+                        n = n.substr(0, n.find('|'));
+                        if (!n.empty()) out.push_back(capitalize(n));
+                    }
+                    return out.empty() ? std::string(fallback) : join(out, " or ");
+                };
+                if (p.contains("race")) pre.push_back(names("race", "specific ancestry"));
+                if (p.contains("feat")) pre.push_back(names("feat", "another feat") + " feat");
+                if (p.contains("other") && p["other"].is_string()) pre.push_back(p["other"].get<std::string>());
                 if (!pre.empty()) r.facts.emplace_back("Prerequisite", join(pre));
                 r.filters["pre"] = p.dump(); // the raw prerequisite (level up checks who qualifies)
             }
-            if (e.contains("ability") && e["ability"].is_array()) r.filters["ability"] = e["ability"].dump();
+            if (e.contains("ability") && e["ability"].is_array()) {
+                r.filters["ability"] = e["ability"].dump();
+                // {"str": 1} -> "+1 Strength"; {"choose": {"from": [...], "amount": 1}} -> "+1 Strength or Dexterity".
+                std::vector<std::string> parts;
+                const json a = e["ability"].empty() ? json() : e["ability"][0];
+                if (a.is_object()) {
+                    for (auto it2 = a.begin(); it2 != a.end(); ++it2)
+                        if (it2.value().is_number() && it2.key() != "max")
+                            parts.push_back("+" + it2.value().dump() + " " + abilityName(it2.key()));
+                    const json choose = a.value("choose", json::object());
+                    if (choose.is_object() && choose.contains("from") && choose["from"].is_array()) {
+                        std::vector<std::string> from;
+                        for (const auto& k : choose["from"])
+                            if (k.is_string()) from.push_back(abilityName(k.get<std::string>()));
+                        if (!from.empty())
+                            parts.push_back("+" + std::to_string(num(choose, "amount", 1)) + " " + join(from, " or "));
+                    }
+                    if (!parts.empty() && a.contains("max")) parts.back() += " (up to " + a["max"].dump() + ")";
+                }
+                if (!parts.empty()) r.facts.emplace_back("Ability Score Increase", join(parts));
+            }
             if (e.value("repeatable", false)) r.filters["repeatable"] = "1";
         }
         if (kind == RefKind::Background && e.contains("skillProficiencies") && e["skillProficiencies"].is_array() &&
