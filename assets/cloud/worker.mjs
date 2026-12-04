@@ -494,6 +494,8 @@ export function applyAction(c, a) {
         notes: str(x.notes, 1000), spent: 0 }));
       if (items) c.items = items.filter(x => x.name);
       if (Array.isArray(a.character.coins) && a.character.coins.length === 5) c.coins = a.character.coins.map(v => num(v, 0, 0, 99999999));
+      if (typeof a.character.notes === 'string' && a.character.notes) c.notes = a.character.notes.slice(0, 20000);
+      if (typeof a.character.portrait === 'string' && /^https?:\/\//.test(a.character.portrait)) c.portrait = a.character.portrait.slice(0, 500);
       c.hp = maxHpOf(c); // a new character starts at full health
       c.buildState = 'pending';
       c.buildNote = '';

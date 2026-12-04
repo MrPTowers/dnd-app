@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <map>
+#include <optional>
 #include <set>
 
 namespace dnd {
@@ -289,6 +290,22 @@ json builderEntries(const ReferenceData& data, RefKind kind, int edition) {
     return out;
 }
 
+// A builder slot's chosen class and subclass ("Name|Source" in its draft), as a class line, so
+// level-up data has them in full for a higher starting level.
+std::optional<CharacterClass> draftClass(const Character& c) {
+    if (c.buildState != "building" || c.buildDraft.empty()) return std::nullopt;
+    const json d = json::parse(c.buildDraft, nullptr, false);
+    if (!d.is_object() || !d.contains("class") || !d["class"].is_string()) return std::nullopt;
+    CharacterClass k;
+    const std::string cls = d["class"].get<std::string>();
+    k.name = cls.substr(0, cls.find('|'));
+    if (k.name.empty()) return std::nullopt;
+    const json sub = d.value("picks", json::object()).value("class.sub", json::array());
+    if (sub.is_array() && !sub.empty() && sub[0].is_string())
+        k.subclass = sub[0].get<std::string>().substr(0, sub[0].get<std::string>().find('|'));
+    return k;
+}
+
 } // namespace
 
 std::pair<std::shared_ptr<const std::string>, std::shared_ptr<const std::string>>
@@ -307,7 +324,11 @@ std::string levelUpSignature(const std::vector<Character>& party) {
         for (const auto& k : c.classes)
             parts.insert(std::to_string(c.edition) + "|" + toLower(k.name) + "|" + toLower(k.subclass));
     for (const auto& c : party)
-        if (c.buildState == "building") parts.insert("build|" + std::to_string(c.edition));
+        if (c.buildState == "building") {
+            parts.insert("build|" + std::to_string(c.edition));
+            if (const auto k = draftClass(c))
+                parts.insert(std::to_string(c.edition) + "|" + toLower(k->name) + "|" + toLower(k->subclass));
+        }
     std::string out;
     for (const auto& p : parts) out += p + ";";
     return out;
@@ -327,7 +348,9 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
     std::set<std::string> added;
     for (const auto& c : party) {
         editions.insert(c.edition);
-        for (const auto& k : c.classes) {
+        std::vector<CharacterClass> lines = c.classes;
+        if (const auto k = draftClass(c)) lines.push_back(*k); // the class a builder slot picked
+        for (const auto& k : lines) {
             const RefEntry* e = classEntry(data, k.name, c.edition);
             if (!e) continue;
             const std::string key = std::to_string(e->edition()) + "|" + e->name + "|" + toLower(k.subclass);

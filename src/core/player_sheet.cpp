@@ -1933,18 +1933,23 @@ function featPick(c, list, id) { // 5etools "feats" field: a fixed feat, or a ch
 }
 
 // ---- the steps ----
-function optionalPool(c, types) {
+function optionalPool(c, types, level) {
   return (bldData.b.optional || []).filter(o => (o.types || []).some(t => types.includes(t)) && builderAllowed(c, o) &&
-    !(o.pre || []).some(p => p.level && (p.level.level || p.level) > 1)).sort((a, b) => a.name.localeCompare(b.name));
+    !(o.pre || []).some(p => p.level && (p.level.level || p.level) > (level || 1))).sort((a, b) => a.name.localeCompare(b.name));
 }
 function progressionAt(prog, level) {
   if (Array.isArray(prog)) return prog[level - 1] || 0;
   let n = 0; for (const [lv, v] of Object.entries(prog || {})) if (+lv <= level) n += v;
   return n;
 }
+// Class resources that grow with the class table (2014 and 2024 names), and when they come back.
+const TABLE_RESOURCES = {'Rages':false, 'Ki Points':true, 'Focus Points':true, 'Sorcery Points':false, 'Channel Divinity':true,
+  'Wild Shape':true, 'Second Wind':true, 'Superiority Dice':true, 'Bardic Inspiration':false, 'Lay on Hands':false};
 function classInfo(c) {
   const k = selected(builderClasses(c), bld.draft['class']);
-  const out = {k, html:'', skills:[], tools:[], features:[], subclass:'', saves:[], armor:[], weapons:[], masteries:[], expertise:[], feats:[]};
+  const level = Math.max(1, (c.buildRules || {}).level || 1);
+  const out = {k, level, html:'', skills:[], tools:[], features:[], subclass:'', saves:[], armor:[], weapons:[], masteries:[], expertise:[], feats:[],
+               bonus:{}, featChoices:[], resources:[], partial:false};
   if (!k) return out;
   const st = k.start || {}, sp = st.startingProficiencies || {}, d = bld.draft;
   out.saves = (st.proficiency || []).filter(x => KEYS.includes(x));
@@ -1954,58 +1959,85 @@ function classInfo(c) {
   const skills = choiceFields(c, sp.skills, 'skill', 'class.skills', 'Skills');
   out.skills = skills.fixed; out.tools = tools.fixed;
   out.html += skills.html + tools.html;
-  const feats1 = (k.features || []).filter(f => f.level === 1 && !f.optional);
-  // Subclass at level 1 (2014 clerics, sorcerers, warlocks).
-  if (k.subclassLevel <= 1 && (k.subclasses || []).length) {
+  const feats = (k.features || []).filter(f => f.level <= level && !f.optional);
+  // The DM's app sends the class's later levels once it knows the pick (a moment after choosing).
+  if (level > 1 && !(k.features || []).some(f => f.level > 1)) { out.partial = true; builderRefresh(); }
+  // The subclass, when it's chosen by the starting level.
+  if (k.subclassLevel <= level && (k.subclasses || []).length) {
     const ok = (bldData.b.core || []).concat(bldData.b.worldSources || []);
     const subs = k.subclasses.filter(s => (c.buildRules || {}).books !== 'core' || ok.includes(s.source));
-    out.html += pickBox('class.sub', 'Subclass', subs.map(s => [s.name + '|' + s.source, s.name + ' (' + s.source + ')']), 1);
+    out.html += pickBox('class.sub', 'Subclass' + (k.subclassLevel > 1 ? ' (level ' + k.subclassLevel + ')' : ''), subs.map(s => [s.name + '|' + s.source, s.name + ' (' + s.source + ')']), 1);
     const s = subs.find(x => x.name + '|' + x.source === picked('class.sub')[0]);
-    if (s) { out.subclass = s.name; feats1.push(...(s.features || []).filter(f => f.level === 1).map(f => Object.assign({}, f, {from:s.name}))); }
+    if (s) {
+      out.subclass = s.name;
+      feats.push(...(s.features || []).filter(f => f.level <= level && !f.optional).map(f => Object.assign({}, f, {from:s.name})));
+      if (level > k.subclassLevel && !(s.features || []).some(f => f.level > k.subclassLevel)) { out.partial = true; builderRefresh(); }
+    }
   }
-  // Optional features (fighting styles, invocations) and feat picks (2024 fighting styles) at level 1.
+  feats.sort((x, y) => x.level - y.level);
+  // Optional features (fighting styles, invocations) and feat picks (2024 fighting styles) by the starting level.
   const handled = new Set();
   for (const p of st.optionalfeatureProgression || []) {
-    const n = progressionAt(p.progression, 1);
+    const n = progressionAt(p.progression, level);
     if (!n) continue;
     handled.add(p.name.replace(/s$/, ''));
-    const pool = optionalPool(c, p.featureType || []);
+    const pool = optionalPool(c, p.featureType || [], level);
     out.html += pickBox('class.opt.' + p.name, p.name, pool.map(o => [o.name, o.name]), n);
-    for (const name of picked('class.opt.' + p.name)) { const o = pool.find(x => x.name === name); if (o) out.features.push({name: p.name.replace(/s$/, '') + ': ' + o.name, source:k.name + ' 1', text:o.text}); }
+    for (const name of picked('class.opt.' + p.name)) { const o = pool.find(x => x.name === name); if (o) out.features.push({name: p.name.replace(/s$/, '') + ': ' + o.name, source:k.name, text:o.text}); }
   }
   for (const p of st.featProgression || []) {
-    const n = progressionAt(p.progression, 1);
+    const n = progressionAt(p.progression, level);
     if (!n) continue;
     handled.add(p.name);
     const pool = builderFeats(c).filter(f => (p.category || []).includes(String((f.raw || {}).category || '')));
     out.html += pickBox('class.feat.' + p.name, p.name, pool.map(f => [keyOf(f), f.name]), n);
     for (const key of picked('class.feat.' + p.name)) { const f = pool.find(x => keyOf(x) === key); if (f) out.feats.push(f); }
   }
-  for (const f of feats1) {
-    if (f.name === 'Weapon Mastery') {
-      const n = ((k.tables || {})['Weapon Mastery'] || [])[0] || 2;
+  for (const f of feats) {
+    if (f.name === 'Weapon Mastery' && !handled.has(f.name)) {
+      const t = (k.tables || {})['Weapon Mastery'] || [], n = t[Math.min(level, t.length) - 1] || 2;
       out.html += pickBox('class.mastery', 'Weapon Mastery', WEAPONS.map(w => [w, w]), n);
       out.masteries = picked('class.mastery');
       handled.add(f.name);
-    } else if (f.name === 'Expertise') {
+    } else if (f.name === 'Expertise' && f.level === 1) {
       out.html += pickBox('class.expertise', 'Expertise', SKILLS.map(s => [s[0], s[0]]), 2, 'from skills you are proficient in');
       out.expertise = picked('class.expertise');
       handled.add(f.name);
+    } else if (/^Ability Score Improvement$/.test(f.name) && !f.from) {
+      const id = 'class.asi.' + f.level, a = asiPick(c, id, 'Level ' + f.level + ': Ability Score Improvement', level);
+      out.html += a.html;
+      for (const [x, v] of Object.entries(a.bonus)) out.bonus[x] = (out.bonus[x] || 0) + v;
+      if (a.feat) { out.feats.push(a.feat); if (a.choices) out.featChoices.push(a.choices); }
     }
   }
-  // Every level 1 feature, with a box for choices the data doesn't spell out.
-  let list = '';
-  for (const f of feats1) {
-    if (/Options$/.test(f.name)) continue;
-    out.features.push({name:f.name, source:(f.from || k.name) + ' 1', text:f.text});
+  // Every feature by the starting level, with a box for choices the data doesn't spell out.
+  let list = '', at = 0;
+  for (const f of feats) {
+    if (/Options$/.test(f.name) || f.name === 'Ability Score Improvement') continue;
+    if (level > 1 && f.level !== at) { at = f.level; list += '<div class="muted small" style="margin-top:6px">LEVEL ' + at + '</div>'; }
+    out.features.push({name:f.name, source:(f.from || k.name) + ' ' + f.level, text:f.text});
     const choice = !handled.has(f.name) && /\b(choose|choice of|one of the following)\b/i.test(f.text || '');
     list += '<details><summary>' + esc(f.name) + (f.from ? ' <span class="muted small">' + esc(f.from) + '</span>' : '') + '</summary><div class="small">' + md(f.text || '') + '</div>' +
       (choice ? freeText('class.choice.' + f.name, 'Your choice for ' + f.name) : '') + '</details>';
     if (choice && picked('class.choice.' + f.name)[0]) out.features[out.features.length - 1].text += '\n\nChosen: ' + picked('class.choice.' + f.name)[0];
+    // A workshop feature's limited uses.
+    if (f.resource) {
+      const r = f.resource, name = r.name || f.name;
+      let n = typeof r.uses === 'number' ? r.uses : r.uses === 'pb' ? 2 + Math.floor((level - 1) / 4) : 0;
+      if (r.uses && typeof r.uses === 'object') for (const [l, v] of Object.entries(r.uses)) if (+l <= level) n = Math.max(n, v);
+      if (typeof r.uses === 'string' && KEYS.includes(r.uses)) n = -1 - KEYS.indexOf(r.uses); // an ability modifier: worked out with the scores
+      if (n) out.resources.push({name, max:n, used:0, shortRest:r.rest === 'short'});
+    }
   }
-  if (list) out.html += '<div class="small"><b>Level 1 features</b></div>' + list;
+  if (out.partial) out.html += '<p class="muted small">Loading the later levels from your DM\'s app... (it has to be open)</p>';
+  if (list) out.html += '<div class="small" style="margin-top:10px"><b>' + (level > 1 ? 'Features up to level ' + level : 'Level 1 features') + '</b></div>' + list;
+  // Class table resources (Rages, Ki Points, Channel Divinity...).
+  for (const [name, t] of Object.entries(k.tables || {})) {
+    if (!(name in TABLE_RESOURCES) || out.resources.some(r => r.name === name)) continue;
+    const n = parseInt(t[Math.min(level, t.length) - 1], 10);
+    if (n > 0) out.resources.push({name, max:n, used:0, shortRest:TABLE_RESOURCES[name]});
+  }
   // Optional class features (Tasha's), like D&D Beyond's optional feature manager: tick to use.
-  const level = (c.buildRules || {}).level || 1;
   const optional = (k.features || []).filter(f => f.optional && f.level <= level);
   if (optional.length) {
     const n = bldReg.push({id:'class.optional', options:optional.map(f => [f.name, f.name]), count:optional.length}) - 1;
@@ -2018,6 +2050,32 @@ function classInfo(c) {
     });
   }
   return out;
+}
+// An Ability Score Improvement: +2 to one score, +1 to two, or a feat (with its own choices).
+function asiPick(c, id, title, level) {
+  const out = {html:'', bonus:{}, feat:null, choices:null};
+  const opts = KEYS.map((x, i) => [x, ABIL[i]]);
+  out.html += pickBox(id + '.mode', title, [['2', '+2 to one score'], ['11', '+1 to two scores'], ['feat', 'A feat']], 1);
+  const mode = picked(id + '.mode')[0];
+  if (mode === '2') { out.html += pickBox(id + '.a', '+2 to', opts, 1); for (const x of picked(id + '.a')) out.bonus[x] = 2; }
+  else if (mode === '11') { out.html += pickBox(id + '.b', '+1 to', opts, 2); for (const x of picked(id + '.b')) out.bonus[x] = 1; }
+  else if (mode === 'feat') {
+    const pool = builderFeats(c).filter(f => { const cat = String((f.raw || {}).category || ''); return c.edition === 2024 ? cat === 'G' || cat === 'O' : true; })
+      .filter(f => !((f.raw || {}).prerequisite || []).some(p => p.level && (p.level.level || p.level) > level));
+    out.html += pickBox(id + '.feat', 'Feat', pool.map(f => [keyOf(f), f.name]), 1);
+    const f = pool.find(x => keyOf(x) === picked(id + '.feat')[0]);
+    if (f) { out.feat = f; out.choices = featChoices(c, f, id + '.f', ''); out.html += '<div class="card">' + out.choices.html + '</div>'; }
+  }
+  return out;
+}
+// Fetches levelup.json again (the DM's app adds the picked class's later levels), at most every few seconds.
+let bldRefreshAt = 0;
+function builderRefresh() {
+  if (Date.now() < bldRefreshAt) return;
+  bldRefreshAt = Date.now() + 4000;
+  setTimeout(async () => {
+    try { const r = await fetch('levelup.json', {cache:'no-store'}); if (r.ok && bldData) { bldData.lu = await r.json(); render(); } } catch (e) {}
+  }, 3000);
 }
 function backgroundInfo(c) {
   const e = selected(builderBackgrounds(c), bld.draft.background);
@@ -2184,7 +2242,7 @@ function abilitiesStep(c) {
   // The result with the background, species and feat bonuses, and what it makes of the sheet.
   const ch = builderCharacter(c), base = baseScores(c), mod = v => { const x = Math.floor((v - 10) / 2); return (x >= 0 ? '+' : '') + x; };
   h += '<h3>Result</h3><table class="small"><tr><th></th><th>Base</th><th>Bonus</th><th>Score</th><th>Modifier</th><th>Save</th></tr>';
-  const prof = 2;
+  const prof = 2 + Math.floor((Math.max(1, (c.buildRules || {}).level || 1) - 1) / 4);
   KEYS.forEach((_, i) => {
     const bonus = ch.abilities[i] - base[i], save = Math.floor((ch.abilities[i] - 10) / 2) + (ch.saveProficient[i] ? prof : 0);
     h += '<tr><td><b>' + ABIL[i] + '</b></td><td>' + base[i] + '</td><td>' + (bonus ? '+' + bonus : '') + '</td><td><b>' + ch.abilities[i] + '</b></td><td>' + mod(ch.abilities[i]) +
@@ -2193,7 +2251,7 @@ function abilitiesStep(c) {
   h += '</table>';
   const dex = Math.floor((ch.abilities[1] - 10) / 2);
   h += '<p class="small">Hit points <b>' + (ch.maxHp || '—') + '</b> · Armor class <b>' + (10 + dex) + '</b> without armor · Initiative <b>' + mod(ch.abilities[1]) + '</b></p>';
-  const sk = SKILLS.map(([n, a]) => { const l = ch.skills[n] || 0; const b = Math.floor((ch.abilities[a] - 10) / 2) + (l === 2 ? 4 : l === 1 ? 2 : 0); return n + ' ' + (b >= 0 ? '+' : '') + b + (l ? ' ●' : ''); });
+  const sk = SKILLS.map(([n, a]) => { const l = ch.skills[n] || 0; const b = Math.floor((ch.abilities[a] - 10) / 2) + (l === 2 ? 2 * prof : l === 1 ? prof : 0); return n + ' ' + (b >= 0 ? '+' : '') + b + (l ? ' ●' : ''); });
   h += '<details><summary class="small">Skills</summary><div class="small">' + sk.map(esc).join(' · ') + '</div></details>';
   return h;
 }
@@ -2317,7 +2375,7 @@ function bldRollGold(id, dice, label) {
 }
 // Weapons become attacks; the best armor and a shield are worn and set the armor class.
 function gearSheet(c, ch, items, ci) {
-  const mod = i => Math.floor((ch.abilities[i] - 10) / 2), prof = 2;
+  const mod = i => Math.floor((ch.abilities[i] - 10) / 2), prof = 2 + Math.floor(((ci.level || 1) - 1) / 4);
   const profs = ch.weaponProficiencies.map(w => w.toLowerCase());
   const attacks = [];
   for (const it of items) {
@@ -2439,16 +2497,68 @@ function spellsStep(c) {
   return h;
 }
 
+// ---- details, all optional: alignment, personality, appearance, backstory, portrait ----
+const ALIGNMENTS = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'Neutral', 'Chaotic Neutral', 'Lawful Evil', 'Neutral Evil', 'Chaotic Evil', 'Unaligned'];
+// A 2014 background's d6 / d8 tables (markdown) by their column: {"Personality Trait": [rows], ...}.
+function backgroundTables(e) {
+  const out = {};
+  const lines = String((e && e.text) || '').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const head = /^\|\s*d\d+\s*\|\s*([^|]+?)\s*\|\s*$/.exec(lines[i]);
+    if (!head) continue;
+    const rows = [];
+    for (let j = i + 2; j < lines.length && /^\|/.test(lines[j]); j++) {
+      const cells = lines[j].split('|').map(x => x.trim()).filter(Boolean);
+      if (cells.length >= 2) rows.push(plain(cells[1]));
+    }
+    if (rows.length) out[head[1]] = rows;
+  }
+  return out;
+}
+function bldArea(n, value) { const box = bldReg[n]; if (box && bld) { bld.draft.picks[box.id] = [value]; builderSave(); } }
+function textArea(id, title, rows) {
+  const n = bldReg.push({id}) - 1;
+  return '<label class="f"><span class="muted small">' + esc(title) + '</span><textarea rows="' + (rows || 3) + '" oninput="bldArea(' + n + ', this.value)">' + esc((bld.draft.picks[id] || [''])[0] || '') + '</textarea></label>';
+}
+const PERSONALITY = [['Personality Trait', 'Personality traits', 2], ['Ideal', 'Ideals', 1], ['Bond', 'Bonds', 1], ['Flaw', 'Flaws', 1]];
+function detailsInfo(c, bi) {
+  const out = {html:'', alignment:'', notes:'', portrait:''};
+  out.html += '<p class="muted small">Everything here is optional: skip what you like and fill it in later.</p>';
+  out.html += pickBox('details.alignment', 'Alignment', ALIGNMENTS.map(a => [a, a]), 1);
+  out.alignment = picked('details.alignment')[0] || '';
+  const tables = backgroundTables(bi.e), sections = [];
+  out.html += '<h3>Personality</h3>';
+  for (const [col, title, n] of PERSONALITY) {
+    const rows = tables[col] || [];
+    if (rows.length) out.html += '<div class="optlist" style="max-height:200px">' + pickBox('details.' + col, title + ' from ' + bi.e.name, rows.map(r => [r, r]), n) + '</div>';
+    out.html += freeText('details.own.' + col, rows.length ? 'Or in your own words' : title);
+    const got = picked('details.' + col).concat((picked('details.own.' + col)[0] || '').trim() ? [picked('details.own.' + col)[0].trim()] : []);
+    if (got.length) sections.push('## ' + title + '\n' + got.map(x => '- ' + x).join('\n'));
+  }
+  out.html += '<h3>Appearance and backstory</h3>' + textArea('details.appearance', 'Appearance', 3) + textArea('details.backstory', 'Backstory', 6);
+  for (const [id, title] of [['details.appearance', 'Appearance'], ['details.backstory', 'Backstory']]) {
+    const t = (picked(id)[0] || '').trim();
+    if (t) sections.push('## ' + title + '\n' + t);
+  }
+  out.notes = sections.join('\n\n');
+  out.html += freeText('details.portrait', 'Portrait: a link to an image (https://...)');
+  const link = (picked('details.portrait')[0] || '').trim();
+  out.portrait = /^https?:\/\/\S+$/.test(link) ? link : '';
+  if (link && !out.portrait) out.html += '<p class="muted small">That doesn\'t look like a web link.</p>';
+  return out;
+}
+
 // The sheet so far, from the draft (sent with Finish; later steps add to it).
 function builderCharacter(c) {
   const d = bld.draft, ci = classInfo(c), bi = backgroundInfo(c), si = speciesInfo(c);
   const bonus = [0, 0, 0, 0, 0, 0];
-  for (const src of [bi.bonus, si.bonus, (bi.featChoices || {}).bonus || {}, (si.featChoices || {}).bonus || {}])
+  for (const src of [bi.bonus, si.bonus, (bi.featChoices || {}).bonus || {}, (si.featChoices || {}).bonus || {}, ci.bonus,
+                     ...ci.featChoices.map(f => f.bonus || {})])
     KEYS.forEach((k, i) => { bonus[i] += src[k] || 0; });
   const base = baseScores(c);
   const abilities = base.map((v, i) => Math.min(20, v + bonus[i]));
   const skills = {};
-  const featC = [bi.featChoices, si.featChoices].filter(Boolean);
+  const featC = [bi.featChoices, si.featChoices, ...ci.featChoices].filter(Boolean);
   for (const s of [...ci.skills, ...bi.skills, ...si.skills, ...featC.flatMap(f => f.skills)]) skills[skillName(s)] = 1;
   skillSources(c, ci, bi, si).dups.forEach((_, i) => { const n = picked('prof.dup.' + i)[0]; if (n) skills[n] = 1; });
   for (const s of ci.expertise) if (skills[s]) skills[s] = 2;
@@ -2466,7 +2576,10 @@ function builderCharacter(c) {
     toolProficiencies:uniq([...ci.tools, ...bi.tools, ...si.tools, ...featC.flatMap(f => f.tools)]),
     languages:uniq([...bi.languages, ...si.languages, ...featC.flatMap(f => f.languages)]),
     senses:si.darkvision ? ['Darkvision ' + si.darkvision + ' ft.'] : [], speed:si.speed, features, spells};
-  if (k) out.maxHp = Math.max(1, (k.hitDie || 8) + con);
+  // Hit points: the full die at level 1, then the average (half the die + 1) each level.
+  if (k) out.maxHp = Math.max(1, (k.hitDie || 8) + con + (ci.level - 1) * Math.max(1, (k.hitDie || 8) / 2 + 1 + con));
+  if (k) out.classes[0].level = ci.level;
+  out.resources = ci.resources.map(r => r.max < 0 ? Object.assign({}, r, {max:Math.max(1, Math.floor((abilities[-1 - r.max] - 10) / 2))}) : r);
   // The class's spells and slots.
   const sp = spellsInfo(c, ci, abilities);
   for (const x of sp.spells) out.spells.push({name:x.name, level:x.level, prepared:true, alwaysPrepared:false, source:k.name, notes:'', uses:0, used:0, shortRest:false, resource:''});
@@ -2477,6 +2590,8 @@ function builderCharacter(c) {
   out.items = eq.items.map(it => ({name:it.name, quantity:it.quantity, weight:it.weight || 0, equipped:!!it.equipped, notes:''}));
   out.attacks = gear.attacks; out.armorClass = gear.ac;
   out.coins = [eq.cp % 10, Math.floor(eq.cp / 10) % 10, 0, Math.floor(eq.cp / 100), 0];
+  const det = detailsInfo(c, bi);
+  out.alignment = det.alignment; out.notes = det.notes; out.portrait = det.portrait;
   if (k && (k.start || {}).spellcastingAbility) out.spellcastingAbility = k.start.spellcastingAbility;
   else if (si.spellAbility) out.spellcastingAbility = si.spellAbility;
   return out;
@@ -2509,17 +2624,29 @@ function builderStepBody(c, step) {
   if (step === 'abilities') return abilitiesStep(c);
   if (step === 'equipment') return equipmentStep(c);
   if (step === 'spells') return spellsStep(c);
+  if (step === 'details') return detailsInfo(c, backgroundInfo(c)).html;
   if (step === 'review') {
-    const ch = builderCharacter(c), name = ch.name;
-    let h = '<p><b>' + esc(name || 'No name yet') + '</b></p><p class="muted small">' + esc(builderRulesText(c)) + '</p>';
-    const line = (k, v) => v ? '<div class="small"><b>' + k + ':</b> ' + esc(v) + '</div>' : '';
-    h += line('Class', ch.classes.map(k => k.name + (k.subclass ? ' (' + k.subclass + ')' : '') + ' 1').join('')) + line('Background', ch.background) +
-      line('Species', ch.species) + line('Abilities', ch.abilities.map((v, i) => ABIL[i] + ' ' + v).join(', ')) +
+    const ch = builderCharacter(c), name = ch.name, mod = v => { const x = Math.floor((v - 10) / 2); return (x >= 0 ? '+' : '') + x; };
+    let h = '<p><b>' + esc(name || 'No name yet') + '</b> <span class="muted small">' + esc(builderRulesText(c)) + '</span></p>';
+    const line = (k, v) => v || v === 0 ? '<div class="small"><b>' + k + ':</b> ' + esc(v) + '</div>' : '';
+    const coins = ch.coins[3] + ' gp' + (ch.coins[1] ? ', ' + ch.coins[1] + ' sp' : '') + (ch.coins[0] ? ', ' + ch.coins[0] + ' cp' : '');
+    h += '<div class="card">' + line('Class', ch.classes.map(k => k.name + (k.subclass ? ' (' + k.subclass + ')' : '') + ' ' + k.level).join('')) +
+      line('Background', ch.background) + line('Species', ch.species) + line('Alignment', ch.alignment) +
+      line('Hit points', ch.maxHp) + line('Armor class', ch.armorClass) + line('Speed', ch.speed + ' ft.') +
+      '<div class="small"><b>Abilities:</b> ' + ch.abilities.map((v, i) => ABIL[i] + ' ' + v + ' (' + mod(v) + ')').join(' · ') + '</div>' +
+      line('Saving throws', KEYS.filter((_, i) => ch.saveProficient[i]).map(x => ABIL[KEYS.indexOf(x)]).join(', ')) +
       line('Skills', Object.keys(ch.skills).map(s => s + (ch.skills[s] === 2 ? ' (expertise)' : '')).join(', ')) +
       line('Languages', ch.languages.join(', ')) + line('Tools', ch.toolProficiencies.join(', ')) +
-      line('Features', ch.features.map(f => f.name).join(', ')) + line('Spells', ch.spells.map(s => s.name).join(', ')) +
-      line('Armor class', ch.armorClass) + line('Hit points', ch.maxHp) + line('Equipment', ch.items.map(i => (i.quantity > 1 ? i.quantity + ' ' : '') + i.name).join(', ')) +
-      line('Coins', ch.coins[3] + ' gp' + (ch.coins[1] ? ', ' + ch.coins[1] + ' sp' : '') + (ch.coins[0] ? ', ' + ch.coins[0] + ' cp' : ''));
+      line('Armor training', ch.armorProficiencies.join(', ')) + line('Weapons', ch.weaponProficiencies.join(', ')) + line('Senses', ch.senses.join(', ')) + '</div>';
+    h += '<div class="card">' + line('Attacks', ch.attacks.map(a => a.name + ' ' + a.toHit + ', ' + a.damage).join(' · ')) +
+      line('Limited-use features', (ch.resources || []).map(r => r.name + ' ' + r.max + (r.shortRest ? ' (short rest)' : '')).join(', ')) +
+      line('Spell slots', (ch.slotsMax || []).map((n, i) => n ? ORD(i + 1) + ' ×' + n : '').filter(Boolean).join(', ') + (ch.pactSlots ? 'pact ' + ORD(ch.pactLevel) + ' ×' + ch.pactSlots : '')) +
+      line('Spells', ch.spells.map(s => s.name + (s.uses ? ' (' + s.uses + '/day)' : '')).join(', ')) +
+      line('Features', ch.features.map(f => f.name).join(', ')) +
+      line('Equipment', ch.items.map(i => (i.quantity > 1 ? i.quantity + ' ' : '') + i.name).join(', ')) + line('Coins', coins) + '</div>';
+    if (ch.notes) h += '<details><summary class="small">Your notes</summary><div class="small">' + md(ch.notes) + '</div></details>';
+    const missing = [!ch.classes.length && 'a class', !ch.background && 'a background', !ch.species && 'a species'].filter(Boolean);
+    if (missing.length) h += '<p class="small">Not picked yet: ' + missing.join(', ') + '. You can still finish, and your DM can fill it in.</p>';
     return h + (name ? '<p><button class="primary" onclick="builderSubmit()">Finish and send to the DM</button></p>'
                      : '<p class="muted small">Give your character a name in Basics first.</p>');
   }
@@ -3392,6 +3519,12 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         if (b.contains("coins") && b["coins"].is_array() && b["coins"].size() == 5)
             for (std::size_t k = 0; k < 5; ++k)
                 c.coins[k] = b["coins"][k].is_number_integer() ? std::clamp(b["coins"][k].get<int>(), 0, 99999999) : 0;
+        // The builder's optional details: personality, appearance and backstory as the player's
+        // notes, and a portrait link (downloaded once like a D&D Beyond portrait).
+        if (const std::string notes = text(b, "notes", 20000); !notes.empty()) c.notes = notes;
+        if (const std::string link = text(b, "portrait", 500);
+            link.rfind("https://", 0) == 0 || link.rfind("http://", 0) == 0)
+            c.portrait = link;
         c.hp = c.maxHp; // a new character starts at full health
         c.buildState = "pending";
         c.buildNote.clear();
