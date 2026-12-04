@@ -87,3 +87,56 @@ TEST(homebrew_in_reference_and_data) {
     CHECK(data.spells.size() == 1 && data.spells[0].classes == std::vector<std::string>({"Wizard"}));
     CHECK(data.items && data.items->items.size() == 1 && data.items->items[0].rarity == "rare");
 }
+
+#include "core/world_homebrew.h"
+
+TEST(world_homebrew_file) {
+    std::string world;
+    CHECK(dnd::worldFolderOfCampaign("Sagar/Campaigns/The Halting Problem", world) && world == "Sagar");
+    CHECK(dnd::worldFolderOfCampaign("Campaigns/Test Run", world) && world.empty());
+    CHECK(!dnd::worldFolderOfCampaign("Games/Test Run", world));
+    CHECK(dnd::worldHomebrewPath("Sagar") == "Sagar/DnD Toolbox/Homebrew.json");
+    CHECK(dnd::worldHomebrewPath("") == "DnD Toolbox/Homebrew.json");
+
+    auto h = dnd::WorldHomebrew::fresh("Sagar");
+    CHECK(h.sourceId() == "SagarHomebrew" && h.title() == "Sagar Homebrew" && h.abbreviation() == "SAGAR");
+    CHECK(h.put("monster", {{"name", "Ash Wight"}, {"source", "MM"}, {"cr", "3"}}) == 0);
+    CHECK(h.put("monster", {{"name", "ash wight"}, {"cr", "4"}}) == 0); // same name: replaced
+    CHECK(h.entries("monster").size() == 1 && h.entries("monster")[0]["cr"] == "4");
+    CHECK(h.entries("monster")[0]["source"] == "SagarHomebrew");
+    CHECK(h.put("monster", {{"name", "Renamed"}}, 0) == 0 && h.find("monster", "Renamed") == 0);
+    h.put("spell", {{"name", "Spark"}});
+    CHECK(h.size() == 2 && h.entries("item").empty());
+    h.rename("Sagar Bestiary", "SB");
+    h.touch(100);
+
+    std::string error;
+    auto back = dnd::WorldHomebrew::parse(h.dump(), "Sagar", &error);
+    CHECK(error.empty() && back.title() == "Sagar Bestiary" && back.abbreviation() == "SB" && back.size() == 2);
+    CHECK(back.remove("spell", 0) && !back.remove("spell", 0) && back.size() == 1);
+    // Data the app loads as homebrew: the source shows up.
+    CHECK(dnd::homebrewSources(back.dump())[0].abbreviation == "SB");
+
+    dnd::WorldHomebrew::parse("not json", "Sagar", &error);
+    CHECK(!error.empty());
+
+    const int n = back.import(R"({"_meta":{"sources":[{"json":"Other"}]},
+        "item":[{"name":"Lantern of Sagar","source":"Other"}],
+        "subclass":[{"name":"Path of Ash","source":"Other","className":"Barbarian","classSource":"PHB"}],
+        "subclassFeature":[{"name":"Ashen","source":"Other","subclassSource":"Other","level":3}],
+        "adventure":[{"name":"Skipped"}]})");
+    CHECK(n == 3 && back.entries("item")[0]["source"] == "SagarHomebrew");
+    CHECK(back.entries("subclass")[0]["classSource"] == "PHB"); // not theirs: kept
+    CHECK(back.entries("subclassFeature")[0]["subclassSource"] == "SagarHomebrew");
+    CHECK(back.import("{", &error) == -1);
+}
+
+TEST(world_homebrew_raw_entries) {
+    const std::vector<std::string> brew = {R"({"spell":[{"name":"Spark","source":"X","level":0}]})"};
+    CHECK(dnd::findRawEntry("/nonexistent", brew, "spell", "spark", "")["level"] == 0);
+    CHECK(dnd::findRawEntry("/nonexistent", brew, "spell", "Spark", "Y").is_null());
+    const std::string data = std::string(DND_TEST_FIXTURES) + "/5etools";
+    CHECK(dnd::findRawEntry(data, {}, "spell", "Fireball", "TST").value("level", 0) == 3);
+    CHECK(dnd::findRawEntry(data, {}, "item", "Potion of Healing", "XDMG").value("source", "") == "XDMG");
+    CHECK(dnd::findRawEntry(data, {}, "spell", "Fireball", "PHB").is_null());
+}

@@ -213,7 +213,8 @@ void DrawSettingsPage(ToolContext& ctx) {
     ImGui::Spacing();
 
     ui::BeginCard("homebrew", "Homebrew", ICON_FA_FLASK);
-    DrawHomebrewSettings(ctx);
+    ImGui::TextColored(palette().textMuted, "Making and downloading homebrew moved to the Homebrew page.");
+    if (ImGui::Button(ICON_FA_FLASK "  Open the Homebrew page") && ctx.navigate) ctx.navigate("homebrew");
     ui::EndCard();
     ImGui::Spacing();
 

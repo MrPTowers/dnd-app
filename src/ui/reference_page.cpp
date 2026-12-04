@@ -444,39 +444,7 @@ void DrawViewer(ToolContext& ctx, ReferencePageState& s, const dnd::ReferenceDat
         ImGui::EndChild();
         return;
     }
-    {
-        ScopedFont font(fonts().heading, 1.45f);
-        ImGui::TextUnformatted(e->name.c_str());
-    }
-    ImGui::SameLine();
-    if (dnd::homebrewTitle(e->source).empty())
-        ui::Chip(
-            (std::to_string(e->edition()) + " " + e->source + (e->page ? " p." + std::to_string(e->page) : "")).c_str(),
-            e->edition() == 2024 ? p.info : p.textMuted);
-    else
-        ui::Chip(e->source.c_str(), p.textMuted);
-    ui::HomebrewMark(e->source);
-    if (e->reprinted) {
-        ImGui::SameLine();
-        ImGui::TextColored(p.textMuted, "(reprinted in 2024)");
-    }
-    if (!e->subtitle.empty()) {
-        ImGui::PushFont(fonts().italic ? fonts().italic : fonts().ui, 0.0f);
-        ImGui::TextColored(p.textMuted, "%s", e->subtitle.c_str());
-        ImGui::PopFont();
-    }
-    if (!e->facts.empty()) {
-        ImGui::Spacing();
-        for (const auto& [label, value] : e->facts) {
-            ImGui::PushFont(fonts().bold ? fonts().bold : fonts().ui, 0.0f);
-            ImGui::TextColored(p.danger, "%s", label.c_str());
-            ImGui::PopFont();
-            ImGui::SameLine();
-            DrawTaggedText(ctx, value, e->name);
-        }
-    }
-    ImGui::Separator();
-    DrawEntryNodes(ctx, e->body, e->name);
+    DrawReferenceEntry(ctx, *e);
     ImGui::EndChild();
 }
 
@@ -554,6 +522,44 @@ void OpenReferenceByName(const std::string& name) {
     if (tag == "monster") tag = "creature";
     if (tag == "rule") tag = "variantrule";
     OpenReferenceLink(tag + ":" + e.name + "|"); // no book: the viewer picks the edition
+}
+
+void DrawReferenceEntry(ToolContext& ctx, const dnd::RefEntry& entry) {
+    const Palette& p = palette();
+    const dnd::RefEntry* e = &entry;
+    {
+        ScopedFont font(fonts().heading, 1.45f);
+        ImGui::TextUnformatted(e->name.c_str());
+    }
+    ImGui::SameLine();
+    if (dnd::homebrewTitle(e->source).empty())
+        ui::Chip(
+            (std::to_string(e->edition()) + " " + e->source + (e->page ? " p." + std::to_string(e->page) : "")).c_str(),
+            e->edition() == 2024 ? p.info : p.textMuted);
+    else
+        ui::Chip(e->source.c_str(), p.textMuted);
+    ui::HomebrewMark(e->source);
+    if (e->reprinted) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "(reprinted in 2024)");
+    }
+    if (!e->subtitle.empty()) {
+        ImGui::PushFont(fonts().italic ? fonts().italic : fonts().ui, 0.0f);
+        ImGui::TextColored(p.textMuted, "%s", e->subtitle.c_str());
+        ImGui::PopFont();
+    }
+    if (!e->facts.empty()) {
+        ImGui::Spacing();
+        for (const auto& [label, value] : e->facts) {
+            ImGui::PushFont(fonts().bold ? fonts().bold : fonts().ui, 0.0f);
+            ImGui::TextColored(p.danger, "%s", label.c_str());
+            ImGui::PopFont();
+            ImGui::SameLine();
+            DrawTaggedText(ctx, value, e->name);
+        }
+    }
+    ImGui::Separator();
+    DrawEntryNodes(ctx, e->body, e->name);
 }
 
 void ReloadReference() { store().reload(); }
