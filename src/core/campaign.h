@@ -8,8 +8,10 @@
 //   DnD Toolbox/Characters/<Name>.json one file per character (the party); see core/character.h
 //   DnD Toolbox/Encounters/<Name>.md   saved encounters (combatants as a markdown table)
 //   DnD Toolbox/Loot Log.md            treasure found, one "## date - title" section each
+//   DnD Toolbox/Handouts.json          notes and images revealed to players (core/handout.h)
 
 #include "core/encounter.h"
+#include "core/handout.h"
 #include "core/macros.h"
 #include "core/storage.h"
 
@@ -172,6 +174,10 @@ public:
     bool appendLoot(const std::string& date, const std::string& title, const std::vector<std::string>& lines,
                     std::string* error = nullptr) const;
     std::vector<LootLogEntry> loadLootLog() const; // oldest first
+
+    // Handouts revealed to players ("Handouts.json")
+    std::vector<Handout> loadHandouts() const;
+    bool saveHandouts(const std::vector<Handout>& handouts, std::string* error = nullptr) const;
 
 private:
     void migratePartyNotes() const;

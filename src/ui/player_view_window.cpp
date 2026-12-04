@@ -1,6 +1,7 @@
 // The Player View: a second window for a TV or monitor showing the initiative order with
 // health descriptors, or a handout image. Controlled from the top bar.
 
+#include "core/handout.h"
 #include "core/lan_server.h"
 #include "core/player_view.h"
 #include "core/process.h"
@@ -419,8 +420,13 @@ void DrawPlayerViewWindow() {
             const std::string image = view.journeyShown ? view.journey.imagePath : view.handoutPath;
             const std::string handoutUrl =
                 image.empty() ? "" : "handout?v=" + std::to_string(std::hash<std::string>{}(image));
-            if (lan().running()) lan().setState(dnd::playerViewJson(view, handoutUrl), image);
-            if (CloudSyncActive()) CloudPublishView(dnd::playerViewJson(view, "")); // images stay at the table
+            const std::string handouts = HandoutsPageJson(""); // everyone's (each player's own come with their sheet)
+            if (lan().running()) {
+                lan().setState(dnd::withJsonField(dnd::playerViewJson(view, handoutUrl), "handouts", handouts), image);
+                lan().setHandoutImages(HandoutImages());
+            }
+            if (CloudSyncActive()) // images stay at the table
+                CloudPublishView(dnd::withJsonField(dnd::playerViewJson(view, ""), "handouts", handouts));
         }
     }
     if (s.picker && s.picker->ready(0)) {
@@ -524,6 +530,9 @@ void DrawPlayerViewControls() {
                            std::filesystem::u8path(s.handoutPath).filename().u8string().c_str());
         if (ui::PrimaryButton(ICON_FA_LIST_OL "  Back to initiative")) ClearHandout();
         ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_BOOK_OPEN "  Keep in their handouts")) RevealImageHandout(s.handoutPath, false);
+        ui::Tooltip("Adds the image to the Handouts tab on every player's page");
+        ImGui::SameLine();
     } else if (s.journeyShown) {
         ImGui::TextColored(p.accent, ICON_FA_PERSON_HIKING "  %s", s.journey.title.c_str());
         if (ui::PrimaryButton(ICON_FA_LIST_OL "  Back to initiative")) ClearHandout();
@@ -538,6 +547,7 @@ void DrawPlayerViewControls() {
     }
     ImGui::EndDisabled();
     ImGui::TextColored(p.textMuted, "Or right-click an image in a note: Show to players");
+    DrawRevealedHandouts();
 
     ImGui::Spacing();
     ImGui::SeparatorText(ICON_FA_WIFI "  Share on this network");

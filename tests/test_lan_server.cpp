@@ -3,6 +3,9 @@
 #include "core/lan_server.h"
 #include "core/player_sheet.h"
 
+#include <cstdio>
+#include <filesystem>
+
 namespace {
 
 dnd::HttpResponse handle(const std::string& request, const std::string& code, const std::string& state,
@@ -45,4 +48,22 @@ TEST(lan_server_cors) {
     CHECK(r.status == 204 && r.body.empty());
     CHECK(dnd::httpResponseText(r).rfind("HTTP/1.1 204 No Content\r\n", 0) == 0);
     CHECK(handle("OPTIONS /wrongcode/state.json HTTP/1.1\r\n\r\n", code, "{}", "").status == 404);
+}
+
+TEST(lan_server_handout_images) {
+    const std::string path = (std::filesystem::temp_directory_path() / "dnd_handout_test.png").string();
+    {
+        std::FILE* f = std::fopen(path.c_str(), "wb");
+        std::fputs("PNGDATA", f);
+        std::fclose(f);
+    }
+    dnd::PlayerSheetSite site;
+    site.handoutImages["k2m3n4p5q6"] = path;
+    std::vector<dnd::PlayerAction> actions;
+    auto r =
+        dnd::handlePlayerSiteRequest("GET /abcd2345/handout-k2m3n4p5q6 HTTP/1.1\r\n\r\n", "abcd2345", site, actions);
+    CHECK(r.status == 200 && r.body == "PNGDATA" && r.contentType == "image/png");
+    r = dnd::handlePlayerSiteRequest("GET /abcd2345/handout-nope HTTP/1.1\r\n\r\n", "abcd2345", site, actions);
+    CHECK(r.status == 404);
+    std::remove(path.c_str());
 }

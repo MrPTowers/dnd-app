@@ -2,6 +2,18 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.36.1 - 2026-12-04
+
+- Revealed handouts (#275):
+  - A note's Player handout popup can reveal the note to everyone or to chosen characters. Players get the player-safe text, so `%% DM comments %%` stay hidden.
+  - The revealed text is a snapshot. When the note changes, the popup says so and offers Update.
+  - The popup also has Show now and Hide from players.
+  - The Player View controls list every revealed handout with Show now and Hide. While an image is being shown, "Keep in their handouts" adds it to the library.
+  - Handouts are kept with the campaign in `DnD Toolbox/Handouts.json`.
+  - The player page has a Handouts tab that lists what was revealed to that player, newest first. It has a search and New badges.
+  - Show now opens the handout on the chosen players' pages. Handouts for everyone also go to the Player View.
+  - The read-only page shows the handouts for everyone. The cloud pages show text handouts and say to look at the table for images.
+
 ## 0.36.0 - 2026-12-04
 
 Release: companions and Wild Shape. Characters have a Companions tab with mini sheets for familiars, beast companions, summons and mounts. They can come from any bestiary creature or from a class companion that scales with the character (Steel Defender, Homunculus Servant, Primal Companion beasts, Drake Companion). Everything is editable, and "Rescale" catches level changes. Druids Wild Shape into the beasts their level and circle allow: the form's physical stats and attacks, with its own HP pool (2014) or temp HP (2024). Players control both from their page, the cloud page included. In the encounter, companions keep their HP in step with the sheets, and a wild-shaped PC shows the form's AC. See 0.35.1 to 0.35.3 for details.

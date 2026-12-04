@@ -74,6 +74,7 @@ void CampaignStore::close() {
     party.clear();
     encounters.clear();
     lootLog.clear();
+    handouts.clear();
     ++generation;
 }
 
@@ -84,6 +85,7 @@ void CampaignStore::reload() {
     party = campaign->loadParty();
     encounters = campaign->loadEncounters();
     lootLog = campaign->loadLootLog();
+    handouts = campaign->loadHandouts();
     ++generation;
 }
 

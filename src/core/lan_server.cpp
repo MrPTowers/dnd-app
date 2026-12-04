@@ -272,6 +272,7 @@ bool LanServer::start(int port, std::string& error) {
                 site.levelUpJson = levelUp_;
                 site.builderJson = builder_;
                 site.portraitsJson = portraits_;
+                site.handoutImages = handoutImages_;
             }
             std::vector<PlayerAction> actions;
             HttpResponse response = handlePlayerSiteRequest(request, code_, site, actions);
@@ -308,6 +309,11 @@ void LanServer::setParty(std::vector<PartySheet> party) {
 void LanServer::setPortraits(std::shared_ptr<const std::string> json) {
     const std::lock_guard<std::mutex> lock(mutex_);
     portraits_ = std::move(json);
+}
+
+void LanServer::setHandoutImages(std::map<std::string, std::string> images) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    handoutImages_ = std::move(images);
 }
 
 void LanServer::setLevelUpData(std::shared_ptr<const std::string> json) {
