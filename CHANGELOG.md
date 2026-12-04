@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.31.0 - 2026-12-03
+
+Release: level up. Leveling up on the player page now handles ability score improvements (one-tap +2 or +1/+1 with a preview, or a feat from a list of feats the character qualifies for, half-feats included), asks for the new cantrips and spells the level grants, and raises limited-use features like Rage and Ki from the class table. See 0.30.1 for details.
+
 ## 0.30.1 - 2026-12-03
 
 - Level up on the player page does more of the work (#178):
