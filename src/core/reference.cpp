@@ -726,13 +726,16 @@ EntryNode featureNode(const json& f) {
     n.kind = EntryNode::Kind::Section;
     n.name = "Level " + std::to_string(num(f, "level")) + ": " + str(f, "name");
     if (f.contains("entries")) n.children = nodesOf(f["entries"]);
+    if (f.value("isClassFeatureVariant", false)) n.meta = json{{"optional", true}}.dump(); // Tasha's optional features
     if (f.contains("dndToolboxResource") && f["dndToolboxResource"].is_object()) {
         const std::string text = resourceText(f["dndToolboxResource"]);
         if (!text.empty()) {
             EntryNode p;
             p.text = text;
             n.children.push_back(std::move(p));
-            n.meta = json{{"resource", f["dndToolboxResource"]}}.dump();
+            json meta = n.meta.empty() ? json::object() : json::parse(n.meta);
+            meta["resource"] = f["dndToolboxResource"];
+            n.meta = meta.dump();
         }
     }
     return n;

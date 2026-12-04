@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.32.5 - 2026-12-04
+
+- Character builder: optional class features (#233). The class step lists the class's optional features from Tasha's (Favored Foe, Deft Explorer, ...) up to the starting level, each with its level, full text and a checkbox, like D&D Beyond's optional feature manager. Ticked ones go on the sheet, marked "(optional)", so the DM sees them when approving. They're always available.
+- Level up no longer adds those optional features automatically.
+
 ## 0.32.4 - 2026-12-04
 
 - Character builder: class, background and species steps (#210):
