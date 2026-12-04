@@ -104,6 +104,7 @@ struct Item {
     bool staff = false;
     std::string attunement;           // "" none, "yes", or a condition ("by a wizard")
     std::vector<std::string> entries; // description paragraphs (5etools tags kept)
+    bool loot = true;                 // can come up in random loot and shops ("dndToolboxNoLoot" turns it off)
 };
 
 // Mundane base items (items-base.json), used to resolve magic variants.
@@ -142,6 +143,11 @@ std::optional<ItemData> parseItems(const std::string& jsonText, std::string& err
 // Adds base items (items-base.json) and magic variants (magicvariants.json) to `items`.
 bool parseItemVariants(ItemData& items, const std::string& baseJson, const std::string& variantsJson,
                        std::string& error);
+
+// Generic magic variants ("magicvariant": "Flametongue" for any sword) expanded into one item per
+// base item they apply to, as a 5etools document {"item": [...]}: base item fields, then the
+// variant's "inherits" ({=bonusWeapon} style placeholders filled in), named prefix + base + suffix.
+std::string expandMagicVariants(const std::string& baseJson, const std::string& variantsJson);
 
 // The variant called `name` (e.g. "+1 Weapon"), preferring `source`. nullptr if unknown.
 const MagicVariant* findVariant(const ItemData& items, const std::string& name, const std::string& source = "");

@@ -202,3 +202,32 @@ TEST(monster_form_round_trip) {
     CHECK(dnd::alignmentJson("unaligned") == nlohmann::json::array({"U"}));
     CHECK(dnd::alignmentJson("any non-good alignment")[0].contains("special"));
 }
+
+TEST(homebrew_magic_variants_expand) {
+    const std::string base = R"({"baseitem":[
+        {"name":"Longsword","source":"PHB","type":"M","weapon":true,"sword":true,"dmgType":"S","value":1500},
+        {"name":"Rapier","source":"PHB","type":"M","weapon":true,"sword":true,"dmgType":"P"},
+        {"name":"Club","source":"PHB","type":"M","weapon":true,"dmgType":"B"},
+        {"name":"Plate Armor","source":"PHB","type":"HA","armor":true}]})";
+    const std::string brew = R"({"magicvariant":[{"name":"Ashen Blade","type":"GV","requires":[{"sword":true}],
+        "excludes":{"name":"Rapier"},"dndToolboxNoLoot":true,
+        "inherits":{"nameSuffix":" of Ash","source":"SagarHomebrew","rarity":"rare","reqAttune":true,
+                    "entries":["Deals extra {=dmgType} damage."]}}]})";
+    const auto doc = nlohmann::json::parse(dnd::expandMagicVariants(base, brew));
+    CHECK(doc["item"].size() == 1); // swords, but not the excluded rapier
+    const auto& item = doc["item"][0];
+    CHECK(item["name"] == "Longsword of Ash" && item["source"] == "SagarHomebrew" && item["rarity"] == "rare");
+    CHECK(item["entries"][0] == "Deals extra slashing damage." && item["baseItem"] == "Longsword|PHB");
+    CHECK(item["value"] == 1500 && item["dndToolboxNoLoot"] == true);
+    std::string error;
+    const auto parsed = dnd::parseItems(doc.dump(), error);
+    CHECK(parsed && parsed->items.size() == 1 && !parsed->items[0].loot && parsed->items[0].attunement == "yes");
+    // Plain items: on by default.
+    const auto plain = dnd::parseItems(R"({"item":[{"name":"Rope","source":"X","rarity":"none"}]})", error);
+    CHECK(plain && plain->items[0].loot);
+    // The Reference shows each combination.
+    dnd::ReferenceData data;
+    data.baseItemsJson = base;
+    dnd::addReferenceDocument(data, brew);
+    CHECK(data.find(dnd::RefKind::Item, "Longsword of Ash") != nullptr);
+}

@@ -73,7 +73,7 @@ std::optional<LootItem> randomItemOfRarity(const ItemData& items, const std::str
                                            Rng& rng) {
     std::vector<const Item*> pool, fallback;
     for (const Item& it : items.items) {
-        if (!equalsIgnoreCase(it.rarity, rarity)) continue;
+        if (!equalsIgnoreCase(it.rarity, rarity) || !it.loot) continue;
         fallback.push_back(&it);
         if (source.empty() || it.source == source) pool.push_back(&it);
     }

@@ -428,7 +428,10 @@ void addItems(ReferenceData& data, const json& j, const char* key) {
 
 void loadItems(ReferenceData& data, const std::string& dir) {
     if (const auto j = readJson(dir + "/items.json", data.warnings)) addItems(data, *j, "item");
-    if (const auto j = readJson(dir + "/items-base.json", data.warnings)) addItems(data, *j, "baseitem");
+    if (const auto j = readJson(dir + "/items-base.json", data.warnings)) {
+        addItems(data, *j, "baseitem");
+        data.baseItemsJson = j->dump();
+    }
 }
 
 void addSimple(ReferenceData& data, const json& j, const char* key, RefKind kind) {
@@ -925,6 +928,8 @@ void addReferenceDocument(ReferenceData& data, const std::string& jsonText) {
     addSpells(data, j, noClasses);
     addItems(data, j, "item");
     addItems(data, j, "baseitem");
+    if (j.contains("magicvariant") && !data.baseItemsJson.empty()) // one item per base item it fits
+        addItems(data, json::parse(expandMagicVariants(data.baseItemsJson, jsonText)), "item");
     addSimple(data, j, "condition", RefKind::Condition);
     addSimple(data, j, "disease", RefKind::Disease);
     addSimple(data, j, "status", RefKind::Status);

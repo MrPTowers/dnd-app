@@ -12,16 +12,21 @@ namespace dnd {
 using nlohmann::json;
 
 const std::vector<WorkshopKind>& workshopKinds() {
-    static const std::vector<WorkshopKind> kinds = {
-        {"monster", "Monsters"}, {"item", "Items"},   {"spell", "Spells"},          {"feat", "Feats"},
-        {"class", "Classes"},    {"race", "Species"}, {"background", "Backgrounds"}};
+    static const std::vector<WorkshopKind> kinds = {{"monster", "Monsters"},
+                                                    {"item", "Items"},
+                                                    {"magicvariant", "Item variants"},
+                                                    {"spell", "Spells"},
+                                                    {"feat", "Feats"},
+                                                    {"class", "Classes"},
+                                                    {"race", "Species"},
+                                                    {"background", "Backgrounds"}};
     return kinds;
 }
 
 const std::vector<std::string>& workshopProps() {
-    static const std::vector<std::string> props = {"monster", "item",     "spell",        "feat",
-                                                   "class",   "subclass", "classFeature", "subclassFeature",
-                                                   "race",    "subrace",  "background"};
+    static const std::vector<std::string> props = {"monster", "item",      "magicvariant", "spell",           "feat",
+                                                   "class",   "subclass",  "classFeature", "subclassFeature", "race",
+                                                   "subrace", "background"};
     return props;
 }
 
@@ -127,6 +132,7 @@ int WorldHomebrew::find(const std::string& prop, const std::string& name) const 
 
 int WorldHomebrew::put(const std::string& prop, json entry, int replace) {
     entry["source"] = id_;
+    if (prop == "magicvariant") entry["inherits"]["source"] = id_; // the items it makes use this source
     json& list = doc_[prop];
     if (!list.is_array()) list = json::array();
     int at = replace >= 0 && replace < static_cast<int>(list.size()) ? replace : find(prop, entry.value("name", ""));

@@ -81,6 +81,7 @@ struct RefEntry {
 struct ReferenceData {
     std::vector<RefEntry> entries; // sorted by kind, then name
     std::vector<std::string> warnings;
+    std::string baseItemsJson; // items-base.json, for homebrew generic variants added later
 
     // By kind and name; prefers `source`, then a 2024 version if `prefer2024`.
     const RefEntry* find(RefKind kind, const std::string& name, const std::string& source = "",
