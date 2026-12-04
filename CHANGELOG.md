@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.37.1 - 2026-12-04
+
+- Session scenes (#278):
+  - Tonight's part of the Session Prep note can hold scenes, each a "## Scene: title" section.
+  - Lines like `Encounter:`, `Music:`, `Loot:` and `Status: done` set a scene's parts. [[Links]] in a scene are its NPCs, places and handouts, and any other text is its notes.
+  - The Session page has a Scenes card to add, edit, reorder and delete scenes.
+  - The scene editor has pickers for the campaign's saved encounters, the Music note's moods and tracks, and the loot tables.
+  - Only the scene sections are rewritten. The rest of the note stays as written, so scenes can also be edited in Obsidian.
+
 ## 0.37.0 - 2026-12-04
 
 Release: handouts and the player wiki. The DM reveals vault notes and images to every player or to chosen ones, without the DM comments. Revealed handouts are kept with the campaign. Show now pops one open on the players' pages. Each player page has a Handouts tab with search and New badges. Players also get a personal journal of dated entries, and the Table tab has a party quest board fed by the campaign's quest log, where players can add notes. CI's analysis job passes again. See 0.36.1 to 0.36.3 for details.

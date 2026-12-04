@@ -32,6 +32,35 @@ struct SessionPin {
 std::vector<SessionPin> parsePins(const std::string& text);
 std::string serializePins(const std::vector<SessionPin>& pins);
 
+// ---- Scenes ---------------------------------------------------------------------------------
+// Tonight's section holds scenes as "## Scene: <title>" sections (one level below the section
+// heading). Key lines set the scene's parts; everything else is kept as its notes:
+//
+//   ## Scene: The bridge
+//   Status: done            (played)
+//   Encounter: Bridge trolls (a saved encounter)
+//   Music: Tense            (a music playlist or track)
+//   Loot: Hoard CR 5-10     (free text: what to roll or hand out)
+//   The trolls want a toll. [[Alfonse Vesper]] watches from the bank.
+struct Scene {
+    std::string title;
+    std::string encounter, music, loot;
+    std::string notes; // the rest, as written ([[links]] are its NPCs, places and handouts)
+    bool done = false;
+    bool operator==(const Scene& o) const {
+        return title == o.title && encounter == o.encounter && music == o.music && loot == o.loot && notes == o.notes &&
+               done == o.done;
+    }
+};
+
+// The scenes in the last (tonight's) section of a prep note.
+std::vector<Scene> parseScenes(const std::string& noteText);
+// The note with tonight's scenes replaced by `scenes` (in place of the first old scene, else at
+// the end of tonight's section; a note without headings gets a "# Session 1" section first).
+// Everything else in the note stays as written.
+std::string withScenes(const std::string& noteText, const std::vector<Scene>& scenes);
+std::string sceneText(const Scene& scene, int level = 2);
+
 // "NPC", "Place" or "" from a note's folder and tags.
 std::string noteCategory(const std::string& folder, const std::vector<std::string>& tags);
 
