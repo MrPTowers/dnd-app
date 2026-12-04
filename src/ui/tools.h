@@ -208,6 +208,9 @@ void DrawPartyWindow(ToolContext& ctx); // the popped-out party overview, while 
 
 // Adds a line to the combat log while combat is running.
 void LogCombatEvent(const std::string& text);
+// A player's initiative from their page: sets the PC's initiative in the encounter and re-sorts it,
+// before combat starts. False when the character isn't in it or combat is running.
+bool SetEncounterInitiative(const std::string& name, int value);
 
 // "Round 3 - Goblin 2's turn" while combat is running, empty otherwise.
 std::string EncounterStatusLine();

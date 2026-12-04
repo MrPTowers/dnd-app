@@ -27,12 +27,14 @@ PlayerView buildPlayerView(const Encounter& encounter) {
     view.entries.reserve(all.size());
     for (std::size_t i = 0; i < all.size(); ++i) {
         const Combatant& c = all[i];
+        if (!c.isPlayer && c.visibility == 2) continue; // hidden from the players
         PlayerViewEntry e;
+        e.id = c.id;
         e.name = playerFacingName(c);
         e.current = view.combat && static_cast<int>(i) == encounter.activeIndex();
         e.player = c.isPlayer;
         e.lair = c.isLair;
-        if (!c.isLair) {
+        if (!c.isLair && (c.isPlayer || c.visibility == 0)) {
             e.healthLevel = healthLevel(c.hp, c.maxHp);
             e.health = healthDescriptor(c.hp, c.maxHp);
             e.down = c.hp <= 0;
@@ -51,7 +53,7 @@ PlayerView buildPlayerView(const Encounter& encounter) {
         const int n = static_cast<int>(all.size());
         for (int step = 1; step < n; ++step) {
             const Combatant& c = all[static_cast<std::size_t>((encounter.activeIndex() + step) % n)];
-            if (!c.isDefeated()) {
+            if (!c.isDefeated() && (c.isPlayer || c.visibility != 2)) {
                 view.upNext = playerFacingName(c);
                 break;
             }
@@ -84,7 +86,8 @@ std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl
     }
     j["entries"] = nlohmann::json::array();
     for (const auto& e : view.entries)
-        j["entries"].push_back({{"name", e.name},
+        j["entries"].push_back({{"id", e.id},
+                                {"name", e.name},
                                 {"current", e.current},
                                 {"player", e.player},
                                 {"lair", e.lair},

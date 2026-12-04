@@ -19,6 +19,7 @@ int healthLevel(int hp, int maxHp);
 std::string playerFacingName(const Combatant& c);
 
 struct PlayerViewEntry {
+    int id = 0; // the combatant's id (for player attacks)
     std::string name;
     bool current = false;
     bool player = false;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/dice_roller.h"
+
 #include <deque>
 #include <string>
 
@@ -42,7 +44,9 @@ bool RollToHistory(const std::string& formula, const std::string& pageId, RollTa
 
 // Rolls `formula` in the app, shows it in a toast and adds "<name>: <breakdown>" to the history.
 // Returns the breakdown ("1d20+2 [13] + 2 = 15"), or "" if the formula doesn't parse.
-std::string RollInApp(const std::string& formula, const std::string& pageId, const std::string& name);
+// `out` (optional) gets the full result: total, natural 20 or 1.
+std::string RollInApp(const std::string& formula, const std::string& pageId, const std::string& name,
+                      dnd::DiceRollResult* out = nullptr);
 
 // A TaleSpire roll came back (through the Symbiote): fills in the latest "Sent to TaleSpire" entry
 // for a roll named `name` that is still waiting (sent in the last few minutes). False if none.

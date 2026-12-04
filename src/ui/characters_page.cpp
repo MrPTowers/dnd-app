@@ -230,22 +230,24 @@ void takePortraitPick(SheetState& s) {
 }
 
 // A roll for the character. From the player's page (`playerRolls` set) it's always rolled in the
-// app, so the result can go back to the page, and it's added to the combat log.
-void roll(const dnd::Character& c, const std::string& what, const std::string& rawFormula,
-          std::vector<std::string>* playerRolls = nullptr) {
+// app, so the result can go back to the page, and it's added to the combat log; then it returns the result.
+std::optional<dnd::DiceRollResult> roll(const dnd::Character& c, const std::string& what, const std::string& rawFormula,
+                                        std::vector<std::string>* playerRolls = nullptr) {
     const std::string formula = dnd::withEffects(c, what, rawFormula); // Bless, Bane, advantage from effects
     if (!playerRolls) {
         const std::string note = formula.rfind("2d20kh1", 0) == 0   ? " (advantage)"
                                  : formula.rfind("2d20kl1", 0) == 0 ? " (disadvantage)"
                                                                     : "";
         RollToHistory(formula, kPage, RollTarget::Default, c.name + ": " + what + note);
-        return;
+        return std::nullopt;
     }
     const std::string label = what.empty() ? formula : what;
-    const std::string result = RollInApp(formula, kPage, c.name + ": " + label);
-    if (result.empty()) return;
+    dnd::DiceRollResult rolled;
+    const std::string result = RollInApp(formula, kPage, c.name + ": " + label, &rolled);
+    if (result.empty()) return std::nullopt;
     playerRolls->push_back(label + ": " + result);
     LogCombatEvent(c.name + ": " + label + " " + result);
+    return rolled;
 }
 
 std::string upper(std::string text) {
@@ -524,7 +526,8 @@ void afterHpChange(SheetState& s, dnd::Character& c, const HpSnapshot& before, i
     });
 }
 
-void roll(const dnd::Character& c, const std::string& what, const std::string& formula, std::vector<std::string>* made);
+std::optional<dnd::DiceRollResult> roll(const dnd::Character& c, const std::string& what, const std::string& formula,
+                                        std::vector<std::string>* made);
 
 // The fields of an effect, for "+ Effect" and an item's effect (`timed`: rounds, rest and concentration).
 void EditEffectFields(dnd::CharacterEffect& e, bool timed) {
@@ -3125,9 +3128,13 @@ void CharactersTick() {
                 PushHistory(kPage, ICON_FA_DICE, "Dice", c.name + ": " + text);
                 made.push_back(text);
             } else {
-                roll(c, result.rollLabel, result.rollFormula, &made);
+                const auto rolled = roll(c, result.rollLabel, result.rollFormula, &made);
+                // The Initiative roll sets the character's initiative in the encounter.
+                if (rolled && dnd::toLower(result.rollLabel).rfind("initiative", 0) == 0)
+                    SetEncounterInitiative(c.name, rolled->total);
             }
         }
+        if (result.initiative && !action.offline) SetEncounterInitiative(c.name, *result.initiative);
         if (!result.castSpell.empty() && !action.offline)
             for (const auto& spell : c.spells)
                 if (spell.name == result.castSpell) {

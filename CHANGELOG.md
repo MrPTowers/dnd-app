@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.34.1 - 2026-12-04
+
+- Player combat: turn order, visibility, initiative and your turn (#270):
+  - The DM chooses per monster what players see on the Player View and the player pages. The choices are name and health word (the default), name only, or nothing: the monster is left out, and its turn shows as "Another creature's turn". Set it in the combatant's edit dialog, under "Players see". An icon on the row shows the choice. The "Shown as" alias still works.
+  - Before combat starts, a player whose character is in the encounter can set their initiative or roll it from their page. The DM's app rolls it and puts it in the encounter, sorted. The sheet's Initiative tile does the same.
+  - On a player's own turn, every tab of their page shows "Your turn!", and the browser tab's title starts with ⚔.
+  - Monsters' AC and HP numbers are never sent to the pages.
+
 ## 0.34.0 - 2026-12-04
 
 Release: active effects. Characters have a list of active effects that change AC, speed, ability scores, roll terms, advantage and disadvantage, and resistances. They come from four sources: a built-in table of common spells and features (offered when you cast or use them), custom effects, equipped magic items (bonuses from the 5etools data, applied with one click), and conditions. Rolls from the sheet and the player page include them. Durations count down in the encounter tracker, with Pass time and rests outside combat, and concentration ends its effects. Monsters in the encounter can have effects too. See 0.33.1 to 0.33.4 for details.
