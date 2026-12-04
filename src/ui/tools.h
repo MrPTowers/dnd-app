@@ -56,6 +56,16 @@ void OpenCharacterSheet(const std::string& name);           // shown the next ti
 void AskForPcNote(const std::string& name);                 // a new character: offer to create or link its PC note
 std::vector<std::string> CampaignCharacterNames();          // the active campaign's characters
 std::string CharacterPortraitPath(const std::string& name); // "" when the character has none
+// What the encounter needs from a character's sheet: AC with effects, the Wild Shape form ("" = none)
+// and its companions. nullopt when there's no such character.
+struct SheetCombatInfo {
+    int armorClass = 10;
+    std::string form;
+    std::vector<dnd::Companion> companions;
+};
+std::optional<SheetCombatInfo> SheetCombatInfoFor(const std::string& name);
+// Sets a companion's HP from the encounter (and saves the sheet). False when it isn't there.
+bool SetCompanionHp(const std::string& owner, const std::string& companion, int hp, int tempHp);
 // Counts down the named character's effects by `rounds` (core passTime) and saves it; the effects that ended.
 std::vector<std::string> TickCharacterEffects(const std::string& name, int rounds);
 std::vector<std::string> PartyRecapLines(); // the party's recap for the session note (core partyRecap)

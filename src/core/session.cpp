@@ -27,6 +27,8 @@ json combatantJson(const Combatant& c) {
             {"isLair", c.isLair},
             {"playerName", c.playerName},
             {"visibility", c.visibility},
+            {"companionOf", c.companionOf},
+            {"companionName", c.companionName},
             {"deathSuccesses", c.deathSuccesses},
             {"deathFailures", c.deathFailures},
             {"taleSpireId", c.taleSpireId},
@@ -74,6 +76,8 @@ Combatant combatantFrom(const json& j) {
     c.isLair = j.value("isLair", false);
     c.playerName = j.value("playerName", std::string());
     c.visibility = std::clamp(j.value("visibility", 0), 0, 2);
+    c.companionOf = j.value("companionOf", std::string());
+    c.companionName = j.value("companionName", std::string());
     c.deathSuccesses = std::clamp(j.value("deathSuccesses", 0), 0, 3);
     c.deathFailures = std::clamp(j.value("deathFailures", 0), 0, 3);
     if (j.contains("effects")) c.effects = effectsFromJson(j["effects"]);

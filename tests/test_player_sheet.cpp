@@ -533,3 +533,38 @@ TEST(player_attack_at_a_target) {
     r = dnd::applyPlayerAction(c, R"({"op":"roll","formula":"1d20","label":"Stealth"})");
     CHECK(r.valid && r.rollTarget == 0);
 }
+
+TEST(companions_and_wild_shape_from_the_page) {
+    dnd::Character c;
+    c.classes.push_back({"Druid", "", 4, 8});
+    c.hp = c.maxHp = 30;
+    dnd::Companion owl;
+    owl.name = "Owl";
+    owl.maxHp = owl.hp = 3;
+    c.companions.push_back(owl);
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"companionHp","index":0,"hp":1,"tempHp":2})").valid);
+    CHECK(c.companions[0].hp == 1 && c.companions[0].tempHp == 2);
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"companionCondition","index":0,"name":"Prone","add":true})").valid &&
+          c.companions[0].conditions.size() == 1);
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"companionCondition","index":0,"name":"Prone","add":false})").valid &&
+          c.companions[0].conditions.empty());
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"companionHp","index":3,"hp":1})").valid);
+    // Wild Shape from the list the app sent; Revert.
+    auto r = dnd::applyPlayerAction(
+        c,
+        R"({"op":"wildShape","form":{"name":"Wolf","armorClass":13,"maxHp":11,"hp":11,"speed":"40 ft.","physical":[12,15,12],"attacks":[{"name":"Bite","toHit":"+4","damage":"2d4+2 piercing"}]}})");
+    CHECK(r.valid && c.wildShape && c.wildShape->ownHp && c.wildShape->attacks.size() == 1 && c.score(dnd::Dex) == 15);
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"wildShape","end":true})").valid && !c.wildShape);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"wildShape","end":true})").valid);
+    // A companion's roll skips the character's effects.
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"roll","formula":"1d20","label":"Owl: Talons attack","companion":true})")
+              .rollWithoutEffects);
+    // The sheet: companions for everyone, the beast list for the owner only.
+    dnd::WildShape wolf;
+    wolf.name = "Wolf";
+    const std::string mine = dnd::playerSheetJson(c, {}, {}, true, false, {}, false, false, {}, {wolf});
+    const std::string theirs = dnd::playerSheetJson(c, {}, {}, false, false, {}, false, false, {}, {wolf});
+    CHECK(mine.find("\"wildShapes\":[{") != std::string::npos &&
+          theirs.find("\"wildShapes\":[]") != std::string::npos &&
+          theirs.find("\"companions\":[{") != std::string::npos);
+}

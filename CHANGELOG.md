@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.35.3 - 2026-12-04
+
+- Companions and Wild Shape on the player page and in the encounter (#274):
+  - The player page has a Companions tab whenever there's something to show. Each companion has its HP with −5 to +5 buttons, conditions, ability checks, attack and damage rolls, and traits. The DM's app rolls them without the character's active effects. With a target chosen, a companion's attacks are checked against its AC too.
+  - Druids pick Wild Shape from their page ("Turn into…" lists the beasts allowed now, sent by the DM's app). The form shows under the HP with Revert. Its attacks lead the Actions tab, damage at a target included, and the page's scores, AC and speed follow the form.
+  - The cloud page does all of this while the app is closed.
+  - Encounter: "Add companions" adds every character's companions as combatants named after their owner. Their HP stays in step with the sheet both ways: damage in the encounter shows on the sheet and the player page, and the player's changes show in the encounter. Companions count as the party's side on the player pages, so they're never targets and their health is always shown.
+  - A PC that takes a Wild Shape form shows it on its encounter row with the form's AC, and gets its own AC back when it reverts.
+- Fixed two clang-tidy warnings (effect durations, Moon druid CR).
+
 ## 0.35.2 - 2026-12-04
 
 - Wild Shape (#273):

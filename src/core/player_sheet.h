@@ -44,12 +44,13 @@ std::string builderRulesText(const Character& c);
 // (the page shows progress to the next level), else by milestone. `conditionText` maps a condition
 // to its rules (shown when a player taps the chip). `encumbrance`: the campaign tracks carried weight.
 // `itemData`: item name -> its effect from the 5etools data and whether it needs attunement,
-// offered for items that have none.
+// offered for items that have none. `wildShapes`: the beasts a Druid may become now (owner only).
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls, bool owner = true, bool xpLeveling = false,
                             const std::map<std::string, std::string>& conditionText = {}, bool encumbrance = false,
                             bool critDouble = false,
-                            const std::map<std::string, std::pair<CharacterEffect, bool>>& itemData = {});
+                            const std::map<std::string, std::pair<CharacterEffect, bool>>& itemData = {},
+                            const std::vector<WildShape>& wildShapes = {});
 
 // One roll in the party's roll feed (shown on every player page).
 struct FeedRoll {
@@ -72,6 +73,7 @@ struct PlayerActionResult {
     std::string castSpell;              // cast this spell ("" = none)...
     int castLevel = 0;                  // ...at this level (0 = cantrip); the slot is already spent
     std::optional<int> initiative;      // the player entered their initiative (for the encounter)
+    bool rollWithoutEffects = false;    // a companion's roll: the character's active effects don't apply
 };
 
 // A player's change to their sheet: records what differs from `before` in c.playerChanges (with the

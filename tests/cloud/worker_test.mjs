@@ -138,6 +138,19 @@ test('wild shape damage', () => {
   assert.ok(applyAction(c, { op: 'damage', amount: 10 }) && !c.wildShape && c.hp === 17);
 });
 
+test('companions and wild shape', () => {
+  const c = sheet('A').character;
+  c.companions = [{ name: 'Owl', hp: 3, maxHp: 3, tempHp: 0, conditions: [] }];
+  assert.ok(applyAction(c, { op: 'companionHp', index: 0, hp: 9, tempHp: 1 }) && c.companions[0].hp === 3 && c.companions[0].tempHp === 1);
+  assert.ok(applyAction(c, { op: 'companionCondition', index: 0, name: 'Prone' }) && c.companions[0].conditions[0] === 'Prone');
+  assert.ok(applyAction(c, { op: 'companionCondition', index: 0, name: 'Prone', add: false }) && c.companions[0].conditions.length === 0);
+  c.edition = 2024;
+  c.classes = [{ name: 'Druid', level: 5, hitDie: 8, hitDiceUsed: 0 }];
+  assert.ok(applyAction(c, { op: 'wildShape', form: { name: 'Wolf', armorClass: 13, maxHp: 11, physical: [12, 15, 12], attacks: [{ name: 'Bite', toHit: '+4' }] } }));
+  assert.ok(c.wildShape.name === 'Wolf' && !c.wildShape.ownHp && c.tempHp === 5 && c.wildShape.attacks[0].damage === '');
+  assert.ok(applyAction(c, { op: 'wildShape', end: true }) && !c.wildShape);
+});
+
 test('rules match the app', () => {
   const c = sheet('A').character;
   assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 15);
