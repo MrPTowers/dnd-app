@@ -47,6 +47,8 @@ struct Combatant {
     bool isLair = false;    // "Lair actions" entry: initiative 20, loses ties, no HP
     std::string playerName; // name on the Player View ("" = the real name, "???" = hidden)
     int visibility = 0;     // what players see: 0 name and health word, 1 name only, 2 nothing (left out)
+    std::string companionOf, companionName; // a character's companion (HP kept in sync with its sheet)
+    std::string form;                       // a PC in Wild Shape: the beast's name (AC from the sheet)
     std::vector<ConditionTimer> timers;
     std::vector<CharacterEffect> effects;      // Bless, Bane, Haste...: counted down at the start of its turn
     int deathSuccesses = 0, deathFailures = 0; // PCs at 0 HP (0-3 each); cleared when healed

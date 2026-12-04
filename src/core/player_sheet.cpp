@@ -274,7 +274,8 @@ function targetFor(label) {
   if (/ attack$/.test(l)) return {target};
   const m = / damage( \(critical\))?$/.exec(l);
   if (!m) return {};
-  const a = ((sheet && sheet.character.attacks) || []).find(x => l === x.name.toLowerCase() + m[0]);
+  const ch = sheet && sheet.character;
+  const a = (ch ? ch.attacks.concat(ch.wildShape ? ch.wildShape.attacks : []) : []).find(x => l === x.name.toLowerCase() + m[0]);
   if (!a) return {};
   const type = DAMAGE_TYPES.exec(a.damage || '');
   return {target, damage:true, damageType:type ? type[1].toLowerCase() : ''};
@@ -311,7 +312,8 @@ function scoresNow(c) {
   const set = [0, 0, 0, 0, 0, 0], bonus = [0, 0, 0, 0, 0, 0];
   for (const e of (c.effects || []).concat((c.items || []).filter(itemOn).map(it => it.effect)))
     for (let i = 0; i < 6; i++) { set[i] = Math.max(set[i], (e.abilitySet || [])[i] || 0); bonus[i] += (e.abilityBonus || [])[i] || 0; }
-  return c.abilities.map((s, i) => Math.max(1, Math.min(30, Math.max(s + bonus[i], set[i]))));
+  const base = c.abilities.map((s, i) => c.wildShape && i < 3 ? c.wildShape.physical[i] : s); // a beast's STR, DEX, CON
+  return base.map((s, i) => Math.max(1, Math.min(30, Math.max(s + bonus[i], set[i]))));
 }
 function derive(c) {
   const level = Math.max(1, Math.min(30, c.classes.reduce((n, k) => n + k.level, 0)));
@@ -488,6 +490,11 @@ function header(c, d) {
        '<button class="bad" onclick="hp(\'damage\')">Damage</button><button class="ok" onclick="hp(\'heal\')">Heal</button>' +
        '<button onclick="hp(\'temp\')">Temp</button><button onclick="maxHpChange()" title="A temporary change to max HP, like Aid or a reduction">Max HP</button></span></div>' +
        '<div class="hpbar"><div style="width:' + pct + '%"></div>' + (temp ? '<div class="temp" style="width:' + tempPct + '%" title="' + temp + ' temporary hit points"></div>' : '') + '</div>';
+  if (c.wildShape) {
+    const w = c.wildShape;
+    h += '<div class="row small">🐾 <b>' + esc(w.name) + '</b>' + (w.ownHp ? ' <span title="The form\'s own hit points: damage takes them first and carries over at 0">' + w.hp + ' / ' + w.maxHp + ' HP</span>' : '') +
+         ' <span class="muted">AC ' + w.armorClass + ' · ' + esc(w.speed) + '</span><button class="edit" onclick="send({op:\'wildShape\', end:true})">Revert</button></div>';
+  }
   if (own && concCheck && concCheck.name === c.name && c.concentration)
     h += '<div class="row small" style="color:var(--warn)">◈ CON save DC ' + concCheck.dc + ' to keep concentrating on ' + esc(c.concentration) +
          '<button onclick="concSave()">Roll save</button><button onclick="concLost()">Lost it</button><button class="link muted" onclick="concCheck = null; render()" title="Dismiss">×</button></div>';
@@ -554,7 +561,7 @@ function hp(op) {
 }
 // Speed and AC with active effects (core currentSpeed / effectiveArmorClass).
 function speedNow(c) {
-  let speed = c.speed, percent = 100;
+  let speed = c.wildShape ? parseInt(c.wildShape.speed, 10) || 0 : c.speed, percent = 100;
   for (const e of allEffects(c)) { speed += e.speed || 0; percent = Math.trunc(percent * (e.speedPercent ?? 100) / 100); }
   speed = Math.max(0, Math.trunc(speed * percent / 100));
   const n = c.exhaustion || 0;
@@ -562,7 +569,7 @@ function speedNow(c) {
   return c.edition === 2024 ? Math.max(0, speed - 5 * n) : n >= 5 ? 0 : n >= 2 ? Math.trunc(speed / 2) : speed;
 }
 function roundsText(n) { return n >= 600 && n % 600 === 0 ? n / 600 + ' h' : n >= 10 && n % 10 === 0 ? n / 10 + ' min' : n + ' rnd'; }
-function acNow(c) { return allEffects(c).reduce((ac, e) => ac + (e.ac || 0), c.armorClass); }
+function acNow(c) { return allEffects(c).reduce((ac, e) => ac + (e.ac || 0), c.wildShape ? c.wildShape.armorClass : c.armorClass); }
 function effectText(e) {
   const p = [];
   if (e.ac) p.push('AC ' + sign(e.ac));
@@ -688,6 +695,49 @@ const STANDARD_2014 = [['Use an Object', 'Use an object that needs an action.']]
 const STANDARD_2024 = [['Influence', 'Make a CHA or WIS check to sway a creature.'], ['Magic', 'Cast a spell, use a magic item or a magical feature.'],
   ['Study', 'Make an INT check to recall or work out something.'], ['Utilize', 'Use an object that needs an action.']];
 function setActFilter(i) { actFilter = i; try { localStorage.setItem('actFilter', i); } catch (e) {} render(); }
+// Companions (and Wild Shape) on the page: HP, conditions, attacks rolled by the DM's app without the
+// character's effects (an attack at the chosen target is still checked against its AC).
+function rollCompanion(formula, label) { send(Object.assign({op:'roll', formula, label, taleSpire, companion:true}, targetFor(label))); }
+function companionHp(i, delta) {
+  const m = sheet.character.companions[i];
+  let hp = m.hp, temp = m.tempHp || 0;
+  if (delta < 0) { const t = Math.min(temp, -delta); temp -= t; hp = Math.max(0, hp + delta + t); } else hp = Math.min(m.maxHp, hp + delta);
+  send({op:'companionHp', index:i, hp, tempHp:temp});
+}
+function companions(c) {
+  let h = '';
+  const shapes = (sheet && sheet.wildShapes) || [];
+  if (c.wildShape) {
+    const w = c.wildShape;
+    h += '<h2>🐾 Wild Shape: ' + esc(w.name) + '</h2><p class="small">AC ' + w.armorClass + ' · ' + esc(w.speed) + ' · STR ' + w.physical[0] + ' DEX ' + w.physical[1] + ' CON ' + w.physical[2] +
+         (w.ownHp ? ' · form HP ' + w.hp + ' / ' + w.maxHp : '') + '</p>' + (own ? '<button onclick="send({op:\'wildShape\', end:true})">Revert</button>' : '');
+  } else if (own && shapes.length) {
+    h += '<h2>Wild Shape</h2><select onchange="if (this.value !== \'\') send({op:\'wildShape\', form:sheet.wildShapes[+this.value]}); this.value=\'\'"><option value="">Turn into…</option>' +
+         shapes.map((w, i) => '<option value="' + i + '">' + esc(w.name) + ' (AC ' + w.armorClass + ', ' + w.maxHp + ' HP, ' + esc(w.speed) + ')</option>').join('') + '</select>';
+  }
+  (c.companions || []).forEach((m, i) => {
+    const mod = s => Math.floor((s - 10) / 2), who = m.name + ': ';
+    h += '<h2>' + esc(m.name) + ' <span class="muted small">' + esc(m.kind) + ' · AC ' + m.armorClass + ' · ' + esc(m.speed) + '</span></h2>' +
+         '<div class="row"><b>' + m.hp + ' / ' + m.maxHp + ' HP</b>' + (m.tempHp ? ' <span class="muted">+' + m.tempHp + ' temp</span>' : '') +
+         (own ? [-5, -1, 1, 5].map(d => '<button onclick="companionHp(' + i + ', ' + d + ')">' + (d > 0 ? '+' : '−') + Math.abs(d) + '</button>').join('') : '') + '</div>' +
+         '<div class="row small">' + ABBR.map((n, k) => '<button class="link" onclick=\'rollCompanion(d20(' + mod(m.abilities[k]) + '), ' + esc(JSON.stringify(who + n + ' check')) + ')\'>' + n + ' ' + m.abilities[k] + ' (' + sign(mod(m.abilities[k])) + ')</button>').join(' ') + '</div>';
+    h += '<div class="row">' + (m.conditions || []).map(x => '<span class="chip">' + esc(x) + (own ? '<button class="edit" onclick=\'send({op:"companionCondition", index:' + i + ', name:' + esc(JSON.stringify(x)) + ', add:false})\'>×</button>' : '') + '</span>').join('') +
+         (own ? '<select class="edit" onchange="if (this.value) send({op:\'companionCondition\', index:' + i + ', name:this.value, add:true}); this.value=\'\'"><option value="">+ Condition</option>' +
+           CONDITIONS.filter(x => !(m.conditions || []).includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select>' : '') + '</div>';
+    if (m.attacks.length) {
+      h += '<table>';
+      for (const a of m.attacks) {
+        const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null, dmg = damageFormula(a.damage);
+        h += '<tr><td>' + esc(a.name) + '</td><td>' + (hit !== null ? '<button class="box" onclick=\'rollCompanion(d20(' + hit + '), ' + esc(JSON.stringify(who + a.name + ' attack')) + ')\'>' + sign(hit) + '</button>' : esc(a.toHit)) + '</td><td>' +
+             (dmg ? '<button class="box" onclick=\'rollCompanion(' + esc(JSON.stringify(dmg)) + ', ' + esc(JSON.stringify(who + a.name + ' damage')) + ')\'>' + esc(a.damage) + '</button>' : esc(a.damage)) + '</td><td class="muted wide">' + esc(a.range) + '</td></tr>';
+      }
+      h += '</table>';
+    }
+    if (m.notes) h += '<details class="item"><summary class="small">Traits and notes</summary><div class="pre small">' + esc(m.notes) + '</div></details>';
+  });
+  if (!h) h = '<p class="muted">No companions. The DM or your sheet\'s edit mode in the app adds them.</p>';
+  return h;
+}
 function rollBox(formula, label, text) {
   return '<button class="box" onclick=\'roll(' + esc(JSON.stringify(formula)) + ', ' + esc(JSON.stringify(label)) + ')\'>' + esc(text) + '</button>';
 }
@@ -707,9 +757,18 @@ function spellBoxes(s, d) {
 function actions(c) {
   const f = actFilter, d = derive(c);
   let h = '<div class="shown chips">' + ACT_CHIPS.map((n, i) => '<button class="' + (f === i ? 'on' : '') + '" onclick="setActFilter(' + i + ')">' + n + '</button>').join('') + '</div>';
+  if (c.wildShape && (f === 0 || f === 1) && c.wildShape.attacks.length) {
+    h += targetPicker() + '<h2>🐾 ' + esc(c.wildShape.name) + '</h2><table>';
+    for (const a of c.wildShape.attacks) {
+      const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null, dmg = damageFormula(a.damage);
+      h += '<tr><td>' + esc(a.name) + '</td><td>' + (hit !== null ? checkBox(hit, a.name + ' attack') : esc(a.toHit)) + '</td><td>' +
+           (dmg ? rollBox(dmg, a.name + ' damage', a.damage) : esc(a.damage)) + '</td><td class="muted wide">' + esc(a.range) + '</td></tr>';
+    }
+    h += '</table>';
+  }
   if (f === 0 || f === 1) {
     if (c.attacks.length) {
-      h += targetPicker();
+      if (!c.wildShape) h += targetPicker();
       h += '<table><tr><th>Attack</th><th>Hit / DC</th><th>Damage</th><th class="wide">Range</th></tr>';
       for (const a of c.attacks) {
         const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null;
@@ -1239,13 +1298,14 @@ function render() {
   if (lvl && (!own || lvl.name !== c.name)) lvl = null;
   if (lvl) { document.getElementById('app').innerHTML = h + levelUpForm(); renderFeed(); renderDice(); return; }
   if (editing) { document.getElementById('app').innerHTML = h + editForm(); renderFeed(); renderDice(); return; }
-  const tabs = own ? [['actions','Actions'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes']]
-                   : [['actions','Actions'], ['spells','Spells'], ['features','Features']];
+  const pets = (c.companions || []).length || c.wildShape || (own && (sheet.wildShapes || []).length);
+  const tabs = (own ? [['actions','Actions'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes']]
+                    : [['actions','Actions'], ['spells','Spells'], ['features','Features']]).concat(pets ? [['companions','Companions']] : []);
   const t = tabs.some(x => x[0] === tab) ? tab : 'actions';
   h += '<div class="' + (own ? '' : 'ro') + '">' + header(c, d) + numbers(c, d) + '<div class="tabs">' +
     tabs.map(([id, label]) => '<button class="' + (t === id ? 'on' : '') + '" onclick="setTab(\'' + id + '\')">' + label + '</button>').join('') + '</div><div class="card">';
   h += t === 'actions' ? actions(c) : t === 'spells' ? spells(c, d) : t === 'inventory' ? inventory(c) :
-       t === 'features' ? features(c) : notes(c);
+       t === 'features' ? features(c) : t === 'companions' ? companions(c) : notes(c);
   const drawer = document.getElementById('drawer'), drawerTop = drawer ? drawer.scrollTop : 0;
   document.getElementById('app').innerHTML = h + '</div></div>';
   const again = document.getElementById('drawer');
@@ -3099,7 +3159,8 @@ std::string portraitsJson(const std::vector<Character>& party) {
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls, bool owner, bool xpLeveling,
                             const std::map<std::string, std::string>& conditionText, bool encumbrance, bool critDouble,
-                            const std::map<std::string, std::pair<CharacterEffect, bool>>& itemData) {
+                            const std::map<std::string, std::pair<CharacterEffect, bool>>& itemData,
+                            const std::vector<WildShape>& wildShapes) {
     // Conditions' roll effects for the page's AC, speed and roll math (2014 exhaustion as "Exhaustion 1"-"3").
     json conditionEffects = json::object();
     for (const char* name : kConditionNames)
@@ -3164,6 +3225,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                         {"hitDie", k.hitDie},
                                         {"hitDiceUsed", k.hitDiceUsed}});
     character["effects"] = effectsJson(c.effects);
+    character["companions"] = companionsJson(c.companions);
+    character["wildShape"] = c.wildShape ? wildShapeJson(*c.wildShape) : json();
     character["armorClassWithEffects"] = effectiveArmorClass(c);
     character["resources"] = json::array();
     for (const auto& r : c.resources)
@@ -3233,7 +3296,14 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                 {"critDouble", critDouble},
                 {"slotRecovery", recovery},
                 {"effectTable", owner ? effectsJson(effectTable(c)) : json::array()},
-                {"conditionEffects", conditionEffects}}
+                {"conditionEffects", conditionEffects},
+                {"wildShapes",
+                 [&] {
+                     json list = json::array();
+                     if (owner)
+                         for (const auto& w : wildShapes) list.push_back(wildShapeJson(w));
+                     return list;
+                 }()}}
         .dump();
 }
 
@@ -3726,6 +3796,7 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         r.rollFormula = text(j, "formula", 100);
         r.rollLabel = text(j, "label", 80);
         r.rollInTaleSpire = j.value("taleSpire", false);
+        r.rollWithoutEffects = j.value("companion", false);
         if (r.rollFormula.empty()) return PlayerActionResult{};
         if (readNumber(j, "target", n) && n > 0) {
             r.rollTarget = n;
@@ -3804,6 +3875,31 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         r.changed = false;
         r.initiative = n;
         r.summary = "rolled " + std::to_string(n) + " for initiative";
+    } else if (op == "companionHp" && validIndex(j, c.companions.size(), i) && readNumber(j, "hp", n)) {
+        auto& m = c.companions[i];
+        m.hp = std::clamp(n, 0, m.maxHp);
+        if (readNumber(j, "tempHp", n)) m.tempHp = std::clamp(n, 0, 999);
+        r.summary = "set " + m.name + "'s HP to " + std::to_string(m.hp) + "/" + std::to_string(m.maxHp);
+    } else if (op == "companionCondition" && validIndex(j, c.companions.size(), i) && j.contains("name") &&
+               j["name"].is_string()) {
+        auto& m = c.companions[i];
+        const std::string name = text(j, "name", 40);
+        const auto at = std::find(m.conditions.begin(), m.conditions.end(), name);
+        if (j.value("add", true)) {
+            if (at == m.conditions.end() && m.conditions.size() < 20) m.conditions.push_back(name);
+        } else if (at != m.conditions.end()) {
+            m.conditions.erase(at);
+        }
+    } else if (op == "wildShape") {
+        if (j.value("end", false)) {
+            if (!c.wildShape) return PlayerActionResult{};
+            r.summary = "left the " + c.wildShape->name + " form";
+            endWildShape(c);
+        } else {
+            auto form = wildShapeFromJson(j.value("form", json()));
+            if (!form || !startWildShape(c, *form)) return PlayerActionResult{};
+            r.summary = "turned into a " + c.wildShape->name;
+        }
     } else if (op == "passTime" && readNumber(j, "rounds", n) && n >= 1 && n <= 14400) {
         const auto ended = passTime(c, n);
         r.summary = "let " + std::to_string(n / 10) + " minutes pass" +

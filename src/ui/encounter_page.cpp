@@ -206,6 +206,8 @@ struct PendingDamage {
 
 struct EncounterPageState {
     std::vector<PendingDamage> pendingDamage;
+    std::map<int, int> companionHpSeen; // combatant id -> its HP when last synced with the sheet
+    std::map<int, int> formBaseAc;      // a wild-shaped PC's AC before the form
     dnd::Encounter encounter;
     AddForm form;
     EditBuffer edit;
@@ -1701,6 +1703,16 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
                 ImGui::TextColored(p.textMuted, ICON_FA_MASK);
                 ui::Tooltip(("Players see: " + c.playerName).c_str());
             }
+            if (!c.form.empty()) {
+                ImGui::SameLine();
+                ImGui::TextColored(p.accent, ICON_FA_PAW " %s", c.form.c_str());
+                ui::Tooltip("Wild Shape: the form's AC is shown; its hit points are on the character sheet");
+            }
+            if (!c.companionOf.empty()) {
+                ImGui::SameLine();
+                ImGui::TextColored(p.textMuted, ICON_FA_PAW);
+                ui::Tooltip(("A companion of " + c.companionOf + ": HP kept in step with the sheet").c_str());
+            }
             if (!c.isPlayer && c.visibility > 0) {
                 ImGui::SameLine();
                 ImGui::TextColored(p.textMuted, c.visibility == 2 ? ICON_FA_EYE_SLASH : ICON_FA_HEART_CIRCLE_XMARK);
@@ -2381,10 +2393,78 @@ bool DrawStatblockCard(const std::string& yaml) {
     return true;
 }
 
+// Keeps the encounter in step with the character sheets: companions' HP both ways (whichever changed
+// since the last sync), and a wild-shaped PC's form and AC.
+void syncWithSheets(EncounterPageState& s) {
+    for (auto& c : s.encounter.combatants()) {
+        if (c.isPlayer) {
+            const auto info = SheetCombatInfoFor(c.name);
+            if (!info || info->form == c.form) continue;
+            if (c.form.empty()) s.formBaseAc[c.id] = c.armorClass; // taking a form
+            const auto base = s.formBaseAc.find(c.id);
+            c.armorClass = !info->form.empty()          ? info->armorClass
+                           : base != s.formBaseAc.end() ? base->second
+                                                        : c.armorClass;
+            if (info->form.empty()) s.formBaseAc.erase(c.id);
+            logEvent(s, info->form.empty() ? c.name + " leaves the " + c.form + " form"
+                                           : c.name + " turns into a " + info->form);
+            c.form = info->form;
+        } else if (!c.companionOf.empty()) {
+            const auto info = SheetCombatInfoFor(c.companionOf);
+            if (!info) continue;
+            const auto m = std::find_if(info->companions.begin(), info->companions.end(),
+                                        [&c](const dnd::Companion& x) { return x.name == c.companionName; });
+            if (m == info->companions.end()) continue;
+            auto seen = s.companionHpSeen.find(c.id);
+            if (seen == s.companionHpSeen.end()) seen = s.companionHpSeen.emplace(c.id, c.hp).first;
+            if (c.hp != seen->second) { // changed here: to the sheet
+                SetCompanionHp(c.companionOf, c.companionName, c.hp, c.tempHp);
+                seen->second = c.hp;
+            } else if (m->hp != c.hp || m->tempHp != c.tempHp) { // changed on the sheet or the player page
+                c.hp = std::min(m->hp, c.maxHp);
+                c.tempHp = m->tempHp;
+                seen->second = c.hp;
+            }
+        }
+    }
+}
+
+// "Add companions": every character's companions that aren't in the encounter yet, linked to their owner.
+void addCompanions(EncounterPageState& s) {
+    int added = 0;
+    for (const auto& name : CampaignCharacterNames()) {
+        const auto info = SheetCombatInfoFor(name);
+        if (!info) continue;
+        for (const auto& m : info->companions) {
+            const bool present = std::any_of(
+                s.encounter.combatants().begin(), s.encounter.combatants().end(),
+                [&](const dnd::Combatant& c) { return c.companionOf == name && c.companionName == m.name; });
+            if (present) continue;
+            dnd::Combatant c;
+            c.name = m.name + " (" + name + ")";
+            c.companionOf = name;
+            c.companionName = m.name;
+            c.maxHp = m.maxHp;
+            c.hp = m.hp;
+            c.tempHp = m.tempHp;
+            c.armorClass = m.armorClass;
+            c.initiativeModifier = m.abilities[1] >= 10 ? (m.abilities[1] - 10) / 2 : -((11 - m.abilities[1]) / 2);
+            c.monster = m.monster;
+            s.companionHpSeen[s.encounter.add(c)] = m.hp;
+            ++added;
+        }
+    }
+    if (!s.encounter.started()) s.encounter.sortByInitiative();
+    Toast(added ? "Added " + std::to_string(added) + " companion" + (added == 1 ? "" : "s")
+                : "No companions to add (they're on the character sheets' Companions tab)",
+          added ? ToastKind::Success : ToastKind::Info);
+}
+
 void DrawEncounterPage(ToolContext& ctx) {
     EncounterPageState& s = state();
     dnd::Encounter& e = s.encounter;
     DrawNotePanel(s, ctx);
+    if (campaigns().active()) syncWithSheets(s);
 
     // Space / Shift+Space advance turns while this page has focus and no text field is active.
     if (e.started() && !s.followTaleSpire && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
@@ -2437,6 +2517,10 @@ void DrawEncounterPage(ToolContext& ctx) {
         ImGui::BeginDisabled(campaigns().party.empty());
         if (ImGui::Button(ICON_FA_USERS "  Add party")) AddPartyToEncounter();
         ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_PAW "  Add companions")) addCompanions(s);
+        ui::Tooltip("Add the characters' companions (familiars, beast companions...): their HP stays in step with "
+                    "the sheets");
         ImGui::SameLine();
         if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Add to session note"))
             AppendToSession("Combat (" + std::to_string(e.combatants().size()) + " combatants)", CombatSummaryLines());

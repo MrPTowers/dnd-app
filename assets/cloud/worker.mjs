@@ -396,6 +396,35 @@ export function applyAction(c, a) {
       c.effects = (c.effects || []).concat([e]);
       return true;
     }
+    case 'companionHp': { // core applyPlayerAction
+      const m = (c.companions || [])[index(a, c.companions || [])];
+      if (!m || !isInt(a.hp)) return false;
+      m.hp = clamp(Math.floor(a.hp), 0, m.maxHp);
+      if (isInt(a.tempHp)) m.tempHp = clamp(Math.floor(a.tempHp), 0, 999);
+      return true;
+    }
+    case 'companionCondition': {
+      const m = (c.companions || [])[index(a, c.companions || [])], name = str(a.name, 40);
+      if (!m || !name) return false;
+      m.conditions = m.conditions || [];
+      const at = m.conditions.indexOf(name);
+      if (a.add !== false) { if (at < 0 && m.conditions.length < 20) m.conditions.push(name); } else if (at >= 0) m.conditions.splice(at, 1);
+      return true;
+    }
+    case 'wildShape': { // core startWildShape / endWildShape
+      if (a.end === true) { if (!c.wildShape) return false; delete c.wildShape; return true; }
+      const f = a.form;
+      if (!f || typeof f !== 'object' || !str(f.name, 80)) return false;
+      const res = c.resources.find(r => r.name.toLowerCase() === 'wild shape');
+      if (res) { if (res.used >= res.max) return false; res.used++; }
+      const maxHp = num(f.maxHp, 1, 1, 9999), ownHp = c.edition !== 2024;
+      c.wildShape = { name: str(f.name, 80), monster: str(f.monster, 120), armorClass: num(f.armorClass, 10, 0, 50), speed: str(f.speed, 80),
+        physical: Array.isArray(f.physical) && f.physical.length === 3 ? f.physical.map(v => num(v, 10, 1, 30)) : [10, 10, 10],
+        attacks: list(f.attacks, 20, x => ({ name: str(x.name, 80), toHit: str(x.toHit, 30), damage: str(x.damage, 80), range: str(x.range, 40), notes: str(x.notes, 500) })) || [],
+        ownHp, maxHp, hp: maxHp };
+      if (!ownHp) c.tempHp = Math.max(c.tempHp, c.classes.filter(k => k.name.toLowerCase() === 'druid').reduce((n, k) => n + k.level, 0));
+      return true;
+    }
     case 'initiative': // for the DM's encounter (core applyPlayerAction); the sheet doesn't change
       return isInt(a.value) && a.value >= -10 && a.value <= 50;
     case 'passTime': // core passTime: counts down effects with a duration
@@ -494,6 +523,7 @@ export function applyAction(c, a) {
         for (const sp of c.spells) sp.used = 0;
         c.effects = (c.effects || []).filter(e => !e.until);
         passTime(c, 4800);
+        delete c.wildShape;
         c.slotsUsed = c.slotsUsed.map(() => 0);
         c.pactUsed = 0;
         for (const r of c.resources) r.used = 0;

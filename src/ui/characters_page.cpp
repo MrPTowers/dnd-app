@@ -76,10 +76,11 @@ struct SheetState {
     std::map<std::string, std::vector<std::string>> playerRolls; // token -> latest rolls, newest first
     std::map<std::string, std::string> spellText;                // "name|edition" -> details (markdown)
     std::map<std::string, std::optional<std::pair<dnd::CharacterEffect, bool>>> itemData; // "name|edition" -> effect
-    std::map<std::string, std::string> conditionText;       // "name|edition" -> rules (5etools)
-    double spellTextAt = 0;                                 // when the cache was started
-    int actionFilter = 0;                                   // Actions tab chip (ActionFilter)
-    std::map<std::string, dnd::Activation> spellActivation; // "name|edition" -> from its casting time
+    std::map<std::string, std::vector<dnd::WildShape>> wildShapes; // druid "name|limit" -> the beasts allowed now
+    std::map<std::string, std::string> conditionText;              // "name|edition" -> rules (5etools)
+    double spellTextAt = 0;                                        // when the cache was started
+    int actionFilter = 0;                                          // Actions tab chip (ActionFilter)
+    std::map<std::string, dnd::Activation> spellActivation;        // "name|edition" -> from its casting time
     struct SpellRow {
         bool found = false;
         std::string time, range, school, save, dice; // save: "DEX" for a saving throw spell
@@ -234,8 +235,9 @@ void takePortraitPick(SheetState& s) {
 // A roll for the character. From the player's page (`playerRolls` set) it's always rolled in the
 // app, so the result can go back to the page, and it's added to the combat log; then it returns the result.
 std::optional<dnd::DiceRollResult> roll(const dnd::Character& c, const std::string& what, const std::string& rawFormula,
-                                        std::vector<std::string>* playerRolls = nullptr) {
-    const std::string formula = dnd::withEffects(c, what, rawFormula); // Bless, Bane, advantage from effects
+                                        std::vector<std::string>* playerRolls = nullptr, bool effects = true) {
+    // Bless, Bane, advantage from effects (not for a companion's rolls)
+    const std::string formula = effects ? dnd::withEffects(c, what, rawFormula) : rawFormula;
     if (!playerRolls) {
         const std::string note = formula.rfind("2d20kh1", 0) == 0   ? " (advantage)"
                                  : formula.rfind("2d20kl1", 0) == 0 ? " (disadvantage)"
@@ -529,7 +531,7 @@ void afterHpChange(SheetState& s, dnd::Character& c, const HpSnapshot& before, i
 }
 
 std::optional<dnd::DiceRollResult> roll(const dnd::Character& c, const std::string& what, const std::string& formula,
-                                        std::vector<std::string>* made);
+                                        std::vector<std::string>* made, bool effects);
 
 // The fields of an effect, for "+ Effect" and an item's effect (`timed`: rounds, rest and concentration).
 void EditEffectFields(dnd::CharacterEffect& e, bool timed) {
@@ -578,6 +580,23 @@ void EditEffectFields(dnd::CharacterEffect& e, bool timed) {
     if (ImGui::Combo("Ends", &until, "When removed\0On a short rest\0On a long rest\0"))
         e.until = until == 1 ? "short" : until == 2 ? "long" : "";
     ImGui::Checkbox("Ends with concentration on a spell of this name", &e.concentration);
+}
+
+// The beasts a Druid can Wild Shape into now (for the player page), cached by name, limit and edition.
+const std::vector<dnd::WildShape>& wildShapesFor(SheetState& s, const dnd::Character& c) {
+    static const std::vector<dnd::WildShape> kNone;
+    if (std::none_of(c.classes.begin(), c.classes.end(),
+                     [](const dnd::CharacterClass& k) { return dnd::toLower(k.name) == "druid" && k.level >= 2; }))
+        return kNone;
+    const std::string key = c.name + "|" + dnd::wildShapeLimit(c) + "|" + std::to_string(c.edition);
+    auto cached = s.wildShapes.find(key);
+    if (cached == s.wildShapes.end()) {
+        std::vector<dnd::WildShape> list;
+        for (const dnd::Monster* m : MonstersForEdition())
+            if (list.size() < 150 && dnd::canWildShapeInto(c, *m)) list.push_back(dnd::wildShapeFrom(*m));
+        cached = s.wildShapes.emplace(key, std::move(list)).first;
+    }
+    return cached->second;
 }
 
 // The 5etools item data's effect for an item ("name|edition" cached): its bonuses and whether it needs attunement.
@@ -2840,6 +2859,33 @@ std::vector<std::string> CampaignCharacterNames() {
     return names;
 }
 
+std::optional<SheetCombatInfo> SheetCombatInfoFor(const std::string& name) {
+    SheetState& s = state();
+    if (!campaigns().active()) return std::nullopt;
+    for (const auto& c : s.characters)
+        if (c.name == name)
+            return SheetCombatInfo{dnd::effectiveArmorClass(c), c.wildShape ? c.wildShape->name : "", c.companions};
+    return std::nullopt;
+}
+
+bool SetCompanionHp(const std::string& owner, const std::string& companion, int hp, int tempHp) {
+    SheetState& s = state();
+    if (!campaigns().active()) return false;
+    for (std::size_t i = 0; i < s.characters.size(); ++i) {
+        dnd::Character& c = s.characters[i];
+        if (c.name != owner) continue;
+        for (auto& m : c.companions)
+            if (m.name == companion) {
+                m.hp = std::clamp(hp, 0, m.maxHp);
+                m.tempHp = std::max(0, tempHp);
+                saveNow(s, c, i, false);
+                s.publishedAt = -1;
+                return true;
+            }
+    }
+    return false;
+}
+
 std::vector<std::string> TickCharacterEffects(const std::string& name, int rounds) {
     SheetState& s = state();
     if (!campaigns().active()) return {};
@@ -3451,7 +3497,7 @@ void CharactersTick() {
                 PushHistory(kPage, ICON_FA_DICE, "Dice", c.name + ": " + text);
                 made.push_back(text);
             } else {
-                const auto rolled = roll(c, result.rollLabel, result.rollFormula, &made);
+                const auto rolled = roll(c, result.rollLabel, result.rollFormula, &made, !result.rollWithoutEffects);
                 // The Initiative roll sets the character's initiative in the encounter.
                 if (rolled && dnd::toLower(result.rollLabel).rfind("initiative", 0) == 0)
                     SetEncounterInitiative(c.name, rolled->total);
@@ -3512,6 +3558,7 @@ void CharactersTick() {
     if (now - s.spellTextAt > 60) { // spells missing before the 5etools data loaded get another look
         s.spellText.clear();
         s.itemData.clear();
+        s.wildShapes.clear();
         s.conditionText.clear();
         s.spellTextAt = now;
     }
@@ -3538,8 +3585,9 @@ void CharactersTick() {
             c.playerToken, "",
             dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling, conditionText, s.encumbrance, s.critDouble)};
         if (!c.playerToken.empty())
-            sheet.ownerJson = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling,
-                                                   conditionText, s.encumbrance, s.critDouble, itemData);
+            sheet.ownerJson =
+                dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling, conditionText,
+                                     s.encumbrance, s.critDouble, itemData, wildShapesFor(s, c));
         party.push_back(std::move(sheet));
     }
     // What Level up on the player pages needs (rebuilt when the party's classes change).

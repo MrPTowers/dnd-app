@@ -400,7 +400,12 @@ std::vector<std::string> tickEffects(std::vector<CharacterEffect>& effects, int 
     if (rounds <= 0) return ended;
     for (std::size_t i = 0; i < effects.size();) {
         CharacterEffect& e = effects[i];
-        if (e.rounds <= 0 || (e.rounds -= rounds) > 0) {
+        if (e.rounds <= 0) { // not counted
+            ++i;
+            continue;
+        }
+        e.rounds -= rounds;
+        if (e.rounds > 0) {
             ++i;
             continue;
         }

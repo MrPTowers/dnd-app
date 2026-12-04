@@ -185,7 +185,7 @@ ShapeLimit shapeLimit(const Character& c) {
     l.cr = level >= 8 ? 1 : level >= 4 ? 0.5 : 0.25;
     l.fly = level >= 8;
     l.swim = rules2024 || level >= 4;
-    if (moon) l.cr = std::max(l.cr, std::max(1.0, static_cast<double>(level / 3)));
+    if (moon) l.cr = std::max(l.cr, static_cast<double>(std::max(1, level / 3)) /* whole CRs */);
     return l;
 }
 } // namespace

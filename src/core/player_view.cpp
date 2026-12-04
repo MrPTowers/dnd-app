@@ -27,14 +27,14 @@ PlayerView buildPlayerView(const Encounter& encounter) {
     view.entries.reserve(all.size());
     for (std::size_t i = 0; i < all.size(); ++i) {
         const Combatant& c = all[i];
-        if (!c.isPlayer && c.visibility == 2) continue; // hidden from the players
+        if (!c.isPlayer && c.companionOf.empty() && c.visibility == 2) continue; // hidden from the players
         PlayerViewEntry e;
         e.id = c.id;
         e.name = playerFacingName(c);
         e.current = view.combat && static_cast<int>(i) == encounter.activeIndex();
-        e.player = c.isPlayer;
+        e.player = c.isPlayer || !c.companionOf.empty(); // the party's side: companions aren't targets
         e.lair = c.isLair;
-        if (!c.isLair && (c.isPlayer || c.visibility == 0)) {
+        if (!c.isLair && (c.isPlayer || !c.companionOf.empty() || c.visibility == 0)) {
             e.healthLevel = healthLevel(c.hp, c.maxHp);
             e.health = healthDescriptor(c.hp, c.maxHp);
             e.down = c.hp <= 0;
