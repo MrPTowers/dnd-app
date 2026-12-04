@@ -73,10 +73,11 @@ struct SheetState {
     // Player pages
     std::map<std::string, std::vector<std::string>> playerRolls; // token -> latest rolls, newest first
     std::map<std::string, std::string> spellText;                // "name|edition" -> details (markdown)
-    std::map<std::string, std::string> conditionText;            // "name|edition" -> rules (5etools)
-    double spellTextAt = 0;                                      // when the cache was started
-    int actionFilter = 0;                                        // Actions tab chip (ActionFilter)
-    std::map<std::string, dnd::Activation> spellActivation;      // "name|edition" -> from its casting time
+    std::map<std::string, std::optional<std::pair<dnd::CharacterEffect, bool>>> itemData; // "name|edition" -> effect
+    std::map<std::string, std::string> conditionText;       // "name|edition" -> rules (5etools)
+    double spellTextAt = 0;                                 // when the cache was started
+    int actionFilter = 0;                                   // Actions tab chip (ActionFilter)
+    std::map<std::string, dnd::Activation> spellActivation; // "name|edition" -> from its casting time
     struct SpellRow {
         bool found = false;
         std::string time, range, school, save, dice; // save: "DEX" for a saving throw spell
@@ -525,6 +526,69 @@ void afterHpChange(SheetState& s, dnd::Character& c, const HpSnapshot& before, i
 
 void roll(const dnd::Character& c, const std::string& what, const std::string& formula, std::vector<std::string>* made);
 
+// The fields of an effect, for "+ Effect" and an item's effect (`timed`: rounds, rest and concentration).
+void EditEffectFields(dnd::CharacterEffect& e, bool timed) {
+    const float w = ImGui::GetFontSize() * 14;
+    const auto text = [&](const char* label, std::string& value, const char* hint) {
+        ImGui::SetNextItemWidth(w);
+        ImGui::InputTextWithHint(label, hint, &value);
+    };
+    const auto number = [&](const char* label, int& value, int step, int lo, int hi) {
+        ImGui::SetNextItemWidth(w);
+        ImGui::InputInt(label, &value, step);
+        value = std::clamp(value, lo, hi);
+    };
+    text("Name", e.name, "Bless");
+    text("Source", e.source, "Spell, Feature, Item, Custom");
+    number("AC bonus", e.ac, 1, -20, 20);
+    number("Speed (ft.)", e.speed, 5, -200, 200);
+    number("Speed %", e.speedPercent, 50, 0, 400);
+    text("Attack rolls", e.attack, "+1d4");
+    text("Damage rolls", e.damage, "+1d6");
+    text("Saving throws", e.save, "+1d4");
+    text("Ability checks", e.check, "+2");
+    text("Advantage on", e.advantage, "attacks, dex saves, checks");
+    text("Disadvantage on", e.disadvantage, "attacks, saves");
+    text("Resistance to", e.resist, "fire, cold");
+    text("Notes", e.notes, "");
+    if (ImGui::TreeNode("Ability scores")) {
+        static const char* kNames[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+        for (std::size_t i = 0; i < 6; ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+            ImGui::InputInt((std::string(kNames[i]) + " at least").c_str(), &e.abilitySet[i], 0);
+            e.abilitySet[i] = std::clamp(e.abilitySet[i], 0, 30);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+            ImGui::InputInt("bonus", &e.abilityBonus[i], 0);
+            e.abilityBonus[i] = std::clamp(e.abilityBonus[i], -10, 10);
+            ImGui::PopID();
+        }
+        ImGui::TreePop();
+    }
+    if (!timed) return;
+    number("Rounds", e.rounds, 1, 0, 14400);
+    int until = e.until == "short" ? 1 : e.until == "long" ? 2 : 0;
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::Combo("Ends", &until, "When removed\0On a short rest\0On a long rest\0"))
+        e.until = until == 1 ? "short" : until == 2 ? "long" : "";
+    ImGui::Checkbox("Ends with concentration on a spell of this name", &e.concentration);
+}
+
+// The 5etools item data's effect for an item ("name|edition" cached): its bonuses and whether it needs attunement.
+const std::optional<std::pair<dnd::CharacterEffect, bool>>& itemDataFor(SheetState& s, const std::string& name,
+                                                                        int edition) {
+    const std::string key = name + "|" + std::to_string(edition);
+    auto cached = s.itemData.find(key);
+    if (cached == s.itemData.end()) {
+        const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Item, name, edition);
+        bool attune = false;
+        auto e = dnd::itemEffect(name, entry ? entry->raw : "", &attune);
+        cached = s.itemData.emplace(key, e ? std::optional(std::make_pair(*e, attune)) : std::nullopt).first;
+    }
+    return cached->second;
+}
+
 // What an effect does, for its chip's tooltip: "AC +2, attacks +1d4, until a long rest".
 std::string effectSummary(const dnd::CharacterEffect& e) {
     std::vector<std::string> parts;
@@ -539,6 +603,11 @@ std::string effectSummary(const dnd::CharacterEffect& e) {
         if (!text->empty()) parts.push_back(label + *text);
     if (e.rounds > 0) parts.push_back(std::to_string(e.rounds) + " rounds left");
     if (e.concentration) parts.emplace_back("ends with concentration");
+    static const char* kNames[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+    for (std::size_t i = 0; i < 6; ++i) {
+        if (e.abilitySet[i] > 0) parts.push_back(std::string(kNames[i]) + " " + std::to_string(e.abilitySet[i]));
+        if (e.abilityBonus[i] != 0) parts.push_back(std::string(kNames[i]) + " " + signedText(e.abilityBonus[i]));
+    }
     if (!e.until.empty()) parts.emplace_back(e.until == "short" ? "until a short rest" : "until a long rest");
     std::string text = e.name + (e.source.empty() ? "" : " (" + e.source + ")");
     for (std::size_t i = 0; i < parts.size(); ++i) text += (i == 0 ? "\n" : ", ") + parts[i];
@@ -577,6 +646,15 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
         c.effects.erase(c.effects.begin() + remove);
         markDirty(s);
     }
+    for (std::size_t i = 0; i < c.items.size(); ++i) { // items' always-on effects (edited in the inventory)
+        const auto& item = c.items[i];
+        if (!item.effect || !item.equipped || (item.needsAttunement && !item.attuned)) continue;
+        ImGui::PushID(3000 + static_cast<int>(i));
+        ui::Chip((ICON_FA_WAND_MAGIC_SPARKLES " " + item.name).c_str(), p.textMuted, false, nullptr);
+        ui::Tooltip((effectSummary(*item.effect) + "\nFrom an equipped item (change it in the inventory)").c_str());
+        ImGui::PopID();
+        ImGui::SameLine();
+    }
     if (s.effectOfferFor == c.name && !s.effectOffer.empty()) {
         int apply = -1;
         for (std::size_t i = 0; i < s.effectOffer.size(); ++i) {
@@ -610,37 +688,7 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
                 if (ImGui::Selectable((e.name + " (" + e.source + ")").c_str())) draft = e;
             ImGui::EndCombo();
         }
-        const auto text = [&](const char* label, std::string& value, const char* hint) {
-            ImGui::SetNextItemWidth(w);
-            ImGui::InputTextWithHint(label, hint, &value);
-        };
-        text("Name", draft.name, "Bless");
-        text("Source", draft.source, "Spell, Feature, Item, Custom");
-        ImGui::SetNextItemWidth(w);
-        ImGui::InputInt("AC bonus", &draft.ac);
-        ImGui::SetNextItemWidth(w);
-        ImGui::InputInt("Speed (ft.)", &draft.speed, 5);
-        ImGui::SetNextItemWidth(w);
-        ImGui::InputInt("Speed %", &draft.speedPercent, 50);
-        text("Attack rolls", draft.attack, "+1d4");
-        text("Damage rolls", draft.damage, "+1d6");
-        text("Saving throws", draft.save, "+1d4");
-        text("Ability checks", draft.check, "+2");
-        text("Advantage on", draft.advantage, "attacks, dex saves, checks");
-        text("Disadvantage on", draft.disadvantage, "attacks, saves");
-        text("Resistance to", draft.resist, "fire, cold");
-        text("Notes", draft.notes, "");
-        ImGui::SetNextItemWidth(w);
-        ImGui::InputInt("Rounds", &draft.rounds);
-        int until = draft.until == "short" ? 1 : draft.until == "long" ? 2 : 0;
-        ImGui::SetNextItemWidth(w);
-        if (ImGui::Combo("Ends", &until, "When removed\0On a short rest\0On a long rest\0"))
-            draft.until = until == 1 ? "short" : until == 2 ? "long" : "";
-        ImGui::Checkbox("Ends with concentration on a spell of this name", &draft.concentration);
-        draft.ac = std::clamp(draft.ac, -20, 20);
-        draft.speed = std::clamp(draft.speed, -200, 200);
-        draft.speedPercent = std::clamp(draft.speedPercent, 0, 400);
-        draft.rounds = std::clamp(draft.rounds, 0, 14400);
+        EditEffectFields(draft, true);
         ImGui::BeginDisabled(draft.name.empty() || c.effects.size() >= 50);
         if (ImGui::Button(ICON_FA_PLUS " Add")) {
             c.effects.push_back(draft);
@@ -1902,6 +1950,65 @@ void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     }
 }
 
+// An item's always-on effect: the wand applies its 5etools bonuses (or opens the effect to edit).
+// Lit while the effect is on (equipped, and attuned when it needs it). True when it changed the item.
+bool DrawItemEffectButton(SheetState& s, const dnd::Character& c, dnd::CharacterItem& item) {
+    const Palette& p = palette();
+    const auto& data = item.effect ? std::nullopt : itemDataFor(s, item.name, c.edition);
+    const bool on = item.effect && item.equipped && (!item.needsAttunement || item.attuned);
+    ImGui::PushStyleColor(ImGuiCol_Text, on ? p.accent : item.effect || data ? p.text : p.textMuted);
+    const bool clicked = ui::SmallIconButton(ICON_FA_WAND_MAGIC_SPARKLES, "##fx");
+    ImGui::PopStyleColor();
+    bool changed = false;
+    if (item.effect)
+        ui::Tooltip(
+            (effectSummary(*item.effect) + (on                     ? "\nIn effect. Click to edit."
+                                            : item.needsAttunement ? "\nEquip and attune it for this. Click to edit."
+                                                                   : "\nEquip it for this. Click to edit."))
+                .c_str());
+    else if (data)
+        ui::Tooltip(("Apply its bonuses from the item data:\n" + effectSummary(data->first) +
+                     (data->second ? "\n(needs attunement)" : ""))
+                        .c_str());
+    else
+        ui::Tooltip("Give it an always-on effect (AC, saves, ability scores...)");
+    static dnd::CharacterEffect draft;
+    static bool needsAttunement = false;
+    if (clicked) {
+        if (!item.effect && data) {
+            item.effect = data->first;
+            item.needsAttunement = data->second;
+            Toast(item.name + ": " + effectSummary(data->first), ToastKind::Info);
+            return true;
+        }
+        draft = item.effect.value_or(dnd::CharacterEffect{});
+        if (draft.name.empty()) draft.name = item.name;
+        if (draft.source.empty()) draft.source = "Item";
+        needsAttunement = item.needsAttunement;
+        ImGui::OpenPopup("item_effect");
+    }
+    if (ImGui::BeginPopup("item_effect")) {
+        EditEffectFields(draft, false);
+        ImGui::Checkbox("Needs attunement", &needsAttunement);
+        if (ImGui::Button(ICON_FA_CHECK " Save")) {
+            item.effect = draft;
+            item.needsAttunement = needsAttunement;
+            changed = true;
+            ImGui::CloseCurrentPopup();
+        }
+        if (item.effect) {
+            ImGui::SameLine();
+            if (ImGui::Button(ICON_FA_TRASH " Remove the effect")) {
+                item.effect.reset();
+                changed = true;
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndPopup();
+    }
+    return changed;
+}
+
 void DrawInventory(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
     const char* coins[] = {"CP", "SP", "EP", "GP", "PP"};
@@ -1957,7 +2064,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         ImGui::TableSetupColumn("Weight", ImGuiTableColumnFlags_WidthStretch, 0.8f);
         ImGui::TableSetupColumn("Equipped", ImGuiTableColumnFlags_WidthStretch, 0.8f);
         ImGui::TableSetupColumn("Attuned", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 1.6f);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 3.4f);
         ImGui::TableHeadersRow();
         int remove = -1;
         for (std::size_t i = 0; i < c.items.size(); ++i) {
@@ -1996,6 +2103,8 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             ImGui::TableNextColumn();
             changed |= ImGui::Checkbox("##a", &item.attuned);
             ImGui::TableNextColumn();
+            changed |= DrawItemEffectButton(s, c, item);
+            ImGui::SameLine(0, 2);
             if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
             if (changed) markDirty(s);
             ImGui::PopID();
@@ -2007,7 +2116,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         }
     }
     if (ImGui::SmallButton(ICON_FA_PLUS " Add an item")) {
-        c.items.push_back({"New item", 1, 0, false, false, "", 0});
+        c.items.push_back({"New item", 1, 0, false, false, "", 0, false, std::nullopt});
         markDirty(s);
     }
 }
@@ -3038,6 +3147,7 @@ void CharactersTick() {
     s.publishedAt = now;
     if (now - s.spellTextAt > 60) { // spells missing before the 5etools data loaded get another look
         s.spellText.clear();
+        s.itemData.clear();
         s.conditionText.clear();
         s.spellTextAt = now;
     }
@@ -3056,12 +3166,16 @@ void CharactersTick() {
         std::map<std::string, std::string> conditionText;
         for (const auto& name : c.conditions)
             if (const std::string& text = conditionRules(s, name, c.edition); !text.empty()) conditionText[name] = text;
+        std::map<std::string, std::pair<dnd::CharacterEffect, bool>> itemData; // offered as "Apply its bonuses"
+        for (const auto& item : c.items)
+            if (!item.effect)
+                if (const auto& data = itemDataFor(s, item.name, c.edition)) itemData[item.name] = *data;
         dnd::PartySheet sheet{
             c.playerToken, "",
             dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling, conditionText, s.encumbrance, s.critDouble)};
         if (!c.playerToken.empty())
             sheet.ownerJson = dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling,
-                                                   conditionText, s.encumbrance, s.critDouble);
+                                                   conditionText, s.encumbrance, s.critDouble, itemData);
         party.push_back(std::move(sheet));
     }
     // What Level up on the player pages needs (rebuilt when the party's classes change).

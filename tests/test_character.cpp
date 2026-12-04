@@ -30,7 +30,7 @@ dnd::Character sampleCharacter() {
     c.pcNote = "Leif";
     c.attacks = {{"Eldritch Blast", "+6", "1d10+3 force", "120 ft.", ""}};
     c.spells = {{"Hex", 1, true, false, "Warlock", "", 0, 0, false, ""}};
-    c.items = {{"Rope", 1, 10, false, false, "hempen"}};
+    c.items = {{"Rope", 1, 10, false, false, "hempen", 0, false, std::nullopt}};
     c.coins = {0, 5, 0, 42, 1};
     c.slotsMax[0] = 2;
     c.conditions = {"Poisoned"};
@@ -281,9 +281,9 @@ TEST(ammunition_use_undo_and_recover) {
     c.attacks.push_back({"Longbow", "+5", "1d8+3 piercing", "150/600 ft.", "Ammunition, Heavy, Two-Handed"});
     c.attacks.push_back({"Hand Crossbow", "+5", "1d6+3 piercing", "30/120 ft.", "Ammunition, Light, Loading"});
     c.attacks.push_back({"Dagger", "+5", "1d4+3 piercing", "20/60 ft.", "Finesse, Light, Thrown"});
-    c.items.push_back({"Crossbow Bolts", 0, 0, false, false, "", 0});
-    c.items.push_back({"Arrows", 20, 0, false, false, "", 0});
-    c.items.push_back({"Crossbow Bolts", 10, 0, false, false, "", 0});
+    c.items.push_back({"Crossbow Bolts", 0, 0, false, false, "", 0, false, std::nullopt});
+    c.items.push_back({"Arrows", 20, 0, false, false, "", 0, false, std::nullopt});
+    c.items.push_back({"Crossbow Bolts", 10, 0, false, false, "", 0, false, std::nullopt});
     CHECK(dnd::ammunitionFor(c, c.attacks[0]) == 1);
     CHECK(dnd::ammunitionFor(c, c.attacks[1]) == 2); // the one with bolts left
     CHECK(dnd::ammunitionFor(c, c.attacks[2]) == -1 && !dnd::usesAmmunition(c.attacks[2]));

@@ -270,10 +270,28 @@ const SKILLS = [['Acrobatics',1],['Animal Handling',4],['Arcana',3],['Athletics'
   ['Sleight of Hand',1],['Stealth',1],['Survival',4]];
 const KEYS = ['str','dex','con','int','wis','cha'];
 // The sheet's numbers, worked out here the way the app does, so they follow edits made while the app is closed.
+// Active effects (core allEffects): the character's own, equipped items' (attuned when they need it), and conditions'.
+function itemOn(it) { return it.effect && it.equipped && (!it.needsAttunement || it.attuned); }
+function allEffects(c) {
+  const ce = (sheet && sheet.conditionEffects) || {};
+  const out = (c.effects || []).slice();
+  for (const it of c.items || []) if (itemOn(it)) out.push(Object.assign({}, it.effect, {name:it.effect.name || it.name}));
+  for (const x of c.conditions || []) if (ce[x]) out.push(ce[x]);
+  const ex = ce['Exhaustion ' + Math.min(c.exhaustion || 0, 3)];
+  if (ex) out.push(ex);
+  return out;
+}
+// Ability scores with effects and items that set or raise them (core Character::score).
+function scoresNow(c) {
+  const set = [0, 0, 0, 0, 0, 0], bonus = [0, 0, 0, 0, 0, 0];
+  for (const e of (c.effects || []).concat((c.items || []).filter(itemOn).map(it => it.effect)))
+    for (let i = 0; i < 6; i++) { set[i] = Math.max(set[i], (e.abilitySet || [])[i] || 0); bonus[i] += (e.abilityBonus || [])[i] || 0; }
+  return c.abilities.map((s, i) => Math.max(1, Math.min(30, Math.max(s + bonus[i], set[i]))));
+}
 function derive(c) {
   const level = Math.max(1, Math.min(30, c.classes.reduce((n, k) => n + k.level, 0)));
   const prof = 2 + Math.floor((level - 1) / 4);
-  const modifiers = c.abilities.map(s => Math.floor((s - 10) / 2));
+  const modifiers = scoresNow(c).map(s => Math.floor((s - 10) / 2));
   const half = c.jackOfAllTrades ? Math.floor(prof / 2) : 0;
   const skills = SKILLS.map(([name, a]) => {
     const l = (c.skills || {})[name] || 0;
@@ -477,6 +495,7 @@ function header(c, d) {
   (c.effects || []).forEach((e, i) => {
     h += '<span class="chip" title="' + esc(effectText(e)) + '">✦ ' + esc(e.name) + '<button class="edit" onclick="send({op:\'removeEffect\', index:' + i + '})">×</button></span>';
   });
+  for (const it of c.items || []) if (itemOn(it)) h += '<span class="chip muted" title="' + esc(effectText(Object.assign({}, it.effect, {name:it.name, source:'equipped item'}))) + '">✦ ' + esc(it.name) + '</span>';
   const table = (sheet && sheet.effectTable) || [];
   if (table.length) h += '<select class="edit" onchange="addTableEffect(this)" title="Add a common effect"><option value="">+ Effect</option>' +
     table.map((e, i) => '<option value="' + i + '">' + esc(e.name) + ' (' + esc(e.source) + ')</option>').join('') + '</select>';
@@ -507,13 +526,13 @@ function hp(op) {
 // Speed and AC with active effects (core currentSpeed / effectiveArmorClass).
 function speedNow(c) {
   let speed = c.speed, percent = 100;
-  for (const e of c.effects || []) { speed += e.speed || 0; percent = Math.trunc(percent * (e.speedPercent ?? 100) / 100); }
+  for (const e of allEffects(c)) { speed += e.speed || 0; percent = Math.trunc(percent * (e.speedPercent ?? 100) / 100); }
   speed = Math.max(0, Math.trunc(speed * percent / 100));
   const n = c.exhaustion || 0;
   if (!n) return speed;
   return c.edition === 2024 ? Math.max(0, speed - 5 * n) : n >= 5 ? 0 : n >= 2 ? Math.trunc(speed / 2) : speed;
 }
-function acNow(c) { return (c.effects || []).reduce((ac, e) => ac + (e.ac || 0), c.armorClass); }
+function acNow(c) { return allEffects(c).reduce((ac, e) => ac + (e.ac || 0), c.armorClass); }
 function effectText(e) {
   const p = [];
   if (e.ac) p.push('AC ' + sign(e.ac));
@@ -523,6 +542,8 @@ function effectText(e) {
     if (e[k]) p.push(label + e[k]);
   if (e.rounds) p.push(e.rounds + ' rounds left');
   if (e.concentration) p.push('ends with concentration');
+  (e.abilitySet || []).forEach((v, i) => { if (v) p.push(ABBR[i] + ' ' + v); });
+  (e.abilityBonus || []).forEach((v, i) => { if (v) p.push(ABBR[i] + ' ' + sign(v)); });
   if (e.until) p.push(e.until === 'short' ? 'until a short rest' : 'until a long rest');
   return e.name + (e.source ? ' (' + e.source + ')' : '') + (p.length ? ': ' + p.join(', ') : '') + (e.notes ? '. ' + e.notes : '');
 }
@@ -605,7 +626,7 @@ function numbers(c, d) {
   h += '<h2>Abilities</h2><div class="tiles abil">';
   for (let i = 0; i < 6; i++)
     h += '<div class="tile" onclick="check(' + d.modifiers[i] + ', \'' + ABIL[i] + ' check\')"><div class="k">' + ABIL[i] + '</div><div class="v">' +
-         sign(d.modifiers[i]) + '</div><div class="s">' + c.abilities[i] + '</div></div>';
+         sign(d.modifiers[i]) + '</div><div class="s"' + (scoresNow(c)[i] !== c.abilities[i] ? ' title="' + c.abilities[i] + ' without items and effects"' : '') + '>' + scoresNow(c)[i] + '</div></div>';
   h += '</div><div class="card saves"><h2 style="margin-top:0">Saving throws</h2><div class="savegrid">';
   for (let i = 0; i < 6; i++)
     h += '<button class="save' + (c.saveProficient[i] ? ' p' : '') + '" onclick="check(' + d.saves[i] + ', \'' + ABIL[i] + ' save\')"><span class="dot"></span>' +
@@ -920,7 +941,7 @@ function inventory(c) {
   names.forEach((n, i) => h += '<label>' + n + ' <input type="number" min="0" value="' + c.coins[i] + '" onchange="send({op:\'coins\', index:' + i + ', value:+this.value})"></label>');
   let weight = 0;
   for (const it of c.items) weight += it.weight * it.quantity;
-  const capacity = c.abilities[0] * 15, attuned = c.items.filter(it => it.attuned).length;
+  const capacity = scoresNow(c)[0] * 15, attuned = c.items.filter(it => it.attuned).length;
   h += '</div>';
   if (sheet.encumbrance)
     h += '<p class="small"' + (weight > capacity ? ' style="color:var(--bad)"' : ' class="muted"') + '>Carrying ' + weight.toFixed(1) + ' lb of ' + capacity + ' lb' +
@@ -928,7 +949,11 @@ function inventory(c) {
   if (attuned) h += '<p class="small"' + (attuned > 3 ? ' style="color:var(--bad)"' : ' class="muted"') + '>Attuned to ' + attuned + ' of 3 items' + (attuned > 3 ? ': one too many' + (attuned > 4 ? ' (or more)' : '') : '') + '</p>';
   h += '<table><tr><th>Item</th><th>Qty</th><th>Equipped</th><th></th></tr>';
   c.items.forEach((it, i) => {
-    h += '<tr><td>' + esc(it.name) + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') + '</td><td style="white-space:nowrap">' +
+    const fx = it.effect ? '<br><span class="small' + (itemOn(it) ? '' : ' muted') + '" title="' + (itemOn(it) ? 'In effect' : it.needsAttunement ? 'Equip and attune it for this' : 'Equip it for this') + '">✦ ' +
+        esc(effectText(Object.assign({}, it.effect, {name:'', source:''})).replace(/^: /, '')) + '</span> <button class="link muted" title="Remove the effect" onclick="send({op:\'itemEffect\', index:' + i + ', effect:null})">×</button>' +
+        (it.needsAttunement ? ' <label class="small"><input type="checkbox" ' + (it.attuned ? 'checked' : '') + ' onchange="send({op:\'item\', index:' + i + ', attuned:this.checked})"> Attuned</label>' : '')
+      : it.dataEffect ? '<br><button class="link small" title="' + esc(effectText(it.dataEffect)) + '" onclick=\'send({op:"itemEffect", index:' + i + ', effect:' + esc(JSON.stringify(it.dataEffect)) + ', needsAttunement:' + !!it.dataNeedsAttunement + '})\'>✦ Apply its bonuses</button>' : '';
+    h += '<tr><td>' + esc(it.name) + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') + fx + '</td><td style="white-space:nowrap">' +
          '<button onclick="send({op:\'item\', index:' + i + ', quantity:' + Math.max(0, it.quantity - 1) + '})">−</button> ' + it.quantity +
          ' <button onclick="send({op:\'item\', index:' + i + ', quantity:' + (it.quantity + 1) + '})">+</button></td>' +
          (c.trackAmmo && it.spent > 1 ? ' <button title="' + it.spent + ' used since the last recovery" onclick="send({op:\'recoverAmmo\', index:' + i + '})">Recover ' + Math.floor(it.spent / 2) + '</button>' : '') + '</td>' +
@@ -3012,8 +3037,15 @@ std::string portraitsJson(const std::vector<Character>& party) {
 
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls, bool owner, bool xpLeveling,
-                            const std::map<std::string, std::string>& conditionText, bool encumbrance,
-                            bool critDouble) {
+                            const std::map<std::string, std::string>& conditionText, bool encumbrance, bool critDouble,
+                            const std::map<std::string, std::pair<CharacterEffect, bool>>& itemData) {
+    // Conditions' roll effects for the page's AC, speed and roll math (2014 exhaustion as "Exhaustion 1"-"3").
+    json conditionEffects = json::object();
+    for (const char* name : kConditionNames)
+        if (auto e = conditionEffect(name, c.edition)) conditionEffects[name] = effectsJson({*e})[0];
+    for (int level = 1; level <= 3; ++level)
+        if (auto e = conditionEffect("Exhaustion " + std::to_string(level), c.edition))
+            conditionEffects[e->name] = effectsJson({*e})[0];
     // The page's own shape (arrays by ability / level / coin), independent of the file format.
     json character{
         {"name", c.name},
@@ -3093,13 +3125,21 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         character["spells"].push_back(spell);
     }
     character["items"] = json::array();
-    for (const auto& it : c.items)
+    for (const auto& it : c.items) {
         character["items"].push_back({{"name", it.name},
                                       {"quantity", it.quantity},
                                       {"weight", it.weight},
                                       {"equipped", it.equipped},
                                       {"attuned", it.attuned},
-                                      {"spent", it.spent}});
+                                      {"spent", it.spent},
+                                      {"needsAttunement", it.needsAttunement}});
+        if (it.effect)
+            character["items"].back()["effect"] = effectsJson({*it.effect})[0];
+        else if (const auto d = itemData.find(it.name); d != itemData.end()) {
+            character["items"].back()["dataEffect"] = effectsJson({d->second.first})[0];
+            character["items"].back()["dataNeedsAttunement"] = d->second.second;
+        }
+    }
     character["features"] = json::array();
     for (const auto& f : c.features)
         character["features"].push_back({{"name", f.name},
@@ -3131,7 +3171,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                 {"encumbrance", encumbrance},
                 {"critDouble", critDouble},
                 {"slotRecovery", recovery},
-                {"effectTable", owner ? effectsJson(effectTable(c)) : json::array()}}
+                {"effectTable", owner ? effectsJson(effectTable(c)) : json::array()},
+                {"conditionEffects", conditionEffects}}
         .dump();
 }
 
@@ -3687,6 +3728,19 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
     } else if (op == "removeEffect" && validIndex(j, c.effects.size(), i)) {
         r.summary = "ended the effect " + c.effects[i].name;
         c.effects.erase(c.effects.begin() + static_cast<std::ptrdiff_t>(i));
+    } else if (op == "itemEffect" && validIndex(j, c.items.size(), i)) {
+        // An item's always-on effect (from its data or written by hand); null removes it.
+        auto& item = c.items[i];
+        if (j.contains("effect") && j["effect"].is_null()) {
+            item.effect.reset();
+        } else {
+            auto e = effectsFromJson(json::array({j.value("effect", json())}));
+            if (e.empty()) return PlayerActionResult{};
+            item.effect = e[0];
+        }
+        if (j.contains("needsAttunement") && j["needsAttunement"].is_boolean())
+            item.needsAttunement = j["needsAttunement"].get<bool>();
+        r.summary = (item.effect ? "set the effect of " : "removed the effect of ") + item.name;
     } else {
         return PlayerActionResult{};
     }

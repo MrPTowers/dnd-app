@@ -48,9 +48,22 @@ std::string Character::classLine() const {
 
 int Character::proficiencyBonus() const { return 2 + (level() - 1) / 4; }
 
+int Character::score(Ability a) const {
+    const auto i = static_cast<std::size_t>(a);
+    int set = 0, bonus = 0;
+    const auto apply = [&](const CharacterEffect& e) {
+        set = std::max(set, e.abilitySet[i]);
+        bonus += e.abilityBonus[i];
+    };
+    for (const auto& e : effects) apply(e);
+    for (const auto& item : items)
+        if (item.effect && item.equipped && (!item.needsAttunement || item.attuned)) apply(*item.effect);
+    return std::clamp(std::max(abilities[i] + bonus, set), 1, 30);
+}
+
 int Character::modifier(Ability a) const {
-    const int score = abilities[static_cast<std::size_t>(a)];
-    return score >= 10 ? (score - 10) / 2 : -((11 - score) / 2);
+    const int s = score(a);
+    return s >= 10 ? (s - 10) / 2 : -((11 - s) / 2);
 }
 
 int Character::saveBonus(Ability a) const {
@@ -240,9 +253,60 @@ int levelForXp(int xp) {
 
 int exhaustionD20Penalty(const Character& c) { return c.edition == 2024 ? 2 * c.exhaustion : 0; }
 
+std::optional<CharacterEffect> conditionEffect(const std::string& condition, int edition) {
+    CharacterEffect e;
+    e.name = condition;
+    e.source = "Condition";
+    const std::string n = toLower(condition);
+    if (n == "blinded") {
+        e.disadvantage = "attacks";
+        e.notes = "Attack rolls against you have advantage.";
+    } else if (n == "frightened" || n == "poisoned") {
+        e.disadvantage = "attacks, checks";
+    } else if (n == "grappled") {
+        e.speedPercent = 0;
+    } else if (n == "invisible") {
+        e.advantage = "attacks";
+        e.notes = "Attack rolls against you have disadvantage.";
+    } else if (n == "paralyzed" || n == "unconscious" || n == "petrified" || (n == "stunned" && edition != 2024)) {
+        e.speedPercent = 0;
+        e.notes = "You automatically fail Strength and Dexterity saves; attack rolls against you have advantage.";
+        if (n == "petrified") e.resist = "all damage";
+    } else if (n == "stunned") {
+        e.notes = "You automatically fail Strength and Dexterity saves; attack rolls against you have advantage.";
+    } else if (n == "prone") {
+        e.disadvantage = "attacks";
+    } else if (n == "restrained") {
+        e.speedPercent = 0;
+        e.disadvantage = "attacks, dex saves";
+    } else if (n.rfind("exhaustion ", 0) == 0 && edition != 2024) { // speed is in currentSpeed
+        const int level = std::atoi(n.c_str() + 11);
+        if (level < 1) return std::nullopt;
+        e.disadvantage = level >= 3 ? "attacks, saves, checks" : "checks";
+    } else {
+        return std::nullopt;
+    }
+    return e;
+}
+
+std::vector<CharacterEffect> allEffects(const Character& c) {
+    std::vector<CharacterEffect> out = c.effects;
+    for (const auto& item : c.items)
+        if (item.effect && item.equipped && (!item.needsAttunement || item.attuned)) {
+            out.push_back(*item.effect);
+            if (out.back().name.empty()) out.back().name = item.name;
+        }
+    for (const auto& condition : c.conditions)
+        if (auto e = conditionEffect(condition, c.edition)) out.push_back(std::move(*e));
+    if (c.exhaustion > 0)
+        if (auto e = conditionEffect("Exhaustion " + std::to_string(std::min(c.exhaustion, 3)), c.edition))
+            out.push_back(std::move(*e));
+    return out;
+}
+
 int currentSpeed(const Character& c) {
     int speed = c.speed, percent = 100;
-    for (const auto& e : c.effects) {
+    for (const auto& e : allEffects(c)) {
         speed += e.speed;
         percent = percent * e.speedPercent / 100;
     }
@@ -254,7 +318,7 @@ int currentSpeed(const Character& c) {
 
 int effectiveArmorClass(const Character& c) {
     int ac = c.armorClass;
-    for (const auto& e : c.effects) ac += e.ac;
+    for (const auto& e : allEffects(c)) ac += e.ac;
     return ac;
 }
 
@@ -278,7 +342,8 @@ bool coversRoll(const std::string& list, const std::string& kind, const std::str
 } // namespace
 
 std::string withEffects(const Character& c, const std::string& label, const std::string& formula) {
-    if (c.effects.empty()) return formula;
+    const std::vector<CharacterEffect> effects = allEffects(c);
+    if (effects.empty()) return formula;
     static const char* kFull[] = {"strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"};
     static const char* kShort[] = {"str", "dex", "con", "int", "wis", "cha"};
     std::string l = toLower(label);
@@ -304,7 +369,7 @@ std::string withEffects(const Character& c, const std::string& label, const std:
     if (l.rfind("concentration", 0) == 0) ability = "con";
     std::string out = formula;
     int advantage = 0, disadvantage = 0;
-    for (const auto& e : c.effects) {
+    for (const auto& e : effects) {
         const std::string& term = kind == "attacks"  ? e.attack
                                   : kind == "saves"  ? e.save
                                   : kind == "checks" ? e.check
@@ -361,6 +426,8 @@ json effectsJson(const std::vector<CharacterEffect>& effects) {
         num("rounds", e.rounds);
         text("until", e.until);
         if (e.concentration) j["concentration"] = true;
+        if (e.abilitySet != std::array<int, 6>{}) j["abilitySet"] = e.abilitySet;
+        if (e.abilityBonus != std::array<int, 6>{}) j["abilityBonus"] = e.abilityBonus;
         out.push_back(j);
     }
     return out;
@@ -395,6 +462,13 @@ std::vector<CharacterEffect> effectsFromJson(const json& list) {
         e.until = text("until", 8);
         if (e.until != "short" && e.until != "long") e.until.clear();
         e.concentration = j.value("concentration", false);
+        const auto scores = [&j](const char* k, std::array<int, 6>& out, int lo, int hi) {
+            if (!j.contains(k) || !j[k].is_array() || j[k].size() != 6) return;
+            for (std::size_t i = 0; i < 6; ++i)
+                if (j[k][i].is_number_integer()) out[i] = std::clamp(j[k][i].get<int>(), lo, hi);
+        };
+        scores("abilitySet", e.abilitySet, 0, 30);
+        scores("abilityBonus", e.abilityBonus, -10, 10);
         if (!e.name.empty()) out.push_back(e);
     }
     return out;
@@ -743,7 +817,7 @@ std::string characterToJson(const Character& c) {
     j["spellcastingAbility"] = c.spellcastingAbility;
     j["spellList"] = c.spellList;
     nlohmann::ordered_json items = nlohmann::ordered_json::array();
-    for (const auto& i : c.items)
+    for (const auto& i : c.items) {
         items.push_back({{"name", i.name},
                          {"quantity", i.quantity},
                          {"weight", i.weight},
@@ -751,6 +825,9 @@ std::string characterToJson(const Character& c) {
                          {"attuned", i.attuned},
                          {"notes", i.notes},
                          {"spent", i.spent}});
+        if (i.needsAttunement) items.back()["needsAttunement"] = true;
+        if (i.effect) items.back()["effect"] = effectsJson({*i.effect})[0];
+    }
     j["items"] = items;
     j["coins"] = {{"cp", c.coins[0]}, {"sp", c.coins[1]}, {"ep", c.coins[2]}, {"gp", c.coins[3]}, {"pp", c.coins[4]}};
     nlohmann::ordered_json features = nlohmann::ordered_json::array();
@@ -919,6 +996,9 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(i, "notes", ci.notes);
             read(i, "spent", ci.spent);
             ci.spent = std::max(0, ci.spent);
+            read(i, "needsAttunement", ci.needsAttunement);
+            if (i.contains("effect"))
+                if (auto e = effectsFromJson(json::array({i["effect"]})); !e.empty()) ci.effect = e[0];
             c.items.push_back(ci);
         }
     if (j.contains("coins") && j["coins"].is_object()) {

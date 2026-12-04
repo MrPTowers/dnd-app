@@ -8,6 +8,7 @@
 // players' sheets leave out notes, inventory and money. The server thread only queues what the
 // player did; the app applies it to the character on the UI thread.
 
+#include "core/character.h"
 #include "core/lan_server.h"
 
 #include <nlohmann/json.hpp>
@@ -15,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dnd {
@@ -41,10 +43,13 @@ std::string builderRulesText(const Character& c);
 // out notes, inventory, money, saved rolls and latest rolls. `xpLeveling`: the campaign levels by XP
 // (the page shows progress to the next level), else by milestone. `conditionText` maps a condition
 // to its rules (shown when a player taps the chip). `encumbrance`: the campaign tracks carried weight.
+// `itemData`: item name -> its effect from the 5etools data and whether it needs attunement,
+// offered for items that have none.
 std::string playerSheetJson(const Character& c, const std::map<std::string, std::string>& spellText,
                             const std::vector<std::string>& rolls, bool owner = true, bool xpLeveling = false,
                             const std::map<std::string, std::string>& conditionText = {}, bool encumbrance = false,
-                            bool critDouble = false);
+                            bool critDouble = false,
+                            const std::map<std::string, std::pair<CharacterEffect, bool>>& itemData = {});
 
 // One roll in the party's roll feed (shown on every player page).
 struct FeedRoll {

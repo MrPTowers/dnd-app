@@ -471,6 +471,12 @@ void addItems(ReferenceData& data, const json& j, const char* key) {
                                       "weaponCategory", "packContents", "strength", "stealth"})
                     if (i.contains(k)) raw[k] = i[k];
                 r.raw = raw.dump();
+            } else { // magic items: the always-on bonuses an equipped one gives (core itemEffect)
+                json raw = json::object();
+                for (const char* k :
+                     {"type", "bonusAc", "bonusSavingThrow", "bonusAbilityCheck", "ability", "reqAttune", "resist"})
+                    if (i.contains(k)) raw[k] = i[k];
+                if (!raw.empty()) r.raw = raw.dump();
             }
             r.subtitle = type;
             if (rarity != "none") r.subtitle += ", " + rarity;

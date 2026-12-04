@@ -63,6 +63,24 @@ struct CharacterSpell {
     std::string resource;
 };
 
+// An active effect on the character (Bless, Rage, a custom one): what it changes and how long it lasts.
+struct CharacterEffect {
+    std::string name;                        // "Bless"
+    std::string source;                      // "Spell", "Feature", "Item", "Condition", "Custom"
+    int ac = 0;                              // added to the armor class
+    int speed = 0;                           // added to the speed (ft.)
+    int speedPercent = 100;                  // Haste 200, Slow 50 (after `speed`)
+    std::string attack, damage, save, check; // roll terms added: "+1d4", "+2", "-1d4"
+    std::string advantage, disadvantage;     // roll kinds: "attacks, saves, checks, dex saves"
+    std::string resist;                      // "bludgeoning, piercing, slashing"
+    std::string notes;
+    int rounds = 0;                    // rounds left (0 = not counted)
+    std::string until;                 // "short" or "long": ends on that rest ("" = no)
+    bool concentration = false;        // ends when concentration on `name` ends
+    std::array<int, 6> abilitySet{};   // a score becomes at least this (Belt of Hill Giant Strength: STR 21); 0 = no
+    std::array<int, 6> abilityBonus{}; // added to a score
+};
+
 struct CharacterItem {
     std::string name;
     int quantity = 1;
@@ -70,7 +88,9 @@ struct CharacterItem {
     bool equipped = false;
     bool attuned = false;
     std::string notes;
-    int spent = 0; // ammunition used since the last "Recover half"
+    int spent = 0;                         // ammunition used since the last "Recover half"
+    bool needsAttunement = false;          // its effect applies only while attuned
+    std::optional<CharacterEffect> effect; // always on while equipped (Ring of Protection: AC +1, saves +1)
 };
 
 struct CharacterFeature {
@@ -84,22 +104,6 @@ struct CharacterResource {
     int max = 1;
     int used = 0;
     bool shortRest = false; // recharges on a short rest (else long rest)
-};
-
-// An active effect on the character (Bless, Rage, a custom one): what it changes and how long it lasts.
-struct CharacterEffect {
-    std::string name;                        // "Bless"
-    std::string source;                      // "Spell", "Feature", "Item", "Condition", "Custom"
-    int ac = 0;                              // added to the armor class
-    int speed = 0;                           // added to the speed (ft.)
-    int speedPercent = 100;                  // Haste 200, Slow 50 (after `speed`)
-    std::string attack, damage, save, check; // roll terms added: "+1d4", "+2", "-1d4"
-    std::string advantage, disadvantage;     // roll kinds: "attacks, saves, checks, dex saves"
-    std::string resist;                      // "bludgeoning, piercing, slashing"
-    std::string notes;
-    int rounds = 0;             // rounds left (0 = not counted)
-    std::string until;          // "short" or "long": ends on that rest ("" = no)
-    bool concentration = false; // ends when concentration on `name` ends
 };
 
 // A change a player made to their own sheet (edit mode or level-up), for the DM's list and Undo.
@@ -183,6 +187,7 @@ struct Character {
     int level() const;             // total of all classes (at least 1)
     std::string classLine() const; // "Warlock (The Fathomless) 4 / Fighter 1"
     int proficiencyBonus() const;
+    int score(Ability a) const; // with the active effects and items that set or raise it
     int modifier(Ability a) const;
     int saveBonus(Ability a) const;
     int skillLevel(const std::string& skill) const; // 0, 1 or 2
@@ -197,6 +202,12 @@ struct Character {
 // advantage or disadvantage, by the roll's label ("Longsword attack", "Dexterity save", "STR save",
 // "Stealth", "Wisdom check"; a named attack's other rolls count as damage).
 int effectiveArmorClass(const Character& c);
+// Everything in effect: the character's own effects, equipped (and attuned, when needed) items'
+// effects, and the roll effects of its conditions (and of 2014 exhaustion).
+std::vector<CharacterEffect> allEffects(const Character& c);
+// A condition's roll effects ("Poisoned": disadvantage on attacks and checks), by edition; nullopt
+// for none. 2014 exhaustion is "Exhaustion 1" to "Exhaustion 3" (each with the levels below).
+std::optional<CharacterEffect> conditionEffect(const std::string& condition, int edition);
 std::string withEffects(const Character& c, const std::string& label, const std::string& formula);
 // Ends concentration: clears it and removes the effects that depended on it.
 void endConcentration(Character& c);

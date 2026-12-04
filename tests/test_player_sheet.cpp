@@ -25,7 +25,7 @@ dnd::Character hero() {
     c.pactSlots = 2;
     c.pactLevel = 2;
     c.resources = {{"Hex", 1, 0, true}};
-    c.items = {{"Rope", 1, 10, false, false, ""}};
+    c.items = {{"Rope", 1, 10, false, false, "", 0, false, std::nullopt}};
     c.spells = {{"Eldritch Blast", 0, true, false, "Warlock", "", 0, 0, false, ""},
                 {"Hex", 1, true, false, "Warlock", "", 0, 0, false, ""}};
     c.playerToken = "secret";
@@ -415,7 +415,10 @@ TEST(active_effects) {
     dnd::longRest(c);
     CHECK(c.effects.empty());
     // The sheet shows AC with effects.
-    c.effects.push_back({"Shield of Faith", "Spell", 2, 0, 100, "", "", "", "", "", "", "", "", 0, "", true});
+    dnd::CharacterEffect faith;
+    faith.name = "Shield of Faith";
+    faith.ac = 2;
+    c.effects.push_back(faith);
     CHECK(dnd::playerSheetJson(c, {}, {}).find("\"armorClassWithEffects\":17") != std::string::npos);
 }
 
@@ -436,4 +439,59 @@ TEST(built_in_effects) {
     CHECK(dnd::withEffects(c, "Spell attack", "1d20+5") == "1d20+5+1d4");
     CHECK(dnd::playerSheetJson(c, {}, {}).find("\"effectTable\":[{") != std::string::npos);
     CHECK(dnd::playerSheetJson(c, {}, {}, false).find("\"effectTable\":[]") != std::string::npos);
+}
+
+TEST(item_and_condition_effects) {
+    dnd::Character c;
+    c.armorClass = 14;
+    c.speed = 30;
+    c.abilities = {10, 14, 12, 10, 10, 10};
+    // From 5etools fields: Ring of Protection, a belt that sets STR, armor by name.
+    bool attune = false;
+    const auto ring =
+        dnd::itemEffect("Ring of Protection", R"({"bonusAc":"+1","bonusSavingThrow":"+1","reqAttune":true})", &attune);
+    CHECK(ring && ring->ac == 1 && ring->save == "+1" && attune);
+    const auto belt =
+        dnd::itemEffect("Belt of Hill Giant Strength", R"({"ability":{"static":{"str":21}},"reqAttune":true})");
+    CHECK(belt && belt->abilitySet[dnd::Str] == 21);
+    const auto armor = dnd::itemEffect("+2 Chain Mail", "", &attune);
+    CHECK(armor && armor->ac == 2 && !attune);
+    CHECK(!dnd::itemEffect("+1 Longsword", "")); // the attack line has the weapon's bonus
+    CHECK(!dnd::itemEffect("Bag of Holding", R"({"type":"W"})"));
+    // On only while equipped, and attuned when it needs it.
+    c.items.push_back({"Ring of Protection", 1, 0, true, false, "", 0, true, ring});
+    c.items.push_back({"Belt of Hill Giant Strength", 1, 0, true, true, "", 0, true, belt});
+    CHECK(dnd::effectiveArmorClass(c) == 14 && c.score(dnd::Str) == 21 && c.modifier(dnd::Str) == 5);
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"item","index":0,"attuned":true})").valid);
+    CHECK(dnd::effectiveArmorClass(c) == 15 && dnd::withEffects(c, "Wisdom save", "1d20") == "1d20+1");
+    // The page sets and removes an item's effect.
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"itemEffect","index":1,"effect":null})").valid && !c.items[1].effect);
+    CHECK(c.score(dnd::Str) == 10);
+    CHECK(
+        dnd::applyPlayerAction(
+            c,
+            R"({"op":"itemEffect","index":1,"effect":{"name":"Belt","abilitySet":[19,0,0,0,0,0]},"needsAttunement":false})")
+            .valid);
+    CHECK(c.score(dnd::Str) == 19);
+    // Saved with the character.
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->items[0].effect && back->items[0].needsAttunement && back->items[0].effect->save == "+1" &&
+          back->items[1].effect->abilitySet[0] == 19);
+    // Conditions: Poisoned gives disadvantage on attacks and checks; Restrained stops movement.
+    c.conditions = {"Poisoned"};
+    CHECK(dnd::withEffects(c, "Athletics", "1d20+2") == "2d20kl1+2");
+    CHECK(dnd::withEffects(c, "Athletics (advantage)", "2d20kh1+2") == "1d20+2");
+    c.conditions = {"Restrained"};
+    CHECK(dnd::currentSpeed(c) == 0 && dnd::withEffects(c, "Dexterity save", "1d20") == "2d20kl1+1");
+    c.conditions.clear();
+    c.exhaustion = 3; // 2014: disadvantage on attacks and saves from level 3
+    CHECK(dnd::withEffects(c, "Strength save", "1d20") == "2d20kl1+1");
+    c.edition = 2024;
+    CHECK(dnd::withEffects(c, "Strength save", "1d20") == "1d20+1");
+    // The page gets the conditions' effects and the item data offer.
+    c.items.push_back({"Cloak of Protection", 1, 0, false, false, "", 0, false, std::nullopt});
+    const std::string json =
+        dnd::playerSheetJson(c, {}, {}, true, false, {}, false, false, {{"Cloak of Protection", {*ring, true}}});
+    CHECK(json.find("\"Poisoned\":{") != std::string::npos && json.find("\"dataEffect\"") != std::string::npos &&
+          json.find("\"dataNeedsAttunement\":true") != std::string::npos);
 }
