@@ -421,13 +421,13 @@ void DrawMonsterForm(Editor& e) {
     row("Alignment");
     ImGui::SetNextItemWidth(field);
     ImGui::InputTextWithHint("##alignment", "neutral evil", &d.alignment);
-    const float small = ImGui::GetFontSize() * 6;
+    const float narrow = ImGui::GetFontSize() * 6;
     row("AC / HP");
-    ImGui::SetNextItemWidth(small);
+    ImGui::SetNextItemWidth(narrow);
     ImGui::InputInt("##ac", &d.armorClass);
     d.armorClass = std::clamp(d.armorClass, 1, 30);
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(small);
+    ImGui::SetNextItemWidth(narrow);
     ImGui::InputInt("##hp", &d.hitPoints);
     d.hitPoints = std::clamp(d.hitPoints, 1, 9999);
     ImGui::SameLine();
@@ -466,7 +466,7 @@ void DrawMonsterForm(Editor& e) {
     ImGui::SetNextItemWidth(field);
     ImGui::InputText("##conditions", &d.conditionImmunities);
     row("CR");
-    ImGui::SetNextItemWidth(small);
+    ImGui::SetNextItemWidth(narrow);
     ImGui::InputText("##cr", &d.challenge);
     ImGui::SameLine();
     ImGui::TextColored(p.textMuted, "%d XP", dnd::xpForChallenge(d.challenge));
