@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.35.0 - 2026-12-04
+
+Release: player-side combat. Players take part in the encounter from their page. They enter or roll their initiative before combat, and see "Your turn!" when it comes. They pick a target and their attack rolls are checked against its AC, effects included, with Hit, Miss or Critical in the feed. Their damage waits on the DM's Encounter page for one-click Apply, with resistances. The DM chooses per monster what players see: name and health, name only, or nothing. See 0.34.1 and 0.34.2 for details.
+
 ## 0.34.2 - 2026-12-04
 
 - Player combat: attack a target, hit against AC, damage to the DM (#271):
