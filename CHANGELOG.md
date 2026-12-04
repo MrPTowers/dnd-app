@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.1 - 2026-12-04
+
+- What's new: the window closes with an X at its top right, a click anywhere outside it, or Escape (#281).
+
 ## 0.38.0 - 2026-12-04
 
 Release: session planner and run mode. Scenes for tonight live in the Session Prep note as "## Scene:" sections, each linking an encounter, music, loot and notes. The Session page plans them and then runs them during play. See 0.37.1 and 0.37.2 for details.
