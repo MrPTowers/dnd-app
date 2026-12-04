@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.31.3 - 2026-12-03
+
+- Fix the Windows (MSVC) build of the Homebrew page: a variable named `small` clashed with a Windows macro.
+
 ## 0.31.2 - 2026-12-03
 
 - Homebrew workshop: monsters (#203):
