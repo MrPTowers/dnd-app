@@ -3036,12 +3036,7 @@ function levelUpForm() {
   h += '</div>';
   let n = 4;
   if (asiFeature(info)) h += asiSection(info, n++);
-  if (info.caster || c.slotsMax.some(x => x > 0) || c.pactSlots > 0) {
-    h += '<h2>' + n++ + '. Spell slots</h2><div class="card">' + (info.caster ? '<div class="muted small">Filled in from the multiclass spellcaster table: check it against your class.</div>' : '');
-    for (let i = 0; i < 9; i++) h += '<label class="f"><span class="muted small">Level ' + (i + 1) + '</span><input type="number" min="0" max="9" value="' + lvl.slots[i] + '" onchange="lvl.slots[' + i + '] = Math.max(0, parseInt(this.value, 10) || 0); render()"></label>';
-    h += '<br><label class="f"><span class="muted small">Pact slots</span><input type="number" min="0" max="9" value="' + lvl.pactSlots + '" onchange="lvl.pactSlots = Math.max(0, parseInt(this.value, 10) || 0); render()"></label>' +
-         '<label class="f"><span class="muted small">Pact slot level</span><input type="number" min="0" max="9" value="' + lvl.pactLevel + '" onchange="lvl.pactLevel = Math.max(0, parseInt(this.value, 10) || 0); render()"></label></div>';
-  }
+  // Spell slots aren't shown: they come from the class tables and are applied with the level.
   if (info.spells.length) {
     const need = spellNeeds(info);
     const what = [need.cantrips ? need.cantrips + ' new cantrip' + (need.cantrips > 1 ? 's' : '') : '', need.spells ? need.spells + ' new spell' + (need.spells > 1 ? 's' : '') : ''].filter(x => x).join(' and ');
