@@ -18,6 +18,8 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 
+#include <cmath>
+
 #include "changelog_text.h"
 
 #ifndef DND_APP_VERSION
@@ -71,13 +73,20 @@ void DrawAppearance(ToolContext& ctx) {
 
     ImGui::Spacing();
     ui::SectionLabel("Text size");
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
-    float percent = s.fontScale * 100.0f;
-    if (ImGui::SliderFloat("##text_size", &percent, 90.0f, 150.0f, "%.0f%%")) {
-        s.fontScale = percent / 100.0f;
+    // The new size applies when the drag ends: resizing the text while dragging moves the slider
+    // under the mouse (its width follows the text size), which made it jump back and forth.
+    static float dragging = -1.0f; // the percent being dragged (-1 = not dragging)
+    ImGui::SetNextItemWidth(260.0f * ImGui::GetStyle().FontScaleDpi);
+    float percent = dragging >= 0 ? dragging : s.fontScale * 100.0f;
+    if (ImGui::SliderFloat("##text_size", &percent, 90.0f, 150.0f, "%.0f%%"))
+        dragging = std::round(percent / 5.0f) * 5.0f;
+    if (ImGui::IsItemDeactivated() && dragging >= 0) {
+        s.fontScale = dragging / 100.0f;
         ImGui::GetStyle().FontScaleMain = s.fontScale;
+        dragging = -1.0f;
+        saveSettings();
     }
-    if (ImGui::IsItemDeactivatedAfterEdit()) saveSettings();
+    ui::Tooltip("Applies when you let go");
     ImGui::SameLine();
     if (ImGui::Button("Reset")) {
         s.fontScale = 1.0f;

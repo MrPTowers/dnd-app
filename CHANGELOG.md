@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.2 - 2026-12-04
+
+- Settings: the text size slider no longer jumps while you drag it (#282). The new size applies when you let go, in 5% steps, and the slider keeps a fixed width.
+
 ## 0.38.1 - 2026-12-04
 
 - What's new: the window closes with an X at its top right, a click anywhere outside it, or Escape (#281).
