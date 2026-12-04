@@ -484,6 +484,7 @@ export function applyAction(c, a) {
       const spell = c.spells[i], level = Math.floor(a.level);
       if (a.concentration === true) c.concentration = spell.name;
       if (spell.level === 0) return true;
+      if (a.free === true && level === spell.level) return true; // no slot: from a feat or species
       if (level < spell.level || level > 9) return false;
       if (c.slotsUsed[level - 1] < c.slotsMax[level - 1]) { ++c.slotsUsed[level - 1]; return true; }
       if (c.pactSlots > 0 && c.pactLevel >= level && c.pactUsed < c.pactSlots) { ++c.pactUsed; return true; }

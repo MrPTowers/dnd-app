@@ -651,12 +651,14 @@ function castControl(c, s, i) {
   if (!own) return '';
   const conc = s.concentration ? ', concentration:true' : '';
   if (s.level === 0) return '<button onclick="send({op:\'cast\', index:' + i + ', level:0' + conc + '})">Cast</button>';
-  let cast = '<select onchange="if (this.value) send({op:\'cast\', index:' + i + ', level:+this.value' + conc + '}); this.value=\'\'"><option value="">Cast</option>';
+  let options = '';
   for (let l = s.level; l <= 9; l++) {
     const left = (c.slotsMax[l - 1] - c.slotsUsed[l - 1]) + (c.pactLevel === l ? c.pactSlots - c.pactUsed : 0);
-    if (c.slotsMax[l - 1] > 0 || c.pactLevel === l) cast += '<option value="' + l + '"' + (left > 0 ? '' : ' disabled') + '>Level ' + l + ' (' + left + ' left)</option>';
+    if (c.slotsMax[l - 1] > 0 || c.pactLevel === l) options += '<option value="' + l + '"' + (left > 0 ? '' : ' disabled') + '>Level ' + l + ' (' + left + ' left)</option>';
   }
-  return cast + '</select>';
+  // No slots of its level or higher (a spell from a feat or species): cast it without one.
+  if (!options) return '<button title="Cast without a spell slot" onclick="send({op:\'cast\', index:' + i + ', level:' + s.level + ', free:true' + conc + '})">Cast</button>';
+  return '<select onchange="if (this.value) send({op:\'cast\', index:' + i + ', level:+this.value' + conc + '}); this.value=\'\'"><option value="">Cast</option>' + options + '</select>';
 }
 function toggleSpell(id) { if (open.has(id)) open.delete(id); else open.add(id); render(); }
 // Manage spells (prepared casters): the class's spell list from the DM's 5etools data, with Prepare /
@@ -2518,8 +2520,11 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         const auto& spell = c.spells[i];
         r.castSpell = spell.name;
         r.castLevel = spell.level == 0 ? 0 : n;
-        if (spell.level > 0 && (n < spell.level || n > 9 || !spendSpellSlot(c, n))) return PlayerActionResult{};
-        r.changed = spell.level > 0;
+        // "free": cast without a slot (from a feat or species, like Fey Touched's Misty Step).
+        const bool free = j.value("free", false) && n == spell.level;
+        if (spell.level > 0 && !free && (n < spell.level || n > 9 || !spendSpellSlot(c, n)))
+            return PlayerActionResult{};
+        r.changed = spell.level > 0 && !free;
         if (j.contains("concentration") && j["concentration"] == true) { // casting another one ends the first
             c.concentration = spell.name;
             r.changed = true;
