@@ -706,21 +706,37 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
         if (ImGui::SmallButton("Not now")) s.effectOffer.clear();
         ImGui::SameLine();
     }
+    // One click: an effect from the built-in list (spells and features this character has first).
+    if (ImGui::SmallButton(ICON_FA_PLUS " Effect")) ImGui::OpenPopup("pick_effect");
+    ui::Tooltip("Apply a common effect: Bless, Haste, Rage, Shield of Faith...");
+    if (ImGui::BeginPopup("pick_effect")) {
+        const auto table = dnd::effectTable(c);
+        if (table.empty()) ImGui::TextColored(palette().textMuted, "No effects in the list.");
+        for (std::size_t i = 0; i < table.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            std::string label = table[i].name;
+            label.append("  (").append(table[i].source).append(")");
+            ImGui::BeginDisabled(c.effects.size() >= 50);
+            if (ImGui::Selectable(label.c_str())) {
+                c.effects.push_back(table[i]);
+                markDirty(s);
+                Toast(c.name + ": " + table[i].name, ToastKind::Success);
+            }
+            ImGui::EndDisabled();
+            ui::Tooltip(dnd::effectSummary(table[i]).c_str());
+            ImGui::PopID();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
     static dnd::CharacterEffect draft;
-    if (ImGui::SmallButton(ICON_FA_PLUS " Effect")) {
+    if (ImGui::SmallButton(ICON_FA_PEN " Custom")) {
         draft = dnd::CharacterEffect{};
         draft.source = "Custom";
         ImGui::OpenPopup("add_effect");
     }
-    ui::Tooltip("Add an active effect: AC, speed, roll bonuses, advantage, resistances");
+    ui::Tooltip("Your own active effect: AC, speed, roll bonuses, advantage, resistances");
     if (ImGui::BeginPopup("add_effect")) {
-        const float w = ImGui::GetFontSize() * 14;
-        ImGui::SetNextItemWidth(w);
-        if (ImGui::BeginCombo("From the list", "Bless, Haste, Rage...")) {
-            for (const auto& e : dnd::effectTable(c))
-                if (ImGui::Selectable((e.name + " (" + e.source + ")").c_str())) draft = e;
-            ImGui::EndCombo();
-        }
         EditEffectFields(draft, true);
         ImGui::BeginDisabled(draft.name.empty() || c.effects.size() >= 50);
         if (ImGui::Button(ICON_FA_PLUS " Add")) {
