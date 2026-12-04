@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.34.0 - 2026-12-04
+
+Release: active effects. Characters have a list of active effects that change AC, speed, ability scores, roll terms, advantage and disadvantage, and resistances. They come from four sources: a built-in table of common spells and features (offered when you cast or use them), custom effects, equipped magic items (bonuses from the 5etools data, applied with one click), and conditions. Rolls from the sheet and the player page include them. Durations count down in the encounter tracker, with Pass time and rests outside combat, and concentration ends its effects. Monsters in the encounter can have effects too. See 0.33.1 to 0.33.4 for details.
+
 ## 0.33.4 - 2026-12-04
 
 - Effect durations and effects in the encounter tracker (#269):
