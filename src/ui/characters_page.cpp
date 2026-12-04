@@ -3132,6 +3132,22 @@ void CharactersTick() {
                 // The Initiative roll sets the character's initiative in the encounter.
                 if (rolled && dnd::toLower(result.rollLabel).rfind("initiative", 0) == 0)
                     SetEncounterInitiative(c.name, rolled->total);
+                // At a target: an attack is checked against its AC; damage goes to the DM.
+                if (rolled && result.rollTarget > 0) {
+                    std::string outcome;
+                    if (result.rollDamage) {
+                        const std::string to =
+                            QueuePlayerDamage(c.name, result.rollTarget, rolled->total, result.rollDamageType);
+                        if (!to.empty()) outcome = std::to_string(rolled->total) + " damage sent to the DM for " + to;
+                    } else {
+                        outcome = CheckPlayerAttack(c.name, result.rollTarget, rolled->total, rolled->critical,
+                                                    rolled->fumble);
+                    }
+                    if (!outcome.empty()) {
+                        made.push_back(outcome); // shown above its roll (newest first)
+                        PushHistory(kPage, ICON_FA_CROSSHAIRS, "Dice", c.name + ": " + outcome);
+                    }
+                }
             }
         }
         if (result.initiative && !action.offline) SetEncounterInitiative(c.name, *result.initiative);

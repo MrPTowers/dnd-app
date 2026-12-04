@@ -66,6 +66,9 @@ struct PlayerActionResult {
     // Done by the app (they need the dice and the spell text):
     std::string rollFormula, rollLabel; // a roll ("1d20+5", "Stealth")
     bool rollInTaleSpire = false;       // the player rolled it in TaleSpire themselves
+    int rollTarget = 0;                 // an encounter combatant's id: an attack against it, or damage to it
+    bool rollDamage = false;            // ...damage (sent to the DM), else an attack roll (checked against AC)
+    std::string rollDamageType;         // "slashing" ("" = unknown)
     std::string castSpell;              // cast this spell ("" = none)...
     int castLevel = 0;                  // ...at this level (0 = cantrip); the slot is already spent
     std::optional<int> initiative;      // the player entered their initiative (for the encounter)
