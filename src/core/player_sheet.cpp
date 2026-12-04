@@ -2104,13 +2104,107 @@ function speciesInfo(c) {
   return out;
 }
 
+// ---- ability scores: the methods the slot allows ----
+const PB_COST = {8:0, 9:1, 10:2, 11:3, 12:4, 13:5, 14:7, 15:9}, ARRAY = [15, 14, 13, 12, 10, 8];
+function builderMethodsOf(c) { const m = ((c.buildRules || {}).methods || []).filter(x => BUILD_METHODS[x]); return m.length ? m : Object.keys(BUILD_METHODS); }
+function builderMethod(c) { const m = picked('abilities.method')[0], ok = builderMethodsOf(c); return ok.includes(m) ? m : ok.length === 1 ? ok[0] : ''; }
+// The rolled scores: the app rolls 4d6 drop lowest six times into the party feed; read them back.
+function builderRolls(c) {
+  const d = bld.draft;
+  if (!Array.isArray(d.rolls)) d.rolls = [];
+  if (d.rollSent && d.rolls.filter(x => x).length < 6)
+    for (const x of feed) { // "Iri: Ability score roll 3: 4d6kh3 [5, 4, 4, (2)] = 13" (who may be apart)
+      const line = feedLine(x), m = /Ability score roll (\d)\b.*=\s*(\d+)\s*$/.exec(line);
+      if (m && (line.startsWith(c.name + ': ') || line.includes(' ' + c.name + ': ')) && !d.rolls[+m[1] - 1]) { d.rolls[+m[1] - 1] = +m[2]; builderSave(); }
+    }
+  return d.rolls;
+}
+function baseScores(c) {
+  const d = bld.draft, m = builderMethod(c);
+  if (m === 'pointbuy') return Array.isArray(d.pb) ? d.pb : [8, 8, 8, 8, 8, 8];
+  if (m === 'manual') return Array.isArray(d.manual) ? d.manual : [10, 10, 10, 10, 10, 10];
+  if (m === 'array' || m === 'roll') {
+    const pool = m === 'array' ? ARRAY : builderRolls(c), at = (d.assign || {})[m] || [];
+    return KEYS.map((_, i) => at[i] != null && pool[at[i]] ? pool[at[i]] : 10);
+  }
+  return [10, 10, 10, 10, 10, 10];
+}
+function bldPb(i, delta) {
+  const d = bld.draft; d.pb = Array.isArray(d.pb) ? d.pb : [8, 8, 8, 8, 8, 8];
+  const v = d.pb[i] + delta, spent = d.pb.reduce((n, x, k) => n + PB_COST[k === i ? v : x], 0);
+  if (v < 8 || v > 15 || spent > 27) return;
+  d.pb[i] = v; builderSave(); render();
+}
+function bldAssign(m, i, k) { // ability i takes value k of the pool (array or rolls); a value goes to one ability
+  const d = bld.draft; d.assign = d.assign || {}; const at = d.assign[m] = d.assign[m] || [];
+  for (let j = 0; j < 6; j++) if (at[j] === k) at[j] = null;
+  at[i] = at[i] === k ? null : k;
+  builderSave(); render();
+}
+function bldManual(i, v) { const d = bld.draft; d.manual = Array.isArray(d.manual) ? d.manual : [10, 10, 10, 10, 10, 10]; d.manual[i] = Math.max(3, Math.min(20, parseInt(v, 10) || 10)); builderSave(); render(); }
+function bldRollScores() {
+  const d = bld.draft; if (d.rollSent) return;
+  d.rollSent = true; d.rolls = [];
+  for (let i = 1; i <= 6; i++) send({op:'roll', formula:'4d6kh3', label:'Ability score roll ' + i});
+  builderSave(); render();
+}
+function abilitiesStep(c) {
+  const d = bld.draft, methods = builderMethodsOf(c), m = builderMethod(c);
+  let h = methods.length > 1 ? pickBox('abilities.method', 'Method', methods.map(x => [x, BUILD_METHODS[x]]), 1) : '<p class="small">Method: <b>' + esc(BUILD_METHODS[m]) + '</b> (your DM\'s rule)</p>';
+  if (!m) return h;
+  const assign = (pool, label) => {
+    const at = ((d.assign || {})[m]) || [];
+    let t = '<table class="small"><tr><th></th><th>' + label + '</th></tr>';
+    KEYS.forEach((_, i) => {
+      t += '<tr><td><b>' + ABIL[i] + '</b></td><td>' + pool.map((v, k) => v ? '<button class="opt' + (at[i] === k ? ' on' : '') + '"' +
+        (at.includes(k) && at[i] !== k ? ' style="opacity:.45"' : '') + ' onclick="bldAssign(\'' + m + '\', ' + i + ', ' + k + ')">' + v + '</button>' : '').join('') + '</td></tr>';
+    });
+    return t + '</table>' + (at.filter(x => x != null).length < 6 ? '<p class="muted small">Give each ability one of the numbers.</p>' : '');
+  };
+  if (m === 'pointbuy') {
+    const pb = Array.isArray(d.pb) ? d.pb : [8, 8, 8, 8, 8, 8], spent = pb.reduce((n, x) => n + PB_COST[x], 0);
+    h += '<p class="small">Points: <b>' + spent + ' / 27</b> spent. Scores go from 8 to 15.</p><table class="small">';
+    KEYS.forEach((_, i) => {
+      h += '<tr><td><b>' + ABIL[i] + '</b></td><td><button onclick="bldPb(' + i + ', -1)">−</button> <b>' + pb[i] + '</b> <button onclick="bldPb(' + i + ', 1)">+</button></td>' +
+        '<td class="muted">costs ' + PB_COST[pb[i]] + '</td></tr>';
+    });
+    h += '</table>';
+  } else if (m === 'array') {
+    h += assign(ARRAY, 'Standard array');
+  } else if (m === 'roll') {
+    const rolls = builderRolls(c);
+    if (!d.rollSent) h += '<p class="small">Your DM\'s app rolls 4d6 and drops the lowest die, six times; everyone sees the rolls in the party feed.</p><button class="primary" onclick="bldRollScores()">Roll my scores</button>';
+    else if (rolls.filter(x => x).length < 6) { h += '<p class="muted small">Rolling... (' + rolls.filter(x => x).length + ' / 6)</p>'; setTimeout(() => { if (bld && bld.step === 'abilities') render(); }, 1000); }
+    else h += assign(rolls, 'Your rolls');
+  } else if (m === 'manual') {
+    const v = Array.isArray(d.manual) ? d.manual : [10, 10, 10, 10, 10, 10];
+    h += '<p class="small">Type the scores your DM agreed to.</p>' + KEYS.map((_, i) => '<label class="f" style="display:inline-block;width:5em;margin-right:6px"><span class="muted small">' + ABIL[i] +
+      '</span><input type="number" min="3" max="20" value="' + v[i] + '" onchange="bldManual(' + i + ', this.value)"></label>').join('');
+  }
+  // The result with the background, species and feat bonuses, and what it makes of the sheet.
+  const ch = builderCharacter(c), base = baseScores(c), mod = v => { const x = Math.floor((v - 10) / 2); return (x >= 0 ? '+' : '') + x; };
+  h += '<h3>Result</h3><table class="small"><tr><th></th><th>Base</th><th>Bonus</th><th>Score</th><th>Modifier</th><th>Save</th></tr>';
+  const prof = 2;
+  KEYS.forEach((_, i) => {
+    const bonus = ch.abilities[i] - base[i], save = Math.floor((ch.abilities[i] - 10) / 2) + (ch.saveProficient[i] ? prof : 0);
+    h += '<tr><td><b>' + ABIL[i] + '</b></td><td>' + base[i] + '</td><td>' + (bonus ? '+' + bonus : '') + '</td><td><b>' + ch.abilities[i] + '</b></td><td>' + mod(ch.abilities[i]) +
+      '</td><td>' + (save >= 0 ? '+' : '') + save + (ch.saveProficient[i] ? ' ●' : '') + '</td></tr>';
+  });
+  h += '</table>';
+  const dex = Math.floor((ch.abilities[1] - 10) / 2);
+  h += '<p class="small">Hit points <b>' + (ch.maxHp || '—') + '</b> · Armor class <b>' + (10 + dex) + '</b> without armor · Initiative <b>' + mod(ch.abilities[1]) + '</b></p>';
+  const sk = SKILLS.map(([n, a]) => { const l = ch.skills[n] || 0; const b = Math.floor((ch.abilities[a] - 10) / 2) + (l === 2 ? 4 : l === 1 ? 2 : 0); return n + ' ' + (b >= 0 ? '+' : '') + b + (l ? ' ●' : ''); });
+  h += '<details><summary class="small">Skills</summary><div class="small">' + sk.map(esc).join(' · ') + '</div></details>';
+  return h;
+}
+
 // The sheet so far, from the draft (sent with Finish; later steps add to it).
 function builderCharacter(c) {
   const d = bld.draft, ci = classInfo(c), bi = backgroundInfo(c), si = speciesInfo(c);
   const bonus = [0, 0, 0, 0, 0, 0];
   for (const src of [bi.bonus, si.bonus, (bi.featChoices || {}).bonus || {}, (si.featChoices || {}).bonus || {}])
     KEYS.forEach((k, i) => { bonus[i] += src[k] || 0; });
-  const base = Array.isArray(d.scores) && d.scores.length === 6 ? d.scores : [10, 10, 10, 10, 10, 10];
+  const base = baseScores(c);
   const abilities = base.map((v, i) => Math.min(20, v + bonus[i]));
   const skills = {};
   const featC = [bi.featChoices, si.featChoices].filter(Boolean);
@@ -2160,6 +2254,7 @@ function builderStepBody(c, step) {
     const si = speciesInfo(c);
     return builderList('species', builderSpecies(c), 'species') + (si.e ? detailsCard(si.e, si.html + (si.sub && si.sub.text ? '<details><summary class="small">' + esc(si.sub.name) + '</summary><div class="small">' + md(si.sub.text) + '</div></details>' : '')) : '');
   }
+  if (step === 'abilities') return abilitiesStep(c);
   if (step === 'review') {
     const ch = builderCharacter(c), name = ch.name;
     let h = '<p><b>' + esc(name || 'No name yet') + '</b></p><p class="muted small">' + esc(builderRulesText(c)) + '</p>';
