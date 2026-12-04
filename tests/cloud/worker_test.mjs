@@ -25,6 +25,7 @@ class Storage {
   constructor() { this.map = new Map(); }
   async get(k) { return this.map.has(k) ? structuredClone(this.map.get(k)) : undefined; }
   async put(k, v) { this.map.set(k, structuredClone(v)); }
+  async delete(k) { return this.map.delete(k); }
 }
 
 const env = { SYNC_KEY: 'key123' };
@@ -170,6 +171,12 @@ test('level-up data is kept for players', async () => {
   await post('/api/push', { levelUp: { classes: [{ name: 'Mage', hitDie: 6 }], spells: {} } }, 'key123');
   assert.equal((await (await call('/c/tok1/levelup.json')).json()).classes[0].name, 'Mage');
   assert.equal((await call('/v/view5678/levelup.json')).status, 404);
+  // The builder's part is kept apart and served as builder.json.
+  await post('/api/push', { levelUp: { classes: [], spells: {}, builder: { species: { 2024: [{ name: 'Elf' }] } } } }, 'key123');
+  assert.ok(!('builder' in await (await call('/c/tok1/levelup.json')).json()));
+  assert.equal((await (await call('/c/tok1/builder.json')).json()).species[2024][0].name, 'Elf');
+  await post('/api/push', { levelUp: { classes: [], spells: {} } }, 'key123');
+  assert.deepEqual(await (await call('/c/tok1/builder.json')).json(), {});
 });
 
 test('portraits are kept for every page', async () => {

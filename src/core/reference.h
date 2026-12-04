@@ -76,6 +76,11 @@ struct RefEntry {
     std::string section;                        // QuickRef: "Combat", "DM Screen: Running the Game", ...
     int sectionOrder = 0;                       // QuickRef: book order of the section
     std::string editionField;                   // 5etools "edition": "one", "classic" or "" (not given)
+    // Species, backgrounds, feats and classes: their 5etools choice fields as JSON (ability, size,
+    // skillProficiencies, feats, additionalSpells, startingProficiencies...), for the character
+    // builder. A subrace also has its species' under "_parent". Empty for other kinds.
+    std::string raw;
+    bool homebrew = false; // added from a homebrew document (the world's or another)
 
     std::string key() const { return name + "|" + source; }
     int edition() const; // 2014 or 2024: the "edition" field when given, else by book (editionOf)
@@ -85,6 +90,9 @@ struct ReferenceData {
     std::vector<RefEntry> entries; // sorted by kind, then name
     std::vector<std::string> warnings;
     std::string baseItemsJson; // items-base.json, for homebrew generic variants added later
+    // optionalfeatures.json (fighting styles, invocations, metamagic...) as a JSON array of
+    // {"name","source","edition","types":["EI"],"pre":<5etools prerequisite>|null,"text"}.
+    std::string optionalFeaturesJson;
 
     // By kind and name; prefers `source`, then a 2024 version if `prefer2024`.
     const RefEntry* find(RefKind kind, const std::string& name, const std::string& source = "",

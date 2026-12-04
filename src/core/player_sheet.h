@@ -88,6 +88,7 @@ struct PlayerSheetSite {
     std::string feedJson = "[]";
     std::string handoutPath;                          // the handout image ("" = none)
     std::shared_ptr<const std::string> levelUpJson;   // core/level_up.h (null = none yet)
+    std::shared_ptr<const std::string> builderJson;   // its "builder" part (null = no slot being built)
     std::shared_ptr<const std::string> portraitsJson; // portraitsJson() (null = none)
 };
 

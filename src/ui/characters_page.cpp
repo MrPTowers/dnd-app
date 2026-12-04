@@ -2928,7 +2928,14 @@ void CharactersTick() {
                                       "@" + std::to_string(WorldHomebrewVersion());
         if (signature != s.levelUpSignature) {
             s.levelUpSignature = signature;
-            auto json = std::make_shared<const std::string>(dnd::levelUpDataJson(*data, s.characters));
+            // The world homebrew's source ids, so the builder can tell it from other homebrew.
+            std::vector<std::string> worldSources;
+            const auto world = nlohmann::json::parse(WorldHomebrewText(), nullptr, false);
+            if (world.is_object() && world.contains("_meta"))
+                for (const auto& src : world["_meta"].value("sources", nlohmann::json::array()))
+                    if (src.is_object() && src.contains("json") && src["json"].is_string())
+                        worldSources.push_back(src["json"].get<std::string>());
+            auto json = std::make_shared<const std::string>(dnd::levelUpDataJson(*data, s.characters, worldSources));
             SetLevelUpData(json);
             CloudPublishLevelUp(json);
         }

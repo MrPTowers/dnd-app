@@ -16,12 +16,23 @@
 #include "core/character.h"
 #include "core/reference.h"
 
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dnd {
 
-std::string levelUpDataJson(const ReferenceData& data, const std::vector<Character>& party);
+// While a builder slot is being built it also has "builder": {"species":{"<edition>":[...]},
+// "backgrounds":{...}, "optional":[optional features], "core":[books], "worldSources":[ids]}
+// (`worldSources`: the world homebrew's source ids, so the page can tell it from other homebrew).
+std::string levelUpDataJson(const ReferenceData& data, const std::vector<Character>& party,
+                            const std::vector<std::string>& worldSources = {});
+
+// Splits the level-up data into the part for Level up and its "builder" part (null when there is
+// none): the builder's data is big, so pages fetch it as builder.json only while building.
+std::pair<std::shared_ptr<const std::string>, std::shared_ptr<const std::string>>
+splitBuilderData(std::shared_ptr<const std::string> json);
 
 // What levelUpDataJson depends on (classes, subclasses and editions in the party): rebuild when it changes.
 std::string levelUpSignature(const std::vector<Character>& party);

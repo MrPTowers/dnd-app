@@ -100,6 +100,7 @@ private:
     std::vector<PartySheet> party_;
     std::string feed_ = "[]";
     std::shared_ptr<const std::string> levelUp_;
+    std::shared_ptr<const std::string> builder_; // the level-up data's "builder" part, served apart
     std::shared_ptr<const std::string> portraits_;
     std::vector<PlayerAction> actions_;
     HttpServer server_; // last: stopped before the state it reads goes away
