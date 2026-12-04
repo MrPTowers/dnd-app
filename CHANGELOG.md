@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.36.0 - 2026-12-04
+
+Release: companions and Wild Shape. Characters have a Companions tab with mini sheets for familiars, beast companions, summons and mounts. They can come from any bestiary creature or from a class companion that scales with the character (Steel Defender, Homunculus Servant, Primal Companion beasts, Drake Companion). Everything is editable, and "Rescale" catches level changes. Druids Wild Shape into the beasts their level and circle allow: the form's physical stats and attacks, with its own HP pool (2014) or temp HP (2024). Players control both from their page, the cloud page included. In the encounter, companions keep their HP in step with the sheets, and a wild-shaped PC shows the form's AC. See 0.35.1 to 0.35.3 for details.
+
 ## 0.35.3 - 2026-12-04
 
 - Companions and Wild Shape on the player page and in the encounter (#274):
