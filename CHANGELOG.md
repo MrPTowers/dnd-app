@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.31.2 - 2026-12-03
+
+- Homebrew workshop: monsters (#203):
+  - **The Monster builder moved into the workshop:** the Monsters tab has a Form (name, size and type, alignment, AC, HP, speed, abilities, senses, languages, defenses, CR, and traits, actions, bonus actions, reactions and legendary actions as "Name: description" lines that keep 5etools tags like {@hit 4}) with the challenge rating calculator, next to the JSON tab and the stat block preview. The form and the JSON stay in sync; fields you don't touch keep their original 5etools data.
+  - **Saved twice, kept in sync:** each monster goes into the world's Homebrew.json and is also written as a Fantasy Statblocks note in the monster folder, as before. Renaming moves the note and deleting removes it; a note with the same name that the workshop didn't write is left alone. The note isn't loaded a second time as a vault monster.
+  - **Copy any monster** to start from it, including variants that copy another monster.
+  - Stat block notes now include alignment, speed, senses, languages, damage resistances, immunities and vulnerabilities, condition immunities, and every trait and action (the old builder's notes only had the numbers).
+
 ## 0.31.1 - 2026-12-03
 
 - Homebrew workshop, first part (#202):

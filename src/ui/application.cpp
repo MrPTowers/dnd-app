@@ -99,8 +99,7 @@ AppState& state() {
              "download",
              DrawHomebrewPage},
             {"quicktools", ICON_FA_TOOLBOX, "Quick Tools",
-             "Dice, DCs, abilities, spells, names, NPCs, loot, shops, slabs, music, the NPC graph and the monster "
-             "builder",
+             "Dice, DCs, abilities, spells, names, NPCs, loot, shops, slabs, music and the NPC graph",
              DrawQuickToolsPage},
             {"dice", ICON_FA_DICE, "Dice Roller", "Any formula, advantage, macros, statistics and note tables",
              DrawDicePage},
@@ -120,8 +119,6 @@ AppState& state() {
              DrawSlabsPage},
             {"music", ICON_FA_MUSIC, "Music", "Tracks from your Music note by scene, with links for the music bot",
              DrawMusicPage},
-            {"monsterbuilder", ICON_FA_DRAGON, "Monster builder",
-             "Edit or reskin a stat block, get its CR, and save it as a homebrew monster", DrawMonsterBuilderPage},
             {"relations", ICON_FA_DIAGRAM_PROJECT, "NPC graph",
              "Who knows, hates or owes whom, from the links and Relationships sections of your NPC notes",
              DrawRelationsPage},
@@ -132,9 +129,8 @@ AppState& state() {
         for (Page& p : a.pages) {
             p.inWorkspace = !std::strcmp(p.id, "dc") || !std::strcmp(p.id, "abilities") ||
                             !std::strcmp(p.id, "encounter") || !std::strcmp(p.id, "loot");
-            static const char* const quickTools[] = {"dice",  "dc",    "abilities", "spells",
-                                                     "names", "npcs",  "loot",      "shops",
-                                                     "slabs", "music", "relations", "monsterbuilder"};
+            static const char* const quickTools[] = {"dice", "dc",    "abilities", "spells", "names",    "npcs",
+                                                     "loot", "shops", "slabs",     "music",  "relations"};
             p.quickTool = std::any_of(std::begin(quickTools), std::end(quickTools),
                                       [&p](const char* id) { return !std::strcmp(p.id, id); });
         }

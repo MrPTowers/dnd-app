@@ -93,10 +93,9 @@ bool AddMonsterToEncounter(ToolContext& ctx, const std::string& key, int count);
 void RegisterTaleSpireFollow();
 void DrawNpcPage(ToolContext& ctx);
 void DrawShopPage(ToolContext& ctx);
-void DrawSlabsPage(ToolContext& ctx);          // TaleSpire slab library (slabs_page.cpp)
-void DrawMonsterBuilderPage(ToolContext& ctx); // monster builder (monster_builder.cpp)
-void DrawRelationsPage(ToolContext& ctx);      // NPC relationship graph (relations_page.cpp)
-void DrawMusicPage(ToolContext& ctx);          // tracks from the vault's Music note (music_page.cpp)
+void DrawSlabsPage(ToolContext& ctx);     // TaleSpire slab library (slabs_page.cpp)
+void DrawRelationsPage(ToolContext& ctx); // NPC relationship graph (relations_page.cpp)
+void DrawMusicPage(ToolContext& ctx);     // tracks from the vault's Music note (music_page.cpp)
 // The slab of a note: the note itself, or a slab note it links to (nullptr if none).
 const dnd::Slab* FindSlabForNote(const std::string& notePath);
 void DrawReferencePage(ToolContext& ctx);
@@ -160,7 +159,9 @@ void DrawHomebrewSettings(ToolContext& ctx);
 void DrawHomebrewPage(ToolContext& ctx);
 std::string WorldHomebrewText(); // its JSON for the data loaders ("" when it's empty)
 void AddWorldHomebrewSource(std::map<std::string, std::string>& sources);
-void WorldHomebrewTick(); // reloads the 5etools data and Reference when the file changes
+void WorldHomebrewTick();
+bool WorldHomebrewHas(const std::string& prop,
+                      const std::string& name); // reloads the 5etools data and Reference when the file changes
 
 // Draws a ```statblock block as a card with "Add to encounter"; false if it can't be parsed.
 bool DrawStatblockCard(const std::string& yaml);

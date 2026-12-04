@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.31.1 LANGUAGES CXX)
+project(DND-App VERSION 0.31.2 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -91,6 +91,7 @@ add_library(dnd_core STATIC
     src/core/data_update.cpp
     src/core/homebrew.cpp
     src/core/world_homebrew.cpp
+    src/core/monster_form.cpp
     src/core/player_view.cpp
     src/core/lan_server.cpp
     src/core/map_route.cpp
@@ -195,7 +196,6 @@ if(DND_BUILD_APP)
         src/ui/relations_page.cpp
         src/ui/world_maps.cpp
         src/ui/shortcuts.cpp
-        src/ui/monster_builder.cpp
     src/ui/symbiote.cpp
     src/ui/cloud_sync.cpp
     src/ui/internet_share.cpp

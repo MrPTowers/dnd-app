@@ -32,12 +32,24 @@ TEST(statblock_round_trip_block) {
     s.initiativeModifier = 2;
     s.stats = {10, 14, 10, 10, 8, 10};
     s.challenge = "1";
+    s.sizeType = "Small humanoid (goblinoid)";
+    s.alignment = "neutral evil";
+    s.speed = "30 ft.";
+    s.senses = "darkvision 60 ft., passive Perception 9";
+    s.languages = "Common, Goblin";
+    s.resistances = "fire";
+    s.traits = {{"Nimble Escape", "Disengage or Hide as a bonus action: it's quick."}};
+    s.actions = {{"Multiattack", "Two scimitar attacks."}, {"Scimitar", "+4 to hit, 5 (1d6 + 2) slashing damage."}};
+    s.reactions = {{"Redirect Attack", "Swaps places with a goblin."}};
     const std::string block = dnd::statblockBlock(s);
     CHECK(block.rfind("```statblock\n", 0) == 0);
     const auto inner = block.substr(13, block.size() - 13 - 4);
     const auto back = dnd::parseStatblock(inner);
     CHECK(back && back->name == "Goblin Boss" && back->hitPoints == 21 && back->armorClass == 17 &&
           back->initiativeModifier == 2 && back->stats[1] == 14);
+    CHECK(back->alignment == "neutral evil" && back->speed == "30 ft." && back->languages == "Common, Goblin");
+    CHECK(back->senses == s.senses && back->resistances == "fire");
+    CHECK(back->traits == s.traits && back->actions == s.actions && back->reactions == s.reactions);
 }
 
 TEST(statblock_find_in_vault_and_templates) {
