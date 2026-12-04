@@ -1357,6 +1357,213 @@ void DrawSpellForm(Editor& e) {
     }
 }
 
+const char* const kAbilityKeys[] = {"str", "dex", "con", "int", "wis", "cha"};
+const char* const kAbilityShort[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+
+// A comma list as a text field: strings, or {"name": ...} objects when `named`.
+bool namesField(json& obj, const char* key, const char* label, const char* hint, bool named) {
+    formRow(label);
+    std::string v;
+    for (const auto& x : obj.value(key, json::array())) {
+        const std::string name = x.is_string() ? x.get<std::string>() : x.is_object() ? x.value("name", "") : "";
+        if (!name.empty()) v += (v.empty() ? "" : ", ") + name.substr(0, name.find('|'));
+    }
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (!ImGui::InputTextWithHint((std::string("##") + key).c_str(), hint, &v)) return false;
+    json list = json::array();
+    std::istringstream in(v);
+    for (std::string part; std::getline(in, part, ',');) {
+        const std::string name = dnd::trim(part);
+        if (name.empty()) continue;
+        if (named)
+            list.push_back({{"name", name}});
+        else
+            list.push_back(dnd::toLower(name));
+    }
+    if (list.empty())
+        obj.erase(key);
+    else
+        obj[key] = list;
+    return true;
+}
+
+// Ability checkboxes, three per row; returns true when one was toggled.
+bool abilityChecks(const char* id, bool on[6]) {
+    bool c = false;
+    const float col = ImGui::GetFontSize() * 5.5f;
+    for (int i = 0; i < 6; ++i) {
+        if (i == 3)
+            formRow("");
+        else if (i % 3)
+            ImGui::SameLine(ImGui::GetFontSize() * 9 + col * static_cast<float>(i % 3));
+        if (ImGui::Checkbox((std::string(kAbilityShort[i]) + "##" + id).c_str(), &on[i])) c = true;
+    }
+    return c;
+}
+
+bool featPrerequisites(json& j) {
+    json pre = j.contains("prerequisite") && j["prerequisite"].is_array() && !j["prerequisite"].empty() &&
+                       j["prerequisite"][0].is_object()
+                   ? j["prerequisite"][0]
+                   : json::object();
+    bool c = keyInt(pre, "level", "Minimum level");
+    // Ability scores: any of the checked ones at the minimum ([{"str": 13}, {"dex": 13}]).
+    bool on[6] = {};
+    int minimum = 13;
+    for (const auto& o : pre.value("ability", json::array()))
+        if (o.is_object())
+            for (int i = 0; i < 6; ++i)
+                if (o.contains(kAbilityKeys[i]) && o[kAbilityKeys[i]].is_number()) {
+                    on[i] = true;
+                    minimum = o[kAbilityKeys[i]].get<int>();
+                }
+    formRow("Ability score");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+    bool abilityChanged = ImGui::InputInt("##premin", &minimum, 0);
+    ImGui::SameLine();
+    ImGui::TextColored(palette().textMuted, "or higher in any of:");
+    formRow("");
+    abilityChanged = abilityChecks("pre", on) || abilityChanged;
+    if (abilityChanged) {
+        c = true;
+        minimum = std::clamp(minimum, 1, 30);
+        json list = json::array();
+        for (int i = 0; i < 6; ++i)
+            if (on[i]) list.push_back({{kAbilityKeys[i], minimum}});
+        if (list.empty())
+            pre.erase("ability");
+        else
+            pre["ability"] = list;
+    }
+    formRow("Spellcasting");
+    bool caster = pre.contains("spellcasting2020") || pre.contains("spellcasting");
+    if (ImGui::Checkbox("Must be able to cast at least one spell", &caster)) {
+        c = true;
+        pre.erase("spellcasting");
+        if (caster)
+            pre["spellcasting2020"] = true;
+        else
+            pre.erase("spellcasting2020");
+    }
+    c = namesField(pre, "race", "Species", "Elf, Half-Elf", true) || c;
+    c = namesField(pre, "feat", "Other feat", "Alert", false) || c;
+    c = keyText(pre, "other", "Other", "Proficiency with martial weapons") || c;
+    if (c) {
+        if (pre.empty())
+            j.erase("prerequisite");
+        else
+            j["prerequisite"] = json::array({pre});
+    }
+    return c;
+}
+
+bool featAbility(json& j) {
+    json a = j.contains("ability") && j["ability"].is_array() && !j["ability"].empty() && j["ability"][0].is_object()
+                 ? j["ability"][0]
+                 : json::object();
+    int mode = a.contains("choose") ? 2 : a.empty() ? 0 : 1;
+    static const char* const modes[] = {"None", "Fixed increase", "Choose one of"};
+    formRow("Ability increase");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    bool c = false;
+    if (ImGui::Combo("##asimode", &mode, modes, 3)) {
+        c = true;
+        const json max = a.value("max", json());
+        a = json::object();
+        if (mode == 1) a["str"] = 1;
+        if (mode == 2) a["choose"] = {{"from", json::array({"str", "dex"})}, {"amount", 1}};
+        if (!max.is_null() && mode) a["max"] = max;
+    }
+    if (mode == 1) {
+        const float col = ImGui::GetFontSize() * 7.5f;
+        for (int i = 0; i < 6; ++i) {
+            if (i % 3 == 0)
+                formRow(i ? "" : "Increase by");
+            else
+                ImGui::SameLine(ImGui::GetFontSize() * 9 + col * static_cast<float>(i % 3));
+            int n = a.value(kAbilityKeys[i], 0);
+            ImGui::TextUnformatted(kAbilityShort[i]);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 3.5f);
+            if (ImGui::InputInt((std::string("##fix") + kAbilityKeys[i]).c_str(), &n, 0)) {
+                c = true;
+                if (n > 0)
+                    a[kAbilityKeys[i]] = std::min(n, 10);
+                else
+                    a.erase(kAbilityKeys[i]);
+            }
+        }
+    } else if (mode == 2) {
+        json& ch = a["choose"];
+        bool on[6] = {};
+        for (const auto& k : ch.value("from", json::array()))
+            for (int i = 0; i < 6; ++i)
+                if (k == kAbilityKeys[i]) on[i] = true;
+        formRow("From");
+        if (abilityChecks("asi", on)) {
+            c = true;
+            json from = json::array();
+            for (int i = 0; i < 6; ++i)
+                if (on[i]) from.push_back(kAbilityKeys[i]);
+            ch["from"] = from;
+        }
+        formRow("Increase by");
+        int amount = ch.value("amount", 1);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        if (ImGui::InputInt("##amount", &amount)) {
+            c = true;
+            ch["amount"] = std::clamp(amount, 1, 10);
+        }
+    }
+    if (mode) {
+        c = keyInt(a, "max", "Up to (max score)") || c;
+        if (!a.contains("max")) {
+            ImGui::SameLine();
+            ImGui::TextColored(palette().textMuted, "(0 = the usual 20)");
+        }
+    }
+    if (c) {
+        if (a.empty() || (a.size() == 1 && a.contains("max")))
+            j.erase("ability");
+        else
+            j["ability"] = json::array({a});
+    }
+    return c;
+}
+
+void DrawFeatForm(Editor& e) {
+    syncRaw(e);
+    if (!e.formOk) {
+        ImGui::TextColored(palette().warning, "The form can't read this JSON yet: fix it in the JSON tab.");
+        return;
+    }
+    ImGui::BeginChild("##featform", ImVec2(0, 0));
+    json& j = e.raw;
+    bool c = keyText(j, "name", "Name");
+    static const std::vector<std::pair<std::string, std::string>> categories = {
+        {"O", "Origin"}, {"G", "General"}, {"FS", "Fighting Style"}, {"EB", "Epic Boon"}, {"", "Other"}};
+    c = keyCombo(j, "category", "Category", categories) || c;
+    formRow("Repeatable");
+    bool repeatable = j.value("repeatable", false);
+    if (ImGui::Checkbox("Can be taken more than once", &repeatable)) {
+        c = true;
+        if (repeatable)
+            j["repeatable"] = true;
+        else
+            j.erase("repeatable");
+    }
+    ui::SectionLabel("Prerequisites");
+    c = featPrerequisites(j) || c;
+    ui::SectionLabel("Ability score increase");
+    c = featAbility(j) || c;
+    c = description(e, j) || c;
+    ImGui::EndChild();
+    if (c) {
+        e.text = editorText(j);
+        e.formOf = e.text;
+    }
+}
+
 void DrawVariantForm(Editor& e) {
     syncRaw(e);
     if (!e.formOk) {
@@ -1465,6 +1672,10 @@ void DrawEditor(ToolContext& ctx, PageState& s, WorldBrew& b) {
         }
         if (e.prop == "spell" && ImGui::BeginTabItem("Form")) {
             DrawSpellForm(e);
+            ImGui::EndTabItem();
+        }
+        if (e.prop == "feat" && ImGui::BeginTabItem("Form")) {
+            DrawFeatForm(e);
             ImGui::EndTabItem();
         }
         if (e.prop == "magicvariant" && ImGui::BeginTabItem("Form")) {

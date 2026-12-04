@@ -121,3 +121,21 @@ TEST(reference_edition_field) {
     CHECK(old.size() == 2 && old[0]->source == "HB" && old[1]->name == "Squire");
     CHECK(dnd::referenceNoteText(*modern).find("edition: 2024") != std::string::npos);
 }
+
+TEST(reference_feat_prerequisite_and_increase) {
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, R"j({"feat":[{"name":"Ember Heart","source":"HB","category":"G",
+      "prerequisite":[{"level":4,"ability":[{"str":13},{"con":13}],"race":[{"name":"dwarf"}],"feat":["alert|xphb"],
+                       "other":"A fire spirit's blessing"}],
+      "ability":[{"choose":{"from":["str","con"],"amount":1},"max":30}],"entries":["Hot blood."]}]})j");
+    const auto* feat = data.find(dnd::RefKind::Feat, "Ember Heart");
+    CHECK(feat != nullptr);
+    if (!feat) return;
+    std::string pre, asi;
+    for (const auto& [k, v] : feat->facts) {
+        if (k == "Prerequisite") pre = v;
+        if (k == "Ability Score Increase") asi = v;
+    }
+    CHECK(pre == "Level 4, Strength or Constitution 13+, Dwarf, Alert feat, A fire spirit's blessing");
+    CHECK(asi == "+1 Strength or Constitution (up to 30)");
+}

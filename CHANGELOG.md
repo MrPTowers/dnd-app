@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.31.6 - 2026-12-03
+
+- Homebrew workshop: feats (#206):
+  - **Feats tab with a form:** name, category (Origin, General, Fighting Style, Epic Boon, other), repeatable, prerequisites (minimum level, a minimum score in any of the checked abilities, spellcasting, species, another feat, and free text), the ability score increase (a fixed bonus, or one of the checked abilities, with an optional score cap), and the description with tag buttons.
+  - Homebrew feats join level up's feat choices right away, checked against their prerequisites like official feats, and their ability score increase is applied when picked.
+  - Feat cards in the Reference spell out the prerequisites ("Strength or Constitution 13+, Dwarf, Alert feat") and show the ability score increase.
+
 ## 0.31.5 - 2026-12-03
 
 - Homebrew workshop: spells (#205):
