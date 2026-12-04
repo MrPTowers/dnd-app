@@ -36,3 +36,43 @@ TEST(session_prep_pins_in_properties) {
     const dnd::Note back = dnd::Note::parse(note.serialize());
     CHECK(dnd::parsePins(back.get("session-pins", "")) == pins);
 }
+
+TEST(session_scenes_parse_and_write) {
+    const std::string note =
+        "---\ntags:\n  - prep\n---\n# Session 3\nOld stuff.\n\n# Session 4\nTonight: the bridge.\n\n"
+        "## Scene: The bridge\nStatus: done\nEncounter: [[Bridge trolls]]\nMusic: Tense\n"
+        "The trolls want a toll. [[Alfonse]] watches.\n\n## Scene: Arcas\n- **Loot:** Hoard CR 5-10\n"
+        "Market day.\n\n## Hooks\n- [ ] Ask about the cult\n";
+    const auto scenes = dnd::parseScenes(note);
+    CHECK(scenes.size() == 2);
+    CHECK(scenes[0].title == "The bridge" && scenes[0].done && scenes[0].encounter == "Bridge trolls");
+    CHECK(scenes[0].music == "Tense" && scenes[0].notes == "The trolls want a toll. [[Alfonse]] watches.");
+    CHECK(scenes[1].title == "Arcas" && !scenes[1].done && scenes[1].loot == "Hoard CR 5-10");
+    CHECK(scenes[1].notes == "Market day.");
+
+    // Rewriting with the same scenes keeps everything else.
+    auto edited = scenes;
+    std::swap(edited[0], edited[1]);
+    edited[0].done = true;
+    const std::string out = dnd::withScenes(note, edited);
+    CHECK(out.rfind("---\ntags:\n  - prep\n---\n# Session 3\nOld stuff.", 0) == 0);
+    CHECK(out.find("Tonight: the bridge.") != std::string::npos);
+    CHECK(out.find("## Hooks\n- [ ] Ask about the cult") != std::string::npos);
+    CHECK(out.find("## Scene: Arcas") < out.find("## Scene: The bridge"));
+    CHECK(out.find("## Scene: The bridge") < out.find("## Hooks"));
+    CHECK(dnd::parseScenes(out) == edited);
+    CHECK(dnd::withScenes(out, edited) == out); // stable
+
+    // Removing every scene leaves the rest.
+    const std::string none = dnd::withScenes(note, {});
+    CHECK(dnd::parseScenes(none).empty() && none.find("## Hooks") != std::string::npos);
+    CHECK(none.find("Old stuff.") != std::string::npos);
+
+    // A note without sections gets one; a section without scenes gets them at its end.
+    dnd::Scene s;
+    s.title = "Ambush";
+    const std::string fresh = dnd::withScenes("Some notes.\n", {s});
+    CHECK(fresh.find("# Session 1") != std::string::npos && dnd::parseScenes(fresh).size() == 1);
+    const std::string added = dnd::withScenes("# Session 5\nPlan.\n", {s});
+    CHECK(added == "# Session 5\nPlan.\n\n## Scene: Ambush\n");
+}

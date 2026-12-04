@@ -192,6 +192,8 @@ void DrawPlayerViewControls(); // inside the top bar popup
 void ShowHandout(const std::string& absolutePath);
 // A text handout (already player-safe markdown) in the Player View.
 void ShowTextHandout(const std::string& title, const std::string& text);
+// Tonight's scenes in the Session Prep note at `prepPath` (session_scenes.cpp): the planner.
+void DrawSessionScenes(ToolContext& ctx, const std::string& prepPath);
 // Revealed handouts (handouts.cpp): the players' library, kept with the campaign.
 // Reveal controls for a note (inside the note's Player handout popup): who sees it, Update, Show now.
 void DrawNoteRevealControls(const std::string& notePath, const std::string& title, const std::string& safeText);

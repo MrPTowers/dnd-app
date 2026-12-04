@@ -288,6 +288,10 @@ void DrawSessionPage(ToolContext& ctx) {
         ImGui::EndChild();
     }
     ui::EndCard();
+    ImGui::Spacing();
+    ui::BeginCard("scenes", "Scenes", ICON_FA_FILM);
+    DrawSessionScenes(ctx, prep ? prep->path : "");
+    ui::EndCard();
     ImGui::EndChild();
 
     if (twoColumns) ImGui::SameLine();
