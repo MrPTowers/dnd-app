@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.33.0 - 2026-12-04
+
+Release: character builder. The DM's **New character** makes a slot with its own rules: edition, starting level, allowed ability score methods, books and homebrew. The player builds the character step by step on their player page (also on cloud pages): class, background, species, ability scores, proficiencies and equipment, spells, optional details, and a full review. Every choice the 5etools data defines is a structured pick: skills, subclasses, fighting styles, invocations, weapon masteries, Tasha's optional features, origin feats and their spells, lineages, languages, starting packages or gold, and ability score improvements for higher levels. Rolled scores and gold are rolled by the DM's app into the party feed. The finished sheet waits for the DM's approval. Also in this release: limited-use spells with their own uses or a shared resource, and a Cast button for spells without slots. See 0.32.1 to 0.32.9 for details.
+
 ## 0.32.9 - 2026-12-04
 
 - Character builder: higher levels, details and review (#214):
