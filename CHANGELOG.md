@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.8 - 2026-12-04
+
+- DM sheet: a single "+ Effect" button opens a window with two tabs (#292). "From the list" applies a common effect in one click, with hover text that shows what it does. "Custom" has the form for your own effects.
+
 ## 0.38.7 - 2026-12-04
 
 - DM sheet: "+ Effect" lists the common effects (Bless, Haste, Rage...), and one click applies one (#292). The hover text shows what each does. Your own effects are under "Custom".
