@@ -187,6 +187,37 @@ void shortRest(Character& c) {
     PartyMember m = toPartyMember(c);
     m.shortRest();
     applyPartyMember(c, m);
+    for (auto& sp : c.spells)
+        if (sp.shortRest) sp.used = 0;
+}
+
+const CharacterResource* spellResource(const Character& c, const CharacterSpell& spell) {
+    if (spell.resource.empty()) return nullptr;
+    for (const auto& r : c.resources)
+        if (r.name == spell.resource) return &r;
+    return nullptr;
+}
+
+int spellUsesLeft(const Character& c, const CharacterSpell& spell) {
+    if (spell.uses > 0) return std::max(0, spell.uses - spell.used);
+    if (const CharacterResource* r = spellResource(c, spell)) return std::max(0, r->max - r->used);
+    return -1;
+}
+
+bool castWithoutSlot(Character& c, std::size_t index) {
+    if (index >= c.spells.size()) return false;
+    auto& spell = c.spells[index];
+    if (spellUsesLeft(c, spell) == 0) return false;
+    if (spell.uses > 0) {
+        ++spell.used;
+    } else if (spellResource(c, spell)) {
+        for (auto& r : c.resources)
+            if (r.name == spell.resource) {
+                ++r.used;
+                break;
+            }
+    }
+    return true;
 }
 
 int xpForLevel(int level) {
@@ -421,6 +452,7 @@ void longRest(Character& c, bool allHitDice) {
     c.hp = c.maxHp;
     c.tempHp = 0;
     c.deathSaveSuccesses = c.deathSaveFailures = 0;
+    for (auto& sp : c.spells) sp.used = 0;
     for (auto& k : c.classes) k.hitDiceUsed = allHitDice ? 0 : std::max(0, k.hitDiceUsed - std::max(1, k.level / 2));
 }
 
@@ -533,13 +565,18 @@ std::string characterToJson(const Character& c) {
         j["playerChanges"] = changes;
     }
     nlohmann::ordered_json spells = nlohmann::ordered_json::array();
-    for (const auto& s : c.spells)
-        spells.push_back({{"name", s.name},
-                          {"level", s.level},
-                          {"prepared", s.prepared},
-                          {"alwaysPrepared", s.alwaysPrepared},
-                          {"source", s.source},
-                          {"notes", s.notes}});
+    for (const auto& s : c.spells) {
+        nlohmann::ordered_json sj{{"name", s.name},         {"level", s.level},
+                                  {"prepared", s.prepared}, {"alwaysPrepared", s.alwaysPrepared},
+                                  {"source", s.source},     {"notes", s.notes}};
+        if (s.uses > 0) {
+            sj["uses"] = s.uses;
+            sj["used"] = s.used;
+            sj["shortRest"] = s.shortRest;
+        }
+        if (!s.resource.empty()) sj["resource"] = s.resource;
+        spells.push_back(sj);
+    }
     j["spells"] = spells;
     j["spellcastingAbility"] = c.spellcastingAbility;
     j["spellList"] = c.spellList;
@@ -693,6 +730,12 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(s, "alwaysPrepared", cs.alwaysPrepared);
             read(s, "source", cs.source);
             read(s, "notes", cs.notes);
+            read(s, "uses", cs.uses);
+            read(s, "used", cs.used);
+            read(s, "shortRest", cs.shortRest);
+            read(s, "resource", cs.resource);
+            cs.uses = std::clamp(cs.uses, 0, 99);
+            cs.used = std::clamp(cs.used, 0, cs.uses);
             // The same spell twice from one source (older D&D Beyond imports): keep one.
             const bool twice = std::any_of(c.spells.begin(), c.spells.end(), [&cs](const CharacterSpell& o) {
                 return o.name == cs.name && o.level == cs.level && o.source == cs.source && o.notes == cs.notes;

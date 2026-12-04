@@ -25,7 +25,8 @@ dnd::Character hero() {
     c.pactLevel = 2;
     c.resources = {{"Hex", 1, 0, true}};
     c.items = {{"Rope", 1, 10, false, false, ""}};
-    c.spells = {{"Eldritch Blast", 0, true, false, "Warlock", ""}, {"Hex", 1, true, false, "Warlock", ""}};
+    c.spells = {{"Eldritch Blast", 0, true, false, "Warlock", "", 0, 0, false, ""},
+                {"Hex", 1, true, false, "Warlock", "", 0, 0, false, ""}};
     c.playerToken = "secret";
     c.pcNote = "Leif";
     return c;
@@ -248,7 +249,7 @@ TEST(player_sheet_json_spell_and_feature_details) {
     dnd::Character c;
     c.name = "Ash";
     c.classes = {{"Wizard", "", 3, 6, 0}};
-    c.spells = {{"Fire Bolt", 0, false, false, "", ""}};
+    c.spells = {{"Fire Bolt", 0, false, false, "", "", 0, 0, false, ""}};
     c.features = {{"Arcane Recovery", "Wizard 1", "Once a day as an action you recover slots."}};
     const std::string text =
         "# Fire Bolt\n\n*Evocation cantrip*\n\n**Casting Time:** 1 action  \n**Range:** 120 feet  \n\n"
@@ -314,8 +315,44 @@ TEST(character_builder_slot) {
 
 TEST(cast_without_a_slot) {
     dnd::Character c;
-    c.spells.push_back({"Feather Fall", 1, true, false, "Fey Touched", ""});
+    c.spells.push_back({"Feather Fall", 1, true, false, "Fey Touched", "", 0, 0, false, ""});
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1})").valid); // no slots
     const auto r = dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1,"free":true})");
     CHECK(r.valid && r.castSpell == "Feather Fall" && r.castLevel == 1 && !r.changed);
+}
+
+TEST(limited_use_spells) {
+    dnd::Character c;
+    c.resources.push_back({"Fey Touched", 1, 0, false});
+    c.spells.push_back({"Misty Step", 2, true, false, "Fey Touched", "", 0, 0, false, "Fey Touched"});
+    c.spells.push_back({"Hex", 1, true, false, "Fey Touched", "", 0, 0, false, "Fey Touched"});
+    c.spells.push_back({"Speak with Animals", 1, true, false, "Firbolg", "", 2, 0, true, ""});
+    // Own uses: two, back on a short rest.
+    auto r = dnd::applyPlayerAction(c, R"({"op":"cast","index":2,"level":1,"free":true})");
+    CHECK(r.valid && r.changed && c.spells[2].used == 1 && dnd::spellUsesLeft(c, c.spells[2]) == 1);
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"cast","index":2,"level":1,"free":true})").valid);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"cast","index":2,"level":1,"free":true})").valid); // none left
+    // A shared resource: one cast of either spell spends it for both.
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":2,"free":true})").valid);
+    CHECK(c.resources[0].used == 1 && dnd::spellUsesLeft(c, c.spells[1]) == 0);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"cast","index":1,"level":1,"free":true})").valid);
+    // Pips set the count; rests bring them back.
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"spellUses","index":2,"used":1})").valid && c.spells[2].used == 1);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"spellUses","index":0,"used":1})").valid); // no own uses
+    dnd::shortRest(c);
+    CHECK(c.spells[2].used == 0 && c.resources[0].used == 1);
+    dnd::longRest(c);
+    CHECK(c.resources[0].used == 0);
+    // Saved with the character; spells without them keep the old file shape.
+    c.spells[2].used = 1;
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->spells[2].uses == 2 && back->spells[2].used == 1 && back->spells[2].shortRest &&
+          back->spells[0].resource == "Fey Touched");
+    dnd::Character plain;
+    plain.spells.push_back({"Shield", 1, true, false, "Wizard", "", 0, 0, false, ""});
+    CHECK(dnd::characterToJson(plain).find("\"uses\"") == std::string::npos);
+    // The player's edit mode sets them.
+    r = dnd::applyPlayerAction(
+        plain, R"({"op":"edit","character":{"spells":[{"name":"Shield","level":1,"uses":1,"shortRest":true}]}})");
+    CHECK(r.valid && plain.spells[0].uses == 1 && plain.spells[0].shortRest);
 }

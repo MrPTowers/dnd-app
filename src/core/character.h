@@ -54,6 +54,12 @@ struct CharacterSpell {
     bool alwaysPrepared = false;
     std::string source; // class or feature that grants it ("Warlock", "Fey Touched")
     std::string notes;
+    // Casting it without a slot (from a feat or species): its own uses (0 = none) back on a short or
+    // long rest, or a resource on the sheet several spells share ("Fey Touched"). Neither: unlimited.
+    int uses = 0;
+    int used = 0;
+    bool shortRest = false;
+    std::string resource;
 };
 
 struct CharacterItem {
@@ -172,6 +178,13 @@ struct Character {
 // Casting at `level` (1-9): a regular slot first, then a pact slot of that level or higher.
 // False (nothing spent) if none is left.
 bool spendSpellSlot(Character& c, int level);
+// The resource a spell's slotless casts spend from (by name), or nullptr.
+const CharacterResource* spellResource(const Character& c, const CharacterSpell& spell);
+// Slotless casts left: its own uses or its linked resource's; -1 when unlimited.
+int spellUsesLeft(const Character& c, const CharacterSpell& spell);
+// Casts spell `index` without a slot, spending one of its uses or one from its resource; false
+// (and no change) when none are left.
+bool castWithoutSlot(Character& c, std::size_t index);
 void shortRest(Character& c); // pact slots and short-rest resources
 // A temporary change to max HP (Aid +5, a reduction -8, 0 to end it). Raising the maximum raises
 // the current HP by as much; lowering it caps them.

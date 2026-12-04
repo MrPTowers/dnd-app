@@ -647,6 +647,12 @@ function spendHitDie(i) {
   roll('1d' + k.hitDie + (con ? sign(con) : ''), 'Hit die');
 }
 
+// A spell's slotless casts: its own uses or a linked resource's ({left, max, name}); null = unlimited.
+function spellPool(c, s) {
+  if (s.uses > 0) return {left: s.uses - s.used, max: s.uses, name: ''};
+  const r = s.resource && c.resources.find(x => x.name === s.resource);
+  return r ? {left: r.max - r.used, max: r.max, name: r.name} : null;
+}
 function castControl(c, s, i) {
   if (!own) return '';
   const conc = s.concentration ? ', concentration:true' : '';
@@ -656,9 +662,14 @@ function castControl(c, s, i) {
     const left = (c.slotsMax[l - 1] - c.slotsUsed[l - 1]) + (c.pactLevel === l ? c.pactSlots - c.pactUsed : 0);
     if (c.slotsMax[l - 1] > 0 || c.pactLevel === l) options += '<option value="' + l + '"' + (left > 0 ? '' : ' disabled') + '>Level ' + l + ' (' + left + ' left)</option>';
   }
+  const pool = spellPool(c, s), free = 'send({op:\'cast\', index:' + i + ', level:' + s.level + ', free:true' + conc + '})';
+  let h = '';
+  if (s.uses > 0) h += '<span class="row" title="Uses without a slot, back on a ' + (s.shortRest ? 'short' : 'long') + ' rest">' + pips(s.uses, s.used, {op:'spellUses', index:i}) + '</span> ';
+  else if (pool) h += '<span class="muted small" title="Casts without a slot spend from this">' + esc(pool.name) + ' ' + pool.left + '/' + pool.max + '</span> ';
   // No slots of its level or higher (a spell from a feat or species): cast it without one.
-  if (!options) return '<button title="Cast without a spell slot" onclick="send({op:\'cast\', index:' + i + ', level:' + s.level + ', free:true' + conc + '})">Cast</button>';
-  return '<select onchange="if (this.value) send({op:\'cast\', index:' + i + ', level:+this.value' + conc + '}); this.value=\'\'"><option value="">Cast</option>' + options + '</select>';
+  if (!options) return h + '<button ' + (pool && pool.left <= 0 ? 'disabled ' : '') + 'title="Cast without a spell slot" onclick="' + free + '">Cast</button>';
+  if (pool) options = '<option value="free"' + (pool.left > 0 ? '' : ' disabled') + '>Without a slot (' + pool.left + ' left)</option>' + options;
+  return h + '<select onchange="if (this.value === \'free\') ' + free + '; else if (this.value) send({op:\'cast\', index:' + i + ', level:+this.value' + conc + '}); this.value=\'\'"><option value="">Cast</option>' + options + '</select>';
 }
 function toggleSpell(id) { if (open.has(id)) open.delete(id); else open.add(id); render(); }
 // Manage spells (prepared casters): the class's spell list from the DM's 5etools data, with Prepare /
@@ -1228,7 +1239,8 @@ function editForm() {
   h += rows('Attacks', 'attacks', [['Name', 'name'], ['Hit / DC', 'toHit'], ['Damage', 'damage'], ['Range', 'range'], ['Notes', 'notes']],
     {name:'', toHit:'', damage:'', range:'', notes:''});
   h += rows('Spells', 'spells', [['Name', 'name'], ['Level', 'level', levels], ['Prepared', 'prepared', 'chk'], ['Always prepared', 'alwaysPrepared', 'chk'],
-    ['From', 'source']], {name:'', level:0, prepared:false, alwaysPrepared:false, source:'', notes:''});
+    ['From', 'source'], ['Uses without a slot', 'uses', 'n', 'min="0" max="99"'], ['Back on a short rest', 'shortRest', 'chk'],
+    ['Or spends from (limited-use feature)', 'resource']], {name:'', level:0, prepared:false, alwaysPrepared:false, source:'', notes:'', uses:0, used:0, shortRest:false, resource:''});
   h += rows('Features and traits', 'features', [['Name', 'name'], ['From', 'source'], ['Text', 'text', 'area']], {name:'', source:'', text:''});
   return h + '<div class="row" style="margin-top:16px"><span class="grow"></span><button onclick="stopEdit(false)">Cancel</button><button class="primary" onclick="stopEdit(true)">Save</button></div>';
 }
@@ -2019,9 +2031,11 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     for (const auto& r : c.customRolls) character["customRolls"].push_back({{"name", r.name}, {"formula", r.formula}});
     character["spells"] = json::array();
     for (const auto& sp : c.spells) {
-        json spell{{"name", sp.name},         {"level", sp.level},
-                   {"prepared", sp.prepared}, {"alwaysPrepared", sp.alwaysPrepared},
-                   {"source", sp.source},     {"notes", sp.notes}};
+        json spell{{"name", sp.name},           {"level", sp.level},
+                   {"prepared", sp.prepared},   {"alwaysPrepared", sp.alwaysPrepared},
+                   {"source", sp.source},       {"notes", sp.notes},
+                   {"uses", sp.uses},           {"used", sp.used},
+                   {"shortRest", sp.shortRest}, {"resource", sp.resource}};
         if (const auto it = spellText.find(sp.name); it != spellText.end()) addSpellInfo(spell, it->second);
         character["spells"].push_back(spell);
     }
@@ -2192,6 +2206,10 @@ void applySheetEdit(Character& c, const json& e) {
             sp.alwaysPrepared = s.value("alwaysPrepared", false);
             sp.source = text(s, "source", 80);
             sp.notes = text(s, "notes", 1000);
+            sp.uses = number(s, "uses", 0, 0, 99);
+            sp.used = number(s, "used", 0, 0, sp.uses);
+            sp.shortRest = s.value("shortRest", false);
+            sp.resource = text(s, "resource", 80);
             if (!sp.name.empty()) list.push_back(sp);
         }
         c.spells = list;
@@ -2520,15 +2538,22 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         const auto& spell = c.spells[i];
         r.castSpell = spell.name;
         r.castLevel = spell.level == 0 ? 0 : n;
-        // "free": cast without a slot (from a feat or species, like Fey Touched's Misty Step).
+        // "free": cast without a slot (from a feat or species, like Fey Touched's Misty Step), spending
+        // one of its own uses or one from its linked resource when it has them.
         const bool free = j.value("free", false) && n == spell.level;
+        const bool limited = spellUsesLeft(c, spell) >= 0;
+        if (spell.level > 0 && free && !castWithoutSlot(c, i)) return PlayerActionResult{};
         if (spell.level > 0 && !free && (n < spell.level || n > 9 || !spendSpellSlot(c, n)))
             return PlayerActionResult{};
-        r.changed = spell.level > 0 && !free;
+        r.changed = spell.level > 0 && (!free || limited);
         if (j.contains("concentration") && j["concentration"] == true) { // casting another one ends the first
             c.concentration = spell.name;
             r.changed = true;
         }
+    } else if (op == "spellUses" && validIndex(j, c.spells.size(), i) && readNumber(j, "used", n)) {
+        auto& spell = c.spells[i]; // a pip clicked: set how many of its own uses are spent
+        if (spell.uses <= 0) return PlayerActionResult{};
+        spell.used = std::clamp(n, 0, spell.uses);
     } else if (op == "ammo" && validIndex(j, c.items.size(), i) && readNumber(j, "delta", n)) {
         auto& item = c.items[i]; // -1: one used by an attack roll; +1: undo that
         if (n < 0 && item.quantity > 0) {

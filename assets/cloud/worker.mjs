@@ -439,6 +439,10 @@ export function applyAction(c, a) {
       c.customRolls.push({ name, formula });
       return true;
     }
+    case 'spellUses': // a pip clicked (core op "spellUses")
+      if ((i = index(a, c.spells)) < 0 || !isInt(a.used) || !(c.spells[i].uses > 0)) return false;
+      c.spells[i].used = clamp(Math.trunc(a.used), 0, c.spells[i].uses);
+      return true;
     case 'removeRoll':
       if ((i = index(a, c.customRolls)) < 0) return false;
       c.customRolls.splice(i, 1);
@@ -447,7 +451,9 @@ export function applyAction(c, a) {
       if (a.kind === 'short') {
         c.pactUsed = 0;
         for (const r of c.resources) if (r.shortRest) r.used = 0;
+        for (const sp of c.spells) if (sp.shortRest) sp.used = 0;
       } else if (a.kind === 'long') {
+        for (const sp of c.spells) sp.used = 0;
         c.slotsUsed = c.slotsUsed.map(() => 0);
         c.pactUsed = 0;
         for (const r of c.resources) r.used = 0;
@@ -484,7 +490,12 @@ export function applyAction(c, a) {
       const spell = c.spells[i], level = Math.floor(a.level);
       if (a.concentration === true) c.concentration = spell.name;
       if (spell.level === 0) return true;
-      if (a.free === true && level === spell.level) return true; // no slot: from a feat or species
+      if (a.free === true && level === spell.level) { // no slot: from a feat or species (core castWithoutSlot)
+        if (spell.uses > 0) { if ((spell.used || 0) >= spell.uses) return false; spell.used = (spell.used || 0) + 1; return true; }
+        const r = spell.resource ? c.resources.find(x => x.name === spell.resource) : null;
+        if (r) { if (r.used >= r.max) return false; ++r.used; }
+        return true;
+      }
       if (level < spell.level || level > 9) return false;
       if (c.slotsUsed[level - 1] < c.slotsMax[level - 1]) { ++c.slotsUsed[level - 1]; return true; }
       if (c.pactSlots > 0 && c.pactLevel >= level && c.pactUsed < c.pactSlots) { ++c.pactUsed; return true; }
@@ -552,10 +563,16 @@ export function editSheet(c, e) {
                                                range: str(x.range, 40), notes: str(x.notes, 300) }));
   if (attacks) c.attacks = attacks;
   const spells = list(e.spells, 300, x => ({ name: str(x.name, 80), level: num(x.level, 0, 0, 9), prepared: x.prepared === true,
-                                             alwaysPrepared: x.alwaysPrepared === true, source: str(x.source, 80), notes: str(x.notes, 1000) }));
+                                             alwaysPrepared: x.alwaysPrepared === true, source: str(x.source, 80), notes: str(x.notes, 1000),
+                                             ...spellUses(x) }));
   if (spells) c.spells = spells;
   const features = list(e.features, 300, x => ({ name: str(x.name, 120), source: str(x.source, 80), text: str(x.text, 20000) }));
   if (features) c.features = features;
+}
+
+function spellUses(x) {
+  const uses = num(x.uses, 0, 0, 99);
+  return { uses, used: num(x.used, 0, 0, uses), shortRest: x.shortRest === true, resource: str(x.resource, 80) };
 }
 
 // ---- dice -----------------------------------------------------------------------------------------

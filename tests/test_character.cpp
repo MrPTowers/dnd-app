@@ -29,7 +29,7 @@ dnd::Character sampleCharacter() {
     c.hp = 20;
     c.pcNote = "Leif";
     c.attacks = {{"Eldritch Blast", "+6", "1d10+3 force", "120 ft.", ""}};
-    c.spells = {{"Hex", 1, true, false, "Warlock", ""}};
+    c.spells = {{"Hex", 1, true, false, "Warlock", "", 0, 0, false, ""}};
     c.items = {{"Rope", 1, 10, false, false, "hempen"}};
     c.coins = {0, 5, 0, 42, 1};
     c.slotsMax[0] = 2;
@@ -233,7 +233,7 @@ TEST(concentration_starts_and_ends) {
     dnd::Character c;
     c.maxHp = c.hp = 20;
     c.slotsMax[0] = 2;
-    c.spells.push_back({"Bless", 1, true, false, "Cleric", ""});
+    c.spells.push_back({"Bless", 1, true, false, "Cleric", "", 0, 0, false, ""});
     auto r = dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1,"concentration":true})");
     CHECK(c.concentration == "Bless" && c.slotsUsed[0] == 1);
     r = dnd::applyPlayerAction(c, R"({"op":"damage","amount":24})"); // drops to 0: it ends
