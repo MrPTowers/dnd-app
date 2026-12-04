@@ -2,6 +2,18 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.32.7 - 2026-12-04
+
+- Character builder: proficiencies, languages and equipment (#212). The step is now "Proficiencies & equipment":
+  - It lists your skills with where each comes from. A skill you got twice (class and background both give Insight) asks you to pick another.
+  - Tools, languages, armor and weapon training are summed up.
+  - Starting equipment from your class and background:
+    - 2024: option A, B or C.
+    - 2014: (a) / (b) for each line, or the class's starting gold, rolled by the DM's app into the party feed.
+    - "Any martial weapon", artisan's tools, instruments and focuses let you pick one.
+  - Packs are unpacked into their contents, and coins are added up.
+  - Finish puts the items in the inventory with their weights. Weapons become attacks (to-hit and damage from your scores and training). The best armor and a shield are worn and set the armor class (Unarmored Defense counts).
+
 ## 0.32.6 - 2026-12-04
 
 - Character builder: ability scores (#211). Only the methods the slot allows show:

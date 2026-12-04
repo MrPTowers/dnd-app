@@ -1651,7 +1651,7 @@ function updateLevelUpReady() {
 // backgrounds, optional features), both from the DM's 5etools data (core/level_up.h).
 let bld = null, bldTimer = 0, bldData = null, bldReg = [];
 const BUILD_STEPS = [['basics', 'Basics'], ['class', 'Class'], ['background', 'Background'], ['species', 'Species'],
-  ['abilities', 'Ability scores'], ['equipment', 'Equipment'], ['spells', 'Spells'], ['details', 'Details'], ['review', 'Review']];
+  ['abilities', 'Ability scores'], ['equipment', 'Proficiencies & equipment'], ['spells', 'Spells'], ['details', 'Details'], ['review', 'Review']];
 const BUILD_METHODS = {pointbuy:'point buy', array:'standard array', roll:'rolled 4d6', manual:'manual scores'};
 const LANGS = {2014: [['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc'],
                       ['Abyssal', 'Celestial', 'Deep Speech', 'Draconic', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon']],
@@ -2198,6 +2198,186 @@ function abilitiesStep(c) {
   return h;
 }
 
+// ---- proficiencies left to sort out, and starting equipment ----
+// Skills picked twice (the class and the background both give Insight): pick another for each.
+function skillSources(c, ci, bi, si) {
+  const featC = [bi.featChoices, si.featChoices].filter(Boolean);
+  const seen = new Map(), dups = [];
+  for (const [from, list] of [[(ci.k || {}).name || 'Class', ci.skills], [(bi.e || {}).name || 'Background', bi.skills],
+                              [(si.e || {}).name || 'Species', si.skills], ['Feat', featC.flatMap(f => f.skills)]])
+    for (const s of list) { const n = skillName(s); if (seen.has(n)) dups.push([n, from]); else seen.set(n, from); }
+  return {seen, dups};
+}
+const DMG = {S:'slashing', P:'piercing', B:'bludgeoning'};
+const PROPS = {F:'finesse', L:'light', T:'thrown', V:'versatile', '2H':'two-handed', A:'ammunition', H:'heavy', R:'reach', LD:'loading', S:'special'};
+const FOCUS = {focusSpellcastingArcane:['Crystal', 'Orb', 'Rod', 'Staff', 'Wand'], focusSpellcastingDruidic:['Sprig of Mistletoe', 'Wooden Staff', 'Yew Wand'],
+               focusSpellcastingHoly:['Amulet', 'Emblem', 'Reliquary']};
+const EQUIP_WORDS = {weaponSimple:'simple weapon', weaponMartial:'martial weapon', weaponSimpleMelee:'simple melee weapon',
+  weaponMartialMelee:'martial melee weapon', weaponSimpleRanged:'simple ranged weapon', weaponMartialRanged:'martial ranged weapon',
+  instrumentMusical:'musical instrument', toolArtisan:"artisan's tools", setGaming:'gaming set', focusSpellcastingArcane:'arcane focus',
+  focusSpellcastingDruidic:'druidic focus', focusSpellcastingHoly:'holy symbol'};
+const itemType = x => String((x && x.type) || '').split('|')[0];
+function itemData(ref) {
+  const items = bldData.b.items || {}, k = String(ref).toLowerCase();
+  if (items[k]) return items[k];
+  const name = k.split('|')[0];
+  return Object.values(items).find(x => x.name.toLowerCase() === name) || null;
+}
+function equipPool(c, type) { // the items an equipmentType stands for, this edition's book first
+  const book = c.edition === 2024 ? 'XPHB' : 'PHB';
+  if (FOCUS[type]) return FOCUS[type].map(n => ({name:n}));
+  const test = {weaponSimple: x => x.weaponCategory === 'simple', weaponMartial: x => x.weaponCategory === 'martial',
+    weaponSimpleMelee: x => x.weaponCategory === 'simple' && itemType(x) === 'M', weaponMartialMelee: x => x.weaponCategory === 'martial' && itemType(x) === 'M',
+    weaponSimpleRanged: x => x.weaponCategory === 'simple' && itemType(x) === 'R', weaponMartialRanged: x => x.weaponCategory === 'martial' && itemType(x) === 'R',
+    instrumentMusical: x => itemType(x) === 'INS', toolArtisan: x => itemType(x) === 'AT', setGaming: x => itemType(x) === 'GS'}[type];
+  if (!test) return [];
+  const all = Object.values(bldData.b.items || {}).filter(test), mine = all.filter(x => x.source === book);
+  return (mine.length ? mine : all).sort((a, b) => a.name.localeCompare(b.name));
+}
+// One option of 5etools starting equipment -> {items:[{name, quantity, weight, data}], cp, html, label}.
+function equipItems(c, list, id) {
+  const out = {items:[], cp:0, html:'', label:[]};
+  let k = 0;
+  const add = (ref, q, shown) => {
+    const x = itemData(ref);
+    if (x && x.packContents) { // packs and "Arrows (20)": what's inside
+      for (const p of x.packContents) {
+        if (typeof p === 'string') add(p, q, '');
+        else if (p.item) add(p.item, (p.quantity || 1) * q, p.displayName || '');
+        else if (p.special) out.items.push({name:p.special.charAt(0).toUpperCase() + p.special.slice(1), quantity:(p.quantity || 1) * q, weight:0});
+      }
+      return;
+    }
+    const name = shown || (x ? x.name : nameOf(ref));
+    out.items.push({name:name.charAt(0).toUpperCase() + name.slice(1), quantity:q, weight:x && x.weight || 0, data:x});
+  };
+  for (const e of list || []) {
+    if (typeof e === 'string') { add(e, 1, ''); out.label.push(nameOf(e)); continue; }
+    if (!e || typeof e !== 'object') continue;
+    const q = e.quantity || 1;
+    if (e.item) { add(e.item, q, e.displayName ? plain(e.displayName).replace(/\s*\(.*$/, '') : ''); out.label.push((q > 1 ? q + ' ' : '') + (e.displayName ? plain(e.displayName) : nameOf(e.item))); }
+    else if (e.special) { out.items.push({name:e.special.charAt(0).toUpperCase() + e.special.slice(1), quantity:q, weight:0}); out.label.push(e.special); }
+    else if (e.equipmentType) {
+      const pool = equipPool(c, e.equipmentType), pid = id + '.t' + (k++);
+      const word = EQUIP_WORDS[e.equipmentType] || e.equipmentType.replace(/([A-Z])/g, ' $1').toLowerCase();
+      out.html += pickBox(pid, 'Pick: ' + word + (q > 1 ? ' (×' + q + ')' : ''), pool.map(x => [x.name, x.name]), 1);
+      const n = picked(pid)[0];
+      if (n) { const x = pool.find(y => y.name === n); out.items.push({name:n, quantity:q, weight:x && x.weight || 0, data:x && x.type ? x : null}); }
+      out.label.push((q > 1 ? q + ' ' : '') + word + (q > 1 ? 's' : ''));
+    }
+    if (e.value) { out.cp += e.value; out.label.push(e.value / 100 + ' GP'); }
+    if (e.containsValue) out.cp += e.containsValue;
+  }
+  return out;
+}
+// A class's or background's starting equipment: rows of options (a / b, or A / B / C).
+function equipSection(c, data, id, title, goldText) {
+  const out = {items:[], cp:0, html:'<div class="small" style="margin-top:10px"><b>' + esc(title) + '</b></div>'};
+  const rows = Array.isArray(data) ? data : data && Array.isArray(data.defaultData) ? data.defaultData : [];
+  const gold = data && !Array.isArray(data) && data.goldAlternative && String(data.goldAlternative).replace(/\{@dice ([^|}]*)[^}]*\}/g, '$1');
+  if (gold) {
+    out.html += pickBox(id + '.mode', 'Equipment or gold', [['pack', 'Starting equipment'], ['gold', 'Starting gold (' + plain(gold) + ')']], 1);
+    if (picked(id + '.mode')[0] === 'gold') {
+      const m = /(\d+d\d+)(?:\s*[×x*]\s*(\d+))?/.exec(plain(gold)), d = bld.draft;
+      if (m) {
+        const got = (d.gold || {})[id];
+        if (got) { out.cp = got * 100; out.html += '<p class="small">Starting gold: <b>' + got + ' gp</b></p>'; }
+        else {
+          const label = 'Starting gold (' + title + ')';
+          for (const x of feed) { const line = feedLine(x), r = new RegExp(label.replace(/[()]/g, '\\$&') + '.*=\\s*(\\d+)\\s*$').exec(line);
+            if (r && line.includes(c.name + ': ')) { d.gold = d.gold || {}; d.gold[id] = +r[1] * (+m[2] || 1); builderSave(); } }
+          out.html += (d.goldSent || {})[id] ? '<p class="muted small">Rolling...</p>' :
+            '<button onclick="bldRollGold(\'' + id + '\', \'' + m[1] + '\', ' + JSON.stringify(label).replace(/"/g, '&quot;') + ')">Roll ' + esc(m[1]) + (m[2] ? ' × ' + m[2] : '') + '</button>';
+          if ((d.goldSent || {})[id]) setTimeout(() => { if (bld && bld.step === 'equipment') render(); }, 1000);
+        }
+      }
+      return out;
+    }
+  }
+  rows.forEach((row, i) => {
+    const keys = Object.keys(row);
+    let key = keys[0];
+    if (keys.length > 1) {
+      const opts = keys.map(k => [k, '(' + k + ') ' + equipItems(c, row[k], '_').label.join(', ')]);
+      out.html += pickBox(id + '.r' + i, 'Choose', opts, 1);
+      key = picked(id + '.r' + i)[0];
+    } else out.html += '<div class="small">' + esc(equipItems(c, row[key], '_').label.join(', ')) + '</div>';
+    if (!key) return;
+    const got = equipItems(c, row[key], id + '.r' + i + key);
+    out.html += got.html; out.items.push(...got.items); out.cp += got.cp;
+  });
+  return out;
+}
+function bldRollGold(id, dice, label) {
+  const d = bld.draft; d.goldSent = d.goldSent || {};
+  if (d.goldSent[id]) return;
+  d.goldSent[id] = true;
+  send({op:'roll', formula:dice, label});
+  builderSave(); render();
+}
+// Weapons become attacks; the best armor and a shield are worn and set the armor class.
+function gearSheet(c, ch, items, ci) {
+  const mod = i => Math.floor((ch.abilities[i] - 10) / 2), prof = 2;
+  const profs = ch.weaponProficiencies.map(w => w.toLowerCase());
+  const attacks = [];
+  for (const it of items) {
+    const x = it.data, t = itemType(x);
+    if (!x || (t !== 'M' && t !== 'R') || !x.dmg1) continue;
+    const props = (x.property || []).map(p => String(p.uri || p).split('|')[0]);
+    const ability = t === 'R' ? 1 : props.includes('F') ? (mod(1) > mod(0) ? 1 : 0) : 0;
+    const proficient = profs.includes((x.weaponCategory || '') ) || profs.some(w => w.startsWith(x.weaponCategory || '-')) || profs.some(w => w.replace(/s$/, '') === x.name.toLowerCase());
+    const hit = mod(ability) + (proficient ? prof : 0), m = mod(ability);
+    attacks.push({name:x.name, toHit:(hit >= 0 ? '+' : '') + hit, damage:x.dmg1 + (m ? (m > 0 ? '+' : '') + m : '') + ' ' + (DMG[x.dmgType] || ''),
+      range:x.range ? x.range + ' ft.' : props.includes('R') ? '10 ft.' : '5 ft.',
+      notes:props.map(p => PROPS[p] || '').filter(Boolean).join(', ') + (x.dmg2 ? ' (' + x.dmg2 + ' two-handed)' : '')});
+  }
+  let ac = 10 + mod(1), worn = null, shield = null;
+  const feats = ch.features.map(f => f.name);
+  if (feats.includes('Unarmored Defense')) ac += ((ci.k || {}).name === 'Monk' ? mod(4) : mod(2));
+  for (const it of items) {
+    const x = it.data, t = itemType(x);
+    if (!x || !x.ac) continue;
+    if (t === 'S') { shield = shield || it; continue; }
+    const v = t === 'LA' ? x.ac + mod(1) : t === 'MA' ? x.ac + Math.min(2, mod(1)) : x.ac;
+    if (v > ac || (!worn && v >= ac)) { ac = v; worn = it; }
+  }
+  if (shield) ac += 2;
+  for (const it of items) it.equipped = it === worn || it === shield || (it.data && (itemType(it.data) === 'M' || itemType(it.data) === 'R'));
+  return {attacks, ac};
+}
+function equipmentStep(c) {
+  const ci = classInfo(c), bi = backgroundInfo(c), si = speciesInfo(c);
+  let h = '<h3>Proficiencies</h3>';
+  const {seen, dups} = skillSources(c, ci, bi, si);
+  h += '<p class="small"><b>Skills:</b> ' + ([...seen].map(([n, from]) => esc(n) + ' <span class="muted">(' + esc(from) + ')</span>').join(', ') || 'none yet') + '</p>';
+  dups.forEach(([n, from], i) => {
+    h += pickBox('prof.dup.' + i, n + ' twice (also from ' + from + '): pick another skill', SKILLS.map(s => s[0]).filter(x => !seen.has(x) || picked('prof.dup.' + i).includes(x)).map(x => [x, x]), 1);
+  });
+  const ch = builderCharacter(c);
+  h += '<p class="small"><b>Tools:</b> ' + esc(ch.toolProficiencies.join(', ') || 'none') + '<br><b>Languages:</b> ' + esc(ch.languages.join(', ') || 'none') +
+    '<br><b>Armor:</b> ' + esc(ch.armorProficiencies.join(', ') || 'none') + '<br><b>Weapons:</b> ' + esc(ch.weaponProficiencies.join(', ') || 'none') + '</p>';
+  h += '<h3>Equipment</h3>';
+  if (!ci.k && !bi.e) return h + '<p class="muted small">Pick a class and a background first.</p>';
+  h += equipmentInfo(c, ci, bi).html;
+  h += '<p class="small"><b>Armor class:</b> ' + ch.armorClass + ' · <b>Attacks:</b> ' + esc(ch.attacks.map(a => a.name + ' ' + a.toHit).join(', ') || 'none') +
+    ' · <b>Coins:</b> ' + (ch.coins[3] + ' gp' + (ch.coins[1] ? ', ' + ch.coins[1] + ' sp' : '') + (ch.coins[0] ? ', ' + ch.coins[0] + ' cp' : '')) + '</p>';
+  return h;
+}
+function equipmentInfo(c, ci, bi) {
+  const out = {items:[], cp:0, html:''};
+  for (const [sec, data, id, title] of [[ci.k, (ci.k || {}).start && ci.k.start.startingEquipment, 'equip.class', 'From your class'],
+                                       [bi.e, (bi.e || {}).raw && bi.e.raw.startingEquipment, 'equip.background', 'From your background']]) {
+    if (!sec || !data) continue;
+    const got = equipSection(c, data, id, title + (sec.name ? ' (' + sec.name + ')' : ''));
+    out.html += got.html; out.items.push(...got.items); out.cp += got.cp;
+  }
+  // Same item twice (two daggers from two places): one line.
+  const merged = [];
+  for (const it of out.items) { const o = merged.find(x => x.name === it.name); if (o) o.quantity += it.quantity; else merged.push(Object.assign({}, it)); }
+  out.items = merged;
+  return out;
+}
+
 // The sheet so far, from the draft (sent with Finish; later steps add to it).
 function builderCharacter(c) {
   const d = bld.draft, ci = classInfo(c), bi = backgroundInfo(c), si = speciesInfo(c);
@@ -2209,6 +2389,7 @@ function builderCharacter(c) {
   const skills = {};
   const featC = [bi.featChoices, si.featChoices].filter(Boolean);
   for (const s of [...ci.skills, ...bi.skills, ...si.skills, ...featC.flatMap(f => f.skills)]) skills[skillName(s)] = 1;
+  skillSources(c, ci, bi, si).dups.forEach((_, i) => { const n = picked('prof.dup.' + i)[0]; if (n) skills[n] = 1; });
   for (const s of ci.expertise) if (skills[s]) skills[s] = 2;
   const uniq = l => [...new Set(l.filter(Boolean))];
   const features = [...ci.features, ...bi.features, ...si.traits];
@@ -2225,6 +2406,11 @@ function builderCharacter(c) {
     languages:uniq([...bi.languages, ...si.languages, ...featC.flatMap(f => f.languages)]),
     senses:si.darkvision ? ['Darkvision ' + si.darkvision + ' ft.'] : [], speed:si.speed, features, spells};
   if (k) out.maxHp = Math.max(1, (k.hitDie || 8) + con);
+  // Starting equipment: items (weapons and the armor worn), attacks, armor class and coins.
+  const eq = equipmentInfo(c, ci, bi), gear = gearSheet(c, out, eq.items, ci);
+  out.items = eq.items.map(it => ({name:it.name, quantity:it.quantity, weight:it.weight || 0, equipped:!!it.equipped, notes:''}));
+  out.attacks = gear.attacks; out.armorClass = gear.ac;
+  out.coins = [eq.cp % 10, Math.floor(eq.cp / 10) % 10, 0, Math.floor(eq.cp / 100), 0];
   if (k && (k.start || {}).spellcastingAbility) out.spellcastingAbility = k.start.spellcastingAbility;
   else if (si.spellAbility) out.spellcastingAbility = si.spellAbility;
   return out;
@@ -2255,6 +2441,7 @@ function builderStepBody(c, step) {
     return builderList('species', builderSpecies(c), 'species') + (si.e ? detailsCard(si.e, si.html + (si.sub && si.sub.text ? '<details><summary class="small">' + esc(si.sub.name) + '</summary><div class="small">' + md(si.sub.text) + '</div></details>' : '')) : '');
   }
   if (step === 'abilities') return abilitiesStep(c);
+  if (step === 'equipment') return equipmentStep(c);
   if (step === 'review') {
     const ch = builderCharacter(c), name = ch.name;
     let h = '<p><b>' + esc(name || 'No name yet') + '</b></p><p class="muted small">' + esc(builderRulesText(c)) + '</p>';
@@ -2263,7 +2450,9 @@ function builderStepBody(c, step) {
       line('Species', ch.species) + line('Abilities', ch.abilities.map((v, i) => ABIL[i] + ' ' + v).join(', ')) +
       line('Skills', Object.keys(ch.skills).map(s => s + (ch.skills[s] === 2 ? ' (expertise)' : '')).join(', ')) +
       line('Languages', ch.languages.join(', ')) + line('Tools', ch.toolProficiencies.join(', ')) +
-      line('Features', ch.features.map(f => f.name).join(', ')) + line('Spells', ch.spells.map(s => s.name).join(', '));
+      line('Features', ch.features.map(f => f.name).join(', ')) + line('Spells', ch.spells.map(s => s.name).join(', ')) +
+      line('Armor class', ch.armorClass) + line('Hit points', ch.maxHp) + line('Equipment', ch.items.map(i => (i.quantity > 1 ? i.quantity + ' ' : '') + i.name).join(', ')) +
+      line('Coins', ch.coins[3] + ' gp' + (ch.coins[1] ? ', ' + ch.coins[1] + ' sp' : '') + (ch.coins[0] ? ', ' + ch.coins[0] + ' cp' : ''));
     return h + (name ? '<p><button class="primary" onclick="builderSubmit()">Finish and send to the DM</button></p>'
                      : '<p class="muted small">Give your character a name in Basics first.</p>');
   }
@@ -3116,6 +3305,26 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         applySheetEdit(c, j["character"]);
         const std::string name = trim(text(j["character"], "name", 80)); // the builder names it
         if (!name.empty()) c.name = name;
+        // Its starting equipment and coins (the sheet edit leaves the inventory alone).
+        const json& b = j["character"];
+        if (b.contains("items") && b["items"].is_array()) {
+            c.items.clear();
+            for (const auto& it : b["items"]) {
+                if (!it.is_object() || c.items.size() >= 300) continue;
+                CharacterItem item;
+                item.name = text(it, "name", 120);
+                item.quantity = number(it, "quantity", 1, 0, 9999);
+                item.weight = it.contains("weight") && it["weight"].is_number()
+                                  ? std::clamp(it["weight"].get<double>(), 0.0, 10000.0)
+                                  : 0;
+                item.equipped = it.value("equipped", false);
+                item.notes = text(it, "notes", 1000);
+                if (!item.name.empty()) c.items.push_back(item);
+            }
+        }
+        if (b.contains("coins") && b["coins"].is_array() && b["coins"].size() == 5)
+            for (std::size_t k = 0; k < 5; ++k)
+                c.coins[k] = b["coins"][k].is_number_integer() ? std::clamp(b["coins"][k].get<int>(), 0, 99999999) : 0;
         c.hp = c.maxHp; // a new character starts at full health
         c.buildState = "pending";
         c.buildNote.clear();
