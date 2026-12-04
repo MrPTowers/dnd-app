@@ -356,3 +356,17 @@ TEST(limited_use_spells) {
         plain, R"({"op":"edit","character":{"spells":[{"name":"Shield","level":1,"uses":1,"shortRest":true}]}})");
     CHECK(r.valid && plain.spells[0].uses == 1 && plain.spells[0].shortRest);
 }
+
+TEST(builder_submit_with_equipment) {
+    dnd::Character c;
+    c.buildState = "building";
+    c.maxHp = 1;
+    const auto r =
+        dnd::applyPlayerAction(c, R"({"op":"buildSubmit","character":{"name":"Iri","maxHp":12,"armorClass":16,
+        "attacks":[{"name":"Greatsword","toHit":"+5","damage":"2d6+3 slashing","range":"5 ft.","notes":""}],
+        "items":[{"name":"Chain Mail","quantity":1,"weight":55,"equipped":true},{"name":"Torch","quantity":10,"weight":1}],
+        "coins":[5,0,0,12,0]}})");
+    CHECK(r.valid && c.buildState == "pending" && c.armorClass == 16 && c.maxHp == 12 && c.hp == 12);
+    CHECK(c.items.size() == 2 && c.items[0].equipped && c.items[0].weight == 55 && c.items[1].quantity == 10);
+    CHECK(c.coins[0] == 5 && c.coins[3] == 12 && c.attacks.size() == 1 && c.attacks[0].damage == "2d6+3 slashing");
+}

@@ -372,6 +372,17 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
             builder["species"][std::to_string(edition)] = builderEntries(data, RefKind::Race, edition);
             builder["backgrounds"][std::to_string(edition)] = builderEntries(data, RefKind::Background, edition);
         }
+        // Mundane gear for starting equipment: "name|source" (lower case) -> its fields.
+        json items = json::object();
+        for (const auto& e : data.entries)
+            if (e.kind == RefKind::Item && !e.raw.empty()) {
+                json item = json::parse(e.raw, nullptr, false);
+                if (!item.is_object()) continue;
+                item["name"] = e.name;
+                item["source"] = e.source;
+                items[toLower(e.name + "|" + e.source)] = item;
+            }
+        builder["items"] = items;
         builder["optional"] =
             data.optionalFeaturesJson.empty() ? json::array() : json::parse(data.optionalFeaturesJson, nullptr, false);
         out["builder"] = builder;

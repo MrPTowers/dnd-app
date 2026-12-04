@@ -78,7 +78,8 @@ struct RefEntry {
     std::string editionField;                   // 5etools "edition": "one", "classic" or "" (not given)
     // Species, backgrounds, feats and classes: their 5etools choice fields as JSON (ability, size,
     // skillProficiencies, feats, additionalSpells, startingProficiencies...), for the character
-    // builder. A subrace also has its species' under "_parent". Empty for other kinds.
+    // builder. A subrace also has its species' under "_parent". Mundane items: type, weight,
+    // value, damage, AC, properties and pack contents. Empty otherwise.
     std::string raw;
     bool homebrew = false; // added from a homebrew document (the world's or another)
 

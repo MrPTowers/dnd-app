@@ -68,6 +68,10 @@ test('character builder drafts and submit', () => {
   assert.ok(applyAction(c, { op: 'buildSubmit', character: { name: 'A', species: 'Elf' } }));
   assert.ok(c.buildState === 'pending' && c.species === 'Elf');
   assert.ok(!applyAction(c, { op: 'buildDraft', draft: { step: 3 } })); // waits for the DM now
+  const e = sheet('B').character;
+  e.buildState = 'building';
+  assert.ok(applyAction(e, { op: 'buildSubmit', character: { name: 'B', maxHp: 12, items: [{ name: 'Torch', quantity: 10, weight: 1 }], coins: [5, 0, 0, 12, 0] } }));
+  assert.ok(e.items.length === 1 && e.items[0].quantity === 10 && e.coins[3] === 12 && e.hp === e.maxHp);
 });
 
 test('limited-use spells', () => {

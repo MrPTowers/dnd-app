@@ -488,6 +488,12 @@ export function applyAction(c, a) {
       if (c.buildState !== 'building' || !a.character || typeof a.character !== 'object') return false;
       editSheet(c, a.character);
       if (typeof a.character.name === 'string' && a.character.name.trim()) c.name = a.character.name.trim().slice(0, 80);
+      // Its starting equipment and coins (core buildSubmit).
+      const items = list(a.character.items, 300, x => ({ name: str(x.name, 120), quantity: num(x.quantity, 1, 0, 9999),
+        weight: typeof x.weight === 'number' ? clamp(x.weight, 0, 10000) : 0, equipped: x.equipped === true, attuned: false,
+        notes: str(x.notes, 1000), spent: 0 }));
+      if (items) c.items = items.filter(x => x.name);
+      if (Array.isArray(a.character.coins) && a.character.coins.length === 5) c.coins = a.character.coins.map(v => num(v, 0, 0, 99999999));
       c.hp = maxHpOf(c); // a new character starts at full health
       c.buildState = 'pending';
       c.buildNote = '';

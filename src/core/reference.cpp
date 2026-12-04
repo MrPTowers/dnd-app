@@ -465,6 +465,13 @@ void addItems(ReferenceData& data, const json& j, const char* key) {
                 attune = i["reqAttune"].is_string() ? "requires attunement " + i["reqAttune"].get<std::string>()
                          : i["reqAttune"].is_boolean() && i["reqAttune"].get<bool>() ? "requires attunement"
                                                                                      : "";
+            if (rarity == "none") { // mundane gear: the fields the character builder's equipment step needs
+                json raw = json::object();
+                for (const char* k : {"type", "weight", "value", "dmg1", "dmg2", "dmgType", "ac", "property", "range",
+                                      "weaponCategory", "packContents", "strength", "stealth"})
+                    if (i.contains(k)) raw[k] = i[k];
+                r.raw = raw.dump();
+            }
             r.subtitle = type;
             if (rarity != "none") r.subtitle += ", " + rarity;
             if (!attune.empty()) r.subtitle += " (" + attune + ")";
