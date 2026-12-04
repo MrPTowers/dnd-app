@@ -58,6 +58,7 @@ export class Party {
                 { members: [], view: {}, feed: [], code: '', applied: 0, seq: 0, log: [] };
     this.page = (await this.storage.get('page')) || null;
     this.levelUp = (await this.storage.get('levelUp')) || null;
+    this.builder = (await this.storage.get('builder')) || null;
     this.portraits = (await this.storage.get('portraits')) || null;
   }
   async save() { await this.storage.put('data', this.data); }
@@ -101,6 +102,7 @@ export class Party {
                        : text('Your DM\'s app hasn\'t sent this page yet.', 503);
     }
     if (file === 'live.json') return this.live(token, url.searchParams.get('v') || '');
+    if (file === 'builder.json' && token) return text(this.builder || '{}', 200, 'application/json');
     if (file === 'levelup.json' && token) return text(this.levelUp || '{"classes":[],"spells":{}}', 200, 'application/json');
     if (file === 'portraits.json') return text(this.portraits || '{}', 200, 'application/json');
     return text('Not found', 404);
@@ -114,8 +116,14 @@ export class Party {
       await this.storage.put('page', this.page);
     }
     if (body.levelUp && typeof body.levelUp === 'object') {
-      this.levelUp = JSON.stringify(body.levelUp);
+      // The character builder's part is stored apart (a stored value holds at most 2 MB) and served
+      // as builder.json, like the app's own server (core splitBuilderData).
+      const { builder, ...levelUp } = body.levelUp;
+      this.levelUp = JSON.stringify(levelUp);
+      this.builder = builder && typeof builder === 'object' ? JSON.stringify(builder) : null;
       await this.storage.put('levelUp', this.levelUp);
+      if (this.builder) await this.storage.put('builder', this.builder);
+      else await this.storage.delete('builder');
     }
     if (body.portraits && typeof body.portraits === 'object') {
       this.portraits = JSON.stringify(body.portraits);
@@ -480,6 +488,7 @@ export function applyAction(c, a) {
       if (c.buildState !== 'building' || !a.character || typeof a.character !== 'object') return false;
       editSheet(c, a.character);
       if (typeof a.character.name === 'string' && a.character.name.trim()) c.name = a.character.name.trim().slice(0, 80);
+      c.hp = maxHpOf(c); // a new character starts at full health
       c.buildState = 'pending';
       c.buildNote = '';
       return true;

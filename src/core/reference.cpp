@@ -243,6 +243,42 @@ bool isReprinted(const json& j) {
     return j.contains("reprintedAs") && j["reprintedAs"].is_array() && !j["reprintedAs"].empty();
 }
 
+// The 5etools fields the character builder reads, kept as JSON on species, backgrounds, feats and classes.
+std::string rawOf(const json& j) {
+    static const char* keys[] = {"ability",
+                                 "size",
+                                 "speed",
+                                 "darkvision",
+                                 "resist",
+                                 "creatureTypes",
+                                 "skillProficiencies",
+                                 "languageProficiencies",
+                                 "toolProficiencies",
+                                 "weaponProficiencies",
+                                 "armorProficiencies",
+                                 "skillToolLanguageProficiencies",
+                                 "expertise",
+                                 "feats",
+                                 "additionalSpells",
+                                 "startingProficiencies",
+                                 "startingEquipment",
+                                 "hd",
+                                 "proficiency",
+                                 "spellcastingAbility",
+                                 "casterProgression",
+                                 "optionalfeatureProgression",
+                                 "featProgression",
+                                 "primaryAbility",
+                                 "category",
+                                 "prerequisite",
+                                 "repeatable",
+                                 "lineage"};
+    json out = json::object();
+    for (const char* k : keys)
+        if (j.contains(k)) out[k] = j[k];
+    return out.empty() ? std::string() : out.dump();
+}
+
 RefEntry baseEntry(RefKind kind, const json& j) {
     RefEntry r;
     r.kind = kind;
@@ -252,6 +288,8 @@ RefEntry baseEntry(RefKind kind, const json& j) {
     r.reprinted = isReprinted(j);
     r.editionField = str(j, "edition");
     if (j.contains("entries")) r.body = nodesOf(j["entries"]);
+    if (kind == RefKind::Race || kind == RefKind::Background || kind == RefKind::Feat || kind == RefKind::Class)
+        r.raw = rawOf(j);
     return r;
 }
 
@@ -635,6 +673,11 @@ void addRaces(ReferenceData& data, const json& j) {
         r.name = str(s, "raceName") + " (" + sub + ")";
         r.subtitle = "Subrace of " + str(s, "raceName");
         if (parent != byKey.end()) {
+            json raw = r.raw.empty() ? json::object() : json::parse(r.raw);
+            const std::string parentRaw = rawOf(*parent->second);
+            raw["_parent"] = parentRaw.empty() ? json::object() : json::parse(parentRaw);
+            raw["_parentSource"] = str(s, "raceSource");
+            r.raw = raw.dump();
             raceFacts(r, *parent->second);
             auto base =
                 parent->second->contains("entries") ? nodesOf((*parent->second)["entries"]) : std::vector<EntryNode>{};
@@ -1057,9 +1100,29 @@ void addMonsters(ReferenceData& data, const std::vector<Monster>& monsters) {
     });
 }
 
+namespace {
+// optionalfeatures (fighting styles, invocations...) as ReferenceData::optionalFeaturesJson items.
+void addOptionalFeatures(ReferenceData& data, const json& j) {
+    if (!j.contains("optionalfeature") || !j["optionalfeature"].is_array()) return;
+    json list = data.optionalFeaturesJson.empty() ? json::array() : json::parse(data.optionalFeaturesJson);
+    for (const auto& o : j["optionalfeature"]) {
+        if (!o.is_object() || str(o, "name").empty()) continue;
+        list.push_back({{"name", str(o, "name")},
+                        {"source", str(o, "source")},
+                        {"edition", editionOf(str(o, "edition"), str(o, "source"))},
+                        {"types", o.value("featureType", json::array())},
+                        {"pre", o.value("prerequisite", json())},
+                        {"text", o.contains("entries") ? nodesMarkdown(nodesOf(o["entries"])) : std::string()}});
+    }
+    data.optionalFeaturesJson = list.dump();
+}
+} // namespace
+
 void addReferenceDocument(ReferenceData& data, const std::string& jsonText) {
     const json j = json::parse(jsonText, nullptr, false);
     if (!j.is_object()) return;
+    const std::size_t before = data.entries.size();
+    addOptionalFeatures(data, j);
     std::map<std::string, std::set<std::string>> noClasses;
     addSpells(data, j, noClasses);
     addItems(data, j, "item");
@@ -1075,6 +1138,7 @@ void addReferenceDocument(ReferenceData& data, const std::string& jsonText) {
     addSimple(data, j, "background", RefKind::Background);
     addRaces(data, j);
     addClasses(data, j, true);
+    for (std::size_t i = before; i < data.entries.size(); ++i) data.entries[i].homebrew = true;
 }
 
 ReferenceData loadReference(const std::string& dir) {
@@ -1091,6 +1155,7 @@ ReferenceData loadReference(const std::string& dir) {
     loadRaces(data, dir);
     loadClasses(data, dir);
     loadQuickReference(data, dir);
+    if (const auto j = readJson(dir + "/optionalfeatures.json", data.warnings)) addOptionalFeatures(data, *j);
     std::stable_sort(data.entries.begin(), data.entries.end(), [](const RefEntry& a, const RefEntry& b) {
         if (a.kind != b.kind) return a.kind < b.kind;
         const int c = toLower(a.name).compare(toLower(b.name));

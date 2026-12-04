@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.32.4 - 2026-12-04
+
+- Character builder: class, background and species steps (#210):
+  - The steps now go Class, Background, Species (the 2024 order). Each is a searchable list with a details card. Homebrew is marked, and the slot's rules (core books only, world homebrew, other homebrew) decide what shows.
+  - Class: skill choices, fighting styles and other optional features (invocations), 2024 fighting style feats, weapon masteries, expertise, and a subclass when it's chosen at level 1. Every level 1 feature is listed, with a box for choices the data doesn't spell out.
+  - Background: the 2024 ability choice (+2 / +1 or +1 / +1 / +1), the origin feat with its own choices (Magic Initiate's spells and ability, Skilled's skills and tools), skills, tools, and languages (2014 picks, and Common plus two for 2024). Also the 2014 feature.
+  - Species: subraces, size, 2014 ability bonuses (fixed or chosen), lineages and granted cantrips, skill and language picks, damage resistance choices, species feats, and traits.
+  - Review shows the sheet so far. Finish sends it all to the DM: proficiencies, languages, features, spells (daily spells with their uses), hit points and speed.
+  - The options come from a new builder.json that the app (and the cloud) serves only while a slot is being built.
+
 ## 0.32.3 - 2026-12-04
 
 - Limited-use spells (#232): spells from a feat or species can have their own uses (for example 1, back on a long or short rest) or spend from a limited-use feature on the sheet that several spells share (like Fey Touched).

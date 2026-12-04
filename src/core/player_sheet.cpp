@@ -83,6 +83,12 @@ input[type=number] { width:5.5em; }
 .hpbar div.temp { background:#5b9bd5; }
 .chip { display:inline-block; border:1px solid var(--warn); color:var(--warn); border-radius:999px; padding:1px 10px; margin:2px; }
 .chip button { background:none; border:none; color:inherit; padding:0 0 0 6px; }
+.optlist { max-height:260px; overflow-y:auto; border:1px solid var(--line); border-radius:8px; padding:4px; margin:6px 0 10px; }
+.optlist .opt { display:block; width:100%; text-align:left; margin:2px 0; }
+.opt.on { border-color:var(--accent); color:var(--accent); }
+.pickbox { margin:10px 0; }
+.pickbox .opt { margin:3px 4px 0 0; }
+input.search { width:100%; }
 .pip { width:1.6em; height:1.6em; padding:0; border-radius:50%; }
 .pip.on { background:var(--accent); border-color:var(--accent); }
 .skills { columns:2 13em; column-gap:16px; }
@@ -1640,11 +1646,27 @@ function updateLevelUpReady() {
   if (n) n.textContent = spellCountText(info);
 }
 // ---- Character builder: a new character made step by step (the DM's slot rules in buildRules) ----
-// bld = {name, step, draft}; the draft is saved to the DM's app as you go (op buildDraft).
-let bld = null, bldTimer = 0;
-const BUILD_STEPS = [['basics', 'Basics'], ['species', 'Species'], ['background', 'Background'], ['class', 'Class'],
+// bld = {name, step, draft}; the draft is saved to the DM's app as you go (op buildDraft). The
+// options come from levelup.json (classes, feats, spell lists) and builder.json (species,
+// backgrounds, optional features), both from the DM's 5etools data (core/level_up.h).
+let bld = null, bldTimer = 0, bldData = null, bldReg = [];
+const BUILD_STEPS = [['basics', 'Basics'], ['class', 'Class'], ['background', 'Background'], ['species', 'Species'],
   ['abilities', 'Ability scores'], ['equipment', 'Equipment'], ['spells', 'Spells'], ['details', 'Details'], ['review', 'Review']];
 const BUILD_METHODS = {pointbuy:'point buy', array:'standard array', roll:'rolled 4d6', manual:'manual scores'};
+const LANGS = {2014: [['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc'],
+                      ['Abyssal', 'Celestial', 'Deep Speech', 'Draconic', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon']],
+               2024: [['Common', 'Common Sign Language', 'Draconic', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc'],
+                      ['Abyssal', 'Celestial', 'Deep Speech', 'Druidic', 'Infernal', 'Primordial', 'Sylvan', "Thieves' Cant", 'Undercommon']]};
+const ARTISAN = ["Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools", "Cartographer's Tools",
+  "Cobbler's Tools", "Cook's Utensils", "Glassblower's Tools", "Jeweler's Tools", "Leatherworker's Tools", "Mason's Tools",
+  "Painter's Supplies", "Potter's Tools", "Smith's Tools", "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools"];
+const INSTRUMENTS = ['Bagpipes', 'Drum', 'Dulcimer', 'Flute', 'Horn', 'Lute', 'Lyre', 'Pan Flute', 'Shawm', 'Viol'];
+const GAMING = ['Dice Set', 'Dragonchess Set', 'Playing Card Set', 'Three-Dragon Ante Set'];
+const OTHER_TOOLS = ['Disguise Kit', 'Forgery Kit', 'Herbalism Kit', "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"];
+const WEAPONS = ['Club', 'Dagger', 'Greatclub', 'Handaxe', 'Javelin', 'Light Hammer', 'Mace', 'Quarterstaff', 'Sickle', 'Spear', 'Dart',
+  'Light Crossbow', 'Shortbow', 'Sling', 'Battleaxe', 'Flail', 'Glaive', 'Greataxe', 'Greatsword', 'Halberd', 'Lance', 'Longsword',
+  'Maul', 'Morningstar', 'Pike', 'Rapier', 'Scimitar', 'Shortsword', 'Trident', 'Warhammer', 'War Pick', 'Whip', 'Blowgun',
+  'Hand Crossbow', 'Heavy Crossbow', 'Longbow', 'Musket', 'Pistol'];
 function builderRulesText(c) {
   const r = c.buildRules || {}, m = (r.methods || []).map(x => BUILD_METHODS[x] || x);
   return 'Level ' + (r.level || 1) + ' · ' + c.edition + ' rules · ' + (m.length ? m.join(', ') : 'any scores') + ' · ' +
@@ -1653,10 +1675,19 @@ function builderRulesText(c) {
 function builderState(c) {
   if (!bld || bld.name !== c.name) {
     const draft = (c.buildDraft && typeof c.buildDraft === 'object') ? c.buildDraft : {};
-    bld = {name:c.name, step:BUILD_STEPS.some(s => s[0] === draft.step) ? draft.step : 'basics', draft};
+    bld = {name:c.name, step:BUILD_STEPS.some(s => s[0] === draft.step) ? draft.step : 'basics', draft, open:{}, q:{}};
     if (!bld.draft.name) bld.draft.name = /^New Character/.test(c.name) ? '' : c.name;
+    if (!bld.draft.picks) bld.draft.picks = {};
   }
   return bld;
+}
+async function builderLoad() {
+  if (bldData) return;
+  bldData = {loading:true};
+  const get = async f => { try { const r = await fetch(f, {cache:'no-store'}); if (r.ok) return await r.json(); } catch (e) {} return null; };
+  const [lu, b] = await Promise.all([get('levelup.json'), get('builder.json')]);
+  bldData = {lu: lu || {classes:[], spells:{}, feats:{}}, b: b || {}};
+  render();
 }
 // Saves the draft shortly after the last change.
 function builderSave() {
@@ -1665,23 +1696,475 @@ function builderSave() {
 }
 function builderSet(key, value) { if (!bld) return; bld.draft[key] = value; builderSave(); }
 function builderGo(step) { if (!bld) return; bld.step = step; builderSave(); render(); window.scrollTo(0, 0); }
+
+// ---- options and the slot's rules ----
+const keyOf = e => e.name + '|' + e.source;
+const plain = t => String(t || '').replace(/\{@\w+ ([^}|]*)(?:\|[^}|]*)?(?:\|([^}]*))?\}/g, (m, a, b) => b || a);
+const nameOf = ref => plain(String(ref).split('|')[0].replace(/#c$/, '')).replace(/(^|[\s(-])\w/g, ch => ch.toUpperCase());
+function builderAllowed(c, e) {
+  const r = c.buildRules || {}, b = bldData.b || {};
+  if (e.homebrew) return (b.worldSources || []).includes(e.source) ? r.worldHomebrew !== false : r.otherHomebrew !== false;
+  return r.books !== 'core' || (b.core || []).includes(e.source);
+}
+function builderClasses(c) {
+  const by = new Map();
+  for (const k of bldData.lu.classes || []) {
+    if (!builderAllowed(c, k)) continue;
+    const have = by.get(k.name);
+    if (!have || (k.edition === c.edition && have.edition !== c.edition)) by.set(k.name, k);
+  }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+const builderSpecies = c => ((bldData.b.species || {})[c.edition] || []).filter(e => !e.parent && !/^\(/.test(e.name) && builderAllowed(c, e));
+const builderBackgrounds = c => ((bldData.b.backgrounds || {})[c.edition] || []).filter(e => builderAllowed(c, e));
+const builderFeats = c => ((bldData.lu.feats || {})[c.edition] || []).filter(f => builderAllowed(c, f));
+function builderSpellLevel(c, name) {
+  const all = (bldData.lu.spells || {})[c.edition + '|*'] || [];
+  const hit = all.find(s => s[0].toLowerCase() === name.toLowerCase());
+  return hit ? hit[1] : 0;
+}
+function selected(list, key) { return list.find(e => keyOf(e) === key) || null; }
+
+// ---- picks: a registry of choice boxes, rebuilt on every render; clicks refer to it by number ----
+// d.picks[id] = [values]. A box: {id, options:[[value, label]], count}.
+function pickBox(id, title, options, count, note) {
+  const d = bld.draft, have = (d.picks[id] || []).filter(v => options.some(o => o[0] === v));
+  const n = bldReg.push({id, options, count}) - 1;
+  let h = '<div class="pickbox"><div class="small"><b>' + esc(title) + '</b> <span class="muted">' +
+    (count > 1 ? 'choose ' + count + ' (' + have.length + ' / ' + count + ')' : 'choose 1') + '</span>' + (note ? ' <span class="muted">' + esc(note) + '</span>' : '') + '</div>';
+  options.forEach(([v, label], k) => {
+    const on = have.includes(v);
+    h += '<button class="opt' + (on ? ' on' : '') + '" onclick="bldToggle(' + n + ', ' + k + ')">' + esc(label) + '</button>';
+  });
+  return h + '</div>';
+}
+function bldToggle(n, k) {
+  const box = bldReg[n]; if (!box || !bld) return;
+  const d = bld.draft, v = box.options[k][0];
+  let have = (d.picks[box.id] || []).filter(x => box.options.some(o => o[0] === x));
+  if (have.includes(v)) have = have.filter(x => x !== v);
+  else have = (box.count === 1 ? [] : have).concat([v]).slice(-box.count);
+  d.picks[box.id] = have;
+  builderSave(); render();
+}
+const picked = id => (bld.draft.picks[id] || []);
+function freeText(id, title) {
+  const n = bldReg.push({id}) - 1;
+  return '<label class="f"><span class="muted small">' + esc(title) + '</span><input value="' + esc((bld.draft.picks[id] || [''])[0] || '') +
+    '" oninput="bldText(' + n + ', this.value)"></label>';
+}
+function bldText(n, value) { const box = bldReg[n]; if (box && bld) { bld.draft.picks[box.id] = [value]; builderSave(); } }
+
+// A searchable list with the chosen option's details card. `kind` names the draft key.
+function builderList(kind, items, label, sub) {
+  const d = bld.draft, q = (bld.q[kind] || '').toLowerCase();
+  const n = bldReg.push({kind, items}) - 1;
+  let h = '<input class="search" placeholder="Search ' + esc(label) + '" value="' + esc(bld.q[kind] || '') + '" oninput="bldSearch(' + n + ', this.value)">';
+  h += '<div class="optlist" id="bldlist' + n + '">';
+  items.forEach((e, k) => {
+    h += '<button class="opt' + (d[kind] === keyOf(e) ? ' on' : '') + '"' + (q && !e.name.toLowerCase().includes(q) ? ' style="display:none"' : '') + ' onclick="bldChoose(' + n + ', ' + k + ')">' + esc(e.name) +
+      ' <span class="muted small">' + esc(e.source) + '</span>' + (e.homebrew ? ' <span class="chip">Homebrew</span>' : '') + '</button>';
+  });
+  if (!items.length) h += '<p class="muted small">Nothing to pick from: your DM\'s app has no 5etools data for this, or the slot\'s rules leave nothing.</p>';
+  return h + '</div>';
+}
+function bldSearch(n, value) {
+  const box = bldReg[n]; if (!box) return;
+  bld.q[box.kind] = value;
+  const q = value.toLowerCase(), list = document.getElementById('bldlist' + n);
+  if (list) [...list.children].forEach((el, k) => { if (box.items[k]) el.style.display = box.items[k].name.toLowerCase().includes(q) ? '' : 'none'; });
+}
+function bldChoose(n, k) {
+  const box = bldReg[n]; if (!box || !bld) return;
+  const e = box.items[k], d = bld.draft;
+  d[box.kind] = d[box.kind] === keyOf(e) ? '' : keyOf(e);
+  // A new choice resets what was picked for the old one.
+  for (const id of Object.keys(d.picks)) if (id.startsWith(box.kind + '.')) delete d.picks[id];
+  if (box.kind === 'species') d.subrace = '';
+  builderSave(); render();
+}
+function detailsCard(e, extra) {
+  let h = '<div class="card"><h3>' + esc(e.name) + ' <span class="muted small">' + esc(e.source) + '</span></h3>';
+  if (e.facts && e.facts.length) h += '<p class="small">' + e.facts.map(([k, v]) => '<b>' + esc(k) + ':</b> ' + esc(v)).join('<br>') + '</p>';
+  if (extra) h += extra;
+  if (e.text) h += '<details><summary class="small">Full text</summary><div class="small">' + md(e.text) + '</div></details>';
+  return h + '</div>';
+}
+
+// ---- 5etools choice fields -> fixed values and pick boxes ----
+// kind: 'skill' | 'language' | 'tool' | 'resist'. Returns {fixed:[names], html, picks:[ids]}.
+function skillName(s) { const hit = SKILLS.find(([n]) => n.toLowerCase() === String(s).toLowerCase()); return hit ? hit[0] : nameOf(s); }
+function anyOf(kind, key, c) {
+  const ed = c.edition === 2024 ? 2024 : 2014;
+  if (kind === 'skill' || key === 'anySkill') return SKILLS.map(s => s[0]);
+  if (key === 'anyStandard') return LANGS[ed][0];
+  if (key === 'anyExotic' || key === 'anyRare') return LANGS[ed][1];
+  if (kind === 'language') return LANGS[ed][0].concat(LANGS[ed][1]);
+  if (key === 'anyArtisansTool') return ARTISAN;
+  if (key === 'anyMusicalInstrument') return INSTRUMENTS;
+  if (key === 'anyGamingSet') return GAMING;
+  return ARTISAN.concat(INSTRUMENTS, GAMING, OTHER_TOOLS);
+}
+function choiceFields(c, list, kind, id, title) {
+  const out = {fixed:[], html:'', picks:[]};
+  if (!Array.isArray(list) || !list.length || typeof list[0] !== 'object') return out;
+  const o = list[0], name = kind === 'skill' ? skillName : nameOf;
+  let k = 0;
+  const box = (from, count, what) => {
+    const pid = id + '.' + (k++);
+    out.html += pickBox(pid, what || title, from.map(v => [v, v]), count || 1);
+    out.picks.push(pid);
+  };
+  for (const [key, v] of Object.entries(o)) {
+    if (key === 'choose') {
+      const ch = Array.isArray(v) ? v[0] : v;
+      if (!ch) continue;
+      let from = [];
+      for (const f of ch.from || []) from = from.concat(/^any/.test(f) ? anyOf(kind, f, c) : [name(f)]);
+      box([...new Set(from)], ch.count || 1);
+    } else if (key === 'any' || /^any[A-Z]/.test(key)) {
+      if (typeof v === 'number') box(anyOf(kind, key, c), v);
+    } else if (v === true) out.fixed.push(name(key));
+  }
+  for (const pid of out.picks) out.fixed = out.fixed.concat(picked(pid));
+  return out;
+}
+// Ability score bonuses: {fixed:{str:2}, html, bonus:{...with picks}}.
+function abilityChoice(list, id) {
+  const out = {bonus:{}, html:''};
+  if (!Array.isArray(list) || !list.length) return out;
+  const o = list[0];
+  for (const [k, v] of Object.entries(o)) if (KEYS.includes(k) && typeof v === 'number') out.bonus[k] = (out.bonus[k] || 0) + v;
+  if (o.choose && o.choose.from) {
+    const amount = o.choose.amount || 1, count = o.choose.count || 1;
+    out.html += pickBox(id, 'Ability scores (+' + amount + ' each)', o.choose.from.map(k => [k, ABIL[KEYS.indexOf(k)]]), count);
+    for (const k of picked(id)) out.bonus[k] = (out.bonus[k] || 0) + amount;
+  }
+  return out;
+}
+// Spells a species or feat grants (5etools additionalSpells): a named option to pick (lineages,
+// Magic Initiate's lists), the spellcasting ability, the known spells and the daily ones at level 1.
+function spellGrants(c, list, id, fixedOption, source) {
+  const out = {spells:[], html:'', ability:''};
+  if (!Array.isArray(list) || !list.length) return out;
+  let g = list[0];
+  if (list.length > 1) {
+    const named = list.filter(x => x.name);
+    if (fixedOption) g = named.find(x => x.name.toLowerCase().startsWith(fixedOption.toLowerCase())) || g;
+    else {
+      out.html += pickBox(id + '.opt', 'Option', named.map(x => [x.name, x.name]), 1);
+      g = named.find(x => x.name === picked(id + '.opt')[0]);
+      if (!g) return out;
+    }
+  }
+  if (g.ability && typeof g.ability === 'object' && g.ability.choose) {
+    out.html += pickBox(id + '.ab', 'Spellcasting ability for these', g.ability.choose.map(k => [k, ABIL[KEYS.indexOf(k)]]), 1);
+    out.ability = picked(id + '.ab')[0] || '';
+  } else if (typeof g.ability === 'string') out.ability = g.ability;
+  const atLevel = (obj, fn) => { if (!obj || typeof obj !== 'object') return; for (const lv of ['_', '1']) if (obj[lv] !== undefined) fn(obj[lv], lv); };
+  let k = 0;
+  const take = (arr, uses) => {
+    if (!Array.isArray(arr)) { if (arr && typeof arr === 'object') for (const x of Object.values(arr)) take(x, uses); return; }
+    for (const x of arr) {
+      if (typeof x === 'string') { const n = nameOf(x); out.spells.push({name:n, level:builderSpellLevel(c, n), uses}); continue; }
+      if (!x || !x.choose) continue;
+      const f = {}; String(x.choose).split('|').forEach(p => { const [a, b] = p.split('='); f[a] = b; });
+      const level = +(f.level || 0), cls = f.class || '';
+      const pool = ((bldData.lu.spells || {})[c.edition + '|' + cls] || (bldData.lu.spells || {})[c.edition + '|*'] || []).filter(s => s[1] === level);
+      const pid = id + '.sp' + (k++);
+      out.html += pickBox(pid, (level ? 'Level ' + level + ' spell' : 'Cantrip') + (cls ? ' (' + cls + ')' : ''), pool.map(s => [s[0], s[0]]), x.count || 1);
+      for (const n of picked(pid)) out.spells.push({name:n, level, uses});
+    }
+  };
+  atLevel(g.known, arr => take(arr, 0));
+  atLevel(g.innate, v => { if (v && v.daily) for (const [n, arr] of Object.entries(v.daily)) take(arr, parseInt(n, 10) || 1); else take(v, 0); });
+  out.spells.forEach(s => { s.source = source; });
+  return out;
+}
+// A feat's own choices (origin feats): its spells, skills, tools and languages.
+function featChoices(c, feat, id, fixedOption) {
+  const raw = feat.raw || {}, out = {html:'', skills:[], tools:[], languages:[], spells:[], bonus:{}};
+  const sp = spellGrants(c, raw.additionalSpells, id + '.spells', fixedOption, feat.name);
+  out.html += sp.html; out.spells = sp.spells;
+  const stl = raw.skillToolLanguageProficiencies;
+  if (Array.isArray(stl) && stl[0] && stl[0].choose) {
+    const ch = stl[0].choose[0] || {}, from = [];
+    for (const f of ch.from || []) from.push(...anyOf(f === 'anySkill' ? 'skill' : f === 'anyLanguage' ? 'language' : 'tool', f, c));
+    out.html += pickBox(id + '.stl', 'Skills or tools', [...new Set(from)].map(v => [v, v]), ch.count || 1);
+    for (const v of picked(id + '.stl')) (SKILLS.some(s => s[0] === v) ? out.skills : out.tools).push(v);
+  }
+  for (const [field, kind, key, word] of [['skillProficiencies', 'skill', 'skills', 'Skill'], ['toolProficiencies', 'tool', 'tools', 'Tool'], ['languageProficiencies', 'language', 'languages', 'Language']]) {
+    const r = choiceFields(c, raw[field], kind, id + '.' + key, word);
+    out.html += r.html; out[key].push(...r.fixed);
+  }
+  if (raw.ability) {
+    const a = abilityChoice(raw.ability, id + '.ability');
+    out.html += a.html; out.bonus = a.bonus;
+  }
+  return out;
+}
+// A feat picked from a list (species "any feat", 2014 variant human) or named by a background.
+function featByRef(c, ref) { // "magic initiate; cleric|xphb" -> [feat, "cleric"]
+  const [head, src] = String(ref).split('|'), [name, option] = head.split(';').map(x => x.trim());
+  const all = (bldData.lu.feats || {})[c.edition] || [];
+  const f = all.find(x => x.name.toLowerCase() === name && (!src || x.source.toLowerCase() === src)) || all.find(x => x.name.toLowerCase() === name);
+  return [f || null, option || ''];
+}
+function featPick(c, list, id) { // 5etools "feats" field: a fixed feat, or a choice of one
+  const out = {html:'', feat:null, choices:null};
+  if (!Array.isArray(list) || !list.length) return out;
+  const o = list[0];
+  let feat = null, option = '';
+  if (o.any || o.anyFromCategory) {
+    const cats = o.anyFromCategory ? o.anyFromCategory.category : null;
+    const pool = builderFeats(c).filter(f => (cats ? cats.includes(String((f.raw || {}).category || '').split(':')[0]) : !f.pre));
+    out.html += pickBox(id + '.feat', cats && cats.includes('O') ? 'Origin feat' : 'Feat', pool.map(f => [keyOf(f), f.name]), 1);
+    feat = pool.find(f => keyOf(f) === picked(id + '.feat')[0]) || null;
+  } else {
+    const ref = Object.keys(o).find(k => o[k] === true);
+    if (ref) [feat, option] = featByRef(c, ref);
+  }
+  if (!feat) return out;
+  out.feat = feat;
+  out.choices = featChoices(c, feat, id + '.f', option);
+  out.html += '<div class="card"><b>' + esc(feat.name) + '</b>' + (option ? ' <span class="muted small">(' + esc(nameOf(option)) + ')</span>' : '') +
+    '<details><summary class="small">Text</summary><div class="small">' + md(feat.text || '') + '</div></details>' + out.choices.html + '</div>';
+  return out;
+}
+
+// ---- the steps ----
+function optionalPool(c, types) {
+  return (bldData.b.optional || []).filter(o => (o.types || []).some(t => types.includes(t)) && builderAllowed(c, o) &&
+    !(o.pre || []).some(p => p.level && (p.level.level || p.level) > 1)).sort((a, b) => a.name.localeCompare(b.name));
+}
+function progressionAt(prog, level) {
+  if (Array.isArray(prog)) return prog[level - 1] || 0;
+  let n = 0; for (const [lv, v] of Object.entries(prog || {})) if (+lv <= level) n += v;
+  return n;
+}
+function classInfo(c) {
+  const k = selected(builderClasses(c), bld.draft['class']);
+  const out = {k, html:'', skills:[], tools:[], features:[], subclass:'', saves:[], armor:[], weapons:[], masteries:[], expertise:[], feats:[]};
+  if (!k) return out;
+  const st = k.start || {}, sp = st.startingProficiencies || {}, d = bld.draft;
+  out.saves = (st.proficiency || []).filter(x => KEYS.includes(x));
+  out.armor = (sp.armor || []).map(a => plain(typeof a === 'string' ? a : a.full || '')).filter(Boolean).map(a => a.charAt(0).toUpperCase() + a.slice(1));
+  out.weapons = (sp.weapons || []).map(w => plain(w)).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1));
+  const tools = choiceFields(c, sp.toolProficiencies, 'tool', 'class.tools', 'Tools');
+  const skills = choiceFields(c, sp.skills, 'skill', 'class.skills', 'Skills');
+  out.skills = skills.fixed; out.tools = tools.fixed;
+  out.html += skills.html + tools.html;
+  const feats1 = (k.features || []).filter(f => f.level === 1);
+  // Subclass at level 1 (2014 clerics, sorcerers, warlocks).
+  if (k.subclassLevel <= 1 && (k.subclasses || []).length) {
+    const ok = (bldData.b.core || []).concat(bldData.b.worldSources || []);
+    const subs = k.subclasses.filter(s => (c.buildRules || {}).books !== 'core' || ok.includes(s.source));
+    out.html += pickBox('class.sub', 'Subclass', subs.map(s => [s.name + '|' + s.source, s.name + ' (' + s.source + ')']), 1);
+    const s = subs.find(x => x.name + '|' + x.source === picked('class.sub')[0]);
+    if (s) { out.subclass = s.name; feats1.push(...(s.features || []).filter(f => f.level === 1).map(f => Object.assign({}, f, {from:s.name}))); }
+  }
+  // Optional features (fighting styles, invocations) and feat picks (2024 fighting styles) at level 1.
+  const handled = new Set();
+  for (const p of st.optionalfeatureProgression || []) {
+    const n = progressionAt(p.progression, 1);
+    if (!n) continue;
+    handled.add(p.name.replace(/s$/, ''));
+    const pool = optionalPool(c, p.featureType || []);
+    out.html += pickBox('class.opt.' + p.name, p.name, pool.map(o => [o.name, o.name]), n);
+    for (const name of picked('class.opt.' + p.name)) { const o = pool.find(x => x.name === name); if (o) out.features.push({name: p.name.replace(/s$/, '') + ': ' + o.name, source:k.name + ' 1', text:o.text}); }
+  }
+  for (const p of st.featProgression || []) {
+    const n = progressionAt(p.progression, 1);
+    if (!n) continue;
+    handled.add(p.name);
+    const pool = builderFeats(c).filter(f => (p.category || []).includes(String((f.raw || {}).category || '')));
+    out.html += pickBox('class.feat.' + p.name, p.name, pool.map(f => [keyOf(f), f.name]), n);
+    for (const key of picked('class.feat.' + p.name)) { const f = pool.find(x => keyOf(x) === key); if (f) out.feats.push(f); }
+  }
+  for (const f of feats1) {
+    if (f.name === 'Weapon Mastery') {
+      const n = ((k.tables || {})['Weapon Mastery'] || [])[0] || 2;
+      out.html += pickBox('class.mastery', 'Weapon Mastery', WEAPONS.map(w => [w, w]), n);
+      out.masteries = picked('class.mastery');
+      handled.add(f.name);
+    } else if (f.name === 'Expertise') {
+      out.html += pickBox('class.expertise', 'Expertise', SKILLS.map(s => [s[0], s[0]]), 2, 'from skills you are proficient in');
+      out.expertise = picked('class.expertise');
+      handled.add(f.name);
+    }
+  }
+  // Every level 1 feature, with a box for choices the data doesn't spell out.
+  let list = '';
+  for (const f of feats1) {
+    if (/Options$/.test(f.name)) continue;
+    out.features.push({name:f.name, source:(f.from || k.name) + ' 1', text:f.text});
+    const choice = !handled.has(f.name) && /\b(choose|choice of|one of the following)\b/i.test(f.text || '');
+    list += '<details><summary>' + esc(f.name) + (f.from ? ' <span class="muted small">' + esc(f.from) + '</span>' : '') + '</summary><div class="small">' + md(f.text || '') + '</div>' +
+      (choice ? freeText('class.choice.' + f.name, 'Your choice for ' + f.name) : '') + '</details>';
+    if (choice && picked('class.choice.' + f.name)[0]) out.features[out.features.length - 1].text += '\n\nChosen: ' + picked('class.choice.' + f.name)[0];
+  }
+  if (list) out.html += '<div class="small"><b>Level 1 features</b></div>' + list;
+  return out;
+}
+function backgroundInfo(c) {
+  const e = selected(builderBackgrounds(c), bld.draft.background);
+  const out = {e, html:'', skills:[], tools:[], languages:[], bonus:{}, feat:null, featChoices:null, features:[]};
+  if (!e) return out;
+  const raw = e.raw || {};
+  // 2024: +2 / +1 or +1 / +1 / +1 among three abilities.
+  const weighted = (raw.ability || []).map(a => a && a.choose && a.choose.weighted).filter(Boolean);
+  if (weighted.length) {
+    const modes = weighted.map(w => [w.weights.join('/'), w.weights.map(x => '+' + x).join(' / ')]);
+    out.html += pickBox('background.mode', 'Ability scores', modes, 1);
+    const w = weighted.find(x => x.weights.join('/') === picked('background.mode')[0]);
+    if (w) {
+      const opts = w.from.map(k => [k, ABIL[KEYS.indexOf(k)]]);
+      if (w.weights.every(x => x === 1)) w.from.forEach(k => { out.bonus[k] = 1; });
+      else w.weights.forEach((x, i) => {
+        const taken = w.weights.slice(0, i).map((_, j) => picked('background.w' + j)[0]);
+        out.html += pickBox('background.w' + i, '+' + x + ' to', opts.filter(o => !taken.includes(o[0])), 1);
+        const k = picked('background.w' + i)[0];
+        if (k) out.bonus[k] = (out.bonus[k] || 0) + x;
+      });
+    }
+  } else {
+    const a = abilityChoice(raw.ability, 'background.ability');
+    out.html += a.html; out.bonus = a.bonus;
+  }
+  for (const [field, kind, key, word] of [['skillProficiencies', 'skill', 'skills', 'Skills'], ['toolProficiencies', 'tool', 'tools', 'Tools'], ['languageProficiencies', 'language', 'languages', 'Languages']]) {
+    const r = choiceFields(c, raw[field], kind, 'background.' + key, word);
+    out.html += r.html; out[key] = r.fixed;
+  }
+  // 2024: every character knows Common and two standard languages (the backgrounds don't list them).
+  if (c.edition === 2024 && !raw.languageProficiencies) {
+    out.html += pickBox('background.lang24', 'Languages (besides Common)', LANGS[2024][0].filter(l => l !== 'Common').map(l => [l, l]), 2);
+    out.languages = ['Common'].concat(picked('background.lang24'));
+  }
+  const f = featPick(c, raw.feats, 'background');
+  out.html += f.html; out.feat = f.feat; out.featChoices = f.choices;
+  // 2014: the background's feature.
+  const m = /(?:^|\n)#+\s*Feature:\s*([^\n]+)\n([\s\S]*?)(?=\n#+\s|$)/.exec(e.text || '');
+  if (m) out.features.push({name:m[1].trim(), source:e.name, text:m[2].trim()});
+  return out;
+}
+function speciesInfo(c) {
+  const all = (bldData.b.species || {})[c.edition] || [];
+  const e = selected(builderSpecies(c), bld.draft.species);
+  const out = {e, sub:null, html:'', skills:[], tools:[], languages:[], bonus:{}, feat:null, featChoices:null, spells:[], spellAbility:'',
+               size:'', speed:30, darkvision:0, traits:[], weapons:[]};
+  if (!e) return out;
+  const subs = all.filter(s => s.parent === e.name && (s.raw || {})._parentSource === e.source && builderAllowed(c, s));
+  if (subs.length) {
+    out.html += pickBox('species.sub', 'Subrace', subs.map(s => [keyOf(s), s.name.replace(/^.*\((.*)\)$/, '$1')]), 1);
+    out.sub = subs.find(s => keyOf(s) === picked('species.sub')[0]) || null;
+  }
+  const raw = Object.assign({}, e.raw || {}, out.sub ? out.sub.raw : {});
+  const sizes = raw.size || [];
+  const SIZE = {T:'Tiny', S:'Small', M:'Medium', L:'Large'};
+  if (sizes.length > 1) { out.html += pickBox('species.size', 'Size', sizes.map(s => [s, SIZE[s] || s]), 1); out.size = SIZE[picked('species.size')[0]] || ''; }
+  else out.size = SIZE[sizes[0]] || '';
+  out.speed = typeof raw.speed === 'number' ? raw.speed : (raw.speed && raw.speed.walk) || 30;
+  out.darkvision = raw.darkvision || 0;
+  // 2014 ability bonuses: the species' and the subrace's both count.
+  const a1 = abilityChoice((e.raw || {}).ability, 'species.ability');
+  const a2 = out.sub ? abilityChoice(out.sub.raw.ability, 'species.subability') : {bonus:{}, html:''};
+  out.html += a1.html + a2.html;
+  for (const k of KEYS) { const v = (a1.bonus[k] || 0) + (a2.bonus[k] || 0); if (v) out.bonus[k] = v; }
+  for (const [field, kind, key, word] of [['skillProficiencies', 'skill', 'skills', 'Skills'], ['toolProficiencies', 'tool', 'tools', 'Tools'], ['languageProficiencies', 'language', 'languages', 'Languages']]) {
+    const r = choiceFields(c, raw[field], kind, 'species.' + key, word);
+    out.html += r.html; out[key] = r.fixed;
+  }
+  const w = choiceFields(c, raw.weaponProficiencies, 'weapon', 'species.weapons', 'Weapons'); out.weapons = w.fixed;
+  if (Array.isArray(raw.resist) && raw.resist[0] && raw.resist[0].choose) {
+    const from = raw.resist[0].choose.from || [];
+    out.html += pickBox('species.resist', 'Damage resistance (ancestry)', from.map(x => [x, x.charAt(0).toUpperCase() + x.slice(1)]), 1);
+    if (picked('species.resist')[0]) out.traits.push({name:'Damage Resistance', source:e.name, text:'Resistance to ' + picked('species.resist')[0] + ' damage.'});
+  }
+  const sp = spellGrants(c, raw.additionalSpells, 'species.spells', '', (out.sub || e).name);
+  out.html += sp.html; out.spells = sp.spells; out.spellAbility = sp.ability;
+  const f = featPick(c, raw.feats, 'species');
+  out.html += f.html; out.feat = f.feat; out.featChoices = f.choices;
+  // Its traits: the text's sections.
+  const text = (e.text || '') + (out.sub ? '\n' + (out.sub.text || '') : '');
+  for (const m of text.matchAll(/(?:^|\n)#+\s*([^\n]+)\n([\s\S]*?)(?=\n#+\s|$)/g))
+    if (!/^(Ability Score|Age|Alignment|Size|Speed|Languages|Creature Type)/i.test(m[1])) out.traits.push({name:m[1].trim(), source:(out.sub || e).name, text:m[2].trim()});
+  return out;
+}
+
+// The sheet so far, from the draft (sent with Finish; later steps add to it).
+function builderCharacter(c) {
+  const d = bld.draft, ci = classInfo(c), bi = backgroundInfo(c), si = speciesInfo(c);
+  const bonus = [0, 0, 0, 0, 0, 0];
+  for (const src of [bi.bonus, si.bonus, (bi.featChoices || {}).bonus || {}, (si.featChoices || {}).bonus || {}])
+    KEYS.forEach((k, i) => { bonus[i] += src[k] || 0; });
+  const base = Array.isArray(d.scores) && d.scores.length === 6 ? d.scores : [10, 10, 10, 10, 10, 10];
+  const abilities = base.map((v, i) => Math.min(20, v + bonus[i]));
+  const skills = {};
+  const featC = [bi.featChoices, si.featChoices].filter(Boolean);
+  for (const s of [...ci.skills, ...bi.skills, ...si.skills, ...featC.flatMap(f => f.skills)]) skills[skillName(s)] = 1;
+  for (const s of ci.expertise) if (skills[s]) skills[s] = 2;
+  const uniq = l => [...new Set(l.filter(Boolean))];
+  const features = [...ci.features, ...bi.features, ...si.traits];
+  for (const f of [...ci.feats, bi.feat, si.feat].filter(Boolean)) features.push({name:f.name, source:'Feat', text:f.text || ''});
+  if (ci.masteries.length) features.push({name:'Weapon Mastery choices', source:(ci.k || {}).name + ' 1', text:ci.masteries.join(', ')});
+  const spells = [...si.spells, ...featC.flatMap(f => f.spells)].map(s => ({name:s.name, level:s.level, prepared:true, alwaysPrepared:true, source:s.source,
+    notes:'', uses: s.level > 0 && s.uses ? s.uses : 0, used:0, shortRest:false, resource:''}));
+  const k = ci.k, con = Math.floor((abilities[2] - 10) / 2);
+  const out = {name:(d.name || '').trim(), abilities, saveProficient:KEYS.map(x => ci.saves.includes(x)), skills,
+    species:si.e ? (si.sub ? si.sub.name : si.e.name) : '', background:bi.e ? bi.e.name : '',
+    classes:k ? [{name:k.name, subclass:ci.subclass, level:1, hitDie:k.hitDie || 8, hitDiceUsed:0}] : [],
+    armorProficiencies:uniq(ci.armor), weaponProficiencies:uniq([...ci.weapons, ...si.weapons]),
+    toolProficiencies:uniq([...ci.tools, ...bi.tools, ...si.tools, ...featC.flatMap(f => f.tools)]),
+    languages:uniq([...bi.languages, ...si.languages, ...featC.flatMap(f => f.languages)]),
+    senses:si.darkvision ? ['Darkvision ' + si.darkvision + ' ft.'] : [], speed:si.speed, features, spells};
+  if (k) out.maxHp = Math.max(1, (k.hitDie || 8) + con);
+  if (k && (k.start || {}).spellcastingAbility) out.spellcastingAbility = k.start.spellcastingAbility;
+  else if (si.spellAbility) out.spellcastingAbility = si.spellAbility;
+  return out;
+}
 function builderStepBody(c, step) {
   const d = bld.draft;
   if (step === 'basics')
     return '<label class="f"><span class="muted small">Character name</span><input value="' + esc(d.name || '') +
       '" placeholder="Name your character" oninput="builderSet(\'name\', this.value)"></label>' +
       '<p class="muted small">Pick the rest step by step; you can come back to any step before you finish.</p>';
+  if (!bldData || bldData.loading) { builderLoad(); return '<p class="muted">Loading the options from your DM\'s app...</p>'; }
+  if (step === 'class') {
+    const ci = classInfo(c);
+    let h = builderList('class', builderClasses(c), 'classes');
+    if (ci.k) {
+      const facts = [['Hit Die', 'd' + (ci.k.hitDie || 8)], ['Saving Throws', ci.saves.map(k => ABIL[KEYS.indexOf(k)]).join(', ')],
+        ['Armor', ci.armor.join(', ') || 'None'], ['Weapons', ci.weapons.join(', ') || 'None']];
+      h += detailsCard({name:ci.k.name, source:ci.k.source, facts}, ci.html);
+    }
+    return h;
+  }
+  if (step === 'background') {
+    const bi = backgroundInfo(c);
+    return builderList('background', builderBackgrounds(c), 'backgrounds') + (bi.e ? detailsCard(bi.e, bi.html) : '');
+  }
+  if (step === 'species') {
+    const si = speciesInfo(c);
+    return builderList('species', builderSpecies(c), 'species') + (si.e ? detailsCard(si.e, si.html + (si.sub && si.sub.text ? '<details><summary class="small">' + esc(si.sub.name) + '</summary><div class="small">' + md(si.sub.text) + '</div></details>' : '')) : '');
+  }
   if (step === 'review') {
-    const name = (d.name || '').trim();
-    return '<p><b>' + esc(name || 'No name yet') + '</b></p><p class="muted small">' + esc(builderRulesText(c)) + '</p>' +
-      (name ? '<button class="primary" onclick="builderSubmit()">Finish and send to the DM</button>'
-            : '<p class="muted small">Give your character a name in Basics first.</p>');
+    const ch = builderCharacter(c), name = ch.name;
+    let h = '<p><b>' + esc(name || 'No name yet') + '</b></p><p class="muted small">' + esc(builderRulesText(c)) + '</p>';
+    const line = (k, v) => v ? '<div class="small"><b>' + k + ':</b> ' + esc(v) + '</div>' : '';
+    h += line('Class', ch.classes.map(k => k.name + (k.subclass ? ' (' + k.subclass + ')' : '') + ' 1').join('')) + line('Background', ch.background) +
+      line('Species', ch.species) + line('Abilities', ch.abilities.map((v, i) => ABIL[i] + ' ' + v).join(', ')) +
+      line('Skills', Object.keys(ch.skills).map(s => s + (ch.skills[s] === 2 ? ' (expertise)' : '')).join(', ')) +
+      line('Languages', ch.languages.join(', ')) + line('Tools', ch.toolProficiencies.join(', ')) +
+      line('Features', ch.features.map(f => f.name).join(', ')) + line('Spells', ch.spells.map(s => s.name).join(', '));
+    return h + (name ? '<p><button class="primary" onclick="builderSubmit()">Finish and send to the DM</button></p>'
+                     : '<p class="muted small">Give your character a name in Basics first.</p>');
   }
   return '<p class="muted small">This step comes in a later update of the builder: for now, fill it in on the sheet after the DM approves it.</p>';
 }
 function builderPage(c) {
   if (c.buildState === 'pending')
     return '<div class="card"><h2>Waiting for the DM</h2><p class="small">' + esc(c.name) + ' is done. Your DM checks the sheet and approves it, or sends it back with a note.</p></div>';
+  bldReg = [];
   const b = builderState(c), i = BUILD_STEPS.findIndex(s => s[0] === b.step);
   let h = '<div class="card"><h2>New character</h2><p class="muted small">' + esc(builderRulesText(c)) + '</p>';
   if (c.buildNote) h += '<p class="small"><b>Your DM asks:</b> ' + esc(c.buildNote) + '</p>';
@@ -1694,13 +2177,13 @@ function builderPage(c) {
   return h + '</div>';
 }
 async function builderSubmit() {
-  if (!bld) return;
+  if (!bld || !bldData || bldData.loading) return;
   clearTimeout(bldTimer);
-  const name = (bld.draft.name || '').trim();
-  if (!name) return;
+  const c = sheet.character, ch = builderCharacter(c);
+  if (!ch.name) return;
   await send({op:'buildDraft', draft:Object.assign({}, bld.draft, {step:'review'})});
-  await send({op:'buildSubmit', character:{name}});
-  bld = null; shown = name;
+  await send({op:'buildSubmit', character:ch});
+  bld = null; shown = ch.name;
 }
 function levelUpForm() {
   const info = levelUpInfo(), c = info.c;
@@ -2525,6 +3008,7 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         applySheetEdit(c, j["character"]);
         const std::string name = trim(text(j["character"], "name", 80)); // the builder names it
         if (!name.empty()) c.name = name;
+        c.hp = c.maxHp; // a new character starts at full health
         c.buildState = "pending";
         c.buildNote.clear();
         r.summary = "finished building their character: it waits for your approval on the Characters page";
@@ -2710,6 +3194,8 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
         r = jsonResponse(liveJson(site, token));
     } else if (file == "portraits.json") {
         r = jsonResponse(site.portraitsJson ? *site.portraitsJson : std::string("{}"));
+    } else if (file == "builder.json" && !token.empty()) {
+        r = jsonResponse(site.builderJson ? *site.builderJson : std::string("{}"));
     } else if (file == "levelup.json" && !token.empty()) {
         r = jsonResponse(site.levelUpJson ? *site.levelUpJson : std::string("{\"classes\":[],\"spells\":{}}"));
     } else if (file == "state.json" && token.empty()) {

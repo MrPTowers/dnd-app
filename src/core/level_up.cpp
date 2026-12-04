@@ -141,6 +141,8 @@ json featList(const ReferenceData& data, int edition) {
         f["pre"] = field("pre");
         f["ability"] = field("ability");
         f["repeatable"] = e.filters.count("repeatable") > 0;
+        f["raw"] = e.raw.empty() ? json::object() : json::parse(e.raw, nullptr, false);
+        f["homebrew"] = e.homebrew;
         out.push_back(f);
     }
     return out;
@@ -226,7 +228,9 @@ json classJson(const ReferenceData& data, const RefEntry& entry, int maxLevel, c
              {"caster", e.filters.count("caster") ? casterOf(e.filters.at("caster")) : ""},
              {"prepared", preparedRule(e)},
              {"features", features(e.body, maxLevel)},
-             {"subclasses", subs}};
+             {"subclasses", subs},
+             {"start", e.raw.empty() ? json::object() : json::parse(e.raw, nullptr, false)},
+             {"homebrew", e.homebrew}};
     addTables(out, e);
     return out;
 }
@@ -253,19 +257,63 @@ json spellList(const ReferenceData& data, const std::string& className, int edit
     return out;
 }
 
+// The character builder's species and backgrounds of one edition: name, source, homebrew, the
+// Reference facts and text, and the 5etools choice fields ("raw"); a subrace names its species.
+json builderEntries(const ReferenceData& data, RefKind kind, int edition) {
+    json out = json::array();
+    for (const auto& e : data.entries) {
+        if (e.kind != kind || e.source.rfind("UA", 0) == 0) continue;
+        if (edition == 2024 ? e.reprinted : e.edition() == 2024) continue;
+        json facts = json::array();
+        for (const auto& [k, v] : e.facts) facts.push_back(json::array({k, v}));
+        json item{{"name", e.name},
+                  {"source", e.source},
+                  {"homebrew", e.homebrew},
+                  {"facts", facts},
+                  {"text", nodesMarkdown(e.body)},
+                  {"raw", e.raw.empty() ? json::object() : json::parse(e.raw, nullptr, false)}};
+        static const std::string kSub = "Subrace of ";
+        if (e.subtitle.rfind(kSub, 0) == 0) {
+            item["parent"] = e.subtitle.substr(kSub.size());
+            // Its text starts with its species' (the page shows both): keep only its own part.
+            for (const auto& p : out)
+                if (p["name"] == item["parent"] && !p.contains("parent") &&
+                    p["source"] == item["raw"].value("_parentSource", std::string())) {
+                    const std::string own = item["text"].get<std::string>(), base = p["text"].get<std::string>();
+                    if (own.rfind(base, 0) == 0) item["text"] = own.substr(base.size());
+                }
+        }
+        out.push_back(item);
+    }
+    return out;
+}
+
 } // namespace
+
+std::pair<std::shared_ptr<const std::string>, std::shared_ptr<const std::string>>
+splitBuilderData(std::shared_ptr<const std::string> text) {
+    if (!text || text->find("\"builder\"") == std::string::npos) return {std::move(text), nullptr};
+    json all = json::parse(*text, nullptr, false);
+    if (!all.is_object() || !all.contains("builder")) return {std::move(text), nullptr};
+    auto builder = std::make_shared<const std::string>(all["builder"].dump());
+    all.erase("builder");
+    return {std::make_shared<const std::string>(all.dump()), std::move(builder)};
+}
 
 std::string levelUpSignature(const std::vector<Character>& party) {
     std::set<std::string> parts;
     for (const auto& c : party)
         for (const auto& k : c.classes)
             parts.insert(std::to_string(c.edition) + "|" + toLower(k.name) + "|" + toLower(k.subclass));
+    for (const auto& c : party)
+        if (c.buildState == "building") parts.insert("build|" + std::to_string(c.edition));
     std::string out;
     for (const auto& p : parts) out += p + ";";
     return out;
 }
 
-std::string levelUpDataJson(const ReferenceData& data, const std::vector<Character>& party) {
+std::string levelUpDataJson(const ReferenceData& data, const std::vector<Character>& party,
+                            const std::vector<std::string>& worldSources) {
     json classes = json::array();
     json spells = json::object();
     std::set<std::string> done; // "<edition>|<name>" with all features
@@ -308,7 +356,26 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
     for (const int edition : editions) spells[std::to_string(edition) + "|*"] = spellList(data, "*", edition);
     json feats = json::object();
     for (const int edition : editions) feats[std::to_string(edition)] = featList(data, edition);
-    return json{{"classes", classes}, {"spells", spells}, {"feats", feats}}.dump();
+    json out{{"classes", classes}, {"spells", spells}, {"feats", feats}};
+    // The character builder (only while a slot is being built): species, backgrounds and optional
+    // features of the slots' editions, and which books are core and which homebrew is the world's.
+    std::set<int> building;
+    for (const auto& c : party)
+        if (c.buildState == "building") building.insert(c.edition);
+    if (!building.empty()) {
+        json builder{{"species", json::object()},
+                     {"backgrounds", json::object()},
+                     {"core", json::array({"PHB", "XPHB", "DMG", "XDMG", "MM", "XMM"})},
+                     {"worldSources", worldSources}};
+        for (const int edition : building) {
+            builder["species"][std::to_string(edition)] = builderEntries(data, RefKind::Race, edition);
+            builder["backgrounds"][std::to_string(edition)] = builderEntries(data, RefKind::Background, edition);
+        }
+        builder["optional"] =
+            data.optionalFeaturesJson.empty() ? json::array() : json::parse(data.optionalFeaturesJson, nullptr, false);
+        out["builder"] = builder;
+    }
+    return out.dump();
 }
 
 } // namespace dnd

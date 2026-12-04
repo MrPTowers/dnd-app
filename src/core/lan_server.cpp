@@ -1,4 +1,5 @@
 #include "core/lan_server.h"
+#include "core/level_up.h"
 
 #include "core/log.h"
 #include "core/player_sheet.h"
@@ -269,6 +270,7 @@ bool LanServer::start(int port, std::string& error) {
                 site.party = party_;
                 site.feedJson = feed_;
                 site.levelUpJson = levelUp_;
+                site.builderJson = builder_;
                 site.portraitsJson = portraits_;
             }
             std::vector<PlayerAction> actions;
@@ -309,8 +311,10 @@ void LanServer::setPortraits(std::shared_ptr<const std::string> json) {
 }
 
 void LanServer::setLevelUpData(std::shared_ptr<const std::string> json) {
+    auto [levelUp, builder] = splitBuilderData(std::move(json));
     const std::lock_guard<std::mutex> lock(mutex_);
-    levelUp_ = std::move(json);
+    levelUp_ = std::move(levelUp);
+    builder_ = std::move(builder);
 }
 
 void LanServer::setRollFeed(std::string json) {

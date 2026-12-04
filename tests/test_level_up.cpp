@@ -156,3 +156,40 @@ TEST(level_up_workshop_subclass_and_resources) {
     CHECK(sub["features"][0]["text"].get<std::string>().find("Ember Points:") != std::string::npos);
     CHECK((*b)["caster"].get<std::string>().empty());
 }
+
+TEST(builder_data_while_a_slot_is_built) {
+    dnd::ReferenceData data = sampleData();
+    dnd::addReferenceDocument(data, R"({
+      "race":[{"name":"Elf","source":"HB","size":["M"],"speed":30,"ability":[{"dex":2}],"entries":["Pointy ears."]}],
+      "subrace":[{"name":"High","source":"HB","raceName":"Elf","raceSource":"HB","ability":[{"int":1}],"entries":["Smart."]}],
+      "background":[{"name":"Sage","source":"HB","skillProficiencies":[{"arcana":true,"history":true}],"entries":["Books."]}],
+      "optionalfeature":[{"name":"Archery","source":"HB","featureType":["FS:F"],"entries":["+2 to ranged attacks."]}]})");
+    dnd::Character slot;
+    slot.edition = 2014;
+    // No slot being built: no builder part.
+    CHECK(nlohmann::json::parse(dnd::levelUpDataJson(data, {slot})).count("builder") == 0);
+    slot.buildState = "building";
+    CHECK(dnd::levelUpSignature({slot}).find("build|2014") != std::string::npos);
+    const auto all = nlohmann::json::parse(dnd::levelUpDataJson(data, {slot}, {"HB"}));
+    const auto& b = all["builder"];
+    CHECK(b["worldSources"][0] == "HB" && b["optional"][0]["name"] == "Archery" &&
+          b["optional"][0]["types"][0] == "FS:F");
+    const auto& species = b["species"]["2014"];
+    CHECK(species.size() == 2 && species[0]["name"] == "Elf" && species[0]["raw"]["ability"][0]["dex"] == 2 &&
+          species[0]["homebrew"] == true);
+    // The subrace names its species and keeps only its own text; its raw has the species' too.
+    CHECK(species[1]["parent"] == "Elf" && species[1]["raw"]["_parent"]["ability"][0]["dex"] == 2 &&
+          species[1]["raw"]["_parentSource"] == "HB" &&
+          species[1]["text"].get<std::string>().find("Pointy") == std::string::npos);
+    CHECK(b["backgrounds"]["2014"][0]["raw"]["skillProficiencies"][0]["arcana"] == true);
+    // Classes carry their starting fields for the class step.
+    CHECK(all["classes"][0].contains("start") && all["classes"][0]["homebrew"] == true);
+    // Served apart: levelup.json without it, builder.json with it.
+    auto [levelUp, builder] =
+        dnd::splitBuilderData(std::make_shared<const std::string>(dnd::levelUpDataJson(data, {slot})));
+    CHECK(levelUp && builder && levelUp->find("\"builder\"") == std::string::npos &&
+          nlohmann::json::parse(*builder)["species"]["2014"].size() == 2);
+    slot.buildState.clear();
+    auto none = dnd::splitBuilderData(std::make_shared<const std::string>(dnd::levelUpDataJson(data, {slot})));
+    CHECK(none.first && !none.second);
+}
