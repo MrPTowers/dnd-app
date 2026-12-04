@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.37.0 - 2026-12-04
+
+Release: handouts and the player wiki. The DM reveals vault notes and images to every player or to chosen ones, without the DM comments. Revealed handouts are kept with the campaign. Show now pops one open on the players' pages. Each player page has a Handouts tab with search and New badges. Players also get a personal journal of dated entries, and the Table tab has a party quest board fed by the campaign's quest log, where players can add notes. CI's analysis job passes again. See 0.36.1 to 0.36.3 for details.
+
 ## 0.36.3 - 2026-12-04
 
 - Party quest board (#277):
