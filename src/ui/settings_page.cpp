@@ -269,13 +269,18 @@ void DrawWhatsNewDialog(ToolContext& ctx) {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(560 * ctx.dpiScale, 460 * ctx.dpiScale), ImGuiCond_Appearing);
-    if (!ImGui::BeginPopupModal("What's new", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+    bool keepOpen = true; // the title bar's X
+    if (!ImGui::BeginPopupModal("What's new", &keepOpen, ImGuiWindowFlags_NoSavedSettings)) return;
     ImGui::TextColored(palette().textMuted, "DnD Toolbox was updated to v%s.", DND_APP_VERSION);
-    const float buttons = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
-    ImGui::BeginChild("changes", ImVec2(0, -buttons));
+    ImGui::BeginChild("changes", ImVec2(0, 0));
     DrawChangelogEntries(changes);
     ImGui::EndChild();
-    if (ImGui::Button("Close", ImVec2(120 * ctx.dpiScale, 0))) ImGui::CloseCurrentPopup();
+    // A click anywhere outside the window closes it too.
+    const bool outside = ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+                         !ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows |
+                                                 ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+                         !ImGui::IsWindowAppearing();
+    if (outside || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
