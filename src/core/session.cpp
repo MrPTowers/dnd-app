@@ -31,6 +31,7 @@ json combatantJson(const Combatant& c) {
             {"taleSpireId", c.taleSpireId},
             {"hpTracked", c.hpTracked},
             {"timers", timers},
+            {"effects", effectsJson(c.effects)},
             {"name", c.name},
             {"initiativeModifier", c.initiativeModifier},
             {"initiative", c.initiative},
@@ -73,6 +74,7 @@ Combatant combatantFrom(const json& j) {
     c.playerName = j.value("playerName", std::string());
     c.deathSuccesses = std::clamp(j.value("deathSuccesses", 0), 0, 3);
     c.deathFailures = std::clamp(j.value("deathFailures", 0), 0, 3);
+    if (j.contains("effects")) c.effects = effectsFromJson(j["effects"]);
     if (j.contains("timers") && j["timers"].is_array())
         for (const auto& t : j["timers"]) {
             if (!t.is_object()) continue;

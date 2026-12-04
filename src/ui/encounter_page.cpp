@@ -3,6 +3,7 @@
 #include "core/campaign.h"
 #include "core/dice_roller.h"
 #include "core/difficulty.h"
+#include "core/effect_table.h"
 #include "core/encounter.h"
 #include "core/loot.h"
 #include "core/note.h"
@@ -262,9 +263,17 @@ void logTurn(EncounterPageState& s) {
     if (e.activeIndex() >= 0) logEvent(s, e.combatants()[static_cast<std::size_t>(e.activeIndex())].name + "'s turn");
 }
 
-// Next turn, with a toast for every condition that ran out.
+// Next turn, with a toast for every condition and effect that ran out. A PC's turn also counts
+// down the effects on its character sheet.
 void advanceTurn(EncounterPageState& s) {
-    for (const auto& message : s.encounter.nextTurn()) {
+    std::vector<std::string> messages = s.encounter.nextTurn();
+    if (const int a = s.encounter.activeIndex(); a >= 0) {
+        const dnd::Combatant& c = s.encounter.combatants()[static_cast<std::size_t>(a)];
+        if (c.isPlayer)
+            for (const auto& name : TickCharacterEffects(c.name, 1))
+                messages.push_back(c.name + ": " + name + " ended");
+    }
+    for (const auto& message : messages) {
         Toast(ICON_FA_HOURGLASS_END "  " + message, ToastKind::Info);
         logEvent(s, message);
     }
@@ -1178,6 +1187,22 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
         }
         ImGui::SameLine();
     }
+    // Effects (Bless on allies, Bane on enemies), counted down at the start of its turn.
+    int removeEffect = -1;
+    for (std::size_t i = 0; i < c.effects.size(); ++i) {
+        const auto& e = c.effects[i];
+        bool closed = false;
+        const std::string label = std::string(ICON_FA_WAND_MAGIC_SPARKLES) + (compact ? "" : " " + e.name) +
+                                  (e.rounds > 0 ? " " + std::to_string(e.rounds) : "") + "##fx" + std::to_string(i);
+        ui::Chip(label.c_str(), p.accent, true, &closed);
+        ui::Tooltip(dnd::effectSummary(e).c_str());
+        if (closed) removeEffect = static_cast<int>(i);
+        ImGui::SameLine();
+    }
+    if (removeEffect >= 0) {
+        logEvent(s, c.name + ": " + c.effects[static_cast<std::size_t>(removeEffect)].name + " ended");
+        c.effects.erase(c.effects.begin() + removeEffect);
+    }
     if (ui::IconOnlyButton(ICON_FA_PLUS, "##cond")) {
         s.durationRounds = 0;
         s.durationAnchor = c.id;
@@ -1207,6 +1232,45 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
             }
             ui::Tooltip(
                 "Whose turn counts down the duration, e.g. the caster for \"until the start of your next turn\"");
+        }
+        ImGui::Separator();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+        if (ImGui::BeginCombo("##effect", ICON_FA_WAND_MAGIC_SPARKLES " Add an effect")) {
+            static const dnd::Character kAnyone; // the table at its base values (Rage +2, Bladesong AC 1)
+            for (const auto& e : dnd::effectTable(kAnyone))
+                if (ImGui::Selectable((e.name + " (" + e.source + ")").c_str())) {
+                    c.effects.push_back(e);
+                    logEvent(s, c.name + ": " + e.name);
+                }
+            ImGui::EndCombo();
+        }
+        ui::Tooltip("Bless, Bane, Haste, Shield of Faith...: shown on its row, AC included, counted down each turn");
+        {
+            static std::string custom;
+            static int customAc = 0, customRounds = 10;
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
+            ImGui::InputTextWithHint("##customfx", "Custom effect", &custom);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+            ImGui::InputInt("AC##cfx", &customAc, 0);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+            ImGui::InputInt("rounds##cfx", &customRounds, 0);
+            customAc = std::clamp(customAc, -20, 20);
+            customRounds = std::clamp(customRounds, 0, 14400);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(custom.empty());
+            if (ImGui::SmallButton(ICON_FA_PLUS "##cfxadd")) {
+                dnd::CharacterEffect e;
+                e.name = custom;
+                e.source = "Custom";
+                e.ac = customAc;
+                e.rounds = customRounds;
+                c.effects.push_back(e);
+                logEvent(s, c.name + ": " + custom);
+                custom.clear();
+            }
+            ImGui::EndDisabled();
         }
         ImGui::Separator();
         for (std::size_t i = 0; i < dnd::kConditionNames.size(); ++i) {
@@ -1620,7 +1684,14 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(p.textMuted, ICON_FA_SHIELD_HALVED);
             ImGui::SameLine(0, 4);
-            ImGui::Text("%d", c.armorClass);
+            int acBonus = 0;
+            for (const auto& e : c.effects) acBonus += e.ac;
+            if (acBonus != 0) {
+                ImGui::TextColored(p.accent, "%d", c.armorClass + acBonus);
+                ui::Tooltip(("AC " + std::to_string(c.armorClass) + " without effects").c_str());
+            } else {
+                ImGui::Text("%d", c.armorClass);
+            }
 
             ImGui::TableNextColumn();
             DrawHpCell(s, c, compact);

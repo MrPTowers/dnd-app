@@ -56,7 +56,9 @@ void OpenCharacterSheet(const std::string& name);           // shown the next ti
 void AskForPcNote(const std::string& name);                 // a new character: offer to create or link its PC note
 std::vector<std::string> CampaignCharacterNames();          // the active campaign's characters
 std::string CharacterPortraitPath(const std::string& name); // "" when the character has none
-std::vector<std::string> PartyRecapLines();                 // the party's recap for the session note (core partyRecap)
+// Counts down the named character's effects by `rounds` (core passTime) and saves it; the effects that ended.
+std::vector<std::string> TickCharacterEffects(const std::string& name, int rounds);
+std::vector<std::string> PartyRecapLines(); // the party's recap for the session note (core partyRecap)
 // Adds coins (cp, sp, ep, gp, pp) to each named character and `extra` to `extraTo`; saves them.
 // Returns how many were saved.
 int GiveCoinsToCharacters(const std::vector<std::string>& names, const std::array<int, 5>& each,

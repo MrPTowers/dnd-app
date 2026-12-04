@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.33.4 - 2026-12-04
+
+- Effect durations and effects in the encounter tracker (#269):
+  - Effects with a duration count down. In the encounter tracker, a creature's effects lose a round at the start of its turn, so Shield ends at the start of your next turn and a 1-minute spell lasts 10 of your turns. A toast and the combat log say when one ends. Starting combat doesn't count a round.
+  - A PC's turn counts down the effects on its character sheet.
+  - Outside combat, the hourglass next to the effects passes 1 round, 1 minute, 10 minutes or an hour (the player page has "Pass time"). A short rest passes an hour and a long rest eight.
+  - When a concentration spell's effect runs out, the concentration ends too.
+  - Chips show the time left ("7 rnd", "10 min", "8 h").
+  - Monsters and other combatants can have effects too: Bless on allies, Bane on enemies, or a custom effect with AC and rounds, from the row's + menu. They show on the row, the AC column includes them, and they're saved with the encounter.
+
 ## 0.33.3 - 2026-12-04
 
 - Effects from magic items and conditions (#268):

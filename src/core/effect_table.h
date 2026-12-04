@@ -8,6 +8,9 @@
 
 namespace dnd {
 
+// What an effect does, for tooltips: "Bless (Spell)\nattacks +1d4, saves +1d4, 10 rounds left".
+std::string effectSummary(const CharacterEffect& e);
+
 // Built-in active effects of common spells, class features and actions (Bless, Haste, Rage...),
 // scaled to the character (Rage damage by Barbarian level, Bladesong AC by Intelligence).
 // Rounds hold the duration (1 minute = 10). What the numbers can't say is in the notes.
