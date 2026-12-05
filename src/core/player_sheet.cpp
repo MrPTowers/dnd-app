@@ -152,6 +152,7 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
 .r-uncommon { color:#3f9b3f !important; } .r-rare { color:#3d7fe0 !important; } .r-veryrare { color:#9b5de5 !important; }
 .r-legendary { color:#d9871c !important; } .r-artifact { color:var(--bad) !important; }
 .r-uncommon, .r-rare, .r-veryrare, .r-legendary, .r-artifact { font-style:italic; }
+.profgrid { display:grid; grid-template-columns:repeat(auto-fit, minmax(12em, 1fr)); gap:8px 16px; }
 .themebtn { font-size:1.3em; line-height:1; padding:4px 6px; }
 #rolls .last { font-family:Georgia, serif; font-size:1.2em; color:var(--accent); }
 .seg button { border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
@@ -750,7 +751,7 @@ function numbers(c, d) {
   for (const s of d.skills)
     h += '<div class="skill' + (s.level ? ' p' : '') + '"><span><span class="mark">' + (s.level === 2 ? '★' : s.level === 1 ? '●' : '') + '</span><span class="nm" title="Details" onclick=\'showDetails("rule", ' + esc(JSON.stringify('Skill:' + s.name)) + ')\'>' + esc(s.name) +
          '</span></span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
-  return h + '</div>';
+  return h + '</div>' + proficiencies(c);
 }
 // Theme: '' follows the device, else 'light' or 'dark'.
 let theme = '';
@@ -1432,10 +1433,15 @@ const FEATURE_GROUPS = ['Class features', 'Species traits', 'Feats', 'Background
 function features(c) {
   let h = c.features.length > 6 ? searchBox('features', 'Search features') : '';
   h += '<div id="tabList">' + featureList(c) + '</div>';
-  const lists = [['Armor', c.armorProficiencies], ['Weapons', c.weaponProficiencies], ['Tools', c.toolProficiencies], ['Languages', c.languages], ['Senses', c.senses]];
-  const prof = lists.filter(([, list]) => list && list.length).map(([label, list]) => '<div><span class="muted">' + label + ':</span> ' + esc(list.join(', ')) + '</div>').join('');
-  if (prof) h += '<div class="card"><h2 style="margin-top:0">Proficiencies and languages</h2>' + prof + '</div>';
   return h;
+}
+// Proficiencies & Training, like D&D Beyond's panel: always on the main sheet, "None" for empty lists.
+function proficiencies(c) {
+  const lists = [['Armor', c.armorProficiencies], ['Weapons', c.weaponProficiencies], ['Tools', c.toolProficiencies], ['Languages', c.languages]];
+  let h = '<div class="card"><h2 style="margin-top:0">Proficiencies &amp; Training</h2><div class="profgrid">' +
+    lists.map(([label, list]) => '<div><div class="muted small">' + label.toUpperCase() + '</div>' + (list && list.length ? esc(list.join(', ')) : '<span class="muted">None</span>') + '</div>').join('') + '</div>';
+  if (c.senses && c.senses.length) h += '<div style="margin-top:6px"><span class="muted">Senses:</span> ' + esc(c.senses.join(', ')) + '</div>';
+  return h + '</div>';
 }
 function featureList(c) {
   let h = '';
