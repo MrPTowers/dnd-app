@@ -3705,10 +3705,36 @@ void DrawRollFeed(SheetState& s, const dnd::Character& c, float width) {
     const Palette& p = palette();
     ui::BeginPanel("roll_feed", ImVec2(width, 0));
     ui::SectionLabel(ICON_FA_DICE "  Rolls");
-    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+    const std::string prefix = c.name + ": ";
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() * 2 - 4.0f);
+    if (ui::IconButton(ICON_FA_BROOM, "Clear the roll log")) ImGui::OpenPopup("clear_rolls");
+    if (ImGui::BeginPopup("clear_rolls")) {
+        if (ImGui::MenuItem(("Clear " + c.name + "'s rolls").c_str())) {
+            const std::string name = c.name, token = c.playerToken;
+            ui::RequestConfirm("Clear " + name + "'s rolls?",
+                               "They leave this feed, the roll history and the players' pages.", "Clear",
+                               [name, token, prefix] {
+                                   RemoveHistoryIf([&](const HistoryEntry& e) { return e.text.rfind(prefix, 0) == 0; });
+                                   state().playerRolls.erase(token);
+                                   state().publishedAt = -1;
+                                   Toast(name + "'s rolls cleared", ToastKind::Info);
+                               });
+        }
+        if (ImGui::MenuItem("Clear the whole roll log")) {
+            ui::RequestConfirm("Clear the whole roll log?",
+                               "Every roll leaves the roll history, the sheets and the players' shared feed.", "Clear",
+                               [] {
+                                   ClearHistory();
+                                   state().playerRolls.clear();
+                                   state().publishedAt = -1;
+                                   Toast("Roll log cleared", ToastKind::Info);
+                               });
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine(0, 4);
     if (ui::IconButton(ICON_FA_XMARK, "Hide the roll feed (the dice button in the header brings it back)"))
         s.feedOpen = false;
-    const std::string prefix = c.name + ": ";
     int shown = 0;
     for (const auto& entry : History()) {
         if (entry.text.rfind(prefix, 0) != 0) continue;
