@@ -400,3 +400,16 @@ TEST(feature_resources_and_summaries) {
     CHECK(dnd::featureSummary("Short.\n| a | b |\n|---|---|") == "Short.");
     CHECK(dnd::featureSummary(std::string(300, 'x')).size() == 160);
 }
+
+TEST(sheet_rules_explain_with_the_characters_numbers) {
+    dnd::Character c;
+    c.abilities = {10, 14, 12, 16, 10, 8};
+    c.skills.emplace_back("Arcana", 1);
+    const auto rules = dnd::sheetRules(c);
+    CHECK(rules.count("Armor Class") && rules.count("Initiative") && rules.count("Passive Perception"));
+    CHECK(rules.at("Skill:Arcana").find("Arcana +5") != std::string::npos);
+    CHECK(rules.at("Skill:Arcana").find("An Intelligence check") != std::string::npos);
+    CHECK(rules.at("Save:DEX").find("+2") != std::string::npos);
+    CHECK(rules.at("Ability:INT").find("Intelligence 16 (+3)") != std::string::npos);
+    CHECK(rules.size() == 8 + 12 + 18);
+}

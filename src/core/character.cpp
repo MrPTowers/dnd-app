@@ -1526,4 +1526,84 @@ int spellEdition(const Character& c, const CharacterSpell& spell) {
     return spell.edition == 2014 || spell.edition == 2024 ? spell.edition : c.edition;
 }
 
+std::map<std::string, std::string> sheetRules(const Character& c) {
+    static const char* names[] = {"Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"};
+    static const char* abbr[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+    static const char* uses[] = {
+        "Physical power: melee attacks and damage, Athletics, carrying and lifting.",
+        "Agility and reflexes: AC without heavy armor, initiative, ranged and finesse attacks, Acrobatics, Sleight of "
+        "Hand and Stealth.",
+        "Health and stamina: hit points per level and concentration saves.",
+        "Reasoning and memory: Arcana, History, Investigation, Nature and Religion; spellcasting for some classes.",
+        "Perception and insight: Animal Handling, Insight, Medicine, Perception and Survival; spellcasting for some "
+        "classes.",
+        "Force of personality: Deception, Intimidation, Performance and Persuasion; spellcasting for some classes."};
+    const auto sign = [](int n) { return (n >= 0 ? "+" : "") + std::to_string(n); };
+    const int pb = c.proficiencyBonus();
+    std::map<std::string, std::string> out;
+    const int ac = effectiveArmorClass(c);
+    out["Armor Class"] = "**Armor Class " + std::to_string(ac) + "**" +
+                         (ac != c.armorClass ? " (" + std::to_string(c.armorClass) + " without effects)" : "") +
+                         "\n\nHow hard you are to hit: an attack hits when its roll equals or beats your AC. Armor, a "
+                         "shield, your DEX modifier and magic set it.";
+    out["Initiative"] = "**Initiative " + sign(c.initiative()) + "**" +
+                        (c.initiativeOverride ? std::string() : " (DEX " + sign(c.modifier(Dex)) + ")") +
+                        "\n\nAt the start of combat everyone rolls a d20 plus initiative; turns go from highest to "
+                        "lowest. A DEX check.";
+    const int speed = currentSpeed(c);
+    out["Speed"] = "**Speed " + std::to_string(speed) + " ft.**" +
+                   (speed != c.speed ? " (" + std::to_string(c.speed) + " ft. normally)" : "") +
+                   "\n\nHow far you can move on your turn. You can split it around your action; difficult terrain "
+                   "costs double, and the Dash action doubles it for the turn.";
+    out["Proficiency Bonus"] = "**Proficiency bonus " + sign(pb) + "** at level " + std::to_string(c.level()) +
+                               "\n\nAdded to attacks with weapons you're proficient with, your spell attacks and save "
+                               "DC, and the checks and saves you're proficient in (twice with expertise). It grows "
+                               "with your total level: +2 at 1, +3 at 5, +4 at 9, +5 at 13, +6 at 17.";
+    out["Passive Perception"] = "**Passive Perception " + std::to_string(c.passivePerception()) +
+                                "** (10 + Perception " + sign(c.skillBonus("Perception")) + ")" +
+                                "\n\nWhat you notice without looking: the DM compares it with a hidden creature's "
+                                "Stealth or a trap's DC. Passive Insight " +
+                                std::to_string(10 + c.skillBonus("Insight")) + ", Passive Investigation " +
+                                std::to_string(10 + c.skillBonus("Investigation")) + ".";
+    out["Hit Points"] = "**Hit points " + std::to_string(c.hp) + " / " + std::to_string(c.currentMaxHp()) + "**" +
+                        (c.tempHp > 0 ? ", " + std::to_string(c.tempHp) + " temporary" : std::string()) +
+                        "\n\nDamage takes temporary hit points first, then hit points. At 0 you fall unconscious and "
+                        "make death saving throws (a d20 each turn: 10 or more succeeds; three successes stabilize "
+                        "you, three failures and you die). Healing brings you back up.";
+    out["Inspiration"] =
+        "**Heroic Inspiration**\n\nThe DM awards it for great play. " +
+        std::string(c.edition == 2024 ? "Spend it to reroll any die you just rolled (keep the new roll)."
+                                      : "Spend it for advantage on one attack, save or ability check.") +
+        " You either have it or you don't.";
+    out["Exhaustion"] = "**Exhaustion " + std::to_string(c.exhaustion) + "**" +
+                        (c.exhaustion > 0 ? "\n\n" + exhaustionEffects(c) : std::string()) +
+                        "\n\nA long rest removes one level; level 6 is death.";
+    for (int i = 0; i < 6; ++i) {
+        const auto a = static_cast<Ability>(i);
+        const int mod = c.modifier(a);
+        out[std::string("Ability:") + abbr[i]] = std::string("**") + names[i] + " " + std::to_string(c.score(a)) +
+                                                 " (" + sign(mod) + ")**\n\n" + uses[i] +
+                                                 " The modifier is (score - 10) / 2, rounded down.";
+        const bool prof = c.saveProficient[static_cast<std::size_t>(i)];
+        out[std::string("Save:") + abbr[i]] = std::string("**") + names[i] + " saving throw " + sign(c.saveBonus(a)) +
+                                              "** (" + abbr[i] + " " + sign(mod) +
+                                              (prof ? ", proficient " + sign(pb) : std::string()) +
+                                              ")\n\nRolled to resist an effect: a d20 plus this, "
+                                              "against the effect's DC.";
+    }
+    for (const auto& sk : characterSkills()) {
+        const int level = c.skillLevel(sk.name);
+        const int i = static_cast<int>(sk.ability);
+        out[std::string("Skill:") + sk.name] =
+            std::string("**") + sk.name + " " + sign(c.skillBonus(sk.name)) + "** (" + abbr[i] + " " +
+            sign(c.modifier(sk.ability)) +
+            (level == 2   ? ", expertise " + sign(pb * 2)
+             : level == 1 ? ", proficient " + sign(pb)
+                          : std::string()) +
+            ")\n\n" + (names[i][0] == 'I' ? "An " : "A ") + names[i] +
+            " check: a d20 plus this, against a DC the DM sets (10 easy, 15 medium, 20 hard).";
+    }
+    return out;
+}
+
 } // namespace dnd

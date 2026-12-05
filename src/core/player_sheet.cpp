@@ -217,6 +217,8 @@ table.spells select { max-width:100%; }
 .mrow button.on.un { background:var(--bad); color:#fff; }
 .mrow .chev { padding:0 .4em; min-width:0; }
 .mdet { padding:4px 0 8px; border-bottom:1px solid var(--line); }
+.tile .k.info, .save .lbl, .skill .nm { cursor:pointer; text-decoration:underline dotted var(--muted); text-underline-offset:3px; }
+button.nm { background:none; border:0; padding:0; color:inherit; font:inherit; text-align:left; cursor:pointer; text-decoration:underline dotted var(--muted); text-underline-offset:3px; }
 .xp { display:flex; align-items:center; gap:10px; margin:4px 0 8px; }
 .xp .hpbar { flex:1; max-width:16em; margin:0; height:6px; }
 button.ready { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
@@ -601,7 +603,7 @@ function header(c, d) {
   const rules = (sheet && sheet.conditionText) || {};
   Object.assign(condText, rules);
   for (const cond of c.conditions)
-    h += '<span class="chip">' + (rules[cond] ? '<button class="link" title="' + esc(rules[cond]) + '" onclick=\'toggleRule(' + esc(JSON.stringify(cond)) + ')\'>' + esc(cond) + ' ⓘ</button>' : esc(cond)) +
+    h += '<span class="chip">' + (rules[cond] ? '<button class="link" title="' + esc(rules[cond]) + '" onclick=\'showDetails("condition", ' + esc(JSON.stringify(cond)) + ')\'>' + esc(cond) + ' ⓘ</button>' : esc(cond)) +
          '<button class="edit" onclick=\'send({op:"condition", name:' + esc(JSON.stringify(cond)) + ', add:false})\'>×</button></span>';
   h += '<select class="edit" onchange="if (this.value) send({op:\'condition\', name:this.value, add:true}); this.value=\'\'"><option value="">+ Condition</option>' +
        CONDITIONS.filter(x => !c.conditions.includes(x)).map(x => '<option>' + x + '</option>').join('') + '</select>';
@@ -704,13 +706,13 @@ function concLost() { concCheck = null; send({op:'concentrate', name:''}); }
 
 function numbers(c, d) {
   let h = '<div class="tiles">' +
-    '<div class="tile static shield"' + (acNow(c) !== c.armorClass ? ' title="AC ' + c.armorClass + ' without effects"' : '') + '><div class="k">AC</div><div class="v">' + acNow(c) + '</div></div>' +
-    '<div class="tile" onclick="check(' + d.initiative + ', \'Initiative\')"><div class="k">Initiative</div><div class="v">' + sign(d.initiative) + '</div></div>' +
-    '<div class="tile static"><div class="k">Speed</div><div class="v">' + speedNow(c) + '</div><div class="s"' + (speedNow(c) !== c.speed ? ' title="Exhaustion and effects: ' + c.speed + ' ft. normally">ft. *' : '>ft.') + '</div></div>' +
-    '<div class="tile static"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
-    '<div class="tile static"><div class="k">Passive Perc.</div><div class="v">' + d.passivePerception + '</div></div>' +
-    '<div class="tile static"><div class="k">Passive Insight</div><div class="v">' + (10 + d.skills[6].bonus) + '</div></div>' +
-    '<div class="tile static"><div class="k">Passive Invest.</div><div class="v">' + (10 + d.skills[8].bonus) + '</div></div></div>';
+    '<div class="tile static shield" onclick="showDetails(\'rule\', \'Armor Class\')"' + (acNow(c) !== c.armorClass ? ' title="AC ' + c.armorClass + ' without effects"' : '') + '><div class="k">AC</div><div class="v">' + acNow(c) + '</div></div>' +
+    '<div class="tile" onclick="check(' + d.initiative + ', \'Initiative\')"><div class="k info" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Initiative\')">Initiative</div><div class="v">' + sign(d.initiative) + '</div></div>' +
+    '<div class="tile static" onclick="showDetails(\'rule\', \'Speed\')"><div class="k">Speed</div><div class="v">' + speedNow(c) + '</div><div class="s"' + (speedNow(c) !== c.speed ? ' title="Exhaustion and effects: ' + c.speed + ' ft. normally">ft. *' : '>ft.') + '</div></div>' +
+    '<div class="tile static" onclick="showDetails(\'rule\', \'Proficiency Bonus\')"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
+    '<div class="tile static" onclick="showDetails(\'rule\', \'Passive Perception\')"><div class="k">Passive Perc.</div><div class="v">' + d.passivePerception + '</div></div>' +
+    '<div class="tile static" onclick="showDetails(\'rule\', \'Skill:Insight\')"><div class="k">Passive Insight</div><div class="v">' + (10 + d.skills[6].bonus) + '</div></div>' +
+    '<div class="tile static" onclick="showDetails(\'rule\', \'Skill:Investigation\')"><div class="k">Passive Invest.</div><div class="v">' + (10 + d.skills[8].bonus) + '</div></div></div>';
   h += '<div class="row edit" style="margin-top:10px"><span class="muted small">d20 rolls:</span><span class="seg">' +
        ['Normal','Advantage','Disadvantage'].map((m, i) => '<button class="' + (mode === i ? 'on' : '') + '" onclick="mode=' + i + ';render()">' + m + '</button>').join('') +
        '</span><label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label>' +
@@ -718,16 +720,16 @@ function numbers(c, d) {
        [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => '<button class="' + (theme === k ? 'on' : '') + '" onclick="setTheme(\'' + k + '\')">' + n + '</button>').join('') + '</span></div>';
   h += '<h2>Abilities</h2><div class="tiles abil">';
   for (let i = 0; i < 6; i++)
-    h += '<div class="tile" onclick="check(' + d.modifiers[i] + ', \'' + ABIL[i] + ' check\')"><div class="k">' + ABIL[i] + '</div><div class="v">' +
+    h += '<div class="tile" onclick="check(' + d.modifiers[i] + ', \'' + ABIL[i] + ' check\')"><div class="k info" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Ability:' + ABIL[i] + '\')">' + ABIL[i] + '</div><div class="v">' +
          sign(d.modifiers[i]) + '</div><div class="s"' + (scoresNow(c)[i] !== c.abilities[i] ? ' title="' + c.abilities[i] + ' without items and effects"' : '') + '>' + scoresNow(c)[i] + '</div></div>';
   h += '</div><div class="card saves"><h2 style="margin-top:0">Saving throws</h2><div class="savegrid">';
   for (let i = 0; i < 6; i++)
-    h += '<button class="save' + (c.saveProficient[i] ? ' p' : '') + '" onclick="check(' + d.saves[i] + ', \'' + ABIL[i] + ' save\')"><span class="dot"></span>' +
-         ABIL[i] + ' <b>' + sign(d.saves[i]) + '</b></button>';
+    h += '<button class="save' + (c.saveProficient[i] ? ' p' : '') + '" onclick="check(' + d.saves[i] + ', \'' + ABIL[i] + ' save\')"><span class="dot"></span><span class="lbl" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Save:' + ABIL[i] + '\')">' +
+         ABIL[i] + '</span> <b>' + sign(d.saves[i]) + '</b></button>';
   h += '</div></div><h2>Skills</h2><div class="skills">';
   for (const s of d.skills)
-    h += '<div class="skill' + (s.level ? ' p' : '') + '"><span><span class="mark">' + (s.level === 2 ? '★' : s.level === 1 ? '●' : '') + '</span>' + esc(s.name) +
-         '</span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
+    h += '<div class="skill' + (s.level ? ' p' : '') + '"><span><span class="mark">' + (s.level === 2 ? '★' : s.level === 1 ? '●' : '') + '</span><span class="nm" title="Details" onclick=\'showDetails("rule", ' + esc(JSON.stringify('Skill:' + s.name)) + ')\'>' + esc(s.name) +
+         '</span></span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
   return h + '</div>';
 }
 // Theme: '' follows the device, else 'light' or 'dark'.
@@ -858,14 +860,14 @@ function actions(c) {
       const hitBox = hit === null ? esc(a.toHit) : ammo !== null && ammo >= 0
         ? '<button class="box" onclick=\'check(' + hit + ', ' + esc(JSON.stringify(a.name + ' attack')) + '); send({op:"ammo", index:' + ammo + ', delta:-1})\'>' + sign(hit) + '</button>'
         : checkBox(hit, a.name + ' attack');
-      h += '<tr><td>' + esc(a.name) + (/^DC/.test(a.toHit || '') ? '' : '<div class="muted small">Weapon</div>') + ammoLine + '</td><td class="muted small wide">' + esc(a.range) + '</td><td>' +
+      h += '<tr><td><button class="nm" onclick=\'showDetails("attack", ' + esc(JSON.stringify(a.name)) + ')\'>' + esc(a.name) + '</button>' + (/^DC/.test(a.toHit || '') ? '' : '<div class="muted small">Weapon</div>') + ammoLine + '</td><td class="muted small wide">' + esc(a.range) + '</td><td>' +
            hitBox + '</td><td>' + (dmg ? rollBox(dmg, a.name + ' damage', a.damage) + critButton(a.name, dmg) : esc(a.damage)) +
            '</td><td class="muted small wide">' + esc(a.notes || '') + '</td></tr>';
     }
     for (const [x, i] of attackSpells) {
       const [hit, eff] = spellBoxes(x, d);
       const time = ['', '', 'Bonus action', 'Reaction'][x.activation] || '';
-      h += '<tr><td>' + esc(x.name) + '<div class="muted small">' + (x.level ? ORD(x.level) + ' level' : 'Cantrip') + '</div></td><td class="muted small wide">' + esc(x.range || '') +
+      h += '<tr><td><button class="nm" onclick=\'showDetails("spell", ' + esc(JSON.stringify(x.name)) + ', ' + spellEd(c, x) + ')\'>' + esc(x.name) + '</button><div class="muted small">' + (x.level ? ORD(x.level) + ' level' : 'Cantrip') + '</div></td><td class="muted small wide">' + esc(x.range || '') +
            '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide">' + [time, x.concentration ? 'Concentration' : ''].filter(Boolean).join(', ') +
            ' ' + castControl(c, x, i) + '</td></tr>';
     }
@@ -878,9 +880,9 @@ function actions(c) {
     const r = featureResource(c, x);
     if (r >= 0) used.add(r);
     const res = r >= 0 ? c.resources[r] : null;
-    return '<details class="item act" ' + (open.has('act:' + i) ? 'open' : '') + ' ontoggle=\'toggle(this, ' + esc(JSON.stringify('act:' + i)) + ')\'><summary><b>' + esc(x.name) + '</b>' +
-           (res ? ' <span class="row" style="display:inline-flex" onclick="event.preventDefault()">' + pips(res.max, res.used, {op:'resource', index:r}) + '</span> <span class="muted small">' + (res.shortRest ? 'short rest' : 'long rest') + '</span>' : '') +
-           '<div class="muted small">' + esc(shortText(x.text)) + '</div></summary><div class="small">' + md(x.text) + '</div><div class="muted small">' + esc(x.source || '') + '</div></details>';
+    return '<div class="item act"><button class="nm" style="font-weight:600" onclick=\'showDetails("feature", ' + esc(JSON.stringify(x.name)) + ')\'>' + esc(x.name) + '</button>' +
+           (res ? ' <span class="row" style="display:inline-flex">' + pips(res.max, res.used, {op:'resource', index:r}) + '</span> <span class="muted small">' + (res.shortRest ? 'short rest' : 'long rest') + '</span>' : '') +
+           '<div class="muted small">' + esc(shortText(x.text)) + '</div></div>';
   };
   for (const [id, kind, title] of [[2, 1, 'Actions'], [3, 2, 'Bonus actions'], [4, 3, 'Reactions']]) {
     if (f !== 0 && f !== id) continue;
@@ -956,6 +958,7 @@ function toggleSpell(id) { if (open.has(id)) open.delete(id); else open.add(id);
 // Each row opens for the spell's details (spells.json, see core/level_up.h).
 let manage = null; // {data, info, q, ed:'both'|'2014'|'2024', open:Set}
 async function openManage() {
+  details = null;
   manage = {data:null, info:{}, q:'', ed:'both', open:new Set(['sheet'])};
   render();
   const get = async f => { try { const r = await fetch(f, {cache:'no-store'}); if (r.ok) return await r.json(); } catch (e) {} return null; };
@@ -963,6 +966,62 @@ async function openManage() {
   if (manage) { manage.data = data || {classes:[], spells:{}}; manage.info = info || {}; render(); }
 }
 function closeManage() { manage = null; render(); }
+// The details panel: what a clicked name means (a rule with this character's numbers, a spell, feature,
+// item, attack or condition). It slides in from the right, full screen on phones.
+let details = null; // {kind, name, ed}
+function showDetails(kind, name, ed) {
+  details = details && details.kind === kind && details.name === name && details.ed === (ed || 0) ? null : {kind, name, ed:ed || 0};
+  if (details) manage = null;
+  render();
+}
+function closeDetails() { details = null; render(); }
+function detailsDrawer(c, d) {
+  const k = details.kind, n = details.name;
+  const title = n.replace(/^(Ability|Save|Skill):/, '');
+  let h = '<div class="drawer" id="drawer"><div class="head"><h2>' + esc(title) + '</h2><button class="link" onclick="closeDetails()" title="Close">×</button></div><div class="small">';
+  const strip = t => (t || '').replace(/^---[\s\S]*?\n---\s*/, '');
+  if (k === 'rule') {
+    h += md((sheet.rules || {})[n] || '');
+    const i = ABIL.indexOf(n.split(':')[1]);
+    let bonus = null, label = '';
+    if (n === 'Initiative') { bonus = d.initiative; label = 'Initiative'; }
+    else if (n.startsWith('Ability:') && i >= 0) { bonus = d.modifiers[i]; label = ABIL[i] + ' check'; }
+    else if (n.startsWith('Save:') && i >= 0) { bonus = d.saves[i]; label = ABIL[i] + ' save'; }
+    else if (n.startsWith('Skill:')) { const sk = d.skills.find(x => x.name === n.slice(6)); if (sk) { bonus = sk.bonus; label = sk.name; } }
+    if (bonus !== null) h += '<p><button onclick=\'check(' + bonus + ', ' + esc(JSON.stringify(label)) + ')\'>🎲 Roll ' + esc(label) + ' ' + sign(bonus) + '</button></p>';
+  } else if (k === 'spell') {
+    const i = c.spells.findIndex(x => x.name === n && spellEd(c, x) === (details.ed || c.edition)), s = c.spells[i];
+    if (s) {
+      h += '<div class="muted">' + esc([s.level ? ORD(s.level) + ' level' : 'Cantrip', s.school, s.source, spellEd(c, s) === 2014 && c.edition === 2024 ? 'Legacy' : '',
+                                        s.alwaysPrepared ? 'always prepared' : ''].filter(Boolean).join(' · ')) + '</div>' +
+           '<div class="muted">' + esc([s.time, s.range, s.components].filter(Boolean).join(' · ')) + '</div>';
+      const [hit, eff] = spellBoxes(s, d);
+      h += '<div class="row" style="margin:6px 0">' + hit + eff + castControl(c, s, i) + '</div>';
+      if (s.notes) h += '<p><b>Notes:</b> ' + esc(s.notes) + '</p>';
+    }
+    const t = strip(sheet.spellText[n]);
+    h += t ? md(t) : '<p class="muted">No details available.</p>';
+  } else if (k === 'feature') {
+    const f = c.features.find(x => x.name === n);
+    if (f) {
+      if (f.source) h += '<div class="muted">' + esc(f.source) + '</div>';
+      const r = featureResource(c, f);
+      if (r >= 0) h += '<div class="row">' + pips(c.resources[r].max, c.resources[r].used, {op:'resource', index:r}) + '<span class="muted">' + (c.resources[r].shortRest ? 'short rest' : 'long rest') + '</span></div>';
+      h += md(f.text);
+    }
+  } else if (k === 'attack') {
+    const a = c.attacks.find(x => x.name === n);
+    if (a) h += '<p>To hit <b>' + esc(a.toHit) + '</b> · Damage <b>' + esc(a.damage) + '</b>' + (a.range ? '<br><span class="muted">Range ' + esc(a.range) + '</span>' : '') + '</p>' +
+                (a.notes ? '<p>' + esc(a.notes) + '</p>' : '');
+  } else if (k === 'item') {
+    const it = (c.items || []).find(x => x.name === n);
+    if (it) h += '<p>Quantity ' + it.quantity + (it.weight ? ' · ' + it.weight + ' lb' : '') + (it.equipped ? ' · equipped' : '') + (it.attuned ? ' · attuned' : '') + '</p>' + (it.notes ? md(it.notes) : '');
+  } else if (k === 'condition') {
+    const t = (sheet.conditionText || {})[n] || condText[n];
+    h += t ? md(strip(t)) : '<p class="muted">No rules text.</p>';
+  }
+  return h + '</div></div>';
+}
 function manageRedraw() { const el = document.getElementById('manageList'); if (el) el.innerHTML = manageList(sheet.character); }
 function manageToggle(id) { if (manage.open.has(id)) manage.open.delete(id); else manage.open.add(id); manageRedraw(); }
 function manageEdition(ed) { manage.ed = ed; render(); }
@@ -1147,7 +1206,7 @@ function spellList(c, d) {
     for (const [s, i] of rows) {
       const id = 'spell:' + s.name, isOpen = open.has(id), text = (sheet.spellText[s.name] || '').replace(/^---[\s\S]*?\n---\s*/, '');
       const [hit, eff] = spellBoxes(s, d);
-      h += '<tr><td><button class="link" onclick=\'toggleSpell(' + esc(JSON.stringify(id)) + ')\'>' +
+      h += '<tr><td><button class="link" onclick=\'showDetails("spell", ' + esc(JSON.stringify(s.name)) + ', ' + spellEd(c, s) + ')\'>' +
            esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + (spellEd(c, s) === 2014 && c.edition === 2024 ? ' · Legacy' : '') + spellBadges(s) + '</div></td>' +
            '<td class="muted small wide">' + esc(s.time || '') + '</td><td class="muted small wide">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide">' + esc([(s.duration || '').replace(/^Concentration, up to /, 'C, '), s.notes].filter(Boolean).join(' · ')) + '</td><td>' + castControl(c, s, i) + '</td></tr>';
       if (isOpen) h += '<tr><td colspan="7">' + (text ? '<div class="pre small">' + esc(text) + '</div>' : '<p class="muted small">No details available.</p>') + '</td></tr>';
@@ -1228,7 +1287,7 @@ function inventory(c) {
         esc(effectText(Object.assign({}, it.effect, {name:'', source:''})).replace(/^: /, '')) + '</span> <button class="link muted" title="Remove the effect" onclick="send({op:\'itemEffect\', index:' + i + ', effect:null})">×</button>' +
         (it.needsAttunement ? ' <label class="small"><input type="checkbox" ' + (it.attuned ? 'checked' : '') + ' onchange="send({op:\'item\', index:' + i + ', attuned:this.checked})"> Attuned</label>' : '')
       : it.dataEffect ? '<br><button class="link small" title="' + esc(effectText(it.dataEffect)) + '" onclick=\'send({op:"itemEffect", index:' + i + ', effect:' + esc(JSON.stringify(it.dataEffect)) + ', needsAttunement:' + !!it.dataNeedsAttunement + '})\'>✦ Apply its bonuses</button>' : '';
-    h += '<tr><td>' + esc(it.name) + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') + fx + '</td><td style="white-space:nowrap">' +
+    h += '<tr><td><button class="nm" onclick=\'showDetails("item", ' + esc(JSON.stringify(it.name)) + ')\'>' + esc(it.name) + '</button>' + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') + fx + '</td><td style="white-space:nowrap">' +
          '<button onclick="send({op:\'item\', index:' + i + ', quantity:' + Math.max(0, it.quantity - 1) + '})">−</button> ' + it.quantity +
          ' <button onclick="send({op:\'item\', index:' + i + ', quantity:' + (it.quantity + 1) + '})">+</button></td>' +
          (c.trackAmmo && it.spent > 1 ? ' <button title="' + it.spent + ' used since the last recovery" onclick="send({op:\'recoverAmmo\', index:' + i + '})">Recover ' + Math.floor(it.spent / 2) + '</button>' : '') + '</td>' +
@@ -1580,6 +1639,7 @@ function render() {
     tabs.map(([id, label]) => '<button class="' + (t === id ? 'on' : '') + '" onclick="setTab(\'' + id + '\')">' + label + '</button>').join('') + '</div><div class="card">';
   h += t === 'actions' ? actions(c) : t === 'spells' ? spells(c, d) : t === 'inventory' ? inventory(c) :
        t === 'features' ? features(c) : t === 'companions' ? companions(c) : notes(c);
+  if (details && !manage) h += detailsDrawer(c, d);
   const drawer = document.getElementById('drawer'), drawerTop = drawer ? drawer.scrollTop : 0;
   document.getElementById('app').innerHTML = h + '</div></div>';
   const again = document.getElementById('drawer');
@@ -3571,6 +3631,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     return json{{"character", character},
                 {"spellText", spells},
                 {"conditionText", conditions},
+                {"rules", sheetRules(c)},
                 {"rolls", owner ? rolls : std::vector<std::string>()},
                 {"xpLeveling", xpLeveling},
                 {"encumbrance", encumbrance},
