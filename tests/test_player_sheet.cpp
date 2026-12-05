@@ -600,3 +600,13 @@ TEST(player_sheet_hit_dice_heal_roll) {
     CHECK(r.valid && r.rollHeals && r.rollWithoutEffects && r.rollFormula == "2d8+4");
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"roll","formula":"1d20"})").rollHeals);
 }
+
+TEST(player_sheet_spellbook_copy) {
+    dnd::Character c;
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"prepare","name":"Shield","level":1,"prepared":false})").valid);
+    auto r = dnd::applyPlayerAction(
+        c, R"({"op":"prepare","name":"Shield","level":1,"source":"Wizard","prepared":false,"spellbook":true})");
+    CHECK(r.valid && c.spells.size() == 1 && !c.spells[0].prepared && c.spells[0].source == "Wizard");
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"prepare","name":"Shield","prepared":true})").valid &&
+          c.spells[0].prepared);
+}

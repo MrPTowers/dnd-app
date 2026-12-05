@@ -275,6 +275,15 @@ std::vector<Companion> companionsFromJson(const nlohmann::json& list);
 
 // Casting at `level` (1-9): a regular slot first, then a pact slot of that level or higher.
 // False (nothing spent) if none is left.
+// How a class gets its spells, as on D&D Beyond (both editions): "prepared" (Cleric, Druid, Paladin,
+// Artificer: prepare from the whole class list), "known" (Bard, Sorcerer, Warlock, Ranger: a set number,
+// all castable), "spellbook" (Wizard) or "" for anything else.
+std::string casterKind(const std::string& className);
+// The caster kind for one spell on the sheet: by its class (source), or the only class when there is one.
+std::string spellCasterKind(const Character& c, const CharacterSpell& spell);
+// How many spells a 2014 prepared caster prepares: ability mod + level (Paladin half, rounded down;
+// Artificer half, rounded up), at least 1.
+int preparedSpellCount(const std::string& className, int classLevel, int abilityModifier);
 bool spendSpellSlot(Character& c, int level);
 // The resource a spell's slotless casts spend from (by name), or nullptr.
 const CharacterResource* spellResource(const Character& c, const CharacterSpell& spell);

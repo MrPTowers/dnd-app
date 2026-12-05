@@ -366,3 +366,20 @@ TEST(critical_damage_rules) {
     CHECK(dnd::critDue({"Fire Bolt attack: 2d20kh1 [20, (3)] + 5 = 25"}, "Fire Bolt"));
     CHECK(!dnd::critDue({"Fire Bolt: 2d10 [3, 4] = 7", "Fire Bolt attack: 1d20 [20] + 5 = 25"}, "Fire Bolt"));
 }
+
+TEST(caster_kinds_and_prepared_counts) {
+    CHECK(dnd::casterKind("Druid") == "prepared" && dnd::casterKind("cleric") == "prepared");
+    CHECK(dnd::casterKind("Sorcerer") == "known" && dnd::casterKind("Warlock") == "known");
+    CHECK(dnd::casterKind("Wizard") == "spellbook" && dnd::casterKind("Fighter").empty());
+    dnd::Character c;
+    c.classes.push_back({"Sorcerer", "", 3});
+    dnd::CharacterSpell spell;
+    spell.name = "Shield";
+    CHECK(dnd::spellCasterKind(c, spell) == "known");
+    spell.source = "Druid";
+    CHECK(dnd::spellCasterKind(c, spell) == "prepared");
+    CHECK(dnd::preparedSpellCount("Druid", 5, 3) == 8);
+    CHECK(dnd::preparedSpellCount("Paladin", 5, 2) == 4);
+    CHECK(dnd::preparedSpellCount("Artificer", 5, 2) == 5);
+    CHECK(dnd::preparedSpellCount("Paladin", 1, -1) == 1);
+}

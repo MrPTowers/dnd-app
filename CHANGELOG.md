@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.11 - 2026-12-05
+
+- Spells follow D&D Beyond's caster kinds (#287):
+  - Prepared casters (Cleric, Druid, Paladin, Artificer) prepare from their whole class list. Manage spells shows Prepare buttons and an X / N counter.
+  - Known casters (Bard, Sorcerer, Warlock, Ranger) learn a set number of spells, and all of them are always castable. They get no prepare toggles on the sheet or the player page.
+  - Wizards copy spells into a spellbook (+ Spellbook) and prepare from it.
+  - Player level-up "New spells": prepared casters only pick cantrips, known casters pick from their table, and Wizards add 2 spells to the spellbook (6 at level 1). This fixes 2024 Druids being asked to learn spells.
+  - The character builder gives Wizards a starting spellbook (6 + 2 per level) and labels known spells correctly.
+  - The app sheet shows how many spells each prepared caster has prepared, with the limit for 2014 characters.
+
 ## 0.38.10 - 2026-12-05
 
 - Short rest hit dice, D&D Beyond style (#293):
