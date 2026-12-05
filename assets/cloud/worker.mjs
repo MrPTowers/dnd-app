@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 13; // 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 14; // 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -548,8 +548,34 @@ export function applyAction(c, a) {
     }
     case 'removeItem':
       if ((i = index(a, c.items)) < 0) return false;
+      for (const inf of c.infusions || []) if (inf.item === c.items[i].name) inf.item = '';
       c.items.splice(i, 1);
       return true;
+    case 'infusion': { // core: learn (known limit), forget, or put in an item (active limit, one per item)
+      const art = (c.classes || []).find(k => (k.name || '').toLowerCase() === 'artificer');
+      const lv = art ? art.level : 0, step = lv >= 18 ? 4 : lv >= 14 ? 3 : lv >= 10 ? 2 : lv >= 6 ? 1 : 0;
+      const known = lv < 2 ? 0 : 4 + 2 * step, active = lv < 2 ? 0 : 2 + step;
+      c.infusions = c.infusions || [];
+      if (typeof a.learn === 'string') {
+        const name = a.learn.slice(0, 100);
+        if (!name || c.infusions.length >= known || c.infusions.some(x => x.name === name)) return false;
+        c.infusions.push({ name, item: '' });
+        return true;
+      }
+      if (isInt(a.forget)) {
+        if (a.forget < 0 || a.forget >= c.infusions.length) return false;
+        c.infusions.splice(a.forget, 1);
+        return true;
+      }
+      if ((i = index(a, c.infusions)) < 0 || typeof a.item !== 'string') return false;
+      const item = a.item.slice(0, 200), inf = c.infusions[i];
+      if (item) {
+        if (!c.items.some(it => it.name === item) || c.infusions.some(x => x !== inf && x.item === item)) return false;
+        if (!inf.item && c.infusions.filter(x => x.item).length >= active) return false;
+      }
+      inf.item = item;
+      return true;
+    }
     case 'prepare': { // Manage spells: by name; preparing one that isn't on the sheet adds it
       const name = str(a.name, 120);
       if (!name || typeof a.prepared !== 'boolean') return false;

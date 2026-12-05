@@ -638,6 +638,123 @@ const std::optional<std::pair<dnd::CharacterEffect, bool>>& itemDataFor(SheetSta
     return cached->second;
 }
 
+void OpenDetails(SheetState& s, const std::string& kind, const std::string& name, int edition = 0);
+
+// Artificer infusions from the 5etools data (optional features of type "AI"), parsed once per data load.
+struct InfusionInfo {
+    std::string name, source, item, text; // item: what it can go in ("A suit of armor or a shield")
+    int level = 0;                        // the Artificer level it needs
+};
+const std::vector<InfusionInfo>& infusionList() {
+    static const dnd::ReferenceData* parsedFor = nullptr;
+    static std::size_t parsedSize = 0; // the data can reload in place
+    static std::vector<InfusionInfo> list;
+    const dnd::ReferenceData* data = LoadedReference();
+    const std::size_t size = data ? data->optionalFeaturesJson.size() : 0;
+    if (data == parsedFor && size == parsedSize) return list;
+    parsedFor = data;
+    parsedSize = size;
+    list.clear();
+    if (!data || data->optionalFeaturesJson.empty()) return list;
+    const auto all = nlohmann::json::parse(data->optionalFeaturesJson, nullptr, false);
+    if (!all.is_array()) return list;
+    for (const auto& o : all) {
+        const auto types = o.value("types", nlohmann::json::array());
+        if (std::find(types.begin(), types.end(), "AI") == types.end()) continue;
+        InfusionInfo info{o.value("name", ""), o.value("source", ""), "", o.value("text", ""), 0};
+        const auto& pre = o.contains("pre") ? o["pre"] : nlohmann::json();
+        if (pre.is_array())
+            for (const auto& p : pre) {
+                if (!p.is_object()) continue;
+                if (p.contains("level") && p["level"].is_object()) info.level = p["level"].value("level", 0);
+                if (p.contains("item") && p["item"].is_array() && !p["item"].empty() && p["item"][0].is_string())
+                    info.item = p["item"][0].get<std::string>();
+            }
+        list.push_back(std::move(info));
+    }
+    std::sort(list.begin(), list.end(), [](const InfusionInfo& a, const InfusionInfo& b) { return a.name < b.name; });
+    return list;
+}
+const InfusionInfo* findInfusion(const std::string& name) {
+    for (const auto& i : infusionList())
+        if (i.name == name) return &i;
+    return nullptr;
+}
+int artificerLevel(const dnd::Character& c) {
+    for (const auto& k : c.classes)
+        if (dnd::toLower(k.name) == "artificer") return k.level;
+    return 0;
+}
+
+// The Infusions view (Artificers): the infusions known, each put in an item or not, and new ones to learn.
+void DrawInfusions(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    const auto [known, active] = dnd::infusionLimits(c);
+    const auto infused =
+        std::count_if(c.infusions.begin(), c.infusions.end(), [](const auto& x) { return !x.item.empty(); });
+    ImGui::TextColored(p.textMuted, "Infusions known %zu of %d  \xc2\xb7  Infused items %d of %d", c.infusions.size(),
+                       known, static_cast<int>(infused), active);
+    int forget = -1;
+    for (std::size_t i = 0; i < c.infusions.size(); ++i) {
+        auto& inf = c.infusions[i];
+        ImGui::PushID(static_cast<int>(i));
+        ui::BeginCard("inf");
+        if (ImGui::Selectable(inf.name.c_str(), false, 0,
+                              ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 15, 0)))
+            OpenDetails(s, "infusion", inf.name);
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFontSize() * 14);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+        if (ImGui::BeginCombo("##item", inf.item.empty() ? "Not in an item" : inf.item.c_str())) {
+            if (ImGui::Selectable("Not in an item", inf.item.empty())) {
+                inf.item.clear();
+                markDirty(s);
+            }
+            for (const auto& it : c.items) {
+                const bool taken = std::any_of(c.infusions.begin(), c.infusions.end(),
+                                               [&](const auto& x) { return &x != &inf && x.item == it.name; });
+                const bool full = inf.item.empty() && infused >= active;
+                if (ImGui::Selectable(it.name.c_str(), inf.item == it.name,
+                                      taken || full ? ImGuiSelectableFlags_Disabled : 0)) {
+                    inf.item = it.name;
+                    markDirty(s);
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        if (ui::SmallIconButton(ICON_FA_XMARK, "##forget")) forget = static_cast<int>(i);
+        ui::Tooltip("Forget this infusion (you can replace one when you gain an Artificer level)");
+        if (const InfusionInfo* info = findInfusion(inf.name); info && !info->item.empty())
+            ImGui::TextColored(p.textMuted, "Item: %s", info->item.c_str());
+        ui::EndCard();
+        ImGui::PopID();
+    }
+    if (forget >= 0) {
+        c.infusions.erase(c.infusions.begin() + forget);
+        markDirty(s);
+    }
+    if (c.infusions.empty()) ImGui::TextColored(p.textMuted, "No infusions yet.");
+    ImGui::BeginDisabled(static_cast<int>(c.infusions.size()) >= known);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
+    if (ImGui::BeginCombo("##learn", ICON_FA_PLUS "  Learn an infusion", ImGuiComboFlags_HeightLarge)) {
+        const int level = artificerLevel(c);
+        if (infusionList().empty()) ImGui::TextColored(p.textMuted, "Load the 5etools data in Settings.");
+        for (const auto& info : infusionList()) {
+            if (std::any_of(c.infusions.begin(), c.infusions.end(), [&](const auto& x) { return x.name == info.name; }))
+                continue;
+            const bool locked = info.level > level;
+            const std::string label = info.name + (locked ? "  (level " + std::to_string(info.level) + ")" : "");
+            if (ImGui::Selectable(label.c_str(), false, locked ? ImGuiSelectableFlags_Disabled : 0)) {
+                c.infusions.push_back({info.name, ""});
+                markDirty(s);
+            }
+            if (!info.item.empty()) ui::Tooltip(info.item.c_str());
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::EndDisabled();
+}
+
 // Whether an item can be attuned: D&D Beyond or its effect says so, it's attuned now, or the 5etools item
 // requires attunement.
 bool attunable(SheetState& s, const dnd::CharacterItem& item, int edition) {
@@ -886,7 +1003,7 @@ void DrawExperience(SheetState& s, dnd::Character& c, float dpi) {
 }
 
 // Opens a name's details in the sidebar (in place of the rolls); the same name again closes it.
-void OpenDetails(SheetState& s, const std::string& kind, const std::string& name, int edition = 0) {
+void OpenDetails(SheetState& s, const std::string& kind, const std::string& name, int edition) {
     const bool same = s.detailKind == kind && s.detailName == name && s.detailEdition == edition;
     s.detailKind = same ? "" : kind;
     s.detailName = same ? "" : name;
@@ -2536,10 +2653,16 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
                 "player pages)");
     if (ImGui::Checkbox("Track ammunition", &c.trackAmmo)) markDirty(s);
     ui::Tooltip("Attack rolls with an Ammunition weapon use one arrow, bolt or bullet from the inventory");
-    const char* views[] = {"All items", "Attunement"};
-    ui::SegmentedControl("##invview", views, 2, &s.inventoryView);
+    const char* views[] = {"All items", "Attunement", "Infusions"};
+    const bool artificer = dnd::infusionLimits(c).first > 0;
+    if (!artificer && s.inventoryView == 2) s.inventoryView = 0;
+    ui::SegmentedControl("##invview", views, artificer ? 3 : 2, &s.inventoryView);
     if (s.inventoryView == 1) {
         DrawAttunement(s, c, attuned);
+        return;
+    }
+    if (s.inventoryView == 2) {
+        DrawInfusions(s, c);
         return;
     }
     if (ImGui::BeginTable("items", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
@@ -4197,6 +4320,13 @@ void CharactersTick() {
             for (const auto& item : c.items)
                 if (const std::string r = rarityOf(s, item, c.edition); !r.empty()) rarities[item.name] = r;
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "itemRarity", rarities.dump());
+            if (dnd::infusionLimits(c).first > 0) { // the Infusions view's list (5etools)
+                nlohmann::json infusions = nlohmann::json::array();
+                for (const auto& info : infusionList())
+                    infusions.push_back(
+                        {{"name", info.name}, {"level", info.level}, {"item", info.item}, {"text", info.text}});
+                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "infusionList", infusions.dump());
+            }
             nlohmann::json attunableItems = nlohmann::json::array(); // the 5etools data says these need attunement
             for (const auto& item : c.items)
                 if (!item.needsAttunement && attunable(s, item, c.edition)) attunableItems.push_back(item.name);
@@ -4365,6 +4495,21 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
         }
         if (!refBody(FindReferenceEntry(dnd::RefKind::Item, s.detailName, c.edition)))
             ImGui::TextColored(p.textMuted, "No reference entry for this name.");
+    } else if (kind == "infusion") {
+        const InfusionInfo* info = findInfusion(s.detailName);
+        if (!info) {
+            ImGui::TextColored(p.textMuted, "No infusion by this name in the 5etools data.");
+        } else {
+            ImGui::TextColored(p.textMuted, "Artificer infusion%s (%s)",
+                               info->level ? (", level " + std::to_string(info->level)).c_str() : "",
+                               info->source.c_str());
+            if (!info->item.empty()) ImGui::TextWrapped("Item: %s", info->item.c_str());
+            const auto it = std::find_if(c.infusions.begin(), c.infusions.end(),
+                                         [&](const auto& x) { return x.name == s.detailName; });
+            if (it != c.infusions.end() && !it->item.empty()) ImGui::TextColored(p.accent, "In %s", it->item.c_str());
+            ImGui::Separator();
+            DrawFeatureText(info->text);
+        }
     } else if (kind == "condition") {
         const std::string& text = conditionRules(s, s.detailName, c.edition);
         if (text.empty())

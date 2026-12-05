@@ -39,6 +39,7 @@ bool isWantedDataFile(const std::string& path) {
                                                 "variantrules.json",
                                                 "races.json",
                                                 "feats.json",
+                                                "optionalfeatures.json",
                                                 "backgrounds.json",
                                                 "spells/index.json",
                                                 "spells/sources.json",

@@ -511,3 +511,29 @@ TEST(character_save_notes) {
     const auto back = dnd::characterFromJson(dnd::characterToJson(c));
     CHECK(back && back->saveNotes.size() == 3);
 }
+
+TEST(character_artificer_infusions) {
+    dnd::Character c;
+    CHECK(dnd::infusionLimits(c) == std::make_pair(0, 0));
+    c.classes = {{"Artificer", "", 6, 8, 0}};
+    CHECK(dnd::infusionLimits(c) == std::make_pair(6, 3));
+    c.classes[0].level = 18;
+    CHECK(dnd::infusionLimits(c) == std::make_pair(12, 6));
+    c.classes[0].level = 2;
+    c.items = {{"Shield", 1, 6, true, false, "", 0, false, std::nullopt, "", "", "", "", "", ""},
+               {"Dagger", 1, 1, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""},
+               {"Rope", 1, 10, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""}};
+    const auto ok = [&](const char* body) { return dnd::applyPlayerAction(c, body).valid; };
+    CHECK(ok(R"({"op":"infusion","learn":"Enhanced Defense"})") &&
+          ok(R"({"op":"infusion","learn":"Enhanced Weapon"})") && ok(R"({"op":"infusion","learn":"Repeating Shot"})") &&
+          ok(R"({"op":"infusion","learn":"Homunculus Servant"})"));
+    CHECK(!ok(R"({"op":"infusion","learn":"Mind Sharpener"})")); // 4 known at level 2
+    CHECK(ok(R"({"op":"infusion","index":0,"item":"Shield"})") &&
+          !ok(R"({"op":"infusion","index":1,"item":"Shield"})"));
+    CHECK(ok(R"({"op":"infusion","index":1,"item":"Dagger"})") && !ok(R"({"op":"infusion","index":2,"item":"Rope"})"));
+    CHECK(!ok(R"({"op":"infusion","index":2,"item":"Nope"})"));
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->infusions.size() == 4 && back->infusions[0].item == "Shield");
+    CHECK(ok(R"({"op":"removeItem","index":0})") && c.infusions[0].item.empty());
+    CHECK(ok(R"({"op":"infusion","forget":3})") && c.infusions.size() == 3);
+}
