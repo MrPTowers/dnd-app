@@ -488,15 +488,35 @@ function restPanel(c) {
     return '<div class="card"><h2 style="margin-top:0">Long rest</h2><div class="row">' + (newer ? all + half : half + all) +
            '<button onclick="setRest(null)">Cancel</button></div></div>';
   }
-  let h = '<div class="card"><h2 style="margin-top:0">Short rest</h2><p class="muted small">Spend hit dice to heal (each rolls the die + CON; add the result with Heal), then finish the rest.</p>';
+  // D&D Beyond style: click the boxes for how many hit dice to spend, then take the rest.
+  let h = '<div class="card"><h2 style="margin-top:0">Short rest</h2><p class="muted small">Click the hit dice to spend (each heals the die + CON), then take the rest.</p>';
+  const con = derive(c).modifiers[2];
   c.classes.forEach((k, i) => {
-    const left = k.level - k.hitDiceUsed;
-    h += '<div class="row item"><span class="grow">' + esc(k.name) + ': ' + left + ' of ' + k.level + ' d' + k.hitDie + ' left</span>' +
-         '<button ' + (left > 0 ? '' : 'disabled') + ' onclick="spendHitDie(' + i + ')">Spend one</button></div>';
+    const left = k.level - k.hitDiceUsed, chosen = Math.min(hdPick[i] || 0, left);
+    h += '<div class="item"><b>' + esc(k.name) + '</b> <span class="muted small">(Hit Die: 1d' + k.hitDie + (con ? sign(con) : '') + ' · Total: ' + k.level + ')</span><div class="row" style="gap:4px;margin-top:4px">';
+    for (let d = 0; d < k.level; d++) {
+      const spent = d >= left, on = !spent && d < chosen;
+      h += '<button class="pip' + (on ? ' on' : '') + '"' + (spent ? ' disabled style="opacity:.4" title="Already spent"' : ' onclick="pickHitDie(' + i + ',' + (d + 1) + ')"') + '></button>';
+    }
+    h += '</div></div>';
   });
   h += recoveryPanel(c);
-  return h + '<div class="row" style="margin-top:8px"><button class="primary" onclick="send({op:\'rest\', kind:\'short\'}); setRest(null)">Finish short rest</button>' +
-         '<button onclick="setRest(null)">Cancel</button></div></div>';
+  return h + '<div class="row" style="margin-top:8px"><button class="primary" onclick="takeShortRest()">Take short rest</button>' +
+         '<button onclick="hdPick = {}; render()">Reset</button><button onclick="hdPick = {}; setRest(null)">Cancel</button></div></div>';
+}
+let hdPick = {}; // class index -> hit dice chosen in the short rest
+function pickHitDie(i, n) { hdPick[i] = hdPick[i] === n ? n - 1 : n; render(); }
+function takeShortRest() {
+  const c = sheet.character, con = derive(c).modifiers[2];
+  c.classes.forEach((k, i) => {
+    const n = Math.min(hdPick[i] || 0, k.level - k.hitDiceUsed);
+    if (n <= 0) return;
+    send({op:'hitDice', index:i, used:k.hitDiceUsed + n});
+    send({op:'roll', formula:n + 'd' + k.hitDie + (con ? sign(con * n) : ''), label:'Hit dice (' + k.name + ')', heal:true});
+  });
+  hdPick = {};
+  send({op:'rest', kind:'short'});
+  setRest(null);
 }
 // XP leveling (the DM's choice for the campaign): progress to the next level.
 const XP = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000];
@@ -858,12 +878,6 @@ function maxHpChange() {
 }
 function resetHitDice() {
   sheet.character.classes.forEach((k, i) => { if (k.hitDiceUsed > 0) send({op:'hitDice', index:i, used:0}); });
-}
-function spendHitDie(i) {
-  const k = sheet.character.classes[i];
-  send({op:'hitDice', index:i, used:k.hitDiceUsed + 1});
-  const con = derive(sheet.character).modifiers[2];
-  roll('1d' + k.hitDie + (con ? sign(con) : ''), 'Hit die');
 }
 
 // A spell's slotless casts: its own uses or a linked resource's ({left, max, name}); null = unlimited.
@@ -3927,6 +3941,8 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         r.rollLabel = text(j, "label", 80);
         r.rollInTaleSpire = j.value("taleSpire", false);
         r.rollWithoutEffects = j.value("companion", false);
+        r.rollHeals = j.value("heal", false);
+        if (r.rollHeals) r.rollWithoutEffects = true; // hit dice: no roll bonuses
         if (r.rollFormula.empty()) return PlayerActionResult{};
         if (readNumber(j, "target", n) && n > 0) {
             r.rollTarget = n;

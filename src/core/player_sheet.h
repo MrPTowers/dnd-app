@@ -75,6 +75,7 @@ struct PlayerActionResult {
     std::optional<int> initiative;      // the player entered their initiative (for the encounter)
     bool rollWithoutEffects = false;    // a companion's roll: the character's active effects don't apply
     std::string questTitle, questNote;  // a note for the party's quest board (core/quests.h)
+    bool rollHeals = false;             // hit dice on a short rest: the total heals the character
 };
 
 // A player's change to their sheet: records what differs from `before` in c.playerChanges (with the

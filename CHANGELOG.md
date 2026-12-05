@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.10 - 2026-12-05
+
+- Short rest hit dice, D&D Beyond style (#293):
+  - Each class shows its hit dice as boxes, with the die and total ("Druid (Hit Die: 1d8+4 · Total: 5)").
+  - Click a box to choose how many dice to spend. Spent dice are greyed out.
+  - Take Short Rest rolls the chosen dice and applies the healing, then finishes the rest. Reset clears the choice.
+  - Works on the character sheet, in Party short rest and on the player page.
+  - The player page heals automatically now, also while the app is closed, where the cloud rolls the dice and the app reads the total back later.
+
 ## 0.38.9 - 2026-12-05
 
 - Roll log (#294): the sheet's Rolls panel has a broom button that clears one character's rolls or the whole roll log, after asking. Cleared rolls leave the roll history, the sheets and the players' shared feed. The history drawer still has its own Clear, with Undo.

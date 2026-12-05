@@ -593,3 +593,10 @@ TEST(player_sheet_quest_note) {
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"questNote","quest":"The bridge","text":"  "})").valid);
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"questNote","text":"x"})").valid);
 }
+
+TEST(player_sheet_hit_dice_heal_roll) {
+    dnd::Character c;
+    auto r = dnd::applyPlayerAction(c, R"j({"op":"roll","formula":"2d8+4","label":"Hit dice (Druid)","heal":true})j");
+    CHECK(r.valid && r.rollHeals && r.rollWithoutEffects && r.rollFormula == "2d8+4");
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"roll","formula":"1d20"})").rollHeals);
+}
