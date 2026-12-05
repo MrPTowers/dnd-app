@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.9 - 2026-12-05
+
+- Roll log (#294): the sheet's Rolls panel has a broom button that clears one character's rolls or the whole roll log, after asking. Cleared rolls leave the roll history, the sheets and the players' shared feed. The history drawer still has its own Clear, with Undo.
+
 ## 0.38.8 - 2026-12-04
 
 - DM sheet: a single "+ Effect" button opens a window with two tabs (#292). "From the list" applies a common effect in one click, with hover text that shows what it does. "Custom" has the form for your own effects.

@@ -49,6 +49,11 @@ const std::deque<HistoryEntry>& History() { return entries(); }
 
 void ClearHistory() { entries().clear(); }
 
+void RemoveHistoryIf(const std::function<bool(const HistoryEntry&)>& drop) {
+    auto& list = entries();
+    list.erase(std::remove_if(list.begin(), list.end(), drop), list.end());
+}
+
 void RestoreHistory(std::deque<HistoryEntry> list) {
     entries() = std::move(list);
     while (entries().size() > kMaxEntries) entries().pop_back();

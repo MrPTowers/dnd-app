@@ -3,6 +3,7 @@
 #include "core/dice_roller.h"
 
 #include <deque>
+#include <functional>
 #include <string>
 
 namespace MyApp {
@@ -24,6 +25,8 @@ void PushHistory(const std::string& pageId, const std::string& icon, const std::
                  bool hidden = false);
 const std::deque<HistoryEntry>& History();
 void ClearHistory();
+// Removes the entries `drop` returns true for (one character's rolls, say).
+void RemoveHistoryIf(const std::function<bool(const HistoryEntry&)>& drop);
 // Where a roll goes: the Settings choice (Default), or a one-off override.
 enum class RollTarget { Default, App, TaleSpire };
 bool RollsGoToTaleSpire(RollTarget target = RollTarget::Default);
