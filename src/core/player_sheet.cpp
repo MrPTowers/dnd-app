@@ -2111,6 +2111,13 @@ function campaignPage() {
       esc(['Level ' + d.level + ' ' + d.classLine, c.species, c.player ? 'played by ' + c.player : ''].filter(Boolean).join(' · ')) + '</span></div>';
   }
   if (!party.length) h += '<p class="muted">No characters yet.</p>';
+  // The party's numbers over the campaign (the DM's app counts them as you play).
+  const st = (view && view.stats) || [];
+  if (st.length) {
+    h += '<h2>Party stats</h2><table><tr><th>Character</th><th>Nat 20</th><th>Nat 1</th><th>Damage</th><th>Biggest hit</th><th>Kills</th><th>Gold</th></tr>' +
+      st.map(x => '<tr><td>' + esc(x.name) + '</td><td>' + x.nat20 + '</td><td>' + x.nat1 + '</td><td>' + x.damage + '</td><td>' + x.biggestHit + '</td><td>' + x.kills + '</td><td>' + x.gold + ' gp</td></tr>').join('') +
+      '</table>';
+  }
   return h;
 }
 function render() {

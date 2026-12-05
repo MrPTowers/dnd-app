@@ -1323,7 +1323,9 @@ void DrawPendingDamage(EncounterPageState& s) {
         ImGui::SameLine();
         ImGui::BeginDisabled(!target);
         if (ui::PrimaryButton("Apply")) {
+            const bool wasDown = target->isDefeated();
             dealDamage(s, *target, d.amount, d.type);
+            if (!wasDown && target->isDefeated() && !target->isPlayer) RecordKill(d.who);
             logEvent(s, d.who + " deals " + std::to_string(d.amount) + (d.type.empty() ? "" : " " + d.type) +
                             " damage to " + target->name);
             done = static_cast<int>(i);

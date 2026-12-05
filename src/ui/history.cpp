@@ -1,4 +1,5 @@
 #include "ui/history.h"
+#include "ui/tools.h"
 
 #include "core/text.h"
 
@@ -43,6 +44,7 @@ void PushHistory(const std::string& pageId, const std::string& icon, const std::
     auto& list = entries();
     list.push_front({nowHHMM(), icon, tool, text, pageId, hidden, "", ""});
     if (list.size() > kMaxEntries) list.pop_back();
+    if (tool == "Dice") RecordRollStats(text); // the characters' natural 20s and 1s and damage
 }
 
 const std::deque<HistoryEntry>& History() { return entries(); }
@@ -97,6 +99,7 @@ bool FillTaleSpireResult(const std::string& name, const std::string& text, const
         e.text = text;
         e.taleSpireRoll = rollId;
         e.awaitingResult.clear();
+        if (e.tool == "Dice") RecordRollStats(text); // its result is in now
         return true;
     }
     return false;

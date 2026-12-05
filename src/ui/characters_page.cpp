@@ -3,6 +3,7 @@
 // notes). Everything is editable; changes are saved to the character file shortly after.
 
 #include "core/campaign.h"
+#include "core/campaign_stats.h"
 #include "core/character.h"
 #include "core/character_pdf.h"
 #include "core/companion.h"
@@ -3926,7 +3927,10 @@ int GiveCoinsToCharacters(const std::vector<std::string>& names, const std::arra
         const bool share = std::find(names.begin(), names.end(), c.name) != names.end();
         const bool rest = c.name == extraTo;
         if (!share && !rest) continue;
-        for (std::size_t k = 0; k < 5; ++k) c.coins[k] += (share ? each[k] : 0) + (rest ? extra[k] : 0);
+        std::array<int, 5> got{};
+        for (std::size_t k = 0; k < 5; ++k) got[k] = (share ? each[k] : 0) + (rest ? extra[k] : 0);
+        for (std::size_t k = 0; k < 5; ++k) c.coins[k] += got[k];
+        RecordGold(c.name, dnd::coinsInCopper(got[0], got[1], got[2], got[3], got[4]));
         saveNow(s, c, i, false);
         ++saved;
     }

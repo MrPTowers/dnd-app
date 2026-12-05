@@ -216,6 +216,12 @@ void RevealImageHandout(const std::string& absolutePath, bool showNow);
 void DrawRevealedHandouts();
 // Keeps a text handout for everyone (made player-safe), updating the one shared before under the same
 // `key` (e.g. "<session note>#Recap"); `showNow` pops it open on the players' pages.
+// Campaign stats (campaign_stats.cpp): a roll from the history, a kill, coins received (copper).
+void RecordRollStats(const std::string& text);
+void RecordKill(const std::string& who);
+void RecordGold(const std::string& who, long long copper);
+std::string CampaignStatsPageJson(); // for the players' Campaign tab
+void DrawCampaignStats();            // the Campaign page card
 // A stored in-game date ("1-01-14 08:00") in the world calendar's words; as stored without a calendar.
 std::string FormatGameDate(const std::string& stored);
 void ShareTextHandout(const std::string& title, const std::string& markdown, const std::string& key, bool showNow);

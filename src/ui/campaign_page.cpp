@@ -831,6 +831,10 @@ void DrawCampaignPage(ToolContext& ctx) {
     ui::BeginCard("timeline", "Timeline", ICON_FA_CLOCK_ROTATE_LEFT);
     DrawTimeline(ctx);
     ui::EndCard();
+    ImGui::Spacing();
+    ui::BeginCard("stats", "Party stats", ICON_FA_CHART_BAR);
+    DrawCampaignStats();
+    ui::EndCard();
     ImGui::EndChild();
     if (twoColumns) ImGui::SameLine();
     ImGui::BeginChild("##right", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
