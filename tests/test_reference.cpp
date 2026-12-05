@@ -139,3 +139,51 @@ TEST(reference_feat_prerequisite_and_increase) {
     CHECK(pre == "Level 4, Strength or Constitution 13+, Dwarf, Alert feat, A fire spirit's blessing");
     CHECK(asi == "+1 Strength or Constitution (up to 30)");
 }
+
+TEST(reference_facet_filters_and_tags) {
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, R"({
+      "spell":[
+        {"name":"Fireball","source":"PHB","level":3,"school":"V","components":{"v":true,"s":true,"m":"bat guano"},
+         "duration":[{"type":"instant"}],"damageInflict":["fire"],"classes":{"fromClassList":[{"name":"Wizard"},{"name":"Sorcerer"}]}},
+        {"name":"Hold Person","source":"PHB","level":2,"school":"E","components":{"v":true,"s":true},
+         "duration":[{"type":"timed","concentration":true}],"conditionInflict":["paralyzed"],"classes":{"fromClassList":[{"name":"Wizard"},{"name":"Bard"}]}},
+        {"name":"Cure Wounds","source":"PHB","level":1,"school":"A","components":{"v":true,"s":true},
+         "duration":[{"type":"instant"}],"classes":{"fromClassList":[{"name":"Bard"},{"name":"Cleric"}]}}],
+      "item":[{"name":"Cloak of Elvenkind","source":"DMG","type":"W","rarity":"uncommon","reqAttune":true},
+              {"name":"Rope","source":"PHB","type":"G","rarity":"none"}],
+      "feat":[{"name":"Tough","source":"PHB","entries":["HP."]},
+              {"name":"Actor","source":"PHB","ability":[{"cha":1}],"entries":["Acting."]},
+              {"name":"War Caster","source":"PHB","prerequisite":[{"spellcasting":true}],"entries":["Casting."]}]})");
+    using F = std::map<std::string, dnd::RefFacet>;
+    const auto count = [&](dnd::RefKind k, const std::string& q, const F& f) {
+        return dnd::searchReferenceFacets(data, k, q, 0, f).size();
+    };
+    const auto S = dnd::RefKind::Spell;
+    // Facets from the data.
+    const auto* fireball = data.find(S, "Fireball");
+    CHECK(fireball && dnd::refFacetValues(*fireball, "components").size() == 3 &&
+          dnd::refFacetValues(*fireball, "damage") == std::vector<std::string>{"Fire"});
+    // OR (any) and AND (all) on a list facet, and exclusion.
+    dnd::RefFacet bardOrWizard{{"Bard", "Wizard"}, {}, false};
+    CHECK(count(S, "", {{"class", bardOrWizard}}) == 3);
+    bardOrWizard.matchAll = true;
+    CHECK(count(S, "", {{"class", bardOrWizard}}) == 1);            // Hold Person
+    CHECK(count(S, "", {{"class", {{}, {"Wizard"}, false}}}) == 1); // Cure Wounds
+    CHECK(count(S, "", {{"concentration", {{"Yes"}, {}, false}}}) == 1);
+    CHECK(count(S, "", {{"conditions", {{"Paralyzed"}, {}, false}}}) == 1);
+    CHECK(count(S, "", {{"source", {{"XPHB"}, {}, false}}}) == 0);
+    // Tag search: key:value tags, and a plain word that names a facet value.
+    CHECK(count(S, "damage:fire", {}) == 1);
+    CHECK(count(S, "class:bard level:1", {}) == 1);
+    CHECK(count(S, "evocation", {}) == 1);
+    CHECK(count(S, "cure", {}) == 1);
+    const auto q = dnd::parseRefQuery(R"(school:"abjuration" heal me)", S);
+    CHECK(q.text == "heal me" && q.tags.size() == 1 && q.tags[0].first == "school" && q.tags[0].second == "abjuration");
+    CHECK(dnd::parseRefQuery("nope:x", S).tags.empty());
+    // Items: attunement; feats: ability bonus, prerequisite, none.
+    CHECK(count(dnd::RefKind::Item, "attunement:\"requires attunement\"", {}) == 1);
+    CHECK(count(dnd::RefKind::Feat, "", {{"abilityBonus", {{"Charisma"}, {}, false}}}) == 1);
+    CHECK(count(dnd::RefKind::Feat, "", {{"prereq", {{"None"}, {}, false}}}) == 2);
+    CHECK(count(dnd::RefKind::Feat, "", {{"prereq", {{"Spellcasting"}, {}, false}}}) == 1);
+}

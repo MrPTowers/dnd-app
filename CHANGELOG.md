@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.21 - 2026-12-05
+
+- Reference: a 5etools-style Filters panel for every kind. Source books plus kind-specific groups:
+  - spells: level, school, class, components, damage type, conditions, concentration, ritual;
+  - items: type, rarity, attunement;
+  - monsters: CR, type, size, environment;
+  - feats: category, ability bonus, prerequisite, benefits.
+  Click a value to include it and again to exclude it. Each group has All / Clear / None / Default, and AND / OR for groups where an entry can have several values. Active filters show as removable chips (#291).
+- Reference search works like D&D Beyond's tag search: a word that names a type, rarity, school or damage type finds those entries ("evocation", "rare"), and tags narrow the search: school:evocation, cr:5, damage:fire, source:XPHB, type:"wondrous item" (#291).
+
 ## 0.38.20 - 2026-12-05
 
 - Items: the attune checkbox shows only on items that require attunement (from D&D Beyond, the item's effect or the 5etools data). A new Attunement view in the inventory, like D&D Beyond's, on the sheet and the player page: three slots with Unattune, then the items you could attune to (#297).
