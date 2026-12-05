@@ -26,6 +26,8 @@ const std::vector<std::string>& dataListingFolders();
 // files the app uses.
 std::vector<RemoteFile> parseDataListing(const std::string& json, const std::string& folder);
 bool isWantedDataFile(const std::string& path);
+// Book and adventure texts: downloaded the first time they're opened, then kept up to date.
+bool isOnDemandDataFile(const std::string& path);
 
 // manifest.json in the data folder: the hash of every downloaded file and the last check time.
 struct DataManifest {

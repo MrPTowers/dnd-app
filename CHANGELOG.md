@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.43.4 - 2026-12-05
+
+- A Books tab in the Reference (next to Quick reference) to read the rulebooks and adventures, like D&D Beyond's book reader. It lists every 5etools rulebook (core rules, supplements, settings, DM screens) and adventure, grouped and in publication order; hover one for its year, author and, for adventures, the levels and storyline. A book's text downloads the first time you open it (once, from the same place as the rest of the 5etools data) and Update data keeps it current afterwards. Reading shows one chapter at a time with Previous / Next, and the contents on the left (chapters and their sections) jump to a section. Read-aloud boxes in adventures get a green bar, and the spells, monsters and items printed in a book show as their full cards. Two searches: the one above the book list finds books, chapters and sections in every book (even ones not downloaded yet), and the one inside a book searches its whole text and lists each match with the words around it; picking one jumps there and highlights it. Links in the text ("{@book}" references to other chapters and books included) open what they point to, and Back returns to the same spot in the book. Hovering a link anywhere in the app (the Reference, stat blocks, character sheets...) now shows the entry's card, like D&D Beyond's tooltips, instead of just its name; click it to open it. With the new tab, the Reference's tabs show icons (names on hover) when the window is too narrow for all the names, instead of cutting them (#254).
+
 ## 0.43.3 - 2026-12-05
 
 - The Campaign page's party buttons (New character, Import from D&D Beyond, Add party to encounter, Short rest, Long rest) wrap onto a new line when the panel is narrow instead of running past its edge (#315).

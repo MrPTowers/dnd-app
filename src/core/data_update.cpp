@@ -17,7 +17,8 @@ namespace fs = std::filesystem;
 using nlohmann::json;
 
 const std::vector<std::string>& dataListingFolders() {
-    static const std::vector<std::string> folders = {"", "spells", "bestiary", "class", "generated"};
+    static const std::vector<std::string> folders = {"",          "spells", "bestiary", "class",
+                                                     "generated", "book",   "adventure"};
     return folders;
 }
 
@@ -41,6 +42,8 @@ bool isWantedDataFile(const std::string& path) {
                                                 "feats.json",
                                                 "optionalfeatures.json",
                                                 "backgrounds.json",
+                                                "books.json",
+                                                "adventures.json",
                                                 "spells/index.json",
                                                 "spells/sources.json",
                                                 "bestiary/index.json",
@@ -50,7 +53,11 @@ bool isWantedDataFile(const std::string& path) {
                                                 "generated/gendata-tables.json"};
     if (exact.count(path) != 0) return true;
     return startsWith(path, "spells/spells-") || startsWith(path, "bestiary/bestiary-") ||
-           startsWith(path, "class/class-");
+           startsWith(path, "class/class-") || isOnDemandDataFile(path);
+}
+
+bool isOnDemandDataFile(const std::string& path) {
+    return endsWith(path, ".json") && (startsWith(path, "book/book-") || startsWith(path, "adventure/adventure-"));
 }
 
 std::vector<RemoteFile> parseDataListing(const std::string& text, const std::string& folder) {
@@ -95,6 +102,8 @@ std::string describeDataChanges(const std::vector<std::string>& paths) {
     for (const auto& p : paths) {
         if (startsWith(p, "bestiary/"))
             add("monsters");
+        else if (isOnDemandDataFile(p) || p == "books.json" || p == "adventures.json")
+            add("books");
         else if (startsWith(p, "spells/"))
             add("spells");
         else if (startsWith(p, "class/"))
@@ -179,6 +188,13 @@ void DataUpdater::run(const std::string& dataDir) {
         if (files.empty()) return fail("GitHub didn't list data/" + folder + " (rate limit? try again later)");
         remote.insert(remote.end(), files.begin(), files.end());
     }
+
+    // Books and adventures are downloaded when first opened: only refresh the ones already here.
+    remote.erase(std::remove_if(remote.begin(), remote.end(),
+                                [&data](const RemoteFile& f) {
+                                    return isOnDemandDataFile(f.path) && !fs::exists(data / fs::u8path(f.path));
+                                }),
+                 remote.end());
 
     // 2. What changed since the last download.
     const fs::path manifestPath = data / "manifest.json";

@@ -8,6 +8,7 @@
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
+#include "ui/reference_view.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/widgets.h"
@@ -125,7 +126,9 @@ void DrawSegments(ToolContext& ctx, const std::vector<dnd::TextSegment>& segment
                     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
                     dl->AddLine(ImVec2(pos.x, pos.y + size.y), ImVec2(pos.x + size.x, pos.y + size.y),
                                 ImGui::GetColorU32(p.accent));
-                    ui::ShowTooltip(("Open " + seg.link.substr(seg.link.find(':') + 1)).c_str());
+                    // The entry's card, like D&D Beyond's hover tooltips (a short delay, so passing over text is calm).
+                    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_NoSharedDelay))
+                        ShowReferenceHoverCard(ctx, seg.link);
                 }
                 if (ImGui::IsItemClicked()) OpenReferenceLink(seg.link);
                 ImGui::PopID();

@@ -185,6 +185,7 @@ void parseInto(const json& e, std::vector<EntryNode>& out) {
         EntryNode n;
         n.kind = EntryNode::Kind::Inset;
         n.name = str(e, "name");
+        if (type == "insetReadaloud") n.meta = R"({"readaloud":true})";
         parseChildren(e, n);
         out.push_back(std::move(n));
     } else if (type == "quote") {
@@ -208,6 +209,12 @@ void parseInto(const json& e, std::vector<EntryNode>& out) {
         std::string ref = str(e, "optionalfeature", str(e, "classFeature", str(e, "subclassFeature", str(e, "feat"))));
         ref = ref.substr(0, ref.find('|'));
         if (!ref.empty()) out.push_back(paragraph("• " + ref));
+    } else if (type == "statblock" && !str(e, "name").empty()) {
+        // A spell, monster or item printed in a book: a link to it (the book reader shows its card).
+        const std::string tag = str(e, "tag", str(e, "prop", "creature"));
+        EntryNode n = paragraph("{@" + tag + " " + str(e, "name") + "|" + str(e, "source") + "}");
+        n.meta = R"({"statblock":true})";
+        out.push_back(std::move(n));
     } else if (type == "image" || type == "gallery" || type == "hr" || type == "flowchart") {
         // not shown
     } else {
