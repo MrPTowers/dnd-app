@@ -2,6 +2,19 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.14 - 2026-12-05
+
+- Manage spells works like D&D Beyond, in the app and on the player page (#295):
+  - The Spells tab shows only spells you can cast: cantrips, prepared and always-prepared spells, and a known caster's spells. The prepared checkbox and dot are gone. Unprepared spellbook spells appear only in Manage spells.
+  - Manage spells is a side panel. In the app it replaces the Rolls column while open. On the player page it slides in, full screen on phones.
+  - The panel shows the spell slots, then for each class:
+    - The spells on the sheet (Prepared, Known or Spellbook), with a count and limit and Unprepare, Delete or Always prepared on each.
+    - The class's spell list, to Prepare, Learn or add to the spellbook.
+  - The class list shows 2014 and 2024 spells together, tagging 2014 spells "Legacy", with a Both / 2024 / 2014 filter. A spell from the other edition keeps its own rules text.
+  - Click a spell to read its details.
+  - Spells from feats and species are listed under From features.
+- The Spells tab tags 2014 spells "Legacy" on 2024 characters.
+
 ## 0.38.13 - 2026-12-05
 
 - Player page fixes:

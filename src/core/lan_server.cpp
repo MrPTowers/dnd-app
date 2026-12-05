@@ -271,6 +271,7 @@ bool LanServer::start(int port, std::string& error) {
                 site.feedJson = feed_;
                 site.levelUpJson = levelUp_;
                 site.builderJson = builder_;
+                site.spellsJson = spells_;
                 site.portraitsJson = portraits_;
                 site.handoutImages = handoutImages_;
             }
@@ -317,10 +318,12 @@ void LanServer::setHandoutImages(std::map<std::string, std::string> images) {
 }
 
 void LanServer::setLevelUpData(std::shared_ptr<const std::string> json) {
-    auto [levelUp, builder] = splitBuilderData(std::move(json));
+    auto [withSpells, builder] = splitBuilderData(std::move(json));
+    auto [levelUp, spells] = splitSpellInfo(std::move(withSpells));
     const std::lock_guard<std::mutex> lock(mutex_);
     levelUp_ = std::move(levelUp);
     builder_ = std::move(builder);
+    spells_ = std::move(spells);
 }
 
 void LanServer::setRollFeed(std::string json) {

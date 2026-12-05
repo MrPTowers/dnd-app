@@ -226,3 +226,23 @@ TEST(builder_draft_class_in_full) {
             for (const auto& f : k["features"]) extra |= f["name"] == "Extra Attack";
     CHECK(extra);
 }
+
+TEST(manage_spells_lists_both_editions_and_details) {
+    const auto data = sampleData();
+    dnd::Character mage;
+    mage.edition = 2014;
+    mage.classes = {{"Mage", "", 3, 6, 0}};
+    mage.abilities[3] = 16; // INT +3
+    const auto all = std::make_shared<const std::string>(dnd::levelUpDataJson(data, {mage}));
+    auto j = nlohmann::json::parse(*all);
+    // Both editions' lists, each spell with its Legacy flag (homebrew counts as 2014 here).
+    CHECK(j["spells"].contains("2014|Mage") && j["spells"].contains("2024|Mage"));
+    CHECK(j["spells"]["2014|Mage"][0].size() == 3 && j["spells"]["2014|Mage"][0][2] == 1);
+    CHECK(j.contains("spellInfo") && j["spellInfo"].contains("2014|Spark"));
+    const auto [rest, info] = dnd::splitSpellInfo(all);
+    CHECK(info && rest && rest->find("spellInfo") == std::string::npos);
+    CHECK(nlohmann::json::parse(*info).contains("2014|Blaze"));
+    const auto spells = dnd::classSpells(data, "Mage", 2014);
+    CHECK(spells.size() == 2 && spells[1].name == "Blaze" && spells[1].level == 3 && spells[1].edition == 2014);
+    CHECK(dnd::classSpellLimit(data, mage, mage.classes[0]) == 6); // level 3 + INT 3
+}

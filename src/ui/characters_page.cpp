@@ -116,7 +116,12 @@ struct SheetState {
     int offlineChanges = 0;                         // players' changes from while the app was closed, not yet announced
     std::unique_ptr<pfd::open_file> portraitPicker; // the DM choosing a portrait
     std::string portraitFor;                        // ...for this character
-    bool feedOpen = true;                           // the roll feed beside the sheet
+    bool manageSpells = false;                      // the Manage spells sidebar (in place of the rolls)
+    std::string manageQuery, manageDetails;         // its search; the spell row opened ("ed|name")
+    int manageEdition = 0;                          // 0 = both, else 2014 or 2024
+    std::map<std::string, std::vector<dnd::ClassSpell>> classLists; // "ed|class" -> its spells
+    std::size_t classListsAt = 0;                                   // the reference data size they were read at
+    bool feedOpen = true;                                           // the roll feed beside the sheet
     // Party overview and the encounter sync
     bool partyView = false;
     bool partyWindow = false;
@@ -1277,7 +1282,7 @@ void DrawCustomRolls(SheetState& s, dnd::Character& c) {
     }
 }
 
-const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name);
+const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name, int edition = 0);
 void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx);
 
 enum ActionFilter { kAll, kAttack, kAction, kBonus, kReaction, kOther, kLimited };
@@ -1456,7 +1461,7 @@ void DrawActions(SheetState& s, dnd::Character& c) {
         for (std::size_t i = 0; i < c.spells.size(); ++i) {
             const auto& sp = c.spells[i];
             if (sp.level > 0 && !sp.prepared && !sp.alwaysPrepared && dnd::spellCasterKind(c, sp) != "known") continue;
-            const auto& row = spellRow(s, c, sp.name);
+            const auto& row = spellRow(s, c, sp.name, dnd::spellEdition(c, sp));
             if (!row.found || row.dice.empty() || (!row.attack && row.save.empty())) continue;
             const dnd::Activation a = dnd::activationOf(row.time);
             if (filter == kAction && a != dnd::Activation::Action) continue;
@@ -1552,7 +1557,7 @@ void DrawActions(SheetState& s, dnd::Character& c) {
         const int spellAttack = c.spellAttackBonus();
         for (const std::size_t idx : attackSpells) {
             const auto& sp = c.spells[idx];
-            const auto& row = spellRow(s, c, sp.name);
+            const auto& row = spellRow(s, c, sp.name, dnd::spellEdition(c, sp));
             const float em = ImGui::GetFontSize();
             ImGui::PushID(static_cast<int>(idx) + 2000);
             ImGui::TableNextRow();
@@ -1692,13 +1697,13 @@ void castRolls(const dnd::Character& c, const dnd::CharacterSpell& spell, int sl
         playerRolls->push_back("Cast " + cast);
         LogCombatEvent(c.name + " casts " + cast);
     }
-    const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition);
+    const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, dnd::spellEdition(c, spell));
     if (!entry) return;
     if (mentions(entry->body, "spell attack")) roll(c, spell.name + " attack", d20(c.spellAttackBonus()), playerRolls);
     if (const std::string dice = firstDice(entry->body); !dice.empty()) roll(c, spell.name, dice, playerRolls);
 }
 
-const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name);
+const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name, int edition);
 
 void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spell, int slotLevel, int freeIndex = -1) {
     if (freeIndex >= 0) { // without a slot: spends one of its uses or one from its resource
@@ -1716,7 +1721,7 @@ void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spel
         }
         markDirty(s);
     }
-    if (spellRow(s, c, spell.name).concentration && c.concentration != spell.name) {
+    if (spellRow(s, c, spell.name, dnd::spellEdition(c, spell)).concentration && c.concentration != spell.name) {
         if (!c.concentration.empty()) Toast(c.name + " stops concentrating on " + c.concentration, ToastKind::Info);
         dnd::endConcentration(c);
         c.concentration = spell.name;
@@ -1813,12 +1818,13 @@ void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx) {
 }
 
 // The spells table's columns for one spell (cached; empty until the 5etools data has it).
-const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name) {
-    const std::string key = name + "|" + std::to_string(c.edition);
+const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name, int edition) {
+    if (edition == 0) edition = c.edition;
+    const std::string key = name + "|" + std::to_string(edition);
     auto it = s.spellRows.find(key);
     if (it != s.spellRows.end() && it->second.found) return it->second;
     SheetState::SpellRow row;
-    if (const dnd::RefEntry* e = FindReferenceEntry(dnd::RefKind::Spell, name, c.edition)) {
+    if (const dnd::RefEntry* e = FindReferenceEntry(dnd::RefKind::Spell, name, edition)) {
         row.found = true;
         for (const auto& [k, v] : e->facts) {
             if (k == "Casting Time") row.time = v;
@@ -1894,35 +1900,21 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         if (!c.spellcastingAbility.empty()) ImGui::SameLine(0, em * 2);
         ui::SearchBox("##spellsearch", s.spellSearch, "Search spells...", em * 14);
     }
-    // Prepared casters and Wizards: how many they have prepared (2014 also shows the limit).
-    for (const auto& k : c.classes) {
-        const std::string kind = dnd::casterKind(k.name);
-        if (kind != "prepared" && kind != "spellbook") continue;
-        int count = 0;
-        for (const auto& sp : c.spells)
-            if (sp.level > 0 && sp.prepared && !sp.alwaysPrepared &&
-                (c.classes.size() == 1 || dnd::equalsIgnoreCase(sp.source, k.name)))
-                ++count;
-        std::string line = k.name + ": " + std::to_string(count);
-        if (c.edition != 2024 && !c.spellcastingAbility.empty()) {
-            const auto key = std::find(dnd::kAbilityKeys.begin(), dnd::kAbilityKeys.end(), c.spellcastingAbility);
-            if (key != dnd::kAbilityKeys.end()) {
-                const auto a = static_cast<dnd::Ability>(key - dnd::kAbilityKeys.begin());
-                line += " / " + std::to_string(dnd::preparedSpellCount(k.name, k.level, c.modifier(a)));
-            }
-        }
-        line += kind == "spellbook" ? " prepared from the spellbook" : " prepared";
-        ImGui::TextColored(p.textMuted, "%s", line.c_str());
-        ui::Tooltip(kind == "spellbook"
-                        ? "Wizards copy spells into the spellbook and prepare from it after a long rest."
-                        : "Prepared casters can prepare any spell on their class list after a long rest.");
+    if (!c.spells.empty() || !c.spellcastingAbility.empty()) {
+        ImGui::SameLine(0, em * 2);
+        if (ImGui::Button(ICON_FA_BOOK_OPEN " Manage spells")) s.manageSpells = !s.manageSpells;
+        ui::Tooltip("Prepare, learn and remove spells from the class lists (both editions), like D&D Beyond");
     }
-    const auto shown = [&s](const dnd::CharacterSpell& sp) {
-        return s.spellSearch.empty() || dnd::containsIgnoreCase(sp.name, s.spellSearch);
+    // Only what can be cast: cantrips, prepared and always-prepared spells, a known caster's spells.
+    // The rest (a Wizard's unprepared spellbook) lives in Manage spells.
+    const auto shown = [&s, &c](const dnd::CharacterSpell& sp) {
+        const bool ready = sp.level == 0 || sp.prepared || sp.alwaysPrepared || dnd::spellCasterKind(c, sp) == "known";
+        return ready && (s.spellSearch.empty() || dnd::containsIgnoreCase(sp.name, s.spellSearch));
     };
     std::vector<int> levels;
     levels.reserve(c.spells.size() + 9);
-    for (const auto& sp : c.spells) levels.push_back(sp.level);
+    for (const auto& sp : c.spells)
+        if (shown(sp)) levels.push_back(sp.level);
     for (int i = 0; i < 9; ++i)
         if (c.slotsMax[static_cast<std::size_t>(i)] > 0 || (c.pactSlots > 0 && c.pactLevel == i + 1))
             levels.push_back(i + 1);
@@ -1950,8 +1942,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         int openIdx = -1;
         const bool any = std::any_of(c.spells.begin(), c.spells.end(),
                                      [&](const auto& sp) { return sp.level == level && shown(sp); });
-        if (any && ImGui::BeginTable("spells", 8, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em * 1.4f);
+        if (any && ImGui::BeginTable("spells", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.4f);
             ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthStretch, 1.1f);
             ImGui::TableSetupColumn("Range", ImGuiTableColumnFlags_WidthStretch, 1.1f);
@@ -1963,16 +1954,9 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
             for (std::size_t idx = 0; idx < c.spells.size(); ++idx) {
                 auto& spell = c.spells[idx];
                 if (spell.level != level || !shown(spell)) continue;
-                const auto& row = spellRow(s, c, spell.name);
+                const auto& row = spellRow(s, c, spell.name, dnd::spellEdition(c, spell));
                 ImGui::PushID(static_cast<int>(idx));
                 ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                if (spell.level > 0 && dnd::spellCasterKind(c, spell) != "known") { // known spells are always ready
-                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
-                    if (ImGui::Checkbox("##prep", &spell.prepared)) markDirty(s);
-                    ImGui::PopStyleVar();
-                    ui::Tooltip(spell.alwaysPrepared ? "Always prepared" : "Prepared");
-                }
                 ImGui::TableNextColumn();
                 const bool open = s.openSpell == spell.name;
                 if (ImGui::Selectable((spell.name + "##name").c_str(), open, ImGuiSelectableFlags_AllowOverlap))
@@ -1983,6 +1967,12 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
                         p.textMuted, "%s",
                         (row.school + (row.school.empty() || spell.source.empty() ? "" : " \xc2\xb7 ") + spell.source)
                             .c_str());
+                    line = true;
+                }
+                if (dnd::spellEdition(c, spell) == 2014 && c.edition == 2024) {
+                    if (line) ImGui::SameLine(0, em * 0.5f);
+                    ImGui::TextColored(p.textMuted, "\xc2\xb7 Legacy");
+                    ui::Tooltip("A 2014 spell (D&D Beyond calls these Legacy)");
                     line = true;
                 }
                 DrawSpellBadges(row, line);
@@ -2020,7 +2010,8 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         if (openIdx >= 0) { // the open spell's full text, under its level's table
             const auto& spell = c.spells[static_cast<std::size_t>(openIdx)];
             ui::BeginCard("spell_text", spell.name.c_str());
-            if (const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition)) {
+            if (const dnd::RefEntry* entry =
+                    FindReferenceEntry(dnd::RefKind::Spell, spell.name, dnd::spellEdition(c, spell))) {
                 if (!entry->subtitle.empty()) ImGui::TextColored(p.textMuted, "%s", entry->subtitle.c_str());
                 for (const auto& [k, v] : entry->facts) ImGui::TextWrapped("%s: %s", k.c_str(), v.c_str());
                 DrawEntryNodes(ctx, entry->body, c.name);
@@ -2120,7 +2111,8 @@ void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         }
         if (open) {
             ImGui::Indent();
-            if (const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition)) {
+            if (const dnd::RefEntry* entry =
+                    FindReferenceEntry(dnd::RefKind::Spell, spell.name, dnd::spellEdition(c, spell))) {
                 if (!entry->subtitle.empty()) ImGui::TextColored(p.textMuted, "%s", entry->subtitle.c_str());
                 for (const auto& [k, v] : entry->facts) ImGui::TextWrapped("%s: %s", k.c_str(), v.c_str());
                 DrawEntryNodes(ctx, entry->body, c.name);
@@ -2144,7 +2136,8 @@ void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         if ((ImGui::Button("Add") || enter) && !dnd::trim(s.newSpell).empty()) {
             dnd::CharacterSpell spell;
             spell.name = dnd::trim(s.newSpell);
-            if (const dnd::RefEntry* e = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition)) {
+            if (const dnd::RefEntry* e =
+                    FindReferenceEntry(dnd::RefKind::Spell, spell.name, dnd::spellEdition(c, spell))) {
                 spell.name = e->name;
                 const auto it = e->filters.find("level");
                 if (it != e->filters.end()) spell.level = std::atoi(it->second.c_str());
@@ -3803,10 +3796,11 @@ void CharactersTick() {
     for (const auto& c : s.characters) {
         std::map<std::string, std::string> spellText;
         for (const auto& spell : c.spells) {
-            const std::string key = spell.name + "|" + std::to_string(c.edition);
+            const std::string key = spell.name + "|" + std::to_string(dnd::spellEdition(c, spell));
             auto cached = s.spellText.find(key);
             if (cached == s.spellText.end()) {
-                const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, c.edition);
+                const dnd::RefEntry* entry =
+                    FindReferenceEntry(dnd::RefKind::Spell, spell.name, dnd::spellEdition(c, spell));
                 cached = s.spellText.emplace(key, entry ? dnd::referenceNoteText(*entry) : "").first;
             }
             if (!cached->second.empty()) spellText[spell.name] = cached->second;
@@ -3867,6 +3861,257 @@ void CharactersTick() {
     CloudPublishParty(party, feed);
     SetPlayerParty(std::move(party));
     SetRollFeed(feed);
+}
+
+// Manage spells, D&D Beyond style, in place of the rolls column: the slots; per class the spells on the
+// sheet (prepared / known / spellbook, with Unprepare or Delete) and the class list in both editions
+// (2014 spells tagged Legacy, with a filter) to Prepare, Learn or copy into the spellbook. A spell's
+// name opens its details.
+void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float width) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    ui::BeginPanel("manage_spells", ImVec2(width, 0));
+    ui::SectionLabel(ICON_FA_BOOK_OPEN "  Manage spells");
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+    if (ui::IconButton(ICON_FA_XMARK, "Close (back to the rolls)")) s.manageSpells = false;
+    std::string slots;
+    for (std::size_t i = 0; i < 9; ++i)
+        if (c.slotsMax[i] > 0)
+            slots += std::to_string(i + 1) + ": " + std::to_string(c.slotsMax[i] - c.slotsUsed[i]) + "/" +
+                     std::to_string(c.slotsMax[i]) + "   ";
+    if (c.pactSlots > 0)
+        slots += "Pact " + std::to_string(c.pactLevel) + ": " + std::to_string(c.pactSlots - c.pactUsed) + "/" +
+                 std::to_string(c.pactSlots);
+    if (!slots.empty()) ImGui::TextColored(p.textMuted, "Spell slots  %s", slots.c_str());
+    static const std::pair<int, const char*> editions[] = {{0, "Both"}, {2024, "2024"}, {2014, "2014 (Legacy)"}};
+    for (const auto& [ed, label] : editions) {
+        if (ed != 0) ImGui::SameLine();
+        ImGui::PushID(ed);
+        if (ui::Chip(label, s.manageEdition == ed ? p.accent : p.textMuted)) s.manageEdition = ed;
+        ImGui::PopID();
+    }
+    ui::SearchBox("##managesearch", s.manageQuery, "Search spells...", -1);
+    const dnd::ReferenceData* data = LoadedReference();
+    if (!data) {
+        ImGui::TextColored(p.textMuted, "Load the 5etools data in Settings for the class spell lists.");
+        ui::EndPanel();
+        return;
+    }
+    if (s.classListsAt != data->entries.size()) {
+        s.classLists.clear();
+        s.classListsAt = data->entries.size();
+    }
+    const auto listOf = [&](int ed, const std::string& cls) -> const std::vector<dnd::ClassSpell>& {
+        const std::string key = std::to_string(ed) + "|" + dnd::toLower(cls);
+        auto it = s.classLists.find(key);
+        if (it == s.classLists.end()) it = s.classLists.emplace(key, dnd::classSpells(*data, cls, ed)).first;
+        return it->second;
+    };
+    int top = c.pactSlots > 0 ? c.pactLevel : 0;
+    for (int l = 1; l <= 9; ++l)
+        if (c.slotsMax[static_cast<std::size_t>(l - 1)] > 0) top = std::max(top, l);
+    const auto matches = [&s](const std::string& name) {
+        return s.manageQuery.empty() || dnd::containsIgnoreCase(name, s.manageQuery);
+    };
+    bool changed = false;
+    // One row: name (opens the details), level, Legacy; then the buttons the caller draws.
+    const auto row = [&](const std::string& id, const std::string& name, int level, int ed) {
+        const std::string key = std::to_string(ed) + "|" + name;
+        const bool open = s.manageDetails == key;
+        ImGui::PushID(id.c_str());
+        // The whole row up to the buttons opens the details; name, then level and Legacy, muted.
+        const float x0 = ImGui::GetCursorPosX(), buttons = ImGui::GetContentRegionMax().x - em * 5.6f;
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        if (ImGui::Selectable("##n", open, ImGuiSelectableFlags_AllowOverlap, ImVec2(buttons - x0 - em * 0.4f, 0)))
+            s.manageDetails = open ? "" : key;
+        ImGui::SameLine();
+        ImGui::SetCursorScreenPos(start);
+        ImGui::TextUnformatted(name.c_str());
+        ImGui::SameLine(0, em * 0.4f);
+        ImGui::TextColored(p.textMuted, "%s%s", level == 0 ? "(Cantrip)" : ("(" + std::to_string(level) + ")").c_str(),
+                           ed == 2014 ? " Legacy" : "");
+        ImGui::SameLine(buttons);
+        return open;
+    };
+    const auto details = [&](const std::string& name, int ed) {
+        ImGui::Indent();
+        if (const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, name, ed)) {
+            if (!entry->subtitle.empty()) ImGui::TextColored(p.textMuted, "%s", entry->subtitle.c_str());
+            for (const auto& [k, v] : entry->facts) ImGui::TextWrapped("%s: %s", k.c_str(), v.c_str());
+            DrawEntryNodes(ctx, entry->body, c.name);
+        } else {
+            ImGui::TextColored(p.textMuted, "No details.");
+        }
+        ImGui::Unindent();
+    };
+    const auto findSpell = [&c](const std::string& name, int ed) {
+        return std::find_if(c.spells.begin(), c.spells.end(), [&](const dnd::CharacterSpell& x) {
+            return dnd::equalsIgnoreCase(x.name, name) && dnd::spellEdition(c, x) == ed;
+        });
+    };
+    int removeAt = -1;
+    std::vector<std::string> classNames;
+    classNames.reserve(c.classes.size());
+    for (const auto& k : c.classes) classNames.push_back(dnd::toLower(k.name));
+    ImGui::BeginChild("manage_body", ImVec2(0, 0));
+    for (const auto& k : c.classes) {
+        const std::string kind = dnd::casterKind(k.name);
+        std::vector<dnd::ClassSpell> list;
+        if (s.manageEdition != 2014)
+            for (const auto& x : listOf(2024, k.name))
+                if (x.edition == 2024) list.push_back(x);
+        if (s.manageEdition != 2024)
+            for (const auto& x : listOf(2014, k.name)) list.push_back(x);
+        std::sort(list.begin(), list.end(), [](const dnd::ClassSpell& a, const dnd::ClassSpell& b) {
+            return a.level != b.level ? a.level < b.level : a.name != b.name ? a.name < b.name : a.edition > b.edition;
+        });
+        const auto ofClass = [&](const dnd::CharacterSpell& x) {
+            if (c.classes.size() == 1)
+                return x.source.empty() || dnd::equalsIgnoreCase(x.source, k.name) ||
+                       std::find(classNames.begin(), classNames.end(), dnd::toLower(x.source)) != classNames.end();
+            return dnd::equalsIgnoreCase(x.source, k.name);
+        };
+        std::vector<std::size_t> mine;
+        for (std::size_t i = 0; i < c.spells.size(); ++i)
+            if (ofClass(c.spells[i])) mine.push_back(i);
+        if (list.empty() && mine.empty()) continue;
+        int leveled = 0, prepared = 0;
+        for (const std::size_t i : mine)
+            if (c.spells[i].level > 0 && !c.spells[i].alwaysPrepared) {
+                ++leveled;
+                prepared += c.spells[i].prepared ? 1 : 0;
+            }
+        const int count = kind == "known" ? leveled : prepared;
+        const int limit = dnd::classSpellLimit(*data, c, k);
+        ImGui::PushID(k.name.c_str());
+        ImGui::Spacing();
+        ui::SectionLabel(k.name.c_str());
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextColored(p.textMuted, "%s",
+                           kind == "known" ? "Knows a set number of spells: learns new ones on a level-up."
+                           : kind == "spellbook"
+                               ? "Copies spells into the spellbook, prepares from it after a long rest."
+                           : kind == "prepared" ? "Prepares any spell on the class list after a long rest."
+                                                : "");
+        ImGui::PopTextWrapPos();
+        std::string title = std::string(kind == "known"       ? "Known spells"
+                                        : kind == "spellbook" ? "Spellbook"
+                                                              : "Prepared spells") +
+                            " (" + std::to_string(count) + (limit >= 0 ? " / " + std::to_string(limit) : "") + ")";
+        if (kind == "spellbook") title += " \xc2\xb7 " + std::to_string(leveled) + " in the book";
+        if (limit >= 0 && count > limit) ImGui::PushStyleColor(ImGuiCol_Text, p.warning);
+        const bool sheetOpen = ImGui::CollapsingHeader((title + "###sheet").c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+        if (limit >= 0 && count > limit) ImGui::PopStyleColor();
+        if (sheetOpen) {
+            std::sort(mine.begin(), mine.end(), [&c](std::size_t a, std::size_t b) {
+                return c.spells[a].level != c.spells[b].level ? c.spells[a].level < c.spells[b].level
+                                                              : c.spells[a].name < c.spells[b].name;
+            });
+            for (const std::size_t i : mine) {
+                auto& sp = c.spells[i];
+                if (!matches(sp.name)) continue;
+                const int ed = dnd::spellEdition(c, sp);
+                const bool open = row("m" + std::to_string(i), sp.name, sp.level, ed);
+                if (sp.alwaysPrepared) {
+                    ImGui::TextColored(p.textMuted, "Always");
+                } else if (sp.level == 0 || kind == "known" || kind.empty()) {
+                    if (ImGui::SmallButton("Delete")) removeAt = static_cast<int>(i);
+                } else if (kind == "spellbook") {
+                    if (ImGui::SmallButton(sp.prepared ? "Unprepare" : "Prepare")) {
+                        sp.prepared = !sp.prepared;
+                        changed = true;
+                    }
+                    ImGui::SameLine();
+                    if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) removeAt = static_cast<int>(i);
+                    ui::Tooltip("Remove from the spellbook");
+                } else if (ImGui::SmallButton("Unprepare")) {
+                    removeAt = static_cast<int>(i);
+                }
+                ImGui::PopID();
+                if (open) details(sp.name, ed);
+            }
+            if (mine.empty()) ImGui::TextColored(p.textMuted, "None yet.");
+        }
+        const char* addTitle = kind == "known"       ? "Learn spells"
+                               : kind == "spellbook" ? "Add to the spellbook"
+                                                     : "Prepare spells";
+        if (!list.empty() && ImGui::CollapsingHeader((std::string(addTitle) + " (" + k.name + " list)###list").c_str(),
+                                                     s.manageQuery.empty() ? 0 : ImGuiTreeNodeFlags_DefaultOpen)) {
+            int level = -1;
+            for (std::size_t n = 0; n < list.size(); ++n) {
+                const auto& x = list[n];
+                if (x.level > top || !matches(x.name)) continue;
+                if (x.level != level) {
+                    level = x.level;
+                    ImGui::TextColored(p.textMuted, "%s",
+                                       level == 0 ? "CANTRIPS" : ("LEVEL " + std::to_string(level)).c_str());
+                }
+                const auto it = findSpell(x.name, x.edition);
+                const bool open = row("l" + std::to_string(n), x.name, x.level, x.edition);
+                const auto add = [&](bool prep) {
+                    dnd::CharacterSpell spell;
+                    spell.name = x.name;
+                    spell.level = x.level;
+                    spell.source = k.name;
+                    spell.edition = x.edition == c.edition ? 0 : x.edition;
+                    spell.prepared = prep && x.level > 0;
+                    c.spells.push_back(spell);
+                    changed = true;
+                };
+                if (it != c.spells.end() && it->alwaysPrepared) {
+                    ImGui::TextColored(p.textMuted, "Always");
+                } else if (it != c.spells.end()) {
+                    if (kind == "spellbook" && x.level > 0) {
+                        if (ImGui::SmallButton(it->prepared ? "Unprepare" : "Prepare")) {
+                            it->prepared = !it->prepared;
+                            changed = true;
+                        }
+                    } else {
+                        ImGui::PushStyleColor(ImGuiCol_Text, p.danger);
+                        if (ImGui::SmallButton(x.level == 0 || kind == "known" ? "Delete" : "Unprepare"))
+                            removeAt = static_cast<int>(it - c.spells.begin());
+                        ImGui::PopStyleColor();
+                    }
+                } else if (x.level == 0 || kind == "known" || kind.empty()) {
+                    if (ImGui::SmallButton("Learn")) add(true);
+                } else if (kind == "spellbook") {
+                    if (ImGui::SmallButton("+ Book")) add(false);
+                    ui::Tooltip("Copy it into the spellbook");
+                } else if (ImGui::SmallButton("Prepare")) {
+                    add(true);
+                }
+                ImGui::PopID();
+                if (open) details(x.name, x.edition);
+            }
+        }
+        ImGui::PopID();
+    }
+    // Spells from feats, species and items.
+    bool otherHeader = false;
+    for (std::size_t i = 0; i < c.spells.size(); ++i) {
+        const auto& sp = c.spells[i];
+        if (sp.source.empty() ||
+            std::find(classNames.begin(), classNames.end(), dnd::toLower(sp.source)) != classNames.end() ||
+            !matches(sp.name))
+            continue;
+        if (!otherHeader) {
+            ImGui::Spacing();
+            ui::SectionLabel("From features");
+            otherHeader = true;
+        }
+        const int ed = dnd::spellEdition(c, sp);
+        const bool open = row("o" + std::to_string(i), sp.name, sp.level, ed);
+        ImGui::TextColored(p.textMuted, "%s", sp.alwaysPrepared ? "Always" : sp.source.c_str());
+        ImGui::PopID();
+        if (open) details(sp.name, ed);
+    }
+    ImGui::EndChild();
+    if (removeAt >= 0) {
+        c.spells.erase(c.spells.begin() + removeAt);
+        changed = true;
+    }
+    if (changed) markDirty(s);
+    ui::EndPanel();
 }
 
 // The character's rolls, newest first: the DM's from the sheet and the player's from their page.
@@ -4093,9 +4338,10 @@ void DrawCharactersPage(ToolContext& ctx) {
     ImGui::SameLine();
     const auto selected =
         std::find_if(s.characters.begin(), s.characters.end(), [&s](const auto& c) { return c.name == s.selected; });
-    const float feedWidth = ImGui::GetFontSize() * 16;
-    const bool showFeed = s.feedOpen && !s.partyView && selected != s.characters.end() &&
-                          ImGui::GetContentRegionAvail().x > ImGui::GetFontSize() * 68;
+    const bool managing = s.manageSpells && !s.partyView && selected != s.characters.end();
+    const float feedWidth = ImGui::GetFontSize() * (managing ? 24 : 16);
+    const bool showFeed = managing || (s.feedOpen && !s.partyView && selected != s.characters.end() &&
+                                       ImGui::GetContentRegionAvail().x > ImGui::GetFontSize() * 68);
     ImGui::BeginChild("sheet", ImVec2(showFeed ? -(feedWidth + ImGui::GetStyle().ItemSpacing.x) : 0, 0));
     if (s.partyView) {
         DrawPartyCards(s, ctx, false);
@@ -4168,7 +4414,10 @@ void DrawCharactersPage(ToolContext& ctx) {
     ImGui::EndChild();
     if (showFeed) {
         ImGui::SameLine();
-        DrawRollFeed(s, c, feedWidth);
+        if (managing)
+            DrawManageSpells(s, c, ctx, feedWidth);
+        else
+            DrawRollFeed(s, c, feedWidth);
     }
 
     // Save shortly after the last change (not while a text field is being typed in).

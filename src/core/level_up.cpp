@@ -237,7 +237,29 @@ json classJson(const ReferenceData& data, const RefEntry& entry, int maxLevel, c
     return out;
 }
 
-json spellList(const ReferenceData& data, const std::string& className, int edition) {
+// A spell's short details for Manage spells (spells.json): subtitle, casting time, range, duration,
+// components and the text (plain, capped).
+json spellInfoJson(const RefEntry& e) {
+    json out{{"s", e.subtitle}};
+    for (const auto& [k, v] : e.facts) {
+        if (k == "Casting Time") out["t"] = v;
+        if (k == "Range") out["r"] = v;
+        if (k == "Duration") out["d"] = v;
+        if (k == "Components") out["c"] = v;
+    }
+    std::string text = referenceNoteText(e);
+    if (text.rfind("---", 0) == 0) { // drop the note's front matter
+        const auto end = text.find("\n---", 3);
+        if (end != std::string::npos) text = trim(text.substr(end + 4));
+    }
+    if (text.size() > 1500) text = text.substr(0, 1500) + "...";
+    out["x"] = text;
+    return out;
+}
+
+// A class's spells of one edition as [name, level, legacy]: legacy is 1 for a 2014 spell (D&D Beyond's
+// "Legacy" tag). With `info`, also fills "<edition>|<name>" -> spellInfoJson for each.
+json spellList(const ReferenceData& data, const std::string& className, int edition, json* info = nullptr) {
     json out = json::array();
     for (const auto& e : data.entries) {
         if (e.kind != RefKind::Spell) continue;
@@ -254,7 +276,12 @@ json spellList(const ReferenceData& data, const std::string& className, int edit
         if (!listed && className != "*") continue;
         const auto lv = e.filters.find("level");
         const int level = lv == e.filters.end() ? 0 : leadingNumber(lv->second, 0); // "Cantrip" -> 0
-        out.push_back(json::array({e.name, level}));
+        const int own = e.edition() == 2024 ? 2024 : 2014;
+        out.push_back(json::array({e.name, level, own == 2014 ? 1 : 0}));
+        if (info) {
+            const std::string key = std::to_string(own) + "|" + e.name;
+            if (!info->contains(key)) (*info)[key] = spellInfoJson(e);
+        }
     }
     return out;
 }
@@ -318,6 +345,44 @@ splitBuilderData(std::shared_ptr<const std::string> text) {
     return {std::make_shared<const std::string>(all.dump()), std::move(builder)};
 }
 
+std::vector<ClassSpell> classSpells(const ReferenceData& data, const std::string& className, int edition) {
+    std::vector<ClassSpell> out;
+    for (const auto& x : spellList(data, className, edition))
+        out.push_back({x[0].get<std::string>(), x[1].get<int>(), x[2].get<int>() != 0 ? 2014 : 2024});
+    return out;
+}
+
+int classSpellLimit(const ReferenceData& data, const Character& c, const CharacterClass& k) {
+    const RefEntry* e = classEntry(data, k.name, c.edition);
+    if (!e) return -1;
+    const auto at = [&k](const json& table) {
+        if (!table.is_array() || table.empty()) return -1;
+        const auto i = static_cast<std::size_t>(std::clamp(k.level, 1, static_cast<int>(table.size())) - 1);
+        return table[i].is_number() ? table[i].get<int>() : -1;
+    };
+    if (casterKind(k.name) == "known") {
+        const auto known = e->filters.find("progression:known");
+        if (known != e->filters.end()) return at(numberList(known->second));
+    }
+    const json rule = preparedRule(*e);
+    if (rule.is_null()) return -1;
+    if (rule.contains("table")) return at(rule["table"]);
+    const auto key = std::find(kAbilityKeys.begin(), kAbilityKeys.end(), rule.value("ability", std::string()));
+    if (key == kAbilityKeys.end()) return -1;
+    const int mod = c.modifier(static_cast<Ability>(key - kAbilityKeys.begin()));
+    return std::max(1, (rule.value("half", false) ? k.level / 2 : k.level) + mod);
+}
+
+std::pair<std::shared_ptr<const std::string>, std::shared_ptr<const std::string>>
+splitSpellInfo(std::shared_ptr<const std::string> text) {
+    if (!text || text->find("\"spellInfo\"") == std::string::npos) return {std::move(text), nullptr};
+    json all = json::parse(*text, nullptr, false);
+    if (!all.is_object() || !all.contains("spellInfo")) return {std::move(text), nullptr};
+    auto info = std::make_shared<const std::string>(all["spellInfo"].dump());
+    all.erase("spellInfo");
+    return {std::make_shared<const std::string>(all.dump()), std::move(info)};
+}
+
 std::string levelUpSignature(const std::vector<Character>& party) {
     std::set<std::string> parts;
     for (const auto& c : party)
@@ -340,9 +405,13 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
     json spells = json::object();
     std::set<std::string> done; // "<edition>|<name>" with all features
     std::set<int> editions;
+    json spellInfo = json::object();
+    // A class's list in both editions: Manage spells shows 2014 ("Legacy") and 2024 spells, like D&D Beyond.
     const auto addSpells = [&](const RefEntry& e, int edition) {
-        const std::string key = std::to_string(edition) + "|" + e.name;
-        if (!spells.contains(key)) spells[key] = spellList(data, e.name, edition);
+        for (const int ed : {edition, edition == 2024 ? 2014 : 2024}) {
+            const std::string key = std::to_string(ed) + "|" + e.name;
+            if (!spells.contains(key)) spells[key] = spellList(data, e.name, ed, &spellInfo);
+        }
     };
     // Classes in the party: everything (one entry per class and subclass choice).
     std::set<std::string> added;
@@ -381,6 +450,7 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
     json feats = json::object();
     for (const int edition : editions) feats[std::to_string(edition)] = featList(data, edition);
     json out{{"classes", classes}, {"spells", spells}, {"feats", feats}};
+    if (!spellInfo.empty()) out["spellInfo"] = spellInfo; // served apart as spells.json (splitSpellInfo)
     // The character builder (only while a slot is being built): species, backgrounds and optional
     // features of the slots' editions, and which books are core and which homebrew is the world's.
     std::set<int> building;

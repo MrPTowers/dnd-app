@@ -59,6 +59,7 @@ export class Party {
     this.page = (await this.storage.get('page')) || null;
     this.levelUp = (await this.storage.get('levelUp')) || null;
     this.builder = (await this.storage.get('builder')) || null;
+    this.spellInfo = (await this.storage.get('spellInfo')) || null;
     this.portraits = (await this.storage.get('portraits')) || null;
   }
   async save() { await this.storage.put('data', this.data); }
@@ -103,6 +104,7 @@ export class Party {
     }
     if (file === 'live.json') return this.live(token, url.searchParams.get('v') || '');
     if (file === 'builder.json' && token) return text(this.builder || '{}', 200, 'application/json');
+    if (file === 'spells.json' && token) return text(this.spellInfo || '{}', 200, 'application/json');
     if (file === 'levelup.json' && token) return text(this.levelUp || '{"classes":[],"spells":{}}', 200, 'application/json');
     if (file === 'portraits.json') return text(this.portraits || '{}', 200, 'application/json');
     return text('Not found', 404);
@@ -118,12 +120,16 @@ export class Party {
     if (body.levelUp && typeof body.levelUp === 'object') {
       // The character builder's part is stored apart (a stored value holds at most 2 MB) and served
       // as builder.json, like the app's own server (core splitBuilderData).
-      const { builder, ...levelUp } = body.levelUp;
+      // Spell details for Manage spells ("spellInfo") likewise, served as spells.json.
+      const { builder, spellInfo, ...levelUp } = body.levelUp;
       this.levelUp = JSON.stringify(levelUp);
       this.builder = builder && typeof builder === 'object' ? JSON.stringify(builder) : null;
+      this.spellInfo = spellInfo && typeof spellInfo === 'object' ? JSON.stringify(spellInfo) : null;
       await this.storage.put('levelUp', this.levelUp);
       if (this.builder) await this.storage.put('builder', this.builder);
       else await this.storage.delete('builder');
+      if (this.spellInfo) await this.storage.put('spellInfo', this.spellInfo);
+      else await this.storage.delete('spellInfo');
     }
     if (body.portraits && typeof body.portraits === 'object') {
       this.portraits = JSON.stringify(body.portraits);
@@ -504,16 +510,20 @@ export function applyAction(c, a) {
     case 'prepare': { // Manage spells: by name; preparing one that isn't on the sheet adds it
       const name = str(a.name, 120);
       if (!name || typeof a.prepared !== 'boolean') return false;
-      const s = c.spells.find(x => x.name.toLowerCase() === name.toLowerCase());
+      const ed = a.edition === 2014 || a.edition === 2024 ? a.edition : 0; // a spell of the other rules
+      const edOf = x => x.edition === 2014 || x.edition === 2024 ? x.edition : c.edition;
+      const s = c.spells.find(x => x.name.toLowerCase() === name.toLowerCase() && (!ed || edOf(x) === ed));
       if (s) { s.prepared = a.prepared; return true; }
       if ((!a.prepared && a.spellbook !== true) || c.spells.length >= 1000) return false; // spellbook: a Wizard copies it in unprepared
       const level = isInt(a.level) ? clamp(Math.floor(a.level), 0, 9) : 0;
-      c.spells.push({ name, level, prepared: a.prepared && level > 0, alwaysPrepared: false, source: str(a.source, 60) || '', notes: '' });
+      c.spells.push({ name, level, edition: ed === c.edition ? 0 : ed, prepared: a.prepared && level > 0, alwaysPrepared: false, source: str(a.source, 60) || '', notes: '' });
       return true;
     }
     case 'removeSpell': {
       const name = str(a.name, 120);
-      const at = c.spells.findIndex(x => x.name.toLowerCase() === String(name).toLowerCase());
+      const ed = a.edition === 2014 || a.edition === 2024 ? a.edition : 0;
+      const at = c.spells.findIndex(x => x.name.toLowerCase() === String(name).toLowerCase() &&
+                                         (!ed || (x.edition === 2014 || x.edition === 2024 ? x.edition : c.edition) === ed));
       if (at < 0) return false;
       c.spells.splice(at, 1);
       return true;

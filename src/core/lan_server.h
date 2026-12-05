@@ -102,6 +102,7 @@ private:
     std::vector<PartySheet> party_;
     std::string feed_ = "[]";
     std::shared_ptr<const std::string> levelUp_;
+    std::shared_ptr<const std::string> spells_;  // the level-up data's "spellInfo" part (spells.json)
     std::shared_ptr<const std::string> builder_; // the level-up data's "builder" part, served apart
     std::shared_ptr<const std::string> portraits_;
     std::map<std::string, std::string> handoutImages_;

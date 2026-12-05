@@ -61,6 +61,7 @@ struct CharacterSpell {
     int used = 0;
     bool shortRest = false;
     std::string resource;
+    int edition = 0; // the rules it's from: 2014 ("Legacy") or 2024; 0 = the character's edition
 };
 
 // An active effect on the character (Bless, Rage, a custom one): what it changes and how long it lasts.
@@ -280,6 +281,8 @@ std::vector<Companion> companionsFromJson(const nlohmann::json& list);
 int featureResource(const Character& c, const CharacterFeature& feature);
 // A feature's first sentence as plain text (markdown and tables dropped), at most 160 characters.
 std::string featureSummary(const std::string& text);
+// The rules edition a spell on the sheet is from: its own, or the character's.
+int spellEdition(const Character& c, const CharacterSpell& spell);
 // How a class gets its spells, as on D&D Beyond (both editions): "prepared" (Cleric, Druid, Paladin,
 // Artificer: prepare from the whole class list), "known" (Bard, Sorcerer, Warlock, Ranger: a set number,
 // all castable), "spellbook" (Wizard) or "" for anything else.
