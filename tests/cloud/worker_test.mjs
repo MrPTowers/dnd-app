@@ -203,6 +203,17 @@ test('rules match the app', () => {
   assert.ok(!applyAction(c, { op: 'coins', index: 9, value: 3 }));
 });
 
+test('money: add, spend with change from larger coins, pay with smaller ones', () => {
+  const c = sheet('A').character;
+  c.coins = [0, 0, 0, 5, 0];
+  assert.ok(applyAction(c, { op: 'money', index: 1, amount: -3 }) && c.coins.join() === '0,7,0,4,0'); // 1 gp -> 10 sp, 7 kept
+  assert.ok(applyAction(c, { op: 'money', index: 4, amount: 1 }) && c.coins[4] === 1);
+  c.coins = [0, 25, 0, 0, 0];
+  assert.ok(applyAction(c, { op: 'money', index: 3, amount: -2 }) && c.coins.join() === '0,5,0,0,0'); // 2 gp paid in sp
+  assert.ok(!applyAction(c, { op: 'money', index: 3, amount: -1 }) && c.coins.join() === '0,5,0,0,0'); // not enough
+  assert.ok(!applyAction(c, { op: 'money', index: 0, amount: 0 }));
+});
+
 test('edit mode changes only the fields it has', () => {
   const c = sheet('A').character;
   c.languages = ['Common']; c.abilities = [10, 10, 10, 10, 10, 10]; c.saveProficient = [false, false, false, false, false, false];

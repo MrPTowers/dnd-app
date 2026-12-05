@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.25 - 2026-12-05
+
+- Inventory: Add or Spend an amount of any coin, on the player page and in the app. Spending more than you hold of that coin breaks larger coins: 3 sp from a wallet of gold turns one gp into 10 sp and keeps 7. Otherwise it pays with smaller coins, and it refuses when the wallet can't cover it. The party feed says what was spent and how (#219).
+- Cloud worker version 12 (the app updates it by itself), so spending works while the app is closed (#219).
+
 ## 0.38.24 - 2026-12-05
 
 - Player page: click Exhaustion to see what each level does in the character's edition. 2014 levels stack; 2024 is −2 per level to d20 tests and −5 ft. speed. The current level is highlighted, with buttons to add or remove one (#218).
