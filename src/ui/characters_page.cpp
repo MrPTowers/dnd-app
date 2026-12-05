@@ -1326,7 +1326,7 @@ void DrawActivationGroups(SheetState& s, dnd::Character& c, int filter) {
             if (dnd::activationOf(f.text) == kind) features.push_back(&f);
         std::vector<const dnd::CharacterSpell*> spells;
         for (const auto& sp : c.spells) {
-            if (sp.level > 0 && !sp.prepared && !sp.alwaysPrepared) continue;
+            if (sp.level > 0 && !sp.prepared && !sp.alwaysPrepared && dnd::spellCasterKind(c, sp) != "known") continue;
             const std::string key = sp.name + "|" + std::to_string(c.edition);
             auto it = s.spellActivation.find(key);
             if (it == s.spellActivation.end()) {
@@ -1814,6 +1814,29 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         if (!c.spellcastingAbility.empty()) ImGui::SameLine(0, em * 2);
         ui::SearchBox("##spellsearch", s.spellSearch, "Search spells...", em * 14);
     }
+    // Prepared casters and Wizards: how many they have prepared (2014 also shows the limit).
+    for (const auto& k : c.classes) {
+        const std::string kind = dnd::casterKind(k.name);
+        if (kind != "prepared" && kind != "spellbook") continue;
+        int count = 0;
+        for (const auto& sp : c.spells)
+            if (sp.level > 0 && sp.prepared && !sp.alwaysPrepared &&
+                (c.classes.size() == 1 || dnd::equalsIgnoreCase(sp.source, k.name)))
+                ++count;
+        std::string line = k.name + ": " + std::to_string(count);
+        if (c.edition != 2024 && !c.spellcastingAbility.empty()) {
+            const auto key = std::find(dnd::kAbilityKeys.begin(), dnd::kAbilityKeys.end(), c.spellcastingAbility);
+            if (key != dnd::kAbilityKeys.end()) {
+                const auto a = static_cast<dnd::Ability>(key - dnd::kAbilityKeys.begin());
+                line += " / " + std::to_string(dnd::preparedSpellCount(k.name, k.level, c.modifier(a)));
+            }
+        }
+        line += kind == "spellbook" ? " prepared from the spellbook" : " prepared";
+        ImGui::TextColored(p.textMuted, "%s", line.c_str());
+        ui::Tooltip(kind == "spellbook"
+                        ? "Wizards copy spells into the spellbook and prepare from it after a long rest."
+                        : "Prepared casters can prepare any spell on their class list after a long rest.");
+    }
     const auto shown = [&s](const dnd::CharacterSpell& sp) {
         return s.spellSearch.empty() || dnd::containsIgnoreCase(sp.name, s.spellSearch);
     };
@@ -1863,7 +1886,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
                 ImGui::PushID(static_cast<int>(idx));
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                if (spell.level > 0) {
+                if (spell.level > 0 && dnd::spellCasterKind(c, spell) != "known") { // known spells are always ready
                     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
                     if (ImGui::Checkbox("##prep", &spell.prepared)) markDirty(s);
                     ImGui::PopStyleVar();
@@ -1979,7 +2002,7 @@ void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         // Same columns for every row: a compact "prepared" box (a blank for cantrips), name, class, Cast.
         const float rowX = ImGui::GetCursorPosX();
         const float em = ImGui::GetFontSize();
-        if (spell.level > 0) {
+        if (spell.level > 0 && dnd::spellCasterKind(c, spell) != "known") {
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
             if (ImGui::Checkbox("##prep", &spell.prepared)) markDirty(s);
             ImGui::PopStyleVar();

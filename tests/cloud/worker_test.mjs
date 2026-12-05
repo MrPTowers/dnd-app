@@ -180,6 +180,7 @@ test('rules match the app', () => {
   assert.ok(applyAction(c, { op: 'prepare', name: 'shield', prepared: false }) && !c.spells.find(s => s.name === 'Shield').prepared);
   assert.ok(applyAction(c, { op: 'removeSpell', name: 'Shield' }) && !c.spells.some(s => s.name === 'Shield'));
   assert.ok(!applyAction(c, { op: 'prepare', name: 'Nope', prepared: false }));
+  assert.ok(applyAction(c, { op: 'prepare', name: 'Mage Armor', level: 1, source: 'Wizard', prepared: false, spellbook: true }) && c.spells.find(s => s.name === 'Mage Armor').prepared === false);
   assert.ok(applyAction(c, { op: 'concentrate', name: 'Bless' }) && c.concentration === 'Bless');
   assert.ok(applyAction(c, { op: 'condition', name: 'Unconscious', add: true }) && c.concentration === '');
   assert.ok(applyAction(c, { op: 'exhaustion', level: 2 }) && c.exhaustion === 2);

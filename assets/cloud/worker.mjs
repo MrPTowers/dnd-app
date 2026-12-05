@@ -506,9 +506,9 @@ export function applyAction(c, a) {
       if (!name || typeof a.prepared !== 'boolean') return false;
       const s = c.spells.find(x => x.name.toLowerCase() === name.toLowerCase());
       if (s) { s.prepared = a.prepared; return true; }
-      if (!a.prepared || c.spells.length >= 1000) return false;
+      if ((!a.prepared && a.spellbook !== true) || c.spells.length >= 1000) return false; // spellbook: a Wizard copies it in unprepared
       const level = isInt(a.level) ? clamp(Math.floor(a.level), 0, 9) : 0;
-      c.spells.push({ name, level, prepared: level > 0, alwaysPrepared: false, source: str(a.source, 60) || '', notes: '' });
+      c.spells.push({ name, level, prepared: a.prepared && level > 0, alwaysPrepared: false, source: str(a.source, 60) || '', notes: '' });
       return true;
     }
     case 'removeSpell': {

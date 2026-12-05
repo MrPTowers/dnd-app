@@ -1446,4 +1446,30 @@ std::string pcNoteWithSummary(const std::string& noteText, const Character& c) {
     return note.serialize();
 }
 
+std::string casterKind(const std::string& className) {
+    const std::string n = toLower(trim(className));
+    if (n == "cleric" || n == "druid" || n == "paladin" || n == "artificer") return "prepared";
+    if (n == "bard" || n == "sorcerer" || n == "warlock" || n == "ranger") return "known";
+    if (n == "wizard") return "spellbook";
+    return "";
+}
+
+std::string spellCasterKind(const Character& c, const CharacterSpell& spell) {
+    if (!spell.source.empty()) {
+        const std::string kind = casterKind(spell.source);
+        if (!kind.empty()) return kind;
+    }
+    return c.classes.size() == 1 ? casterKind(c.classes.front().name) : "";
+}
+
+int preparedSpellCount(const std::string& className, int classLevel, int abilityModifier) {
+    const std::string n = toLower(trim(className));
+    int levelPart = classLevel;
+    if (n == "paladin")
+        levelPart = classLevel / 2;
+    else if (n == "artificer")
+        levelPart = (classLevel + 1) / 2;
+    return std::max(1, levelPart + abilityModifier);
+}
+
 } // namespace dnd

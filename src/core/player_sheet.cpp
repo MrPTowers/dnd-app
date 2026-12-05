@@ -839,7 +839,7 @@ function actions(c) {
   for (const [id, kind, title] of [[2, 1, 'Actions'], [3, 2, 'Bonus actions'], [4, 3, 'Reactions']]) {
     if (f !== 0 && f !== id) continue;
     const feats = c.features.map((x, i) => [x, i]).filter(([x]) => x.activation === kind);
-    const spells = c.spells.filter(s => s.activation === kind && (s.level === 0 || s.prepared || s.alwaysPrepared));
+    const spells = c.spells.filter(s => s.activation === kind && spellReady(c, s));
     if (!feats.length && !spells.length && kind === 2) { if (f === id) h += '<p class="muted">No bonus actions.</p>'; continue; }
     h += '<h2>' + title + '</h2>';
     for (const [x, i] of feats) h += detailsCard('act:' + i, x.name, x.source, '<div class="small">' + md(x.text) + '</div>');
@@ -922,6 +922,24 @@ function manageMaxLevel(c) {
   for (let l = 1; l <= 9; l++) if (c.slotsMax[l - 1] > 0) top = Math.max(top, l);
   return top;
 }
+// How a class gets its spells, as on D&D Beyond: "prepared" (Cleric, Druid, Paladin, Artificer: prepare
+// from the whole class list), "known" (Bard, Sorcerer, Warlock, Ranger: learn a set number; 2024 swaps
+// one on level-up), "spellbook" (Wizard: learns two a level, prepares from the book), or "".
+function casterKind(name) {
+  const n = (name || '').toLowerCase();
+  if (['cleric', 'druid', 'paladin', 'artificer'].includes(n)) return 'prepared';
+  if (['bard', 'sorcerer', 'warlock', 'ranger'].includes(n)) return 'known';
+  if (n === 'wizard') return 'spellbook';
+  return '';
+}
+// A spell's caster kind: by its class, or the only class. Known casters' spells are always ready.
+function spellKind(c, s) { return casterKind(s.source) || (c.classes.length === 1 ? casterKind(c.classes[0].name) : ''); }
+function spellReady(c, s) { return s.level === 0 || s.prepared || s.alwaysPrepared || spellKind(c, s) === 'known'; }
+// Known casters: how many leveled spells they know at their level (2014 "known" table, 2024 prepared table).
+function knownLimit(k, info) {
+  const t = info && (info.known || (info.prepared && info.prepared.table));
+  return Array.isArray(t) ? t[Math.min(k.level, t.length) - 1] || null : null;
+}
 function preparedLimit(c, k, info) {
   const rule = info && info.prepared;
   if (!rule) return null;
@@ -949,21 +967,35 @@ function manageList(c) {
     if (!list || !list.length) continue;
     any = true;
     const info = (manage.data.classes || []).find(x => x.name.toLowerCase() === k.name.toLowerCase() && x.edition === c.edition);
-    const mine = s => s.level > 0 && s.prepared && !s.alwaysPrepared && (single || (s.source || '').toLowerCase() === k.name.toLowerCase());
-    const count = c.spells.filter(mine).length, limit = preparedLimit(c, k, info);
-    h += '<h2>' + esc(k.name) + '</h2><div class="small ' + (limit != null && count > limit ? '' : 'muted') + '"' + (limit != null && count > limit ? ' style="color:var(--warn)"' : '') + '>' +
-         count + (limit != null ? ' / ' + limit : '') + ' prepared' + (top ? ' · spells up to ' + ORD(top) + ' level' : '') + '</div>';
+    const kind = casterKind(k.name), arg = j => esc(JSON.stringify(j));
+    const ofClass = s => s.level > 0 && !s.alwaysPrepared && (single || (s.source || '').toLowerCase() === k.name.toLowerCase());
+    const counted = kind === 'known' ? c.spells.filter(ofClass) : c.spells.filter(s => ofClass(s) && s.prepared);
+    const count = counted.length, limit = kind === 'known' ? knownLimit(k, info) : preparedLimit(c, k, info);
+    const over = limit != null && count > limit;
+    const what = kind === 'known' ? 'known' : 'prepared';
+    h += '<h2>' + esc(k.name) + '</h2><div class="small ' + (over ? '' : 'muted') + '"' + (over ? ' style="color:var(--warn)"' : '') + '>' +
+         count + (limit != null ? ' / ' + limit : '') + ' ' + what + (kind === 'spellbook' ? ' · ' + c.spells.filter(ofClass).length + ' in the spellbook' : '') +
+         (top ? ' · spells up to ' + ORD(top) + ' level' : '') + '</div>' +
+         '<div class="muted small">' + (kind === 'known' ? 'You know a set number of spells: learn new ones when you level up (you may swap one then).'
+           : kind === 'spellbook' ? 'Copy spells into your spellbook, then prepare from it after a long rest.'
+           : kind === 'prepared' ? 'You can prepare any spell on your class list after a long rest.' : '') + '</div>';
     h += spellGroups(list, q, top, (name, l) => {
       const s = c.spells.find(x => x.name.toLowerCase() === name.toLowerCase());
-      const arg = j => esc(JSON.stringify(j));
-      let btn;
-      if (s && s.alwaysPrepared) btn = '<span class="chip">Always</span>';
-      else if (l === 0) btn = s ? '<button class="on" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\' title="Forget this cantrip">Known</button>'
-                                : '<button onclick=\'send(' + arg({op:'prepare', name, level:0, source:k.name, prepared:true}) + ')\'>Learn</button>';
-      else btn = (s && s.prepared ? '<button class="on" onclick=\'send(' + arg({op:'prepare', name, prepared:false}) + ')\'>Prepared</button>'
-                                  : '<button onclick=\'send(' + arg({op:'prepare', name, level:l, source:k.name, prepared:true}) + ')\'>Prepare</button>') +
-                 (s && !s.prepared ? '<button class="link muted" title="Remove from the sheet" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\'>×</button>' : '');
-      return btn;
+      if (s && s.alwaysPrepared) return '<span class="chip">Always</span>';
+      if (l === 0) return s ? '<button class="on" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\' title="Forget this cantrip">Known</button>'
+                            : '<button onclick=\'send(' + arg({op:'prepare', name, level:0, source:k.name, prepared:true}) + ')\'>Learn</button>';
+      if (kind === 'known') // learning is all there is: known spells are always ready
+        return s ? '<button class="on" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\' title="Forget it (swap it on a level-up)">Known</button>'
+                 : '<button onclick=\'send(' + arg({op:'prepare', name, level:l, source:k.name, prepared:true}) + ')\'>Learn</button>';
+      if (kind === 'spellbook') {
+        if (!s) return '<button onclick=\'send(' + arg({op:'prepare', name, level:l, source:k.name, prepared:false, spellbook:true}) + ')\' title="Copy it into your spellbook">+ Spellbook</button>';
+        return (s.prepared ? '<button class="on" onclick=\'send(' + arg({op:'prepare', name, prepared:false}) + ')\'>Prepared</button>'
+                           : '<button onclick=\'send(' + arg({op:'prepare', name, level:l, source:k.name, prepared:true}) + ')\'>Prepare</button>') +
+               '<button class="link muted" title="Remove from the spellbook" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\'>×</button>';
+      }
+      // Prepared casters: the sheet holds what's prepared; unpreparing takes it off.
+      return s ? '<button class="on" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\'>Prepared</button>'
+               : '<button onclick=\'send(' + arg({op:'prepare', name, level:l, source:k.name, prepared:true}) + ')\'>Prepare</button>';
     });
   }
   if (!any) h += '<p class="muted small">No class spell lists: the DM\'s app needs the 5etools data loaded, and a spellcasting class.</p>';
@@ -1002,7 +1034,7 @@ function spellList(c, d) {
       const id = 'spell:' + s.name, isOpen = open.has(id), text = (sheet.spellText[s.name] || '').replace(/^---[\s\S]*?\n---\s*/, '');
       const [hit, eff] = spellBoxes(s, d);
       h += '<tr><td><button class="link" onclick=\'toggleSpell(' + esc(JSON.stringify(id)) + ')\'>' +
-           (s.level > 0 ? (s.prepared || s.alwaysPrepared ? '● ' : '○ ') : '') + esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + spellBadges(s) + '</div></td>' +
+           (s.level > 0 && spellKind(c, s) !== 'known' ? (s.prepared || s.alwaysPrepared ? '● ' : '○ ') : '') + esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + spellBadges(s) + '</div></td>' +
            '<td class="muted small wide">' + esc(s.time || '') + '</td><td class="muted small wide">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td>' + castControl(c, s, i) + '</td></tr>';
       if (isOpen) h += '<tr><td colspan="6">' + (text ? '<div class="pre small">' + esc(text) + '</div>' : '<p class="muted small">No details available.</p>') + '</td></tr>';
     }
@@ -1724,10 +1756,14 @@ function levelUpRollArrived() {
 function spellNeeds(info) {
   const k = info.data, i = info.level - 1;
   const diff = t => Array.isArray(t) ? Math.max(0, (t[i] || 0) - (i > 0 ? t[i - 1] || 0 : 0)) : 0;
+  // Prepared casters (Cleric, Druid...) learn no spells: they prepare from the class list. Known casters
+  // learn as their table grows; a Wizard copies two a level into the spellbook.
   let spells = 0;
-  if (k && k.known) spells = diff(k.known);
-  else if (k && k.prepared && k.prepared.table) spells = diff(k.prepared.table);
-  else if (k && k.name === 'Wizard') spells = info.level === 1 ? 6 : 2;
+  const kind = k ? casterKind(k.name) : '';
+  if (kind === 'spellbook') spells = info.level === 1 ? 6 : 2;
+  else if (kind === 'known' && k.known) spells = diff(k.known);
+  else if (kind === 'known' && k.prepared && k.prepared.table) spells = diff(k.prepared.table);
+  else if (!kind && k && k.known) spells = diff(k.known);
   return {cantrips:k ? diff(k.cantrips) : 0, spells};
 }
 function levelUpTop(info) {
@@ -2813,7 +2849,9 @@ function spellsInfo(c, ci, abilities) {
   const top = Math.max(slots.reduce((t, n, i) => n > 0 ? i + 1 : t, 0), pact ? pact.level : 0);
   const at = (arr) => Array.isArray(arr) ? arr[Math.min(level, arr.length) - 1] || 0 : 0;
   out.need.cantrips = at(k.cantrips);
-  if (Array.isArray(k.known)) out.need.spells = at(k.known);
+  const ck = casterKind(k.name);
+  if (ck === 'spellbook' && top > 0) out.need.spells = 6 + 2 * (level - 1); // a Wizard's starting spellbook
+  else if (Array.isArray(k.known)) out.need.spells = at(k.known);
   else if (k.prepared && k.prepared.table) out.need.spells = at(k.prepared.table);
   else if (k.prepared && k.prepared.ability && top > 0) {
     const mod = Math.floor(((abilities || [])[KEYS.indexOf(k.prepared.ability)] - 10) / 2) || 0;
@@ -2821,7 +2859,7 @@ function spellsInfo(c, ci, abilities) {
   }
   const list = ((bldData.lu.spells || {})[c.edition + '|' + k.name]) || [];
   if (!out.need.cantrips && !out.need.spells && !top) return out;
-  out.html += '<p class="small">' + esc(k.name) + ' ' + level + ': ' + [out.need.cantrips ? out.need.cantrips + ' cantrips' : '', out.need.spells ? out.need.spells + (Array.isArray(k.known) ? ' spells known' : ' prepared spells') : ''].filter(Boolean).join(', ') +
+  out.html += '<p class="small">' + esc(k.name) + ' ' + level + ': ' + [out.need.cantrips ? out.need.cantrips + ' cantrips' : '', out.need.spells ? out.need.spells + (ck === 'spellbook' ? ' spells in your spellbook' : ck === 'known' || Array.isArray(k.known) ? ' spells known' : ' prepared spells') : ''].filter(Boolean).join(', ') +
     (top ? ' · spell slots: ' + slots.map((n, i) => n ? ORD(i + 1) + ' ×' + n : '').filter(Boolean).join(', ') + (pact ? 'pact ' + ORD(pact.level) + ' ×' + pact.slots : '') : '') + '</p>';
   if (out.need.cantrips) out.html += pickBox('spells.cantrips', 'Cantrips', list.filter(x => x[1] === 0).map(x => [x[0], x[0]]), out.need.cantrips);
   if (out.need.spells && top) {
@@ -3852,15 +3890,17 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         auto it = std::find_if(c.spells.begin(), c.spells.end(),
                                [&](const CharacterSpell& s) { return equalsIgnoreCase(s.name, name); });
         if (it == c.spells.end()) {
-            if (!prepared || c.spells.size() >= 1000) return PlayerActionResult{};
+            // "spellbook": a Wizard copies a spell into the book without preparing it.
+            const bool spellbook = j.contains("spellbook") && j["spellbook"].is_boolean() && j["spellbook"].get<bool>();
+            if ((!prepared && !spellbook) || c.spells.size() >= 1000) return PlayerActionResult{};
             CharacterSpell spell;
             spell.name = name;
             readNumber(j, "level", spell.level);
             spell.level = std::clamp(spell.level, 0, 9);
             spell.source = text(j, "source", 60);
-            spell.prepared = spell.level > 0;
+            spell.prepared = prepared && spell.level > 0;
             c.spells.push_back(spell);
-            r.summary = "added the spell " + name;
+            r.summary = (spellbook && !prepared ? "copied into their spellbook " : "added the spell ") + name;
         } else {
             it->prepared = prepared;
             r.summary = (prepared ? "prepared " : "unprepared ") + it->name;
