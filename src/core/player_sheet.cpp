@@ -82,6 +82,8 @@ input[type=number] { width:5.5em; }
 .hpbar { display:flex; }
 .hpbar div { height:100%; background:var(--ok); }
 .hpbar div.temp { background:#5b9bd5; }
+.dets { margin:4px 0 2px; } .dets .die { display:inline-block; min-width:1.6em; text-align:center; border:1px solid var(--line); border-radius:4px; margin:1px; padding:0 3px; }
+.dets .die.drop { opacity:.5; text-decoration:line-through; } .dets .die.crit { border-color:var(--accent); color:var(--accent); } .dets .die.fail { border-color:var(--bad); color:var(--bad); }
 .chip { display:inline-block; border:1px solid var(--warn); color:var(--warn); border-radius:999px; padding:1px 10px; margin:2px; }
 .chip button { background:none; border:none; color:inherit; padding:0 0 0 6px; }
 .optlist { max-height:260px; overflow-y:auto; border:1px solid var(--line); border-radius:8px; padding:4px; margin:6px 0 10px; }
@@ -2050,8 +2052,64 @@ function renderFeed() {
   const list = document.getElementById('feedList');
   if (list) list.innerHTML = feedList();
   const side = document.getElementById('feedSide');
-  if (side) side.innerHTML = feed.length ? feed.map(x => '<div class="entry small"><span class="muted">' + esc(x.time) + (x.who ? ' · ' + esc(x.who) : '') +
-    '</span><div class="r">' + esc(x.text) + '</div></div>').join('') : '<p class="muted small">No rolls yet.</p>';
+  if (side) side.innerHTML = feedSideHtml();
+}
+// The roll feed sidebar, like D&D Beyond's game log: filter by player and kind; tap a roll for its dice.
+let feedWho = '', feedKind = '', feedOpenKey = '';
+function rollParts(x) {
+  const t = x.text || '', m = /^(.*?): (.*)$/.exec(t);
+  const who = x.who === 'DM' ? 'DM' : m ? m[1] : '';
+  const rest = x.who === 'DM' ? t : m ? m[2] : t;
+  const at = rest.search(/(^|: )[^:]*\[[^\]]*\][^:]*=\s*-?\d+\s*$/);
+  const label = at > 0 ? rest.slice(0, at) : '';
+  const roll = at > 0 ? rest.slice(at).replace(/^: /, '') : rest;
+  return {who, label, roll};
+}
+function rollKindOf(label) { // core rollKind
+  const l = label.toLowerCase();
+  if (/damage|\(critical\)|sneak attack/.test(l)) return 'damage';
+  if (/attack|to hit/.test(l)) return 'attack';
+  if (/save|saving throw/.test(l)) return 'save';
+  if (/check|initiative/.test(l) || SKILLS.some(([n]) => l.indexOf(n.toLowerCase()) === 0) ||
+      ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].some(a => l.indexOf(a) === 0)) return 'check';
+  return 'other';
+}
+// "2d20kh1 [17, (4)] + 5 = 22": each die (dropped ones struck through), the modifiers and the total.
+function rollDetails(roll) {
+  let h = '<div class="dets">';
+  const re = /(\d*d\d+\S*)\s*\[([^\]]*)\]/g;
+  let m;
+  while ((m = re.exec(roll))) {
+    const sides = (/d(\d+)/.exec(m[1]) || [])[1];
+    h += '<div><span class="muted">' + esc(m[1]) + '</span> ' + m[2].split(',').map(v => v.trim()).filter(Boolean).map(v => {
+      const dropped = /^[(~]/.test(v), n = parseInt(v.replace(/[()~]/g, ''), 10);
+      const cls = dropped ? ' drop' : sides === '20' && n === 20 ? ' crit' : sides === '20' && n === 1 ? ' fail' : '';
+      return '<span class="die' + cls + '" title="' + (dropped ? 'dropped' : 'd' + sides) + '">' + esc(v.replace(/[()~]/g, '')) + '</span>';
+    }).join('') + '</div>';
+  }
+  const mods = roll.replace(re, '').replace(/=\s*-?\d+\s*$/, '').match(/[+-]\s*\d+(?!\s*d)/g);
+  if (mods) h += '<div><span class="muted">Modifiers</span> ' + esc(mods.map(x => x.replace(/\s+/g, '')).join(' ')) + '</div>';
+  const total = /=\s*(-?\d+)\s*$/.exec(roll);
+  if (total) h += '<div><span class="muted">Total</span> <b>' + total[1] + '</b></div>';
+  return h + '</div>';
+}
+function feedSideHtml() {
+  if (!feed.length) return '<p class="muted small">No rolls yet.</p>';
+  const parts = feed.map(x => Object.assign(rollParts(x), {x}));
+  const people = [...new Set(parts.map(p => p.who).filter(Boolean))];
+  let h = '<div class="row small" style="margin-bottom:6px"><select onchange="feedWho = this.value; renderFeed()"><option value="">Everyone</option>' +
+    people.map(n => '<option' + (feedWho === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' +
+    '<select onchange="feedKind = this.value; renderFeed()">' + [['', 'All rolls'], ['attack', 'Attacks'], ['damage', 'Damage'], ['save', 'Saves'], ['check', 'Checks'], ['other', 'Other']]
+      .map(([k, n]) => '<option value="' + k + '"' + (feedKind === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div>';
+  const shownList = parts.filter(p => (!feedWho || p.who === feedWho) && (!feedKind || rollKindOf(p.label) === feedKind));
+  if (!shownList.length) return h + '<p class="muted small">No rolls match.</p>';
+  for (const p of shownList) {
+    const key = p.x.time + '|' + p.x.text, open = key === feedOpenKey;
+    h += '<div class="entry small" style="cursor:pointer" onclick=\'feedOpenKey = feedOpenKey === ' + esc(JSON.stringify(key)) + ' ? "" : ' + esc(JSON.stringify(key)) + '; renderFeed()\'>' +
+      '<span class="muted">' + esc(p.x.time) + (p.who ? ' · ' + esc(p.who) : '') + '</span><div class="r">' + (p.label ? '<b>' + esc(p.label) + '</b> ' : '') + esc(p.roll) + '</div>' +
+      (open ? rollDetails(p.roll) : '') + '</div>';
+  }
+  return h;
 }
 function toggleFeed(on) {
   document.body.classList.toggle('feedopen', on);

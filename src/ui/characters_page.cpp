@@ -135,6 +135,7 @@ struct SheetState {
     std::map<std::string, std::vector<dnd::ClassSpell>> classLists; // "ed|class" -> its spells
     std::size_t classListsAt = 0;                                   // the reference data size they were read at
     bool feedOpen = true;                                           // the roll feed beside the sheet
+    int feedKind = 0;                                               // its filter: all, attacks, damage...
     // Party overview and the encounter sync
     bool partyView = false;
     bool partyWindow = false;
@@ -4995,9 +4996,18 @@ void DrawRollFeed(SheetState& s, const dnd::Character& c, float width) {
     ImGui::SameLine(0, 4);
     if (ui::IconButton(ICON_FA_XMARK, "Hide the roll feed (the dice button in the header brings it back)"))
         s.feedOpen = false;
+    // Filters by kind, like D&D Beyond's game log.
+    static const char* kinds[] = {"All", "Attacks", "Damage", "Saves", "Checks", "Other"};
+    static const char* keys[] = {"", "attack", "damage", "save", "check", "other"};
+    ImGui::SetNextItemWidth(-1);
+    ImGui::Combo("##feedkind", &s.feedKind, kinds, 6);
     int shown = 0;
     for (const auto& entry : History()) {
         if (entry.text.rfind(prefix, 0) != 0) continue;
+        if (s.feedKind > 0) {
+            const std::string rest = entry.text.substr(prefix.size());
+            if (dnd::rollKind(rest.substr(0, rest.find(": "))) != keys[s.feedKind]) continue;
+        }
         ImGui::PushID(shown);
         ImGui::TextColored(p.textMuted, "%s", entry.time.c_str());
         ImGui::PushTextWrapPos(0);

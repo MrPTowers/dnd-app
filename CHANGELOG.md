@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.6 - 2026-12-05
+
+- Player page: the Party rolls sidebar filters by player (Everyone or one person) and by kind (attacks, damage, saves, checks, other), like D&D Beyond's game log. Tap a roll for its details: each die (dropped dice struck through, natural 20s and 1s highlighted), the modifiers and the total (#247).
+- Sheets: the app's roll feed beside a sheet filters by the same kinds (#247).
+
 ## 0.39.5 - 2026-12-05
 
 - Sheets: Export PDF. The PDF button in the sheet header saves the character as a printable PDF and opens it. It's made by the app itself, with no extra software. Page one has the combat numbers, abilities with saves, skills, attacks (with weapon mastery) and proficiencies. Then come limited uses, features, spells with slots, the inventory by container, and the player's notes; long sheets flow onto more pages. The DM's private notes are never included (#243).

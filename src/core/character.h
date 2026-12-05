@@ -479,6 +479,11 @@ int levelForXp(int xp);
 void longRest(Character& c,
               bool allHitDice = false); // HP, slots, resources, death saves and half the hit dice (2014) or all (2024)
 
+// The kind of a roll by its label, for the roll feed filters: "attack" ("Longsword attack"), "damage"
+// ("Longsword damage", "... (critical)"), "save" ("Dexterity save", "Death save"), "check" (an ability, a
+// skill, initiative, "Thieves' Tools check") or "other".
+std::string rollKind(const std::string& label);
+
 // What a feature or spell takes to use, read from its text or casting time ("1 bonus action",
 // "As a reaction...", "you can use your action to..."): the first one the text mentions.
 enum class Activation { None, Action, BonusAction, Reaction };
