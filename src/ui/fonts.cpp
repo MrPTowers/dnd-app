@@ -13,10 +13,18 @@ namespace MyApp {
 namespace {
 Fonts g_fonts;
 
+// Inter has its own glyphs in the Private Use Area, some at Font Awesome codepoints (U+E2CA, the wand, #314).
+// Leave that whole area to the icon font.
+const ImWchar kIconRange[] = {0xE000, 0xF8FF, 0};
+
 ImFont* addFontWithIcons(const std::string& textFont) {
     ImGuiIO& io = ImGui::GetIO();
     ImFont* font = nullptr;
-    if (std::filesystem::exists(textFont)) font = io.Fonts->AddFontFromFileTTF(textFont.c_str(), kBaseFontSize);
+    if (std::filesystem::exists(textFont)) {
+        ImFontConfig textCfg;
+        textCfg.GlyphExcludeRanges = kIconRange;
+        font = io.Fonts->AddFontFromFileTTF(textFont.c_str(), kBaseFontSize, &textCfg);
+    }
     if (!font) {
         std::fprintf(stderr, "Font not found: %s (using the built-in font)\n", textFont.c_str());
         font = io.Fonts->AddFontDefault();
