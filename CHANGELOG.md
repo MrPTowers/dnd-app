@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.8 - 2026-12-05
+
+- Player pages: a Campaign tab with the campaign's description, schedule, house rules and links (markdown), and the party list (level, class, species, player; click one to open their sheet). The DM writes it in the new "Campaign page for players" card on the Campaign page. It's kept in the campaign as "DnD Toolbox/Player page.md", so it can be edited in Obsidian too. The tab shows once something is written (#248).
+
 ## 0.39.7 - 2026-12-05
 
 - Characters: snapshots. The camera button in the sheet header saves the character as it is now, with a label. It also lists the snapshots, each with what changed since ("Wizard 4 -> 5; max HP 24 -> 31; added the spell Fireball"). Restore goes back to one, after saving the current sheet as "Before restore"; the player link, PC note and DM notes stay. Snapshots are files in "DnD Toolbox/Snapshots/<Name>/" and can be deleted (#249).
