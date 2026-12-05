@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.42.6 - 2026-12-05
+
+- The wand icon (Session's "Draft again", effects on character sheets and in encounters, Party resources' "Fill from class & level") draws as a wand again instead of a small broken glyph. The text font has a few symbols of its own at the same spots as some icons, and it was winning; icons now always come from the icon font. Every other icon in the app was checked and was already drawing correctly (#314).
+
 ## 0.42.5 - 2026-12-05
 
 - Text and buttons no longer run past the edge of their box anywhere in the app or on the player pages. One-line text that doesn't fit (names, table cells, button labels) now ends in "..." and shows the whole text when you hover it, like D&D Beyond; hints and explanations wrap onto more lines instead. Rows of buttons and tiles wrap to a new line when the window is narrow. Fixed along the way: the sheet header's last buttons (Remove was cut off again), the stat tiles row, long attack and spell names, the spell table's school line and notes ("Instantaneo/us" no longer breaks mid-word), the Quick Tools and sheet tabs (they show their icons, with the names on hover, when the names don't fit), the Macros form, the Campaign page's party table and quest buttons, the Home page dice, the session timer and recap buttons. On the player page, the spell table's Cast column had no room of its own and pushed the page sideways on every width. Under the hood, a check finds content that doesn't fit on every page (`scripts/check_overflow.sh` and `scripts/check_player_page.sh`) (#313).
