@@ -442,6 +442,50 @@ test('actions the app never collected are applied once it is away', async () => 
   assert.ok(pulled.actions.length === 1 && pulled.actions[0].offline);
 });
 
+test('join by invite: short link, join page, requests for the app', async () => {
+  const party = objects.get('campaign1234');
+  const top = path => worker.fetch(new Request('https://dnd.example.workers.dev' + path), env);
+  assert.equal((await top('/j/')).status, 200);
+  assert.equal((await top('/j/ABC234')).status, 404); // no invite yet
+  await post('/api/push', { joinPage: '<html>join</html>', invite: { code: 'ABC234', expires: 0,
+    characters: [{ name: 'Aurel', line: 'Cleric 3' }], requests: { r9: { status: 'accepted', link: 'c/tok9/' } } } }, 'key123');
+  let r = await top('/j/abc-234');
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('Location'), '/p/campaign1234/j/ABC234/');
+  assert.equal(await (await call('/j/ABC234/')).text(), '<html>join</html>');
+  assert.equal((await call('/j/ABC234')).status, 301);
+  let info = await (await call('/j/ABC234/info.json?r=r9')).json();
+  assert.ok(info.open && info.characters[0].name === 'Aurel' && info.request.link === 'c/tok9/');
+  assert.equal((await (await call('/j/WRONG1/info.json')).json()).open, false);
+  // A request goes to the app like an action, with no token; the Worker never applies it.
+  party.appSeen = Date.now();
+  const before = party.data.seq;
+  assert.equal((await (await post('/j/ABC234/join', { player: 'Ana', character: 'Vex' })).json()).ok, false);
+  assert.equal((await (await post('/j/ABC234/join', { player: ' ', character: '' })).json()).ok, false);
+  const joined = await (await post('/j/ABC234/join', { player: 'Ana', character: 'Aurel' })).json();
+  assert.ok(joined.ok && joined.id.length === 16);
+  assert.equal((await (await call('/j/ABC234/info.json?r=' + joined.id)).json()).request.status, 'pending');
+  party.appSeen = 0;
+  await call('/c/tok1/live.json'); // catches up on actions the app missed: not join requests
+  const pulled = await (await post('/api/pull', { ack: before }, 'key123')).json();
+  assert.equal(pulled.actions.length, 1);
+  assert.ok(pulled.actions[0].token === '' && !pulled.actions[0].offline);
+  assert.deepEqual(JSON.parse(pulled.actions[0].body), { op: 'join', id: joined.id, player: 'Ana', character: 'Aurel' });
+  await post('/api/pull', { ack: party.data.seq }, 'key123');
+  // A new code: the old one stops working. Expired, or off: nothing works.
+  await post('/api/push', { invite: { code: 'XYZ789', expires: 0, characters: [], requests: {} } }, 'key123');
+  assert.equal((await top('/j/ABC234')).status, 404);
+  assert.equal((await top('/j/XYZ789')).status, 302);
+  assert.equal((await (await call('/j/ABC234/info.json')).json()).open, false);
+  await post('/api/push', { invite: { code: 'XYZ789', expires: 1000, characters: [], requests: {} } }, 'key123');
+  assert.equal((await top('/j/XYZ789')).status, 404);
+  info = await (await call('/j/XYZ789/info.json')).json();
+  assert.ok(!info.open && info.reason === 'expired');
+  assert.equal((await (await post('/j/XYZ789/join', { player: 'Bo', character: '' })).json()).ok, false);
+  await post('/api/push', { invite: null }, 'key123');
+  assert.equal((await top('/j/XYZ789')).status, 404);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('[ OK ] ' + name); } catch (e) { ++failed; console.log('[FAIL] ' + name + '\n' + e.stack); }

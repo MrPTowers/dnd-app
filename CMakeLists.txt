@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.43.6 LANGUAGES CXX)
+project(DND-App VERSION 0.43.7 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -69,6 +69,7 @@ add_library(dnd_core STATIC
     src/core/level_up.cpp
     src/core/books.cpp
     src/core/collections.cpp
+    src/core/invite.cpp
     src/core/reference.cpp
     src/core/tables.cpp
     src/core/worldgen.cpp
@@ -122,6 +123,7 @@ add_custom_command(
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_player_page.cmake
     DEPENDS ${DND_PLAYER_PAGE_DIR}/index.html ${DND_PLAYER_PAGE_DIR}/style.css ${DND_PLAYER_PAGE_DIR}/app.js
+            ${DND_PLAYER_PAGE_DIR}/join.html
             ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_player_page.cmake
     COMMENT "Embedding the player page"
     VERBATIM)
@@ -240,6 +242,7 @@ if(DND_BUILD_APP)
     src/ui/characters_features.cpp
     src/ui/characters_header.cpp
     src/ui/characters_inventory.cpp
+    src/ui/characters_invite.cpp
     src/ui/characters_party.cpp
     src/ui/characters_roll_feed.cpp
     src/ui/characters_spells.cpp
@@ -341,6 +344,7 @@ if(DND_BUILD_TESTS)
         tests/test_shop.cpp
         tests/test_books.cpp
         tests/test_collections.cpp
+        tests/test_invite.cpp
         tests/test_reference.cpp
         tests/test_tables.cpp
         tests/test_worldgen.cpp

@@ -726,6 +726,7 @@ std::string PlayerSharingBaseUrl() { return lan().running() ? lan().baseUrl() : 
 void SetPlayerParty(std::vector<dnd::PartySheet> party) { lan().setParty(std::move(party)); }
 
 void SetRollFeed(std::string json) { lan().setRollFeed(std::move(json)); }
+void SetInviteData(std::string json) { lan().setInvite(std::move(json)); }
 
 void SetLevelUpData(std::shared_ptr<const std::string> json) { lan().setLevelUpData(std::move(json)); }
 void SetPortraitData(std::shared_ptr<const std::string> json) { lan().setPortraits(std::move(json)); }

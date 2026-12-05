@@ -64,6 +64,7 @@ void reload(SheetState& s) {
     if (!s.characters.empty() &&
         std::none_of(s.characters.begin(), s.characters.end(), [&s](const auto& c) { return c.name == s.selected; }))
         s.selected = s.characters.front().name;
+    loadInvite(s);
 }
 
 std::shared_ptr<PortraitJobs> portraitJobs() {
@@ -230,6 +231,10 @@ void createCharacter(SheetState& s, const NewCharacterForm& f) {
         reload(s);
         s.selected = c.name;
         s.editing = !builder;
+        if (!f.joinRequest.empty() && dnd::acceptJoinRequest(s.invite, f.joinRequest, c.playerToken)) {
+            saveInvite(s);
+            Toast(c.player + " can build their character now", ToastKind::Success);
+        }
         AskForPcNote(c.name);
     } else {
         Toast("Couldn't create the character: " + error, ToastKind::Error);
@@ -283,6 +288,7 @@ void DrawList(SheetState& s) {
     ImGui::Spacing();
     if (ImGui::Button(ICON_FA_USER_PLUS "  New character", ImVec2(-1, 0))) newCharacter(s);
     if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import from D&D Beyond", ImVec2(-1, 0))) OpenDdbImport();
+    DrawInviteButton(s);
 }
 
 // ---- Header ----------------------------------------------------------------------------------
@@ -718,6 +724,7 @@ bool WithCharacter(const std::string& name, const std::function<bool(dnd::Charac
     return false;
 }
 void StartNewCharacter() { newRequested() = true; }
+void OpenInviteDialog() { state().inviteOpen = true; }
 std::string TakeCharacterToOpen() { return std::exchange(characterToOpen(), std::string()); }
 
 void CharactersTick() {
@@ -729,6 +736,7 @@ void CharactersTick() {
         if (lanSharing) {
             TakePlayerActions();
             SetPlayerParty({});
+            SetInviteData("");
         }
         return;
     }
@@ -758,6 +766,7 @@ void CharactersTick() {
     for (const auto& action : actions) {
         cloudSeq = std::max(cloudSeq, action.seq);
         const std::string& token = action.token;
+        if (token.empty() && takeJoinRequest(s, action.body)) continue; // the invite's join page
         const auto it = std::find_if(s.characters.begin(), s.characters.end(),
                                      [&t = token](const auto& c) { return !t.empty() && c.playerToken == t; });
         if (it == s.characters.end()) continue;
@@ -971,6 +980,9 @@ void CharactersTick() {
         SetPortraitData(json);
         CloudPublishPortraits(json);
     }
+    const std::string invite = invitePagesJson(s);
+    SetInviteData(invite);
+    CloudPublishInvite(invite);
     const std::string feed = dnd::rollFeedJson(rollFeed());
     CloudPublishParty(party, feed);
     SetPlayerParty(std::move(party));
@@ -1001,6 +1013,7 @@ void DrawCharactersPage(ToolContext& ctx) {
     if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
     DrawPcNotePrompt(s);
     DrawNewCharacterDialog(s);
+    DrawInviteDialog(s);
     if (getenv("DND_CHANGES") && ImGui::GetFrameCount() == 5) OpenCharacterSheet(getenv("DND_CHANGES"));
     if (const auto wanted = TakeCharacterToOpen(); !wanted.empty()) {
         s.selected = wanted;
