@@ -99,7 +99,7 @@ void DrawNoteRevealControls(const std::string& notePath, const std::string& titl
     const Palette& p = palette();
     ImGui::SeparatorText(ICON_FA_BOOK_OPEN "  Players' handouts");
     if (!campaigns().active()) {
-        ImGui::TextColored(p.textMuted, "Open a campaign to reveal notes to the players' pages.");
+        ui::WrapText(p.textMuted, "Open a campaign to reveal notes to the players' pages.");
         return;
     }
     dnd::Handout* h = dnd::findNoteHandout(list(), notePath);
@@ -131,7 +131,7 @@ void DrawNoteRevealControls(const std::string& notePath, const std::string& titl
     if (audiencePicker("edit", h->players)) save();
     const bool outdated = h->text != safeText || h->title != title;
     if (outdated) {
-        ImGui::TextColored(p.warning, ICON_FA_TRIANGLE_EXCLAMATION "  The note changed since it was revealed.");
+        ui::WrapText(p.warning, ICON_FA_TRIANGLE_EXCLAMATION "  The note changed since it was revealed.");
         if (ui::PrimaryButton(ICON_FA_ROTATE "  Update")) {
             h->text = safeText;
             h->title = title;
@@ -205,7 +205,7 @@ void DrawRevealedHandouts() {
     ImGui::TextColored(p.textMuted, "Players' handouts (%d)", static_cast<int>(list().size()));
     ui::Tooltip("Notes and images revealed to the players' pages. Reveal a note from its Player handout button.");
     if (list().empty()) {
-        ImGui::TextColored(p.textMuted, "None yet: reveal a note from its " ICON_FA_USERS " Player handout button.");
+        ui::WrapText(p.textMuted, "None yet: reveal a note from its " ICON_FA_USERS " Player handout button.");
         return;
     }
     int remove = -1;

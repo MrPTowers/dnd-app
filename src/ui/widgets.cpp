@@ -5,6 +5,7 @@
 
 #include "ui/app_state.h"
 #include "ui/fonts.h"
+#include "ui/overflow_check.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/window_utils.h"
@@ -68,6 +69,142 @@ void Tooltip(const char* text) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled)) ShowTooltip(text);
 }
 
+// ---- Content fitting -------------------------------------------------------------------
+
+void FitTextColored(const ImVec4& color, const char* text, float width) {
+    const float avail = ImGui::GetContentRegionAvail().x;
+    if (width <= 0.0f) width = avail;
+    const ImVec2 size = ImGui::CalcTextSize(text, nullptr, true);
+    if (size.x <= width) {
+        ImGui::PushStyleColor(ImGuiCol_Text, color);
+        ImGui::TextUnformatted(text, ImGui::FindRenderedTextEnd(text));
+        ImGui::PopStyleColor();
+        return;
+    }
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImRect bb(at, ImVec2(at.x + width, at.y + size.y));
+    ImGui::ItemSize(bb.GetSize());
+    if (!ImGui::ItemAdd(bb, 0)) return;
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), bb.Min, bb.Max, bb.Max.x, text,
+                              ImGui::FindRenderedTextEnd(text), &size);
+    ImGui::PopStyleColor();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ShowTooltip(text);
+}
+
+void FitTextColored(const ImVec4& color, const std::string& text, float width) {
+    FitTextColored(color, text.c_str(), width);
+}
+
+void FitText(const char* text, float width) { FitTextColored(ImGui::GetStyleColorVec4(ImGuiCol_Text), text, width); }
+
+void FitText(const std::string& text, float width) { FitText(text.c_str(), width); }
+
+void WrapText(const ImVec4& color, const char* text) {
+    const ImGuiWindow* w = ImGui::GetCurrentWindow();
+    // Auto-height children (cards) are AlwaysAutoResize too, but their width is fixed.
+    const bool sizesToContent =
+        (w->Flags & ImGuiWindowFlags_Tooltip) != 0 || (w->ChildFlags & ImGuiChildFlags_AutoResizeX) != 0 ||
+        ((w->Flags & ImGuiWindowFlags_AlwaysAutoResize) != 0 && (w->Flags & ImGuiWindowFlags_ChildWindow) == 0);
+    ImGui::PushTextWrapPos(sizesToContent ? ImGui::GetCursorPosX() + ImGui::GetFontSize() * 28.0f : 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+}
+
+void WrapText(const ImVec4& color, const std::string& text) { WrapText(color, text.c_str()); }
+
+bool DrawFittedText(ImDrawList* draw, const ImVec2& at, float maxX, ImU32 color, const char* text) {
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    if (at.x + size.x <= maxX) {
+        draw->AddText(at, color, text);
+        return false;
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::RenderTextEllipsis(draw, at, ImVec2(maxX, at.y + size.y), maxX, text, nullptr, &size);
+    ImGui::PopStyleColor();
+    return true;
+}
+
+bool FitSelectable(const std::string& label, bool selected, ImGuiSelectableFlags flags, const ImVec2& size) {
+    const std::size_t hash = label.find("##");
+    const std::string text = label.substr(0, hash);
+    const std::string id = "##" + (hash == std::string::npos ? label : label.substr(hash + 2));
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float lineHeight = ImGui::GetTextLineHeight();
+    const bool pressed = ImGui::Selectable(id.c_str(), selected, flags, ImVec2(size.x, std::max(size.y, lineHeight)));
+    // The Selectable reaches into the item spacing; the text stays inside the column.
+    const float maxX = std::min(ImGui::GetItemRectMax().x, ImGui::GetWindowDrawList()->GetClipRectMax().x);
+    const bool cut =
+        DrawFittedText(ImGui::GetWindowDrawList(), at, maxX, ImGui::GetColorU32(ImGuiCol_Text), text.c_str());
+    if (cut && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ShowTooltip(text.c_str());
+    return pressed;
+}
+
+bool TabNamesFit(const std::vector<std::string>& labels) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    float width = 0;
+    for (const std::string& label : labels)
+        width +=
+            ImGui::CalcTextSize(label.c_str(), nullptr, true).x + style.FramePadding.x * 2 + style.ItemInnerSpacing.x;
+    return width <= ImGui::GetContentRegionAvail().x;
+}
+
+bool TabItem(const char* icon, const std::string& name, const char* id, bool iconsOnly, ImGuiTabItemFlags flags) {
+    const std::string label = std::string(icon) + (iconsOnly ? "" : "  " + name) + "###" + id;
+    const bool open = ImGui::BeginTabItem(label.c_str(), nullptr, flags);
+    if (iconsOnly) Tooltip(name.c_str());
+    return open;
+}
+
+float ButtonWidth(const char* label) {
+    return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+}
+
+bool FitButton(const char* label, float width) {
+    if (width <= 0.0f) width = ImGui::GetContentRegionAvail().x;
+    if (ButtonWidth(label) <= width) return ImGui::Button(label, ImVec2(width, 0));
+    // Draw the label ourselves, cut with "...", on a button with no visible label of its own.
+    const char* end = ImGui::FindRenderedTextEnd(label);
+    const std::string id = std::string("##") + label;
+    const bool pressed = ImGui::Button(id.c_str(), ImVec2(width, 0));
+    const ImVec2 pad = ImGui::GetStyle().FramePadding;
+    const ImVec2 lo(ImGui::GetItemRectMin().x + pad.x, ImGui::GetItemRectMin().y + pad.y);
+    const ImVec2 hi(ImGui::GetItemRectMax().x - pad.x, ImGui::GetItemRectMax().y - pad.y);
+    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), lo, hi, hi.x, label, end, nullptr);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+        ImGui::SetTooltip("%.*s", static_cast<int>(end - label), label);
+    return pressed;
+}
+
+void BeginRightAligned(const char* id, float minX) {
+    ImGui::PushID(id);
+    const ImGuiID key = ImGui::GetID("##width");
+    const float width = ImGui::GetStateStorage()->GetFloat(key, 0.0f);
+    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+    ImGui::SetCursorPosX(std::max({minX, ImGui::GetCursorPosX(), right - width}));
+    ImGui::BeginGroup();
+}
+
+float RightAlignedWidth(const char* id) {
+    ImGui::PushID(id);
+    const float width = ImGui::GetStateStorage()->GetFloat(ImGui::GetID("##width"), 0.0f);
+    ImGui::PopID();
+    return width;
+}
+
+void EndRightAligned() {
+    ImGui::EndGroup();
+    ImGui::GetStateStorage()->SetFloat(ImGui::GetID("##width"), ImGui::GetItemRectSize().x);
+    ImGui::PopID();
+}
+
+void FlowSameLine(float nextWidth, float spacing) {
+    ImGui::SameLine(0.0f, spacing);
+    if (ImGui::GetContentRegionAvail().x < nextWidth) ImGui::NewLine();
+}
+
 void HelpMarker(const char* text) {
     ImGui::TextColored(palette().textMuted, ICON_FA_CIRCLE_QUESTION);
     Tooltip(text);
@@ -104,7 +241,10 @@ bool FramedButton(const char* label, const char* id, float minWidth) {
     const Palette& p = palette();
     const ImVec2 ts = ImGui::CalcTextSize(label);
     const ImVec2 pad(ImGui::GetFontSize() * 0.55f, ImGui::GetFontSize() * 0.18f);
-    const ImVec2 size(std::max(minWidth, ts.x + pad.x * 2), ts.y + pad.y * 2);
+    ImVec2 size(std::max(minWidth, ts.x + pad.x * 2), ts.y + pad.y * 2);
+    // Never wider than the space left (a narrow table column): the label then ends in "...".
+    const float avail = ImGui::GetContentRegionAvail().x;
+    if (avail > pad.x * 4 && size.x > avail) size.x = avail;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton(id, size);
     const bool hovered = ImGui::IsItemHovered();
@@ -112,7 +252,9 @@ bool FramedButton(const char* label, const char* id, float minWidth) {
     const ImVec2 to(at.x + size.x, at.y + size.y);
     DrawFrame(draw, at, to, ImGui::GetColorU32(hovered ? Mix(p.surfaceRaised, p.accent, 0.18f) : p.surfaceRaised),
               hovered ? ImGui::GetColorU32(p.accent) : FrameLine(), ImGui::GetFontSize() * 0.3f);
-    draw->AddText(ImVec2(at.x + (size.x - ts.x) / 2, at.y + pad.y), ImGui::GetColorU32(p.text), label);
+    const bool cut = DrawFittedText(draw, ImVec2(at.x + std::max(pad.x, (size.x - ts.x) / 2), at.y + pad.y),
+                                    to.x - pad.x, ImGui::GetColorU32(p.text), label);
+    if (cut && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ShowTooltip(label);
     return clicked;
 }
 
@@ -248,6 +390,12 @@ bool CopyButton(const char* id, const std::string& text, const char* tooltip) {
         Toast("Copied to clipboard", ToastKind::Success);
     }
     return clicked;
+}
+
+float SegmentedControlWidth(const char* const labels[], int count) {
+    float width = 2.0f * static_cast<float>(count - 1); // the spacing below
+    for (int i = 0; i < count; ++i) width += ButtonWidth(labels[i]);
+    return width;
 }
 
 bool SegmentedControl(const char* id, const char* const labels[], int count, int* index, float width) {
@@ -440,6 +588,7 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons, 
             const float pad = ImGui::GetStyle().FrameBorderSize;
             dl->AddRectFilled(ImVec2(hpX, lo.y + pad), ImVec2(fillX, hi.y - pad), ImGui::GetColorU32(p.info));
         }
+        IgnoreOverflowIn(lo.x, lo.y, hi.x, hi.y); // the label is split in two colours at the fill on purpose
         dl->PushClipRect(lo, ImVec2(fillX, hi.y), true);
         dl->AddText(at, ImGui::GetColorU32(ImVec4(0.07f, 0.06f, 0.05f, 1.0f)), label);
         dl->PopClipRect();

@@ -428,7 +428,7 @@ void DrawMusicPage(ToolContext& /*ctx*/) {
 
     if (ui::PrimaryButton(ICON_FA_PLUS "  Add track")) openDraft(s, -1);
     ImGui::SameLine();
-    ImGui::TextColored(p.textMuted, "Click a track to copy its link; right-click to open or edit it.");
+    ui::WrapText(p.textMuted, "Click a track to copy its link; right-click to open or edit it.");
     DrawTrackDialog(s);
     if (s.removeIndex >= 0 && s.removeIndex < static_cast<int>(s.tracks.size())) {
         const dnd::MusicTrack t = s.tracks[static_cast<std::size_t>(s.removeIndex)];
@@ -468,7 +468,7 @@ void DrawMusicPage(ToolContext& /*ctx*/) {
     ImGui::Separator();
     ImGui::Spacing();
     if (s.mood < 0 || s.mood >= static_cast<int>(s.moods.size())) {
-        ImGui::TextColored(p.textMuted, "Pick a mood to see its tracks, or shuffle one straight away.");
+        ui::WrapText(p.textMuted, "Pick a mood to see its tracks, or shuffle one straight away.");
         return;
     }
     const dnd::MusicMood& mood = s.moods[static_cast<std::size_t>(s.mood)];

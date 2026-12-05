@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.42.5 - 2026-12-05
+
+- Text and buttons no longer run past the edge of their box anywhere in the app or on the player pages. One-line text that doesn't fit (names, table cells, button labels) now ends in "..." and shows the whole text when you hover it, like D&D Beyond; hints and explanations wrap onto more lines instead. Rows of buttons and tiles wrap to a new line when the window is narrow. Fixed along the way: the sheet header's last buttons (Remove was cut off again), the stat tiles row, long attack and spell names, the spell table's school line and notes ("Instantaneo/us" no longer breaks mid-word), the Quick Tools and sheet tabs (they show their icons, with the names on hover, when the names don't fit), the Macros form, the Campaign page's party table and quest buttons, the Home page dice, the session timer and recap buttons. On the player page, the spell table's Cast column had no room of its own and pushed the page sideways on every width. Under the hood, a check finds content that doesn't fit on every page (`scripts/check_overflow.sh` and `scripts/check_player_page.sh`) (#313).
+
 ## 0.42.4 - 2026-12-05
 
 - Under the hood: the two largest source files are split up, with no change to how anything looks or works. The player page's HTML, CSS and JavaScript now live as plain files in assets/player_page/ (built into the app as before, so the page served to players is byte-for-byte the same), and the Characters page is split into one file per tab or panel (header, actions, spells, inventory, features, background and notes, edit mode, details, party tools and publishing, roll feed) (#310).

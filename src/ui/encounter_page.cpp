@@ -452,8 +452,8 @@ void DrawBestiaryPicker(EncounterPageState& s, ToolContext& ctx) {
     const auto& monsters = MonstersForEdition();
     if (monsters.empty()) {
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30);
-        ImGui::TextColored(p.textMuted, "No monsters loaded. Run scripts/fetch_5etools.sh (it now downloads the "
-                                        "bestiary too), then reload the data in Settings.");
+        ui::WrapText(p.textMuted, "No monsters loaded. Run scripts/fetch_5etools.sh (it now downloads the "
+                                  "bestiary too), then reload the data in Settings.");
         ImGui::PopTextWrapPos();
         return;
     }
@@ -735,7 +735,7 @@ void DrawRewards(EncounterPageState& s, ToolContext& ctx) {
         }
     }
     if (!campaigns().active()) {
-        ImGui::TextColored(p.textMuted, "Open a campaign to send rewards to its loot log.");
+        ui::WrapText(p.textMuted, "Open a campaign to send rewards to its loot log.");
         return;
     }
     const bool hasSomething = sum.xpTotal > 0 || !s.rewardTitle.empty();
@@ -957,7 +957,7 @@ void DrawDifficulty(EncounterPageState& s) {
     if (ImGui::BeginPopup("party_popup")) {
         if (campaignParty) {
             for (const auto& m : camp.party) ImGui::Text("%s - level %d", m.name.c_str(), m.level);
-            ImGui::TextColored(p.textMuted, "Levels come from the campaign party (Campaign page).");
+            ui::WrapText(p.textMuted, "Levels come from the campaign party (Campaign page).");
         } else {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
             ImGui::InputInt("Characters", &s.manualPartySize);
@@ -965,7 +965,7 @@ void DrawDifficulty(EncounterPageState& s) {
             ImGui::InputInt("Level", &s.manualPartyLevel);
             s.manualPartySize = std::clamp(s.manualPartySize, 1, 12);
             s.manualPartyLevel = std::clamp(s.manualPartyLevel, 1, 20);
-            ImGui::TextColored(p.textMuted, "Open a campaign with a party to use its levels.");
+            ui::WrapText(p.textMuted, "Open a campaign with a party to use its levels.");
         }
         ImGui::EndPopup();
     }

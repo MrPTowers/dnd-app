@@ -95,7 +95,7 @@ void DrawSnapshots(SheetState& s, dnd::Character& c, std::size_t index) {
     const Palette& p = palette();
     static std::string label;
     ImGui::TextUnformatted("Snapshots");
-    ImGui::TextColored(p.textMuted, "A copy of the sheet to compare with or go back to (before a level up, say).");
+    ui::WrapText(p.textMuted, "A copy of the sheet to compare with or go back to (before a level up, say).");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
     ImGui::InputTextWithHint("##snaplabel", "Label (Before level 5)", &label);
     ImGui::SameLine();
@@ -165,7 +165,7 @@ bool DrawCharacterSettings(dnd::CharacterSettings& set) {
     const Palette& p = palette();
     bool changed = false;
     ImGui::TextUnformatted("Character settings");
-    ImGui::TextColored(p.textMuted, "Optional rules for this character; the player page follows them.");
+    ui::WrapText(p.textMuted, "Optional rules for this character; the player page follows them.");
     ImGui::Separator();
     const float w = ImGui::GetFontSize() * 14;
     {

@@ -434,7 +434,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     }
     ui::Tooltip("A temporary change to max HP, like Aid or a max HP reduction");
     if (ImGui::BeginPopup("max_hp_change")) {
-        ImGui::TextColored(p.textMuted, "Temporary change to max HP (Aid: +5, a reduction: -8).\nA long rest ends it.");
+        ui::WrapText(p.textMuted, "Temporary change to max HP (Aid: +5, a reduction: -8).\nA long rest ends it.");
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         const bool enter = ImGui::InputInt("##max_change", &s.maxHpChange, 1, 5, ImGuiInputTextFlags_EnterReturnsTrue);
@@ -463,11 +463,17 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     }
     ImGui::EndGroup();
     ImGui::SameLine(0, 24 * dpi);
+    // Below the HP block when fewer than two tiles fit beside it.
+    if (ImGui::GetContentRegionAvail().x < tile.x * 2 + ImGui::GetStyle().ItemSpacing.x) ImGui::NewLine();
 
-    // Tiles
+    // Tiles, wrapping to more rows beside the HP block when the sheet is narrow.
+    ImGui::BeginGroup();
+    bool firstTile = true;
     const auto tileButton = [&](const char* id, const char* label, const std::string& value, const char* sub,
                                 const std::string& what, const std::string& formula, const char* rule,
                                 ui::TileShape shape = ui::TileShape::Framed) {
+        if (!firstTile) ui::FlowSameLine(tile.x);
+        firstTile = false;
         ui::StatTile(id, label, value.c_str(), sub, tile, false, shape);
         if (!formula.empty()) { // the number rolls, the label opens the details
             if (ClickedTop())
@@ -480,7 +486,6 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         } else if (ImGui::IsItemClicked()) {
             OpenDetails(s, "rule", rule);
         }
-        ImGui::SameLine();
     };
     const int armorClass = dnd::effectiveArmorClass(c);
     tileButton("t_ac", "AC", std::to_string(armorClass), armorClass != c.armorClass ? "with effects" : "", "", "",
@@ -500,7 +505,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Passive Perception %d\nPassive Insight %d\nPassive Investigation %d", c.passivePerception(),
                           insight, investigation);
-    ImGui::NewLine();
+    ImGui::EndGroup();
     if (s.editing) {
         bool changed = EditInt("AC", c.armorClass, 0, 40);
         ImGui::SameLine();
@@ -951,10 +956,15 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     }
     ImGui::Dummy(ImVec2(d, d));
     ImGui::SameLine(0, em * 0.9f);
+    // The tools sit on the name's row at the right; the name and class line end in "..." before them.
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float right = ImGui::GetWindowWidth() - st.WindowPadding.x;
+    const float textWidth =
+        std::max(em * 6, right - ui::RightAlignedWidth("sheet_tools") - em - ImGui::GetCursorPosX());
     ImGui::BeginGroup();
     {
         ScopedFont heading(fonts().heading, 1.6f);
-        ImGui::TextUnformatted(c.name.c_str());
+        ui::FitText(c.name, textWidth);
     }
     ImGui::Dummy(ImVec2(0, em * 0.35f)); // room between the name row (with the buttons) and the class line
     // classLine already has the level for one class: "Warlock (The Fathomless) 4".
@@ -963,27 +973,24 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     if (!c.species.empty()) line += " \xc2\xb7 " + c.species;
     if (!c.background.empty()) line += " \xc2\xb7 " + c.background;
     if (!c.player.empty()) line += " \xc2\xb7 played by " + c.player;
-    ImGui::TextColored(p.textMuted, "%s", line.c_str());
+    ui::FitTextColored(p.textMuted, line, textWidth);
     if (s.dirty) ImGui::TextColored(p.textMuted, "Saving...");
     ImGui::EndGroup();
 
-    // Right side: rests, then the tools.
-    const ImGuiStyle& st = ImGui::GetStyle();
-    const char* shortLabel = ICON_FA_MUG_HOT "  Short rest";
-    const char* longLabel = ICON_FA_BED "  Long rest";
-    const float icon = ImGui::GetFrameHeight();
-    // Feed, edit, snapshots, PDF, settings and the player link (plus player changes): keep in step with the
-    // buttons below, or the last ones end up past the window's edge.
-    const int icons = 6 + (c.playerChanges.empty() ? 0 : 1);
-    const float width = ImGui::CalcTextSize(shortLabel).x + ImGui::CalcTextSize(longLabel).x + st.FramePadding.x * 4 +
-                        icons * (icon + st.ItemSpacing.x) + st.ItemSpacing.x * 3;
+    // Right side: rests, then the tools, measured as drawn. Short of room, the rests show their icons only.
+    static bool compact = false;
+    const float labels = ImGui::CalcTextSize("  Short rest").x + ImGui::CalcTextSize("  Long rest").x;
+    const float measured = ui::RightAlignedWidth("sheet_tools");
+    if (measured > 0) compact = measured + (compact ? labels : 0.0f) > right - d - em * 12;
+    const char* shortLabel = compact ? ICON_FA_MUG_HOT "##short" : ICON_FA_MUG_HOT "  Short rest";
+    const char* longLabel = compact ? ICON_FA_BED "##long" : ICON_FA_BED "  Long rest";
     // On the name's row, so a long class line below never runs under them.
-    ImGui::SetCursorPos(
-        ImVec2(std::max(d + em * 8, ImGui::GetWindowWidth() - width - st.WindowPadding.x), st.WindowPadding.y));
+    ImGui::SetCursorPos(ImVec2(0, st.WindowPadding.y));
+    ui::BeginRightAligned("sheet_tools", d + em * 7);
     if (ImGui::Button(shortLabel)) ImGui::OpenPopup("short_rest");
     ui::Tooltip("Short rest: spend hit dice, then pact slots and short-rest features come back");
     if (ImGui::BeginPopup("short_rest")) {
-        ImGui::TextColored(p.textMuted, "Click the hit dice to spend (each heals the die + CON), then take the rest.");
+        ui::WrapText(p.textMuted, "Click the hit dice to spend (each heals the die + CON), then take the rest.");
         for (std::size_t i = 0; i < c.classes.size(); ++i) {
             ImGui::PushID(static_cast<int>(i));
             DrawHitDiceBoxes(c, i);
@@ -1083,7 +1090,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         if (ui::IconButton(ICON_FA_CLOCK_ROTATE_LEFT, tip.c_str(), true)) ImGui::OpenPopup("player_changes");
     }
     if (ImGui::BeginPopup("player_changes")) {
-        ImGui::TextColored(p.textMuted, "Changes the player made, newest first. Undo puts those fields back.");
+        ui::WrapText(p.textMuted, "Changes the player made, newest first. Undo puts those fields back.");
         ImGui::Separator();
         std::optional<std::size_t> undo;
         const float width = ImGui::GetFontSize() * 30;
@@ -1114,6 +1121,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         s.removePcNote = false;
         ImGui::OpenPopup("Remove character###remove_character");
     }
+    ui::EndRightAligned();
     DrawRemoveCharacter(s, c);
     ui::EndHeaderBar();
 }

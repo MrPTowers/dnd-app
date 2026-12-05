@@ -117,7 +117,7 @@ void DrawCampaignChooser() {
     CampaignStore& store = campaigns();
     const Palette& p = palette();
     if (store.campaignFolders.empty()) {
-        ImGui::TextColored(p.textMuted, "No campaign folders found yet. Link any folder of the vault below.");
+        ui::WrapText(p.textMuted, "No campaign folders found yet. Link any folder of the vault below.");
     }
     for (const std::string& folder : store.campaignFolders) {
         ImGui::PushID(folder.c_str());
@@ -178,14 +178,16 @@ void DrawParty(ToolContext& ctx) {
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(p.info, ICON_FA_USER);
             ImGui::SameLine();
-            ImGui::TextUnformatted(m.name.c_str());
+            const float link =
+                m.pcNote.empty() ? 0.0f : ImGui::CalcTextSize(ICON_FA_LINK).x + ImGui::GetStyle().ItemSpacing.x;
+            ui::FitText(m.name, ImGui::GetContentRegionAvail().x - link);
             if (!m.pcNote.empty()) {
                 ImGui::SameLine();
                 ImGui::TextColored(p.textMuted, ICON_FA_LINK);
                 ui::Tooltip(("Linked to [[" + m.pcNote + "]]").c_str());
             }
             ImGui::TableNextColumn();
-            ImGui::Text("%s %d", m.className.c_str(), m.level);
+            ui::FitText(m.className + " " + std::to_string(m.level));
             ImGui::TableNextColumn();
             ImGui::Text("%d", m.armorClass);
             ImGui::TableNextColumn();
@@ -377,7 +379,7 @@ void DrawLootLog() {
     CampaignStore& store = campaigns();
     const Palette& p = palette();
     if (store.lootLog.empty()) {
-        ImGui::TextColored(p.textMuted, "Nothing yet. Use \"Add to loot log\" on the Loot page.");
+        ui::WrapText(p.textMuted, "Nothing yet. Use \"Add to loot log\" on the Loot page.");
         return;
     }
     // Value split between the party (coins and objects; magic items are listed separately).
@@ -437,7 +439,7 @@ void DrawSessions(ToolContext& ctx) {
     if (ImGui::Button(store.sessionGroup.empty() ? "Use" : "Save")) SetSessionGroup(groupInput);
     ImGui::EndDisabled();
     if (store.sessionGroup.empty()) {
-        ImGui::TextColored(p.textMuted, "Confirm the group code to list and create session notes.");
+        ui::WrapText(p.textMuted, "Confirm the group code to list and create session notes.");
         return;
     }
     if (!vaultStore().ready()) {
@@ -485,7 +487,7 @@ void DrawSessions(ToolContext& ctx) {
 void DrawTimeline(ToolContext& ctx) {
     const Palette& p = palette();
     if (campaigns().sessionGroup.empty() || !vaultStore().ready()) {
-        ImGui::TextColored(p.textMuted, "Set the session group (Session notes) to build the timeline.");
+        ui::WrapText(p.textMuted, "Set the session group (Session notes) to build the timeline.");
         return;
     }
     const auto sessions = CampaignSessions();
@@ -646,8 +648,7 @@ void DrawTemplates(ToolContext& ctx) {
         }
         ImGui::PopID();
     }
-    if (found == 0)
-        ImGui::TextColored(p.textMuted, "No NPC or PC templates (notes tagged #npc / #pc in Templates/) found.");
+    if (found == 0) ui::WrapText(p.textMuted, "No NPC or PC templates (notes tagged #npc / #pc in Templates/) found.");
 
     TemplatePreview& t = templatePreview();
     if (t.open) {

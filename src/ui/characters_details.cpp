@@ -74,7 +74,7 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
         }
         if (!refBody(
                 FindReferenceEntry(dnd::RefKind::Spell, s.detailName, s.detailEdition ? s.detailEdition : c.edition)))
-            ImGui::TextColored(p.textMuted, "No details: load the 5etools data in Settings (or it's homebrew).");
+            ui::WrapText(p.textMuted, "No details: load the 5etools data in Settings (or it's homebrew).");
     } else if (kind == "feature") {
         const auto it = std::find_if(c.features.begin(), c.features.end(),
                                      [&](const dnd::CharacterFeature& f) { return f.name == s.detailName; });
@@ -139,7 +139,7 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
     } else if (kind == "infusion") {
         const InfusionInfo* info = findInfusion(s.detailName);
         if (!info) {
-            ImGui::TextColored(p.textMuted, "No infusion by this name in the 5etools data.");
+            ui::WrapText(p.textMuted, "No infusion by this name in the 5etools data.");
         } else {
             ImGui::TextColored(p.textMuted, "Artificer infusion%s (%s)",
                                info->level ? (", level " + std::to_string(info->level)).c_str() : "",
@@ -154,7 +154,7 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
     } else if (kind == "condition") {
         const std::string& text = conditionRules(s, s.detailName, c.edition);
         if (text.empty())
-            ImGui::TextColored(p.textMuted, "No rules text: load the 5etools data in Settings.");
+            ui::WrapText(p.textMuted, "No rules text: load the 5etools data in Settings.");
         else
             DrawFeatureText(text);
     }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.42.4 LANGUAGES CXX)
+project(DND-App VERSION 0.42.5 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -165,6 +165,8 @@ if(DND_BUILD_APP)
         ${IMGUI_DIR}/misc/cpp/imgui_stdlib.cpp
     )
     target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+    # Item hooks for the screenshot overflow check (src/ui/overflow_check.cpp); idle unless it is on.
+    target_compile_definitions(imgui PUBLIC IMGUI_ENABLE_TEST_ENGINE)
     target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
 
     set(APP_RESOURCES "")
@@ -206,6 +208,7 @@ if(DND_BUILD_APP)
         src/ui/textures.cpp
         src/ui/markdown_view.cpp
         src/ui/notes_page.cpp
+        src/ui/overflow_check.cpp
         src/ui/handouts.cpp
         src/ui/session_scenes.cpp
         src/ui/dice_page.cpp
@@ -371,6 +374,11 @@ if(DND_BUILD_TESTS)
     target_compile_definitions(dnd_tests PRIVATE DND_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
     dnd_set_warnings(dnd_tests)
     add_test(NAME dnd_tests COMMAND dnd_tests WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+    # Player page preview for the overflow check (scripts/check_player_page.sh).
+    add_executable(player_page_preview tools/player_page_preview/preview.cpp)
+    target_link_libraries(player_page_preview PRIVATE dnd_core nlohmann_json::nlohmann_json)
+    dnd_set_warnings(player_page_preview)
     # The cloud Worker's own tests (JavaScript), when Node is installed.
     find_program(DND_NODE node)
     if(DND_NODE)

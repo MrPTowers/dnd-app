@@ -219,7 +219,7 @@ void DrawBrowser(ToolContext& ctx) {
         if (s.catalogJob.running())
             ImGui::TextColored(p.textMuted, ICON_FA_SPINNER "  Loading the homebrew index...");
         else
-            ImGui::TextColored(p.warning, "The homebrew index couldn't be loaded. Check the connection and try again.");
+            ui::WrapText(p.warning, "The homebrew index couldn't be loaded. Check the connection and try again.");
         ImGui::EndPopup();
         return;
     }

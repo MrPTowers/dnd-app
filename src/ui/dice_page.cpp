@@ -450,17 +450,19 @@ void DrawMacros(ToolContext& ctx, DicePageState& s) {
     }
     ImGui::Spacing();
     ui::SectionLabel("New macro");
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    // One row when the card is wide enough, else it wraps.
+    const float em = ImGui::GetFontSize();
+    ImGui::SetNextItemWidth(std::min(em * 10, ImGui::GetContentRegionAvail().x));
     ImGui::InputTextWithHint("##mname", "Name", &s.macroName);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+    ui::FlowSameLine(em * 9);
+    ImGui::SetNextItemWidth(std::min(em * 9, ImGui::GetContentRegionAvail().x));
     ImGui::InputTextWithHint("##mformula", "Formula", &s.macroFormula);
     if (camp.active()) {
-        ImGui::SameLine();
         const char* scopes[] = {"App", "Campaign"};
+        ui::FlowSameLine(ui::SegmentedControlWidth(scopes, 2));
         ui::SegmentedControl("scope", scopes, 2, &s.macroScope);
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_PLUS "  Add"));
     std::string error;
     const bool valid =
         dnd::trim(s.macroFormula).rfind("[[", 0) == 0 || dnd::DiceExpression::parse(s.macroFormula, &error);

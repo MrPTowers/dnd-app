@@ -1,0 +1,25 @@
+#!/bin/bash
+# Overflow check over every page of the app (src/ui/overflow_check.h): renders each page at a wide and a
+# narrow size with --screenshot and prints what doesn't fit its container. Use a copy of the vault.
+# Usage: scripts/check_overflow.sh <vault copy> <campaign path in the vault> [out dir]
+set -u
+vault=$1 campaign=$2 out=${3:-$(mktemp -d)}
+mkdir -p "$out"
+ids=$(grep -oE '^\s*\{"[a-z_]+", ICON_' src/ui/application.cpp | grep -oE '"[a-z_]+"' | tr -d '"')
+for size in 1400x900 1100x760; do
+    for id in $ids settings; do
+        ./build/DND-App --vault "$vault" --campaign "$campaign" --page "$id" --size "$size" --frames 90 \
+            --screenshot "$out/${id}_$size.png" >"$out/${id}_$size.txt" 2>&1 &
+    done
+    wait
+done
+problems=0
+for f in "$out"/*.txt; do
+    if grep -q "^  " "$f"; then
+        echo "== $(basename "$f" .txt)"
+        grep "^  " "$f"
+        problems=$((problems + $(grep -c "^  " "$f")))
+    fi
+done
+echo "$problems problem(s); screenshots in $out"
+[ "$problems" -eq 0 ]

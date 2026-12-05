@@ -127,8 +127,8 @@ void DrawActionFeature(SheetState& s, dnd::Character& c, std::size_t index, std:
     ImGui::PushID(static_cast<int>(index));
     const bool open = s.detailKind == "feature" && s.detailName == f.name;
     ImGui::PushStyleColor(ImGuiCol_Text, p.text);
-    if (ImGui::Selectable(f.name.c_str(), open, ImGuiSelectableFlags_AllowOverlap,
-                          ImVec2(ImGui::CalcTextSize(f.name.c_str()).x, 0)))
+    if (ui::FitSelectable(f.name, open, ImGuiSelectableFlags_AllowOverlap,
+                          ImVec2(std::min(ImGui::CalcTextSize(f.name.c_str()).x, ImGui::GetContentRegionAvail().x), 0)))
         OpenDetails(s, "feature", f.name);
     ImGui::PopStyleColor();
     ui::Tooltip("Details");
@@ -177,7 +177,7 @@ void DrawActivationGroups(SheetState& s, dnd::Character& c, int filter, std::vec
             ImGui::Bullet();
             ImGui::TextUnformatted("Opportunity Attack");
             ImGui::SameLine();
-            ImGui::TextColored(p.textMuted, "When a creature you can see leaves your reach, make one melee attack.");
+            ui::WrapText(p.textMuted, "When a creature you can see leaves your reach, make one melee attack.");
         }
         ImGui::PopID();
     }
@@ -305,17 +305,17 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 if (changed) markDirty(s);
             } else {
                 ImGui::TableNextColumn();
-                if (ImGui::Selectable(a.name.c_str(), s.detailKind == "attack" && s.detailName == a.name, 0,
-                                      ImVec2(ImGui::CalcTextSize(a.name.c_str()).x, 0)))
+                if (ui::FitSelectable(
+                        a.name, s.detailKind == "attack" && s.detailName == a.name, 0,
+                        ImVec2(std::min(ImGui::CalcTextSize(a.name.c_str()).x, ImGui::GetContentRegionAvail().x), 0)))
                     OpenDetails(s, "attack", a.name);
                 if (a.toHit.rfind("DC", 0) != 0) {
                     const std::string mastery = dnd::attackMastery(c, a);
-                    ImGui::TextColored(p.textMuted, "%s",
-                                       mastery.empty() ? "Weapon" : ("Weapon \xc2\xb7 Mastery: " + mastery).c_str());
+                    ui::FitTextColored(p.textMuted, mastery.empty() ? "Weapon" : "Weapon \xc2\xb7 Mastery: " + mastery);
                     if (!mastery.empty()) ui::Tooltip((mastery + ": " + dnd::masteryRule(mastery)).c_str());
                 }
                 ImGui::TableNextColumn();
-                ImGui::TextColored(p.textMuted, "%s", a.range.c_str());
+                ui::FitTextColored(p.textMuted, a.range);
                 ImGui::TableNextColumn();
                 const bool isSave = a.toHit.rfind("DC", 0) == 0;
                 const float em = ImGui::GetFontSize();
@@ -348,7 +348,7 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                     ImGui::TextUnformatted(a.damage.c_str());
                 }
                 ImGui::TableNextColumn();
-                ImGui::TextColored(p.textMuted, "%s", a.notes.c_str());
+                ui::FitTextColored(p.textMuted, a.notes);
                 if (c.trackAmmo && dnd::usesAmmunition(a)) {
                     if (ammo >= 0) {
                         const auto& item = c.items[static_cast<std::size_t>(ammo)];
@@ -369,12 +369,14 @@ void DrawActions(SheetState& s, dnd::Character& c) {
             ImGui::PushID(static_cast<int>(idx) + 2000);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            if (ImGui::Selectable(sp.name.c_str(), false, 0, ImVec2(ImGui::CalcTextSize(sp.name.c_str()).x, 0)))
+            if (ui::FitSelectable(
+                    sp.name, false, 0,
+                    ImVec2(std::min(ImGui::CalcTextSize(sp.name.c_str()).x, ImGui::GetContentRegionAvail().x), 0)))
                 OpenDetails(s, "spell", sp.name, dnd::spellEdition(c, sp));
             ImGui::TextColored(p.textMuted, "%s",
                                sp.level == 0 ? "Cantrip" : ("Level " + std::to_string(sp.level)).c_str());
             ImGui::TableNextColumn();
-            ImGui::TextColored(p.textMuted, "%s", row.range.c_str());
+            ui::FitTextColored(p.textMuted, row.range);
             ImGui::TableNextColumn();
             if (row.attack) {
                 if (ui::FramedButton(signedText(spellAttack).c_str(), "##hit", em * 2.6f))
@@ -395,7 +397,7 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                                 : act == dnd::Activation::Reaction  ? "Reaction"
                                                                     : "";
             if (row.concentration) notes += notes.empty() ? "Concentration" : ", concentration";
-            if (!notes.empty()) ImGui::TextColored(p.textMuted, "%s", notes.c_str());
+            if (!notes.empty()) ui::FitTextColored(p.textMuted, notes);
             drawCastControl(s, c, idx);
             ImGui::PopID();
         }

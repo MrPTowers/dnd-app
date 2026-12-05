@@ -245,7 +245,7 @@ void DrawList(SheetState& s) {
     ImGui::Separator();
     for (const auto& c : s.characters) {
         const bool open = !s.partyView && c.name == s.selected;
-        std::string label = c.name + "##char";
+        const std::string label = "##char" + c.name;
         if (ImGui::Selectable(label.c_str(), open, 0, ImVec2(0, ImGui::GetFontSize() * 2.8f))) {
             s.selected = c.name;
             s.editing = false;
@@ -254,18 +254,19 @@ void DrawList(SheetState& s) {
         const ImVec2 min = ImGui::GetItemRectMin();
         const ImVec2 max = ImGui::GetItemRectMax();
         ImDrawList* draw = ImGui::GetWindowDrawList();
-        draw->PushClipRect(min, ImVec2(max.x - 4, max.y), true);
-        const std::string line = c.buildState == "building"  ? ICON_FA_HAMMER " Being built"
-                                 : c.buildState == "pending" ? ICON_FA_HOURGLASS_HALF " Waiting for your approval"
-                                                             : c.classLine();
-        draw->AddText(ImVec2(min.x + 6, min.y + ImGui::GetFontSize() * 1.15f),
-                      ImGui::GetColorU32(c.buildState.empty() ? p.textMuted : p.warning), line.c_str());
-        draw->PopClipRect();
-        // At a glance: AC on the name's row, and a thin HP bar along the bottom.
+        // Name and AC on the first row, the class line below; both end in "..." when the list is narrow.
         const float em = ImGui::GetFontSize();
         const std::string ac = ICON_FA_SHIELD_HALVED " " + std::to_string(c.armorClass);
         const float acWidth = ImGui::CalcTextSize(ac.c_str()).x;
         draw->AddText(ImVec2(max.x - acWidth - 8, min.y + 2), ImGui::GetColorU32(p.textMuted), ac.c_str());
+        ui::DrawFittedText(draw, ImVec2(min.x + 6, min.y + 2), max.x - acWidth - 8 - em * 0.5f,
+                           ImGui::GetColorU32(p.text), c.name.c_str());
+        const std::string line = c.buildState == "building"  ? ICON_FA_HAMMER " Being built"
+                                 : c.buildState == "pending" ? ICON_FA_HOURGLASS_HALF " Waiting for your approval"
+                                                             : c.classLine();
+        ui::DrawFittedText(draw, ImVec2(min.x + 6, min.y + em * 1.15f), max.x - 8,
+                           ImGui::GetColorU32(c.buildState.empty() ? p.textMuted : p.warning), line.c_str());
+        // A thin HP bar along the bottom.
         const float fraction = std::clamp(static_cast<float>(c.hp) / static_cast<float>(c.currentMaxHp()), 0.0f, 1.0f);
         const ImVec4 hpColor = fraction > 0.5f ? p.success : fraction > 0.25f ? p.warning : p.danger;
         const ImVec2 bar0(min.x + 6, max.y - em * 0.32f), bar1(max.x - 8, max.y - em * 0.32f + 4);
@@ -273,10 +274,10 @@ void DrawList(SheetState& s) {
         if (fraction > 0)
             draw->AddRectFilled(bar0, ImVec2(bar0.x + (bar1.x - bar0.x) * fraction, bar1.y),
                                 ImGui::GetColorU32(hpColor), 2.0f);
-        ui::Tooltip((c.classLine() + "\nHP " + std::to_string(c.hp) + " / " + std::to_string(c.currentMaxHp()) +
-                     (c.tempHp > 0 ? " (+" + std::to_string(c.tempHp) + " temp)" : "") + ", AC " +
-                     std::to_string(c.armorClass))
-                        .c_str());
+        ui::Tooltip(
+            (c.name + "\n" + c.classLine() + "\nHP " + std::to_string(c.hp) + " / " + std::to_string(c.currentMaxHp()) +
+             (c.tempHp > 0 ? " (+" + std::to_string(c.tempHp) + " temp)" : "") + ", AC " + std::to_string(c.armorClass))
+                .c_str());
     }
     if (s.characters.empty()) ImGui::TextColored(p.textMuted, "No characters yet.");
     ImGui::Spacing();
@@ -346,7 +347,7 @@ void DrawPcNotePrompt(SheetState& s) {
     const std::string folder = LayoutFolder("pc");
     const std::string title = dnd::safeNoteName(c.name);
     ImGui::Text("Give %s a PC note in the vault?", c.name.c_str());
-    ImGui::TextColored(p.textMuted, "Its summary (class, level, AC, HP, scores) stays in sync with the sheet.");
+    ui::WrapText(p.textMuted, "Its summary (class, level, AC, HP, scores) stays in sync with the sheet.");
     ImGui::Spacing();
     const auto link = [&](const std::string& note) {
         c.pcNote = note;
@@ -494,8 +495,8 @@ void DrawNewCharacterDialog(SheetState& s) {
         ImGui::Checkbox("Other enabled homebrew", &f.otherHomebrew);
         ImGui::Spacing();
         ImGui::PushTextWrapPos(0);
-        ImGui::TextColored(p.textMuted, "You get the player's link to send them; you can also open it to build the "
-                                        "character yourself. When they finish, you approve it here.");
+        ui::WrapText(p.textMuted, "You get the player's link to send them; you can also open it to build the "
+                                  "character yourself. When they finish, you approve it here.");
         ImGui::PopTextWrapPos();
     }
     ImGui::Spacing();
@@ -1065,35 +1066,38 @@ void DrawCharactersPage(ToolContext& ctx) {
             ImGui::Spacing();
         }
 
+        const std::string companions =
+            c.companions.empty() ? "Companions" : "Companions (" + std::to_string(c.companions.size()) + ")";
+        const bool iconsOnly = !ui::TabNamesFit({ICON_FA_KHANDA "  Actions", ICON_FA_WAND_SPARKLES "  Spells",
+                                                 ICON_FA_SACK_DOLLAR "  Inventory", ICON_FA_SCROLL "  Features",
+                                                 ICON_FA_PAW "  " + companions, ICON_FA_ID_CARD "  Background",
+                                                 ICON_FA_FEATHER "  Notes"});
         if (ImGui::BeginTabBar("sheet_tabs")) {
-            if (ImGui::BeginTabItem(ICON_FA_KHANDA "  Actions")) {
+            if (ui::TabItem(ICON_FA_KHANDA, "Actions", "actions", iconsOnly)) {
                 DrawActions(s, c);
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem(ICON_FA_WAND_SPARKLES "  Spells")) {
+            if (ui::TabItem(ICON_FA_WAND_SPARKLES, "Spells", "spells", iconsOnly)) {
                 DrawSpells(s, c, ctx);
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem(ICON_FA_SACK_DOLLAR "  Inventory")) {
+            if (ui::TabItem(ICON_FA_SACK_DOLLAR, "Inventory", "inventory", iconsOnly)) {
                 DrawInventory(s, c);
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem(ICON_FA_SCROLL "  Features")) {
+            if (ui::TabItem(ICON_FA_SCROLL, "Features", "features", iconsOnly)) {
                 DrawFeatures(s, c, ctx);
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem(c.companions.empty() ? ICON_FA_PAW "  Companions###companions"
-                                                         : (ICON_FA_PAW "  Companions (" +
-                                                            std::to_string(c.companions.size()) + ")###companions")
-                                                               .c_str())) {
+            if (ui::TabItem(ICON_FA_PAW, companions, "companions", iconsOnly)) {
                 DrawCompanions(s, c, ctx);
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem(ICON_FA_ID_CARD "  Background")) {
+            if (ui::TabItem(ICON_FA_ID_CARD, "Background", "background", iconsOnly)) {
                 DrawBackground(s, c);
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem(ICON_FA_FEATHER "  Notes")) {
+            if (ui::TabItem(ICON_FA_FEATHER, "Notes", "notes", iconsOnly)) {
                 DrawNotes(s, c);
                 ImGui::EndTabItem();
             }

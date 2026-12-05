@@ -153,8 +153,8 @@ void DrawPlanned(ToolContext& ctx, const dnd::VaultNote* prep, const dnd::PrepSe
         ImGui::PopTextWrapPos();
     }
     if (npcs.empty() && places.empty() && other.empty() && pinnedNotes.empty() && refs.empty())
-        ImGui::TextColored(p.textMuted, "Link NPCs and places in tonight's prep, or pin notes and reference entries "
-                                        "with the " ICON_FA_THUMBTACK " button.");
+        ui::WrapText(p.textMuted, "Link NPCs and places in tonight's prep, or pin notes and reference entries "
+                                  "with the " ICON_FA_THUMBTACK " button.");
 }
 
 void DrawEncounters(ToolContext& ctx) {
@@ -187,7 +187,7 @@ void DrawEncounters(ToolContext& ctx) {
                            e.status == "in-progress" ? ", in progress" : "");
         ImGui::PopID();
     }
-    if (shown == 0) ImGui::TextColored(p.textMuted, "No planned encounters. Save one from the Encounter page.");
+    if (shown == 0) ui::WrapText(p.textMuted, "No planned encounters. Save one from the Encounter page.");
 }
 
 } // namespace
@@ -264,7 +264,7 @@ void DrawRecap(const std::vector<dnd::SessionNote>& sessions) {
     const Palette& p = palette();
     RecapState& r = recapState();
     if (sessions.empty()) {
-        ImGui::TextColored(p.textMuted, "No session notes yet: the recap is drafted from the last one.");
+        ui::WrapText(p.textMuted, "No session notes yet: the recap is drafted from the last one.");
         return;
     }
     if (r.pick < 0 || r.pick >= static_cast<int>(sessions.size())) {
@@ -305,13 +305,14 @@ void DrawRecap(const std::vector<dnd::SessionNote>& sessions) {
         }
     }
     ui::Tooltip("Keeps it in the note's \"## Recap\" section");
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_USERS "  Share with players"));
     ImGui::BeginDisabled(!campaigns().active() || dnd::trim(r.text).empty());
     if (ImGui::Button(ICON_FA_USERS "  Share with players"))
         ShareTextHandout("Previously on... " + label(sn), r.text, sn.path + "#Recap", r.showNow);
     ImGui::EndDisabled();
     ui::Tooltip("A handout for everyone (DM comments removed, links as plain text). Sharing again updates it.");
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
+                     ImGui::CalcTextSize("Show now").x);
     ImGui::Checkbox("Show now", &r.showNow);
 }
 void DrawSessionPage(ToolContext& ctx) {
@@ -378,8 +379,8 @@ void DrawSessionPage(ToolContext& ctx) {
     ui::BeginCard("prep", prepTitle.c_str(), ICON_FA_SCROLL);
     if (!prep) {
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(p.textMuted, "Add a note called \"Session Prep\" to the campaign folder, with a "
-                                        "\"# Session N\" heading for each session. The last one is tonight.");
+        ui::WrapText(p.textMuted, "Add a note called \"Session Prep\" to the campaign folder, with a "
+                                  "\"# Session N\" heading for each session. The last one is tonight.");
         ImGui::PopTextWrapPos();
     } else {
         if (ui::SmallIconButton(ICON_FA_PEN, "##openprep")) OpenNoteInBrowser(ctx, prep->path);
@@ -418,11 +419,10 @@ void DrawSessionPage(ToolContext& ctx) {
     for (const auto& q : quests) {
         ui::Chip("Quest", p.accent);
         ImGui::SameLine();
-        ImGui::TextUnformatted(q.title.c_str());
+        ui::FitText(q.title);
     }
     if (todos.empty() && quests.empty())
-        ImGui::TextColored(p.textMuted,
-                           "Active quests and unchecked to-dos in tonight's prep (\"- [ ] ...\") show here.");
+        ui::WrapText(p.textMuted, "Active quests and unchecked to-dos in tonight's prep (\"- [ ] ...\") show here.");
     for (const auto& t : todos) {
         ImGui::Bullet();
         ImGui::SameLine();

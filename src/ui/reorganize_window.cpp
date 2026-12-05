@@ -127,8 +127,8 @@ void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
     }
     ui::EndPanel();
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextColored(p.textMuted, "Notes at the vault root (DM tools), Templates, attachments, .obsidian and DnD "
-                                    "Toolbox folders are never moved. Shared world notes never move into a campaign.");
+    ui::WrapText(p.textMuted, "Notes at the vault root (DM tools), Templates, attachments, .obsidian and DnD "
+                              "Toolbox folders are never moved. Shared world notes never move into a campaign.");
     ImGui::PopTextWrapPos();
 }
 
@@ -195,7 +195,7 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
     if (ui::PrimaryButton(apply.c_str())) ApplyPlan(s);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::TextColored(p.textMuted, "Close Obsidian first. A backup is kept and it can be undone.");
+    ui::WrapText(p.textMuted, "Close Obsidian first. A backup is kept and it can be undone.");
     if (!s.lastResult.empty()) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextColored(p.success, "%s", s.lastResult.c_str());

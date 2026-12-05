@@ -137,19 +137,18 @@ void DrawBackground(SheetState& s, dnd::Character& c) {
 
 void DrawNotes(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
-    ImGui::TextColored(p.textMuted,
-                       "Anything else (markdown); the backstory and personality are on the Background tab.");
+    ui::WrapText(p.textMuted, "Anything else (markdown); the backstory and personality are on the Background tab.");
     if (ImGui::InputTextMultiline("##notes", &c.notes, ImVec2(-1, ImGui::GetFontSize() * 14))) markDirty(s);
     if (!c.pcNote.empty()) ImGui::TextColored(p.textMuted, "PC note: [[%s]]", c.pcNote.c_str());
     ImGui::Spacing();
     ImGui::TextColored(p.accent, ICON_FA_EYE_SLASH "  DM notes");
     ImGui::SameLine();
-    ImGui::TextColored(p.textMuted, "secrets, hooks and reminders: never shown on the player's page");
+    ui::WrapText(p.textMuted, "secrets, hooks and reminders: never shown on the player's page");
     if (ImGui::InputTextMultiline("##dmnotes", &c.dmNotes, ImVec2(-1, ImGui::GetFontSize() * 8))) markDirty(s);
     ImGui::Spacing();
     ImGui::TextColored(p.accent, ICON_FA_BOOK "  Journal");
     ImGui::SameLine();
-    ImGui::TextColored(p.textMuted, "the player's dated entries (they write them on their page)");
+    ui::WrapText(p.textMuted, "the player's dated entries (they write them on their page)");
     if (ui::IconButton(ICON_FA_PLUS, "New entry")) {
         const std::time_t t = std::time(nullptr);
         std::tm local{};

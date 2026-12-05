@@ -497,7 +497,7 @@ void DrawCloudSettings() {
                                CloudSyncReachable() ? ICON_FA_CIRCLE_CHECK "  Syncing this campaign"
                                                     : ICON_FA_TRIANGLE_EXCLAMATION "  Can't reach the pages right now");
         else if (st.cloudPaused)
-            ImGui::TextColored(p.textMuted, "Paused: players still see the last sheets, and their changes wait.");
+            ui::WrapText(p.textMuted, "Paused: players still see the last sheets, and their changes wait.");
         else
             ImGui::TextColored(p.textMuted, "Open a campaign to sync it.");
         if (ImGui::Checkbox("Pause syncing", &st.cloudPaused)) saveSettings();

@@ -534,17 +534,25 @@ namespace {
 void DrawQuickToolsPage(ToolContext& ctx) {
     AppState& app = state();
     dnd::Settings& prefs = settings();
-    if (!ImGui::BeginTabBar("##quicktools", ImGuiTabBarFlags_FittingPolicyScroll)) return;
+    const auto tabName = [](const Page& page) {
+        return !std::strcmp(page.id, "dice")        ? "Dice"
+               : !std::strcmp(page.id, "dc")        ? "DC"
+               : !std::strcmp(page.id, "abilities") ? "Abilities"
+                                                    : page.label;
+    };
+    // Icons only (the name on hover) when the named tabs don't fit the width, rather than cut names.
+    std::vector<std::string> names;
+    for (const Page& page : app.pages)
+        if (page.quickTool) names.push_back(std::string(page.icon) + "  " + tabName(page));
+    const bool iconsOnly = !ui::TabNamesFit(names);
+    if (!ImGui::BeginTabBar("##quicktools", ImGuiTabBarFlags_FittingPolicyMixed)) return;
     const bool selecting = app.selectQuickTab;
     for (Page& page : app.pages) {
         if (!page.quickTool) continue;
-        const char* name = !std::strcmp(page.id, "dice")        ? "Dice"
-                           : !std::strcmp(page.id, "dc")        ? "DC"
-                           : !std::strcmp(page.id, "abilities") ? "Abilities"
-                                                                : page.label;
-        const std::string label = std::string(page.icon) + "  " + name + "###qt_" + page.id;
         const ImGuiTabItemFlags flags = selecting && prefs.quickToolsTab == page.id ? ImGuiTabItemFlags_SetSelected : 0;
-        if (!ImGui::BeginTabItem(label.c_str(), nullptr, flags)) continue;
+        const bool open =
+            ui::TabItem(page.icon, tabName(page), (std::string("qt_") + page.id).c_str(), iconsOnly, flags);
+        if (!open) continue;
         if (!selecting && prefs.quickToolsTab != page.id) {
             prefs.quickToolsTab = page.id;
             saveSettings();

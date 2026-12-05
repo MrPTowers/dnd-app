@@ -43,6 +43,23 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
 - Never commit D&D Beyond JSON exports. Never print or ask for the Cloudflare token.
 - Unplanned details: follow D&D Beyond as the model and note the choice in the changelog.
 
+## Content fitting
+Nothing may run past its container (#313). D&D Beyond is the model.
+- One-line text in a fixed space (labels, names, table cells, buttons, chips) ends in "..." with the full text
+  on hover: `ui::FitText`/`FitTextColored`, `ui::FitSelectable`, `ui::FitButton`, `ui::DrawFittedText` (draw
+  lists); `ui::FramedButton` fits by itself. Prose (hints, explanations) wraps: `ui::WrapText`, never a long
+  `ImGui::TextColored` literal.
+- Rows of buttons or tiles: `ui::FlowSameLine(nextWidth)` between items (wraps to a new line), never a bare
+  `SameLine` that assumes room. Right-aligned groups: `ui::BeginRightAligned`/`EndRightAligned` (measures
+  itself; never keep a hand count of buttons). Tab bars: `ui::TabNamesFit` + `ui::TabItem` (icons only with
+  tooltips when the names don't fit).
+- Player page: class `fit` (ellipsis; `fitTitles()` adds the tooltip); prose wraps between words; table column
+  widths must leave room for every column.
+- Check before committing UI changes: `scripts/check_overflow.sh <vault copy> <campaign>` (every page at two
+  sizes; `--screenshot` prints the same report for one page, `DND_OVERFLOW_DEBUG=1` adds rectangles) and
+  `scripts/check_player_page.sh <characters folder>` (needs `cmake --build build --target player_page_preview`).
+  Text cut exactly between two glyphs, or text not drawn at all past an edge, can slip through: still look.
+
 ## Workflow
 - Ask clarifying questions (AskUserQuestion) before building whenever a request or design choice could go more
   than one way, including bug reports and small requests. Record the answers in the GitHub issue body. When the

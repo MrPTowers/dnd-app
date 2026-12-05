@@ -282,7 +282,7 @@ void DrawCurrentScene(const std::string& prepPath) {
     if (prepPath.empty()) return;
     std::vector<dnd::Scene> scenes = dnd::parseScenes(vaultStore().index().text(prepPath).value_or(""));
     if (scenes.empty()) {
-        ImGui::TextColored(p.textMuted, "No scenes planned (add them on the Session page).");
+        ui::WrapText(p.textMuted, "No scenes planned (add them on the Session page).");
         return;
     }
     std::size_t at = 0;
@@ -310,7 +310,7 @@ void DrawSessionScenes(ToolContext& ctx, const std::string& prepPath) {
     const Palette& p = palette();
     if (prepPath.empty()) {
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextColored(p.textMuted, "Scenes live in the campaign's \"Session Prep\" note. Add that note first.");
+        ui::WrapText(p.textMuted, "Scenes live in the campaign's \"Session Prep\" note. Add that note first.");
         ImGui::PopTextWrapPos();
         return;
     }
