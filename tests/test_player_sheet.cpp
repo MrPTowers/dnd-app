@@ -708,3 +708,17 @@ TEST(player_action_dice_color) {
     const auto back = dnd::characterFromJson(dnd::characterToJson(c));
     CHECK(back && back->diceColor == "#c0392b");
 }
+
+TEST(player_action_details) {
+    dnd::Character c;
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"details","field":"eyes","value":"Green"})").valid &&
+          c.details.eyes == "Green");
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"details","field":"bonds","value":"My sister."})").valid);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"details","field":"playerToken","value":"x"})").valid);
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->details.eyes == "Green" && back->details.bonds == "My sister.");
+    // Others see the characteristics, not the personality.
+    const std::string pub = dnd::playerSheetJson(c, {}, {}, false);
+    CHECK(pub.find("Green") != std::string::npos && pub.find("My sister.") == std::string::npos);
+    CHECK(dnd::playerSheetJson(c, {}, {}).find("My sister.") != std::string::npos);
+}

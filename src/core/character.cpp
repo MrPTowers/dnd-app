@@ -1130,6 +1130,12 @@ std::string characterToJson(const Character& c) {
         j["infusions"] = inf;
     }
     if (!c.masteries.empty()) j["masteries"] = c.masteries;
+    if (!c.details.empty()) {
+        nlohmann::ordered_json d = nlohmann::ordered_json::object();
+        for (const auto& [key, member] : CharacterDetails::fields())
+            if (!(c.details.*member).empty()) d[key] = c.details.*member;
+        j["details"] = d;
+    }
     if (!(c.settings == CharacterSettings{}))
         j["settings"] = {{"hpType", c.settings.hpType},
                          {"coinWeight", c.settings.coinWeight},
@@ -1334,6 +1340,8 @@ std::optional<Character> characterFromJson(const std::string& text) {
             c.items.push_back(ci);
         }
     read(j, "masteries", c.masteries);
+    if (j.contains("details") && j["details"].is_object())
+        for (const auto& [key, member] : CharacterDetails::fields()) read(j["details"], key, c.details.*member);
     if (j.contains("settings") && j["settings"].is_object()) {
         const auto& s = j["settings"];
         read(s, "hpType", c.settings.hpType);
@@ -2116,6 +2124,35 @@ void renameContainer(Character& c, const std::string& oldName, const std::string
         return; // another item (a second Backpack) still has the name
     for (auto& it : c.items)
         if (it.container == oldName) it.container = newName;
+}
+
+const std::vector<std::pair<const char*, std::string CharacterDetails::*>>& CharacterDetails::fields() {
+    static const std::vector<std::pair<const char*, std::string CharacterDetails::*>> list = {
+        {"gender", &CharacterDetails::gender},
+        {"eyes", &CharacterDetails::eyes},
+        {"size", &CharacterDetails::size},
+        {"height", &CharacterDetails::height},
+        {"faith", &CharacterDetails::faith},
+        {"hair", &CharacterDetails::hair},
+        {"skin", &CharacterDetails::skin},
+        {"age", &CharacterDetails::age},
+        {"weight", &CharacterDetails::weight},
+        {"traits", &CharacterDetails::traits},
+        {"ideals", &CharacterDetails::ideals},
+        {"bonds", &CharacterDetails::bonds},
+        {"flaws", &CharacterDetails::flaws},
+        {"appearance", &CharacterDetails::appearance},
+        {"organizations", &CharacterDetails::organizations},
+        {"allies", &CharacterDetails::allies},
+        {"enemies", &CharacterDetails::enemies},
+        {"backstory", &CharacterDetails::backstory}};
+    return list;
+}
+
+bool CharacterDetails::empty() const {
+    for (const auto& field : fields())
+        if (!(this->*field.second).empty()) return false;
+    return true;
 }
 
 } // namespace dnd

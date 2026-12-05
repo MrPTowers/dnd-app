@@ -239,6 +239,13 @@ test('artificer infusions', () => {
   assert.ok(applyAction(c, { op: 'infusion', forget: 3 }) && c.infusions.length === 3);
 });
 
+test('background details', () => {
+  const c = {};
+  assert.ok(applyAction(c, { op: 'details', field: 'eyes', value: 'Green' }) && c.details.eyes === 'Green');
+  assert.ok(!applyAction(c, { op: 'details', field: 'playerToken', value: 'x' }));
+  assert.ok(!applyAction(c, { op: 'details', field: 'eyes', value: 3 }));
+});
+
 test('weapon masteries', () => {
   const c = sheet('A').character;
   c.edition = 2024; c.classes = [{ name: 'Rogue', level: 3, hitDie: 8, hitDiceUsed: 0 }];

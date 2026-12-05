@@ -2,6 +2,8 @@
 
 #include "core/reference.h"
 
+#include <nlohmann/json.hpp>
+
 #include <filesystem>
 #include <fstream>
 
@@ -186,4 +188,23 @@ TEST(reference_facet_filters_and_tags) {
     CHECK(count(dnd::RefKind::Feat, "", {{"abilityBonus", {{"Charisma"}, {}, false}}}) == 1);
     CHECK(count(dnd::RefKind::Feat, "", {{"prereq", {{"None"}, {}, false}}}) == 2);
     CHECK(count(dnd::RefKind::Feat, "", {{"prereq", {{"Spellcasting"}, {}, false}}}) == 1);
+}
+
+TEST(background_suggested_characteristics) {
+    dnd::RefEntry bg;
+    bg.kind = dnd::RefKind::Background;
+    dnd::EntryNode section;
+    section.kind = dnd::EntryNode::Kind::Section;
+    dnd::EntryNode table;
+    table.kind = dnd::EntryNode::Kind::Table;
+    table.columns = {"d6", "Personality Trait"};
+    table.rows = {{"1", "I idolize a {@b hero}."}, {"2", "I am calm."}};
+    dnd::EntryNode flaws = table;
+    flaws.columns = {"d6", "Flaw"};
+    flaws.rows = {{"1", "I am greedy."}};
+    section.children = {table, flaws};
+    bg.body = {section};
+    const auto j = nlohmann::json::parse(dnd::suggestedCharacteristicsJson(bg));
+    CHECK(j["traits"].size() == 2 && j["traits"][0] == "I idolize a hero." && j["flaws"][0] == "I am greedy." &&
+          j["ideals"].empty());
 }

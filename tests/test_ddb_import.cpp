@@ -133,8 +133,7 @@ TEST(ddb_import_character) {
         rank |= f.name == "Military Rank" && f.text == "Rank & file.";
     }
     CHECK(secondWind && !extraAttack && !age && alert && rank);
-    CHECK(c->notes.find("## Personality Traits\n\nBrave.") != std::string::npos &&
-          c->notes.find("From the north.") != std::string::npos);
+    CHECK(c->details.traits == "Brave." && c->details.backstory == "From the north." && c->details.ideals.empty());
     CHECK(dnd::characterHasSheet(*c));
 
     CHECK(!dnd::characterFromDdb(R"({"success":false,"message":"Character is private"})", &error));
