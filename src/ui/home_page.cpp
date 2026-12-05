@@ -1,3 +1,6 @@
+#include "ui/app_state.h"
+#include "ui/campaign_store.h"
+#include "ui/cloud_sync.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
@@ -11,57 +14,11 @@
 #include <algorithm>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace MyApp {
 
 namespace {
-struct ToolCard {
-    const char* pageId;
-    const char* icon;
-    const char* title;
-    const char* description;
-    const char* actionLabel;
-    std::function<void(ToolContext&)> action; // empty = just open the page
-};
-
-void DrawToolCard(ToolContext& ctx, const ToolCard& card, const ImVec2& size) {
-    const Palette& p = palette();
-    ImGui::PushID(card.pageId);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 14));
-    ui::BeginPanel("##card", size, 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PopStyleVar();
-
-    const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
-    {
-        ScopedFont font(fonts().ui, 1.6f);
-        ImGui::TextColored(p.accent, "%s", card.icon);
-    }
-    {
-        ScopedFont font(fonts().heading, 1.2f);
-        ImGui::TextUnformatted(card.title);
-    }
-    ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
-    ImGui::TextWrapped("%s", card.description);
-    ImGui::PopStyleColor();
-
-    ImGui::SetCursorPosY(ImGui::GetWindowHeight() - ImGui::GetFrameHeight() - 14.0f);
-    const ImVec4 frame = ui::Mix(p.surfaceRaised, p.border, 0.45f);
-    ImGui::PushStyleColor(ImGuiCol_Button, frame);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ui::Mix(p.surfaceRaised, p.border, 0.75f));
-    const bool actionClicked = ImGui::Button(card.actionLabel);
-    ImGui::PopStyleColor(2);
-    if (actionClicked) {
-        if (card.action)
-            card.action(ctx);
-        else
-            ctx.navigate(card.pageId);
-    } else if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered()) {
-        ctx.navigate(card.pageId);
-    }
-    ui::EndPanel(hovered);
-    ImGui::PopID();
-}
-
 void DrawRecentRolls(ToolContext& ctx) {
     const Palette& p = palette();
     const auto& history = History();
@@ -110,39 +67,148 @@ void DrawDataStatus(ToolContext& ctx) {
     }
     if (ImGui::Button(ICON_FA_GEAR "  Data settings")) ctx.navigate("settings");
 }
+
+// Home's tiles: the pinned pages in order (settings().homeTiles, or these defaults).
+std::vector<std::string> pinnedTiles(const dnd::Settings& settings) {
+    static const char* defaults[] = {"characters", "session", "encounter", "notes", "reference", "campaign",
+                                     "world",      "tables",  "dice",      "loot",  "npcs",      "quicktools"};
+    std::vector<std::string> out;
+    if (settings.homeTiles.empty()) return {std::begin(defaults), std::end(defaults)};
+    std::size_t start = 0;
+    while (start < settings.homeTiles.size()) {
+        const auto comma = std::min(settings.homeTiles.find(',', start), settings.homeTiles.size());
+        const std::string id = settings.homeTiles.substr(start, comma - start);
+        if (!id.empty() && id != "none") out.push_back(id);
+        start = comma + 1;
+    }
+    return out;
+}
+
+void savePinned(ToolContext& ctx, const std::vector<std::string>& ids) {
+    std::string text;
+    for (const auto& id : ids) text += (text.empty() ? "" : ",") + id;
+    ctx.settings.homeTiles = text.empty() ? "none" : text;
+    saveSettings();
+}
+
+void DrawSharingStatus(ToolContext& ctx) {
+    const Palette& p = palette();
+    const std::string lan = PlayerSharingBaseUrl();
+    const bool cloud = CloudSyncActive();
+    if (cloud) {
+        ImGui::TextColored(CloudSyncReachable() ? p.success : p.warning, ICON_FA_CLOUD);
+        ImGui::SameLine();
+        ImGui::TextUnformatted(CloudSyncReachable() ? "Cloud pages are live" : "Cloud pages: can't reach the server");
+    }
+    if (!lan.empty()) {
+        ImGui::TextColored(p.success, ICON_FA_WIFI);
+        ImGui::SameLine();
+        ImGui::Text("Sharing on the network: %s", lan.c_str());
+    }
+    if (!cloud && lan.empty()) {
+        ImGui::TextColored(p.textMuted, "The players' pages aren't shared.");
+        if (ImGui::Button(ICON_FA_WIFI "  Share on the network")) StartPlayerViewSharing();
+    }
+    if (ImGui::Button(ICON_FA_TV "  Player View")) PlayerViewOpen() = !PlayerViewOpen();
+    (void)ctx;
+}
+
+void DrawHandoutsAndQuests(ToolContext& ctx) {
+    const Palette& p = palette();
+    const auto& handouts = campaigns().handouts;
+    ImGui::Text(ICON_FA_SCROLL "  %d handout%s revealed", static_cast<int>(handouts.size()),
+                handouts.size() == 1 ? "" : "s");
+    const auto quests = ActiveQuests();
+    int shown = 0;
+    for (const auto& q : quests) {
+        if (shown == 0) ImGui::TextColored(p.textMuted, "Quests");
+        if (++shown > 4) break;
+        ImGui::BulletText("%s", q.title.c_str());
+    }
+    if (quests.empty()) ImGui::TextColored(p.textMuted, "No active quests.");
+    if (ImGui::Button(ICON_FA_BOOK_ATLAS "  Campaign")) ctx.navigate("campaign");
+}
+
+void DrawQuickDice(ToolContext& ctx) {
+    static const char* dice[] = {"d4", "d6", "d8", "d10", "d12", "d20", "d100"};
+    for (std::size_t i = 0; i < std::size(dice); ++i) {
+        if (i > 0) ImGui::SameLine(0, 4);
+        if (ImGui::Button(dice[i], ImVec2(ImGui::GetFontSize() * 3, 0)))
+            QuickRollFormula(ctx, std::string("1") + dice[i]);
+    }
+    if (ImGui::Button(ICON_FA_DICE "  Roll a DC")) QuickRollDC(ctx, 2);
+    ImGui::SameLine();
+    if (ImGui::Button(ICON_FA_DICE "  Dice Roller")) ctx.navigate("dice");
+}
+
+// One tile: icon, name, line; a click opens the page. Pinned tiles can be dragged to reorder them.
+void DrawTile(ToolContext& ctx, const PageInfo& page, const ImVec2& size, bool pinned, std::vector<std::string>& order,
+              bool& changed) {
+    const Palette& p = palette();
+    ImGui::PushID(page.id.c_str());
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14, 12));
+    ui::BeginPanel("##tile", size, 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar();
+    const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+    {
+        ScopedFont font(fonts().ui, 1.3f);
+        ImGui::TextColored(p.accent, "%s", page.icon.c_str());
+    }
+    ImGui::SameLine();
+    {
+        ScopedFont font(fonts().heading, 1.1f);
+        ImGui::TextUnformatted(page.label.c_str());
+    }
+    ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetFrameHeight() - 12);
+    ImGui::PushStyleColor(ImGuiCol_Text, pinned ? p.accent : p.textMuted);
+    if (ui::SmallIconButton(ICON_FA_THUMBTACK, "##pin")) {
+        if (pinned)
+            order.erase(std::remove(order.begin(), order.end(), page.id), order.end());
+        else
+            order.push_back(page.id);
+        changed = true;
+    }
+    ImGui::PopStyleColor();
+    ui::Tooltip(pinned ? "Unpin from Home (drag tiles to reorder)" : "Pin to Home");
+    ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+    ImGui::TextWrapped("%s", page.subtitle.c_str());
+    ImGui::PopStyleColor();
+    if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered() &&
+        ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x == 0 &&
+        ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).y == 0)
+        ctx.navigate(page.id.c_str());
+    ui::EndPanel(hovered);
+    if (pinned) {
+        if (ImGui::BeginDragDropSource()) {
+            ImGui::SetDragDropPayload("HOME_TILE", page.id.c_str(), page.id.size() + 1);
+            ImGui::Text("%s %s", page.icon.c_str(), page.label.c_str());
+            ImGui::EndDragDropSource();
+        }
+        if (ImGui::BeginDragDropTarget()) {
+            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("HOME_TILE")) {
+                const std::string from(static_cast<const char*>(payload->Data));
+                const auto src = std::find(order.begin(), order.end(), from);
+                if (src != order.end() && from != page.id) {
+                    order.erase(src);
+                    order.insert(std::find(order.begin(), order.end(), page.id), from);
+                    changed = true;
+                }
+            }
+            ImGui::EndDragDropTarget();
+        }
+    }
+    ImGui::PopID();
+}
 } // namespace
 
 void DrawHomePage(ToolContext& ctx) {
-    static const ToolCard cards[] = {
-        {"dc", ICON_FA_DICE_D20, "DC Randomizer", "Roll a difficulty class from Easy to Impossible.",
-         ICON_FA_DICE "  Roll Moderate DC", [](ToolContext& c) { QuickRollDC(c, 2); }},
-        {"abilities", ICON_FA_DUMBBELL, "Ability Scores", "Roll six scores and arrange them by dragging.",
-         ICON_FA_DICE "  Roll stats", [](ToolContext& c) { QuickRollAbilities(c); }},
-        {"spells",
-         ICON_FA_BOOK_OPEN,
-         "Spells",
-         "Keep spell lists and prepare a random selection.",
-         ICON_FA_BOOK_OPEN "  Prepare spells",
-         {}},
-        {"names", ICON_FA_SIGNATURE, "Names", "Instant names for any ancestry, or invented ones.",
-         ICON_FA_FEATHER_POINTED "  Generate names", [](ToolContext& c) { QuickGenerateNames(c); }},
-        {"encounter",
-         ICON_FA_KHANDA,
-         "Encounter",
-         "Track initiative, turns, hit points and conditions.",
-         ICON_FA_KHANDA "  Open tracker",
-         {}},
-        {"loot",
-         ICON_FA_COINS,
-         "Loot",
-         "Treasure for single monsters or a whole hoard.",
-         ICON_FA_COINS "  Roll treasure",
-         {}},
-    };
+    const Palette& p = palette();
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float em = ImGui::GetFontSize();
 
     const std::string combat = EncounterStatusLine();
     if (!combat.empty()) {
-        const Palette& p = palette();
         ui::BeginCard("combat_banner");
         ImGui::AlignTextToFramePadding(); // level with the Resume button
         ImGui::TextColored(p.danger, ICON_FA_KHANDA);
@@ -154,29 +220,61 @@ void DrawHomePage(ToolContext& ctx) {
         ImGui::Spacing();
     }
 
-    const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    const float avail = ImGui::GetContentRegionAvail().x;
-    const int columns = avail > ImGui::GetFontSize() * 48 ? 3 : 2;
-    const ImVec2 cardSize((avail - spacing * (columns - 1)) / columns, ImGui::GetFontSize() * 10.5f);
-    for (std::size_t i = 0; i < std::size(cards); ++i) {
-        if (i % static_cast<std::size_t>(columns) != 0) ImGui::SameLine();
-        DrawToolCard(ctx, cards[i], cardSize);
-    }
+    // Tonight: the session, the party and what the table needs at hand.
+    const int columns = avail > em * 60 ? 3 : avail > em * 38 ? 2 : 1;
+    const float col = (avail - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
+    int at = 0;
+    const auto card = [&](const char* id, const char* title, const char* icon, const std::function<void()>& body) {
+        if (at % columns != 0) ImGui::SameLine();
+        ImGui::BeginChild(id, ImVec2(col, 0), ImGuiChildFlags_AutoResizeY);
+        ui::BeginCard(id, title, icon);
+        body();
+        ui::EndCard();
+        ImGui::EndChild();
+        ++at;
+    };
+    card("tonight", "Tonight", ICON_FA_FEATHER_POINTED, [&] { DrawHomeTonight(ctx); });
+    card("party", "Party", ICON_FA_USERS, [&] { DrawHomeParty(ctx); });
+    card("dice", "Dice", ICON_FA_DICE_D20, [&] { DrawQuickDice(ctx); });
+    card("recent", "Recent rolls", ICON_FA_CLOCK_ROTATE_LEFT, [&] { DrawRecentRolls(ctx); });
+    card("sharing", "Players' pages", ICON_FA_TV, [&] { DrawSharingStatus(ctx); });
+    card("handouts", "Handouts and quests", ICON_FA_SCROLL, [&] { DrawHandoutsAndQuests(ctx); });
+    if (!ctx.data.hasSpells() && !ctx.data.hasLoot())
+        card("data", "5etools data", ICON_FA_DATABASE, [&] { DrawDataStatus(ctx); });
 
+    // Pinned tiles (drag to reorder), then the rest to pin.
     ImGui::Spacing();
-    const bool side = avail > ImGui::GetFontSize() * 40;
-    const float half = side ? (avail - spacing) * 0.6f : avail;
-    ImGui::BeginChild("##recent_col", ImVec2(half, 0), ImGuiChildFlags_AutoResizeY);
-    ui::BeginCard("recent", "Recent rolls", ICON_FA_CLOCK_ROTATE_LEFT);
-    DrawRecentRolls(ctx);
-    ui::EndCard();
-    ImGui::EndChild();
-    if (side) ImGui::SameLine();
-    ImGui::BeginChild("##data_col", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
-    ui::BeginCard("data", "5etools data", ICON_FA_DATABASE);
-    DrawDataStatus(ctx);
-    ui::EndCard();
-    ImGui::EndChild();
+    ui::SectionLabel("Pinned");
+    const auto pages = ListedPages();
+    std::vector<std::string> order = pinnedTiles(ctx.settings);
+    order.erase(std::remove_if(order.begin(), order.end(),
+                               [&](const std::string& id) {
+                                   return id == "home" || std::none_of(pages.begin(), pages.end(),
+                                                                       [&](const PageInfo& pg) { return pg.id == id; });
+                               }),
+                order.end());
+    bool changed = false;
+    const std::vector<std::string> drawn = order; // reordering while drawing must not skip tiles
+    const int tileColumns = std::max(1, static_cast<int>(avail / (em * 15)));
+    const ImVec2 tileSize((avail - spacing * static_cast<float>(tileColumns - 1)) / static_cast<float>(tileColumns),
+                          em * 6.4f);
+    for (std::size_t i = 0; i < drawn.size(); ++i) {
+        const auto page =
+            std::find_if(pages.begin(), pages.end(), [&](const PageInfo& pg) { return pg.id == drawn[i]; });
+        if (i % static_cast<std::size_t>(tileColumns) != 0) ImGui::SameLine();
+        DrawTile(ctx, *page, tileSize, true, order, changed);
+    }
+    if (drawn.empty()) ImGui::TextColored(p.textMuted, "Nothing pinned: pin pages from the list below.");
+    std::vector<PageInfo> rest;
+    for (const auto& pg : pages)
+        if (pg.id != "home" && std::find(drawn.begin(), drawn.end(), pg.id) == drawn.end()) rest.push_back(pg);
+    if (!rest.empty() && ImGui::CollapsingHeader(("More pages (" + std::to_string(rest.size()) + ")").c_str())) {
+        for (std::size_t i = 0; i < rest.size(); ++i) {
+            if (i % static_cast<std::size_t>(tileColumns) != 0) ImGui::SameLine();
+            DrawTile(ctx, rest[i], tileSize, false, order, changed);
+        }
+    }
+    if (changed) savePinned(ctx, order);
 }
 
 } // namespace MyApp

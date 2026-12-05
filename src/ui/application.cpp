@@ -520,6 +520,17 @@ void DrawWorkspace(AppState& app, ToolContext& ctx) {
 }
 
 // The quick tools as tabs (in page order: rolling, people, treasure); the last tab is remembered across launches.
+} // namespace
+
+std::vector<PageInfo> ListedPages() {
+    std::vector<PageInfo> out;
+    for (const auto& page : state().pages)
+        if (!page.hidden) out.push_back({page.id, page.icon, page.label, page.subtitle});
+    return out;
+}
+
+namespace {
+
 void DrawQuickToolsPage(ToolContext& ctx) {
     AppState& app = state();
     dnd::Settings& prefs = settings();

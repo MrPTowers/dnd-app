@@ -540,6 +540,11 @@ void DrawDicePage(ToolContext& ctx) {
     ImGui::EndChild();
 }
 
+void QuickRollFormula(ToolContext& ctx, const std::string& formula) {
+    DicePageState& s = state();
+    roll(ctx, s, formula);
+}
+
 // Sample rolls for --demo screenshots.
 void DemoDice(ToolContext& ctx) {
     DicePageState& s = state();

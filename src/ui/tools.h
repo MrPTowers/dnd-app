@@ -39,6 +39,10 @@ struct ToolContext {
 
 // Tool pages draw their content into the current window (a page or a pop-out window).
 void DrawHomePage(ToolContext& ctx);
+struct PageInfo {
+    std::string id, icon, label, subtitle;
+};
+std::vector<PageInfo> ListedPages(); // the sidebar's pages (for Home's tiles)
 void DrawDCPage(ToolContext& ctx);
 void DrawAbilityPage(ToolContext& ctx);
 void DrawSpellPage(ToolContext& ctx);
@@ -93,6 +97,9 @@ void DrawGalleryPage(ToolContext& ctx);             // hidden developer page
 // Quick actions used by the Home dashboard (results go to each tool and the roll history).
 void QuickRollDC(ToolContext& ctx, int difficulty); // dnd::Difficulty as int
 void QuickRollAbilities(ToolContext& ctx);
+void QuickRollFormula(ToolContext& ctx, const std::string& formula); // like the Dice page (history, TaleSpire)
+void DrawHomeTonight(ToolContext& ctx); // Home: today's session note, the timer and the current scene
+void DrawHomeParty(ToolContext& ctx);   // Home: each character's HP and conditions; a click opens the sheet
 void QuickGenerateNames(ToolContext& ctx);
 void QuickGenerateLoot(ToolContext& ctx, bool hoard);
 bool EncounterNextTurn(); // false if combat hasn't started
@@ -194,6 +201,7 @@ void ShowHandout(const std::string& absolutePath);
 void ShowTextHandout(const std::string& title, const std::string& text);
 // Tonight's scenes in the Session Prep note at `prepPath` (session_scenes.cpp): the planner.
 void DrawSessionScenes(ToolContext& ctx, const std::string& prepPath);
+void DrawCurrentScene(const std::string& prepPath); // Home: the scene being played, with Done, next scene
 // Revealed handouts (handouts.cpp): the players' library, kept with the campaign.
 // Reveal controls for a note (inside the note's Player handout popup): who sees it, Update, Show now.
 void DrawNoteRevealControls(const std::string& notePath, const std::string& title, const std::string& safeText);
