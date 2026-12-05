@@ -1307,6 +1307,37 @@ void DrawSkills(SheetState& s, dnd::Character& c) {
         markDirty(s);
 }
 
+// Proficiencies & Training, like D&D Beyond's panel: always on the main sheet (edited on the Features tab).
+void DrawProficiencies(const dnd::Character& c) {
+    const Palette& p = palette();
+    ui::BeginCard("proficiencies_training", "Proficiencies & Training");
+    if (ImGui::BeginTable("prof", 2, ImGuiTableFlags_SizingStretchSame)) {
+        const auto line = [&p](const char* label, const std::vector<std::string>& list) {
+            ImGui::TableNextColumn();
+            ImGui::TextColored(p.textMuted, "%s", label);
+            std::string text;
+            for (const auto& v : list) text += (text.empty() ? "" : ", ") + v;
+            if (text.empty())
+                ImGui::TextColored(p.textMuted, "None");
+            else
+                ImGui::TextWrapped("%s", text.c_str());
+        };
+        line("Armor", c.armorProficiencies);
+        line("Weapons", c.weaponProficiencies);
+        line("Tools", c.toolProficiencies);
+        line("Languages", c.languages);
+        ImGui::EndTable();
+    }
+    if (!c.senses.empty()) {
+        std::string text;
+        for (const auto& v : c.senses) text += (text.empty() ? "" : ", ") + v;
+        ImGui::TextColored(p.textMuted, "Senses:");
+        ImGui::SameLine();
+        ImGui::TextWrapped("%s", text.c_str());
+    }
+    ui::EndCard();
+}
+
 // ---- Tabs ------------------------------------------------------------------------------------
 
 // "1d8+3 slashing" -> "1d8+3" (the dice part of a damage text).
@@ -2530,29 +2561,13 @@ void EditList(SheetState& s, const char* label, std::vector<std::string>& list) 
 void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     (void)ctx;
     const Palette& p = palette();
-    ui::SectionLabel("Proficiencies and languages");
-    if (s.editing) {
+    if (s.editing) { // shown on the main sheet (Proficiencies & Training) when not editing
+        ui::SectionLabel("Proficiencies and languages");
         EditList(s, "Armor", c.armorProficiencies);
         EditList(s, "Weapons", c.weaponProficiencies);
         EditList(s, "Tools", c.toolProficiencies);
         EditList(s, "Languages", c.languages);
         EditList(s, "Senses", c.senses);
-    } else {
-        ui::BeginCard("proficiencies");
-        const auto line = [&p](const char* label, const std::vector<std::string>& list) {
-            if (list.empty()) return;
-            std::string text;
-            for (const auto& v : list) text += (text.empty() ? "" : ", ") + v;
-            ImGui::TextColored(p.textMuted, "%s:", label);
-            ImGui::SameLine();
-            ImGui::TextWrapped("%s", text.c_str());
-        };
-        line("Armor", c.armorProficiencies);
-        line("Weapons", c.weaponProficiencies);
-        line("Tools", c.toolProficiencies);
-        line("Languages", c.languages);
-        line("Senses", c.senses);
-        ui::EndCard();
     }
     ImGui::Spacing();
     if (!s.editing && c.features.size() > 6)
@@ -4798,6 +4813,10 @@ void DrawCharactersPage(ToolContext& ctx) {
         ImGui::Spacing();
         DrawSkills(s, c);
         ImGui::Spacing();
+        if (!s.editing) {
+            DrawProficiencies(c);
+            ImGui::Spacing();
+        }
 
         if (ImGui::BeginTabBar("sheet_tabs")) {
             if (ImGui::BeginTabItem(ICON_FA_KHANDA "  Actions")) {

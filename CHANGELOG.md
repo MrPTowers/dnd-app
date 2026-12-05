@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.27 - 2026-12-05
+
+- Sheets: a Proficiencies & Training box on the main sheet, like D&D Beyond's: Armor, Weapons, Tools and Languages ("None" when empty), plus senses. It sits under the skills on the player page and in the app, instead of at the bottom of the Features tab. Editing stays on the Features tab (#234).
+
 ## 0.38.26 - 2026-12-05
 
 - Inventory: item names are colored by rarity, like D&D Beyond: uncommon green, rare blue, very rare purple, legendary orange, artifact red. The rarity comes from D&D Beyond or the 5etools data, on the player page and in the app. In the app, hovering a name shows its type line. With the item details (0.38.17) and attunement (0.38.20), this finishes #220.
