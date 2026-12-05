@@ -26,7 +26,7 @@ dnd::Character hero() {
     c.pactSlots = 2;
     c.pactLevel = 2;
     c.resources = {{"Hex", 1, 0, true}};
-    c.items = {{"Rope", 1, 10, false, false, "", 0, false, std::nullopt}};
+    c.items = {{"Rope", 1, 10, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""}};
     c.spells = {{"Eldritch Blast", 0, true, false, "Warlock", "", 0, 0, false, ""},
                 {"Hex", 1, true, false, "Warlock", "", 0, 0, false, ""}};
     c.playerToken = "secret";
@@ -460,8 +460,8 @@ TEST(item_and_condition_effects) {
     CHECK(!dnd::itemEffect("+1 Longsword", "")); // the attack line has the weapon's bonus
     CHECK(!dnd::itemEffect("Bag of Holding", R"({"type":"W"})"));
     // On only while equipped, and attuned when it needs it.
-    c.items.push_back({"Ring of Protection", 1, 0, true, false, "", 0, true, ring});
-    c.items.push_back({"Belt of Hill Giant Strength", 1, 0, true, true, "", 0, true, belt});
+    c.items.push_back({"Ring of Protection", 1, 0, true, false, "", 0, true, ring, "", "", "", "", "", ""});
+    c.items.push_back({"Belt of Hill Giant Strength", 1, 0, true, true, "", 0, true, belt, "", "", "", "", "", ""});
     CHECK(dnd::effectiveArmorClass(c) == 14 && c.score(dnd::Str) == 21 && c.modifier(dnd::Str) == 5);
     CHECK(dnd::applyPlayerAction(c, R"({"op":"item","index":0,"attuned":true})").valid);
     CHECK(dnd::effectiveArmorClass(c) == 15 && dnd::withEffects(c, "Wisdom save", "1d20") == "1d20+1");
@@ -490,7 +490,7 @@ TEST(item_and_condition_effects) {
     c.edition = 2024;
     CHECK(dnd::withEffects(c, "Strength save", "1d20") == "1d20+1");
     // The page gets the conditions' effects and the item data offer.
-    c.items.push_back({"Cloak of Protection", 1, 0, false, false, "", 0, false, std::nullopt});
+    c.items.push_back({"Cloak of Protection", 1, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
     const std::string json =
         dnd::playerSheetJson(c, {}, {}, true, false, {}, false, false, {{"Cloak of Protection", {*ring, true}}});
     CHECK(json.find("\"Poisoned\":{") != std::string::npos && json.find("\"dataEffect\"") != std::string::npos &&

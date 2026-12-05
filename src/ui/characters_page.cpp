@@ -84,6 +84,8 @@ struct SheetState {
     std::map<std::string, std::vector<std::string>> playerRolls; // token -> latest rolls, newest first
     std::map<std::string, std::string> spellText;                // "name|edition" -> details (markdown)
     std::map<std::string, std::optional<std::pair<dnd::CharacterEffect, bool>>> itemData; // "name|edition" -> effect
+    std::map<std::string, bool> itemAttune; // "name|edition" -> the 5etools item requires attunement
+    int inventoryView = 0;                  // 0 all items, 1 attunement
     std::map<std::string, std::vector<dnd::WildShape>> wildShapes; // druid "name|limit" -> the beasts allowed now
     std::map<std::string, std::string> conditionText;              // "name|edition" -> rules (5etools)
     double spellTextAt = 0;                                        // when the cache was started
@@ -631,6 +633,34 @@ const std::optional<std::pair<dnd::CharacterEffect, bool>>& itemDataFor(SheetSta
         cached = s.itemData.emplace(key, e ? std::optional(std::make_pair(*e, attune)) : std::nullopt).first;
     }
     return cached->second;
+}
+
+// Whether an item can be attuned: D&D Beyond or its effect says so, it's attuned now, or the 5etools item
+// requires attunement.
+bool attunable(SheetState& s, const dnd::CharacterItem& item, int edition) {
+    if (item.needsAttunement || item.attuned) return true;
+    const std::string key = item.name + "|" + std::to_string(edition);
+    auto cached = s.itemAttune.find(key);
+    if (cached == s.itemAttune.end()) {
+        bool attune = false;
+        if (const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Item, item.name, edition)) {
+            const auto j = nlohmann::json::parse(entry->raw, nullptr, false);
+            attune = j.is_object() && j.contains("reqAttune") && (j["reqAttune"].is_string() || j["reqAttune"] == true);
+        }
+        cached = s.itemAttune.emplace(key, attune).first;
+    }
+    return cached->second;
+}
+
+// An item's type line, D&D Beyond style: "Weapon (shortsword), rare (requires attunement by a wizard)".
+std::string itemTypeLine(const dnd::CharacterItem& item, bool attune) {
+    std::string line = item.type;
+    if (!item.rarity.empty())
+        line += (line.empty() ? "" : ", ") + (line.empty() ? item.rarity : dnd::toLower(item.rarity));
+    if (attune)
+        line += std::string(line.empty() ? "Requires attunement" : " (requires attunement") +
+                (item.attunementNote.empty() ? "" : " " + item.attunementNote) + (line.empty() ? "" : ")");
+    return line;
 }
 
 // A duration in rounds as text: "7 rnd", "10 min", "8 h".
@@ -2254,6 +2284,56 @@ bool DrawItemEffectButton(SheetState& s, const dnd::Character& c, dnd::Character
     return changed;
 }
 
+// The Attunement view, D&D Beyond style: three slots with the attuned items, then the items that could be.
+void DrawAttunement(SheetState& s, dnd::Character& c, int attuned) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    const auto row = [&](dnd::CharacterItem& item, std::size_t i, bool on) {
+        ImGui::PushID(static_cast<int>(i));
+        ui::BeginCard("att");
+        if (ImGui::Selectable(item.name.c_str(), false, 0, ImVec2(ImGui::GetContentRegionAvail().x - em * 6, 0)))
+            OpenDetails(s, "item", item.name);
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - em * 5.5f);
+        if (on) {
+            if (ImGui::Button("Unattune", ImVec2(em * 5.5f, 0))) {
+                item.attuned = false;
+                markDirty(s);
+            }
+        } else {
+            ImGui::BeginDisabled(attuned >= 3);
+            if (ImGui::Button("Attune", ImVec2(em * 5.5f, 0))) {
+                item.attuned = true;
+                markDirty(s);
+            }
+            ImGui::EndDisabled();
+            if (attuned >= 3) ui::Tooltip("All three attunement slots are used: unattune an item first");
+        }
+        const std::string line = itemTypeLine(item, true);
+        ImGui::TextColored(p.textMuted, "%s", line.c_str());
+        ui::EndCard();
+        ImGui::PopID();
+    };
+    ui::SectionLabel("Attuned items");
+    int shown = 0;
+    for (std::size_t i = 0; i < c.items.size(); ++i)
+        if (c.items[i].attuned) {
+            row(c.items[i], i, true);
+            ++shown;
+        }
+    for (int slot = shown; slot < 3; ++slot) ImGui::TextColored(p.textMuted, "  %d. Empty attunement slot", slot + 1);
+    if (attuned > 3)
+        ImGui::TextColored(p.danger, ICON_FA_TRIANGLE_EXCLAMATION "  Attuned to %d items (3 at most)", attuned);
+    ImGui::Spacing();
+    ui::SectionLabel("Attunable items");
+    bool any = false;
+    for (std::size_t i = 0; i < c.items.size(); ++i)
+        if (!c.items[i].attuned && attunable(s, c.items[i], c.edition)) {
+            row(c.items[i], i, false);
+            any = true;
+        }
+    if (!any) ImGui::TextColored(p.textMuted, "No other items here require attunement.");
+}
+
 void DrawInventory(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
     const char* coins[] = {"CP", "SP", "EP", "GP", "PP"};
@@ -2303,6 +2383,12 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
                 "player pages)");
     if (ImGui::Checkbox("Track ammunition", &c.trackAmmo)) markDirty(s);
     ui::Tooltip("Attack rolls with an Ammunition weapon use one arrow, bolt or bullet from the inventory");
+    const char* views[] = {"All items", "Attunement"};
+    ui::SegmentedControl("##invview", views, 2, &s.inventoryView);
+    if (s.inventoryView == 1) {
+        DrawAttunement(s, c, attuned);
+        return;
+    }
     if (ImGui::BeginTable("items", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch, 3.0f);
         ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthStretch, 0.8f);
@@ -2349,7 +2435,12 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             ImGui::TableNextColumn();
             changed |= ImGui::Checkbox("##e", &item.equipped);
             ImGui::TableNextColumn();
-            changed |= ImGui::Checkbox("##a", &item.attuned);
+            if (attunable(s, item, c.edition)) {
+                changed |= ImGui::Checkbox("##a", &item.attuned);
+                ui::Tooltip(item.attuned ? "Attuned" : "Requires attunement");
+            } else {
+                ImGui::TextColored(p.textMuted, "-");
+            }
             ImGui::TableNextColumn();
             changed |= DrawItemEffectButton(s, c, item);
             ImGui::SameLine(0, 2);
@@ -2364,7 +2455,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         }
     }
     if (ImGui::SmallButton(ICON_FA_PLUS " Add an item")) {
-        c.items.push_back({"New item", 1, 0, false, false, "", 0, false, std::nullopt});
+        c.items.push_back({"New item", 1, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
         markDirty(s);
     }
 }
@@ -3956,6 +4047,10 @@ void CharactersTick() {
             for (const auto& item : c.items) addText(item.name);
             for (const auto& attack : c.attacks) addText(attack.name);
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "itemText", itemText.dump());
+            nlohmann::json attunableItems = nlohmann::json::array(); // the 5etools data says these need attunement
+            for (const auto& item : c.items)
+                if (!item.needsAttunement && attunable(s, item, c.edition)) attunableItems.push_back(item.name);
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "attunable", attunableItems.dump());
         }
         party.push_back(std::move(sheet));
     }
@@ -4092,13 +4187,30 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
             const auto it = std::find_if(c.items.begin(), c.items.end(),
                                          [&](const dnd::CharacterItem& i) { return i.name == s.detailName; });
             if (it != c.items.end()) {
+                if (const std::string line = itemTypeLine(*it, attunable(s, *it, c.edition)); !line.empty())
+                    ImGui::TextColored(p.textMuted, "%s", line.c_str());
                 ImGui::Text("Quantity %d  \xc2\xb7  %.2g lb", it->quantity, it->weight);
                 std::string state;
                 if (it->equipped) state += "Equipped";
                 if (it->attuned) state += state.empty() ? "Attuned" : ", attuned";
                 if (!state.empty()) ImGui::TextColored(p.textMuted, "%s", state.c_str());
+                const auto field = [&p](const char* label, const std::string& v) {
+                    if (v.empty()) return;
+                    ImGui::TextColored(p.textMuted, "%s:", label);
+                    ImGui::SameLine();
+                    ImGui::TextWrapped("%s", v.c_str());
+                };
+                field("Properties", it->properties);
+                field("Cost", it->cost);
                 if (!it->notes.empty()) DrawFeatureText(it->notes);
                 ImGui::Separator();
+                if (!it->description.empty()) {
+                    DrawFeatureText(it->description);
+                    ImGui::PopTextWrapPos();
+                    ImGui::EndChild();
+                    ui::EndPanel();
+                    return;
+                }
             }
         }
         if (!refBody(FindReferenceEntry(dnd::RefKind::Item, s.detailName, c.edition)))

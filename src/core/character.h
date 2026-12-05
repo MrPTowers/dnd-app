@@ -92,6 +92,13 @@ struct CharacterItem {
     int spent = 0;                         // ammunition used since the last "Recover half"
     bool needsAttunement = false;          // its effect applies only while attuned
     std::optional<CharacterEffect> effect; // always on while equipped (Ring of Protection: AC +1, saves +1)
+    // What D&D Beyond knows about it (empty for items added by hand):
+    std::string type;           // "Weapon (shortsword)", "Wondrous item"
+    std::string rarity;         // "Rare"
+    std::string properties;     // "Finesse, Light, Vex"
+    std::string cost;           // "25 gp"
+    std::string attunementNote; // "by a wizard"
+    std::string description;    // plain text
 };
 
 struct CharacterFeature {

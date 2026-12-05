@@ -154,6 +154,7 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
 .seg button.on { background:var(--accent); color:var(--onaccent); }
 .order .card.current { outline:2px solid var(--accent); }
 .yourturn { border:2px solid var(--accent); font-weight:600; text-align:center; }
+.att { border:1px solid var(--line); border-radius:8px; padding:6px 10px; margin:6px 0; } h3.atth { font-size:1em; margin:12px 0 4px; }
 .die { min-width:4.2em; font-weight:600; }
 .die b { color:var(--accent); }
 #error { color:var(--bad); }
@@ -1017,8 +1018,11 @@ function detailsDrawer(c, d) {
     if (t) h += md(t);
   } else if (k === 'item') {
     const it = (c.items || []).find(x => x.name === n);
-    if (it) h += '<p>Quantity ' + it.quantity + (it.weight ? ' · ' + it.weight + ' lb' : '') + (it.equipped ? ' · equipped' : '') + (it.attuned ? ' · attuned' : '') + '</p>' + (it.notes ? md(it.notes) : '');
-    const t = strip((sheet.itemText || {})[n]);
+    if (it) h += (itemLine(it) ? '<div class="muted"><i>' + esc(itemLine(it)) + '</i></div>' : '') +
+                 '<p>Quantity ' + it.quantity + (it.weight ? ' · ' + it.weight + ' lb' : '') + (it.equipped ? ' · equipped' : '') + (it.attuned ? ' · attuned' : '') + '</p>' +
+                 (it.properties ? '<p><b>Properties:</b> ' + esc(it.properties) + '</p>' : '') + (it.cost ? '<p><b>Cost:</b> ' + esc(it.cost) + '</p>' : '') +
+                 (it.notes ? md(it.notes) : '');
+    const t = it && it.description ? it.description : strip((sheet.itemText || {})[n]);
     h += t ? md(t) : (it && it.notes ? '' : '<p class="muted">No description for this item.</p>');
   } else if (k === 'condition') {
     const t = (sheet.conditionText || {})[n] || condText[n];
@@ -1273,6 +1277,33 @@ function ammoFor(c, a) {
   }
   return first;
 }
+let invView = 0; // 0 all items, 1 attunement
+function canAttune(it) { return it.needsAttunement || it.attuned || (sheet.attunable || []).includes(it.name); }
+function itemLine(it) {
+  let l = it.type || '';
+  if (it.rarity) l += l ? ', ' + it.rarity.toLowerCase() : it.rarity;
+  if (canAttune(it)) l += (l ? ' (requires attunement' : 'Requires attunement') + (it.attunementNote ? ' ' + it.attunementNote : '') + (l ? ')' : '');
+  return l;
+}
+function attunement(c, attuned) {
+  const row = (it, on) => {
+    const i = c.items.indexOf(it);
+    return '<div class="att"><div class="row"><button class="nm grow" style="text-align:left" onclick=\'showDetails("item", ' + esc(JSON.stringify(it.name)) + ')\'>' + esc(it.name) + '</button>' +
+      (on ? '<button onclick="send({op:\'item\', index:' + i + ', attuned:false})">Unattune</button>'
+          : '<button ' + (attuned >= 3 ? 'disabled title="All three slots are used"' : '') + ' onclick="send({op:\'item\', index:' + i + ', attuned:true})">Attune</button>') +
+      '</div><div class="muted small">' + esc(itemLine(it)) + '</div></div>';
+  };
+  let h = '<h3 class="atth">Attuned items</h3>';
+  const on = c.items.filter(it => it.attuned);
+  on.forEach(it => h += row(it, true));
+  for (let s = on.length; s < 3; s++) h += '<p class="muted small">' + (s + 1) + '. Empty attunement slot</p>';
+  if (attuned > 3) h += '<p class="small" style="color:var(--bad)">Attuned to ' + attuned + ' items (3 at most)</p>';
+  h += '<h3 class="atth">Attunable items</h3>';
+  const rest = c.items.filter(it => !it.attuned && canAttune(it));
+  rest.forEach(it => h += row(it, false));
+  if (!rest.length) h += '<p class="muted small">No other items here require attunement.</p>';
+  return h;
+}
 function inventory(c) {
   const names = ['CP','SP','EP','GP','PP'];
   let h = '<div class="row">';
@@ -1285,13 +1316,17 @@ function inventory(c) {
     h += '<p class="small"' + (weight > capacity ? ' style="color:var(--bad)"' : ' class="muted"') + '>Carrying ' + weight.toFixed(1) + ' lb of ' + capacity + ' lb' +
          (weight > capacity ? ': over your carrying capacity' : '') + '</p>';
   if (attuned) h += '<p class="small"' + (attuned > 3 ? ' style="color:var(--bad)"' : ' class="muted"') + '>Attuned to ' + attuned + ' of 3 items' + (attuned > 3 ? ': one too many' + (attuned > 4 ? ' (or more)' : '') : '') + '</p>';
+  h += '<div class="row"><span class="seg"><button class="' + (invView ? '' : 'on') + '" onclick="invView = 0; render()">All items</button>' +
+       '<button class="' + (invView ? 'on' : '') + '" onclick="invView = 1; render()">Attunement</button></span></div>';
+  if (invView) return h + attunement(c, attuned);
   h += '<table><tr><th>Item</th><th>Qty</th><th>Equipped</th><th></th></tr>';
   c.items.forEach((it, i) => {
     const fx = it.effect ? '<br><span class="small' + (itemOn(it) ? '' : ' muted') + '" title="' + (itemOn(it) ? 'In effect' : it.needsAttunement ? 'Equip and attune it for this' : 'Equip it for this') + '">✦ ' +
         esc(effectText(Object.assign({}, it.effect, {name:'', source:''})).replace(/^: /, '')) + '</span> <button class="link muted" title="Remove the effect" onclick="send({op:\'itemEffect\', index:' + i + ', effect:null})">×</button>' +
-        (it.needsAttunement ? ' <label class="small"><input type="checkbox" ' + (it.attuned ? 'checked' : '') + ' onchange="send({op:\'item\', index:' + i + ', attuned:this.checked})"> Attuned</label>' : '')
+        (canAttune(it) ? ' <label class="small"><input type="checkbox" ' + (it.attuned ? 'checked' : '') + ' onchange="send({op:\'item\', index:' + i + ', attuned:this.checked})"> Attuned</label>' : '')
       : it.dataEffect ? '<br><button class="link small" title="' + esc(effectText(it.dataEffect)) + '" onclick=\'send({op:"itemEffect", index:' + i + ', effect:' + esc(JSON.stringify(it.dataEffect)) + ', needsAttunement:' + !!it.dataNeedsAttunement + '})\'>✦ Apply its bonuses</button>' : '';
-    h += '<tr><td><button class="nm" onclick=\'showDetails("item", ' + esc(JSON.stringify(it.name)) + ')\'>' + esc(it.name) + '</button>' + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') + fx + '</td><td style="white-space:nowrap">' +
+    h += '<tr><td><button class="nm" onclick=\'showDetails("item", ' + esc(JSON.stringify(it.name)) + ')\'>' + esc(it.name) + '</button>' + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') +
+         (itemLine(it) ? '<br><span class="muted small">' + esc(itemLine(it)) + '</span>' : '') + fx + '</td><td style="white-space:nowrap">' +
          '<button onclick="send({op:\'item\', index:' + i + ', quantity:' + Math.max(0, it.quantity - 1) + '})">−</button> ' + it.quantity +
          ' <button onclick="send({op:\'item\', index:' + i + ', quantity:' + (it.quantity + 1) + '})">+</button></td>' +
          (c.trackAmmo && it.spent > 1 ? ' <button title="' + it.spent + ' used since the last recovery" onclick="send({op:\'recoverAmmo\', index:' + i + '})">Recover ' + Math.floor(it.spent / 2) + '</button>' : '') + '</td>' +
@@ -3597,7 +3632,13 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                       {"equipped", it.equipped},
                                       {"attuned", it.attuned},
                                       {"spent", it.spent},
-                                      {"needsAttunement", it.needsAttunement}});
+                                      {"needsAttunement", it.needsAttunement},
+                                      {"type", it.type},
+                                      {"rarity", it.rarity},
+                                      {"properties", it.properties},
+                                      {"cost", it.cost},
+                                      {"attunementNote", it.attunementNote},
+                                      {"description", it.description}});
         if (it.effect)
             character["items"].back()["effect"] = effectsJson({*it.effect})[0];
         else if (const auto d = itemData.find(it.name); d != itemData.end()) {

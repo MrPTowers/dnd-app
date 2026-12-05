@@ -9,6 +9,7 @@
 #include <cctype>
 #include <map>
 #include <set>
+#include <sstream>
 
 namespace dnd {
 
@@ -570,6 +571,22 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         item.weight = def.contains("weight") && def["weight"].is_number() ? def["weight"].get<double>() : 0.0;
         item.equipped = flag(i, "equipped");
         item.attuned = flag(i, "isAttuned");
+        item.needsAttunement = flag(def, "canAttune");
+        item.attunementNote = ddbHtmlToText(str(def, "attunementDescription"));
+        const std::string filter = str(def, "filterType"), type = str(def, "type");
+        item.type = (filter == "Weapon" || filter == "Armor") && !type.empty() && lower(type) != lower(filter)
+                        ? filter + " (" + lower(type) + ")"
+                    : !type.empty() ? type
+                                    : filter;
+        item.rarity = str(def, "rarity");
+        for (const json& p : field(def, "properties"))
+            if (!str(p, "name").empty()) item.properties += (item.properties.empty() ? "" : ", ") + str(p, "name");
+        if (def.contains("cost") && def["cost"].is_number() && def["cost"].get<double>() > 0) {
+            std::ostringstream cost;
+            cost << def["cost"].get<double>() << " gp";
+            item.cost = cost.str();
+        }
+        item.description = ddbHtmlToText(str(def, "description"));
         if (!item.name.empty()) c.items.push_back(item);
 
         if (str(def, "filterType") != "Weapon") continue;
