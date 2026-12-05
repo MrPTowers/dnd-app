@@ -22,5 +22,6 @@ function report(){
   }
   const pre=document.createElement('pre'); pre.id='overflow-report'; pre.textContent=out.length?out.join('\n'):'OK'; pre.style.display='none'; document.body.appendChild(pre);
 }
-window.addEventListener('load',()=>setTimeout(report,1500));
+// ?open=<collection id>: the Collections tab with that collection and its second entry open.
+window.addEventListener('load',()=>{ if(q.get('open')) setTimeout(()=>{ openCollection=q.get('open'); openEntry=q.get('open')+'|1'; render(); },500); setTimeout(report,1500); });
 })();

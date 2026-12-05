@@ -526,12 +526,15 @@ void DrawPlayerViewWindow() {
                 image.empty() ? "" : "handout?v=" + std::to_string(std::hash<std::string>{}(image));
             const std::string handouts = HandoutsPageJson(""); // everyone's (each player's own come with their sheet)
             const std::string quests = QuestBoardJson();
+            const std::string collections = CollectionsPageJson(""); // shared with everyone
             const auto table = [&](const std::string& json) {
                 return dnd::withJsonField(
                     dnd::withJsonField(
-                        dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts), "quests", quests),
-                        "campaign", PlayerCampaignJson()),
-                    "stats", CampaignStatsPageJson());
+                        dnd::withJsonField(
+                            dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts), "quests", quests),
+                            "campaign", PlayerCampaignJson()),
+                        "stats", CampaignStatsPageJson()),
+                    "collections", collections);
             };
             if (lan().running()) {
                 auto images = HandoutImages();

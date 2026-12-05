@@ -240,6 +240,9 @@ std::string FormatGameDate(const std::string& stored);
 void ShareTextHandout(const std::string& title, const std::string& markdown, const std::string& key, bool showNow);
 // The players' pages: everyone's handouts for the view, one character's for their sheet, images by id.
 std::string HandoutsPageJson(const std::string& character);
+// Reference collections for the player pages (dnd::collectionsPageJson): character "" = the ones shared with
+// everyone, else the ones shared with that character by name.
+std::string CollectionsPageJson(const std::string& character);
 std::map<std::string, std::string> HandoutImages();
 // "Route on a map" for the travel calculator (World page). `image` preselects a map file.
 void OpenMapRoute(const std::string& image = "");

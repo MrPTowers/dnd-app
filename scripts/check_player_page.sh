@@ -15,10 +15,13 @@ for file in "$chars"/*.json; do
     page="${who// /_}.html"
     ./build/player_page_preview "$chars" "$out/$page" "$who" tools/player_page_preview/overflow_check.js || continue
     query=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$who")
-    for tab in actions spells inventory features background notes; do
+    for tab in actions spells inventory features background notes collections; do
         for width in 600 900; do
+            # "collections": the Collections tab (a shared Reference collection), opened on its first entry.
+            url="$base/$page?shown=$query&tab=$tab"
+            [ "$tab" = collections ] && url="$base/$page?shown=%23collections&open=c1"
             report=$(timeout 60 "$edge" --headless --disable-gpu --virtual-time-budget=4000 --window-size=$width,1600 \
-                --dump-dom "$base/$page?shown=$query&tab=$tab" 2>/dev/null |
+                --dump-dom "$url" 2>/dev/null |
                 python3 -c "import sys,re,html;m=re.findall(r'<pre id=\"overflow-report\"[^>]*>([^<]*)</pre>',sys.stdin.read(),re.S);print(html.unescape(m[-1]) if m else 'no report')")
             if [ "$report" != "OK" ]; then
                 echo "== $who, $tab, ${width}px"

@@ -26,7 +26,13 @@ int main(int argc, char** argv) {
         if (c.name != argv[3])
             list += std::string(list.size() > 1 ? "," : "") + "{\"own\":false,\"sheet\":" + dnd::playerSheetJson(c, {}, {}, false) + "}";
     list += "]";
-    const std::string live = "{\"v\":\"1\",\"wait\":600000,\"appOnline\":true,\"party\":" + list + ",\"feed\":[],\"view\":{}}";
+    // A shared Reference collection with a long name, so the Collections tab is checked too (?shown=%23collections).
+    const std::string collections =
+        R"j([{"id":"c1","name":"Shop stock: The Gilded Anvil, the finest smithy in all of Phandalin","entries":[)j"
+        R"j({"n":"Rope, Hempen (50 feet)","k":"Item","s":"PHB","t":"*Adventuring gear*\n\nRope has 2 hit points."},)j"
+        R"j({"n":"Goblin Warrior with an unusually long name for testing","k":"Monster","s":"XMM","t":"**Armor Class** 15"}]}])j";
+    const std::string live = "{\"v\":\"1\",\"wait\":600000,\"appOnline\":true,\"party\":" + list +
+                             ",\"feed\":[],\"view\":{\"collections\":" + collections + "}}";
     std::string page = dnd::playerPageHtml();
     const std::string stub = "<script>const __live=" + live +
         ";window.fetch=async(u)=>{u=String(u);if(u.startsWith('live.json'))return new Response(JSON.stringify(__live));"

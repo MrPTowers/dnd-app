@@ -262,6 +262,37 @@ function handoutList() {
     return h + '</div>';
   }).join('');
 }
+// Reference collections the DM shared (a shop's stock, loot...): everyone's, plus the ones for the player's characters.
+let openCollection = '', openEntry = '';
+function myCollections() {
+  const out = [], ids = new Set();
+  const lists = [view && view.collections || []].concat(mine().map(m => m.sheet.collections || []));
+  for (const l of lists) for (const x of l) if (!ids.has(x.id)) { ids.add(x.id); out.push(x); }
+  return out;
+}
+function toggleCollection(id) { openCollection = openCollection === id ? '' : id; openEntry = ''; render(); }
+function toggleEntry(key) { openEntry = openEntry === key ? '' : key; render(); }
+function collectionsPage() {
+  const list = myCollections();
+  let h = '<h2>Collections</h2>';
+  if (!list.length) return h + '<p class="muted">Nothing shared right now. Lists the DM shares (a shop\'s stock, loot, rules) show up here.</p>';
+  for (const c of list) {
+    const open = openCollection === c.id;
+    h += '<div class="card"><div class="row" style="cursor:pointer" onclick=\'toggleCollection(' + esc(JSON.stringify(c.id)) + ')\'><b class="grow fit">' + esc(c.name) + '</b>' +
+      '<span class="muted small">' + c.entries.length + (c.entries.length === 1 ? ' entry' : ' entries') + '</span></div>';
+    if (open) {
+      if (!c.entries.length) h += '<p class="muted">Empty for now.</p>';
+      c.entries.forEach((e, i) => {
+        const key = c.id + '|' + i, on = openEntry === key;
+        h += '<div class="item"><div class="row" style="cursor:pointer" onclick=\'toggleEntry(' + esc(JSON.stringify(key)) + ')\'><span class="grow fit">' + esc(e.n) + '</span>' +
+          '<span class="muted small fit">' + esc(e.k + (e.s ? ' · ' + e.s : '')) + '</span></div>' +
+          (on ? '<div>' + (e.t ? md(e.t) : '<p class="muted">No details available.</p>') + '</div>' : '') + '</div>';
+      });
+    }
+    h += '</div>';
+  }
+  return h;
+}
 function handoutsPage() {
   return '<h2>Handouts</h2><input id="handoutQ" placeholder="Search the handouts" value="' + esc(handoutQuery) + '" oninput="filterHandouts(this.value)" style="width:100%;margin-bottom:8px">' +
     '<div id="handoutList">' + handoutList() + '</div>';
@@ -1892,6 +1923,7 @@ function topTabs() {
   return '<div class="shown"><button class="' + (!shown ? 'on' : '') + '" onclick="setTop(\'\')">Table' + (table ? ' •' : '') + '</button>' +
     (camp ? '<button class="' + (shown === '#campaign' ? 'on' : '') + '" onclick="setTop(\'#campaign\')">Campaign</button>' : '') +
     (any ? '<button class="' + (shown === '#handouts' ? 'on' : '') + '" onclick="setTop(\'#handouts\')">Handouts' + (fresh ? ' (' + fresh + ' new)' : '') + '</button>' : '') +
+    (myCollections().length ? '<button class="' + (shown === '#collections' ? 'on' : '') + '" onclick="setTop(\'#collections\')">Collections</button>' : '') +
     party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + '</div>';
 }
 // Combat on every tab: "Your turn" on the player's own turn; before combat, their initiative.
@@ -1946,6 +1978,13 @@ function render() {
     if (!(view && view.campaign && view.campaign.name)) { shown = ''; return render(); }
     sheet = null; own = false; document.title = view.campaign.name;
     document.getElementById('app').innerHTML = topTabs() + turnBanner() + '<div class="card">' + campaignPage() + '</div>';
+    renderFeed(); renderDice();
+    return;
+  }
+  if (shown === '#collections') {
+    if (!myCollections().length) { shown = ''; return render(); }
+    sheet = null; own = false; document.title = 'Collections';
+    document.getElementById('app').innerHTML = topTabs() + turnBanner() + '<div class="card">' + collectionsPage() + '</div>';
     renderFeed(); renderDice();
     return;
   }
