@@ -14,6 +14,7 @@ TEST(data_update_listing_and_plan) {
     CHECK(dnd::parseDataListing(R"json({"message": "API rate limit exceeded"})json", "").empty());
     CHECK(dnd::isWantedDataFile("loot.json") && !dnd::isWantedDataFile("adventures.json"));
     CHECK(dnd::isWantedDataFile("generated/gendata-tables.json") && !dnd::isWantedDataFile("generated/README.md"));
+    CHECK(dnd::isWantedDataFile("optionalfeatures.json")); // infusions, invocations, fighting styles
 
     dnd::DataManifest m;
     m.files = {{"bestiary/bestiary-mm.json", "old"}, {"bestiary/index.json", "i1"}, {"bestiary/gone.json", "g"}};

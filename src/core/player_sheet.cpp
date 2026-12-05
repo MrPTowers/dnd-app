@@ -1117,6 +1117,11 @@ function detailsDrawer(c, d) {
                  (it.notes ? md(it.notes) : '');
     const t = it && it.description ? it.description : strip((sheet.itemText || {})[n]);
     h += t ? md(t) : (it && it.notes ? '' : '<p class="muted">No description for this item.</p>');
+  } else if (k === 'infusion') {
+    const info = (sheet.infusionList || []).find(o => o.name === n), x = (c.infusions || []).find(o => o.name === n);
+    if (info) h += '<div class="muted">Artificer infusion' + (info.level ? ', level ' + info.level : '') + '</div>' + (info.item ? '<p><b>Item:</b> ' + esc(info.item) + '</p>' : '') +
+                   (x && x.item ? '<p>In <b>' + esc(x.item) + '</b></p>' : '') + md(info.text || '');
+    else h += '<p class="muted">No description for this infusion.</p>';
   } else if (k === 'exhaustion') {
     h += exhaustionLevels(c);
   } else if (k === 'condition') {
@@ -1380,6 +1385,31 @@ function itemLine(it) {
   if (canAttune(it)) l += (l ? ' (requires attunement' : 'Requires attunement') + (it.attunementNote ? ' ' + it.attunementNote : '') + (l ? ')' : '');
   return l;
 }
+// Artificer infusions (5etools "AI" optional features): the known ones, each in an item or not, and more to learn.
+function infusionsView(c) {
+  const lim = c.infusionLimits || [0, 0], list = sheet.infusionList || [], infs = c.infusions || [];
+  const infused = infs.filter(x => x.item).length;
+  const level = ((c.classes || []).find(k => (k.name || '').toLowerCase() === 'artificer') || {level:0}).level;
+  let h = '<p class="muted small">Infusions known ' + infs.length + ' of ' + lim[0] + ' · Infused items ' + infused + ' of ' + lim[1] + '</p>';
+  infs.forEach((x, i) => {
+    const info = list.find(o => o.name === x.name) || {};
+    h += '<div class="att"><div class="row"><button class="nm grow" style="text-align:left" onclick=\'showDetails("infusion", ' + esc(JSON.stringify(x.name)) + ')\'>' + esc(x.name) + '</button>' +
+         '<select onchange=\'send({op:"infusion", index:' + i + ', item:this.value})\'><option value="">Not in an item</option>' +
+         (c.items || []).map(it => {
+           const taken = infs.some(o => o !== x && o.item === it.name), full = !x.item && infused >= lim[1];
+           return '<option value="' + esc(it.name) + '"' + (x.item === it.name ? ' selected' : '') + (taken || full ? ' disabled' : '') + '>' + esc(it.name) + '</option>';
+         }).join('') + '</select>' +
+         '<button class="link muted" title="Forget it" onclick=\'if (confirm("Forget " + ' + esc(JSON.stringify(x.name)) + ' + "?")) send({op:"infusion", forget:' + i + '})\'>×</button></div>' +
+         (info.item ? '<div class="muted small">Item: ' + esc(info.item) + '</div>' : '') + '</div>';
+  });
+  if (!infs.length) h += '<p class="muted small">No infusions yet.</p>';
+  if (infs.length < lim[0])
+    h += '<select onchange="if (this.value) send({op:\'infusion\', learn:this.value}); this.value=\'\'"><option value="">+ Learn an infusion</option>' +
+         list.filter(o => !infs.some(x => x.name === o.name)).map(o => '<option value="' + esc(o.name) + '"' + (o.level > level ? ' disabled' : '') + '>' + esc(o.name) +
+           (o.level > level ? ' (level ' + o.level + ')' : '') + '</option>').join('') + '</select>';
+  if (!list.length) h += '<p class="muted small">The DM\'s app has no 5etools data loaded.</p>';
+  return h;
+}
 function attunement(c, attuned) {
   const row = (it, on) => {
     const i = c.items.indexOf(it);
@@ -1414,9 +1444,12 @@ function inventory(c) {
     h += '<p class="small"' + (weight > capacity ? ' style="color:var(--bad)"' : ' class="muted"') + '>Carrying ' + weight.toFixed(1) + ' lb of ' + capacity + ' lb' +
          (weight > capacity ? ': over your carrying capacity' : '') + '</p>';
   if (attuned) h += '<p class="small"' + (attuned > 3 ? ' style="color:var(--bad)"' : ' class="muted"') + '>Attuned to ' + attuned + ' of 3 items' + (attuned > 3 ? ': one too many' + (attuned > 4 ? ' (or more)' : '') : '') + '</p>';
-  h += '<div class="row"><span class="seg"><button class="' + (invView ? '' : 'on') + '" onclick="invView = 0; render()">All items</button>' +
-       '<button class="' + (invView ? 'on' : '') + '" onclick="invView = 1; render()">Attunement</button></span></div>';
-  if (invView) return h + attunement(c, attuned);
+  const lim = c.infusionLimits || [0, 0];
+  if (!lim[0] && invView === 2) invView = 0;
+  h += '<div class="row"><span class="seg">' + ['All items', 'Attunement'].concat(lim[0] ? ['Infusions'] : [])
+         .map((n, k) => '<button class="' + (invView === k ? 'on' : '') + '" onclick="invView = ' + k + '; render()">' + n + '</button>').join('') + '</span></div>';
+  if (invView === 1) return h + attunement(c, attuned);
+  if (invView === 2) return h + infusionsView(c);
   h += '<table><tr><th>Item</th><th>Qty</th><th>Equipped</th><th></th></tr>';
   c.items.forEach((it, i) => {
     const fx = it.effect ? '<br><span class="small' + (itemOn(it) ? '' : ' muted') + '" title="' + (itemOn(it) ? 'In effect' : it.needsAttunement ? 'Equip and attune it for this' : 'Equip it for this') + '">✦ ' +
@@ -3692,6 +3725,13 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"pactUsed", c.pactUsed},
         {"spellcastingAbility", c.spellcastingAbility},
         {"coins", c.coins},
+        {"infusions",
+         [&c] {
+             json list = json::array();
+             for (const auto& x : c.infusions) list.push_back({{"name", x.name}, {"item", x.item}});
+             return list;
+         }()},
+        {"infusionLimits", {infusionLimits(c).first, infusionLimits(c).second}},
         {"notes", c.notes},
         {"armorProficiencies", c.armorProficiencies},
         {"weaponProficiencies", c.weaponProficiencies},
@@ -4210,6 +4250,38 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         c.classes[i].hitDiceUsed = std::clamp(n, 0, c.classes[i].level);
     } else if (op == "coins" && validIndex(j, c.coins.size(), i) && readNumber(j, "value", n)) {
         c.coins[i] = std::clamp(n, 0, 99999999);
+    } else if (op == "infusion") {
+        // Artificer infusions: learn one (up to the known limit), forget one, or put one in an item (up to the
+        // infused-items limit; one infusion per item).
+        const auto [known, active] = infusionLimits(c);
+        if (j.contains("learn") && j["learn"].is_string()) {
+            const std::string name = text(j, "learn", 100);
+            if (name.empty() || static_cast<int>(c.infusions.size()) >= known ||
+                std::any_of(c.infusions.begin(), c.infusions.end(), [&](const auto& x) { return x.name == name; }))
+                return PlayerActionResult{};
+            c.infusions.push_back({name, ""});
+            r.summary = "learned the " + name + " infusion";
+        } else if (j.contains("forget") && readNumber(j, "forget", n) && n >= 0 &&
+                   static_cast<std::size_t>(n) < c.infusions.size()) {
+            r.summary = "forgot the " + c.infusions[static_cast<std::size_t>(n)].name + " infusion";
+            c.infusions.erase(c.infusions.begin() + n);
+        } else if (validIndex(j, c.infusions.size(), i) && j.contains("item") && j["item"].is_string()) {
+            const std::string item = text(j, "item", 200);
+            auto& inf = c.infusions[i];
+            if (!item.empty()) {
+                const bool has =
+                    std::any_of(c.items.begin(), c.items.end(), [&](const auto& it) { return it.name == item; });
+                const bool taken = std::any_of(c.infusions.begin(), c.infusions.end(),
+                                               [&](const auto& x) { return &x != &inf && x.item == item; });
+                const auto infused = std::count_if(c.infusions.begin(), c.infusions.end(),
+                                                   [](const auto& x) { return !x.item.empty(); });
+                if (!has || taken || (inf.item.empty() && infused >= active)) return PlayerActionResult{};
+            }
+            inf.item = item;
+            r.summary = item.empty() ? "ended the " + inf.name + " infusion" : "infused " + item + " with " + inf.name;
+        } else {
+            return PlayerActionResult{};
+        }
     } else if (op == "money" && validIndex(j, c.coins.size(), i) && readNumber(j, "amount", n)) {
         // Add or spend coins; spending breaks larger coins when needed.
         std::string note;
@@ -4249,6 +4321,8 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         r.summary = "added " + item.name + " to their inventory";
     } else if (op == "removeItem" && validIndex(j, c.items.size(), i)) {
         r.summary = "removed " + c.items[i].name + " from their inventory";
+        for (auto& inf : c.infusions) // its infusion ends
+            if (inf.item == c.items[i].name) inf.item.clear();
         c.items.erase(c.items.begin() + static_cast<std::ptrdiff_t>(i));
     } else if (op == "prepare" && j.contains("prepared") && j["prepared"].is_boolean()) {
         // Manage spells: prepare or unprepare a spell by name; preparing one that isn't on the sheet

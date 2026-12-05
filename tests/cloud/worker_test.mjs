@@ -225,6 +225,20 @@ test('typed damage applies defenses', () => {
   assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 13);
 });
 
+test('artificer infusions', () => {
+  const c = sheet('A').character;
+  c.classes = [{ name: 'Artificer', level: 2, hitDie: 8, hitDiceUsed: 0 }];
+  c.items = [{ name: 'Shield', quantity: 1 }, { name: 'Dagger', quantity: 1 }, { name: 'Rope', quantity: 1 }];
+  for (const n of ['A', 'B', 'C', 'D']) assert.ok(applyAction(c, { op: 'infusion', learn: n }));
+  assert.ok(!applyAction(c, { op: 'infusion', learn: 'E' })); // 4 known at level 2
+  assert.ok(applyAction(c, { op: 'infusion', index: 0, item: 'Shield' }));
+  assert.ok(!applyAction(c, { op: 'infusion', index: 1, item: 'Shield' })); // one per item
+  assert.ok(applyAction(c, { op: 'infusion', index: 1, item: 'Dagger' }));
+  assert.ok(!applyAction(c, { op: 'infusion', index: 2, item: 'Rope' })); // 2 infused items at level 2
+  assert.ok(applyAction(c, { op: 'removeItem', index: 0 }) && c.infusions[0].item === '');
+  assert.ok(applyAction(c, { op: 'infusion', forget: 3 }) && c.infusions.length === 3);
+});
+
 test('edit mode changes only the fields it has', () => {
   const c = sheet('A').character;
   c.languages = ['Common']; c.abilities = [10, 10, 10, 10, 10, 10]; c.saveProficient = [false, false, false, false, false, false];

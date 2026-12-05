@@ -1103,6 +1103,11 @@ std::string characterToJson(const Character& c) {
         if (i.effect) items.back()["effect"] = effectsJson({*i.effect})[0];
     }
     j["items"] = items;
+    if (!c.infusions.empty()) {
+        nlohmann::ordered_json inf = nlohmann::ordered_json::array();
+        for (const auto& x : c.infusions) inf.push_back({{"name", x.name}, {"item", x.item}});
+        j["infusions"] = inf;
+    }
     j["coins"] = {{"cp", c.coins[0]}, {"sp", c.coins[1]}, {"ep", c.coins[2]}, {"gp", c.coins[3]}, {"pp", c.coins[4]}};
     nlohmann::ordered_json features = nlohmann::ordered_json::array();
     for (const auto& f : c.features) features.push_back({{"name", f.name}, {"source", f.source}, {"text", f.text}});
@@ -1294,6 +1299,14 @@ std::optional<Character> characterFromJson(const std::string& text) {
             if (i.contains("effect"))
                 if (auto e = effectsFromJson(json::array({i["effect"]})); !e.empty()) ci.effect = e[0];
             c.items.push_back(ci);
+        }
+    if (j.contains("infusions") && j["infusions"].is_array())
+        for (const auto& x : j["infusions"]) {
+            if (!x.is_object()) continue;
+            CharacterInfusion inf;
+            read(x, "name", inf.name);
+            read(x, "item", inf.item);
+            if (!inf.name.empty()) c.infusions.push_back(inf);
         }
     if (j.contains("coins") && j["coins"].is_object()) {
         const char* keys[] = {"cp", "sp", "ep", "gp", "pp"};
@@ -1787,6 +1800,15 @@ std::string scaledSpellDice(const std::string& dice, const SpellScaling& scaling
     }
     if (extra == 0) return dice;
     return m.prefix().str() + std::to_string(count + extra) + "d" + std::to_string(faces) + m.suffix().str();
+}
+
+std::pair<int, int> infusionLimits(const Character& c) {
+    int level = 0;
+    for (const auto& k : c.classes)
+        if (toLower(k.name) == "artificer") level = k.level;
+    if (level < 2) return {0, 0};
+    const int step = level >= 18 ? 4 : level >= 14 ? 3 : level >= 10 ? 2 : level >= 6 ? 1 : 0;
+    return {4 + 2 * step, 2 + step};
 }
 
 } // namespace dnd

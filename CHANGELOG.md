@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.32 - 2026-12-05
+
+- Artificers: an Infusions view in the inventory, on the player page and in the app. Learn infusions from the 5etools list; ones above your Artificer level are locked. Put each in one of your items, or end it. The known and infused-item limits follow your level (2: 4 known, 2 infused ... 18: 12 and 6), and one item holds one infusion. Click an infusion for its rules. Removing an item ends its infusion. This finishes #297.
+- 5etools download: now includes optionalfeatures.json (infusions, Eldritch Invocations, fighting styles, metamagic). Before, it was missing unless you pointed the app at your own 5etools folder. The next data update check fetches it (#297).
+- Cloud worker version 14 handles infusions while the app is closed (#297).
+
 ## 0.38.31 - 2026-12-05
 
 - Sheets: saving throw modifiers, such as Danger Sense's "Advantage on Dexterity saving throws against effects you can see". They come from the D&D Beyond import or edit mode and show under the saving throws on both sides. Rolling a save they can apply to offers advantage (or disadvantage): a small choice in the app, a confirm on the player page (#246).

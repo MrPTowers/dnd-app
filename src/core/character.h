@@ -120,6 +120,12 @@ SpellScaling spellScaling(const std::string& text);
 std::string scaledSpellDice(const std::string& dice, const SpellScaling& scaling, int spellLevel, int castLevel,
                             int characterLevel);
 
+// An Artificer infusion the character knows (5etools optional feature, type "AI") and the item it's in.
+struct CharacterInfusion {
+    std::string name; // "Enhanced Defense"
+    std::string item; // the infused item's name, "" = not in an item
+};
+
 struct CharacterFeature {
     std::string name;
     std::string source; // "Warlock 1", "Aarakocra", "Feat"
@@ -244,6 +250,7 @@ struct Character {
     std::string spellcastingAbility; // "cha" ("" = none)
     std::string spellList;           // linked Spells page list name
     std::vector<CharacterItem> items;
+    std::vector<CharacterInfusion> infusions;
     std::array<int, 5> coins{}; // cp, sp, ep, gp, pp
     std::vector<CharacterFeature> features;
     std::string notes;                 // the player's notes / backstory (markdown)
@@ -335,6 +342,8 @@ std::string spellCasterKind(const Character& c, const CharacterSpell& spell);
 // How many spells a 2014 prepared caster prepares: ability mod + level (Paladin half, rounded down;
 // Artificer half, rounded up), at least 1.
 int preparedSpellCount(const std::string& className, int classLevel, int abilityModifier);
+// Artificer infusions: {known, infused items at once} by Artificer level (2: 4/2 ... 18: 12/6); {0, 0} without.
+std::pair<int, int> infusionLimits(const Character& c);
 bool spendSpellSlot(Character& c, int level);
 // The resource a spell's slotless casts spend from (by name), or nullptr.
 const CharacterResource* spellResource(const Character& c, const CharacterSpell& spell);
