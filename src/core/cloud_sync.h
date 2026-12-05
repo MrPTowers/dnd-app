@@ -34,6 +34,8 @@ struct CloudPush {
     std::optional<std::string> page, code;         // the player page (HTML), the shared page's code
     std::optional<std::string> levelUpJson;        // core/level_up.h (sent when it changed)
     std::optional<std::string> portraitsJson;      // portraitsJson() (sent when it changed)
+    std::optional<std::string> inviteJson;         // core/invite.h invitePageJson() ("" = invites off)
+    std::optional<std::string> joinPage;           // the join page (HTML), sent with the page
 };
 std::string cloudPushJson(const CloudPush& push);
 

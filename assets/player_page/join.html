@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join the campaign</title>
+<style>
+/*@include style.css*/
+main { max-width:32em; }
+.pick { display:flex; gap:10px; align-items:center; width:100%; margin:6px 0; padding:10px 12px; text-align:left; }
+.pick.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+.pick .who { min-width:0; flex:1 1 auto; }
+.pick .who b, .pick .who span { display:block; }
+#code { text-transform:uppercase; letter-spacing:.2em; font-size:1.4em; width:8em; text-align:center; }
+.err { color:var(--bad); }
+</style></head>
+<body><main id="app"><p class="muted">Loading...</p></main>
+<script>
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app = document.getElementById('app');
+const match = /\/j\/([A-Za-z0-9-]+)\/?$/.exec(location.pathname);
+const code = match ? match[1].toUpperCase() : '';
+const key = 'dndJoin:' + location.pathname;
+let info = null, choice = null, error = '', timer = 0;
+
+function codeForm() {
+  app.innerHTML = '<h1>Join a campaign</h1><p>Type the invite code your DM gave you.</p>' +
+    '<form class="row" onsubmit="go(event)"><input id="code" maxlength="9" autocomplete="off" autofocus aria-label="Invite code">' +
+    '<button class="primary">Join</button></form>';
+}
+function go(e) {
+  e.preventDefault();
+  const typed = document.getElementById('code').value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (typed) location.href = typed + '/';
+}
+
+async function load() {
+  clearTimeout(timer);
+  const id = localStorage.getItem(key) || '';
+  try {
+    const r = await fetch('info.json' + (id ? '?r=' + encodeURIComponent(id) : ''), { cache: 'no-store' });
+    info = await r.json();
+  } catch (e) {
+    app.innerHTML = '<h1>Join the campaign</h1><p class="muted">Can\'t reach your DM\'s page right now. Trying again...</p>';
+    timer = setTimeout(load, 5000);
+    return;
+  }
+  const req = info.request;
+  if (req && req.status === 'accepted' && req.link) { location.href = '../../' + req.link; return; }
+  if (req && req.status === 'pending') return waiting();
+  if (req && req.status === 'declined') return declined();
+  if (!info.open) {
+    app.innerHTML = '<h1>Join the campaign</h1><p>' + (info.reason === 'expired' ? 'This invite has expired.' : 'This invite doesn\'t work.') +
+      ' Ask your DM for a new code or link.</p>';
+    return;
+  }
+  form();
+}
+
+function waiting() {
+  app.innerHTML = '<h1>Join the campaign</h1><div class="card"><p><b>Waiting for your DM to let you in...</b></p>' +
+    '<p class="muted small">This page moves on to your character by itself once they accept.' +
+    (info.appOnline === false ? ' Your DM\'s app is closed right now: they\'ll see your request when they open it.' : '') +
+    '</p></div><button onclick="forget()">Cancel</button>';
+  timer = setTimeout(load, 3000);
+}
+function declined() {
+  app.innerHTML = '<h1>Join the campaign</h1><div class="card"><p>Your DM didn\'t accept this request.</p></div>' +
+    '<button class="primary" onclick="forget()">Try again</button>';
+}
+function forget() { localStorage.removeItem(key); choice = null; load(); }
+
+function form() {
+  const name = localStorage.getItem('dndJoinName') || '';
+  const chars = info.characters || [];
+  let h = '<h1>Join the campaign</h1><h2>Your name</h2>' +
+    '<input id="player" maxlength="40" value="' + esc(name) + '" placeholder="So your DM knows who you are" style="width:100%">' +
+    '<h2>Your character</h2>';
+  if (chars.length) h += '<p class="muted small">Pick a character from the party, or build a new one.</p>';
+  chars.forEach((c, i) => {
+    h += '<button class="pick' + (choice === c.name ? ' on' : '') + '" onclick="pick(' + i + ')"><span class="who">' +
+      '<b class="fit" title="' + esc(c.name) + '">' + esc(c.name) + '</b><span class="muted small fit" title="' + esc(c.line) + '">' +
+      esc(c.line) + '</span></span></button>';
+  });
+  h += '<button class="pick' + (choice === '' ? ' on' : '') + '" onclick="pick(-1)"><span class="who"><b>Build a new character</b>' +
+    '<span class="muted small">Make it step by step on your page once your DM lets you in.</span></span></button>';
+  if (error) h += '<p class="err">' + esc(error) + '</p>';
+  h += '<p><button class="primary" onclick="join()"' + (choice === null ? ' disabled' : '') + '>Ask to join</button></p>';
+  app.innerHTML = h;
+}
+function pick(i) {
+  const typed = document.getElementById('player');
+  if (typed) localStorage.setItem('dndJoinName', typed.value);
+  choice = i < 0 ? '' : info.characters[i].name;
+  error = '';
+  form();
+}
+async function join() {
+  const player = document.getElementById('player').value.trim();
+  if (!player) { error = 'Type your name first.'; return form(); }
+  localStorage.setItem('dndJoinName', player);
+  try {
+    const r = await fetch('join', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ player, character: choice }) });
+    const a = await r.json();
+    if (!a.ok) { error = a.error || 'That didn\'t work.'; return load(); }
+    localStorage.setItem(key, a.id);
+    error = '';
+    load();
+  } catch (e) { error = 'Can\'t reach your DM\'s page right now.'; form(); }
+}
+
+if (code) load(); else codeForm();
+</script></body></html>

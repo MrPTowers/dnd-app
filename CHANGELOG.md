@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.43.7 - 2026-12-05
+
+- Join by invite: one code or link for the whole campaign, instead of handing out each sheet link. "Invite players" under the Characters list turns it on (it starts off) and shows a six-letter code, the links and a QR code: on the network while the app shares (`/j/<code>/`), and, with "Player pages anywhere", a short link that works any time (`https://<your worker>/j/<code>`, or `/j` to type the code). A player opens it, writes their name, and either claims a character from the party (finished sheets that don't have a player link yet) or asks to build a new one. Every request waits for you, like D&D Beyond's campaign invites: a toast says who wants to join, the button shows how many are waiting, and Accept gives a claimed character its player link (and the player's name) or opens New character with the builder and the player filled in (the builder's own approval still comes at the end). Declining, or accepting someone else for the same character, tells the player on the join page. Once you accept, their join page moves on to their own sheet by itself. The invite can expire (in 1 day to 30 days, or never) and "New code" makes the old code and link stop working. Requests made while your app is closed wait until you open it. Kept per campaign in `DnD Toolbox/Invite.json`. The Cloudflare Worker is now version 23: the app updates it for the short link and joins over the internet (#256).
+
 ## 0.43.6 - 2026-12-05
 
 - Fixed a crash when quitting the app while it was still reading the vault in the background (on Windows the app closed with an error instead of quitting cleanly) (#316).

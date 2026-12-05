@@ -2,7 +2,8 @@
 
 // A tiny web server for sharing the Player View with phones and laptops on the same network:
 // the player page (see player_sheet.h), read-only under a random access code at
-// http://<ip>:<port>/<code>/, and with a player's own sheet editable at /c/<token>/.
+// http://<ip>:<port>/<code>/, with a player's own sheet editable at /c/<token>/, and the invite's join
+// page at /j/<code>/.
 
 #include <atomic>
 #include <functional>
@@ -93,6 +94,7 @@ public:
     void setPortraits(std::shared_ptr<const std::string> json);   // portraitsJson()
     // Revealed image handouts by id (served at handout-<id>).
     void setHandoutImages(std::map<std::string, std::string> images);
+    void setInvite(std::string json); // core/invite.h invitePageJson() ("" = invites off)
     std::vector<PlayerAction> takePlayerActions();
 
 private:
@@ -106,6 +108,7 @@ private:
     std::shared_ptr<const std::string> builder_; // the level-up data's "builder" part, served apart
     std::shared_ptr<const std::string> portraits_;
     std::map<std::string, std::string> handoutImages_;
+    std::string invite_;
     std::vector<PlayerAction> actions_;
     HttpServer server_; // last: stopped before the state it reads goes away
 };

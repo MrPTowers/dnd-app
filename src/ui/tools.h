@@ -88,6 +88,7 @@ bool WithCharacter(const std::string& name, const std::function<bool(dnd::Charac
 void PrintCards(std::vector<dnd::PrintCard> cards, const std::string& name);
 bool CanPrintCards();
 void PrintCardsTick();    // once per frame
+void OpenInviteDialog();  // the Characters page's Invite players dialog
 void StartNewCharacter(); // the Characters page makes a new character and opens it for editing
 void DrawNotesPage(ToolContext& ctx);
 void DrawDicePage(ToolContext& ctx);
@@ -264,6 +265,7 @@ void SetPlayerParty(std::vector<dnd::PartySheet> party);
 void SetLevelUpData(std::shared_ptr<const std::string> json);  // core/level_up.h, for the player pages' Level up
 void SetPortraitData(std::shared_ptr<const std::string> json); // dnd::portraitsJson(), for the player pages
 void SetRollFeed(std::string json);
+void SetInviteData(std::string json); // core/invite.h invitePageJson() for the join page ("" = invites off)
 std::vector<std::pair<std::string, std::string>> TakePlayerActions(); // token, JSON body
 void DrawQrCode(const std::string& text, float size);                 // a QR code (white square)
 // Once per frame: keeps the characters in step with the encounter tracker (HP, conditions),

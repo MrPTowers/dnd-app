@@ -4,6 +4,7 @@
 
 #include "core/character.h"
 #include "core/dice_roller.h"
+#include "core/invite.h"
 #include "core/level_up.h"
 #include "core/party_sync.h"
 #include "core/player_sheet.h"
@@ -104,6 +105,10 @@ struct SheetState {
     std::map<std::string, dnd::CombatState> synced; // character name -> state at the last sync
     std::vector<std::string> pendingSave;           // characters changed by the encounter tracker
     double pendingAt = 0;
+    // Joining by invite (core/invite.h), kept in <campaign>/DnD Toolbox/Invite.json
+    dnd::CampaignInvite invite;
+    std::string inviteFile;  // where it was read from ("" = no campaign)
+    bool inviteOpen = false; // open the Invite players dialog
 };
 
 // Portrait downloads (D&D Beyond avatars), off the UI thread. Each address is tried once a session.
@@ -124,6 +129,7 @@ struct NewCharacterForm {
     bool methods[4] = {true, true, true, true}; // builderMethods() order
     int books = 0;                              // 0 = all books, 1 = core books
     bool worldHomebrew = true, otherHomebrew = true;
+    std::string joinRequest; // a player's request to build a new character (core/invite.h), accepted on Create
 };
 
 // HP changes on the sheet: Undo in the toast, and a concentration save after damage.
@@ -213,6 +219,14 @@ void SpendChosenHitDice(dnd::Character& c);
 void ResetChosenHitDice(const dnd::Character& c);
 void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow);
 void DrawPlayerLink(SheetState& s, dnd::Character& c);
+NewCharacterForm& newForm(); // the New character dialog's state
+// Joining by invite (characters_invite.cpp).
+void loadInvite(SheetState& s);
+void saveInvite(SheetState& s);
+bool takeJoinRequest(SheetState& s, const std::string& body); // false when it isn't a join request
+std::string invitePagesJson(const SheetState& s);             // for the servers ("" = invites off)
+void DrawInviteButton(SheetState& s);                         // under New character, with the pending count
+void DrawInviteDialog(SheetState& s);
 
 // characters_roll_feed.cpp
 std::vector<dnd::FeedRoll> rollFeed();

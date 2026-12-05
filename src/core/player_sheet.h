@@ -119,13 +119,14 @@ struct PlayerSheetSite {
     std::shared_ptr<const std::string> builderJson;   // its "builder" part (null = no slot being built)
     std::shared_ptr<const std::string> portraitsJson; // portraitsJson() (null = none)
     std::map<std::string, std::string> handoutImages; // revealed image handouts: id -> file
+    std::string inviteJson;                           // core/invite.h invitePageJson() ("" = invites off)
 };
 
 // Answers one request. Under /<code>/ (read-only) and /c/<token>/ (a player's own link): the page,
 // live.json (the party's sheets, the roll feed and the Player View in one) and the handout image.
 // /<code>/state.json is the Player View state, which other pages (a TaleSpire Symbiote) may read
 // cross-origin. POST /c/<token>/action queues the player's action in `actions` (a TaleSpire roll's
-// reply carries its talespire:// link and dice).
+// reply carries its talespire:// link and dice). /j/... is the invite's join page (core/invite.h).
 HttpResponse handlePlayerSiteRequest(const std::string& request, const std::string& code, const PlayerSheetSite& site,
                                      std::vector<PlayerAction>& actions);
 

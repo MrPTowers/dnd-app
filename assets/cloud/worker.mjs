@@ -10,13 +10,15 @@
 //   POST /p/<key>/c/<token>/action
 //   POST /p/<key>/api/push       the app: sheets, feed, Player View and the page itself
 //   POST /p/<key>/api/pull       the app: players' actions it doesn't have yet (waits up to 20 s for one)
+//   /j/<code>                    the campaign invite: redirects to /p/<key>/j/<code>/, the join page (core
+//                                invite.h; join requests go to the app like actions, with no token)
 // The app's requests carry the sync key (a Worker secret) in X-Sync-Key.
 //
 // While the app is connected, players' actions are only queued: the app applies them, as on the
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 22; // 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 23; // 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -43,11 +45,35 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/version') return json({ version: VERSION });
+    if (url.pathname === '/j' || url.pathname === '/j/') return text(JOIN_FORM, 200, 'text/html; charset=utf-8');
+    const j = /^\/j\/([A-Za-z0-9-]{1,20})\/?$/.exec(url.pathname);
+    if (j) { // an invite code: each one is a small Durable Object that knows its campaign
+      const code = j[1].replace(/-/g, '').toUpperCase();
+      const r = await env.PARTY.get(env.PARTY.idFromName('join:' + code)).fetch(new Request(url.origin + '/join-pointer/get'));
+      const p = await r.json();
+      if (p.key && (!p.expires || Date.now() / 1000 < p.expires))
+        return new Response(null, { status: 302, headers: { Location: '/p/' + p.key + '/j/' + code + '/' } });
+      return text(page('This invite doesn\'t work: it may have expired. Ask your DM for a new code or link.'), 404,
+                  'text/html; charset=utf-8');
+    }
     const m = /^\/p\/([A-Za-z0-9]{8,40})\//.exec(url.pathname);
     if (!m) return text('Not found', 404);
     return env.PARTY.get(env.PARTY.idFromName(m[1])).fetch(request);
   },
 };
+
+// A bare page for the invite's code form and errors (the join page itself comes from the app).
+function page(body) {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>Join a campaign</title><style>body{margin:0;background:#16120f;color:#efe6d4;font:16px/1.4 system-ui,sans-serif}' +
+    'main{max-width:32em;margin:0 auto;padding:16px}h1{font-family:Georgia,serif;color:#d4a548}input,button{font:inherit;' +
+    'border-radius:8px;padding:6px 10px;border:1px solid #3a3027;background:#2c241d;color:#efe6d4}button{background:#d4a548;' +
+    'color:#1b140c;font-weight:600}#code{text-transform:uppercase;letter-spacing:.2em;font-size:1.4em;width:8em;text-align:center}' +
+    '</style></head><body><main><h1>Join a campaign</h1>' + body + '</main></body></html>';
+}
+const JOIN_FORM = page('<p>Type the invite code your DM gave you.</p><form onsubmit="event.preventDefault();' +
+  'const c=document.getElementById(\'code\').value.replace(/[^A-Za-z0-9]/g,\'\').toUpperCase();if(c)location.href=\'/j/\'+c">' +
+  '<input id="code" maxlength="9" autocomplete="off" autofocus aria-label="Invite code"> <button>Join</button></form>');
 
 // Core characterDefenses + damageAfterDefenses (character.cpp): immune 0, resistant half, vulnerable double.
 function damageAfterDefenses(c, n, type) {
@@ -89,6 +115,12 @@ function changeCoins(coins, k, amount) {
   return true;
 }
 
+function randomId(n) {
+  const chars = 'abcdefghijkmnpqrstuvwxyz23456789', bytes = new Uint8Array(n);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => chars[b % chars.length]).join('');
+}
+
 function json(value, status = 200) {
   return new Response(JSON.stringify(value), {
     status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -120,6 +152,7 @@ export class Party {
     this.builder = (await this.storage.get('builder')) || null;
     this.spellInfo = (await this.storage.get('spellInfo')) || null;
     this.portraits = (await this.storage.get('portraits')) || null;
+    this.joinPage = (await this.storage.get('joinPage')) || null;
   }
   async save() { await this.storage.put('data', this.data); }
 
@@ -131,8 +164,10 @@ export class Party {
   }
 
   async fetch(request) {
-    await this.load();
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/join-pointer/')) return this.pointer(request, url.pathname.slice(14));
+    await this.load();
+    const key = (/^\/p\/([A-Za-z0-9]+)/.exec(url.pathname) || [])[1] || '';
     const path = url.pathname.replace(/^\/p\/[A-Za-z0-9]+/, '');
     if (path.startsWith('/api/')) {
       if (!this.env.SYNC_KEY || request.headers.get('X-Sync-Key') !== this.env.SYNC_KEY) return text('Forbidden', 403);
@@ -140,10 +175,12 @@ export class Party {
       this.appSeen = Date.now();
       let body;
       try { body = await request.json(); } catch (e) { return text('Bad request', 400); }
-      if (path === '/api/push') return this.push(body);
+      if (path === '/api/push') return this.push(body, key);
       if (path === '/api/pull') return this.pull(body);
       return text('Not found', 404);
     }
+    const jm = /^\/j\/([A-Za-z0-9-]+)(\/.*)?$/.exec(path);
+    if (jm) return this.join(request, url, jm[1].replace(/-/g, '').toUpperCase(), jm[2]);
     let m = /^\/c\/([A-Za-z0-9]+)(\/.*)?$/.exec(path);
     let token = '';
     if (m) {
@@ -171,8 +208,25 @@ export class Party {
   }
 
   // ---- the app ----------------------------------------------------------------------------------
-  async push(body) {
+  async push(body, key) {
     const d = this.data;
+    if (typeof body.joinPage === 'string' && body.joinPage !== this.joinPage) {
+      this.joinPage = body.joinPage;
+      await this.storage.put('joinPage', this.joinPage);
+    }
+    if (body.invite !== undefined) {
+      d.invite = body.invite && typeof body.invite === 'object' ? body.invite : null;
+      // Point the invite code's own object at this campaign (and the old code's away from it).
+      const want = d.invite ? { code: String(d.invite.code || ''), expires: Number(d.invite.expires) || 0 } : null;
+      const had = d.pointer || null;
+      if (JSON.stringify(want) !== JSON.stringify(had) && this.env.PARTY) {
+        const tell = (code, op, value) => this.env.PARTY.get(this.env.PARTY.idFromName('join:' + code))
+          .fetch(new Request('https://worker/join-pointer/' + op, { method: 'POST', body: JSON.stringify(value) }));
+        if (had && had.code && (!want || want.code !== had.code)) await tell(had.code, 'clear', { key });
+        if (want && want.code) await tell(want.code, 'set', { key, expires: want.expires });
+        d.pointer = want;
+      }
+    }
     if (typeof body.page === 'string' && body.page !== this.page) {
       this.page = body.page;
       await this.storage.put('page', this.page);
@@ -233,6 +287,58 @@ export class Party {
     return json({ actions, seq: d.seq });
   }
 
+  // ---- the invite ----------------------------------------------------------------------------------
+  // An invite code's own object: which campaign the code belongs to (set and cleared by the campaign's push).
+  async pointer(request, op) {
+    const stored = (await this.storage.get('pointer')) || {};
+    if (op === 'get') return json(stored);
+    let v;
+    try { v = await request.json(); } catch (e) { return text('Bad request', 400); }
+    if (op === 'set') await this.storage.put('pointer', { key: String(v.key || ''), expires: Number(v.expires) || 0 });
+    else if (op === 'clear' && stored.key === v.key) await this.storage.delete('pointer');
+    return json({ ok: true });
+  }
+
+  // The join page (core handleJoinRequest): the page, info.json and POST join.
+  async join(request, url, code, rest) {
+    if (rest === undefined) return new Response(null, { status: 301, headers: { Location: url.pathname + '/' } });
+    const inv = this.data.invite;
+    const known = !!inv && inv.code === code;
+    const open = known && (!inv.expires || Date.now() / 1000 < inv.expires);
+    const file = rest.replace(/^\//, '');
+    if (request.method === 'GET' && (file === '' || file === 'index.html'))
+      return this.joinPage ? text(this.joinPage, 200, 'text/html; charset=utf-8')
+                           : text('Your DM\'s app hasn\'t sent this page yet.', 503);
+    if (request.method === 'GET' && file === 'info.json') {
+      const reply = { open, appOnline: this.appOnline() };
+      if (known && !open) reply.reason = 'expired';
+      if (open) reply.characters = inv.characters || [];
+      const id = url.searchParams.get('r');
+      if (id && known) reply.request = (inv.requests || {})[id] || { status: 'pending' };
+      return json(reply);
+    }
+    if (request.method === 'POST' && file === 'join') {
+      if (!open) return json({ ok: false, error: 'This invite doesn\'t work any more. Ask your DM.' });
+      let a;
+      try { a = await request.json(); } catch (e) { return text('Bad request', 400); }
+      const player = String((a && a.player) || '').trim().slice(0, 40);
+      const character = String((a && a.character) || '');
+      if (!player) return json({ ok: false, error: 'Type your name first.' });
+      if (character && !(inv.characters || []).some(c => c.name === character))
+        return json({ ok: false, error: 'That character was taken. Pick another.' });
+      const d = this.data, id = randomId(16);
+      const entry = { seq: d.seq + 1, token: '', body: JSON.stringify({ op: 'join', id, player, character }),
+                      offline: false, rolled: '', fetched: false };
+      d.seq = entry.seq;
+      d.log.push(entry);
+      if (d.log.length > 2000) d.log.splice(0, d.log.length - 2000);
+      await this.save();
+      for (const wake of this.appWaiters.splice(0)) wake();
+      return json({ ok: true, id });
+    }
+    return text(request.method === 'GET' ? 'Not found' : 'Method not allowed', request.method === 'GET' ? 404 : 405);
+  }
+
   // ---- players ----------------------------------------------------------------------------------
   partyFor(token) {
     const own = [], others = [];
@@ -248,7 +354,7 @@ export class Party {
     if (this.appOnline()) return;
     let any = false;
     for (const e of this.data.log)
-      if (!e.offline && !e.fetched) {
+      if (!e.offline && !e.fetched && e.token) { // join requests (no token) just wait for the DM
         const member = this.data.members.find(x => x.token === e.token && x.owner);
         if (member) this.applyOffline(e, JSON.parse(e.body), member);
         e.offline = true;

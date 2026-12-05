@@ -6,6 +6,7 @@
 
 #include "core/config.h"
 #include "core/http_client.h"
+#include "core/invite.h"
 #include "core/log.h"
 #include "core/player_sheet.h"
 #include "core/storage.h"
@@ -267,6 +268,7 @@ struct CloudState {
     std::string key, code;      // its campaign key and shared-page code
     std::size_t partyHash = 0, viewHash = 0;
     std::string viewJson = "{}";
+    std::string inviteJson;                     // core/invite.h ("" = invites off)
     std::shared_ptr<const std::string> levelUp; // core/level_up.h
     std::size_t levelUpHash = 0;
     std::shared_ptr<const std::string> portraits; // dnd::portraitsJson()
@@ -388,7 +390,7 @@ void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::str
     if (!c.sync) return;
     std::size_t hash = std::hash<std::string>{}(feedJson);
     for (const auto& m : party) hash = hash * 31 + std::hash<std::string>{}(m.token + m.ownerJson + m.publicJson);
-    const std::size_t viewHash = std::hash<std::string>{}(c.viewJson);
+    const std::size_t viewHash = std::hash<std::string>{}(c.viewJson + "|" + c.inviteJson);
     const bool withPage = !c.sync->pageDelivered;
     const bool withLevelUp = c.levelUp && c.levelUpHash != c.sync->levelUpDelivered;
     const bool withPortraits = c.portraits && c.portraitsHash != c.sync->portraitsDelivered;
@@ -403,8 +405,10 @@ void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::str
     push.party = party;
     push.feedJson = feedJson;
     push.viewJson = c.viewJson;
+    push.inviteJson = c.inviteJson;
     if (withPage) {
         push.page = dnd::playerPageHtml();
+        push.joinPage = dnd::joinPageHtml();
         push.code = c.code;
     }
     if (withLevelUp) push.levelUpJson = *c.levelUp;
@@ -419,6 +423,7 @@ void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::str
 }
 
 void CloudPublishView(const std::string& viewJson) { cloud().viewJson = viewJson; }
+void CloudPublishInvite(const std::string& inviteJson) { cloud().inviteJson = inviteJson; }
 
 void CloudPublishPortraits(std::shared_ptr<const std::string> json) {
     CloudState& c = cloud();

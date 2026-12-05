@@ -5,6 +5,7 @@
 #include "core/dice_roller.h"
 #include "core/effect_table.h"
 #include "core/encounter.h"
+#include "core/invite.h"
 #include "core/storage.h"
 #include "core/talespire.h"
 #include "core/text.h"
@@ -1310,6 +1311,8 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
     std::string method, target;
     in >> method >> target;
     if (const auto q = target.find('?'); q != std::string::npos) target.resize(q);
+    if (target == "/j" || target.rfind("/j/", 0) == 0)
+        return handleJoinRequest(request, site.inviteJson, static_cast<long long>(std::time(nullptr)), actions);
     // Which page: a player's own link or the shared read-only one.
     std::string token, prefix;
     if (target.rfind("/c/", 0) == 0) {
