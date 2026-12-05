@@ -216,6 +216,8 @@ void RevealImageHandout(const std::string& absolutePath, bool showNow);
 void DrawRevealedHandouts();
 // Keeps a text handout for everyone (made player-safe), updating the one shared before under the same
 // `key` (e.g. "<session note>#Recap"); `showNow` pops it open on the players' pages.
+// The Encounter page's battle map (battle_map_view.cpp).
+void DrawBattleMap(dnd::Encounter& encounter);
 // Campaign stats (campaign_stats.cpp): a roll from the history, a kill, coins received (copper).
 void RecordRollStats(const std::string& text);
 void RecordKill(const std::string& who);

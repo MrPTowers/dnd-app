@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.42.1 - 2026-12-05
+
+- Encounter page: a battle map for games without TaleSpire. Switch between Initiative and Battle map at the top. Name a map and pick any image, then fit the grid: drag across 3 squares (or any number) to set the cell size and offset, and fine-tune with the numbers. Each square is 5 ft. Tokens come from the encounter: click a name in the side list, then a square. Drag tokens to move them (the distance shows while you drag), and right-click a name to take its token off. PCs are blue and monsters red; defeated monsters fade, the active turn has a gold ring, and hovering shows HP. The Measure tool gives the distance between two squares, counting every diagonal as 5 ft, or the optional 5/10/5 rule. Pan with the right mouse and zoom with the wheel. Maps are saved with the campaign in DnD Toolbox/Battle maps (#307).
+
 ## 0.41.3 - 2026-12-05
 
 - Party stats over the campaign, recorded as you play and kept in DnD Toolbox/Stats.json. For each character they count natural 20s and 1s on d20 rolls and the damage rolled (total and biggest hit), from the sheets, the player pages and TaleSpire results. Kills count when damage a player sent drops a monster to 0 as the DM applies it. Gold counts the coins received from loot shares. The Campaign page has a Party stats card with a Reset button, and the players' Campaign tab shows the same table. Choices made: coins players add on their own sheets aren't counted (they may be corrections), and damage counts what was rolled, before resistances (#306).
