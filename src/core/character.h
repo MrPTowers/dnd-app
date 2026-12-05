@@ -101,6 +101,12 @@ struct CharacterItem {
     std::string description;    // plain text
 };
 
+// Adds `amount` coins of one type (0 cp, 1 sp, 2 ep, 3 gp, 4 pp), or removes them when negative. Removing
+// more than the wallet holds of that coin breaks larger coins first (3 sp from a wallet of gold: one gp
+// becomes 10 sp, 7 are kept), then pays with smaller coins. False (and no change) when the wallet's total
+// isn't enough. `note` gets what was broken or used ("broke 1 gp into 10 sp").
+bool changeCoins(std::array<int, 5>& coins, int index, int amount, std::string* note = nullptr);
+
 struct CharacterFeature {
     std::string name;
     std::string source; // "Warlock 1", "Aarakocra", "Feat"

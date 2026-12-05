@@ -1621,4 +1621,54 @@ std::map<std::string, std::string> sheetRules(const Character& c) {
     return out;
 }
 
+bool changeCoins(std::array<int, 5>& coins, int index, int amount, std::string* note) {
+    static const int value[5] = {1, 10, 50, 100, 1000}; // in cp
+    static const char* const names[5] = {"cp", "sp", "ep", "gp", "pp"};
+    if (index < 0 || index > 4) return false;
+    const auto k = static_cast<std::size_t>(index);
+    if (note) note->clear();
+    if (amount >= 0) {
+        coins[k] = std::min(99999999, coins[k] + amount);
+        return true;
+    }
+    int need = -amount;
+    long long total = 0;
+    for (std::size_t i = 0; i < 5; ++i) total += static_cast<long long>(coins[i]) * value[i];
+    if (total < static_cast<long long>(need) * value[k]) return false;
+    auto wallet = coins;
+    std::vector<std::string> notes;
+    const int own = std::min(wallet[k], need);
+    wallet[k] -= own;
+    need -= own;
+    // Break larger coins, the smallest first, into this coin.
+    for (std::size_t j = k + 1; j < 5 && need > 0; ++j) {
+        const int per = value[j] / value[k];
+        const int broken = std::min(wallet[j], (need + per - 1) / per);
+        if (broken == 0) continue;
+        wallet[j] -= broken;
+        wallet[k] += broken * per - need;
+        notes.push_back("broke " + std::to_string(broken) + " " + names[j] + " into " + std::to_string(broken * per) +
+                        " " + names[k]);
+        need = 0;
+        if (wallet[k] < 0) { // not enough of this larger coin: take what it gave and keep going
+            need = -wallet[k];
+            wallet[k] = 0;
+        }
+    }
+    // Then pay with smaller coins, the largest first.
+    long long rest = static_cast<long long>(need) * value[k];
+    for (std::size_t j = k; j-- > 0 && rest > 0;) {
+        const long long use = std::min<long long>(wallet[j], rest / value[j]);
+        if (use == 0) continue;
+        wallet[j] -= static_cast<int>(use);
+        rest -= use * value[j];
+        notes.push_back("paid with " + std::to_string(use) + " " + names[j]);
+    }
+    if (rest > 0) return false;
+    coins = wallet;
+    if (note)
+        for (const auto& n : notes) *note += (note->empty() ? "" : ", ") + n;
+    return true;
+}
+
 } // namespace dnd

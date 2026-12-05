@@ -2350,6 +2350,32 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         ImGui::PopID();
         if (i < 4) ImGui::SameLine();
     }
+    // Add or spend an amount; spending breaks larger coins (or uses smaller ones) when needed.
+    {
+        static int amount = 1, coin = 3;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+        ImGui::InputInt("##moneyAmt", &amount, 0);
+        amount = std::max(1, amount);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4);
+        ImGui::Combo("##moneyCoin", &coin, coins, 5);
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_PLUS " Add")) {
+            dnd::changeCoins(c.coins, coin, amount);
+            markDirty(s);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_MINUS " Spend")) {
+            std::string note;
+            if (dnd::changeCoins(c.coins, coin, -amount, &note)) {
+                markDirty(s);
+                if (!note.empty()) Toast(c.name + ": " + note, ToastKind::Info);
+            } else {
+                Toast(c.name + " doesn't have enough money for that", ToastKind::Error);
+            }
+        }
+        ui::Tooltip("Breaks larger coins (or uses smaller ones) when there aren't enough of this one");
+    }
     double weight = 0;
     int attuned = 0;
     for (const auto& item : c.items) {

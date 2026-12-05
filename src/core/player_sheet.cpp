@@ -1334,6 +1334,9 @@ function inventory(c) {
   const names = ['CP','SP','EP','GP','PP'];
   let h = '<div class="row">';
   names.forEach((n, i) => h += '<label>' + n + ' <input type="number" min="0" value="' + c.coins[i] + '" onchange="send({op:\'coins\', index:' + i + ', value:+this.value})"></label>');
+  h += '</div><div class="row small"><input id="moneyAmt" type="number" min="1" value="1" style="width:5em" inputmode="numeric">' +
+       '<select id="moneyCoin">' + names.map((n, i) => '<option value="' + i + '"' + (i === 3 ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
+       '<button onclick="money(1)">Add</button><button onclick="money(-1)" title="Breaks larger coins (or uses smaller ones) when you don\'t have enough of this one">Spend</button>';
   let weight = 0;
   for (const it of c.items) weight += it.weight * it.quantity;
   const capacity = scoresNow(c)[0] * 15, attuned = c.items.filter(it => it.attuned).length;
@@ -1362,6 +1365,13 @@ function inventory(c) {
   h += '</table><div class="row" style="margin-top:8px"><input id="newItem" class="grow" placeholder="Add an item"><button onclick="addItem()">Add</button></div>';
   h += '<label class="muted small"><input type="checkbox" ' + (c.trackAmmo ? 'checked' : '') + ' onchange="send({op:\'trackAmmo\', on:this.checked})"> Track ammunition (attack rolls use arrows, bolts and bullets)</label>';
   return h;
+}
+function money(sign) {
+  const n = Math.floor(+document.getElementById('moneyAmt').value || 0), k = +document.getElementById('moneyCoin').value;
+  if (n <= 0) return;
+  const c = sheet.character, value = [1, 10, 50, 100, 1000];
+  if (sign < 0 && c.coins.reduce((s, x, i) => s + x * value[i], 0) < n * value[k]) { showError('Not enough money for that.'); return; }
+  send({op:'money', index:k, amount:sign * n});
 }
 function addItem() {
   const el = document.getElementById('newItem');
@@ -4102,6 +4112,13 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         c.classes[i].hitDiceUsed = std::clamp(n, 0, c.classes[i].level);
     } else if (op == "coins" && validIndex(j, c.coins.size(), i) && readNumber(j, "value", n)) {
         c.coins[i] = std::clamp(n, 0, 99999999);
+    } else if (op == "money" && validIndex(j, c.coins.size(), i) && readNumber(j, "amount", n)) {
+        // Add or spend coins; spending breaks larger coins when needed.
+        std::string note;
+        if (n == 0 || !changeCoins(c.coins, i, std::clamp(n, -99999999, 99999999), &note)) return PlayerActionResult{};
+        static const char* const names[5] = {"cp", "sp", "ep", "gp", "pp"};
+        r.summary = (n > 0 ? "got " : "spent ") + std::to_string(std::abs(n)) + " " + names[i] +
+                    (note.empty() ? "" : " (" + note + ")");
     } else if (op == "notes" && j.contains("text") && j["text"].is_string()) {
         c.notes = text(j, "text", 200000);
     } else if (op == "questNote") {

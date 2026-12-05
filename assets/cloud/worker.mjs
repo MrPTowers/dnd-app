@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 11; // 11: spells.json, spell editions and spellbook copies
+export const VERSION = 12; // 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -29,6 +29,32 @@ export default {
     return env.PARTY.get(env.PARTY.idFromName(m[1])).fetch(request);
   },
 };
+
+// Core changeCoins (character.cpp): true when the wallet changed.
+function changeCoins(coins, k, amount) {
+  const value = [1, 10, 50, 100, 1000];
+  if (amount >= 0) { coins[k] = Math.min(99999999, coins[k] + amount); return true; }
+  let need = -amount;
+  const total = coins.reduce((s, n, i) => s + n * value[i], 0);
+  if (total < need * value[k]) return false;
+  const w = coins.slice();
+  const own = Math.min(w[k], need);
+  w[k] -= own; need -= own;
+  for (let j = k + 1; j < 5 && need > 0; j++) {
+    const per = value[j] / value[k], broken = Math.min(w[j], Math.ceil(need / per));
+    if (!broken) continue;
+    w[j] -= broken; w[k] += broken * per - need; need = 0;
+    if (w[k] < 0) { need = -w[k]; w[k] = 0; }
+  }
+  let rest = need * value[k];
+  for (let j = k - 1; j >= 0 && rest > 0; j--) {
+    const use = Math.min(w[j], Math.floor(rest / value[j]));
+    w[j] -= use; rest -= use * value[j];
+  }
+  if (rest > 0) return false;
+  for (let i = 0; i < 5; i++) coins[i] = w[i];
+  return true;
+}
 
 function json(value, status = 200) {
   return new Response(JSON.stringify(value), {
@@ -469,6 +495,9 @@ export function applyAction(c, a) {
       if ((i = index(a, c.coins)) < 0 || !isInt(a.value)) return false;
       c.coins[i] = clamp(Math.floor(a.value), 0, 99999999);
       return true;
+    case 'money': // core changeCoins: add, or spend breaking larger coins first, then paying with smaller ones
+      if ((i = index(a, c.coins)) < 0 || !isInt(a.amount) || a.amount === 0) return false;
+      return changeCoins(c.coins, i, Math.max(-99999999, Math.min(99999999, Math.floor(a.amount))));
     case 'notes':
       if (typeof a.text !== 'string') return false;
       c.notes = a.text.slice(0, 200000);

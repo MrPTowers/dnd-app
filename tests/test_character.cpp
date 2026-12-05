@@ -437,3 +437,24 @@ TEST(character_item_details_round_trip) {
     // Items without details don't write empty fields.
     CHECK(dnd::characterToJson(c).find("\"rarity\"") == dnd::characterToJson(c).rfind("\"rarity\""));
 }
+
+TEST(character_coins_change_with_conversion) {
+    std::array<int, 5> w{0, 0, 0, 5, 0};
+    std::string note;
+    CHECK(dnd::changeCoins(w, 1, -3, &note) && w == (std::array<int, 5>{0, 7, 0, 4, 0}) &&
+          note == "broke 1 gp into 10 sp");
+    CHECK(dnd::changeCoins(w, 0, 12) && w[0] == 12);
+    w = {0, 0, 0, 0, 2}; // pp into gp
+    CHECK(dnd::changeCoins(w, 3, -15) && w == (std::array<int, 5>{0, 0, 0, 5, 0}));
+    w = {30, 25, 0, 0, 0}; // gold paid in silver, then copper
+    CHECK(dnd::changeCoins(w, 3, -2, &note) && w == (std::array<int, 5>{30, 5, 0, 0, 0}) && note == "paid with 20 sp");
+    CHECK(!dnd::changeCoins(w, 3, -1) && w == (std::array<int, 5>{30, 5, 0, 0, 0})); // 80 cp of 100: no change
+    w = {0, 0, 1, 0, 0};                                                             // electrum breaks into silver
+    CHECK(dnd::changeCoins(w, 1, -2) && w == (std::array<int, 5>{0, 3, 0, 0, 0}));
+    // The player page's op, with its feed line.
+    dnd::Character c;
+    c.coins = {0, 0, 0, 1, 0};
+    const auto r = dnd::applyPlayerAction(c, R"({"op":"money","index":1,"amount":-4})");
+    CHECK(r.valid && c.coins[1] == 6 && c.coins[3] == 0 && r.summary == "spent 4 sp (broke 1 gp into 10 sp)");
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"money","index":4,"amount":-1})").valid);
+}
