@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 12; // 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 13; // 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -30,6 +30,20 @@ export default {
   },
 };
 
+// Core characterDefenses + damageAfterDefenses (character.cpp): immune 0, resistant half, vulnerable double.
+function damageAfterDefenses(c, n, type) {
+  const t = type.trim().toLowerCase();
+  if (!t || n <= 0) return n;
+  const split = s => (s || '').split(',').map(x => x.trim().toLowerCase()).filter(x => x);
+  const resist = (c.resistances || []).map(x => x.toLowerCase());
+  for (const e of c.effects || []) resist.push(...split(e.resist));
+  for (const it of c.items || []) if (it.effect && it.equipped && (!it.needsAttunement || it.attuned)) resist.push(...split(it.effect.resist));
+  const has = list => list.some(v => { const l = v.toLowerCase(); return l === t || l === 'all damage' || l === 'all' || l.endsWith(' ' + t); });
+  if (has(c.immunities || [])) return 0;
+  if (has(resist)) n = Math.floor(n / 2);
+  if (has(c.vulnerabilities || [])) n *= 2;
+  return n;
+}
 // Core changeCoins (character.cpp): true when the wallet changed.
 function changeCoins(coins, k, amount) {
   const value = [1, 10, 50, 100, 1000];
@@ -335,7 +349,7 @@ export function applyAction(c, a) {
   switch (a.op) {
     case 'damage': {
       if (!isInt(a.amount) || a.amount < 0) return false;
-      let dmg = Math.min(Math.floor(a.amount), 9999);
+      let dmg = damageAfterDefenses(c, Math.min(Math.floor(a.amount), 9999), typeof a.type === 'string' ? a.type.slice(0, 20) : '');
       const absorbed = Math.min(c.tempHp, dmg);
       c.tempHp -= absorbed;
       dmg -= absorbed;

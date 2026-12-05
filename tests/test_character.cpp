@@ -458,3 +458,28 @@ TEST(character_coins_change_with_conversion) {
     CHECK(r.valid && c.coins[1] == 6 && c.coins[3] == 0 && r.summary == "spent 4 sp (broke 1 gp into 10 sp)");
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"money","index":4,"amount":-1})").valid);
 }
+
+TEST(character_defenses_apply_to_damage) {
+    dnd::Character c;
+    c.maxHp = c.hp = 30;
+    c.resistances = {"Lightning"};
+    c.immunities = {"Poison", "Poisoned"};
+    c.vulnerabilities = {"Fire"};
+    std::string note;
+    CHECK(dnd::damageAfterDefenses(c, 9, "lightning", &note) == 4 && note == "resisted");
+    CHECK(dnd::damageAfterDefenses(c, 9, "Poison", &note) == 0 && note == "immune");
+    CHECK(dnd::damageAfterDefenses(c, 3, "Fire", &note) == 6 && note == "vulnerable");
+    CHECK(dnd::damageAfterDefenses(c, 7, "", &note) == 7 && note.empty());
+    // Effects and equipped items add resistances.
+    dnd::CharacterEffect rage;
+    rage.name = "Rage";
+    rage.resist = "bludgeoning, piercing, slashing";
+    c.effects.push_back(rage);
+    CHECK(dnd::damageAfterDefenses(c, 11, "Slashing") == 5);
+    CHECK(dnd::characterDefenses(c, 0).size() == 4 && dnd::characterDefenses(c, 0)[1] == "Bludgeoning");
+    // Saved, and the page's damage op with a type.
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->immunities.size() == 2 && back->vulnerabilities[0] == "Fire");
+    const auto r = dnd::applyPlayerAction(c, R"({"op":"damage","amount":10,"type":"Lightning"})");
+    CHECK(r.valid && c.hp == 25 && r.summary.find("took 5 lightning damage (10, resisted)") == 0);
+}

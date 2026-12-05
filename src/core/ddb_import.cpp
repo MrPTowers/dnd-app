@@ -383,6 +383,11 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             }
         } else if (m.type == "half-proficiency" && m.subType == "ability-checks") {
             c.jackOfAllTrades = true;
+        } else if (m.type == "resistance" || m.type == "immunity" || m.type == "vulnerability") {
+            addUnique(m.type == "resistance" ? c.resistances
+                      : m.type == "immunity" ? c.immunities
+                                             : c.vulnerabilities,
+                      name);
         } else if (m.type == "language") {
             addUnique(c.languages, name);
         } else if (m.type == "sense" && m.value > 0) {
