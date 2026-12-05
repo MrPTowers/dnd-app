@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.42.3 LANGUAGES CXX)
+project(DND-App VERSION 0.42.4 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -108,7 +108,20 @@ add_library(dnd_core STATIC
     src/core/music.cpp
     src/core/nav_history.cpp
     src/core/process.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
 )
+# The player page is plain files in assets/player_page/, compiled in as one generated source, so editing it
+# rebuilds only that file.
+set(DND_PLAYER_PAGE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/assets/player_page)
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
+    COMMAND ${CMAKE_COMMAND} -DSRC=${DND_PLAYER_PAGE_DIR}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_player_page.cmake
+    DEPENDS ${DND_PLAYER_PAGE_DIR}/index.html ${DND_PLAYER_PAGE_DIR}/style.css ${DND_PLAYER_PAGE_DIR}/app.js
+            ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_player_page.cmake
+    COMMENT "Embedding the player page"
+    VERBATIM)
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 target_link_libraries(dnd_core PRIVATE nlohmann_json::nlohmann_json)
@@ -214,6 +227,16 @@ if(DND_BUILD_APP)
     src/ui/app_update.cpp
     src/ui/ddb_import_dialog.cpp
     src/ui/characters_page.cpp
+    src/ui/characters_actions.cpp
+    src/ui/characters_background.cpp
+    src/ui/characters_details.cpp
+    src/ui/characters_edit.cpp
+    src/ui/characters_features.cpp
+    src/ui/characters_header.cpp
+    src/ui/characters_inventory.cpp
+    src/ui/characters_party.cpp
+    src/ui/characters_roll_feed.cpp
+    src/ui/characters_spells.cpp
         src/ui/reference_view.cpp
         src/ui/reference_page.cpp
         src/ui/tables_page.cpp

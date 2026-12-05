@@ -7,8 +7,11 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
 - `src/core/`: pure logic, unit tested (`tests/test_*.cpp`, one file per module). Add new modules to both
   lists in `CMakeLists.txt` (`dnd_core` sources and the `dnd_tests` sources).
 - `src/ui/`: ImGui pages. Cross-page helpers are declared in `src/ui/tools.h`.
-- `src/core/player_sheet.cpp`: the player page. Its HTML, CSS and JS are one big `R"page(` raw string; the
-  player actions (`applyPlayerAction`) are mirrored by the worker's `applyAction`.
+- `assets/player_page/`: the player page (`index.html`, `style.css`, `app.js`), compiled in by
+  `cmake/embed_player_page.cmake` (index.html includes the other two at its marker lines). Its server side and the
+  player actions (`applyPlayerAction`, mirrored by the worker's `applyAction`) are in `src/core/player_sheet.cpp`.
+- `src/ui/characters_page.cpp` and `src/ui/characters_*.cpp`: the Characters page, one file per tab or panel;
+  shared state and helpers in `src/ui/characters_page_internal.h` (namespace `MyApp::chars`).
 - `assets/cloud/worker.mjs`: Cloudflare Worker (tests: `tests/cloud/worker_test.mjs`). Bump its `VERSION`
   (with a note in the comment) whenever the file changes.
 
@@ -17,8 +20,7 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
 - Tests: `./build/dnd_tests` and `node tests/cloud/worker_test.mjs`
 - Format: `CLANG_FORMAT=<scratchpad>/venv/bin/clang-format scripts/format.sh` (clang-format 18; run before
   every commit)
-- Page JS syntax check: copy the text between `<script>` and `</script>` inside the `R"page(` string to a
-  temp file, then `node --check` it.
+- Page JS syntax check: `node --check assets/player_page/app.js`
 - Screenshot: `./build/DND-App --vault <test vault> --campaign "Campaigns/Test Run" --page <id> --size WxH
   --frames 60 --screenshot out.png` (`--seed-config <dir>` copies e.g. a `session.json` with an encounter
   into the throwaway settings folder). Keep sizes small, crop to what changed, one or two per issue.

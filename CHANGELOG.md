@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.42.4 - 2026-12-05
+
+- Under the hood: the two largest source files are split up, with no change to how anything looks or works. The player page's HTML, CSS and JavaScript now live as plain files in assets/player_page/ (built into the app as before, so the page served to players is byte-for-byte the same), and the Characters page is split into one file per tab or panel (header, actions, spells, inventory, features, background and notes, edit mode, details, party tools and publishing, roll feed) (#310).
+
 ## 0.42.3 - 2026-12-05
 
 - Characters: the Player link button (the chain icon at the right end of the sheet header) is back in view. The header saved room for four icons, but Export PDF, Snapshots and Character settings brought it to six, so the last one, the link, was pushed past the window edge. The header now leaves room for all of them.

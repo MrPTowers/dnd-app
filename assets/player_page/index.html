@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player View</title>
+<style>
+/*@include style.css*/
+</style></head>
+<body><main id="app"><p class="muted">Loading...</p></main>
+<div id="rolls" onclick="toggleFeed(true)"></div>
+<button id="feedBtn" onclick="toggleFeed(true)">Rolls</button>
+<button id="diceBtn" onclick="toggleDice(true)">Dice</button>
+<aside id="dice"><div class="head"><h2>Dice</h2><button class="link" onclick="toggleDice(false)" title="Hide">×</button></div><div id="diceSide"></div></aside>
+<aside id="feed"><div class="head"><h2>Party rolls</h2><button class="link" onclick="toggleFeed(false)" title="Hide">×</button></div><div id="feedSide"></div></aside>
+<script>
+//@include app.js
+</script></body></html>
