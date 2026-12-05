@@ -1,0 +1,537 @@
+// Characters page: the Inventory tab (items, attunement, infusions).
+
+#include "ui/characters_page_internal.h"
+
+#include "core/effect_table.h"
+#include "core/text.h"
+#include "ui/campaign_store.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+#include "ui/widgets.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
+
+#include <algorithm>
+
+namespace MyApp::chars {
+
+// The 5etools item data's effect for an item ("name|edition" cached): its bonuses and whether it needs attunement.
+const std::optional<std::pair<dnd::CharacterEffect, bool>>& itemDataFor(SheetState& s, const std::string& name,
+                                                                        int edition) {
+    const std::string key = name + "|" + std::to_string(edition);
+    auto cached = s.itemData.find(key);
+    if (cached == s.itemData.end()) {
+        const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Item, name, edition);
+        bool attune = false;
+        auto e = dnd::itemEffect(name, entry ? entry->raw : "", &attune);
+        cached = s.itemData.emplace(key, e ? std::optional(std::make_pair(*e, attune)) : std::nullopt).first;
+    }
+    return cached->second;
+}
+const std::vector<InfusionInfo>& infusionList() {
+    static const dnd::ReferenceData* parsedFor = nullptr;
+    static std::size_t parsedSize = 0; // the data can reload in place
+    static std::vector<InfusionInfo> list;
+    const dnd::ReferenceData* data = LoadedReference();
+    const std::size_t size = data ? data->optionalFeaturesJson.size() : 0;
+    if (data == parsedFor && size == parsedSize) return list;
+    parsedFor = data;
+    parsedSize = size;
+    list.clear();
+    if (!data || data->optionalFeaturesJson.empty()) return list;
+    const auto all = nlohmann::json::parse(data->optionalFeaturesJson, nullptr, false);
+    if (!all.is_array()) return list;
+    for (const auto& o : all) {
+        const auto types = o.value("types", nlohmann::json::array());
+        if (std::find(types.begin(), types.end(), "AI") == types.end()) continue;
+        InfusionInfo info{o.value("name", ""), o.value("source", ""), "", o.value("text", ""), 0};
+        const auto& pre = o.contains("pre") ? o["pre"] : nlohmann::json();
+        if (pre.is_array())
+            for (const auto& p : pre) {
+                if (!p.is_object()) continue;
+                if (p.contains("level") && p["level"].is_object()) info.level = p["level"].value("level", 0);
+                if (p.contains("item") && p["item"].is_array() && !p["item"].empty() && p["item"][0].is_string())
+                    info.item = p["item"][0].get<std::string>();
+            }
+        list.push_back(std::move(info));
+    }
+    std::sort(list.begin(), list.end(), [](const InfusionInfo& a, const InfusionInfo& b) { return a.name < b.name; });
+    return list;
+}
+const InfusionInfo* findInfusion(const std::string& name) {
+    for (const auto& i : infusionList())
+        if (i.name == name) return &i;
+    return nullptr;
+}
+int artificerLevel(const dnd::Character& c) {
+    for (const auto& k : c.classes)
+        if (dnd::toLower(k.name) == "artificer") return k.level;
+    return 0;
+}
+
+// The Infusions view (Artificers): the infusions known, each put in an item or not, and new ones to learn.
+void DrawInfusions(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    const auto [known, active] = dnd::infusionLimits(c);
+    const auto infused =
+        std::count_if(c.infusions.begin(), c.infusions.end(), [](const auto& x) { return !x.item.empty(); });
+    ImGui::TextColored(p.textMuted, "Infusions known %zu of %d  \xc2\xb7  Infused items %d of %d", c.infusions.size(),
+                       known, static_cast<int>(infused), active);
+    int forget = -1;
+    for (std::size_t i = 0; i < c.infusions.size(); ++i) {
+        auto& inf = c.infusions[i];
+        ImGui::PushID(static_cast<int>(i));
+        ui::BeginCard("inf");
+        if (ImGui::Selectable(inf.name.c_str(), false, 0,
+                              ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 15, 0)))
+            OpenDetails(s, "infusion", inf.name);
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFontSize() * 14);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+        if (ImGui::BeginCombo("##item", inf.item.empty() ? "Not in an item" : inf.item.c_str())) {
+            if (ImGui::Selectable("Not in an item", inf.item.empty())) {
+                inf.item.clear();
+                markDirty(s);
+            }
+            for (const auto& it : c.items) {
+                const bool taken = std::any_of(c.infusions.begin(), c.infusions.end(),
+                                               [&](const auto& x) { return &x != &inf && x.item == it.name; });
+                const bool full = inf.item.empty() && infused >= active;
+                if (ImGui::Selectable(it.name.c_str(), inf.item == it.name,
+                                      taken || full ? ImGuiSelectableFlags_Disabled : 0)) {
+                    inf.item = it.name;
+                    markDirty(s);
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        if (ui::SmallIconButton(ICON_FA_XMARK, "##forget")) forget = static_cast<int>(i);
+        ui::Tooltip("Forget this infusion (you can replace one when you gain an Artificer level)");
+        if (const InfusionInfo* info = findInfusion(inf.name); info && !info->item.empty())
+            ImGui::TextColored(p.textMuted, "Item: %s", info->item.c_str());
+        ui::EndCard();
+        ImGui::PopID();
+    }
+    if (forget >= 0) {
+        c.infusions.erase(c.infusions.begin() + forget);
+        markDirty(s);
+    }
+    if (c.infusions.empty()) ImGui::TextColored(p.textMuted, "No infusions yet.");
+    ImGui::BeginDisabled(static_cast<int>(c.infusions.size()) >= known);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
+    if (ImGui::BeginCombo("##learn", ICON_FA_PLUS "  Learn an infusion", ImGuiComboFlags_HeightLarge)) {
+        const int level = artificerLevel(c);
+        if (infusionList().empty()) ImGui::TextColored(p.textMuted, "Load the 5etools data in Settings.");
+        for (const auto& info : infusionList()) {
+            if (std::any_of(c.infusions.begin(), c.infusions.end(), [&](const auto& x) { return x.name == info.name; }))
+                continue;
+            const bool locked = info.level > level;
+            const std::string label = info.name + (locked ? "  (level " + std::to_string(info.level) + ")" : "");
+            if (ImGui::Selectable(label.c_str(), false, locked ? ImGuiSelectableFlags_Disabled : 0)) {
+                c.infusions.push_back({info.name, ""});
+                markDirty(s);
+            }
+            if (!info.item.empty()) ui::Tooltip(info.item.c_str());
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::EndDisabled();
+}
+
+// Whether an item can be attuned: D&D Beyond or its effect says so, it's attuned now, or the 5etools item
+// requires attunement.
+bool attunable(SheetState& s, const dnd::CharacterItem& item, int edition) {
+    if (item.needsAttunement || item.attuned) return true;
+    const std::string key = item.name + "|" + std::to_string(edition);
+    auto cached = s.itemAttune.find(key);
+    if (cached == s.itemAttune.end()) {
+        bool attune = false;
+        if (const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Item, item.name, edition)) {
+            const auto j = nlohmann::json::parse(entry->raw, nullptr, false);
+            attune = j.is_object() && j.contains("reqAttune") && (j["reqAttune"].is_string() || j["reqAttune"] == true);
+        }
+        cached = s.itemAttune.emplace(key, attune).first;
+    }
+    return cached->second;
+}
+
+// An item's rarity in lower case ("rare"), from D&D Beyond or the 5etools data; "" for mundane gear.
+std::string rarityOf(SheetState& s, const dnd::CharacterItem& item, int edition) {
+    std::string r = dnd::toLower(item.rarity);
+    if (r.empty()) {
+        const std::string key = item.name + "|" + std::to_string(edition);
+        auto cached = s.itemRarity.find(key);
+        if (cached == s.itemRarity.end()) {
+            const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Item, item.name, edition);
+            const auto f = entry ? entry->filters.find("rarity") : decltype(entry->filters.end()){};
+            cached = s.itemRarity.emplace(key, entry && f != entry->filters.end() ? dnd::toLower(f->second) : "").first;
+        }
+        r = cached->second;
+    }
+    return r == "none" || r == "common" || r == "unknown" ? "" : r;
+}
+
+// An item's type line, D&D Beyond style: "Weapon (shortsword), rare (requires attunement by a wizard)".
+std::string itemTypeLine(const dnd::CharacterItem& item, bool attune) {
+    std::string line = item.type;
+    if (!item.rarity.empty())
+        line += (line.empty() ? "" : ", ") + (line.empty() ? item.rarity : dnd::toLower(item.rarity));
+    if (attune)
+        line += std::string(line.empty() ? "Requires attunement" : " (requires attunement") +
+                (item.attunementNote.empty() ? "" : " " + item.attunementNote) + (line.empty() ? "" : ")");
+    return line;
+}
+
+// An item's always-on effect: the wand applies its 5etools bonuses (or opens the effect to edit).
+// Lit while the effect is on (equipped, and attuned when it needs it). True when it changed the item.
+bool DrawItemEffectButton(SheetState& s, const dnd::Character& c, dnd::CharacterItem& item) {
+    const Palette& p = palette();
+    const auto& data = item.effect ? std::nullopt : itemDataFor(s, item.name, c.edition);
+    const bool on = item.effect && item.equipped && (!item.needsAttunement || item.attuned);
+    ImGui::PushStyleColor(ImGuiCol_Text, on ? p.accent : item.effect || data ? p.text : p.textMuted);
+    const bool clicked = ui::SmallIconButton(ICON_FA_WAND_MAGIC_SPARKLES, "##fx");
+    ImGui::PopStyleColor();
+    bool changed = false;
+    if (item.effect)
+        ui::Tooltip((dnd::effectSummary(*item.effect) + (on ? "\nIn effect. Click to edit."
+                                                         : item.needsAttunement
+                                                             ? "\nEquip and attune it for this. Click to edit."
+                                                             : "\nEquip it for this. Click to edit."))
+                        .c_str());
+    else if (data)
+        ui::Tooltip(("Apply its bonuses from the item data:\n" + dnd::effectSummary(data->first) +
+                     (data->second ? "\n(needs attunement)" : ""))
+                        .c_str());
+    else
+        ui::Tooltip("Give it an always-on effect (AC, saves, ability scores...)");
+    static dnd::CharacterEffect draft;
+    static bool needsAttunement = false;
+    if (clicked) {
+        if (!item.effect && data) {
+            item.effect = data->first;
+            item.needsAttunement = data->second;
+            Toast(item.name + ": " + dnd::effectSummary(data->first), ToastKind::Info);
+            return true;
+        }
+        draft = item.effect.value_or(dnd::CharacterEffect{});
+        if (draft.name.empty()) draft.name = item.name;
+        if (draft.source.empty()) draft.source = "Item";
+        needsAttunement = item.needsAttunement;
+        ImGui::OpenPopup("item_effect");
+    }
+    if (ImGui::BeginPopup("item_effect")) {
+        EditEffectFields(draft, false);
+        ImGui::Checkbox("Needs attunement", &needsAttunement);
+        if (ImGui::Button(ICON_FA_CHECK " Save")) {
+            item.effect = draft;
+            item.needsAttunement = needsAttunement;
+            changed = true;
+            ImGui::CloseCurrentPopup();
+        }
+        if (item.effect) {
+            ImGui::SameLine();
+            if (ImGui::Button(ICON_FA_TRASH " Remove the effect")) {
+                item.effect.reset();
+                changed = true;
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndPopup();
+    }
+    return changed;
+}
+
+// The Attunement view, D&D Beyond style: three slots with the attuned items, then the items that could be.
+void DrawAttunement(SheetState& s, dnd::Character& c, int attuned) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    const auto row = [&](dnd::CharacterItem& item, std::size_t i, bool on) {
+        ImGui::PushID(static_cast<int>(i));
+        ui::BeginCard("att");
+        if (ImGui::Selectable(item.name.c_str(), false, 0, ImVec2(ImGui::GetContentRegionAvail().x - em * 6, 0)))
+            OpenDetails(s, "item", item.name);
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - em * 5.5f);
+        if (on) {
+            if (ImGui::Button("Unattune", ImVec2(em * 5.5f, 0))) {
+                item.attuned = false;
+                markDirty(s);
+            }
+        } else {
+            ImGui::BeginDisabled(attuned >= 3);
+            if (ImGui::Button("Attune", ImVec2(em * 5.5f, 0))) {
+                item.attuned = true;
+                markDirty(s);
+            }
+            ImGui::EndDisabled();
+            if (attuned >= 3) ui::Tooltip("All three attunement slots are used: unattune an item first");
+        }
+        const std::string line = itemTypeLine(item, true);
+        ImGui::TextColored(p.textMuted, "%s", line.c_str());
+        ui::EndCard();
+        ImGui::PopID();
+    };
+    ui::SectionLabel("Attuned items");
+    int shown = 0;
+    for (std::size_t i = 0; i < c.items.size(); ++i)
+        if (c.items[i].attuned) {
+            row(c.items[i], i, true);
+            ++shown;
+        }
+    for (int slot = shown; slot < 3; ++slot) ImGui::TextColored(p.textMuted, "  %d. Empty attunement slot", slot + 1);
+    if (attuned > 3)
+        ImGui::TextColored(p.danger, ICON_FA_TRIANGLE_EXCLAMATION "  Attuned to %d items (3 at most)", attuned);
+    ImGui::Spacing();
+    ui::SectionLabel("Attunable items");
+    bool any = false;
+    for (std::size_t i = 0; i < c.items.size(); ++i)
+        if (!c.items[i].attuned && attunable(s, c.items[i], c.edition)) {
+            row(c.items[i], i, false);
+            any = true;
+        }
+    if (!any) ImGui::TextColored(p.textMuted, "No other items here require attunement.");
+}
+
+void DrawInventory(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    const char* coins[] = {"CP", "SP", "EP", "GP", "PP"};
+    for (std::size_t i = 0; i < 5; ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(p.textMuted, "%s", coins[i]);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+        if (ImGui::InputInt("##coin", &c.coins[i], 0)) {
+            c.coins[i] = std::max(0, c.coins[i]);
+            markDirty(s);
+        }
+        ImGui::PopID();
+        if (i < 4) ImGui::SameLine();
+    }
+    // Add or spend an amount; spending breaks larger coins (or uses smaller ones) when needed.
+    {
+        static int amount = 1, coin = 3;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+        ImGui::InputInt("##moneyAmt", &amount, 0);
+        amount = std::max(1, amount);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4);
+        ImGui::Combo("##moneyCoin", &coin, coins, 5);
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_PLUS " Add")) {
+            dnd::changeCoins(c.coins, coin, amount);
+            markDirty(s);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(ICON_FA_MINUS " Spend")) {
+            std::string note;
+            if (dnd::changeCoins(c.coins, coin, -amount, &note)) {
+                markDirty(s);
+                if (!note.empty()) Toast(c.name + ": " + note, ToastKind::Info);
+            } else {
+                Toast(c.name + " doesn't have enough money for that", ToastKind::Error);
+            }
+        }
+        ui::Tooltip("Breaks larger coins (or uses smaller ones) when there aren't enough of this one");
+    }
+    const double weight = dnd::carriedWeight(c);
+    int attuned = 0;
+    for (const auto& item : c.items) attuned += item.attuned ? 1 : 0;
+    if (const int mode = dnd::encumbranceMode(c, s.encumbrance); mode > 0) {
+        const int str = c.abilities[dnd::Str], capacity = str * 15;
+        if (weight > capacity)
+            ImGui::TextColored(p.danger,
+                               ICON_FA_TRIANGLE_EXCLAMATION "  Carrying %.1f lb of %d lb: over the carrying capacity",
+                               weight, capacity);
+        else if (mode == 2 && weight > str * 10)
+            ImGui::TextColored(p.danger,
+                               ICON_FA_TRIANGLE_EXCLAMATION "  Carrying %.1f lb: heavily encumbered (speed -20 ft., "
+                                                            "disadvantage on STR, DEX and CON rolls and attacks)",
+                               weight);
+        else if (mode == 2 && weight > str * 5)
+            ImGui::TextColored(p.warning, "Carrying %.1f lb: encumbered (speed -10 ft.)", weight);
+        else
+            ImGui::TextColored(p.textMuted, "Carrying %.1f lb of %d lb (STR x 15)", weight, capacity);
+        ImGui::SameLine(0, ImGui::GetFontSize() * 1.5f);
+    }
+    if (attuned > 3)
+        ImGui::TextColored(p.danger, ICON_FA_TRIANGLE_EXCLAMATION "  Attuned to %d items (3 at most)", attuned);
+    else
+        ImGui::TextColored(p.textMuted, "Attuned to %d of 3", attuned);
+    ImGui::SameLine(0, ImGui::GetFontSize() * 1.5f);
+    bool track = s.encumbrance;
+    if (ImGui::Checkbox("Encumbrance", &track)) {
+        std::string error;
+        if (campaigns().campaign->setProperty("encumbrance", track ? "on" : "off", &error))
+            s.encumbrance = track;
+        else
+            Toast("Couldn't save the encumbrance choice: " + error, ToastKind::Error);
+    }
+    ui::Tooltip("Track carried weight against carrying capacity, for every character in this campaign (also on the "
+                "player pages)");
+    if (ImGui::Checkbox("Track ammunition", &c.trackAmmo)) markDirty(s);
+    ui::Tooltip("Attack rolls with an Ammunition weapon use one arrow, bolt or bullet from the inventory");
+    const char* views[] = {"All items", "Attunement", "Infusions"};
+    const bool artificer = dnd::infusionLimits(c).first > 0;
+    if (!artificer && s.inventoryView == 2) s.inventoryView = 0;
+    ui::SegmentedControl("##invview", views, artificer ? 3 : 2, &s.inventoryView);
+    if (s.inventoryView == 1) {
+        DrawAttunement(s, c, attuned);
+        return;
+    }
+    if (s.inventoryView == 2) {
+        DrawInfusions(s, c);
+        return;
+    }
+    // Containers, like D&D Beyond: carried items first, then each container with what's in it ("Backpack (7)
+    // 24/30 lb"). An item whose container is gone counts as carried.
+    std::vector<std::size_t> boxes;
+    for (std::size_t i = 0; i < c.items.size(); ++i)
+        if (dnd::containerRule(c.items[i])) boxes.push_back(i);
+    const auto boxOf = [&](const dnd::CharacterItem& item) -> int {
+        for (std::size_t b : boxes)
+            if (c.items[b].name == item.container && &c.items[b] != &item) return static_cast<int>(b);
+        return -1;
+    };
+    int remove = -1;
+    const auto drawTable = [&](const char* id, const std::vector<std::size_t>& rows) {
+        if (ImGui::BeginTable(id, 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+            ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+            ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+            ImGui::TableSetupColumn("Weight", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+            ImGui::TableSetupColumn("Equipped", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+            ImGui::TableSetupColumn("Attuned", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed,
+                                    ImGui::GetFontSize() * (boxes.empty() ? 3.4f : 5.0f));
+            ImGui::TableHeadersRow();
+            for (std::size_t i : rows) {
+                auto& item = c.items[i];
+                const std::string oldName = item.name;
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::TableNextRow();
+                bool changed = false;
+                ImGui::TableNextColumn();
+                const bool recover = c.trackAmmo && item.spent > 1;
+                const std::string recoverLabel = "Recover half (" + std::to_string(item.spent / 2) + ")";
+                if (ui::SmallIconButton(ICON_FA_CIRCLE_INFO, "##info")) OpenDetails(s, "item", item.name);
+                ui::Tooltip("Details");
+                ImGui::SameLine(0, 2);
+                ImGui::SetNextItemWidth(recover
+                                            ? -(ImGui::CalcTextSize(recoverLabel.c_str()).x +
+                                                ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetStyle().ItemSpacing.x)
+                                            : -1);
+                const std::string rarity = rarityOf(s, item, c.edition);
+                if (!rarity.empty()) ImGui::PushStyleColor(ImGuiCol_Text, ui::RarityColor(rarity));
+                if (ImGui::InputText("##n", &item.name)) {
+                    changed = true;
+                    dnd::renameContainer(c, oldName, item.name); // its contents follow
+                }
+                if (!rarity.empty()) ImGui::PopStyleColor();
+                if (const std::string line = itemTypeLine(item, attunable(s, item, c.edition));
+                    !line.empty() && ImGui::IsItemHovered() && !ImGui::IsItemActive())
+                    ui::ShowTooltip(line.c_str());
+                if (recover) {
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton(recoverLabel.c_str())) {
+                        item.quantity += item.spent / 2;
+                        item.spent = 0;
+                        changed = true;
+                    }
+                    ui::Tooltip(
+                        (std::to_string(item.spent) + " used since the last recovery: get half of them back").c_str());
+                }
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                if (ImGui::InputInt("##q", &item.quantity, 0)) {
+                    item.quantity = std::max(0, item.quantity);
+                    changed = true;
+                }
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                changed |= ImGui::InputDouble("##w", &item.weight, 0, 0, "%.2g");
+                ImGui::TableNextColumn();
+                changed |= ImGui::Checkbox("##e", &item.equipped);
+                ImGui::TableNextColumn();
+                if (attunable(s, item, c.edition)) {
+                    changed |= ImGui::Checkbox("##a", &item.attuned);
+                    ui::Tooltip(item.attuned ? "Attuned" : "Requires attunement");
+                } else {
+                    ImGui::TextColored(p.textMuted, "-");
+                }
+                ImGui::TableNextColumn();
+                changed |= DrawItemEffectButton(s, c, item);
+                if (!boxes.empty() && !(boxes.size() == 1 && boxes[0] == i)) {
+                    ImGui::SameLine(0, 2);
+                    if (ui::SmallIconButton(ICON_FA_BOX_OPEN, "##move")) ImGui::OpenPopup("move");
+                    ui::Tooltip("Move to a container");
+                    if (ImGui::BeginPopup("move")) {
+                        if (ImGui::Selectable("Equipment (carried)", boxOf(item) < 0)) {
+                            item.container.clear();
+                            changed = true;
+                        }
+                        for (std::size_t b : boxes) {
+                            if (b == i) continue;
+                            const std::string name = c.items[b].name;
+                            const bool allowed = dnd::canPutInContainer(c, i, name);
+                            if (ImGui::Selectable((name + "##" + std::to_string(b)).c_str(),
+                                                  boxOf(item) == static_cast<int>(b),
+                                                  allowed ? 0 : ImGuiSelectableFlags_Disabled)) {
+                                item.container = name;
+                                changed = true;
+                            }
+                        }
+                        ImGui::EndPopup();
+                    }
+                }
+                ImGui::SameLine(0, 2);
+                if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
+                if (changed) markDirty(s);
+                ImGui::PopID();
+            }
+            ImGui::EndTable();
+        }
+    };
+    std::vector<std::size_t> carried;
+    for (std::size_t i = 0; i < c.items.size(); ++i)
+        if (boxOf(c.items[i]) < 0) carried.push_back(i);
+    if (!boxes.empty()) ui::SectionLabel("Equipment");
+    drawTable("items", carried);
+    for (std::size_t b : boxes) {
+        std::vector<std::size_t> inside;
+        for (std::size_t i = 0; i < c.items.size(); ++i)
+            if (boxOf(c.items[i]) == static_cast<int>(b)) inside.push_back(i);
+        const auto rule = *dnd::containerRule(c.items[b]);
+        const double w = dnd::containerContentsWeight(c, c.items[b].name);
+        const bool over = rule.capacity > 0 && w > rule.capacity;
+        ImGui::PushID(static_cast<int>(b));
+        ImGui::Spacing();
+        ui::SectionLabel((c.items[b].name + " (" + std::to_string(inside.size()) + ")").c_str());
+        ImGui::SameLine();
+        char text[96];
+        if (rule.capacity > 0)
+            std::snprintf(text, sizeof text, "%.4g/%.4g lb%s%s", w, rule.capacity, over ? ": over capacity" : "",
+                          rule.weightless ? " \xc2\xb7 contents weigh nothing" : "");
+        else
+            std::snprintf(text, sizeof text, "%.4g lb%s", w, rule.weightless ? " \xc2\xb7 contents weigh nothing" : "");
+        ImGui::TextColored(over ? p.danger : p.textMuted, "%s", text);
+        if (inside.empty())
+            ImGui::TextColored(p.textMuted, "Empty. Use the box button on an item to put it here.");
+        else
+            drawTable("contents", inside);
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        const std::string gone = c.items[static_cast<std::size_t>(remove)].name;
+        c.items.erase(c.items.begin() + remove);
+        dnd::renameContainer(c, gone, ""); // what was in it is carried
+        markDirty(s);
+    }
+    if (ImGui::SmallButton(ICON_FA_PLUS " Add an item")) {
+        c.items.push_back(
+            {"New item", 1, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false});
+        markDirty(s);
+    }
+}
+
+} // namespace MyApp::chars
