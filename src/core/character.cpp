@@ -1730,4 +1730,36 @@ bool changeCoins(std::array<int, 5>& coins, int index, int amount, std::string* 
     return true;
 }
 
+SpellScaling spellScaling(const std::string& text) {
+    SpellScaling s;
+    static const std::regex perSlot(R"(increases? by (\d+d\d+)[^.]*?for (?:each|every) (?:spell )?slot level above)",
+                                    std::regex::icase);
+    std::smatch m;
+    if (std::regex_search(text, m, perSlot)) s.perSlot = m[1].str();
+    static const std::regex cantrip(R"(when you reach (?:5th level|levels? 5)|reach 5th level)", std::regex::icase);
+    s.cantrip = std::regex_search(text, cantrip);
+    return s;
+}
+
+std::string scaledSpellDice(const std::string& dice, const SpellScaling& scaling, int spellLevel, int castLevel,
+                            int characterLevel) {
+    static const std::regex first(R"((\d+)d(\d+))");
+    std::smatch m;
+    if (dice.empty() || !std::regex_search(dice, m, first)) return dice;
+    const int count = std::stoi(m[1].str()), faces = std::stoi(m[2].str());
+    int extra = 0;
+    if (spellLevel == 0 && scaling.cantrip) {
+        const int tier = 1 + (characterLevel >= 5) + (characterLevel >= 11) + (characterLevel >= 17);
+        extra = count * (tier - 1);
+    } else if (spellLevel > 0 && castLevel > spellLevel && !scaling.perSlot.empty()) {
+        std::smatch p;
+        if (std::regex_search(scaling.perSlot, p, first) && std::stoi(p[2].str()) == faces)
+            extra = std::stoi(p[1].str()) * (castLevel - spellLevel);
+        else if (std::regex_search(scaling.perSlot, p, first)) // another die: added as its own term
+            return dice + "+" + std::to_string(std::stoi(p[1].str()) * (castLevel - spellLevel)) + "d" + p[2].str();
+    }
+    if (extra == 0) return dice;
+    return m.prefix().str() + std::to_string(count + extra) + "d" + std::to_string(faces) + m.suffix().str();
+}
+
 } // namespace dnd

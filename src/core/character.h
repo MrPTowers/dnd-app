@@ -107,6 +107,19 @@ struct CharacterItem {
 // isn't enough. `note` gets what was broken or used ("broke 1 gp into 10 sp").
 bool changeCoins(std::array<int, 5>& coins, int index, int amount, std::string* note = nullptr);
 
+// How a spell's damage grows, read from its text: the dice added per slot level above its level
+// ("increases by 1d6 for each slot level above 3rd" -> "1d6") and whether it's a cantrip that grows at
+// character levels 5, 11 and 17.
+struct SpellScaling {
+    std::string perSlot;
+    bool cantrip = false;
+};
+SpellScaling spellScaling(const std::string& text);
+// The spell's dice when cast: a cantrip's first dice times its tier (Fire Bolt 1d10 -> 2d10 at level 5);
+// a leveled spell cast with a higher slot adds perSlot for each level above (Fireball 8d6 at 4th: 9d6).
+std::string scaledSpellDice(const std::string& dice, const SpellScaling& scaling, int spellLevel, int castLevel,
+                            int characterLevel);
+
 struct CharacterFeature {
     std::string name;
     std::string source; // "Warlock 1", "Aarakocra", "Feat"
