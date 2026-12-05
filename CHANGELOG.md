@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.43.6 - 2026-12-05
+
+- Fixed a crash when quitting the app while it was still reading the vault in the background (on Windows the app closed with an error instead of quitting cleanly) (#316).
+
 ## 0.43.5 - 2026-12-05
 
 - Collections in the Reference: named lists of entries such as "Shop stock" or "Dragon lair loot". "Add to... > A collection" on any entry (spells, items and monsters, but also conditions, rules, feats...; right-click works in the results lists too) puts it in an existing collection or a new one, and the new Collections tab lists them. Open one to rename it, delete it, print its spells and items as cards, open an entry (hover for its card) or take it out. Collections are saved in the world folder (`<world>/DnD Toolbox/Collections.json`, next to the world's homebrew), so every campaign in the world has the same ones. Each collection can be shared with nobody (the default), everyone, or some players (a tick per character); shared ones show in a new Collections tab on those players' pages, as a list of names with their kind and book, and tapping one shows its full text (a monster's stat block included). D&D Beyond's collections don't share with players, so the sharing works like the app's handouts (#255).

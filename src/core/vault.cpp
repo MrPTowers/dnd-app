@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <iterator>
 #include <set>
 #include <sstream>
 #include <system_error>
@@ -16,8 +17,11 @@ namespace fs = std::filesystem;
 namespace {
 
 bool isAttachment(const fs::path& p) {
-    static const std::set<std::string> extensions = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".pdf"};
-    return extensions.count(toLower(p.extension().u8string())) > 0;
+    // A plain array, not a static std::set: the background scan can still be running while the app exits, and
+    // a set destroyed at exit would crash it.
+    static constexpr const char* kExtensions[] = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".pdf"};
+    const std::string ext = toLower(p.extension().u8string());
+    return std::any_of(std::begin(kExtensions), std::end(kExtensions), [&ext](const char* e) { return ext == e; });
 }
 
 bool hiddenDirectory(const fs::path& p) {
