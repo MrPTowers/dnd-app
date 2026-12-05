@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.7 - 2026-12-05
+
+- Characters: snapshots. The camera button in the sheet header saves the character as it is now, with a label. It also lists the snapshots, each with what changed since ("Wizard 4 -> 5; max HP 24 -> 31; added the spell Fireball"). Restore goes back to one, after saving the current sheet as "Before restore"; the player link, PC note and DM notes stay. Snapshots are files in "DnD Toolbox/Snapshots/<Name>/" and can be deleted (#249).
+- Player page: a Snapshots button saves a snapshot and shows what changed since each one. Level up saves one first ("Before level 5") unless you untick it. Restoring stays with the DM (#249).
+- Cloud worker version 18 passes snapshot requests on to the app (#249).
+
 ## 0.39.6 - 2026-12-05
 
 - Player page: the Party rolls sidebar filters by player (Everyone or one person) and by kind (attacks, damage, saves, checks, other), like D&D Beyond's game log. Tap a roll for its details: each die (dropped dice struck through, natural 20s and 1s highlighted), the modifiers and the total (#247).

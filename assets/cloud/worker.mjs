@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 17; // 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 18; // 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // Containers added by name (core containerRule): [capacity lb (0 = no limit), contents weigh nothing].
 const CONTAINERS = { backpack: [30, false], 'bag of holding': [500, true], 'handy haversack': [120, true], "heward's handy haversack": [120, true],
   'portable hole': [0, true], pouch: [6, false], sack: [30, false], chest: [300, false], basket: [40, false], barrel: [0, false], saddlebags: [0, false] };
@@ -750,6 +750,8 @@ export function applyAction(c, a) {
       return true;
     case 'roll':
       return typeof a.formula === 'string' && a.formula.length > 0;
+    case 'snapshot': // core: the app saves it when it collects the action; the sheet doesn't change
+      return a.label === undefined || typeof a.label === 'string';
     case 'cast': {
       if ((i = index(a, c.spells)) < 0 || !isInt(a.level)) return false;
       const spell = c.spells[i], level = Math.floor(a.level);

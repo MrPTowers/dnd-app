@@ -1,5 +1,6 @@
 #include "core/player_sheet.h"
 
+#include "core/campaign.h"
 #include "core/character.h"
 #include "core/dice_roller.h"
 #include "core/effect_table.h"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <random>
@@ -353,6 +355,17 @@ function scoresNow(c) {
   return base.map((s, i) => Math.max(1, Math.min(30, Math.max(s + bonus[i], set[i]))));
 }
 // Print / PDF: the sheet laid out for paper in a hidden frame, then the browser's print dialog (Save as PDF).
+// Snapshots: save the character as it is (the DM's app keeps it), and what changed since each one. The DM
+// restores one from the app.
+let snapOpen = false;
+function snapshotsCard(c) {
+  const list = c.snapshots || [];
+  let h = '<div class="card"><h2 style="margin-top:0">Snapshots</h2><div class="row"><input id="snapLabel" class="grow" maxlength="80" placeholder="Label (Before the dragon)">' +
+    '<button class="primary" onclick="const el = document.getElementById(\'snapLabel\'); send({op:\'snapshot\', label:el.value.trim()}); el.value = \'\'">Save a snapshot</button></div>';
+  if (!list.length) h += '<p class="muted small">No snapshots yet. Level up saves one first, too.</p>';
+  for (const s of list) h += '<div class="item small"><b>' + esc(s.label || 'Snapshot') + '</b> <span class="muted">' + esc(s.time) + '</span><div class="muted">Since then: ' + esc(s.changes || 'no changes') + '</div></div>';
+  return h + '<p class="muted small">Your DM can restore a snapshot from the app.</p></div>';
+}
 function printSheet() {
   const c = sheet.character, d = derive(c), e = s => esc(String(s == null ? '' : s));
   const box = (l, v, s) => '<div class="b"><div class="l">' + l + '</div><div class="v">' + e(v) + '</div>' + (s ? '<div class="l">' + e(s) + '</div>' : '') + '</div>';
@@ -631,9 +644,11 @@ function header(c, d) {
     (own ? '' : '<div class="tools">' + themeButton() + '</div>') +
     (own ? '<div class="tools edit"><button onclick="setRest(\'short\')">Short rest</button>' +
       '<button onclick="setRest(\'long\')">Long rest</button>' +
-      '<button class="primary' + (xpReady(c, d) ? ' ready' : '') + '" onclick="startLevelUp()">' + (xpReady(c, d) ? 'Level up!' : 'Level up') + '</button><button onclick="startEdit()">Edit sheet</button><button onclick="printSheet()" title="A printable sheet: print it, or pick Save as PDF in the print dialog">Print / PDF</button>' + themeButton() + '</div>' : '') + '</div>';
+      '<button class="primary' + (xpReady(c, d) ? ' ready' : '') + '" onclick="startLevelUp()">' + (xpReady(c, d) ? 'Level up!' : 'Level up') + '</button><button onclick="startEdit()">Edit sheet</button><button onclick="printSheet()" title="A printable sheet: print it, or pick Save as PDF in the print dialog">Print / PDF</button>' +
+      '<button class="' + (snapOpen ? 'on' : '') + '" onclick="snapOpen = !snapOpen; render()" title="Save your character as it is now and see what changed since">Snapshots</button>' + themeButton() + '</div>' : '') + '</div>';
   if (sheet.xpLeveling) h += xpLine(c, d);
   if (own && rest) h += restPanel(c);
+  if (own && snapOpen) h += snapshotsCard(c);
   const change = c.maxHpChange || 0, max = Math.max(1, c.maxHp + change);
   // Temp HP: its own segment after the fill (the bar holds HP + temp when that's more than the max).
   const temp = Math.max(0, c.tempHp || 0), scale = Math.max(max, Math.max(0, c.hp) + temp);
@@ -3735,11 +3750,13 @@ function levelUpForm() {
   }
   const why = levelUpReady(info);
   return h + '<div class="row" style="margin-top:16px"><span class="grow muted small" id="lvlWhy">' + esc(why) + '</span><button onclick="lvl = null; render()">Cancel</button>' +
+    '<label class="small"><input type="checkbox" ' + (lvl.snapshot === false ? '' : 'checked') + ' onchange="lvl.snapshot = this.checked"> Save a snapshot first</label> ' +
     '<button id="lvlGo" class="primary" ' + (why ? 'disabled' : '') + ' onclick="finishLevelUp()">Level up</button></div>';
 }
 async function finishLevelUp() {
   const info = levelUpInfo();
   if (levelUpReady(info)) return;
+  if (lvl.snapshot !== false) await send({op:'snapshot', label:'Before level ' + (info.c.classes.reduce((n, k) => n + k.level, 0) + 1)});
   const c = JSON.parse(JSON.stringify(info.c));
   c.classes = info.classes;
   const asi = asiFeature(info), d = asi ? asiChanges(info) : null, feat = d && lvl.asi.mode === 'feat' ? chosenFeat(info) : null;
@@ -3984,6 +4001,13 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
          }()},
         {"infusionLimits", {infusionLimits(c).first, infusionLimits(c).second}},
         {"masteries", c.masteries},
+        {"snapshots",
+         [&c] {
+             json list = json::array();
+             for (const auto& s : c.snapshots)
+                 list.push_back({{"time", s.time}, {"label", s.label}, {"changes", s.changes}});
+             return list;
+         }()},
         {"settings",
          {{"hpType", c.settings.hpType},
           {"coinWeight", c.settings.coinWeight},
@@ -4290,11 +4314,9 @@ std::string describeChanges(const json& before, const json& after, std::vector<s
                                                               {"passivePerception", "passive Perception"},
                                                               {"spellcastingAbility", "spellcasting ability"},
                                                               {"jackOfAllTrades", "Jack of All Trades"}};
-    static const std::map<std::string, std::string> lists = {{"spells", "spell"},
-                                                             {"features", "feature"},
-                                                             {"attacks", "attack"},
-                                                             {"resources", "feature with uses"},
-                                                             {"classes", "class"}};
+    static const std::map<std::string, std::string> lists = {{"spells", "spell"},   {"features", "feature"},
+                                                             {"attacks", "attack"}, {"resources", "feature with uses"},
+                                                             {"items", "item"},     {"classes", "class"}};
     std::vector<std::string> parts;
     for (const auto& [key, value] : after.items()) {
         if (key == "playerChanges" || (before.contains(key) && before[key] == value)) continue;
@@ -4571,6 +4593,12 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         static const char* const names[5] = {"cp", "sp", "ep", "gp", "pp"};
         r.summary = (n > 0 ? "got " : "spent ") + std::to_string(std::abs(n)) + " " + names[i] +
                     (note.empty() ? "" : " (" + note + ")");
+    } else if (op == "snapshot") {
+        // The app saves it (the page can't write files); nothing on the sheet changes.
+        r.snapshotLabel = trim(text(j, "label", 80));
+        if (r.snapshotLabel.empty()) r.snapshotLabel = "Saved by the player";
+        r.changed = false;
+        r.summary = "saved a snapshot of their character (" + r.snapshotLabel + ")";
     } else if (op == "notes" && j.contains("text") && j["text"].is_string()) {
         c.notes = text(j, "text", 200000);
     } else if (op == "questNote") {
@@ -5045,6 +5073,91 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
             }
     }
     return r;
+}
+
+// ---- Snapshots --------------------------------------------------------------------------------
+
+namespace fs = std::filesystem;
+
+std::string snapshotFolder(const Character& c) {
+    if (c.file.empty()) return "";
+    const fs::path characters = fs::u8path(c.file).parent_path();
+    return (characters.parent_path() / "Snapshots" / fs::u8path(safeNoteName(c.name))).u8string();
+}
+
+bool saveSnapshot(const Character& c, const std::string& label, const std::string& time, std::string* error) {
+    const std::string folder = snapshotFolder(c);
+    if (folder.empty()) {
+        if (error) *error = "save the character first";
+        return false;
+    }
+    const std::string when = time.empty() ? nowText() : time;
+    std::string stamp = when; // "2026-12-05 21:40" -> "2026-12-05 2140" (no ':' in file names)
+    stamp.erase(std::remove(stamp.begin(), stamp.end(), ':'), stamp.end());
+    std::string name = safeNoteName(stamp + " " + (label.empty() ? std::string("Snapshot") : label));
+    std::error_code ec;
+    fs::create_directories(fs::u8path(folder), ec);
+    fs::path target = fs::u8path(folder) / fs::u8path(name + ".json");
+    for (int n = 2; fs::exists(target, ec) && n < 100; ++n)
+        target = fs::u8path(folder) / fs::u8path(name + " (" + std::to_string(n) + ").json");
+    json j = json::parse(characterToJson(c));
+    j["snapshot"] = {{"time", when}, {"label", label}};
+    j.erase("playerChanges");
+    return writeFileAtomic(target.u8string(), j.dump(1), error);
+}
+
+std::optional<Character> loadSnapshot(const std::string& file) {
+    const auto text = readFile(file);
+    if (!text) return std::nullopt;
+    return characterFromJson(*text);
+}
+
+std::vector<CharacterSnapshot> listSnapshots(const Character& c) {
+    std::vector<CharacterSnapshot> out;
+    const std::string folder = snapshotFolder(c);
+    if (folder.empty()) return out;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(fs::u8path(folder), ec)) {
+        if (!entry.is_regular_file(ec) || entry.path().extension() != ".json") continue;
+        const auto text = readFile(entry.path().u8string());
+        if (!text) continue;
+        const json j = json::parse(*text, nullptr, false);
+        const auto snap = characterFromJson(*text);
+        if (!j.is_object() || !snap) continue;
+        CharacterSnapshot s;
+        s.file = entry.path().u8string();
+        if (j.contains("snapshot") && j["snapshot"].is_object()) {
+            s.time = j["snapshot"].value("time", "");
+            s.label = j["snapshot"].value("label", "");
+        }
+        if (s.time.empty()) s.time = entry.path().stem().u8string();
+        s.changes = compareCharacters(*snap, c);
+        out.push_back(std::move(s));
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.time > b.time; });
+    return out;
+}
+
+std::string compareCharacters(const Character& before, const Character& after) {
+    json a = json::parse(characterToJson(before)), b = json::parse(characterToJson(after));
+    for (const char* key : {"playerChanges", "snapshot", "portrait", "playerToken", "buildDraft"}) {
+        a.erase(key);
+        b.erase(key);
+    }
+    std::vector<std::string> keys;
+    return describeChanges(a, b, keys);
+}
+
+Character restoredFromSnapshot(const Character& current, const Character& snapshot) {
+    Character c = snapshot;
+    c.name = current.name;
+    c.file = current.file;
+    c.playerToken = current.playerToken;
+    c.pcNote = current.pcNote;
+    c.dmNotes = current.dmNotes;
+    c.playerChanges = current.playerChanges;
+    c.snapshots = current.snapshots;
+    return c;
 }
 
 } // namespace dnd
