@@ -442,6 +442,36 @@ void DrawSearchPanel(ToolContext& ctx, ReferencePageState& s, const dnd::Referen
     const int edition = s.edition == 1 ? 2014 : s.edition == 2 ? 2024 : 0;
     const auto results = dnd::searchReferenceFacets(data, kind, dnd::trim(s.query), edition, facets);
     ImGui::TextColored(p.textMuted, "%zu results", results.size());
+    if ((kind == dnd::RefKind::Spell || kind == dnd::RefKind::Item) && !results.empty()) {
+        // Every entry the search and filters show, as printable cards.
+        constexpr std::size_t kMaxCards = 500;
+        const float textEnd = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+        ImGui::SameLine();
+        ui::BeginRightAligned("print_results", textEnd + ImGui::GetStyle().ItemSpacing.x);
+        ImGui::BeginDisabled(!CanPrintCards() || results.size() > kMaxCards);
+        const std::string tip =
+            results.size() > kMaxCards
+                ? "Print these as cards: narrow the search to " + std::to_string(kMaxCards) + " entries or fewer first"
+                : "Print these " + std::to_string(results.size()) + " entries as cards (PDF)";
+        if (ui::SmallIconButton(ICON_FA_PRINT, "##print_results")) {
+            std::vector<dnd::PrintCard> cards;
+            cards.reserve(results.size());
+            for (const auto* e : results) cards.push_back(dnd::cardFromReference(*e));
+            const std::string name = std::string(dnd::refKindName(kind)) + " cards";
+            if (cards.size() > 100) {
+                const std::size_t pages = (cards.size() + 8) / 9;
+                ui::RequestConfirm("Print " + std::to_string(cards.size()) + " cards?",
+                                   "That's at least " + std::to_string(pages) +
+                                       " pages. Narrow the search or the filters for fewer.",
+                                   "Print", [cards, name] { PrintCards(cards, name); });
+            } else {
+                PrintCards(std::move(cards), name);
+            }
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ui::ShowTooltip(tip.c_str());
+        ImGui::EndDisabled();
+        ui::EndRightAligned();
+    }
     const dnd::RefEntry* selected = current(s, data);
     // Quick reference without a search: topics grouped by section, in book order.
     if (kind == dnd::RefKind::QuickRef && dnd::trim(s.query).empty() && active == 0) {
@@ -579,6 +609,12 @@ void DrawViewer(ToolContext& ctx, ReferencePageState& s, const dnd::ReferenceDat
     }
     ImGui::SameLine();
     ui::CopyButton("copy_ref", dnd::referenceNoteText(*e), "Copy as markdown");
+    if (e->kind == dnd::RefKind::Spell || e->kind == dnd::RefKind::Item) {
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!CanPrintCards());
+        if (ui::IconButton(ICON_FA_PRINT, "Print as a card (PDF)")) PrintCards({dnd::cardFromReference(*e)}, e->name);
+        ImGui::EndDisabled();
+    }
     if (HasAddTo(*e)) {
         const char* addLabel = ICON_FA_PLUS "  Add to...";
         ui::FlowSameLine(ImGui::CalcTextSize(addLabel).x + ImGui::GetStyle().FramePadding.x * 2);
