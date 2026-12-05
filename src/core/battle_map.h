@@ -4,6 +4,7 @@
 // combatants and measuring. Saved with the campaign as "DnD Toolbox/Battle maps/<name>.json".
 
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,12 @@ struct BattleMap {
     double offsetY = 0;
     bool alternateDiagonals = false; // the optional 5/10/5 rule instead of every diagonal 5 ft
     std::vector<MapToken> tokens;
+    // Fog of war: while on, only the revealed cells show to players.
+    bool fog = false;
+    std::set<std::pair<int, int>> revealed;
+    bool visible(int col, int row) const { return !fog || revealed.count({col, row}) > 0; }
+    // Reveals (or hides) the cells within `radius` cells of (col, row); true when something changed.
+    bool brush(int col, int row, int radius, bool reveal);
 
     // The cell under an image point, and a cell's top-left corner in image pixels.
     std::pair<int, int> cellAt(double x, double y) const;

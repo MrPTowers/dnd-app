@@ -25,7 +25,21 @@ MapToken* BattleMap::token(const std::string& tokenName) {
     return nullptr;
 }
 
+bool BattleMap::brush(int col, int row, int radius, bool reveal) {
+    bool changed = false;
+    radius = std::clamp(radius, 0, 20);
+    for (int dc = -radius; dc <= radius; ++dc)
+        for (int dr = -radius; dr <= radius; ++dr) {
+            if (dc * dc + dr * dr > radius * radius + radius) continue; // a round brush
+            const std::pair<int, int> cellPos{col + dc, row + dr};
+            changed |= reveal ? revealed.insert(cellPos).second : revealed.erase(cellPos) > 0;
+        }
+    return changed;
+}
+
 std::string battleMapToJson(const BattleMap& map) {
+    json revealedCells = json::array();
+    for (const auto& [c, r] : map.revealed) revealedCells.push_back({c, r});
     json tokens = json::array();
     for (const auto& t : map.tokens) tokens.push_back({{"name", t.name}, {"col", t.col}, {"row", t.row}});
     return json{{"version", 1},
@@ -35,7 +49,9 @@ std::string battleMapToJson(const BattleMap& map) {
                 {"offsetX", map.offsetX},
                 {"offsetY", map.offsetY},
                 {"alternateDiagonals", map.alternateDiagonals},
-                {"tokens", tokens}}
+                {"tokens", tokens},
+                {"fog", map.fog},
+                {"revealed", revealedCells}}
         .dump(2);
 }
 
@@ -53,6 +69,11 @@ std::optional<BattleMap> battleMapFromJson(const std::string& text) {
         for (const auto& t : j["tokens"])
             if (t.is_object() && t.contains("name") && t["name"].is_string())
                 m.tokens.push_back({t["name"].get<std::string>(), t.value("col", 0), t.value("row", 0)});
+    m.fog = j.value("fog", false);
+    if (j.contains("revealed") && j["revealed"].is_array())
+        for (const auto& c : j["revealed"])
+            if (c.is_array() && c.size() == 2 && c[0].is_number_integer() && c[1].is_number_integer())
+                m.revealed.insert({c[0].get<int>(), c[1].get<int>()});
     return m;
 }
 

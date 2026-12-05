@@ -31,3 +31,16 @@ TEST(battle_map_round_trip) {
     dnd::BattleMap copy = *back;
     CHECK(copy.token("Icarus") && copy.token("Icarus")->row == 4 && !copy.token("Nobody"));
 }
+
+TEST(battle_map_fog) {
+    dnd::BattleMap m;
+    m.image = "x.png";
+    CHECK(m.visible(5, 5)); // no fog
+    m.fog = true;
+    CHECK(!m.visible(5, 5));
+    CHECK(m.brush(5, 5, 1, true) && m.visible(5, 5) && m.visible(6, 5) && !m.visible(7, 5));
+    CHECK(!m.brush(5, 5, 0, true)); // already revealed
+    CHECK(m.brush(5, 5, 0, false) && !m.visible(5, 5));
+    const auto back = dnd::battleMapFromJson(dnd::battleMapToJson(m));
+    CHECK(back && back->fog && back->revealed == m.revealed);
+}
