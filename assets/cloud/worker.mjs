@@ -16,7 +16,10 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 15; // 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 16; // 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+// Containers added by name (core containerRule): [capacity lb (0 = no limit), contents weigh nothing].
+const CONTAINERS = { backpack: [30, false], 'bag of holding': [500, true], 'handy haversack': [120, true], "heward's handy haversack": [120, true],
+  'portable hole': [0, true], pouch: [6, false], sack: [30, false], chest: [300, false], basket: [40, false], barrel: [0, false], saddlebags: [0, false] };
 const MASTERY_WEAPONS = ['Club', 'Dagger', 'Greatclub', 'Handaxe', 'Javelin', 'Light Hammer', 'Mace', 'Quarterstaff', 'Sickle', 'Spear', 'Dart',
   'Light Crossbow', 'Shortbow', 'Sling', 'Battleaxe', 'Flail', 'Glaive', 'Greataxe', 'Greatsword', 'Halberd', 'Lance', 'Longsword', 'Maul',
   'Morningstar', 'Pike', 'Rapier', 'Scimitar', 'Shortsword', 'Trident', 'Warhammer', 'War Pick', 'Whip', 'Blowgun', 'Hand Crossbow',
@@ -543,18 +546,36 @@ export function applyAction(c, a) {
       if (isInt(a.quantity)) c.items[i].quantity = clamp(Math.floor(a.quantity), 0, 99999);
       if (typeof a.equipped === 'boolean') c.items[i].equipped = a.equipped;
       if (typeof a.attuned === 'boolean') c.items[i].attuned = a.attuned;
+      if (typeof a.container === 'string') { // core canPutInContainer: into a container item, never into itself or a loop
+        const box = a.container.slice(0, 120), it = c.items[i];
+        if (box) {
+          let at = c.items.find(x => x.name === box && x.box);
+          if (!at || at === it) return false;
+          for (let d = 0; d < 8 && at; d++) {
+            if (at.container === it.name) return false;
+            const up = at.container;
+            at = up ? c.items.find(x => x.name === up && x.box) : null;
+          }
+        }
+        it.container = box;
+      }
       return true;
     case 'addItem': {
       const name = str(a.name, 120);
       if (!name || c.items.length >= 1000) return false;
-      c.items.push({ name, quantity: 1, weight: 0, equipped: false, attuned: false });
+      const box = CONTAINERS[name.trim().toLowerCase()];
+      c.items.push(Object.assign({ name, quantity: 1, weight: 0, equipped: false, attuned: false, container: '' },
+                                 box ? { box: { capacity: box[0], weightless: box[1] } } : {}));
       return true;
     }
-    case 'removeItem':
+    case 'removeItem': {
       if ((i = index(a, c.items)) < 0) return false;
-      for (const inf of c.infusions || []) if (inf.item === c.items[i].name) inf.item = '';
+      const gone = c.items[i].name;
+      for (const inf of c.infusions || []) if (inf.item === gone) inf.item = '';
       c.items.splice(i, 1);
+      if (!c.items.some(x => x.name === gone)) for (const x of c.items) if (x.container === gone) x.container = ''; // core renameContainer
       return true;
+    }
     case 'infusion': { // core: learn (known limit), forget, or put in an item (active limit, one per item)
       const art = (c.classes || []).find(k => (k.name || '').toLowerCase() === 'artificer');
       const lv = art ? art.level : 0, step = lv >= 18 ? 4 : lv >= 14 ? 3 : lv >= 10 ? 2 : lv >= 6 ? 1 : 0;

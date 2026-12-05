@@ -2642,12 +2642,9 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         }
         ui::Tooltip("Breaks larger coins (or uses smaller ones) when there aren't enough of this one");
     }
-    double weight = 0;
+    const double weight = dnd::carriedWeight(c);
     int attuned = 0;
-    for (const auto& item : c.items) {
-        weight += item.weight * item.quantity;
-        attuned += item.attuned ? 1 : 0;
-    }
+    for (const auto& item : c.items) attuned += item.attuned ? 1 : 0;
     if (s.encumbrance) {
         const int capacity = c.abilities[dnd::Str] * 15;
         if (weight > capacity)
@@ -2687,79 +2684,152 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         DrawInfusions(s, c);
         return;
     }
-    if (ImGui::BeginTable("items", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
-        ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch, 3.0f);
-        ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-        ImGui::TableSetupColumn("Weight", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-        ImGui::TableSetupColumn("Equipped", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-        ImGui::TableSetupColumn("Attuned", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 3.4f);
-        ImGui::TableHeadersRow();
-        int remove = -1;
-        for (std::size_t i = 0; i < c.items.size(); ++i) {
-            auto& item = c.items[i];
-            ImGui::PushID(static_cast<int>(i));
-            ImGui::TableNextRow();
-            bool changed = false;
-            ImGui::TableNextColumn();
-            const bool recover = c.trackAmmo && item.spent > 1;
-            const std::string recoverLabel = "Recover half (" + std::to_string(item.spent / 2) + ")";
-            if (ui::SmallIconButton(ICON_FA_CIRCLE_INFO, "##info")) OpenDetails(s, "item", item.name);
-            ui::Tooltip("Details");
-            ImGui::SameLine(0, 2);
-            ImGui::SetNextItemWidth(recover ? -(ImGui::CalcTextSize(recoverLabel.c_str()).x +
+    // Containers, like D&D Beyond: carried items first, then each container with what's in it ("Backpack (7)
+    // 24/30 lb"). An item whose container is gone counts as carried.
+    std::vector<std::size_t> boxes;
+    for (std::size_t i = 0; i < c.items.size(); ++i)
+        if (dnd::containerRule(c.items[i])) boxes.push_back(i);
+    const auto boxOf = [&](const dnd::CharacterItem& item) -> int {
+        for (std::size_t b : boxes)
+            if (c.items[b].name == item.container && &c.items[b] != &item) return static_cast<int>(b);
+        return -1;
+    };
+    int remove = -1;
+    const auto drawTable = [&](const char* id, const std::vector<std::size_t>& rows) {
+        if (ImGui::BeginTable(id, 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+            ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+            ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+            ImGui::TableSetupColumn("Weight", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+            ImGui::TableSetupColumn("Equipped", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+            ImGui::TableSetupColumn("Attuned", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed,
+                                    ImGui::GetFontSize() * (boxes.empty() ? 3.4f : 5.0f));
+            ImGui::TableHeadersRow();
+            for (std::size_t i : rows) {
+                auto& item = c.items[i];
+                const std::string oldName = item.name;
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::TableNextRow();
+                bool changed = false;
+                ImGui::TableNextColumn();
+                const bool recover = c.trackAmmo && item.spent > 1;
+                const std::string recoverLabel = "Recover half (" + std::to_string(item.spent / 2) + ")";
+                if (ui::SmallIconButton(ICON_FA_CIRCLE_INFO, "##info")) OpenDetails(s, "item", item.name);
+                ui::Tooltip("Details");
+                ImGui::SameLine(0, 2);
+                ImGui::SetNextItemWidth(recover
+                                            ? -(ImGui::CalcTextSize(recoverLabel.c_str()).x +
                                                 ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetStyle().ItemSpacing.x)
                                             : -1);
-            const std::string rarity = rarityOf(s, item, c.edition);
-            if (!rarity.empty()) ImGui::PushStyleColor(ImGuiCol_Text, ui::RarityColor(rarity));
-            changed |= ImGui::InputText("##n", &item.name);
-            if (!rarity.empty()) ImGui::PopStyleColor();
-            if (const std::string line = itemTypeLine(item, attunable(s, item, c.edition));
-                !line.empty() && ImGui::IsItemHovered() && !ImGui::IsItemActive())
-                ui::ShowTooltip(line.c_str());
-            if (recover) {
-                ImGui::SameLine();
-                if (ImGui::SmallButton(recoverLabel.c_str())) {
-                    item.quantity += item.spent / 2;
-                    item.spent = 0;
+                const std::string rarity = rarityOf(s, item, c.edition);
+                if (!rarity.empty()) ImGui::PushStyleColor(ImGuiCol_Text, ui::RarityColor(rarity));
+                if (ImGui::InputText("##n", &item.name)) {
+                    changed = true;
+                    dnd::renameContainer(c, oldName, item.name); // its contents follow
+                }
+                if (!rarity.empty()) ImGui::PopStyleColor();
+                if (const std::string line = itemTypeLine(item, attunable(s, item, c.edition));
+                    !line.empty() && ImGui::IsItemHovered() && !ImGui::IsItemActive())
+                    ui::ShowTooltip(line.c_str());
+                if (recover) {
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton(recoverLabel.c_str())) {
+                        item.quantity += item.spent / 2;
+                        item.spent = 0;
+                        changed = true;
+                    }
+                    ui::Tooltip(
+                        (std::to_string(item.spent) + " used since the last recovery: get half of them back").c_str());
+                }
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                if (ImGui::InputInt("##q", &item.quantity, 0)) {
+                    item.quantity = std::max(0, item.quantity);
                     changed = true;
                 }
-                ui::Tooltip(
-                    (std::to_string(item.spent) + " used since the last recovery: get half of them back").c_str());
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                changed |= ImGui::InputDouble("##w", &item.weight, 0, 0, "%.2g");
+                ImGui::TableNextColumn();
+                changed |= ImGui::Checkbox("##e", &item.equipped);
+                ImGui::TableNextColumn();
+                if (attunable(s, item, c.edition)) {
+                    changed |= ImGui::Checkbox("##a", &item.attuned);
+                    ui::Tooltip(item.attuned ? "Attuned" : "Requires attunement");
+                } else {
+                    ImGui::TextColored(p.textMuted, "-");
+                }
+                ImGui::TableNextColumn();
+                changed |= DrawItemEffectButton(s, c, item);
+                if (!boxes.empty() && !(boxes.size() == 1 && boxes[0] == i)) {
+                    ImGui::SameLine(0, 2);
+                    if (ui::SmallIconButton(ICON_FA_BOX_OPEN, "##move")) ImGui::OpenPopup("move");
+                    ui::Tooltip("Move to a container");
+                    if (ImGui::BeginPopup("move")) {
+                        if (ImGui::Selectable("Equipment (carried)", boxOf(item) < 0)) {
+                            item.container.clear();
+                            changed = true;
+                        }
+                        for (std::size_t b : boxes) {
+                            if (b == i) continue;
+                            const std::string name = c.items[b].name;
+                            const bool allowed = dnd::canPutInContainer(c, i, name);
+                            if (ImGui::Selectable((name + "##" + std::to_string(b)).c_str(),
+                                                  boxOf(item) == static_cast<int>(b),
+                                                  allowed ? 0 : ImGuiSelectableFlags_Disabled)) {
+                                item.container = name;
+                                changed = true;
+                            }
+                        }
+                        ImGui::EndPopup();
+                    }
+                }
+                ImGui::SameLine(0, 2);
+                if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
+                if (changed) markDirty(s);
+                ImGui::PopID();
             }
-            ImGui::TableNextColumn();
-            ImGui::SetNextItemWidth(-1);
-            if (ImGui::InputInt("##q", &item.quantity, 0)) {
-                item.quantity = std::max(0, item.quantity);
-                changed = true;
-            }
-            ImGui::TableNextColumn();
-            ImGui::SetNextItemWidth(-1);
-            changed |= ImGui::InputDouble("##w", &item.weight, 0, 0, "%.2g");
-            ImGui::TableNextColumn();
-            changed |= ImGui::Checkbox("##e", &item.equipped);
-            ImGui::TableNextColumn();
-            if (attunable(s, item, c.edition)) {
-                changed |= ImGui::Checkbox("##a", &item.attuned);
-                ui::Tooltip(item.attuned ? "Attuned" : "Requires attunement");
-            } else {
-                ImGui::TextColored(p.textMuted, "-");
-            }
-            ImGui::TableNextColumn();
-            changed |= DrawItemEffectButton(s, c, item);
-            ImGui::SameLine(0, 2);
-            if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
-            if (changed) markDirty(s);
-            ImGui::PopID();
+            ImGui::EndTable();
         }
-        ImGui::EndTable();
-        if (remove >= 0) {
-            c.items.erase(c.items.begin() + remove);
-            markDirty(s);
-        }
+    };
+    std::vector<std::size_t> carried;
+    for (std::size_t i = 0; i < c.items.size(); ++i)
+        if (boxOf(c.items[i]) < 0) carried.push_back(i);
+    if (!boxes.empty()) ui::SectionLabel("Equipment");
+    drawTable("items", carried);
+    for (std::size_t b : boxes) {
+        std::vector<std::size_t> inside;
+        for (std::size_t i = 0; i < c.items.size(); ++i)
+            if (boxOf(c.items[i]) == static_cast<int>(b)) inside.push_back(i);
+        const auto rule = *dnd::containerRule(c.items[b]);
+        const double w = dnd::containerContentsWeight(c, c.items[b].name);
+        const bool over = rule.capacity > 0 && w > rule.capacity;
+        ImGui::PushID(static_cast<int>(b));
+        ImGui::Spacing();
+        ui::SectionLabel((c.items[b].name + " (" + std::to_string(inside.size()) + ")").c_str());
+        ImGui::SameLine();
+        char text[96];
+        if (rule.capacity > 0)
+            std::snprintf(text, sizeof text, "%.4g/%.4g lb%s%s", w, rule.capacity, over ? ": over capacity" : "",
+                          rule.weightless ? " \xc2\xb7 contents weigh nothing" : "");
+        else
+            std::snprintf(text, sizeof text, "%.4g lb%s", w, rule.weightless ? " \xc2\xb7 contents weigh nothing" : "");
+        ImGui::TextColored(over ? p.danger : p.textMuted, "%s", text);
+        if (inside.empty())
+            ImGui::TextColored(p.textMuted, "Empty. Use the box button on an item to put it here.");
+        else
+            drawTable("contents", inside);
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        const std::string gone = c.items[static_cast<std::size_t>(remove)].name;
+        c.items.erase(c.items.begin() + remove);
+        dnd::renameContainer(c, gone, ""); // what was in it is carried
+        markDirty(s);
     }
     if (ImGui::SmallButton(ICON_FA_PLUS " Add an item")) {
-        c.items.push_back({"New item", 1, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
+        c.items.push_back(
+            {"New item", 1, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false});
         markDirty(s);
     }
 }

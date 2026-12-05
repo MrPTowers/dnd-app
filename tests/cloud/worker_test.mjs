@@ -250,6 +250,19 @@ test('weapon masteries', () => {
   assert.ok(!applyAction(c, { op: 'masteries', list: [] }));
 });
 
+test('containers', () => {
+  const c = sheet('A').character;
+  c.items = [];
+  for (const n of ['Backpack', 'Bag of Holding', 'Rope']) assert.ok(applyAction(c, { op: 'addItem', name: n }));
+  assert.ok(c.items[0].box && c.items[1].box.weightless && !c.items[2].box);
+  assert.ok(applyAction(c, { op: 'item', index: 2, container: 'Backpack' }) && c.items[2].container === 'Backpack');
+  assert.ok(!applyAction(c, { op: 'item', index: 0, container: 'Rope' })); // not a container
+  assert.ok(!applyAction(c, { op: 'item', index: 0, container: 'Backpack' })); // not into itself
+  assert.ok(applyAction(c, { op: 'item', index: 0, container: 'Bag of Holding' }));
+  assert.ok(!applyAction(c, { op: 'item', index: 1, container: 'Backpack' })); // a loop
+  assert.ok(applyAction(c, { op: 'removeItem', index: 0 }) && c.items[1].container === '');
+});
+
 test('edit mode changes only the fields it has', () => {
   const c = sheet('A').character;
   c.languages = ['Common']; c.abilities = [10, 10, 10, 10, 10, 10]; c.saveProficient = [false, false, false, false, false, false];

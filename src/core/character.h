@@ -99,7 +99,22 @@ struct CharacterItem {
     std::string cost;           // "25 gp"
     std::string attunementNote; // "by a wizard"
     std::string description;    // plain text
+    // Containers, like D&D Beyond's: the container this item is in (its name; "" = carried), and for a
+    // container from D&D Beyond its capacity (lb) and whether its contents weigh nothing (Bag of Holding).
+    // Hand-added containers use containerRule's built-in table.
+    std::string container;
+    double capacity = 0;
+    bool weightless = false;
 };
+
+// What a container holds: its capacity in lb (0 = no weight limit) and whether its contents count toward
+// the carried weight. Empty when the item isn't a container (from D&D Beyond, or by name: Backpack 30 lb,
+// Bag of Holding 500 lb weightless, Pouch 6 lb, Sack 30 lb, Chest 300 lb...).
+struct ContainerRule {
+    double capacity = 0;
+    bool weightless = false;
+};
+std::optional<ContainerRule> containerRule(const CharacterItem& item);
 
 // Adds `amount` coins of one type (0 cp, 1 sp, 2 ep, 3 gp, 4 pp), or removes them when negative. Removing
 // more than the wallet holds of that coin breaks larger coins first (3 sp from a wallet of gold: one gp
@@ -345,6 +360,18 @@ std::string spellCasterKind(const Character& c, const CharacterSpell& spell);
 int preparedSpellCount(const std::string& className, int classLevel, int abilityModifier);
 // Artificer infusions: {known, infused items at once} by Artificer level (2: 4/2 ... 18: 12/6); {0, 0} without.
 std::pair<int, int> infusionLimits(const Character& c);
+// The weight the character carries: every item except what's inside a weightless container (at any depth).
+double carriedWeight(const Character& c);
+// The weight inside a container (by name; nested containers count their contents unless weightless), and the
+// number of items in it.
+double containerContentsWeight(const Character& c, const std::string& container);
+int containerItemCount(const Character& c, const std::string& container);
+// Whether `item` (an index) can go into `container` ("" = carried): it's a container item, not the item
+// itself, and not inside the item (no loops).
+bool canPutInContainer(const Character& c, std::size_t item, const std::string& container);
+// After an item is removed or renamed: what was in a container called `oldName` goes to `newName` ("" =
+// carried), unless another item still has that name.
+void renameContainer(Character& c, const std::string& oldName, const std::string& newName);
 // 2024 Weapon Mastery. The mastery property of a weapon ("Longsword" -> "Sap"; "" = not a weapon with one),
 // the property's rule, and how many weapons the character's classes let it master (Fighter 3-6, Barbarian
 // 2-4, Paladin, Ranger and Rogue 2; 0 under the 2014 rules).

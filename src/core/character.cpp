@@ -1100,6 +1100,9 @@ std::string characterToJson(const Character& c) {
         put("cost", i.cost);
         put("attunementNote", i.attunementNote);
         put("description", i.description);
+        put("container", i.container);
+        if (i.capacity > 0) items.back()["capacity"] = i.capacity;
+        if (i.weightless) items.back()["weightless"] = true;
         if (i.effect) items.back()["effect"] = effectsJson({*i.effect})[0];
     }
     j["items"] = items;
@@ -1297,6 +1300,10 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(i, "cost", ci.cost);
             read(i, "attunementNote", ci.attunementNote);
             read(i, "description", ci.description);
+            read(i, "container", ci.container);
+            if (i.contains("capacity") && i["capacity"].is_number())
+                ci.capacity = std::clamp(i["capacity"].get<double>(), 0.0, 100000.0);
+            ci.weightless = i.value("weightless", false);
             if (i.contains("effect"))
                 if (auto e = effectsFromJson(json::array({i["effect"]})); !e.empty()) ci.effect = e[0];
             c.items.push_back(ci);
@@ -1944,6 +1951,98 @@ std::string attackMastery(const Character& c, const CharacterAttack& attack) {
     for (const auto& m : c.masteries)
         if (toLower(trim(m)) == toLower(weapon)) return weaponMasteryProperty(weapon);
     return "";
+}
+
+std::optional<ContainerRule> containerRule(const CharacterItem& item) {
+    if (item.capacity > 0 || item.weightless) return ContainerRule{item.capacity, item.weightless};
+    static const std::vector<std::pair<const char*, ContainerRule>> table = {{"backpack", {30, false}},
+                                                                             {"bag of holding", {500, true}},
+                                                                             {"handy haversack", {120, true}},
+                                                                             {"heward's handy haversack", {120, true}},
+                                                                             {"portable hole", {0, true}},
+                                                                             {"pouch", {6, false}},
+                                                                             {"sack", {30, false}},
+                                                                             {"chest", {300, false}},
+                                                                             {"basket", {40, false}},
+                                                                             {"barrel", {0, false}},
+                                                                             {"saddlebags", {0, false}},
+                                                                             {"bag of holding (2024)", {500, true}}};
+    const std::string n = toLower(trim(item.name));
+    for (const auto& [name, rule] : table)
+        if (n == name) return rule;
+    return std::nullopt;
+}
+
+namespace {
+const CharacterItem* findContainer(const Character& c, const std::string& name) {
+    if (name.empty()) return nullptr;
+    for (const auto& it : c.items)
+        if (it.name == name && containerRule(it)) return &it;
+    return nullptr;
+}
+// Whether an item's weight is carried: no container up its chain weighs its contents as nothing.
+bool weightCounts(const Character& c, const CharacterItem& item) {
+    const CharacterItem* at = &item;
+    for (int depth = 0; depth < 8; ++depth) {
+        const CharacterItem* box = findContainer(c, at->container);
+        if (box == nullptr || box == at) return true;
+        if (containerRule(*box)->weightless) return false;
+        at = box;
+    }
+    return true;
+}
+} // namespace
+
+double carriedWeight(const Character& c) {
+    double total = 0;
+    for (const auto& it : c.items)
+        if (weightCounts(c, it)) total += it.weight * it.quantity;
+    return total;
+}
+
+double containerContentsWeight(const Character& c, const std::string& container) {
+    double total = 0;
+    std::vector<std::string> open{container};
+    for (int depth = 0; depth < 8 && !open.empty(); ++depth) {
+        std::vector<std::string> next;
+        for (const auto& name : open)
+            for (const auto& it : c.items) {
+                if (it.container != name || it.name == name) continue;
+                total += it.weight * it.quantity;
+                if (const auto rule = containerRule(it); rule && !rule->weightless) next.push_back(it.name);
+            }
+        open = std::move(next);
+    }
+    return total;
+}
+
+int containerItemCount(const Character& c, const std::string& container) {
+    int n = 0;
+    for (const auto& it : c.items)
+        if (it.container == container && it.name != container) ++n;
+    return n;
+}
+
+bool canPutInContainer(const Character& c, std::size_t item, const std::string& container) {
+    if (item >= c.items.size()) return false;
+    if (container.empty()) return true;
+    const CharacterItem* box = findContainer(c, container);
+    if (box == nullptr || box == &c.items[item]) return false;
+    // No loops: the target mustn't be inside the item being moved.
+    const CharacterItem* at = box;
+    for (int depth = 0; depth < 8 && at != nullptr; ++depth) {
+        if (at->container == c.items[item].name) return false;
+        at = findContainer(c, at->container);
+    }
+    return true;
+}
+
+void renameContainer(Character& c, const std::string& oldName, const std::string& newName) {
+    if (oldName.empty() || oldName == newName) return;
+    if (std::any_of(c.items.begin(), c.items.end(), [&](const CharacterItem& it) { return it.name == oldName; }))
+        return; // another item (a second Backpack) still has the name
+    for (auto& it : c.items)
+        if (it.container == oldName) it.container = newName;
 }
 
 } // namespace dnd
