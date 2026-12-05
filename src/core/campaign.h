@@ -56,6 +56,15 @@ std::vector<VaultNoteRef> findNotesWithTag(const std::string& vaultRoot, const s
 // Windows reject). Never empty.
 std::string safeNoteName(const std::string& name);
 
+// The campaign page for players (the player site's Campaign tab): markdown sections of
+// "DnD Toolbox/Player page.md" ("## Description", "## House rules", "## Schedule", "## Links").
+struct PlayerPageInfo {
+    std::string description, rules, schedule, links;
+    bool empty() const { return description.empty() && rules.empty() && schedule.empty() && links.empty(); }
+};
+PlayerPageInfo parsePlayerPage(const std::string& text);
+std::string playerPageText(const PlayerPageInfo& info);
+
 // "[[Elm]]" / "[[Elm|the elf]]" -> "Elm"; anything else is returned trimmed.
 std::string wikilinkTarget(const std::string& text);
 

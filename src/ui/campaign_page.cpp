@@ -4,6 +4,7 @@
 #include "core/note.h"
 #include "core/shop.h"
 #include "core/statblock.h"
+#include "core/storage.h"
 #include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
@@ -19,6 +20,7 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
+#include <nlohmann/json.hpp>
 #include <portable-file-dialogs.h>
 
 #include <algorithm>
@@ -648,6 +650,82 @@ void DrawVaultSettings(ToolContext& ctx) {
     }
 }
 
+// The campaign page for players: "DnD Toolbox/Player page.md", edited here (or in Obsidian), shown on the
+// player site's Campaign tab.
+namespace {
+struct PlayerPageCache {
+    std::string path;
+    dnd::FileStamp stamp;
+    dnd::PlayerPageInfo info;
+    std::string json = "{}";
+};
+PlayerPageCache& playerPageCache() {
+    static PlayerPageCache cache;
+    return cache;
+}
+const PlayerPageCache& currentPlayerPage() {
+    PlayerPageCache& c = playerPageCache();
+    CampaignStore& store = campaigns();
+    const std::string path = store.active() ? store.campaign->dataDir() + "/Player page.md" : "";
+    const dnd::FileStamp stamp = path.empty() ? dnd::FileStamp{} : dnd::fileStamp(path);
+    if (path != c.path || stamp != c.stamp) {
+        c.path = path;
+        c.stamp = stamp;
+        c.info = stamp.exists ? dnd::parsePlayerPage(dnd::readFile(path).value_or("")) : dnd::PlayerPageInfo{};
+        c.json = c.info.empty() || !store.active() ? "{}"
+                                                   : nlohmann::json{{"name", store.campaign->name()},
+                                                                    {"description", c.info.description},
+                                                                    {"rules", c.info.rules},
+                                                                    {"schedule", c.info.schedule},
+                                                                    {"links", c.info.links}}
+                                                         .dump();
+    }
+    return c;
+}
+
+void DrawPlayerPage() {
+    static std::string forPath;
+    static dnd::PlayerPageInfo draft;
+    const PlayerPageCache& page = currentPlayerPage();
+    if (forPath != page.path) {
+        forPath = page.path;
+        draft = page.info;
+    }
+    const Palette& p = palette();
+    ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+    ImGui::TextWrapped("What players see on the Campaign tab of their pages (markdown). The party list is added for "
+                       "you.");
+    ImGui::PopStyleColor();
+    const float w = -1, em = ImGui::GetFontSize();
+    ImGui::TextUnformatted("Description");
+    ImGui::InputTextMultiline("##pp_desc", &draft.description, ImVec2(w, em * 4));
+    ImGui::TextUnformatted("House rules");
+    ImGui::InputTextMultiline("##pp_rules", &draft.rules, ImVec2(w, em * 5));
+    ImGui::TextUnformatted("Schedule");
+    ImGui::InputTextMultiline("##pp_sched", &draft.schedule, ImVec2(w, em * 2.5f));
+    ImGui::TextUnformatted("Links");
+    ImGui::InputTextMultiline("##pp_links", &draft.links, ImVec2(w, em * 2.5f));
+    ui::Tooltip("One per line: [World map](https://...)");
+    const bool changed = draft.description != page.info.description || draft.rules != page.info.rules ||
+                         draft.schedule != page.info.schedule || draft.links != page.info.links;
+    ImGui::BeginDisabled(!changed || page.path.empty());
+    if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK " Save")) {
+        std::string error;
+        if (dnd::writeFileAtomic(page.path, dnd::playerPageText(draft), &error))
+            Toast("Saved the players' campaign page", ToastKind::Success);
+        else
+            Toast("Couldn't save: " + error, ToastKind::Error);
+    }
+    ImGui::EndDisabled();
+    if (changed) {
+        ImGui::SameLine();
+        if (ImGui::Button("Undo changes")) draft = page.info;
+    }
+}
+} // namespace
+
+std::string PlayerCampaignJson() { return currentPlayerPage().json; }
+
 void DrawCampaignPage(ToolContext& ctx) {
     CampaignStore& store = campaigns();
     store.ensureOpened();
@@ -694,6 +772,10 @@ void DrawCampaignPage(ToolContext& ctx) {
     ImGui::BeginChild("##right", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
     ui::BeginCard("quests", "Quests and factions", ICON_FA_SCROLL);
     DrawQuestLog(ctx);
+    ui::EndCard();
+    ImGui::Spacing();
+    ui::BeginCard("player_page", "Campaign page for players", ICON_FA_GLOBE);
+    DrawPlayerPage();
     ui::EndCard();
     ImGui::Spacing();
     ui::BeginCard("encounters", "Saved encounters", ICON_FA_KHANDA);

@@ -777,4 +777,38 @@ std::vector<LootLogEntry> Campaign::loadLootLog() const {
     return entries;
 }
 
+PlayerPageInfo parsePlayerPage(const std::string& text) {
+    PlayerPageInfo info;
+    std::string* at = nullptr;
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("## ", 0) == 0) {
+            const std::string h = toLower(trim(line.substr(3)));
+            at = h == "description"   ? &info.description
+                 : h == "house rules" ? &info.rules
+                 : h == "schedule"    ? &info.schedule
+                 : h == "links"       ? &info.links
+                                      : nullptr;
+            continue;
+        }
+        if (at) *at += line + "\n";
+    }
+    for (auto* s : {&info.description, &info.rules, &info.schedule, &info.links}) *s = trim(*s);
+    return info;
+}
+
+std::string playerPageText(const PlayerPageInfo& info) {
+    std::string out = "What the players see on the Campaign tab of their pages.\n";
+    const auto section = [&out](const char* title, const std::string& body) {
+        out += std::string("\n## ") + title + "\n\n" + trim(body) + (trim(body).empty() ? "" : "\n");
+    };
+    section("Description", info.description);
+    section("House rules", info.rules);
+    section("Schedule", info.schedule);
+    section("Links", info.links);
+    return out;
+}
+
 } // namespace dnd

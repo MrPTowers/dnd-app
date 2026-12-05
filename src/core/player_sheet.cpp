@@ -1955,7 +1955,9 @@ function addQuestNote(title) {
 function topTabs() {
   const table = view && (view.combat || view.handout || view.journey);
   const fresh = unseenHandouts(), any = myHandouts().length;
+  const camp = view && view.campaign && view.campaign.name;
   return '<div class="shown"><button class="' + (!shown ? 'on' : '') + '" onclick="setTop(\'\')">Table' + (table ? ' •' : '') + '</button>' +
+    (camp ? '<button class="' + (shown === '#campaign' ? 'on' : '') + '" onclick="setTop(\'#campaign\')">Campaign</button>' : '') +
     (any ? '<button class="' + (shown === '#handouts' ? 'on' : '') + '" onclick="setTop(\'#handouts\')">Handouts' + (fresh ? ' (' + fresh + ' new)' : '') + '</button>' : '') +
     party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + '</div>';
 }
@@ -1982,7 +1984,31 @@ function rollInitiative(i) {
   roll(d20(derive(c).initiative), 'Initiative');
   sheet = keep;
 }
+// The campaign page for players: what the DM wrote (description, schedule, house rules, links) and the party.
+function campaignPage() {
+  const k = view.campaign;
+  let h = '<h1 style="margin-top:0">' + esc(k.name) + '</h1>';
+  if (k.description) h += '<div>' + md(k.description) + '</div>';
+  if (k.schedule) h += '<h2>Schedule</h2><div>' + md(k.schedule) + '</div>';
+  if (k.rules) h += '<h2>House rules</h2><div>' + md(k.rules) + '</div>';
+  if (k.links) h += '<h2>Links</h2><div>' + md(k.links) + '</div>';
+  h += '<h2>The party</h2>';
+  for (const m of party) {
+    const c = m.sheet.character, d = derive(c);
+    h += '<div class="item"><button class="nm" style="font-weight:600" onclick=\'setTop(' + esc(JSON.stringify(c.name)) + ')\'>' + esc(c.name) + '</button> <span class="muted small">' +
+      esc(['Level ' + d.level + ' ' + d.classLine, c.species, c.player ? 'played by ' + c.player : ''].filter(Boolean).join(' · ')) + '</span></div>';
+  }
+  if (!party.length) h += '<p class="muted">No characters yet.</p>';
+  return h;
+}
 function render() {
+  if (shown === '#campaign') {
+    if (!(view && view.campaign && view.campaign.name)) { shown = ''; return render(); }
+    sheet = null; own = false; document.title = view.campaign.name;
+    document.getElementById('app').innerHTML = topTabs() + turnBanner() + '<div class="card">' + campaignPage() + '</div>';
+    renderFeed(); renderDice();
+    return;
+  }
   if (shown === '#handouts') {
     sheet = null; own = false; document.title = 'Handouts';
     const keep = document.activeElement && document.activeElement.id === 'handoutQ';

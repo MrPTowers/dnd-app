@@ -423,7 +423,9 @@ void DrawPlayerViewWindow() {
             const std::string handouts = HandoutsPageJson(""); // everyone's (each player's own come with their sheet)
             const std::string quests = QuestBoardJson();
             const auto table = [&](const std::string& json) {
-                return dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts), "quests", quests);
+                return dnd::withJsonField(
+                    dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts), "quests", quests), "campaign",
+                    PlayerCampaignJson());
             };
             if (lan().running()) {
                 lan().setState(table(dnd::playerViewJson(view, handoutUrl)), image);

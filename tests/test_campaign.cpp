@@ -246,3 +246,14 @@ TEST(campaign_level_from_class_line) {
     CHECK(dnd::levelFromClassLine("Cleric (Life domain)") == 0);
     CHECK(dnd::levelFromClassLine("Bard (15) / Paladin (9)") == 20);
 }
+
+TEST(campaign_player_page_sections) {
+    dnd::PlayerPageInfo info{"A war-torn coast.", "- Flanking gives advantage\n- Potions: bonus action", "Fridays 7 pm",
+                             "[World map](https://example.com/map)"};
+    const std::string text = dnd::playerPageText(info);
+    const auto back = dnd::parsePlayerPage(text);
+    CHECK(back.description == info.description && back.rules == info.rules && back.schedule == info.schedule &&
+          back.links == info.links);
+    CHECK(dnd::parsePlayerPage("# Title\n## House Rules\nNo crits\n## Other\nx").rules == "No crits");
+    CHECK(dnd::parsePlayerPage("").empty());
+}
