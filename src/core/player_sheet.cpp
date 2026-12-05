@@ -598,7 +598,7 @@ function header(c, d) {
   }
   h += '<div class="row" style="margin-top:6px">' + (own ? '<label><input type="checkbox" ' + (c.inspiration ? 'checked' : '') +
        ' onchange="send({op:\'inspiration\', value:this.checked})"> Inspiration</label>' : c.inspiration ? '<span class="chip">Inspiration</span>' : '');
-  h += '<span class="chip"' + (c.exhaustion ? ' style="color:var(--warn)" title="' + esc(exhaustionText(c)) + ' A long rest removes one level."' : '') + '>Exhaustion ' + (c.exhaustion || 0) +
+  h += '<span class="chip"' + (c.exhaustion ? ' style="color:var(--warn)" title="' + esc(exhaustionText(c)) + ' A long rest removes one level."' : '') + '><button class="link" style="color:inherit" title="What each level does" onclick="showDetails(\'exhaustion\', \'Exhaustion\')">Exhaustion ' + (c.exhaustion || 0) + '</button>' +
     '<button class="edit" ' + (c.exhaustion ? '' : 'disabled ') + 'onclick="send({op:\'exhaustion\', level:' + ((c.exhaustion || 0) - 1) + '})">−</button>' +
     '<button class="edit" ' + ((c.exhaustion || 0) >= 6 ? 'disabled ' : '') + 'onclick="send({op:\'exhaustion\', level:' + ((c.exhaustion || 0) + 1) + '})">+</button></span>';
   if (c.concentration) h += '<span class="chip" title="Concentrating (another concentration spell, 0 HP or being incapacitated ends it)">◈ ' + esc(c.concentration) +
@@ -695,6 +695,23 @@ function addTableEffect(sel) {
 }
 
 const EXH14 = ['Disadvantage on ability checks', 'Speed halved', 'Disadvantage on attack rolls and saving throws', 'Hit point maximum halved', 'Speed reduced to 0'];
+// What each exhaustion level does in the character's edition, the current level highlighted.
+function exhaustionLevels(c) {
+  const n = c.exhaustion || 0;
+  const rows = [];
+  for (let l = 1; l <= 6; l++)
+    rows.push(l === 6 ? 'Death' : c.edition === 2024 ? '−' + 2 * l + ' to d20 tests (checks, attacks, saves); speed −' + 5 * l + ' ft.'
+                                 : EXH14[l - 1] + (l > 1 ? ' (plus the levels above)' : ''));
+  let h = '<p>' + (c.edition === 2024 ? 'Exhaustion (2024 rules): the effects grow with each level.' : 'Exhaustion (2014 rules): each level adds its effect to the ones before.') +
+          ' Finishing a long rest removes one level' + (c.edition === 2024 ? '' : ' (if you have eaten and drunk)') + '.</p><table><tr><th>Level</th><th>Effect</th></tr>';
+  rows.forEach((r, i) => h += '<tr' + (i + 1 === n ? ' style="background:var(--accent);color:var(--onaccent);font-weight:600"' : i + 1 < n && c.edition !== 2024 ? ' style="font-weight:600"' : '') +
+                         '><td>' + (i + 1) + '</td><td>' + esc(r) + '</td></tr>');
+  h += '</table>';
+  h += n ? '<p>You have <b>' + n + '</b> level' + (n > 1 ? 's' : '') + ' of exhaustion.</p>' : '<p class="muted">You are not exhausted.</p>';
+  if (own) h += '<div class="row"><button ' + (n ? '' : 'disabled ') + 'onclick="send({op:\'exhaustion\', level:' + (n - 1) + '})">− Remove a level</button>' +
+                '<button ' + (n >= 6 ? 'disabled ' : '') + 'onclick="send({op:\'exhaustion\', level:' + (n + 1) + '})">+ Add a level</button></div>';
+  return h;
+}
 function exhaustionText(c) {
   const n = c.exhaustion || 0;
   if (n >= 6) return 'Exhaustion 6: death.';
@@ -1031,6 +1048,8 @@ function detailsDrawer(c, d) {
                  (it.notes ? md(it.notes) : '');
     const t = it && it.description ? it.description : strip((sheet.itemText || {})[n]);
     h += t ? md(t) : (it && it.notes ? '' : '<p class="muted">No description for this item.</p>');
+  } else if (k === 'exhaustion') {
+    h += exhaustionLevels(c);
   } else if (k === 'condition') {
     const t = (sheet.conditionText || {})[n] || condText[n];
     h += t ? md(strip(t)) : '<p class="muted">No rules text.</p>';

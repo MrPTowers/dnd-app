@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.24 - 2026-12-05
+
+- Player page: click Exhaustion to see what each level does in the character's edition. 2014 levels stack; 2024 is −2 per level to d20 tests and −5 ft. speed. The current level is highlighted, with buttons to add or remove one (#218).
+
 ## 0.38.23 - 2026-12-05
 
 - Player page: the "d20 rolls" row above Abilities is gone. Normal / Advantage / Disadvantage and "Roll in TaleSpire" ("Roll in the dice tray" in the Symbiote) now live in the Dice sidebar. While advantage or disadvantage is on, a badge next to Abilities shows it and clears it with a click. The theme switch is a small icon in the sheet header (◐ auto, ☀ light, ☾ dark) (#217).
