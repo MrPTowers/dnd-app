@@ -3639,9 +3639,11 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const char* shortLabel = ICON_FA_MUG_HOT "  Short rest";
     const char* longLabel = ICON_FA_BED "  Long rest";
     const float icon = ImGui::GetFrameHeight();
-    const int icons = 4 + (c.playerChanges.empty() ? 0 : 1);
+    // Feed, edit, snapshots, PDF, settings and the player link (plus player changes): keep in step with the
+    // buttons below, or the last ones end up past the window's edge.
+    const int icons = 6 + (c.playerChanges.empty() ? 0 : 1);
     const float width = ImGui::CalcTextSize(shortLabel).x + ImGui::CalcTextSize(longLabel).x + st.FramePadding.x * 4 +
-                        icons * (icon + st.ItemSpacing.x) + st.ItemSpacing.x * 2;
+                        icons * (icon + st.ItemSpacing.x) + st.ItemSpacing.x * 3;
     // On the name's row, so a long class line below never runs under them.
     ImGui::SetCursorPos(
         ImVec2(std::max(d + em * 8, ImGui::GetWindowWidth() - width - st.WindowPadding.x), st.WindowPadding.y));

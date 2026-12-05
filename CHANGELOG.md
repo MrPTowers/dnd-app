@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.42.3 - 2026-12-05
+
+- Characters: the Player link button (the chain icon at the right end of the sheet header) is back in view. The header saved room for four icons, but Export PDF, Snapshots and Character settings brought it to six, so the last one, the link, was pushed past the window edge. The header now leaves room for all of them.
+
 ## 0.42.2 - 2026-12-05
 
 - Battle map: fog of war. The Fog tool turns it on; paint to reveal squares, and hold Shift to hide them again. The brush size goes from a single square to a 6-square radius. "Hide all" covers the map and "Reveal all" turns the fog off. You see the fog dimmed, with every token; players will see it solid once the map reaches their screens (next). The revealed squares are saved with the map (#308).
