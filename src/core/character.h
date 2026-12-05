@@ -147,6 +147,20 @@ struct CharacterFeature {
     std::string text;
 };
 
+// Per-character optional rules, like D&D Beyond's character settings (the DM sets them in the app; the
+// player page follows them).
+struct CharacterSettings {
+    std::string hpType;           // level-up hit points: "" = the player picks, "fixed" (average), "rolled"
+    bool coinWeight = false;      // coins weigh 1 lb per 50 in the carried weight
+    std::string encumbrance;      // "" = the campaign's choice, "off", "on" (capacity), "variant" (5x / 10x STR)
+    bool multiclassRules = false; // a new class needs 13 in its abilities (and in the current classes')
+    int abilityCap = 20;          // the highest an ability score goes with Ability Score Improvements
+    bool operator==(const CharacterSettings& o) const {
+        return hpType == o.hpType && coinWeight == o.coinWeight && encumbrance == o.encumbrance &&
+               multiclassRules == o.multiclassRules && abilityCap == o.abilityCap;
+    }
+};
+
 struct CharacterResource {
     std::string name; // "Rage"
     int max = 1;
@@ -267,7 +281,8 @@ struct Character {
     std::vector<CharacterItem> items;
     std::vector<CharacterInfusion> infusions;
     std::vector<std::string> masteries; // 2024 Weapon Mastery: the weapons picked ("Longsword")
-    std::array<int, 5> coins{};         // cp, sp, ep, gp, pp
+    CharacterSettings settings;
+    std::array<int, 5> coins{}; // cp, sp, ep, gp, pp
     std::vector<CharacterFeature> features;
     std::string notes;                 // the player's notes / backstory (markdown)
     std::string dmNotes;               // the DM's private notes (secrets, hooks): never sent to the player pages
@@ -360,8 +375,16 @@ std::string spellCasterKind(const Character& c, const CharacterSpell& spell);
 int preparedSpellCount(const std::string& className, int classLevel, int abilityModifier);
 // Artificer infusions: {known, infused items at once} by Artificer level (2: 4/2 ... 18: 12/6); {0, 0} without.
 std::pair<int, int> infusionLimits(const Character& c);
-// The weight the character carries: every item except what's inside a weightless container (at any depth).
+// The weight the character carries: every item except what's inside a weightless container (at any depth),
+// plus the coins at 50 per lb when the character's settings count them.
 double carriedWeight(const Character& c);
+// Encumbrance under the character's settings (`campaignOn`: the campaign tracks it): 0 = not tracked, 1 =
+// carrying capacity only (15 x STR), 2 = variant (encumbered over 5 x STR, heavily over 10 x STR).
+int encumbranceMode(const Character& c, bool campaignOn);
+// Multiclassing requirements (13 in the ability; "str|dex" = either): "Wizard" -> {"int"}, "Fighter" ->
+// {"str|dex"}, "Monk" -> {"dex", "wis"}; empty for an unknown class.
+std::vector<std::string> multiclassRequirements(const std::string& className);
+bool meetsMulticlassRequirements(const Character& c, const std::string& className);
 // The weight inside a container (by name; nested containers count their contents unless weightless), and the
 // number of items in it.
 double containerContentsWeight(const Character& c, const std::string& container);

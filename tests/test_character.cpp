@@ -597,3 +597,25 @@ TEST(character_containers) {
     CHECK(back && back->items[2].container == "Backpack");
     CHECK(ok(R"({"op":"removeItem","index":0})") && c.items[1].container.empty() && c.items[2].container.empty());
 }
+
+TEST(character_settings) {
+    dnd::Character c;
+    CHECK(dnd::encumbranceMode(c, false) == 0 && dnd::encumbranceMode(c, true) == 1);
+    c.settings.encumbrance = "variant";
+    CHECK(dnd::encumbranceMode(c, false) == 2);
+    c.settings.encumbrance = "off";
+    CHECK(dnd::encumbranceMode(c, true) == 0);
+    c.coins = {0, 0, 0, 100, 0};
+    CHECK(dnd::carriedWeight(c) == 0);
+    c.settings.coinWeight = true;
+    CHECK(dnd::carriedWeight(c) == 2);
+    c.abilities = {14, 12, 10, 13, 10, 8};
+    c.settings.multiclassRules = true;
+    CHECK(dnd::meetsMulticlassRequirements(c, "Wizard") && dnd::meetsMulticlassRequirements(c, "Fighter"));
+    CHECK(!dnd::meetsMulticlassRequirements(c, "Monk") && dnd::multiclassRequirements("Monk").size() == 2);
+    c.settings.hpType = "rolled";
+    c.settings.abilityCap = 24;
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->settings == c.settings);
+    CHECK(dnd::characterToJson(dnd::Character{}).find("\"settings\"") == std::string::npos);
+}

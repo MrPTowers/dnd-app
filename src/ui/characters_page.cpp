@@ -1485,6 +1485,50 @@ void DrawSkills(SheetState& s, dnd::Character& c) {
         markDirty(s);
 }
 
+// Character settings, like D&D Beyond's: optional rules for one character. The DM sets them here; the
+// player page and its level up follow them.
+bool DrawCharacterSettings(dnd::CharacterSettings& set) {
+    const Palette& p = palette();
+    bool changed = false;
+    ImGui::TextUnformatted("Character settings");
+    ImGui::TextColored(p.textMuted, "Optional rules for this character; the player page follows them.");
+    ImGui::Separator();
+    const float w = ImGui::GetFontSize() * 14;
+    {
+        const char* labels[] = {"Player's choice", "Fixed (average)", "Rolled"};
+        const char* values[] = {"", "fixed", "rolled"};
+        int at = set.hpType == "fixed" ? 1 : set.hpType == "rolled" ? 2 : 0;
+        ImGui::SetNextItemWidth(w);
+        if (ImGui::Combo("Level-up hit points", &at, labels, 3)) {
+            set.hpType = values[at];
+            changed = true;
+        }
+        ui::Tooltip("What level up on the player page offers for new hit points");
+    }
+    {
+        const char* labels[] = {"Campaign setting", "Off", "Carrying capacity (15 x STR)", "Variant (5x / 10x STR)"};
+        const char* values[] = {"", "off", "on", "variant"};
+        int at = set.encumbrance == "off" ? 1 : set.encumbrance == "on" ? 2 : set.encumbrance == "variant" ? 3 : 0;
+        ImGui::SetNextItemWidth(w);
+        if (ImGui::Combo("Encumbrance", &at, labels, 4)) {
+            set.encumbrance = values[at];
+            changed = true;
+        }
+        ui::Tooltip("Variant: over 5 x STR lb is encumbered (speed -10 ft.), over 10 x STR heavily encumbered "
+                    "(speed -20 ft., disadvantage on STR, DEX and CON rolls and attacks)");
+    }
+    changed |= ImGui::Checkbox("Coins have weight (50 per lb)", &set.coinWeight);
+    changed |= ImGui::Checkbox("Multiclass requirements (13 in the class's abilities)", &set.multiclassRules);
+    ImGui::SetNextItemWidth(w);
+    if (ImGui::SliderInt("Ability score cap", &set.abilityCap, 10, 30)) changed = true;
+    ui::Tooltip("The highest an ability score goes with Ability Score Improvements at level up (normally 20)");
+    if (!(set == dnd::CharacterSettings{}) && ImGui::SmallButton("Reset to the defaults")) {
+        set = dnd::CharacterSettings{};
+        changed = true;
+    }
+    return changed;
+}
+
 // Proficiencies & Training, like D&D Beyond's panel: always on the main sheet (edited on the Features tab).
 void DrawProficiencies(const dnd::Character& c) {
     const Palette& p = palette();
@@ -2647,12 +2691,19 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
     const double weight = dnd::carriedWeight(c);
     int attuned = 0;
     for (const auto& item : c.items) attuned += item.attuned ? 1 : 0;
-    if (s.encumbrance) {
-        const int capacity = c.abilities[dnd::Str] * 15;
+    if (const int mode = dnd::encumbranceMode(c, s.encumbrance); mode > 0) {
+        const int str = c.abilities[dnd::Str], capacity = str * 15;
         if (weight > capacity)
             ImGui::TextColored(p.danger,
                                ICON_FA_TRIANGLE_EXCLAMATION "  Carrying %.1f lb of %d lb: over the carrying capacity",
                                weight, capacity);
+        else if (mode == 2 && weight > str * 10)
+            ImGui::TextColored(p.danger,
+                               ICON_FA_TRIANGLE_EXCLAMATION "  Carrying %.1f lb: heavily encumbered (speed -20 ft., "
+                                                            "disadvantage on STR, DEX and CON rolls and attacks)",
+                               weight);
+        else if (mode == 2 && weight > str * 5)
+            ImGui::TextColored(p.warning, "Carrying %.1f lb: encumbered (speed -10 ft.)", weight);
         else
             ImGui::TextColored(p.textMuted, "Carrying %.1f lb of %d lb (STR x 15)", weight, capacity);
         ImGui::SameLine(0, ImGui::GetFontSize() * 1.5f);
@@ -3442,6 +3493,14 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     if (ui::IconButton(s.editing ? ICON_FA_CHECK : ICON_FA_PEN, s.editing ? "Done editing" : "Edit the sheet",
                        s.editing))
         s.editing = !s.editing;
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_SLIDERS, "Character settings: optional rules for this character",
+                       !(c.settings == dnd::CharacterSettings{})))
+        ImGui::OpenPopup("character_settings");
+    if (ImGui::BeginPopup("character_settings")) {
+        if (DrawCharacterSettings(c.settings)) markDirty(s);
+        ImGui::EndPopup();
+    }
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_LINK, "Player link: the player's own page for this character", !c.playerToken.empty()))
         ImGui::OpenPopup("player_link");
