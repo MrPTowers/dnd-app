@@ -959,7 +959,7 @@ function manageMaxLevel(c) {
 // How a class gets its spells, as on D&D Beyond: "prepared" (Cleric, Druid, Paladin, Artificer: prepare
 // from the whole class list), "known" (Bard, Sorcerer, Warlock, Ranger: learn a set number; 2024 swaps
 // one on level-up), "spellbook" (Wizard: learns two a level, prepares from the book), or "".
-function casterKind(name) {
+function spellStyle(name) {
   const n = (name || '').toLowerCase();
   if (['cleric', 'druid', 'paladin', 'artificer'].includes(n)) return 'prepared';
   if (['bard', 'sorcerer', 'warlock', 'ranger'].includes(n)) return 'known';
@@ -967,7 +967,7 @@ function casterKind(name) {
   return '';
 }
 // A spell's caster kind: by its class, or the only class. Known casters' spells are always ready.
-function spellKind(c, s) { return casterKind(s.source) || (c.classes.length === 1 ? casterKind(c.classes[0].name) : ''); }
+function spellKind(c, s) { return spellStyle(s.source) || (c.classes.length === 1 ? spellStyle(c.classes[0].name) : ''); }
 function spellReady(c, s) { return s.level === 0 || s.prepared || s.alwaysPrepared || spellKind(c, s) === 'known'; }
 // Known casters: how many leveled spells they know at their level (2014 "known" table, 2024 prepared table).
 function knownLimit(k, info) {
@@ -1001,7 +1001,7 @@ function manageList(c) {
     if (!list || !list.length) continue;
     any = true;
     const info = (manage.data.classes || []).find(x => x.name.toLowerCase() === k.name.toLowerCase() && x.edition === c.edition);
-    const kind = casterKind(k.name), arg = j => esc(JSON.stringify(j));
+    const kind = spellStyle(k.name), arg = j => esc(JSON.stringify(j));
     const ofClass = s => s.level > 0 && !s.alwaysPrepared && (single || (s.source || '').toLowerCase() === k.name.toLowerCase());
     const counted = kind === 'known' ? c.spells.filter(ofClass) : c.spells.filter(s => ofClass(s) && s.prepared);
     const count = counted.length, limit = kind === 'known' ? knownLimit(k, info) : preparedLimit(c, k, info);
@@ -1793,7 +1793,7 @@ function spellNeeds(info) {
   // Prepared casters (Cleric, Druid...) learn no spells: they prepare from the class list. Known casters
   // learn as their table grows; a Wizard copies two a level into the spellbook.
   let spells = 0;
-  const kind = k ? casterKind(k.name) : '';
+  const kind = k ? spellStyle(k.name) : '';
   if (kind === 'spellbook') spells = info.level === 1 ? 6 : 2;
   else if (kind === 'known' && k.known) spells = diff(k.known);
   else if (kind === 'known' && k.prepared && k.prepared.table) spells = diff(k.prepared.table);
@@ -2198,7 +2198,7 @@ function bldChoose(n, k) {
   if (box.kind === 'species') d.subrace = '';
   builderSave(); render();
 }
-function detailsCard(e, extra) {
+function bldDetailsCard(e, extra) {
   let h = '<div class="card"><h3>' + esc(e.name) + ' <span class="muted small">' + esc(e.source) + '</span></h3>';
   if (e.facts && e.facts.length) h += '<p class="small">' + e.facts.map(([k, v]) => '<b>' + esc(k) + ':</b> ' + esc(v)).join('<br>') + '</p>';
   if (extra) h += extra;
@@ -2419,7 +2419,7 @@ function classInfo(c) {
       out.expertise = picked('class.expertise');
       handled.add(f.name);
     } else if (/^Ability Score Improvement$/.test(f.name) && !f.from) {
-      const id = 'class.asi.' + f.level, a = asiPick(c, id, 'Level ' + f.level + ': Ability Score Improvement', level);
+      const id = 'class.asi.' + f.level, a = bldAsiPick(c, id, 'Level ' + f.level + ': Ability Score Improvement', level);
       out.html += a.html;
       for (const [x, v] of Object.entries(a.bonus)) out.bonus[x] = (out.bonus[x] || 0) + v;
       if (a.feat) { out.feats.push(a.feat); if (a.choices) out.featChoices.push(a.choices); }
@@ -2467,7 +2467,7 @@ function classInfo(c) {
   return out;
 }
 // An Ability Score Improvement: +2 to one score, +1 to two, or a feat (with its own choices).
-function asiPick(c, id, title, level) {
+function bldAsiPick(c, id, title, level) {
   const out = {html:'', bonus:{}, feat:null, choices:null};
   const opts = KEYS.map((x, i) => [x, ABIL[i]]);
   out.html += pickBox(id + '.mode', title, [['2', '+2 to one score'], ['11', '+1 to two scores'], ['feat', 'A feat']], 1);
@@ -2883,7 +2883,7 @@ function spellsInfo(c, ci, abilities) {
   const top = Math.max(slots.reduce((t, n, i) => n > 0 ? i + 1 : t, 0), pact ? pact.level : 0);
   const at = (arr) => Array.isArray(arr) ? arr[Math.min(level, arr.length) - 1] || 0 : 0;
   out.need.cantrips = at(k.cantrips);
-  const ck = casterKind(k.name);
+  const ck = spellStyle(k.name);
   if (ck === 'spellbook' && top > 0) out.need.spells = 6 + 2 * (level - 1); // a Wizard's starting spellbook
   else if (Array.isArray(k.known)) out.need.spells = at(k.known);
   else if (k.prepared && k.prepared.table) out.need.spells = at(k.prepared.table);
@@ -3026,17 +3026,17 @@ function builderStepBody(c, step) {
     if (ci.k) {
       const facts = [['Hit Die', 'd' + (ci.k.hitDie || 8)], ['Saving Throws', ci.saves.map(k => ABIL[KEYS.indexOf(k)]).join(', ')],
         ['Armor', ci.armor.join(', ') || 'None'], ['Weapons', ci.weapons.join(', ') || 'None']];
-      h += detailsCard({name:ci.k.name, source:ci.k.source, facts}, ci.html);
+      h += bldDetailsCard({name:ci.k.name, source:ci.k.source, facts}, ci.html);
     }
     return h;
   }
   if (step === 'background') {
     const bi = backgroundInfo(c);
-    return builderList('background', builderBackgrounds(c), 'backgrounds') + (bi.e ? detailsCard(bi.e, bi.html) : '');
+    return builderList('background', builderBackgrounds(c), 'backgrounds') + (bi.e ? bldDetailsCard(bi.e, bi.html) : '');
   }
   if (step === 'species') {
     const si = speciesInfo(c);
-    return builderList('species', builderSpecies(c), 'species') + (si.e ? detailsCard(si.e, si.html + (si.sub && si.sub.text ? '<details><summary class="small">' + esc(si.sub.name) + '</summary><div class="small">' + md(si.sub.text) + '</div></details>' : '')) : '');
+    return builderList('species', builderSpecies(c), 'species') + (si.e ? bldDetailsCard(si.e, si.html + (si.sub && si.sub.text ? '<details><summary class="small">' + esc(si.sub.name) + '</summary><div class="small">' + md(si.sub.text) + '</div></details>' : '')) : '');
   }
   if (step === 'abilities') return abilitiesStep(c);
   if (step === 'equipment') return equipmentStep(c);

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include <set>
 #include <string>
 
 namespace {
@@ -609,4 +610,18 @@ TEST(player_sheet_spellbook_copy) {
     CHECK(r.valid && c.spells.size() == 1 && !c.spells[0].prepared && c.spells[0].source == "Wizard");
     CHECK(dnd::applyPlayerAction(c, R"({"op":"prepare","name":"Shield","prepared":true})").valid &&
           c.spells[0].prepared);
+}
+
+// Two top-level functions with one name: the later silently replaces the earlier (that broke the Spells tab).
+TEST(player_page_has_no_duplicate_functions) {
+    const std::string page = dnd::playerPageHtml();
+    std::set<std::string> seen;
+    std::string duplicates;
+    for (std::size_t at = page.find("\nfunction "); at != std::string::npos; at = page.find("\nfunction ", at + 1)) {
+        const std::size_t start = at + 10, end = page.find('(', start);
+        const std::string name = page.substr(start, end - start);
+        if (!seen.insert(name).second) duplicates += name + " ";
+    }
+    if (!duplicates.empty()) std::printf("duplicate page functions: %s\n", duplicates.c_str());
+    CHECK(duplicates.empty());
 }
