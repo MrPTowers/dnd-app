@@ -1045,6 +1045,7 @@ std::string characterToJson(const Character& c) {
     if (!c.concentration.empty()) j["concentration"] = c.concentration;
     if (c.exhaustion > 0) j["exhaustion"] = c.exhaustion;
     if (c.trackAmmo) j["trackAmmo"] = true;
+    if (!c.diceColor.empty()) j["diceColor"] = c.diceColor;
     j["speed"] = c.speed;
     j["initiative"] =
         c.initiativeOverride ? nlohmann::ordered_json(*c.initiativeOverride) : nlohmann::ordered_json(nullptr);
@@ -1216,6 +1217,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
     read(j, "concentration", c.concentration);
     read(j, "exhaustion", c.exhaustion);
     read(j, "trackAmmo", c.trackAmmo);
+    read(j, "diceColor", c.diceColor);
     c.exhaustion = std::clamp(c.exhaustion, 0, 6);
     c.maxHpChange = std::clamp(c.maxHpChange, -9999, 9999);
     c.hp = c.currentMaxHp();
