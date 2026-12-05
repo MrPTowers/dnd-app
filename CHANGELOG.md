@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.1 - 2026-12-05
+
+- Sheets: 2024 Weapon Mastery, modeled on D&D Beyond. Proficiencies & Training shows the weapons you mastered with their property (Vex, Topple, Sap...); hover one for its rule. Fighters get 3-6 picks, Barbarians 2-4, and Paladins, Rangers and Rogues 2. On the player page, Change picks them from the mastery weapons; in the app, use edit mode (Features tab, Weapon masteries). Weapon attacks show "Mastery: Vex" under the name, and the details sidebar has the rule. The attack is matched to its weapon by name, so "+1 Longsword" and "Crossbow, Light" work. Builder characters now keep their picks as masteries, and older ones move over when loaded. D&D Beyond imports don't bring masteries yet; pick them on the sheet (#239).
+- Cloud worker version 15 handles mastery picks while the app is closed (#239).
+
 ## 0.38.32 - 2026-12-05
 
 - Artificers: an Infusions view in the inventory, on the player page and in the app. Learn infusions from the 5etools list; ones above your Artificer level are locked. Put each in one of your items, or end it. The known and infused-item limits follow your level (2: 4 known, 2 infused ... 18: 12 and 6), and one item holds one infusion. Click an infusion for its rules. Removing an item ends its infusion. This finishes #297.

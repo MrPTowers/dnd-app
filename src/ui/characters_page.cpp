@@ -1513,6 +1513,23 @@ void DrawProficiencies(const dnd::Character& c) {
         ImGui::SameLine();
         ImGui::TextWrapped("%s", text.c_str());
     }
+    // 2024 Weapon Mastery: the weapons picked and their properties (edited on the Features tab).
+    if (const int limit = dnd::masteryLimit(c); c.edition == 2024 && (limit > 0 || !c.masteries.empty())) {
+        ImGui::TextColored(p.textMuted, "Weapon Mastery (%d / %d):", static_cast<int>(c.masteries.size()), limit);
+        if (c.masteries.empty()) {
+            ImGui::SameLine();
+            ImGui::TextColored(p.textMuted, "none picked");
+        }
+        for (std::size_t i = 0; i < c.masteries.size(); ++i) {
+            const std::string& w = c.masteries[i];
+            const std::string property = dnd::weaponMasteryProperty(w);
+            ImGui::SameLine();
+            ImGui::TextUnformatted(
+                (w + (property.empty() ? "" : " (" + property + ")") + (i + 1 < c.masteries.size() ? "," : ""))
+                    .c_str());
+            if (!property.empty()) ui::Tooltip((property + ": " + dnd::masteryRule(property)).c_str());
+        }
+    }
     ui::EndCard();
 }
 
@@ -1816,7 +1833,12 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 if (ImGui::Selectable(a.name.c_str(), s.detailKind == "attack" && s.detailName == a.name, 0,
                                       ImVec2(ImGui::CalcTextSize(a.name.c_str()).x, 0)))
                     OpenDetails(s, "attack", a.name);
-                if (a.toHit.rfind("DC", 0) != 0) ImGui::TextColored(p.textMuted, "Weapon");
+                if (a.toHit.rfind("DC", 0) != 0) {
+                    const std::string mastery = dnd::attackMastery(c, a);
+                    ImGui::TextColored(p.textMuted, "%s",
+                                       mastery.empty() ? "Weapon" : ("Weapon \xc2\xb7 Mastery: " + mastery).c_str());
+                    if (!mastery.empty()) ui::Tooltip((mastery + ": " + dnd::masteryRule(mastery)).c_str());
+                }
                 ImGui::TableNextColumn();
                 ImGui::TextColored(p.textMuted, "%s", a.range.c_str());
                 ImGui::TableNextColumn();
@@ -2773,6 +2795,12 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         EditList(s, "Resistances", c.resistances);
         EditList(s, "Immunities", c.immunities);
         EditList(s, "Vulnerabilities", c.vulnerabilities);
+        if (c.edition == 2024) {
+            EditList(s, "Weapon masteries", c.masteries);
+            ui::Tooltip(("Weapons the character mastered (up to " + std::to_string(dnd::masteryLimit(c)) +
+                         "), comma-separated: Longsword, Shortbow")
+                            .c_str());
+        }
     }
     ImGui::Spacing();
     if (!s.editing && c.features.size() > 6)
@@ -4461,6 +4489,8 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
                 ImGui::Text("To hit %s  \xc2\xb7  Damage %s", it->toHit.c_str(), it->damage.c_str());
                 if (!it->range.empty()) ImGui::TextColored(p.textMuted, "Range %s", it->range.c_str());
                 if (!it->notes.empty()) ImGui::TextWrapped("%s", it->notes.c_str());
+                if (const std::string mastery = dnd::attackMastery(c, *it); !mastery.empty())
+                    ImGui::TextWrapped("Mastery: %s. %s", mastery.c_str(), dnd::masteryRule(mastery).c_str());
                 ImGui::Separator();
             }
         } else {

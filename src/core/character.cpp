@@ -1108,6 +1108,7 @@ std::string characterToJson(const Character& c) {
         for (const auto& x : c.infusions) inf.push_back({{"name", x.name}, {"item", x.item}});
         j["infusions"] = inf;
     }
+    if (!c.masteries.empty()) j["masteries"] = c.masteries;
     j["coins"] = {{"cp", c.coins[0]}, {"sp", c.coins[1]}, {"ep", c.coins[2]}, {"gp", c.coins[3]}, {"pp", c.coins[4]}};
     nlohmann::ordered_json features = nlohmann::ordered_json::array();
     for (const auto& f : c.features) features.push_back({{"name", f.name}, {"source", f.source}, {"text", f.text}});
@@ -1300,6 +1301,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
                 if (auto e = effectsFromJson(json::array({i["effect"]})); !e.empty()) ci.effect = e[0];
             c.items.push_back(ci);
         }
+    read(j, "masteries", c.masteries);
     if (j.contains("infusions") && j["infusions"].is_array())
         for (const auto& x : j["infusions"]) {
             if (!x.is_object()) continue;
@@ -1321,6 +1323,20 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(f, "text", cf.text);
             c.features.push_back(cf);
         }
+    // Characters from the builder before 0.39.1 kept their mastery picks as a feature's text.
+    if (c.masteries.empty())
+        for (auto f = c.features.begin(); f != c.features.end(); ++f)
+            if (f->name == "Weapon Mastery choices") {
+                for (std::size_t start = 0; start <= f->text.size();) {
+                    std::size_t end = f->text.find(',', start);
+                    if (end == std::string::npos) end = f->text.size();
+                    if (const std::string w = attackWeapon(f->text.substr(start, end - start)); !w.empty())
+                        c.masteries.push_back(w);
+                    start = end + 1;
+                }
+                c.features.erase(f);
+                break;
+            }
     read(j, "notes", c.notes);
     read(j, "dmNotes", c.dmNotes);
     if (j.contains("journal") && j["journal"].is_array())
@@ -1809,6 +1825,125 @@ std::pair<int, int> infusionLimits(const Character& c) {
     if (level < 2) return {0, 0};
     const int step = level >= 18 ? 4 : level >= 14 ? 3 : level >= 10 ? 2 : level >= 6 ? 1 : 0;
     return {4 + 2 * step, 2 + step};
+}
+
+namespace {
+// The 2024 Player's Handbook weapons and their mastery properties.
+const std::vector<std::pair<const char*, const char*>>& masteryTable() {
+    static const std::vector<std::pair<const char*, const char*>> table = {{"Club", "Slow"},
+                                                                           {"Dagger", "Nick"},
+                                                                           {"Greatclub", "Push"},
+                                                                           {"Handaxe", "Vex"},
+                                                                           {"Javelin", "Slow"},
+                                                                           {"Light Hammer", "Nick"},
+                                                                           {"Mace", "Sap"},
+                                                                           {"Quarterstaff", "Topple"},
+                                                                           {"Sickle", "Nick"},
+                                                                           {"Spear", "Sap"},
+                                                                           {"Dart", "Vex"},
+                                                                           {"Light Crossbow", "Slow"},
+                                                                           {"Shortbow", "Vex"},
+                                                                           {"Sling", "Slow"},
+                                                                           {"Battleaxe", "Topple"},
+                                                                           {"Flail", "Sap"},
+                                                                           {"Glaive", "Graze"},
+                                                                           {"Greataxe", "Cleave"},
+                                                                           {"Greatsword", "Graze"},
+                                                                           {"Halberd", "Cleave"},
+                                                                           {"Lance", "Topple"},
+                                                                           {"Longsword", "Sap"},
+                                                                           {"Maul", "Topple"},
+                                                                           {"Morningstar", "Sap"},
+                                                                           {"Pike", "Push"},
+                                                                           {"Rapier", "Vex"},
+                                                                           {"Scimitar", "Nick"},
+                                                                           {"Shortsword", "Vex"},
+                                                                           {"Trident", "Topple"},
+                                                                           {"Warhammer", "Push"},
+                                                                           {"War Pick", "Sap"},
+                                                                           {"Whip", "Slow"},
+                                                                           {"Blowgun", "Vex"},
+                                                                           {"Hand Crossbow", "Vex"},
+                                                                           {"Heavy Crossbow", "Push"},
+                                                                           {"Longbow", "Slow"},
+                                                                           {"Musket", "Slow"},
+                                                                           {"Pistol", "Vex"}};
+    return table;
+}
+bool hasWord(const std::string& text, const std::string& word) {
+    for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1)) {
+        const bool before = at == 0 || !std::isalpha(static_cast<unsigned char>(text[at - 1]));
+        const std::size_t end = at + word.size();
+        const bool after = end >= text.size() || !std::isalpha(static_cast<unsigned char>(text[end]));
+        if (before && after) return true;
+    }
+    return false;
+}
+} // namespace
+
+std::string weaponMasteryProperty(const std::string& weapon) {
+    const std::string l = toLower(trim(weapon));
+    for (const auto& [name, property] : masteryTable())
+        if (toLower(name) == l) return property;
+    return "";
+}
+
+std::string masteryRule(const std::string& property) {
+    static const std::map<std::string, std::string> rules = {
+        {"Cleave", "Hit a creature with a melee attack: make an attack roll against a second creature within 5 feet "
+                   "of it and within your reach. On a hit it takes the weapon's damage, without your ability modifier "
+                   "unless that's negative. Once per turn."},
+        {"Graze", "Miss a creature: it takes damage equal to the ability modifier you used for the attack (the "
+                  "weapon's damage type)."},
+        {"Nick", "The extra attack from the Light property is part of the Attack action instead of a Bonus Action. "
+                 "Once per turn."},
+        {"Push", "Hit a creature: push it up to 10 feet straight away from you if it's Large or smaller."},
+        {"Sap", "Hit a creature: it has Disadvantage on its next attack roll before the start of your next turn."},
+        {"Slow", "Hit and deal damage: the creature's Speed drops by 10 feet until the start of your next turn (not "
+                 "more than 10 feet from several hits)."},
+        {"Topple", "Hit a creature: it makes a Constitution save (DC 8 + the attack's ability modifier + your "
+                   "Proficiency Bonus) or has the Prone condition."},
+        {"Vex", "Hit and deal damage: you have Advantage on your next attack roll against that creature before the "
+                "end of your next turn."}};
+    const auto it = rules.find(property);
+    return it == rules.end() ? "" : it->second;
+}
+
+int masteryLimit(const Character& c) {
+    if (c.edition != 2024) return 0;
+    int total = 0;
+    for (const auto& k : c.classes) {
+        const std::string n = toLower(k.name);
+        if (n == "fighter")
+            total += k.level >= 16 ? 6 : k.level >= 10 ? 5 : k.level >= 4 ? 4 : 3;
+        else if (n == "barbarian")
+            total += k.level >= 10 ? 4 : k.level >= 4 ? 3 : 2;
+        else if (n == "paladin" || n == "ranger" || n == "rogue")
+            total += 2;
+    }
+    return total;
+}
+
+std::string attackWeapon(const std::string& attackName) {
+    std::string l = toLower(attackName);
+    // D&D Beyond's "Crossbow, Light" -> "light crossbow".
+    if (const auto comma = l.find(','); comma != std::string::npos)
+        l += " " + trim(l.substr(comma + 1)) + " " + trim(l.substr(0, comma));
+    std::string best;
+    for (const auto& entry : masteryTable()) {
+        const std::string name = entry.first;
+        if (name.size() > best.size() && hasWord(l, toLower(name))) best = name;
+    }
+    return best;
+}
+
+std::string attackMastery(const Character& c, const CharacterAttack& attack) {
+    if (c.edition != 2024 || c.masteries.empty()) return "";
+    const std::string weapon = attackWeapon(attack.name);
+    if (weapon.empty()) return "";
+    for (const auto& m : c.masteries)
+        if (toLower(trim(m)) == toLower(weapon)) return weaponMasteryProperty(weapon);
+    return "";
 }
 
 } // namespace dnd

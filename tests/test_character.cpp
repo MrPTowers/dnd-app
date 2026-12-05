@@ -537,3 +537,30 @@ TEST(character_artificer_infusions) {
     CHECK(ok(R"({"op":"removeItem","index":0})") && c.infusions[0].item.empty());
     CHECK(ok(R"({"op":"infusion","forget":3})") && c.infusions.size() == 3);
 }
+
+TEST(character_weapon_mastery) {
+    dnd::Character c;
+    c.edition = 2024;
+    c.classes = {{"Fighter", "", 4, 10, 0}, {"Rogue", "", 1, 8, 0}};
+    CHECK(dnd::masteryLimit(c) == 6);
+    CHECK(dnd::weaponMasteryProperty("longsword") == "Sap" && dnd::weaponMasteryProperty("Torch").empty());
+    CHECK(dnd::attackWeapon("+1 Longsword") == "Longsword");
+    CHECK(dnd::attackWeapon("Crossbow, Light") == "Light Crossbow");
+    CHECK(dnd::attackWeapon("Light Hammer") == "Light Hammer" && dnd::attackWeapon("Spiked Armor").empty());
+    CHECK(!dnd::masteryRule("Topple").empty());
+    const auto ok = [&](const char* body) { return dnd::applyPlayerAction(c, body).valid; };
+    CHECK(ok(R"({"op":"masteries","list":["longsword","Light Crossbow"]})"));
+    CHECK(c.masteries.size() == 2 && c.masteries[0] == "Longsword");
+    CHECK(!ok(R"({"op":"masteries","list":["Torch"]})") && !ok(R"({"op":"masteries","list":["Dagger","dagger"]})"));
+    CHECK(!ok(R"({"op":"masteries","list":["Club","Dagger","Mace","Sickle","Spear","Dart","Whip"]})"));
+    const dnd::CharacterAttack sword{"Longsword, +1", "+7", "1d8+5 slashing", "5 ft.", ""};
+    CHECK(dnd::attackMastery(c, sword) == "Sap");
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->masteries == c.masteries);
+    c.masteries.clear();
+    c.features = {{"Weapon Mastery choices", "Fighter 1", "Greatsword, Handaxe, Longbow"}};
+    const auto old = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(old && old->masteries.size() == 3 && old->masteries[2] == "Longbow" && old->features.empty());
+    c.edition = 2014;
+    CHECK(dnd::masteryLimit(c) == 0 && dnd::attackMastery(c, sword).empty());
+}
