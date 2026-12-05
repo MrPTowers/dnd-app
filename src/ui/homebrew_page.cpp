@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <functional>
 #include <future>
@@ -2640,7 +2641,10 @@ void DrawEditor(ToolContext& ctx, PageState& s, WorldBrew& b) {
         DrawMonsterCard(ctx, e.monsters.front(), e.monsters.front().name);
     else if (e.preview && !e.preview->entries.empty()) {
         if (e.prop == "magicvariant")
-            ImGui::TextColored(p.textMuted, "Makes %zu items, like this one:", e.preview->entries.size());
+            ImGui::TextColored(p.textMuted,
+                               "A generic variant: it makes %zu items from the base items it applies to. One of them, "
+                               "for example:",
+                               e.preview->entries.size());
         DrawReferenceEntry(ctx, e.preview->entries.front());
     } else if (e.prop == "magicvariant" && e.error.empty())
         ui::EmptyState(ICON_FA_EYE,
@@ -2659,43 +2663,87 @@ void DrawKind(ToolContext& ctx, PageState& s, WorldBrew& b, int k) {
     ImGui::TableSetupColumn("list", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 14);
     ImGui::TableSetupColumn("editor", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableNextColumn();
-    if (ImGui::Button((ICON_FA_PLUS "  New " + singular(prop)).c_str())) openEntry(s.editor, prop, -1, blank(prop));
-    if (prop != "magicvariant") {
-        ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_COPY "  Copy...")) {
+    // New: from scratch or from an existing entry (and, for items, a generic variant).
+    const std::string word = singular(prop);
+    if (ImGui::Button((ICON_FA_PLUS "  New " + word + "...").c_str())) ImGui::OpenPopup("new_entry");
+    ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 2), ImGuiCond_Appearing);
+    if (ImGui::BeginPopup("new_entry")) {
+        const float wrap = ImGui::GetFontSize() * 22;
+        const auto choice = [&](const char* label, const std::string& help) {
+            const bool picked = ImGui::Selectable(label);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+            ImGui::TextColored(p.textMuted, "%s", help.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::Spacing();
+            return picked;
+        };
+        if (choice(ICON_FA_FILE "  From scratch", "A blank " + word + " to fill in.")) {
+            openEntry(s.editor, prop, -1, blank(prop));
+            ImGui::CloseCurrentPopup();
+        }
+        if (choice(prop == "item" ? ICON_FA_COPY "  From a base item"
+                                  : (ICON_FA_COPY "  From an existing " + word).c_str(),
+                   prop == "item" ? "Copy one item to tweak, official or homebrew: a longsword that becomes your own "
+                                    "blade."
+                                  : "Copy any " + word + ", official or homebrew, and change what you like.")) {
             s.copy.open = true;
             s.copy.query.clear();
+            ImGui::CloseCurrentPopup();
         }
-        ui::Tooltip(("Start from any " + singular(prop) + ", official or homebrew").c_str());
+        if (prop == "item" &&
+            choice(ICON_FA_LAYER_GROUP "  A generic variant",
+                   "One change that applies to many base items, like \"+1 Weapon\" for every sword and axe, or "
+                   "\"Flame Tongue\" for any sword. The app makes the matching items for you.")) {
+            openEntry(s.editor, "magicvariant", -1, blank("magicvariant"));
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
     }
     DrawCopyPicker(s, prop);
     std::string& q = s.search[k];
     ui::SearchBox("##q", q);
     ImGui::BeginChild("##entries", ImVec2(0, 0));
-    std::vector<std::pair<std::string, int>> rows;
-    for (std::size_t i = 0; i < list.size(); ++i) {
-        const std::string name =
-            (prop == "subclass" ? list[i].value("className", "?") + ": " : std::string()) + list[i].value("name", "?");
-        if (q.empty() || dnd::toLower(name).find(dnd::toLower(dnd::trim(q))) != std::string::npos)
-            rows.emplace_back(name, static_cast<int>(i));
-    }
+    struct Row {
+        std::string name, prop;
+        int index;
+    };
+    std::vector<Row> rows;
+    const auto addRows = [&](const std::string& from) {
+        const json& entries = b.file.entries(from);
+        for (std::size_t i = 0; i < entries.size(); ++i) {
+            const std::string name = (from == "subclass" ? entries[i].value("className", "?") + ": " : std::string()) +
+                                     entries[i].value("name", "?");
+            if (q.empty() || dnd::toLower(name).find(dnd::toLower(dnd::trim(q))) != std::string::npos)
+                rows.push_back({name, from, static_cast<int>(i)});
+        }
+    };
+    addRows(prop);
+    if (prop == "item") addRows("magicvariant"); // items and generic variants share the tab
     std::sort(rows.begin(), rows.end(),
-              [](const auto& a, const auto& z) { return dnd::toLower(a.first) < dnd::toLower(z.first); });
-    for (const auto& [name, i] : rows)
-        if (ImGui::Selectable((name + "##" + std::to_string(i)).c_str(), s.editor.prop == prop && s.editor.index == i))
-            openEntry(s.editor, prop, i,
-                      dnd::featurePropOf(prop).empty() ? list[static_cast<std::size_t>(i)]
-                                                       : b.file.withFeatures(prop, i));
-    if (list.empty())
+              [](const Row& a, const Row& z) { return dnd::toLower(a.name) < dnd::toLower(z.name); });
+    for (const auto& r : rows) {
+        const bool selected = s.editor.prop == r.prop && s.editor.index == r.index;
+        if (ImGui::Selectable((r.name + "##" + r.prop + std::to_string(r.index)).c_str(), selected))
+            openEntry(s.editor, r.prop, r.index,
+                      dnd::featurePropOf(r.prop).empty() ? b.file.entries(r.prop)[static_cast<std::size_t>(r.index)]
+                                                         : b.file.withFeatures(r.prop, r.index));
+        if (r.prop == "magicvariant") {
+            ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize("variant").x);
+            ImGui::TextColored(p.textMuted, "variant");
+            ui::Tooltip("A generic variant: it applies to many base items");
+        }
+    }
+    if (rows.empty() && list.empty() && (prop != "item" || b.file.entries("magicvariant").empty()))
         ImGui::TextColored(p.textMuted, "No %s yet.",
                            dnd::toLower(dnd::workshopKinds()[static_cast<std::size_t>(k)].label).c_str());
     ImGui::EndChild();
     ImGui::TableNextColumn();
-    if (s.editor.prop == prop)
+    if (s.editor.prop == prop || (prop == "item" && s.editor.prop == "magicvariant"))
         DrawEditor(ctx, s, b);
     else
-        ui::EmptyState(ICON_FA_FLASK,
-                       ("Pick a " + singular(prop) + ", make a new one or copy one to start from.").c_str());
+        ui::EmptyState(ICON_FA_FLASK, (std::string(std::strchr("aeiou", singular(prop)[0]) ? "Pick an " : "Pick a ") +
+                                       singular(prop) + " or make a new one (from scratch or from an existing one).")
+                                          .c_str());
     ImGui::EndTable();
 }
 
@@ -2750,7 +2798,10 @@ void DrawHomebrewPage(ToolContext& ctx) {
     if (!ImGui::BeginTabBar("##homebrewtabs")) return;
     const auto& kinds = dnd::workshopKinds();
     for (int k = 0; k < static_cast<int>(kinds.size()); ++k) {
-        const std::size_t n = b.file.entries(kinds[static_cast<std::size_t>(k)].prop).size();
+        const std::string kindProp = kinds[static_cast<std::size_t>(k)].prop;
+        if (kindProp == "magicvariant") continue; // shown in the Items tab
+        const std::size_t n =
+            b.file.entries(kindProp).size() + (kindProp == "item" ? b.file.entries("magicvariant").size() : 0);
         const std::string label = std::string(kinds[static_cast<std::size_t>(k)].label) +
                                   (n ? " (" + std::to_string(n) + ")" : "") + "###" +
                                   kinds[static_cast<std::size_t>(k)].prop;

@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.28 - 2026-12-05
+
+- Homebrew: Items and Item variants are now one Items tab, with generic variants tagged "variant". A variant's preview says it makes many items and shows one of them as an example, so the name no longer looks stuck (#221).
+- Homebrew: every kind's "New..." asks how to start, in plain words: from scratch, or from an existing entry (official or homebrew). Items add "from a base item" and "a generic variant" ("+1 Weapon" for every sword and axe). This replaces the separate Copy button (#221).
+
 ## 0.38.27 - 2026-12-05
 
 - Sheets: a Proficiencies & Training box on the main sheet, like D&D Beyond's: Armor, Weapons, Tools and Languages ("None" when empty), plus senses. It sits under the skills on the player page and in the app, instead of at the bottom of the Features tab. Editing stays on the Features tab (#234).
