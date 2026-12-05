@@ -3909,8 +3909,23 @@ void CharactersTick() {
             sheet.ownerJson =
                 dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling, conditionText,
                                      s.encumbrance, s.critDouble, itemData, wildShapesFor(s, c));
-        if (!sheet.ownerJson.empty())
+        if (!sheet.ownerJson.empty()) {
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "handouts", HandoutsPageJson(c.name));
+            // Item and weapon descriptions for the details panel (5etools text, by name).
+            nlohmann::json itemText = nlohmann::json::object();
+            const auto addText = [&](const std::string& name) {
+                const std::string key = "item|" + name + "|" + std::to_string(c.edition);
+                auto cached = s.spellText.find(key);
+                if (cached == s.spellText.end()) {
+                    const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Item, name, c.edition);
+                    cached = s.spellText.emplace(key, entry ? dnd::referenceNoteText(*entry) : "").first;
+                }
+                if (!cached->second.empty()) itemText[name] = cached->second;
+            };
+            for (const auto& item : c.items) addText(item.name);
+            for (const auto& attack : c.attacks) addText(attack.name);
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "itemText", itemText.dump());
+        }
         party.push_back(std::move(sheet));
     }
     // What Level up on the player pages needs (rebuilt when the party's classes change).

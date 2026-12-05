@@ -1013,9 +1013,13 @@ function detailsDrawer(c, d) {
     const a = c.attacks.find(x => x.name === n);
     if (a) h += '<p>To hit <b>' + esc(a.toHit) + '</b> · Damage <b>' + esc(a.damage) + '</b>' + (a.range ? '<br><span class="muted">Range ' + esc(a.range) + '</span>' : '') + '</p>' +
                 (a.notes ? '<p>' + esc(a.notes) + '</p>' : '');
+    const t = strip((sheet.itemText || {})[n]);
+    if (t) h += md(t);
   } else if (k === 'item') {
     const it = (c.items || []).find(x => x.name === n);
     if (it) h += '<p>Quantity ' + it.quantity + (it.weight ? ' · ' + it.weight + ' lb' : '') + (it.equipped ? ' · equipped' : '') + (it.attuned ? ' · attuned' : '') + '</p>' + (it.notes ? md(it.notes) : '');
+    const t = strip((sheet.itemText || {})[n]);
+    h += t ? md(t) : (it && it.notes ? '' : '<p class="muted">No description for this item.</p>');
   } else if (k === 'condition') {
     const t = (sheet.conditionText || {})[n] || condText[n];
     h += t ? md(strip(t)) : '<p class="muted">No rules text.</p>';

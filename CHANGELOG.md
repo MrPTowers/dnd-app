@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.17 - 2026-12-05
+
+- Player page: clicking an item or a weapon attack opens the details panel with its description from the 5etools data, after its quantity, weight and notes (#298).
+
 ## 0.38.16 - 2026-12-05
 
 - A new Home page (#290):
