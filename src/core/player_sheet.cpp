@@ -190,6 +190,18 @@ table.spells th:nth-child(1) { width:30%; } table.spells th:nth-child(2) { width
 table.spells th:nth-child(4), table.spells th:nth-child(5) { width:12%; } table.spells th:nth-child(6) { width:16%; }
 table.spells select { max-width:100%; }
 @media (max-width:560px) { .wide { display:none; } }
+/* Phones: wide tables scroll sideways, rows wrap, tap targets are larger. */
+@media (max-width:560px) {
+  table { display:block; overflow-x:auto; }
+  button, select, input:not([type=checkbox]):not([type=radio]) { min-height:34px; }
+  .shown { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  .shown button { flex:none; }
+  .row { flex-wrap:wrap; }
+  .card { padding:10px; }
+  h1 { font-size:1.4em; }
+  .pickbox .opt { margin:4px 4px 0 0; }
+  textarea { font-size:16px; } input, select { font-size:16px; } /* no zoom on focus (iOS) */
+}
 .ro .item button { pointer-events:none; }
 .ro table button.link { pointer-events:auto; }
 .savegrid { display:grid; grid-template-columns:repeat(3, 1fr); gap:4px 12px; }
@@ -522,6 +534,24 @@ async function fetchLive(since) {
   if (!r.ok) throw new Error();
   return r.json();
 }
+// Offline viewing: a player's own link keeps the last sheets it saw on the device, shown when the DM's app
+// (or the network) can't be reached.
+let offlineAt = '';
+const OFFLINE_KEY = 'offline:' + location.pathname;
+function saveOffline(p) {
+  if (!/\/c\//.test(location.pathname)) return; // only a player's own link
+  try { localStorage.setItem(OFFLINE_KEY, JSON.stringify({at:new Date().toLocaleString(), p})); } catch (e) {}
+}
+function loadOffline() {
+  try {
+    const s = JSON.parse(localStorage.getItem(OFFLINE_KEY) || 'null');
+    if (!s || !s.p) return;
+    offlineAt = s.at;
+    take(Object.assign({}, s.p, {v:''}));
+  } catch (e) {}
+}
+if ('serviceWorker' in navigator && location.protocol === 'https:')
+  navigator.serviceWorker.register('sw.js').catch(() => {}); // the page itself opens offline too
 let lastWait = 1500, inFlight = false;
 async function poll() {
   let wait = 3000;
@@ -530,11 +560,16 @@ async function poll() {
     const p = await fetchLive(liveVersion);
     inFlight = false;
     if (!p) return;
+    offlineAt = '';
     take(p);
+    saveOffline(p);
     wait = lastWait = p.wait;
   } catch (e) {
     inFlight = false;
-    document.getElementById('rolls').innerHTML = '<span class="muted">Can\'t reach the DM\'s sheets right now. Retrying...</span>';
+    if (!party.length) loadOffline(); // nothing yet: your sheet as last seen on this device
+    document.getElementById('rolls').innerHTML = offlineAt
+      ? '<span class="small" style="color:var(--warn)">Offline: your sheet as of ' + esc(offlineAt) + '. Changes can\'t reach the DM until you\'re back online. Retrying...</span>'
+      : '<span class="muted">Can\'t reach the DM\'s sheets right now. Retrying...</span>';
   }
   pollTimer = setTimeout(poll, document.hidden ? Math.max(wait, 5000) : wait);
 }
@@ -3810,6 +3845,21 @@ function setTab(id) { tab = id; try { localStorage.setItem('tab', id); } catch (
 </script></body></html>
 )page";
 
+// The page's service worker (https only): the page and its files come from the network when it can be
+// reached, else from the copy kept last time, so a player's sheet opens offline. live.json isn't cached here;
+// the page keeps its own last copy.
+const char* kServiceWorker = R"sw(self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin || /live\.json$|\/action$/.test(u.pathname)) return;
+  e.respondWith(fetch(e.request).then(r => {
+    if (r.ok) { const copy = r.clone(); caches.open('dnd-page').then(c => c.put(e.request, copy)); }
+    return r;
+  }).catch(() => caches.match(e.request)));
+});
+)sw";
+
 template <typename T>
 bool readNumber(const json& j, const char* key, T& out) {
     if (!j.contains(key) || !j[key].is_number()) return false;
@@ -5070,6 +5120,10 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
         r.status = 200;
         r.contentType = "text/html; charset=utf-8";
         r.body = kPage;
+    } else if (file == "sw.js") {
+        r.status = 200;
+        r.contentType = "text/javascript; charset=utf-8";
+        r.body = kServiceWorker;
     } else if (file == "live.json") {
         r = jsonResponse(liveJson(site, token));
     } else if (file == "portraits.json") {

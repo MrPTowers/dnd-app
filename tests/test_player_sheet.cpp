@@ -128,6 +128,8 @@ TEST(player_sheet_requests) {
     std::vector<dnd::PlayerAction> actions;
     CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/secret/"), "abcd2345", site, actions).status == 200);
     CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/secret"), "abcd2345", site, actions).status == 301);
+    const auto sw = dnd::handlePlayerSiteRequest(request("GET", "/c/secret/sw.js"), "abcd2345", site, actions);
+    CHECK(sw.status == 200 && sw.body.find("caches.open") != std::string::npos); // offline pages
     const std::string own =
         dnd::handlePlayerSiteRequest(request("GET", "/c/secret/live.json"), "abcd2345", site, actions).body;
     CHECK(
