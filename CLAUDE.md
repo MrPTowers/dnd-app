@@ -42,3 +42,12 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
   `std::nullopt, "", "", "", "", "", "", "", 0, false}`.
 - Never commit D&D Beyond JSON exports. Never print or ask for the Cloudflare token.
 - Unplanned details: follow D&D Beyond as the model and note the choice in the changelog.
+
+## Workflow
+- Ask clarifying questions (AskUserQuestion) before building whenever a request or design choice could go more
+  than one way, including bug reports and small requests. Record the answers in the GitHub issue body. When the
+  user is away, comment the question on the issue, label it `question`, and move on to other work.
+- Stop and check in with the user after every finished epic (release, tag, epic closed); don't start the next one.
+- New requests that aren't one-line fixes get a GitHub issue (decisions in its body) before the work starts.
+- Stop at about 95% of the 5-hour plan usage: commit and push finished work, note next steps, then wait.
+- Screenshots: only of the app or a page (`--screenshot`, headless Edge), never of the whole desktop.
