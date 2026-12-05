@@ -483,3 +483,21 @@ TEST(character_defenses_apply_to_damage) {
     const auto r = dnd::applyPlayerAction(c, R"({"op":"damage","amount":10,"type":"Lightning"})");
     CHECK(r.valid && c.hp == 25 && r.summary.find("took 5 lightning damage (10, resisted)") == 0);
 }
+
+TEST(character_spell_scaling) {
+    const auto fireball = dnd::spellScaling("When you cast this spell using a spell slot of 4th level or higher, the "
+                                            "damage increases by 1d6 for each slot level above 3rd.");
+    CHECK(fireball.perSlot == "1d6" && !fireball.cantrip);
+    CHECK(dnd::scaledSpellDice("8d6", fireball, 3, 4, 5) == "9d6" &&
+          dnd::scaledSpellDice("8d6", fireball, 3, 3, 5) == "8d6");
+    const auto bolt = dnd::spellScaling("Cantrip Upgrade. The damage increases by 1d10 when you reach levels 5 (2d10), "
+                                        "11 (3d10), and 17 (4d10).");
+    CHECK(bolt.cantrip && bolt.perSlot.empty());
+    CHECK(dnd::scaledSpellDice("1d10", bolt, 0, 0, 4) == "1d10" &&
+          dnd::scaledSpellDice("1d10", bolt, 0, 0, 5) == "2d10" &&
+          dnd::scaledSpellDice("1d10", bolt, 0, 0, 17) == "4d10");
+    // A modifier stays; another die is added as its own term.
+    CHECK(dnd::scaledSpellDice("2d8+3", {"2d8", false}, 1, 3, 1) == "6d8+3");
+    CHECK(dnd::scaledSpellDice("1d8", {"1d6", false}, 1, 2, 1) == "1d8+1d6");
+    CHECK(dnd::scaledSpellDice("", fireball, 3, 5, 5).empty());
+}

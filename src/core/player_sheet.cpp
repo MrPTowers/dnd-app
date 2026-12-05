@@ -869,9 +869,26 @@ function detailsCard(id, title, sub, body) {
          (sub ? ' <span class="muted small">' + esc(sub) + '</span>' : '') + '</summary>' + body + '</details>';
 }
 // The Hit / DC and Effect boxes of a spell.
+// Upcasting and cantrip scaling (core scaledSpellDice): the last slot level each spell was cast at.
+let castAt = {};
+function scaledDice(s, castLevel, charLevel) {
+  const m = /(\d+)d(\d+)/.exec(s.dice || '');
+  if (!m) return s.dice || '';
+  const count = +m[1], faces = +m[2];
+  let extra = 0;
+  if (s.level === 0 && s.cantripScale) extra = count * ((charLevel >= 5) + (charLevel >= 11) + (charLevel >= 17));
+  else if (s.level > 0 && castLevel > s.level && s.perSlot) {
+    const p = /(\d+)d(\d+)/.exec(s.perSlot);
+    if (p && +p[2] === faces) extra = +p[1] * (castLevel - s.level);
+    else if (p) return s.dice + '+' + (+p[1] * (castLevel - s.level)) + 'd' + p[2];
+  }
+  return extra ? s.dice.slice(0, m.index) + (count + extra) + 'd' + faces + s.dice.slice(m.index + m[0].length) : s.dice;
+}
 function spellBoxes(s, d) {
   const hit = s.attack ? checkBox(d.spellAttack, s.name + ' attack') : s.save ? '<span class="box static">' + esc(s.save) + ' ' + d.spellDc + '</span>' : '';
-  return [hit, s.dice ? rollBox(s.dice, s.name, s.dice) : ''];
+  const at = castAt[s.name] || s.level, dice = scaledDice(s, at, d.level);
+  const label = s.name + (s.level > 0 && at > s.level ? ' (level ' + at + ')' : '');
+  return [hit, dice ? rollBox(dice, label, dice) + (s.level > 0 && at > s.level ? '<div class="muted small">at level ' + at + '</div>' : '') : ''];
 }
 
 // The resource (limited uses) that goes with a feature, by name: "Channel Divinity" ~ "Channel Divinity: ...".
@@ -1011,7 +1028,7 @@ function castControl(c, s, i) {
   // No slots of its level or higher (a spell from a feat or species): cast it without one.
   if (!options) return h + '<button ' + (pool && pool.left <= 0 ? 'disabled ' : '') + 'title="Cast without a spell slot" onclick="' + free + '">Cast</button>';
   if (pool) options = '<option value="free"' + (pool.left > 0 ? '' : ' disabled') + '>Without a slot (' + pool.left + ' left)</option>' + options;
-  return h + '<select onchange="if (this.value === \'free\') ' + free + '; else if (this.value) send({op:\'cast\', index:' + i + ', level:+this.value' + conc + '}); this.value=\'\'"><option value="">Cast</option>' + options + '</select>';
+  return h + '<select onchange=\'if (this.value === "free") { castAt[' + esc(JSON.stringify(s.name)) + '] = 0; ' + free.replace(/'/g, '"') + '; } else if (this.value) { castAt[' + esc(JSON.stringify(s.name)) + '] = +this.value; send({op:"cast", index:' + i + ', level:+this.value' + conc + '}); } this.value=""\'><option value="">Cast</option>' + options + '</select>';
 }
 function toggleSpell(id) { if (open.has(id)) open.delete(id); else open.add(id); render(); }
 // Manage spells, D&D Beyond style: a side panel with the slots, then per class the spells on the sheet
@@ -3579,6 +3596,9 @@ void addSpellInfo(json& spell, const std::string& text) {
     std::smatch m;
     const std::string rest = body == std::string::npos ? "" : text.substr(body);
     spell["dice"] = std::regex_search(rest, m, dice) ? std::regex_replace(m[1].str(), std::regex("\\s+"), "") : "";
+    const SpellScaling scaling = spellScaling(text); // worked out in the page's Cast rolls
+    spell["perSlot"] = scaling.perSlot;
+    spell["cantripScale"] = scaling.cantrip;
 }
 
 } // namespace

@@ -98,8 +98,9 @@ struct SheetState {
         bool attack = false;                         // a spell attack
         bool concentration = false;                  // its duration is "Concentration, ..."
         bool ritual = false;
-        std::string components; // "V, S, M (a pinch of salt)"
-        std::string duration;   // "Concentration, up to 1 minute"
+        std::string components;    // "V, S, M (a pinch of salt)"
+        std::string duration;      // "Concentration, up to 1 minute"
+        dnd::SpellScaling scaling; // upcasting and cantrip growth
     };
     std::string pcPromptName;               // the PC note prompt's character
     int pcPromptLink = -1;                  // the existing PC note picked in it
@@ -1741,7 +1742,11 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 ImGui::Text("%s %d", row.save.c_str(), 8 + spellAttack);
             }
             ImGui::TableNextColumn();
-            if (ui::FramedButton(row.dice.c_str(), "##fx")) roll(c, sp.name, row.dice);
+            const std::string dice = dnd::scaledSpellDice(row.dice, row.scaling, sp.level, sp.level, c.level());
+            if (ui::FramedButton(dice.c_str(), "##fx")) roll(c, sp.name, dice);
+            if (!row.scaling.perSlot.empty())
+                ui::Tooltip(
+                    ("+" + row.scaling.perSlot + " for each slot level above " + std::to_string(sp.level)).c_str());
             ImGui::TableNextColumn();
             const dnd::Activation act = dnd::activationOf(row.time);
             std::string notes = act == dnd::Activation::BonusAction ? "Bonus action"
@@ -1865,7 +1870,12 @@ void castRolls(const dnd::Character& c, const dnd::CharacterSpell& spell, int sl
     const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Spell, spell.name, dnd::spellEdition(c, spell));
     if (!entry) return;
     if (mentions(entry->body, "spell attack")) roll(c, spell.name + " attack", d20(c.spellAttackBonus()), playerRolls);
-    if (const std::string dice = firstDice(entry->body); !dice.empty()) roll(c, spell.name, dice, playerRolls);
+    // Upcasting and cantrip scaling: Fireball with a 4th-level slot rolls 9d6, Fire Bolt at level 5 2d10.
+    if (const std::string dice =
+            dnd::scaledSpellDice(firstDice(entry->body), dnd::spellScaling(dnd::nodesMarkdown(entry->body)),
+                                 spell.level, slotLevel > 0 ? slotLevel : spell.level, c.level());
+        !dice.empty())
+        roll(c, spell.name, dice, playerRolls);
 }
 
 const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name, int edition);
@@ -1974,8 +1984,14 @@ void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx) {
             const auto i = static_cast<std::size_t>(lv - 1);
             const int left = c.slotsMax[i] - c.slotsUsed[i] + (c.pactLevel == lv ? c.pactSlots - c.pactUsed : 0);
             if (c.slotsMax[i] == 0 && c.pactLevel != lv) continue;
-            if (ImGui::Selectable(("Level " + std::to_string(lv) + " (" + std::to_string(left) + " left)").c_str(),
-                                  false, left > 0 ? 0 : ImGuiSelectableFlags_Disabled))
+            const auto& row = spellRow(s, c, spell.name, dnd::spellEdition(c, spell));
+            const std::string upcast =
+                lv > spell.level && !row.scaling.perSlot.empty()
+                    ? "  \xc2\xb7  " + dnd::scaledSpellDice(row.dice, row.scaling, spell.level, lv, c.level())
+                    : "";
+            if (ImGui::Selectable(
+                    ("Level " + std::to_string(lv) + " (" + std::to_string(left) + " left)" + upcast).c_str(), false,
+                    left > 0 ? 0 : ImGuiSelectableFlags_Disabled))
                 castSpell(s, c, spell, lv);
         }
         ImGui::EndPopup();
@@ -2010,6 +2026,7 @@ const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, con
         for (const auto& [text, ability] : saves)
             if (row.save.empty() && mentions(e->body, text)) row.save = ability;
         row.dice = firstDice(e->body);
+        row.scaling = dnd::spellScaling(dnd::nodesMarkdown(e->body));
     }
     return s.spellRows[key] = row;
 }
@@ -2157,7 +2174,9 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                 }
                 ImGui::TableNextColumn();
                 if (!row.dice.empty()) {
-                    if (ui::FramedButton(row.dice.c_str(), "##fx")) roll(c, spell.name, row.dice);
+                    const std::string dice =
+                        dnd::scaledSpellDice(row.dice, row.scaling, spell.level, spell.level, c.level());
+                    if (ui::FramedButton(dice.c_str(), "##fx")) roll(c, spell.name, dice);
                 }
                 ImGui::TableNextColumn();
                 {
