@@ -251,7 +251,8 @@ struct Character {
     std::string spellList;           // linked Spells page list name
     std::vector<CharacterItem> items;
     std::vector<CharacterInfusion> infusions;
-    std::array<int, 5> coins{}; // cp, sp, ep, gp, pp
+    std::vector<std::string> masteries; // 2024 Weapon Mastery: the weapons picked ("Longsword")
+    std::array<int, 5> coins{};         // cp, sp, ep, gp, pp
     std::vector<CharacterFeature> features;
     std::string notes;                 // the player's notes / backstory (markdown)
     std::string dmNotes;               // the DM's private notes (secrets, hooks): never sent to the player pages
@@ -344,6 +345,16 @@ std::string spellCasterKind(const Character& c, const CharacterSpell& spell);
 int preparedSpellCount(const std::string& className, int classLevel, int abilityModifier);
 // Artificer infusions: {known, infused items at once} by Artificer level (2: 4/2 ... 18: 12/6); {0, 0} without.
 std::pair<int, int> infusionLimits(const Character& c);
+// 2024 Weapon Mastery. The mastery property of a weapon ("Longsword" -> "Sap"; "" = not a weapon with one),
+// the property's rule, and how many weapons the character's classes let it master (Fighter 3-6, Barbarian
+// 2-4, Paladin, Ranger and Rogue 2; 0 under the 2014 rules).
+std::string weaponMasteryProperty(const std::string& weapon);
+std::string masteryRule(const std::string& property);
+int masteryLimit(const Character& c);
+// The weapon an attack is made with ("+1 Longsword", "Crossbow, Light" -> "Light Crossbow"; "" = none known).
+std::string attackWeapon(const std::string& attackName);
+// The mastery property the character uses with an attack: the weapon is one it mastered (2024 rules only).
+std::string attackMastery(const Character& c, const CharacterAttack& attack);
 bool spendSpellSlot(Character& c, int level);
 // The resource a spell's slotless casts spend from (by name), or nullptr.
 const CharacterResource* spellResource(const Character& c, const CharacterSpell& spell);

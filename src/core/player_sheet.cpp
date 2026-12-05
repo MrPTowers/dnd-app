@@ -954,7 +954,7 @@ function actions(c) {
       const hitBox = hit === null ? esc(a.toHit) : ammo !== null && ammo >= 0
         ? '<button class="box" onclick=\'check(' + hit + ', ' + esc(JSON.stringify(a.name + ' attack')) + '); send({op:"ammo", index:' + ammo + ', delta:-1})\'>' + sign(hit) + '</button>'
         : checkBox(hit, a.name + ' attack');
-      h += '<tr><td><button class="nm" onclick=\'showDetails("attack", ' + esc(JSON.stringify(a.name)) + ')\'>' + esc(a.name) + '</button>' + (/^DC/.test(a.toHit || '') ? '' : '<div class="muted small">Weapon</div>') + ammoLine + '</td><td class="muted small wide">' + esc(a.range) + '</td><td>' +
+      h += '<tr><td><button class="nm" onclick=\'showDetails("attack", ' + esc(JSON.stringify(a.name)) + ')\'>' + esc(a.name) + '</button>' + (/^DC/.test(a.toHit || '') ? '' : '<div class="muted small">Weapon' + (attackMastery(c, a) ? ' · <span title="' + esc(MASTERY_RULES[attackMastery(c, a)]) + '">Mastery: ' + attackMastery(c, a) + '</span>' : '') + '</div>') + ammoLine + '</td><td class="muted small wide">' + esc(a.range) + '</td><td>' +
            hitBox + '</td><td>' + (dmg ? rollBox(dmg, a.name + ' damage', a.damage) + critButton(a.name, dmg) : esc(a.damage)) +
            '</td><td class="muted small wide">' + esc(a.notes || '') + '</td></tr>';
     }
@@ -1106,7 +1106,8 @@ function detailsDrawer(c, d) {
   } else if (k === 'attack') {
     const a = c.attacks.find(x => x.name === n);
     if (a) h += '<p>To hit <b>' + esc(a.toHit) + '</b> · Damage <b>' + esc(a.damage) + '</b>' + (a.range ? '<br><span class="muted">Range ' + esc(a.range) + '</span>' : '') + '</p>' +
-                (a.notes ? '<p>' + esc(a.notes) + '</p>' : '');
+                (a.notes ? '<p>' + esc(a.notes) + '</p>' : '') +
+                (attackMastery(c, a) ? '<p><b>Mastery: ' + attackMastery(c, a) + '.</b> ' + esc(MASTERY_RULES[attackMastery(c, a)]) + '</p>' : '');
     const t = strip((sheet.itemText || {})[n]);
     if (t) h += md(t);
   } else if (k === 'item') {
@@ -1539,7 +1540,54 @@ function proficiencies(c) {
   let h = '<div class="card"><h2 style="margin-top:0">Proficiencies &amp; Training</h2><div class="profgrid">' +
     lists.map(([label, list]) => '<div><div class="muted small">' + label.toUpperCase() + '</div>' + (list && list.length ? esc(list.join(', ')) : '<span class="muted">None</span>') + '</div>').join('') + '</div>';
   if (c.senses && c.senses.length) h += '<div style="margin-top:6px"><span class="muted">Senses:</span> ' + esc(c.senses.join(', ')) + '</div>';
-  return h + '</div>';
+  return h + masteryBox(c) + '</div>';
+}
+// 2024 Weapon Mastery, like D&D Beyond: the weapons picked with their property, changed from the list of
+// mastery weapons (up to the classes' limit).
+const WEAPON_MASTERY = {Club:'Slow', Dagger:'Nick', Greatclub:'Push', Handaxe:'Vex', Javelin:'Slow', 'Light Hammer':'Nick', Mace:'Sap',
+  Quarterstaff:'Topple', Sickle:'Nick', Spear:'Sap', Dart:'Vex', 'Light Crossbow':'Slow', Shortbow:'Vex', Sling:'Slow', Battleaxe:'Topple',
+  Flail:'Sap', Glaive:'Graze', Greataxe:'Cleave', Greatsword:'Graze', Halberd:'Cleave', Lance:'Topple', Longsword:'Sap', Maul:'Topple',
+  Morningstar:'Sap', Pike:'Push', Rapier:'Vex', Scimitar:'Nick', Shortsword:'Vex', Trident:'Topple', Warhammer:'Push', 'War Pick':'Sap',
+  Whip:'Slow', Blowgun:'Vex', 'Hand Crossbow':'Vex', 'Heavy Crossbow':'Push', Longbow:'Slow', Musket:'Slow', Pistol:'Vex'};
+const MASTERY_RULES = {
+  Cleave:'Hit a creature with a melee attack: make an attack roll against a second creature within 5 feet of it and within your reach. On a hit it takes the weapon\'s damage, without your ability modifier unless that\'s negative. Once per turn.',
+  Graze:'Miss a creature: it takes damage equal to the ability modifier you used for the attack (the weapon\'s damage type).',
+  Nick:'The extra attack from the Light property is part of the Attack action instead of a Bonus Action. Once per turn.',
+  Push:'Hit a creature: push it up to 10 feet straight away from you if it\'s Large or smaller.',
+  Sap:'Hit a creature: it has Disadvantage on its next attack roll before the start of your next turn.',
+  Slow:'Hit and deal damage: the creature\'s Speed drops by 10 feet until the start of your next turn (not more than 10 feet from several hits).',
+  Topple:'Hit a creature: it makes a Constitution save (DC 8 + the attack\'s ability modifier + your Proficiency Bonus) or has the Prone condition.',
+  Vex:'Hit and deal damage: you have Advantage on your next attack roll against that creature before the end of your next turn.'};
+// The weapon an attack is made with: "+1 Longsword" -> Longsword, "Crossbow, Light" -> Light Crossbow.
+function attackWeapon(name) {
+  let l = String(name || '').toLowerCase();
+  const comma = l.indexOf(',');
+  if (comma >= 0) l += ' ' + l.slice(comma + 1).trim() + ' ' + l.slice(0, comma).trim();
+  let best = '';
+  for (const w of Object.keys(WEAPON_MASTERY))
+    if (w.length > best.length && new RegExp('(^|[^a-z])' + w.toLowerCase() + '($|[^a-z])').test(l)) best = w;
+  return best;
+}
+function attackMastery(c, a) {
+  if (c.edition !== 2024 || !(c.masteries || []).length) return '';
+  const w = attackWeapon(a.name);
+  return w && c.masteries.some(m => m.toLowerCase() === w.toLowerCase()) ? WEAPON_MASTERY[w] : '';
+}
+let masteryEdit = false;
+function masteryBox(c) {
+  const lim = c.masteryLimit || 0, list = c.masteries || [];
+  if (c.edition !== 2024 || (!lim && !list.length)) return '';
+  let h = '<div style="margin-top:6px"><span class="muted">Weapon Mastery (' + list.length + ' / ' + lim + '):</span> ' +
+    (list.length ? list.map(w => esc(w) + ' <span class="muted" title="' + esc(MASTERY_RULES[WEAPON_MASTERY[w]] || '') + '">(' + esc(WEAPON_MASTERY[w] || '?') + ')</span>').join(', ') : '<span class="muted">none picked</span>') +
+    (own ? ' <button class="link" onclick="masteryEdit = !masteryEdit; render()">' + (masteryEdit ? 'Done' : 'Change') + '</button>' : '') + '</div>';
+  if (masteryEdit && own) {
+    h += '<div class="pickbox">' + Object.keys(WEAPON_MASTERY).map(w => {
+      const on = list.includes(w), next = on ? list.filter(x => x !== w) : list.concat([w]);
+      return '<button class="opt' + (on ? ' on' : '') + '"' + (!on && list.length >= lim ? ' disabled' : '') + ' title="' + esc(WEAPON_MASTERY[w] + ': ' + MASTERY_RULES[WEAPON_MASTERY[w]]) +
+        '" onclick=\'send(' + esc(JSON.stringify({op:'masteries', list:next})) + ')\'>' + esc(w) + ' <span class="muted small">' + WEAPON_MASTERY[w] + '</span></button>';
+    }).join('') + '</div><p class="muted small">D&amp;D Beyond: you can change one mastery after a long rest.</p>';
+  }
+  return h;
 }
 function featureList(c) {
   let h = '';
@@ -1909,7 +1957,7 @@ function feedList() {
 // Edit mode: a copy of the sheet that the form changes; Save sends the parts a player may edit.
 let editing = null;
 const EDIT_KEYS = ['player','species','background','alignment','experience','classes','abilities','saveProficient','skills','jackOfAllTrades',
-  'armorProficiencies','weaponProficiencies','toolProficiencies','languages','senses','resistances','immunities','vulnerabilities','saveNotes','armorClass','maxHp','speed','initiativeOverride',
+  'armorProficiencies','weaponProficiencies','toolProficiencies','languages','senses','resistances','immunities','vulnerabilities','saveNotes','masteries','armorClass','maxHp','speed','initiativeOverride',
   'passivePerceptionOverride','spellcastingAbility','slotsMax','pactSlots','pactLevel','resources','attacks','spells','features'];
 function startEdit() { editing = JSON.parse(JSON.stringify(sheet.character)); render(); window.scrollTo(0, 0); }
 function editedPart(c) { const e = {}; for (const k of EDIT_KEYS) e[k] = c[k]; return JSON.stringify(e); }
@@ -1977,7 +2025,7 @@ function editForm() {
   for (let i = 0; i < 9; i++) h += inp('Level ' + (i + 1) + ' slots', 'slotsMax.' + i, 'n', 'min="0" max="9"');
   h += '<br>' + inp('Pact slots', 'pactSlots', 'n', 'min="0" max="9"') + inp('Pact slot level', 'pactLevel', 'n', 'min="0" max="9"') + '</div>';
   h += '<h2>Proficiencies and senses</h2><div class="card"><div class="muted small">Separate with commas.</div>' + inp('Armor', 'armorProficiencies', 'list') +
-    inp('Weapons', 'weaponProficiencies', 'list') + inp('Tools', 'toolProficiencies', 'list') + inp('Languages', 'languages', 'list') + inp('Senses', 'senses', 'list') +
+    inp('Weapons', 'weaponProficiencies', 'list') + inp('Tools', 'toolProficiencies', 'list') + inp('Languages', 'languages', 'list') + inp('Senses', 'senses', 'list') + (c.edition === 2024 ? inp('Weapon masteries', 'masteries', 'list') : '') +
     inp('Resistances', 'resistances', 'list') + inp('Immunities', 'immunities', 'list') + inp('Vulnerabilities', 'vulnerabilities', 'list') +
     inp('Saving throw notes', 'saveNotes', 'list') + '</div>';
   h += rows('Limited-use features', 'resources', [['Name', 'name'], ['Uses', 'max', 'n', 'min="1"'], ['Back on a short rest', 'shortRest', 'chk']],
@@ -3311,7 +3359,6 @@ function builderCharacter(c) {
   const uniq = l => [...new Set(l.filter(Boolean))];
   const features = [...ci.features, ...bi.features, ...si.traits];
   for (const f of [...ci.feats, bi.feat, si.feat].filter(Boolean)) features.push({name:f.name, source:'Feat', text:f.text || ''});
-  if (ci.masteries.length) features.push({name:'Weapon Mastery choices', source:(ci.k || {}).name + ' 1', text:ci.masteries.join(', ')});
   const spells = [...si.spells, ...featC.flatMap(f => f.spells)].map(s => ({name:s.name, level:s.level, prepared:true, alwaysPrepared:true, source:s.source,
     notes:'', uses: s.level > 0 && s.uses ? s.uses : 0, used:0, shortRest:false, resource:''}));
   const k = ci.k, con = Math.floor((abilities[2] - 10) / 2);
@@ -3321,7 +3368,7 @@ function builderCharacter(c) {
     armorProficiencies:uniq(ci.armor), weaponProficiencies:uniq([...ci.weapons, ...si.weapons]),
     toolProficiencies:uniq([...ci.tools, ...bi.tools, ...si.tools, ...featC.flatMap(f => f.tools)]),
     languages:uniq([...bi.languages, ...si.languages, ...featC.flatMap(f => f.languages)]),
-    senses:si.darkvision ? ['Darkvision ' + si.darkvision + ' ft.'] : [], speed:si.speed, features, spells};
+    senses:si.darkvision ? ['Darkvision ' + si.darkvision + ' ft.'] : [], speed:si.speed, features, spells, masteries:ci.masteries};
   // Hit points: the full die at level 1, then the average (half the die + 1) each level.
   if (k) out.maxHp = Math.max(1, (k.hitDie || 8) + con + (ci.level - 1) * Math.max(1, (k.hitDie || 8) / 2 + 1 + con));
   if (k) out.classes[0].level = ci.level;
@@ -3732,6 +3779,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
              return list;
          }()},
         {"infusionLimits", {infusionLimits(c).first, infusionLimits(c).second}},
+        {"masteries", c.masteries},
+        {"masteryLimit", masteryLimit(c)},
         {"notes", c.notes},
         {"armorProficiencies", c.armorProficiencies},
         {"weaponProficiencies", c.weaponProficiencies},
@@ -3935,6 +3984,7 @@ void applySheetEdit(Character& c, const json& e) {
     setList("immunities", c.immunities, 30);
     setList("vulnerabilities", c.vulnerabilities, 30);
     setList("saveNotes", c.saveNotes, 20);
+    setList("masteries", c.masteries, 12);
     c.armorClass = number(e, "armorClass", c.armorClass, 0, 50);
     c.maxHp = number(e, "maxHp", c.maxHp, 1, 9999);
     c.hp = std::min(c.hp, c.currentMaxHp());
@@ -4094,6 +4144,7 @@ std::string describeChanges(const json& before, const json& after, std::vector<s
                                                                      {"immunities", "immunities"},
                                                                      {"vulnerabilities", "vulnerabilities"},
                                                                      {"saveNotes", "saving throw notes"},
+                                                                     {"masteries", "weapon masteries"},
                                                                      {"spellSlotsUsed", "used spell slots"}};
             const auto w = words.find(key);
             parts.push_back("changed " + (w != words.end() ? w->second : key));
@@ -4282,6 +4333,24 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         } else {
             return PlayerActionResult{};
         }
+    } else if (op == "masteries" && j.contains("list") && j["list"].is_array()) {
+        // 2024 Weapon Mastery: the weapons picked, up to the classes' limit (D&D Beyond lets them change on a
+        // long rest; the page doesn't enforce when).
+        std::vector<std::string> list;
+        for (const auto& v : j["list"]) {
+            if (!v.is_string()) return PlayerActionResult{};
+            std::string w = v.get<std::string>();
+            const std::string property = weaponMasteryProperty(w);
+            if (property.empty()) return PlayerActionResult{};
+            w = attackWeapon(w); // the table's spelling
+            if (std::find(list.begin(), list.end(), w) != list.end()) return PlayerActionResult{};
+            list.push_back(w);
+        }
+        if (static_cast<int>(list.size()) > masteryLimit(c)) return PlayerActionResult{};
+        c.masteries = list;
+        std::string names;
+        for (const auto& w : list) names += (names.empty() ? "" : ", ") + w;
+        r.summary = list.empty() ? "cleared their weapon masteries" : "picked weapon masteries: " + names;
     } else if (op == "money" && validIndex(j, c.coins.size(), i) && readNumber(j, "amount", n)) {
         // Add or spend coins; spending breaks larger coins when needed.
         std::string note;

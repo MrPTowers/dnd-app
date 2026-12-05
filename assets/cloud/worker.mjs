@@ -16,7 +16,11 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 14; // 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 15; // 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+const MASTERY_WEAPONS = ['Club', 'Dagger', 'Greatclub', 'Handaxe', 'Javelin', 'Light Hammer', 'Mace', 'Quarterstaff', 'Sickle', 'Spear', 'Dart',
+  'Light Crossbow', 'Shortbow', 'Sling', 'Battleaxe', 'Flail', 'Glaive', 'Greataxe', 'Greatsword', 'Halberd', 'Lance', 'Longsword', 'Maul',
+  'Morningstar', 'Pike', 'Rapier', 'Scimitar', 'Shortsword', 'Trident', 'Warhammer', 'War Pick', 'Whip', 'Blowgun', 'Hand Crossbow',
+  'Heavy Crossbow', 'Longbow', 'Musket', 'Pistol'];
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
@@ -576,6 +580,23 @@ export function applyAction(c, a) {
       inf.item = item;
       return true;
     }
+    case 'masteries': { // core: 2024 Weapon Mastery picks, known weapons only, up to the classes' limit
+      if (!Array.isArray(a.list) || c.edition !== 2024) return false;
+      const lim = (c.classes || []).reduce((n, k) => {
+        const name = (k.name || '').toLowerCase(), lv = k.level || 1;
+        return n + (name === 'fighter' ? (lv >= 16 ? 6 : lv >= 10 ? 5 : lv >= 4 ? 4 : 3) : name === 'barbarian' ? (lv >= 10 ? 4 : lv >= 4 ? 3 : 2)
+          : ['paladin', 'ranger', 'rogue'].includes(name) ? 2 : 0);
+      }, 0);
+      const list = [];
+      for (const v of a.list) {
+        const w = typeof v === 'string' && MASTERY_WEAPONS.find(x => x.toLowerCase() === v.trim().toLowerCase());
+        if (!w || list.includes(w)) return false;
+        list.push(w);
+      }
+      if (list.length > lim) return false;
+      c.masteries = list;
+      return true;
+    }
     case 'prepare': { // Manage spells: by name; preparing one that isn't on the sheet adds it
       const name = str(a.name, 120);
       if (!name || typeof a.prepared !== 'boolean') return false;
@@ -715,7 +736,7 @@ export function editSheet(c, e) {
     for (const name of SKILLS) if (isInt(e.skills[name]) && e.skills[name] > 0) c.skills[name] = clamp(e.skills[name], 1, 2);
   }
   if (typeof e.jackOfAllTrades === 'boolean') c.jackOfAllTrades = e.jackOfAllTrades;
-  for (const [key, max] of [['armorProficiencies', 50], ['weaponProficiencies', 50], ['toolProficiencies', 50], ['languages', 50], ['senses', 20]]) {
+  for (const [key, max] of [['armorProficiencies', 50], ['weaponProficiencies', 50], ['toolProficiencies', 50], ['languages', 50], ['senses', 20], ['masteries', 12]]) {
     const l = strList(e[key], max);
     if (l) c[key] = l;
   }

@@ -239,6 +239,17 @@ test('artificer infusions', () => {
   assert.ok(applyAction(c, { op: 'infusion', forget: 3 }) && c.infusions.length === 3);
 });
 
+test('weapon masteries', () => {
+  const c = sheet('A').character;
+  c.edition = 2024; c.classes = [{ name: 'Rogue', level: 3, hitDie: 8, hitDiceUsed: 0 }];
+  assert.ok(applyAction(c, { op: 'masteries', list: ['dagger', 'Shortbow'] }));
+  assert.deepEqual(c.masteries, ['Dagger', 'Shortbow']);
+  assert.ok(!applyAction(c, { op: 'masteries', list: ['Dagger', 'Shortbow', 'Rapier'] })); // 2 for a Rogue
+  assert.ok(!applyAction(c, { op: 'masteries', list: ['Torch'] }));
+  c.edition = 2014;
+  assert.ok(!applyAction(c, { op: 'masteries', list: [] }));
+});
+
 test('edit mode changes only the fields it has', () => {
   const c = sheet('A').character;
   c.languages = ['Common']; c.abilities = [10, 10, 10, 10, 10, 10]; c.saveProficient = [false, false, false, false, false, false];
