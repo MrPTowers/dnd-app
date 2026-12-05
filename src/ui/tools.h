@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/changelog.h"
+#include "core/character.h"
 #include "core/encounter.h"
 #include "core/lan_server.h"
 #include "core/player_view.h"
@@ -78,6 +79,9 @@ std::vector<std::string> PartyRecapLines(); // the party's recap for the session
 int GiveCoinsToCharacters(const std::vector<std::string>& names, const std::array<int, 5>& each,
                           const std::string& extraTo, const std::array<int, 5>& extra);
 std::string TakeCharacterToOpen();
+// Runs `change` on the named character of the active campaign and saves it when `change` returns true.
+// False when there's no such character.
+bool WithCharacter(const std::string& name, const std::function<bool(dnd::Character&)>& change);
 void StartNewCharacter(); // the Characters page makes a new character and opens it for editing
 void DrawNotesPage(ToolContext& ctx);
 void DrawDicePage(ToolContext& ctx);

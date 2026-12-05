@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.40.2 - 2026-12-05
+
+- World page: a Downtime card, run by the DM. Each character can have projects, with an activity, a detail, the days it needs and its cost; they're kept in the campaign's DnD Toolbox/Downtime.md as a table. The built-in activities follow the 2014 Player's Handbook and Xanathar's Guide, and each comes with its days, cost and a short rules summary: practicing a profession, recuperating, researching, training, carousing, crime, pit fighting, religious service, buying or selling a magic item, scribing a spell scroll, and custom. Scrolls use the character's edition (2014 Xanathar's or 2024 Player's Handbook) for time and cost, and the finished scroll goes into the character's inventory. A "Party in downtime" switch, saved with the campaign, lets every day that passes on the clock work the projects; turn it off for travel and adventure days. "+1 day" and "+1 workweek" move the clock as downtime. "Pay" takes the cost from the character's coins, breaking larger coins as needed. A finished project gives a toast and a "Downtime" entry in the session log. Nothing new on the player page beyond normal sheet changes. Choices made: a workweek is 5 downtime days, and calendar days count straight (no rest days) (#302).
+
 ## 0.40.1 - 2026-12-05
 
 - World page calendar: a campaign schedule and quest deadlines. The upcoming events list now combines three sources, each with its own icon. World events still come from the calendar note. The campaign's own planned events (faction moves, plot events) are kept in the campaign's DnD Toolbox/Schedule.md, so they never go into the shared world. Quest deadlines come from a "Deadline: Celis 20, 3" line in a quest's notes (finished and failed quests are skipped). The + dialog asks whether an event belongs to this campaign or to the world calendar. When the clock passes an event, a toast says so (deadlines as warnings) and a "Calendar events" entry goes to the session log (#301).

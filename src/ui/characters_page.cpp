@@ -3932,6 +3932,19 @@ int GiveCoinsToCharacters(const std::vector<std::string>& names, const std::arra
     return saved;
 }
 
+bool WithCharacter(const std::string& name, const std::function<bool(dnd::Character&)>& change) {
+    SheetState& s = state();
+    if (!campaigns().active()) return false;
+    if (s.generation != campaigns().generation && !s.dirty) reload(s);
+    for (std::size_t i = 0; i < s.characters.size(); ++i) {
+        dnd::Character& c = s.characters[i];
+        if (c.name != name) continue;
+        if (change(c)) saveNow(s, c, i, false);
+        return true;
+    }
+    return false;
+}
+
 // The vault's PC template ("Template, PC" in a Templates folder), filled in for the title and today.
 std::string filledPcTemplate(const std::string& title) {
     if (!vaultStore().ready()) return "";
