@@ -31,7 +31,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-enum class Tool { Move, Measure, Align };
+enum class Tool { Move, Measure, Align, Fog };
 
 struct MapViewState {
     std::string folder; // campaign the list belongs to
@@ -50,6 +50,8 @@ struct MapViewState {
     bool aligning = false;
     ImVec2 alignFrom{0, 0}; // image pixels
     int alignCells = 3;
+    int brush = 1;         // fog brush radius in cells
+    bool painting = false; // a fog stroke in progress (saved when it ends)
 };
 
 MapViewState& state() {
@@ -139,15 +141,35 @@ void drawToolbar(MapViewState& s) {
     }
     if (!s.loaded) return;
     // Tools.
-    static const char* const kTools[] = {ICON_FA_HAND " Move", ICON_FA_RULER " Measure", ICON_FA_BORDER_ALL " Grid"};
+    static const char* const kTools[] = {ICON_FA_HAND " Move", ICON_FA_RULER " Measure", ICON_FA_BORDER_ALL " Grid",
+                                         ICON_FA_CLOUD " Fog"};
     int tool = static_cast<int>(s.tool);
-    if (ui::SegmentedControl("##maptool", kTools, 3, &tool)) s.tool = static_cast<Tool>(tool);
+    if (ui::SegmentedControl("##maptool", kTools, 4, &tool)) s.tool = static_cast<Tool>(tool);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
     ImGui::SliderFloat("##zoom", &s.zoom, 0.2f, 4.0f, "zoom %.1fx");
     ImGui::SameLine();
     if (ImGui::Checkbox("5/10/5 diagonals", &s.map.alternateDiagonals)) saveMap(s);
     ui::Tooltip("The optional rule: every second diagonal counts 10 ft (otherwise each is 5 ft)");
+    if (s.tool == Tool::Fog) {
+        if (ImGui::Checkbox("Fog of war", &s.map.fog)) saveMap(s);
+        ui::Tooltip("Players see only the revealed squares; you see the fog dimmed");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+        ImGui::SliderInt("##brush", &s.brush, 0, 6, s.brush ? "brush %d" : "1 square");
+        ImGui::SameLine();
+        if (ImGui::Button("Hide all")) {
+            s.map.fog = true;
+            s.map.revealed.clear();
+            saveMap(s);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Reveal all")) {
+            s.map.fog = false;
+            saveMap(s);
+        }
+        ImGui::TextColored(palette().textMuted, "Paint to reveal; hold Shift to hide again.");
+    }
     if (s.tool == Tool::Align) {
         float cell = static_cast<float>(s.map.cell), ox = static_cast<float>(s.map.offsetX),
               oy = static_cast<float>(s.map.offsetY);
@@ -273,6 +295,20 @@ void DrawBattleMap(dnd::Encounter& e) {
 
     const ImVec2 im = toImage(mouse);
     const auto cell = s.map.cellAt(im.x, im.y);
+    // Fog: dimmed for the DM (players see it solid).
+    if (s.map.fog) {
+        const auto [c0, r0] = s.map.cellAt(0, 0);
+        const auto [c1, r1] = s.map.cellAt(tex.width - 1, tex.height - 1);
+        const ImU32 fogColor = IM_COL32(10, 10, 14, 150);
+        for (int col = c0; col <= c1; ++col)
+            for (int row = r0; row <= r1; ++row) {
+                if (s.map.visible(col, row)) continue;
+                const auto [x, y] = s.map.cellOrigin(col, row);
+                dl->AddRectFilled(toScreen(std::max(0.0, x), std::max(0.0, y)),
+                                  toScreen(std::min<double>(tex.width, x + c), std::min<double>(tex.height, y + c)),
+                                  fogColor);
+            }
+    }
     const int activeIndex = e.activeIndex();
     const int activeId = e.started() && activeIndex >= 0 && activeIndex < static_cast<int>(e.combatants().size())
                              ? e.combatants()[static_cast<std::size_t>(activeIndex)].id
@@ -323,6 +359,16 @@ void DrawBattleMap(dnd::Encounter& e) {
         } else if (s.tool == Tool::Align) {
             s.aligning = true;
             s.alignFrom = im;
+        } else if (s.tool == Tool::Fog) {
+            s.painting = true;
+            if (!s.map.fog) s.map.fog = true; // painting turns the fog on
+        }
+    }
+    if (s.painting) {
+        s.map.brush(cell.first, cell.second, s.brush, !ImGui::GetIO().KeyShift);
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            s.painting = false;
+            changed = true;
         }
     }
     if (!s.dragging.empty()) {
