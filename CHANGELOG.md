@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.23 - 2026-12-05
+
+- Player page: the "d20 rolls" row above Abilities is gone. Normal / Advantage / Disadvantage and "Roll in TaleSpire" ("Roll in the dice tray" in the Symbiote) now live in the Dice sidebar. While advantage or disadvantage is on, a badge next to Abilities shows it and clears it with a click. The theme switch is a small icon in the sheet header (◐ auto, ☀ light, ☾ dark) (#217).
+
 ## 0.38.22 - 2026-12-05
 
 - Campaign: "Spell slots & resources" folds, as a whole and per party member, so long lists don't push the page down. A folded member shows the slots left per level. The folds are remembered (#215).

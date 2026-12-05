@@ -149,6 +149,7 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
   #feedBtn { display:none; }
   #diceBtn { top:auto; bottom:6.5em; }
 }
+.themebtn { font-size:1.3em; line-height:1; padding:4px 6px; }
 #rolls .last { font-family:Georgia, serif; font-size:1.2em; color:var(--accent); }
 .seg button { border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
 .seg button.on { background:var(--accent); color:var(--onaccent); }
@@ -557,9 +558,10 @@ function header(c, d) {
   const pic = portraits[c.name];
   let h = '<div class="sheethead">' + (pic ? '<img class="portrait" alt="" src="' + esc(pic) + '">' : '<div class="portrait">' + esc(initials) + '</div>') + '<div><h1>'  + esc(c.name) + '</h1><div class="muted">' +
     esc([(c.classes.length > 1 ? 'Level ' + d.level + ' ' : '') + d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div></div>' +
+    (own ? '' : '<div class="tools">' + themeButton() + '</div>') +
     (own ? '<div class="tools edit"><button onclick="setRest(\'short\')">Short rest</button>' +
       '<button onclick="setRest(\'long\')">Long rest</button>' +
-      '<button class="primary' + (xpReady(c, d) ? ' ready' : '') + '" onclick="startLevelUp()">' + (xpReady(c, d) ? 'Level up!' : 'Level up') + '</button><button onclick="startEdit()">Edit sheet</button></div>' : '') + '</div>';
+      '<button class="primary' + (xpReady(c, d) ? ' ready' : '') + '" onclick="startLevelUp()">' + (xpReady(c, d) ? 'Level up!' : 'Level up') + '</button><button onclick="startEdit()">Edit sheet</button>' + themeButton() + '</div>' : '') + '</div>';
   if (sheet.xpLeveling) h += xpLine(c, d);
   if (own && rest) h += restPanel(c);
   const change = c.maxHpChange || 0, max = Math.max(1, c.maxHp + change);
@@ -714,12 +716,9 @@ function numbers(c, d) {
     '<div class="tile static" onclick="showDetails(\'rule\', \'Passive Perception\')"><div class="k">Passive Perc.</div><div class="v">' + d.passivePerception + '</div></div>' +
     '<div class="tile static" onclick="showDetails(\'rule\', \'Skill:Insight\')"><div class="k">Passive Insight</div><div class="v">' + (10 + d.skills[6].bonus) + '</div></div>' +
     '<div class="tile static" onclick="showDetails(\'rule\', \'Skill:Investigation\')"><div class="k">Passive Invest.</div><div class="v">' + (10 + d.skills[8].bonus) + '</div></div></div>';
-  h += '<div class="row edit" style="margin-top:10px"><span class="muted small">d20 rolls:</span><span class="seg">' +
-       ['Normal','Advantage','Disadvantage'].map((m, i) => '<button class="' + (mode === i ? 'on' : '') + '" onclick="mode=' + i + ';render()">' + m + '</button>').join('') +
-       '</span><label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label>' +
-       '<span class="muted small" style="margin-left:auto">Theme:</span><span class="seg">' +
-       [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => '<button class="' + (theme === k ? 'on' : '') + '" onclick="setTheme(\'' + k + '\')">' + n + '</button>').join('') + '</span></div>';
-  h += '<h2>Abilities</h2><div class="tiles abil">';
+  // While advantage or disadvantage is on (set in the Dice sidebar), a reminder that clears it.
+  h += '<h2>Abilities' + (mode ? ' <button class="badge" title="d20 rolls from the sheet use this. Click for normal rolls." onclick="setMode(0)">' +
+       (mode === 1 ? 'Advantage' : 'Disadvantage') + ' ×</button>' : '') + '</h2><div class="tiles abil">';
   for (let i = 0; i < 6; i++)
     h += '<div class="tile" onclick="check(' + d.modifiers[i] + ', \'' + ABIL[i] + ' check\')"><div class="k info" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Ability:' + ABIL[i] + '\')">' + ABIL[i] + '</div><div class="v">' +
          sign(d.modifiers[i]) + '</div><div class="s"' + (scoresNow(c)[i] !== c.abilities[i] ? ' title="' + c.abilities[i] + ' without items and effects"' : '') + '>' + scoresNow(c)[i] + '</div></div>';
@@ -739,6 +738,14 @@ try { theme = localStorage.getItem('theme') || ''; } catch (e) {}
 function applyTheme() { document.documentElement.classList.toggle('light', theme === 'light'); document.documentElement.classList.toggle('dark', theme === 'dark'); }
 function setTheme(t) { theme = t; try { localStorage.setItem('theme', t); } catch (e) {} applyTheme(); render(); }
 applyTheme();
+function setMode(m) { mode = m; render(); }
+// The theme icon in the sheet header: auto (follows the device) -> light -> dark.
+function themeButton() {
+  const next = theme === '' ? 'light' : theme === 'light' ? 'dark' : '';
+  const icon = theme === 'light' ? '☀' : theme === 'dark' ? '☾' : '◐';
+  const now = theme === 'light' ? 'Light' : theme === 'dark' ? 'Dark' : 'Auto (follows your device)';
+  return '<button class="link themebtn" title="Theme: ' + now + '. Click to change." onclick="setTheme(\'' + next + '\')">' + icon + '</button>';
+}
 function setTaleSpire(on) { taleSpire = on; try { localStorage.setItem(inSymbiote ? 'taleSpireTray' : 'taleSpire', on ? '1' : '0'); } catch (e) {} }
 
 let actFilter = 0;
@@ -1352,7 +1359,11 @@ function trayFormula() {
 }
 function addDie(d) { tray[d] = (tray[d] || 0) + 1; render(); }
 function dice(c) {
-  let h = '<p class="muted small">Tap dice to build a roll, or type a formula (2d6+3, 4d6kh3, 2d20kl1).</p><div class="row">' +
+  let h = '<div class="row"><span class="seg">' +
+    ['Normal', 'Advantage', 'Disadvantage'].map((m, i) => '<button class="' + (mode === i ? 'on' : '') + '" onclick="setMode(' + i + ')">' + m + '</button>').join('') +
+    '</span></div><p class="muted small" style="margin-top:4px">For d20 rolls from the sheet: checks, saves and attacks.</p>' +
+    '<label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label>';
+  h += '<p class="muted small">Tap dice to build a roll, or type a formula (2d6+3, 4d6kh3, 2d20kl1).</p><div class="row">' +
     DICE.map(d => '<button class="die" onclick="addDie(' + d + ')">d' + d + (tray[d] ? ' <b>×' + tray[d] + '</b>' : '') + '</button>').join('') + '</div>';
   h += '<div class="row" style="margin-top:8px"><span class="muted">Modifier</span><button onclick="trayMod--;render()">−</button><span>' + sign(trayMod) +
        '</span><button onclick="trayMod++;render()">+</button><button onclick="tray={};trayMod=0;render()">Clear</button></div>';
