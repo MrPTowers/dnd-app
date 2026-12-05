@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.42.7 - 2026-12-05
+
+- Battle map on the players' screens. Tick "Show the battle map" in the Player View controls (or "Show to players" on the Encounter page's map) and the map open on the Encounter page takes the place of the initiative list on the Player View, with a line above it saying whose turn it is and who's up next. It also shows on the Table tab of every player's page, above the initiative order, and you can zoom and drag it there like the journey map. Players see the fog solid, as D&D Beyond does: monsters under the fog, and monsters hidden from the initiative, are left out, while the party's tokens always show. A token's ring shows its health word's colour (hover it on the page for the word) only when the encounter lets players see that monster's health; the creature whose turn it is gets a gold ring. A handout or the journey map still shows over the battle map. Players can drag their own character's token on their page, at any time, like on D&D Beyond: your app moves it, but only onto a square of the map that isn't fogged ("That square is hidden"), and only tokens you placed. Over the internet the map has no picture (images stay at the table): players see the grid, the fog and the tokens on a plain board. Moves made while your app was closed are dropped, since the map may have changed since. The Cloudflare Worker is now version 22: redeploy it for token moves over the internet (#309).
+
 ## 0.42.6 - 2026-12-05
 
 - The wand icon (Session's "Draft again", effects on character sheets and in encounters, Party resources' "Fill from class & level") draws as a wand again instead of a small broken glyph. The text font has a few symbols of its own at the same spots as some icons, and it was winning; icons now always come from the icon font. Every other icon in the app was checked and was already drawing correctly (#314).

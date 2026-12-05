@@ -528,6 +528,14 @@ TEST(player_enters_initiative) {
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"initiative","value":99})").valid);
 }
 
+TEST(player_moves_their_token) {
+    dnd::Character c;
+    const auto r = dnd::applyPlayerAction(c, R"({"op":"moveToken","col":4,"row":-2})");
+    CHECK(r.valid && !r.changed && r.moveToken && r.moveToken->first == 4 && r.moveToken->second == -2);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"moveToken","col":4})").valid);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"moveToken","col":"x","row":1})").valid);
+}
+
 TEST(player_attack_at_a_target) {
     dnd::Character c;
     auto r = dnd::applyPlayerAction(c, R"({"op":"roll","formula":"1d20+5","label":"Longsword attack","target":3})");

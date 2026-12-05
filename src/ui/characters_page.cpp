@@ -819,6 +819,9 @@ void CharactersTick() {
             }
         }
         if (result.initiative && !action.offline) SetEncounterInitiative(c.name, *result.initiative);
+        // A token moved while the app was closed is stale: the map may have changed since.
+        if (result.moveToken && !action.offline && BattleMapShown())
+            MoveBattleMapToken(c.name, result.moveToken->first, result.moveToken->second);
         if (!result.questTitle.empty() && !AddPlayerQuestNote(result.questTitle, c.name, result.questNote))
             result.summary.clear();
         if (!result.snapshotLabel.empty()) {

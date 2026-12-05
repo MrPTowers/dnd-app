@@ -77,6 +77,7 @@ struct PlayerActionResult {
     std::string questTitle, questNote;  // a note for the party's quest board (core/quests.h)
     bool rollHeals = false;             // hit dice on a short rest: the total heals the character
     std::string snapshotLabel;          // save a snapshot of the character with this label ("" = no)
+    std::optional<std::pair<int, int>> moveToken; // move the character's battle map token to this cell
 };
 
 // Snapshots (CharacterSnapshot): the folder for a character's snapshots ("" before it has a file), saving

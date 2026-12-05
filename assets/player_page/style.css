@@ -189,6 +189,13 @@ table.spells select { max-width:100%; }
 .jtools { display:flex; justify-content:center; gap:6px; }
 .jtools button { min-width:2.4em; }
 .jmap svg { position:absolute; inset:0; width:100%; height:100%; }
+.bwrap { width:100%; }
+.jmap .board { position:static; display:block; width:100%; height:auto; max-height:75vh; } /* not the journey svg overlay */
+.board .grid { stroke:rgba(0,0,0,.35); stroke-width:1; vector-effect:non-scaling-stroke; fill:none; }
+.board .plain { fill:#5a5348; }
+.board .fogc { fill:#0c0a08; }
+.board text { fill:#fff; font-weight:600; pointer-events:none; }
+.board .tok.mine { cursor:move; }
 .party { position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; background:var(--ok); border:3px solid #000; transform:scale(calc(1 / var(--z, 1))); }
 .drawer { position:fixed; top:0; right:0; bottom:0; width:24em; max-width:92vw; z-index:6; background:var(--surface); border-left:1px solid var(--frame);
           padding:12px 14px 2em; overflow-y:auto; box-shadow:-8px 0 24px rgba(0,0,0,.45); }

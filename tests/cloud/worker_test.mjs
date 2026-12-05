@@ -142,6 +142,8 @@ test('initiative is for the DM', () => {
   const c = sheet('A').character;
   assert.ok(applyAction(c, { op: 'initiative', value: 12 }));
   assert.ok(!applyAction(c, { op: 'initiative', value: 'x' }));
+  assert.ok(applyAction(c, { op: 'moveToken', col: 3, row: -1 }));
+  assert.ok(!applyAction(c, { op: 'moveToken', col: 3 }));
 });
 
 test('wild shape damage', () => {

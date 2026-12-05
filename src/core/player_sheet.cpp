@@ -1184,6 +1184,11 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         r.changed = false;
         r.initiative = n;
         r.summary = "rolled " + std::to_string(n) + " for initiative";
+    } else if (op == "moveToken" && readNumber(j, "col", n) && n >= -1000 && n <= 100000) {
+        const int col = n;
+        if (!readNumber(j, "row", n) || n < -1000 || n > 100000) return PlayerActionResult{};
+        r.changed = false;
+        r.moveToken = std::make_pair(col, n);
     } else if (op == "companionHp" && validIndex(j, c.companions.size(), i) && readNumber(j, "hp", n)) {
         auto& m = c.companions[i];
         m.hp = std::clamp(n, 0, m.maxHp);
