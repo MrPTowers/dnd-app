@@ -4,6 +4,7 @@
 // week length and weekday names, seasons), the current date/time of a campaign, and travel
 // pace / distance / forced march.
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -84,6 +85,10 @@ std::vector<WorldEvent> eventsPassed(const std::vector<WorldEvent>& events, cons
 // Events in the next `days` days from `now` (today included), soonest first, with days until each.
 std::vector<std::pair<int, WorldEvent>> upcomingEvents(const std::vector<WorldEvent>& events, const GameTime& now,
                                                        int days, const Calendar& c);
+
+// A quest's deadline: a "Deadline: Celis 20, 3" line in its notes (yearly "Celis 20" works too), as an
+// event titled "<title> (deadline)". nullopt when there is none or the date doesn't parse.
+std::optional<WorldEvent> questDeadline(const std::string& title, const std::string& notes, const Calendar& c);
 
 // ---- Travel ------------------------------------------------------------------------------------
 

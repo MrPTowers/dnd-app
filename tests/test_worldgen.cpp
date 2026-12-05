@@ -84,3 +84,14 @@ TEST(worldgen_names_and_hooks) {
     CHECK(dnd::plotHook(lists, rng).text() == "A merchant needs help, but lies.");
     CHECK(lists.pick("missing", rng).empty());
 }
+
+TEST(weather_round_trip) {
+    dnd::Weather w;
+    w.temperature = 5;
+    w.wind = 2;
+    w.precipitation = 3;
+    w.fog = true;
+    const auto back = dnd::weatherFromString(dnd::weatherToString(w));
+    CHECK(back && back->temperature == 5 && back->wind == 2 && back->precipitation == 3 && back->fog);
+    CHECK(!dnd::weatherFromString("9,1,1,0") && !dnd::weatherFromString("") && !dnd::weatherFromString("1;2;3;0"));
+}

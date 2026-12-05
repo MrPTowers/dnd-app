@@ -111,3 +111,13 @@ TEST(forced_march_text) {
     CHECK(dnd::forcedMarchText({11, 12}).find("2 Constitution saves each day, one for each hour past 8 (hour 9: DC 11, "
                                               "hour 10: DC 12)") != std::string::npos);
 }
+
+TEST(calendar_quest_deadline) {
+    const auto c = dnd::parseCalendarNote(kCelecian);
+    const auto d = dnd::questDeadline("Stop the ritual", "Find the cult.\n- **Deadline:** Celis 20, 3.\nMore.", c);
+    CHECK(d && d->month == 4 && d->day == 20 && d->year == 3 && d->text == "Stop the ritual (deadline)");
+    CHECK(!dnd::questDeadline("A", "No date here.", c));
+    CHECK(!dnd::questDeadline("A", "Deadline: someday", c));
+    const auto yearly = dnd::questDeadline("Tax", "deadline: Mutal 1", c);
+    CHECK(yearly && yearly->year == 0 && yearly->month == 0);
+}

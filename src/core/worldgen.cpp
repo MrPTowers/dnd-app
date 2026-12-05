@@ -1,5 +1,7 @@
 #include "core/worldgen.h"
 
+#include <sstream>
+
 #include "core/text.h"
 
 #include <algorithm>
@@ -221,6 +223,27 @@ std::string settlementName(const WorldLists& lists, Rng& rng) {
 
 PlotHook plotHook(const WorldLists& lists, Rng& rng) {
     return {lists.pick("hook patron", rng), lists.pick("hook task", rng), lists.pick("hook twist", rng)};
+}
+
+std::string weatherToString(const Weather& w) {
+    return std::to_string(w.temperature) + "," + std::to_string(w.wind) + "," + std::to_string(w.precipitation) + "," +
+           (w.fog ? "1" : "0");
+}
+
+std::optional<Weather> weatherFromString(const std::string& text) {
+    int v[4];
+    char c1 = 0, c2 = 0, c3 = 0;
+    std::istringstream in(text);
+    if (!(in >> v[0] >> c1 >> v[1] >> c2 >> v[2] >> c3 >> v[3]) || c1 != ',' || c2 != ',' || c3 != ',')
+        return std::nullopt;
+    if (v[0] < 0 || v[0] > 6 || v[1] < 0 || v[1] > 3 || v[2] < 0 || v[2] > 3 || v[3] < 0 || v[3] > 1)
+        return std::nullopt;
+    Weather w;
+    w.temperature = v[0];
+    w.wind = v[1];
+    w.precipitation = v[2];
+    w.fog = v[3] == 1;
+    return w;
 }
 
 } // namespace dnd
