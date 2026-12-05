@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.43.3 - 2026-12-05
+
+- The Campaign page's party buttons (New character, Import from D&D Beyond, Add party to encounter, Short rest, Long rest) wrap onto a new line when the panel is narrow instead of running past its edge (#315).
+
 ## 0.43.2 - 2026-12-05
 
 - Printable spell and item cards. "Print cards" on a character's Spells tab (all spells, or only the prepared ones with cantrips) and Inventory tab (all items, or only the equipped ones), the print button on a Reference spell or item, and the print button beside the Reference's result count (everything the search and filters show; it asks first above 100 cards, and stops at 500) save a PDF of card sheets and open it. Cards are playing-card size (2.5 x 3.5 in, so they fit card sleeves), nine to a Letter page with light cut lines. Each card has the name, the type line, the facts (casting time, range, components and duration; weight, cost, damage and properties) and the full text, with "At Higher Levels." and other headings in bold. Text that doesn't fit continues on the next card, with the same name marked "(cont.)" and "1/3, 2/3..." at the bottom. A character's cards are sorted by spell level and carry what the sheet knows: the class that grants the spell, your own notes, and an item's quantity, rarity, attunement and whether it's equipped. D&D Beyond has no printable cards, so the layout follows common spell-card decks (#253).

@@ -287,13 +287,13 @@ void DrawParty(ToolContext& ctx) {
         StartNewCharacter();
         ctx.navigate("characters");
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FILE_IMPORT "  Import from D&D Beyond"));
     if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import from D&D Beyond")) OpenDdbImport();
     ui::Tooltip("Bring a character over from D&D Beyond (its link or a saved JSON file)");
-    ImGui::SameLine();
     ImGui::BeginDisabled(store.party.empty());
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_KHANDA "  Add party to encounter"));
     if (ImGui::Button(ICON_FA_KHANDA "  Add party to encounter")) AddPartyToEncounter();
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_MUG_HOT "  Short rest"));
     if (ImGui::Button(ICON_FA_MUG_HOT "  Short rest")) {
         for (auto m : store.party) {
             m.shortRest();
@@ -301,7 +301,7 @@ void DrawParty(ToolContext& ctx) {
         }
         Toast("Short rest: pact slots and short-rest resources restored", ToastKind::Success);
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_BED "  Long rest"));
     if (ImGui::Button(ICON_FA_BED "  Long rest")) {
         for (auto m : store.party) {
             m.longRest();
