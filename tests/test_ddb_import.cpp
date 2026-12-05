@@ -48,7 +48,7 @@ static const char* kDdbCharacter = R"j({"success":true,"data":{
   {"equipped":false,"isAttuned":false,"quantity":1,"definition":{"id":901,"name":"Amulet of Health-ish","canAttune":false,"filterType":"Wondrous item"}},
   {"equipped":true,"quantity":1,"definition":{"id":3,"name":"Chain Mail","armorClass":16,"armorTypeId":3,"weight":55,"filterType":"Armor"}},
   {"equipped":true,"quantity":1,"definition":{"id":4,"name":"Shield","armorClass":2,"armorTypeId":4,"weight":6,"filterType":"Armor"}},
-  {"equipped":true,"quantity":1,"definition":{"id":5,"name":"Longsword","filterType":"Weapon","categoryId":2,"attackType":1,"type":"Longsword",
+  {"equipped":true,"quantity":1,"definition":{"id":5,"name":"Longsword","filterType":"Weapon","categoryId":2,"attackType":1,"type":"Longsword","rarity":"Uncommon","cost":15,"description":"<p>A <strong>fine</strong> blade.</p>",
     "damage":{"diceString":"1d8"},"damageType":"Slashing","range":5,"longRange":5,"properties":[{"name":"Versatile"}],
     "grantedModifiers":[{"type":"bonus","subType":"magic","fixedValue":1}]}},
   {"equipped":false,"quantity":20,"definition":{"id":6,"name":"Dagger","filterType":"Weapon","categoryId":1,"attackType":1,"type":"Dagger",
@@ -100,6 +100,12 @@ TEST(ddb_import_character) {
     CHECK(c->slotsMax[0] == 3 && c->slotsUsed[0] == 2 && c->spellcastingAbility == "int");
     CHECK(c->spells.size() == 3 && c->spells[0].source == "Wizard" && c->spells[1].prepared);
     CHECK(c->coins[3] == 30 && c->coins[4] == 4 && c->items.size() == 6);
+    // What D&D Beyond knows about each item: attunement, type line, properties, cost, description.
+    CHECK(c->items[0].needsAttunement && c->items[0].attuned && !c->items[1].needsAttunement);
+    CHECK(c->items[4].type == "Weapon (longsword)" && c->items[4].rarity == "Uncommon" &&
+          c->items[4].properties == "Versatile" && c->items[4].cost == "15 gp" &&
+          c->items[4].description.find("**fine** blade.") != std::string::npos);
+    CHECK(c->items[2].type == "Armor" && c->items[2].cost.empty());
     // Longsword +1: STR 2 + prof 3 + 1; dagger is finesse (DEX 2) and not proficient.
     CHECK(c->attacks.size() == 3);
     CHECK(c->attacks[0].name == "Longsword" && c->attacks[0].toHit == "+6" && c->attacks[0].damage == "1d8+3 slashing");

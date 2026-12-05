@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.20 - 2026-12-05
+
+- Items: the attune checkbox shows only on items that require attunement (from D&D Beyond, the item's effect or the 5etools data). A new Attunement view in the inventory, like D&D Beyond's, on the sheet and the player page: three slots with Unattune, then the items you could attune to (#297).
+- D&D Beyond import: items keep their type and rarity ("Weapon (shortsword), rare"), properties, cost, attunement note and description. The details panel shows them on both sides; import a character again to get them (#297).
+
 ## 0.38.19 - 2026-12-05
 
 - Characters: spells a subclass grants (an Armorer's Magic Missile, a Life cleric's Bless...) are added to the sheet as Always Prepared at the right class level, from the 5etools data, for both editions (#296).

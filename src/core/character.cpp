@@ -1009,6 +1009,15 @@ std::string characterToJson(const Character& c) {
                          {"notes", i.notes},
                          {"spent", i.spent}});
         if (i.needsAttunement) items.back()["needsAttunement"] = true;
+        const auto put = [&items](const char* key, const std::string& v) {
+            if (!v.empty()) items.back()[key] = v;
+        };
+        put("type", i.type);
+        put("rarity", i.rarity);
+        put("properties", i.properties);
+        put("cost", i.cost);
+        put("attunementNote", i.attunementNote);
+        put("description", i.description);
         if (i.effect) items.back()["effect"] = effectsJson({*i.effect})[0];
     }
     j["items"] = items;
@@ -1190,6 +1199,12 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(i, "spent", ci.spent);
             ci.spent = std::max(0, ci.spent);
             read(i, "needsAttunement", ci.needsAttunement);
+            read(i, "type", ci.type);
+            read(i, "rarity", ci.rarity);
+            read(i, "properties", ci.properties);
+            read(i, "cost", ci.cost);
+            read(i, "attunementNote", ci.attunementNote);
+            read(i, "description", ci.description);
             if (i.contains("effect"))
                 if (auto e = effectsFromJson(json::array({i["effect"]})); !e.empty()) ci.effect = e[0];
             c.items.push_back(ci);

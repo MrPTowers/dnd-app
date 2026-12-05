@@ -30,7 +30,7 @@ dnd::Character sampleCharacter() {
     c.pcNote = "Leif";
     c.attacks = {{"Eldritch Blast", "+6", "1d10+3 force", "120 ft.", ""}};
     c.spells = {{"Hex", 1, true, false, "Warlock", "", 0, 0, false, ""}};
-    c.items = {{"Rope", 1, 10, false, false, "hempen", 0, false, std::nullopt}};
+    c.items = {{"Rope", 1, 10, false, false, "hempen", 0, false, std::nullopt, "", "", "", "", "", ""}};
     c.coins = {0, 5, 0, 42, 1};
     c.slotsMax[0] = 2;
     c.conditions = {"Poisoned"};
@@ -281,9 +281,9 @@ TEST(ammunition_use_undo_and_recover) {
     c.attacks.push_back({"Longbow", "+5", "1d8+3 piercing", "150/600 ft.", "Ammunition, Heavy, Two-Handed"});
     c.attacks.push_back({"Hand Crossbow", "+5", "1d6+3 piercing", "30/120 ft.", "Ammunition, Light, Loading"});
     c.attacks.push_back({"Dagger", "+5", "1d4+3 piercing", "20/60 ft.", "Finesse, Light, Thrown"});
-    c.items.push_back({"Crossbow Bolts", 0, 0, false, false, "", 0, false, std::nullopt});
-    c.items.push_back({"Arrows", 20, 0, false, false, "", 0, false, std::nullopt});
-    c.items.push_back({"Crossbow Bolts", 10, 0, false, false, "", 0, false, std::nullopt});
+    c.items.push_back({"Crossbow Bolts", 0, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
+    c.items.push_back({"Arrows", 20, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
+    c.items.push_back({"Crossbow Bolts", 10, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
     CHECK(dnd::ammunitionFor(c, c.attacks[0]) == 1);
     CHECK(dnd::ammunitionFor(c, c.attacks[1]) == 2); // the one with bolts left
     CHECK(dnd::ammunitionFor(c, c.attacks[2]) == -1 && !dnd::usesAmmunition(c.attacks[2]));
@@ -412,4 +412,28 @@ TEST(sheet_rules_explain_with_the_characters_numbers) {
     CHECK(rules.at("Save:DEX").find("+2") != std::string::npos);
     CHECK(rules.at("Ability:INT").find("Intelligence 16 (+3)") != std::string::npos);
     CHECK(rules.size() == 8 + 12 + 18);
+}
+
+TEST(character_item_details_round_trip) {
+    dnd::Character c;
+    c.name = "Caelum";
+    dnd::CharacterItem sword{"Magic-Stone Sword", 1,  2,  false, false, "", 0, true,
+                             std::nullopt,        "", "", "",    "",    "", ""};
+    sword.type = "Weapon (shortsword)";
+    sword.rarity = "Rare";
+    sword.properties = "Finesse, Light, Vex";
+    sword.cost = "10 gp";
+    sword.attunementNote = "by an artificer";
+    sword.description = "A runic dial.";
+    c.items.push_back(sword);
+    c.items.push_back({"Rope", 1, 10, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->items.size() == 2);
+    const auto& i = back->items[0];
+    CHECK(i.needsAttunement && i.type == "Weapon (shortsword)" && i.rarity == "Rare" &&
+          i.properties == "Finesse, Light, Vex" && i.cost == "10 gp" && i.attunementNote == "by an artificer" &&
+          i.description == "A runic dial.");
+    CHECK(back->items[1].type.empty() && !back->items[1].needsAttunement);
+    // Items without details don't write empty fields.
+    CHECK(dnd::characterToJson(c).find("\"rarity\"") == dnd::characterToJson(c).rfind("\"rarity\""));
 }
