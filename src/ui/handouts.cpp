@@ -173,6 +173,32 @@ void RevealImageHandout(const std::string& absolutePath, bool now) {
     if (save()) Toast("Added " + h.title + " to the players' handouts", ToastKind::Success);
 }
 
+void ShareTextHandout(const std::string& title, const std::string& markdown, const std::string& key, bool now) {
+    if (!campaigns().active()) {
+        Toast("Open a campaign to keep handouts for the players", ToastKind::Warning);
+        return;
+    }
+    const std::string text = dnd::playerSafeText(markdown);
+    for (auto& h : list())
+        if (h.note == key) { // shared before: update it
+            h.title = title;
+            h.text = text;
+            h.revealed = nowText();
+            if (now) showNow(h);
+            if (save()) Toast("Updated " + title + " in the players' handouts", ToastKind::Success);
+            return;
+        }
+    dnd::Handout h;
+    h.id = dnd::newHandoutId();
+    h.title = title;
+    h.text = text;
+    h.note = key;
+    h.revealed = nowText();
+    list().push_back(h);
+    if (now) showNow(list().back());
+    if (save()) Toast("Added " + title + " to the players' handouts", ToastKind::Success);
+}
+
 void DrawRevealedHandouts() {
     const Palette& p = palette();
     ImGui::Spacing();

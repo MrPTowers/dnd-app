@@ -2,7 +2,9 @@
 // from tonight's section of the campaign's Session Prep note, items pinned from the Notes and
 // Reference pages, planned encounters, open to-dos as hooks, and the session timer.
 
+#include "core/recap.h"
 #include "core/session_prep.h"
+#include "core/storage.h"
 #include "core/text.h"
 #include "ui/campaign_store.h"
 #include "ui/markdown_view.h"
@@ -14,6 +16,7 @@
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
 #include <ctime>
@@ -243,6 +246,74 @@ void DrawHomeTonight(ToolContext& ctx) {
     if (prep) DrawCurrentScene(prep->path);
 }
 
+// "Previously on": a recap drafted from a session note's log, edited here, kept in the note's
+// "## Recap" section and shared with the players as a handout.
+struct RecapState {
+    int pick = -1;         // index into the sessions (-1 = the latest before today)
+    std::string loadedFor; // the note path the text belongs to
+    std::string text;
+    bool showNow = true;
+};
+
+RecapState& recapState() {
+    static RecapState s;
+    return s;
+}
+
+void DrawRecap(const std::vector<dnd::SessionNote>& sessions) {
+    const Palette& p = palette();
+    RecapState& r = recapState();
+    if (sessions.empty()) {
+        ImGui::TextColored(p.textMuted, "No session notes yet: the recap is drafted from the last one.");
+        return;
+    }
+    if (r.pick < 0 || r.pick >= static_cast<int>(sessions.size())) {
+        r.pick = static_cast<int>(sessions.size()) - 1;
+        if (sessions[static_cast<std::size_t>(r.pick)].date == today() && r.pick > 0) --r.pick;
+    }
+    const dnd::SessionNote& sn = sessions[static_cast<std::size_t>(r.pick)];
+    const auto label = [](const dnd::SessionNote& n) {
+        return (n.number > 0 ? "Session " + std::to_string(n.number) + " - " : std::string()) + n.title;
+    };
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+    if (ImGui::BeginCombo("##recapnote", label(sn).c_str())) {
+        for (int i = static_cast<int>(sessions.size()) - 1; i >= 0; --i)
+            if (ImGui::Selectable(label(sessions[static_cast<std::size_t>(i)]).c_str(), i == r.pick)) r.pick = i;
+        ImGui::EndCombo();
+    }
+    const dnd::VaultIndex& index = vaultStore().index();
+    const auto noteText = index.text(sn.path);
+    const std::string campaign = campaigns().active() ? campaigns().campaign->name() : "";
+    if (r.loadedFor != sn.path && noteText) { // its saved recap, or a fresh draft
+        r.loadedFor = sn.path;
+        r.text = dnd::noteRecap(*noteText);
+        if (r.text.empty()) r.text = dnd::recapDraft(*noteText, campaign, sn.number);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Draft again") && noteText)
+        r.text = dnd::recapDraft(*noteText, campaign, sn.number);
+    ui::Tooltip("From the note's live notes and what the app logged: battles, treasure, journeys, calendar events, "
+                "downtime and in-game time");
+    ImGui::InputTextMultiline("##recap", &r.text, ImVec2(-1, ImGui::GetFontSize() * 12), ImGuiInputTextFlags_WordWrap);
+    if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save to the note") && noteText) {
+        std::string error;
+        if (dnd::writeFileAtomic(index.absolutePath(sn.path), dnd::noteWithRecap(*noteText, r.text), &error)) {
+            vaultStore().refreshSoon();
+            Toast("Saved the recap in " + sn.title, ToastKind::Success);
+        } else {
+            Toast("Couldn't save: " + error, ToastKind::Error);
+        }
+    }
+    ui::Tooltip("Keeps it in the note's \"## Recap\" section");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!campaigns().active() || dnd::trim(r.text).empty());
+    if (ImGui::Button(ICON_FA_USERS "  Share with players"))
+        ShareTextHandout("Previously on... " + label(sn), r.text, sn.path + "#Recap", r.showNow);
+    ImGui::EndDisabled();
+    ui::Tooltip("A handout for everyone (DM comments removed, links as plain text). Sharing again updates it.");
+    ImGui::SameLine();
+    ImGui::Checkbox("Show now", &r.showNow);
+}
 void DrawSessionPage(ToolContext& ctx) {
     const Palette& p = palette();
     CampaignStore& store = campaigns();
@@ -294,6 +365,11 @@ void DrawSessionPage(ToolContext& ctx) {
                     "their biggest hit to today's session note");
     }
     DrawSessionTimer();
+    ui::EndCard();
+    ImGui::Spacing();
+
+    ui::BeginCard("recap", "Previously on", ICON_FA_BOOK_OPEN_READER);
+    DrawRecap(sessions);
     ui::EndCard();
     ImGui::Spacing();
 

@@ -214,6 +214,9 @@ void DrawNoteRevealControls(const std::string& notePath, const std::string& titl
 void RevealImageHandout(const std::string& absolutePath, bool showNow);
 // The revealed handouts with who sees them, Show now and Hide (Player View controls).
 void DrawRevealedHandouts();
+// Keeps a text handout for everyone (made player-safe), updating the one shared before under the same
+// `key` (e.g. "<session note>#Recap"); `showNow` pops it open on the players' pages.
+void ShareTextHandout(const std::string& title, const std::string& markdown, const std::string& key, bool showNow);
 // The players' pages: everyone's handouts for the view, one character's for their sheet, images by id.
 std::string HandoutsPageJson(const std::string& character);
 std::map<std::string, std::string> HandoutImages();

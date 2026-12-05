@@ -3378,7 +3378,8 @@ void DrawBackground(SheetState& s, dnd::Character& c) {
         ImGui::Separator();
     };
     const auto area = [&s](const char* id, std::string& value, float lines) {
-        if (ImGui::InputTextMultiline(id, &value, ImVec2(-1, ImGui::GetTextLineHeightWithSpacing() * lines + 8)))
+        if (ImGui::InputTextMultiline(id, &value, ImVec2(-1, ImGui::GetTextLineHeightWithSpacing() * lines + 8),
+                                      ImGuiInputTextFlags_WordWrap))
             markDirty(s);
     };
     if (f == 0 || f == 1) {
