@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.13 - 2026-12-05
+
+- Player page fixes:
+  - The Spells tab no longer fails to open. A new spell helper shared its name with the level-up's slot helper, and the page crashed.
+  - Feature cards on the Features tab work again. They were drawn by the character builder's card of the same name.
+  - The level-up's Ability Score Improvement buttons work again. They were replaced by the builder's version of the same name.
+  - A test now fails if two page functions share a name.
+
 ## 0.38.12 - 2026-12-05
 
 - The Actions tab is laid out like D&D Beyond's, in the app and on the player page (#288, takes over #237):
