@@ -16,7 +16,19 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 18; // 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 19; // 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+// The page's service worker (core kServiceWorker): network first, the last copy when offline.
+const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin || /live\\.json$|\\/action$/.test(u.pathname)) return;
+  e.respondWith(fetch(e.request).then(r => {
+    if (r.ok) { const copy = r.clone(); caches.open('dnd-page').then(c => c.put(e.request, copy)); }
+    return r;
+  }).catch(() => caches.match(e.request)));
+});
+`;
 // Containers added by name (core containerRule): [capacity lb (0 = no limit), contents weigh nothing].
 const CONTAINERS = { backpack: [30, false], 'bag of holding': [500, true], 'handy haversack': [120, true], "heward's handy haversack": [120, true],
   'portable hole': [0, true], pouch: [6, false], sack: [30, false], chest: [300, false], basket: [40, false], barrel: [0, false], saddlebags: [0, false] };
@@ -153,6 +165,7 @@ export class Party {
     if (file === 'builder.json' && token) return text(this.builder || '{}', 200, 'application/json');
     if (file === 'spells.json' && token) return text(this.spellInfo || '{}', 200, 'application/json');
     if (file === 'levelup.json' && token) return text(this.levelUp || '{"classes":[],"spells":{}}', 200, 'application/json');
+    if (file === 'sw.js') return text(SERVICE_WORKER, 200, 'text/javascript; charset=utf-8');
     if (file === 'portraits.json') return text(this.portraits || '{}', 200, 'application/json');
     return text('Not found', 404);
   }

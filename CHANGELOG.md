@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.9 - 2026-12-05
+
+- Player page on phones: wide tables scroll sideways instead of squeezing, rows wrap, the tab bar scrolls, and buttons and fields are larger to tap. Text fields no longer zoom the page on iPhones (#250).
+- Player page offline: a player's own link keeps the last sheets it saw on the device. When the DM's app or the network can't be reached, it shows those with an "Offline: your sheet as of ..." note, and picks up live again when back. Over the internet (https), a service worker also keeps the page itself, so the link opens without a connection; LAN links (http) can't use one, so the browser must still have the page open or cached (#250).
+- Cloud worker version 19 serves the service worker (#250).
+
 ## 0.39.8 - 2026-12-05
 
 - Player pages: a Campaign tab with the campaign's description, schedule, house rules and links (markdown), and the party list (level, class, species, player; click one to open their sheet). The DM writes it in the new "Campaign page for players" card on the Campaign page. It's kept in the campaign as "DnD Toolbox/Player page.md", so it can be edited in Obsidian too. The tab shows once something is written (#248).
