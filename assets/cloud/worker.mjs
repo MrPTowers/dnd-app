@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 20; // 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 21; // 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -363,6 +363,10 @@ const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const index = (a, list) => (isInt(a.index) && a.index >= 0 && a.index < list.length ? Math.floor(a.index) : -1);
 
 // Changes the page-shaped character `c`; false when the action isn't valid.
+// The Background tab's fields (core CharacterDetails::fields).
+const DETAIL_FIELDS = ['gender', 'eyes', 'size', 'height', 'faith', 'hair', 'skin', 'age', 'weight', 'traits', 'ideals',
+  'bonds', 'flaws', 'appearance', 'organizations', 'allies', 'enemies', 'backstory'];
+
 export function applyAction(c, a) {
   const n = isInt(a.amount) ? Math.floor(a.amount) : isInt(a.value) ? Math.floor(a.value) : null;
   let i;
@@ -444,6 +448,13 @@ export function applyAction(c, a) {
       if (total > rule.budget) return false;
       c.slotsUsed = used;
       if (rule.resource) rule.resource.used++;
+      return true;
+    }
+    case 'details': { // core: one Background tab field
+      if (!DETAIL_FIELDS.includes(a.field) || typeof a.value !== 'string') return false;
+      const value = a.value.slice(0, 20000);
+      c.details = c.details || {};
+      c.details[a.field] = value;
       return true;
     }
     case 'diceColor': // core: "#rrggbb" or "" (the default)

@@ -1417,4 +1417,29 @@ std::string referenceNoteText(const RefEntry& entry) {
     return note.serialize();
 }
 
+std::string suggestedCharacteristicsJson(const RefEntry& background) {
+    nlohmann::json out = {{"traits", nlohmann::json::array()},
+                          {"ideals", nlohmann::json::array()},
+                          {"bonds", nlohmann::json::array()},
+                          {"flaws", nlohmann::json::array()}};
+    const auto walk = [&out](const std::vector<EntryNode>& nodes, const auto& self) -> void {
+        for (const auto& node : nodes) {
+            if (node.kind == EntryNode::Kind::Table && node.columns.size() >= 2) {
+                const std::string column = stripTags(node.columns.back());
+                const char* key = column.find("Personality") != std::string::npos ? "traits"
+                                  : column.find("Ideal") != std::string::npos     ? "ideals"
+                                  : column.find("Bond") != std::string::npos      ? "bonds"
+                                  : column.find("Flaw") != std::string::npos      ? "flaws"
+                                                                                  : nullptr;
+                if (key)
+                    for (const auto& row : node.rows)
+                        if (!row.empty() && !row.back().empty()) out[key].push_back(stripTags(row.back()));
+            }
+            self(node.children, self);
+        }
+    };
+    walk(background.body, walk);
+    return out.dump();
+}
+
 } // namespace dnd

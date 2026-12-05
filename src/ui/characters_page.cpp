@@ -135,7 +135,8 @@ struct SheetState {
     std::map<std::string, std::vector<dnd::ClassSpell>> classLists; // "ed|class" -> its spells
     std::size_t classListsAt = 0;                                   // the reference data size they were read at
     bool feedOpen = true;                                           // the roll feed beside the sheet
-    int feedKind = 0;                                               // its filter: all, attacks, damage...
+    int backgroundFilter = 0; // the Background tab's chips: all, background, characteristics, appearance
+    int feedKind = 0;         // its filter: all, attacks, damage...
     // Party overview and the encounter sync
     bool partyView = false;
     bool partyWindow = false;
@@ -3351,9 +3352,131 @@ void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     DrawAddCompanion(s, c);
 }
 
+// The background's suggested characteristics (5etools tables), cached like the spell texts.
+nlohmann::json suggestedDetailsFor(SheetState& s, const dnd::Character& c) {
+    if (c.background.empty()) return nlohmann::json::object();
+    const std::string key = "background|" + c.background + "|" + std::to_string(c.edition);
+    auto cached = s.spellText.find(key);
+    if (cached == s.spellText.end()) {
+        const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Background, c.background, c.edition);
+        cached = s.spellText.emplace(key, entry ? dnd::suggestedCharacteristicsJson(*entry) : "{}").first;
+    }
+    return nlohmann::json::parse(cached->second, nullptr, false);
+}
+
+// The Background tab (D&D Beyond's): the background and its feature, characteristics, personality
+// (traits, ideals, bonds, flaws, with picks from the background's tables), appearance and connections.
+void DrawBackground(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    static const char* const kFilters[] = {"All", "Background", "Characteristics", "Appearance"};
+    ui::SegmentedControl("##bgfilter", kFilters, 4, &s.backgroundFilter);
+    const int f = s.backgroundFilter;
+    auto& d = c.details;
+    const auto heading = [&p](const char* text) {
+        ImGui::Spacing();
+        ImGui::TextColored(p.accent, "%s", text);
+        ImGui::Separator();
+    };
+    const auto area = [&s](const char* id, std::string& value, float lines) {
+        if (ImGui::InputTextMultiline(id, &value, ImVec2(-1, ImGui::GetTextLineHeightWithSpacing() * lines + 8)))
+            markDirty(s);
+    };
+    if (f == 0 || f == 1) {
+        heading("BACKGROUND");
+        ImGui::TextUnformatted(c.background.empty() ? "No background" : c.background.c_str());
+        for (const auto& feature : c.features)
+            if (!c.background.empty() && feature.source == c.background) {
+                ImGui::TextColored(p.accent, "%s", feature.name.c_str());
+                ImGui::PushTextWrapPos(0);
+                ImGui::TextColored(p.textMuted, "%s", feature.text.c_str());
+                ImGui::PopTextWrapPos();
+            }
+    }
+    if (f == 0 || f == 2) {
+        heading("CHARACTERISTICS");
+        static const std::pair<const char*, std::string dnd::CharacterDetails::*> kGrid[] = {
+            {"Alignment", nullptr},
+            {"Faith", &dnd::CharacterDetails::faith},
+            {"Gender", &dnd::CharacterDetails::gender},
+            {"Hair", &dnd::CharacterDetails::hair},
+            {"Eyes", &dnd::CharacterDetails::eyes},
+            {"Skin", &dnd::CharacterDetails::skin},
+            {"Size", &dnd::CharacterDetails::size},
+            {"Age", &dnd::CharacterDetails::age},
+            {"Height", &dnd::CharacterDetails::height},
+            {"Weight", &dnd::CharacterDetails::weight}};
+        if (ImGui::BeginTable("##chars", 4, ImGuiTableFlags_SizingStretchProp)) {
+            ImGui::TableSetupColumn("l1", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 5.5f);
+            ImGui::TableSetupColumn("v1", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("l2", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 5.5f);
+            ImGui::TableSetupColumn("v2", ImGuiTableColumnFlags_WidthStretch);
+            for (const auto& [label, member] : kGrid) {
+                ImGui::TableNextColumn();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(p.textMuted, "%s", label);
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                if (ImGui::InputText((std::string("##") + label).c_str(), member ? &(d.*member) : &c.alignment))
+                    markDirty(s);
+            }
+            ImGui::EndTable();
+        }
+        const nlohmann::json suggested = suggestedDetailsFor(s, c);
+        static const std::pair<const char*, std::string dnd::CharacterDetails::*> kLists[] = {
+            {"traits", &dnd::CharacterDetails::traits},
+            {"ideals", &dnd::CharacterDetails::ideals},
+            {"bonds", &dnd::CharacterDetails::bonds},
+            {"flaws", &dnd::CharacterDetails::flaws}};
+        static const char* const kTitles[] = {"PERSONALITY TRAITS", "IDEALS", "BONDS", "FLAWS"};
+        for (int i = 0; i < 4; ++i) {
+            const auto& [key, member] = kLists[i];
+            ImGui::PushID(key);
+            heading(kTitles[i]);
+            const auto& options =
+                suggested.is_object() && suggested.contains(key) ? suggested[key] : nlohmann::json::array();
+            if (!options.empty()) {
+                ImGui::SameLine(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 4.0f);
+                if (ImGui::SmallButton(ICON_FA_PLUS " Add")) ImGui::OpenPopup("##pick");
+                if (ImGui::BeginPopup("##pick")) {
+                    ImGui::TextColored(p.textMuted, "From the %s background", c.background.c_str());
+                    for (const auto& option : options) {
+                        const std::string text = option.get<std::string>();
+                        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30);
+                        if (ImGui::Selectable(text.c_str())) {
+                            std::string& value = d.*member;
+                            if (!value.empty() && value.back() != '\n') value += '\n';
+                            value += text;
+                            markDirty(s);
+                        }
+                        ImGui::PopTextWrapPos();
+                    }
+                    ImGui::EndPopup();
+                }
+            }
+            area("##v", d.*member, 3);
+            ImGui::PopID();
+        }
+    }
+    if (f == 0 || f == 3) {
+        heading("APPEARANCE");
+        area("##appearance", d.appearance, 4);
+    }
+    if (f == 0 || f == 1) {
+        heading("ORGANIZATIONS");
+        area("##orgs", d.organizations, 3);
+        heading("ALLIES");
+        area("##allies", d.allies, 3);
+        heading("ENEMIES");
+        area("##enemies", d.enemies, 3);
+        heading("BACKSTORY");
+        area("##backstory", d.backstory, 8);
+    }
+}
+
 void DrawNotes(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
-    ImGui::TextColored(p.textMuted, "Backstory, personality and anything else (markdown).");
+    ImGui::TextColored(p.textMuted,
+                       "Anything else (markdown); the backstory and personality are on the Background tab.");
     if (ImGui::InputTextMultiline("##notes", &c.notes, ImVec2(-1, ImGui::GetFontSize() * 14))) markDirty(s);
     if (!c.pcNote.empty()) ImGui::TextColored(p.textMuted, "PC note: [[%s]]", c.pcNote.c_str());
     ImGui::Spacing();
@@ -4576,6 +4699,7 @@ void CharactersTick() {
                                      s.encumbrance, s.critDouble, itemData, wildShapesFor(s, c));
         if (!sheet.ownerJson.empty()) {
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "handouts", HandoutsPageJson(c.name));
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "suggestedDetails", suggestedDetailsFor(s, c).dump());
             // Item and weapon descriptions for the details panel (5etools text, by name).
             nlohmann::json itemText = nlohmann::json::object();
             const auto addText = [&](const std::string& name) {
@@ -5352,6 +5476,10 @@ void DrawCharactersPage(ToolContext& ctx) {
                                                             std::to_string(c.companions.size()) + ")###companions")
                                                                .c_str())) {
                 DrawCompanions(s, c, ctx);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem(ICON_FA_ID_CARD "  Background")) {
+                DrawBackground(s, c);
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem(ICON_FA_FEATHER "  Notes")) {

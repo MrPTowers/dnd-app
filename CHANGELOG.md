@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.11 - 2026-12-05
+
+- Characters: a Background tab, like D&D Beyond's, in the app and on the player page. Filter chips (All, Background, Characteristics, Appearance) narrow it down. It shows the background with its feature, a characteristics grid (alignment, faith, gender, hair, eyes, skin, size, age, height, weight), personality traits, ideals, bonds and flaws, appearance, organizations, allies, enemies and the backstory. The player edits it on their page, and it saves as they type. "+ Add" picks a line from the background's suggested characteristics tables (2014 backgrounds; 2024 backgrounds have no tables, so you type your own). Other players see only the characteristics and the appearance. D&D Beyond imports now fill this tab instead of adding these sections to the notes; characters imported before this keep them in their notes until they are imported again. The PDF sheet prints the Background section too (#238).
+- Cloud worker version 21 saves Background tab edits while the app is closed (#238).
+
 ## 0.39.10 - 2026-12-05
 
 - Player pages: 3D dice. Every new roll in the party feed tumbles across the bottom of the screen as real polyhedra (d4, d6, d8, d10, d12, d20), then shows each die's number; dropped dice (advantage, disadvantage) are dimmed. Each player picks a dice color in the Dice sidebar, and everyone sees that player's rolls in it; the DM's are gray. A 3D dice checkbox turns them off on that device, and devices set to reduce motion skip them. A TV showing the shared page (the Table tab) gets the dice too; the app's own Player View window doesn't animate dice (#244).

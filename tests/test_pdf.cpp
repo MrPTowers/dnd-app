@@ -35,9 +35,11 @@ TEST(pdf_character_sheet) {
     c.features = {{"Arcane Recovery", "Wizard 1", std::string(3000, 'x') + " long text"}};
     c.notes = "Likes **owls**.";
     c.dmNotes = "SECRET-DM-NOTE";
+    c.details.bonds = "My owl, Hoot.";
     for (int i = 0; i < 80; ++i) c.items.push_back({});
     const std::string b = dnd::characterSheetPdf(c);
     CHECK(b.rfind("%PDF", 0) == 0 && b.find("(Icarus) Tj") != std::string::npos);
     CHECK(b.find("SECRET-DM-NOTE") == std::string::npos);
+    CHECK(b.find("(Bonds) Tj") != std::string::npos && b.find("(My owl, Hoot.) Tj") != std::string::npos);
     CHECK(b.find("/Count 1 ") == std::string::npos); // long content flows onto more pages
 }

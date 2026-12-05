@@ -744,23 +744,38 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     if (const json& bg = field(field(d, "background"), "definition"); !str(bg, "featureName").empty())
         c.features.push_back({str(bg, "featureName"), c.background, ddbHtmlToText(str(bg, "featureDescription"))});
 
-    // Notes: traits and the notes tab as sections.
+    // The Background tab: characteristics, traits and connections.
+    const auto any = [&d](const char* key) {
+        if (!d.contains(key) || d[key].is_null()) return std::string();
+        if (d[key].is_number()) return std::to_string(d[key].get<long long>());
+        return d[key].is_string() ? trim(d[key].get<std::string>()) : std::string();
+    };
+    auto& det = c.details;
+    det.gender = any("gender");
+    det.eyes = any("eyes");
+    det.hair = any("hair");
+    det.skin = any("skin");
+    det.age = any("age");
+    det.height = any("height");
+    det.weight = any("weight");
+    det.faith = any("faith");
+    const json& traits = field(d, "traits");
+    det.traits = str(traits, "personalityTraits");
+    det.ideals = str(traits, "ideals");
+    det.bonds = str(traits, "bonds");
+    det.flaws = str(traits, "flaws");
+    det.appearance = str(traits, "appearance");
+    const json& n = field(d, "notes");
+    det.backstory = str(n, "backstory");
+    det.allies = str(n, "allies");
+    det.enemies = str(n, "enemies");
+    det.organizations = str(n, "organizations");
+    // The rest of the notes tab as sections of the player's notes.
     std::string notes;
     const auto section = [&notes](const char* title, const std::string& value) {
         if (value.empty()) return;
         notes += std::string("## ") + title + "\n\n" + value + "\n\n";
     };
-    const json& traits = field(d, "traits");
-    section("Personality Traits", str(traits, "personalityTraits"));
-    section("Ideals", str(traits, "ideals"));
-    section("Bonds", str(traits, "bonds"));
-    section("Flaws", str(traits, "flaws"));
-    section("Appearance", str(traits, "appearance"));
-    const json& n = field(d, "notes");
-    section("Backstory", str(n, "backstory"));
-    section("Allies", str(n, "allies"));
-    section("Enemies", str(n, "enemies"));
-    section("Organizations", str(n, "organizations"));
     section("Possessions", str(n, "personalPossessions"));
     section("Other Holdings", str(n, "otherHoldings"));
     section("Other Notes", str(n, "otherNotes"));

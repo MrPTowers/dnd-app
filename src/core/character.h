@@ -147,6 +147,17 @@ struct CharacterFeature {
     std::string text;
 };
 
+// The Background tab, like D&D Beyond's: characteristics, personality and connections. Lists (traits,
+// ideals, bonds, flaws) are one entry per line.
+struct CharacterDetails {
+    std::string gender, eyes, size, height, faith, hair, skin, age, weight;
+    std::string traits, ideals, bonds, flaws;
+    std::string appearance, organizations, allies, enemies, backstory;
+    // The fields by key ("eyes", "traits"...), for the pages and the player's edits.
+    static const std::vector<std::pair<const char*, std::string CharacterDetails::*>>& fields();
+    bool empty() const;
+};
+
 // Per-character optional rules, like D&D Beyond's character settings (the DM sets them in the app; the
 // player page follows them).
 struct CharacterSettings {
@@ -291,6 +302,7 @@ struct Character {
     std::vector<CharacterInfusion> infusions;
     std::vector<std::string> masteries; // 2024 Weapon Mastery: the weapons picked ("Longsword")
     CharacterSettings settings;
+    CharacterDetails details;
     std::array<int, 5> coins{}; // cp, sp, ep, gp, pp
     std::vector<CharacterFeature> features;
     std::string notes;                 // the player's notes / backstory (markdown)

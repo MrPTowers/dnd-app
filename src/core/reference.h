@@ -100,6 +100,10 @@ struct ReferenceData {
                          bool prefer2024 = false) const;
 };
 
+// A background's "Suggested Characteristics" tables as {"traits":[...],"ideals":[...],"bonds":[...],
+// "flaws":[...]} (plain text, empty lists when it has none), for the Background tab's "+ Add".
+std::string suggestedCharacteristicsJson(const RefEntry& background);
+
 struct Monster;
 // Adds (or replaces) monster entries from the bestiary; the UI shows their stat block card.
 void addMonsters(ReferenceData& data, const std::vector<Monster>& monsters);

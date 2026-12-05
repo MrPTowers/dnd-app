@@ -313,6 +313,34 @@ std::string characterSheetPdf(const Character& c) {
         }
         if (c.items.empty()) flow.paragraph("", "No items.");
     }
+    // The Background tab: characteristics, personality, appearance and connections.
+    if (!c.details.empty()) {
+        const auto& d = c.details;
+        flow.heading("Background");
+        std::string line;
+        for (const auto& [label, value] : std::vector<std::pair<const char*, std::string>>{{"Gender", d.gender},
+                                                                                           {"Age", d.age},
+                                                                                           {"Height", d.height},
+                                                                                           {"Weight", d.weight},
+                                                                                           {"Eyes", d.eyes},
+                                                                                           {"Hair", d.hair},
+                                                                                           {"Skin", d.skin},
+                                                                                           {"Size", d.size},
+                                                                                           {"Faith", d.faith}})
+            if (!value.empty()) line += (line.empty() ? "" : "   ") + std::string(label) + ": " + value;
+        if (!line.empty()) flow.paragraph("", line);
+        for (const auto& [label, value] :
+             std::vector<std::pair<const char*, std::string>>{{"Personality Traits", d.traits},
+                                                              {"Ideals", d.ideals},
+                                                              {"Bonds", d.bonds},
+                                                              {"Flaws", d.flaws},
+                                                              {"Appearance", d.appearance},
+                                                              {"Organizations", d.organizations},
+                                                              {"Allies", d.allies},
+                                                              {"Enemies", d.enemies},
+                                                              {"Backstory", d.backstory}})
+            if (!trim(value).empty()) flow.block(label, value);
+    }
     // The player's notes (never the DM's).
     if (!trim(c.notes).empty()) {
         flow.heading("Notes");

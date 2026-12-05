@@ -160,6 +160,8 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
 .themebtn { font-size:1.3em; line-height:1; padding:4px 6px; }
 #rolls .last { font-family:Georgia, serif; font-size:1.2em; color:var(--accent); }
 .seg button { border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
+.bggrid { display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; } .bggrid label { display:flex; flex-direction:column; gap:2px; }
+.bggrid input { width:100%; } .pick { padding:6px 4px; cursor:pointer; border-bottom:1px solid var(--line); } .pick:hover { color:var(--accent); }
 .seg button.on { background:var(--accent); color:var(--onaccent); }
 .order .card.current { outline:2px solid var(--accent); }
 .yourturn { border:2px solid var(--accent); font-weight:600; text-align:center; }
@@ -1787,6 +1789,79 @@ function featureList(c) {
   return h;
 }
 
+// The Background tab (D&D Beyond's): the background and its feature, characteristics, personality with
+// picks from the background's tables, appearance and connections. Others see the characteristics and
+// appearance only. Fields save as you type.
+let bgFilter = 'all', bgPick = '';
+const BG_GRID = [['Alignment','alignment'],['Faith','faith'],['Gender','gender'],['Hair','hair'],['Eyes','eyes'],['Skin','skin'],
+                 ['Size','size'],['Age','age'],['Height','height'],['Weight','weight']];
+const BG_LISTS = [['traits','Personality Traits'],['ideals','Ideals'],['bonds','Bonds'],['flaws','Flaws']];
+function backgroundTab(c) {
+  const d = c.details || {}, f = bgFilter;
+  const chips = [['all','All'],['background','Background'],['characteristics','Characteristics'],['appearance','Appearance']];
+  let h = '<div class="row"><span class="seg">' + chips.map(([id, label]) =>
+    '<button class="' + (f === id ? 'on' : '') + '" onclick="saveBg(); bgFilter = \'' + id + '\'; render()">' + label + '</button>').join('') + '</span></div>';
+  const area = (key, rows, placeholder) => own
+    ? '<textarea id="bg_' + key + '" style="min-height:' + (rows * 1.6 + 0.8) + 'em" placeholder="' + esc(placeholder) + '" oninput="bgTyped()" onblur="saveBg()">' + esc(d[key] || '') + '</textarea>'
+    : (d[key] ? '<div>' + md(d[key]) + '</div>' : '<p class="muted">Nothing yet.</p>');
+  if (f === 'all' || f === 'background') {
+    h += '<h2>Background</h2><p><b>' + esc(c.background || 'No background') + '</b></p>';
+    for (const x of c.features || [])
+      if (c.background && x.source === c.background) h += '<div class="card"><b>' + esc(x.name) + '</b>' + md(x.text || '') + '</div>';
+  }
+  if (f === 'all' || f === 'characteristics') {
+    h += '<h2>Characteristics</h2><div class="bggrid">' + BG_GRID.map(([label, key]) => {
+      const value = key === 'alignment' ? c.alignment || '' : d[key] || '';
+      const field = own && key !== 'alignment'
+        ? '<input id="bg_' + key + '" value="' + esc(value) + '" oninput="bgTyped()" onblur="saveBg()">'
+        : '<span>' + (esc(value) || '<span class="muted">-</span>') + '</span>';
+      return '<label><span class="muted small">' + label + '</span>' + field + '</label>';
+    }).join('') + '</div>';
+    if (own) {
+      const sug = sheet.suggestedDetails || {};
+      for (const [key, title] of BG_LISTS) {
+        const options = sug[key] || [];
+        h += '<div class="row"><h2 class="grow">' + title + '</h2>' +
+             (options.length ? '<button onclick="saveBg(); bgPick = bgPick === \'' + key + '\' ? \'\' : \'' + key + '\'; render()">+ Add</button>' : '') + '</div>';
+        if (bgPick === key)
+          h += '<div class="card"><p class="muted small">From the ' + esc(c.background) + ' background:</p>' +
+               options.map((o, i) => '<div class="pick" onclick="addBgLine(\'' + key + '\', ' + i + ')">' + esc(o) + '</div>').join('') + '</div>';
+        h += area(key, 3, 'One per line');
+      }
+    }
+  }
+  if (f === 'all' || f === 'appearance') h += '<h2>Appearance</h2>' + area('appearance', 4, 'What others see');
+  if (own && (f === 'all' || f === 'background'))
+    for (const [key, title, rows] of [['organizations','Organizations',3],['allies','Allies',3],['enemies','Enemies',3],['backstory','Backstory',8]])
+      h += '<h2>' + title + '</h2>' + area(key, rows, '');
+  return h;
+}
+let bgTimer = 0;
+function bgTyped() { clearTimeout(bgTimer); bgTimer = setTimeout(saveBg, 1000); }
+// Sends every Background field that changed.
+function saveBg() {
+  clearTimeout(bgTimer);
+  const c = sheet.character;
+  c.details = c.details || {};
+  for (const el of document.querySelectorAll('[id^="bg_"]')) {
+    const key = el.id.slice(3);
+    if ((c.details[key] || '') === el.value) continue;
+    c.details[key] = el.value;
+    send({op:'details', field:key, value:el.value});
+  }
+}
+function addBgLine(key, i) {
+  saveBg();
+  const c = sheet.character, line = ((sheet.suggestedDetails || {})[key] || [])[i];
+  if (!line) return;
+  c.details = c.details || {};
+  const value = (c.details[key] || '').replace(/\s+$/, '');
+  c.details[key] = value ? value + '\n' + line : line;
+  send({op:'details', field:key, value:c.details[key]});
+  bgPick = '';
+  render();
+}
+
 let notesTimer = 0, notesPreview = false;
 function notes(c) {
   const seg = '<span class="seg"><button class="' + (notesPreview ? '' : 'on') + '" onclick="saveNotes(); notesPreview = false; render()">Edit</button>' +
@@ -2078,13 +2153,13 @@ function render() {
   if (lvl) { document.getElementById('app').innerHTML = h + levelUpForm(); renderFeed(); renderDice(); return; }
   if (editing) { document.getElementById('app').innerHTML = h + editForm(); renderFeed(); renderDice(); return; }
   const pets = (c.companions || []).length || c.wildShape || (own && (sheet.wildShapes || []).length);
-  const tabs = (own ? [['actions','Actions'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['notes','Notes']]
-                    : [['actions','Actions'], ['spells','Spells'], ['features','Features']]).concat(pets ? [['companions','Companions']] : []);
+  const tabs = (own ? [['actions','Actions'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['background','Background'], ['notes','Notes']]
+                    : [['actions','Actions'], ['spells','Spells'], ['features','Features'], ['background','Background']]).concat(pets ? [['companions','Companions']] : []);
   const t = tabs.some(x => x[0] === tab) ? tab : 'actions';
   h += '<div class="' + (own ? '' : 'ro') + '">' + header(c, d) + numbers(c, d) + '<div class="tabs">' +
     tabs.map(([id, label]) => '<button class="' + (t === id ? 'on' : '') + '" onclick="setTab(\'' + id + '\')">' + label + '</button>').join('') + '</div><div class="card">';
   h += t === 'actions' ? actions(c) : t === 'spells' ? spells(c, d) : t === 'inventory' ? inventory(c) :
-       t === 'features' ? features(c) : t === 'companions' ? companions(c) : notes(c);
+       t === 'features' ? features(c) : t === 'companions' ? companions(c) : t === 'background' ? backgroundTab(c) : notes(c);
   if (details && !manage) h += detailsDrawer(c, d);
   const drawer = document.getElementById('drawer'), drawerTop = drawer ? drawer.scrollTop : 0;
   document.getElementById('app').innerHTML = h + '</div></div>';
@@ -4197,6 +4272,16 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"infusionLimits", {infusionLimits(c).first, infusionLimits(c).second}},
         {"masteries", c.masteries},
         {"diceColor", c.diceColor},
+        {"details",
+         [&c, owner] {
+             json d = json::object();
+             // Others see the characteristics and appearance; the personality and backstory stay the player's.
+             static const std::set<std::string> shared = {"gender", "eyes", "size", "height", "faith",
+                                                          "hair",   "skin", "age",  "weight", "appearance"};
+             for (const auto& [key, member] : CharacterDetails::fields())
+                 if (owner || shared.count(key)) d[key] = c.details.*member;
+             return d;
+         }()},
         {"snapshots",
          [&c] {
              json list = json::array();
@@ -5058,6 +5143,16 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         if (!recoverSlots(c, levels)) return PlayerActionResult{};
         r.summary =
             "used " + feature + " (" + std::to_string(levels.size()) + (levels.size() == 1 ? " slot)" : " slots)");
+    } else if (op == "details" && j.contains("field") && j["field"].is_string() && j.contains("value") &&
+               j["value"].is_string()) {
+        // The Background tab: one field ("eyes", "traits"...).
+        const std::string key = j["field"].get<std::string>();
+        const auto& list = CharacterDetails::fields();
+        const auto it = std::find_if(list.begin(), list.end(), [&](const auto& f) { return key == f.first; });
+        if (it == list.end()) return PlayerActionResult{};
+        const std::string value = text(j, "value", 20000);
+        if (c.details.*(it->second) == value) return unchanged();
+        c.details.*(it->second) = value;
     } else if (op == "diceColor" && j.contains("color") && j["color"].is_string()) {
         // The player's 3D dice color: "#rrggbb", or "" for the default.
         const std::string color = j["color"].get<std::string>();
