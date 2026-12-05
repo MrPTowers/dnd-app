@@ -12,7 +12,7 @@ TEST(data_update_listing_and_plan) {
     const auto files = dnd::parseDataListing(listing, "bestiary");
     CHECK(files.size() == 2 && files[0].path == "bestiary/bestiary-mm.json" && files[1].path == "bestiary/index.json");
     CHECK(dnd::parseDataListing(R"json({"message": "API rate limit exceeded"})json", "").empty());
-    CHECK(dnd::isWantedDataFile("loot.json") && !dnd::isWantedDataFile("adventures.json"));
+    CHECK(dnd::isWantedDataFile("loot.json") && !dnd::isWantedDataFile("fluff-books.json"));
     CHECK(dnd::isWantedDataFile("generated/gendata-tables.json") && !dnd::isWantedDataFile("generated/README.md"));
     CHECK(dnd::isWantedDataFile("optionalfeatures.json")); // infusions, invocations, fighting styles
 

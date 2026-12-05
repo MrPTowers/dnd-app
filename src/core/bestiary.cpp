@@ -719,8 +719,13 @@ std::vector<TextSegment> monsterTextSegments(const std::string& text) {
             plain("Trigger:", true);
         } else if (tag == "actResponse") {
             plain("Response:", true);
+        } else if ((tag == "book" || tag == "adventure") && arg.find('|') != std::string::npos) {
+            // {@book text|PHB|8|Section}: a link to that place in the book reader ("book:PHB|8|Section").
+            TextSegment seg{stripTags(arg.substr(0, arg.find('|'))), "", false};
+            seg.link = tag + ":" + arg.substr(arg.find('|') + 1);
+            out.push_back(seg);
         } else if (tag == "book" || tag == "adventure" || tag == "filter") {
-            // {@book text|PHB|8|Section}, {@filter label|page|key=value}: the text, not the target.
+            // {@filter label|page|key=value}: the text, not the target.
             plain(stripTags(arg.substr(0, arg.find('|'))));
         } else if (tag == "b" || tag == "bold") {
             out.emplace_back(stripTags(arg), "", true);

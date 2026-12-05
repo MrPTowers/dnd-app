@@ -23,7 +23,8 @@ struct EntryNode {
     bool collapsible = false; // Section shown folded (e.g. subclasses)
     int edition = 0;          // a folded subclass: its rules edition (2014 / 2024), 0 otherwise
     // Extras as JSON for level up: a class feature's {"resource": ...} (workshop) or {"optional":
-    // true} (a Tasha's optional class feature), or a folded subclass's {"caster": "1/3"}; empty otherwise.
+    // true} (a Tasha's optional class feature), a folded subclass's {"caster": "1/3"}, a book's read-aloud box
+    // {"readaloud": true} or a stat block printed in a book {"statblock": true} (a link paragraph); empty otherwise.
     std::string meta;
     // Table
     std::string caption;

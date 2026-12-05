@@ -1,5 +1,6 @@
 #include "ui/reference_view.h"
 
+#include "core/books.h"
 #include "core/dice_roller.h"
 #include "core/text.h"
 #include "ui/fonts.h"
@@ -79,11 +80,11 @@ void DrawTable(ToolContext& ctx, const dnd::EntryNode& t, const std::string& who
     }
 }
 
-void DrawNodes(ToolContext& ctx, const std::vector<dnd::EntryNode>& nodes, const std::string& who, int depth) {
+void DrawNodes(ToolContext& ctx, const std::vector<dnd::EntryNode>& nodes, const std::string& who, int depth);
+
+void DrawNode(ToolContext& ctx, const dnd::EntryNode& n, const std::string& who, int depth) {
     const Palette& p = palette();
-    for (std::size_t i = 0; i < nodes.size(); ++i) {
-        const auto& n = nodes[i];
-        ImGui::PushID(static_cast<int>(i));
+    {
         switch (n.kind) {
         case dnd::EntryNode::Kind::Paragraph:
             DrawTaggedText(ctx, n.text, who);
@@ -129,13 +130,24 @@ void DrawNodes(ToolContext& ctx, const std::vector<dnd::EntryNode>& nodes, const
                 ImGui::TextColored(p.textMuted, "\xe2\x80\x94 %s", n.text.c_str());
             ImGui::Unindent(ImGui::GetFontSize() * 0.9f);
             const float end = ImGui::GetCursorScreenPos().y;
-            ImGui::GetWindowDrawList()->AddRectFilled(
-                ImVec2(start.x, start.y), ImVec2(start.x + 3, end - 2),
-                ImGui::GetColorU32(n.kind == dnd::EntryNode::Kind::Inset ? p.info : p.textMuted));
+            // Read-aloud boxes (adventures) get the success colour, like the boxed text in the books.
+            const bool readAloud = n.meta.find("readaloud") != std::string::npos;
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(start.x, start.y), ImVec2(start.x + 3, end - 2),
+                                                      ImGui::GetColorU32(readAloud ? p.success
+                                                                         : n.kind == dnd::EntryNode::Kind::Inset
+                                                                             ? p.info
+                                                                             : p.textMuted));
             ImGui::Spacing();
             break;
         }
         }
+    }
+}
+
+void DrawNodes(ToolContext& ctx, const std::vector<dnd::EntryNode>& nodes, const std::string& who, int depth) {
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        DrawNode(ctx, nodes[i], who, depth);
         ImGui::PopID();
     }
 }
@@ -144,6 +156,10 @@ void DrawNodes(ToolContext& ctx, const std::vector<dnd::EntryNode>& nodes, const
 
 void DrawEntryNodes(ToolContext& ctx, const std::vector<dnd::EntryNode>& nodes, const std::string& who) {
     DrawNodes(ctx, nodes, who, 0);
+}
+
+void DrawEntryNode(ToolContext& ctx, const dnd::EntryNode& node, const std::string& who, int depth) {
+    DrawNode(ctx, node, who, depth);
 }
 
 std::optional<ReferenceLink> parseReferenceLink(const std::string& link) {
@@ -167,11 +183,30 @@ std::optional<ReferenceLink> TakePendingReferenceLink() {
     return link;
 }
 
+static std::optional<dnd::BookPlace>& pendingBook() {
+    static std::optional<dnd::BookPlace> place;
+    return place;
+}
+
+std::optional<dnd::BookPlace> TakePendingBookPlace() {
+    auto place = pendingBook();
+    pendingBook().reset();
+    return place;
+}
+
 void QueueReferenceLink(const std::string& link) {
+    dnd::BookPlace place;
+    if (dnd::parseBookLink(link, place)) pendingBook() = place;
     if (const auto parsed = parseReferenceLink(link)) pending() = parsed;
 }
 
 void OpenReferenceLink(const std::string& link) {
+    dnd::BookPlace place;
+    if (dnd::parseBookLink(link, place)) {
+        pendingBook() = place;
+        RequestPage("reference");
+        return;
+    }
     if (const auto parsed = parseReferenceLink(link)) {
         pending() = parsed;
         RequestPage("reference");

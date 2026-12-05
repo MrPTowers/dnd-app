@@ -106,17 +106,27 @@ struct Pin {
     std::string name, source;
 };
 
+// The Books tab's value for ReferencePageState::kind (the other tabs are RefKinds).
+constexpr int kBooksTab = 100;
+
+// A viewer history step: an entry, or a place in the book reader (Back returns to it).
+struct HistoryItem {
+    ReferenceLink link;
+    std::optional<BookMark> book;
+};
+
 struct ReferencePageState {
     int kind = static_cast<int>(dnd::RefKind::QuickRef);
     int edition = 0; // 0 both, 1 = 2014, 2 = 2024
     std::string query;
     std::map<int, std::map<std::string, dnd::RefFacet>> facets; // per kind: "school" -> included / excluded values
-    // Viewer history ("kind|name|source" entries).
-    std::vector<ReferenceLink> history;
+    // Viewer history: entries and book places.
+    std::vector<HistoryItem> history;
     int position = -1;
     bool pinsLoaded = false;
     std::vector<Pin> pins;
     bool scrollToSelection = false;
+    bool selectBooksTab = false; // switch the tab bar to Books next frame
     // "Add to..." > a character: the item being given, to whom, how many.
     ReferenceLink give{dnd::RefKind::Item, "", ""};
     std::string giveTo;
@@ -156,20 +166,74 @@ bool isPinned(const ReferencePageState& s, const dnd::RefEntry& e) {
                        [&e](const Pin& p) { return p.kind == e.kind && p.name == e.name && p.source == e.source; });
 }
 
-void show(ReferencePageState& s, const ReferenceLink& link) {
+const HistoryItem* currentItem(const ReferencePageState& s) {
+    if (s.position < 0 || s.position >= static_cast<int>(s.history.size())) return nullptr;
+    return &s.history[static_cast<std::size_t>(s.position)];
+}
+
+// Before leaving the book reader: remember where it is, so Back returns there.
+void markBookPlace(ReferencePageState& s) {
+    if (s.kind != kBooksTab) return;
+    const auto mark = CurrentBookMark();
+    if (!mark) return;
+    if (s.position >= 0 && s.position < static_cast<int>(s.history.size()) &&
+        s.history[static_cast<std::size_t>(s.position)].book) {
+        s.history[static_cast<std::size_t>(s.position)].book = mark; // update the step we're on
+        return;
+    }
+    const auto keep = static_cast<std::size_t>(s.position + 1);
+    if (keep < s.history.size()) s.history.resize(keep);
+    s.history.push_back({ReferenceLink{}, mark});
+    s.position = static_cast<int>(s.history.size()) - 1;
+}
+
+void push(ReferencePageState& s, HistoryItem item) {
     // Drop "forward" history when opening something new.
-    const auto keep = static_cast<std::size_t>(s.position) + 1;
-    if (s.position >= 0 && keep < s.history.size()) s.history.resize(keep);
-    s.history.push_back(link);
+    const auto keep = static_cast<std::size_t>(s.position + 1);
+    if (keep < s.history.size()) s.history.resize(keep);
+    s.history.push_back(std::move(item));
     if (s.history.size() > 100) s.history.erase(s.history.begin());
     s.position = static_cast<int>(s.history.size()) - 1;
+}
+
+void show(ReferencePageState& s, const ReferenceLink& link) {
+    markBookPlace(s);
+    push(s, {link, std::nullopt});
     s.kind = static_cast<int>(link.kind);
     s.scrollToSelection = true;
 }
 
+// Opens a place in the book reader (a {@book} link), as a history step.
+void showBook(ReferencePageState& s, const BookMark& mark) {
+    markBookPlace(s);
+    push(s, {ReferenceLink{}, mark});
+    s.kind = kBooksTab;
+    s.selectBooksTab = true;
+    s.scrollToSelection = false;
+    OpenBookMark(mark);
+}
+
+// Back / Forward: to the history step at `position`.
+void goToStep(ReferencePageState& s, int position) {
+    markBookPlace(s);
+    s.position = position;
+    const HistoryItem* item = currentItem(s);
+    if (!item) return;
+    if (item->book) {
+        s.kind = kBooksTab;
+        s.selectBooksTab = true;
+        s.scrollToSelection = false;
+        OpenBookMark(*item->book);
+    } else {
+        s.kind = static_cast<int>(item->link.kind);
+        s.scrollToSelection = true;
+    }
+}
+
 const dnd::RefEntry* current(const ReferencePageState& s, const dnd::ReferenceData& data) {
-    if (s.position < 0 || s.position >= static_cast<int>(s.history.size())) return nullptr;
-    const auto& link = s.history[static_cast<std::size_t>(s.position)];
+    const HistoryItem* item = currentItem(s);
+    if (!item || item->book) return nullptr;
+    const auto& link = item->link;
     // Links without a book pick the edition chosen here, or the rules setting when "Both".
     const bool prefer2024 = s.edition == 2 || (s.edition == 0 && settings().rulesEdition == 2024);
     return data.find(link.kind, link.name, link.source, prefer2024);
@@ -555,32 +619,41 @@ void SaveNote(const dnd::RefEntry& e) {
     }
 }
 
-void DrawViewer(ToolContext& ctx, ReferencePageState& s, const dnd::ReferenceData& data) {
-    const Palette& p = palette();
-    ImGui::BeginDisabled(s.position <= 0);
-    if (ui::IconButton(ICON_FA_ARROW_LEFT, "Back")) {
-        --s.position;
-        s.scrollToSelection = true;
-    }
+// What a history step is called, for the Back / Forward tooltips.
+std::string stepName(const ReferencePageState& s, int position) {
+    if (position < 0 || position >= static_cast<int>(s.history.size())) return "";
+    const HistoryItem& item = s.history[static_cast<std::size_t>(position)];
+    return item.book ? item.book->id + " (book)" : item.link.name;
+}
+
+void DrawHistoryButtons(ReferencePageState& s) {
+    const bool canBack = s.position > 0;
+    const bool canForward = s.position + 1 < static_cast<int>(s.history.size());
+    const std::string back = canBack ? "Back to " + stepName(s, s.position - 1) : "Back";
+    const std::string forward = canForward ? "Forward to " + stepName(s, s.position + 1) : "Forward";
+    ImGui::BeginDisabled(!canBack);
+    if (ui::IconButton(ICON_FA_ARROW_LEFT, back.c_str())) goToStep(s, s.position - 1);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::BeginDisabled(s.position + 1 >= static_cast<int>(s.history.size()));
-    if (ui::IconButton(ICON_FA_ARROW_RIGHT, "Forward")) {
-        ++s.position;
-        s.scrollToSelection = true;
-    }
+    ImGui::BeginDisabled(!canForward);
+    if (ui::IconButton(ICON_FA_ARROW_RIGHT, forward.c_str())) goToStep(s, s.position + 1);
     ImGui::EndDisabled();
+}
+
+void DrawViewer(ToolContext& ctx, ReferencePageState& s, const dnd::ReferenceData& data) {
+    const Palette& p = palette();
+    DrawHistoryButtons(s);
     const dnd::RefEntry* e = current(s, data);
     if (!e) {
-        if (s.position >= 0) {
+        if (s.position >= 0 && !s.history[static_cast<std::size_t>(s.position)].book) {
             ImGui::SameLine();
             ImGui::TextColored(p.warning, "Not found: %s",
-                               s.history[static_cast<std::size_t>(s.position)].name.c_str());
+                               s.history[static_cast<std::size_t>(s.position)].link.name.c_str());
         }
         ui::EmptyState(ICON_FA_BOOK_OPEN, "Pick an entry, or click a link in any text.");
         return;
     }
-    if (s.history[static_cast<std::size_t>(s.position)].kind != static_cast<dnd::RefKind>(s.kind))
+    if (s.history[static_cast<std::size_t>(s.position)].link.kind != static_cast<dnd::RefKind>(s.kind))
         s.kind = static_cast<int>(e->kind);
 
     // Actions.
@@ -660,21 +733,63 @@ void DrawReferencePage(ToolContext& ctx) {
         return;
     }
     if (const auto link = TakePendingReferenceLink()) show(s, *link);
+    if (const auto place = TakePendingBookPlace()) showBook(s, BookMark{place->id, place->chapter, -1, place->header});
 
-    // Category tabs (quick reference first).
+    // Category tabs: quick reference, the books, then the kinds (icons with the names on hover when the names
+    // don't all fit).
+    static const char* const kindIcons[dnd::kRefKindCount] = {
+        ICON_FA_WAND_SPARKLES, ICON_FA_GEM,         ICON_FA_DRAGON,         ICON_FA_FACE_DIZZY,
+        ICON_FA_VIRUS,         ICON_FA_HEART_PULSE, ICON_FA_PERSON_RUNNING, ICON_FA_SCALE_BALANCED,
+        ICON_FA_PEOPLE_GROUP,  ICON_FA_HAT_WIZARD,  ICON_FA_MEDAL,          ICON_FA_SCROLL,
+        ICON_FA_BOLT};
+    auto tabKind = [](int t) { return t == 0 ? static_cast<int>(dnd::RefKind::QuickRef) : t == 1 ? kBooksTab : t - 2; };
+    auto tabName = [](int k) {
+        return std::string(k == kBooksTab ? "Books" : dnd::refKindName(static_cast<dnd::RefKind>(k)));
+    };
+    std::vector<std::string> names;
+    for (int t = 0; t <= dnd::kRefKindCount; ++t) names.push_back(tabName(tabKind(t)));
+    const bool iconsOnly = !ui::TabNamesFit(names);
     if (ImGui::BeginTabBar("##ref_kinds", ImGuiTabBarFlags_FittingPolicyMixed)) {
-        for (int t = 0; t < dnd::kRefKindCount; ++t) {
-            const int k = t == 0 ? static_cast<int>(dnd::RefKind::QuickRef) : t - 1;
-            const ImGuiTabItemFlags flags = s.scrollToSelection && k == s.kind ? ImGuiTabItemFlags_SetSelected : 0;
-            if (ImGui::BeginTabItem(dnd::refKindName(static_cast<dnd::RefKind>(k)), nullptr, flags)) {
-                if (s.kind != k && !s.scrollToSelection) {
+        for (int t = 0; t <= dnd::kRefKindCount; ++t) {
+            const int k = tabKind(t);
+            const bool select = k == kBooksTab ? s.selectBooksTab : s.scrollToSelection && k == s.kind;
+            const ImGuiTabItemFlags flags = select ? ImGuiTabItemFlags_SetSelected : 0;
+            const std::string name = tabName(k);
+            const char* icon = k == kBooksTab ? ICON_FA_BOOK : kindIcons[k];
+            const std::string label = (iconsOnly ? std::string(icon) : name) + "###kind" + std::to_string(k);
+            const bool open = ImGui::BeginTabItem(label.c_str(), nullptr, flags);
+            if (iconsOnly) ui::Tooltip(name.c_str());
+            if (open) {
+                if (s.kind != k && !s.scrollToSelection && !s.selectBooksTab) {
                     s.kind = k;
                     s.query.clear();
                 }
                 ImGui::EndTabItem();
             }
         }
+        s.selectBooksTab = false;
         ImGui::EndTabBar();
+    }
+    if (s.kind == kBooksTab) {
+        if (ImGui::BeginTable("##ref", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
+            ImGui::TableSetupColumn("list", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 18);
+            ImGui::TableSetupColumn("entry", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableNextColumn();
+            ImGui::BeginChild("##ref_left", ImVec2(0, ImGui::GetContentRegionAvail().y));
+            DrawBooksPanel(ctx);
+            ImGui::EndChild();
+            ImGui::TableNextColumn();
+            ImGui::BeginChild("##ref_right", ImVec2(0, ImGui::GetContentRegionAvail().y));
+            if (!s.history.empty()) {
+                DrawHistoryButtons(s);
+                ImGui::SameLine();
+            }
+            DrawBookReader(ctx);
+            ImGui::EndChild();
+            ImGui::EndTable();
+        }
+        DrawGiveDialog(s, data);
+        return;
     }
     if (ImGui::BeginTable("##ref", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
         ImGui::TableSetupColumn("list", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 18);
@@ -760,6 +875,40 @@ void DrawReferenceEntry(ToolContext& ctx, const dnd::RefEntry& entry) {
 
 void ReloadReference() { store().reload(); }
 
+void ShowReferenceHoverCard(ToolContext& ctx, const std::string& link) {
+    static bool drawing = false; // links inside the card don't open cards of their own
+    if (drawing) return;
+    const Palette& p = palette();
+    const float fs = ImGui::GetFontSize();
+    dnd::BookPlace place;
+    if (dnd::parseBookLink(link, place)) {
+        ui::ShowTooltip(
+            ("Open " + place.id + (place.header.empty() ? "" : ": " + place.header) + " in the book reader").c_str());
+        return;
+    }
+    const auto parsed = parseReferenceLink(link);
+    ReferenceStore& st = store();
+    const dnd::RefEntry* e = nullptr;
+    if (parsed && st.ready())
+        e = st.data->find(parsed->kind, parsed->name, parsed->source, settings().rulesEdition == 2024);
+    const dnd::Monster* m = e && e->kind == dnd::RefKind::Monster ? FindMonster(e->key()) : nullptr;
+    if (!e) {
+        ui::ShowTooltip(("Open " + link.substr(link.find(':') + 1)).c_str());
+        return;
+    }
+    drawing = true;
+    // A fixed width, and at most 60% of the window tall (the rest is a click away).
+    ImGui::SetNextWindowSizeConstraints(ImVec2(fs * 26, 0), ImVec2(fs * 26, ImGui::GetMainViewport()->Size.y * 0.6f));
+    ui::BeginContainedTooltip();
+    ImGui::TextColored(p.textMuted, "Click to open in the Reference");
+    if (m)
+        DrawMonsterCard(ctx, *m, m->name);
+    else
+        DrawReferenceEntry(ctx, *e);
+    ImGui::EndTooltip();
+    drawing = false;
+}
+
 std::vector<std::pair<std::string, std::string>> ReferenceLookups(const std::string& rawQuery, std::size_t limit) {
     std::vector<std::pair<std::string, std::string>> out;
     std::string query = dnd::trim(rawQuery);
@@ -807,8 +956,9 @@ void DemoReference() { QueueReferenceLink("spell:Fireball|XPHB"); }
 
 std::string CurrentReferenceKey() {
     const ReferencePageState& s = state();
-    if (s.position < 0 || s.position >= static_cast<int>(s.history.size())) return "";
-    const ReferenceLink& link = s.history[static_cast<std::size_t>(s.position)];
+    const HistoryItem* item = currentItem(s);
+    if (!item || item->book) return "";
+    const ReferenceLink& link = item->link;
     return std::to_string(static_cast<int>(link.kind)) + "|" + link.source + "|" + link.name;
 }
 

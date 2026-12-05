@@ -34,7 +34,8 @@ grep -o '"bestiary-[^"]*\.json"' "$DEST/bestiary/index.json" | tr -d '"' | while
 done
 
 # Reference browser: rules, conditions and character options.
-for f in conditionsdiseases.json actions.json variantrules.json races.json feats.json backgrounds.json; do
+for f in conditionsdiseases.json actions.json variantrules.json races.json feats.json backgrounds.json \
+    books.json adventures.json; do
     fetch "$f"
 done
 fetch generated/bookref-quick.json
