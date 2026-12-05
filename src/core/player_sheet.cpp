@@ -371,6 +371,8 @@ function damageFormula(text) { const m = /^\s*([0-9]*d[0-9]+(\s*[+-]\s*[0-9]*d?[
 
 function busy() {
   if (editing || lvl || mapPointers.size) return true;
+  const cu = customOpen && document.getElementById('cu_name');
+  if (cu && cu.value.trim()) return true; // a custom entry being filled in
   const a = document.activeElement;
   // Not the live-play dropdowns (+ Condition, Cast): they reset right away, and keep focus after a pick.
   return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
@@ -818,6 +820,46 @@ function themeButton() {
 function setTaleSpire(on) { taleSpire = on; try { localStorage.setItem(inSymbiote ? 'taleSpireTray' : 'taleSpire', on ? '1' : '0'); } catch (e) {} }
 
 let actFilter = 0;
+// Manage custom, like D&D Beyond: add an action, attack, item or spell to this sheet only (no homebrew).
+let customOpen = false, customKind = 'action';
+function customPanel(c) {
+  const kinds = [['action', 'Action'], ['attack', 'Attack'], ['item', 'Item'], ['spell', 'Spell']];
+  const f = (id, label, attrs) => '<label class="small">' + label + '<br><input id="cu_' + id + '" ' + (attrs || '') + '></label>';
+  let h = '<div class="card"><div class="row"><span class="seg">' + kinds.map(([k, n]) => '<button class="' + (customKind === k ? 'on' : '') + '" onclick="customKind = \'' + k + '\'; render()">' + n + '</button>').join('') + '</span></div><div class="row" style="margin-top:6px;flex-wrap:wrap">' +
+    f('name', 'Name', 'class="grow" maxlength="120"');
+  if (customKind === 'action')
+    h += '<label class="small">Takes<br><select id="cu_act"><option value="1">Action</option><option value="2">Bonus action</option><option value="3">Reaction</option><option value="0">Other</option></select></label>' +
+         f('uses', 'Uses (0 = unlimited)', 'type="number" min="0" max="99" value="0" style="width:6em"') +
+         '<label class="small"><br><input type="checkbox" id="cu_short"> Back on a short rest</label>';
+  else if (customKind === 'attack')
+    h += f('hit', 'Hit / DC', 'placeholder="+5 or DC 13 DEX" style="width:9em"') + f('dmg', 'Damage', 'placeholder="1d8+3 slashing"') + f('range', 'Range', 'placeholder="5 ft." style="width:7em"');
+  else if (customKind === 'item')
+    h += f('qty', 'Quantity', 'type="number" min="0" value="1" style="width:5em"') + f('wt', 'Weight (lb)', 'type="number" min="0" step="0.1" value="0" style="width:6em"');
+  else
+    h += '<label class="small">Level<br><select id="cu_lvl">' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(l => '<option value="' + l + '">' + (l ? ORD(l) : 'Cantrip') + '</option>').join('') + '</select></label>';
+  h += '</div><textarea id="cu_text" rows="2" style="width:100%;margin-top:6px" placeholder="' + (customKind === 'attack' ? 'Notes' : 'Description') + '"></textarea>' +
+       '<div class="row"><button class="primary" onclick="addCustom()">Add ' + customKind + '</button></div>';
+  const mine = c.features.map((x, i) => [x, i]).filter(([x]) => x.source === 'Custom');
+  if (mine.length || c.attacks.length) {
+    h += '<div class="muted small" style="margin-top:8px">ON THIS SHEET</div>';
+    for (const [x, i] of mine) h += '<div class="row small"><span class="grow">' + esc(x.name) + ' <span class="muted">custom action</span></span><button class="link muted" title="Remove" onclick=\'if (confirm("Remove " + ' + esc(JSON.stringify(x.name)) + ' + "?")) send({op:"removeCustom", kind:"action", index:' + i + '})\'>×</button></div>';
+    c.attacks.forEach((a, i) => h += '<div class="row small"><span class="grow">' + esc(a.name) + ' <span class="muted">attack</span></span><button class="link muted" title="Remove" onclick=\'if (confirm("Remove " + ' + esc(JSON.stringify(a.name)) + ' + "?")) send({op:"removeCustom", kind:"attack", index:' + i + '})\'>×</button></div>');
+    h += '<div class="muted small">Custom items and spells are removed from the Inventory and Spells tabs.</div>';
+  }
+  return h + '</div>';
+}
+function addCustom() {
+  const v = id => { const el = document.getElementById('cu_' + id); return el ? el.value.trim() : ''; };
+  const name = v('name');
+  if (!name) { showError('Give it a name.'); return; }
+  const op = {op:'addCustom', kind:customKind, name, text:v('text')};
+  if (customKind === 'action') Object.assign(op, {activation:+v('act'), uses:Math.max(0, Math.floor(+v('uses') || 0)), shortRest:document.getElementById('cu_short').checked});
+  else if (customKind === 'attack') Object.assign(op, {toHit:v('hit'), damage:v('dmg'), range:v('range'), notes:v('text')});
+  else if (customKind === 'item') Object.assign(op, {quantity:Math.max(0, Math.floor(+v('qty') || 0)), weight:Math.max(0, +v('wt') || 0)});
+  else op.level = +v('lvl');
+  document.getElementById('cu_name').value = '';
+  send(op);
+}
 try { actFilter = parseInt(localStorage.getItem('actFilter') || '0', 10) || 0; } catch (e) {}
 const ACT_CHIPS = ['All', 'Attack', 'Action', 'Bonus action', 'Reaction', 'Other', 'Limited use'];
 const STANDARD = [['Attack', 'Make a weapon or unarmed attack.'], ['Dash', 'Move up to your speed again this turn.'],
@@ -921,7 +963,9 @@ function shortText(t) {
 }
 function actions(c) {
   const f = actFilter, d = derive(c);
-  let h = '<div class="shown chips">' + ACT_CHIPS.map((n, i) => '<button class="' + (f === i ? 'on' : '') + '" onclick="setActFilter(' + i + ')">' + n + '</button>').join('') + '</div>';
+  let h = '<div class="shown chips">' + ACT_CHIPS.map((n, i) => '<button class="' + (f === i ? 'on' : '') + '" onclick="setActFilter(' + i + ')">' + n + '</button>').join('') +
+    (own ? ' <button class="' + (customOpen ? 'on' : '') + '" title="Add your own action, attack, item or spell to this sheet" onclick="customOpen = !customOpen; render()">Manage custom</button>' : '') + '</div>';
+  if (own && customOpen) h += customPanel(c);
   if (c.wildShape && (f === 0 || f === 1) && c.wildShape.attacks.length) {
     h += targetPicker() + '<h2>🐾 ' + esc(c.wildShape.name) + '</h2><table>';
     for (const a of c.wildShape.attacks) {
@@ -990,9 +1034,9 @@ function actions(c) {
     }
     if (kind === 3) h += '<div class="item small"><b>Opportunity Attack</b> <span class="muted">When a creature you can see leaves your reach, make one melee attack against it.</span></div>';
   }
-  // Other: limited-use features with no action of their own, and the saved rolls.
+  // Other: limited-use features with no action of their own, custom actions, and the saved rolls.
   if (f === 0 || f === 5) {
-    const others = c.features.map((x, i) => [x, i]).filter(([x]) => !x.activation && featureResource(c, x) >= 0);
+    const others = c.features.map((x, i) => [x, i]).filter(([x]) => !x.activation && (featureResource(c, x) >= 0 || x.source === 'Custom'));
     if (others.length || c.customRolls.length) {
       h += '<h2>Other</h2>';
       for (const [x, i] of others) h += card(x, i);
@@ -4426,6 +4470,64 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
             if (!canPutInContainer(c, i, box)) return PlayerActionResult{};
             item.container = box;
             r.summary = box.empty() ? "took " + item.name + " out" : "put " + item.name + " in " + box;
+        }
+    } else if (op == "addCustom") {
+        // Manage custom, like D&D Beyond: an action, attack, item or spell for this sheet only.
+        const std::string kind = text(j, "kind", 10), name = trim(text(j, "name", 120));
+        if (name.empty()) return PlayerActionResult{};
+        if (kind == "action") {
+            if (c.features.size() >= 500) return PlayerActionResult{};
+            // The activation leads the text, D&D Beyond style ("1 bonus action. ..."), so the Actions tab sorts it.
+            static const char* const prefix[] = {"", "1 action. ", "1 bonus action. ", "1 reaction. "};
+            const int act = number(j, "activation", 0, 0, 3);
+            c.features.push_back({name, "Custom", prefix[act] + text(j, "text", 5000)});
+            if (const int uses = number(j, "uses", 0, 0, 99); uses > 0 && c.resources.size() < 100)
+                c.resources.push_back({name, uses, 0, j.value("shortRest", false)});
+            r.summary = "added a custom action: " + name;
+        } else if (kind == "attack") {
+            if (c.attacks.size() >= 200) return PlayerActionResult{};
+            c.attacks.push_back(
+                {name, text(j, "toHit", 20), text(j, "damage", 80), text(j, "range", 40), text(j, "notes", 500)});
+            r.summary = "added a custom attack: " + name;
+        } else if (kind == "item") {
+            if (c.items.size() >= 1000) return PlayerActionResult{};
+            CharacterItem item;
+            item.name = name;
+            item.quantity = number(j, "quantity", 1, 0, 99999);
+            item.weight = j.contains("weight") && j["weight"].is_number()
+                              ? std::clamp(j["weight"].get<double>(), 0.0, 10000.0)
+                              : 0;
+            item.description = text(j, "text", 5000);
+            c.items.push_back(item);
+            r.summary = "added a custom item: " + name;
+        } else if (kind == "spell") {
+            if (c.spells.size() >= 1000) return PlayerActionResult{};
+            CharacterSpell spell;
+            spell.name = name;
+            spell.level = number(j, "level", 0, 0, 9);
+            spell.prepared = spell.level > 0;
+            spell.source = "Custom";
+            spell.notes = text(j, "text", 5000);
+            c.spells.push_back(spell);
+            r.summary = "added a custom spell: " + name;
+        } else {
+            return PlayerActionResult{};
+        }
+    } else if (op == "removeCustom") {
+        // A custom action (and its uses) or any attack.
+        const std::string kind = text(j, "kind", 10);
+        if (kind == "action" && validIndex(j, c.features.size(), i) && c.features[i].source == "Custom") {
+            const std::string name = c.features[i].name;
+            r.summary = "removed the custom action " + name;
+            c.features.erase(c.features.begin() + static_cast<std::ptrdiff_t>(i));
+            c.resources.erase(std::remove_if(c.resources.begin(), c.resources.end(),
+                                             [&](const CharacterResource& x) { return x.name == name; }),
+                              c.resources.end());
+        } else if (kind == "attack" && validIndex(j, c.attacks.size(), i)) {
+            r.summary = "removed the attack " + c.attacks[i].name;
+            c.attacks.erase(c.attacks.begin() + static_cast<std::ptrdiff_t>(i));
+        } else {
+            return PlayerActionResult{};
         }
     } else if (op == "addItem") {
         CharacterItem item;

@@ -648,3 +648,26 @@ TEST(player_sheet_spells_of_the_other_edition) {
     const auto back = dnd::characterFromJson(dnd::characterToJson(c));
     CHECK(back && back->spells.size() == 1 && back->spells[0].edition == 2014);
 }
+
+TEST(player_action_manage_custom) {
+    dnd::Character c;
+    const auto ok = [&](const char* body) { return dnd::applyPlayerAction(c, body).valid; };
+    CHECK(ok(
+        R"({"op":"addCustom","kind":"action","name":"Tail Swipe","activation":2,"text":"Knock a foe back.","uses":2,"shortRest":true})"));
+    CHECK(c.features.size() == 1 && c.features[0].source == "Custom" &&
+          dnd::activationOf(c.features[0].text) == dnd::Activation::BonusAction);
+    CHECK(c.resources.size() == 1 && c.resources[0].max == 2 && c.resources[0].shortRest);
+    CHECK(ok(
+        R"({"op":"addCustom","kind":"attack","name":"Bite","toHit":"+5","damage":"1d6+3 piercing","range":"5 ft."})"));
+    CHECK(c.attacks.size() == 1 && c.attacks[0].damage == "1d6+3 piercing");
+    CHECK(ok(R"({"op":"addCustom","kind":"item","name":"Lucky Coin","quantity":1,"weight":0.1,"text":"Shiny."})"));
+    CHECK(c.items.back().description == "Shiny." && c.items.back().weight > 0.09);
+    CHECK(ok(R"({"op":"addCustom","kind":"spell","name":"Glitter Bolt","level":2,"text":"3d6 radiant."})"));
+    CHECK(c.spells.back().prepared && c.spells.back().source == "Custom");
+    CHECK(!ok(R"({"op":"addCustom","kind":"nope","name":"X"})") &&
+          !ok(R"({"op":"addCustom","kind":"item","name":" "})"));
+    c.features.push_back({"Rage", "Barbarian 1", ""});
+    CHECK(!ok(R"({"op":"removeCustom","kind":"action","index":1})")); // not custom
+    CHECK(ok(R"({"op":"removeCustom","kind":"action","index":0})") && c.resources.empty() && c.features.size() == 1);
+    CHECK(ok(R"({"op":"removeCustom","kind":"attack","index":0})") && c.attacks.empty());
+}

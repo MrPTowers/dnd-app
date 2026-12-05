@@ -1938,11 +1938,13 @@ void DrawActions(SheetState& s, dnd::Character& c) {
     std::vector<bool> shownResources(c.resources.size(), false);
     if (!s.editing) DrawActivationGroups(s, c, filter, shownResources);
     if (!s.editing && (filter == kAll || filter == kOther || filter == kLimited)) {
-        // Other: limited-use features with no action of their own. Limited use: every feature with uses.
+        // Other: limited-use features and custom actions with no action of their own. Limited use: every
+        // feature with uses.
         bool any = false;
         for (std::size_t i = 0; i < c.features.size(); ++i) {
             const auto& f = c.features[i];
-            if (dnd::featureResource(c, f) < 0) continue;
+            const bool limited = dnd::featureResource(c, f) >= 0;
+            if (!limited && (filter == kLimited || f.source != "Custom")) continue;
             if (filter != kLimited && dnd::activationOf(f.text) != dnd::Activation::None) continue;
             if (!any) {
                 ImGui::Spacing();
