@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.22 - 2026-12-05
+
+- Campaign: "Spell slots & resources" folds, as a whole and per party member, so long lists don't push the page down. A folded member shows the slots left per level. The folds are remembered (#215).
+
 ## 0.38.21 - 2026-12-05
 
 - Reference: a 5etools-style Filters panel for every kind. Source books plus kind-specific groups:

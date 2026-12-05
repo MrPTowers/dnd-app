@@ -200,24 +200,70 @@ void DrawParty(ToolContext& ctx) {
             ImGui::PopID();
         }
         ImGui::EndTable();
-        // Spell slots, resources and spell lists of the members that have them.
-        bool header = false;
-        for (auto& m : store.party) {
-            if (!m.hasSpellSlots() && m.resources.empty() && m.spellList.empty()) continue;
-            if (!header) {
-                ImGui::Spacing();
-                ui::SectionLabel("Spell slots & resources");
-                header = true;
+        // Spell slots, resources and spell lists of the members that have them; the section and each
+        // member fold (remembered in the settings).
+        const auto folded = [](const std::string& name) {
+            return ("|" + settings().foldedResources + "|").find("|" + name + "|") != std::string::npos;
+        };
+        const auto setFolded = [&folded](const std::string& name, bool fold) {
+            if (folded(name) == fold) return;
+            std::string& list = settings().foldedResources;
+            if (fold) {
+                list += (list.empty() ? "" : "|") + name;
+            } else {
+                std::string out, item;
+                for (std::size_t i = 0; i <= list.size(); ++i) {
+                    if (i == list.size() || list[i] == '|') {
+                        if (!item.empty() && item != name) out += (out.empty() ? "" : "|") + item;
+                        item.clear();
+                    } else {
+                        item += list[i];
+                    }
+                }
+                list = out;
             }
-            ImGui::PushID(m.file.c_str());
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(p.info, ICON_FA_USER);
-            ImGui::SameLine();
-            ImGui::TextUnformatted(m.name.c_str());
-            ImGui::Indent(ImGui::GetFontSize() * 1.4f);
-            DrawMemberResources(m);
-            ImGui::Unindent(ImGui::GetFontSize() * 1.4f);
-            ImGui::PopID();
+            saveSettings();
+        };
+        const bool any = std::any_of(store.party.begin(), store.party.end(), [](const dnd::PartyMember& m) {
+            return m.hasSpellSlots() || !m.resources.empty() || !m.spellList.empty();
+        });
+        if (any) {
+            ImGui::Spacing();
+            ImGui::SetNextItemOpen(!folded("*"), ImGuiCond_Always);
+            const bool open =
+                ImGui::TreeNodeEx("Spell slots & resources##slots",
+                                  ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_NoTreePushOnOpen);
+            if (ImGui::IsItemToggledOpen()) setFolded("*", !open);
+            for (auto& m : store.party) {
+                if (!open) break;
+                if (!m.hasSpellSlots() && m.resources.empty() && m.spellList.empty()) continue;
+                ImGui::PushID(m.file.c_str());
+                ImGui::SetNextItemOpen(!folded(m.name), ImGuiCond_Always);
+                const bool memberOpen =
+                    ImGui::TreeNodeEx("##member", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap);
+                if (ImGui::IsItemToggledOpen()) setFolded(m.name, !memberOpen);
+                ImGui::SameLine();
+                ImGui::TextColored(p.info, ICON_FA_USER);
+                ImGui::SameLine();
+                ImGui::TextUnformatted(m.name.c_str());
+                if (!memberOpen && m.hasSpellSlots()) { // a summary while folded: slots left per level
+                    std::string left;
+                    for (std::size_t level = 0; level < 9; ++level)
+                        if (const int max = m.slotsMax[level]; max > 0)
+                            left += (left.empty() ? "" : "  ") + std::to_string(level + 1) + ": " +
+                                    std::to_string(max - m.slotsUsed[level]) + "/" + std::to_string(max);
+                    if (m.pactSlots > 0)
+                        left += (left.empty() ? "" : "  ") + std::string("pact: ") +
+                                std::to_string(m.pactSlots - m.pactUsed) + "/" + std::to_string(m.pactSlots);
+                    ImGui::SameLine();
+                    ImGui::TextColored(p.textMuted, "%s", left.c_str());
+                }
+                if (memberOpen) {
+                    DrawMemberResources(m);
+                    ImGui::TreePop();
+                }
+                ImGui::PopID();
+            }
         }
         if (toRemove) {
             const dnd::PartyMember member = *toRemove;

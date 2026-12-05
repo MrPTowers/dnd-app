@@ -31,6 +31,9 @@ struct Settings {
     std::string campaignFolder;               // open campaign, relative to the vault ("" = none)
     // Home's pinned tiles in order (page ids, comma-separated); "" = the defaults.
     std::string homeTiles;
+    // Campaign page: the party members whose spell slots & resources are folded ("|"-separated names;
+    // "*" folds the whole section).
+    std::string foldedResources;
     std::string quickToolsTab = "dice";                    // last tab on the Quick Tools page (a page id)
     int shopKind = 0, shopSettlement = 1, shopEdition = 2; // last Shops page choices
     std::string shopOptions;                               // Shops "More options" (serializeShopOptions)
