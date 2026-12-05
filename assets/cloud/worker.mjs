@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 10;
+export const VERSION = 11; // 11: spells.json, spell editions and spellbook copies
 const WAIT_MS = 20000;
 const APP_AWAY_MS = 30000;
 
