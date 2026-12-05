@@ -376,6 +376,32 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
     const bool artificer = dnd::infusionLimits(c).first > 0;
     if (!artificer && s.inventoryView == 2) s.inventoryView = 0;
     ui::SegmentedControl("##invview", views, artificer ? 3 : 2, &s.inventoryView);
+    if (!c.items.empty()) {
+        const char* label = ICON_FA_PRINT " Print cards";
+        ui::FlowSameLine(ui::ButtonWidth(label), ImGui::GetFontSize() * 1.5f);
+        ImGui::BeginDisabled(!CanPrintCards());
+        if (ImGui::Button(label)) ImGui::OpenPopup("print_item_cards");
+        ImGui::EndDisabled();
+        ui::Tooltip("The items as printable cards (PDF), 2.5 x 3.5 in, nine to a page");
+        if (ImGui::BeginPopup("print_item_cards")) {
+            const auto equipped = static_cast<int>(
+                std::count_if(c.items.begin(), c.items.end(), [](const auto& it) { return it.equipped; }));
+            int pick = -1;
+            if (ImGui::MenuItem(("All items (" + std::to_string(c.items.size()) + ")").c_str())) pick = 0;
+            if (ImGui::MenuItem(("Equipped only (" + std::to_string(equipped) + ")").c_str(), nullptr, false,
+                                equipped > 0))
+                pick = 1;
+            if (pick >= 0) {
+                std::vector<dnd::PrintCard> cards;
+                for (const auto& it : c.items)
+                    if (pick == 0 || it.equipped)
+                        cards.push_back(dnd::cardFromCharacterItem(
+                            c, it, FindReferenceEntry(dnd::RefKind::Item, it.name, c.edition)));
+                PrintCards(std::move(cards), c.name + " items");
+            }
+            ImGui::EndPopup();
+        }
+    }
     if (s.inventoryView == 1) {
         DrawAttunement(s, c, attuned);
         return;

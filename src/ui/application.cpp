@@ -1088,6 +1088,7 @@ void RenderUI() {
     InternetSharingTick();
     CloudSyncTick();
     CharactersTick();
+    PrintCardsTick();
     DrawPartyWindow(ctx);
     AppUpdateTick(ctx);
     ui::DrawConfirmDialog();

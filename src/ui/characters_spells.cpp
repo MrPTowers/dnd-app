@@ -284,6 +284,39 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
         }
         ui::Tooltip("Prepare, learn and remove spells from the class lists (both editions), like D&D Beyond");
     }
+    if (!c.spells.empty()) {
+        const char* label = ICON_FA_PRINT " Print cards";
+        ui::FlowSameLine(ui::ButtonWidth(label));
+        ImGui::BeginDisabled(!CanPrintCards());
+        if (ImGui::Button(label)) ImGui::OpenPopup("print_spell_cards");
+        ImGui::EndDisabled();
+        ui::Tooltip("The spells as printable cards (PDF), 2.5 x 3.5 in, nine to a page");
+        if (ImGui::BeginPopup("print_spell_cards")) {
+            const auto ready = [&c](const dnd::CharacterSpell& sp) {
+                return sp.level == 0 || sp.prepared || sp.alwaysPrepared || dnd::spellCasterKind(c, sp) == "known";
+            };
+            const auto count = static_cast<int>(std::count_if(c.spells.begin(), c.spells.end(), ready));
+            int pick = -1;
+            if (ImGui::MenuItem(("All spells (" + std::to_string(c.spells.size()) + ")").c_str())) pick = 0;
+            if (ImGui::MenuItem(("Prepared only (" + std::to_string(count) + ")").c_str(), nullptr, false, count > 0))
+                pick = 1;
+            ui::Tooltip("Cantrips, prepared and always-prepared spells (all of a known caster's spells)");
+            if (pick >= 0) {
+                std::vector<const dnd::CharacterSpell*> list;
+                for (const auto& sp : c.spells)
+                    if (pick == 0 || ready(sp)) list.push_back(&sp);
+                std::stable_sort(list.begin(), list.end(), [](const auto* a, const auto* b) {
+                    return a->level != b->level ? a->level < b->level : dnd::toLower(a->name) < dnd::toLower(b->name);
+                });
+                std::vector<dnd::PrintCard> cards;
+                for (const auto* sp : list)
+                    cards.push_back(dnd::cardFromCharacterSpell(
+                        c, *sp, FindReferenceEntry(dnd::RefKind::Spell, sp->name, dnd::spellEdition(c, *sp))));
+                PrintCards(std::move(cards), c.name + " spells");
+            }
+            ImGui::EndPopup();
+        }
+    }
     // Only what can be cast: cantrips, prepared and always-prepared spells, a known caster's spells.
     // The rest (a Wizard's unprepared spellbook) lives in Manage spells.
     const auto shown = [&s, &c](const dnd::CharacterSpell& sp) {

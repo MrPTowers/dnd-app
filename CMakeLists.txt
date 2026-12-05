@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.43.1 LANGUAGES CXX)
+project(DND-App VERSION 0.43.2 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -82,6 +82,7 @@ add_library(dnd_core STATIC
     src/core/tunnel.cpp
     src/core/app_update.cpp
     src/core/character.cpp
+    src/core/cards.cpp
     src/core/character_pdf.cpp
     src/core/downtime.cpp
     src/core/recap.cpp
@@ -242,6 +243,7 @@ if(DND_BUILD_APP)
     src/ui/characters_spells.cpp
         src/ui/reference_view.cpp
         src/ui/reference_page.cpp
+        src/ui/print_cards.cpp
         src/ui/tables_page.cpp
         src/ui/world_page.cpp
         src/ui/homebrew_page.cpp
@@ -349,6 +351,7 @@ if(DND_BUILD_TESTS)
     tests/test_app_update.cpp
     tests/test_character.cpp
     tests/test_pdf.cpp
+    tests/test_cards.cpp
     tests/test_downtime.cpp
     tests/test_recap.cpp
     tests/test_campaign_stats.cpp
