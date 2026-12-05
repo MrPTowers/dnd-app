@@ -424,8 +424,10 @@ void DrawPlayerViewWindow() {
             const std::string quests = QuestBoardJson();
             const auto table = [&](const std::string& json) {
                 return dnd::withJsonField(
-                    dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts), "quests", quests), "campaign",
-                    PlayerCampaignJson());
+                    dnd::withJsonField(
+                        dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts), "quests", quests),
+                        "campaign", PlayerCampaignJson()),
+                    "stats", CampaignStatsPageJson());
             };
             if (lan().running()) {
                 lan().setState(table(dnd::playerViewJson(view, handoutUrl)), image);

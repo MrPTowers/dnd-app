@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.41.3 - 2026-12-05
+
+- Party stats over the campaign, recorded as you play and kept in DnD Toolbox/Stats.json. For each character they count natural 20s and 1s on d20 rolls and the damage rolled (total and biggest hit), from the sheets, the player pages and TaleSpire results. Kills count when damage a player sent drops a monster to 0 as the DM applies it. Gold counts the coins received from loot shares. The Campaign page has a Party stats card with a Reset button, and the players' Campaign tab shows the same table. Choices made: coins players add on their own sheets aren't counted (they may be corrections), and damage counts what was rolled, before resistances (#306).
+
 ## 0.41.2 - 2026-12-05
 
 - Campaign page: a Timeline card listing every session note, newest first. Each entry shows its in-game dates in the world calendar's words (from the game-date properties the session clock writes), a one-line summary (the recap's first paragraph, otherwise the live notes', without links or DM comments) and how many battles, treasures and journeys its log holds. Click a session to open its note (#305).
