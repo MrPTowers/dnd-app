@@ -66,6 +66,7 @@ void Settings::readFrom(const Config& cfg) {
         lastUpdateCheck = 0;
     }
     quickToolsTab = cfg.get("quick_tools_tab", quickToolsTab);
+    homeTiles = cfg.get("home_tiles", homeTiles);
     shopKind = toInt(cfg.get("shop_kind"), shopKind);
     shopSettlement = toInt(cfg.get("shop_settlement"), shopSettlement);
     shopEdition = toInt(cfg.get("shop_edition"), shopEdition);
@@ -107,6 +108,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("share_dm_rolls", shareDmRolls ? "true" : "false");
     cfg.set("last_update_check", std::to_string(lastUpdateCheck));
     cfg.set("quick_tools_tab", quickToolsTab);
+    cfg.set("home_tiles", homeTiles);
     cfg.set("shop_kind", std::to_string(shopKind));
     cfg.set("shop_settlement", std::to_string(shopSettlement));
     cfg.set("shop_edition", std::to_string(shopEdition));

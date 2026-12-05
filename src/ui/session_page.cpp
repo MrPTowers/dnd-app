@@ -211,6 +211,38 @@ void ToggleSessionPin(const std::string& kind, const std::string& value) {
     savePins(pins);
 }
 
+void DrawHomeTonight(ToolContext& ctx) {
+    const Palette& p = palette();
+    CampaignStore& store = campaigns();
+    store.ensureOpened();
+    if (!store.active()) {
+        ImGui::TextColored(p.textMuted, "No campaign open.");
+        if (ImGui::Button(ICON_FA_BOOK_ATLAS "  Open a campaign")) ctx.navigate("campaign");
+        return;
+    }
+    if (!vaultStore().ready()) {
+        ImGui::TextColored(p.textMuted, "Indexing the vault...");
+        return;
+    }
+    const auto sessions = CampaignSessions();
+    const dnd::SessionNote* todayNote = nullptr;
+    for (const auto& sn : sessions)
+        if (sn.date == today()) todayNote = &sn;
+    if (todayNote) {
+        if (ImGui::Button(ICON_FA_BOOK_OPEN "  Today's note")) OpenNoteInBrowser(ctx, todayNote->path);
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "Session %d", todayNote->number);
+    } else if (ImGui::Button(ICON_FA_PLUS "  New session note")) {
+        const std::string path = CreateTodaySession();
+        if (!path.empty()) OpenNoteInBrowser(ctx, path);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(ICON_FA_CLIPBOARD_LIST "  Session page")) ctx.navigate("session");
+    DrawSessionTimer();
+    const dnd::VaultNote* prep = findPrepNote();
+    if (prep) DrawCurrentScene(prep->path);
+}
+
 void DrawSessionPage(ToolContext& ctx) {
     const Palette& p = palette();
     CampaignStore& store = campaigns();

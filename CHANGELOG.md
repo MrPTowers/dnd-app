@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.16 - 2026-12-05
+
+- A new Home page (#290):
+  - A Tonight dashboard on top:
+    - **Tonight:** today's session note, the session timer, and the scene being played, with "Done, next scene".
+    - **Party:** each character's HP, AC, conditions, exhaustion and concentration. Click a name to open the sheet.
+    - **Dice:** d4 to d100 buttons and a quick DC.
+    - **Recent rolls**, **Players' pages** (cloud and network sharing, Player View) and **Handouts and quests**.
+  - Below: pinned page tiles. Drag them to reorder, use the pin to unpin, and pin more from "More pages". Home remembers them.
+
 ## 0.38.15 - 2026-12-05
 
 - Click a name to see what it means, as on D&D Beyond (#289):

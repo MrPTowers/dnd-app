@@ -29,7 +29,9 @@ struct Settings {
     int rulesEdition = 2014;                  // 2014 or 2024 D&D rules (monsters, encounter difficulty)
     std::string vaultPath;                    // Obsidian vault folder ("" = not connected)
     std::string campaignFolder;               // open campaign, relative to the vault ("" = none)
-    std::string quickToolsTab = "dice";       // last tab on the Quick Tools page (a page id)
+    // Home's pinned tiles in order (page ids, comma-separated); "" = the defaults.
+    std::string homeTiles;
+    std::string quickToolsTab = "dice";                    // last tab on the Quick Tools page (a page id)
     int shopKind = 0, shopSettlement = 1, shopEdition = 2; // last Shops page choices
     std::string shopOptions;                               // Shops "More options" (serializeShopOptions)
     std::string shortcuts;                                 // rebound keyboard shortcuts (serializeShortcutOverrides)

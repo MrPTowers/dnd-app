@@ -276,6 +276,35 @@ void DrawRun(ToolContext& ctx, const std::string& prepPath, std::vector<dnd::Sce
 
 } // namespace
 
+// Home: the scene being played (the first not played yet) with Done, next scene.
+void DrawCurrentScene(const std::string& prepPath) {
+    const Palette& p = palette();
+    if (prepPath.empty()) return;
+    std::vector<dnd::Scene> scenes = dnd::parseScenes(vaultStore().index().text(prepPath).value_or(""));
+    if (scenes.empty()) {
+        ImGui::TextColored(p.textMuted, "No scenes planned (add them on the Session page).");
+        return;
+    }
+    std::size_t at = 0;
+    while (at < scenes.size() && scenes[at].done) ++at;
+    if (at == scenes.size()) {
+        ImGui::TextColored(p.success, ICON_FA_CIRCLE_CHECK "  All %d scenes played", static_cast<int>(scenes.size()));
+        return;
+    }
+    ImGui::TextColored(p.textMuted, "Scene %d of %d", static_cast<int>(at) + 1, static_cast<int>(scenes.size()));
+    ImGui::SameLine();
+    ImGui::TextColored(p.accent, "%s", scenes[at].title.c_str());
+    std::string line;
+    if (!scenes[at].encounter.empty()) line += ICON_FA_KHANDA " " + scenes[at].encounter + "   ";
+    if (!scenes[at].music.empty()) line += ICON_FA_MUSIC " " + scenes[at].music;
+    if (!line.empty()) ImGui::TextColored(p.textMuted, "%s", line.c_str());
+    if (ImGui::Button(at + 1 < scenes.size() ? ICON_FA_CHECK "  Done, next scene" : ICON_FA_CHECK "  Done")) {
+        scenes[at].done = true;
+        saveScenes(prepPath, scenes);
+    }
+    ui::Tooltip("Marks it played (Status: done in the Session Prep note)");
+}
+
 void DrawSessionScenes(ToolContext& ctx, const std::string& prepPath) {
     ScenesState& s = state();
     const Palette& p = palette();

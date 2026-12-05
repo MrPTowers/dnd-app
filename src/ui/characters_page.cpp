@@ -3066,6 +3066,49 @@ std::vector<std::string> PartyRecapLines() {
     return dnd::partyRecap(s.characters, s.levelsAtStart, s.partyEvents, rolls);
 }
 
+void DrawHomeParty(ToolContext& ctx) {
+    SheetState& s = state();
+    const Palette& p = palette();
+    if (!campaigns().active()) {
+        ImGui::TextColored(p.textMuted, "Open a campaign to see the party.");
+        return;
+    }
+    if (s.generation != campaigns().generation && !s.dirty) reload(s);
+    if (s.characters.empty()) {
+        ImGui::TextColored(p.textMuted, "No characters yet.");
+        if (ImGui::Button(ICON_FA_USER_PLUS "  New character")) ctx.navigate("characters");
+        return;
+    }
+    const float em = ImGui::GetFontSize();
+    for (std::size_t i = 0; i < s.characters.size(); ++i) {
+        const auto& c = s.characters[i];
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::Selectable(("##who" + c.name).c_str(), false, ImGuiSelectableFlags_AllowOverlap,
+                              ImVec2(em * 8, 0))) {
+            OpenCharacterSheet(c.name);
+            ctx.navigate("characters");
+        }
+        ui::Tooltip(("Open " + c.name + "'s sheet").c_str());
+        ImGui::SameLine(ImGui::GetCursorStartPos().x);
+        ImGui::TextUnformatted(c.name.c_str());
+        ImGui::SameLine(em * 8.5f);
+        ImGui::TextColored(p.textMuted, "AC %d", dnd::effectiveArmorClass(c));
+        ImGui::SameLine(em * 12);
+        ui::HpBar("hp", c.hp, c.currentMaxHp(), em * 8, false, c.tempHp);
+        std::string extra;
+        for (const auto& cond : c.conditions) extra += (extra.empty() ? "" : ", ") + cond;
+        if (c.exhaustion > 0)
+            extra += (extra.empty() ? "" : ", ") + std::string("exhaustion ") + std::to_string(c.exhaustion);
+        if (!c.concentration.empty())
+            extra += (extra.empty() ? "" : ", ") + std::string("concentrating on ") + c.concentration;
+        if (!extra.empty()) {
+            ImGui::SameLine();
+            ImGui::TextColored(p.warning, "%s", extra.c_str());
+        }
+        ImGui::PopID();
+    }
+}
+
 std::vector<std::string> CampaignCharacterNames() {
     SheetState& s = state();
     if (!campaigns().active()) return {};
