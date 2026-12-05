@@ -3,6 +3,7 @@
 
 #include "core/calendar.h"
 #include "core/config.h"
+#include "core/downtime.h"
 #include "core/note.h"
 #include "core/quests.h"
 #include "core/reorganize.h"
@@ -102,6 +103,13 @@ struct WorldPageState {
     std::vector<dnd::WorldEvent> schedule, deadlines;
     std::string scheduleKey; // campaign folder + vault generation they were read for
     bool eventForCampaign = true;
+    // Downtime ("DnD Toolbox/Downtime.md"); the party's downtime switch is saved in Campaign.md.
+    std::vector<dnd::DowntimeProject> downtime;
+    std::string downtimeKey;
+    bool inDowntime = false;
+    dnd::DowntimeProject draft;
+    int draftActivity = 0, draftCharacter = 0, draftScrollLevel = 1;
+    bool draftReady = false; // the draft holds its activity's days and cost
     bool askEvent = false;
     dnd::WorldEvent eventDraft;
     bool eventYearly = true;
@@ -617,6 +625,55 @@ void saveDate(const WorldPageState& s) {
 std::string schedulePath() { return campaigns().campaign->dataDir() + "/Schedule.md"; }
 
 // The campaign's schedule and its quests' deadlines, re-read when the vault or campaign changes.
+std::string downtimePath() { return campaigns().campaign->dataDir() + "/Downtime.md"; }
+
+void loadDowntime(WorldPageState& s) {
+    if (!campaigns().active()) {
+        s.downtime.clear();
+        s.downtimeKey.clear();
+        return;
+    }
+    const std::string key = campaigns().campaign->folder() + "|" + std::to_string(campaigns().generation);
+    if (key == s.downtimeKey) return;
+    s.downtimeKey = key;
+    const auto text = dnd::readFile(downtimePath());
+    s.downtime = text ? dnd::parseDowntime(*text) : std::vector<dnd::DowntimeProject>{};
+    s.inDowntime = campaigns().campaign->property("downtime") == "on";
+}
+
+void saveDowntime(const WorldPageState& s) {
+    std::string error;
+    if (!dnd::writeFileAtomic(downtimePath(), dnd::downtimeText(s.downtime, campaigns().campaign->name()), &error))
+        Toast("Couldn't save the downtime projects: " + error, ToastKind::Error);
+}
+
+// A project just finished: a toast, its item into the character's inventory; returns the session-log line.
+std::string finishProject(const dnd::DowntimeProject& p) {
+    const std::string what = p.activity + (p.detail.empty() ? "" : " (" + p.detail + ")");
+    Toast(ICON_FA_HAMMER "  " + p.character + " finished " + what, ToastKind::Success);
+    if (!p.item.empty())
+        WithCharacter(p.character, [&p](dnd::Character& c) {
+            dnd::CharacterItem item{p.item, 1,  0,  false, false, "", 0,  false, std::nullopt,
+                                    "",     "", "", "",    "",    "", "", 0,     false};
+            item.notes = "Made in downtime";
+            c.items.push_back(item);
+            return true;
+        });
+    return "- " + p.character + " finished " + what +
+           (p.item.empty() ? "" : " (" + p.item + " added to their inventory)");
+}
+
+// Works the projects for `days` days; finished ones give a toast, a session-log line and their item.
+void workDowntimeDays(WorldPageState& s, int days) {
+    loadDowntime(s);
+    const auto finished = dnd::workDowntime(s.downtime, days);
+    if (s.downtime.empty()) return;
+    std::vector<std::string> lines;
+    for (const std::size_t i : finished) lines.push_back(finishProject(s.downtime[i]));
+    saveDowntime(s);
+    if (!lines.empty()) AppendToSession("Downtime", lines);
+}
+
 void loadSchedule(WorldPageState& s) {
     if (!campaigns().active() || !vaultStore().ready() || !s.calendar.valid()) {
         s.schedule.clear();
@@ -662,6 +719,8 @@ void advanceClock(ToolContext& ctx, WorldPageState& s, long long minutes) {
     const long long after = before + minutes;
     syncSeason(s);
     const long long newDays = after / 1440 - before / 1440;
+    loadDowntime(s);
+    if (newDays > 0 && s.inDowntime && campaigns().active()) workDowntimeDays(s, static_cast<int>(newDays));
     if (newDays > 0) { // every new day rolls the weather
         const std::string climate = dnd::kClimates[static_cast<std::size_t>(s.climate)];
         const std::string season =
@@ -1040,6 +1099,177 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
     DrawCalendarEditor(s);
 }
 
+// ---- Downtime ----------------------------------------------------------------------------------
+
+void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
+    const Palette& p = palette();
+    if (!campaigns().active()) {
+        ImGui::TextColored(p.textMuted, "Open a campaign to track its downtime.");
+        return;
+    }
+    loadDowntime(s);
+    if (ImGui::Checkbox("Party in downtime", &s.inDowntime))
+        campaigns().campaign->setProperty("downtime", s.inDowntime ? "on" : "off");
+    ui::Tooltip("While this is on, every day that passes on the clock works the projects below. Turn it off "
+                "for travel and adventuring days.");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!s.calendar.valid());
+    const auto pass = [&](int days) {
+        const bool was = s.inDowntime;
+        s.inDowntime = true; // these buttons are downtime by definition
+        advanceClock(ctx, s, 1440LL * days);
+        s.inDowntime = was;
+    };
+    if (ImGui::Button("+1 day")) pass(1);
+    ui::Tooltip("A day of downtime passes on the clock, and every project gets a day of work");
+    ImGui::SameLine();
+    if (ImGui::Button("+1 workweek")) pass(5);
+    ui::Tooltip("Five days of downtime (Xanathar's workweek)");
+    ImGui::EndDisabled();
+
+    // The projects.
+    int remove = -1;
+    bool changed = false;
+    if (s.downtime.empty()) ImGui::TextColored(p.textMuted, "No projects yet: add one below.");
+    for (std::size_t i = 0; i < s.downtime.size(); ++i) {
+        auto& d = s.downtime[i];
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::TextColored(d.done() ? p.success : p.text, "%s", d.character.c_str());
+        ImGui::SameLine();
+        ImGui::TextUnformatted((d.activity + (d.detail.empty() ? "" : ": " + d.detail)).c_str());
+        const float buttons =
+            ImGui::GetFrameHeight() * 3 + ImGui::CalcTextSize("Pay 100000 gp").x + ImGui::GetStyle().ItemSpacing.x * 4;
+        ImGui::ProgressBar(static_cast<float>(d.daysDone) / static_cast<float>(std::max(1, d.daysNeeded)),
+                           ImVec2(ImGui::GetContentRegionAvail().x - buttons, 0),
+                           (std::to_string(d.daysDone) + " / " + std::to_string(d.daysNeeded) + " days").c_str());
+        ImGui::SameLine();
+        if (d.cost > 0 && !d.paid) {
+            if (ImGui::SmallButton(("Pay " + std::to_string(d.cost) + " gp").c_str())) {
+                std::string note;
+                bool enough = false;
+                WithCharacter(d.character, [&](dnd::Character& c) {
+                    enough = dnd::changeCoins(c.coins, 3, -d.cost, &note);
+                    return enough;
+                });
+                if (enough) {
+                    d.paid = true;
+                    changed = true;
+                    Toast(d.character + " paid " + std::to_string(d.cost) + " gp" +
+                              (note.empty() ? "" : " (" + note + ")"),
+                          ToastKind::Success);
+                } else {
+                    Toast(d.character + " doesn't have " + std::to_string(d.cost) + " gp", ToastKind::Warning);
+                }
+            }
+            ui::Tooltip("Take the cost from the character's coins (larger coins are broken as needed)");
+            ImGui::SameLine();
+            if (ui::SmallIconButton(ICON_FA_CHECK, "##paid")) {
+                d.paid = true;
+                changed = true;
+            }
+            ui::Tooltip("Mark it paid without taking coins");
+        } else {
+            ImGui::TextColored(p.textMuted, "%s", d.cost > 0 ? (std::to_string(d.cost) + " gp paid").c_str() : "free");
+        }
+        ImGui::SameLine();
+        if (!d.done() && ui::SmallIconButton(ICON_FA_FORWARD, "##one")) {
+            ++d.daysDone;
+            if (d.done()) AppendToSession("Downtime", {finishProject(d)});
+            changed = true;
+        }
+        if (!d.done()) ui::Tooltip("Work one day on this project only (the clock doesn't move)");
+        ImGui::SameLine();
+        if (ui::SmallIconButton(ICON_FA_XMARK, "##remove")) remove = static_cast<int>(i);
+        ui::Tooltip(d.done() ? "Clear this finished project" : "Drop this project");
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        s.downtime.erase(s.downtime.begin() + remove);
+        changed = true;
+    }
+
+    // A new project.
+    ImGui::Spacing();
+    ui::SectionLabel("New project");
+    const auto names = CampaignCharacterNames();
+    if (names.empty()) {
+        ImGui::TextColored(p.textMuted, "The campaign has no characters yet.");
+    } else {
+        const auto& activities = dnd::downtimeActivities();
+        s.draftCharacter = std::clamp(s.draftCharacter, 0, static_cast<int>(names.size()) - 1);
+        s.draftActivity = std::clamp(s.draftActivity, 0, static_cast<int>(activities.size()) - 1);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+        if (ImGui::BeginCombo("##who", names[static_cast<std::size_t>(s.draftCharacter)].c_str())) {
+            for (int k = 0; k < static_cast<int>(names.size()); ++k)
+                if (ImGui::Selectable(names[static_cast<std::size_t>(k)].c_str(), k == s.draftCharacter))
+                    s.draftCharacter = k;
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 13);
+        const auto apply = [&](int k) {
+            s.draftActivity = k;
+            s.draft.daysNeeded = activities[static_cast<std::size_t>(k)].days;
+            s.draft.cost = activities[static_cast<std::size_t>(k)].cost;
+        };
+        if (!s.draftReady) {
+            apply(s.draftActivity);
+            s.draftReady = true;
+        }
+        if (ImGui::BeginCombo("##what", activities[static_cast<std::size_t>(s.draftActivity)].name)) {
+            for (int k = 0; k < static_cast<int>(activities.size()); ++k)
+                if (ImGui::Selectable(activities[static_cast<std::size_t>(k)].name, k == s.draftActivity)) apply(k);
+            ImGui::EndCombo();
+        }
+        const auto& activity = activities[static_cast<std::size_t>(s.draftActivity)];
+        const bool scroll = std::string(activity.name) == "Scribing a spell scroll";
+        const std::string& who = names[static_cast<std::size_t>(s.draftCharacter)];
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextColored(p.textMuted, "%s", activity.rules);
+        ImGui::PopTextWrapPos();
+        if (scroll) {
+            int edition = 2014;
+            WithCharacter(who, [&](dnd::Character& c) {
+                edition = c.edition;
+                return false;
+            });
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+            ImGui::SliderInt("spell level", &s.draftScrollLevel, 0, 9, s.draftScrollLevel ? "%d" : "cantrip");
+            const auto cost = dnd::spellScrollCost(s.draftScrollLevel, edition);
+            s.draft.daysNeeded = cost.days;
+            s.draft.cost = cost.cost;
+            ImGui::SameLine();
+            ImGui::TextColored(p.textMuted, "%d rules", edition);
+        }
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+        ImGui::InputTextWithHint("##detail", scroll ? "Spell (Fireball)" : "Detail (Elvish, the temple of...)",
+                                 &s.draft.detail);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        ImGui::BeginDisabled(scroll);
+        ImGui::InputInt("days", &s.draft.daysNeeded);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+        ImGui::InputInt("gp", &s.draft.cost, 5, 50);
+        ImGui::EndDisabled();
+        s.draft.daysNeeded = std::clamp(s.draft.daysNeeded, 1, 10000);
+        s.draft.cost = std::clamp(s.draft.cost, 0, 10000000);
+        ImGui::SameLine();
+        if (ui::PrimaryButton(ICON_FA_PLUS "  Add")) {
+            dnd::DowntimeProject project = s.draft;
+            project.character = who;
+            project.activity = activity.name;
+            project.detail = dnd::trim(project.detail);
+            project.daysDone = 0;
+            project.paid = project.cost == 0;
+            project.item = scroll && !project.detail.empty() ? "Spell Scroll (" + project.detail + ")" : "";
+            s.downtime.push_back(project);
+            s.draft.detail.clear();
+            changed = true;
+        }
+    }
+    if (changed) saveDowntime(s);
+}
+
 // ---- Travel ------------------------------------------------------------------------------------
 
 void DrawTravel(ToolContext& ctx, WorldPageState& s) {
@@ -1149,6 +1379,10 @@ void DrawWorldTools(ToolContext& ctx, WorldPageState& s) {
     ImGui::BeginChild("##world_right", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY);
     ui::BeginCard("clock", "Calendar and clock", ICON_FA_CALENDAR_DAYS);
     DrawClock(ctx, s);
+    ui::EndCard();
+    ImGui::Spacing();
+    ui::BeginCard("downtime", "Downtime", ICON_FA_HAMMER);
+    DrawDowntime(ctx, s);
     ui::EndCard();
     ImGui::Spacing();
     ui::BeginCard("names", "Names, hooks and rumors", ICON_FA_SIGNATURE);
