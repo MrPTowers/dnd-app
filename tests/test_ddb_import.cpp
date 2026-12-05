@@ -54,7 +54,9 @@ static const char* kDdbCharacter = R"j({"success":true,"data":{
     "damage":{"diceString":"1d8"},"damageType":"Slashing","range":5,"longRange":5,"properties":[{"name":"Versatile"}],
     "grantedModifiers":[{"type":"bonus","subType":"magic","fixedValue":1}]}},
   {"equipped":false,"quantity":20,"definition":{"id":6,"name":"Dagger","filterType":"Weapon","categoryId":1,"attackType":1,"type":"Dagger",
-    "damage":{"diceString":"1d4"},"damageType":"Piercing","range":20,"longRange":60,"properties":[{"name":"Finesse"},{"name":"Thrown"}]}}],
+    "damage":{"diceString":"1d4"},"damageType":"Piercing","range":20,"longRange":60,"properties":[{"name":"Finesse"},{"name":"Thrown"}]}},
+  {"id":70,"containerEntityId":123456,"equipped":false,"quantity":1,"definition":{"id":7,"name":"Bag of Holding","filterType":"Wondrous item","weight":15,"isContainer":true,"capacityWeight":500,"weightMultiplier":0}},
+  {"id":71,"containerEntityId":70,"equipped":false,"quantity":2,"definition":{"id":8,"name":"Potion of Healing","filterType":"Potion","weight":0.5}}],
  "currencies":{"cp":1,"sp":2,"ep":0,"gp":30,"pp":4},
  "spellSlots":[{"level":1,"used":2,"available":0}],"pactMagic":[],
  "classSpells":[{"characterClassId":2,"spells":[{"definition":{"name":"Shield","level":1},"prepared":true,"alwaysPrepared":false},
@@ -101,7 +103,7 @@ TEST(ddb_import_character) {
     // Fighter (non-caster) + Wizard 2 -> 3 first-level slots, 2 used.
     CHECK(c->slotsMax[0] == 3 && c->slotsUsed[0] == 2 && c->spellcastingAbility == "int");
     CHECK(c->spells.size() == 3 && c->spells[0].source == "Wizard" && c->spells[1].prepared);
-    CHECK(c->coins[3] == 30 && c->coins[4] == 4 && c->items.size() == 6);
+    CHECK(c->coins[3] == 30 && c->coins[4] == 4 && c->items.size() == 8);
     CHECK(c->resistances == std::vector<std::string>{"Lightning"} && c->immunities.empty()); // the Defenses box
     CHECK(c->saveNotes == std::vector<std::string>{"Advantage on Dexterity saving throws against effects you can see"});
     // What D&D Beyond knows about each item: attunement, type line, properties, cost, description.
@@ -110,6 +112,9 @@ TEST(ddb_import_character) {
           c->items[4].properties == "Versatile" && c->items[4].cost == "15 gp" &&
           c->items[4].description.find("**fine** blade.") != std::string::npos);
     CHECK(c->items[2].type == "Armor" && c->items[2].cost.empty());
+    // Containers: the bag holds the potions, which weigh nothing in it.
+    CHECK(c->items[6].capacity == 500 && c->items[6].weightless && c->items[6].container.empty());
+    CHECK(c->items[7].container == "Bag of Holding");
     // Longsword +1: STR 2 + prof 3 + 1; dagger is finesse (DEX 2) and not proficient.
     CHECK(c->attacks.size() == 3);
     CHECK(c->attacks[0].name == "Longsword" && c->attacks[0].toHit == "+6" && c->attacks[0].damage == "1d8+3 slashing");

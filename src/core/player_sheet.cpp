@@ -1437,8 +1437,7 @@ function inventory(c) {
   h += '</div><div class="row small"><input id="moneyAmt" type="number" min="1" value="1" style="width:5em" inputmode="numeric">' +
        '<select id="moneyCoin">' + names.map((n, i) => '<option value="' + i + '"' + (i === 3 ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
        '<button onclick="money(1)">Add</button><button onclick="money(-1)" title="Breaks larger coins (or uses smaller ones) when you don\'t have enough of this one">Spend</button>';
-  let weight = 0;
-  for (const it of c.items) weight += it.weight * it.quantity;
+  const weight = carriedWeight(c);
   const capacity = scoresNow(c)[0] * 15, attuned = c.items.filter(it => it.attuned).length;
   h += '</div>';
   if (sheet.encumbrance)
@@ -1451,24 +1450,61 @@ function inventory(c) {
          .map((n, k) => '<button class="' + (invView === k ? 'on' : '') + '" onclick="invView = ' + k + '; render()">' + n + '</button>').join('') + '</span></div>';
   if (invView === 1) return h + attunement(c, attuned);
   if (invView === 2) return h + infusionsView(c);
+  // Containers, like D&D Beyond: carried items first, then each container with what's in it.
+  const boxes = c.items.filter(it => it.box), boxOf = it => boxes.find(b => b.name === it.container && b !== it);
+  const moveSel = (it, i) => boxes.length && !(boxes.length === 1 && boxes[0] === it)
+    ? ' <select class="small" title="Move to" onchange=\'send({op:"item", index:' + i + ', container:this.value})\'><option value=""' + (boxOf(it) ? '' : ' selected') + '>Equipment</option>' +
+      boxes.filter(b => b !== it).map(b => '<option value="' + esc(b.name) + '"' + (boxOf(it) === b ? ' selected' : '') + '>' + esc(b.name) + '</option>').join('') + '</select>' : '';
+  const groups = [['Equipment', c.items.map((it, i) => [it, i]).filter(([it]) => !boxOf(it)), null]]
+    .concat(boxes.map(b => [b.name, c.items.map((it, i) => [it, i]).filter(([it]) => boxOf(it) === b), b]));
+  for (const [title, rows, box] of groups) {
+    if (box) {
+      const w = boxWeight(c, box.name), over = box.box.capacity && w > box.box.capacity;
+      h += '<h2 style="margin-bottom:2px">' + esc(title) + ' <span class="muted small">(' + rows.length + ')</span> <span class="small' + (over ? '" style="color:var(--bad)"' : ' muted"') + '>' +
+           w.toFixed(1).replace(/\.0$/, '') + (box.box.capacity ? '/' + box.box.capacity : '') + ' lb' + (over ? ': over capacity' : '') + (box.box.weightless ? ' · contents weigh nothing' : '') + '</span></h2>';
+      if (!rows.length) { h += '<p class="muted small">Empty. Use Move to on an item to put it here.</p>'; continue; }
+    } else if (boxes.length) h += '<h2 style="margin-bottom:2px">Equipment</h2>';
   h += '<table><tr><th>Item</th><th>Qty</th><th>Equipped</th><th></th></tr>';
-  c.items.forEach((it, i) => {
+  rows.forEach(([it, i]) => {
     const fx = it.effect ? '<br><span class="small' + (itemOn(it) ? '' : ' muted') + '" title="' + (itemOn(it) ? 'In effect' : it.needsAttunement ? 'Equip and attune it for this' : 'Equip it for this') + '">✦ ' +
         esc(effectText(Object.assign({}, it.effect, {name:'', source:''})).replace(/^: /, '')) + '</span> <button class="link muted" title="Remove the effect" onclick="send({op:\'itemEffect\', index:' + i + ', effect:null})">×</button>' +
         (canAttune(it) ? ' <label class="small"><input type="checkbox" ' + (it.attuned ? 'checked' : '') + ' onchange="send({op:\'item\', index:' + i + ', attuned:this.checked})"> Attuned</label>' : '')
       : it.dataEffect ? '<br><button class="link small" title="' + esc(effectText(it.dataEffect)) + '" onclick=\'send({op:"itemEffect", index:' + i + ', effect:' + esc(JSON.stringify(it.dataEffect)) + ', needsAttunement:' + !!it.dataNeedsAttunement + '})\'>✦ Apply its bonuses</button>' : '';
     const rar = (sheet.itemRarity || {})[it.name];
     h += '<tr><td><button class="nm' + (rar ? ' r-' + rar.replace(/ /g, '') : '') + '" onclick=\'showDetails("item", ' + esc(JSON.stringify(it.name)) + ')\'>' + esc(it.name) + '</button>' + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') +
-         (itemLine(it) ? '<br><span class="muted small">' + esc(itemLine(it)) + '</span>' : '') + fx + '</td><td style="white-space:nowrap">' +
+         (itemLine(it) ? '<br><span class="muted small">' + esc(itemLine(it)) + '</span>' : '') + fx + moveSel(it, i) + '</td><td style="white-space:nowrap">' +
          '<button onclick="send({op:\'item\', index:' + i + ', quantity:' + Math.max(0, it.quantity - 1) + '})">−</button> ' + it.quantity +
          ' <button onclick="send({op:\'item\', index:' + i + ', quantity:' + (it.quantity + 1) + '})">+</button></td>' +
          (c.trackAmmo && it.spent > 1 ? ' <button title="' + it.spent + ' used since the last recovery" onclick="send({op:\'recoverAmmo\', index:' + i + '})">Recover ' + Math.floor(it.spent / 2) + '</button>' : '') + '</td>' +
          '<td><input type="checkbox" ' + (it.equipped ? 'checked' : '') + ' onchange="send({op:\'item\', index:' + i + ', equipped:this.checked})"></td>' +
          '<td><button class="link muted" title="Remove" onclick=\'if (confirm("Remove " + ' + esc(JSON.stringify(it.name)) + ' + "?")) send({op:"removeItem", index:' + i + '})\'>×</button></td></tr>';
   });
-  h += '</table><div class="row" style="margin-top:8px"><input id="newItem" class="grow" placeholder="Add an item"><button onclick="addItem()">Add</button></div>';
+  h += '</table>';
+  }
+  h += '<div class="row" style="margin-top:8px"><input id="newItem" class="grow" placeholder="Add an item"><button onclick="addItem()">Add</button></div>';
   h += '<label class="muted small"><input type="checkbox" ' + (c.trackAmmo ? 'checked' : '') + ' onchange="send({op:\'trackAmmo\', on:this.checked})"> Track ammunition (attack rolls use arrows, bolts and bullets)</label>';
   return h;
+}
+// Carried weight (core carriedWeight): everything except what's inside a weightless container, at any depth.
+function carriedWeight(c) {
+  const find = n => n ? c.items.find(x => x.name === n && x.box) : null;
+  let w = 0;
+  for (const it of c.items) {
+    let at = it, counts = true;
+    for (let d = 0; d < 8; d++) { const b = find(at.container); if (!b || b === at) break; if (b.box.weightless) { counts = false; break; } at = b; }
+    if (counts) w += it.weight * it.quantity;
+  }
+  return w;
+}
+// The weight inside a container (core containerContentsWeight).
+function boxWeight(c, name) {
+  let w = 0, open = [name];
+  for (let d = 0; d < 8 && open.length; d++) {
+    const next = [];
+    for (const n of open) for (const it of c.items) if (it.container === n && it.name !== n) { w += it.weight * it.quantity; if (it.box && !it.box.weightless) next.push(it.name); }
+    open = next;
+  }
+  return w;
 }
 function money(sign) {
   const n = Math.floor(+document.getElementById('moneyAmt').value || 0), k = +document.getElementById('moneyCoin').value;
@@ -3851,7 +3887,10 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                       {"properties", it.properties},
                                       {"cost", it.cost},
                                       {"attunementNote", it.attunementNote},
-                                      {"description", it.description}});
+                                      {"description", it.description},
+                                      {"container", it.container}});
+        if (const auto rule = containerRule(it)) // a container: capacity (0 = no limit), weightless contents
+            character["items"].back()["box"] = {{"capacity", rule->capacity}, {"weightless", rule->weightless}};
         if (it.effect)
             character["items"].back()["effect"] = effectsJson({*it.effect})[0];
         else if (const auto d = itemData.find(it.name); d != itemData.end()) {
@@ -4382,6 +4421,12 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         if (readNumber(j, "quantity", n)) item.quantity = std::clamp(n, 0, 99999);
         if (j.contains("equipped") && j["equipped"].is_boolean()) item.equipped = j["equipped"].get<bool>();
         if (j.contains("attuned") && j["attuned"].is_boolean()) item.attuned = j["attuned"].get<bool>();
+        if (j.contains("container") && j["container"].is_string()) { // move it into a container, or out
+            const std::string box = text(j, "container", 120);
+            if (!canPutInContainer(c, i, box)) return PlayerActionResult{};
+            item.container = box;
+            r.summary = box.empty() ? "took " + item.name + " out" : "put " + item.name + " in " + box;
+        }
     } else if (op == "addItem") {
         CharacterItem item;
         item.name = text(j, "name", 120);
@@ -4392,7 +4437,9 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         r.summary = "removed " + c.items[i].name + " from their inventory";
         for (auto& inf : c.infusions) // its infusion ends
             if (inf.item == c.items[i].name) inf.item.clear();
+        const std::string removed = c.items[i].name;
         c.items.erase(c.items.begin() + static_cast<std::ptrdiff_t>(i));
+        renameContainer(c, removed, ""); // what was in it is carried
     } else if (op == "prepare" && j.contains("prepared") && j["prepared"].is_boolean()) {
         // Manage spells: prepare or unprepare a spell by name; preparing one that isn't on the sheet
         // adds it (from the class's list).

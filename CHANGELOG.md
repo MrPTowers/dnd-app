@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.2 - 2026-12-05
+
+- Inventory: containers, like D&D Beyond. Containers come from a D&D Beyond import (its capacity, and Bag of Holding-style weightless contents) or are added by name: Backpack 30 lb, Bag of Holding 500 lb, Handy Haversack, Pouch, Sack, Chest, Basket, Barrel, Portable Hole. Each one gets its own group under the carried equipment, with a count and its weight against capacity, for example "Backpack (7) 54/30 lb", in red when over. Move an item between groups with the box button in the app or the "Move to" menu on the player page. Containers can go inside containers, but not inside themselves. Contents of a Bag of Holding (and anything in it) don't count toward carried weight. D&D Beyond imports keep which items are in which container. Removing or renaming a container moves its contents with it, or back to carried when it's gone (#240).
+- Cloud worker version 16 handles moving items, and adding containers, while the app is closed (#240).
+
 ## 0.39.1 - 2026-12-05
 
 - Sheets: 2024 Weapon Mastery, modeled on D&D Beyond. Proficiencies & Training shows the weapons you mastered with their property (Vex, Topple, Sap...); hover one for its rule. Fighters get 3-6 picks, Barbarians 2-4, and Paladins, Rangers and Rogues 2. On the player page, Change picks them from the mastery weapons; in the app, use edit mode (Features tab, Weapon masteries). Weapon attacks show "Mastery: Vex" under the name, and the details sidebar has the rule. The attack is matched to its weapon by name, so "+1 Longsword" and "Crossbow, Light" work. Builder characters now keep their picks as masteries, and older ones move over when loaded. D&D Beyond imports don't bring masteries yet; pick them on the sheet (#239).

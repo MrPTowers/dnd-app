@@ -579,6 +579,8 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         }
         return false;
     };
+    std::vector<std::pair<std::size_t, long long>> containerOf; // item index -> container entity id
+    std::map<long long, std::string> itemIds;
     for (const json& i : field(d, "inventory")) {
         const json& def = field(i, "definition");
         CharacterItem item;
@@ -603,6 +605,17 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             item.cost = cost.str();
         }
         item.description = ddbHtmlToText(str(def, "description"));
+        if (flag(def, "isContainer")) {
+            item.capacity = def.contains("capacityWeight") && def["capacityWeight"].is_number()
+                                ? def["capacityWeight"].get<double>()
+                                : 0.0;
+            item.weightless = def.contains("weightMultiplier") && def["weightMultiplier"].is_number() &&
+                              def["weightMultiplier"].get<double>() == 0;
+        }
+        // Its container: an item's entity id (the character's own id means carried).
+        if (i.contains("containerEntityId") && i["containerEntityId"].is_number_integer())
+            containerOf.emplace_back(c.items.size(), i["containerEntityId"].get<long long>());
+        if (i.contains("id") && i["id"].is_number_integer()) itemIds[i["id"].get<long long>()] = item.name;
         if (!item.name.empty()) c.items.push_back(item);
 
         if (str(def, "filterType") != "Weapon") continue;
@@ -635,6 +648,10 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         attack.notes = props;
         c.attacks.push_back(attack);
     }
+    for (const auto& [index, id] : containerOf)
+        if (const auto it = itemIds.find(id);
+            it != itemIds.end() && index < c.items.size() && it->second != c.items[index].name)
+            c.items[index].container = it->second;
     const json& coins = field(d, "currencies");
     const char* coinKeys[] = {"cp", "sp", "ep", "gp", "pp"};
     for (std::size_t i = 0; i < 5; ++i) c.coins[i] = num(coins, coinKeys[i]);

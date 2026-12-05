@@ -30,7 +30,7 @@ dnd::Character sampleCharacter() {
     c.pcNote = "Leif";
     c.attacks = {{"Eldritch Blast", "+6", "1d10+3 force", "120 ft.", ""}};
     c.spells = {{"Hex", 1, true, false, "Warlock", "", 0, 0, false, ""}};
-    c.items = {{"Rope", 1, 10, false, false, "hempen", 0, false, std::nullopt, "", "", "", "", "", ""}};
+    c.items = {{"Rope", 1, 10, false, false, "hempen", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false}};
     c.coins = {0, 5, 0, 42, 1};
     c.slotsMax[0] = 2;
     c.conditions = {"Poisoned"};
@@ -281,9 +281,12 @@ TEST(ammunition_use_undo_and_recover) {
     c.attacks.push_back({"Longbow", "+5", "1d8+3 piercing", "150/600 ft.", "Ammunition, Heavy, Two-Handed"});
     c.attacks.push_back({"Hand Crossbow", "+5", "1d6+3 piercing", "30/120 ft.", "Ammunition, Light, Loading"});
     c.attacks.push_back({"Dagger", "+5", "1d4+3 piercing", "20/60 ft.", "Finesse, Light, Thrown"});
-    c.items.push_back({"Crossbow Bolts", 0, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
-    c.items.push_back({"Arrows", 20, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
-    c.items.push_back({"Crossbow Bolts", 10, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
+    c.items.push_back(
+        {"Crossbow Bolts", 0, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false});
+    c.items.push_back(
+        {"Arrows", 20, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false});
+    c.items.push_back(
+        {"Crossbow Bolts", 10, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false});
     CHECK(dnd::ammunitionFor(c, c.attacks[0]) == 1);
     CHECK(dnd::ammunitionFor(c, c.attacks[1]) == 2); // the one with bolts left
     CHECK(dnd::ammunitionFor(c, c.attacks[2]) == -1 && !dnd::usesAmmunition(c.attacks[2]));
@@ -417,8 +420,8 @@ TEST(sheet_rules_explain_with_the_characters_numbers) {
 TEST(character_item_details_round_trip) {
     dnd::Character c;
     c.name = "Caelum";
-    dnd::CharacterItem sword{"Magic-Stone Sword", 1,  2,  false, false, "", 0, true,
-                             std::nullopt,        "", "", "",    "",    "", ""};
+    dnd::CharacterItem sword{
+        "Magic-Stone Sword", 1, 2, false, false, "", 0, true, std::nullopt, "", "", "", "", "", "", "", 0, false};
     sword.type = "Weapon (shortsword)";
     sword.rarity = "Rare";
     sword.properties = "Finesse, Light, Vex";
@@ -426,7 +429,7 @@ TEST(character_item_details_round_trip) {
     sword.attunementNote = "by an artificer";
     sword.description = "A runic dial.";
     c.items.push_back(sword);
-    c.items.push_back({"Rope", 1, 10, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""});
+    c.items.push_back({"Rope", 1, 10, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false});
     const auto back = dnd::characterFromJson(dnd::characterToJson(c));
     CHECK(back && back->items.size() == 2);
     const auto& i = back->items[0];
@@ -520,9 +523,9 @@ TEST(character_artificer_infusions) {
     c.classes[0].level = 18;
     CHECK(dnd::infusionLimits(c) == std::make_pair(12, 6));
     c.classes[0].level = 2;
-    c.items = {{"Shield", 1, 6, true, false, "", 0, false, std::nullopt, "", "", "", "", "", ""},
-               {"Dagger", 1, 1, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""},
-               {"Rope", 1, 10, false, false, "", 0, false, std::nullopt, "", "", "", "", "", ""}};
+    c.items = {{"Shield", 1, 6, true, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false},
+               {"Dagger", 1, 1, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false},
+               {"Rope", 1, 10, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false}};
     const auto ok = [&](const char* body) { return dnd::applyPlayerAction(c, body).valid; };
     CHECK(ok(R"({"op":"infusion","learn":"Enhanced Defense"})") &&
           ok(R"({"op":"infusion","learn":"Enhanced Weapon"})") && ok(R"({"op":"infusion","learn":"Repeating Shot"})") &&
@@ -563,4 +566,34 @@ TEST(character_weapon_mastery) {
     CHECK(old && old->masteries.size() == 3 && old->masteries[2] == "Longbow" && old->features.empty());
     c.edition = 2014;
     CHECK(dnd::masteryLimit(c) == 0 && dnd::attackMastery(c, sword).empty());
+}
+
+TEST(character_containers) {
+    dnd::Character c;
+    const auto item = [](const char* name, double weight, int qty) {
+        dnd::CharacterItem it;
+        it.name = name;
+        it.weight = weight;
+        it.quantity = qty;
+        return it;
+    };
+    c.items = {item("Backpack", 5, 1), item("Bag of Holding", 15, 1), item("Rope", 10, 1), item("Torch", 1, 10),
+               item("Gold bar", 50, 2)};
+    CHECK(dnd::containerRule(c.items[0]) && dnd::containerRule(c.items[0])->capacity == 30);
+    CHECK(dnd::containerRule(c.items[1])->weightless && !dnd::containerRule(c.items[2]));
+    CHECK(dnd::carriedWeight(c) == 5 + 15 + 10 + 10 + 100);
+    const auto ok = [&](const char* body) { return dnd::applyPlayerAction(c, body).valid; };
+    CHECK(ok(R"({"op":"item","index":2,"container":"Backpack"})") &&
+          ok(R"({"op":"item","index":3,"container":"Backpack"})"));
+    CHECK(ok(R"({"op":"item","index":4,"container":"Bag of Holding"})"));
+    CHECK(!ok(R"({"op":"item","index":0,"container":"Rope"})") &&
+          !ok(R"({"op":"item","index":0,"container":"Backpack"})"));
+    CHECK(dnd::containerContentsWeight(c, "Backpack") == 20 && dnd::containerItemCount(c, "Backpack") == 2);
+    CHECK(dnd::carriedWeight(c) == 5 + 15 + 10 + 10); // the gold weighs nothing in the bag
+    CHECK(ok(R"({"op":"item","index":0,"container":"Bag of Holding"})"));
+    CHECK(dnd::carriedWeight(c) == 15);                              // the backpack and its contents are in the bag too
+    CHECK(!ok(R"({"op":"item","index":1,"container":"Backpack"})")); // no loops
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->items[2].container == "Backpack");
+    CHECK(ok(R"({"op":"removeItem","index":0})") && c.items[1].container.empty() && c.items[2].container.empty());
 }
