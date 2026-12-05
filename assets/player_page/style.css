@@ -153,9 +153,11 @@ img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto;
 .lvlhead { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:1.2em; }
 .lvlhead h2 { margin:0; }
 table.spells { table-layout:fixed; width:100%; }
-table.spells td { vertical-align:middle; overflow-wrap:anywhere; }
-table.spells th:nth-child(1) { width:30%; } table.spells th:nth-child(2) { width:14%; } table.spells th:nth-child(3) { width:16%; }
-table.spells th:nth-child(4), table.spells th:nth-child(5) { width:12%; } table.spells th:nth-child(6) { width:16%; }
+table.spells td { vertical-align:middle; }
+/* The widths leave the last column (Cast) its share; they used to add up to 100% before it. */
+table.spells th:nth-child(1) { width:28%; } table.spells th:nth-child(2) { width:12%; } table.spells th:nth-child(3) { width:14%; }
+table.spells th:nth-child(4), table.spells th:nth-child(5) { width:11%; } table.spells th:nth-child(6) { width:12%; }
+table.spells th:nth-child(7) { width:12%; }
 table.spells select { max-width:100%; }
 @media (max-width:560px) { .wide { display:none; } }
 /* Phones: wide tables scroll sideways, rows wrap, tap targets are larger. */
@@ -220,3 +222,7 @@ label.c { display:inline-flex; gap:4px; align-items:center; margin:4px 8px 4px 0
 .editbar { position:sticky; top:0; z-index:2; background:var(--bg); padding:8px 0; border-bottom:1px solid var(--line); }
 .editrow { position:relative; padding-right:2.4em; }
 .editrow > .x { position:absolute; right:6px; top:6px; }
+/* Content fitting (see CLAUDE.md): one-line text in a fixed space ends in "..." with the full text as its
+   tooltip (fitTitles() sets it); prose wraps between words; flex and grid children may shrink. */
+.fit { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+body { overflow-wrap:break-word; }

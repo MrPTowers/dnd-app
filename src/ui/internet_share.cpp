@@ -198,7 +198,7 @@ void DrawInternetSharing(int port, const std::string& code) {
         ui::UrlLink(url);
         ImGui::SameLine();
         ui::CopyButton("copy_internet", url, "Copy the internet link");
-        ImGui::TextColored(p.textMuted, "Send this link to players at home (e.g. in Discord).");
+        ui::WrapText(p.textMuted, "Send this link to players at home (e.g. in Discord).");
         break;
     }
     }

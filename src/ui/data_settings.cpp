@@ -244,7 +244,7 @@ void DrawDataSettings(ToolContext&) {
         }
     }
     if (HasDownloadedData() && !store.automatic()) {
-        ImGui::TextColored(p.warning, ICON_FA_CIRCLE_INFO "  The folder below is used instead of the download.");
+        ui::WrapText(p.warning, ICON_FA_CIRCLE_INFO "  The folder below is used instead of the download.");
         ImGui::SameLine();
         if (ImGui::SmallButton("Use the download")) {
             store.dataDir.clear();

@@ -511,7 +511,7 @@ void DrawViewer(ToolContext& ctx, ReferencePageState& s, const dnd::ReferenceDat
         if (const dnd::Monster* m = FindMonster(e->key()))
             DrawMonsterCard(ctx, *m, m->name);
         else
-            ImGui::TextColored(p.textMuted, "Load the 5etools bestiary to see this monster.");
+            ui::WrapText(p.textMuted, "Load the 5etools bestiary to see this monster.");
         ImGui::EndChild();
         return;
     }
@@ -538,7 +538,7 @@ void DrawReferencePage(ToolContext& ctx) {
     if (const auto link = TakePendingReferenceLink()) show(s, *link);
 
     // Category tabs (quick reference first).
-    if (ImGui::BeginTabBar("##ref_kinds", ImGuiTabBarFlags_FittingPolicyScroll)) {
+    if (ImGui::BeginTabBar("##ref_kinds", ImGuiTabBarFlags_FittingPolicyMixed)) {
         for (int t = 0; t < dnd::kRefKindCount; ++t) {
             const int k = t == 0 ? static_cast<int>(dnd::RefKind::QuickRef) : t - 1;
             const ImGuiTabItemFlags flags = s.scrollToSelection && k == s.kind ? ImGuiTabItemFlags_SetSelected : 0;

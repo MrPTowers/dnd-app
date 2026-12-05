@@ -11,6 +11,42 @@
 namespace MyApp::ui {
 
 // ---- Text & layout ---------------------------------------------------------------------
+
+// Content fitting: nothing may run past its container (see CLAUDE.md, "Content fitting").
+// One-line text in a fixed space: cut with "..." and the full text on hover. Long prose wraps instead.
+// width 0 = the rest of the line.
+void FitText(const char* text, float width = 0.0f);
+void FitText(const std::string& text, float width = 0.0f);
+void FitTextColored(const ImVec4& color, const char* text, float width = 0.0f);
+void FitTextColored(const ImVec4& color, const std::string& text, float width = 0.0f);
+// Prose (hints, explanations): wraps at the right edge, or at about 28 em in popups and tooltips, which
+// size themselves to their content.
+void WrapText(const ImVec4& color, const char* text);
+void WrapText(const ImVec4& color, const std::string& text);
+// The same as FitText for text drawn straight to a draw list (custom rows, cards): one line from `at`, cut with "..."
+// at maxX. Returns whether it was cut (then give the item a tooltip with the full text).
+bool DrawFittedText(ImDrawList* draw, const ImVec2& at, float maxX, ImU32 color, const char* text);
+// A Selectable whose label (up to "##", the rest keeps the ID) ends in "..." when it doesn't fit its width.
+bool FitSelectable(const std::string& label, bool selected = false, ImGuiSelectableFlags flags = 0,
+                   const ImVec2& size = ImVec2(0, 0));
+// Tab bars: whether tabs with these labels ("icon  Name") all fit the width. When they don't, show icons only
+// with the name as a tooltip (TabItem below) instead of cut names.
+bool TabNamesFit(const std::vector<std::string>& labels);
+// BeginTabItem with "icon  name" (or just the icon and a tooltip when iconsOnly); id keeps it the same tab.
+bool TabItem(const char* icon, const std::string& name, const char* id, bool iconsOnly, ImGuiTabItemFlags flags = 0);
+// A button of a fixed width (0 = the rest of the line) whose label is cut with "..." when it doesn't fit.
+bool FitButton(const char* label, float width = 0.0f);
+// What ImGui::Button(label) is wide (the label up to "##").
+float ButtonWidth(const char* label);
+// A row of items pinned to the right edge (call SameLine() first to stay on the current line), e.g. a header's buttons.
+// It measures what it drew last frame, so nobody keeps a count of the buttons in step by hand. minX keeps it clear of
+// the content on the left (window coordinates; it then runs past the edge rather than over that content).
+void BeginRightAligned(const char* id, float minX = 0.0f);
+void EndRightAligned();
+float RightAlignedWidth(const char* id); // what that row measured last frame (0 before it was drawn)
+// Between items laid out in a row (tiles, chips, buttons): stays on the line when the next item (nextWidth
+// wide) still fits, else starts a new line. Call it before every item except the first.
+void FlowSameLine(float nextWidth, float spacing = -1.0f);
 void SectionLabel(const char* text); // small muted uppercase label
 void Tooltip(const char* text);      // tooltip for the last item (short delay)
 // Shows a tooltip now, kept inside the current OS window. A tooltip that pokes past the
@@ -58,6 +94,7 @@ void UrlLink(const std::string& url, const char* tooltip = "Open in your browser
 // Button group acting like radio buttons. Returns true when the selection changed.
 // width 0 = each segment sized to its label; < 0 = fill the available width.
 bool SegmentedControl(const char* id, const char* const labels[], int count, int* index, float width = 0.0f);
+float SegmentedControlWidth(const char* const labels[], int count); // its natural width (width 0)
 
 // ---- Display ---------------------------------------------------------------------------
 // Large number that animates (counts up) when it changes. scale multiplies the base font size.

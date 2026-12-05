@@ -932,14 +932,14 @@ void DrawTimer(WorldPageState& s) {
         }
         s.timerRunning = !s.timerRunning;
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth("Reset"));
     if (ImGui::Button("Reset")) {
         s.timerRunning = false;
         s.timerElapsed = 0;
         s.sessionStarted = false;
     }
     if (campaigns().active()) {
-        ImGui::SameLine();
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FEATHER_POINTED "  Write to session note"));
         if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Write to session note")) WriteSessionNote(s);
         ui::Tooltip("Adds play time and the in-game dates to today's session note (and its properties)");
     }
@@ -955,8 +955,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
             "your vault, like Sagar's Celecian Calendar.");
         return;
     }
-    if (!campaigns().active())
-        ImGui::TextColored(p.warning, "Open a campaign to keep its date (each campaign has its own).");
+    if (!campaigns().active()) ui::WrapText(p.warning, "Open a campaign to keep its date (each campaign has its own).");
     {
         ScopedFont font(fonts().heading, 1.2f);
         ImGui::TextUnformatted(dnd::formatGameTime(s.now, s.calendar).c_str());
@@ -1117,7 +1116,7 @@ bool DrawCraftingPicker(WorldPageState& s, const std::string& who) {
     });
     const dnd::ReferenceData* ref = LoadedReference();
     if (!ref) {
-        ImGui::TextColored(p.textMuted, "The 5etools items are still loading (or not set up): use Custom instead.");
+        ui::WrapText(p.textMuted, "The 5etools items are still loading (or not set up): use Custom instead.");
         return false;
     }
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);

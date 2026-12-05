@@ -270,7 +270,7 @@ void DrawDialog(ToolContext& ctx) {
     const float buttons = ImGui::GetFrameHeightWithSpacing() * 2 + ImGui::GetStyle().ItemSpacing.y;
     ui::BeginPanel("changes", ImVec2(0, -buttons));
     if (s.changes.empty())
-        ImGui::TextColored(p.textMuted, "The list of changes couldn't be loaded; it's on the release page.");
+        ui::WrapText(p.textMuted, "The list of changes couldn't be loaded; it's on the release page.");
     else
         DrawChangelog(s.changes);
     ui::EndPanel();

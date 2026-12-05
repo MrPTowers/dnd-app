@@ -210,19 +210,8 @@ const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, con
     return s.spellRows[key] = row;
 }
 
-// Concentration and Ritual badges and the components (the material on hover).
-void DrawSpellBadges(const SheetState::SpellRow& row, bool sameLine) {
-    const Palette& p = palette();
-    const auto badge = [&](const char* text, const ImVec4& color, const char* tip) {
-        if (sameLine) ImGui::SameLine(0, ImGui::GetFontSize() * 0.5f);
-        sameLine = true;
-        ImGui::TextColored(color, "%s", text);
-        ui::Tooltip(tip);
-    };
-    if (row.concentration) badge("[C]", p.info, "Concentration");
-    if (row.ritual) badge("[R]", p.accent, "Ritual: can be cast in 10 more minutes without a slot");
-    if (row.components.empty()) return;
-    // "V, S, M (a pinch of salt)" -> "V S M" (the material's text has commas too: only the parts' first letters).
+// "V, S, M (a pinch of salt)" -> "V S M" (the material's text has commas too: only the parts' first letters).
+std::string componentsShort(const SheetState::SpellRow& row) {
     std::string shortForm;
     std::size_t at = 0;
     while (at < row.components.size()) {
@@ -236,6 +225,32 @@ void DrawSpellBadges(const SheetState::SpellRow& row, bool sameLine) {
         if (comma == std::string::npos) break;
         at = comma + 2;
     }
+    return shortForm;
+}
+
+// What DrawSpellBadges takes on a line after other text.
+float spellBadgesWidth(const SheetState::SpellRow& row) {
+    const float gap = ImGui::GetFontSize() * 0.5f;
+    float width = 0;
+    if (row.concentration) width += gap + ImGui::CalcTextSize("[C]").x;
+    if (row.ritual) width += gap + ImGui::CalcTextSize("[R]").x;
+    const std::string components = componentsShort(row);
+    if (!components.empty()) width += gap + ImGui::CalcTextSize(components.c_str()).x;
+    return width;
+}
+
+// Concentration and Ritual badges and the components (the material on hover).
+void DrawSpellBadges(const SheetState::SpellRow& row, bool sameLine) {
+    const Palette& p = palette();
+    const auto badge = [&](const char* text, const ImVec4& color, const char* tip) {
+        if (sameLine) ui::FlowSameLine(ImGui::CalcTextSize(text).x, ImGui::GetFontSize() * 0.5f);
+        sameLine = true;
+        ImGui::TextColored(color, "%s", text);
+        ui::Tooltip(tip);
+    };
+    if (row.concentration) badge("[C]", p.info, "Concentration");
+    if (row.ritual) badge("[R]", p.accent, "Ritual: can be cast in 10 more minutes without a slot");
+    const std::string shortForm = componentsShort(row);
     if (!shortForm.empty()) badge(shortForm.c_str(), p.textMuted, ("Components: " + row.components).c_str());
 }
 
@@ -258,11 +273,11 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
         ImGui::TextColored(p.textMuted, "Ability %s", upper(c.spellcastingAbility).c_str());
     }
     if (c.spells.size() > 8) {
-        if (!c.spellcastingAbility.empty()) ImGui::SameLine(0, em * 2);
+        if (!c.spellcastingAbility.empty()) ui::FlowSameLine(em * 14, em * 2);
         ui::SearchBox("##spellsearch", s.spellSearch, "Search spells...", em * 14);
     }
     if (!c.spells.empty() || !c.spellcastingAbility.empty()) {
-        ImGui::SameLine(0, em * 2);
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_BOOK_OPEN " Manage spells"), em * 2);
         if (ImGui::Button(ICON_FA_BOOK_OPEN " Manage spells")) {
             s.manageSpells = !s.manageSpells;
             s.detailKind.clear();
@@ -323,17 +338,19 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                 ImGui::TableNextColumn();
                 const int spellEd = dnd::spellEdition(c, spell);
                 const bool open = s.detailKind == "spell" && s.detailName == spell.name && s.detailEdition == spellEd;
-                if (ImGui::Selectable((spell.name + "##name").c_str(), open, ImGuiSelectableFlags_AllowOverlap))
+                if (ui::FitSelectable(spell.name + "##name", open, ImGuiSelectableFlags_AllowOverlap))
                     OpenDetails(s, "spell", spell.name, spellEd);
                 bool line = false;
+                const bool legacy = dnd::spellEdition(c, spell) == 2014 && c.edition == 2024;
                 if (!spell.source.empty() || !row.school.empty()) {
-                    ImGui::TextColored(
-                        p.textMuted, "%s",
-                        (row.school + (row.school.empty() || spell.source.empty() ? "" : " \xc2\xb7 ") + spell.source)
-                            .c_str());
+                    const float legacyWidth = legacy ? ImGui::CalcTextSize("\xc2\xb7 Legacy").x + em * 0.5f : 0.0f;
+                    ui::FitTextColored(p.textMuted,
+                                       row.school + (row.school.empty() || spell.source.empty() ? "" : " \xc2\xb7 ") +
+                                           spell.source,
+                                       ImGui::GetContentRegionAvail().x - legacyWidth - spellBadgesWidth(row));
                     line = true;
                 }
-                if (dnd::spellEdition(c, spell) == 2014 && c.edition == 2024) {
+                if (legacy) {
                     if (line) ImGui::SameLine(0, em * 0.5f);
                     ImGui::TextColored(p.textMuted, "\xc2\xb7 Legacy");
                     ui::Tooltip("A 2014 spell (D&D Beyond calls these Legacy)");
@@ -341,9 +358,9 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                 }
                 DrawSpellBadges(row, line);
                 ImGui::TableNextColumn();
-                ImGui::TextColored(p.textMuted, "%s", row.time.c_str());
+                ui::FitTextColored(p.textMuted, row.time);
                 ImGui::TableNextColumn();
-                ImGui::TextColored(p.textMuted, "%s", row.range.c_str());
+                ui::FitTextColored(p.textMuted, row.range);
                 ImGui::TableNextColumn();
                 if (row.attack) {
                     if (ui::FramedButton(signedText(attack).c_str(), "##hit", em * 2.6f))
@@ -362,9 +379,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                     std::string notes = row.duration;
                     if (notes.rfind("Concentration, up to ", 0) == 0) notes = "C, " + notes.substr(21);
                     if (!spell.notes.empty()) notes += (notes.empty() ? "" : " \xc2\xb7 ") + spell.notes;
-                    ImGui::PushTextWrapPos(0);
-                    ImGui::TextColored(p.textMuted, "%s", notes.c_str());
-                    ImGui::PopTextWrapPos();
+                    ui::FitTextColored(p.textMuted, notes); // one line; the full notes on hover
                 }
                 ImGui::TableNextColumn();
                 drawCastControl(s, c, idx);
@@ -470,7 +485,7 @@ void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
                 for (const auto& [k, v] : entry->facts) ImGui::TextWrapped("%s: %s", k.c_str(), v.c_str());
                 DrawEntryNodes(ctx, entry->body, c.name);
             } else {
-                ImGui::TextColored(p.textMuted, "No details: load the 5etools data in Settings (or it's homebrew).");
+                ui::WrapText(p.textMuted, "No details: load the 5etools data in Settings (or it's homebrew).");
             }
             ImGui::Unindent();
         }
@@ -533,7 +548,7 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
     ui::SearchBox("##managesearch", s.manageQuery, "Search spells...", -1);
     const dnd::ReferenceData* data = LoadedReference();
     if (!data) {
-        ImGui::TextColored(p.textMuted, "Load the 5etools data in Settings for the class spell lists.");
+        ui::WrapText(p.textMuted, "Load the 5etools data in Settings for the class spell lists.");
         ui::EndPanel();
         return;
     }

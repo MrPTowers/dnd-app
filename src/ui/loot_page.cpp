@@ -1101,7 +1101,7 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
     }
     if (!budget) {
         ImGui::SameLine();
-        ImGui::TextColored(p.textMuted, "Magic item values aren't included in the total.");
+        ui::WrapText(p.textMuted, "Magic item values aren't included in the total.");
     }
 }
 

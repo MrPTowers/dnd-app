@@ -250,7 +250,7 @@ void DrawAttunement(SheetState& s, dnd::Character& c, int attuned) {
     const auto row = [&](dnd::CharacterItem& item, std::size_t i, bool on) {
         ImGui::PushID(static_cast<int>(i));
         ui::BeginCard("att");
-        if (ImGui::Selectable(item.name.c_str(), false, 0, ImVec2(ImGui::GetContentRegionAvail().x - em * 6, 0)))
+        if (ui::FitSelectable(item.name, false, 0, ImVec2(ImGui::GetContentRegionAvail().x - em * 6, 0)))
             OpenDetails(s, "item", item.name);
         ImGui::SameLine(ImGui::GetContentRegionMax().x - em * 5.5f);
         if (on) {
@@ -516,7 +516,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             std::snprintf(text, sizeof text, "%.4g lb%s", w, rule.weightless ? " \xc2\xb7 contents weigh nothing" : "");
         ImGui::TextColored(over ? p.danger : p.textMuted, "%s", text);
         if (inside.empty())
-            ImGui::TextColored(p.textMuted, "Empty. Use the box button on an item to put it here.");
+            ui::WrapText(p.textMuted, "Empty. Use the box button on an item to put it here.");
         else
             drawTable("contents", inside);
         ImGui::PopID();

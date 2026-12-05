@@ -80,9 +80,8 @@ void DrawCampaignStats() {
     StatsState* s = load();
     if (!s) return;
     if (s->stats.empty()) {
-        ImGui::TextColored(p.textMuted,
-                           "Nothing yet: rolls from the sheets and player pages, kills from damage players "
-                           "send, and loot shares are counted as you play.");
+        ui::WrapText(p.textMuted, "Nothing yet: rolls from the sheets and player pages, kills from damage players "
+                                  "send, and loot shares are counted as you play.");
         return;
     }
     if (ImGui::BeginTable("##stats", 7, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {

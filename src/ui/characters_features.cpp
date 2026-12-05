@@ -232,7 +232,7 @@ void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     const float em = ImGui::GetFontSize();
     DrawWildShape(s, c);
     if (c.companions.empty())
-        ImGui::TextColored(p.textMuted, "No companions. Familiars, beast companions, summons and mounts go here.");
+        ui::WrapText(p.textMuted, "No companions. Familiars, beast companions, summons and mounts go here.");
     int remove = -1;
     for (std::size_t i = 0; i < c.companions.size(); ++i) {
         dnd::Companion& m = c.companions[i];

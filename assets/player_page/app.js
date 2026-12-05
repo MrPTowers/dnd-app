@@ -9,6 +9,14 @@ const personal = /\/c\/[^/]+\/?$/.test(location.pathname);
 let taleSpire = false;
 try { taleSpire = inSymbiote ? localStorage.getItem('taleSpireTray') !== '0' : localStorage.getItem('taleSpire') === '1'; tab = localStorage.getItem('tab') || tab; shown = localStorage.getItem('shown'); } catch (e) {}
 const open = new Set();
+// Content fitting: text cut with "..." (class "fit") gets its full text as a tooltip.
+function fitTitles() {
+  for (const el of document.querySelectorAll('.fit'))
+    if (el.scrollWidth > el.clientWidth + 1) { if (!el.title) el.title = el.innerText.trim(); }
+    else if (el.title === el.innerText.trim()) el.removeAttribute('title');
+}
+new MutationObserver(() => requestAnimationFrame(fitTitles)).observe(document.body, {childList:true, subtree:true});
+window.addEventListener('resize', () => requestAnimationFrame(fitTitles));
 
 async function send(action) {
   if (!own) return;
@@ -1198,7 +1206,7 @@ function spellList(c, d) {
       const [hit, eff] = spellBoxes(s, d);
       h += '<tr><td><button class="link" onclick=\'showDetails("spell", ' + esc(JSON.stringify(s.name)) + ', ' + spellEd(c, s) + ')\'>' +
            esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + (spellEd(c, s) === 2014 && c.edition === 2024 ? ' · Legacy' : '') + spellBadges(s) + '</div></td>' +
-           '<td class="muted small wide">' + esc(s.time || '') + '</td><td class="muted small wide">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide">' + esc([(s.duration || '').replace(/^Concentration, up to /, 'C, '), s.notes].filter(Boolean).join(' · ')) + '</td><td>' + castControl(c, s, i) + '</td></tr>';
+           '<td class="muted small wide fit">' + esc(s.time || '') + '</td><td class="muted small wide fit">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide fit">' + esc([(s.duration || '').replace(/^Concentration, up to /, 'C, '), s.notes].filter(Boolean).join(' · ')) + '</td><td>' + castControl(c, s, i) + '</td></tr>';
       if (isOpen) h += '<tr><td colspan="7">' + (text ? '<div class="pre small">' + esc(text) + '</div>' : '<p class="muted small">No details available.</p>') + '</td></tr>';
     }
     h += '</table>';

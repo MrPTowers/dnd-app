@@ -2,7 +2,8 @@
 // Dear ImGui (docking + multi-viewport), then hands each frame to MyApp::RenderUI().
 //
 // Command line:
-//   --screenshot <file.png>  render a few frames, save the window as PNG and exit
+//   --screenshot <file.png>  render a few frames, save the window as PNG and exit; prints the overflow check
+//                            (content cut off at its container's edge, see ui/overflow_check.h)
 //   --frames <n>             frames to render before the screenshot (default 30)
 //   --page <name>            page to show first (e.g. "encounter")
 //   --open-all               open every tool (useful with --screenshot)
@@ -37,6 +38,7 @@
 #include "ui/application.h"
 #include "ui/autosave.h"
 #include "ui/fonts.h"
+#include "ui/overflow_check.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -189,6 +191,7 @@ int main(int argc, char** argv) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    MyApp::EnableOverflowCheck(screenshot);
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
@@ -290,6 +293,7 @@ int main(int argc, char** argv) {
         }
 
         if (screenshot && ++frame >= cl.frames) {
+            MyApp::PrintOverflowReport(ImGui::GetDrawData(), stdout);
             const bool ok = MyApp::SaveFramebufferPng(window, cl.screenshotPath);
             std::fprintf(ok ? stdout : stderr, "%s %s\n", ok ? "Saved" : "Failed to save", cl.screenshotPath.c_str());
             glfwSetWindowShouldClose(window, GLFW_TRUE);

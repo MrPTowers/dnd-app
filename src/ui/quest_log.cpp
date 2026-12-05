@@ -183,7 +183,7 @@ void DrawFactions(ToolContext& ctx, QuestState& s) {
     std::sort(s.factionChoices.begin(), s.factionChoices.end());
     if (s.factionChoices.empty()) {
         if (s.log.factions.empty())
-            ImGui::TextColored(p.textMuted, "Tag group notes with #group or #faction to track standing with them.");
+            ui::WrapText(p.textMuted, "Tag group notes with #group or #faction to track standing with them.");
     } else {
         s.factionPick = -1;
         if (ui::SearchCombo("##addfaction", s.factionChoices, &s.factionPick, "Track a faction...",
@@ -246,13 +246,13 @@ void DrawQuestLog(ToolContext& ctx) {
     load(s);
     static const char* const filters[] = {"Open and active", "All", "Done", "Failed"};
     ui::SegmentedControl("##questfilter", filters, 4, &s.filter);
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_PLUS "  New quest"));
     if (ui::PrimaryButton(ICON_FA_PLUS "  New quest")) {
         s.editIndex = -1;
         s.draft = {};
         s.askEdit = true;
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     if (ui::SmallIconButton(ICON_FA_BOOK_OPEN, "##openlog")) {
         if (vaultStore().index().find(questPath()))
             OpenNoteInBrowser(ctx, questPath());

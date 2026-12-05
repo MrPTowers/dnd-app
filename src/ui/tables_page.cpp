@@ -343,7 +343,7 @@ void DrawResults(ToolContext& ctx, TablesPageState& s) {
     const Palette& p = palette();
     ui::SectionLabel("Results");
     if (s.results.empty()) {
-        ImGui::TextColored(p.textMuted, "Rolls collect here. Lock the ones you like and reroll the rest.");
+        ui::WrapText(p.textMuted, "Rolls collect here. Lock the ones you like and reroll the rest.");
         return;
     }
     if (ImGui::Button(ICON_FA_ROTATE "  Reroll unlocked")) {

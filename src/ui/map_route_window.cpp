@@ -1612,7 +1612,7 @@ bool DrawMapRouteWindow(float* miles) {
                                formatMiles(scale.miles(dnd::routePixels(s.ruler))).c_str());
         }
     } else {
-        ImGui::TextColored(p.warning, ICON_FA_RULER "  Set the scale first: click two points a known distance apart.");
+        ui::WrapText(p.warning, ICON_FA_RULER "  Set the scale first: click two points a known distance apart.");
     }
 
     const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;

@@ -132,12 +132,12 @@ void DrawHandoutsAndQuests(ToolContext& ctx) {
 void DrawQuickDice(ToolContext& ctx) {
     static const char* dice[] = {"d4", "d6", "d8", "d10", "d12", "d20", "d100"};
     for (std::size_t i = 0; i < std::size(dice); ++i) {
-        if (i > 0) ImGui::SameLine(0, 4);
+        if (i > 0) ui::FlowSameLine(ImGui::GetFontSize() * 3, 4);
         if (ImGui::Button(dice[i], ImVec2(ImGui::GetFontSize() * 3, 0)))
             QuickRollFormula(ctx, std::string("1") + dice[i]);
     }
     if (ImGui::Button(ICON_FA_DICE "  Roll a DC")) QuickRollDC(ctx, 2);
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_DICE "  Dice Roller"));
     if (ImGui::Button(ICON_FA_DICE "  Dice Roller")) ctx.navigate("dice");
 }
 
@@ -264,7 +264,7 @@ void DrawHomePage(ToolContext& ctx) {
         if (i % static_cast<std::size_t>(tileColumns) != 0) ImGui::SameLine();
         DrawTile(ctx, *page, tileSize, true, order, changed);
     }
-    if (drawn.empty()) ImGui::TextColored(p.textMuted, "Nothing pinned: pin pages from the list below.");
+    if (drawn.empty()) ui::WrapText(p.textMuted, "Nothing pinned: pin pages from the list below.");
     std::vector<PageInfo> rest;
     for (const auto& pg : pages)
         if (pg.id != "home" && std::find(drawn.begin(), drawn.end(), pg.id) == drawn.end()) rest.push_back(pg);

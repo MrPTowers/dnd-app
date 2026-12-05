@@ -161,7 +161,7 @@ void DrawSymbioteSettings() {
         if (SymbioteConnected())
             ImGui::TextColored(p.success, ICON_FA_CIRCLE_CHECK "  Connected");
         else if (since < 0)
-            ImGui::TextColored(p.textMuted, "Waiting: open DnD Toolbox in TaleSpire's Symbiotes panel");
+            ui::WrapText(p.textMuted, "Waiting: open DnD Toolbox in TaleSpire's Symbiotes panel");
         else
             ImGui::TextColored(p.warning, ICON_FA_TRIANGLE_EXCLAMATION "  Last heard from %.0f s ago", since);
     }

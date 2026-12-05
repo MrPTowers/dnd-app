@@ -109,7 +109,7 @@ void DrawMemberResources(dnd::PartyMember& m) {
         ui::Tooltip((r.name + ": recharges on a " + (r.shortRest ? "short" : "long") + " rest").c_str());
     }
     if (!m.hasSpellSlots() && m.resources.empty()) {
-        ImGui::TextColored(p.textMuted, "No spell slots or resources. Edit the member to add them.");
+        ui::WrapText(p.textMuted, "No spell slots or resources. Edit the member to add them.");
     } else {
         Flow(ImGui::CalcTextSize(ICON_FA_MUG_HOT "  Short rest" ICON_FA_BED "  Long rest").x +
                  ImGui::GetStyle().FramePadding.x * 4 + ImGui::GetStyle().ItemSpacing.x,

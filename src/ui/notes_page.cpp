@@ -365,8 +365,8 @@ void DrawEditor(VaultStore& store, const std::string& path) {
     const dnd::VaultNote* note = store.index().find(path);
     // Someone changed the file while we were editing (the index re-read it).
     if (note && dnd::fileStamp(store.index().absolutePath(path)) != s.editStamp) {
-        ImGui::TextColored(p.warning,
-                           ICON_FA_TRIANGLE_EXCLAMATION "  This note was changed in Obsidian while you were editing.");
+        ui::WrapText(p.warning,
+                     ICON_FA_TRIANGLE_EXCLAMATION "  This note was changed in Obsidian while you were editing.");
         ImGui::SameLine();
         if (ImGui::SmallButton("Load their version")) {
             s.editBuffer = s.editOriginal = store.index().text(path).value_or(s.editBuffer);

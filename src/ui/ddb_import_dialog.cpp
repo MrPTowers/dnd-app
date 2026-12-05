@@ -204,7 +204,7 @@ void DrawDdbImportDialog() {
         ImGui::PopTextWrapPos();
     }
     ImGui::Spacing();
-    ImGui::TextColored(p.textMuted, "The import is one-time: afterwards the app's sheet is the character.");
+    ui::WrapText(p.textMuted, "The import is one-time: afterwards the app's sheet is the character.");
     if (!campaigns().active() || s.close) ImGui::CloseCurrentPopup();
     s.close = false;
     ImGui::EndPopup();

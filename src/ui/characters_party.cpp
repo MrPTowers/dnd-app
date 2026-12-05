@@ -205,8 +205,7 @@ void DrawPartyRests(SheetState& s) {
     ui::Tooltip("Everyone takes a short rest: spend hit dice for each, then pact slots and short-rest features "
                 "come back");
     if (ImGui::BeginPopup("party_short_rest")) {
-        ImGui::TextColored(p.textMuted,
-                           "Click the hit dice each character spends (die + CON each), then take the rest.");
+        ui::WrapText(p.textMuted, "Click the hit dice each character spends (die + CON each), then take the rest.");
         for (std::size_t ci = 0; ci < s.characters.size(); ++ci) {
             auto& c = s.characters[ci];
             ImGui::PushID(static_cast<int>(ci));
@@ -240,7 +239,7 @@ void DrawPartyRests(SheetState& s) {
     if (ImGui::Button(ICON_FA_BED "  Party long rest")) ImGui::OpenPopup("party_long_rest");
     ui::Tooltip("Everyone takes a long rest: HP, slots, features and hit dice");
     if (ImGui::BeginPopup("party_long_rest")) {
-        ImGui::TextColored(p.textMuted, "Hit dice back on this long rest, for everyone:");
+        ui::WrapText(p.textMuted, "Hit dice back on this long rest, for everyone:");
         const auto take = [&](bool all) {
             for (auto& c : s.characters) {
                 dnd::longRest(c, all);
@@ -405,8 +404,8 @@ void DrawPlayerLink(SheetState& s, dnd::Character& c) {
         ImGui::SameLine();
         ui::CopyButton("copy_player_cloud", url, "Copy the link");
         DrawQrCode(url, ImGui::GetFontSize() * 9);
-        ImGui::TextColored(p.textMuted, "This link stays the same. Changes made while the app is closed come in "
-                                        "when you open the campaign.");
+        ui::WrapText(p.textMuted, "This link stays the same. Changes made while the app is closed come in "
+                                  "when you open the campaign.");
         ImGui::Spacing();
         DrawLinkButtons(s, c);
         ImGui::PopTextWrapPos();
@@ -431,8 +430,8 @@ void DrawPlayerLink(SheetState& s, dnd::Character& c) {
             ui::CopyButton("copy_player_internet", internetLink, "Copy the internet link");
             ImGui::TextColored(p.textMuted, "The internet link changes each session.");
         } else {
-            ImGui::TextColored(p.textMuted, "For players at home: turn on \"Also share over the internet\" in the "
-                                            "Player View controls (the TV icon).");
+            ui::WrapText(p.textMuted, "For players at home: turn on \"Also share over the internet\" in the "
+                                      "Player View controls (the TV icon).");
         }
     }
     ImGui::Spacing();

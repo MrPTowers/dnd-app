@@ -532,7 +532,7 @@ void DrawMonsterForm(Editor& e) {
     ImGui::SameLine();
     ImGui::TextColored(p.textMuted, "%d XP", dnd::xpForChallenge(d.challenge));
     ImGui::Spacing();
-    ImGui::TextColored(p.textMuted, "One per line: \"Name: description\". Tags like {@hit 4} work.");
+    ui::WrapText(p.textMuted, "One per line: \"Name: description\". Tags like {@hit 4} work.");
     const auto features = [](const char* label, std::string* text) {
         ui::SectionLabel(label);
         ImGui::InputTextMultiline((std::string("##") + label).c_str(), text,

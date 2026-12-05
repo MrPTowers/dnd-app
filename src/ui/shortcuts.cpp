@@ -119,7 +119,7 @@ std::string ShortcutLabel(const char* id) {
 void DrawShortcutSettings() {
     const Palette& p = palette();
     if (!g_capturing.empty()) capture();
-    ImGui::TextColored(p.textMuted, "Click a key to change it: press the new keys, Backspace to clear, Esc to cancel.");
+    ui::WrapText(p.textMuted, "Click a key to change it: press the new keys, Backspace to clear, Esc to cancel.");
     const auto conflicts = dnd::conflictingShortcuts(overrides());
     std::string group;
     if (!ImGui::BeginTable("##shortcut_settings", 3,

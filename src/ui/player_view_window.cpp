@@ -554,7 +554,7 @@ void DrawPlayerViewControls() {
                                              std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});
     }
     ImGui::EndDisabled();
-    ImGui::TextColored(p.textMuted, "Or right-click an image in a note: Show to players");
+    ui::WrapText(p.textMuted, "Or right-click an image in a note: Show to players");
     DrawRevealedHandouts();
 
     ImGui::Spacing();
@@ -578,7 +578,7 @@ void DrawPlayerViewControls() {
         ImGui::SameLine();
         ui::CopyButton("copy_lan", url, "Copy the address");
         DrawQrCode(url, ImGui::GetFontSize() * 9);
-        ImGui::TextColored(p.textMuted, "Players open the address or scan the code (same network).");
+        ui::WrapText(p.textMuted, "Players open the address or scan the code (same network).");
         DrawSharingHelp();
         ImGui::Spacing();
         DrawInternetSharing(lan().port(), lan().code());

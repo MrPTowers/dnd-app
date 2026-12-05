@@ -143,7 +143,7 @@ void DrawGenerator(ToolContext& ctx, NamePageState& s) {
         ui::SearchCombo("##variant", variants, &s.variant, any.c_str(), comboW);
         ui::Tooltip("Subrace, lineage or legacy. \"Any\" mixes them.");
     }
-    if (s.tables.empty()) ImGui::TextColored(p.warning, "assets/data/names.txt not found - only invented names.");
+    if (s.tables.empty()) ui::WrapText(p.warning, "assets/data/names.txt not found - only invented names.");
 
     ImGui::Spacing();
     const bool invented = inventedSelected(s);
