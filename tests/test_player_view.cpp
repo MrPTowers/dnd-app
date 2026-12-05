@@ -116,3 +116,50 @@ TEST(player_view_visibility) {
     CHECK(dnd::playerViewJson(view, "").find("Lurker") == std::string::npos);
     (void)lurker;
 }
+
+TEST(player_view_battle_map) {
+    dnd::Encounter e;
+    dnd::Combatant hero;
+    hero.name = "Elara";
+    hero.isPlayer = true;
+    hero.maxHp = hero.hp = 30;
+    hero.initiative = 20;
+    dnd::Combatant orc;
+    orc.name = "Orc";
+    orc.maxHp = 15;
+    orc.hp = 6;
+    orc.initiative = 10;
+    dnd::Combatant spy = orc;
+    spy.name = "Spy";
+    spy.visibility = 1; // name only
+    dnd::Combatant lurker = orc;
+    lurker.name = "Lurker";
+    lurker.visibility = 2; // hidden
+    dnd::Combatant fogged = orc;
+    fogged.name = "Fogged";
+    for (const auto& c : {hero, orc, spy, lurker, fogged}) e.add(c);
+    e.sortByInitiative();
+    e.start();
+    dnd::BattleMap map;
+    map.name = "Cave";
+    map.image = "/secret/path/cave.png";
+    map.cell = 10;
+    map.tokens = {{"Elara", 0, 0}, {"Orc", 1, 0}, {"Spy", 2, 0}, {"Lurker", 3, 0}, {"Fogged", 5, 5}, {"Gone", 1, 1}};
+    map.fog = true;
+    map.revealed = {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {50, 50}}; // the last is off the image
+    const auto m = dnd::buildPlayerBattleMap(map, e, 100, 80);
+    CHECK(m.width == 100 && m.height == 80 && m.revealed.size() == 4);
+    CHECK(m.tokens.size() == 3); // not the hidden one, the one under the fog, nor one not in the encounter
+    CHECK(m.tokens[0].name == "Elara" && m.tokens[0].player && m.tokens[0].current && m.tokens[0].health == "Healthy");
+    CHECK(m.tokens[1].name == "Orc" && m.tokens[1].health == "Bloodied" && !m.tokens[1].current);
+    CHECK(m.tokens[2].name == "Spy" && m.tokens[2].health.empty());
+
+    dnd::PlayerView view = dnd::buildPlayerView(e);
+    view.battleMapShown = true;
+    view.battleMap = m;
+    const std::string json = dnd::playerViewJson(view, "", "handout-battlemap?v=1");
+    CHECK(json.find("\"battleMap\":{") != std::string::npos && json.find("handout-battlemap") != std::string::npos);
+    CHECK(json.find("/secret/path") == std::string::npos && json.find("Lurker") == std::string::npos);
+    view.journeyShown = true; // the journey comes first
+    CHECK(dnd::playerViewJson(view, "").find("\"battleMap\":null") != std::string::npos);
+}

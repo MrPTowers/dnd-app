@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 21; // 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 22; // 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -510,6 +510,8 @@ export function applyAction(c, a) {
     }
     case 'initiative': // for the DM's encounter (core applyPlayerAction); the sheet doesn't change
       return isInt(a.value) && a.value >= -10 && a.value <= 50;
+    case 'moveToken': // for the DM's battle map (core applyPlayerAction); the sheet doesn't change
+      return isInt(a.col) && isInt(a.row) && a.col >= -1000 && a.col <= 100000 && a.row >= -1000 && a.row <= 100000;
     case 'passTime': // core passTime: counts down effects with a duration
       if (!isInt(a.rounds) || a.rounds < 1 || a.rounds > 14400) return false;
       passTime(c, Math.floor(a.rounds));

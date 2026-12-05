@@ -1733,10 +1733,17 @@ document.addEventListener('wheel', e => {
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest || !e.target.closest('#jwrap')) return;
   e.preventDefault();
+  const tok = e.target.closest('.tok.mine');
+  if (tok && !mapPointers.size) tokDrag = {id: e.pointerId, name: tok.dataset.name, el: tok, x: +tok.dataset.x, y: +tok.dataset.y};
   mapPointers.set(e.pointerId, mapLocal(e));
 });
 document.addEventListener('pointermove', e => {
   if (!mapPointers.has(e.pointerId) || !document.getElementById('jwrap')) return;
+  if (tokDrag && tokDrag.id === e.pointerId) {
+    const p = boardPoint(e);
+    if (p) tokDrag.el.setAttribute('transform', 'translate(' + (p.x - tokDrag.x) + ' ' + (p.y - tokDrag.y) + ')');
+    return;
+  }
   const before = [...mapPointers.values()], was = mapPointers.get(e.pointerId), now = mapLocal(e);
   mapPointers.set(e.pointerId, now);
   if (before.length === 1) { mapX += now.x - was.x; mapY += now.y - was.y; mapApply(); return; }
@@ -1746,10 +1753,79 @@ document.addEventListener('pointermove', e => {
   mapX += mid1.x - mid0.x; mapY += mid1.y - mid0.y;
   if (d0 > 0) mapZoomAt(mid1.x, mid1.y, mapZ * d1 / d0); else mapApply();
 });
-const mapUp = e => { mapPointers.delete(e.pointerId); };
+const mapUp = e => {
+  mapPointers.delete(e.pointerId);
+  if (tokDrag && tokDrag.id === e.pointerId) { const d = tokDrag; tokDrag = null; dropToken(d, e.type === 'pointerup' ? boardPoint(e) : null); }
+};
 document.addEventListener('pointerup', mapUp);
 document.addEventListener('pointercancel', mapUp);
 document.addEventListener('dblclick', e => { if (e.target.closest && e.target.closest('#jwrap')) mapFit(); });
+
+// The battle map (Player View): the picture (or a plain board over the internet), the grid, solid fog and the
+// tokens players may see. A player drags their own character's token; the DM's app moves it.
+let tokDrag = null;
+function boardPoint(e) {
+  const svg = document.getElementById('board'), ctm = svg && svg.getScreenCTM();
+  if (!ctm) return null;
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
+  return {x: p.x, y: p.y};
+}
+function boardCell(m, p) { return {col: Math.floor((p.x - m.offsetX) / m.cell), row: Math.floor((p.y - m.offsetY) / m.cell)}; }
+function dropToken(d, p) {
+  const m = view && view.battleMap, t = m && m.tokens.find(x => x.name === d.name);
+  if (!t || !p) { render(); return; }
+  const {col, row} = boardCell(m, p), off = p.x < 0 || p.y < 0 || p.x >= m.width || p.y >= m.height;
+  if (off || (m.fog && !m.revealed.some(c => c[0] === col && c[1] === row))) {
+    render();
+    if (!off) showError('That square is hidden');
+    return;
+  }
+  if (col === t.col && row === t.row) { render(); return; }
+  t.col = col; t.row = row; // shown right away; the DM's app confirms it
+  render();
+  const keep = own;
+  own = true;
+  send({op:'moveToken', col, row});
+  own = keep;
+}
+function tokenLabel(n) {
+  const num = /\d+$/.exec(n);
+  return n.charAt(0) + (num ? num[0] : n.length > 1 ? n.charAt(1) : '');
+}
+function battleMap(m) {
+  const key = 'bm:' + m.name + '|' + m.url;
+  if (key !== mapUrl) { mapUrl = key; mapZ = 1; mapX = 0; mapY = 0; }
+  const W = m.width, H = m.height, c = Math.max(4, m.cell), names = mine().map(x => x.sheet.character.name);
+  let g = m.url ? '<image href="' + esc(m.url) + '" width="' + W + '" height="' + H + '"/>' : '<rect width="' + W + '" height="' + H + '" class="plain"/>';
+  let lines = '';
+  for (let x = m.offsetX; x <= W; x += c) lines += 'M' + x + ' 0V' + H;
+  for (let y = m.offsetY; y <= H; y += c) lines += 'M0 ' + y + 'H' + W;
+  g += '<path d="' + lines + '" class="grid"/>';
+  if (m.fog) {
+    const open = new Set(m.revealed.map(p => p[0] + ',' + p[1]));
+    const c0 = Math.floor(-m.offsetX / c), r0 = Math.floor(-m.offsetY / c), c1 = Math.floor((W - 1 - m.offsetX) / c), r1 = Math.floor((H - 1 - m.offsetY) / c);
+    let fog = '';
+    for (let col = c0; col <= c1; col++)
+      for (let row = r0; row <= r1; row++) {
+        if (open.has(col + ',' + row)) continue;
+        const x = Math.max(0, m.offsetX + col * c), y = Math.max(0, m.offsetY + row * c);
+        fog += 'M' + x + ' ' + y + 'H' + Math.min(W, m.offsetX + (col + 1) * c) + 'V' + Math.min(H, m.offsetY + (row + 1) * c) + 'H' + x + 'Z';
+      }
+    if (fog) g += '<path d="' + fog + '" class="fogc"/>';
+  }
+  const ring = ['var(--ok)', '#a8b053', 'var(--warn)', 'var(--bad)', 'var(--muted)'];
+  for (const t of m.tokens) {
+    const x = m.offsetX + (t.col + .5) * c, y = m.offsetY + (t.row + .5) * c, r = c * .42, own = t.player && names.includes(t.name);
+    g += '<g class="tok' + (own ? ' mine' : '') + '" data-name="' + esc(t.name) + '" data-x="' + x + '" data-y="' + y + '"' + (t.down ? ' opacity=".4"' : '') + '>' +
+      '<title>' + esc(t.name + (t.health ? ': ' + t.health : '') + (own ? ' (drag to move)' : '')) + '</title>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + (t.player ? '#4080e6' : '#bf3333') + '" stroke="' + (t.current ? 'var(--accent)' : t.health ? ring[t.level] || ring[0] : '#141414') + '" stroke-width="' + (r * (t.current ? .2 : .13)) + '"/>' +
+      '<text x="' + x + '" y="' + y + '" font-size="' + (r * .85) + '" text-anchor="middle" dominant-baseline="central">' + esc(tokenLabel(t.name)) + '</text></g>';
+  }
+  return '<h2>' + esc(m.name || 'Battle map') + '</h2><div class="jwrap bwrap" id="jwrap" style="max-width:' + W + 'px"><div class="jmap" id="jmap" style="' + mapStyle() + '">' +
+    '<svg id="board" class="board" viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg></div></div>' +
+    '<div class="jtools"><button onclick="mapZoomBy(1.5)" title="Zoom in">+</button><button onclick="mapZoomBy(1/1.5)" title="Zoom out">&minus;</button><button onclick="mapFit()">Fit</button></div>' +
+    (m.tokens.some(t => t.player && names.includes(t.name)) ? '<p class="muted small">Drag your token to move it.</p><div id="error" class="small"></div>' : '');
+}
 
 function table() {
   if (!view) return '<p class="muted">Nothing shared right now.</p>';
@@ -1766,6 +1842,7 @@ function table() {
          '<div class="party" style="left:' + (j.party[0] * 100) + '%;top:' + (j.party[1] * 100) + '%"></div></div></div>' +
          '<div class="jtools"><button onclick="mapZoomBy(1.5)" title="Zoom in">+</button><button onclick="mapZoomBy(1/1.5)" title="Zoom out">&minus;</button><button onclick="mapFit()">Fit</button></div>';
   }
+  else if (view.battleMap && view.battleMap.width > 0) h += battleMap(view.battleMap);
   if (view.combat) {
     h += '<h2>Initiative · round ' + view.round + '</h2><div class="big">' + (view.current ? esc(view.current) + '\'s turn' : 'Another creature\'s turn') + '</div>' +
          (view.upNext ? '<div class="muted small">Up next: ' + esc(view.upNext) + '</div>' : '') + '<div class="order">';
@@ -1809,7 +1886,7 @@ function addQuestNote(title) {
 }
 
 function topTabs() {
-  const table = view && (view.combat || view.handout || view.journey);
+  const table = view && (view.combat || view.handout || view.journey || view.battleMap);
   const fresh = unseenHandouts(), any = myHandouts().length;
   const camp = view && view.campaign && view.campaign.name;
   return '<div class="shown"><button class="' + (!shown ? 'on' : '') + '" onclick="setTop(\'\')">Table' + (table ? ' •' : '') + '</button>' +

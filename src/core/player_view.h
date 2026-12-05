@@ -3,6 +3,7 @@
 // What the players see on the Player View (second screen and LAN page): the initiative order
 // with health descriptors instead of numbers, the names the DM chose, and handouts.
 
+#include "core/battle_map.h"
 #include "core/encounter.h"
 
 #include <string>
@@ -40,6 +41,28 @@ struct PlayerJourney {
     double partyX = 0, partyY = 0;
 };
 
+// The battle map as players see it: the grid, the tokens they may see (monsters under the fog or hidden
+// from the initiative are left out; health words follow the encounter's visibility) and solid fog.
+struct PlayerMapToken {
+    std::string name; // the player-facing name
+    int col = 0, row = 0;
+    bool player = false; // the party's side
+    bool current = false;
+    bool down = false;
+    std::string health; // "" when the DM hides it
+    int healthLevel = 0;
+};
+struct PlayerBattleMap {
+    std::string name;
+    std::string imagePath;     // not sent to the pages
+    int width = 0, height = 0; // the image's size in pixels
+    double cell = 50, offsetX = 0, offsetY = 0;
+    bool fog = false;
+    std::vector<std::pair<int, int>> revealed; // with fog: the revealed cells on the image
+    std::vector<PlayerMapToken> tokens;
+};
+PlayerBattleMap buildPlayerBattleMap(const BattleMap& map, const Encounter& encounter, int width, int height);
+
 struct PlayerView {
     bool combat = false; // an encounter is running
     int round = 0;
@@ -51,11 +74,13 @@ struct PlayerView {
     std::string handoutText;              // text handout (markdown, player-safe); "" for an image
     bool journeyShown = false;            // the journey map instead of a handout / initiative
     PlayerJourney journey;
+    bool battleMapShown = false; // the battle map (under a handout or the journey)
+    PlayerBattleMap battleMap;
 };
 
 PlayerView buildPlayerView(const Encounter& encounter);
 // JSON for the LAN page; `handoutUrl` is where the page fetches the image (handout or journey
-// map; "" for none).
-std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl);
+// map; "" for none) and `battleMapUrl` the battle map's ("" over the internet: a plain board).
+std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl, const std::string& battleMapUrl = "");
 
 } // namespace dnd

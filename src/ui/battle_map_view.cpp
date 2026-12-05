@@ -151,6 +151,11 @@ void drawToolbar(MapViewState& s) {
     ImGui::SameLine();
     if (ImGui::Checkbox("5/10/5 diagonals", &s.map.alternateDiagonals)) saveMap(s);
     ui::Tooltip("The optional rule: every second diagonal counts 10 ft (otherwise each is 5 ft)");
+    ui::FlowSameLine(ImGui::GetFrameHeight() + ImGui::CalcTextSize("Show to players").x +
+                     ImGui::GetStyle().ItemInnerSpacing.x);
+    if (ImGui::Checkbox("Show to players", &BattleMapShown()) && BattleMapShown()) PlayerViewOpen() = true;
+    ui::Tooltip("The map on the Player View and the players' Table tab, with solid fog; players can drag their "
+                "own token");
     if (s.tool == Tool::Fog) {
         if (ImGui::Checkbox("Fog of war", &s.map.fog)) saveMap(s);
         ui::Tooltip("Players see only the revealed squares; you see the fog dimmed");
@@ -199,6 +204,32 @@ void drawToolbar(MapViewState& s) {
 }
 
 } // namespace
+
+const dnd::BattleMap* OpenBattleMap(int* width, int* height) {
+    MapViewState& s = state();
+    const bool open = s.loaded && campaigns().active() && s.folder == campaigns().campaign->folder();
+    if (width || height) {
+        const Texture tex = open ? LoadTexture(s.map.image) : Texture{};
+        if (width) *width = tex.valid() ? tex.width : 0;
+        if (height) *height = tex.valid() ? tex.height : 0;
+    }
+    return open ? &s.map : nullptr;
+}
+
+bool MoveBattleMapToken(const std::string& name, int col, int row) {
+    int width = 0, height = 0;
+    if (!OpenBattleMap(&width, &height) || width <= 0) return false;
+    MapViewState& s = state();
+    dnd::MapToken* t = s.map.token(name);
+    const auto [c0, r0] = s.map.cellAt(0, 0);
+    const auto [c1, r1] = s.map.cellAt(width - 1, height - 1);
+    if (!t || col < c0 || col > c1 || row < r0 || row > r1 || !s.map.visible(col, row)) return false;
+    if (t->col == col && t->row == row) return true;
+    t->col = col;
+    t->row = row;
+    saveMap(s);
+    return true;
+}
 
 void DrawBattleMap(dnd::Encounter& e) {
     const Palette& p = palette();

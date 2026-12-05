@@ -2,6 +2,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+
 namespace dnd {
 
 int healthLevel(int hp, int maxHp) {
@@ -62,7 +64,46 @@ PlayerView buildPlayerView(const Encounter& encounter) {
     return view;
 }
 
-std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl) {
+PlayerBattleMap buildPlayerBattleMap(const BattleMap& map, const Encounter& encounter, int width, int height) {
+    PlayerBattleMap out;
+    out.name = map.name;
+    out.imagePath = map.image;
+    out.width = std::max(0, width);
+    out.height = std::max(0, height);
+    out.cell = map.cell;
+    out.offsetX = map.offsetX;
+    out.offsetY = map.offsetY;
+    out.fog = map.fog;
+    const auto [c0, r0] = map.cellAt(0, 0);
+    const auto [c1, r1] = map.cellAt(std::max(0, width - 1), std::max(0, height - 1));
+    if (map.fog)
+        for (const auto& cell : map.revealed)
+            if (cell.first >= c0 && cell.first <= c1 && cell.second >= r0 && cell.second <= r1)
+                out.revealed.push_back(cell);
+    const auto& all = encounter.combatants();
+    for (const auto& t : map.tokens) {
+        const auto it =
+            std::find_if(all.begin(), all.end(), [&](const Combatant& k) { return k.name == t.name && !k.isLair; });
+        if (it == all.end()) continue;
+        const bool party = it->isPlayer || !it->companionOf.empty();
+        if (!party && (it->visibility == 2 || !map.visible(t.col, t.row))) continue;
+        PlayerMapToken p;
+        p.name = playerFacingName(*it);
+        p.col = t.col;
+        p.row = t.row;
+        p.player = party;
+        p.current = encounter.started() && it - all.begin() == encounter.activeIndex();
+        p.down = it->hp <= 0;
+        if (party || it->visibility == 0) {
+            p.health = healthDescriptor(it->hp, it->maxHp);
+            p.healthLevel = healthLevel(it->hp, it->maxHp);
+        }
+        out.tokens.push_back(std::move(p));
+    }
+    return out;
+}
+
+std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl, const std::string& battleMapUrl) {
     nlohmann::json j;
     j["combat"] = view.combat;
     j["round"] = view.round;
@@ -83,6 +124,25 @@ std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl
                         {"party", {view.journey.partyX, view.journey.partyY}}};
     } else {
         j["journey"] = nullptr;
+    }
+    if (view.battleMapShown && view.handoutTitle.empty() && !view.journeyShown) {
+        const PlayerBattleMap& m = view.battleMap;
+        nlohmann::json revealed = nlohmann::json::array(), tokens = nlohmann::json::array();
+        for (const auto& [c, r] : m.revealed) revealed.push_back({c, r});
+        for (const auto& t : m.tokens)
+            tokens.push_back({{"name", t.name},
+                              {"col", t.col},
+                              {"row", t.row},
+                              {"player", t.player},
+                              {"current", t.current},
+                              {"down", t.down},
+                              {"health", t.health},
+                              {"level", t.healthLevel}});
+        j["battleMap"] = {{"name", m.name},       {"url", battleMapUrl},  {"width", m.width},     {"height", m.height},
+                          {"cell", m.cell},       {"offsetX", m.offsetX}, {"offsetY", m.offsetY}, {"fog", m.fog},
+                          {"revealed", revealed}, {"tokens", tokens}};
+    } else {
+        j["battleMap"] = nullptr;
     }
     j["entries"] = nlohmann::json::array();
     for (const auto& e : view.entries)
