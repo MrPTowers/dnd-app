@@ -1,0 +1,42 @@
+# DnD Toolbox
+
+C++17 desktop app (ImGui + GLFW + OpenGL) for running D&D campaigns from an Obsidian vault, plus player
+pages served on the LAN and through a Cloudflare Worker. Work happens directly on `main`.
+
+## Layout
+- `src/core/`: pure logic, unit tested (`tests/test_*.cpp`, one file per module). Add new modules to both
+  lists in `CMakeLists.txt` (`dnd_core` sources and the `dnd_tests` sources).
+- `src/ui/`: ImGui pages. Cross-page helpers are declared in `src/ui/tools.h`.
+- `src/core/player_sheet.cpp`: the player page. Its HTML, CSS and JS are one big `R"page(` raw string; the
+  player actions (`applyPlayerAction`) are mirrored by the worker's `applyAction`.
+- `assets/cloud/worker.mjs`: Cloudflare Worker (tests: `tests/cloud/worker_test.mjs`). Bump its `VERSION`
+  (with a note in the comment) whenever the file changes.
+
+## Commands
+- Build: `cmake --build build -j8` (after adding files: `cmake -S . -B build` first)
+- Tests: `./build/dnd_tests` and `node tests/cloud/worker_test.mjs`
+- Format: `CLANG_FORMAT=<scratchpad>/venv/bin/clang-format scripts/format.sh` (clang-format 18; run before
+  every commit)
+- Page JS syntax check: copy the text between `<script>` and `</script>` inside the `R"page(` string to a
+  temp file, then `node --check` it.
+- Screenshot: `./build/DND-App --vault <test vault> --campaign "Campaigns/Test Run" --page <id> --size WxH
+  --frames 60 --screenshot out.png` (`--seed-config <dir>` copies e.g. a `session.json` with an encounter
+  into the throwaway settings folder). Keep sizes small, crop to what changed, one or two per issue.
+- HTML to PNG: headless Edge,
+  `"/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --headless --disable-gpu
+  --screenshot=<windows path> --window-size=W,H file:///<windows path>`
+
+## Rules
+- Never write to the real Obsidian vault (`/mnt/c/Users/User/LORE DOCS/DND/DND`); reading is fine. Test with
+  a copy in the scratchpad.
+- One commit per issue. Message: what changed, then `(X.Y.Z)`, a blank line, and `Closes #N`. No
+  Co-Authored-By line.
+- Each issue: patch bump on `CMakeLists.txt` line 2, plus a `CHANGELOG.md` entry (user-facing prose, with
+  the choices made and `(#N)`). Push right away.
+- Each finished epic: minor bump, commit `Release X.Y.0: <name>`, annotated tag `vX.Y.0` (pushed), and close
+  the epic with a comment listing its sub-issues.
+- Commit gate: `ctest --test-dir build | grep -q "100% tests passed" && node tests/cloud/worker_test.mjs`.
+- `CharacterItem` aggregate inits must list every field (or -Wmissing-field-initializers warns); end them with
+  `std::nullopt, "", "", "", "", "", "", "", 0, false}`.
+- Never commit D&D Beyond JSON exports. Never print or ask for the Cloudflare token.
+- Unplanned details: follow D&D Beyond as the model and note the choice in the changelog.
