@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.42.0 LANGUAGES CXX)
+project(DND-App VERSION 0.42.1 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -86,6 +86,7 @@ add_library(dnd_core STATIC
     src/core/downtime.cpp
     src/core/recap.cpp
     src/core/campaign_stats.cpp
+    src/core/battle_map.cpp
     src/core/pdf.cpp
     src/core/effect_table.cpp
     src/core/companion.cpp
@@ -187,6 +188,7 @@ if(DND_BUILD_APP)
         src/ui/campaign_store.cpp
         src/ui/campaign_page.cpp
         src/ui/campaign_stats.cpp
+        src/ui/battle_map_view.cpp
         src/ui/vault_store.cpp
         src/ui/textures.cpp
         src/ui/markdown_view.cpp
@@ -324,6 +326,7 @@ if(DND_BUILD_TESTS)
     tests/test_downtime.cpp
     tests/test_recap.cpp
     tests/test_campaign_stats.cpp
+    tests/test_battle_map.cpp
     tests/test_companion.cpp
     tests/test_ddb_import.cpp
     tests/test_level_up.cpp

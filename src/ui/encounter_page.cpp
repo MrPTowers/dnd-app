@@ -205,6 +205,7 @@ struct PendingDamage {
 };
 
 struct EncounterPageState {
+    int view = 0; // 0 initiative tracker, 1 battle map
     std::vector<PendingDamage> pendingDamage;
     std::map<int, int> companionHpSeen; // combatant id -> its HP when last synced with the sheet
     std::map<int, int> formBaseAc;      // a wild-shaped PC's AC before the form
@@ -2475,6 +2476,18 @@ void DrawEncounterPage(ToolContext& ctx) {
             e.previousTurn();
         else if (ShortcutKeyPressed("encounter.next"))
             advanceTurn(s);
+    }
+
+    // Initiative tracker or battle map.
+    static const char* const kViews[] = {ICON_FA_LIST_OL "  Initiative", ICON_FA_MAP "  Battle map"};
+    ui::SegmentedControl("##encview", kViews, 2, &s.view);
+    if (s.view == 1) {
+        if (e.started()) {
+            ImGui::SameLine();
+            DrawTurnBanner(s, ctx);
+        }
+        DrawBattleMap(e);
+        return;
     }
 
     ui::BeginCard("add");
