@@ -4,6 +4,7 @@
 
 #include "core/campaign.h"
 #include "core/character.h"
+#include "core/character_pdf.h"
 #include "core/companion.h"
 #include "core/dice_roller.h"
 #include "core/effect_table.h"
@@ -33,6 +34,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/window_utils.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -65,7 +67,9 @@ void DrawFeatureText(const std::string& text) {
 constexpr const char* kPage = "characters";
 
 struct SheetState {
-    int generation = -1; // campaign store generation the list was loaded for
+    int generation = -1;                       // campaign store generation the list was loaded for
+    std::unique_ptr<pfd::save_file> pdfPicker; // Export PDF: where to save it
+    std::string pdfCharacter;                  // ...for this character
     std::vector<dnd::Character> characters;
     std::vector<dnd::FileStamp> stamps;
     std::string selected; // character name
@@ -3493,6 +3497,28 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     if (ui::IconButton(s.editing ? ICON_FA_CHECK : ICON_FA_PEN, s.editing ? "Done editing" : "Edit the sheet",
                        s.editing))
         s.editing = !s.editing;
+    ImGui::SameLine();
+    ImGui::BeginDisabled(s.pdfPicker != nullptr || !pfd::settings::available());
+    if (ui::IconButton(ICON_FA_FILE_PDF, "Export PDF: the sheet as a printable PDF (the DM's notes stay out)")) {
+        s.pdfCharacter = c.name;
+        s.pdfPicker = std::make_unique<pfd::save_file>("Export " + c.name + " as a PDF", c.name + ".pdf",
+                                                       std::vector<std::string>{"PDF", "*.pdf"});
+    }
+    ImGui::EndDisabled();
+    if (s.pdfPicker && s.pdfPicker->ready(0)) {
+        std::string target = s.pdfPicker->result();
+        s.pdfPicker.reset();
+        if (!target.empty() && c.name == s.pdfCharacter) {
+            if (std::filesystem::u8path(target).extension().empty()) target += ".pdf";
+            std::string error;
+            if (dnd::writeFileAtomic(target, dnd::characterSheetPdf(c), &error)) {
+                Toast("Saved " + c.name + "'s sheet as " + target, ToastKind::Success);
+                OpenExternal(target);
+            } else {
+                Toast("Couldn't save the PDF: " + error, ToastKind::Error);
+            }
+        }
+    }
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_SLIDERS, "Character settings: optional rules for this character",
                        !(c.settings == dnd::CharacterSettings{})))

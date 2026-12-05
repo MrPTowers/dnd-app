@@ -350,6 +350,53 @@ function scoresNow(c) {
   const base = c.abilities.map((s, i) => c.wildShape && i < 3 ? c.wildShape.physical[i] : s); // a beast's STR, DEX, CON
   return base.map((s, i) => Math.max(1, Math.min(30, Math.max(s + bonus[i], set[i]))));
 }
+// Print / PDF: the sheet laid out for paper in a hidden frame, then the browser's print dialog (Save as PDF).
+function printSheet() {
+  const c = sheet.character, d = derive(c), e = s => esc(String(s == null ? '' : s));
+  const box = (l, v, s) => '<div class="b"><div class="l">' + l + '</div><div class="v">' + e(v) + '</div>' + (s ? '<div class="l">' + e(s) + '</div>' : '') + '</div>';
+  const list = l => l && l.length ? e(l.join(', ')) : 'None';
+  const txt = t => e(String(t || '').replace(/\*\*|__|`/g, '').replace(/\{@\w+ ([^|}]*)[^}]*\}/g, '$1')).replace(/\n/g, '<br>');
+  let h = '<h1>' + e(c.name) + '</h1><div class="m">Level ' + d.level + ' ' + e(d.classLine) + [c.species, c.background, c.alignment].filter(Boolean).map(x => ' · ' + e(x)).join('') + '</div>';
+  h += '<div class="row">' + box('ARMOR CLASS', acNow(c)) + box('INITIATIVE', sign(d.initiative)) + box('SPEED', speedNow(c), 'ft.') + box('PROFICIENCY', sign(d.proficiency)) +
+       box('HIT POINTS', c.hp + '/' + c.maxHp, c.tempHp ? '+' + c.tempHp + ' temp' : '') + box('HIT DICE', c.classes.map(k => (k.level - k.hitDiceUsed) + 'd' + k.hitDie).join(' + ') || '-', 'left') +
+       box('PASSIVE PERC.', d.passivePerception) + '</div><div class="cols"><div class="left">';
+  ['STRENGTH', 'DEXTERITY', 'CONSTITUTION', 'INTELLIGENCE', 'WISDOM', 'CHARISMA'].forEach((n, i) =>
+    h += '<div class="ab"><b>' + n + '</b><span class="big">' + sign(d.modifiers[i]) + '</span> <span class="mu">' + scoresNow(c)[i] + '</span><span class="sv">' + (c.saveProficient[i] ? '• ' : '') + 'Save ' + sign(d.saves[i]) + '</span></div>');
+  h += '<h3>SKILLS</h3>' + d.skills.map(s => '<div class="sk">' + (s.level === 2 ? '••' : s.level ? '•' : '') + ' <b>' + sign(s.bonus) + '</b> ' + e(s.name) + '</div>').join('') + '</div><div class="right"><h3>ATTACKS</h3><table>' +
+       '<tr><th>Name</th><th>Hit / DC</th><th>Damage</th><th>Range</th></tr>' + c.attacks.map(a => '<tr><td><b>' + e(a.name) + '</b>' + (a.notes || attackMastery(c, a) ? '<div class="mu">' + e([a.notes, attackMastery(c, a) ? 'Mastery: ' + attackMastery(c, a) : ''].filter(Boolean).join('; ')) + '</div>' : '') + '</td><td>' + e(a.toHit) + '</td><td>' + e(a.damage) + '</td><td>' + e(a.range) + '</td></tr>').join('') + '</table>';
+  h += '<h3>PROFICIENCIES &amp; TRAINING</h3><p><b>Armor:</b> ' + list(c.armorProficiencies) + '<br><b>Weapons:</b> ' + list(c.weaponProficiencies) + '<br><b>Tools:</b> ' + list(c.toolProficiencies) +
+       '<br><b>Languages:</b> ' + list(c.languages) + (c.senses && c.senses.length ? '<br><b>Senses:</b> ' + list(c.senses) : '') + ((c.masteries || []).length ? '<br><b>Weapon Mastery:</b> ' + list(c.masteries) : '') +
+       ((c.resistances || []).length ? '<br><b>Resistances:</b> ' + list(c.resistances) : '') + '</p></div></div>';
+  if (c.resources.length) h += '<h2>Limited uses</h2>' + c.resources.map(r => '<div><b>' + e(r.name) + '</b> ' + (r.max - r.used) + ' of ' + r.max + ' left (' + (r.shortRest ? 'short' : 'long') + ' rest)</div>').join('');
+  if (c.features.length) h += '<h2>Features &amp; traits</h2>' + c.features.map(f => '<div class="f"><b>' + e(f.name) + '</b> <span class="mu">' + e(f.source) + '</span><div>' + txt(f.text) + '</div></div>').join('');
+  if (c.spells.length) {
+    h += '<h2>Spells</h2>' + (c.spellcastingAbility ? '<p>Spellcasting ability ' + e(c.spellcastingAbility.toUpperCase()) + ' · Save DC ' + d.spellDc + ' · Spell attack ' + sign(d.spellAttack) + '</p>' : '');
+    for (let l = 0; l <= 9; l++) {
+      const s = c.spells.filter(x => x.level === l);
+      if (s.length) h += '<p><b>' + (l ? ORD(l) + ' level' : 'Cantrips') + (l && c.slotsMax[l - 1] ? ' (' + (c.slotsMax[l - 1] - c.slotsUsed[l - 1]) + '/' + c.slotsMax[l - 1] + ' slots)' : '') + ':</b> ' + s.map(x => e(x.name) + (x.alwaysPrepared ? ' (always)' : l && x.prepared ? ' (P)' : '')).join(', ') + '</p>';
+    }
+  }
+  if (c.items.length) {
+    const names = ['cp', 'sp', 'ep', 'gp', 'pp'];
+    h += '<h2>Inventory</h2><p><b>Coins:</b> ' + (c.coins.map((n, i) => n ? n + ' ' + names[i] : '').filter(Boolean).join(', ') || 'none') + ' · <b>Carried:</b> ' + carriedWeight(c).toFixed(1) + ' lb</p><table>' +
+         c.items.map(it => '<tr><td>' + e(it.name) + (it.container ? ' <span class="mu">(in ' + e(it.container) + ')</span>' : '') + (it.equipped ? ' <span class="mu">equipped</span>' : '') + '</td><td>×' + it.quantity + '</td><td>' + (it.weight ? +(it.weight * it.quantity).toFixed(2) + ' lb' : '') + '</td></tr>').join('') + '</table>';
+  }
+  if ((c.notes || '').trim()) h += '<h2>Notes</h2><div>' + txt(c.notes) + '</div>';
+  const css = 'body{font:10px Helvetica,Arial,sans-serif;color:#111;margin:0}h1{font-size:22px;margin:0}h2{font-size:13px;border-bottom:1px solid #888;margin:14px 0 6px}h3{font-size:9px;color:#444;margin:10px 0 4px}' +
+    '.m{color:#444}.row{display:flex;gap:6px;margin:10px 0}.b{flex:1;border:1px solid #777;border-radius:4px;text-align:center;padding:4px}.l{font-size:7px;color:#555}.v{font-size:16px;font-weight:bold}' +
+    '.cols{display:flex;gap:14px}.left{width:32%}.right{flex:1}.ab{border:1px solid #888;border-radius:4px;padding:3px 6px;margin-bottom:4px}.ab b{display:block;font-size:8px;color:#444}.big{font-size:15px;font-weight:bold}' +
+    '.sv{float:right;margin-top:4px}.mu{color:#666;font-size:8px}.sk{margin:1px 0}table{width:100%;border-collapse:collapse}td,th{text-align:left;border-bottom:1px solid #ddd;padding:2px 3px;vertical-align:top}.f{margin-bottom:6px;break-inside:avoid-page}' +
+    '@page{size:letter;margin:0.5in}';
+  let fr = document.getElementById('printFrame');
+  if (fr) fr.remove();
+  fr = document.createElement('iframe');
+  fr.id = 'printFrame';
+  fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+  document.body.appendChild(fr);
+  const doc = fr.contentWindow.document;
+  doc.open(); doc.write('<!doctype html><html><head><meta charset="utf-8"><title>' + e(c.name) + '</title><style>' + css + '</style></head><body>' + h + '</body></html>'); doc.close();
+  setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); }, 200);
+}
 function derive(c) {
   const level = Math.max(1, Math.min(30, c.classes.reduce((n, k) => n + k.level, 0)));
   const prof = 2 + Math.floor((level - 1) / 4);
@@ -582,7 +629,7 @@ function header(c, d) {
     (own ? '' : '<div class="tools">' + themeButton() + '</div>') +
     (own ? '<div class="tools edit"><button onclick="setRest(\'short\')">Short rest</button>' +
       '<button onclick="setRest(\'long\')">Long rest</button>' +
-      '<button class="primary' + (xpReady(c, d) ? ' ready' : '') + '" onclick="startLevelUp()">' + (xpReady(c, d) ? 'Level up!' : 'Level up') + '</button><button onclick="startEdit()">Edit sheet</button>' + themeButton() + '</div>' : '') + '</div>';
+      '<button class="primary' + (xpReady(c, d) ? ' ready' : '') + '" onclick="startLevelUp()">' + (xpReady(c, d) ? 'Level up!' : 'Level up') + '</button><button onclick="startEdit()">Edit sheet</button><button onclick="printSheet()" title="A printable sheet: print it, or pick Save as PDF in the print dialog">Print / PDF</button>' + themeButton() + '</div>' : '') + '</div>';
   if (sheet.xpLeveling) h += xpLine(c, d);
   if (own && rest) h += restPanel(c);
   const change = c.maxHpChange || 0, max = Math.max(1, c.maxHp + change);

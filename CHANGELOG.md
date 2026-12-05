@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.5 - 2026-12-05
+
+- Sheets: Export PDF. The PDF button in the sheet header saves the character as a printable PDF and opens it. It's made by the app itself, with no extra software. Page one has the combat numbers, abilities with saves, skills, attacks (with weapon mastery) and proficiencies. Then come limited uses, features, spells with slots, the inventory by container, and the player's notes; long sheets flow onto more pages. The DM's private notes are never included (#243).
+- Player page: a Print / PDF button lays the sheet out for paper and opens the browser's print dialog, where Save as PDF makes the file (#243).
+
 ## 0.39.4 - 2026-12-05
 
 - Sheets: character settings, like D&D Beyond's. The sliders button in the sheet header sets optional rules for one character:
