@@ -109,9 +109,10 @@ struct SheetState {
     std::vector<dnd::CharacterEffect> effectOffer; // Bless, Rage... from the effect table
     std::string concCheckFor;                      // the character who must make a concentration save (after damage)
     int concCheckDc = 0;
-    std::map<std::string, SpellRow> spellRows; // "name|edition" -> the table's columns
-    std::string levelUpSignature;              // what the level-up data was built for
-    std::string portraitSignature;             // what the portraits sent to the pages were built from
+    std::map<std::string, SpellRow> spellRows;            // "name|edition" -> the table's columns
+    std::string levelUpSignature;                         // what the level-up data was built for
+    std::map<std::string, std::string> subclassSpellsFor; // name -> what its subclass spells were granted for
+    std::string portraitSignature;                        // what the portraits sent to the pages were built from
     double publishedAt = -1;
     int offlineChanges = 0;                         // players' changes from while the app was closed, not yet announced
     std::unique_ptr<pfd::open_file> portraitPicker; // the DM choosing a portrait
@@ -3740,6 +3741,35 @@ std::vector<dnd::FeedRoll> rollFeed() {
 
 } // namespace
 
+// Subclass spells (Armorer, Life Domain...) are always prepared: added when the class, subclass or
+// level changes, or the 5etools data loads.
+void grantSubclassSpells(SheetState& s) {
+    const dnd::ReferenceData* data = LoadedReference();
+    if (!data || s.dirty) return;
+    for (std::size_t i = 0; i < s.characters.size(); ++i) {
+        dnd::Character& c = s.characters[i];
+        std::string signature = std::to_string(data->entries.size()) + "@" + std::to_string(c.edition);
+        for (const auto& k : c.classes) signature += "|" + k.name + "/" + k.subclass + "/" + std::to_string(k.level);
+        std::string& seen = s.subclassSpellsFor[c.name];
+        if (seen == signature) continue;
+        seen = signature;
+        bool changed = false;
+        for (const auto& spell : dnd::subclassSpells(*data, c)) {
+            const auto it = std::find_if(c.spells.begin(), c.spells.end(), [&](const dnd::CharacterSpell& o) {
+                return dnd::toLower(o.name) == dnd::toLower(spell.name);
+            });
+            if (it == c.spells.end()) {
+                c.spells.push_back(spell);
+                changed = true;
+            } else if (!it->alwaysPrepared || !it->prepared) {
+                it->alwaysPrepared = it->prepared = true;
+                changed = true;
+            }
+        }
+        if (changed) saveNow(s, c, i, false);
+    }
+}
+
 void CharactersTick() {
     SheetState& s = state();
     CampaignStore& store = campaigns();
@@ -3754,6 +3784,7 @@ void CharactersTick() {
     }
     if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
     syncWithEncounter(s);
+    grantSubclassSpells(s);
     takePortraitPick(s);
     downloadPortraits(s);
     if (!sharing) return;

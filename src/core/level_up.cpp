@@ -345,6 +345,57 @@ splitBuilderData(std::shared_ptr<const std::string> text) {
     return {std::make_shared<const std::string>(all.dump()), std::move(builder)};
 }
 
+std::vector<CharacterSpell> subclassSpells(const ReferenceData& data, const Character& c) {
+    std::vector<CharacterSpell> out;
+    for (const auto& k : c.classes) {
+        if (trim(k.subclass).empty()) continue;
+        const RefEntry* e = classEntry(data, k.name, c.edition);
+        if (!e) continue;
+        const json* best = nullptr;
+        json found;
+        for (const auto& node : e->body) {
+            if (node.meta.empty()) continue;
+            json meta = json::parse(node.meta, nullptr, false);
+            if (!meta.is_object() || !meta.contains("spells")) continue;
+            const std::string name = meta.value("name", std::string()), shortName = meta.value("short", std::string());
+            if (!equalsIgnoreCase(name, k.subclass) && !equalsIgnoreCase(shortName, k.subclass) &&
+                toLower(k.subclass).find(toLower(shortName)) == std::string::npos)
+                continue;
+            if (!best || node.edition == c.edition) { // the character's edition's version when both exist
+                found = std::move(meta);
+                best = &found;
+            }
+        }
+        if (!best) continue;
+        for (const auto& group : found["spells"]) {
+            if (!group.is_object() || !group.contains("prepared") || !group["prepared"].is_object()) continue;
+            for (const auto& [lvl, list] : group["prepared"].items()) {
+                if (leadingNumber(lvl, 99) > k.level || !list.is_array()) continue;
+                for (const auto& item : list) {
+                    if (!item.is_string()) continue;
+                    std::string name = item.get<std::string>();
+                    name = name.substr(0, name.find('|'));
+                    name = name.substr(0, name.find('#'));
+                    const RefEntry* sp = data.find(RefKind::Spell, name, "", c.edition == 2024);
+                    CharacterSpell spell;
+                    spell.name = sp ? sp->name : name;
+                    if (sp) {
+                        const auto lv = sp->filters.find("level");
+                        spell.level = lv == sp->filters.end() ? 0 : leadingNumber(lv->second, 0);
+                    }
+                    spell.prepared = true;
+                    spell.alwaysPrepared = true;
+                    spell.source = k.name;
+                    if (std::none_of(out.begin(), out.end(),
+                                     [&](const CharacterSpell& x) { return equalsIgnoreCase(x.name, spell.name); }))
+                        out.push_back(spell);
+                }
+            }
+        }
+    }
+    return out;
+}
+
 std::vector<ClassSpell> classSpells(const ReferenceData& data, const std::string& className, int edition) {
     std::vector<ClassSpell> out;
     for (const auto& x : spellList(data, className, edition))

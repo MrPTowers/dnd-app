@@ -45,6 +45,10 @@ std::vector<ClassSpell> classSpells(const ReferenceData& data, const std::string
 // the class's table or ability + level; -1 when the data doesn't say.
 int classSpellLimit(const ReferenceData& data, const Character& c, const CharacterClass& k);
 
+// The spells a character's subclasses always prepare at their class levels (5etools additionalSpells
+// "prepared": Life Domain, Oath of Devotion, Artificer specialists...), named and leveled from the data.
+std::vector<CharacterSpell> subclassSpells(const ReferenceData& data, const Character& c);
+
 // Splits off the "spellInfo" part (spell details for Manage spells), served as spells.json.
 std::pair<std::shared_ptr<const std::string>, std::shared_ptr<const std::string>>
 splitSpellInfo(std::shared_ptr<const std::string> json);
