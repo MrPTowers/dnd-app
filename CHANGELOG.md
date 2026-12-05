@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.15 - 2026-12-05
+
+- Click a name to see what it means, as on D&D Beyond (#289):
+  - In the app, the details open in a right sidebar in place of the Rolls column. Close it to get the rolls back. On the player page they slide in from the right, full screen on phones.
+  - **Rules:** Armor Class, Initiative, Speed, Proficiency, Passive Perception, Hit points, Inspiration and Exhaustion are explained with your own numbers.
+    - Abilities, saving throws and skills show their breakdown (for example "Arcana +5 (INT +3, proficient +2)") and a Roll button.
+  - **Spells:** their full text, with Hit / DC, effect and Cast.
+  - **Features:** their text and limited-use pips. **Attacks** and **items:** their numbers and reference text. **Conditions:** their rules.
+  - On numbers that roll, the number still rolls and the name opens the details (ability and Initiative tiles, saves, skills).
+  - Actions tab features show a one-line summary; click the name for the rest.
+
 ## 0.38.14 - 2026-12-05
 
 - Manage spells works like D&D Beyond, in the app and on the player page (#295):

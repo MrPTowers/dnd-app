@@ -281,6 +281,10 @@ std::vector<Companion> companionsFromJson(const nlohmann::json& list);
 int featureResource(const Character& c, const CharacterFeature& feature);
 // A feature's first sentence as plain text (markdown and tables dropped), at most 160 characters.
 std::string featureSummary(const std::string& text);
+// The sheet's rules explained for the details sidebar, as markdown with this character's numbers:
+// "Armor Class", "Initiative", "Speed", "Proficiency Bonus", "Passive Perception", "Hit Points",
+// "Inspiration", "Exhaustion", "Ability:STR".., "Save:STR".., "Skill:Arcana"...
+std::map<std::string, std::string> sheetRules(const Character& c);
 // The rules edition a spell on the sheet is from: its own, or the character's.
 int spellEdition(const Character& c, const CharacterSpell& spell);
 // How a class gets its spells, as on D&D Beyond (both editions): "prepared" (Cleric, Druid, Paladin,

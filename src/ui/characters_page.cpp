@@ -116,9 +116,12 @@ struct SheetState {
     int offlineChanges = 0;                         // players' changes from while the app was closed, not yet announced
     std::unique_ptr<pfd::open_file> portraitPicker; // the DM choosing a portrait
     std::string portraitFor;                        // ...for this character
-    bool manageSpells = false;                      // the Manage spells sidebar (in place of the rolls)
-    std::string manageQuery, manageDetails;         // its search; the spell row opened ("ed|name")
-    int manageEdition = 0;                          // 0 = both, else 2014 or 2024
+    std::string detailKind,
+        detailName;            // the details sidebar: "rule", "spell", "feature", "item", "attack", "condition"
+    int detailEdition = 0;     // a spell's edition (0 = the character's)
+    bool manageSpells = false; // the Manage spells sidebar (in place of the rolls)
+    std::string manageQuery, manageDetails;                         // its search; the spell row opened ("ed|name")
+    int manageEdition = 0;                                          // 0 = both, else 2014 or 2024
     std::map<std::string, std::vector<dnd::ClassSpell>> classLists; // "ed|class" -> its spells
     std::size_t classListsAt = 0;                                   // the reference data size they were read at
     bool feedOpen = true;                                           // the roll feed beside the sheet
@@ -832,12 +835,33 @@ void DrawExperience(SheetState& s, dnd::Character& c, float dpi) {
     }
 }
 
+// Opens a name's details in the sidebar (in place of the rolls); the same name again closes it.
+void OpenDetails(SheetState& s, const std::string& kind, const std::string& name, int edition = 0) {
+    const bool same = s.detailKind == kind && s.detailName == name && s.detailEdition == edition;
+    s.detailKind = same ? "" : kind;
+    s.detailName = same ? "" : name;
+    s.detailEdition = edition;
+    if (!same) s.manageSpells = false;
+}
+// Whether the last item was clicked on its top part (a tile's label): there it opens the details,
+// below it rolls.
+bool ClickedTop(float part = 0.36f) {
+    if (!ImGui::IsItemClicked()) return false;
+    const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    return ImGui::GetIO().MousePos.y < a.y + (b.y - a.y) * part;
+}
+// Whether the last item was clicked left of `width` from its start (a row's name, not its number).
+bool ClickedLeft(float width) {
+    return ImGui::IsItemClicked() && ImGui::GetIO().MousePos.x < ImGui::GetItemRectMin().x + width;
+}
+
 void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     const Palette& p = palette();
     const ImVec2 tile(ImGui::GetFontSize() * 5.2f, ImGui::GetFontSize() * 3.6f);
     // HP
     ImGui::BeginGroup();
     ui::SectionLabel("Hit points");
+    if (ImGui::IsItemClicked()) OpenDetails(s, "rule", "Hit Points");
     ImGui::Text("%d / %d", c.hp, c.currentMaxHp());
     if (c.maxHpChange != 0) {
         ImGui::SameLine();
@@ -931,28 +955,37 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
 
     // Tiles
     const auto tileButton = [&](const char* id, const char* label, const std::string& value, const char* sub,
-                                const std::string& what, const std::string& formula,
+                                const std::string& what, const std::string& formula, const char* rule,
                                 ui::TileShape shape = ui::TileShape::Framed) {
         ui::StatTile(id, label, value.c_str(), sub, tile, false, shape);
-        if (!formula.empty()) {
-            if (ImGui::IsItemClicked()) roll(c, what, formula);
-            ui::Tooltip(("Roll " + what + (formula.find("d20") != std::string::npos ? kAdvantageTip : "")).c_str());
+        if (!formula.empty()) { // the number rolls, the label opens the details
+            if (ClickedTop())
+                OpenDetails(s, "rule", rule);
+            else if (ImGui::IsItemClicked())
+                roll(c, what, formula);
+            ui::Tooltip(("Roll " + what + (formula.find("d20") != std::string::npos ? kAdvantageTip : "") +
+                         "\nClick the name for the details")
+                            .c_str());
+        } else if (ImGui::IsItemClicked()) {
+            OpenDetails(s, "rule", rule);
         }
         ImGui::SameLine();
     };
     const int armorClass = dnd::effectiveArmorClass(c);
     tileButton("t_ac", "AC", std::to_string(armorClass), armorClass != c.armorClass ? "with effects" : "", "", "",
-               ui::TileShape::Shield);
+               "Armor Class", ui::TileShape::Shield);
     if (armorClass != c.armorClass && ImGui::IsItemHovered()) ImGui::SetTooltip("AC %d without effects", c.armorClass);
-    tileButton("t_init", "Initiative", signedText(c.initiative()), "click to roll", "initiative", d20(c.initiative()));
+    tileButton("t_init", "Initiative", signedText(c.initiative()), "click to roll", "initiative", d20(c.initiative()),
+               "Initiative");
     const int speed = dnd::currentSpeed(c);
-    tileButton("t_speed", "Speed", std::to_string(speed), speed != c.speed ? "ft. *" : "ft.", "", "");
+    tileButton("t_speed", "Speed", std::to_string(speed), speed != c.speed ? "ft. *" : "ft.", "", "", "Speed");
     if (speed != c.speed && ImGui::IsItemHovered())
         ImGui::SetTooltip("Exhaustion and effects: %d ft. normally", c.speed);
-    tileButton("t_prof", "Proficiency", signedText(c.proficiencyBonus()), "", "", "");
+    tileButton("t_prof", "Proficiency", signedText(c.proficiencyBonus()), "", "", "", "Proficiency Bonus");
     const int insight = 10 + c.skillBonus("Insight"), investigation = 10 + c.skillBonus("Investigation");
     const std::string passives = "Ins " + std::to_string(insight) + " \xc2\xb7 Inv " + std::to_string(investigation);
-    tileButton("t_pp", "Passive Perc.", std::to_string(c.passivePerception()), passives.c_str(), "", "");
+    tileButton("t_pp", "Passive Perc.", std::to_string(c.passivePerception()), passives.c_str(), "", "",
+               "Passive Perception");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Passive Perception %d\nPassive Insight %d\nPassive Investigation %d", c.passivePerception(),
                           insight, investigation);
@@ -973,11 +1006,14 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     // Inspiration, conditions, death saves
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
     if (ImGui::Checkbox("Inspiration", &c.inspiration)) markDirty(s);
+    if (ImGui::IsItemClicked() && ImGui::GetIO().MousePos.x > ImGui::GetItemRectMin().x + ImGui::GetFrameHeight())
+        OpenDetails(s, "rule", "Inspiration");
     ImGui::SameLine(0, 18 * dpi);
     {
         ImGui::BeginGroup();
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(c.exhaustion > 0 ? p.warning : p.textMuted, "Exhaustion %d", c.exhaustion);
+        if (ImGui::IsItemClicked()) OpenDetails(s, "rule", "Exhaustion");
         ImGui::SameLine(0, 4);
         ImGui::BeginDisabled(c.exhaustion <= 0);
         if (ImGui::SmallButton("-##exh")) {
@@ -1011,7 +1047,8 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     for (std::size_t i = 0; i < c.conditions.size(); ++i) {
         bool closed = false;
         ImGui::PushID(static_cast<int>(i));
-        ui::Chip(c.conditions[i].c_str(), p.warning, true, &closed);
+        if (ui::Chip(c.conditions[i].c_str(), p.warning, true, &closed) && !closed)
+            OpenDetails(s, "condition", c.conditions[i]);
         conditionTooltip(s, c.conditions[i], c.edition);
         ImGui::PopID();
         if (closed) removeCondition = static_cast<int>(i);
@@ -1125,10 +1162,14 @@ void DrawSaves(SheetState& s, dnd::Character& c) {
             }
             const std::string label = std::string(names[i]) + "  " + signedText(c.saveBonus(a));
             ImGui::PushStyleColor(ImGuiCol_Text, proficient ? p.text : p.textMuted);
-            if (ImGui::Selectable(label.c_str(), false, 0, ImVec2(em * 4.5f, 0)))
+            const bool clicked = ImGui::Selectable(label.c_str(), false, 0, ImVec2(em * 4.5f, 0));
+            if (ClickedLeft(ImGui::CalcTextSize(names[i]).x + em * 0.3f))
+                OpenDetails(s, "rule", std::string("Save:") + names[i]);
+            else if (clicked)
                 roll(c, std::string(names[i]) + " save", d20(c.saveBonus(a)));
             ImGui::PopStyleColor();
-            ui::Tooltip((std::string("Click: saving throw") + kAdvantageTip).c_str());
+            ui::Tooltip(
+                (std::string("Click the number: saving throw") + kAdvantageTip + "\nClick the name: details").c_str());
             ImGui::PopID();
         }
         ImGui::EndTable();
@@ -1145,8 +1186,12 @@ void DrawScores(SheetState& s, dnd::Character& c) {
         ImGui::BeginGroup();
         const std::string mod = signedText(c.modifier(a));
         ui::StatTile("score", names[i], mod.c_str(), std::to_string(c.abilities[i]).c_str(), tile);
-        if (ImGui::IsItemClicked()) roll(c, std::string(names[i]) + " check", d20(c.modifier(a)));
-        ui::Tooltip((std::string("Click: ability check") + kAdvantageTip).c_str());
+        if (ClickedTop())
+            OpenDetails(s, "rule", std::string("Ability:") + names[i]);
+        else if (ImGui::IsItemClicked())
+            roll(c, std::string(names[i]) + " check", d20(c.modifier(a)));
+        ui::Tooltip(
+            (std::string("Click the number: ability check") + kAdvantageTip + "\nClick the name: details").c_str());
         if (s.editing) {
             ImGui::SetNextItemWidth(tile.x);
             if (ImGui::InputInt("##score", &c.abilities[i], 0)) {
@@ -1186,7 +1231,12 @@ void DrawSkills(SheetState& s, dnd::Character& c) {
         // Room on the left for a small proficiency mark (dot) or expertise mark (star).
         const std::string label = std::string("     ") + info.name + "  " + signedText(c.skillBonus(info.name));
         ImGui::PushStyleColor(ImGuiCol_Text, level > 0 ? p.text : p.textMuted);
-        if (ImGui::Selectable(label.c_str())) roll(c, info.name, d20(c.skillBonus(info.name)));
+        const bool clicked = ImGui::Selectable(label.c_str());
+        if (ClickedLeft(ImGui::CalcTextSize((std::string("     ") + info.name).c_str()).x))
+            OpenDetails(s, "rule", std::string("Skill:") + info.name);
+        else if (clicked)
+            roll(c, info.name, d20(c.skillBonus(info.name)));
+        ui::Tooltip("Click the number: roll it. Click the name: details");
         ImGui::PopStyleColor();
         if (level > 0) {
             const float em = ImGui::GetFontSize();
@@ -1326,8 +1376,13 @@ void DrawActionFeature(SheetState& s, dnd::Character& c, std::size_t index, std:
     const Palette& p = palette();
     const auto& f = c.features[index];
     ImGui::PushID(static_cast<int>(index));
-    const bool open = ImGui::TreeNodeEx("##feat", ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_AllowOverlap,
-                                        "%s", f.name.c_str());
+    const bool open = s.detailKind == "feature" && s.detailName == f.name;
+    ImGui::PushStyleColor(ImGuiCol_Text, p.text);
+    if (ImGui::Selectable(f.name.c_str(), open, ImGuiSelectableFlags_AllowOverlap,
+                          ImVec2(ImGui::CalcTextSize(f.name.c_str()).x, 0)))
+        OpenDetails(s, "feature", f.name);
+    ImGui::PopStyleColor();
+    ui::Tooltip("Details");
     if (const int r = dnd::featureResource(c, f); r >= 0) {
         auto& res = c.resources[static_cast<std::size_t>(r)];
         shownResources[static_cast<std::size_t>(r)] = true;
@@ -1337,11 +1392,7 @@ void DrawActionFeature(SheetState& s, dnd::Character& c, std::size_t index, std:
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "%s", res.shortRest ? "short rest" : "long rest");
     }
-    if (open) {
-        DrawFeatureText(f.text);
-        if (!f.source.empty()) ImGui::TextColored(p.textMuted, "%s", f.source.c_str());
-        ImGui::TreePop();
-    } else if (const std::string line = dnd::featureSummary(f.text); !line.empty()) {
+    if (const std::string line = dnd::featureSummary(f.text); !line.empty()) {
         ImGui::Indent();
         ImGui::PushTextWrapPos(0);
         ImGui::TextColored(p.textMuted, "%s", line.c_str());
@@ -1505,7 +1556,9 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 if (changed) markDirty(s);
             } else {
                 ImGui::TableNextColumn();
-                ImGui::TextUnformatted(a.name.c_str());
+                if (ImGui::Selectable(a.name.c_str(), s.detailKind == "attack" && s.detailName == a.name, 0,
+                                      ImVec2(ImGui::CalcTextSize(a.name.c_str()).x, 0)))
+                    OpenDetails(s, "attack", a.name);
                 if (a.toHit.rfind("DC", 0) != 0) ImGui::TextColored(p.textMuted, "Weapon");
                 ImGui::TableNextColumn();
                 ImGui::TextColored(p.textMuted, "%s", a.range.c_str());
@@ -1562,7 +1615,8 @@ void DrawActions(SheetState& s, dnd::Character& c) {
             ImGui::PushID(static_cast<int>(idx) + 2000);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(sp.name.c_str());
+            if (ImGui::Selectable(sp.name.c_str(), false, 0, ImVec2(ImGui::CalcTextSize(sp.name.c_str()).x, 0)))
+                OpenDetails(s, "spell", sp.name, dnd::spellEdition(c, sp));
             ImGui::TextColored(p.textMuted, "%s",
                                sp.level == 0 ? "Cantrip" : ("Level " + std::to_string(sp.level)).c_str());
             ImGui::TableNextColumn();
@@ -1879,7 +1933,7 @@ void DrawSpellBadges(const SheetState::SpellRow& row, bool sameLine) {
 }
 
 // View mode: a table per level with its slots in the header row.
-void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
+void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
     const int attack = c.spellAttackBonus();
@@ -1902,7 +1956,10 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     }
     if (!c.spells.empty() || !c.spellcastingAbility.empty()) {
         ImGui::SameLine(0, em * 2);
-        if (ImGui::Button(ICON_FA_BOOK_OPEN " Manage spells")) s.manageSpells = !s.manageSpells;
+        if (ImGui::Button(ICON_FA_BOOK_OPEN " Manage spells")) {
+            s.manageSpells = !s.manageSpells;
+            s.detailKind.clear();
+        }
         ui::Tooltip("Prepare, learn and remove spells from the class lists (both editions), like D&D Beyond");
     }
     // Only what can be cast: cantrips, prepared and always-prepared spells, a known caster's spells.
@@ -1939,7 +1996,6 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
                 ImGui::TextColored(p.textMuted, "pact");
             }
         }
-        int openIdx = -1;
         const bool any = std::any_of(c.spells.begin(), c.spells.end(),
                                      [&](const auto& sp) { return sp.level == level && shown(sp); });
         if (any && ImGui::BeginTable("spells", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
@@ -1958,9 +2014,10 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
                 ImGui::PushID(static_cast<int>(idx));
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
-                const bool open = s.openSpell == spell.name;
+                const int spellEd = dnd::spellEdition(c, spell);
+                const bool open = s.detailKind == "spell" && s.detailName == spell.name && s.detailEdition == spellEd;
                 if (ImGui::Selectable((spell.name + "##name").c_str(), open, ImGuiSelectableFlags_AllowOverlap))
-                    s.openSpell = open ? "" : spell.name;
+                    OpenDetails(s, "spell", spell.name, spellEd);
                 bool line = false;
                 if (!spell.source.empty() || !row.school.empty()) {
                     ImGui::TextColored(
@@ -2002,24 +2059,11 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& ctx) {
                 }
                 ImGui::TableNextColumn();
                 drawCastControl(s, c, idx);
-                if (open) openIdx = static_cast<int>(idx);
                 ImGui::PopID();
             }
             ImGui::EndTable();
         }
-        if (openIdx >= 0) { // the open spell's full text, under its level's table
-            const auto& spell = c.spells[static_cast<std::size_t>(openIdx)];
-            ui::BeginCard("spell_text", spell.name.c_str());
-            if (const dnd::RefEntry* entry =
-                    FindReferenceEntry(dnd::RefKind::Spell, spell.name, dnd::spellEdition(c, spell))) {
-                if (!entry->subtitle.empty()) ImGui::TextColored(p.textMuted, "%s", entry->subtitle.c_str());
-                for (const auto& [k, v] : entry->facts) ImGui::TextWrapped("%s: %s", k.c_str(), v.c_str());
-                DrawEntryNodes(ctx, entry->body, c.name);
-            } else {
-                ImGui::TextColored(p.textMuted, "No details: load the 5etools data in Settings (or it's homebrew).");
-            }
-            ui::EndCard();
-        }
+
         ImGui::PopID();
     }
     if (c.spells.empty()) ImGui::TextColored(p.textMuted, "No spells.");
@@ -2275,6 +2319,9 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             ImGui::TableNextColumn();
             const bool recover = c.trackAmmo && item.spent > 1;
             const std::string recoverLabel = "Recover half (" + std::to_string(item.spent / 2) + ")";
+            if (ui::SmallIconButton(ICON_FA_CIRCLE_INFO, "##info")) OpenDetails(s, "item", item.name);
+            ui::Tooltip("Details");
+            ImGui::SameLine(0, 2);
             ImGui::SetNextItemWidth(recover ? -(ImGui::CalcTextSize(recoverLabel.c_str()).x +
                                                 ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetStyle().ItemSpacing.x)
                                             : -1);
@@ -3863,6 +3910,122 @@ void CharactersTick() {
     SetRollFeed(feed);
 }
 
+// The details sidebar, in place of the rolls column: what a clicked name means (a spell, feature, item,
+// attack, condition or one of the sheet's rules), with this character's numbers.
+void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width) {
+    const Palette& p = palette();
+    ui::BeginPanel("details", ImVec2(width, 0));
+    std::string title = s.detailName;
+    for (const char* prefix : {"Ability:", "Save:", "Skill:"})
+        if (title.rfind(prefix, 0) == 0) title = title.substr(std::strlen(prefix));
+    ui::SectionLabel((ICON_FA_CIRCLE_INFO "  " + title).c_str());
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+    if (ui::IconButton(ICON_FA_XMARK, "Close (back to the rolls)")) s.detailKind.clear();
+    ImGui::BeginChild("details_body", ImVec2(0, 0));
+    ImGui::PushTextWrapPos(0);
+    const auto refBody = [&](const dnd::RefEntry* entry) {
+        if (!entry) return false;
+        if (!entry->subtitle.empty()) ImGui::TextColored(p.textMuted, "%s", entry->subtitle.c_str());
+        for (const auto& [k, v] : entry->facts) ImGui::TextWrapped("%s: %s", k.c_str(), v.c_str());
+        ImGui::Spacing();
+        DrawEntryNodes(ctx, entry->body, c.name);
+        return true;
+    };
+    const std::string& kind = s.detailKind;
+    if (kind == "rule") {
+        const auto rules = dnd::sheetRules(c);
+        if (const auto it = rules.find(s.detailName); it != rules.end()) DrawFeatureText(it->second);
+        // The rolls these rules have.
+        const auto rollButton = [&](const std::string& what, int bonus) {
+            ImGui::Spacing();
+            if (ImGui::Button((ICON_FA_DICE_D20 " Roll " + what + " " + signedText(bonus)).c_str()))
+                roll(c, what, d20(bonus));
+            ui::Tooltip(kAdvantageTip + 1);
+        };
+        static const char* abbr[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+        for (int i = 0; i < 6; ++i) {
+            const auto a = static_cast<dnd::Ability>(i);
+            if (s.detailName == std::string("Ability:") + abbr[i])
+                rollButton(std::string(abbr[i]) + " check", c.modifier(a));
+            if (s.detailName == std::string("Save:") + abbr[i])
+                rollButton(std::string(abbr[i]) + " save", c.saveBonus(a));
+        }
+        if (s.detailName.rfind("Skill:", 0) == 0) {
+            const std::string skill = s.detailName.substr(6);
+            rollButton(skill, c.skillBonus(skill));
+        }
+        if (s.detailName == "Initiative") rollButton("initiative", c.initiative());
+    } else if (kind == "spell") {
+        const auto it = std::find_if(c.spells.begin(), c.spells.end(), [&](const dnd::CharacterSpell& x) {
+            return x.name == s.detailName && dnd::spellEdition(c, x) == (s.detailEdition ? s.detailEdition : c.edition);
+        });
+        if (it != c.spells.end()) {
+            std::string line = it->level == 0 ? "Cantrip" : "Level " + std::to_string(it->level);
+            if (!it->source.empty()) line += " \xc2\xb7 " + it->source;
+            if (dnd::spellEdition(c, *it) == 2014 && c.edition == 2024) line += " \xc2\xb7 Legacy";
+            if (it->alwaysPrepared) line += " \xc2\xb7 always prepared";
+            ImGui::TextColored(p.textMuted, "%s", line.c_str());
+            drawCastControl(s, c, static_cast<std::size_t>(it - c.spells.begin()));
+            if (!it->notes.empty()) ImGui::TextWrapped("Notes: %s", it->notes.c_str());
+            ImGui::Separator();
+        }
+        if (!refBody(
+                FindReferenceEntry(dnd::RefKind::Spell, s.detailName, s.detailEdition ? s.detailEdition : c.edition)))
+            ImGui::TextColored(p.textMuted, "No details: load the 5etools data in Settings (or it's homebrew).");
+    } else if (kind == "feature") {
+        const auto it = std::find_if(c.features.begin(), c.features.end(),
+                                     [&](const dnd::CharacterFeature& f) { return f.name == s.detailName; });
+        if (it != c.features.end()) {
+            if (!it->source.empty()) ImGui::TextColored(p.textMuted, "%s", it->source.c_str());
+            if (const int r = dnd::featureResource(c, *it); r >= 0) {
+                auto& res = c.resources[static_cast<std::size_t>(r)];
+                ImGui::TextColored(p.textMuted, "Uses");
+                const int usedBefore = res.used;
+                DrawResourcePips(s, res.max, res.used, "pips");
+                if (res.used > usedBefore) offerEffects(s, c, res.name);
+                ImGui::SameLine();
+                ImGui::TextColored(p.textMuted, "%s", res.shortRest ? "short rest" : "long rest");
+            }
+            ImGui::Spacing();
+            DrawFeatureText(it->text);
+        }
+    } else if (kind == "item" || kind == "attack") {
+        if (kind == "attack") {
+            const auto it = std::find_if(c.attacks.begin(), c.attacks.end(),
+                                         [&](const dnd::CharacterAttack& a) { return a.name == s.detailName; });
+            if (it != c.attacks.end()) {
+                ImGui::Text("To hit %s  \xc2\xb7  Damage %s", it->toHit.c_str(), it->damage.c_str());
+                if (!it->range.empty()) ImGui::TextColored(p.textMuted, "Range %s", it->range.c_str());
+                if (!it->notes.empty()) ImGui::TextWrapped("%s", it->notes.c_str());
+                ImGui::Separator();
+            }
+        } else {
+            const auto it = std::find_if(c.items.begin(), c.items.end(),
+                                         [&](const dnd::CharacterItem& i) { return i.name == s.detailName; });
+            if (it != c.items.end()) {
+                ImGui::Text("Quantity %d  \xc2\xb7  %.2g lb", it->quantity, it->weight);
+                std::string state;
+                if (it->equipped) state += "Equipped";
+                if (it->attuned) state += state.empty() ? "Attuned" : ", attuned";
+                if (!state.empty()) ImGui::TextColored(p.textMuted, "%s", state.c_str());
+                if (!it->notes.empty()) DrawFeatureText(it->notes);
+                ImGui::Separator();
+            }
+        }
+        if (!refBody(FindReferenceEntry(dnd::RefKind::Item, s.detailName, c.edition)))
+            ImGui::TextColored(p.textMuted, "No reference entry for this name.");
+    } else if (kind == "condition") {
+        const std::string& text = conditionRules(s, s.detailName, c.edition);
+        if (text.empty())
+            ImGui::TextColored(p.textMuted, "No rules text: load the 5etools data in Settings.");
+        else
+            DrawFeatureText(text);
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::EndChild();
+    ui::EndPanel();
+}
+
 // Manage spells, D&D Beyond style, in place of the rolls column: the slots; per class the spells on the
 // sheet (prepared / known / spellbook, with Unprepare or Delete) and the class list in both editions
 // (2014 spells tagged Legacy, with a filter) to Prepare, Learn or copy into the spellbook. A spell's
@@ -4339,9 +4502,11 @@ void DrawCharactersPage(ToolContext& ctx) {
     const auto selected =
         std::find_if(s.characters.begin(), s.characters.end(), [&s](const auto& c) { return c.name == s.selected; });
     const bool managing = s.manageSpells && !s.partyView && selected != s.characters.end();
-    const float feedWidth = ImGui::GetFontSize() * (managing ? 24 : 16);
-    const bool showFeed = managing || (s.feedOpen && !s.partyView && selected != s.characters.end() &&
-                                       ImGui::GetContentRegionAvail().x > ImGui::GetFontSize() * 68);
+    const bool detailing = !managing && !s.detailKind.empty() && !s.partyView && selected != s.characters.end();
+    const float feedWidth = ImGui::GetFontSize() * (managing || detailing ? 24 : 16);
+    const bool showFeed = managing || detailing ||
+                          (s.feedOpen && !s.partyView && selected != s.characters.end() &&
+                           ImGui::GetContentRegionAvail().x > ImGui::GetFontSize() * 68);
     ImGui::BeginChild("sheet", ImVec2(showFeed ? -(feedWidth + ImGui::GetStyle().ItemSpacing.x) : 0, 0));
     if (s.partyView) {
         DrawPartyCards(s, ctx, false);
@@ -4416,6 +4581,8 @@ void DrawCharactersPage(ToolContext& ctx) {
         ImGui::SameLine();
         if (managing)
             DrawManageSpells(s, c, ctx, feedWidth);
+        else if (detailing)
+            DrawDetails(s, c, ctx, feedWidth);
         else
             DrawRollFeed(s, c, feedWidth);
     }
