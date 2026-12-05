@@ -246,3 +246,25 @@ TEST(manage_spells_lists_both_editions_and_details) {
     CHECK(spells.size() == 2 && spells[1].name == "Blaze" && spells[1].level == 3 && spells[1].edition == 2014);
     CHECK(dnd::classSpellLimit(data, mage, mage.classes[0]) == 6); // level 3 + INT 3
 }
+
+TEST(level_up_subclass_spells_always_prepared) {
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, R"({
+      "class":[{"name":"Mage","source":"HB","hd":{"faces":6}}],
+      "subclass":[{"name":"Fire School","shortName":"Fire","source":"HB","className":"Mage","classSource":"HB",
+                   "additionalSpells":[{"prepared":{"3":["spark|hb"],"5":["blaze#c"]}}]}],
+      "subclassFeature":[{"name":"Fire School","className":"Mage","classSource":"HB","subclassShortName":"Fire","subclassSource":"HB","level":3,"source":"HB","entries":["Hot."]}],
+      "spell":[{"name":"Spark","source":"HB","level":1,"school":"V"},{"name":"Blaze","source":"HB","level":3,"school":"V"}]})");
+    dnd::Character c;
+    c.edition = 2014;
+    c.classes = {{"Mage", "Fire", 4, 6, 0}};
+    auto spells = dnd::subclassSpells(data, c);
+    CHECK(spells.size() == 1 && spells[0].name == "Spark" && spells[0].alwaysPrepared && spells[0].prepared &&
+          spells[0].level == 1 && spells[0].source == "Mage");
+    c.classes[0].level = 5;
+    CHECK(dnd::subclassSpells(data, c).size() == 2);
+    c.classes[0].subclass = "Fire School"; // the full name works too
+    CHECK(dnd::subclassSpells(data, c).size() == 2);
+    c.classes[0].subclass.clear();
+    CHECK(dnd::subclassSpells(data, c).empty());
+}

@@ -867,8 +867,16 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
             std::stable_sort(sf.begin(), sf.end(),
                              [](const json* a, const json* b) { return num(*a, "level") < num(*b, "level"); });
             for (const json* f : sf) sub.children.push_back(featureNode(*f));
+            json meta = json::object();
             if (s.contains("casterProgression") && s["casterProgression"].is_string())
-                sub.meta = json{{"caster", s["casterProgression"]}}.dump();
+                meta["caster"] = s["casterProgression"];
+            // The subclass's spells (domain, oath, specialist...): always prepared, by class level.
+            if (s.contains("additionalSpells") && s["additionalSpells"].is_array()) {
+                meta["spells"] = s["additionalSpells"];
+                meta["short"] = str(s, "shortName");
+                meta["name"] = str(s, "name");
+            }
+            if (!meta.empty()) sub.meta = meta.dump();
             r.body.push_back(std::move(sub));
         }
         if (!r.name.empty()) data.entries.push_back(std::move(r));

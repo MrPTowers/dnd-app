@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.19 - 2026-12-05
+
+- Characters: spells a subclass grants (an Armorer's Magic Missile, a Life cleric's Bless...) are added to the sheet as Always Prepared at the right class level, from the 5etools data, for both editions (#296).
+
 ## 0.38.18 - 2026-12-05
 
 - Cloud pages: the app now updates your cloud worker to the new version by itself. This brings Manage spells' spell details (spells.json, which gave a 404 before), spells from both editions and spellbook copies while the app is closed (#299).
