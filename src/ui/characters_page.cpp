@@ -155,6 +155,7 @@ void reload(SheetState& s) {
     CampaignStore& store = campaigns();
     s.generation = store.generation;
     s.characters = store.active() ? store.campaign->loadCharacters() : std::vector<dnd::Character>{};
+    for (auto& c : s.characters) c.snapshots = dnd::listSnapshots(c); // for the snapshot lists and the pages
     s.xpLeveling = store.active() && dnd::toLower(dnd::trim(store.campaign->property("leveling"))) == "xp";
     s.encumbrance = store.active() && dnd::toLower(dnd::trim(store.campaign->property("encumbrance"))) == "on";
     s.critDouble = store.active() && dnd::toLower(dnd::trim(store.campaign->property("crit"))) == "double";
@@ -1488,6 +1489,76 @@ void DrawSkills(SheetState& s, dnd::Character& c) {
     ImGui::EndTable();
     if (s.editing && ImGui::Checkbox("Jack of All Trades (half proficiency on other checks)", &c.jackOfAllTrades))
         markDirty(s);
+}
+
+// Snapshots: save the character as it is, then see what changed since, restore it (after saving the current
+// state as "Before restore") or delete it.
+void DrawSnapshots(SheetState& s, dnd::Character& c, std::size_t index) {
+    const Palette& p = palette();
+    static std::string label;
+    ImGui::TextUnformatted("Snapshots");
+    ImGui::TextColored(p.textMuted, "A copy of the sheet to compare with or go back to (before a level up, say).");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
+    ImGui::InputTextWithHint("##snaplabel", "Label (Before level 5)", &label);
+    ImGui::SameLine();
+    if (ui::PrimaryButton(ICON_FA_CAMERA " Save a snapshot")) {
+        std::string error;
+        if (c.file.empty())
+            Toast("Save the character first", ToastKind::Warning);
+        else if (dnd::saveSnapshot(c, dnd::trim(label).empty() ? "Snapshot" : dnd::trim(label), "", &error)) {
+            c.snapshots = dnd::listSnapshots(c);
+            Toast("Saved a snapshot of " + c.name, ToastKind::Success);
+            label.clear();
+        } else {
+            Toast("Couldn't save the snapshot: " + error, ToastKind::Error);
+        }
+    }
+    ImGui::Separator();
+    if (c.snapshots.empty()) ImGui::TextColored(p.textMuted, "No snapshots yet.");
+    const float width = ImGui::GetFontSize() * 30;
+    std::optional<std::size_t> restore, remove;
+    for (std::size_t i = 0; i < c.snapshots.size(); ++i) {
+        const auto& snap = c.snapshots[i];
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::TextUnformatted(snap.label.empty() ? "Snapshot" : snap.label.c_str());
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%s", snap.time.c_str());
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_FA_ROTATE_LEFT " Restore")) restore = i;
+        ui::Tooltip("Go back to this snapshot (the sheet as it is now is saved as a snapshot first)");
+        ImGui::SameLine();
+        if (ImGui::SmallButton(ICON_FA_TRASH)) remove = i;
+        ui::Tooltip("Delete this snapshot");
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        ImGui::TextColored(p.textMuted, "Since then: %s", snap.changes.empty() ? "no changes" : snap.changes.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::Separator();
+        ImGui::PopID();
+    }
+    if (restore) {
+        const auto snap = dnd::loadSnapshot(c.snapshots[*restore].file);
+        std::string error;
+        if (!snap)
+            Toast("Couldn't read that snapshot", ToastKind::Error);
+        else if (!dnd::saveSnapshot(c, "Before restore", "", &error))
+            Toast("Couldn't save the current sheet first: " + error, ToastKind::Error);
+        else {
+            const std::string when = c.snapshots[*restore].time;
+            c = dnd::restoredFromSnapshot(c, *snap);
+            c.snapshots = dnd::listSnapshots(c);
+            saveNow(s, c, index);
+            Toast("Restored " + c.name + " to " + when, ToastKind::Success);
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    if (remove) {
+        const std::string file = c.snapshots[*remove].file, what = c.snapshots[*remove].label;
+        ImGui::CloseCurrentPopup(); // the list is read again when it opens
+        ui::RequestConfirm("Delete the snapshot " + what + "?", "It can't be brought back.", "Delete", [file] {
+            std::error_code ec;
+            std::filesystem::remove(std::filesystem::u8path(file), ec);
+        });
+    }
 }
 
 // Character settings, like D&D Beyond's: optional rules for one character. The DM sets them here; the
@@ -3499,6 +3570,16 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
                        s.editing))
         s.editing = !s.editing;
     ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_CAMERA, "Snapshots: save the character as it is now, compare or restore later",
+                       !c.snapshots.empty())) {
+        c.snapshots = dnd::listSnapshots(c);
+        ImGui::OpenPopup("snapshots");
+    }
+    if (ImGui::BeginPopup("snapshots")) {
+        DrawSnapshots(s, c, index);
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
     ImGui::BeginDisabled(s.pdfPicker != nullptr || !pfd::settings::available());
     if (ui::IconButton(ICON_FA_FILE_PDF, "Export PDF: the sheet as a printable PDF (the DM's notes stay out)")) {
         s.pdfCharacter = c.name;
@@ -4417,6 +4498,13 @@ void CharactersTick() {
         if (result.initiative && !action.offline) SetEncounterInitiative(c.name, *result.initiative);
         if (!result.questTitle.empty() && !AddPlayerQuestNote(result.questTitle, c.name, result.questNote))
             result.summary.clear();
+        if (!result.snapshotLabel.empty()) {
+            std::string error;
+            if (dnd::saveSnapshot(c, result.snapshotLabel, "", &error))
+                c.snapshots = dnd::listSnapshots(c);
+            else
+                result.summary = "couldn't save a snapshot: " + error;
+        }
         if (!result.castSpell.empty() && !action.offline)
             for (const auto& spell : c.spells)
                 if (spell.name == result.castSpell) {

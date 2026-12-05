@@ -671,3 +671,30 @@ TEST(player_action_manage_custom) {
     CHECK(ok(R"({"op":"removeCustom","kind":"action","index":0})") && c.resources.empty() && c.features.size() == 1);
     CHECK(ok(R"({"op":"removeCustom","kind":"attack","index":0})") && c.attacks.empty());
 }
+
+TEST(player_sheet_snapshots) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "dnd_snapshot_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir / "Characters");
+    dnd::Character c;
+    c.name = "Icarus";
+    c.file = (dir / "Characters" / "Icarus.json").u8string();
+    c.classes = {{"Wizard", "", 4, 6, 0}};
+    c.maxHp = 24;
+    CHECK(dnd::saveSnapshot(c, "Before level 5", "2026-12-05 21:40"));
+    c.classes[0].level = 5;
+    c.maxHp = 31;
+    c.spells.push_back({"Fireball", 3, true, false, "Wizard", "", 0, 0, false, "", 0});
+    const auto list = dnd::listSnapshots(c);
+    CHECK(list.size() == 1 && list[0].label == "Before level 5" && list[0].time == "2026-12-05 21:40");
+    CHECK(list[0].changes.find("Wizard 4 -> 5") != std::string::npos &&
+          list[0].changes.find("added the spell Fireball") != std::string::npos);
+    const auto snap = dnd::loadSnapshot(list[0].file);
+    c.playerToken = "tok";
+    const dnd::Character back = dnd::restoredFromSnapshot(c, *snap);
+    CHECK(back.classes[0].level == 4 && back.maxHp == 24 && back.playerToken == "tok" && back.file == c.file);
+    const auto r = dnd::applyPlayerAction(c, R"({"op":"snapshot","label":"Before the dragon"})");
+    CHECK(r.valid && !r.changed && r.snapshotLabel == "Before the dragon");
+    fs::remove_all(dir);
+}

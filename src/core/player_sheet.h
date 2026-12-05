@@ -76,7 +76,20 @@ struct PlayerActionResult {
     bool rollWithoutEffects = false;    // a companion's roll: the character's active effects don't apply
     std::string questTitle, questNote;  // a note for the party's quest board (core/quests.h)
     bool rollHeals = false;             // hit dice on a short rest: the total heals the character
+    std::string snapshotLabel;          // save a snapshot of the character with this label ("" = no)
 };
+
+// Snapshots (CharacterSnapshot): the folder for a character's snapshots ("" before it has a file), saving
+// one (the file name is the time and label; an empty time is now), listing them newest first with what changed since
+// each, and reading one back. compareCharacters says what differs: "Wizard 4 -> 5; added the spell Fireball".
+std::string snapshotFolder(const Character& c);
+bool saveSnapshot(const Character& c, const std::string& label, const std::string& time, std::string* error = nullptr);
+std::vector<CharacterSnapshot> listSnapshots(const Character& c);
+std::optional<Character> loadSnapshot(const std::string& file);
+std::string compareCharacters(const Character& before, const Character& after);
+// Restoring: the snapshot's sheet, keeping what belongs to the current file (its path, the player's link and
+// note, the change log).
+Character restoredFromSnapshot(const Character& current, const Character& snapshot);
 
 // A player's change to their sheet: records what differs from `before` in c.playerChanges (with the
 // old values, for Undo). False when nothing changed. `summary` gets "max HP 24 -> 31; ...".

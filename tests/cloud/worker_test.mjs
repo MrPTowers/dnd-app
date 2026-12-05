@@ -276,6 +276,12 @@ test('manage custom', () => {
   assert.ok(applyAction(c, { op: 'removeCustom', kind: 'attack', index: 0 }) && !c.attacks.length);
 });
 
+test('snapshot requests wait for the app', () => {
+  const c = sheet('A').character;
+  assert.ok(applyAction(c, { op: 'snapshot', label: 'Before level 5' }));
+  assert.ok(!applyAction(c, { op: 'snapshot', label: 5 }));
+});
+
 test('edit mode changes only the fields it has', () => {
   const c = sheet('A').character;
   c.languages = ['Common']; c.abilities = [10, 10, 10, 10, 10, 10]; c.saveProficient = [false, false, false, false, false, false];

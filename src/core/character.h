@@ -212,6 +212,14 @@ struct CharacterChange {
     std::string before;  // JSON object: the changed character file keys as they were
 };
 
+// A saved copy of a character (before a level up or a big change), in "<DnD Toolbox>/Snapshots/<Name>/".
+struct CharacterSnapshot {
+    std::string file;    // absolute path
+    std::string time;    // "2026-12-05 21:40"
+    std::string label;   // "Before level 5"
+    std::string changes; // what changed since: "Wizard 4 -> 5; max HP 24 -> 31" ("" = nothing)
+};
+
 struct Character {
     int currentMaxHp() const { return std::max(1, maxHp + maxHpChange); } // with the temporary change
     static constexpr int kFormatVersion = 1;
@@ -290,7 +298,8 @@ struct Character {
     std::vector<CharacterChange> playerChanges; // newest last, at most kMaxPlayerChanges
     static constexpr std::size_t kMaxPlayerChanges = 30;
 
-    std::string file; // absolute path once loaded or saved (not stored)
+    std::string file;                         // absolute path once loaded or saved (not stored)
+    std::vector<CharacterSnapshot> snapshots; // not stored: the app lists them (newest first) for the pages
 
     // Derived values
     int level() const;             // total of all classes (at least 1)
