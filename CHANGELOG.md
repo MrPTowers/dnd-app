@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.41.1 - 2026-12-05
+
+- Session page: a "Previously on" card. It drafts a recap from the last session note: the DM's live notes plus what the app logged there (battles won, treasure, journeys, calendar events, downtime and in-game time). Dice rolls, HP and other table chatter are left out. You edit the draft in place. "Save to the note" keeps it in that note's "## Recap" section, and the card loads a saved recap instead of drafting a new one. "Share with players" turns it into a handout for everyone, with DM comments removed and links as plain text; sharing again updates the same handout. "Show now" pops it open on the players' pages and the Player View. Any session can be picked from the list (#304).
+- The Background tab's text boxes and the recap wrap long lines (#304).
+
 ## 0.40.3 - 2026-12-05
 
 - Downtime: crafting. Pick Crafting, search the 5etools items, and the project gets its days and gold for materials from the character's edition. Mundane items take 5 gp of progress a day in 2014 and one day per 10 gp of price in 2024, with half the price in materials either way. Magic items go by rarity: Common 5 days and 50 gp, Uncommon 10 days and 200 gp, Rare 50 days and 2,000 gp, Very rare 125 days and 20,000 gp, Legendary 250 days and 100,000 gp. That's Xanathar's workweeks in 2014 and the 2024 Dungeon Master's Guide days. Potions, scrolls and ammunition take half the time and cost, and several crafters split the days. The card names the tool the job needs (from the 2024 Player's Handbook tool lists, plus Arcana for magic items) and warns when the character isn't proficient with it. Artifacts and items without a price can't be planned; use Custom for those. The finished item goes into the character's inventory under its name, marked "Made in downtime" (#303).
