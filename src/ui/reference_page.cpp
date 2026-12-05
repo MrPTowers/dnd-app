@@ -108,6 +108,7 @@ struct Pin {
 
 // The Books tab's value for ReferencePageState::kind (the other tabs are RefKinds).
 constexpr int kBooksTab = 100;
+constexpr int kCollectionsTab = 101;
 
 // A viewer history step: an entry, or a place in the book reader (Back returns to it).
 struct HistoryItem {
@@ -353,7 +354,7 @@ std::vector<std::string> booksFor(const dnd::ReferenceData& data, dnd::RefKind k
 // "Add to..." for an entry: what fits its kind. Monsters go to the encounter, spells to the spell list, items
 // to the loot log or a character's inventory (asks how many first).
 bool HasAddTo(const dnd::RefEntry& e) {
-    return e.kind == dnd::RefKind::Monster || e.kind == dnd::RefKind::Spell ||
+    return CollectionsAvailable() || e.kind == dnd::RefKind::Monster || e.kind == dnd::RefKind::Spell ||
            (e.kind == dnd::RefKind::Item && campaigns().active());
 }
 
@@ -381,6 +382,7 @@ void DrawAddToItems(ToolContext& ctx, ReferencePageState& s, const dnd::RefEntry
                 Toast("Added " + e.name + " to the loot log", ToastKind::Success);
         }
     }
+    DrawAddToCollectionMenu(e); // any entry
 }
 
 // The quantity dialog for giving an item to a character; the player's page feed says the DM gave it.
@@ -742,20 +744,30 @@ void DrawReferencePage(ToolContext& ctx) {
         ICON_FA_VIRUS,         ICON_FA_HEART_PULSE, ICON_FA_PERSON_RUNNING, ICON_FA_SCALE_BALANCED,
         ICON_FA_PEOPLE_GROUP,  ICON_FA_HAT_WIZARD,  ICON_FA_MEDAL,          ICON_FA_SCROLL,
         ICON_FA_BOLT};
-    auto tabKind = [](int t) { return t == 0 ? static_cast<int>(dnd::RefKind::QuickRef) : t == 1 ? kBooksTab : t - 2; };
+    constexpr int kTabCount = dnd::kRefKindCount + 2;
+    auto tabKind = [](int t) {
+        return t == 0               ? static_cast<int>(dnd::RefKind::QuickRef)
+               : t == 1             ? kBooksTab
+               : t == kTabCount - 1 ? kCollectionsTab
+                                    : t - 2;
+    };
     auto tabName = [](int k) {
-        return std::string(k == kBooksTab ? "Books" : dnd::refKindName(static_cast<dnd::RefKind>(k)));
+        return std::string(k == kBooksTab         ? "Books"
+                           : k == kCollectionsTab ? "Collections"
+                                                  : dnd::refKindName(static_cast<dnd::RefKind>(k)));
     };
     std::vector<std::string> names;
-    for (int t = 0; t <= dnd::kRefKindCount; ++t) names.push_back(tabName(tabKind(t)));
+    for (int t = 0; t < kTabCount; ++t) names.push_back(tabName(tabKind(t)));
     const bool iconsOnly = !ui::TabNamesFit(names);
     if (ImGui::BeginTabBar("##ref_kinds", ImGuiTabBarFlags_FittingPolicyMixed)) {
-        for (int t = 0; t <= dnd::kRefKindCount; ++t) {
+        for (int t = 0; t < kTabCount; ++t) {
             const int k = tabKind(t);
             const bool select = k == kBooksTab ? s.selectBooksTab : s.scrollToSelection && k == s.kind;
             const ImGuiTabItemFlags flags = select ? ImGuiTabItemFlags_SetSelected : 0;
             const std::string name = tabName(k);
-            const char* icon = k == kBooksTab ? ICON_FA_BOOK : kindIcons[k];
+            const char* icon = k == kBooksTab         ? ICON_FA_BOOK
+                               : k == kCollectionsTab ? ICON_FA_LAYER_GROUP
+                                                      : kindIcons[k];
             const std::string label = (iconsOnly ? std::string(icon) : name) + "###kind" + std::to_string(k);
             const bool open = ImGui::BeginTabItem(label.c_str(), nullptr, flags);
             if (iconsOnly) ui::Tooltip(name.c_str());
@@ -789,6 +801,24 @@ void DrawReferencePage(ToolContext& ctx) {
             ImGui::EndTable();
         }
         DrawGiveDialog(s, data);
+        DrawCollectionDialogs();
+        return;
+    }
+    if (s.kind == kCollectionsTab) {
+        if (ImGui::BeginTable("##ref", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
+            ImGui::TableSetupColumn("list", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 18);
+            ImGui::TableSetupColumn("entry", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableNextColumn();
+            ImGui::BeginChild("##ref_left", ImVec2(0, ImGui::GetContentRegionAvail().y));
+            DrawCollectionsPanel(ctx);
+            ImGui::EndChild();
+            ImGui::TableNextColumn();
+            ImGui::BeginChild("##ref_right", ImVec2(0, ImGui::GetContentRegionAvail().y));
+            DrawCollectionView(ctx);
+            ImGui::EndChild();
+            ImGui::EndTable();
+        }
+        DrawCollectionDialogs();
         return;
     }
     if (ImGui::BeginTable("##ref", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
@@ -805,6 +835,7 @@ void DrawReferencePage(ToolContext& ctx) {
         ImGui::EndTable();
     }
     DrawGiveDialog(s, data);
+    DrawCollectionDialogs();
 }
 
 bool ReferenceHas(const std::string& name) {

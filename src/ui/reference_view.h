@@ -53,4 +53,12 @@ void OpenBookMark(const BookMark& mark);   // downloads the book first if needed
 void DrawBooksPanel(ToolContext& ctx);
 void DrawBookReader(ToolContext& ctx);
 
+// ---- Collections (the Reference's Collections tab, reference_collections.cpp) ----
+bool CollectionsAvailable(); // the vault is connected (collections live in the world folder)
+// "A collection" submenu for the Add to... menu: the collections (a tick on the ones that have it) and New.
+void DrawAddToCollectionMenu(const dnd::RefEntry& e);
+void DrawCollectionsPanel(ToolContext& ctx); // the list
+void DrawCollectionView(ToolContext& ctx);   // the one picked
+void DrawCollectionDialogs();                // the "New collection" dialog, once per frame
+
 } // namespace MyApp

@@ -902,6 +902,8 @@ void CharactersTick() {
                                      s.encumbrance, s.critDouble, itemData, wildShapesFor(s, c));
         if (!sheet.ownerJson.empty()) {
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "handouts", HandoutsPageJson(c.name));
+            // Reference collections shared with this character (everyone's come with the Player View).
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "collections", CollectionsPageJson(c.name));
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "suggestedDetails", suggestedDetailsFor(s, c).dump());
             // Item and weapon descriptions for the details panel (5etools text, by name).
             nlohmann::json itemText = nlohmann::json::object();

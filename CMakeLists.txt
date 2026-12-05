@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.43.4 LANGUAGES CXX)
+project(DND-App VERSION 0.43.5 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -68,6 +68,7 @@ add_library(dnd_core STATIC
     src/core/shop.cpp
     src/core/level_up.cpp
     src/core/books.cpp
+    src/core/collections.cpp
     src/core/reference.cpp
     src/core/tables.cpp
     src/core/worldgen.cpp
@@ -243,6 +244,7 @@ if(DND_BUILD_APP)
     src/ui/characters_roll_feed.cpp
     src/ui/characters_spells.cpp
         src/ui/reference_books.cpp
+        src/ui/reference_collections.cpp
         src/ui/reference_view.cpp
         src/ui/reference_page.cpp
         src/ui/print_cards.cpp
@@ -338,6 +340,7 @@ if(DND_BUILD_TESTS)
         tests/test_reorganize.cpp
         tests/test_shop.cpp
         tests/test_books.cpp
+        tests/test_collections.cpp
         tests/test_reference.cpp
         tests/test_tables.cpp
         tests/test_worldgen.cpp
