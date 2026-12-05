@@ -501,3 +501,13 @@ TEST(character_spell_scaling) {
     CHECK(dnd::scaledSpellDice("1d8", {"1d6", false}, 1, 2, 1) == "1d8+1d6");
     CHECK(dnd::scaledSpellDice("", fireball, 3, 5, 5).empty());
 }
+
+TEST(character_save_notes) {
+    dnd::Character c;
+    c.saveNotes = {"Advantage on Dexterity saving throws against effects you can see",
+                   "Advantage on saving throws against being frightened", "Disadvantage on CON saves"};
+    CHECK(dnd::saveNotesFor(c, dnd::Dex).size() == 2 && dnd::saveNotesFor(c, dnd::Con).size() == 2 &&
+          dnd::saveNotesFor(c, dnd::Wis).size() == 1);
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->saveNotes.size() == 3);
+}

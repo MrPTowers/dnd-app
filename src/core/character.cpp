@@ -503,6 +503,31 @@ std::vector<std::string> characterDefenses(const Character& c, int which) {
     return out;
 }
 
+std::vector<std::string> saveNotesFor(const Character& c, int ability) {
+    static const char* const full[] = {"strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"};
+    static const char* const abbr[] = {"str", "dex", "con", "int", "wis", "cha"};
+    const auto names = [](const std::string& lower, int i) {
+        const std::string a = abbr[i];
+        if (lower.find(full[i]) != std::string::npos) return true;
+        for (std::size_t at = lower.find(a); at != std::string::npos; at = lower.find(a, at + 1)) {
+            const bool before = at == 0 || !std::isalpha(static_cast<unsigned char>(lower[at - 1]));
+            const bool after =
+                at + a.size() >= lower.size() || !std::isalpha(static_cast<unsigned char>(lower[at + a.size()]));
+            if (before && after) return true;
+        }
+        return false;
+    };
+    std::vector<std::string> out;
+    if (ability < 0 || ability > 5) return out;
+    for (const auto& note : c.saveNotes) {
+        const std::string l = toLower(note);
+        bool any = false;
+        for (int i = 0; i < 6; ++i) any = any || names(l, i);
+        if (!any || names(l, ability)) out.push_back(note);
+    }
+    return out;
+}
+
 int damageAfterDefenses(const Character& c, int amount, const std::string& type, std::string* note) {
     if (note) note->clear();
     const std::string t = toLower(trim(type));
@@ -995,6 +1020,7 @@ std::string characterToJson(const Character& c) {
     if (!c.resistances.empty()) j["resistances"] = c.resistances;
     if (!c.immunities.empty()) j["immunities"] = c.immunities;
     if (!c.vulnerabilities.empty()) j["vulnerabilities"] = c.vulnerabilities;
+    if (!c.saveNotes.empty()) j["saveNotes"] = c.saveNotes;
 
     j["armorClass"] = c.armorClass;
     j["maxHp"] = c.maxHp;
@@ -1143,6 +1169,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
     read(j, "resistances", c.resistances);
     read(j, "immunities", c.immunities);
     read(j, "vulnerabilities", c.vulnerabilities);
+    read(j, "saveNotes", c.saveNotes);
 
     read(j, "armorClass", c.armorClass);
     read(j, "maxHp", c.maxHp);

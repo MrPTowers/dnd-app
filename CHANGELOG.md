@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.31 - 2026-12-05
+
+- Sheets: saving throw modifiers, such as Danger Sense's "Advantage on Dexterity saving throws against effects you can see". They come from the D&D Beyond import or edit mode and show under the saving throws on both sides. Rolling a save they can apply to offers advantage (or disadvantage): a small choice in the app, a confirm on the player page (#246).
+
 ## 0.38.30 - 2026-12-05
 
 - Spells: casts work out scaling from the spell's text. Upcasting adds the per-level dice (Fireball with a 4th-level slot rolls 9d6; Cure Wounds adds 2d8 per level). Cantrips grow at character levels 5, 11 and 17 (Fire Bolt 2d10 at level 5). This works in the app's Cast menu, which shows the dice per slot level, in the rolls the app makes for players' casts, and on the player page, whose damage box follows the slot last cast with (#245).

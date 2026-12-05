@@ -1211,6 +1211,8 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
 }
 
 // Saving throws in their own card: a filled circle for proficiency, click to roll.
+void EditList(SheetState& s, const char* label, std::vector<std::string>& list);
+
 void DrawSaves(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
     const char* names[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
@@ -1246,15 +1248,41 @@ void DrawSaves(SheetState& s, dnd::Character& c) {
             const bool clicked = ImGui::Selectable(label.c_str(), false, 0, ImVec2(em * 4.5f, 0));
             if (ClickedLeft(ImGui::CalcTextSize(names[i]).x + em * 0.3f))
                 OpenDetails(s, "rule", std::string("Save:") + names[i]);
+            else if (clicked && !dnd::saveNotesFor(c, static_cast<int>(i)).empty() && !ImGui::GetIO().KeyShift &&
+                     !ImGui::GetIO().KeyCtrl)
+                ImGui::OpenPopup("save_note"); // Danger Sense and the like: offer advantage
             else if (clicked)
                 roll(c, std::string(names[i]) + " save", d20(c.saveBonus(a)));
             ImGui::PopStyleColor();
+            if (ImGui::BeginPopup("save_note")) {
+                for (const auto& note : dnd::saveNotesFor(c, static_cast<int>(i)))
+                    ImGui::TextColored(p.info, ICON_FA_SHIELD_HALVED "  %s", note.c_str());
+                const int bonus = c.saveBonus(a) - s.d20Penalty;
+                const std::string b = bonus != 0 ? signedText(bonus) : "";
+                if (ImGui::Button("Advantage")) {
+                    roll(c, std::string(names[i]) + " save (advantage)", "2d20kh1" + b);
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Normal")) {
+                    roll(c, std::string(names[i]) + " save", "1d20" + b);
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Disadvantage")) {
+                    roll(c, std::string(names[i]) + " save (disadvantage)", "2d20kl1" + b);
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndPopup();
+            }
             ui::Tooltip(
                 (std::string("Click the number: saving throw") + kAdvantageTip + "\nClick the name: details").c_str());
             ImGui::PopID();
         }
         ImGui::EndTable();
     }
+    for (const auto& note : c.saveNotes) ImGui::TextColored(p.info, ICON_FA_SHIELD_HALVED "  %s", note.c_str());
+    if (s.editing) EditList(s, "Saving throw notes", c.saveNotes);
     ui::EndCard();
 }
 
