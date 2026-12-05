@@ -339,6 +339,28 @@ std::vector<WorldEvent> parseCalendarEvents(const std::string& markdown, const C
     return events;
 }
 
+std::optional<WorldEvent> questDeadline(const std::string& title, const std::string& notes, const Calendar& c) {
+    if (!c.valid()) return std::nullopt;
+    std::istringstream in(notes);
+    std::string line;
+    while (std::getline(in, line)) {
+        std::string t = trim(line);
+        while (!t.empty() && (t[0] == '-' || t[0] == '*' || t[0] == ' ')) t.erase(0, 1);
+        std::string lower = toLower(t);
+        if (lower.rfind("deadline", 0) != 0) continue;
+        const auto colon = t.find(':');
+        if (colon == std::string::npos) continue;
+        std::string date = trim(t.substr(colon + 1));
+        while (!date.empty() && (date.back() == '.' || date.back() == '*')) date.pop_back();
+        while (!date.empty() && (date[0] == '*' || date[0] == ' ')) date.erase(0, 1);
+        WorldEvent e;
+        if (!parseEventDate(date, c, e)) continue;
+        e.text = trim(title) + " (deadline)";
+        return e;
+    }
+    return std::nullopt;
+}
+
 std::string formatEventDate(const WorldEvent& e, const Calendar& c) {
     const std::string month = e.month >= 0 && e.month < static_cast<int>(c.months.size())
                                   ? c.months[static_cast<std::size_t>(e.month)].name

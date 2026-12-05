@@ -10,6 +10,7 @@
 #include <array>
 #include <istream>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -65,6 +66,11 @@ struct Weather {
 Weather startWeather(const std::string& climate, const std::string& season, Rng& rng);
 // The next day's weather: drifts from yesterday toward what the climate and season favour.
 Weather nextWeather(const Weather& previous, const std::string& climate, const std::string& season, Rng& rng);
+
+// Today's weather for the campaign file: "3,1,2,0" (temperature, wind, precipitation, fog), and back
+// (nullopt on bad input).
+std::string weatherToString(const Weather& w);
+std::optional<Weather> weatherFromString(const std::string& text);
 
 // ---- Names, hooks, rumors ------------------------------------------------------------------------
 

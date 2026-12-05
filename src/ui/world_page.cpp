@@ -4,6 +4,7 @@
 #include "core/calendar.h"
 #include "core/config.h"
 #include "core/note.h"
+#include "core/quests.h"
 #include "core/reorganize.h"
 #include "core/shop.h"
 #include "core/storage.h"
@@ -95,8 +96,12 @@ struct WorldPageState {
     std::string reminderLabel;
     int reminderMinutes = 60;
     int setYear = 1, setMonth = 0, setDay = 1, setHour = 8;
-    // Timeline: events in the calendar note's "## Events" section
+    // Timeline: events in the calendar note's "## Events" section (the world's), the campaign's
+    // schedule ("DnD Toolbox/Schedule.md": faction moves, plot events) and quest deadlines (Quests.md).
     std::vector<dnd::WorldEvent> events;
+    std::vector<dnd::WorldEvent> schedule, deadlines;
+    std::string scheduleKey; // campaign folder + vault generation they were read for
+    bool eventForCampaign = true;
     bool askEvent = false;
     dnd::WorldEvent eventDraft;
     bool eventYearly = true;
@@ -366,6 +371,8 @@ void DrawEncounters(ToolContext& ctx, WorldPageState& s) {
     SaveButton("enc_save", "Encounter - " + (biome.empty() ? std::string("any biome") : biome), lines);
 }
 
+void saveDate(const WorldPageState& s);
+
 // ---- Weather -----------------------------------------------------------------------------------
 
 void DrawWeather(ToolContext& ctx, WorldPageState& s) {
@@ -386,6 +393,7 @@ void DrawWeather(ToolContext& ctx, WorldPageState& s) {
                                         : dnd::nextWeather(s.days.back(), climate, season, ctx.rng));
         if (s.days.size() > 14) s.days.erase(s.days.begin());
         PushHistory("world", ICON_FA_CLOUD_SUN, "Weather", s.days.back().summary());
+        saveDate(s);
     }
     if (!s.days.empty()) {
         ImGui::SameLine();
@@ -585,10 +593,49 @@ void loadDate(WorldPageState& s) {
     s.dateFor = gen;
     s.now = camp.active() ? dnd::gameTimeFromString(camp.campaign->property("game-date"), s.calendar) : dnd::GameTime{};
     syncSeason(s);
+    // The saved weather ("climate|t,w,p,f").
+    if (camp.active()) {
+        const std::string saved = camp.campaign->property("weather");
+        if (const auto bar = saved.find('|'); bar != std::string::npos)
+            if (const auto w = dnd::weatherFromString(saved.substr(bar + 1));
+                w && (s.days.empty() || dnd::weatherToString(s.days.back()) != saved.substr(bar + 1))) {
+                s.climate = std::clamp(std::atoi(saved.c_str()), 0, static_cast<int>(dnd::kClimates.size()) - 1);
+                s.days = {*w};
+            }
+    }
 }
 
 void saveDate(const WorldPageState& s) {
-    if (campaigns().active()) campaigns().campaign->setProperty("game-date", dnd::gameTimeToString(s.now));
+    if (!campaigns().active()) return;
+    campaigns().campaign->setProperty("game-date", dnd::gameTimeToString(s.now));
+    // Today's weather and climate come back with the date.
+    if (!s.days.empty())
+        campaigns().campaign->setProperty("weather",
+                                          std::to_string(s.climate) + "|" + dnd::weatherToString(s.days.back()));
+}
+
+std::string schedulePath() { return campaigns().campaign->dataDir() + "/Schedule.md"; }
+
+// The campaign's schedule and its quests' deadlines, re-read when the vault or campaign changes.
+void loadSchedule(WorldPageState& s) {
+    if (!campaigns().active() || !vaultStore().ready() || !s.calendar.valid()) {
+        s.schedule.clear();
+        s.deadlines.clear();
+        s.scheduleKey.clear();
+        return;
+    }
+    const dnd::VaultIndex& vault = vaultStore().index();
+    const std::string key =
+        campaigns().campaign->folder() + "|" + std::to_string(vault.generation()) + "|" + std::to_string(s.calendarFor);
+    if (key == s.scheduleKey) return;
+    s.scheduleKey = key;
+    const auto text = dnd::readFile(schedulePath());
+    s.schedule = text ? dnd::parseCalendarEvents(*text, s.calendar) : std::vector<dnd::WorldEvent>{};
+    s.deadlines.clear();
+    if (const auto quests = vault.text(campaigns().campaign->folder() + "/Quests.md"))
+        for (const auto& q : dnd::parseQuestLog(*quests).quests)
+            if (q.status != "done" && q.status != "failed")
+                if (auto d = dnd::questDeadline(q.title, q.notes, s.calendar)) s.deadlines.push_back(*d);
 }
 
 // Moves the clock; rolls the weather for every new day and ends reminders that ran out.
@@ -597,15 +644,29 @@ void advanceClock(ToolContext& ctx, WorldPageState& s, long long minutes) {
     const long long before = dnd::toMinutes(s.now, s.calendar);
     const dnd::GameTime from = s.now;
     s.now = dnd::advance(s.now, minutes, s.calendar);
-    for (const auto& e : dnd::eventsPassed(s.events, from, s.now, s.calendar))
-        Toast(ICON_FA_FLAG "  " + e.text + " (" + dnd::formatEventDate(e, s.calendar) + ")", ToastKind::Info);
+    // Events that passed: the world's, the campaign's schedule and quest deadlines (as warnings); each
+    // also goes to the session log.
+    loadSchedule(s);
+    std::vector<std::string> logged;
+    const auto passed = [&](const std::vector<dnd::WorldEvent>& list, const char* icon, ToastKind kind) {
+        for (const auto& e : dnd::eventsPassed(list, from, s.now, s.calendar)) {
+            const std::string when = dnd::formatEventDate(e, s.calendar);
+            Toast(std::string(icon) + "  " + e.text + " (" + when + ")", kind);
+            logged.push_back("- " + when + ": " + e.text);
+        }
+    };
+    passed(s.events, ICON_FA_FLAG, ToastKind::Info);
+    passed(s.schedule, ICON_FA_CHESS_KNIGHT, ToastKind::Info);
+    passed(s.deadlines, ICON_FA_HOURGLASS_END, ToastKind::Warning);
+    if (!logged.empty() && campaigns().active()) AppendToSession("Calendar events", logged);
     const long long after = before + minutes;
     syncSeason(s);
     const long long newDays = after / 1440 - before / 1440;
-    if (!s.days.empty()) {
+    if (newDays > 0) { // every new day rolls the weather
         const std::string climate = dnd::kClimates[static_cast<std::size_t>(s.climate)];
         const std::string season =
             seasons()[static_cast<std::size_t>(std::clamp(s.season, 0, static_cast<int>(seasons().size()) - 1))];
+        if (s.days.empty()) s.days.push_back(dnd::startWeather(climate, season, ctx.rng));
         for (long long d = 0; d < std::min<long long>(newDays, 14); ++d) {
             s.days.push_back(dnd::nextWeather(s.days.back(), climate, season, ctx.rng));
             if (s.days.size() > 14) s.days.erase(s.days.begin());
@@ -713,7 +774,17 @@ void DrawEventEditor(WorldPageState& s) {
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (!ImGui::BeginPopupModal("Add event", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     dnd::WorldEvent& e = s.eventDraft;
-    ImGui::TextColored(palette().textMuted, "Saved into the \"Events\" list of %s", s.calendarPath.c_str());
+    const bool campaign = campaigns().active();
+    if (campaign) {
+        static const char* const kTargets[] = {"This campaign", "The world calendar"};
+        int target = s.eventForCampaign ? 0 : 1;
+        if (ui::SegmentedControl("##evtarget", kTargets, 2, &target)) s.eventForCampaign = target == 0;
+    }
+    const bool toCampaign = campaign && s.eventForCampaign;
+    ImGui::TextColored(palette().textMuted, "%s",
+                       toCampaign
+                           ? "Saved into the campaign's DnD Toolbox/Schedule.md (only this campaign)"
+                           : ("Saved into the \"Events\" list of " + s.calendarPath + " (every campaign)").c_str());
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     ImGui::InputTextWithHint("##text", "Festival of Light, the ritual completes...", &e.text);
@@ -746,7 +817,19 @@ void DrawEventEditor(WorldPageState& s) {
         event.text = dnd::trim(event.text);
         if (s.eventYearly) event.year = 0;
         const dnd::VaultIndex& vault = vaultStore().index();
-        if (const auto text = vault.text(s.calendarPath)) {
+        if (toCampaign) {
+            const std::string path = schedulePath();
+            std::string current = dnd::readFile(path).value_or(
+                "# Schedule\n\nThe campaign's planned events (faction moves, plot events), one per line: "
+                "\"- Month day, year: what happens\" (leave out the year for every year).\n");
+            std::string error;
+            if (dnd::writeFileAtomic(path, dnd::calendarNoteWithEvent(current, event, s.calendar), &error)) {
+                s.schedule.push_back(event);
+                Toast("Added " + event.text + " on " + dnd::formatEventDate(event, s.calendar), ToastKind::Success);
+            } else {
+                Toast("Couldn't save: " + error, ToastKind::Error);
+            }
+        } else if (const auto text = vault.text(s.calendarPath)) {
             std::string error;
             if (dnd::writeFileAtomic(vault.absolutePath(s.calendarPath),
                                      dnd::calendarNoteWithEvent(*text, event, s.calendar), &error)) {
@@ -918,17 +1001,40 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
         s.eventYearly = true;
         s.askEvent = true;
     }
-    ui::Tooltip("Add an event to the calendar note (festivals, deadlines, plot events)");
-    const auto upcoming = dnd::upcomingEvents(s.events, s.now, 30, s.calendar);
+    ui::Tooltip("Add an event: to the campaign's schedule (faction moves, plot events) or the world calendar "
+                "(festivals). Quest deadlines come from a \"Deadline: Celis 20, 3\" line in a quest.");
+    loadSchedule(s);
+    struct Upcoming {
+        int days;
+        dnd::WorldEvent event;
+        const char* icon;
+        const char* tip;
+    };
+    std::vector<Upcoming> upcoming;
+    const auto add = [&](const std::vector<dnd::WorldEvent>& list, const char* icon, const char* tip) {
+        for (const auto& [days, e] : dnd::upcomingEvents(list, s.now, 30, s.calendar))
+            upcoming.push_back({days, e, icon, tip});
+    };
+    add(s.events, ICON_FA_FLAG, "World calendar");
+    add(s.schedule, ICON_FA_CHESS_KNIGHT, "Campaign schedule");
+    add(s.deadlines, ICON_FA_HOURGLASS_END, "Quest deadline");
+    std::stable_sort(upcoming.begin(), upcoming.end(),
+                     [](const Upcoming& a, const Upcoming& b) { return a.days < b.days; });
     if (upcoming.empty())
-        ImGui::TextColored(p.textMuted, s.events.empty() ? "No events yet: add festivals or plot deadlines with +."
-                                                         : "Nothing in the next 30 days.");
-    for (const auto& [days, e] : upcoming) {
-        ImGui::TextColored(days == 0 ? p.accent : p.textMuted, "%s",
-                           days == 0 ? "Today"
-                                     : (days == 1 ? "Tomorrow" : ("In " + std::to_string(days) + " days")).c_str());
+        ImGui::TextColored(p.textMuted, s.events.empty() && s.schedule.empty() && s.deadlines.empty()
+                                            ? "No events yet: add faction moves, festivals or plot events with +."
+                                            : "Nothing in the next 30 days.");
+    for (const auto& u : upcoming) {
+        ImGui::PushID(&u);
+        ImGui::TextColored(u.icon == std::string(ICON_FA_HOURGLASS_END) ? p.warning : p.textMuted, "%s", u.icon);
+        ui::Tooltip(u.tip);
         ImGui::SameLine();
-        ImGui::Text("%s: %s", dnd::formatEventDate(e, s.calendar).c_str(), e.text.c_str());
+        ImGui::TextColored(
+            u.days == 0 ? p.accent : p.textMuted, "%s",
+            u.days == 0 ? "Today" : (u.days == 1 ? "Tomorrow" : ("In " + std::to_string(u.days) + " days")).c_str());
+        ImGui::SameLine();
+        ImGui::Text("%s: %s", dnd::formatEventDate(u.event, s.calendar).c_str(), u.event.text.c_str());
+        ImGui::PopID();
     }
     DrawEventEditor(s);
     DrawCalendarEditor(s);

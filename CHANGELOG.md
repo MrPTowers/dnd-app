@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.40.1 - 2026-12-05
+
+- World page calendar: a campaign schedule and quest deadlines. The upcoming events list now combines three sources, each with its own icon. World events still come from the calendar note. The campaign's own planned events (faction moves, plot events) are kept in the campaign's DnD Toolbox/Schedule.md, so they never go into the shared world. Quest deadlines come from a "Deadline: Celis 20, 3" line in a quest's notes (finished and failed quests are skipped). The + dialog asks whether an event belongs to this campaign or to the world calendar. When the clock passes an event, a toast says so (deadlines as warnings) and a "Calendar events" entry goes to the session log (#301).
+- Weather keeps going: every new day on the clock rolls the weather, even if none was rolled before. Today's weather and the climate are saved with the campaign's date and come back when the app restarts (#301).
+
 ## 0.39.11 - 2026-12-05
 
 - Characters: a Background tab, like D&D Beyond's, in the app and on the player page. Filter chips (All, Background, Characteristics, Appearance) narrow it down. It shows the background with its feature, a characteristics grid (alignment, faith, gender, hair, eyes, skin, size, age, height, weight), personality traits, ideals, bonds and flaws, appearance, organizations, allies, enemies and the backstory. The player edits it on their page, and it saves as they type. "+ Add" picks a line from the background's suggested characteristics tables (2014 backgrounds; 2024 backgrounds have no tables, so you type your own). Other players see only the characteristics and the appearance. D&D Beyond imports now fill this tab instead of adding these sections to the notes; characters imported before this keep them in their notes until they are imported again. The PDF sheet prints the Background section too (#238).
