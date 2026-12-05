@@ -108,8 +108,7 @@ struct ReferencePageState {
     int kind = static_cast<int>(dnd::RefKind::QuickRef);
     int edition = 0; // 0 both, 1 = 2014, 2 = 2024
     std::string query;
-    std::vector<std::string> books; // empty = any
-    std::map<std::string, std::string> filters;
+    std::map<int, std::map<std::string, dnd::RefFacet>> facets; // per kind: "school" -> included / excluded values
     // Viewer history ("kind|name|source" entries).
     std::vector<ReferenceLink> history;
     int position = -1;
@@ -169,51 +168,103 @@ const dnd::RefEntry* current(const ReferencePageState& s, const dnd::ReferenceDa
     return data.find(link.kind, link.name, link.source, prefer2024);
 }
 
-// Filter options per kind: key, label, values.
-struct FilterDef {
-    const char* key;
-    const char* label;
-};
-
-std::vector<FilterDef> filtersFor(dnd::RefKind kind) {
-    switch (kind) {
-    case dnd::RefKind::Spell: return {{"level", "Level"}, {"school", "School"}, {"class", "Class"}};
-    case dnd::RefKind::Item: return {{"rarity", "Rarity"}, {"type", "Type"}};
-    case dnd::RefKind::Monster: return {{"cr", "CR"}, {"type", "Type"}};
-    case dnd::RefKind::Rule: return {{"type", "Type"}};
-    case dnd::RefKind::Feat: return {{"category", "Category"}};
-    case dnd::RefKind::QuickRef: return {{"section", "Section"}};
-    default: return {};
-    }
-}
-
-// Distinct values of a filter for a kind (classes are split on commas).
-std::vector<std::string> filterValues(const dnd::ReferenceData& data, dnd::RefKind kind, const std::string& key) {
+// Distinct values of a facet for a kind, in a sensible order (levels and CRs by number, sizes by size).
+std::vector<std::string> facetValues(const dnd::ReferenceData& data, dnd::RefKind kind, const std::string& key) {
     std::set<std::string> values;
-    for (const auto& e : data.entries) {
-        if (e.kind != kind) continue;
-        const auto it = e.filters.find(key);
-        if (it == e.filters.end() || it->second.empty()) continue;
-        if (key == "class") {
-            std::size_t start = 0;
-            while (start < it->second.size()) {
-                const auto comma = it->second.find(',', start);
-                values.insert(dnd::trim(
-                    it->second.substr(start, comma == std::string::npos ? std::string::npos : comma - start)));
-                if (comma == std::string::npos) break;
-                start = comma + 1;
-            }
-        } else {
-            values.insert(it->second);
-        }
-    }
+    for (const auto& e : data.entries)
+        if (e.kind == kind)
+            for (auto& v : dnd::refFacetValues(e, key)) values.insert(std::move(v));
     std::vector<std::string> out(values.begin(), values.end());
     if (key == "level" || key == "cr")
         std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) {
             auto v = [](const std::string& x) { return x == "Cantrip" ? 0.0 : std::max(0.0, dnd::challengeValue(x)); };
             return v(a) < v(b);
         });
+    if (key == "size") {
+        static const std::vector<std::string> order = {"Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"};
+        std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) {
+            const auto ia = std::find(order.begin(), order.end(), a) - order.begin();
+            const auto ib = std::find(order.begin(), order.end(), b) - order.begin();
+            return ia != ib ? ia < ib : a < b;
+        });
+    }
+    if (key == "rarity") {
+        static const std::vector<std::string> order = {"none",      "common",   "uncommon", "rare",   "very rare",
+                                                       "legendary", "artifact", "varies",   "unknown"};
+        std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) {
+            const auto ia = std::find(order.begin(), order.end(), dnd::toLower(a)) - order.begin();
+            const auto ib = std::find(order.begin(), order.end(), dnd::toLower(b)) - order.begin();
+            return ia != ib ? ia < ib : a < b;
+        });
+    }
     return out;
+}
+
+int activeFacetCount(const std::map<std::string, dnd::RefFacet>& facets) {
+    int n = 0;
+    for (const auto& [key, f] : facets) n += static_cast<int>(f.include.size() + f.exclude.size());
+    return n;
+}
+
+// One facet group, 5etools style: a pill per value that cycles off -> include -> exclude, and All / Clear /
+// None / Default buttons (plus AND / OR for groups whose entries can have several values).
+void DrawFacetGroup(const char* label, bool list, const std::vector<std::string>& values, dnd::RefFacet& f) {
+    const Palette& p = palette();
+    ImGui::PushID(label);
+    ui::SectionLabel(label);
+    ImGui::SameLine();
+    if (ImGui::SmallButton("All")) {
+        f.include = values;
+        f.exclude.clear();
+    }
+    ui::Tooltip("Include every value");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Clear")) f = dnd::RefFacet{};
+    ui::Tooltip("No filter on this group");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("None")) {
+        f.include.clear();
+        f.exclude = values;
+    }
+    ui::Tooltip("Exclude every value");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Default")) f = dnd::RefFacet{};
+    ui::Tooltip("Back to the default (everything shown)");
+    if (list) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(f.matchAll ? "AND" : "OR")) f.matchAll = !f.matchAll;
+        ui::Tooltip(f.matchAll ? "Entries must have every included value (click for any)"
+                               : "Entries need any included value (click for all)");
+    }
+    const float right = ImGui::GetContentRegionMax().x;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const std::string& v = values[i];
+        const bool in = std::find(f.include.begin(), f.include.end(), v) != f.include.end();
+        const bool out = std::find(f.exclude.begin(), f.exclude.end(), v) != f.exclude.end();
+        const float w = ImGui::CalcTextSize(v.c_str()).x + ImGui::GetStyle().FramePadding.x * 2;
+        if (i > 0) {
+            ImGui::SameLine();
+            if (ImGui::GetCursorPosX() + w > right) ImGui::NewLine();
+        }
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::PushStyleColor(ImGuiCol_Button, in    ? ImVec4(p.accent.x, p.accent.y, p.accent.z, 0.55f)
+                                               : out ? ImVec4(p.danger.x, p.danger.y, p.danger.z, 0.55f)
+                                                     : p.surfaceHover);
+        if (ImGui::SmallButton(v.c_str())) {
+            if (in) { // include -> exclude
+                f.include.erase(std::remove(f.include.begin(), f.include.end(), v), f.include.end());
+                f.exclude.push_back(v);
+            } else if (out) { // exclude -> off
+                f.exclude.erase(std::remove(f.exclude.begin(), f.exclude.end(), v), f.exclude.end());
+            } else {
+                f.include.push_back(v);
+            }
+        }
+        ImGui::PopStyleColor();
+        ImGui::PopID();
+    }
+    ImGui::Spacing();
+    ImGui::PopID();
 }
 
 std::vector<std::string> booksFor(const dnd::ReferenceData& data, dnd::RefKind kind) {
@@ -236,31 +287,53 @@ void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
     ui::SegmentedControl("ref_edition", editions, 3, &s.edition);
     ui::Tooltip("2024 hides older entries that were reprinted in a 2024 book");
     ImGui::SameLine();
-    const auto books = booksFor(data, kind);
-    std::string summary = s.books.empty() ? "All books" : std::to_string(s.books.size()) + " books";
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    if (ImGui::BeginCombo("##books", summary.c_str(), ImGuiComboFlags_HeightLarge)) {
-        if (ImGui::Selectable("All books", s.books.empty())) s.books.clear();
-        for (const auto& b : books) {
-            bool on = std::find(s.books.begin(), s.books.end(), b) != s.books.end();
-            if (ImGui::Checkbox(b.c_str(), &on)) {
-                if (on)
-                    s.books.push_back(b);
-                else
-                    s.books.erase(std::remove(s.books.begin(), s.books.end(), b), s.books.end());
-            }
-        }
-        ImGui::EndCombo();
+    auto& facets = s.facets[s.kind];
+    const int active = activeFacetCount(facets);
+    const std::string filterLabel =
+        std::string(ICON_FA_FILTER "  Filters") + (active ? " (" + std::to_string(active) + ")" : "") + "###filters";
+    if (ImGui::Button(filterLabel.c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup("ref_filters");
+    const ImVec2 belowFilters(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 2);
+    ui::Tooltip("Filter by book and by kind-specific facets. Click a value to include it, again to exclude it.\n"
+                "The search box also takes tags: school:evocation cr:5 damage:fire source:XPHB");
+    ImGui::SetNextWindowSizeConstraints(ImVec2(ImGui::GetFontSize() * 30, 0),
+                                        ImVec2(ImGui::GetFontSize() * 46, ImGui::GetMainViewport()->Size.y * 0.8f));
+    ImGui::SetNextWindowPos(belowFilters, ImGuiCond_Appearing);
+    if (ImGui::BeginPopup("ref_filters")) {
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 44);
+        if (ImGui::SmallButton(ICON_FA_ROTATE_LEFT " Reset all")) facets.clear();
+        ImGui::Separator();
+        DrawFacetGroup("Source", false, booksFor(data, kind), facets["source"]);
+        for (const auto& d : dnd::refFacets(kind))
+            DrawFacetGroup(d.label, d.list, facetValues(data, kind, d.key), facets[d.key]);
+        ImGui::PopTextWrapPos();
+        ImGui::EndPopup();
     }
-    for (const auto& f : filtersFor(kind)) {
-        std::string& value = s.filters[f.key];
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        const std::string preview = value.empty() ? std::string("Any ") + dnd::toLower(f.label) : value;
-        if (ImGui::BeginCombo((std::string("##f_") + f.key).c_str(), preview.c_str(), ImGuiComboFlags_HeightLarge)) {
-            if (ImGui::Selectable((std::string("Any ") + dnd::toLower(f.label)).c_str(), value.empty())) value.clear();
-            for (const auto& v : filterValues(data, kind, f.key))
-                if (ImGui::Selectable(v.c_str(), v == value)) value = v;
-            ImGui::EndCombo();
+    // The active filters as chips (x removes one).
+    if (active) {
+        std::map<std::string, std::string> labels = {{"source", "Source"}};
+        for (const auto& d : dnd::refFacets(kind)) labels[d.key] = d.label;
+        int n = 0;
+        for (auto& [key, f] : facets) {
+            for (int pass = 0; pass < 2; ++pass) {
+                auto& list = pass == 0 ? f.include : f.exclude;
+                for (std::size_t i = 0; i < list.size(); ++i) {
+                    const std::string text = labels[key] + (pass == 0 ? ": " : ": not ") + list[i];
+                    if (n++ > 0) {
+                        ImGui::SameLine();
+                        if (ImGui::GetCursorPosX() + ImGui::CalcTextSize(text.c_str()).x + ImGui::GetFontSize() * 2 >
+                            ImGui::GetContentRegionMax().x)
+                            ImGui::NewLine();
+                    }
+                    bool closed = false;
+                    ImGui::PushID(n);
+                    ui::Chip(text.c_str(), pass == 0 ? p.accent : p.danger, true, &closed);
+                    ImGui::PopID();
+                    if (closed) {
+                        list.erase(list.begin() + static_cast<std::ptrdiff_t>(i));
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -281,13 +354,11 @@ void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
     }
 
     const int edition = s.edition == 1 ? 2014 : s.edition == 2 ? 2024 : 0;
-    std::map<std::string, std::string> active;
-    for (const auto& f : filtersFor(kind)) active[f.key] = s.filters[f.key];
-    const auto results = dnd::searchReference(data, kind, dnd::trim(s.query), edition, s.books, active);
+    const auto results = dnd::searchReferenceFacets(data, kind, dnd::trim(s.query), edition, facets);
     ImGui::TextColored(p.textMuted, "%zu results", results.size());
     const dnd::RefEntry* selected = current(s, data);
     // Quick reference without a search: topics grouped by section, in book order.
-    if (kind == dnd::RefKind::QuickRef && dnd::trim(s.query).empty() && active["section"].empty()) {
+    if (kind == dnd::RefKind::QuickRef && dnd::trim(s.query).empty() && active == 0) {
         ui::BeginPanel("##sections", ImVec2(0, 0));
         std::map<int, std::string> sections; // book order -> name
         for (const auto* e : results) sections.emplace(e->sectionOrder, e->section);

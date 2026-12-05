@@ -394,6 +394,29 @@ void addSpells(ReferenceData& data, const json& file, std::map<std::string, std:
         r.filters["school"] = school;
         r.filters["class"] = classList;
         if (ritual) r.filters["ritual"] = "Yes";
+        // Facets for the filter panel (lists are joined with ", ").
+        std::vector<std::string> comps;
+        if (s.contains("components") && s["components"].is_object()) {
+            const json& c = s["components"];
+            if (c.value("v", false)) comps.emplace_back("Verbal");
+            if (c.value("s", false)) comps.emplace_back("Somatic");
+            if (c.contains("m")) comps.emplace_back("Material");
+            if (c.value("r", false)) comps.emplace_back("Royalty");
+        }
+        r.filters["components"] = join(comps);
+        const auto words = [&s](const char* key) {
+            std::vector<std::string> out;
+            for (const auto& v : s.value(key, json::array()))
+                if (v.is_string()) out.push_back(capitalize(v.get<std::string>()));
+            return join(out);
+        };
+        r.filters["damage"] = words("damageInflict");
+        r.filters["conditions"] = words("conditionInflict");
+        bool concentration = false;
+        for (const auto& d : s.value("duration", json::array()))
+            if (d.is_object() && d.value("concentration", false)) concentration = true;
+        r.filters["concentration"] = concentration ? "Yes" : "No";
+        if (!ritual) r.filters["ritual"] = "No";
         data.entries.push_back(std::move(r));
     }
 }
@@ -491,6 +514,7 @@ void addItems(ReferenceData& data, const json& j, const char* key) {
             if (i.contains("ac")) r.facts.emplace_back("Armor Class", std::to_string(num(i, "ac")));
             r.filters["rarity"] = rarity;
             r.filters["type"] = type;
+            r.filters["attunement"] = attune.empty() ? "No attunement" : "Requires attunement";
             data.entries.push_back(std::move(r));
         }
     }
@@ -566,6 +590,17 @@ void addSimple(ReferenceData& data, const json& j, const char* key, RefKind kind
                 if (p.contains("other") && p["other"].is_string()) pre.push_back(p["other"].get<std::string>());
                 if (!pre.empty()) r.facts.emplace_back("Prerequisite", join(pre));
                 r.filters["pre"] = p.dump(); // the raw prerequisite (level up checks who qualifies)
+                std::vector<std::string> kinds;
+                if (p.contains("level")) kinds.emplace_back("Level");
+                if (p.contains("ability")) kinds.emplace_back("Ability score");
+                if (p.contains("spellcasting") || p.contains("spellcasting2020")) kinds.emplace_back("Spellcasting");
+                if (p.contains("race")) kinds.emplace_back("Ancestry");
+                if (p.contains("feat")) kinds.emplace_back("Feat");
+                if (p.contains("proficiency")) kinds.emplace_back("Proficiency");
+                if (p.contains("background")) kinds.emplace_back("Background");
+                if (p.contains("other") || p.contains("otherSummary")) kinds.emplace_back("Other");
+                if (kinds.empty()) kinds.emplace_back("Other");
+                r.filters["prereq"] = join(kinds);
             }
             if (e.contains("ability") && e["ability"].is_array()) {
                 r.filters["ability"] = e["ability"].dump();
@@ -589,6 +624,36 @@ void addSimple(ReferenceData& data, const json& j, const char* key, RefKind kind
                 if (!parts.empty()) r.facts.emplace_back("Ability Score Increase", join(parts));
             }
             if (e.value("repeatable", false)) r.filters["repeatable"] = "1";
+            if (!r.filters.count("prereq") || r.filters["prereq"].empty()) r.filters["prereq"] = "None";
+            // Ability score increases offered (fixed or a choice).
+            std::set<std::string> abilities;
+            for (const auto& a : e.value("ability", json::array())) {
+                if (!a.is_object()) continue;
+                for (auto it2 = a.begin(); it2 != a.end(); ++it2)
+                    if (it2.value().is_number() && it2.key() != "max") abilities.insert(abilityName(it2.key()));
+                const json choose = a.value("choose", json::object());
+                if (choose.is_object())
+                    for (const auto& k : choose.value("from", json::array()))
+                        if (k.is_string()) abilities.insert(abilityName(k.get<std::string>()));
+            }
+            r.filters["abilityBonus"] = join(std::vector<std::string>(abilities.begin(), abilities.end()));
+            // What else it gives.
+            static const std::pair<const char*, const char*> benefits[] = {
+                {"skillProficiencies", "Skill proficiency"},
+                {"toolProficiencies", "Tool proficiency"},
+                {"languageProficiencies", "Language"},
+                {"weaponProficiencies", "Weapon proficiency"},
+                {"armorProficiencies", "Armor proficiency"},
+                {"savingThrowProficiencies", "Saving throw"},
+                {"expertise", "Expertise"},
+                {"additionalSpells", "Spells"},
+                {"resist", "Damage resistance"},
+                {"senses", "Senses"},
+                {"skillToolLanguageProficiencies", "Skill or tool proficiency"}};
+            std::vector<std::string> gives;
+            for (const auto& [key, label] : benefits)
+                if (e.contains(key)) gives.emplace_back(label);
+            r.filters["benefits"] = join(gives);
         }
         if (kind == RefKind::Background) {
             // 2024: "Ability Scores: Constitution, Wisdom, Charisma" (from the weighted choice).
@@ -1111,6 +1176,11 @@ void addMonsters(ReferenceData& data, const std::vector<Monster>& monsters) {
         r.filters["cr"] = m.challenge;
         const std::string type = m.sizeType.substr(m.sizeType.find(' ') + 1);
         r.filters["type"] = type.substr(0, type.find(' '));
+        r.filters["size"] = m.sizeType.substr(0, m.sizeType.find(' '));
+        std::vector<std::string> places;
+        places.reserve(m.environments.size());
+        for (const auto& env : m.environments) places.push_back(capitalize(env));
+        r.filters["environment"] = join(places);
         added.push_back(std::move(r));
     }
     data.entries.erase(std::remove_if(data.entries.begin(), data.entries.end(),
@@ -1188,25 +1258,140 @@ ReferenceData loadReference(const std::string& dir) {
     return data;
 }
 
-std::vector<const RefEntry*> searchReference(const ReferenceData& data, RefKind kind, const std::string& query,
-                                             int edition, const std::vector<std::string>& books,
-                                             const std::map<std::string, std::string>& filters) {
+std::vector<RefFacetDef> refFacets(RefKind kind) {
+    switch (kind) {
+    case RefKind::Spell:
+        return {{"level", "Level", false},
+                {"school", "School", false},
+                {"class", "Class", true},
+                {"components", "Components", true},
+                {"damage", "Damage type", true},
+                {"conditions", "Conditions", true},
+                {"concentration", "Concentration", false},
+                {"ritual", "Ritual", false}};
+    case RefKind::Item:
+        return {{"type", "Type", false}, {"rarity", "Rarity", false}, {"attunement", "Attunement", false}};
+    case RefKind::Monster:
+        return {{"cr", "CR", false},
+                {"type", "Type", false},
+                {"size", "Size", false},
+                {"environment", "Environment", true}};
+    case RefKind::Rule: return {{"type", "Type", false}};
+    case RefKind::Feat:
+        return {{"category", "Category", false},
+                {"abilityBonus", "Ability bonus", true},
+                {"prereq", "Prerequisite", true},
+                {"benefits", "Benefits", true}};
+    case RefKind::QuickRef: return {{"section", "Section", false}};
+    default: return {};
+    }
+}
+
+std::vector<std::string> refFacetValues(const RefEntry& e, const std::string& key) {
+    if (key == "source") return {e.source};
+    const auto it = e.filters.find(key);
+    if (it == e.filters.end() || it->second.empty()) return {};
+    const auto defs = refFacets(e.kind);
+    const bool list =
+        std::any_of(defs.begin(), defs.end(), [&key](const RefFacetDef& d) { return d.list && key == d.key; });
+    if (!list) return {it->second};
+    std::vector<std::string> out;
+    std::size_t start = 0;
+    while (start < it->second.size()) {
+        const auto comma = it->second.find(',', start);
+        const std::string v =
+            trim(it->second.substr(start, comma == std::string::npos ? std::string::npos : comma - start));
+        if (!v.empty()) out.push_back(v);
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return out;
+}
+
+RefQuery parseRefQuery(const std::string& query, RefKind kind) {
+    RefQuery q;
+    const auto defs = refFacets(kind);
+    std::vector<std::string> words;
+    std::string word;
+    bool quoted = false;
+    for (const char c : query) {
+        if (c == '"') {
+            quoted = !quoted;
+        } else if (c == ' ' && !quoted) {
+            if (!word.empty()) words.push_back(word);
+            word.clear();
+        } else {
+            word += c;
+        }
+    }
+    if (!word.empty()) words.push_back(word);
+    for (const auto& w : words) {
+        const auto colon = w.find(':');
+        if (colon != std::string::npos && colon > 0 && colon + 1 < w.size()) {
+            const std::string key = toLower(w.substr(0, colon));
+            std::string found;
+            if (key == "source" || key == "book") found = "source";
+            for (const auto& d : defs)
+                if (key == toLower(d.key) || key == toLower(d.label)) found = d.key;
+            if (!found.empty()) {
+                q.tags.emplace_back(found, w.substr(colon + 1));
+                continue;
+            }
+        }
+        q.text += (q.text.empty() ? "" : " ") + w;
+    }
+    return q;
+}
+
+std::vector<const RefEntry*> searchReferenceFacets(const ReferenceData& data, RefKind kind, const std::string& query,
+                                                   int edition, const std::map<std::string, RefFacet>& facets) {
+    const RefQuery q = parseRefQuery(query, kind);
+    const auto defs = refFacets(kind);
+    const auto hasValue = [](const std::vector<std::string>& have, const std::string& v) {
+        return std::any_of(have.begin(), have.end(), [&v](const std::string& h) { return equalsIgnoreCase(h, v); });
+    };
     std::vector<const RefEntry*> out;
     for (const auto& e : data.entries) {
         if (e.kind != kind) continue;
-        if (!query.empty() && !containsIgnoreCase(e.name, query)) continue;
         if (edition == 2014 && e.edition() == 2024) continue;
         if (edition == 2024 && e.reprinted) continue;
-        if (!books.empty() && std::find(books.begin(), books.end(), e.source) == books.end()) continue;
+        if (!q.text.empty() && !containsIgnoreCase(e.name, q.text)) {
+            // D&D Beyond style: the search also finds a type, rarity, school, damage type... by its name.
+            bool tagged = false;
+            for (const auto& d : defs)
+                if (hasValue(refFacetValues(e, d.key), q.text)) tagged = true;
+            if (!tagged) continue;
+        }
         bool ok = true;
-        for (const auto& [key, wanted] : filters) {
-            if (wanted.empty()) continue;
-            const auto it = e.filters.find(key);
-            const std::string have = it == e.filters.end() ? "" : it->second;
-            if (key == "class" ? !containsIgnoreCase(have, wanted) : !equalsIgnoreCase(have, wanted)) ok = false;
+        for (const auto& [key, value] : q.tags)
+            if (!hasValue(refFacetValues(e, key), value)) ok = false;
+        for (const auto& [key, f] : facets) {
+            if (!ok) break;
+            if (f.include.empty() && f.exclude.empty()) continue;
+            const auto have = refFacetValues(e, key);
+            for (const auto& x : f.exclude)
+                if (hasValue(have, x)) ok = false;
+            if (!f.include.empty()) {
+                const auto n = std::count_if(f.include.begin(), f.include.end(),
+                                             [&](const std::string& v) { return hasValue(have, v); });
+                if (f.matchAll ? n != static_cast<long>(f.include.size()) : n == 0) ok = false;
+            }
         }
         if (ok) out.push_back(&e);
     }
+    return out;
+}
+
+std::vector<const RefEntry*> searchReference(const ReferenceData& data, RefKind kind, const std::string& query,
+                                             int edition, const std::vector<std::string>& books,
+                                             const std::map<std::string, std::string>& filters) {
+    std::map<std::string, RefFacet> facets;
+    if (!books.empty()) facets["source"].include = books;
+    for (const auto& [key, wanted] : filters)
+        if (!wanted.empty()) facets[key].include = {wanted};
+    std::vector<const RefEntry*> out;
+    for (const auto* e : searchReferenceFacets(data, kind, "", edition, facets))
+        if (query.empty() || containsIgnoreCase(e->name, query)) out.push_back(e);
     return out;
 }
 

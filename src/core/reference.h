@@ -110,6 +110,35 @@ ReferenceData loadReference(const std::string& dataDir);
 // document (a homebrew file). Homebrew subclasses of classes from elsewhere become entries.
 void addReferenceDocument(ReferenceData& data, const std::string& jsonText);
 
+// The filter panel's facets for a kind: the filter key, its label, and whether an entry can have several
+// values ("Wizard, Sorcerer": these can be matched with AND).
+struct RefFacetDef {
+    const char* key;
+    const char* label;
+    bool list;
+};
+std::vector<RefFacetDef> refFacets(RefKind kind);
+// An entry's values for a facet ("source" is its book); list facets are split on commas.
+std::vector<std::string> refFacetValues(const RefEntry& e, const std::string& key);
+
+// One facet's state in the filter panel: values that must match (any of them, or all with matchAll) and
+// values that must not.
+struct RefFacet {
+    std::vector<std::string> include, exclude;
+    bool matchAll = false;
+};
+// A search box's text split into "key:value" tags (school:evocation, cr:5, damage:fire, source:XPHB;
+// quotes keep spaces: type:"wondrous item") and the remaining words.
+struct RefQuery {
+    std::string text;
+    std::vector<std::pair<std::string, std::string>> tags; // facet key -> value
+};
+RefQuery parseRefQuery(const std::string& query, RefKind kind);
+// Entries of `kind` matching the query (the text in the name, or equal to one of their facet values; every
+// tag), the edition (as below) and the facets.
+std::vector<const RefEntry*> searchReferenceFacets(const ReferenceData& data, RefKind kind, const std::string& query,
+                                                   int edition, const std::map<std::string, RefFacet>& facets);
+
 // Search helper: entries of `kind` whose name contains `query` (case-insensitive), filtered by
 // edition (0 = both, 2014, 2024; for 2024 reprinted entries are hidden), books (empty = any)
 // and filter values (key -> required value; empty value = any).
