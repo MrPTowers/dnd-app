@@ -498,6 +498,9 @@ void conditionTooltip(SheetState& s, const std::string& name, int edition) {
     ImGui::EndTooltip();
 }
 void SpendHitDie(dnd::Character& c, dnd::CharacterClass& k);
+void DrawHitDiceBoxes(const dnd::Character& c, std::size_t index);
+void SpendChosenHitDice(dnd::Character& c);
+void ResetChosenHitDice(const dnd::Character& c);
 void DrawSlotRecovery(SheetState& s, dnd::Character& c);
 
 // HP changes on the sheet: Undo in the toast, and a concentration save after damage.
@@ -2779,29 +2782,24 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     if (ImGui::Button(shortLabel)) ImGui::OpenPopup("short_rest");
     ui::Tooltip("Short rest: spend hit dice, then pact slots and short-rest features come back");
     if (ImGui::BeginPopup("short_rest")) {
-        ImGui::TextColored(p.textMuted, "Spend hit dice to heal (each rolls the die + CON), then finish the rest.");
+        ImGui::TextColored(p.textMuted, "Click the hit dice to spend (each heals the die + CON), then take the rest.");
         for (std::size_t i = 0; i < c.classes.size(); ++i) {
-            auto& k = c.classes[i];
             ImGui::PushID(static_cast<int>(i));
-            const int left = k.level - k.hitDiceUsed;
-            ImGui::Text("%s: %d of %d d%d left", k.name.c_str(), left, k.level, k.hitDie);
-            ImGui::SameLine();
-            ImGui::BeginDisabled(left <= 0);
-            if (ImGui::SmallButton("Spend one")) {
-                SpendHitDie(c, k);
-                markDirty(s);
-            }
-            ImGui::EndDisabled();
+            DrawHitDiceBoxes(c, i);
             ImGui::PopID();
         }
         DrawSlotRecovery(s, c);
-        if (ui::PrimaryButton("Finish short rest")) {
+        ImGui::Spacing();
+        if (ui::PrimaryButton("Take short rest")) {
+            SpendChosenHitDice(c);
             dnd::shortRest(c);
             markDirty(s);
             s.partyEvents.push_back(c.name + " took a short rest");
             Toast(c.name + " took a short rest", ToastKind::Success);
             ImGui::CloseCurrentPopup();
         }
+        ImGui::SameLine();
+        if (ImGui::Button("Reset")) ResetChosenHitDice(c);
         ImGui::EndPopup();
     }
     ImGui::SameLine();
@@ -3199,6 +3197,62 @@ void SpendHitDie(dnd::Character& c, dnd::CharacterClass& k) {
     c.hp = std::min(c.currentMaxHp(), c.hp + healed);
 }
 
+// Hit dice chosen in the short rest windows, by "<character>|<class index>" (D&D Beyond style:
+// click the boxes for how many to spend, then take the rest).
+std::map<std::string, int>& chosenHitDice() {
+    static std::map<std::string, int> chosen;
+    return chosen;
+}
+
+// "Druid (Hit Die: 1d8+4 · Total: 5)" and a box per hit die: spent ones filled, click the others to
+// choose how many to spend (click the last chosen box again to take one back).
+void DrawHitDiceBoxes(const dnd::Character& c, std::size_t index) {
+    const Palette& p = palette();
+    const auto& k = c.classes[index];
+    const int con = c.modifier(dnd::Con), left = k.level - k.hitDiceUsed;
+    int& chosen = chosenHitDice()[c.name + "|" + std::to_string(index)];
+    chosen = std::clamp(chosen, 0, std::max(0, left));
+    ImGui::TextUnformatted(k.name.c_str());
+    ImGui::SameLine();
+    ImGui::TextColored(p.textMuted, "(Hit Die: 1d%d%s \xc2\xb7 Total: %d)", k.hitDie,
+                       con ? signedText(con).c_str() : "", k.level);
+    const float box = ImGui::GetFrameHeight() * 0.8f;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    for (int i = 0; i < k.level; ++i) {
+        ImGui::PushID(i);
+        if (i > 0) ImGui::SameLine(0, 4);
+        const bool spent = i >= left; // spent dice are shown last
+        const bool picked = !spent && i < chosen;
+        ImGui::BeginDisabled(spent);
+        if (ImGui::InvisibleButton("##die", ImVec2(box, box))) chosen = chosen == i + 1 ? i : i + 1;
+        ImGui::EndDisabled();
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        const ImU32 line = ImGui::GetColorU32(ImGui::IsItemHovered() ? p.accent : p.textMuted);
+        if (picked)
+            draw->AddRectFilled(a, b, ImGui::GetColorU32(p.accent), 3.0f);
+        else if (spent)
+            draw->AddRectFilled(a, b, ImGui::GetColorU32(ImVec4(p.textMuted.x, p.textMuted.y, p.textMuted.z, 0.35f)),
+                                3.0f);
+        draw->AddRect(a, b, line, 3.0f, 0, 1.5f);
+        if (ImGui::IsItemHovered())
+            ui::ShowTooltip(spent ? "Already spent" : picked ? "Click to spend fewer" : "Click to spend this many");
+        ImGui::PopID();
+    }
+}
+
+// Rolls the chosen hit dice (each heals the die + CON) and clears the choice.
+void SpendChosenHitDice(dnd::Character& c) {
+    for (std::size_t i = 0; i < c.classes.size(); ++i) {
+        int& chosen = chosenHitDice()[c.name + "|" + std::to_string(i)];
+        for (int n = 0; n < chosen && c.classes[i].hitDiceUsed < c.classes[i].level; ++n) SpendHitDie(c, c.classes[i]);
+        chosen = 0;
+    }
+}
+
+void ResetChosenHitDice(const dnd::Character& c) {
+    for (std::size_t i = 0; i < c.classes.size(); ++i) chosenHitDice().erase(c.name + "|" + std::to_string(i));
+}
+
 void saveAll(SheetState& s) {
     for (std::size_t i = 0; i < s.characters.size(); ++i) saveNow(s, s.characters[i], i, false);
 }
@@ -3210,7 +3264,8 @@ void DrawPartyRests(SheetState& s) {
     ui::Tooltip("Everyone takes a short rest: spend hit dice for each, then pact slots and short-rest features "
                 "come back");
     if (ImGui::BeginPopup("party_short_rest")) {
-        ImGui::TextColored(p.textMuted, "Spend hit dice to heal (each rolls the die + CON), then finish the rest.");
+        ImGui::TextColored(p.textMuted,
+                           "Click the hit dice each character spends (die + CON each), then take the rest.");
         for (std::size_t ci = 0; ci < s.characters.size(); ++ci) {
             auto& c = s.characters[ci];
             ImGui::PushID(static_cast<int>(ci));
@@ -3219,26 +3274,18 @@ void DrawPartyRests(SheetState& s) {
             ImGui::SameLine();
             ImGui::TextColored(p.textMuted, "HP %d / %d", c.hp, c.currentMaxHp());
             for (std::size_t i = 0; i < c.classes.size(); ++i) {
-                auto& k = c.classes[i];
                 ImGui::PushID(static_cast<int>(i));
-                const int left = k.level - k.hitDiceUsed;
                 ImGui::Indent();
-                ImGui::TextColored(p.textMuted, "%s: %d of %d d%d left", k.name.c_str(), left, k.level, k.hitDie);
-                ImGui::SameLine();
-                ImGui::BeginDisabled(left <= 0 || c.hp >= c.currentMaxHp());
-                if (ImGui::SmallButton("Spend one")) {
-                    SpendHitDie(c, k);
-                    saveNow(s, c, ci, false);
-                }
-                ImGui::EndDisabled();
+                DrawHitDiceBoxes(c, i);
                 ImGui::Unindent();
                 ImGui::PopID();
             }
             ImGui::PopID();
         }
         ImGui::Spacing();
-        if (ui::PrimaryButton("Finish short rest for everyone")) {
+        if (ui::PrimaryButton("Take short rest for everyone")) {
             for (auto& c : s.characters) {
+                SpendChosenHitDice(c);
                 dnd::shortRest(c);
                 s.partyEvents.push_back(c.name + " took a short rest");
             }
@@ -3555,6 +3602,11 @@ void CharactersTick() {
             if (!action.rolled.empty()) {
                 PushHistory(kPage, ICON_FA_DICE, "Dice", c.name + ": " + action.rolled + " (while you were away)");
                 made.push_back(action.rolled);
+                const auto eq = action.rolled.rfind("= ");
+                if (result.rollHeals && eq != std::string::npos) { // hit dice: the total the cloud rolled heals
+                    c.hp = std::min(c.currentMaxHp(), c.hp + std::max(0, std::atoi(action.rolled.c_str() + eq + 2)));
+                    result.changed = true;
+                }
             }
         } else if (!result.rollFormula.empty()) {
             if (result.rollInTaleSpire) {
@@ -3564,6 +3616,10 @@ void CharactersTick() {
                 made.push_back(text);
             } else {
                 const auto rolled = roll(c, result.rollLabel, result.rollFormula, &made, !result.rollWithoutEffects);
+                if (rolled && result.rollHeals && rolled->total > 0) { // hit dice on a short rest
+                    c.hp = std::min(c.currentMaxHp(), c.hp + rolled->total);
+                    result.changed = true;
+                }
                 // The Initiative roll sets the character's initiative in the encounter.
                 if (rolled && dnd::toLower(result.rollLabel).rfind("initiative", 0) == 0)
                     SetEncounterInitiative(c.name, rolled->total);

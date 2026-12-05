@@ -293,6 +293,14 @@ test('while the app is away the Worker applies actions and keeps them for the ap
   assert.equal((await (await post('/api/pull', { ack: 3, after: 4 }, 'key123')).json()).actions.length, 0);
   assert.equal((await (await post('/api/pull', { ack: 3 }, 'key123')).json()).actions.length, 1);
   await post('/api/pull', { ack: 4 }, 'key123');
+  // Hit dice on a short rest heal while the app is away (the app reads the total back from the roll).
+  party.appSeen = 0;
+  const before = (await (await call('/c/tok1/live.json')).json()).party[0].sheet.character.hp;
+  await post('/c/tok1/action', { op: 'roll', formula: '1d1+2', label: 'Hit dice (Fighter)', heal: true });
+  const healed = (await (await call('/c/tok1/live.json')).json()).party[0].sheet.character.hp;
+  assert.equal(healed, Math.min(before + 3, 24));
+  await post('/c/tok1/action', { op: 'damage', amount: healed - before }); // back to where the next tests expect
+  await post('/api/pull', { ack: 6 }, 'key123');
 });
 
 test('while the app is connected actions are only queued, and wake its pull', async () => {

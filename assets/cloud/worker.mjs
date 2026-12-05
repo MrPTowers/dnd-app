@@ -201,6 +201,7 @@ export class Party {
       const r = roll(String(a.formula || ''));
       const label = String(a.label || '').slice(0, 80);
       entry.rolled = (label && label !== a.formula ? label + ': ' : '') + r.text;
+      if (a.heal === true && r.total > 0) c.hp = Math.min(maxHpOf(c), c.hp + r.total); // hit dice (the app reads it back)
       member.owner.rolls = [entry.rolled].concat(member.owner.rolls || []).slice(0, 10);
       d.feed = [{ time: clock(), who: '', text: c.name + ': ' + entry.rolled }].concat(d.feed).slice(0, 25);
     } else if (a.op === 'roll') {
