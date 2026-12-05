@@ -110,6 +110,9 @@ struct WorldPageState {
     dnd::DowntimeProject draft;
     int draftActivity = 0, draftCharacter = 0, draftScrollLevel = 1;
     bool draftReady = false; // the draft holds its activity's days and cost
+    std::string craftQuery;  // Crafting: the item search
+    std::string craftItem;   // the picked item's name
+    int crafters = 1;
     bool askEvent = false;
     dnd::WorldEvent eventDraft;
     bool eventYearly = true;
@@ -1101,6 +1104,85 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
 
 // ---- Downtime ----------------------------------------------------------------------------------
 
+// Crafting: search the 5etools items, then the days, gold and tool by the character's edition.
+// True when the days and gold come from the picked item (the fields are locked).
+bool DrawCraftingPicker(WorldPageState& s, const std::string& who) {
+    const Palette& p = palette();
+    int edition = 2014;
+    std::vector<std::string> tools;
+    WithCharacter(who, [&](dnd::Character& c) {
+        edition = c.edition;
+        tools = c.toolProficiencies;
+        return false;
+    });
+    const dnd::ReferenceData* ref = LoadedReference();
+    if (!ref) {
+        ImGui::TextColored(p.textMuted, "The 5etools items are still loading (or not set up): use Custom instead.");
+        return false;
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+    ImGui::InputTextWithHint("##craftq", ICON_FA_MAGNIFYING_GLASS " Item to craft (longsword, potion...)",
+                             &s.craftQuery);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+    ImGui::InputInt("crafters", &s.crafters);
+    s.crafters = std::clamp(s.crafters, 1, 8);
+    ui::Tooltip("Characters working on it together split the days");
+    const auto pick = [&](const dnd::RefEntry& e) { s.craftItem = e.name; };
+    if (const std::string q = dnd::trim(s.craftQuery); q.size() >= 2 && q != s.craftItem) {
+        // Names that start with the search first, then shorter names; no treasure; the version of the
+        // character's edition when a name has two.
+        std::vector<const dnd::RefEntry*> found;
+        const std::string lower = dnd::toLower(q);
+        for (const auto& e : ref->entries) {
+            if (e.kind != dnd::RefKind::Item || !dnd::containsIgnoreCase(e.name, q)) continue;
+            if ((e.reprinted && edition == 2024) || e.subtitle.rfind("Treasure", 0) == 0) continue;
+            found.push_back(&e);
+        }
+        std::stable_sort(found.begin(), found.end(), [&](const dnd::RefEntry* a, const dnd::RefEntry* b) {
+            const bool sa = dnd::toLower(a->name).rfind(lower, 0) == 0, sb = dnd::toLower(b->name).rfind(lower, 0) == 0;
+            return sa != sb ? sa : a->name.size() < b->name.size();
+        });
+        if (found.size() > 8) found.resize(8);
+        for (const auto* e : found)
+            if (ImGui::Selectable((e->name + "  (" + e->subtitle + ")##" + e->key()).c_str())) {
+                pick(*e);
+                s.craftQuery = e->name;
+            }
+        if (found.empty()) ImGui::TextColored(p.textMuted, "No item matches.");
+    }
+    if (s.craftItem.empty()) return false;
+    const dnd::RefEntry* e = FindReferenceEntry(dnd::RefKind::Item, s.craftItem, edition);
+    if (!e) return false;
+    const auto plan = dnd::craftingPlanFor(*e, edition, s.crafters);
+    if (plan.possible) { // follows the character's edition and the crafters
+        s.draft.daysNeeded = plan.days;
+        s.draft.cost = plan.cost;
+    }
+    ImGui::Text("%s", s.craftItem.c_str());
+    ImGui::SameLine();
+    ImGui::TextColored(p.textMuted, "%s", e->subtitle.c_str());
+    ImGui::PushTextWrapPos(0);
+    if (!plan.possible) {
+        ImGui::TextColored(p.warning, "%s", plan.note.c_str());
+    } else {
+        ImGui::TextColored(p.textMuted, "%d days, %d gp in materials. %s.", plan.days, plan.cost, plan.note.c_str());
+        if (!plan.tool.empty()) {
+            // The tool part of "Arcana proficiency and Smith's Tools".
+            const auto andPos = plan.tool.rfind(" and ");
+            const std::string tool = andPos == std::string::npos ? plan.tool : plan.tool.substr(andPos + 5);
+            const bool proficient = std::any_of(tools.begin(), tools.end(), [&](const std::string& t) {
+                return dnd::containsIgnoreCase(t, tool) || dnd::containsIgnoreCase(tool, t);
+            });
+            ImGui::TextColored(proficient || tool.find("artisan") != std::string::npos ? p.textMuted : p.warning,
+                               "Needs %s%s", plan.tool.c_str(),
+                               proficient ? "" : (" (" + who + " isn't proficient with it)").c_str());
+        }
+    }
+    ImGui::PopTextWrapPos();
+    return plan.possible;
+}
+
 void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
     const Palette& p = palette();
     if (!campaigns().active()) {
@@ -1241,11 +1323,14 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
             ImGui::SameLine();
             ImGui::TextColored(p.textMuted, "%d rules", edition);
         }
+        const bool crafting = std::string(activity.name) == "Crafting";
+        const bool planned = crafting && DrawCraftingPicker(s, who);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
-        ImGui::InputTextWithHint("##detail", scroll ? "Spell (Fireball)" : "Detail (Elvish, the temple of...)",
-                                 &s.draft.detail);
+        if (!crafting)
+            ImGui::InputTextWithHint("##detail", scroll ? "Spell (Fireball)" : "Detail (Elvish, the temple of...)",
+                                     &s.draft.detail);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-        ImGui::BeginDisabled(scroll);
+        ImGui::BeginDisabled(scroll || planned);
         ImGui::InputInt("days", &s.draft.daysNeeded);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
@@ -1254,7 +1339,10 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
         s.draft.daysNeeded = std::clamp(s.draft.daysNeeded, 1, 10000);
         s.draft.cost = std::clamp(s.draft.cost, 0, 10000000);
         ImGui::SameLine();
-        if (ui::PrimaryButton(ICON_FA_PLUS "  Add")) {
+        ImGui::BeginDisabled(crafting && s.craftItem.empty());
+        const bool addProject = ui::PrimaryButton(ICON_FA_PLUS "  Add");
+        ImGui::EndDisabled();
+        if (addProject) {
             dnd::DowntimeProject project = s.draft;
             project.character = who;
             project.activity = activity.name;
@@ -1262,6 +1350,10 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
             project.daysDone = 0;
             project.paid = project.cost == 0;
             project.item = scroll && !project.detail.empty() ? "Spell Scroll (" + project.detail + ")" : "";
+            if (crafting) {
+                project.detail = s.craftItem;
+                project.item = s.craftItem;
+            }
             s.downtime.push_back(project);
             s.draft.detail.clear();
             changed = true;

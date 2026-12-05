@@ -28,6 +28,25 @@ struct ScribeCost {
 };
 ScribeCost spellScrollCost(int level, int edition);
 
+// Crafting an item by the rules of an edition. Mundane items: 2014 (Player's Handbook) progress of 5 gp a
+// day, 2024 (Player's Handbook) one day per 10 gp of price; both cost half the price in materials. Magic
+// items by rarity: 2014 (Xanathar's) 1, 2, 10, 25 or 50 workweeks for 50, 200, 2,000, 20,000 or 100,000 gp;
+// 2024 (Dungeon Master's Guide) 5, 10, 50, 125 or 250 days for the same gold. Consumables (potions,
+// scrolls, ammunition) take half the time and cost. Several crafters split the days.
+struct CraftingPlan {
+    bool possible = true; // false: no price or rarity to go by (set it by hand)
+    int days = 1;
+    int cost = 0;     // gp
+    std::string tool; // what the crafter needs ("Smith's Tools", "Arcana proficiency and Herbalism Kit")
+    std::string note; // how it was worked out
+};
+// rarity "" or "none" for mundane items; priceCp is the item's price in copper; type is the 5etools
+// type text ("Melee weapon", "Light armor", "Potion", "Wondrous item").
+CraftingPlan craftingPlan(const std::string& name, const std::string& type, const std::string& rarity, int priceCp,
+                          int edition, int crafters = 1);
+struct RefEntry;
+CraftingPlan craftingPlanFor(const RefEntry& item, int edition, int crafters = 1); // from a 5etools item
+
 struct DowntimeProject {
     std::string character;
     std::string activity; // "Training"
