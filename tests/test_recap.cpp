@@ -33,3 +33,15 @@ TEST(recap_section_in_the_note) {
     CHECK(note.find("They won.\n") == std::string::npos && note.find("### Loot") != std::string::npos);
     CHECK(dnd::noteRecap("# Plain") == "" && dnd::noteRecap(dnd::noteWithRecap("# Plain", "x")) == "x");
 }
+
+TEST(recap_session_digest) {
+    std::string note = std::string(kNote);
+    note.replace(note.find("session: 4"), 10,
+                 "session: 4\ngame-date-start: 1-01-01 08:00\ngame-date-end: 1-01-03 18:00");
+    auto d = dnd::digestSession(note);
+    CHECK(d.gameStart == "1-01-01 08:00" && d.gameEnd == "1-01-03 18:00");
+    CHECK(d.battles == 1 && d.loot == 2 && d.journeys == 1);
+    CHECK(d.summary == "The party reached Arcas and met the guild.");
+    d = dnd::digestSession(dnd::noteWithRecap(note, "### Previously\n\nThey met **Alfonse** %%a liar%%.\n\nMore."));
+    CHECK(d.summary == "They met Alfonse ." || d.summary == "They met Alfonse.");
+}

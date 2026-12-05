@@ -17,4 +17,14 @@ std::string noteRecap(const std::string& noteText);
 // "## DnD Toolbox", or at the end).
 std::string noteWithRecap(const std::string& noteText, const std::string& recap);
 
+// One session at a glance, for the campaign timeline: its in-game dates (the game-date-start / end
+// properties, as stored), a one-line summary (the recap's first paragraph, else the live notes' first
+// line; no links or DM comments) and how many battles, loot finds and journeys its log holds.
+struct SessionDigest {
+    std::string gameStart, gameEnd;
+    std::string summary;
+    int battles = 0, loot = 0, journeys = 0;
+};
+SessionDigest digestSession(const std::string& noteText);
+
 } // namespace dnd

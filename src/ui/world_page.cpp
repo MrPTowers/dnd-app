@@ -1441,6 +1441,13 @@ void DrawRouteWindow(ToolContext& ctx, WorldPageState& s) {
 
 } // namespace
 
+std::string FormatGameDate(const std::string& stored) {
+    WorldPageState& s = state();
+    loadCalendar(s);
+    if (!s.calendar.valid() || dnd::trim(stored).empty()) return stored;
+    return dnd::formatGameTime(dnd::gameTimeFromString(stored, s.calendar), s.calendar);
+}
+
 void DrawSessionTimer() {
     WorldPageState& s = state();
     loadCalendar(s);

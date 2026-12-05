@@ -216,6 +216,8 @@ void RevealImageHandout(const std::string& absolutePath, bool showNow);
 void DrawRevealedHandouts();
 // Keeps a text handout for everyone (made player-safe), updating the one shared before under the same
 // `key` (e.g. "<session note>#Recap"); `showNow` pops it open on the players' pages.
+// A stored in-game date ("1-01-14 08:00") in the world calendar's words; as stored without a calendar.
+std::string FormatGameDate(const std::string& stored);
 void ShareTextHandout(const std::string& title, const std::string& markdown, const std::string& key, bool showNow);
 // The players' pages: everyone's handouts for the view, one character's for their sheet, images by id.
 std::string HandoutsPageJson(const std::string& character);
