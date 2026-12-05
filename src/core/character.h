@@ -210,6 +210,8 @@ struct Character {
     std::vector<std::string> senses; // "Darkvision 60 ft."
     // Defenses: damage types ("Lightning") and, for immunities, conditions too ("Poisoned").
     std::vector<std::string> resistances, immunities, vulnerabilities;
+    // Saving throw modifiers: "Advantage on Dexterity saving throws against effects you can see" (Danger Sense).
+    std::vector<std::string> saveNotes;
 
     // Combat numbers (as on the sheet; an import fills them in)
     int armorClass = 10;
@@ -294,6 +296,9 @@ int damageCharacter(Character& c, int amount);
 // Defenses in effect: 0 resistances, 1 immunities, 2 vulnerabilities. Resistances add active effects' and
 // equipped items' ("bludgeoning, piercing, slashing" while raging).
 std::vector<std::string> characterDefenses(const Character& c, int which);
+// The saving throw notes that can apply to a save of `ability`: those naming it ("Dexterity", "DEX") and
+// those naming no ability ("saving throws against being frightened").
+std::vector<std::string> saveNotesFor(const Character& c, int ability);
 // Damage of a type after the defenses: immune 0, resistant half (rounded down), vulnerable double. An empty
 // type is untyped (unchanged). `note` gets "resisted", "immune" or "vulnerable" when one applied.
 int damageAfterDefenses(const Character& c, int amount, const std::string& type, std::string* note = nullptr);

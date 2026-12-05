@@ -30,6 +30,7 @@ static const char* kDdbCharacter = R"j({"success":true,"data":{
           {"type":"bonus","subType":"dexterity-score","fixedValue":1,"componentId":1},
           {"type":"language","subType":"elvish","friendlySubtypeName":"Elvish","componentId":1},
           {"type":"resistance","subType":"lightning","friendlySubtypeName":"Lightning","componentId":1},
+          {"type":"advantage","subType":"dexterity-saving-throws","restriction":"against effects you can see","componentId":1},
           {"type":"sense","subType":"darkvision","fixedValue":60,"friendlySubtypeName":"Darkvision","componentId":1}],
   "class":[{"type":"proficiency","subType":"strength-saving-throws","friendlySubtypeName":"Strength Saving Throws","componentId":10,"availableToMulticlass":false},
            {"type":"proficiency","subType":"constitution-saving-throws","componentId":10,"availableToMulticlass":false},
@@ -102,6 +103,7 @@ TEST(ddb_import_character) {
     CHECK(c->spells.size() == 3 && c->spells[0].source == "Wizard" && c->spells[1].prepared);
     CHECK(c->coins[3] == 30 && c->coins[4] == 4 && c->items.size() == 6);
     CHECK(c->resistances == std::vector<std::string>{"Lightning"} && c->immunities.empty()); // the Defenses box
+    CHECK(c->saveNotes == std::vector<std::string>{"Advantage on Dexterity saving throws against effects you can see"});
     // What D&D Beyond knows about each item: attunement, type line, properties, cost, description.
     CHECK(c->items[0].needsAttunement && c->items[0].attuned && !c->items[1].needsAttunement);
     CHECK(c->items[4].type == "Weapon (longsword)" && c->items[4].rarity == "Uncommon" &&

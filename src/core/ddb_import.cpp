@@ -66,7 +66,8 @@ struct Modifier {
     std::string type, subType, name;
     int value = 0;
     int componentId = 0;
-    std::string group; // race, class, background, item, feat, condition
+    std::string group;       // race, class, background, item, feat, condition
+    std::string restriction; // "against effects you can see"
 };
 
 } // namespace
@@ -298,7 +299,9 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                          str(m, "friendlySubtypeName"),
                          num(m, "fixedValue", num(m, "value")),
                          num(m, "componentId"),
-                         group};
+                         group,
+                         ""};
+            mod.restriction = str(m, "restriction");
             if (group == "item" && !activeItems.count(mod.componentId)) continue;
             // A class taken later in a multiclass grants only some of its proficiencies.
             if (group == "class" && m.contains("availableToMulticlass") && m["availableToMulticlass"].is_boolean() &&
@@ -383,6 +386,14 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             }
         } else if (m.type == "half-proficiency" && m.subType == "ability-checks") {
             c.jackOfAllTrades = true;
+        } else if ((m.type == "advantage" || m.type == "disadvantage") && m.subType.size() >= 13 &&
+                   m.subType.compare(m.subType.size() - 13, 13, "saving-throws") == 0) {
+            // "dexterity-saving-throws" + "against effects you can see" -> a saving throw note.
+            std::string which =
+                m.subType == "saving-throws" ? "" : titleCase(m.subType.substr(0, m.subType.size() - 14)) + " ";
+            std::string note = std::string(m.type == "advantage" ? "Advantage" : "Disadvantage") + " on " + which +
+                               "saving throws" + (m.restriction.empty() ? "" : " " + trim(m.restriction));
+            addUnique(c.saveNotes, note);
         } else if (m.type == "resistance" || m.type == "immunity" || m.type == "vulnerability") {
             addUnique(m.type == "resistance" ? c.resistances
                       : m.type == "immunity" ? c.immunities

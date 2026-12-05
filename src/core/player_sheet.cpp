@@ -308,6 +308,21 @@ function targetPicker() {
     '<option value="0">none</option>' + list.map(e => '<option value="' + e.id + '"' + (e.id === target ? ' selected' : '') + '>' + esc(e.name) + (e.health ? ' (' + esc(e.health) + ')' : '') + '</option>').join('') +
     '</select>' + (target ? '<span class="muted">attacks and damage go to the DM</span>' : '') + '</div>';
 }
+// Core saveNotesFor: notes naming this ability, or no ability at all.
+function saveNotesFor(c, i) {
+  const full = ['strength','dexterity','constitution','intelligence','wisdom','charisma'], abbr = ['str','dex','con','int','wis','cha'];
+  const names = (l, k) => l.includes(full[k]) || new RegExp('(^|[^a-z])' + abbr[k] + '([^a-z]|$)').test(l);
+  return (c.saveNotes || []).filter(n => { const l = n.toLowerCase(); return ![0,1,2,3,4,5].some(k => names(l, k)) || names(l, i); });
+}
+// A save with a note (Danger Sense...): offer advantage (or disadvantage) for this roll.
+function saveThrow(i, bonus) {
+  const notes = saveNotesFor(sheet.character, i), label = ABIL[i] + ' save';
+  if (!notes.length || mode !== 0) { check(bonus, label); return; }
+  const dis = notes.every(n => /^disadvantage/i.test(n));
+  if (confirm(notes.join('\n') + '\n\nRoll with ' + (dis ? 'disadvantage' : 'advantage') + '? (Cancel rolls normally.)')) {
+    mode = dis ? 2 : 1; check(bonus, label); mode = 0;
+  } else check(bonus, label);
+}
 function check(bonus, label) {
   roll(d20(bonus), label + (mode === 1 ? ' (advantage)' : mode === 2 ? ' (disadvantage)' : ''));
 }
@@ -778,9 +793,9 @@ function numbers(c, d) {
          sign(d.modifiers[i]) + '</div><div class="s"' + (scoresNow(c)[i] !== c.abilities[i] ? ' title="' + c.abilities[i] + ' without items and effects"' : '') + '>' + scoresNow(c)[i] + '</div></div>';
   h += '</div><div class="card saves"><h2 style="margin-top:0">Saving throws</h2><div class="savegrid">';
   for (let i = 0; i < 6; i++)
-    h += '<button class="save' + (c.saveProficient[i] ? ' p' : '') + '" onclick="check(' + d.saves[i] + ', \'' + ABIL[i] + ' save\')"><span class="dot"></span><span class="lbl" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Save:' + ABIL[i] + '\')">' +
+    h += '<button class="save' + (c.saveProficient[i] ? ' p' : '') + '" onclick="saveThrow(' + i + ', ' + d.saves[i] + ')"><span class="dot"></span><span class="lbl" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Save:' + ABIL[i] + '\')">' +
          ABIL[i] + '</span> <b>' + sign(d.saves[i]) + '</b></button>';
-  h += '</div></div><h2>Skills</h2><div class="skills">';
+  h += '</div>' + (c.saveNotes || []).map(n => '<div class="small" style="margin-top:4px">🛡 ' + esc(n) + '</div>').join('') + '</div><h2>Skills</h2><div class="skills">';
   for (const s of d.skills)
     h += '<div class="skill' + (s.level ? ' p' : '') + '"><span><span class="mark">' + (s.level === 2 ? '★' : s.level === 1 ? '●' : '') + '</span><span class="nm" title="Details" onclick=\'showDetails("rule", ' + esc(JSON.stringify('Skill:' + s.name)) + ')\'>' + esc(s.name) +
          '</span></span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
@@ -1861,7 +1876,7 @@ function feedList() {
 // Edit mode: a copy of the sheet that the form changes; Save sends the parts a player may edit.
 let editing = null;
 const EDIT_KEYS = ['player','species','background','alignment','experience','classes','abilities','saveProficient','skills','jackOfAllTrades',
-  'armorProficiencies','weaponProficiencies','toolProficiencies','languages','senses','resistances','immunities','vulnerabilities','armorClass','maxHp','speed','initiativeOverride',
+  'armorProficiencies','weaponProficiencies','toolProficiencies','languages','senses','resistances','immunities','vulnerabilities','saveNotes','armorClass','maxHp','speed','initiativeOverride',
   'passivePerceptionOverride','spellcastingAbility','slotsMax','pactSlots','pactLevel','resources','attacks','spells','features'];
 function startEdit() { editing = JSON.parse(JSON.stringify(sheet.character)); render(); window.scrollTo(0, 0); }
 function editedPart(c) { const e = {}; for (const k of EDIT_KEYS) e[k] = c[k]; return JSON.stringify(e); }
@@ -1930,7 +1945,8 @@ function editForm() {
   h += '<br>' + inp('Pact slots', 'pactSlots', 'n', 'min="0" max="9"') + inp('Pact slot level', 'pactLevel', 'n', 'min="0" max="9"') + '</div>';
   h += '<h2>Proficiencies and senses</h2><div class="card"><div class="muted small">Separate with commas.</div>' + inp('Armor', 'armorProficiencies', 'list') +
     inp('Weapons', 'weaponProficiencies', 'list') + inp('Tools', 'toolProficiencies', 'list') + inp('Languages', 'languages', 'list') + inp('Senses', 'senses', 'list') +
-    inp('Resistances', 'resistances', 'list') + inp('Immunities', 'immunities', 'list') + inp('Vulnerabilities', 'vulnerabilities', 'list') + '</div>';
+    inp('Resistances', 'resistances', 'list') + inp('Immunities', 'immunities', 'list') + inp('Vulnerabilities', 'vulnerabilities', 'list') +
+    inp('Saving throw notes', 'saveNotes', 'list') + '</div>';
   h += rows('Limited-use features', 'resources', [['Name', 'name'], ['Uses', 'max', 'n', 'min="1"'], ['Back on a short rest', 'shortRest', 'chk']],
     {name:'', max:1, used:0, shortRest:false});
   h += rows('Attacks', 'attacks', [['Name', 'name'], ['Hit / DC', 'toHit'], ['Damage', 'damage'], ['Range', 'range'], ['Notes', 'notes']],
@@ -3685,6 +3701,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"resistances", c.resistances},
         {"immunities", c.immunities},
         {"vulnerabilities", c.vulnerabilities},
+        {"saveNotes", c.saveNotes},
         {"alignment", c.alignment},
         {"experience", c.experience},
         {"edition", c.edition},
@@ -3877,6 +3894,7 @@ void applySheetEdit(Character& c, const json& e) {
     setList("resistances", c.resistances, 30);
     setList("immunities", c.immunities, 30);
     setList("vulnerabilities", c.vulnerabilities, 30);
+    setList("saveNotes", c.saveNotes, 20);
     c.armorClass = number(e, "armorClass", c.armorClass, 0, 50);
     c.maxHp = number(e, "maxHp", c.maxHp, 1, 9999);
     c.hp = std::min(c.hp, c.currentMaxHp());
@@ -4035,6 +4053,7 @@ std::string describeChanges(const json& before, const json& after, std::vector<s
                                                                      {"resistances", "resistances"},
                                                                      {"immunities", "immunities"},
                                                                      {"vulnerabilities", "vulnerabilities"},
+                                                                     {"saveNotes", "saving throw notes"},
                                                                      {"spellSlotsUsed", "used spell slots"}};
             const auto w = words.find(key);
             parts.push_back("changed " + (w != words.end() ? w->second : key));
