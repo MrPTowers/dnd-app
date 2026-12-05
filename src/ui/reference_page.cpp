@@ -3,6 +3,7 @@
 // tools, save them as vault notes and pin favorites.
 
 #include "core/config.h"
+#include "core/effect_table.h"
 #include "core/homebrew.h"
 #include "core/reference.h"
 #include "core/storage.h"
@@ -13,6 +14,7 @@
 #include "ui/campaign_store.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
+#include "ui/history.h"
 #include "ui/monsters.h"
 #include "ui/reference_view.h"
 #include "ui/theme.h"
@@ -115,6 +117,11 @@ struct ReferencePageState {
     bool pinsLoaded = false;
     std::vector<Pin> pins;
     bool scrollToSelection = false;
+    // "Add to..." > a character: the item being given, to whom, how many.
+    ReferenceLink give{dnd::RefKind::Item, "", ""};
+    std::string giveTo;
+    int giveQuantity = 1;
+    bool openGive = false;
 };
 
 ReferencePageState& state() {
@@ -279,7 +286,86 @@ std::vector<std::string> booksFor(const dnd::ReferenceData& data, dnd::RefKind k
     return out;
 }
 
-void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
+// "Add to..." for an entry: what fits its kind. Monsters go to the encounter, spells to the spell list, items
+// to the loot log or a character's inventory (asks how many first).
+bool HasAddTo(const dnd::RefEntry& e) {
+    return e.kind == dnd::RefKind::Monster || e.kind == dnd::RefKind::Spell ||
+           (e.kind == dnd::RefKind::Item && campaigns().active());
+}
+
+void DrawAddToItems(ToolContext& ctx, ReferencePageState& s, const dnd::RefEntry& e) {
+    if (e.kind == dnd::RefKind::Monster) {
+        if (ImGui::MenuItem(ICON_FA_KHANDA "  The encounter")) AddMonsterToEncounter(ctx, e.key(), 1);
+    } else if (e.kind == dnd::RefKind::Spell) {
+        if (ImGui::MenuItem(ICON_FA_BOOK_OPEN "  The spell list")) AddSpellToCurrentList(e.name);
+    } else if (e.kind == dnd::RefKind::Item && campaigns().active()) {
+        const std::vector<std::string> names = CampaignCharacterNames();
+        if (ImGui::BeginMenu(ICON_FA_USER "  A character", !names.empty())) {
+            for (const auto& name : names)
+                if (ui::FitSelectable(name)) {
+                    s.give = {e.kind, e.name, e.source};
+                    s.giveTo = name;
+                    s.giveQuantity = 1;
+                    s.openGive = true;
+                    ImGui::CloseCurrentPopup();
+                }
+            ImGui::EndMenu();
+        }
+        if (names.empty()) ui::Tooltip("The campaign has no characters yet");
+        if (ImGui::MenuItem(ICON_FA_COINS "  The loot log")) {
+            if (AddLootToLog("Item: " + e.name, {e.name + (e.subtitle.empty() ? "" : " (" + e.subtitle + ")")}))
+                Toast("Added " + e.name + " to the loot log", ToastKind::Success);
+        }
+    }
+}
+
+// The quantity dialog for giving an item to a character; the player's page feed says the DM gave it.
+void DrawGiveDialog(ReferencePageState& s, const dnd::ReferenceData& data) {
+    if (std::exchange(s.openGive, false)) ImGui::OpenPopup("Give an item");
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 24, 0), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("Give an item", nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize))
+        return;
+    const Palette& p = palette();
+    const dnd::RefEntry* e = data.find(s.give.kind, s.give.name, s.give.source);
+    if (!e) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    ui::WrapText(p.text, "Give " + e->name + " to " + s.giveTo + ".");
+    if (!e->subtitle.empty()) ui::WrapText(p.textMuted, e->subtitle);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(p.textMuted, "Quantity");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::InputInt("##qty", &s.giveQuantity);
+    s.giveQuantity = std::clamp(s.giveQuantity, 1, 9999);
+    ImGui::Spacing();
+    const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter);
+    if (ui::PrimaryButton(ICON_FA_GIFT "  Give") || enter) {
+        const dnd::CharacterItem item = dnd::characterItemFromReference(*e, s.giveQuantity);
+        const std::string who = s.giveTo;
+        const bool done = WithCharacter(who, [&item](dnd::Character& c) {
+            if (c.items.size() >= 1000) return false;
+            c.items.push_back(item);
+            return true;
+        });
+        const std::string what = item.name + (item.quantity > 1 ? " \xc3\x97" + std::to_string(item.quantity) : "");
+        if (done) {
+            PushHistory("characters", ICON_FA_GIFT, "Gift", "The DM gave " + who + " " + what);
+            Toast("Gave " + who + " " + what, ToastKind::Success);
+        } else {
+            Toast("Couldn't find " + who + " in this campaign", ToastKind::Error);
+        }
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void DrawSearchPanel(ToolContext& ctx, ReferencePageState& s, const dnd::ReferenceData& data) {
     const Palette& p = palette();
     const auto kind = static_cast<dnd::RefKind>(s.kind);
     ui::SearchBox("##ref_search", s.query, (std::string("Search ") + dnd::toLower(dnd::refKindName(kind))).c_str());
@@ -392,6 +478,12 @@ void DrawSearchPanel(ReferencePageState& s, const dnd::ReferenceData& data) {
             // The name is clipped before the source so long names don't run into it.
             const ImVec2 rowStart = ImGui::GetCursorScreenPos();
             if (ImGui::Selectable("##entry", isSelected)) show(s, {e.kind, e.name, e.source});
+            if (HasAddTo(e) && ImGui::BeginPopupContextItem("add_to")) {
+                ImGui::TextColored(p.textMuted, "Add to...");
+                ImGui::Separator();
+                DrawAddToItems(ctx, s, e);
+                ImGui::EndPopup();
+            }
             if (ImGui::IsItemHovered() && ImGui::CalcTextSize(e.name.c_str()).x > ImGui::GetItemRectSize().x * 0.7f)
                 ui::ShowTooltip(e.name.c_str());
             {
@@ -487,17 +579,13 @@ void DrawViewer(ToolContext& ctx, ReferencePageState& s, const dnd::ReferenceDat
     }
     ImGui::SameLine();
     ui::CopyButton("copy_ref", dnd::referenceNoteText(*e), "Copy as markdown");
-    if (e->kind == dnd::RefKind::Monster) {
-        ImGui::SameLine();
-        if (ImGui::SmallButton(ICON_FA_KHANDA "  Add to encounter")) AddMonsterToEncounter(ctx, e->key(), 1);
-    } else if (e->kind == dnd::RefKind::Spell) {
-        ImGui::SameLine();
-        if (ImGui::SmallButton(ICON_FA_BOOK_OPEN "  Add to spell list")) AddSpellToCurrentList(e->name);
-    } else if (e->kind == dnd::RefKind::Item && campaigns().active()) {
-        ImGui::SameLine();
-        if (ImGui::SmallButton(ICON_FA_COINS "  Add to loot log")) {
-            if (AddLootToLog("Item: " + e->name, {e->name + (e->subtitle.empty() ? "" : " (" + e->subtitle + ")")}))
-                Toast("Added " + e->name + " to the loot log", ToastKind::Success);
+    if (HasAddTo(*e)) {
+        const char* addLabel = ICON_FA_PLUS "  Add to...";
+        ui::FlowSameLine(ImGui::CalcTextSize(addLabel).x + ImGui::GetStyle().FramePadding.x * 2);
+        if (ImGui::SmallButton(addLabel)) ImGui::OpenPopup("add_to_menu");
+        if (ImGui::BeginPopup("add_to_menu")) {
+            DrawAddToItems(ctx, s, *e);
+            ImGui::EndPopup();
         }
     }
     if (vaultStore().ready() && e->kind != dnd::RefKind::Monster) {
@@ -557,7 +645,7 @@ void DrawReferencePage(ToolContext& ctx) {
         ImGui::TableSetupColumn("entry", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableNextColumn();
         ImGui::BeginChild("##ref_left", ImVec2(0, ImGui::GetContentRegionAvail().y));
-        DrawSearchPanel(s, data);
+        DrawSearchPanel(ctx, s, data);
         ImGui::EndChild();
         ImGui::TableNextColumn();
         ImGui::BeginChild("##ref_right", ImVec2(0, ImGui::GetContentRegionAvail().y));
@@ -565,6 +653,7 @@ void DrawReferencePage(ToolContext& ctx) {
         ImGui::EndChild();
         ImGui::EndTable();
     }
+    DrawGiveDialog(s, data);
 }
 
 bool ReferenceHas(const std::string& name) {

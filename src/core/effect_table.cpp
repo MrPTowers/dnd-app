@@ -1,10 +1,14 @@
 #include "core/effect_table.h"
 
+#include "core/bestiary.h"
 #include "core/text.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <map>
 
 namespace dnd {
 
@@ -270,6 +274,57 @@ std::optional<CharacterEffect> itemEffect(const std::string& name, const std::st
                      e.abilitySet != std::array<int, 6>{} || e.abilityBonus != std::array<int, 6>{};
     if (!any) return std::nullopt;
     return e;
+}
+
+CharacterItem characterItemFromReference(const RefEntry& entry, int quantity) {
+    CharacterItem item;
+    item.name = entry.name;
+    item.quantity = std::clamp(quantity, 1, 99999);
+    const auto fact = [&entry](const char* key) -> std::string {
+        for (const auto& [k, v] : entry.facts)
+            if (k == key) return monsterPlainText(v);
+        return "";
+    };
+    if (const std::string w = fact("Weight"); !w.empty()) item.weight = std::max(0.0, std::atof(w.c_str()));
+    item.cost = fact("Value");
+    const auto filter = [&entry](const char* key) {
+        const auto it = entry.filters.find(key);
+        return it == entry.filters.end() ? std::string() : it->second;
+    };
+    item.type = filter("type");
+    if (const std::string rarity = filter("rarity"); !rarity.empty() && rarity != "none" && rarity != "unknown") {
+        item.rarity = rarity; // "very rare" -> "Very Rare", as D&D Beyond writes it
+        for (std::size_t i = 0; i < item.rarity.size(); ++i)
+            if (i == 0 || item.rarity[i - 1] == ' ')
+                item.rarity[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(item.rarity[i])));
+    }
+    // "Wondrous item, rare (requires attunement by a wizard)" -> "by a wizard".
+    const std::string needs = "requires attunement";
+    if (const auto at = entry.subtitle.find(needs); at != std::string::npos) {
+        item.needsAttunement = true;
+        item.attunementNote = trim(entry.subtitle.substr(at + needs.size()));
+        if (!item.attunementNote.empty() && item.attunementNote.back() == ')') item.attunementNote.pop_back();
+    }
+    const nlohmann::json raw = nlohmann::json::parse(entry.raw.empty() ? "{}" : entry.raw, nullptr, false);
+    if (raw.is_object() && raw.contains("property") && raw["property"].is_array()) {
+        static const std::map<std::string, std::string> names = {
+            {"F", "Finesse"},   {"L", "Light"},   {"H", "Heavy"},    {"2H", "Two-Handed"},
+            {"V", "Versatile"}, {"T", "Thrown"},  {"R", "Reach"},    {"A", "Ammunition"},
+            {"LD", "Loading"},  {"S", "Special"}, {"RLD", "Reload"}, {"BF", "Burst Fire"}};
+        for (const auto& p : raw["property"]) {
+            std::string code = p.is_string() ? p.get<std::string>() : p.is_object() ? p.value("uid", "") : "";
+            code = code.substr(0, code.find('|'));
+            if (code.empty()) continue;
+            const auto it = names.find(code);
+            if (!item.properties.empty()) item.properties += ", ";
+            item.properties += it == names.end() ? code : it->second;
+        }
+    }
+    item.description = nodesMarkdown(entry.body);
+    bool attune = false;
+    item.effect = itemEffect(entry.name, entry.raw, &attune);
+    item.needsAttunement = item.needsAttunement || attune;
+    return item;
 }
 
 } // namespace dnd

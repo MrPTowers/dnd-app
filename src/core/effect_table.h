@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/character.h"
+#include "core/reference.h"
 
 #include <optional>
 #include <string>
@@ -26,5 +27,10 @@ std::vector<CharacterEffect> builtInEffects(const Character& c, const std::strin
 // `needsAttunement`. nullopt when it has nothing to apply.
 std::optional<CharacterEffect> itemEffect(const std::string& name, const std::string& raw,
                                           bool* needsAttunement = nullptr);
+
+// A Reference item given to a character (the Reference's "Add to..."): `quantity` of it, not equipped, with
+// what 5etools says filled in like a D&D Beyond item: weight, cost, type, rarity, properties, attunement,
+// the description (markdown) and an equipped magic item's always-on effect (itemEffect).
+CharacterItem characterItemFromReference(const RefEntry& entry, int quantity);
 
 } // namespace dnd
