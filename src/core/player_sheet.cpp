@@ -149,6 +149,9 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
   #feedBtn { display:none; }
   #diceBtn { top:auto; bottom:6.5em; }
 }
+.r-uncommon { color:#3f9b3f !important; } .r-rare { color:#3d7fe0 !important; } .r-veryrare { color:#9b5de5 !important; }
+.r-legendary { color:#d9871c !important; } .r-artifact { color:var(--bad) !important; }
+.r-uncommon, .r-rare, .r-veryrare, .r-legendary, .r-artifact { font-style:italic; }
 .themebtn { font-size:1.3em; line-height:1; padding:4px 6px; }
 #rolls .last { font-family:Georgia, serif; font-size:1.2em; color:var(--accent); }
 .seg button { border-radius:0; } .seg button:first-child { border-radius:8px 0 0 8px; } .seg button:last-child { border-radius:0 8px 8px 0; }
@@ -1354,7 +1357,8 @@ function inventory(c) {
         esc(effectText(Object.assign({}, it.effect, {name:'', source:''})).replace(/^: /, '')) + '</span> <button class="link muted" title="Remove the effect" onclick="send({op:\'itemEffect\', index:' + i + ', effect:null})">×</button>' +
         (canAttune(it) ? ' <label class="small"><input type="checkbox" ' + (it.attuned ? 'checked' : '') + ' onchange="send({op:\'item\', index:' + i + ', attuned:this.checked})"> Attuned</label>' : '')
       : it.dataEffect ? '<br><button class="link small" title="' + esc(effectText(it.dataEffect)) + '" onclick=\'send({op:"itemEffect", index:' + i + ', effect:' + esc(JSON.stringify(it.dataEffect)) + ', needsAttunement:' + !!it.dataNeedsAttunement + '})\'>✦ Apply its bonuses</button>' : '';
-    h += '<tr><td><button class="nm" onclick=\'showDetails("item", ' + esc(JSON.stringify(it.name)) + ')\'>' + esc(it.name) + '</button>' + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') +
+    const rar = (sheet.itemRarity || {})[it.name];
+    h += '<tr><td><button class="nm' + (rar ? ' r-' + rar.replace(/ /g, '') : '') + '" onclick=\'showDetails("item", ' + esc(JSON.stringify(it.name)) + ')\'>' + esc(it.name) + '</button>' + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') +
          (itemLine(it) ? '<br><span class="muted small">' + esc(itemLine(it)) + '</span>' : '') + fx + '</td><td style="white-space:nowrap">' +
          '<button onclick="send({op:\'item\', index:' + i + ', quantity:' + Math.max(0, it.quantity - 1) + '})">−</button> ' + it.quantity +
          ' <button onclick="send({op:\'item\', index:' + i + ', quantity:' + (it.quantity + 1) + '})">+</button></td>' +

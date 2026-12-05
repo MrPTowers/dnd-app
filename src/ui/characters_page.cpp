@@ -84,8 +84,9 @@ struct SheetState {
     std::map<std::string, std::vector<std::string>> playerRolls; // token -> latest rolls, newest first
     std::map<std::string, std::string> spellText;                // "name|edition" -> details (markdown)
     std::map<std::string, std::optional<std::pair<dnd::CharacterEffect, bool>>> itemData; // "name|edition" -> effect
-    std::map<std::string, bool> itemAttune; // "name|edition" -> the 5etools item requires attunement
-    int inventoryView = 0;                  // 0 all items, 1 attunement
+    std::map<std::string, bool> itemAttune;        // "name|edition" -> the 5etools item requires attunement
+    std::map<std::string, std::string> itemRarity; // "name|edition" -> the 5etools item's rarity ("" = mundane)
+    int inventoryView = 0;                         // 0 all items, 1 attunement
     std::map<std::string, std::vector<dnd::WildShape>> wildShapes; // druid "name|limit" -> the beasts allowed now
     std::map<std::string, std::string> conditionText;              // "name|edition" -> rules (5etools)
     double spellTextAt = 0;                                        // when the cache was started
@@ -650,6 +651,22 @@ bool attunable(SheetState& s, const dnd::CharacterItem& item, int edition) {
         cached = s.itemAttune.emplace(key, attune).first;
     }
     return cached->second;
+}
+
+// An item's rarity in lower case ("rare"), from D&D Beyond or the 5etools data; "" for mundane gear.
+std::string rarityOf(SheetState& s, const dnd::CharacterItem& item, int edition) {
+    std::string r = dnd::toLower(item.rarity);
+    if (r.empty()) {
+        const std::string key = item.name + "|" + std::to_string(edition);
+        auto cached = s.itemRarity.find(key);
+        if (cached == s.itemRarity.end()) {
+            const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Item, item.name, edition);
+            const auto f = entry ? entry->filters.find("rarity") : decltype(entry->filters.end()){};
+            cached = s.itemRarity.emplace(key, entry && f != entry->filters.end() ? dnd::toLower(f->second) : "").first;
+        }
+        r = cached->second;
+    }
+    return r == "none" || r == "common" || r == "unknown" ? "" : r;
 }
 
 // An item's type line, D&D Beyond style: "Weapon (shortsword), rare (requires attunement by a wizard)".
@@ -2438,7 +2455,13 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             ImGui::SetNextItemWidth(recover ? -(ImGui::CalcTextSize(recoverLabel.c_str()).x +
                                                 ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetStyle().ItemSpacing.x)
                                             : -1);
+            const std::string rarity = rarityOf(s, item, c.edition);
+            if (!rarity.empty()) ImGui::PushStyleColor(ImGuiCol_Text, ui::RarityColor(rarity));
             changed |= ImGui::InputText("##n", &item.name);
+            if (!rarity.empty()) ImGui::PopStyleColor();
+            if (const std::string line = itemTypeLine(item, attunable(s, item, c.edition));
+                !line.empty() && ImGui::IsItemHovered() && !ImGui::IsItemActive())
+                ui::ShowTooltip(line.c_str());
             if (recover) {
                 ImGui::SameLine();
                 if (ImGui::SmallButton(recoverLabel.c_str())) {
@@ -4073,6 +4096,10 @@ void CharactersTick() {
             for (const auto& item : c.items) addText(item.name);
             for (const auto& attack : c.attacks) addText(attack.name);
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "itemText", itemText.dump());
+            nlohmann::json rarities = nlohmann::json::object(); // name colors on the page
+            for (const auto& item : c.items)
+                if (const std::string r = rarityOf(s, item, c.edition); !r.empty()) rarities[item.name] = r;
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "itemRarity", rarities.dump());
             nlohmann::json attunableItems = nlohmann::json::array(); // the 5etools data says these need attunement
             for (const auto& item : c.items)
                 if (!item.needsAttunement && attunable(s, item, c.edition)) attunableItems.push_back(item.name);

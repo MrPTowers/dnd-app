@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.26 - 2026-12-05
+
+- Inventory: item names are colored by rarity, like D&D Beyond: uncommon green, rare blue, very rare purple, legendary orange, artifact red. The rarity comes from D&D Beyond or the 5etools data, on the player page and in the app. In the app, hovering a name shows its type line. With the item details (0.38.17) and attunement (0.38.20), this finishes #220.
+
 ## 0.38.25 - 2026-12-05
 
 - Inventory: Add or Spend an amount of any coin, on the player page and in the app. Spending more than you hold of that coin breaks larger coins: 3 sp from a wallet of gold turns one gp into 10 sp and keeps 7. Otherwise it pays with smaller coins, and it refuses when the wallet can't cover it. The party feed says what was spent and how (#219).
