@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.18 - 2026-12-05
+
+- Cloud pages: the app now updates your cloud worker to the new version by itself. This brings Manage spells' spell details (spells.json, which gave a 404 before), spells from both editions and spellbook copies while the app is closed (#299).
+
 ## 0.38.17 - 2026-12-05
 
 - Player page: clicking an item or a weapon attack opens the details panel with its description from the 5etools data, after its quantity, weight and notes (#298).
