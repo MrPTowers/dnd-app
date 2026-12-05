@@ -214,6 +214,17 @@ test('money: add, spend with change from larger coins, pay with smaller ones', (
   assert.ok(!applyAction(c, { op: 'money', index: 0, amount: 0 }));
 });
 
+test('typed damage applies defenses', () => {
+  const c = sheet('A').character;
+  c.hp = 30; c.tempHp = 0; c.resistances = ['Lightning']; c.immunities = ['Poison']; c.vulnerabilities = ['Fire'];
+  c.effects = [{ name: 'Rage', resist: 'bludgeoning, piercing, slashing' }];
+  assert.ok(applyAction(c, { op: 'damage', amount: 9, type: 'Lightning' }) && c.hp === 26);
+  assert.ok(applyAction(c, { op: 'damage', amount: 9, type: 'poison' }) && c.hp === 26);
+  assert.ok(applyAction(c, { op: 'damage', amount: 3, type: 'Fire' }) && c.hp === 20);
+  assert.ok(applyAction(c, { op: 'damage', amount: 5, type: 'Slashing' }) && c.hp === 18);
+  assert.ok(applyAction(c, { op: 'damage', amount: 5 }) && c.hp === 13);
+});
+
 test('edit mode changes only the fields it has', () => {
   const c = sheet('A').character;
   c.languages = ['Common']; c.abilities = [10, 10, 10, 10, 10, 10]; c.saveProficient = [false, false, false, false, false, false];

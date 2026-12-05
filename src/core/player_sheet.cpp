@@ -577,6 +577,7 @@ function header(c, d) {
        (change ? ' <span style="color:var(' + (change > 0 ? '--accent' : '--bad') + ')" title="A temporary change to max HP (a long rest ends it)">(' + sign(change) + ' max)</span>' : '') +
        (c.tempHp ? ' <span class="muted">+' + c.tempHp + ' temp</span>' : '') + '</div>' +
        '<span class="row edit"><input id="amount" type="number" min="0" value="1" inputmode="numeric">' +
+       '<select id="dmgType" title="Damage type: applies resistances, immunities and vulnerabilities"><option value="">Type</option>' + DAMAGE_TYPE_NAMES.map(x => '<option>' + x + '</option>').join('') + '</select>' +
        '<button class="bad" onclick="hp(\'damage\')">Damage</button><button class="ok" onclick="hp(\'heal\')">Heal</button>' +
        '<button onclick="hp(\'temp\')">Temp</button><button onclick="maxHpChange()" title="A temporary change to max HP, like Aid or a reduction">Max HP</button></span></div>' +
        '<div class="hpbar"><div style="width:' + pct + '%"></div>' + (temp ? '<div class="temp" style="width:' + tempPct + '%" title="' + temp + ' temporary hit points"></div>' : '') + '</div>';
@@ -607,6 +608,12 @@ function header(c, d) {
     '<button class="edit" ' + ((c.exhaustion || 0) >= 6 ? 'disabled ' : '') + 'onclick="send({op:\'exhaustion\', level:' + ((c.exhaustion || 0) + 1) + '})">+</button></span>';
   if (c.concentration) h += '<span class="chip" title="Concentrating (another concentration spell, 0 HP or being incapacitated ends it)">◈ ' + esc(c.concentration) +
     '<button class="edit" onclick="send({op:\'concentrate\', name:\'\'})">×</button></span>';
+  // Defenses (D&D Beyond's box): resistances with active effects' and items', immunities, vulnerabilities.
+  const res = defenses(c, 0), imm = c.immunities || [], vul = c.vulnerabilities || [];
+  if (res.length || imm.length || vul.length)
+    h += '<span class="chip" title="Applied when you take damage of that type">🛡 ' +
+         [res.length ? 'Resist ' + res.join(', ') : '', imm.length ? 'Immune ' + imm.join(', ') : '', vul.length ? 'Vulnerable ' + vul.join(', ') : '']
+           .filter(x => x).map(esc).join(' · ') + '</span>';
   const rules = (sheet && sheet.conditionText) || {};
   Object.assign(condText, rules);
   for (const cond of c.conditions)
@@ -638,12 +645,38 @@ function deathRow(label, kind, n) {
 }
 // After damage while concentrating: the CON save to make (10 or half the damage), with Roll save and Lost it.
 let concCheck = null; // {name, dc}
+const DAMAGE_TYPE_NAMES = ['Acid','Bludgeoning','Cold','Fire','Force','Lightning','Necrotic','Piercing','Poison','Psychic','Radiant','Slashing','Thunder'];
+// Core characterDefenses: 0 resistances (with active effects' and equipped items'), 1 immunities, 2 vulnerabilities.
+function defenses(c, which) {
+  const out = (which === 0 ? c.resistances : which === 1 ? c.immunities : c.vulnerabilities) || [];
+  if (which !== 0) return out.slice();
+  const list = out.slice();
+  const add = s => (s || '').split(',').map(x => x.trim()).filter(x => x).forEach(x => {
+    x = x.charAt(0).toUpperCase() + x.slice(1);
+    if (!list.some(o => o.toLowerCase() === x.toLowerCase())) list.push(x);
+  });
+  for (const e of c.effects || []) add(e.resist);
+  for (const it of c.items || []) if (itemOn(it)) add(it.effect.resist);
+  return list;
+}
+// Core damageAfterDefenses.
+function damageAfter(c, n, type) {
+  const t = (type || '').toLowerCase();
+  if (!t || n <= 0) return n;
+  const has = list => list.some(v => { const l = v.toLowerCase(); return l === t || l === 'all damage' || l === 'all' || l.endsWith(' ' + t); });
+  if (has(defenses(c, 1))) return 0;
+  if (has(defenses(c, 0))) n = Math.floor(n / 2);
+  if (has(defenses(c, 2))) n *= 2;
+  return n;
+}
 function hp(op) {
   const n = parseInt(document.getElementById('amount').value, 10);
   if (!(n >= 0)) return;
   const c = sheet.character;
-  if (op === 'damage' && c.concentration && n > 0) concCheck = {name:c.name, dc:Math.min(30, Math.max(10, Math.floor(n / 2)))};
-  send(op === 'temp' ? {op, value:n} : {op, amount:n});
+  const type = op === 'damage' ? (document.getElementById('dmgType') || {}).value || '' : '';
+  const taken = op === 'damage' ? damageAfter(c, n, type) : n;
+  if (op === 'damage' && c.concentration && taken > 0) concCheck = {name:c.name, dc:Math.min(30, Math.max(10, Math.floor(taken / 2)))};
+  send(op === 'temp' ? {op, value:n} : op === 'damage' && type ? {op, amount:n, type} : {op, amount:n});
 }
 // Speed and AC with active effects (core currentSpeed / effectiveArmorClass).
 function speedNow(c) {
@@ -1811,7 +1844,7 @@ function feedList() {
 // Edit mode: a copy of the sheet that the form changes; Save sends the parts a player may edit.
 let editing = null;
 const EDIT_KEYS = ['player','species','background','alignment','experience','classes','abilities','saveProficient','skills','jackOfAllTrades',
-  'armorProficiencies','weaponProficiencies','toolProficiencies','languages','senses','armorClass','maxHp','speed','initiativeOverride',
+  'armorProficiencies','weaponProficiencies','toolProficiencies','languages','senses','resistances','immunities','vulnerabilities','armorClass','maxHp','speed','initiativeOverride',
   'passivePerceptionOverride','spellcastingAbility','slotsMax','pactSlots','pactLevel','resources','attacks','spells','features'];
 function startEdit() { editing = JSON.parse(JSON.stringify(sheet.character)); render(); window.scrollTo(0, 0); }
 function editedPart(c) { const e = {}; for (const k of EDIT_KEYS) e[k] = c[k]; return JSON.stringify(e); }
@@ -1879,7 +1912,8 @@ function editForm() {
   for (let i = 0; i < 9; i++) h += inp('Level ' + (i + 1) + ' slots', 'slotsMax.' + i, 'n', 'min="0" max="9"');
   h += '<br>' + inp('Pact slots', 'pactSlots', 'n', 'min="0" max="9"') + inp('Pact slot level', 'pactLevel', 'n', 'min="0" max="9"') + '</div>';
   h += '<h2>Proficiencies and senses</h2><div class="card"><div class="muted small">Separate with commas.</div>' + inp('Armor', 'armorProficiencies', 'list') +
-    inp('Weapons', 'weaponProficiencies', 'list') + inp('Tools', 'toolProficiencies', 'list') + inp('Languages', 'languages', 'list') + inp('Senses', 'senses', 'list') + '</div>';
+    inp('Weapons', 'weaponProficiencies', 'list') + inp('Tools', 'toolProficiencies', 'list') + inp('Languages', 'languages', 'list') + inp('Senses', 'senses', 'list') +
+    inp('Resistances', 'resistances', 'list') + inp('Immunities', 'immunities', 'list') + inp('Vulnerabilities', 'vulnerabilities', 'list') + '</div>';
   h += rows('Limited-use features', 'resources', [['Name', 'name'], ['Uses', 'max', 'n', 'min="1"'], ['Back on a short rest', 'shortRest', 'chk']],
     {name:'', max:1, used:0, shortRest:false});
   h += rows('Attacks', 'attacks', [['Name', 'name'], ['Hit / DC', 'toHit'], ['Damage', 'damage'], ['Range', 'range'], ['Notes', 'notes']],
@@ -3628,6 +3662,9 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"toolProficiencies", c.toolProficiencies},
         {"languages", c.languages},
         {"senses", c.senses},
+        {"resistances", c.resistances},
+        {"immunities", c.immunities},
+        {"vulnerabilities", c.vulnerabilities},
         {"alignment", c.alignment},
         {"experience", c.experience},
         {"edition", c.edition},
@@ -3817,6 +3854,9 @@ void applySheetEdit(Character& c, const json& e) {
     setList("toolProficiencies", c.toolProficiencies, 50);
     setList("languages", c.languages, 50);
     setList("senses", c.senses, 20);
+    setList("resistances", c.resistances, 30);
+    setList("immunities", c.immunities, 30);
+    setList("vulnerabilities", c.vulnerabilities, 30);
     c.armorClass = number(e, "armorClass", c.armorClass, 0, 50);
     c.maxHp = number(e, "maxHp", c.maxHp, 1, 9999);
     c.hp = std::min(c.hp, c.currentMaxHp());
@@ -3972,6 +4012,9 @@ std::string describeChanges(const json& before, const json& after, std::vector<s
                                                                      {"toolProficiencies", "tool proficiencies"},
                                                                      {"languages", "languages"},
                                                                      {"senses", "senses"},
+                                                                     {"resistances", "resistances"},
+                                                                     {"immunities", "immunities"},
+                                                                     {"vulnerabilities", "vulnerabilities"},
                                                                      {"spellSlotsUsed", "used spell slots"}};
             const auto w = words.find(key);
             parts.push_back("changed " + (w != words.end() ? w->second : key));
@@ -4050,10 +4093,16 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
     std::size_t i = 0;
     if (op == "damage" && readNumber(j, "amount", n) && n >= 0) {
         n = std::min(n, 9999);
+        // A damage type applies resistances, immunities and vulnerabilities.
+        const std::string type = text(j, "type", 20);
+        std::string defense;
+        const int rolled = n;
+        n = damageAfterDefenses(c, n, type, &defense);
         const bool shaped = c.wildShape.has_value();
         damageCharacter(c, n); // temp HP, then a 2014 Wild Shape form's own HP
         r.summary =
-            "took " + std::to_string(n) + " damage (" +
+            "took " + std::to_string(n) + (type.empty() ? "" : " " + toLower(type)) + " damage" +
+            (defense.empty() ? "" : " (" + std::to_string(rolled) + ", " + defense + ")") + " (" +
             (c.wildShape && c.wildShape->ownHp
                  ? c.wildShape->name + " " + std::to_string(c.wildShape->hp) + "/" + std::to_string(c.wildShape->maxHp)
                  : std::to_string(c.hp) + "/" + std::to_string(c.currentMaxHp())) +

@@ -479,6 +479,59 @@ int damageCharacter(Character& c, int amount) {
     return before - c.hp;
 }
 
+std::vector<std::string> characterDefenses(const Character& c, int which) {
+    std::vector<std::string> out = which == 0 ? c.resistances : which == 1 ? c.immunities : c.vulnerabilities;
+    if (which != 0) return out;
+    const auto addFrom = [&out](const std::string& list) {
+        std::size_t start = 0;
+        while (start < list.size()) {
+            const auto comma = list.find(',', start);
+            std::string v = trim(list.substr(start, comma == std::string::npos ? std::string::npos : comma - start));
+            if (!v.empty()) {
+                v[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(v[0])));
+                if (std::none_of(out.begin(), out.end(),
+                                 [&v](const std::string& o) { return toLower(o) == toLower(v); }))
+                    out.push_back(v);
+            }
+            if (comma == std::string::npos) break;
+            start = comma + 1;
+        }
+    };
+    for (const auto& e : c.effects) addFrom(e.resist);
+    for (const auto& item : c.items)
+        if (item.effect && item.equipped && (!item.needsAttunement || item.attuned)) addFrom(item.effect->resist);
+    return out;
+}
+
+int damageAfterDefenses(const Character& c, int amount, const std::string& type, std::string* note) {
+    if (note) note->clear();
+    const std::string t = toLower(trim(type));
+    if (t.empty() || amount <= 0) return amount;
+    // "Fire", "all damage", "nonmagical bludgeoning" (the DM knows whether the attack was magical).
+    const auto has = [&t](const std::vector<std::string>& list) {
+        return std::any_of(list.begin(), list.end(), [&t](const std::string& v) {
+            const std::string l = toLower(v);
+            return l == t || l == "all damage" || l == "all" ||
+                   (l.size() > t.size() && l.compare(l.size() - t.size(), t.size(), t) == 0 &&
+                    l[l.size() - t.size() - 1] == ' ');
+        });
+    };
+    if (has(characterDefenses(c, 1))) {
+        if (note) *note = "immune";
+        return 0;
+    }
+    int out = amount;
+    const bool resisted = has(characterDefenses(c, 0)), vulnerable = has(characterDefenses(c, 2));
+    if (resisted) out /= 2;
+    if (vulnerable) out *= 2;
+    if (note)
+        *note = resisted && vulnerable ? "resisted and vulnerable"
+                : resisted             ? "resisted"
+                : vulnerable           ? "vulnerable"
+                                       : "";
+    return out;
+}
+
 int healCharacter(Character& c, int amount) {
     amount = std::max(0, amount);
     if (c.wildShape && c.wildShape->ownHp) {
@@ -939,6 +992,9 @@ std::string characterToJson(const Character& c) {
     j["toolProficiencies"] = c.toolProficiencies;
     j["languages"] = c.languages;
     j["senses"] = c.senses;
+    if (!c.resistances.empty()) j["resistances"] = c.resistances;
+    if (!c.immunities.empty()) j["immunities"] = c.immunities;
+    if (!c.vulnerabilities.empty()) j["vulnerabilities"] = c.vulnerabilities;
 
     j["armorClass"] = c.armorClass;
     j["maxHp"] = c.maxHp;
@@ -1084,6 +1140,9 @@ std::optional<Character> characterFromJson(const std::string& text) {
     read(j, "toolProficiencies", c.toolProficiencies);
     read(j, "languages", c.languages);
     read(j, "senses", c.senses);
+    read(j, "resistances", c.resistances);
+    read(j, "immunities", c.immunities);
+    read(j, "vulnerabilities", c.vulnerabilities);
 
     read(j, "armorClass", c.armorClass);
     read(j, "maxHp", c.maxHp);

@@ -73,6 +73,7 @@ struct SheetState {
     bool dirty = false;
     double dirtyAt = 0;
     int hpAmount = 1;
+    int damageType = 0;       // 0 untyped, else 1 + an index in kDamageTypes
     int maxHpChange = 0;      // the Max HP popup's value
     int xpAward = 0;          // the Award XP / Add XP popups' value
     bool xpLeveling = false;  // the campaign levels by XP (Campaign.md "leveling: xp"), else by milestone
@@ -950,9 +951,22 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     ImGui::InputInt("##hp_amount", &s.hpAmount, 0);
     s.hpAmount = std::max(0, s.hpAmount);
     ImGui::SameLine();
+    static const char* const kDamageTypes[] = {"Type",    "Acid",      "Bludgeoning", "Cold",     "Fire",
+                                               "Force",   "Lightning", "Necrotic",    "Piercing", "Poison",
+                                               "Psychic", "Radiant",   "Slashing",    "Thunder"};
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+    ImGui::Combo("##dmgtype", &s.damageType, kDamageTypes, IM_ARRAYSIZE(kDamageTypes));
+    ui::Tooltip("Damage type: applies resistances, immunities and vulnerabilities");
+    ImGui::SameLine();
     if (ImGui::Button("Damage")) {
-        dnd::damageCharacter(c, s.hpAmount); // temp HP, then a 2014 Wild Shape form's own HP
-        afterHpChange(s, c, before, s.hpAmount);
+        std::string defense;
+        const int taken =
+            dnd::damageAfterDefenses(c, s.hpAmount, s.damageType > 0 ? kDamageTypes[s.damageType] : "", &defense);
+        if (!defense.empty())
+            Toast(c.name + ": " + defense + " (" + std::to_string(s.hpAmount) + " → " + std::to_string(taken) + ")",
+                  ToastKind::Info);
+        dnd::damageCharacter(c, taken); // temp HP, then a 2014 Wild Shape form's own HP
+        afterHpChange(s, c, before, taken);
     }
     ImGui::SameLine();
     if (ImGui::Button("Heal")) {
@@ -1121,6 +1135,24 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     ImGui::SameLine();
     DrawEffects(s, c);
     DrawConcentrationCheck(s, c);
+    // Defenses (D&D Beyond's box): resistances (with effects' and items'), immunities, vulnerabilities.
+    {
+        const auto join = [](const std::vector<std::string>& list) {
+            std::string out;
+            for (const auto& v : list) out += (out.empty() ? "" : ", ") + v;
+            return out;
+        };
+        std::string text;
+        if (const auto r = dnd::characterDefenses(c, 0); !r.empty()) text += "Resist " + join(r);
+        if (!c.immunities.empty())
+            text += (text.empty() ? "" : "  \xc2\xb7  ") + std::string("Immune ") + join(c.immunities);
+        if (!c.vulnerabilities.empty())
+            text += (text.empty() ? "" : "  \xc2\xb7  ") + std::string("Vulnerable ") + join(c.vulnerabilities);
+        if (!text.empty()) {
+            ImGui::TextColored(p.info, ICON_FA_SHIELD_HALVED "  %s", text.c_str());
+            ui::Tooltip("Defenses: applied when damage of that type is taken (pick the type beside Damage)");
+        }
+    }
     if (c.hp == 0) {
         ImGui::SameLine(0, 18 * dpi);
         ImGui::TextColored(p.danger, "Death saves");
@@ -2568,6 +2600,9 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         EditList(s, "Tools", c.toolProficiencies);
         EditList(s, "Languages", c.languages);
         EditList(s, "Senses", c.senses);
+        EditList(s, "Resistances", c.resistances);
+        EditList(s, "Immunities", c.immunities);
+        EditList(s, "Vulnerabilities", c.vulnerabilities);
     }
     ImGui::Spacing();
     if (!s.editing && c.features.size() > 6)

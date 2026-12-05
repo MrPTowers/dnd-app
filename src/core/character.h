@@ -195,6 +195,8 @@ struct Character {
     bool jackOfAllTrades = false;                    // half proficiency on other ability checks
     std::vector<std::string> armorProficiencies, weaponProficiencies, toolProficiencies, languages;
     std::vector<std::string> senses; // "Darkvision 60 ft."
+    // Defenses: damage types ("Lightning") and, for immunities, conditions too ("Poisoned").
+    std::vector<std::string> resistances, immunities, vulnerabilities;
 
     // Combat numbers (as on the sheet; an import fills them in)
     int armorClass = 10;
@@ -276,6 +278,12 @@ std::vector<CharacterEffect> effectsFromJson(const nlohmann::json& list);
 // Damage and healing that respect temp HP and a 2014 Wild Shape form's own hit points (damage that
 // drops the form to 0 ends it and carries over). Returns the HP the character itself lost or gained.
 int damageCharacter(Character& c, int amount);
+// Defenses in effect: 0 resistances, 1 immunities, 2 vulnerabilities. Resistances add active effects' and
+// equipped items' ("bludgeoning, piercing, slashing" while raging).
+std::vector<std::string> characterDefenses(const Character& c, int which);
+// Damage of a type after the defenses: immune 0, resistant half (rounded down), vulnerable double. An empty
+// type is untyped (unchanged). `note` gets "resisted", "immune" or "vulnerable" when one applied.
+int damageAfterDefenses(const Character& c, int amount, const std::string& type, std::string* note = nullptr);
 int healCharacter(Character& c, int amount);
 // Wild Shape: start (2024: temp HP equal to the Druid level; spends a use of a "Wild Shape"
 // resource when there is one, false when none are left) and end.

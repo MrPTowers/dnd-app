@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.29 - 2026-12-05
+
+- Sheets: Defenses, like D&D Beyond's box: resistances, immunities (damage types and conditions) and vulnerabilities, shown beside the conditions on the player page and in the app. They come from the D&D Beyond import, active effects (Rage) and equipped items, or can be typed in edit mode (#236).
+- Damage takes a type (a picker beside Damage, on both sides). Immune takes 0, resistant half, vulnerable double. The feed shows the rolled amount and why ("took 5 lightning damage (10, resisted)"). Cloud worker version 13 does the same while the app is closed (#236).
+
 ## 0.38.28 - 2026-12-05
 
 - Homebrew: Items and Item variants are now one Items tab, with generic variants tagged "variant". A variant's preview says it makes many items and shows one of them as an example, so the name no longer looks stuck (#221).
