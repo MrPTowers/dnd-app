@@ -275,6 +275,11 @@ std::vector<Companion> companionsFromJson(const nlohmann::json& list);
 
 // Casting at `level` (1-9): a regular slot first, then a pact slot of that level or higher.
 // False (nothing spent) if none is left.
+// The limited-use resource that goes with a feature, by name ("Channel Divinity" and "Channel Divinity:
+// Turn Undead"), or -1.
+int featureResource(const Character& c, const CharacterFeature& feature);
+// A feature's first sentence as plain text (markdown and tables dropped), at most 160 characters.
+std::string featureSummary(const std::string& text);
 // How a class gets its spells, as on D&D Beyond (both editions): "prepared" (Cleric, Druid, Paladin,
 // Artificer: prepare from the whole class list), "known" (Bard, Sorcerer, Warlock, Ranger: a set number,
 // all castable), "spellbook" (Wizard) or "" for anything else.

@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.38.12 - 2026-12-05
+
+- The Actions tab is laid out like D&D Beyond's, in the app and on the player page (#288, takes over #237):
+  - One attack table: Attack, Range, Hit / DC, Damage and Notes. It lists weapons and the ready spells that hit or force a save, with Cast next to each spell.
+  - The Action, Bonus action and Reaction filters show only the table rows that take that action.
+  - Actions, Bonus actions and Reactions list features only, each with a one-line summary. Click a feature for its full text.
+  - A feature with limited uses shows its pips right on its row.
+  - Other lists limited-use features that take no action, plus saved rolls. Limited use lists every feature with uses.
+  - Spells that don't attack no longer clutter the sections. Unprepared spells are left out.
+- The Spells tab gains a Notes column (duration and your spell notes), as on D&D Beyond.
+
 ## 0.38.11 - 2026-12-05
 
 - Spells follow D&D Beyond's caster kinds (#287):
