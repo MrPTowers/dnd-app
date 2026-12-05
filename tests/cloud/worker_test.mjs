@@ -263,6 +263,19 @@ test('containers', () => {
   assert.ok(applyAction(c, { op: 'removeItem', index: 0 }) && c.items[1].container === '');
 });
 
+test('manage custom', () => {
+  const c = sheet('A').character;
+  c.features = []; c.resources = []; c.attacks = [];
+  assert.ok(applyAction(c, { op: 'addCustom', kind: 'action', name: 'Tail Swipe', activation: 2, text: 'Swipe.', uses: 2 }));
+  assert.equal(c.features[0].activation, 2);
+  assert.equal(c.resources[0].max, 2);
+  assert.ok(applyAction(c, { op: 'addCustom', kind: 'attack', name: 'Bite', toHit: '+5', damage: '1d6' }));
+  assert.ok(applyAction(c, { op: 'addCustom', kind: 'spell', name: 'Glitter', level: 1 }) && c.spells.at(-1).prepared);
+  assert.ok(!applyAction(c, { op: 'addCustom', kind: 'other', name: 'X' }));
+  assert.ok(applyAction(c, { op: 'removeCustom', kind: 'action', index: 0 }) && !c.resources.length);
+  assert.ok(applyAction(c, { op: 'removeCustom', kind: 'attack', index: 0 }) && !c.attacks.length);
+});
+
 test('edit mode changes only the fields it has', () => {
   const c = sheet('A').character;
   c.languages = ['Common']; c.abilities = [10, 10, 10, 10, 10, 10]; c.saveProficient = [false, false, false, false, false, false];

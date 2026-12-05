@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.3 - 2026-12-05
+
+- Player page: Manage custom, like D&D Beyond. The Actions tab has a Manage custom button that adds to this sheet only, with no workshop homebrew:
+  - a custom action: what it takes (action, bonus action, reaction or other), a description, and optional uses back on a short or long rest;
+  - a custom attack: hit or DC, damage, range and notes;
+  - a custom item: quantity, weight and description;
+  - a custom spell: level and description, prepared.
+  The panel lists the custom actions and attacks with remove buttons; custom items and spells are removed from their own tabs. Custom actions show under Actions, Bonus actions, Reactions or Other, on the page and in the app. In the app, edit mode still adds anything (#241).
+- Cloud worker version 17 handles custom entries while the app is closed (#241).
+
 ## 0.39.2 - 2026-12-05
 
 - Inventory: containers, like D&D Beyond. Containers come from a D&D Beyond import (its capacity, and Bag of Holding-style weightless contents) or are added by name: Backpack 30 lb, Bag of Holding 500 lb, Handy Haversack, Pouch, Sack, Chest, Basket, Barrel, Portable Hole. Each one gets its own group under the carried equipment, with a count and its weight against capacity, for example "Backpack (7) 54/30 lb", in red when over. Move an item between groups with the box button in the app or the "Move to" menu on the player page. Containers can go inside containers, but not inside themselves. Contents of a Bag of Holding (and anything in it) don't count toward carried weight. D&D Beyond imports keep which items are in which container. Removing or renaming a container moves its contents with it, or back to carried when it's gone (#240).

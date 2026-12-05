@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 16; // 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 17; // 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // Containers added by name (core containerRule): [capacity lb (0 = no limit), contents weigh nothing].
 const CONTAINERS = { backpack: [30, false], 'bag of holding': [500, true], 'handy haversack': [120, true], "heward's handy haversack": [120, true],
   'portable hole': [0, true], pouch: [6, false], sack: [30, false], chest: [300, false], basket: [40, false], barrel: [0, false], saddlebags: [0, false] };
@@ -567,6 +567,51 @@ export function applyAction(c, a) {
       c.items.push(Object.assign({ name, quantity: 1, weight: 0, equipped: false, attuned: false, container: '' },
                                  box ? { box: { capacity: box[0], weightless: box[1] } } : {}));
       return true;
+    }
+    case 'addCustom': { // core: Manage custom (an action, attack, item or spell for this sheet only)
+      const name = str(a.name, 120).trim();
+      if (!name) return false;
+      if (a.kind === 'action') {
+        if (c.features.length >= 500) return false;
+        const act = isInt(a.activation) ? clamp(a.activation, 0, 3) : 0;
+        c.features.push({ name, source: 'Custom', text: ['', '1 action. ', '1 bonus action. ', '1 reaction. '][act] + str(a.text, 5000), activation: act, group: 4 });
+        const uses = isInt(a.uses) ? clamp(a.uses, 0, 99) : 0;
+        if (uses > 0 && c.resources.length < 100) c.resources.push({ name, max: uses, used: 0, shortRest: a.shortRest === true });
+        return true;
+      }
+      if (a.kind === 'attack') {
+        if (c.attacks.length >= 200) return false;
+        c.attacks.push({ name, toHit: str(a.toHit, 20), damage: str(a.damage, 80), range: str(a.range, 40), notes: str(a.notes, 500) });
+        return true;
+      }
+      if (a.kind === 'item') {
+        if (c.items.length >= 1000) return false;
+        c.items.push({ name, quantity: isInt(a.quantity) ? clamp(a.quantity, 0, 99999) : 1, weight: typeof a.weight === 'number' ? clamp(a.weight, 0, 10000) : 0,
+                       equipped: false, attuned: false, container: '', description: str(a.text, 5000) });
+        return true;
+      }
+      if (a.kind === 'spell') {
+        if (c.spells.length >= 1000) return false;
+        const level = isInt(a.level) ? clamp(a.level, 0, 9) : 0;
+        c.spells.push({ name, level, edition: 0, prepared: level > 0, alwaysPrepared: false, source: 'Custom', notes: str(a.text, 5000) });
+        return true;
+      }
+      return false;
+    }
+    case 'removeCustom': { // core: a custom action (and its uses) or any attack
+      if (a.kind === 'action') {
+        if ((i = index(a, c.features)) < 0 || c.features[i].source !== 'Custom') return false;
+        const name = c.features[i].name;
+        c.features.splice(i, 1);
+        c.resources = c.resources.filter(r => r.name !== name);
+        return true;
+      }
+      if (a.kind === 'attack') {
+        if ((i = index(a, c.attacks)) < 0) return false;
+        c.attacks.splice(i, 1);
+        return true;
+      }
+      return false;
     }
     case 'removeItem': {
       if ((i = index(a, c.items)) < 0) return false;
