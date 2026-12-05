@@ -206,6 +206,17 @@ table.spells select { max-width:100%; }
 .mrow { display:flex; align-items:center; gap:8px; padding:3px 0; border-bottom:1px solid var(--line); }
 .mrow .grow { min-width:0; }
 .mrow button.on { background:var(--accent); color:var(--onaccent); }
+.drawer { width:28em; }
+@media (max-width:560px) { .drawer { width:100vw; max-width:100vw; border-left:0; } }
+.msec { margin-top:10px; border:1px solid var(--line); border-radius:6px; }
+.msec > summary { cursor:pointer; padding:6px 8px; font-weight:600; background:var(--head); border-radius:6px; }
+.msec > div { padding:0 8px 6px; }
+.mrow i { font-style:italic; }
+.mrow .legacy { color:var(--muted); font-size:.85em; }
+.mrow button.un { border-color:var(--bad); color:var(--bad); }
+.mrow button.on.un { background:var(--bad); color:#fff; }
+.mrow .chev { padding:0 .4em; min-width:0; }
+.mdet { padding:4px 0 8px; border-bottom:1px solid var(--line); }
 .xp { display:flex; align-items:center; gap:10px; margin:4px 0 8px; }
 .xp .hpbar { flex:1; max-width:16em; margin:0; height:6px; }
 button.ready { box-shadow:0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
@@ -939,17 +950,22 @@ function castControl(c, s, i) {
   return h + '<select onchange="if (this.value === \'free\') ' + free + '; else if (this.value) send({op:\'cast\', index:' + i + ', level:+this.value' + conc + '}); this.value=\'\'"><option value="">Cast</option>' + options + '</select>';
 }
 function toggleSpell(id) { if (open.has(id)) open.delete(id); else open.add(id); render(); }
-// Manage spells (prepared casters): the class's spell list from the DM's 5etools data, with Prepare /
-// Unprepare, the prepared count against the class's limit, and the slots at the top.
-let manage = null; // {data, q}
+// Manage spells, D&D Beyond style: a side panel with the slots, then per class the spells on the sheet
+// (prepared / known / spellbook, with Unprepare or Delete) and the class list in both editions (2014
+// spells tagged Legacy, with a 2014 / 2024 / Both filter) to Prepare, Learn or copy into a spellbook.
+// Each row opens for the spell's details (spells.json, see core/level_up.h).
+let manage = null; // {data, info, q, ed:'both'|'2014'|'2024', open:Set}
 async function openManage() {
-  manage = {data:null, q:''};
+  manage = {data:null, info:{}, q:'', ed:'both', open:new Set(['sheet'])};
   render();
-  let data = {classes:[], spells:{}};
-  try { const r = await fetch('levelup.json', {cache:'no-store'}); if (r.ok) data = await r.json(); } catch (e) {}
-  if (manage) { manage.data = data; render(); }
+  const get = async f => { try { const r = await fetch(f, {cache:'no-store'}); if (r.ok) return await r.json(); } catch (e) {} return null; };
+  const [data, info] = await Promise.all([get('levelup.json'), get('spells.json')]);
+  if (manage) { manage.data = data || {classes:[], spells:{}}; manage.info = info || {}; render(); }
 }
 function closeManage() { manage = null; render(); }
+function manageRedraw() { const el = document.getElementById('manageList'); if (el) el.innerHTML = manageList(sheet.character); }
+function manageToggle(id) { if (manage.open.has(id)) manage.open.delete(id); else manage.open.add(id); manageRedraw(); }
+function manageEdition(ed) { manage.ed = ed; render(); }
 const ORD = l => ['1st', '2nd', '3rd'][l - 1] || l + 'th';
 function manageMaxLevel(c) {
   let top = c.pactSlots > 0 ? c.pactLevel : 0;
@@ -986,53 +1002,117 @@ function manageDrawer(c) {
   let slots = '';
   for (let l = 1; l <= 9; l++) if (c.slotsMax[l - 1] > 0) slots += '<span class="chip">' + ORD(l) + ' ' + (c.slotsMax[l - 1] - c.slotsUsed[l - 1]) + '/' + c.slotsMax[l - 1] + '</span>';
   if (c.pactSlots > 0) slots += '<span class="chip">Pact ' + ORD(c.pactLevel) + ' ' + (c.pactSlots - c.pactUsed) + '/' + c.pactSlots + '</span>';
-  if (slots) h += '<div class="row small" style="margin-top:6px">' + slots + '</div>';
+  if (slots) h += '<div class="row small" style="margin-top:6px"><span class="muted">Spell slots</span>' + slots + '</div>';
   if (!manage.data) return h + '<p class="muted">Loading the spell lists…</p></div>';
-  h += '<input id="spellq" placeholder="Search" value="' + esc(manage.q) + '" oninput="manage.q = this.value; document.getElementById(\'manageList\').innerHTML = manageList(sheet.character)">';
+  h += '<div class="shown chips" style="margin-top:8px">' + [['both', 'Both editions'], ['2024', '2024'], ['2014', '2014 (Legacy)']].map(([k, n]) =>
+         '<button class="' + (manage.ed === k ? 'on' : '') + '" onclick="manageEdition(\'' + k + '\')">' + n + '</button>').join('') + '</div>';
+  h += '<input id="spellq" placeholder="Search spells" value="' + esc(manage.q) + '" oninput="manage.q = this.value; manageRedraw()">';
   return h + '<div id="manageList">' + manageList(c) + '</div></div>';
+}
+const spellEd = (c, s) => s.edition === 2014 || s.edition === 2024 ? s.edition : c.edition;
+// One spell row: name (italic), level, Legacy for a 2014 spell; the action buttons; a chevron for details.
+function manageRow(c, id, name, level, ed, buttons) {
+  const isOpen = manage.open.has(id);
+  let h = '<div class="mrow"><span class="grow"><i>' + esc(name) + '</i> <span class="muted small">(' + (level ? ORD(level) : 'Cantrip') + ')</span>' +
+          (ed === 2014 ? ' <span class="legacy">· Legacy</span>' : '') + '</span>' + buttons +
+          '<button class="link chev" title="Details" onclick=\'manageToggle(' + esc(JSON.stringify(id)) + ')\'>' + (isOpen ? '▴' : '▾') + '</button></div>';
+  if (isOpen) {
+    const i = manage.info[ed + '|' + name];
+    if (i) h += '<div class="mdet small"><div class="muted">' + esc(i.s || '') + '</div><div class="muted">' +
+                esc([i.t, i.r, i.d, i.c].filter(Boolean).join(' · ')) + '</div>' + md(i.x || '') + '</div>';
+    else {
+      const t = (sheet.spellText[name] || '').replace(/^---[\s\S]*?\n---\s*/, '');
+      h += '<div class="mdet small">' + (t ? md(t) : '<span class="muted">No details available.</span>') + '</div>';
+    }
+  }
+  return h;
 }
 function manageList(c) {
   const q = manage.q.trim().toLowerCase(), top = manageMaxLevel(c), single = c.classes.length === 1;
-  const keys = Object.keys(manage.data.spells || {});
+  const all = manage.data.spells || {}, keys = Object.keys(all);
+  const listOf = (ed, cls) => { const k = keys.find(x => x.toLowerCase() === (ed + '|' + cls).toLowerCase()); return k ? all[k] : []; };
+  const arg = j => esc(JSON.stringify(j)), hit = n => !q || n.toLowerCase().includes(q);
+  const shownEd = ed => manage.ed === 'both' || manage.ed === String(ed);
   let h = '', any = false;
+  const classNames = c.classes.map(k => k.name.toLowerCase());
   for (const k of c.classes) {
-    const key = keys.find(x => x.toLowerCase() === (c.edition + '|' + k.name).toLowerCase());
-    const list = key ? manage.data.spells[key].slice().sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0])) : null;
-    if (!list || !list.length) continue;
+    const kind = spellStyle(k.name);
+    // The class list in the chosen editions: 2024 spells and every 2014 spell (Legacy), like D&D Beyond.
+    let list = [];
+    if (shownEd(2024)) list = list.concat(listOf(2024, k.name).filter(x => !x[2]).map(x => [x[0], x[1], 2024]));
+    if (shownEd(2014)) list = list.concat(listOf(2014, k.name).map(x => [x[0], x[1], 2014]));
+    list.sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]) || b[2] - a[2]);
+    const mine = c.spells.map((s, i) => [s, i]).filter(([s]) => single ? !s.source || s.source.toLowerCase() === k.name.toLowerCase() || !classNames.length
+                                                                       : (s.source || '').toLowerCase() === k.name.toLowerCase());
+    if (!list.length && !mine.length) continue;
     any = true;
     const info = (manage.data.classes || []).find(x => x.name.toLowerCase() === k.name.toLowerCase() && x.edition === c.edition);
-    const kind = spellStyle(k.name), arg = j => esc(JSON.stringify(j));
-    const ofClass = s => s.level > 0 && !s.alwaysPrepared && (single || (s.source || '').toLowerCase() === k.name.toLowerCase());
-    const counted = kind === 'known' ? c.spells.filter(ofClass) : c.spells.filter(s => ofClass(s) && s.prepared);
-    const count = counted.length, limit = kind === 'known' ? knownLimit(k, info) : preparedLimit(c, k, info);
+    const leveled = mine.filter(([s]) => s.level > 0 && !s.alwaysPrepared);
+    const count = kind === 'known' ? leveled.length : leveled.filter(([s]) => s.prepared).length;
+    const limit = kind === 'known' ? knownLimit(k, info) : preparedLimit(c, k, info);
     const over = limit != null && count > limit;
-    const what = kind === 'known' ? 'known' : 'prepared';
-    h += '<h2>' + esc(k.name) + '</h2><div class="small ' + (over ? '' : 'muted') + '"' + (over ? ' style="color:var(--warn)"' : '') + '>' +
-         count + (limit != null ? ' / ' + limit : '') + ' ' + what + (kind === 'spellbook' ? ' · ' + c.spells.filter(ofClass).length + ' in the spellbook' : '') +
-         (top ? ' · spells up to ' + ORD(top) + ' level' : '') + '</div>' +
-         '<div class="muted small">' + (kind === 'known' ? 'You know a set number of spells: learn new ones when you level up (you may swap one then).'
+    h += '<h2 style="margin-top:14px">' + esc(k.name) + '</h2><div class="muted small">' +
+         (kind === 'known' ? 'You know a set number of spells: learn new ones when you level up (you may swap one then).'
            : kind === 'spellbook' ? 'Copy spells into your spellbook, then prepare from it after a long rest.'
-           : kind === 'prepared' ? 'You can prepare any spell on your class list after a long rest.' : '') + '</div>';
-    h += spellGroups(list, q, top, (name, l) => {
-      const s = c.spells.find(x => x.name.toLowerCase() === name.toLowerCase());
-      if (s && s.alwaysPrepared) return '<span class="chip">Always</span>';
-      if (l === 0) return s ? '<button class="on" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\' title="Forget this cantrip">Known</button>'
-                            : '<button onclick=\'send(' + arg({op:'prepare', name, level:0, source:k.name, prepared:true}) + ')\'>Learn</button>';
-      if (kind === 'known') // learning is all there is: known spells are always ready
-        return s ? '<button class="on" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\' title="Forget it (swap it on a level-up)">Known</button>'
-                 : '<button onclick=\'send(' + arg({op:'prepare', name, level:l, source:k.name, prepared:true}) + ')\'>Learn</button>';
-      if (kind === 'spellbook') {
-        if (!s) return '<button onclick=\'send(' + arg({op:'prepare', name, level:l, source:k.name, prepared:false, spellbook:true}) + ')\' title="Copy it into your spellbook">+ Spellbook</button>';
-        return (s.prepared ? '<button class="on" onclick=\'send(' + arg({op:'prepare', name, prepared:false}) + ')\'>Prepared</button>'
-                           : '<button onclick=\'send(' + arg({op:'prepare', name, level:l, source:k.name, prepared:true}) + ')\'>Prepare</button>') +
-               '<button class="link muted" title="Remove from the spellbook" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\'>×</button>';
+           : kind === 'prepared' ? 'Prepare any spell on your class list after a long rest.' : '') + (top ? ' Spells up to ' + ORD(top) + ' level.' : '') + '</div>';
+    // The spells on the sheet.
+    const title = (kind === 'known' ? 'Known spells' : kind === 'spellbook' ? 'Spellbook' : 'Prepared spells') + ' (' + count + (limit != null ? ' / ' + limit : '') + ')' +
+                  (kind === 'spellbook' ? ' · ' + leveled.length + ' in the book' : '');
+    h += '<details class="msec" ' + (manage.open.has('sheet:' + k.name) || manage.open.has('sheet') ? 'open' : '') + ' ontoggle="this.open ? manage.open.add(\'sheet:' + esc(k.name) + '\') : (manage.open.delete(\'sheet:' + esc(k.name) + '\'), manage.open.delete(\'sheet\'))">' +
+         '<summary' + (over ? ' style="color:var(--warn)"' : '') + '>' + title + '</summary><div>';
+    const sheetRows = mine.filter(([s]) => hit(s.name)).sort((a, b) => a[0].level - b[0].level || a[0].name.localeCompare(b[0].name));
+    for (const [s] of sheetRows) {
+      const ed = spellEd(c, s), who = {op:'removeSpell', name:s.name, edition:ed};
+      let b;
+      if (s.alwaysPrepared) b = '<span class="chip small">Always prepared</span>';
+      else if (s.level === 0 || kind === 'known' || !kind) b = '<button class="un" onclick=\'send(' + arg(who) + ')\'>Delete</button>';
+      else if (kind === 'spellbook') b = (s.prepared ? '<button class="on un" onclick=\'send(' + arg({op:'prepare', name:s.name, edition:ed, prepared:false}) + ')\'>Unprepare</button>'
+                                                    : '<button onclick=\'send(' + arg({op:'prepare', name:s.name, edition:ed, prepared:true}) + ')\'>Prepare</button>') +
+                                         '<button class="link muted" title="Remove from the spellbook" onclick=\'send(' + arg(who) + ')\'>×</button>';
+      else b = '<button class="on un" onclick=\'send(' + arg(who) + ')\'>Unprepare</button>';
+      h += manageRow(c, 'm:' + ed + '|' + s.name, s.name, s.level, ed, b);
+    }
+    if (!sheetRows.length) h += '<p class="muted small">None yet.</p>';
+    h += '</div></details>';
+    // The class list.
+    if (list.length) {
+      const addTitle = kind === 'known' ? 'Learn spells' : kind === 'spellbook' ? 'Add to the spellbook' : 'Prepare spells';
+      h += '<details class="msec" ' + (manage.open.has('list:' + k.name) || q ? 'open' : '') + ' ontoggle="this.open ? manage.open.add(\'list:' + esc(k.name) + '\') : manage.open.delete(\'list:' + esc(k.name) + '\')">' +
+           '<summary>' + addTitle + ' (' + esc(k.name) + ' list)</summary><div>';
+      let level = -1, rows = 0;
+      for (const [name, l, ed] of list) {
+        if (l > top || !hit(name)) continue;
+        if (l !== level) { level = l; h += '<div class="muted small" style="margin-top:8px">' + (l === 0 ? 'CANTRIPS' : ORD(l).toUpperCase() + ' LEVEL') + '</div>'; }
+        const s = c.spells.find(x => x.name.toLowerCase() === name.toLowerCase() && spellEd(c, x) === ed);
+        const add = (prepared, extra) => ({op:'prepare', name, level:l, source:k.name, edition:ed, prepared, ...extra});
+        let b;
+        if (s && s.alwaysPrepared) b = '<span class="chip small">Always prepared</span>';
+        else if (s) b = kind === 'spellbook' && l > 0 && !s.prepared
+          ? '<button onclick=\'send(' + arg(add(true)) + ')\'>Prepare</button>'
+          : '<button class="on un" onclick=\'send(' + arg(kind === 'spellbook' && l > 0 ? {op:'prepare', name, edition:ed, prepared:false} : {op:'removeSpell', name, edition:ed}) + ')\'>' +
+            (l === 0 || kind === 'known' ? 'Delete' : 'Unprepare') + '</button>';
+        else if (l === 0 || kind === 'known' || !kind) b = '<button onclick=\'send(' + arg(add(true)) + ')\'>Learn</button>';
+        else if (kind === 'spellbook') b = '<button onclick=\'send(' + arg(add(false, {spellbook:true})) + ')\' title="Copy it into your spellbook">+ Spellbook</button>';
+        else b = '<button onclick=\'send(' + arg(add(true)) + ')\'>Prepare</button>';
+        h += manageRow(c, 'l:' + k.name + '|' + ed + '|' + name, name, l, ed, b);
+        rows++;
       }
-      // Prepared casters: the sheet holds what's prepared; unpreparing takes it off.
-      return s ? '<button class="on" onclick=\'send(' + arg({op:'removeSpell', name}) + ')\'>Prepared</button>'
-               : '<button onclick=\'send(' + arg({op:'prepare', name, level:l, source:k.name, prepared:true}) + ')\'>Prepare</button>';
-    });
+      if (!rows) h += '<p class="muted small">No spells match.</p>';
+      h += '</div></details>';
+    }
   }
-  if (!any) h += '<p class="muted small">No class spell lists: the DM\'s app needs the 5etools data loaded, and a spellcasting class.</p>';
+  // Spells from feats, species and items: not on a class list.
+  const other = c.spells.filter(s => s.source && !classNames.includes(s.source.toLowerCase()) && hit(s.name));
+  if (other.length) {
+    h += '<details class="msec" open><summary>From features (' + other.length + ')</summary><div>';
+    for (const s of other) {
+      const ed = spellEd(c, s);
+      h += manageRow(c, 'o:' + ed + '|' + s.name, s.name, s.level, ed,
+                     (s.alwaysPrepared ? '<span class="chip small">Always prepared</span>' : '') + '<span class="muted small">' + esc(s.source) + '</span>');
+    }
+    h += '</div></details>';
+  }
+  if (!any && !other.length) h += '<p class="muted small">No class spell lists: the DM\'s app needs the 5etools data loaded, and a spellcasting class.</p>';
   return h;
 }
 function spells(c, d) {
@@ -1053,7 +1133,7 @@ function searchBox(tab, hint) {
 function matches(q, ...texts) { q = q.trim().toLowerCase(); return !q || texts.some(t => (t || '').toLowerCase().includes(q)); }
 function spellList(c, d) {
   let h = '';
-  const sorted = c.spells.map((s, i) => [s, i]).filter(x => matches(tabQ.spells, x[0].name)).sort((a, b) => a[0].level - b[0].level);
+  const sorted = c.spells.map((s, i) => [s, i]).filter(x => spellReady(c, x[0]) && matches(tabQ.spells, x[0].name)).sort((a, b) => a[0].level - b[0].level);
   const levels = new Set(sorted.map(x => x[0].level));
   if (!tabQ.spells) for (let l = 1; l <= 9; l++) if (c.slotsMax[l - 1] > 0 || (c.pactLevel === l && c.pactSlots > 0)) levels.add(l);
   for (const level of [...levels].sort((a, b) => a - b)) {
@@ -1068,7 +1148,7 @@ function spellList(c, d) {
       const id = 'spell:' + s.name, isOpen = open.has(id), text = (sheet.spellText[s.name] || '').replace(/^---[\s\S]*?\n---\s*/, '');
       const [hit, eff] = spellBoxes(s, d);
       h += '<tr><td><button class="link" onclick=\'toggleSpell(' + esc(JSON.stringify(id)) + ')\'>' +
-           (s.level > 0 && spellKind(c, s) !== 'known' ? (s.prepared || s.alwaysPrepared ? '● ' : '○ ') : '') + esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + spellBadges(s) + '</div></td>' +
+           esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + (spellEd(c, s) === 2014 && c.edition === 2024 ? ' · Legacy' : '') + spellBadges(s) + '</div></td>' +
            '<td class="muted small wide">' + esc(s.time || '') + '</td><td class="muted small wide">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide">' + esc([(s.duration || '').replace(/^Concentration, up to /, 'C, '), s.notes].filter(Boolean).join(' · ')) + '</td><td>' + castControl(c, s, i) + '</td></tr>';
       if (isOpen) h += '<tr><td colspan="7">' + (text ? '<div class="pre small">' + esc(text) + '</div>' : '<p class="muted small">No details available.</p>') + '</td></tr>';
     }
@@ -3440,7 +3520,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                    {"prepared", sp.prepared},   {"alwaysPrepared", sp.alwaysPrepared},
                    {"source", sp.source},       {"notes", sp.notes},
                    {"uses", sp.uses},           {"used", sp.used},
-                   {"shortRest", sp.shortRest}, {"resource", sp.resource}};
+                   {"shortRest", sp.shortRest}, {"resource", sp.resource},
+                   {"edition", sp.edition}};
         if (const auto it = spellText.find(sp.name); it != spellText.end()) addSpellInfo(spell, it->second);
         character["spells"].push_back(spell);
     }
@@ -3640,6 +3721,8 @@ void applySheetEdit(Character& c, const json& e) {
             sp.used = number(s, "used", 0, 0, sp.uses);
             sp.shortRest = s.value("shortRest", false);
             sp.resource = text(s, "resource", 80);
+            sp.edition = number(s, "edition", 0, 0, 2024);
+            if (sp.edition != 2014 && sp.edition != 2024) sp.edition = 0;
             if (!sp.name.empty()) list.push_back(sp);
         }
         c.spells = list;
@@ -3922,8 +4005,12 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         const std::string name = text(j, "name", 120);
         const bool prepared = j["prepared"].get<bool>();
         if (name.empty()) return PlayerActionResult{};
-        auto it = std::find_if(c.spells.begin(), c.spells.end(),
-                               [&](const CharacterSpell& s) { return equalsIgnoreCase(s.name, name); });
+        int edition = 0; // a spell of the other rules (a 2014 "Legacy" spell on a 2024 sheet, or back)
+        readNumber(j, "edition", edition);
+        if (edition != 2014 && edition != 2024) edition = 0;
+        auto it = std::find_if(c.spells.begin(), c.spells.end(), [&](const CharacterSpell& s) {
+            return equalsIgnoreCase(s.name, name) && (edition == 0 || spellEdition(c, s) == edition);
+        });
         if (it == c.spells.end()) {
             // "spellbook": a Wizard copies a spell into the book without preparing it.
             const bool spellbook = j.contains("spellbook") && j["spellbook"].is_boolean() && j["spellbook"].get<bool>();
@@ -3933,6 +4020,7 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
             readNumber(j, "level", spell.level);
             spell.level = std::clamp(spell.level, 0, 9);
             spell.source = text(j, "source", 60);
+            spell.edition = edition == c.edition ? 0 : edition;
             spell.prepared = prepared && spell.level > 0;
             c.spells.push_back(spell);
             r.summary = (spellbook && !prepared ? "copied into their spellbook " : "added the spell ") + name;
@@ -3942,8 +4030,11 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         }
     } else if (op == "removeSpell") {
         const std::string name = text(j, "name", 120);
-        const auto it = std::find_if(c.spells.begin(), c.spells.end(),
-                                     [&](const CharacterSpell& s) { return equalsIgnoreCase(s.name, name); });
+        int edition = 0;
+        readNumber(j, "edition", edition);
+        const auto it = std::find_if(c.spells.begin(), c.spells.end(), [&](const CharacterSpell& s) {
+            return equalsIgnoreCase(s.name, name) && (edition == 0 || spellEdition(c, s) == edition);
+        });
         if (it == c.spells.end()) return PlayerActionResult{};
         r.summary = "removed the spell " + it->name;
         c.spells.erase(it);
@@ -4256,6 +4347,8 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
         r = jsonResponse(liveJson(site, token));
     } else if (file == "portraits.json") {
         r = jsonResponse(site.portraitsJson ? *site.portraitsJson : std::string("{}"));
+    } else if (file == "spells.json" && !token.empty()) {
+        r = jsonResponse(site.spellsJson ? *site.spellsJson : std::string("{}"));
     } else if (file == "builder.json" && !token.empty()) {
         r = jsonResponse(site.builderJson ? *site.builderJson : std::string("{}"));
     } else if (file == "levelup.json" && !token.empty()) {

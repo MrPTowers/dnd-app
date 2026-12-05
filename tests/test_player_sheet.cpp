@@ -625,3 +625,23 @@ TEST(player_page_has_no_duplicate_functions) {
     if (!duplicates.empty()) std::printf("duplicate page functions: %s\n", duplicates.c_str());
     CHECK(duplicates.empty());
 }
+
+TEST(player_sheet_spells_of_the_other_edition) {
+    dnd::Character c;
+    c.edition = 2024;
+    CHECK(dnd::applyPlayerAction(c,
+                                 R"({"op":"prepare","name":"Cure Wounds","level":1,"source":"Cleric","prepared":true})")
+              .valid);
+    // The 2014 ("Legacy") version too: a second spell, kept apart by its edition.
+    CHECK(dnd::applyPlayerAction(
+              c, R"({"op":"prepare","name":"Cure Wounds","level":1,"source":"Cleric","edition":2014,"prepared":true})")
+              .valid);
+    CHECK(c.spells.size() == 2 && c.spells[0].edition == 0 && c.spells[1].edition == 2014);
+    CHECK(dnd::spellEdition(c, c.spells[0]) == 2024 && dnd::spellEdition(c, c.spells[1]) == 2014);
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"removeSpell","name":"Cure Wounds","edition":2014})").valid);
+    CHECK(c.spells.size() == 1 && c.spells[0].edition == 0);
+    // It saves and loads.
+    c.spells[0].edition = 2014;
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->spells.size() == 1 && back->spells[0].edition == 2014);
+}

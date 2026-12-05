@@ -987,6 +987,7 @@ std::string characterToJson(const Character& c) {
         nlohmann::ordered_json sj{{"name", s.name},         {"level", s.level},
                                   {"prepared", s.prepared}, {"alwaysPrepared", s.alwaysPrepared},
                                   {"source", s.source},     {"notes", s.notes}};
+        if (s.edition == 2014 || s.edition == 2024) sj["edition"] = s.edition;
         if (s.uses > 0) {
             sj["uses"] = s.uses;
             sj["used"] = s.used;
@@ -1163,11 +1164,14 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(s, "used", cs.used);
             read(s, "shortRest", cs.shortRest);
             read(s, "resource", cs.resource);
+            read(s, "edition", cs.edition);
+            if (cs.edition != 2014 && cs.edition != 2024) cs.edition = 0;
             cs.uses = std::clamp(cs.uses, 0, 99);
             cs.used = std::clamp(cs.used, 0, cs.uses);
             // The same spell twice from one source (older D&D Beyond imports): keep one.
             const bool twice = std::any_of(c.spells.begin(), c.spells.end(), [&cs](const CharacterSpell& o) {
-                return o.name == cs.name && o.level == cs.level && o.source == cs.source && o.notes == cs.notes;
+                return o.name == cs.name && o.level == cs.level && o.source == cs.source && o.notes == cs.notes &&
+                       o.edition == cs.edition;
             });
             if (!twice) c.spells.push_back(cs);
         }
@@ -1516,6 +1520,10 @@ std::string featureSummary(const std::string& text) {
         plain += "...";
     }
     return plain;
+}
+
+int spellEdition(const Character& c, const CharacterSpell& spell) {
+    return spell.edition == 2014 || spell.edition == 2024 ? spell.edition : c.edition;
 }
 
 } // namespace dnd

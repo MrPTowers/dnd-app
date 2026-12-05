@@ -34,6 +34,21 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
 std::pair<std::shared_ptr<const std::string>, std::shared_ptr<const std::string>>
 splitBuilderData(std::shared_ptr<const std::string> json);
 
+// A class's spell list in one edition (Manage spells): every spell, 2014 ones marked (D&D Beyond's "Legacy").
+struct ClassSpell {
+    std::string name;
+    int level = 0;
+    int edition = 2024; // the spell's own: 2014 or 2024
+};
+std::vector<ClassSpell> classSpells(const ReferenceData& data, const std::string& className, int edition);
+// How many spells a class prepares (prepared casters, Wizards) or knows (known casters) at its level, by
+// the class's table or ability + level; -1 when the data doesn't say.
+int classSpellLimit(const ReferenceData& data, const Character& c, const CharacterClass& k);
+
+// Splits off the "spellInfo" part (spell details for Manage spells), served as spells.json.
+std::pair<std::shared_ptr<const std::string>, std::shared_ptr<const std::string>>
+splitSpellInfo(std::shared_ptr<const std::string> json);
+
 // What levelUpDataJson depends on (classes, subclasses and editions in the party): rebuild when it changes.
 std::string levelUpSignature(const std::vector<Character>& party);
 
