@@ -1,5 +1,6 @@
 #include "test_framework.h"
 
+#include "core/effect_table.h"
 #include "core/reference.h"
 
 #include <nlohmann/json.hpp>
@@ -207,4 +208,29 @@ TEST(background_suggested_characteristics) {
     const auto j = nlohmann::json::parse(dnd::suggestedCharacteristicsJson(bg));
     CHECK(j["traits"].size() == 2 && j["traits"][0] == "I idolize a hero." && j["flaws"][0] == "I am greedy." &&
           j["ideals"].empty());
+}
+
+TEST(reference_item_given_to_character) {
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, R"({"item":[
+      {"name":"Ring of Protection","source":"DMG","type":"RG","rarity":"rare","reqAttune":true,"weight":0.5,
+       "bonusAc":"+1","bonusSavingThrow":"+1","entries":["You gain a {@b +1} bonus to AC."]},
+      {"name":"Robe of the Archmagi","source":"DMG","type":"W","rarity":"very rare","reqAttune":"by a wizard",
+       "entries":["Robe."]},
+      {"name":"Longsword","source":"PHB","type":"M","rarity":"none","weight":3,"value":1500,"dmg1":"1d8",
+       "property":["V"],"entries":["A sword."]}]})");
+    const auto* ring = data.find(dnd::RefKind::Item, "Ring of Protection");
+    CHECK(ring != nullptr);
+    if (!ring) return;
+    const dnd::CharacterItem r = dnd::characterItemFromReference(*ring, 2);
+    CHECK(r.name == "Ring of Protection" && r.quantity == 2 && !r.equipped);
+    CHECK(r.weight == 0.5 && r.rarity == "Rare" && r.type == "Ring" && r.needsAttunement);
+    CHECK(r.effect && r.effect->ac == 1);
+    CHECK(r.description.find("+1 bonus to AC") != std::string::npos && r.description.find("{@") == std::string::npos);
+    const dnd::CharacterItem robe =
+        dnd::characterItemFromReference(*data.find(dnd::RefKind::Item, "Robe of the Archmagi"), 0);
+    CHECK(robe.quantity == 1 && robe.rarity == "Very Rare" && robe.attunementNote == "by a wizard");
+    const dnd::CharacterItem sword = dnd::characterItemFromReference(*data.find(dnd::RefKind::Item, "Longsword"), 1);
+    CHECK(sword.weight == 3 && sword.cost == "15 gp" && sword.properties == "Versatile" && !sword.needsAttunement);
+    CHECK(!sword.effect && sword.rarity.empty());
 }

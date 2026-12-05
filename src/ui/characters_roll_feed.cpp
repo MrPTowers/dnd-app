@@ -13,14 +13,14 @@
 
 namespace MyApp::chars {
 
-// The party's roll feed from the roll history: the characters' rolls and casts, TaleSpire rolls,
-// and the DM's own dice rolls when the setting allows. Hidden (GM) rolls never.
+// The party's roll feed from the roll history: the characters' rolls and casts, TaleSpire rolls, items the
+// DM gave from the Reference, and the DM's own dice rolls when the setting allows. Hidden (GM) rolls never.
 std::vector<dnd::FeedRoll> rollFeed() {
     std::vector<dnd::FeedRoll> feed;
     for (const auto& e : History()) {
         if (feed.size() >= 25) break;
-        if (e.hidden || (e.tool != "Dice" && e.tool != "Spell" && e.tool != "TaleSpire")) continue;
-        const bool party = e.pageId == kPage || e.tool == "TaleSpire";
+        if (e.hidden || (e.tool != "Dice" && e.tool != "Spell" && e.tool != "TaleSpire" && e.tool != "Gift")) continue;
+        const bool party = e.pageId == kPage || e.tool == "TaleSpire"; // a gift's text says the DM gave it
         if (!party && !settings().shareDmRolls) continue;
         feed.push_back({e.time, party ? "" : "DM", e.text});
     }
