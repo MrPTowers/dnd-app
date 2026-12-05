@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.4 - 2026-12-05
+
+- Sheets: character settings, like D&D Beyond's. The sliders button in the sheet header sets optional rules for one character:
+  - level-up hit points: the player's choice, fixed average, or rolled;
+  - encumbrance: the campaign's setting, off, carrying capacity, or variant (encumbered over 5 x STR, speed -10 ft.; heavily encumbered over 10 x STR, speed -20 ft. and disadvantage);
+  - coins have weight (50 per lb);
+  - multiclass requirements (13 in the new class's abilities and in the current classes');
+  - an ability score cap for Ability Score Improvements (normally 20).
+  The inventory, the player page's level up (hit point options, which classes it offers, the ASI buttons) and the builder's final scores follow them. Only the DM changes them, in the app; the player page shows what applies. D&D Beyond lets players change their own settings; here the DM sets the rules (#242).
+
 ## 0.39.3 - 2026-12-05
 
 - Player page: Manage custom, like D&D Beyond. The Actions tab has a Manage custom button that adds to this sheet only, with no workshop homebrew:

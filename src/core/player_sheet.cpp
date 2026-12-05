@@ -1484,9 +1484,12 @@ function inventory(c) {
   const weight = carriedWeight(c);
   const capacity = scoresNow(c)[0] * 15, attuned = c.items.filter(it => it.attuned).length;
   h += '</div>';
-  if (sheet.encumbrance)
-    h += '<p class="small"' + (weight > capacity ? ' style="color:var(--bad)"' : ' class="muted"') + '>Carrying ' + weight.toFixed(1) + ' lb of ' + capacity + ' lb' +
-         (weight > capacity ? ': over your carrying capacity' : '') + '</p>';
+  const set = c.settings || {}, encMode = set.encumbrance === 'off' ? 0 : set.encumbrance === 'variant' ? 2 : set.encumbrance === 'on' ? 1 : sheet.encumbrance ? 1 : 0;
+  const str = scoresNow(c)[0], heavy = encMode === 2 && weight > str * 10, enc = encMode === 2 && weight > str * 5;
+  if (encMode)
+    h += '<p class="small"' + (weight > capacity || heavy ? ' style="color:var(--bad)"' : enc ? ' style="color:var(--warn)"' : ' class="muted"') + '>Carrying ' + weight.toFixed(1) + ' lb of ' + capacity + ' lb' +
+         (weight > capacity ? ': over your carrying capacity' : heavy ? ': heavily encumbered (speed −20 ft., disadvantage on STR, DEX and CON rolls and attacks)' : enc ? ': encumbered (speed −10 ft.)' : '') +
+         (set.coinWeight ? ' <span class="muted">(coins count, 50 per lb)</span>' : '') + '</p>';
   if (attuned) h += '<p class="small"' + (attuned > 3 ? ' style="color:var(--bad)"' : ' class="muted"') + '>Attuned to ' + attuned + ' of 3 items' + (attuned > 3 ? ': one too many' + (attuned > 4 ? ' (or more)' : '') : '') + '</p>';
   const lim = c.infusionLimits || [0, 0];
   if (!lim[0] && invView === 2) invView = 0;
@@ -1538,6 +1541,7 @@ function carriedWeight(c) {
     for (let d = 0; d < 8; d++) { const b = find(at.container); if (!b || b === at) break; if (b.box.weightless) { counts = false; break; } at = b; }
     if (counts) w += it.weight * it.quantity;
   }
+  if ((c.settings || {}).coinWeight) w += c.coins.reduce((s, n) => s + n, 0) / 50; // core carriedWeight
   return w;
 }
 // The weight inside a container (core containerContentsWeight).
@@ -2212,6 +2216,14 @@ function resetLevelUp() {
     else if (info.caster !== 'pact') lvl.slots = s.slots;
   }
 }
+// Multiclassing requirements (core multiclassRequirements): 13 in each ability, "str|dex" = either one.
+const MULTICLASS = {artificer:['int'], barbarian:['str'], bard:['cha'], cleric:['wis'], druid:['wis'], fighter:['str|dex'], monk:['dex', 'wis'],
+  paladin:['str', 'cha'], ranger:['dex', 'wis'], rogue:['dex'], sorcerer:['cha'], warlock:['cha'], wizard:['int']};
+function multiclassOk(c, name) {
+  if (!(c.settings || {}).multiclassRules) return true;
+  return (MULTICLASS[String(name).toLowerCase()] || []).every(need => need.split('|').some(k => c.abilities[KEYS.indexOf(k)] >= 13));
+}
+function mcText(name) { return (MULTICLASS[String(name).toLowerCase()] || []).map(n => n.toUpperCase().replace('|', ' or ') + ' 13').join(' and '); }
 function setLevelUpClass(value) {
   if (value === 'new') lvl.cls = -1; else lvl.cls = +value;
   lvl.subclass = ''; lvl.subKey = ''; resetLevelUp(); render();
@@ -2435,7 +2447,7 @@ function asiSection(info, n) {
   if (!boon) {
     const row = (mode, label, amount) => '<div class="muted small" style="margin-top:4px">' + label + '</div><div class="row">' + KEYS.map((k, i) => {
       const on = a.mode === mode && a.picks.includes(i);
-      return '<button class="' + (on ? 'on' : '') + '"' + (!on && c.abilities[i] + amount > 20 ? ' disabled' : '') + ' onclick="asiPick(\'' + mode + '\', ' + i + ')">+' + amount + ' ' + ABBR[i] +
+      return '<button class="' + (on ? 'on' : '') + '"' + (!on && c.abilities[i] + amount > ((c.settings || {}).abilityCap || 20) ? ' disabled' : '') + ' onclick="asiPick(\'' + mode + '\', ' + i + ')">+' + amount + ' ' + ABBR[i] +
         ' <span class="muted small">' + c.abilities[i] + '</span></button>';
     }).join('') + '</div>';
     h += row('two', '+2 to one score', 2) + row('split', '+1 to two scores', 1) + '<div class="muted small" style="margin-top:10px">Or take a feat</div>';
@@ -3430,7 +3442,7 @@ function builderCharacter(c) {
                      ...ci.featChoices.map(f => f.bonus || {})])
     KEYS.forEach((k, i) => { bonus[i] += src[k] || 0; });
   const base = baseScores(c);
-  const abilities = base.map((v, i) => Math.min(20, v + bonus[i]));
+  const abilities = base.map((v, i) => Math.min((c.settings || {}).abilityCap || 20, v + bonus[i])); // the character settings' cap
   const skills = {};
   const featC = [bi.featChoices, si.featChoices, ...ci.featChoices].filter(Boolean);
   for (const s of [...ci.skills, ...bi.skills, ...si.skills, ...featC.flatMap(f => f.skills)]) skills[skillName(s)] = 1;
@@ -3560,7 +3572,12 @@ function levelUpForm() {
     '<option value="new"' + (lvl.cls < 0 ? ' selected' : '') + '>A new class (multiclass)</option></select> ';
   if (lvl.cls < 0) {
     const have = new Set(c.classes.map(k => k.name.toLowerCase()));
-    const options = lvl.data.classes.filter(k => k.edition === c.edition && !have.has(k.name.toLowerCase())).map(k => k.name);
+    const options = lvl.data.classes.filter(k => k.edition === c.edition && !have.has(k.name.toLowerCase()) && multiclassOk(c, k.name)).map(k => k.name);
+    if ((c.settings || {}).multiclassRules) {
+      const blocked = c.classes.filter(k => !multiclassOk(c, k.name));
+      h += '<div class="muted small">Multiclass requirements are on: a new class needs 13 in its abilities' + (blocked.length ? '. ' + esc(blocked.map(k => k.name).join(', ')) + ' needs ' + esc(blocked.map(k => mcText(k.name)).join('; ')) + ' first, so no new class yet.' : '.') + '</div>';
+      if (blocked.length) options.length = 0;
+    }
     if (options.length)
       h += '<select onchange="lvl.newName = this.value; lvl.subclass = lvl.subKey = \'\'; resetLevelUp(); render()"><option value="">Choose...</option>' +
         [...new Set(options)].sort().map(n => '<option' + (lvl.newName === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>';
@@ -3576,9 +3593,11 @@ function levelUpForm() {
   }
   const con = derive(c).modifiers[2];
   h += '<h2>2. Hit points</h2><div class="card"><div class="muted small">d' + info.hitDie + (con ? ' ' + sign(con) + ' (CON)' : '') + '</div><div class="row seg" style="margin:6px 0">' +
-    [['roll', 'Roll'], ['average', 'Average (' + Math.max(1, Math.floor(info.hitDie / 2) + 1 + con) + ')'], ['manual', 'Enter an amount']].map(([m, label]) =>
+    [['roll', 'Roll'], ['average', 'Average (' + Math.max(1, Math.floor(info.hitDie / 2) + 1 + con) + ')'], ['manual', 'Enter an amount']]
+      .filter(([m]) => { const t = (c.settings || {}).hpType; return !t || (t === 'fixed' ? m === 'average' : m === 'roll'); }).map(([m, label]) =>
       '<button class="' + (lvl.hpMode === m || (m === 'roll' && (lvl.hpMode === 'rolling' || lvl.hpMode === 'rolled')) ? 'on' : '') + '"' +
       (lvl.hpMode === 'rolling' || lvl.hpMode === 'rolled' ? ' disabled' : '') + ' onclick="levelUpHp(\'' + m + '\')">' + label + '</button>').join('') + '</div>';
+  if ((c.settings || {}).hpType) h += '<div class="muted small">Your DM set hit points to ' + (c.settings.hpType === 'fixed' ? 'the fixed average' : 'rolled') + ' for this character.</div>';
   if (lvl.hpMode === 'rolling') h += '<div class="muted">Rolling...</div>';
   if (lvl.hpMode === 'rolled') h += '<div>' + esc(lvl.rollText) + '</div>';
   if (lvl.hpMode === 'manual') h += '<input type="number" min="1" value="' + (lvl.hp || '') + '" oninput="lvl.hp = Math.max(0, parseInt(this.value, 10) || 0) || null; updateLevelUpReady()" placeholder="HP">';
@@ -3860,6 +3879,12 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
          }()},
         {"infusionLimits", {infusionLimits(c).first, infusionLimits(c).second}},
         {"masteries", c.masteries},
+        {"settings",
+         {{"hpType", c.settings.hpType},
+          {"coinWeight", c.settings.coinWeight},
+          {"encumbrance", c.settings.encumbrance},
+          {"multiclassRules", c.settings.multiclassRules},
+          {"abilityCap", c.settings.abilityCap}}},
         {"masteryLimit", masteryLimit(c)},
         {"notes", c.notes},
         {"armorProficiencies", c.armorProficiencies},

@@ -1112,6 +1112,12 @@ std::string characterToJson(const Character& c) {
         j["infusions"] = inf;
     }
     if (!c.masteries.empty()) j["masteries"] = c.masteries;
+    if (!(c.settings == CharacterSettings{}))
+        j["settings"] = {{"hpType", c.settings.hpType},
+                         {"coinWeight", c.settings.coinWeight},
+                         {"encumbrance", c.settings.encumbrance},
+                         {"multiclassRules", c.settings.multiclassRules},
+                         {"abilityCap", c.settings.abilityCap}};
     j["coins"] = {{"cp", c.coins[0]}, {"sp", c.coins[1]}, {"ep", c.coins[2]}, {"gp", c.coins[3]}, {"pp", c.coins[4]}};
     nlohmann::ordered_json features = nlohmann::ordered_json::array();
     for (const auto& f : c.features) features.push_back({{"name", f.name}, {"source", f.source}, {"text", f.text}});
@@ -1309,6 +1315,15 @@ std::optional<Character> characterFromJson(const std::string& text) {
             c.items.push_back(ci);
         }
     read(j, "masteries", c.masteries);
+    if (j.contains("settings") && j["settings"].is_object()) {
+        const auto& s = j["settings"];
+        read(s, "hpType", c.settings.hpType);
+        read(s, "encumbrance", c.settings.encumbrance);
+        c.settings.coinWeight = s.value("coinWeight", false);
+        c.settings.multiclassRules = s.value("multiclassRules", false);
+        if (s.contains("abilityCap") && s["abilityCap"].is_number_integer())
+            c.settings.abilityCap = std::clamp(s["abilityCap"].get<int>(), 10, 30);
+    }
     if (j.contains("infusions") && j["infusions"].is_array())
         for (const auto& x : j["infusions"]) {
             if (!x.is_object()) continue;
@@ -1997,7 +2012,46 @@ double carriedWeight(const Character& c) {
     double total = 0;
     for (const auto& it : c.items)
         if (weightCounts(c, it)) total += it.weight * it.quantity;
+    if (c.settings.coinWeight) {
+        int coins = 0;
+        for (int n : c.coins) coins += n;
+        total += coins / 50.0;
+    }
     return total;
+}
+
+int encumbranceMode(const Character& c, bool campaignOn) {
+    const std::string& e = c.settings.encumbrance;
+    if (e == "off") return 0;
+    if (e == "variant") return 2;
+    if (e == "on") return 1;
+    return campaignOn ? 1 : 0;
+}
+
+std::vector<std::string> multiclassRequirements(const std::string& className) {
+    static const std::map<std::string, std::vector<std::string>> table = {
+        {"artificer", {"int"}},     {"barbarian", {"str"}},   {"bard", {"cha"}},        {"cleric", {"wis"}},
+        {"druid", {"wis"}},         {"fighter", {"str|dex"}}, {"monk", {"dex", "wis"}}, {"paladin", {"str", "cha"}},
+        {"ranger", {"dex", "wis"}}, {"rogue", {"dex"}},       {"sorcerer", {"cha"}},    {"warlock", {"cha"}},
+        {"wizard", {"int"}}};
+    const auto it = table.find(toLower(trim(className)));
+    return it == table.end() ? std::vector<std::string>{} : it->second;
+}
+
+bool meetsMulticlassRequirements(const Character& c, const std::string& className) {
+    for (const auto& need : multiclassRequirements(className)) {
+        bool ok = false;
+        for (std::size_t start = 0; start <= need.size();) {
+            std::size_t end = need.find('|', start);
+            if (end == std::string::npos) end = need.size();
+            const std::string key = need.substr(start, end - start);
+            for (std::size_t a = 0; a < kAbilityKeys.size(); ++a)
+                if (key == kAbilityKeys[a] && c.abilities[a] >= 13) ok = true;
+            start = end + 1;
+        }
+        if (!ok) return false;
+    }
+    return true;
 }
 
 double containerContentsWeight(const Character& c, const std::string& container) {
