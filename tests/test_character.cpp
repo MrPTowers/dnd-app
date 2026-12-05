@@ -619,3 +619,12 @@ TEST(character_settings) {
     CHECK(back && back->settings == c.settings);
     CHECK(dnd::characterToJson(dnd::Character{}).find("\"settings\"") == std::string::npos);
 }
+
+TEST(character_roll_kinds) {
+    CHECK(dnd::rollKind("Longsword attack") == "attack" && dnd::rollKind("Longsword damage") == "damage");
+    CHECK(dnd::rollKind("Fire Bolt damage (critical)") == "damage" && dnd::rollKind("Dexterity save") == "save");
+    CHECK(dnd::rollKind("Death save") == "save" && dnd::rollKind("Stealth (advantage)") == "check");
+    CHECK(dnd::rollKind("Initiative") == "check" && dnd::rollKind("Wisdom") == "check");
+    CHECK(dnd::rollKind("Thieves' Tools check") == "check" && dnd::rollKind("Sneak Attack dice") == "damage");
+    CHECK(dnd::rollKind("2d6") == "other");
+}

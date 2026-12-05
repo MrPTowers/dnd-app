@@ -105,6 +105,23 @@ int Character::spellAttackBonus() const {
 
 int Character::spellSaveDc() const { return 8 + spellAttackBonus(); }
 
+std::string rollKind(const std::string& label) {
+    const std::string l = toLower(label);
+    if (l.find("damage") != std::string::npos || l.find("(critical)") != std::string::npos ||
+        l.find("sneak attack") != std::string::npos)
+        return "damage";
+    if (l.find("attack") != std::string::npos || l.find("to hit") != std::string::npos) return "attack";
+    if (l.find("save") != std::string::npos || l.find("saving throw") != std::string::npos) return "save";
+    if (l.find("check") != std::string::npos || l.find("initiative") != std::string::npos) return "check";
+    for (const auto& s : characterSkills())
+        if (l.rfind(toLower(s.name), 0) == 0) return "check";
+    static const char* const abilities[] = {"strength",     "dexterity", "constitution",
+                                            "intelligence", "wisdom",    "charisma"};
+    for (const char* a : abilities)
+        if (l.rfind(a, 0) == 0) return "check";
+    return "other";
+}
+
 Activation activationOf(const std::string& text) {
     std::string t = text;
     for (char& ch : t) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
