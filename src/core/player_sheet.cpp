@@ -799,6 +799,19 @@ function spellBoxes(s, d) {
   return [hit, s.dice ? rollBox(s.dice, s.name, s.dice) : ''];
 }
 
+// The resource (limited uses) that goes with a feature, by name: "Channel Divinity" ~ "Channel Divinity: ...".
+function featureResource(c, x) {
+  const n = (x.name || '').toLowerCase().trim();
+  if (n.length < 3) return -1;
+  return c.resources.findIndex(r => { const m = (r.name || '').toLowerCase().trim(); return m && (m === n || (m.length >= 4 && (n.startsWith(m) || m.startsWith(n)))); });
+}
+// A feature's first sentence, as plain text, for the one-line summary.
+function shortText(t) {
+  const plain = String(t || '').replace(/\|[^\n]*\|/g, ' ').replace(/[*_#>`]/g, '').replace(/\s+/g, ' ').trim();
+  const m = plain.match(/^.{20,}?[.!?](\s|$)/);
+  const one = m ? m[0].trim() : plain;
+  return one.length > 160 ? one.slice(0, 157) + '…' : one;
+}
 function actions(c) {
   const f = actFilter, d = derive(c);
   let h = '<div class="shown chips">' + ACT_CHIPS.map((n, i) => '<button class="' + (f === i ? 'on' : '') + '" onclick="setActFilter(' + i + ')">' + n + '</button>').join('') + '</div>';
@@ -811,62 +824,83 @@ function actions(c) {
     }
     h += '</table>';
   }
-  if (f === 0 || f === 1) {
-    if (c.attacks.length) {
-      if (!c.wildShape) h += targetPicker();
-      h += '<table><tr><th>Attack</th><th>Hit / DC</th><th>Damage</th><th class="wide">Range</th></tr>';
-      for (const a of c.attacks) {
-        const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null;
-        const dmg = damageFormula(a.damage);
-        const ammo = c.trackAmmo && usesAmmo(a) ? ammoFor(c, a) : null;
-        let ammoLine = '';
-        if (ammo !== null) {
-          const it = c.items[ammo];
-          ammoLine = ammo < 0 ? '<div class="small" style="color:var(--bad)">No ammunition in the inventory</div>'
-            : '<div class="small' + (it.quantity ? ' muted"' : '" style="color:var(--bad)"') + '>' + esc(it.name) + ': ' + it.quantity + ' left' +
-              (it.spent ? ' <button class="link" onclick="send({op:\'ammo\', index:' + ammo + ', delta:1})">Undo</button>' : '') + '</div>';
-        }
-        const hitBox = hit === null ? esc(a.toHit) : ammo !== null && ammo >= 0
-          ? '<button class="box" onclick=\'check(' + hit + ', ' + esc(JSON.stringify(a.name + ' attack')) + '); send({op:"ammo", index:' + ammo + ', delta:-1})\'>' + sign(hit) + '</button>'
-          : checkBox(hit, a.name + ' attack');
-        h += '<tr><td>' + esc(a.name) + (a.notes ? '<div class="muted small">' + esc(a.notes) + '</div>' : '') + ammoLine + '</td><td>' +
-             hitBox + '</td><td>' +
-             (dmg ? rollBox(dmg, a.name + ' damage', a.damage) + critButton(a.name, dmg) : esc(a.damage)) + '</td><td class="muted wide">' + esc(a.range) + '</td></tr>';
+  // The attack table, D&D Beyond style: weapons and the ready spells that hit or force a save. The
+  // Action / Bonus action / Reaction filters show the rows that take that action.
+  const want = f === 0 || f === 1 ? null : f >= 2 && f <= 4 ? f - 1 : -1;
+  const attackSpells = c.spells.map((x, i) => [x, i]).filter(([x]) => spellReady(c, x) && (x.attack || x.save) && x.dice &&
+                                                              (want === null || x.activation === want));
+  const weapons = want === null || want === 1 ? c.attacks : [];
+  if (want !== -1 && (weapons.length || attackSpells.length)) {
+    if (!c.wildShape) h += targetPicker();
+    h += '<table class="attacks"><tr><th>Attack</th><th class="wide">Range</th><th>Hit / DC</th><th>Damage</th><th class="wide">Notes</th></tr>';
+    for (const a of weapons) {
+      const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null;
+      const dmg = damageFormula(a.damage);
+      const ammo = c.trackAmmo && usesAmmo(a) ? ammoFor(c, a) : null;
+      let ammoLine = '';
+      if (ammo !== null) {
+        const it = c.items[ammo];
+        ammoLine = ammo < 0 ? '<div class="small" style="color:var(--bad)">No ammunition in the inventory</div>'
+          : '<div class="small' + (it.quantity ? ' muted"' : '" style="color:var(--bad)"') + '>' + esc(it.name) + ': ' + it.quantity + ' left' +
+            (it.spent ? ' <button class="link" onclick="send({op:\'ammo\', index:' + ammo + ', delta:1})">Undo</button>' : '') + '</div>';
       }
-      h += '</table>';
-    } else if (f === 1) h += '<p class="muted">No attacks.</p>';
-  }
+      const hitBox = hit === null ? esc(a.toHit) : ammo !== null && ammo >= 0
+        ? '<button class="box" onclick=\'check(' + hit + ', ' + esc(JSON.stringify(a.name + ' attack')) + '); send({op:"ammo", index:' + ammo + ', delta:-1})\'>' + sign(hit) + '</button>'
+        : checkBox(hit, a.name + ' attack');
+      h += '<tr><td>' + esc(a.name) + (/^DC/.test(a.toHit || '') ? '' : '<div class="muted small">Weapon</div>') + ammoLine + '</td><td class="muted small wide">' + esc(a.range) + '</td><td>' +
+           hitBox + '</td><td>' + (dmg ? rollBox(dmg, a.name + ' damage', a.damage) + critButton(a.name, dmg) : esc(a.damage)) +
+           '</td><td class="muted small wide">' + esc(a.notes || '') + '</td></tr>';
+    }
+    for (const [x, i] of attackSpells) {
+      const [hit, eff] = spellBoxes(x, d);
+      const time = ['', '', 'Bonus action', 'Reaction'][x.activation] || '';
+      h += '<tr><td>' + esc(x.name) + '<div class="muted small">' + (x.level ? ORD(x.level) + ' level' : 'Cantrip') + '</div></td><td class="muted small wide">' + esc(x.range || '') +
+           '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide">' + [time, x.concentration ? 'Concentration' : ''].filter(Boolean).join(', ') +
+           ' ' + castControl(c, x, i) + '</td></tr>';
+    }
+    h += '</table>';
+  } else if (f === 1) h += '<p class="muted">No attacks.</p>';
+  // Sections hold features only (spells live in the attack table and the Spells tab): a short line each,
+  // the full text on a click, and the uses as pips when a limited-use resource goes with it.
+  const used = new Set();
+  const card = (x, i) => {
+    const r = featureResource(c, x);
+    if (r >= 0) used.add(r);
+    const res = r >= 0 ? c.resources[r] : null;
+    return '<details class="item act" ' + (open.has('act:' + i) ? 'open' : '') + ' ontoggle=\'toggle(this, ' + esc(JSON.stringify('act:' + i)) + ')\'><summary><b>' + esc(x.name) + '</b>' +
+           (res ? ' <span class="row" style="display:inline-flex" onclick="event.preventDefault()">' + pips(res.max, res.used, {op:'resource', index:r}) + '</span> <span class="muted small">' + (res.shortRest ? 'short rest' : 'long rest') + '</span>' : '') +
+           '<div class="muted small">' + esc(shortText(x.text)) + '</div></summary><div class="small">' + md(x.text) + '</div><div class="muted small">' + esc(x.source || '') + '</div></details>';
+  };
   for (const [id, kind, title] of [[2, 1, 'Actions'], [3, 2, 'Bonus actions'], [4, 3, 'Reactions']]) {
     if (f !== 0 && f !== id) continue;
     const feats = c.features.map((x, i) => [x, i]).filter(([x]) => x.activation === kind);
-    const spells = c.spells.filter(s => s.activation === kind && spellReady(c, s));
-    if (!feats.length && !spells.length && kind === 2) { if (f === id) h += '<p class="muted">No bonus actions.</p>'; continue; }
+    if (!feats.length && kind === 2) { if (f === id) h += '<p class="muted">No bonus actions.</p>'; continue; }
     h += '<h2>' + title + '</h2>';
-    for (const [x, i] of feats) h += detailsCard('act:' + i, x.name, x.source, '<div class="small">' + md(x.text) + '</div>');
-    for (const s of spells) {
-      const [hit, eff] = spellBoxes(s, d);
-      h += '<div class="row item"><span class="grow">' + esc(s.name) + ' <span class="muted small">' + (s.level ? 'Level ' + s.level + ' spell' : 'Cantrip') + '</span></span>' + hit + eff + '</div>';
-    }
+    for (const [x, i] of feats) h += card(x, i);
     if (kind === 1) {
       const list = STANDARD.concat(c.edition === 2024 ? STANDARD_2024 : STANDARD_2014);
-      h += detailsCard('act:standard', 'Actions in combat', '', list.map(([n, t]) => '<div class="small"><b>' + n + '</b> <span class="muted">' + t + '</span></div>').join(''));
+      h += '<div class="item small"><b>Actions in combat</b> <span class="muted">' + list.map(([n]) => esc(n)).join(', ') + '</span></div>';
     }
     if (kind === 3) h += '<div class="item small"><b>Opportunity Attack</b> <span class="muted">When a creature you can see leaves your reach, make one melee attack against it.</span></div>';
   }
+  // Other: limited-use features with no action of their own, and the saved rolls.
   if (f === 0 || f === 5) {
-    if (c.customRolls.length) {
+    const others = c.features.map((x, i) => [x, i]).filter(([x]) => !x.activation && featureResource(c, x) >= 0);
+    if (others.length || c.customRolls.length) {
       h += '<h2>Other</h2>';
+      for (const [x, i] of others) h += card(x, i);
       for (const r of c.customRolls) h += '<div class="row item"><span class="grow">' + esc(r.name) + '</span>' + rollBox(r.formula, r.name, r.formula) + '</div>';
-    } else if (f === 5) h += '<p class="muted">No saved rolls. Save some in the Dice sidebar.</p>';
+    } else if (f === 5) h += '<p class="muted">Nothing else. Save rolls in the Dice sidebar.</p>';
   }
-  if (f === 0 || f === 6) {
-    if (c.resources.length) {
-      h += '<h2>Limited-use features</h2>';
-      c.resources.forEach((r, i) => {
-        h += '<div class="row item"><span class="grow">' + esc(r.name) + ' <span class="muted small">' + (r.shortRest ? 'short rest' : 'long rest') + '</span></span>' +
-             pips(r.max, r.used, {op:'resource', index:i}) + '</div>';
-      });
-    }
+  if (f === 6) {
+    const feats = c.features.map((x, i) => [x, i]).filter(([x]) => featureResource(c, x) >= 0);
+    for (const [x, i] of feats) h += card(x, i);
+    c.resources.forEach((r, i) => {
+      if (used.has(i)) return;
+      h += '<div class="row item"><span class="grow"><b>' + esc(r.name) + '</b> <span class="muted small">' + (r.shortRest ? 'short rest' : 'long rest') + '</span></span>' +
+           pips(r.max, r.used, {op:'resource', index:i}) + '</div>';
+    });
+    if (!c.resources.length) h += '<p class="muted">No limited-use features.</p>';
   }
   return h;
 }
@@ -1029,14 +1063,14 @@ function spellList(c, d) {
     h += '</div>';
     const rows = sorted.filter(x => x[0].level === level);
     if (!rows.length) continue;
-    h += '<table class="spells"><tr><th>Name</th><th class="wide">Time</th><th class="wide">Range</th><th>Hit / DC</th><th>Effect</th><th></th></tr>';
+    h += '<table class="spells"><tr><th>Name</th><th class="wide">Time</th><th class="wide">Range</th><th>Hit / DC</th><th>Effect</th><th class="wide">Notes</th><th></th></tr>';
     for (const [s, i] of rows) {
       const id = 'spell:' + s.name, isOpen = open.has(id), text = (sheet.spellText[s.name] || '').replace(/^---[\s\S]*?\n---\s*/, '');
       const [hit, eff] = spellBoxes(s, d);
       h += '<tr><td><button class="link" onclick=\'toggleSpell(' + esc(JSON.stringify(id)) + ')\'>' +
            (s.level > 0 && spellKind(c, s) !== 'known' ? (s.prepared || s.alwaysPrepared ? '● ' : '○ ') : '') + esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + spellBadges(s) + '</div></td>' +
-           '<td class="muted small wide">' + esc(s.time || '') + '</td><td class="muted small wide">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td>' + castControl(c, s, i) + '</td></tr>';
-      if (isOpen) h += '<tr><td colspan="6">' + (text ? '<div class="pre small">' + esc(text) + '</div>' : '<p class="muted small">No details available.</p>') + '</td></tr>';
+           '<td class="muted small wide">' + esc(s.time || '') + '</td><td class="muted small wide">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide">' + esc([(s.duration || '').replace(/^Concentration, up to /, 'C, '), s.notes].filter(Boolean).join(' · ')) + '</td><td>' + castControl(c, s, i) + '</td></tr>';
+      if (isOpen) h += '<tr><td colspan="7">' + (text ? '<div class="pre small">' + esc(text) + '</div>' : '<p class="muted small">No details available.</p>') + '</td></tr>';
     }
     h += '</table>';
   }
@@ -3253,7 +3287,8 @@ std::string factFrom(const std::string& text, const std::string& name) {
 void addSpellInfo(json& spell, const std::string& text) {
     spell["time"] = factFrom(text, "Casting Time");
     spell["range"] = factFrom(text, "Range");
-    spell["concentration"] = factFrom(text, "Duration").find("Concentration") != std::string::npos;
+    spell["duration"] = factFrom(text, "Duration");
+    spell["concentration"] = spell["duration"].get<std::string>().find("Concentration") != std::string::npos;
     spell["components"] = factFrom(text, "Components");
     spell["activation"] = static_cast<int>(activationOf(spell["time"].get<std::string>()));
     const auto subtitle = text.find("\n*");

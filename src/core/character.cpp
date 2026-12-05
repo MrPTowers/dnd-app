@@ -1472,4 +1472,50 @@ int preparedSpellCount(const std::string& className, int classLevel, int ability
     return std::max(1, levelPart + abilityModifier);
 }
 
+int featureResource(const Character& c, const CharacterFeature& feature) {
+    const std::string n = toLower(trim(feature.name));
+    if (n.size() < 3) return -1;
+    for (std::size_t i = 0; i < c.resources.size(); ++i) {
+        const std::string m = toLower(trim(c.resources[i].name));
+        if (m.empty()) continue;
+        if (m == n || (m.size() >= 4 && (n.rfind(m, 0) == 0 || m.rfind(n, 0) == 0))) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+std::string featureSummary(const std::string& text) {
+    std::string plain;
+    bool space = false;
+    std::size_t lineStart = 0;
+    while (lineStart <= text.size()) {
+        std::size_t end = text.find('\n', lineStart);
+        if (end == std::string::npos) end = text.size();
+        const std::string line = trim(text.substr(lineStart, end - lineStart));
+        lineStart = end + 1;
+        if (!line.empty() && line.front() == '|') continue; // a table row
+        for (const char ch : line + " ") {
+            if (std::strchr("*_#>`", ch) != nullptr) continue;
+            if (std::isspace(static_cast<unsigned char>(ch)) != 0) {
+                space = !plain.empty();
+                continue;
+            }
+            if (space) plain += ' ';
+            space = false;
+            plain += ch;
+        }
+        if (end == text.size()) break;
+    }
+    // The first sentence end after 20 characters.
+    for (std::size_t i = 20; i < plain.size(); ++i)
+        if (std::strchr(".!?", plain[i]) != nullptr && (i + 1 == plain.size() || plain[i + 1] == ' ')) {
+            plain.resize(i + 1);
+            break;
+        }
+    if (plain.size() > 160) {
+        plain.resize(157);
+        plain += "...";
+    }
+    return plain;
+}
+
 } // namespace dnd

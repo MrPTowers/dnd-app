@@ -383,3 +383,20 @@ TEST(caster_kinds_and_prepared_counts) {
     CHECK(dnd::preparedSpellCount("Artificer", 5, 2) == 5);
     CHECK(dnd::preparedSpellCount("Paladin", 1, -1) == 1);
 }
+
+TEST(feature_resources_and_summaries) {
+    dnd::Character c;
+    c.resources.push_back({"Channel Divinity", 2, 0, true});
+    c.resources.push_back({"Wild Shape", 2, 0, true});
+    dnd::CharacterFeature f;
+    f.name = "Channel Divinity: Turn Undead";
+    CHECK(dnd::featureResource(c, f) == 0);
+    f.name = "wild shape";
+    CHECK(dnd::featureResource(c, f) == 1);
+    f.name = "Fighting Style";
+    CHECK(dnd::featureResource(c, f) == -1);
+    CHECK(dnd::featureSummary("**You** can use your action to change shape. More here.") ==
+          "You can use your action to change shape.");
+    CHECK(dnd::featureSummary("Short.\n| a | b |\n|---|---|") == "Short.");
+    CHECK(dnd::featureSummary(std::string(300, 'x')).size() == 160);
+}
