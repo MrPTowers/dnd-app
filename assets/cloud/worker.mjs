@@ -16,7 +16,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 19; // 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 20; // 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -446,6 +446,10 @@ export function applyAction(c, a) {
       if (rule.resource) rule.resource.used++;
       return true;
     }
+    case 'diceColor': // core: "#rrggbb" or "" (the default)
+      if (typeof a.color !== 'string' || (a.color && !/^#[0-9a-fA-F]{6}$/.test(a.color))) return false;
+      c.diceColor = a.color;
+      return true;
     case 'trackAmmo':
       if (typeof a.on !== 'boolean') return false;
       c.trackAmmo = a.on;

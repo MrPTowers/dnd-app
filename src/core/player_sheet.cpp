@@ -1678,7 +1678,9 @@ function dice(c) {
   let h = '<div class="row"><span class="seg">' +
     ['Normal', 'Advantage', 'Disadvantage'].map((m, i) => '<button class="' + (mode === i ? 'on' : '') + '" onclick="setMode(' + i + ')">' + m + '</button>').join('') +
     '</span></div><p class="muted small" style="margin-top:4px">For d20 rolls from the sheet: checks, saves and attacks.</p>' +
-    '<label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label>';
+    '<label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label>' +
+    '<div class="row small"><label><input type="checkbox" ' + (dice3d ? 'checked' : '') + ' onchange="dice3d = this.checked; try { localStorage.setItem(\'dice3d\', this.checked ? \'1\' : \'0\'); } catch (e) {}"> 3D dice</label>' +
+    '<label title="Your dice color, for everyone at the table">Color <input type="color" value="' + esc(c.diceColor || '#b8862b') + '" onchange="send({op:\'diceColor\', color:this.value})" style="min-height:0;width:2.4em;padding:0"></label></div>';
   h += '<p class="muted small">Tap dice to build a roll, or type a formula (2d6+3, 4d6kh3, 2d20kl1).</p><div class="row">' +
     DICE.map(d => '<button class="die" onclick="addDie(' + d + ')">d' + d + (tray[d] ? ' <b>×' + tray[d] + '</b>' : '') + '</button>').join('') + '</div>';
   h += '<div class="row" style="margin-top:8px"><span class="muted">Modifier</span><button onclick="trayMod--;render()">−</button><span>' + sign(trayMod) +
@@ -2108,6 +2110,7 @@ function checkFlash() {
   if (key === flashKey) return;
   const first = flashKey === '';
   flashKey = key;
+  if (!first) throwDice(feed[0]);
   const nat = natural(feed[0].text);
   if (!nat || first) return; // not on the rolls already there when the page opens
   flashNat = nat;
@@ -2115,6 +2118,122 @@ function checkFlash() {
   setTimeout(renderFeed, 2600);
   const me = sheet && own ? sheet.character.name : '';
   if (me && feedLine(feed[0]).indexOf(me) === 0 && navigator.vibrate) navigator.vibrate(nat === 20 ? [60, 40, 60] : 200);
+}
+// 3D dice: each new roll in the feed tumbles across the screen as polyhedra in the roller's dice color, then
+// shows the numbers. The shapes are the convex hulls of their corner points.
+let dice3d = true;
+try { dice3d = localStorage.getItem('dice3d') !== '0'; } catch (e) {}
+const PHI = (1 + Math.sqrt(5)) / 2, DIE_SHAPES = {};
+function dieCorners(sides) {
+  const v = [], s = [-1, 1];
+  if (sides === 4) return [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]];
+  if (sides === 6) { for (const a of s) for (const b of s) for (const c of s) v.push([a, b, c]); return v; }
+  if (sides === 8) return [[1.3, 0, 0], [-1.3, 0, 0], [0, 1.3, 0], [0, -1.3, 0], [0, 0, 1.3], [0, 0, -1.3]];
+  if (sides === 12) {
+    for (const a of s) for (const b of s) for (const c of s) v.push([a, b, c]);
+    for (const a of s) for (const b of s) v.push([0, a / PHI, b * PHI], [a / PHI, b * PHI, 0], [a * PHI, 0, b / PHI]);
+    return v.map(p => p.map(x => x * 0.75));
+  }
+  if (sides === 20) { for (const a of s) for (const b of s) v.push([0, a, b * PHI], [a, b * PHI, 0], [a * PHI, 0, b]); return v.map(p => p.map(x => x * 0.72)); }
+  // d10 (and d100): a pentagonal trapezohedron.
+  v.push([0, 1.3, 0], [0, -1.3, 0]);
+  for (let k = 0; k < 10; k++) v.push([Math.cos(k * Math.PI / 5) * 1.1, k % 2 ? -0.13 : 0.13, Math.sin(k * Math.PI / 5) * 1.1]);
+  return v;
+}
+function dieShape(sides) {
+  const key = [4, 6, 8, 12, 20].includes(sides) ? sides : 10;
+  if (DIE_SHAPES[key]) return DIE_SHAPES[key];
+  const v = dieCorners(key), faces = [], seen = new Set();
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) for (let k = j + 1; k < v.length; k++) {
+    let n = cross(sub(v[j], v[i]), sub(v[k], v[i]));
+    const len = Math.hypot(...n);
+    if (len < 1e-6) continue;
+    n = n.map(x => x / len);
+    const d = dot(n, v[i]);
+    let above = 0, below = 0;
+    for (const p of v) { const e = dot(n, p) - d; if (e > 0.03) above++; else if (e < -0.03) below++; }
+    if (above && below) continue;
+    if (above) { n = n.map(x => -x); }
+    const on = v.map((p, idx) => [p, idx]).filter(([p]) => Math.abs(dot(n, p) - dot(n, v[i])) <= 0.03).map(([, idx]) => idx);
+    const id = on.slice().sort((a, b) => a - b).join(',');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const c = on.reduce((m, idx) => [m[0] + v[idx][0] / on.length, m[1] + v[idx][1] / on.length, m[2] + v[idx][2] / on.length], [0, 0, 0]);
+    const u = sub(v[on[0]], c), w = cross(n, u);
+    on.sort((a, b) => Math.atan2(dot(sub(v[a], c), w), dot(sub(v[a], c), u)) - Math.atan2(dot(sub(v[b], c), w), dot(sub(v[b], c), u)));
+    faces.push({idx:on, n});
+  }
+  return DIE_SHAPES[key] = {v, faces};
+}
+// The dice in a roll's text ("2d20kh1 [17, (4)] + 1d6 [3]"): [{sides, value, dropped}].
+function rollDice(text) {
+  const out = [], re = /\d*d(\d+)\S*\s*\[([^\]]*)\]/g;
+  let m;
+  while ((m = re.exec(text || '')) && out.length < 8)
+    for (const v of m[2].split(',').map(x => x.trim()).filter(Boolean)) {
+      if (out.length >= 8) break;
+      out.push({sides:+m[1], value:v.replace(/[()~]/g, ''), dropped:/^[(~]/.test(v)});
+    }
+  return out;
+}
+let diceAnim = null;
+function throwDice(x) {
+  if (!dice3d || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  const list = rollDice(x.text);
+  if (!list.length) return;
+  const who = rollParts(x).who, m = party.find(p => p.sheet.character.name === who);
+  const color = x.who === 'DM' ? '#777777' : (m && m.sheet.character.diceColor) || '#b8862b';
+  let cv = document.getElementById('dice3d');
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.id = 'dice3d';
+    cv.style.cssText = 'position:fixed;left:0;right:0;bottom:5.5em;margin:auto;width:min(96vw,560px);height:150px;pointer-events:none;z-index:6';
+    document.body.appendChild(cv);
+  }
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr;
+  diceAnim = {start:performance.now(), color, dice:list.map((d, i) => ({...d, ax:Math.random() * 6, ay:Math.random() * 6, vx:8 + Math.random() * 6, vy:6 + Math.random() * 6, i}))};
+  requestAnimationFrame(drawDice);
+}
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(x => Math.max(0, Math.min(255, Math.round(x * f))));
+  return 'rgb(' + c.join(',') + ')';
+}
+function drawDice(now) {
+  const a = diceAnim, cv = document.getElementById('dice3d');
+  if (!a || !cv) return;
+  const t = (now - a.start) / 1000, ctx = cv.getContext('2d'), W = cv.width, H = cv.height, n = a.dice.length;
+  ctx.clearRect(0, 0, W, H);
+  if (t > 2.6) { cv.remove(); diceAnim = null; return; }
+  ctx.globalAlpha = t > 2.2 ? Math.max(0, (2.6 - t) / 0.4) : 1;
+  const roll = Math.min(1, t / 1.1), ease = 1 - Math.pow(1 - roll, 3), size = Math.min(H * 0.32, W / (n * 2.6));
+  for (const d of a.dice) {
+    const cx = W / 2 + (d.i - (n - 1) / 2) * size * 2.5 - (1 - ease) * W * 0.35, cy = H / 2 + Math.sin(ease * Math.PI * 2) * (1 - ease) * H * 0.25;
+    const rx = d.ax + d.vx * ease, ry = d.ay + d.vy * ease, sx = Math.sin(rx), cxr = Math.cos(rx), sy = Math.sin(ry), cyr = Math.cos(ry);
+    const rot = p => { const y = p[1] * cxr - p[2] * sx, z = p[1] * sx + p[2] * cxr; return [p[0] * cyr + z * sy, y, -p[0] * sy + z * cyr]; };
+    const shape = dieShape(d.sides), pts = shape.v.map(rot);
+    const faces = shape.faces.map(f => ({f, n:rot(f.n), z:f.idx.reduce((s, k) => s + pts[k][2], 0) / f.idx.length})).filter(o => o.n[2] > 0).sort((p, q) => p.z - q.z);
+    for (const o of faces) {
+      ctx.beginPath();
+      o.f.idx.forEach((k, j) => { const X = cx + pts[k][0] * size, Y = cy - pts[k][1] * size; if (j) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+      ctx.closePath();
+      ctx.fillStyle = shade(a.color, (d.dropped ? 0.45 : 0.55) + 0.6 * Math.max(0, o.n[2] * 0.8 + o.n[1] * 0.3));
+      ctx.fill();
+      ctx.strokeStyle = shade(a.color, 0.35);
+      ctx.lineWidth = Math.max(1, size / 30);
+      ctx.stroke();
+    }
+    if (roll >= 1) { // settled: the number
+      ctx.font = 'bold ' + Math.round(size * 0.8) + 'px Georgia, serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(2, size / 10); ctx.strokeStyle = 'rgba(0,0,0,.75)';
+      ctx.strokeText(d.value, cx, cy); ctx.fillStyle = d.dropped ? '#bbb' : '#fff'; ctx.fillText(d.value, cx, cy);
+    }
+  }
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(drawDice);
 }
 function renderFeed() {
   let r = '';
@@ -4077,6 +4196,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
          }()},
         {"infusionLimits", {infusionLimits(c).first, infusionLimits(c).second}},
         {"masteries", c.masteries},
+        {"diceColor", c.diceColor},
         {"snapshots",
          [&c] {
              json list = json::array();
@@ -4938,6 +5058,12 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         if (!recoverSlots(c, levels)) return PlayerActionResult{};
         r.summary =
             "used " + feature + " (" + std::to_string(levels.size()) + (levels.size() == 1 ? " slot)" : " slots)");
+    } else if (op == "diceColor" && j.contains("color") && j["color"].is_string()) {
+        // The player's 3D dice color: "#rrggbb", or "" for the default.
+        const std::string color = j["color"].get<std::string>();
+        if (!color.empty() && !std::regex_match(color, std::regex("#[0-9a-fA-F]{6}"))) return PlayerActionResult{};
+        if (c.diceColor == color) return unchanged();
+        c.diceColor = color;
     } else if (op == "trackAmmo" && j.contains("on") && j["on"].is_boolean()) {
         if (c.trackAmmo == j["on"].get<bool>()) return unchanged();
         c.trackAmmo = j["on"].get<bool>();

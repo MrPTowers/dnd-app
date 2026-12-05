@@ -261,6 +261,7 @@ struct Character {
     int maxHp = 10;
     int exhaustion = 0;        // 0-6
     bool trackAmmo = false;    // attack rolls with Ammunition weapons use up the matching item
+    std::string diceColor;     // the player's 3D dice color ("#c0392b"; "" = the default)
     std::string concentration; // the spell being concentrated on ("" = none)
     int maxHpChange = 0;       // temporary: Aid (+5) or a reduction (-8); a long rest clears it
     int speed = 30;

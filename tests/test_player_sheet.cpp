@@ -700,3 +700,11 @@ TEST(player_sheet_snapshots) {
     CHECK(r.valid && !r.changed && r.snapshotLabel == "Before the dragon");
     fs::remove_all(dir);
 }
+
+TEST(player_action_dice_color) {
+    dnd::Character c;
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"diceColor","color":"#c0392b"})").valid && c.diceColor == "#c0392b");
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"diceColor","color":"red; x"})").valid);
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->diceColor == "#c0392b");
+}

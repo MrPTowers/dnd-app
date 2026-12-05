@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.39.10 - 2026-12-05
+
+- Player pages: 3D dice. Every new roll in the party feed tumbles across the bottom of the screen as real polyhedra (d4, d6, d8, d10, d12, d20), then shows each die's number; dropped dice (advantage, disadvantage) are dimmed. Each player picks a dice color in the Dice sidebar, and everyone sees that player's rolls in it; the DM's are gray. A 3D dice checkbox turns them off on that device, and devices set to reduce motion skip them. A TV showing the shared page (the Table tab) gets the dice too; the app's own Player View window doesn't animate dice (#244).
+- Cloud worker version 20 saves dice colors while the app is closed (#244).
+
 ## 0.39.9 - 2026-12-05
 
 - Player page on phones: wide tables scroll sideways instead of squeezing, rows wrap, the tab bar scrolls, and buttons and fields are larger to tap. Text fields no longer zoom the page on iPhones (#250).
