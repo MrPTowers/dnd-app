@@ -1,5 +1,6 @@
 #include "core/recap.h"
 
+#include "core/note.h"
 #include "core/text.h"
 
 #include <sstream>
@@ -127,6 +128,70 @@ std::string noteWithRecap(const std::string& noteText, const std::string& recap)
     std::string out = noteText;
     if (!out.empty() && out.back() != '\n') out += "\n";
     return out + "\n" + section;
+}
+
+namespace {
+// One line of text for a summary: no [[links]] brackets (aliases kept), %% comments %%, markdown marks.
+std::string summaryLine(std::string s) {
+    for (std::size_t a; (a = s.find("%%")) != std::string::npos;) {
+        const std::size_t b = s.find("%%", a + 2);
+        s.erase(a, b == std::string::npos ? std::string::npos : b + 2 - a);
+    }
+    for (std::size_t a; (a = s.find("[[")) != std::string::npos;) {
+        const std::size_t b = s.find("]]", a);
+        if (b == std::string::npos) break;
+        std::string inner = s.substr(a + 2, b - a - 2);
+        if (const auto bar = inner.find('|'); bar != std::string::npos) inner = inner.substr(bar + 1);
+        s.replace(a, b + 2 - a, inner);
+    }
+    std::string out;
+    for (char c : s)
+        if (c != '*' && c != '_') out += c;
+    out = trim(out);
+    if (out.size() > 200) out = out.substr(0, 197) + "...";
+    return out;
+}
+} // namespace
+
+SessionDigest digestSession(const std::string& noteText) {
+    SessionDigest d;
+    const Note note = Note::parse(noteText);
+    d.gameStart = note.get("game-date-start", "");
+    d.gameEnd = note.get("game-date-end", "");
+    std::string recapLine, liveLine;
+    bool inToolbox = false;
+    std::string parent; // the "## " heading a "### " part belongs to
+    for (const auto& s : sections(noteText)) {
+        if (s.heading.rfind("## ", 0) == 0) {
+            parent = s.heading;
+            inToolbox = s.heading == "## DnD Toolbox";
+        }
+        if (parent == "## Recap" || parent == "## Live Notes") {
+            std::string& target = parent == "## Recap" ? recapLine : liveLine;
+            if (!target.empty()) continue; // its first paragraph is already in
+            for (const auto& l : s.lines) {
+                const std::string t = trim(l);
+                if (t.empty() || t[0] == '#' || t[0] == '>') {
+                    if (!target.empty()) break; // the first paragraph only
+                    continue;
+                }
+                target += (target.empty() ? "" : " ") + t;
+            }
+        }
+        if (!inToolbox || s.heading.rfind("### ", 0) != 0) continue;
+        const std::string title = s.heading.substr(4);
+        if (title.rfind("Combat", 0) == 0) {
+            ++d.battles;
+            for (const auto& l : s.lines)
+                if (trim(l).rfind("- Loot:", 0) == 0) ++d.loot;
+        } else if (title == "Loot") {
+            ++d.loot;
+        } else if (title.rfind("Journey", 0) == 0) {
+            ++d.journeys;
+        }
+    }
+    d.summary = summaryLine(!recapLine.empty() ? recapLine : liveLine);
+    return d;
 }
 
 } // namespace dnd

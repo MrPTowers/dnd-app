@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.41.2 - 2026-12-05
+
+- Campaign page: a Timeline card listing every session note, newest first. Each entry shows its in-game dates in the world calendar's words (from the game-date properties the session clock writes), a one-line summary (the recap's first paragraph, otherwise the live notes', without links or DM comments) and how many battles, treasures and journeys its log holds. Click a session to open its note (#305).
+
 ## 0.41.1 - 2026-12-05
 
 - Session page: a "Previously on" card. It drafts a recap from the last session note: the DM's live notes plus what the app logged there (battles won, treasure, journeys, calendar events, downtime and in-game time). Dice rolls, HP and other table chatter are left out. You edit the draft in place. "Save to the note" keeps it in that note's "## Recap" section, and the card loads a saved recap instead of drafting a new one. "Share with players" turns it into a handout for everyone, with DM comments removed and links as plain text; sharing again updates the same handout. "Show now" pops it open on the players' pages and the Player View. Any session can be picked from the list (#304).
