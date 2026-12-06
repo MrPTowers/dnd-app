@@ -213,7 +213,8 @@ replaced in place, and the new version starts when you restart the app.
 - Fonts: [Inter](https://rsms.me/inter/) (regular, bold, italic, bold italic) and [Cinzel](https://fonts.google.com/specimen/Cinzel) (SIL Open Font License),
   [Font Awesome Free](https://fontawesome.com) solid icons (SIL OFL); licences in `assets/fonts/licenses/`.
 - `external/IconFontCppHeaders` (zlib), `external/stb/stb_image.h` and `stb_image_write.h` (public domain / MIT),
-  `external/portable-file-dialogs` (WTFPL), `external/qrcodegen` (Nayuki QR Code generator, MIT).
+  `external/portable-file-dialogs` (WTFPL), `external/qrcodegen` (Nayuki QR Code generator, MIT), and
+  [libwebp](https://chromium.googlesource.com/webm/libwebp) (BSD 3-clause, fetched at build time) for WebP pictures.
 
 User settings and the window layout are stored in `~/.config/dnd-app/` (Linux), `%APPDATA%\dnd-app\` (Windows)
 or `~/Library/Application Support/dnd-app/` (macOS). `assets/config/app.conf` only provides defaults.
