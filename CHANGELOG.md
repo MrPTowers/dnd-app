@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.1 - 2026-12-05
+
+- New look, first step of the style overhaul (#222): new colors and more room. The dark theme is now **charcoal**, neutral gray-blue surfaces with a gold accent, picked from three mock-ups (warm dark, charcoal, midnight) because the old browns looked muddy. The light theme matches it with cool light grays and a darker gold that reads well on white, in place of parchment. Settings and the command palette call them Dark and Light (saved settings keep working). Everything has more breathing room: larger padding in windows, buttons and table cells, more space between items, and softer rounded corners. Input fields sit in a darker well so they stand out from panels. Under the hood, the colors, spacing, corner radii, type sizes and motion timings are now named design tokens, and the developer Widget gallery (`--page gallery`) became the style guide, showing every token in the current theme. The old palettes come back as choices in the customization epic (#188). The character sheet's header tools now sit a little closer to the name so they fit at narrower widths (#328).
+
 ## 0.45.0 - 2026-12-05
 
 Release: Code diagnostic and modularization. Nothing changes in use except one fix: the TaleSpire player Symbiote now accepts cloud player links. Under the hood, a duplication report (`scripts/check_duplication.sh`) led to shared helpers for markdown tables, JSON fields, dates, vault files, dialogs, saving, file pickers and difficulty chips; dead code was removed and file-private functions were made private. The player actions now share one list of test cases between the app and the Cloudflare Worker. The largest core files, the six largest UI pages and the player page's script are split by topic. Duplicated code went from 1.27% to 0.69%. See 0.44.1 to 0.44.15 for details.

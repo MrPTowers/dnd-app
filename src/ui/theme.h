@@ -23,7 +23,28 @@ struct Palette {
     ImVec4 warning;
     ImVec4 danger;
     ImVec4 info;
+    ImVec4 surfaceSunken; // wells: input fields, bar tracks, list backgrounds
+    ImVec4 borderStrong;  // emphasized outlines (selected or focused panels)
+    ImVec4 accentMuted;   // accent-tinted backgrounds: selected rows, the active sidebar item
+    ImVec4 focus;         // keyboard focus ring
+    ImVec4 shadow;        // drop shadows under popups and raised cards
 };
+
+// Design tokens (#328). Sizes are in unscaled pixels: pass them through Px() (DPI scale) when drawing.
+namespace ds {
+// Spacing scale (4 px grid).
+inline constexpr float kSpace1 = 4, kSpace2 = 8, kSpace3 = 12, kSpace4 = 16, kSpace5 = 24, kSpace6 = 32;
+// Corner radii.
+inline constexpr float kRadiusSm = 4, kRadiusMd = 6, kRadiusLg = 10;
+// Type scale: font size multipliers of the base size (16 px). Titles use the heading font (Cinzel).
+inline constexpr float kTextCaption = 0.8125f, kTextSmall = 0.875f, kTextBody = 1.0f, kTextLead = 1.125f;
+inline constexpr float kTitleSmall = 1.25f, kTitle = 1.5f, kDisplay = 2.0f;
+// Motion: how long a hover or press transition takes, in seconds.
+inline constexpr float kMotionFast = 0.10f, kMotionNormal = 0.18f;
+} // namespace ds
+
+// A token size scaled for the monitor (ds::kSpace4 -> 16 px at 100%, 24 px at 150%).
+float Px(float size);
 
 // Applies colours and sizes for the theme. dpiScale is the monitor content scale.
 void ApplyTheme(dnd::ThemeId theme, float dpiScale);

@@ -480,8 +480,8 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
                             app.resetWorkspaceLayout = true;
                         }});
     commands.push_back({"Collapse / expand sidebar", ShortcutLabel("sidebar"), [] { toggleSidebar(); }});
-    commands.push_back({"Theme: dark fantasy", "", [&app] { setTheme(app, dnd::ThemeId::DarkFantasy); }});
-    commands.push_back({"Theme: parchment", "", [&app] { setTheme(app, dnd::ThemeId::Parchment); }});
+    commands.push_back({"Theme: dark", "", [&app] { setTheme(app, dnd::ThemeId::DarkFantasy); }});
+    commands.push_back({"Theme: light", "", [&app] { setTheme(app, dnd::ThemeId::Parchment); }});
     commands.push_back({"Theme: high contrast", "", [&app] { setTheme(app, dnd::ThemeId::HighContrast); }});
     commands.push_back({"Reload 5etools data", "", [&ctx] { ctx.data.load(true); }});
     commands.push_back({"Toggle fullscreen", "F11", [] { RequestFullscreenToggle(); }});

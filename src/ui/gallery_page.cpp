@@ -1,5 +1,7 @@
-// Hidden developer page (--page gallery) showing every shared widget, for visual checks.
+// Hidden developer page (--page gallery): the style guide (#328). Every design token and shared widget, for visual
+// checks in each theme.
 
+#include "ui/fonts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -9,10 +11,104 @@
 #include <imgui.h>
 
 #include <string>
+#include <utility>
 
 namespace MyApp {
 
+namespace {
+
+// One color token: a swatch and its name.
+void Swatch(const char* name, const ImVec4& color) {
+    const float w = Px(132), h = Px(44);
+    ImGui::BeginGroup();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(at, ImVec2(at.x + w, at.y + h), ImGui::GetColorU32(color), Px(ds::kRadiusMd));
+    draw->AddRect(at, ImVec2(at.x + w, at.y + h), ImGui::GetColorU32(palette().border), Px(ds::kRadiusMd));
+    ImGui::Dummy(ImVec2(w, h));
+    ui::FitTextColored(palette().textMuted, name, w);
+    ImGui::EndGroup();
+}
+
+void DrawTokens() {
+    const Palette& p = palette();
+    ui::BeginCard("tokens_color", "Color", ICON_FA_PALETTE);
+    const std::pair<const char*, const ImVec4*> colors[] = {{"background", &p.background},
+                                                            {"surface", &p.surface},
+                                                            {"surfaceRaised", &p.surfaceRaised},
+                                                            {"surfaceHover", &p.surfaceHover},
+                                                            {"surfaceSunken", &p.surfaceSunken},
+                                                            {"border", &p.border},
+                                                            {"borderStrong", &p.borderStrong},
+                                                            {"accent", &p.accent},
+                                                            {"accentMuted", &p.accentMuted},
+                                                            {"onAccent", &p.onAccent},
+                                                            {"text", &p.text},
+                                                            {"textMuted", &p.textMuted},
+                                                            {"success", &p.success},
+                                                            {"warning", &p.warning},
+                                                            {"danger", &p.danger},
+                                                            {"info", &p.info},
+                                                            {"focus", &p.focus}};
+    bool first = true;
+    for (const auto& [name, color] : colors) {
+        if (!first) ui::FlowSameLine(Px(132));
+        first = false;
+        Swatch(name, *color);
+    }
+    ui::EndCard();
+
+    ui::BeginCard("tokens_type", "Type", ICON_FA_FONT);
+    const std::pair<const char*, float> titles[] = {
+        {"Display", ds::kDisplay}, {"Title", ds::kTitle}, {"Title small", ds::kTitleSmall}};
+    for (const auto& [name, size] : titles) {
+        ScopedFont font(fonts().heading, size);
+        ImGui::TextUnformatted(name);
+    }
+    const std::pair<const char*, float> texts[] = {{"Lead: the party reaches the ruined keep", ds::kTextLead},
+                                                   {"Body: roll initiative and track every turn", ds::kTextBody},
+                                                   {"Small: 3 of 5 hit dice left", ds::kTextSmall},
+                                                   {"Caption: last saved 2 minutes ago", ds::kTextCaption}};
+    for (const auto& [name, size] : texts) {
+        ScopedFont font(fonts().ui, size);
+        ImGui::TextUnformatted(name);
+    }
+    ui::EndCard();
+
+    ui::BeginCard("tokens_space", "Spacing and radius", ICON_FA_RULER_COMBINED);
+    const float spaces[] = {ds::kSpace1, ds::kSpace2, ds::kSpace3, ds::kSpace4, ds::kSpace5, ds::kSpace6};
+    for (float space : spaces) {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + Px(space), at.y + Px(12)),
+                                                  ImGui::GetColorU32(p.accent), Px(2));
+        ImGui::Dummy(ImVec2(Px(ds::kSpace6), Px(12)));
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%.0f px", space);
+    }
+    const std::pair<const char*, float> radii[] = {
+        {"Small", ds::kRadiusSm}, {"Medium", ds::kRadiusMd}, {"Large", ds::kRadiusLg}};
+    first = true;
+    for (const auto& [name, radius] : radii) {
+        if (!first) ImGui::SameLine();
+        first = false;
+        ImGui::BeginGroup();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddRectFilled(at, ImVec2(at.x + Px(72), at.y + Px(44)),
+                                                  ImGui::GetColorU32(p.surfaceRaised), Px(radius));
+        ImGui::GetWindowDrawList()->AddRect(at, ImVec2(at.x + Px(72), at.y + Px(44)),
+                                            ImGui::GetColorU32(p.borderStrong), Px(radius));
+        ImGui::Dummy(ImVec2(Px(72), Px(44)));
+        ImGui::TextColored(p.textMuted, "%s", name);
+        ImGui::EndGroup();
+    }
+    ui::EndCard();
+    ImGui::Spacing();
+}
+
+} // namespace
+
 void DrawGalleryPage(ToolContext&) {
+    DrawTokens();
     const Palette& p = palette();
     static int segment = 1;
     static std::string query;
