@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.9 - 2026-12-05
+
+- Under the hood (nothing changes in use): the Homebrew page (2507 lines in one file) is split like the Characters page. `homebrew_page.cpp` keeps the page, the entry list and the editor; the forms move, as they were, to `homebrew_forms.cpp` (the shared fields, items, spells and feats), `homebrew_class_forms.cpp` (classes and subclasses), `homebrew_species_forms.cpp` (species, backgrounds and item variants) and `homebrew_monster_form.cpp`. What they share is declared in `homebrew_page_internal.h` (namespace `MyApp::hb`). The page looks the same pixel for pixel. This is the first of six pages in #326; each gets its own commit (#326).
+
 ## 0.44.8 - 2026-12-05
 
 - Under the hood (nothing changes in use): the three largest core files are split by topic, with the code moved as it was.

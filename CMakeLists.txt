@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.44.8 LANGUAGES CXX)
+project(DND-App VERSION 0.44.9 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -202,6 +202,10 @@ if(DND_BUILD_APP)
         src/ui/encounter_page.cpp
         src/ui/encounter_setups.cpp
         src/ui/vault_file.cpp
+        src/ui/homebrew_forms.cpp
+        src/ui/homebrew_class_forms.cpp
+        src/ui/homebrew_species_forms.cpp
+        src/ui/homebrew_monster_form.cpp
         src/ui/file_picker.cpp
         src/ui/data_settings.cpp
         src/ui/loot_page.cpp
