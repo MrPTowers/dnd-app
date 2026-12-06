@@ -4,16 +4,15 @@
 
 #include "core/encounter_setups.h"
 #include "core/difficulty.h"
-#include "core/reorganize.h" // detectWorldFolder
 #include "core/storage.h"
 #include "core/text.h"
-#include "core/world_homebrew.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/monsters.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -32,10 +31,7 @@ namespace {
 
 // One setups file: the campaign's or the world's.
 struct SetupsFile {
-    std::string key; // what it was loaded for: reload when it changes
-    std::string rel, abs;
-    dnd::FileStamp stamp;
-    double checked = 0.0;
+    VaultFileWatch watch;
     std::vector<dnd::EncounterSetup> list;
     std::string error;
 };
@@ -64,58 +60,31 @@ SetupsState& state() {
     return s;
 }
 
-std::string worldFolder() {
-    std::string world;
-    if (campaigns().active() && dnd::worldFolderOfCampaign(campaigns().campaign->folder(), world)) return world;
-    return vaultStore().ready() ? dnd::detectWorldFolder(vaultStore().index()) : "";
-}
-
 void load(SetupsFile& f) {
     f.error.clear();
     f.list.clear();
-    f.stamp = dnd::fileStamp(f.abs);
-    if (f.abs.empty() || !f.stamp.exists) return;
+    const auto text = f.watch.read();
+    if (!text) return;
     std::string error;
-    f.list = dnd::parseEncounterSetups(dnd::readFile(f.abs).value_or(""), &error);
-    if (!error.empty()) f.error = "Couldn't read " + f.rel + " (" + error + "). Saving will replace it.";
+    f.list = dnd::parseEncounterSetups(*text, &error);
+    if (!error.empty()) f.error = "Couldn't read " + f.watch.rel() + " (" + error + "). Saving will replace it.";
 }
 
 // Follows the vault, the open campaign and its world, and the files changing on disk (a sync).
 void refresh(SetupsState& s) {
-    const bool ready = vaultStore().ready();
-    const std::string folders[2] = {ready && campaigns().active() ? campaigns().campaign->folder() : "",
-                                    ready ? worldFolder() : ""};
-    const double now = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
     for (int i = 0; i < 2; ++i) {
         SetupsFile& f = s.files[i];
-        // The world file needs a vault; the campaign file needs an open campaign.
-        const bool has = ready && (i == 1 || campaigns().active());
-        const std::string key = has ? vaultStore().root() + "|" + folders[i] : "";
-        if (key != f.key) {
-            f.key = key;
-            f.rel = has ? dnd::encounterSetupsPath(folders[i]) : "";
-            f.abs = has ? vaultStore().index().absolutePath(f.rel) : "";
-            load(f);
-            if (s.selectedFile == i) s.selectedId.clear();
+        const std::string before = f.watch.rel();
+        if (!f.watch.update(i == 0 ? VaultFileScope::Campaign : VaultFileScope::World, dnd::encounterSetupsPath))
             continue;
-        }
-        if (f.abs.empty() || now - f.checked < 2.0) continue;
-        f.checked = now;
-        if (dnd::fileStamp(f.abs) != f.stamp) load(f);
+        load(f);
+        if (s.selectedFile == i && f.watch.rel() != before) s.selectedId.clear();
     }
 }
 
 bool save(SetupsFile& f) {
-    if (f.abs.empty()) {
-        Toast("Connect your Obsidian vault first: setups are saved in it.", ToastKind::Error);
+    if (!f.watch.write(dnd::encounterSetupsJson(f.list), "Connect your Obsidian vault first: setups are saved in it."))
         return false;
-    }
-    std::string error;
-    if (!dnd::writeFileAtomic(f.abs, dnd::encounterSetupsJson(f.list), &error)) {
-        Toast("Couldn't save " + f.rel + ": " + error, ToastKind::Error);
-        return false;
-    }
-    f.stamp = dnd::fileStamp(f.abs);
     f.error.clear();
     return true;
 }
@@ -150,7 +119,7 @@ void createSetup(SetupsState& s, int into, const std::string& name, const dnd::S
     }
 }
 
-int defaultFile(const SetupsState& s) { return s.files[0].abs.empty() ? 1 : 0; }
+int defaultFile(const SetupsState& s) { return !s.files[0].watch.available() ? 1 : 0; }
 
 // The setups list on the left: both files, each with its "New" button.
 void drawList(SetupsState& s) {
@@ -160,7 +129,7 @@ void drawList(SetupsState& s) {
         ImGui::PushID(i);
         if (i == 1) ImGui::Spacing();
         ui::SectionLabel(i == 0 ? "This campaign" : "The world (every campaign)");
-        if (f.abs.empty()) {
+        if (!f.watch.available()) {
             ui::WrapText(p.textMuted, i == 0 ? "Open a campaign to keep setups in it." : "Connect your vault first.");
             ImGui::PopID();
             continue;
@@ -363,7 +332,7 @@ void drawEditor(ToolContext& ctx, SetupsState& s) {
     const std::string moveLabel =
         std::string(ICON_FA_ARROW_RIGHT_ARROW_LEFT "  ") + (other == 1 ? "Move to the world" : "Move to the campaign");
     bool moveIt = false, exportIt = false, deleteIt = false;
-    if (!s.files[other].abs.empty()) {
+    if (s.files[other].watch.available()) {
         ui::FlowSameLine(ui::ButtonWidth(moveLabel.c_str()));
         moveIt = ImGui::Button(moveLabel.c_str());
         ui::Tooltip(other == 1 ? "Every campaign in the world sees setups kept there"
@@ -463,7 +432,7 @@ void drawNewDialog(SetupsState& s) {
     ImGui::SetNextItemWidth(-FLT_MIN);
     const bool enter =
         ImGui::InputTextWithHint("##new_setup_name", "Name", &s.newName, ImGuiInputTextFlags_EnterReturnsTrue);
-    if (!s.files[0].abs.empty()) {
+    if (s.files[0].watch.available()) {
         const char* const where[] = {"This campaign", "The world"};
         ui::SegmentedControl("##new_setup_where", where, 2, &s.newInto, -FLT_MIN);
     }
@@ -523,7 +492,7 @@ void DrawAddToSetupMenu(const dnd::Monster& m) {
     bool any = false;
     for (int i = 0; i < 2; ++i) {
         SetupsFile& f = s.files[i];
-        if (f.abs.empty() || f.list.empty()) continue;
+        if (!f.watch.available() || f.list.empty()) continue;
         if (any) ImGui::Separator();
         any = true;
         ImGui::TextDisabled("%s", i == 0 ? "This campaign" : "The world");
