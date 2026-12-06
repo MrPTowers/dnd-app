@@ -22,6 +22,7 @@
 #include <vector>
 
 namespace dnd {
+struct DifficultyResult;
 struct RandomTable;
 struct TableRollResult;
 struct Monster;
@@ -279,6 +280,14 @@ void CharactersTick();
 void DrawPartyWindow(ToolContext& ctx); // the popped-out party overview, while open
 // Encounter setups (encounters planned ahead, in the campaign or the world): the window, drawn every frame while
 // open, and the Reference's "Add to... > An encounter setup" submenu for a monster.
+// Writes `text` to `path` (atomically). On failure a toast says "Couldn't save <what>: <error>" and it returns false.
+bool SaveOrToast(const std::string& path, const std::string& text, const std::string& what);
+// Writes a new note at vault-relative `rel`, has the vault index pick it up and toasts "Created <rel>" (or the error).
+bool CreateVaultNote(const std::string& rel, const std::string& text);
+// Encounter difficulty colors (green to red by tier; muted when unrated, rating -1) and the rating chip ("Easy",
+// "No monsters"), for the rules edition.
+unsigned int DifficultyColorU32(int rating, int edition);
+void DifficultyChip(const dnd::DifficultyResult& r, int edition);
 void OpenEncounterSetups();
 void DrawEncounterSetupsWindow(ToolContext& ctx);
 bool EncounterSetupsAvailable();

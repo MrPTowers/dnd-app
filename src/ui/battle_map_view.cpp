@@ -15,10 +15,10 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
+#include "ui/file_picker.h"
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
-#include <portable-file-dialogs.h>
 
 #include <algorithm>
 #include <cmath>
@@ -38,7 +38,7 @@ struct MapViewState {
     std::vector<std::string> names;
     dnd::BattleMap map;
     bool loaded = false;
-    std::unique_ptr<pfd::open_file> picker;
+    FilePicker picker;
     std::string newName;
     Tool tool = Tool::Move;
     float zoom = 1.0f;
@@ -73,9 +73,7 @@ void saveMap(MapViewState& s) {
     if (!s.loaded || s.map.name.empty()) return;
     std::error_code ec;
     fs::create_directories(fs::u8path(mapsDir()), ec);
-    std::string error;
-    if (!dnd::writeFileAtomic(mapsDir() + "/" + s.map.name + ".json", dnd::battleMapToJson(s.map), &error))
-        Toast("Couldn't save the map: " + error, ToastKind::Error);
+    SaveOrToast(mapsDir() + "/" + s.map.name + ".json", dnd::battleMapToJson(s.map), "the map");
 }
 
 void openMap(MapViewState& s, const std::string& name) {
@@ -115,22 +113,19 @@ void drawToolbar(MapViewState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
     ImGui::InputTextWithHint("##newmap", "New map name", &s.newName);
     ImGui::SameLine();
-    ImGui::BeginDisabled(dnd::trim(s.newName).empty() || s.picker != nullptr || !pfd::settings::available());
+    ImGui::BeginDisabled(dnd::trim(s.newName).empty() || s.picker.busy() || !FilePicker::available());
     if (ImGui::Button(ICON_FA_IMAGE "  From an image...")) {
         const std::string start = vaultStore().ready() ? vaultStore().index().root() : std::string();
-        s.picker = std::make_unique<pfd::open_file>(
-            "Choose a battle map image", start,
-            std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp *.webp"});
+        s.picker.openFile("Choose a battle map image", start,
+                          std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp *.webp"});
     }
     ImGui::EndDisabled();
     ui::Tooltip("Any image: a grid map or a picture you lay a grid over");
-    if (s.picker && s.picker->ready(0)) {
-        const auto files = s.picker->result();
-        s.picker.reset();
-        if (!files.empty()) {
+    if (std::string file; s.picker.done(file)) {
+        if (!file.empty()) {
             s.map = {};
             s.map.name = dnd::safeNoteName(dnd::trim(s.newName));
-            s.map.image = files.front();
+            s.map.image = file;
             s.loaded = true;
             s.newName.clear();
             s.tool = Tool::Align;

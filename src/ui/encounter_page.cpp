@@ -923,18 +923,11 @@ void DrawDifficulty(EncounterPageState& s) {
     }
     const auto r = dnd::rateEncounter(levels, xp, edition);
     const auto names = dnd::difficultyNames(edition);
-    const ImVec4 colors[] = {p.success, p.info, p.warning, p.danger};
-    const int tiers = static_cast<int>(names.size());
-    auto colorFor = [&](int rating) {
-        if (rating < 0) return p.textMuted;
-        if (tiers == 3) return rating == 0 ? p.success : rating == 1 ? p.warning : p.danger;
-        return colors[std::min(rating, 3)];
-    };
 
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(p.textMuted, ICON_FA_SCALE_BALANCED "  Difficulty");
     ImGui::SameLine();
-    ui::Chip(r.monsterCount == 0 ? "No monsters" : dnd::difficultyLabel(edition, r.rating).c_str(), colorFor(r.rating));
+    DifficultyChip(r, edition);
     ImGui::SameLine(0, 16);
     if (edition == 2024 || r.multiplier == 1.0)
         ImGui::Text("%d XP", r.adjustedXp);
@@ -986,15 +979,15 @@ void DrawDifficulty(EncounterPageState& s) {
     dl->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height),
                       ImGui::GetColorU32(ui::WithAlpha(p.border, 0.6f)), height);
     dl->AddRectFilled(origin, ImVec2(xAt(static_cast<float>(r.adjustedXp)), origin.y + height),
-                      ImGui::GetColorU32(colorFor(r.rating)), height);
-    for (int t = 0; t < tiers; ++t) {
+                      DifficultyColorU32(r.rating, edition), height);
+    for (int t = 0; t < static_cast<int>(names.size()); ++t) {
         const float x = xAt(static_cast<float>(r.thresholds[static_cast<std::size_t>(t)]));
         dl->AddLine(ImVec2(x, origin.y - 2), ImVec2(x, origin.y + height + 2), ImGui::GetColorU32(p.text), 1.5f);
         const std::string label =
             names[static_cast<std::size_t>(t)] + " " + std::to_string(r.thresholds[static_cast<std::size_t>(t)]);
         const float w = ImGui::CalcTextSize(label.c_str()).x;
         dl->AddText(ImVec2(std::clamp(x - w * 0.5f, origin.x, origin.x + width - w), origin.y + height + 3),
-                    ImGui::GetColorU32(r.rating == t ? colorFor(t) : p.textMuted), label.c_str());
+                    r.rating == t ? DifficultyColorU32(t, edition) : ImGui::GetColorU32(p.textMuted), label.c_str());
     }
 }
 
@@ -1585,7 +1578,7 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
             ui::Tooltip("On the Player View and the player pages: the health word (bloodied...), only the name, or not "
                         "listed at all (lurking, invisible)");
         }
-        if (ui::PrimaryButton("Save")) {
+        if (ui::DialogButtons("Save")) {
             if (dnd::Combatant* target = s.encounter.find(b.id)) {
                 if (!b.name.empty()) target->name = b.name;
                 target->maxHp = std::max(1, b.maxHp);
@@ -1599,8 +1592,6 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
             }
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 }
@@ -2124,6 +2115,25 @@ dnd::Combatant* eventCombatant(EncounterPageState& s, const nlohmann::json& even
 }
 
 } // namespace
+
+namespace {
+ImVec4 difficultyColor(int rating, int edition) {
+    const Palette& p = palette();
+    if (rating < 0) return p.textMuted;
+    if (dnd::difficultyNames(edition).size() == 3) return rating == 0 ? p.success : rating == 1 ? p.warning : p.danger;
+    const ImVec4 colors[] = {p.success, p.info, p.warning, p.danger};
+    return colors[std::min(rating, 3)];
+}
+} // namespace
+
+unsigned int DifficultyColorU32(int rating, int edition) {
+    return ImGui::GetColorU32(difficultyColor(rating, edition));
+}
+
+void DifficultyChip(const dnd::DifficultyResult& r, int edition) {
+    ui::Chip(r.monsterCount == 0 ? "No monsters" : dnd::difficultyLabel(edition, r.rating).c_str(),
+             difficultyColor(r.rating, edition));
+}
 
 void RegisterTaleSpireFollow() {
     OnSymbioteEvent("initiative", [](const nlohmann::json& event) {

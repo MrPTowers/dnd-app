@@ -18,9 +18,9 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
+#include "ui/file_picker.h"
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
-#include <portable-file-dialogs.h>
 #include <qrcodegen.hpp>
 
 #include <algorithm>
@@ -44,7 +44,7 @@ struct PlayerViewState {
     bool journeyShown = false;
     dnd::PlayerJourney journey;
     bool battleMapShown = false; // the Encounter page's open map
-    std::unique_ptr<pfd::open_file> picker;
+    FilePicker picker;
 };
 
 PlayerViewState& pv() {
@@ -551,11 +551,7 @@ void DrawPlayerViewWindow() {
                 CloudPublishView(table(dnd::playerViewJson(view, "")));
         }
     }
-    if (s.picker && s.picker->ready(0)) {
-        const auto files = s.picker->result();
-        s.picker.reset();
-        if (!files.empty()) ShowHandout(files.front());
-    }
+    if (std::string file; s.picker.done(file) && !file.empty()) ShowHandout(file);
     if (!s.open) return;
 
     const auto& monitors = ImGui::GetPlatformIO().Monitors;
@@ -672,12 +668,11 @@ void DrawPlayerViewControls() {
         if (ui::PrimaryButton(ICON_FA_LIST_OL "  Back to initiative")) ClearHandout();
         ImGui::SameLine();
     }
-    ImGui::BeginDisabled(s.picker != nullptr || !pfd::settings::available());
+    ImGui::BeginDisabled(s.picker.busy() || !FilePicker::available());
     if (ImGui::Button(ICON_FA_IMAGE "  Show an image...")) {
         const std::string start = vaultStore().ready() ? vaultStore().index().root() : std::string();
-        s.picker =
-            std::make_unique<pfd::open_file>("Show an image to the players", start,
-                                             std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});
+        s.picker.openFile("Show an image to the players", start,
+                          std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});
     }
     ImGui::EndDisabled();
     ui::WrapText(p.textMuted, "Or right-click an image in a note: Show to players");

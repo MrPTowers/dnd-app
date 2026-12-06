@@ -21,10 +21,10 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
+#include "ui/file_picker.h"
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
-#include <portable-file-dialogs.h>
 
 #include <algorithm>
 #include <cmath>
@@ -112,7 +112,7 @@ struct MapRouteState {
     bool askDistance = false;
     float zoom = 0.0f; // screen pixels per image pixel; 0 = fit on the next frame
     ImVec2 offset;     // image origin relative to the canvas
-    std::unique_ptr<pfd::open_file> picker;
+    FilePicker picker;
     std::string pendingImage; // set by OpenMapRoute(image)
 };
 
@@ -415,9 +415,7 @@ void savePlaces(MapRouteState& s) {
               dnd::safeNoteName(std::filesystem::u8path(s.key).stem().u8string()) + ".md";
     }
     s.places.map = s.key;
-    std::string error;
-    if (!dnd::writeFileAtomic(index.absolutePath(rel), dnd::mapNoteText(s.places), &error)) {
-        Toast("Couldn't save the places: " + error, ToastKind::Error);
+    if (!SaveOrToast(index.absolutePath(rel), dnd::mapNoteText(s.places), "the places")) {
         return;
     }
     if (s.placesNote.empty()) Toast("Places and terrain are kept in " + rel, ToastKind::Success);
@@ -450,10 +448,8 @@ void saveRoute(MapRouteState& s, bool quiet = false) {
             return;
         }
     }
-    std::string error;
-    if (!dnd::writeFileAtomic(index.absolutePath(rel), dnd::routeNoteText(route, currentScale(s), travelSpeeds()),
-                              &error)) {
-        Toast("Couldn't save the route: " + error, ToastKind::Error);
+    if (!SaveOrToast(index.absolutePath(rel), dnd::routeNoteText(route, currentScale(s), travelSpeeds()),
+                     "the route")) {
         return;
     }
     if (!quiet) Toast((s.editing.empty() ? "Created " : "Saved ") + rel, ToastKind::Success);
@@ -1053,12 +1049,10 @@ void DrawSavedRoutes(MapRouteState& s) {
         if (s.editing.empty())
             ImGui::TextColored(p.textMuted, "Saved in %s",
                                LayoutFolder("route").empty() ? "the vault" : LayoutFolder("route").c_str());
-        if (ui::PrimaryButton("Save") || enter) {
+        if (ui::DialogButtons("Save", true, enter)) {
             saveRoute(s);
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 }
@@ -1500,12 +1494,10 @@ int TakeJourneyDays() {
 
 bool DrawMapRouteWindow(float* miles) {
     MapRouteState& s = state();
-    if (s.picker && s.picker->ready(0)) {
-        const auto files = s.picker->result();
-        s.picker.reset();
-        if (!files.empty()) {
+    if (std::string file; s.picker.done(file)) {
+        if (!file.empty()) {
             loadSaved(s);
-            selectMap(s, files.front(), files.front(), {});
+            selectMap(s, file, file, {});
             s.choice = -1;
         }
     }
@@ -1539,11 +1531,11 @@ bool DrawMapRouteWindow(float* miles) {
     }
     ui::Tooltip("Maps from Leaflet blocks in your notes, then every image in the vault");
     ImGui::SameLine();
-    ImGui::BeginDisabled(s.picker != nullptr || !pfd::settings::available());
+    ImGui::BeginDisabled(s.picker.busy() || !FilePicker::available());
     if (ImGui::Button(ICON_FA_FOLDER_OPEN "  File...")) {
         const std::string start = vaultStore().ready() ? vaultStore().index().root() : std::string();
-        s.picker = std::make_unique<pfd::open_file>(
-            "Choose a map image", start, std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});
+        s.picker.openFile("Choose a map image", start,
+                          std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});
     }
     ImGui::EndDisabled();
 

@@ -21,10 +21,10 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
+#include "ui/file_picker.h"
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
-#include <portable-file-dialogs.h>
 
 #include <algorithm>
 #include <array>
@@ -142,8 +142,8 @@ struct PageState {
     CopyPicker copy;
     std::string title, abbreviation; // rename fields
     std::string renameKey;
-    std::unique_ptr<pfd::open_file> importPicker;
-    std::unique_ptr<pfd::save_file> exportPicker;
+    FilePicker importPicker;
+    FilePicker exportPicker;
 };
 
 PageState& page() {
@@ -546,9 +546,7 @@ void writeMonsterNote(const json& entry, const std::string& oldName) {
     }
     const std::string text =
         "---\ntags:\n  - monster\n  - dnd-toolbox/monster\n---\n# " + name + "\n\n" + dnd::statblockBlock(*form);
-    std::string error;
-    if (!dnd::writeFileAtomic(path, text, &error))
-        Toast("Couldn't save the stat block note: " + error, ToastKind::Error);
+    SaveOrToast(path, text, "the stat block note");
     if (!oldName.empty() && !dnd::equalsIgnoreCase(oldName, name)) {
         const std::string old = monsterNotePath(oldName);
         std::error_code ec;
@@ -626,33 +624,30 @@ void DrawHeader(PageState& s, WorldBrew& b) {
     }
     ImGui::EndDisabled();
     ImGui::SameLine(0, 16);
-    ImGui::BeginDisabled(s.importPicker != nullptr || !pfd::settings::available());
+    ImGui::BeginDisabled(s.importPicker.busy() || !FilePicker::available());
     if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import..."))
-        s.importPicker = std::make_unique<pfd::open_file>("Import a 5etools homebrew file", "",
-                                                          std::vector<std::string>{"JSON", "*.json"});
+        s.importPicker.openFile("Import a 5etools homebrew file", "", std::vector<std::string>{"JSON", "*.json"});
     ui::Tooltip("Adds the monsters, items, spells, feats, classes, species and backgrounds of a 5etools homebrew "
                 "file to your homebrew (entries with the same name are replaced).");
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::BeginDisabled(s.exportPicker != nullptr || !pfd::settings::available() || b.file.size() == 0);
+    ImGui::BeginDisabled(s.exportPicker.busy() || !FilePicker::available() || b.file.size() == 0);
     if (ImGui::Button(ICON_FA_FILE_EXPORT "  Export..."))
-        s.exportPicker = std::make_unique<pfd::save_file>("Export your homebrew", b.file.title() + ".json",
-                                                          std::vector<std::string>{"JSON", "*.json"});
+        s.exportPicker.saveFile("Export your homebrew", b.file.title() + ".json",
+                                std::vector<std::string>{"JSON", "*.json"});
     ui::Tooltip("Saves your homebrew as a 5etools homebrew file to share or load elsewhere.");
     ImGui::EndDisabled();
     ImGui::TextColored(p.textMuted, "%zu %s in %s, for every campaign in this world", b.file.size(),
                        b.file.size() == 1 ? "entry" : "entries", b.watch.rel().c_str());
     if (!b.error.empty()) ImGui::TextColored(p.warning, "%s", b.error.c_str());
 
-    if (s.importPicker && s.importPicker->ready(0)) {
-        const auto files = s.importPicker->result();
-        s.importPicker.reset();
-        if (!files.empty()) {
-            const auto text = dnd::readFile(files[0]);
+    if (std::string file; s.importPicker.done(file)) {
+        if (!file.empty()) {
+            const auto text = dnd::readFile(file);
             std::string error;
             const int n = text ? b.file.import(*text, &error) : -1;
             if (n < 0)
-                Toast("Couldn't import " + fs::u8path(files[0]).filename().u8string() + ": " +
+                Toast("Couldn't import " + fs::u8path(file).filename().u8string() + ": " +
                           (text ? error : std::string("can't read it")),
                       ToastKind::Error);
             else if (n == 0)
@@ -663,9 +658,7 @@ void DrawHeader(PageState& s, WorldBrew& b) {
                 Toast("Imported " + std::to_string(n) + (n == 1 ? " entry" : " entries"), ToastKind::Success);
         }
     }
-    if (s.exportPicker && s.exportPicker->ready(0)) {
-        std::string target = s.exportPicker->result();
-        s.exportPicker.reset();
+    if (std::string target; s.exportPicker.done(target)) {
         if (!target.empty()) {
             if (fs::u8path(target).extension().empty()) target += ".json";
             std::string error;

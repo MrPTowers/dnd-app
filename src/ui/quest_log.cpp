@@ -60,10 +60,8 @@ void load(QuestState& s) {
 
 void save(QuestState& s) {
     const dnd::VaultIndex& index = vaultStore().index();
-    std::string error;
-    if (!dnd::writeFileAtomic(index.absolutePath(questPath()), dnd::questLogText(s.log, campaigns().campaign->name()),
-                              &error)) {
-        Toast("Couldn't save the quest log: " + error, ToastKind::Error);
+    if (!SaveOrToast(index.absolutePath(questPath()), dnd::questLogText(s.log, campaigns().campaign->name()),
+                     "the quest log")) {
         return;
     }
     vaultStore().refreshSoon();
@@ -111,8 +109,7 @@ void DrawEditor(QuestState& s) {
     if (clash || reserved)
         ImGui::TextColored(palette().warning,
                            reserved ? "\"Factions\" is used for the standing list." : "Another quest has this title.");
-    ImGui::BeginDisabled(title.empty() || clash || reserved);
-    if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save")) {
+    if (ui::DialogButtons(ICON_FA_FLOPPY_DISK "  Save", !(title.empty() || clash || reserved))) {
         dnd::Quest q = s.draft;
         q.title = title;
         q.notes = dnd::trim(q.notes);
@@ -123,9 +120,6 @@ void DrawEditor(QuestState& s) {
         save(s);
         ImGui::CloseCurrentPopup();
     }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

@@ -127,13 +127,7 @@ void SaveShopNote(const ShopPageState& s) {
     }
     const std::string owner = s.owner ? s.owner->get(dnd::NpcField::Name) : "";
     const auto lines = s.owner ? dnd::npcSummaryLines(*s.owner) : std::vector<std::string>{};
-    std::string error;
-    if (dnd::writeFileAtomic(vault.absolutePath(rel), dnd::shopNoteText(*s.shop, s.markup, owner, lines), &error)) {
-        vaultStore().refreshSoon();
-        Toast("Created " + rel, ToastKind::Success);
-    } else {
-        Toast("Couldn't create the note: " + error, ToastKind::Error);
-    }
+    CreateVaultNote(rel, dnd::shopNoteText(*s.shop, s.markup, owner, lines));
 }
 
 // "More options": wealth, stock size, magic, categories, prices, theme and attitude.

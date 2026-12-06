@@ -130,13 +130,11 @@ void downloadPortraits(SheetState& s) {
 
 // The DM's chosen image, copied next to the character files.
 void takePortraitPick(SheetState& s) {
-    if (!s.portraitPicker || !s.portraitPicker->ready(0)) return;
-    const auto files = s.portraitPicker->result();
-    s.portraitPicker.reset();
-    if (files.empty()) return;
+    std::string picked;
+    if (!s.portraitPicker.done(picked) || picked.empty()) return;
     for (auto& c : s.characters) {
         if (c.name != s.portraitFor || c.file.empty()) continue;
-        const std::filesystem::path from = std::filesystem::u8path(files.front());
+        const std::filesystem::path from = std::filesystem::u8path(picked);
         const std::string file = dnd::portraitFileFor(c.name, from.filename().u8string());
         const std::filesystem::path to = std::filesystem::u8path(c.file).parent_path() / std::filesystem::u8path(file);
         std::error_code ec;
@@ -513,14 +511,10 @@ void DrawNewCharacterDialog(SheetState& s) {
     ImGui::Spacing();
     const bool anyMethod =
         f.mode == 1 || std::any_of(std::begin(f.methods), std::end(f.methods), [](bool b) { return b; });
-    ImGui::BeginDisabled(!anyMethod);
-    if (ui::PrimaryButton(ICON_FA_USER_PLUS "  Create")) {
+    if (ui::DialogButtons(ICON_FA_USER_PLUS "  Create", anyMethod)) {
         createCharacter(s, f);
         ImGui::CloseCurrentPopup();
     }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

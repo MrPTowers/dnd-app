@@ -613,13 +613,7 @@ void SaveNote(const dnd::RefEntry& e) {
         Toast("A note called " + rel + " already exists", ToastKind::Warning);
         return;
     }
-    std::string error;
-    if (dnd::writeFileAtomic(vault.absolutePath(rel), dnd::referenceNoteText(e), &error)) {
-        vaultStore().refreshSoon();
-        Toast("Created " + rel, ToastKind::Success);
-    } else {
-        Toast("Couldn't create the note: " + error, ToastKind::Error);
-    }
+    CreateVaultNote(rel, dnd::referenceNoteText(e));
 }
 
 // What a history step is called, for the Back / Forward tooltips.

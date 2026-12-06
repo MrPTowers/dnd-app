@@ -16,10 +16,10 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
+#include "ui/file_picker.h"
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
-#include <portable-file-dialogs.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -44,9 +44,9 @@ struct SetupsState {
     std::string search;
     bool overrideParty = false;
     int partySize = 4, partyLevel = 3;
-    std::unique_ptr<pfd::open_file> importPicker;
+    FilePicker importPicker;
     int importInto = 0;
-    std::unique_ptr<pfd::save_file> exportPicker;
+    FilePicker exportPicker;
     std::string exportJson;
     // "New setup..." from the Reference: the monster to start it with.
     bool askNew = false;
@@ -146,11 +146,10 @@ void drawList(SetupsState& s) {
         }
         if (ImGui::SmallButton(ICON_FA_PLUS "  New")) createSetup(s, i, "New encounter", nullptr);
         ImGui::SameLine();
-        ImGui::BeginDisabled(s.importPicker != nullptr || !pfd::settings::available());
+        ImGui::BeginDisabled(s.importPicker.busy() || !FilePicker::available());
         if (ImGui::SmallButton(ICON_FA_FILE_IMPORT "  Import...")) {
             s.importInto = i;
-            s.importPicker = std::make_unique<pfd::open_file>("Import encounter setups", "",
-                                                              std::vector<std::string>{"JSON", "*.json"});
+            s.importPicker.openFile("Import encounter setups", "", std::vector<std::string>{"JSON", "*.json"});
         }
         ImGui::EndDisabled();
         ui::Tooltip("Adds the setups from a JSON file exported here (on this or another computer)");
@@ -170,17 +169,10 @@ void drawDifficulty(SetupsState& s, const dnd::EncounterSetup& e) {
     else
         levels.assign(static_cast<std::size_t>(std::max(1, s.partySize)), s.partyLevel);
     const auto r = dnd::rateEncounter(levels, e.monsterXp(), edition);
-    const int tiers = static_cast<int>(dnd::difficultyNames(edition).size());
-    const ImVec4 colors[] = {p.success, p.info, p.warning, p.danger};
-    const ImVec4 color = r.rating < 0 ? p.textMuted
-                         : tiers == 3 ? (r.rating == 0   ? p.success
-                                         : r.rating == 1 ? p.warning
-                                                         : p.danger)
-                                      : colors[std::min(r.rating, 3)];
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(p.textMuted, ICON_FA_SCALE_BALANCED "  Difficulty");
     ImGui::SameLine();
-    ui::Chip(r.monsterCount == 0 ? "No monsters" : dnd::difficultyLabel(edition, r.rating).c_str(), color);
+    DifficultyChip(r, edition);
     const std::string xp = (edition == 2024 || r.multiplier == 1.0)
                                ? std::to_string(r.adjustedXp) + " XP"
                                : std::to_string(r.adjustedXp) + " XP (" + std::to_string(r.totalXp) + " x " +
@@ -340,7 +332,7 @@ void drawEditor(ToolContext& ctx, SetupsState& s) {
     }
     const char* exportLabel = ICON_FA_FILE_EXPORT "  Export...";
     ui::FlowSameLine(ui::ButtonWidth(exportLabel));
-    ImGui::BeginDisabled(s.exportPicker != nullptr || !pfd::settings::available());
+    ImGui::BeginDisabled(s.exportPicker.busy() || !FilePicker::available());
     exportIt = ImGui::Button(exportLabel);
     ImGui::EndDisabled();
     ui::Tooltip("Saves this setup as a JSON file to share (Import reads it)");
@@ -365,8 +357,7 @@ void drawEditor(ToolContext& ctx, SetupsState& s) {
         }
     } else if (exportIt) {
         s.exportJson = dnd::encounterSetupsJson({*e});
-        s.exportPicker = std::make_unique<pfd::save_file>("Export " + e->name, e->name + ".json",
-                                                          std::vector<std::string>{"JSON", "*.json"});
+        s.exportPicker.saveFile("Export " + e->name, e->name + ".json", std::vector<std::string>{"JSON", "*.json"});
     } else if (deleteIt) {
         const int file = s.selectedFile;
         const std::string id = e->id;
@@ -384,12 +375,10 @@ void drawEditor(ToolContext& ctx, SetupsState& s) {
 
 // The file dialogs, polled each frame.
 void pollPickers(SetupsState& s) {
-    if (s.importPicker && s.importPicker->ready(0)) {
-        const auto files = s.importPicker->result();
-        s.importPicker.reset();
-        if (!files.empty()) {
+    if (std::string file; s.importPicker.done(file)) {
+        if (!file.empty()) {
             std::string error;
-            const auto incoming = dnd::parseEncounterSetups(dnd::readFile(files[0]).value_or(""), &error);
+            const auto incoming = dnd::parseEncounterSetups(dnd::readFile(file).value_or(""), &error);
             SetupsFile& f = s.files[s.importInto];
             if (!error.empty()) {
                 Toast("That isn't an encounter setups file (" + error + ")", ToastKind::Error);
@@ -405,9 +394,7 @@ void pollPickers(SetupsState& s) {
             }
         }
     }
-    if (s.exportPicker && s.exportPicker->ready(0)) {
-        std::string path = s.exportPicker->result();
-        s.exportPicker.reset();
+    if (std::string path; s.exportPicker.done(path)) {
         if (!path.empty()) {
             if (path.size() < 5 || dnd::toLower(path.substr(path.size() - 5)) != ".json") path += ".json";
             std::string error;
@@ -436,12 +423,10 @@ void drawNewDialog(SetupsState& s) {
         const char* const where[] = {"This campaign", "The world"};
         ui::SegmentedControl("##new_setup_where", where, 2, &s.newInto, -FLT_MIN);
     }
-    if (ui::PrimaryButton("Create") || enter) {
+    if (ui::DialogButtons("Create", true, enter)) {
         createSetup(s, s.newInto, s.newName, &s.newMonster);
         ImGui::CloseCurrentPopup();
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

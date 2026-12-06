@@ -44,9 +44,7 @@ StatsState* load() {
 
 void save(StatsState& s) {
     s.pageJson = dnd::statsPageJson(s.stats);
-    std::string error;
-    if (!dnd::writeFileAtomic(statsPath(), dnd::statsToJson(s.stats), &error))
-        Toast("Couldn't save the campaign stats: " + error, ToastKind::Error);
+    SaveOrToast(statsPath(), dnd::statsToJson(s.stats), "the campaign stats");
 }
 
 } // namespace

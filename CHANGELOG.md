@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.5 - 2026-12-05
+
+- Under the hood (nothing changes in use; twelve pages checked pixel for pixel), shared UI helpers instead of copies:
+  - `ui::DialogButtons` draws the main button and Cancel at the end of 13 dialogs.
+  - `SaveOrToast` writes a file or says "Couldn't save ..." (11 places).
+  - `CreateVaultNote` makes a new vault note and toasts "Created ..." (6 places).
+  - `FilePicker` handles the system's open, save and folder dialogs in 12 files, so the big dialog header is now compiled once.
+  - `DifficultyChip` and `DifficultyColorU32` give the encounter rating colors on the Encounter page and in Encounter setups.
+
+  The world encounter generator shows its rating as plain text, so it has no chip to share. Dialogs with extra buttons or tooltips in their last row keep their own code (#322).
+
 ## 0.44.4 - 2026-12-05
 
 - Under the hood (nothing changes in use): world homebrew, Reference collections and encounter setups keep their files through one `VaultFileWatch` (`ui/vault_file.h`). It follows the vault, the open campaign and its world, and picks up the file changing on disk. Before, each had its own copy of that code, and three copies of finding the world folder are now `CurrentWorldFolder()`. The diagnostic's other two suspects (the Notes editor and the Campaign page's player page info) turned out to be different patterns and stay as they are (#321).

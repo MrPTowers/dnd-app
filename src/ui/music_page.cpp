@@ -147,9 +147,7 @@ bool editNote(MusicState& s, const char* done, Change change) {
         vault.refreshSoon();
         return false;
     }
-    std::string error;
-    if (!dnd::writeFileAtomic(full, *updated, &error)) {
-        Toast("Couldn't save the Music note: " + error, ToastKind::Error);
+    if (!SaveOrToast(full, *updated, "the Music note")) {
         return false;
     }
     vault.refreshSoon();
@@ -280,8 +278,7 @@ void DrawTrackDialog(MusicState& s) {
 
     ImGui::Spacing();
     const bool valid = !t.url.empty() && !dnd::trim(t.name).empty() && !dnd::trim(t.mood).empty();
-    ImGui::BeginDisabled(!valid);
-    if (ui::PrimaryButton(d.editing >= 0 ? "Save" : "Add track")) {
+    if (ui::DialogButtons(d.editing >= 0 ? "Save" : "Add track", valid)) {
         t.name = dnd::trim(t.name);
         t.group = dnd::trim(t.group);
         t.mood = dnd::trim(t.mood);
@@ -304,9 +301,6 @@ void DrawTrackDialog(MusicState& s) {
         }
         if (ok) ImGui::CloseCurrentPopup();
     }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
