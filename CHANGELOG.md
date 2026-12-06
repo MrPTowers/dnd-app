@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.6 - 2026-12-05
+
+- Toasts are restyled: a neutral rounded card with a small colored bar for its kind (green saved, blue info, red error), more padding, and a short slide in from the right as each one appears (instant with Settings > Animations off). The HP bar's numbers now pick dark or white text by how bright the fill is, so they stay readable on the light theme's deeper green, amber and red. For checks, `--show toasts` shows sample toasts once the app has loaded (#328).
+
 ## 0.45.5 - 2026-12-05
 
 - Lighter, calmer panels: card and panel outlines are now mostly neutral with a hint of gold (the full gold outline marks a highlighted panel), each card sits on a soft shadow, and cards have a little more padding. Text fields and dropdowns inside cards sit in a sunken well, so they read as places to type, while buttons stay a step above the card. Both themes (#328).
