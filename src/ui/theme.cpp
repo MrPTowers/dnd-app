@@ -115,7 +115,7 @@ void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     style.ItemInnerSpacing = ImVec2(ds::kSpace2, 6);
     style.IndentSpacing = 20;
     style.ScrollbarSize = 12;
-    style.GrabMinSize = 12;
+    style.GrabMinSize = 8; // a slim grab, so less of the value text sits under it
     style.WindowRounding = ds::kRadiusLg;
     style.ChildRounding = ds::kRadiusLg;
     style.FrameRounding = ds::kRadiusMd;
