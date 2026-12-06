@@ -10,6 +10,11 @@
 
 namespace dnd {
 
+// "Medium humanoid (elf)" -> size ["M"], type {"type": "humanoid", "tags": ["elf"]}.
+static void writeSizeType(nlohmann::json& out, const std::string& text);
+// "30 ft., fly 60 ft. (hover)" -> {"walk": 30, "fly": 60, "canHover": true}.
+static nlohmann::json speedJson(const std::string& text);
+
 using nlohmann::json;
 
 namespace {

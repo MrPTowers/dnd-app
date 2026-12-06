@@ -43,8 +43,6 @@ std::string imageContentType(const std::string& path);
 
 // 8 random letters and digits (no look-alikes).
 std::string randomAccessCode();
-// The address other devices on the network reach this computer at ("" if unknown).
-std::string localIpAddress();
 
 // The body of an HTTP request (after the blank line), "" if none.
 std::string httpRequestBody(const std::string& request);

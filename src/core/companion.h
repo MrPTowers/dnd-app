@@ -13,9 +13,6 @@ namespace dnd {
 // actions ("{@hit 4}" and the first "{@damage ...} slashing") and its traits and actions as notes.
 Companion companionFromMonster(const Monster& m, const std::string& kind = "Companion");
 
-// Attacks in a monster's actions: to hit, damage with its type, reach or range.
-std::vector<CharacterAttack> monsterAttacks(const Monster& m);
-
 // Class companions that scale with their owner: Steel Defender, Homunculus Servant (Artificer),
 // Beast of the Land / Sea / Sky (Ranger, Primal Companion), Drake Companion (Drakewarden).
 std::vector<std::string> classCompanionNames();

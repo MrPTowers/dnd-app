@@ -13,17 +13,11 @@ namespace dnd {
 enum class Terrain { Road = 0, Trail, Open, Forest, Hills, Mountains, Swamp, Desert, Arctic, River, Sea, Count };
 enum class TravelMode { Foot = 0, Mounted, Cart, Rowboat, Ship, Flying, Portal, Count };
 
-const char* terrainName(Terrain t);                   // "Road", "Open ground", ...
-const char* terrainKey(Terrain t);                    // "road", "open", ... (used in route blocks)
-const char* travelModeName(TravelMode m);             // "On foot", "Sailing ship", ...
-const char* travelModeKey(TravelMode m);              // "foot", "ship", ...
-Terrain terrainFromKey(const std::string& key);       // unknown -> Open
-TravelMode travelModeFromKey(const std::string& key); // unknown -> Foot
+const char* terrainName(Terrain t);       // "Road", "Open ground", ...
+const char* travelModeName(TravelMode m); // "On foot", "Sailing ship", ...
 
 // Difficult terrain (forest, hills, mountains, swamp, arctic) halves land travel speed.
 bool isDifficult(Terrain t);
-// Land modes are affected by pace and difficult terrain; boats, flying and portals are not.
-bool isLandMode(TravelMode m);
 
 struct RouteLeg {
     Terrain terrain = Terrain::Open;
@@ -41,9 +35,6 @@ struct TravelSpeeds {
 std::string serializeTravelSpeeds(const TravelSpeeds& speeds);
 TravelSpeeds parseTravelSpeeds(const std::string& text);
 
-// Speed on a leg at a pace (paceFactor: slow 2/3, normal 1, fast 4/3; land modes only),
-// halved on difficult terrain for land modes. 0 for a portal.
-double legMph(const RouteLeg& leg, const TravelSpeeds& speeds, double paceFactor = 1.0);
 // Hours to travel `miles` on a leg (0 for a portal or a zero speed).
 double legHours(double miles, const RouteLeg& leg, const TravelSpeeds& speeds, double paceFactor = 1.0);
 
@@ -89,8 +80,7 @@ struct TerrainGrid {
     // the terrain under its centre.
     void resample(int newCell);
 };
-char terrainCode(Terrain t); // 'R' road, 'T' trail, 'O' open, 'F' forest, 'H' hills, 'M' mountains,
-                             // 'S' swamp, 'D' desert, 'A' arctic, 'V' river, 'W' sea
+// 'S' swamp, 'D' desert, 'A' arctic, 'V' river, 'W' sea
 std::optional<Terrain> terrainFromCode(char c);
 // The terrain covering most of the painted part of the segment a-b, if any of it is painted.
 std::optional<Terrain> dominantTerrain(const TerrainGrid& grid, double ax, double ay, double bx, double by);

@@ -21,11 +21,7 @@ std::optional<Statblock> monsterFormFromJson(const nlohmann::json& raw);
 // without a name (a new monster) gets every field.
 nlohmann::json monsterJsonFromForm(const nlohmann::json& raw, const Statblock& before, const Statblock& after);
 
-// "Medium humanoid (elf)" -> size ["M"], type {"type": "humanoid", "tags": ["elf"]}.
-void writeSizeType(nlohmann::json& out, const std::string& text);
 // "lawful good" -> ["L", "G"]; anything else -> [{"special": text}].
 nlohmann::json alignmentJson(const std::string& text);
-// "30 ft., fly 60 ft. (hover)" -> {"walk": 30, "fly": 60, "canHover": true}.
-nlohmann::json speedJson(const std::string& text);
 
 } // namespace dnd

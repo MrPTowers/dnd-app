@@ -14,6 +14,8 @@
 
 namespace dnd {
 
+static std::vector<Companion> companionsFromJson(const nlohmann::json& list);
+
 using nlohmann::json;
 
 const std::vector<SkillInfo>& characterSkills() {

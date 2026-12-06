@@ -12,6 +12,10 @@
 
 namespace MyApp {
 
+// The problems found in the frame just rendered, one line each ("window 'Characters##page': text cut at
+// right edge around (812, 455)").
+static std::vector<std::string> OverflowProblems(const ImDrawData* drawData);
+
 namespace {
 
 struct ItemProblem {

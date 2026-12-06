@@ -20,11 +20,8 @@ bool IsScreenshotMode();
 // Called once after ImGui is initialised.
 void Configure(const LaunchOptions& options, float dpiScale);
 
-// Fullscreen is owned by main.cpp (it needs the GLFW window); the UI only asks for it.
-void RequestFullscreenToggle();
 bool ConsumeFullscreenRequest(); // true once per request
 void SetFullscreenActive(bool active);
-bool IsFullscreen();
 
 // Window operations the shell needs for its app-drawn title bar (provided by main.cpp).
 struct WindowControls {
@@ -37,8 +34,6 @@ struct WindowControls {
     std::function<void(bool)> setCustomFrame;  // switch frames at runtime
 };
 void SetWindowControls(WindowControls controls);
-// True while the app draws its own title bar and border instead of the system frame.
-bool CustomFrameActive();
 void SetCustomFrameActive(bool active);
 void RequestCustomFrame(bool custom); // switches the frame through WindowControls
 // Resolves the frame setting (0 auto / 1 app-drawn / 2 system) for this platform.

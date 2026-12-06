@@ -10,6 +10,17 @@
 
 namespace dnd {
 
+static const char* terrainKey(Terrain t);                    // "road", "open", ... (used in route blocks)
+static const char* travelModeKey(TravelMode m);              // "foot", "ship", ...
+static Terrain terrainFromKey(const std::string& key);       // unknown -> Open
+static TravelMode travelModeFromKey(const std::string& key); // unknown -> Foot
+// Land modes are affected by pace and difficult terrain; boats, flying and portals are not.
+static bool isLandMode(TravelMode m);
+// Speed on a leg at a pace (paceFactor: slow 2/3, normal 1, fast 4/3; land modes only),
+// halved on difficult terrain for land modes. 0 for a portal.
+static double legMph(const RouteLeg& leg, const TravelSpeeds& speeds, double paceFactor = 1.0);
+static char terrainCode(Terrain t); // 'R' road, 'T' trail, 'O' open, 'F' forest, 'H' hills, 'M' mountains,
+
 namespace {
 
 struct TerrainInfo {

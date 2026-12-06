@@ -25,6 +25,15 @@
 
 namespace dnd {
 
+// Snapshots (CharacterSnapshot): the folder for a character's snapshots ("" before it has a file), saving
+// one (the file name is the time and label; an empty time is now), listing them newest first with what changed since
+// each, and reading one back. compareCharacters says what differs: "Wizard 4 -> 5; added the spell Fireball".
+static std::string snapshotFolder(const Character& c);
+static std::string compareCharacters(const Character& before, const Character& after);
+// A player's change to their sheet: records what differs from `before` in c.playerChanges (with the
+// old values, for Undo). False when nothing changed. `summary` gets "max HP 24 -> 31; ...".
+static bool recordPlayerChange(Character& c, const Character& before, std::string* summary = nullptr);
+
 // The page (HTML, CSS and JS) lives in assets/player_page/ and is embedded at build time
 // (cmake/embed_player_page.cmake writes player_page_text.cpp).
 extern const char* const kPlayerPageChunks[];

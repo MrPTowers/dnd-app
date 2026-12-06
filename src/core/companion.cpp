@@ -7,6 +7,9 @@
 
 namespace dnd {
 
+// Attacks in a monster's actions: to hit, damage with its type, reach or range.
+static std::vector<CharacterAttack> monsterAttacks(const Monster& m);
+
 namespace {
 
 std::string withSign(int v) { return (v >= 0 ? "+" : "") + std::to_string(v); }

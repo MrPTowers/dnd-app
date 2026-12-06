@@ -32,6 +32,9 @@ using SocketHandle = int;
 
 namespace dnd {
 
+// The address other devices on the network reach this computer at ("" if unknown).
+static std::string localIpAddress();
+
 std::string imageContentType(const std::string& path) {
     std::string ext = path.substr(path.find_last_of('.') + 1);
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });

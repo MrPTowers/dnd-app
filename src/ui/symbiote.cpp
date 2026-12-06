@@ -22,6 +22,10 @@
 
 namespace MyApp {
 
+static void StartSymbioteLink(); // this session only
+static void StopSymbioteLink();
+static void DispatchSymbioteEvent(const std::string& json); // runs the handlers for one event
+
 namespace {
 
 struct SymbioteState {

@@ -8,6 +8,8 @@
 
 namespace dnd {
 
+static const char* npcFieldKey(NpcField field);
+
 namespace {
 
 struct FieldInfo {

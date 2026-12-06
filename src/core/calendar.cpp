@@ -11,6 +11,9 @@
 
 namespace dnd {
 
+static int weekdayIndex(const GameTime& t, const Calendar& c); // 0-based
+static double paceMph(TravelPace pace);                        // 2, 3 or 4 (the same in 2014 and 2024)
+
 namespace {
 
 std::vector<std::string> lines(const std::string& text) {
