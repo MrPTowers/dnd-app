@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.8 - 2026-12-05
+
+- Under the hood (nothing changes in use): the three largest core files are split by topic, with the code moved as it was.
+  - **`character.cpp`** (2158 lines) keeps the rules: derived numbers, rests, effects and damage. New files take the rest: `character_json.cpp` (the character file, effects, Wild Shape forms and companions as JSON), `character_party.cpp` (party notes and the PC note summary) and `character_gear.cpp` (money, infusions, weapon masteries, containers and carried weight).
+  - **`player_sheet.cpp`** (1471 lines) keeps the page, the sheet JSON and the site. `player_actions.cpp` takes what players do on their page, the change log with Undo, and snapshots.
+  - **`reference.cpp`** (1452 lines) keeps kinds, filters, searches and markdown. `reference_load.cpp` takes reading the 5etools files into the Reference.
+
+  All 348 tests pass unchanged (#325).
+
 ## 0.44.7 - 2026-12-05
 
 - Tests: player actions now have one shared list of cases, `tests/fixtures/player_actions.json`, run by both the app's tests (`applyPlayerAction`) and the Cloudflare Worker's (`applyAction`). The rules a player's page follows (damage and healing, temporary hit points, death saves, conditions, exhaustion, spell and pact slots, resources, hit dice, coins and money, notes, items, saved rolls, concentration, rests) are checked to be the same whether the page is served by the app or through the worker. 32 cases pass on both sides today. The fixture holds the character in both forms (as saved and as the page sees it), and the app's test checks they match (#324).
