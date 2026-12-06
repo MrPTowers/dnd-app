@@ -95,7 +95,7 @@ void DrawPresetBar(LootPageState& s) {
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Reset to DMG defaults")) {
+    if (ui::Button(ICON_FA_ROTATE_LEFT "  Reset to DMG defaults")) {
         const dnd::LootConfig before = s.config;
         s.config.applyPreset(dnd::LootConfig{});
         Toast("Loot settings reset to the DMG defaults", ToastKind::Info, [&s, before] { s.config = before; });
@@ -167,7 +167,7 @@ void DrawBudgetTableEditor(LootPageState& s) {
         }
         ImGui::EndTable();
     }
-    if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Restore defaults")) s.config.budgetTable = dnd::defaultBudgetTable();
+    if (ui::Button(ICON_FA_ROTATE_LEFT "  Restore defaults")) s.config.budgetTable = dnd::defaultBudgetTable();
     ImGui::SameLine();
     if (ui::PrimaryButton("Done")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
@@ -303,7 +303,7 @@ void DrawControls(ToolContext& ctx, LootPageState& s) {
     if (ui::PrimaryButton(ICON_FA_DICE "  Generate loot", ImVec2(ImGui::GetFontSize() * 12, 0))) generate(ctx, s);
     if (s.result) {
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_XMARK "  Clear")) {
+        if (ui::Button(ICON_FA_XMARK "  Clear")) {
             s.result.reset();
             s.card.reset();
         }

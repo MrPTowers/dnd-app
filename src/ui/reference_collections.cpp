@@ -143,7 +143,7 @@ void drawNewDialog(CollectionsState& s) {
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    if (ui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -230,7 +230,7 @@ void DrawCollectionsPanel(ToolContext&) {
                                   "world folder, for every campaign in it.");
         return;
     }
-    if (ImGui::Button(ICON_FA_PLUS "  New collection", ImVec2(-FLT_MIN, 0))) startNew(s, {});
+    if (ui::Button(ICON_FA_PLUS "  New collection", ImVec2(-FLT_MIN, 0))) startNew(s, {});
     if (!s.error.empty()) ui::WrapText(p.warning, s.error);
     ui::BeginPanel("##collections", ImVec2(0, 0));
     if (s.list.empty())

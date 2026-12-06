@@ -251,7 +251,7 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
             if (ImGui::BeginTabItem("Custom")) {
                 EditEffectFields(draft, true);
                 ImGui::BeginDisabled(draft.name.empty() || full);
-                if (ImGui::Button(ICON_FA_PLUS " Add")) {
+                if (ui::Button(ICON_FA_PLUS " Add")) {
                     c.effects.push_back(draft);
                     markDirty(s);
                     ImGui::CloseCurrentPopup();
@@ -400,7 +400,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     ImGui::InputInt("##hp_amount", &s.hpAmount, 0);
     s.hpAmount = std::max(0, s.hpAmount);
     ImGui::SameLine();
-    if (ImGui::Button("Damage")) {
+    if (ui::Button("Damage")) {
         std::string defense;
         const int taken = dnd::damageAfterDefenses(c, s.hpAmount, "", &defense);
         if (!defense.empty())
@@ -410,17 +410,17 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         afterHpChange(s, c, before, taken);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Heal")) {
+    if (ui::Button("Heal")) {
         dnd::healCharacter(c, s.hpAmount);
         afterHpChange(s, c, before, 0);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Temp")) {
+    if (ui::Button("Temp")) {
         c.tempHp = std::max(c.tempHp, s.hpAmount);
         afterHpChange(s, c, before, 0);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Max HP")) {
+    if (ui::Button("Max HP")) {
         s.maxHpChange = c.maxHpChange;
         ImGui::OpenPopup("max_hp_change");
     }
@@ -439,7 +439,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(c.maxHpChange == 0);
-        if (ImGui::Button("End it")) {
+        if (ui::Button("End it")) {
             dnd::setMaxHpChange(c, 0);
             markDirty(s);
             ImGui::CloseCurrentPopup();
@@ -702,17 +702,17 @@ void DrawSaves(SheetState& s, dnd::Character& c) {
                     ImGui::TextColored(p.info, ICON_FA_SHIELD_HALVED "  %s", note.c_str());
                 const int bonus = c.saveBonus(a) - s.d20Penalty;
                 const std::string b = bonus != 0 ? signedText(bonus) : "";
-                if (ImGui::Button("Advantage")) {
+                if (ui::Button("Advantage")) {
                     roll(c, std::string(names[i]) + " save (advantage)", "2d20kh1" + b);
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Normal")) {
+                if (ui::Button("Normal")) {
                     roll(c, std::string(names[i]) + " save", "1d20" + b);
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Disadvantage")) {
+                if (ui::Button("Disadvantage")) {
                     roll(c, std::string(names[i]) + " save (disadvantage)", "2d20kl1" + b);
                     ImGui::CloseCurrentPopup();
                 }
@@ -912,7 +912,7 @@ void DrawRemoveCharacter(SheetState& s, const dnd::Character& c) {
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -982,7 +982,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(em * 0.5f, ImGui::GetStyle().FramePadding.y));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(em * 0.4f, ImGui::GetStyle().ItemSpacing.y));
     ui::BeginRightAligned("sheet_tools", d + em * 7);
-    if (ImGui::Button(shortLabel)) ImGui::OpenPopup("short_rest");
+    if (ui::Button(shortLabel)) ImGui::OpenPopup("short_rest");
     ui::Tooltip("Short rest: spend hit dice, then pact slots and short-rest features come back");
     if (ImGui::BeginPopup("short_rest")) {
         ui::WrapText(p.textMuted, "Click the hit dice to spend (each heals the die + CON), then take the rest.");
@@ -1002,11 +1002,11 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Reset")) ResetChosenHitDice(c);
+        if (ui::Button("Reset")) ResetChosenHitDice(c);
         ImGui::EndPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button(longLabel)) ImGui::OpenPopup("long_rest");
+    if (ui::Button(longLabel)) ImGui::OpenPopup("long_rest");
     ui::Tooltip("Long rest: HP, slots, features and hit dice");
     if (ImGui::BeginPopup("long_rest")) {
         ImGui::TextColored(p.textMuted, "Hit dice back on this long rest:");
@@ -1021,7 +1021,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         const bool newer = c.edition == 2024;
         if (ui::PrimaryButton(newer ? "All of them (2024)" : "Half of them (2014)")) take(newer);
         ImGui::SameLine();
-        if (ImGui::Button(newer ? "Half of them (2014)" : "All of them (2024)")) take(!newer);
+        if (ui::Button(newer ? "Half of them (2014)" : "All of them (2024)")) take(!newer);
         ImGui::EndPopup();
     }
     ImGui::SameLine(0, st.ItemSpacing.x * 3);

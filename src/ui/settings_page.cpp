@@ -87,7 +87,7 @@ void DrawAppearance(ToolContext& ctx) {
     }
     ui::Tooltip("Applies when you let go");
     ImGui::SameLine();
-    if (ImGui::Button("Reset")) {
+    if (ui::Button("Reset")) {
         s.fontScale = 1.0f;
         ImGui::GetStyle().FontScaleMain = 1.0f;
         saveSettings();
@@ -118,7 +118,7 @@ void DrawAppearance(ToolContext& ctx) {
 }
 
 void DrawLayout(ToolContext& ctx) {
-    if (ImGui::Button(ICON_FA_TABLE_COLUMNS "  Reset workspace layout")) {
+    if (ui::Button(ICON_FA_TABLE_COLUMNS "  Reset workspace layout")) {
         RequestWorkspaceReset();
         Toast("The workspace layout will be reset next time you open it", ToastKind::Info);
     }
@@ -222,7 +222,7 @@ void DrawSettingsPage(ToolContext& ctx) {
 
     ui::BeginCard("homebrew", "Homebrew", ICON_FA_FLASK);
     ImGui::TextColored(palette().textMuted, "Making and downloading homebrew moved to the Homebrew page.");
-    if (ImGui::Button(ICON_FA_FLASK "  Open the Homebrew page") && ctx.navigate) ctx.navigate("homebrew");
+    if (ui::Button(ICON_FA_FLASK "  Open the Homebrew page") && ctx.navigate) ctx.navigate("homebrew");
     ui::EndCard();
     ImGui::Spacing();
 

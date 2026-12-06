@@ -136,7 +136,7 @@ void DrawControls(ToolContext& ctx, NpcPageState& s) {
     ui::Tooltip("Locked fields are kept");
     if (s.npc) {
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_XMARK "  Clear")) s.npc.reset();
+        if (ui::Button(ICON_FA_XMARK "  Clear")) s.npc.reset();
     }
 
     const Palette& p = palette();
@@ -264,7 +264,7 @@ void DrawNpc(ToolContext& ctx, NpcPageState& s) {
     ui::CopyButton("copy_npc", summaryText(npc), "Copy as markdown");
     ImGui::SameLine();
     if (vaultStore().ready()) {
-        if (ImGui::Button(ICON_FA_USER_PLUS "  Save as NPC note")) {
+        if (ui::Button(ICON_FA_USER_PLUS "  Save as NPC note")) {
             auto lines = dnd::npcSummaryLines(npc);
             OpenNpcNoteDialog(npc.get(dnd::NpcField::Name), lines,
                               {{"race", npc.get(dnd::NpcField::Ancestry)},
@@ -274,7 +274,7 @@ void DrawNpc(ToolContext& ctx, NpcPageState& s) {
         ui::Tooltip("Creates an NPC note from your template, with these details");
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_LOCK_OPEN "  Unlock all")) s.locked = {};
+    if (ui::Button(ICON_FA_LOCK_OPEN "  Unlock all")) s.locked = {};
 }
 
 void DrawRecent(NpcPageState& s) {

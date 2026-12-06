@@ -102,7 +102,7 @@ void DrawInviteButton(SheetState& s) {
     const std::string label = std::string(ICON_FA_ENVELOPE_OPEN_TEXT "  Invite players") +
                               (pending > 0 ? " (" + std::to_string(pending) + ")" : "") + "###invite_players";
     if (pending > 0) ImGui::PushStyleColor(ImGuiCol_Text, palette().warning);
-    if (ImGui::Button(label.c_str(), ImVec2(-1, 0))) s.inviteOpen = true;
+    if (ui::Button(label.c_str(), ImVec2(-1, 0))) s.inviteOpen = true;
     if (pending > 0) ImGui::PopStyleColor();
     ui::Tooltip(pending > 0 ? "Players are waiting for you to let them in"
                             : "One code or link for the whole campaign: players join and pick or build a character");
@@ -177,7 +177,7 @@ void DrawInviteDialog(SheetState& s) {
             ImGui::EndCombo();
         }
         ui::Tooltip("When the invite stops working");
-        if (ImGui::Button(ICON_FA_ROTATE "  New code")) {
+        if (ui::Button(ICON_FA_ROTATE "  New code")) {
             ui::RequestConfirm("Make a new invite code?", "The old code and link stop working.", "New code", [] {
                 SheetState& st = state();
                 st.invite.code = dnd::newInviteCode();
@@ -210,7 +210,7 @@ void DrawInviteDialog(SheetState& s) {
         ui::BeginRightAligned("join_buttons");
         if (ui::PrimaryButton("Accept")) accept(s, r);
         ImGui::SameLine();
-        if (ImGui::Button("Decline")) {
+        if (ui::Button("Decline")) {
             dnd::declineJoinRequest(inv, r.id);
             saveInvite(s);
         }
@@ -218,7 +218,7 @@ void DrawInviteDialog(SheetState& s) {
         ImGui::PopID();
     }
     ImGui::Spacing();
-    if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Close")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

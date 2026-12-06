@@ -62,10 +62,10 @@ void DrawDataStatus(ToolContext& ctx) {
                                       : "Loot tables and spell import use 5etools data.");
     ImGui::PopStyleColor();
     if (!data.attempted) {
-        if (ImGui::Button(ICON_FA_DOWNLOAD "  Load data")) data.load();
+        if (ui::Button(ICON_FA_DOWNLOAD "  Load data")) data.load();
         ImGui::SameLine();
     }
-    if (ImGui::Button(ICON_FA_GEAR "  Data settings")) ctx.navigate("settings");
+    if (ui::Button(ICON_FA_GEAR "  Data settings")) ctx.navigate("settings");
 }
 
 // Home's tiles: the pinned pages in order (settings().homeTiles, or these defaults).
@@ -107,9 +107,9 @@ void DrawSharingStatus(ToolContext& ctx) {
     }
     if (!cloud && lan.empty()) {
         ImGui::TextColored(p.textMuted, "The players' pages aren't shared.");
-        if (ImGui::Button(ICON_FA_WIFI "  Share on the network")) StartPlayerViewSharing();
+        if (ui::Button(ICON_FA_WIFI "  Share on the network")) StartPlayerViewSharing();
     }
-    if (ImGui::Button(ICON_FA_TV "  Player View")) PlayerViewOpen() = !PlayerViewOpen();
+    if (ui::Button(ICON_FA_TV "  Player View")) PlayerViewOpen() = !PlayerViewOpen();
     (void)ctx;
 }
 
@@ -126,19 +126,18 @@ void DrawHandoutsAndQuests(ToolContext& ctx) {
         ImGui::BulletText("%s", q.title.c_str());
     }
     if (quests.empty()) ImGui::TextColored(p.textMuted, "No active quests.");
-    if (ImGui::Button(ICON_FA_BOOK_ATLAS "  Campaign")) ctx.navigate("campaign");
+    if (ui::Button(ICON_FA_BOOK_ATLAS "  Campaign")) ctx.navigate("campaign");
 }
 
 void DrawQuickDice(ToolContext& ctx) {
     static const char* dice[] = {"d4", "d6", "d8", "d10", "d12", "d20", "d100"};
     for (std::size_t i = 0; i < std::size(dice); ++i) {
         if (i > 0) ui::FlowSameLine(ImGui::GetFontSize() * 3, 4);
-        if (ImGui::Button(dice[i], ImVec2(ImGui::GetFontSize() * 3, 0)))
-            QuickRollFormula(ctx, std::string("1") + dice[i]);
+        if (ui::Button(dice[i], ImVec2(ImGui::GetFontSize() * 3, 0))) QuickRollFormula(ctx, std::string("1") + dice[i]);
     }
-    if (ImGui::Button(ICON_FA_DICE "  Roll a DC")) QuickRollDC(ctx, 2);
+    if (ui::Button(ICON_FA_DICE "  Roll a DC")) QuickRollDC(ctx, 2);
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_DICE "  Dice Roller"));
-    if (ImGui::Button(ICON_FA_DICE "  Dice Roller")) ctx.navigate("dice");
+    if (ui::Button(ICON_FA_DICE "  Dice Roller")) ctx.navigate("dice");
 }
 
 // One tile: icon, name, line; a click opens the page. Pinned tiles can be dragged to reorder them.

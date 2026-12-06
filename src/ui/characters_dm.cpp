@@ -54,7 +54,7 @@ void DrawDmTab(SheetState& /*s*/, dnd::Character& c) {
                      c.pcNote.empty()
                          ? "DM notes are kept in the character's PC note in the vault. " + c.name + " has none yet."
                          : "The PC note [[" + c.pcNote + "]] isn't among the vault's notes tagged #pc.");
-        if (ImGui::Button(ICON_FA_FILE_CIRCLE_PLUS "  Give them a PC note")) AskForPcNote(c.name);
+        if (ui::Button(ICON_FA_FILE_CIRCLE_PLUS "  Give them a PC note")) AskForPcNote(c.name);
     } else {
         const dnd::VaultIndex& vault = vaultStore().index();
         const std::string text = vault.text(rel).value_or("");
@@ -84,7 +84,7 @@ void DrawDmTab(SheetState& /*s*/, dnd::Character& c) {
                 }
             }
             ImGui::SameLine();
-            if (ImGui::Button("Cancel")) e.character.clear();
+            if (ui::Button("Cancel")) e.character.clear();
         } else {
             if (section.empty()) {
                 ImGui::TextColored(p.textMuted, "None yet.");
@@ -94,7 +94,7 @@ void DrawDmTab(SheetState& /*s*/, dnd::Character& c) {
                 md.notePath = rel;
                 RenderMarkdown(section, md);
             }
-            if (ImGui::Button(ICON_FA_PEN "  Edit")) {
+            if (ui::Button(ICON_FA_PEN "  Edit")) {
                 e.character = c.name;
                 e.text = section;
             }

@@ -208,7 +208,7 @@ void DrawHomeTonight(ToolContext& ctx) {
     store.ensureOpened();
     if (!store.active()) {
         ImGui::TextColored(p.textMuted, "No campaign open.");
-        if (ImGui::Button(ICON_FA_BOOK_ATLAS "  Open a campaign")) ctx.navigate("campaign");
+        if (ui::Button(ICON_FA_BOOK_ATLAS "  Open a campaign")) ctx.navigate("campaign");
         return;
     }
     if (!vaultStore().ready()) {
@@ -220,15 +220,15 @@ void DrawHomeTonight(ToolContext& ctx) {
     for (const auto& sn : sessions)
         if (sn.date == dnd::todayDate()) todayNote = &sn;
     if (todayNote) {
-        if (ImGui::Button(ICON_FA_BOOK_OPEN "  Today's note")) OpenNoteInBrowser(ctx, todayNote->path);
+        if (ui::Button(ICON_FA_BOOK_OPEN "  Today's note")) OpenNoteInBrowser(ctx, todayNote->path);
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "Session %d", todayNote->number);
-    } else if (ImGui::Button(ICON_FA_PLUS "  New session note")) {
+    } else if (ui::Button(ICON_FA_PLUS "  New session note")) {
         const std::string path = CreateTodaySession();
         if (!path.empty()) OpenNoteInBrowser(ctx, path);
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_CLIPBOARD_LIST "  Session page")) ctx.navigate("session");
+    if (ui::Button(ICON_FA_CLIPBOARD_LIST "  Session page")) ctx.navigate("session");
     DrawSessionTimer();
     const dnd::VaultNote* prep = findPrepNote();
     if (prep) DrawCurrentScene(prep->path);
@@ -278,7 +278,7 @@ void DrawRecap(const std::vector<dnd::SessionNote>& sessions) {
         if (r.text.empty()) r.text = dnd::recapDraft(*noteText, campaign, sn.number);
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Draft again") && noteText)
+    if (ui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Draft again") && noteText)
         r.text = dnd::recapDraft(*noteText, campaign, sn.number);
     ui::Tooltip("From the note's live notes and what the app logged: battles, treasure, journeys, calendar events, "
                 "downtime and in-game time");
@@ -295,7 +295,7 @@ void DrawRecap(const std::vector<dnd::SessionNote>& sessions) {
     ui::Tooltip("Keeps it in the note's \"## Recap\" section");
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_USERS "  Share with players"));
     ImGui::BeginDisabled(!campaigns().active() || dnd::trim(r.text).empty());
-    if (ImGui::Button(ICON_FA_USERS "  Share with players"))
+    if (ui::Button(ICON_FA_USERS "  Share with players"))
         ShareTextHandout("Previously on... " + label(sn), r.text, sn.path + "#Recap", r.showNow);
     ImGui::EndDisabled();
     ui::Tooltip("A handout for everyone (DM comments removed, links as plain text). Sharing again updates it.");
@@ -345,11 +345,11 @@ void DrawSessionPage(ToolContext& ctx) {
         }
         if (!sessions.empty()) {
             ImGui::SameLine();
-            if (ImGui::Button(ICON_FA_CLOCK_ROTATE_LEFT "  Last session")) OpenNoteInBrowser(ctx, sessions.back().path);
+            if (ui::Button(ICON_FA_CLOCK_ROTATE_LEFT "  Last session")) OpenNoteInBrowser(ctx, sessions.back().path);
         }
     }
     if (!CampaignCharacterNames().empty()) {
-        if (ImGui::Button(ICON_FA_USERS "  Add party recap")) AppendToSession("Party recap", PartyRecapLines());
+        if (ui::Button(ICON_FA_USERS "  Add party recap")) AppendToSession("Party recap", PartyRecapLines());
         ui::Tooltip("Adds each character's HP and conditions now, levels gained, rests, natural 20s and 1s and "
                     "their biggest hit to today's session note");
     }

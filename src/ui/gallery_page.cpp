@@ -118,7 +118,7 @@ void DrawGalleryPage(ToolContext&) {
     ui::SectionLabel("Buttons");
     ui::PrimaryButton(ICON_FA_DICE_D20 "  Primary");
     ImGui::SameLine();
-    ImGui::Button("Default");
+    ui::Button("Default");
     ImGui::SameLine();
     if (ui::DangerButton(ICON_FA_TRASH "  Danger"))
         ui::RequestConfirm("Clear everything?", "This removes all combatants.", "Clear", [] {});
@@ -157,7 +157,7 @@ void DrawGalleryPage(ToolContext&) {
     hp += ui::HpBar("hp", hp, 30, ImGui::GetFontSize() * 10);
     ui::SearchBox("##search", query, "Search spells", ImGui::GetFontSize() * 16);
     ui::EmptyState(ICON_FA_SCROLL, "Nothing here yet. Press the button to roll.", "Roll now");
-    if (ImGui::Button("Show toasts")) {
+    if (ui::Button("Show toasts")) {
         Toast("Saved 11 spells", ToastKind::Success);
         Toast("Removed Goblin 2", ToastKind::Info, [] {});
         Toast("Couldn't open data/list.txt", ToastKind::Error);

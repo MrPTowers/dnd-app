@@ -113,7 +113,7 @@ void DrawNoteRevealControls(const std::string& notePath, const std::string& titl
         if (ui::PrimaryButton(ICON_FA_EYE "  Reveal")) reveal(false);
         ui::Tooltip("It joins the Handouts tab on their pages. DM comments stay hidden.");
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_BOLT "  Reveal and show now")) reveal(true);
+        if (ui::Button(ICON_FA_BOLT "  Reveal and show now")) reveal(true);
         ui::Tooltip("Also opens it on their pages right away");
         return;
     }
@@ -131,12 +131,12 @@ void DrawNoteRevealControls(const std::string& notePath, const std::string& titl
         ui::Tooltip("Players see the note as it was when revealed until you update it");
         ImGui::SameLine();
     }
-    if (ImGui::Button(ICON_FA_BOLT "  Show now")) {
+    if (ui::Button(ICON_FA_BOLT "  Show now")) {
         showNow(*h);
         save();
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_EYE_SLASH "  Hide from players")) {
+    if (ui::Button(ICON_FA_EYE_SLASH "  Hide from players")) {
         const std::string name = h->title;
         list().erase(list().begin() + (h - list().data()));
         if (save()) Toast(name + " is hidden from the players again", ToastKind::Info);
@@ -257,13 +257,13 @@ void DrawCharacterHandouts(const std::string& character) {
     const float em = ImGui::GetFontSize();
     SendState& st = sendState();
     // Send: a vault note, an image from the vault, or a few lines written here.
-    if (ImGui::Button(ICON_FA_FILE_LINES "  Send a note")) ImGui::OpenPopup("send_note");
+    if (ui::Button(ICON_FA_FILE_LINES "  Send a note")) ImGui::OpenPopup("send_note");
     ui::Tooltip(("A vault note, for " + character + " only (DM comments and DM notes stay hidden)").c_str());
     ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_IMAGE "  Send an image").x + em);
-    if (ImGui::Button(ICON_FA_IMAGE "  Send an image")) ImGui::OpenPopup("send_image");
+    if (ui::Button(ICON_FA_IMAGE "  Send an image")) ImGui::OpenPopup("send_image");
     ui::Tooltip(("An image from the vault, for " + character + " only").c_str());
     ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_PEN "  Write one").x + em);
-    if (ImGui::Button(ICON_FA_PEN "  Write one")) ImGui::OpenPopup("send_text");
+    if (ui::Button(ICON_FA_PEN "  Write one")) ImGui::OpenPopup("send_text");
     ui::Tooltip("A secret, a vision, a letter: a few lines for this player only");
     const auto picker = [&](const char* id, std::string& query, bool images) {
         if (!ImGui::BeginPopup(id)) return;

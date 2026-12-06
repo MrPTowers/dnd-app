@@ -198,14 +198,14 @@ void DrawSymbioteSettings() {
     ImGui::Spacing();
     const auto target = taleSpireSymbiotesDir();
     ImGui::BeginDisabled(target.empty());
-    if (ImGui::Button(ICON_FA_DOWNLOAD "  Install in TaleSpire")) install();
+    if (ui::Button(ICON_FA_DOWNLOAD "  Install in TaleSpire")) install();
     ImGui::EndDisabled();
     if (target.empty())
         ui::Tooltip("TaleSpire wasn't found on this computer: copy the Symbiote folder by hand");
     else
         ui::Tooltip(("Copies the Symbiote to " + (target / "DnD Toolbox").u8string()).c_str());
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Show the Symbiote folder")) OpenExternal(bundledSymbiote().u8string());
+    if (ui::Button(ICON_FA_FOLDER_OPEN "  Show the Symbiote folder")) OpenExternal(bundledSymbiote().u8string());
     ui::Tooltip("To install by hand, copy this folder into TaleSpire's Symbiotes folder");
     ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
     ImGui::TextWrapped("In TaleSpire, turn Symbiotes on in the settings, then open DnD Toolbox from the Symbiotes "
@@ -219,18 +219,18 @@ void DrawSymbioteSettings() {
                        "land in TaleSpire's dice tray as that player. Players download it from the release page (no "
                        "app needed), put it in their Symbiotes folder and paste their player link once.");
     ImGui::PopStyleColor();
-    if (ImGui::Button(ICON_FA_COPY "  Copy the download link")) {
+    if (ui::Button(ICON_FA_COPY "  Copy the download link")) {
         ImGui::SetClipboardText("https://github.com/MrPTowers/dnd-app/releases/latest");
         Toast("Download link copied: players want the DnD-Toolbox-Player-Symbiote zip", ToastKind::Success);
     }
     ui::Tooltip("The latest release page; the Player Symbiote is the zip named DnD-Toolbox-Player-Symbiote");
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Show the player Symbiote folder"))
+    if (ui::Button(ICON_FA_FOLDER_OPEN "  Show the player Symbiote folder"))
         OpenExternal(bundledPlayerSymbiote().u8string());
     ui::Tooltip("To send it yourself, zip this folder");
     if (!target.empty()) {
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_DOWNLOAD "  Install it here")) install(bundledPlayerSymbiote(), "DnD Toolbox Player");
+        if (ui::Button(ICON_FA_DOWNLOAD "  Install it here")) install(bundledPlayerSymbiote(), "DnD Toolbox Player");
         ui::Tooltip("Installs the player Symbiote in your TaleSpire too, to try it");
     }
 }

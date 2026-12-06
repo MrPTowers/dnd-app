@@ -231,7 +231,7 @@ bool featureList(Editor& e, json& j, bool forClass, bool& structural) {
         list.erase(static_cast<std::size_t>(removeAt));
         structural = c = true;
     }
-    if (ImGui::Button(ICON_FA_PLUS "  Add a feature")) {
+    if (ui::Button(ICON_FA_PLUS "  Add a feature")) {
         const int level = list.empty() ? (forClass ? 1 : 3) : list.back().value("level", 1);
         list.push_back({{"level", level}, {"name", "New feature"}, {"entries", {"Describe it here."}}});
         structural = c = true;

@@ -79,13 +79,13 @@ void DrawPlacePopup(MapRouteState& s) {
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (s.placeEdit >= 0 && ImGui::Button(ICON_FA_TRASH "  Remove")) {
+    if (s.placeEdit >= 0 && ui::Button(ICON_FA_TRASH "  Remove")) {
         s.places.places.erase(s.places.places.begin() + s.placeEdit);
         savePlaces(s);
         ImGui::CloseCurrentPopup();
     }
     if (s.placeEdit >= 0) ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -299,7 +299,7 @@ void DrawDistancePopup(MapRouteState& s) {
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) {
+    if (ui::Button("Cancel")) {
         s.calibration.clear();
         ImGui::CloseCurrentPopup();
     }

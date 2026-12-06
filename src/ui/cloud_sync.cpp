@@ -473,7 +473,7 @@ void DrawCloudSettings() {
     if (st.cloudUrl.empty()) {
         ImGui::TextWrapped("1. Make a free account at cloudflare.com (or sign in).");
         ImGui::TextWrapped("2. Create an API token with the \"Edit Cloudflare Workers\" template.");
-        if (ImGui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Open the API tokens page"))
+        if (ui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Open the API tokens page"))
             OpenExternal("https://dash.cloudflare.com/profile/api-tokens");
         ImGui::TextWrapped("3. Paste the token here and press Set up.");
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
@@ -508,11 +508,11 @@ void DrawCloudSettings() {
         ui::Tooltip("Stop sending sheets and taking players' changes (they wait in the cloud)");
         ImGui::SameLine();
         ImGui::BeginDisabled(running || st.cloudToken.empty());
-        if (ImGui::Button(ICON_FA_ROTATE "  Update the pages")) startDeploy();
+        if (ui::Button(ICON_FA_ROTATE "  Update the pages")) startDeploy();
         ImGui::EndDisabled();
         ui::Tooltip("Upload this app's version of the player pages again");
         ImGui::SameLine();
-        if (ImGui::Button("Disconnect"))
+        if (ui::Button("Disconnect"))
             ui::RequestConfirm("Disconnect the player pages?",
                                "This app stops syncing and forgets the token. Player links that point to the cloud "
                                "stop updating; the Worker stays on your Cloudflare account until you delete it there.",

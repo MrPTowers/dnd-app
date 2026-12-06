@@ -326,14 +326,14 @@ void drawEditor(ToolContext& ctx, SetupsState& s) {
     bool moveIt = false, exportIt = false, deleteIt = false;
     if (s.files[other].watch.available()) {
         ui::FlowSameLine(ui::ButtonWidth(moveLabel.c_str()));
-        moveIt = ImGui::Button(moveLabel.c_str());
+        moveIt = ui::Button(moveLabel.c_str());
         ui::Tooltip(other == 1 ? "Every campaign in the world sees setups kept there"
                                : "Only this campaign will see it");
     }
     const char* exportLabel = ICON_FA_FILE_EXPORT "  Export...";
     ui::FlowSameLine(ui::ButtonWidth(exportLabel));
     ImGui::BeginDisabled(s.exportPicker.busy() || !FilePicker::available());
-    exportIt = ImGui::Button(exportLabel);
+    exportIt = ui::Button(exportLabel);
     ImGui::EndDisabled();
     ui::Tooltip("Saves this setup as a JSON file to share (Import reads it)");
     const char* deleteLabel = ICON_FA_TRASH "  Delete";

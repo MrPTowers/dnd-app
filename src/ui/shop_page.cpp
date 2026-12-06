@@ -187,7 +187,7 @@ void DrawMoreOptions(ShopPageState& s) {
         ImGui::EndTable();
     }
     ImGui::BeginDisabled(!changed);
-    if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Reset options")) o = dnd::ShopOptions{};
+    if (ui::Button(ICON_FA_ROTATE_LEFT "  Reset options")) o = dnd::ShopOptions{};
     ImGui::EndDisabled();
     ImGui::TreePop();
 }
@@ -205,7 +205,7 @@ void DrawControls(ToolContext& ctx, ShopPageState& s) {
     if (ui::PrimaryButton(ICON_FA_STORE "  Stock the shop")) generate(ctx, s);
     if (s.shop) {
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_XMARK "  Clear")) {
+        if (ui::Button(ICON_FA_XMARK "  Clear")) {
             s.shop.reset();
             s.owner.reset();
         }
@@ -254,7 +254,7 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
     ImGui::InputInt("Persuasion", &s.persuasion, 0);
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_HANDSHAKE "  Haggle")) {
+    if (ui::Button(ICON_FA_HANDSHAKE "  Haggle")) {
         const auto r = dnd::DiceExpression::parse("1d20" + std::string(s.persuasion >= 0 ? "+" : "") +
                                                   std::to_string(s.persuasion))
                            ->roll(ctx.rng);
@@ -312,11 +312,11 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
     ui::CopyButton("copy_stock", stockText(s), "Copy the stock list");
     if (vaultStore().ready()) {
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_FILE_CIRCLE_PLUS "  Save shop note")) SaveShopNote(s);
+        if (ui::Button(ICON_FA_FILE_CIRCLE_PLUS "  Save shop note")) SaveShopNote(s);
         ui::Tooltip(("Shop, shopkeeper and stock as a note in " + LayoutFolder("shop")).c_str());
         if (s.owner) {
             ImGui::SameLine();
-            if (ImGui::Button(ICON_FA_USER_PLUS "  Save shopkeeper as NPC note"))
+            if (ui::Button(ICON_FA_USER_PLUS "  Save shopkeeper as NPC note"))
                 OpenNpcNoteDialog(s.owner->get(dnd::NpcField::Name), dnd::npcSummaryLines(*s.owner),
                                   {{"race", s.owner->get(dnd::NpcField::Ancestry)},
                                    {"occupation", s.owner->get(dnd::NpcField::Occupation)},
@@ -324,7 +324,7 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
         }
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_ROTATE "  Restock")) generate(ctx, s);
+    if (ui::Button(ICON_FA_ROTATE "  Restock")) generate(ctx, s);
 }
 
 } // namespace

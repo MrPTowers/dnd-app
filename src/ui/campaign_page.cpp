@@ -92,11 +92,11 @@ void DrawVaultPicker(bool compact) {
     ImGui::InputTextWithHint("##vault", "Path to your Obsidian vault folder", &s.vaultInput);
     ImGui::SameLine();
     ImGui::BeginDisabled(s.folderDialog.busy() || !FilePicker::available());
-    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse")) s.folderDialog.selectFolder("Choose your Obsidian vault");
+    if (ui::Button(ICON_FA_FOLDER_OPEN "  Browse")) s.folderDialog.selectFolder("Choose your Obsidian vault");
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(dnd::trim(s.vaultInput).empty());
-    if (ImGui::Button("Connect")) {
+    if (ui::Button("Connect")) {
         if (store.setVault(dnd::trim(s.vaultInput))) {
             Toast("Connected to the vault", ToastKind::Success);
             s.vaultInput.clear();
@@ -139,7 +139,7 @@ void DrawCampaignChooser() {
     ImGui::InputTextWithHint("##link", "Folder inside the vault, e.g. Sagar/Campaigns/New Arc", &s.linkFolder);
     ImGui::SameLine();
     ImGui::BeginDisabled(dnd::trim(s.linkFolder).empty());
-    if (ImGui::Button(ICON_FA_LINK "  Link folder")) {
+    if (ui::Button(ICON_FA_LINK "  Link folder")) {
         if (store.open(dnd::trim(s.linkFolder), true)) {
             Toast("Linked " + store.campaign->name(), ToastKind::Success);
             s.linkFolder.clear();
@@ -280,18 +280,18 @@ void DrawParty(ToolContext& ctx) {
         }
     }
     ImGui::Spacing();
-    if (ImGui::Button(ICON_FA_USER_PLUS "  New character")) {
+    if (ui::Button(ICON_FA_USER_PLUS "  New character")) {
         StartNewCharacter();
         ctx.navigate("characters");
     }
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FILE_IMPORT "  Import from D&D Beyond"));
-    if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import from D&D Beyond")) OpenDdbImport();
+    if (ui::Button(ICON_FA_FILE_IMPORT "  Import from D&D Beyond")) OpenDdbImport();
     ui::Tooltip("Bring a character over from D&D Beyond (its link or a saved JSON file)");
     ImGui::BeginDisabled(store.party.empty());
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_KHANDA "  Add party to encounter"));
-    if (ImGui::Button(ICON_FA_KHANDA "  Add party to encounter")) AddPartyToEncounter();
+    if (ui::Button(ICON_FA_KHANDA "  Add party to encounter")) AddPartyToEncounter();
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_MUG_HOT "  Short rest"));
-    if (ImGui::Button(ICON_FA_MUG_HOT "  Short rest")) {
+    if (ui::Button(ICON_FA_MUG_HOT "  Short rest")) {
         for (auto m : store.party) {
             m.shortRest();
             UpdatePartyMember(m);
@@ -299,7 +299,7 @@ void DrawParty(ToolContext& ctx) {
         Toast("Short rest: pact slots and short-rest resources restored", ToastKind::Success);
     }
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_BED "  Long rest"));
-    if (ImGui::Button(ICON_FA_BED "  Long rest")) {
+    if (ui::Button(ICON_FA_BED "  Long rest")) {
         for (auto m : store.party) {
             m.longRest();
             UpdatePartyMember(m);
@@ -324,7 +324,7 @@ void DrawEncounters(ToolContext& ctx) {
     ImGui::SameLine();
     const bool empty = CurrentEncounter().combatants().empty();
     ImGui::BeginDisabled(dnd::trim(s.saveName).empty() || empty);
-    if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save") || (enter && !dnd::trim(s.saveName).empty() && !empty)) {
+    if (ui::Button(ICON_FA_FLOPPY_DISK "  Save") || (enter && !dnd::trim(s.saveName).empty() && !empty)) {
         if (SaveCurrentEncounter(dnd::trim(s.saveName))) s.saveName.clear();
     }
     ImGui::EndDisabled();
@@ -433,7 +433,7 @@ void DrawSessions(ToolContext& ctx) {
     ImGui::SameLine();
     const bool changed = dnd::trim(groupInput) != store.sessionGroup;
     ImGui::BeginDisabled(!changed || dnd::trim(groupInput).empty());
-    if (ImGui::Button(store.sessionGroup.empty() ? "Use" : "Save")) SetSessionGroup(groupInput);
+    if (ui::Button(store.sessionGroup.empty() ? "Use" : "Save")) SetSessionGroup(groupInput);
     ImGui::EndDisabled();
     if (store.sessionGroup.empty()) {
         ui::WrapText(p.textMuted, "Confirm the group code to list and create session notes.");
@@ -688,7 +688,7 @@ void DrawVaultSettings(ToolContext& ctx) {
     if (campaigns().vaultConnected()) {
         DrawTemplates(ctx);
         ImGui::Spacing();
-        if (ImGui::Button(ICON_FA_FOLDER_TREE "  Reorganize vault...")) OpenReorganizeWindow();
+        if (ui::Button(ICON_FA_FOLDER_TREE "  Reorganize vault...")) OpenReorganizeWindow();
         ui::Tooltip("Preview and tidy where notes live (NPCs, places, sessions...); nothing moves without your OK");
     }
 }
@@ -762,7 +762,7 @@ void DrawPlayerPage() {
     ImGui::EndDisabled();
     if (changed) {
         ImGui::SameLine();
-        if (ImGui::Button("Undo changes")) draft = page.info;
+        if (ui::Button("Undo changes")) draft = page.info;
     }
 }
 } // namespace

@@ -355,7 +355,7 @@ void DrawEditor(VaultStore& store, const std::string& path) {
     if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save") || (ShortcutPressed("notes.save") && dirty))
         SaveEdit(store, path, false);
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) leaveEditor([] {});
+    if (ui::Button("Cancel")) leaveEditor([] {});
     ImGui::SameLine();
     ImGui::TextColored(p.textMuted, dirty ? "Unsaved changes - Ctrl+S to save" : "Markdown source");
     ImGui::InputTextMultiline("##source", &s.editBuffer, ImVec2(-FLT_MIN, -FLT_MIN), ImGuiInputTextFlags_AllowTabInput);
@@ -374,7 +374,7 @@ void DrawHandoutPopup(const std::string& path, const std::string& title, const s
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_COPY "  Copy as text")) {
+    if (ui::Button(ICON_FA_COPY "  Copy as text")) {
         ImGui::SetClipboardText((title + "\n\n" + safe).c_str());
         Toast("Copied the player handout", ToastKind::Success);
     }

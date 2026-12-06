@@ -141,7 +141,7 @@ void DrawAddCompanion(SheetState& s, dnd::Character& c) {
     static std::string query;
     static int kind = 0;
     static const char* kKinds[] = {"Companion", "Familiar", "Summon", "Mount"};
-    if (ImGui::Button(ICON_FA_PLUS " Add a companion")) {
+    if (ui::Button(ICON_FA_PLUS " Add a companion")) {
         query.clear();
         ImGui::OpenPopup("add_companion");
     }
@@ -190,7 +190,7 @@ void DrawWildShape(SheetState& s, dnd::Character& c) {
         ImGui::Text(ICON_FA_PAW " %s   " ICON_FA_SHIELD_HALVED " %d   %s   STR %d DEX %d CON %d", w.name.c_str(),
                     w.armorClass, w.speed.c_str(), w.physical[0], w.physical[1], w.physical[2]);
         if (w.ownHp) ImGui::TextColored(p.textMuted, "Form HP %d / %d (damage past 0 carries over)", w.hp, w.maxHp);
-        if (ImGui::Button("Revert")) {
+        if (ui::Button("Revert")) {
             dnd::endWildShape(c);
             markDirty(s);
         }
@@ -263,7 +263,7 @@ void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         ui::Tooltip("Remove this companion");
         if (ImGui::BeginPopup("remove_companion")) {
             ImGui::Text("Remove %s?", m.name.c_str());
-            if (ImGui::Button("Remove")) {
+            if (ui::Button("Remove")) {
                 remove = static_cast<int>(i);
                 ImGui::CloseCurrentPopup();
             }

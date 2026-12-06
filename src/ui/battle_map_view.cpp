@@ -114,7 +114,7 @@ void drawToolbar(MapViewState& s) {
     ImGui::InputTextWithHint("##newmap", "New map name", &s.newName);
     ImGui::SameLine();
     ImGui::BeginDisabled(dnd::trim(s.newName).empty() || s.picker.busy() || !FilePicker::available());
-    if (ImGui::Button(ICON_FA_IMAGE "  From an image...")) {
+    if (ui::Button(ICON_FA_IMAGE "  From an image...")) {
         const std::string start = vaultStore().ready() ? vaultStore().index().root() : std::string();
         s.picker.openFile("Choose a battle map image", start,
                           std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp *.webp"});
@@ -158,13 +158,13 @@ void drawToolbar(MapViewState& s) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
         ImGui::SliderInt("##brush", &s.brush, 0, 6, s.brush ? "brush %d" : "1 square");
         ImGui::SameLine();
-        if (ImGui::Button("Hide all")) {
+        if (ui::Button("Hide all")) {
             s.map.fog = true;
             s.map.revealed.clear();
             saveMap(s);
         }
         ImGui::SameLine();
-        if (ImGui::Button("Reveal all")) {
+        if (ui::Button("Reveal all")) {
             s.map.fog = false;
             saveMap(s);
         }

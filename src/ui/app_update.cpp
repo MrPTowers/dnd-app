@@ -281,22 +281,22 @@ void DrawDialog(ToolContext& ctx) {
         ImGui::ProgressBar(downloadProgress(), ImVec2(-1, 0));
     } else if (s.stage == Stage::Ready) {
         ImGui::Spacing();
-        if (ImGui::Button(ICON_FA_ROTATE "  Restart now", button)) restartNow();
+        if (ui::Button(ICON_FA_ROTATE "  Restart now", button)) restartNow();
         ImGui::SameLine();
-        if (ImGui::Button("Later", button)) ImGui::CloseCurrentPopup();
+        if (ui::Button("Later", button)) ImGui::CloseCurrentPopup();
     } else {
         if (!s.error.empty())
             ImGui::TextColored(p.danger, "Last try failed: %s", s.error.c_str());
         else
             ImGui::Spacing();
         if (canInstall(s.release)) {
-            if (ImGui::Button(ICON_FA_DOWNLOAD "  Download and install", button)) startInstall();
+            if (ui::Button(ICON_FA_DOWNLOAD "  Download and install", button)) startInstall();
             ui::Tooltip("Downloads the new version and swaps it in; it starts the next time you open the app.");
-        } else if (ImGui::Button(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Open release page", button)) {
+        } else if (ui::Button(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Open release page", button)) {
             OpenExternal(s.release.pageUrl);
         }
         ImGui::SameLine();
-        if (ImGui::Button("Later", button)) ImGui::CloseCurrentPopup();
+        if (ui::Button("Later", button)) ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
 }
@@ -346,7 +346,7 @@ void DrawUpdateSettings(ToolContext& ctx) {
     if (!kReleaseBuild) ui::Tooltip("Only release builds check automatically.");
     ImGui::SameLine();
     ImGui::BeginDisabled(s.stage == Stage::Checking || s.stage == Stage::Downloading);
-    if (ImGui::Button(ICON_FA_ROTATE "  Check now")) startCheck(true);
+    if (ui::Button(ICON_FA_ROTATE "  Check now")) startCheck(true);
     ImGui::EndDisabled();
     ImGui::SameLine();
     switch (s.stage) {

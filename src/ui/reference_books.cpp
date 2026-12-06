@@ -291,7 +291,7 @@ void drawBookList(BooksState& s) {
             ui::WrapText(p.textMuted, "Getting the list of books...");
         else
             ui::WrapText(p.warning, s.error.empty() ? "No books found." : "The list of books: " + s.error);
-        if (!s.job && ImGui::Button(ICON_FA_ROTATE "  Try again")) {
+        if (!s.job && ui::Button(ICON_FA_ROTATE "  Try again")) {
             s.error.clear();
             startJob(s, "index", {"books.json", "adventures.json"}, false);
         }
@@ -500,7 +500,7 @@ void drawChapterNav(BooksState& s, const char* id) {
     const int count = static_cast<int>(s.book->book.chapters.size());
     ImGui::PushID(id);
     ImGui::BeginDisabled(s.chapter <= 0);
-    if (ImGui::Button(ICON_FA_CHEVRON_LEFT "  Previous")) {
+    if (ui::Button(ICON_FA_CHEVRON_LEFT "  Previous")) {
         --s.chapter;
         s.target = 0;
         s.targetFrames = 2;
@@ -511,7 +511,7 @@ void drawChapterNav(BooksState& s, const char* id) {
     ImGui::SameLine();
     ui::BeginRightAligned("next");
     ImGui::BeginDisabled(s.chapter + 1 >= count);
-    if (ImGui::Button("Next  " ICON_FA_CHEVRON_RIGHT)) {
+    if (ui::Button("Next  " ICON_FA_CHEVRON_RIGHT)) {
         ++s.chapter;
         s.target = 0;
         s.targetFrames = 2;

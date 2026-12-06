@@ -376,7 +376,7 @@ void DrawSessionAppendDialog() {
         }
     }
     ImGui::Spacing();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

@@ -38,7 +38,7 @@ void DrawIdentity(SheetState& s, dnd::Character& c) { // edit mode (the header b
         changed = true;
     }
     ImGui::BeginDisabled(s.portraitPicker.busy() || !FilePicker::available());
-    if (ImGui::Button(ICON_FA_IMAGE "  Portrait...")) {
+    if (ui::Button(ICON_FA_IMAGE "  Portrait...")) {
         s.portraitFor = c.name;
         s.portraitPicker.openFile("Choose a portrait for " + c.name, "",
                                   std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});
@@ -46,7 +46,7 @@ void DrawIdentity(SheetState& s, dnd::Character& c) { // edit mode (the header b
     ImGui::EndDisabled();
     if (!c.portrait.empty()) {
         ImGui::SameLine();
-        if (ImGui::Button("Remove portrait")) {
+        if (ui::Button("Remove portrait")) {
             c.portrait.clear();
             changed = true;
         }

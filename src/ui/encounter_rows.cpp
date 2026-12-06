@@ -152,7 +152,7 @@ void DrawConcentrationChecks(EncounterPageState& s, ToolContext& ctx) {
             Toast(ICON_FA_BRAIN "  " + text, failed ? ToastKind::Warning : ToastKind::Success);
         }
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_CHECK "  Passed")) resolved = true;
+        if (ui::Button(ICON_FA_CHECK "  Passed")) resolved = true;
         ImGui::SameLine();
         if (ui::DangerButton(ICON_FA_XMARK "  Failed")) resolved = failed = true;
         if (resolved)
@@ -330,7 +330,7 @@ void DrawPendingDamage(EncounterPageState& s) {
         ImGui::EndDisabled();
         ui::Tooltip("Apply it, with the monster's resistances, immunities and vulnerabilities to the type");
         ImGui::SameLine();
-        if (ImGui::Button("Dismiss")) done = static_cast<int>(i);
+        if (ui::Button("Dismiss")) done = static_cast<int>(i);
         ImGui::PopID();
     }
     if (done >= 0) s.pendingDamage.erase(s.pendingDamage.begin() + done);
@@ -478,14 +478,14 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Heal")) {
+        if (ui::Button("Heal")) {
             s.encounter.heal(c.id, s.exactHp);
             logEvent(s, c.name + " heals " + std::to_string(s.exactHp) + " - " + std::to_string(c.hp) + "/" +
                             std::to_string(c.maxHp) + " HP");
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Temp HP")) {
+        if (ui::Button("Temp HP")) {
             s.encounter.grantTempHp(c.id, s.exactHp);
             logEvent(s, c.name + " gains " + std::to_string(s.exactHp) + " temporary HP");
             ImGui::CloseCurrentPopup();

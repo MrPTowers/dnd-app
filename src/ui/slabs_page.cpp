@@ -156,7 +156,7 @@ void DrawEditor(SlabsState& s) {
     if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save")) save(s);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -194,12 +194,12 @@ void DrawSlabCard(SlabsState& s, const LoadedSlab& item, int index) {
         Toast("Copied " + slab.name + ": paste it in TaleSpire (Ctrl+V)", ToastKind::Success);
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_BOOK_OPEN "  Open note")) {
+    if (ui::Button(ICON_FA_BOOK_OPEN "  Open note")) {
         ShowNotePath(item.path);
         RequestPage("notes");
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_PEN "  Edit")) openEditor(s, item.path, slab);
+    if (ui::Button(ICON_FA_PEN "  Edit")) openEditor(s, item.path, slab);
     ImGui::EndGroup();
     ui::EndCard();
     ImGui::PopID();

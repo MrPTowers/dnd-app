@@ -262,7 +262,7 @@ void DrawRun(ToolContext& ctx, const std::string& prepPath, std::vector<dnd::Sce
             if (saveScenes(prepPath, scenes) && at + 1 < scenes.size()) ++s.current;
         }
         ui::Tooltip("Marks it played (Status: done in the Session Prep note)");
-    } else if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Not played yet")) {
+    } else if (ui::Button(ICON_FA_ROTATE_LEFT "  Not played yet")) {
         sc.done = false;
         saveScenes(prepPath, scenes);
     }
@@ -292,7 +292,7 @@ void DrawCurrentScene(const std::string& prepPath) {
     if (!scenes[at].encounter.empty()) line += ICON_FA_KHANDA " " + scenes[at].encounter + "   ";
     if (!scenes[at].music.empty()) line += ICON_FA_MUSIC " " + scenes[at].music;
     if (!line.empty()) ImGui::TextColored(p.textMuted, "%s", line.c_str());
-    if (ImGui::Button(at + 1 < scenes.size() ? ICON_FA_CHECK "  Done, next scene" : ICON_FA_CHECK "  Done")) {
+    if (ui::Button(at + 1 < scenes.size() ? ICON_FA_CHECK "  Done, next scene" : ICON_FA_CHECK "  Done")) {
         scenes[at].done = true;
         saveScenes(prepPath, scenes);
     }
