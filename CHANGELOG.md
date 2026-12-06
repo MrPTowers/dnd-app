@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.8 - 2026-12-06
+
+- Character sheet: opening a name's details no longer makes the sheet jitter at some window sizes. The narrower sheet put the header right at the edge between its one-row and stacked layouts, and it flipped between them every frame: stacked, its tools draw tighter and measured narrower, which said one row would fit; on one row they measured wider again. It now decides with the tools' usual width, and only goes back to one row with a little room to spare. (#346)
+
 ## 0.46.7 - 2026-12-06
 
 - D&D Beyond import: custom items (made with D&D Beyond's "Add custom item", such as Leif's Arcane Focus (Flare Gun) and Harp) are imported with their quantity, weight, cost, description and notes, marked "Custom" as D&D Beyond shows them. D&D Beyond keeps them apart from the regular inventory, which is why they were missed. Reimport a character to get them. (#348)
