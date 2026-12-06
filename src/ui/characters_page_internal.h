@@ -210,6 +210,7 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
 nlohmann::json suggestedDetailsFor(SheetState& s, const dnd::Character& c);
 void DrawBackground(SheetState& s, dnd::Character& c);
 void DrawNotes(SheetState& s, dnd::Character& c);
+void DrawDmTab(SheetState& s, dnd::Character& c); // DM notes and handouts (characters_dm.cpp)
 
 // characters_party.cpp
 void DrawSlotRecovery(SheetState& s, dnd::Character& c);

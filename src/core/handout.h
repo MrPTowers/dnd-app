@@ -8,12 +8,21 @@
 
 namespace dnd {
 
-// The note's body for players: no frontmatter, no %% comments %%, [[Note|alias]] -> "alias",
+// The note's body for players: no frontmatter, no %% comments %%, no "## DM notes" section, [[Note|alias]] -> "alias",
 // [[Note#Part]] -> "Note", no ![[embeds]], no leading "# <title>" line, at most one blank line in a row.
 std::string playerSafeText(const std::string& markdown, const std::string& title = "");
 
 // True if the note has DM-only parts.
 bool hasDmComments(const std::string& markdown);
+
+// A note's "## <heading>" section (case-insensitive): its text up to the next heading of level 1 or 2,
+// trimmed; "" when there is none. A character's private notes live in its PC note's "DM notes" section,
+// which playerSafeText() leaves out.
+inline constexpr const char* kDmNotesHeading = "DM notes";
+std::string noteSection(const std::string& markdown, const std::string& heading);
+// The note with that section's text replaced (added at the end when it isn't there; an empty `body`
+// removes the section). The rest of the note is kept as it was.
+std::string withNoteSection(const std::string& markdown, const std::string& heading, const std::string& body);
 
 // ---- Revealed handouts (the players' library) ----------------------------------------------
 

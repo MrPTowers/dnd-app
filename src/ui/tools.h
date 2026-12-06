@@ -87,9 +87,10 @@ bool WithCharacter(const std::string& name, const std::function<bool(dnd::Charac
 // CanPrintCards is false while a save dialog is already open or there's no file dialog.
 void PrintCards(std::vector<dnd::PrintCard> cards, const std::string& name);
 bool CanPrintCards();
-void PrintCardsTick();    // once per frame
-void OpenInviteDialog();  // the Characters page's Invite players dialog
-void StartNewCharacter(); // the Characters page makes a new character and opens it for editing
+void PrintCardsTick();                    // once per frame
+void OpenInviteDialog();                  // the Characters page's Invite players dialog
+void OpenSheetTab(const std::string& id); // a character sheet tab: "actions", "spells", ..., "dm"
+void StartNewCharacter();                 // the Characters page makes a new character and opens it for editing
 void DrawNotesPage(ToolContext& ctx);
 void DrawDicePage(ToolContext& ctx);
 // Shows a vault note (path relative to the vault) on the Notes page.
@@ -219,6 +220,9 @@ void DrawCurrentScene(const std::string& prepPath); // Home: the scene being pla
 void DrawNoteRevealControls(const std::string& notePath, const std::string& title, const std::string& safeText);
 // Keeps an image in the players' handouts (everyone), or shows it again if it's there.
 void RevealImageHandout(const std::string& absolutePath, bool showNow);
+// One character's handouts (the sheet's DM tab): send a vault note, an image or a few lines to them only
+// (opened on their page right away), and the ones they see, with Show now and Hide from them.
+void DrawCharacterHandouts(const std::string& character);
 // The revealed handouts with who sees them, Show now and Hide (Player View controls).
 void DrawRevealedHandouts();
 // Keeps a text handout for everyone (made player-safe), updating the one shared before under the same
