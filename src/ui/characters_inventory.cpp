@@ -123,7 +123,11 @@ void DrawInfusions(SheetState& s, dnd::Character& c) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
     if (ImGui::BeginCombo("##learn", ICON_FA_PLUS "  Learn an infusion", ImGuiComboFlags_HeightLarge)) {
         const int level = artificerLevel(c);
-        if (infusionList().empty()) ImGui::TextColored(p.textMuted, "Load the 5etools data in Settings.");
+        if (infusionList().empty())
+            ui::WrapText(p.textMuted, !LoadedReference()
+                                          ? "The 5etools data is loading..."
+                                          : "This 5etools data has no infusions (its optionalfeatures.json is "
+                                            "missing). Download the data again in Settings.");
         for (const auto& info : infusionList()) {
             if (std::any_of(c.infusions.begin(), c.infusions.end(), [&](const auto& x) { return x.name == info.name; }))
                 continue;
