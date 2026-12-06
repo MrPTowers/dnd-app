@@ -39,7 +39,6 @@ struct SheetState {
     bool dirty = false;
     double dirtyAt = 0;
     int hpAmount = 1;
-    int damageType = 0;       // 0 untyped, else 1 + an index in kDamageTypes
     int maxHpChange = 0;      // the Max HP popup's value
     int xpAward = 0;          // the Award XP / Add XP popups' value
     bool xpLeveling = false;  // the campaign levels by XP (Campaign.md "leveling: xp"), else by milestone

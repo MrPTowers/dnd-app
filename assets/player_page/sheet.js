@@ -109,7 +109,6 @@ function header(c, d) {
        (change ? ' <span style="color:var(' + (change > 0 ? '--accent' : '--bad') + ')" title="A temporary change to max HP (a long rest ends it)">(' + sign(change) + ' max)</span>' : '') +
        (c.tempHp ? ' <span class="muted">+' + c.tempHp + ' temp</span>' : '') + '</div>' +
        '<span class="row edit"><input id="amount" type="number" min="0" value="1" inputmode="numeric">' +
-       '<select id="dmgType" title="Damage type: applies resistances, immunities and vulnerabilities"><option value="">Type</option>' + DAMAGE_TYPE_NAMES.map(x => '<option>' + x + '</option>').join('') + '</select>' +
        '<button class="bad" onclick="hp(\'damage\')">Damage</button><button class="ok" onclick="hp(\'heal\')">Heal</button>' +
        '<button onclick="hp(\'temp\')">Temp</button><button onclick="maxHpChange()" title="A temporary change to max HP, like Aid or a reduction">Max HP</button></span></div>' +
        '<div class="hpbar"><div style="width:' + pct + '%"></div>' + (temp ? '<div class="temp" style="width:' + tempPct + '%" title="' + temp + ' temporary hit points"></div>' : '') + '</div>';
@@ -177,7 +176,6 @@ function deathRow(label, kind, n) {
 }
 // After damage while concentrating: the CON save to make (10 or half the damage), with Roll save and Lost it.
 let concCheck = null; // {name, dc}
-const DAMAGE_TYPE_NAMES = ['Acid','Bludgeoning','Cold','Fire','Force','Lightning','Necrotic','Piercing','Poison','Psychic','Radiant','Slashing','Thunder'];
 // Core characterDefenses: 0 resistances (with active effects' and equipped items'), 1 immunities, 2 vulnerabilities.
 function defenses(c, which) {
   const out = (which === 0 ? c.resistances : which === 1 ? c.immunities : c.vulnerabilities) || [];
@@ -205,10 +203,9 @@ function hp(op) {
   const n = parseInt(document.getElementById('amount').value, 10);
   if (!(n >= 0)) return;
   const c = sheet.character;
-  const type = op === 'damage' ? (document.getElementById('dmgType') || {}).value || '' : '';
-  const taken = op === 'damage' ? damageAfter(c, n, type) : n;
+  const taken = op === 'damage' ? damageAfter(c, n, '') : n;
   if (op === 'damage' && c.concentration && taken > 0) concCheck = {name:c.name, dc:Math.min(30, Math.max(10, Math.floor(taken / 2)))};
-  send(op === 'temp' ? {op, value:n} : op === 'damage' && type ? {op, amount:n, type} : {op, amount:n});
+  send(op === 'temp' ? {op, value:n} : {op, amount:n});
 }
 // Speed and AC with active effects (core currentSpeed / effectiveArmorClass).
 function speedNow(c) {
