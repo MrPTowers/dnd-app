@@ -21,6 +21,7 @@
 #include "ui/file_picker.h"
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <nlohmann/json.hpp>
 #include <qrcodegen.hpp>
 
 #include <algorithm>
@@ -527,14 +528,18 @@ void DrawPlayerViewWindow() {
             const std::string handouts = HandoutsPageJson(""); // everyone's (each player's own come with their sheet)
             const std::string quests = QuestBoardJson();
             const std::string collections = CollectionsPageJson(""); // shared with everyone
+            CampaignStore& store = campaigns();
+            const std::string appName = nlohmann::json(store.active() ? store.campaign->name() : "").dump();
             const auto table = [&](const std::string& json) {
                 return dnd::withJsonField(
                     dnd::withJsonField(
                         dnd::withJsonField(
-                            dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts), "quests", quests),
-                            "campaign", PlayerCampaignJson()),
-                        "stats", CampaignStatsPageJson()),
-                    "collections", collections);
+                            dnd::withJsonField(
+                                dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts), "quests", quests),
+                                "campaign", PlayerCampaignJson()),
+                            "stats", CampaignStatsPageJson()),
+                        "collections", collections),
+                    "appName", appName); // the installed page's name (#334)
             };
             if (lan().running()) {
                 auto images = HandoutImages();

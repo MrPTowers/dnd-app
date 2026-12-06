@@ -36,6 +36,7 @@ struct CloudPush {
     std::optional<std::string> portraitsJson;      // portraitsJson() (sent when it changed)
     std::optional<std::string> inviteJson;         // core/invite.h invitePageJson() ("" = invites off)
     std::optional<std::string> joinPage;           // the join page (HTML), sent with the page
+    std::optional<std::string> icon;               // the page's home-screen icon (PNG, base64), sent with the page
 };
 std::string cloudPushJson(const CloudPush& push);
 

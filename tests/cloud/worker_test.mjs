@@ -336,6 +336,19 @@ test('the app pushes, players read; others see the public sheet', async () => {
   assert.equal((await call('/v/wrong/live.json')).status, 404);
 });
 
+test('installable page: manifest named after the campaign, icon from the app (#334)', async () => {
+  assert.equal((await (await call('/c/tok1/manifest.json')).json()).name, 'DnD Toolbox');
+  assert.equal((await call('/c/tok1/icon.png')).status, 404);
+  await post('/api/push', { view: { combat: false, appName: 'The Halting Problem' }, icon: btoa('\x89PNG') }, 'key123');
+  const m = await (await call('/c/tok1/manifest.json')).json();
+  assert.equal(m.name, 'The Halting Problem');
+  assert.equal(m.start_url, './');
+  assert.equal((await (await call('/v/view5678/manifest.json')).json()).name, 'The Halting Problem');
+  const icon = await call('/c/tok1/icon.png');
+  assert.equal(icon.headers.get('Content-Type'), 'image/png');
+  assert.deepEqual([...icon.body], [0x89, 0x50, 0x4e, 0x47]); // the test's Response keeps the body as given
+});
+
 test('level-up data is kept for players', async () => {
   assert.deepEqual(await (await call('/c/tok1/levelup.json')).json(), { classes: [], spells: {} });
   await post('/api/push', { levelUp: { classes: [{ name: 'Mage', hitDie: 6 }], spells: {} } }, 'key123');

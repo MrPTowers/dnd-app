@@ -234,7 +234,7 @@ function topTabs() {
     (camp ? '<button class="' + (shown === '#campaign' ? 'on' : '') + '" onclick="setTop(\'#campaign\')">Campaign</button>' : '') +
     (any ? '<button class="' + (shown === '#handouts' ? 'on' : '') + '" onclick="setTop(\'#handouts\')">Handouts' + (fresh ? ' (' + fresh + ' new)' : '') + '</button>' : '') +
     (myCollections().length ? '<button class="' + (shown === '#collections' ? 'on' : '') + '" onclick="setTop(\'#collections\')">Collections</button>' : '') +
-    party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + '</div>';
+    party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + installButton() + '</div>';
 }
 // Combat on every tab: "Your turn" on the player's own turn; before combat, their initiative.
 function mine() { return party.filter(m => m.own); }

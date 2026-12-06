@@ -25,6 +25,11 @@ struct Character;
 
 // The player page itself (HTML), for serving it elsewhere (the cloud pages).
 const char* playerPageHtml();
+// Installing the page as an app (#334): its home-screen icon (PNG bytes) and web app manifest, named after the
+// view's "appName" (the campaign; "DnD Toolbox" without one). The Worker builds the same manifest.
+std::string playerPageIcon();
+std::string playerPageIconBase64(); // for the Worker, which serves it from storage
+std::string playerPageManifest(const std::string& viewJson);
 
 // A new secret for a player link: 16 letters and digits.
 std::string newPlayerToken();

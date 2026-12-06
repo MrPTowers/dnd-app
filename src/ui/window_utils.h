@@ -71,7 +71,7 @@ private:
 void ApplyNativeFrameTheme(GLFWwindow* window);
 
 // Writes the app icon as a PNG (one size) or an ICO (16-256 px, PNG-compressed) file.
-bool ExportAppIcon(const std::string& path, int size = 256);
+bool ExportAppIcon(const std::string& path, int size = 256, bool tile = false); // tile: the player page's icon
 
 // Opens a URL or custom URI (e.g. obsidian://open?...) with the system's handler. Under WSL
 // the Windows side handles it, so Windows apps like Obsidian open.

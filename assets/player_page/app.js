@@ -24,6 +24,7 @@ window.addEventListener('resize', () => requestAnimationFrame(fitTitles));
 
 async function send(action) {
   if (!own) return;
+  if (offlineNow) { showError('You\'re offline: changes and rolls are off until the connection is back.'); return; }
   offerFor(action);
   try {
     const r = await fetch('action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(action)});
@@ -241,7 +242,42 @@ async function fetchLive(since) {
 }
 // Offline viewing: a player's own link keeps the last sheets it saw on the device, shown when the DM's app
 // (or the network) can't be reached.
-let offlineAt = '';
+let offlineAt = '', offlineNow = false; // offlineNow: the last look failed, so the page is read-only (#334)
+function setOffline(off) {
+  if (off === offlineNow) return;
+  offlineNow = off;
+  document.body.classList.toggle('offline', off);
+  render();
+}
+// The banner on every view while offline.
+function offlineBanner() {
+  return offlineNow ? '<div class="card offline-banner">Offline' + (offlineAt ? ': your sheet as of ' + esc(offlineAt) : '') +
+    '. Changes and rolls are off until the connection is back.</div>' : '';
+}
+// Installing the page as an app (#334): the browser's prompt where it has one (Chrome, Edge, Android),
+// the Share steps on iPhone and iPad; nothing once it runs as the app or inside TaleSpire.
+let installPrompt = null, installHelp = false;
+const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const appleDevice = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; render(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; installHelp = false; render(); });
+function installButton() {
+  if (inSymbiote || standalone() || !(installPrompt || appleDevice())) return '';
+  return '<button class="install' + (installHelp ? ' on' : '') + '" title="Put this page on your home screen as an app" onclick="installApp()">Install app</button>';
+}
+async function installApp() {
+  if (!installPrompt) { installHelp = !installHelp; render(); return; }
+  const e = installPrompt;
+  installPrompt = null;
+  e.prompt();
+  try { await e.userChoice; } catch (err) {}
+  render();
+}
+function installSteps() {
+  return installHelp && !installPrompt ? '<div class="card install-help"><b>Install on iPhone or iPad</b><p class="small">In Safari, tap ' +
+    '<b>Share</b> (the square with an arrow), then <b>Add to Home Screen</b>. The page then opens full screen from its icon.</p>' +
+    '<button onclick="installHelp = false; render()">Close</button></div>' : '';
+}
 const OFFLINE_KEY = 'offline:' + location.pathname;
 function saveOffline(p) {
   if (!/\/c\//.test(location.pathname)) return; // only a player's own link
@@ -266,14 +302,16 @@ async function poll() {
     inFlight = false;
     if (!p) return;
     offlineAt = '';
+    setOffline(false);
     take(p);
     saveOffline(p);
     wait = lastWait = p.wait;
   } catch (e) {
     inFlight = false;
     if (!party.length) loadOffline(); // nothing yet: your sheet as last seen on this device
+    setOffline(true);
     document.getElementById('rolls').innerHTML = offlineAt
-      ? '<span class="small" style="color:var(--warn)">Offline: your sheet as of ' + esc(offlineAt) + '. Changes can\'t reach the DM until you\'re back online. Retrying...</span>'
+      ? '<span class="small" style="color:var(--warn)">Offline: your sheet as of ' + esc(offlineAt) + '. Retrying...</span>'
       : '<span class="muted">Can\'t reach the DM\'s sheets right now. Retrying...</span>';
   }
   pollTimer = setTimeout(poll, document.hidden ? Math.max(wait, 5000) : wait);
@@ -291,21 +329,21 @@ function render() {
   if (shown === '#campaign') {
     if (!(view && view.campaign && view.campaign.name)) { shown = ''; return render(); }
     sheet = null; own = false; document.title = view.campaign.name;
-    document.getElementById('app').innerHTML = topTabs() + turnBanner() + '<div class="card">' + campaignPage() + '</div>';
+    document.getElementById('app').innerHTML = topTabs() + offlineBanner() + installSteps() + turnBanner() + '<div class="card">' + campaignPage() + '</div>';
     renderFeed(); renderDice();
     return;
   }
   if (shown === '#collections') {
     if (!myCollections().length) { shown = ''; return render(); }
     sheet = null; own = false; document.title = 'Collections';
-    document.getElementById('app').innerHTML = topTabs() + turnBanner() + '<div class="card">' + collectionsPage() + '</div>';
+    document.getElementById('app').innerHTML = topTabs() + offlineBanner() + installSteps() + turnBanner() + '<div class="card">' + collectionsPage() + '</div>';
     renderFeed(); renderDice();
     return;
   }
   if (shown === '#handouts') {
     sheet = null; own = false; document.title = 'Handouts';
     const keep = document.activeElement && document.activeElement.id === 'handoutQ';
-    document.getElementById('app').innerHTML = topTabs() + turnBanner() + '<div class="card">' + handoutsPage() + '</div>';
+    document.getElementById('app').innerHTML = topTabs() + offlineBanner() + installSteps() + turnBanner() + '<div class="card">' + handoutsPage() + '</div>';
     if (keep) { const q = document.getElementById('handoutQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
     renderFeed(); renderDice();
     return;
@@ -313,7 +351,7 @@ function render() {
   const m = party.find(x => x.sheet.character.name === shown);
   if (!m) { if (shown && party.length) shown = ''; sheet = null; own = false; }
   else { sheet = m.sheet; own = m.own; }
-  let h = topTabs() + turnBanner();
+  let h = topTabs() + offlineBanner() + installSteps() + turnBanner();
   setTimeout(() => { if (view && view.combat && view.current && mine().some(x => x.sheet.character.name === view.current) && document.title.indexOf('⚔') !== 0) document.title = '⚔ ' + document.title; }, 0);
   if (!sheet) {
     document.title = 'Table';
@@ -339,7 +377,7 @@ function render() {
   const tabs = (own ? [['actions','Actions'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['background','Background'], ['notes','Notes']]
                     : [['actions','Actions'], ['spells','Spells'], ['features','Features'], ['background','Background']]).concat(pets ? [['companions','Companions']] : []);
   const t = tabs.some(x => x[0] === tab) ? tab : 'actions';
-  h += '<div class="' + (own ? '' : 'ro') + '">' + header(c, d) + numbers(c, d) + '<div class="tabs">' +
+  h += '<div class="' + (own && !offlineNow ? '' : 'ro') + '">' + header(c, d) + numbers(c, d) + '<div class="tabs">' +
     tabs.map(([id, label]) => '<button class="' + (t === id ? 'on' : '') + '" onclick="setTab(\'' + id + '\')">' + label + '</button>').join('') + '</div><div class="card">';
   h += t === 'actions' ? actions(c) : t === 'spells' ? spells(c, d) : t === 'inventory' ? inventory(c) :
        t === 'features' ? features(c) : t === 'companions' ? companions(c) : t === 'background' ? backgroundTab(c) : notes(c);

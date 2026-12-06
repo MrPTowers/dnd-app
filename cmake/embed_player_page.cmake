@@ -37,5 +37,12 @@ function(dnd_embed name var)
 endfunction()
 dnd_embed(kPlayerPageChunks DND_PAGE)
 dnd_embed(kJoinPageChunks DND_JOIN)
+# The home-screen icon (scripts/make_page_icon.sh), as bytes.
+file(READ ${SRC}/icon.png DND_ICON HEX)
+string(LENGTH "${DND_ICON}" DND_ICON_LENGTH)
+math(EXPR DND_ICON_LENGTH "${DND_ICON_LENGTH} / 2")
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," DND_ICON "${DND_ICON}")
+string(APPEND DND_OUT "extern const unsigned char kPlayerPageIcon[];\nextern const unsigned long kPlayerPageIconSize;\n"
+       "const unsigned char kPlayerPageIcon[] = {${DND_ICON}};\nconst unsigned long kPlayerPageIconSize = ${DND_ICON_LENGTH};\n")
 string(APPEND DND_OUT "} // namespace dnd\n")
 file(WRITE ${OUT} "${DND_OUT}")

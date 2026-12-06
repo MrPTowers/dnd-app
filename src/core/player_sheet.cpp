@@ -47,6 +47,52 @@ self.addEventListener('fetch', e => {
 // The page (HTML, CSS and JS) lives in assets/player_page/ and is embedded at build time
 // (cmake/embed_player_page.cmake writes player_page_text.cpp).
 extern const char* const kPlayerPageChunks[];
+extern const unsigned char kPlayerPageIcon[];
+extern const unsigned long kPlayerPageIconSize;
+
+namespace {
+std::string base64(const std::string& data) {
+    static const char* digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string b64;
+    b64.reserve((data.size() + 2) / 3 * 4);
+    for (std::size_t i = 0; i < data.size(); i += 3) {
+        const auto byte = [&data](std::size_t k) { return k < data.size() ? static_cast<unsigned char>(data[k]) : 0u; };
+        const unsigned v = (byte(i) << 16) | (byte(i + 1) << 8) | byte(i + 2);
+        b64 += digits[(v >> 18) & 63];
+        b64 += digits[(v >> 12) & 63];
+        b64 += i + 1 < data.size() ? digits[(v >> 6) & 63] : '=';
+        b64 += i + 2 < data.size() ? digits[v & 63] : '=';
+    }
+    return b64;
+}
+} // namespace
+
+std::string playerPageIconBase64() { return base64(playerPageIcon()); }
+
+std::string playerPageIcon() {
+    return std::string(reinterpret_cast<const char*>(kPlayerPageIcon), kPlayerPageIconSize);
+}
+
+std::string playerPageManifest(const std::string& viewJson) {
+    const json view = json::parse(viewJson, nullptr, false);
+    std::string name = view.is_object() && view.contains("appName") && view["appName"].is_string()
+                           ? trim(view["appName"].get<std::string>())
+                           : "";
+    if (name.empty()) name = "DnD Toolbox";
+    // Relative URLs resolve against the manifest's own address, so each link installs as itself.
+    return json{
+        {"name", name},
+        {"short_name", name},
+        {"start_url", "./"},
+        {"scope", "./"},
+        {"display", "standalone"},
+        {"background_color", "#101215"},
+        {"theme_color", "#101215"},
+        {"icons",
+         json::array(
+             {{{"src", "icon.png"}, {"sizes", "512x512"}, {"type", "image/png"}, {"purpose", "any maskable"}}})}}
+        .dump();
+}
 
 const char* playerPageHtml() {
     static const std::string page = [] {
@@ -167,7 +213,6 @@ void addSpellInfo(json& spell, const std::string& text) {
 } // namespace
 
 std::string portraitsJson(const std::vector<Character>& party) {
-    static const char* digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     json out = json::object();
     for (const auto& c : party) {
         const std::string path = portraitPath(c);
@@ -181,19 +226,7 @@ std::string portraitsJson(const std::vector<Character>& party) {
                                  : ext == "gif" ? "image/gif"
                                  : ext == "bmp" ? "image/bmp"
                                                 : "image/jpeg";
-        std::string b64;
-        b64.reserve((data->size() + 2) / 3 * 4);
-        for (std::size_t i = 0; i < data->size(); i += 3) {
-            const auto byte = [&data](std::size_t k) {
-                return k < data->size() ? static_cast<unsigned char>((*data)[k]) : 0u;
-            };
-            const unsigned v = (byte(i) << 16) | (byte(i + 1) << 8) | byte(i + 2);
-            b64 += digits[(v >> 18) & 63];
-            b64 += digits[(v >> 12) & 63];
-            b64 += i + 1 < data->size() ? digits[(v >> 6) & 63] : '=';
-            b64 += i + 2 < data->size() ? digits[v & 63] : '=';
-        }
-        out[c.name] = "data:" + type + ";base64," + std::move(b64);
+        out[c.name] = "data:" + type + ";base64," + base64(*data);
     }
     return out.dump();
 }
@@ -541,6 +574,14 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
         r.status = 200;
         r.contentType = "text/javascript; charset=utf-8";
         r.body = kServiceWorker;
+    } else if (file == "manifest.json") {
+        r.status = 200;
+        r.contentType = "application/manifest+json";
+        r.body = playerPageManifest(site.viewJson);
+    } else if (file == "icon.png") {
+        r.status = 200;
+        r.contentType = "image/png";
+        r.body = playerPageIcon();
     } else if (file == "live.json") {
         r = jsonResponse(liveJson(site, token));
     } else if (file == "portraits.json") {
