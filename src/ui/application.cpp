@@ -494,6 +494,12 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
 void RequestWorkspaceReset() { state().resetWorkspaceLayout = true; }
 
 namespace {
+// Frames left before --show toasts shows sample toasts (after the data has loaded; 0 = none).
+int& demoToastsFrame() {
+    static int frames = 0;
+    return frames;
+}
+
 bool& screenshotFlag() {
     static bool flag = false;
     return flag;
@@ -521,6 +527,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "sharing" || options.show == "invite") StartPlayerViewSharing();
     if (options.show == "invite") OpenInviteDialog();
     if (options.show == "setups") OpenEncounterSetups();
+    if (options.show == "toasts") demoToastsFrame() = 30; // the style guide's toasts, for screenshots
     if (options.show.rfind("tab:", 0) == 0) OpenSheetTab(options.show.substr(4));
     if (options.show.rfind("handout:", 0) == 0) ShowHandout(options.show.substr(8));
     if (options.show.rfind("ref:", 0) == 0) OpenReferenceLink(options.show.substr(4));
@@ -610,6 +617,11 @@ void RenderUI() {
     DrawEncounterSetupsWindow(ctx);
     AppUpdateTick(ctx);
     ui::DrawConfirmDialog();
+    if (demoToastsFrame() > 0 && --demoToastsFrame() == 0) {
+        Toast("Saved 11 spells", ToastKind::Success);
+        Toast("Removed Goblin 2", ToastKind::Info, [] {});
+        Toast("Couldn't open data/list.txt", ToastKind::Error);
+    }
     DrawToasts();
     AutosaveTick();
     recordPlace(app);

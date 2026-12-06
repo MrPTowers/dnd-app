@@ -1,5 +1,6 @@
 #include "ui/toast.h"
 
+#include "ui/app_state.h" // settings().animations
 #include "ui/theme.h"
 #include "ui/widgets.h"
 
@@ -79,22 +80,33 @@ void DrawToasts() {
         const double age = now - t.created, life = t.action ? kLifetimeAction : kLifetime;
         const float alpha = static_cast<float>(std::min({1.0, age / 0.15, (life - age) / kFade}));
 
-        ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - margin, y), ImGuiCond_Always,
+        // Slides in from the right as it appears (eased out), unless animations are off.
+        const float in = settings().animations ? static_cast<float>(std::min(1.0, age / 0.22)) : 1.0f;
+        const float slide = (1.0f - in) * (1.0f - in) * ImGui::GetFontSize() * 3.0f;
+        ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - margin + slide, y), ImGuiCond_Always,
                                 ImVec2(1.0f, 1.0f));
         ImGui::SetNextWindowViewport(vp->ID);
         ImGui::SetNextWindowBgAlpha(0.97f * alpha);
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14, 10));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+        // A neutral card with the kind's color as a bar down the left edge (#328).
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(ds::kSpace4) + Px(4), Px(ds::kSpace3)));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Px(ds::kRadiusLg));
         ImGui::PushStyleColor(ImGuiCol_WindowBg, p.surfaceRaised);
-        ImGui::PushStyleColor(ImGuiCol_Border, ui::WithAlpha(colorFor(t.kind), 0.6f));
+        ImGui::PushStyleColor(ImGuiCol_Border, p.borderStrong);
         const std::string name = "##toast" + std::to_string(t.id);
         ImGui::Begin(name.c_str(), nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove);
+        {
+            const ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+            const float inset = Px(ds::kSpace2) - Px(1);
+            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(pos.x + inset, pos.y + inset),
+                                                      ImVec2(pos.x + inset + Px(3), pos.y + size.y - inset),
+                                                      ImGui::GetColorU32(colorFor(t.kind)), Px(2));
+        }
         ImGui::TextColored(colorFor(t.kind), "%s", iconFor(t.kind));
-        ImGui::SameLine();
+        ImGui::SameLine(0, Px(ds::kSpace2) + Px(2));
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 22.0f);
         ImGui::TextUnformatted(t.message.c_str());
         ImGui::PopTextWrapPos();
@@ -107,7 +119,7 @@ void DrawToasts() {
             }
         }
         if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) remove = true;
-        y -= ImGui::GetWindowHeight() + 8.0f;
+        y -= ImGui::GetWindowHeight() + Px(ds::kSpace2) + Px(2);
         ImGui::End();
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(3);

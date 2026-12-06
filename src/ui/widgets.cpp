@@ -654,7 +654,10 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons, 
         }
         IgnoreOverflowIn(lo.x, lo.y, hi.x, hi.y); // the label is split in two colours at the fill on purpose
         dl->PushClipRect(lo, ImVec2(fillX, hi.y), true);
-        dl->AddText(at, ImGui::GetColorU32(ImVec4(0.07f, 0.06f, 0.05f, 1.0f)), label);
+        // On the fill: dark text on a bright fill, white on a dark one (the light theme's deeper colors).
+        const float luma = 0.2126f * color.x + 0.7152f * color.y + 0.0722f * color.z;
+        dl->AddText(at, ImGui::GetColorU32(luma > 0.45f ? ImVec4(0.07f, 0.06f, 0.05f, 1.0f) : ImVec4(1, 1, 1, 1)),
+                    label);
         dl->PopClipRect();
         dl->PushClipRect(ImVec2(fillX, lo.y), hi, true);
         dl->AddText(at, ImGui::GetColorU32(p.text), label);
