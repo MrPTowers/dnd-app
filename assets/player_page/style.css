@@ -41,6 +41,9 @@ button.bad { color:var(--bad); } button.ok { color:var(--ok); }
 button.link { background:none; border:none; padding:2px 4px; color:var(--text); text-align:left; }
 input[type=number] { width:5.5em; }
 .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(5.4em, 1fr)); gap:12px; }
+/* The six abilities in one row, or two rows of three: never five and one. */
+.tiles.abil { grid-template-columns:repeat(6, 1fr); }
+@media (max-width:720px) { .tiles.abil { grid-template-columns:repeat(3, 1fr); } }
 .tile { --cut:6px; margin:0; padding:10px 6px; text-align:center; cursor:pointer; }
 .tile:not(.static):hover::before { background:var(--raised); }
 .tile.shield { --frame:var(--gold); padding-bottom:18px; clip-path:polygon(0 0, 100% 0, 100% 58%, 50% 100%, 0 58%); }
@@ -142,6 +145,8 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
 img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto; }
 .shown { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
 .shown button { border-radius:999px; }
+/* The page's top row clears the floating Dice (left) and Rolls (right) buttons when they'd sit over it. */
+@media (max-width:72em) { .shown.top { padding-right:4.6em; } body.canroll .shown.top { padding-left:4.2em; } }
 .shown button.on { background:var(--accent); color:var(--onaccent); border-color:var(--accent); font-weight:600; }
 .last.nat20 { color:var(--accent); font-weight:700; text-shadow:0 0 8px rgba(212,165,72,.6); }
 .last.nat1 { color:var(--bad); font-weight:700; }

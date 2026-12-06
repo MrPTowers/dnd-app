@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.20 - 2026-12-06
+
+- Player page: the row of Table, Collections and character buttons at the top no longer slides under the floating Dice and Rolls buttons on a tablet or narrow window. The six abilities sit in one row, or two rows of three on a narrow screen; they used to wrap five and one, leaving Charisma alone. (#331)
+
 ## 0.45.19 - 2026-12-06
 
 - Segmented choices (Individual / Treasure hoard, the CR tiers, Both / 2014 / 2024 and the rest) leave the usual gap below them, so the label of the next row no longer sits right against them (Loot showed it most). (#330)
