@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.0 - 2026-12-05
+
+Release: Code diagnostic and modularization. Nothing changes in use except one fix: the TaleSpire player Symbiote now accepts cloud player links. Under the hood, a duplication report (`scripts/check_duplication.sh`) led to shared helpers for markdown tables, JSON fields, dates, vault files, dialogs, saving, file pickers and difficulty chips; dead code was removed and file-private functions were made private. The player actions now share one list of test cases between the app and the Cloudflare Worker. The largest core files, the six largest UI pages and the player page's script are split by topic. Duplicated code went from 1.27% to 0.69%. See 0.44.1 to 0.44.15 for details.
+
 ## 0.44.15 - 2026-12-05
 
 - Under the hood (nothing changes in use): the player page's script (`app.js`, 3905 lines) is split into one file per area: `app.js` (shared state and helpers, sending actions and rolls, live updates and render), `sheet.js` (the sheet: header, hit points, rests, effects, actions, features, background, notes), `spells.js`, `inventory.js`, `handouts.js` (handouts and collections), `table.js` (dice tray, maps, quests, initiative, the campaign page, the feed and 3D dice) and `builder.js` (editing, levelling up, the character builder). It's still one page with no bundler: the build joins the files in that order into the page's one script, so the served page has the same code. Each part keeps its own state next to it; only whole functions moved apart, which the browser treats the same anywhere in the script. The player page check passes on every tab at both widths (#327).
