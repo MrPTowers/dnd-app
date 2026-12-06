@@ -7,7 +7,6 @@
 #include "core/cr_calc.h"
 #include "core/monster_form.h"
 #include "core/reference.h"
-#include "core/reorganize.h" // detectWorldFolder
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/world_homebrew.h"
@@ -18,6 +17,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -48,13 +48,8 @@ namespace {
 
 struct WorldBrew {
     dnd::WorldHomebrew file = dnd::WorldHomebrew::fresh("World");
-    std::string world; // vault-relative world folder ("" = the vault)
-    std::string rel;   // vault-relative file path
-    std::string abs;
-    std::string key; // vault root + world it was loaded for
+    VaultFileWatch watch; // <world>/DnD Toolbox/Homebrew.json (folder() = the world, "" = the vault)
     std::string error;
-    dnd::FileStamp stamp;
-    double checked = 0.0;
     int version = 0; // bumped whenever the file's content changes here
     int served = -1; // the version the data loaders last got
 };
@@ -62,13 +57,6 @@ struct WorldBrew {
 WorldBrew& brew() {
     static WorldBrew b;
     return b;
-}
-
-std::string worldFolder() {
-    const VaultStore& vault = vaultStore();
-    std::string world;
-    if (campaigns().active() && dnd::worldFolderOfCampaign(campaigns().campaign->folder(), world)) return world;
-    return vault.ready() ? dnd::detectWorldFolder(vault.index()) : "";
 }
 
 std::string worldName(const std::string& world) {
@@ -80,57 +68,30 @@ std::string worldName(const std::string& world) {
 void loadFile(WorldBrew& b) {
     b.error.clear();
     ++b.version;
-    b.stamp = dnd::fileStamp(b.abs);
-    if (!b.stamp.exists) {
-        b.file = dnd::WorldHomebrew::fresh(worldName(b.world));
+    const auto text = b.watch.read();
+    const std::string name = worldName(b.watch.folder());
+    if (!text) {
+        b.file = dnd::WorldHomebrew::fresh(name);
         return;
     }
-    const auto text = dnd::readFile(b.abs);
     std::string error;
-    b.file = dnd::WorldHomebrew::parse(text ? *text : "", worldName(b.world), &error);
-    if (!error.empty()) b.error = "Couldn't read " + b.rel + ": " + error + ". Saving will replace it.";
+    b.file = dnd::WorldHomebrew::parse(*text, name, &error);
+    if (!error.empty()) b.error = "Couldn't read " + b.watch.rel() + ": " + error + ". Saving will replace it.";
 }
 
 // Follows the vault and campaign (another world), and the file changing on disk (a sync).
 void refresh(WorldBrew& b) {
-    const VaultStore& vault = vaultStore();
-    if (!vault.ready()) {
-        if (!b.key.empty()) {
-            const int version = b.version;
-            b = WorldBrew{};
-            b.version = version + 1;
-        }
-        return;
-    }
-    const std::string world = worldFolder();
-    const std::string key = vault.root() + "|" + world;
-    if (key != b.key) {
-        b.key = key;
-        b.world = world;
-        b.rel = dnd::worldHomebrewPath(world);
-        b.abs = vault.index().absolutePath(b.rel);
-        loadFile(b);
-        return;
-    }
-    const double now = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
-    if (now - b.checked < 2.0) return;
-    b.checked = now;
-    if (dnd::fileStamp(b.abs) != b.stamp) loadFile(b);
+    if (b.watch.update(VaultFileScope::World, dnd::worldHomebrewPath)) loadFile(b);
 }
 
 bool saveFile(WorldBrew& b) {
-    if (b.abs.empty()) {
+    if (!b.watch.available()) {
         Toast("Connect your Obsidian vault first: homebrew lives in the world folder.", ToastKind::Error);
         return false;
     }
     b.file.touch(
         std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
-    std::string error;
-    if (!dnd::writeFileAtomic(b.abs, b.file.dump(), &error)) {
-        Toast("Couldn't save " + b.rel + ": " + error, ToastKind::Error);
-        return false;
-    }
-    b.stamp = dnd::fileStamp(b.abs);
+    if (!b.watch.write(b.file.dump(), "")) return false;
     b.error.clear();
     ++b.version;
     vaultStore().refreshSoon();
@@ -631,7 +592,7 @@ void saveEntry(PageState& s, bool replaceExisting) {
                                                           : b.file.withFeatures(e.prop, e.index);
     if (saveFile(b)) {
         if (e.prop == "monster") writeMonsterNote(saved, oldName);
-        Toast("Saved " + name + " to " + b.rel + (e.prop == "monster" ? " and its stat block note" : ""),
+        Toast("Saved " + name + " to " + b.watch.rel() + (e.prop == "monster" ? " and its stat block note" : ""),
               ToastKind::Success);
     }
     e.text = editorText(saved);
@@ -641,8 +602,8 @@ void saveEntry(PageState& s, bool replaceExisting) {
 
 void DrawHeader(PageState& s, WorldBrew& b) {
     const Palette& p = palette();
-    if (s.renameKey != b.key + b.file.title() + b.file.abbreviation()) {
-        s.renameKey = b.key + b.file.title() + b.file.abbreviation();
+    if (s.renameKey != b.watch.abs() + b.file.title() + b.file.abbreviation()) {
+        s.renameKey = b.watch.abs() + b.file.title() + b.file.abbreviation();
         s.title = b.file.title();
         s.abbreviation = b.file.abbreviation();
     }
@@ -680,7 +641,7 @@ void DrawHeader(PageState& s, WorldBrew& b) {
     ui::Tooltip("Saves your homebrew as a 5etools homebrew file to share or load elsewhere.");
     ImGui::EndDisabled();
     ImGui::TextColored(p.textMuted, "%zu %s in %s, for every campaign in this world", b.file.size(),
-                       b.file.size() == 1 ? "entry" : "entries", b.rel.c_str());
+                       b.file.size() == 1 ? "entry" : "entries", b.watch.rel().c_str());
     if (!b.error.empty()) ImGui::TextColored(p.warning, "%s", b.error.c_str());
 
     if (s.importPicker && s.importPicker->ready(0)) {

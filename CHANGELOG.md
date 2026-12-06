@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.4 - 2026-12-05
+
+- Under the hood (nothing changes in use): world homebrew, Reference collections and encounter setups keep their files through one `VaultFileWatch` (`ui/vault_file.h`). It follows the vault, the open campaign and its world, and picks up the file changing on disk. Before, each had its own copy of that code, and three copies of finding the world folder are now `CurrentWorldFolder()`. The diagnostic's other two suspects (the Notes editor and the Campaign page's player page info) turned out to be different patterns and stay as they are (#321).
+
 ## 0.44.3 - 2026-12-05
 
 - Under the hood (nothing changes in use): shared core helpers instead of copies. Markdown table rows are read by one `core/markdown_table` (it was five copies in the dice roller, the note view, encounter notes, tables and TaleSpire; a row of just "|" and a "\|" inside a cell now read the same everywhere). JSON fields are read through `core/json_util` (it was eight files' own readers). Local dates and times come from `core/clock` (it was fourteen copies). Private copies of `trim`, `lower` and `equalsIgnoreCase` are gone, with `startsWith`/`endsWith` added to `core/text`. A bestiary monster becomes a stat block in one place for both the CR calculator and the homebrew monster form. Duplicated code is down from 1.27% to 0.89% (`scripts/check_duplication.sh`) (#320).

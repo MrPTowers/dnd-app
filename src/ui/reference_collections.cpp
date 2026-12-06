@@ -4,7 +4,6 @@
 #include "core/cards.h"
 #include "core/collections.h"
 #include "core/cr_calc.h"
-#include "core/reorganize.h" // detectWorldFolder
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/world_homebrew.h"
@@ -15,6 +14,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -30,10 +30,7 @@ namespace MyApp {
 namespace {
 
 struct CollectionsState {
-    std::string key; // vault root | world: reload when it changes
-    std::string rel, abs;
-    dnd::FileStamp stamp;
-    double checked = 0.0;
+    VaultFileWatch watch; // <world>/DnD Toolbox/Collections.json
     std::vector<dnd::Collection> list;
     std::string error;
     int version = 0; // bumped on every load and change (page JSON cache)
@@ -56,60 +53,27 @@ CollectionsState& state() {
     return s;
 }
 
-std::string worldFolder() {
-    std::string world;
-    if (campaigns().active() && dnd::worldFolderOfCampaign(campaigns().campaign->folder(), world)) return world;
-    return vaultStore().ready() ? dnd::detectWorldFolder(vaultStore().index()) : "";
-}
-
 void load(CollectionsState& s) {
     ++s.version;
     s.error.clear();
-    s.stamp = dnd::fileStamp(s.abs);
     s.list.clear();
-    if (!s.stamp.exists) return;
+    const auto text = s.watch.read();
+    if (!text) return;
     std::string error;
-    s.list = dnd::parseCollections(dnd::readFile(s.abs).value_or(""), &error);
-    if (!error.empty()) s.error = "Couldn't read " + s.rel + " (" + error + "). Saving will replace it.";
+    s.list = dnd::parseCollections(*text, &error);
+    if (!error.empty()) s.error = "Couldn't read " + s.watch.rel() + " (" + error + "). Saving will replace it.";
 }
 
 // Follows the vault and the world, and the file changing on disk (a sync).
 void refresh(CollectionsState& s) {
-    if (!vaultStore().ready()) {
-        if (!s.key.empty()) {
-            s.key.clear();
-            s.list.clear();
-            ++s.version;
-        }
-        return;
-    }
-    const std::string world = worldFolder();
-    const std::string key = vaultStore().root() + "|" + world;
-    if (key != s.key) {
-        s.key = key;
-        s.rel = dnd::collectionsPath(world);
-        s.abs = vaultStore().index().absolutePath(s.rel);
-        load(s);
-        return;
-    }
-    const double now = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0.0;
-    if (now - s.checked < 2.0) return;
-    s.checked = now;
-    if (dnd::fileStamp(s.abs) != s.stamp) load(s);
+    if (s.watch.update(VaultFileScope::World, dnd::collectionsPath)) load(s);
 }
 
 bool save(CollectionsState& s) {
     ++s.version;
-    if (s.abs.empty()) {
-        Toast("Connect your Obsidian vault first: collections live in the world folder.", ToastKind::Error);
+    if (!s.watch.write(dnd::collectionsJson(s.list),
+                       "Connect your Obsidian vault first: collections live in the world folder."))
         return false;
-    }
-    std::string error;
-    if (!dnd::writeFileAtomic(s.abs, dnd::collectionsJson(s.list), &error)) {
-        Toast("Couldn't save " + s.rel + ": " + error, ToastKind::Error);
-        return false;
-    }
-    s.stamp = dnd::fileStamp(s.abs);
     s.error.clear();
     return true;
 }
