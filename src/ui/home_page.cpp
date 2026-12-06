@@ -34,10 +34,12 @@ void DrawRecentRolls(ToolContext& ctx) {
         ImGui::SameLine();
         ImGui::TextColored(p.accent, "%s", e.icon.c_str());
         ImGui::SameLine();
-        ImGui::PushTextWrapPos(0.0f);
-        if (ui::Selectable(e.text.c_str())) ctx.navigate(e.pageId.c_str());
-        ImGui::PopTextWrapPos();
-        ui::Tooltip(("Open " + e.tool).c_str());
+        // One line each, ending in "..." when long; the hover shows it whole.
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float width = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+        if (ui::Selectable("##roll", false, 0, ImVec2(width, 0))) ctx.navigate(e.pageId.c_str());
+        ui::DrawFittedText(ImGui::GetWindowDrawList(), at, at.x + width, ImGui::GetColorU32(p.text), e.text.c_str());
+        ui::Tooltip((e.text + "\n\nClick to open " + e.tool).c_str());
         ImGui::PopID();
     }
 }
@@ -223,11 +225,22 @@ void DrawHomePage(ToolContext& ctx) {
     const int columns = avail > em * 60 ? 3 : avail > em * 38 ? 2 : 1;
     const float col = (avail - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns);
     int at = 0;
+    // Cards in a row end level: each is padded to the tallest content in its row (measured last frame).
+    static std::vector<float> natural;
     const auto card = [&](const char* id, const char* title, const char* icon, const std::function<void()>& body) {
         if (at % columns != 0) ImGui::SameLine();
         ImGui::BeginChild(id, ImVec2(col, 0), ImGuiChildFlags_AutoResizeY);
         ui::BeginCard(id, title, icon);
+        const float top = ImGui::GetCursorPosY();
         body();
+        if (natural.size() <= static_cast<std::size_t>(at)) natural.resize(static_cast<std::size_t>(at) + 1, 0.0f);
+        natural[static_cast<std::size_t>(at)] = ImGui::GetCursorPosY() - top;
+        float tallest = 0;
+        const int first = at - at % columns;
+        for (int i = first; i < first + columns && i < static_cast<int>(natural.size()); ++i)
+            tallest = std::max(tallest, natural[static_cast<std::size_t>(i)]);
+        if (const float extra = tallest - natural[static_cast<std::size_t>(at)]; extra > 0.5f)
+            ImGui::Dummy(ImVec2(0, extra - ImGui::GetStyle().ItemSpacing.y));
         ui::EndCard();
         ImGui::EndChild();
         ++at;
@@ -240,6 +253,7 @@ void DrawHomePage(ToolContext& ctx) {
     card("handouts", "Handouts and quests", ICON_FA_SCROLL, [&] { DrawHandoutsAndQuests(ctx); });
     if (!ctx.data.hasSpells() && !ctx.data.hasLoot())
         card("data", "5etools data", ICON_FA_DATABASE, [&] { DrawDataStatus(ctx); });
+    natural.resize(static_cast<std::size_t>(at)); // a card that's gone no longer sets its row's height
 
     // Pinned tiles (drag to reorder), then the rest to pin.
     ImGui::Spacing();

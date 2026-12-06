@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.15 - 2026-12-06
+
+- Home: the Party card fits its width. A long name ends in "..." (full name on hover) instead of running into the AC, the HP bars line up and use the space left, and conditions get a line of their own under the character. Recent rolls are one line each, ending in "...", with the full result on hover; long results used to run past the card. The cards in each row now end level, so the dashboard no longer has ragged gaps. Text cut with "..." anywhere in the app now sits on the same baseline as the text beside it. (#330)
+
 ## 0.45.14 - 2026-12-06
 
 - The sheet's Hit points block no longer shows the numbers twice: they're on the bar (wider now), and the label line only adds a max HP change or temp HP when there is one. Hit dice, spell slots and resource uses are round pips, D&D Beyond style: filled gold while left, an empty ring once spent, with a soft ring on hover. The sheet header uses the whole width for the class line, and when the name won't fit beside the tools the tools move to a row of their own under it, so the name is never cut to "...". The Damage, Heal, Temp and Max HP buttons, the conditions and the effects wrap to a new line on a narrow sheet instead of running off the edge. (#329)
