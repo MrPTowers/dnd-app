@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.3 - 2026-12-05
+
+- The player page uses the new colors too: charcoal in dark mode and cool grays with a darker gold in light mode, the same palette as the app's Dark and Light themes. Light still follows the device unless the player picks one. The page's HP bars (your sheet and the party strip) now change color like the app's: green, amber below half, red at a quarter or less (#328).
+
 ## 0.45.2 - 2026-12-05
 
 - The damage Type dropdown next to Damage and Heal is gone from the character sheet, in the app and on the player page. Damage is applied as entered, and you halve or skip it yourself for resistances and immunities. Pages from older versions can still send typed damage. The encounter tracker's damage types are unchanged. Also fixed: since 0.45.1 the rest buttons in the sheet's header could cover the character's name at narrow widths. The header's buttons are now a little tighter instead, so the name ends in "..." before them (#333).

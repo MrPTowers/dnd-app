@@ -1,15 +1,16 @@
-:root { --bg:#16120f; --surface:#221c17; --raised:#2c241d; --text:#efe6d4; --muted:#9c8f7c; --accent:#d4a548;
-        --ok:#6cbf6a; --warn:#e0a03c; --bad:#d9534f; --line:#3a3027; --frame:#5e4b30; --gold:#8a6d3b; --head:#0f0c0a;
-        --onaccent:#1b140c; --bar:rgba(22,18,15,.96); color-scheme:dark; }
-/* Light: parchment. It follows the device unless the player picks one (html.light / html.dark). */
+:root { --bg:#101215; --surface:#191c21; --raised:#22262d; --text:#ebe8e1; --muted:#9aa0a8; --accent:#dcaa48;
+        --ok:#5cc28a; --warn:#e9a640; --bad:#e2605a; --line:#2b3038; --frame:#3b414b; --gold:#8f7440; --head:#14171b;
+        --onaccent:#17130a; --bar:rgba(16,18,21,.96); color-scheme:dark; }
+/* Light: cool grays with a darker gold (#222, the app's Light theme). It follows the device unless the player picks
+   one (html.light / html.dark). */
 @media (prefers-color-scheme: light) {
-  html:not(.dark) { --bg:#efe4cc; --surface:#f7efdc; --raised:#e8dabd; --text:#2b2118; --muted:#6e604c; --accent:#8b2e1a;
-        --ok:#2f7d32; --warn:#a4620f; --bad:#b3261e; --line:#cdbb98; --frame:#b39568; --gold:#9a7a45; --head:#f3e8d0;
-        --onaccent:#fff8ec; --bar:rgba(239,228,204,.97); color-scheme:light; }
+  html:not(.dark) { --bg:#e4e7ec; --surface:#f2f4f7; --raised:#ffffff; --text:#1c2026; --muted:#5c646f; --accent:#966a12;
+        --ok:#228050; --warn:#a86608; --bad:#be382c; --line:#ced3db; --frame:#c3c9d2; --gold:#b08a3e; --head:#ffffff;
+        --onaccent:#fffcf4; --bar:rgba(228,231,236,.97); color-scheme:light; }
 }
-html.light { --bg:#efe4cc; --surface:#f7efdc; --raised:#e8dabd; --text:#2b2118; --muted:#6e604c; --accent:#8b2e1a;
-        --ok:#2f7d32; --warn:#a4620f; --bad:#b3261e; --line:#cdbb98; --frame:#b39568; --gold:#9a7a45; --head:#f3e8d0;
-        --onaccent:#fff8ec; --bar:rgba(239,228,204,.97); color-scheme:light; }
+html.light { --bg:#e4e7ec; --surface:#f2f4f7; --raised:#ffffff; --text:#1c2026; --muted:#5c646f; --accent:#966a12;
+        --ok:#228050; --warn:#a86608; --bad:#be382c; --line:#ced3db; --frame:#c3c9d2; --gold:#b08a3e; --head:#ffffff;
+        --onaccent:#fffcf4; --bar:rgba(228,231,236,.97); color-scheme:light; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui, sans-serif; }
 main { max-width:60em; margin:0 auto; padding:12px 16px 7em; }
@@ -49,6 +50,7 @@ input[type=number] { width:5.5em; }
 .hpbar { height:12px; border-radius:6px; background:var(--raised); overflow:hidden; margin:6px 0; }
 .hpbar { display:flex; }
 .hpbar div { height:100%; background:var(--ok); }
+.hpbar div.low { background:var(--warn); } .hpbar div.critical { background:var(--bad); } /* below half, a quarter or less */
 .hpbar div.temp { background:#5b9bd5; }
 .dets { margin:4px 0 2px; } .dets .die { display:inline-block; min-width:1.6em; text-align:center; border:1px solid var(--line); border-radius:4px; margin:1px; padding:0 3px; }
 .dets .die.drop { opacity:.5; text-decoration:line-through; } .dets .die.crit { border-color:var(--accent); color:var(--accent); } .dets .die.fail { border-color:var(--bad); color:var(--bad); }
