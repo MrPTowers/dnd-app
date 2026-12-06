@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.16 - 2026-12-06
+
+- Player page: the Level up button is now **Manage character**, laid out like D&D Beyond's manage view, with sections across the top (Class for now; species, background and ability scores come next in this epic). The DM keeps the app's edit mode. (#354)
+- The Class section has one card per class with its level and a Level up button (the same guided steps as before, now started from here), plus Add a class for multiclassing. (#354)
+- Change your subclass at any time: the old subclass's features, picks, limited uses and always-prepared spells go, and the new one's features up to your level come in (its spells are added by the DM's app as usual). A casting subclass like Eldritch Knight brings or takes spell slots. (#354)
+- Class choices made so far (Eldritch Invocations, Metamagic, Elemental Disciplines, Maneuvers, Fighting Styles, 2024 fighting style feats) each show how many you may have at your level, and every pick can be changed or removed from its list. Picks are found on the sheet whether they came from the builder ("Eldritch Invocation: Agonizing Blast") or D&D Beyond ("Agonizing Blast"). (#354)
+- Optional class features (Tasha's) get one checkbox each, with their level and full text, like D&D Beyond's optional feature manager. Ticked ones are features at their level; ones above your level are offered unticked in the Level up steps when you get there. (#354)
+- Every change applies at once: a snapshot comes first ("Before subclass Light Domain"), then the change, which the DM sees under Player changes and can undo. No new player action was needed: Manage uses the same snapshot and sheet edit as Level up. (#354)
+- The DM's app now sends every subclass of the party's classes in full (so any of them can be picked), and the invocation and metamagic lists for every character, not only while building. (#354)
+- Fixed: 2014 subclasses that the 2024 rules re-list (Light Domain, Life Domain...) showed some features twice in Level up. (#354)
 ## 0.46.15 - 2026-12-06
 
 - Characters: in a narrow window (around 1100px), the details sidebar and Manage spells no longer squeeze the sheet to a sliver. When the sheet would get narrower than about 44 font sizes beside them, the sidebar floats over the sheet's right edge with its shadow, like D&D Beyond's, and the sheet keeps its full width underneath (the party list stays). Wide windows keep the side-by-side layout. (#353)

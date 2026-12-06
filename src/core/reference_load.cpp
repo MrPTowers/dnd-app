@@ -930,7 +930,9 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
             sub.edition = editionOf(jsonText(s, "edition"), jsonText(s, "source"));
             std::vector<const json*> sf;
             for (const auto& f : subFeatures)
+                // The class's source too: a 2024 class re-lists 2014 subclasses with features of its own.
                 if (jsonText(f, "className") == r.name &&
+                    (jsonText(f, "classSource").empty() || jsonText(f, "classSource") == r.source) &&
                     jsonText(f, "subclassShortName") == jsonText(s, "shortName") &&
                     jsonText(f, "subclassSource") == jsonText(s, "source"))
                     sf.push_back(&f);
@@ -946,6 +948,9 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
                 meta["short"] = jsonText(s, "shortName");
                 meta["name"] = jsonText(s, "name");
             }
+            // Its own picks (Maneuvers, Elemental Disciplines, Metamagic...): Manage character offers them.
+            if (s.contains("optionalfeatureProgression") && s["optionalfeatureProgression"].is_array())
+                meta["options"] = s["optionalfeatureProgression"];
             if (!meta.empty()) sub.meta = meta.dump();
             r.body.push_back(std::move(sub));
         }

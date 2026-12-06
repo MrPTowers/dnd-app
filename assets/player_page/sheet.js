@@ -96,7 +96,7 @@ function header(c, d) {
     (own ? '' : '<div class="tools">' + themeButton() + '</div>') +
     (own ? '<div class="tools edit"><button onclick="setRest(\'short\')">Short rest</button>' +
       '<button onclick="setRest(\'long\')">Long rest</button>' +
-      '<button class="primary' + (xpReady(c, d) ? ' ready' : '') + '" onclick="startLevelUp()">' + (xpReady(c, d) ? 'Level up!' : 'Level up') + '</button><button onclick="startEdit()">Edit sheet</button><button onclick="printSheet()" title="A printable sheet: print it, or pick Save as PDF in the print dialog">Print / PDF</button>' +
+      '<button class="primary' + (xpReady(c, d) ? ' ready' : '') + '" onclick="startManage()" title="Level up, subclass, class choices and optional features">' + (xpReady(c, d) ? 'Level up!' : 'Manage character') + '</button><button onclick="startEdit()">Edit sheet</button><button onclick="printSheet()" title="A printable sheet: print it, or pick Save as PDF in the print dialog">Print / PDF</button>' +
       '<button class="' + (snapOpen ? 'on' : '') + '" onclick="snapOpen = !snapOpen; render()" title="Save your character as it is now and see what changed since">Snapshots</button>' + themeButton() + '</div>' : '') + '</div>';
   if (sheet.xpLeveling) h += xpLine(c, d);
   if (own && rest) h += restPanel(c);

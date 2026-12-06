@@ -1,6 +1,6 @@
 // Player page: shared state and helpers, sending actions and rolls, live updates (polling, offline copy) and render.
 // The page's scripts are joined in this order by cmake/embed_player_page.cmake: app.js, sheet.js, spells.js,
-// inventory.js, handouts.js, table.js, builder.js. Only code the page runs as it loads must see state declared
+// inventory.js, handouts.js, table.js, builder.js, manage.js. Only code the page runs as it loads must see state declared
 // before it; everything else runs later.
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sign = n => (n >= 0 ? '+' : '') + n;
@@ -332,6 +332,8 @@ function render() {
   if (editing && (!own || editing.name !== c.name)) editing = null;
   if (lvl && (!own || lvl.name !== c.name)) lvl = null;
   if (lvl) { document.getElementById('app').innerHTML = h + levelUpForm(); renderFeed(); renderDice(); return; }
+  if (mng && (!own || mng.name !== c.name)) mng = null;
+  if (mng) { document.getElementById('app').innerHTML = h + manageForm(); renderFeed(); renderDice(); return; }
   if (editing) { document.getElementById('app').innerHTML = h + editForm(); renderFeed(); renderDice(); return; }
   const pets = (c.companions || []).length || c.wildShape || (own && (sheet.wildShapes || []).length);
   const tabs = (own ? [['actions','Actions'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['background','Background'], ['notes','Notes']]

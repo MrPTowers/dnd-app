@@ -39,18 +39,23 @@ TEST(level_up_data_for_the_party) {
     const auto& m = j["classes"][0];
     CHECK(m["name"] == "Mage" && m["hitDie"] == 6 && m["subclassLevel"] == 2 && m["features"].size() == 2);
     CHECK(m["features"][0]["name"] == "Spellcasting" && m["features"][0]["text"] == "You cast spells.");
-    // No subclass yet: every subclass, up to the level it's chosen at.
-    CHECK(m["subclasses"].size() == 2 && m["subclasses"][0]["features"].size() == 1);
+    // No subclass yet: every subclass, in full.
+    CHECK(m["subclasses"].size() == 2 && m["subclasses"][0]["features"].size() == 2);
     // Another class, for multiclassing: level 1 only.
     const auto& b = j["classes"][1];
     CHECK(b["name"] == "Brute" && b["hitDie"] == 12 && b["features"].size() == 1);
     CHECK(j["spells"]["2014|Mage"].size() == 2 && j["spells"]["2014|Mage"][1][1] == 3);
     CHECK(m["prepared"]["ability"] == "int" && m["prepared"]["half"] == false && b["prepared"].is_null());
 
-    // With a subclass: only that one, in full.
+    // With a subclass: still every subclass in full (Manage character can switch), one entry per class
+    // even when two characters picked different subclasses.
     mage.classes[0].subclass = "Fire";
-    j = nlohmann::json::parse(dnd::levelUpDataJson(data, {mage}));
-    CHECK(j["classes"][0]["subclasses"].size() == 1 && j["classes"][0]["subclasses"][0]["features"].size() == 2);
+    dnd::Character other = mage;
+    other.classes[0].subclass = "Ice";
+    j = nlohmann::json::parse(dnd::levelUpDataJson(data, {mage, other}));
+    CHECK(j["classes"].size() == 2 && j["classes"][0]["subclasses"].size() == 2 &&
+          j["classes"][0]["subclasses"][0]["features"].size() == 2 &&
+          j["classes"][0]["subclasses"][1]["features"].size() == 2);
     CHECK(dnd::levelUpSignature({mage}) != dnd::levelUpSignature({}));
 }
 
@@ -63,16 +68,6 @@ TEST(level_up_data_homebrew_fallbacks) {
     // No Brute spell list: every spell of the edition is there for the page to fall back on.
     CHECK(!j["spells"].contains("2014|Brute") || j["spells"]["2014|Brute"].empty());
     CHECK(j["spells"]["2014|*"].size() == 2);
-
-    // A subclass with an exact name wins over one whose name it contains.
-    dnd::Character mage;
-    mage.edition = 2014;
-    mage.classes = {{"Mage", "Fire School: Remastered", 6, 6, 0}};
-    j = nlohmann::json::parse(dnd::levelUpDataJson(data, {mage}));
-    CHECK(j["classes"][0]["subclasses"].size() == 1 && j["classes"][0]["subclasses"][0]["name"] == "Fire School");
-    mage.classes[0].subclass = "Ice School";
-    j = nlohmann::json::parse(dnd::levelUpDataJson(data, {mage}));
-    CHECK(j["classes"][0]["subclasses"].size() == 1 && j["classes"][0]["subclasses"][0]["name"] == "Ice School");
 }
 
 TEST(level_up_class_edition_from_the_field) {
@@ -166,8 +161,11 @@ TEST(builder_data_while_a_slot_is_built) {
       "optionalfeature":[{"name":"Archery","source":"HB","featureType":["FS:F"],"entries":["+2 to ranged attacks."]}]})");
     dnd::Character slot;
     slot.edition = 2014;
-    // No slot being built: no builder part.
-    CHECK(nlohmann::json::parse(dnd::levelUpDataJson(data, {slot})).count("builder") == 0);
+    // No slot being built: only the optional features (Manage character's class choices), no species.
+    const auto plain = nlohmann::json::parse(dnd::levelUpDataJson(data, {slot}));
+    CHECK(plain["builder"]["optional"][0]["name"] == "Archery" && !plain["builder"].contains("species") &&
+          !plain["builder"].contains("items"));
+    CHECK(nlohmann::json::parse(dnd::levelUpDataJson(data, {})).count("builder") == 0);
     slot.buildState = "building";
     CHECK(dnd::levelUpSignature({slot}).find("build|2014") != std::string::npos);
     const auto all = nlohmann::json::parse(dnd::levelUpDataJson(data, {slot}, {"HB"}));
@@ -189,8 +187,7 @@ TEST(builder_data_while_a_slot_is_built) {
         dnd::splitBuilderData(std::make_shared<const std::string>(dnd::levelUpDataJson(data, {slot})));
     CHECK(levelUp && builder && levelUp->find("\"builder\"") == std::string::npos &&
           nlohmann::json::parse(*builder)["species"]["2014"].size() == 2);
-    slot.buildState.clear();
-    auto none = dnd::splitBuilderData(std::make_shared<const std::string>(dnd::levelUpDataJson(data, {slot})));
+    auto none = dnd::splitBuilderData(std::make_shared<const std::string>(dnd::levelUpDataJson(data, {})));
     CHECK(none.first && !none.second);
 }
 
@@ -267,4 +264,39 @@ TEST(level_up_subclass_spells_always_prepared) {
     CHECK(dnd::subclassSpells(data, c).size() == 2);
     c.classes[0].subclass.clear();
     CHECK(dnd::subclassSpells(data, c).empty());
+}
+
+TEST(level_up_subclass_picks_and_spells_for_manage) {
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, R"({
+      "class":[{"name":"Warrior","source":"HB","hd":{"faces":10}}],
+      "subclass":[{"name":"Tactician","shortName":"Tactician","source":"HB","className":"Warrior","classSource":"HB",
+                   "optionalfeatureProgression":[{"name":"Maneuvers","featureType":["MV:B"],"progression":{"3":3,"7":2}}],
+                   "additionalSpells":[{"prepared":{"3":["spark|hb"]}}]}],
+      "subclassFeature":[{"name":"Tactician","className":"Warrior","classSource":"HB","subclassShortName":"Tactician","subclassSource":"HB","level":3,"source":"HB","entries":["Plans."]}],
+      "spell":[{"name":"Spark","source":"HB","level":1,"school":"V"}]})");
+    dnd::Character c;
+    c.classes = {{"Warrior", "", 3, 10, 0}};
+    const auto j = nlohmann::json::parse(dnd::levelUpDataJson(data, {c}));
+    const auto& sub = j["classes"][0]["subclasses"][0];
+    CHECK(sub["options"][0]["name"] == "Maneuvers" && sub["options"][0]["progression"]["3"] == 3);
+    CHECK(sub["spells"].size() == 1 && sub["spells"][0] == "Spark");
+}
+
+TEST(level_up_relisted_subclass_keeps_its_class_features) {
+    // 5etools lists a 2014 subclass under the 2024 class too, with features of its own (classSource XPHB):
+    // each class gets only its own copy, not both.
+    dnd::ReferenceData data;
+    dnd::addReferenceDocument(data, R"({
+      "class":[{"name":"Cleric","source":"PHB","hd":{"faces":8}}],
+      "subclass":[{"name":"Light Domain","shortName":"Light","source":"PHB","className":"Cleric","classSource":"PHB"}],
+      "subclassFeature":[
+        {"name":"Warding Flare","className":"Cleric","classSource":"PHB","subclassShortName":"Light","subclassSource":"PHB","level":1,"source":"PHB","entries":["Flare."]},
+        {"name":"Light Domain","className":"Cleric","classSource":"XPHB","subclassShortName":"Light","subclassSource":"PHB","level":3,"source":"PHB","entries":["Again."]}]})");
+    dnd::Character c;
+    c.edition = 2014;
+    c.classes = {{"Cleric", "Light Domain", 5, 8, 0}};
+    const auto j = nlohmann::json::parse(dnd::levelUpDataJson(data, {c}));
+    const auto& f = j["classes"][0]["subclasses"][0]["features"];
+    CHECK(f.size() == 1 && f[0]["name"] == "Warding Flare");
 }

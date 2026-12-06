@@ -59,6 +59,12 @@ input[type=number] { width:5.5em; }
 .hpbar div.temp { background:#5b9bd5; }
 .dets { margin:4px 0 2px; } .dets .die { display:inline-block; min-width:1.6em; text-align:center; border:1px solid var(--line); border-radius:4px; margin:1px; padding:0 3px; }
 .dets .die.drop { opacity:.5; text-decoration:line-through; } .dets .die.crit { border-color:var(--accent); color:var(--accent); } .dets .die.fail { border-color:var(--bad); color:var(--bad); }
+/* Manage character (manage.js): one card per class. */
+.mng-class { margin-top:12px; }
+.mng-title { font-size:1.15em; font-weight:700; }
+.mng-head { font-size:.75em; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:14px 0 6px; }
+.mng-class select { max-width:100%; }
+.mng-pick { margin-top:4px; }
 .chip { display:inline-block; border:1px solid var(--warn); color:var(--warn); border-radius:999px; padding:1px 10px; margin:2px; }
 .chip button { background:none; border:none; color:inherit; padding:0 0 0 6px; }
 .optlist { max-height:260px; overflow-y:auto; border:1px solid var(--line); border-radius:8px; padding:4px; margin:6px 0 10px; }
