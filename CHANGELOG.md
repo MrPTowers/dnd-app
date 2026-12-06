@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.22 - 2026-12-06
+
+- The invite join page ships the app's fonts (Inter and Cinzel), like the player page, so it matches the rest of the look. (#332)
+- Both TaleSpire Symbiotes, the DM's and the player's, use the charcoal palette and Inter (when TaleSpire has it) instead of the old warm browns; the player Symbiote's title is in Cinzel where available. The Player View window already follows the app's theme; its battle-map tokens keep their blue for the party and red for the rest. (#332)
+
 ## 0.45.21 - 2026-12-06
 
 - Player page: spent spell slots, hit dice and uses are empty rings, as in the app, instead of dark dots that looked like available ones. Checkboxes (equipped, inspiration, prepared...) are in the theme's gold and a little larger instead of the browser's blue. (#331)
