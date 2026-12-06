@@ -334,4 +334,121 @@ std::string musicNoteWithEdit(const std::string& note, const MusicTrack& old, co
     return joinLines(lines);
 }
 
+namespace {
+
+std::string normalizeVaultKey(const std::string& key) {
+    std::string k = trim(key);
+    while (k.size() > 1 && (k.back() == '/' || k.back() == '\\')) k.pop_back();
+    return k;
+}
+
+} // namespace
+
+bool MusicUsage::isPinned(const std::string& name) const {
+    return std::find(pinned.begin(), pinned.end(), name) != pinned.end();
+}
+
+int MusicUsage::playCount(const std::string& name) const {
+    const auto it = plays.find(name);
+    return it == plays.end() ? 0 : it->second;
+}
+
+void MusicUsage::recordPlay(const std::string& name) {
+    if (!name.empty()) ++plays[name];
+}
+
+bool MusicUsage::togglePin(const std::string& name) {
+    if (name.empty()) return false;
+    const auto it = std::find(pinned.begin(), pinned.end(), name);
+    if (it != pinned.end()) {
+        pinned.erase(it);
+        return false;
+    }
+    pinned.push_back(name);
+    return true;
+}
+
+MusicUsage parseMusicUsage(const std::string& json, const std::string& vaultKey) {
+    MusicUsage out;
+    const std::string key = normalizeVaultKey(vaultKey);
+    if (key.empty() || json.empty()) return out;
+    const auto root = nlohmann::json::parse(json, nullptr, false);
+    if (!root.is_object() || !root.contains(key) || !root[key].is_object()) return out;
+    const auto& entry = root[key];
+    if (entry.contains("plays") && entry["plays"].is_object()) {
+        for (const auto& [name, val] : entry["plays"].items()) {
+            if (!name.empty() && val.is_number_integer()) {
+                const int count = val.get<int>();
+                if (count > 0) out.plays[name] = count;
+            }
+        }
+    }
+    if (entry.contains("pinned") && entry["pinned"].is_array()) {
+        for (const auto& item : entry["pinned"]) {
+            if (item.is_string()) {
+                const std::string name = item.get<std::string>();
+                if (!name.empty() && !out.isPinned(name)) out.pinned.push_back(name);
+            }
+        }
+    }
+    return out;
+}
+
+std::string serializeMusicUsage(const std::string& existingJson, const std::string& vaultKey, const MusicUsage& usage) {
+    nlohmann::json root = nlohmann::json::object();
+    if (!existingJson.empty()) {
+        const auto parsed = nlohmann::json::parse(existingJson, nullptr, false);
+        if (parsed.is_object()) root = parsed;
+    }
+    const std::string key = normalizeVaultKey(vaultKey);
+    if (!key.empty()) {
+        nlohmann::json plays = nlohmann::json::object();
+        for (const auto& [name, count] : usage.plays)
+            if (!name.empty() && count > 0) plays[name] = count;
+        nlohmann::json pinned = nlohmann::json::array();
+        for (const auto& name : usage.pinned)
+            if (!name.empty()) pinned.push_back(name);
+        if (plays.empty() && pinned.empty()) {
+            root.erase(key);
+        } else {
+            nlohmann::json entry = nlohmann::json::object();
+            if (!plays.empty()) entry["plays"] = std::move(plays);
+            if (!pinned.empty()) entry["pinned"] = std::move(pinned);
+            root[key] = std::move(entry);
+        }
+    }
+    return root.dump(2) + "\n";
+}
+
+std::vector<std::size_t> frequentMusicTracks(const std::vector<MusicTrack>& tracks, const MusicUsage& usage,
+                                             std::size_t maxCount) {
+    std::vector<std::size_t> out;
+    std::vector<bool> used(tracks.size(), false);
+
+    // Pinned tracks come first, in pin order, regardless of play count.
+    for (const auto& name : usage.pinned) {
+        for (std::size_t i = 0; i < tracks.size(); ++i) {
+            if (!used[i] && tracks[i].name == name) {
+                used[i] = true;
+                out.push_back(i);
+                break;
+            }
+        }
+    }
+    if (out.size() >= maxCount) return out;
+
+    // Then the most played remaining tracks (ties broken by note order).
+    std::vector<std::size_t> candidates;
+    for (std::size_t i = 0; i < tracks.size(); ++i)
+        if (!used[i] && usage.playCount(tracks[i].name) > 0) candidates.push_back(i);
+    std::stable_sort(candidates.begin(), candidates.end(), [&](std::size_t a, std::size_t b) {
+        return usage.playCount(tracks[a].name) > usage.playCount(tracks[b].name);
+    });
+    for (const std::size_t idx : candidates) {
+        if (out.size() >= maxCount) break;
+        out.push_back(idx);
+    }
+    return out;
+}
+
 } // namespace dnd

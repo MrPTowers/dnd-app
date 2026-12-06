@@ -5,6 +5,7 @@
 // another ("- tags: tavern, night"). Top headings (# Ambient) group the moods (###### City);
 // tracks right under a top heading form a mood named after it.
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -49,5 +50,27 @@ std::string musicNoteWithTrack(const std::string& note, const MusicTrack& track)
 std::string musicNoteWithEdit(const std::string& note, const MusicTrack& old, const MusicTrack& updated);
 // The note without `track`.
 std::string musicNoteWithout(const std::string& note, const MusicTrack& track);
+
+// Per-vault play counts and pins for the Music page's "Frequently used" section. Keyed by the
+// track names from the Music note; renamed or removed tracks drop out automatically.
+struct MusicUsage {
+    std::map<std::string, int> plays;
+    std::vector<std::string> pinned;
+
+    bool isPinned(const std::string& name) const;
+    int playCount(const std::string& name) const;
+    void recordPlay(const std::string& name);
+    bool togglePin(const std::string& name); // true if now pinned, false if unpinned
+};
+
+// Reads and writes one vault's entry inside a JSON map of vault path -> usage.
+MusicUsage parseMusicUsage(const std::string& json, const std::string& vaultKey);
+std::string serializeMusicUsage(const std::string& existingJson, const std::string& vaultKey, const MusicUsage& usage);
+
+// Indices into `tracks` for the "Frequently used" section: pinned tracks first (in pin order),
+// then the most played unpinned tracks (highest count first, note order on ties), capped at
+// `maxCount` total unless more than `maxCount` tracks are pinned.
+std::vector<std::size_t> frequentMusicTracks(const std::vector<MusicTrack>& tracks, const MusicUsage& usage,
+                                             std::size_t maxCount = 8);
 
 } // namespace dnd
