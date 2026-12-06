@@ -13,7 +13,8 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
 - `src/ui/characters_page.cpp` and `src/ui/characters_*.cpp`: the Characters page, one file per tab or panel;
   shared state and helpers in `src/ui/characters_page_internal.h` (namespace `MyApp::chars`).
 - `assets/cloud/worker.mjs`: Cloudflare Worker (tests: `tests/cloud/worker_test.mjs`). Bump its `VERSION`
-  (with a note in the comment) whenever the file changes.
+  (with a note in the comment) whenever the file changes. Player action rules (worker `applyAction` = core
+  `applyPlayerAction`): add a case to `tests/fixtures/player_actions.json`, which both test suites run.
 
 ## Commands
 - Build: `cmake --build build -j8` (after adding files: `cmake -S . -B build` first)

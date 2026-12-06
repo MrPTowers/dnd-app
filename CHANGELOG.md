@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.7 - 2026-12-05
+
+- Tests: player actions now have one shared list of cases, `tests/fixtures/player_actions.json`, run by both the app's tests (`applyPlayerAction`) and the Cloudflare Worker's (`applyAction`). The rules a player's page follows (damage and healing, temporary hit points, death saves, conditions, exhaustion, spell and pact slots, resources, hit dice, coins and money, notes, items, saved rolls, concentration, rests) are checked to be the same whether the page is served by the app or through the worker. 32 cases pass on both sides today. The fixture holds the character in both forms (as saved and as the page sees it), and the app's test checks they match (#324).
+
 ## 0.44.6 - 2026-12-05
 
 - Under the hood (nothing changes in use): dead code removed and module surfaces narrowed.
