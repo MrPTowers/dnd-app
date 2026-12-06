@@ -278,7 +278,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
     }
     if (!c.spells.empty() || !c.spellcastingAbility.empty()) {
         ui::FlowSameLine(ui::ButtonWidth(ICON_FA_BOOK_OPEN " Manage spells"), em * 2);
-        if (ImGui::Button(ICON_FA_BOOK_OPEN " Manage spells")) {
+        if (ui::Button(ICON_FA_BOOK_OPEN " Manage spells")) {
             s.manageSpells = !s.manageSpells;
             s.detailKind.clear();
         }
@@ -288,7 +288,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
         const char* label = ICON_FA_PRINT " Print cards";
         ui::FlowSameLine(ui::ButtonWidth(label));
         ImGui::BeginDisabled(!CanPrintCards());
-        if (ImGui::Button(label)) ImGui::OpenPopup("print_spell_cards");
+        if (ui::Button(label)) ImGui::OpenPopup("print_spell_cards");
         ImGui::EndDisabled();
         ui::Tooltip("The spells as printable cards (PDF), 2.5 x 3.5 in, nine to a page");
         if (ImGui::BeginPopup("print_spell_cards")) {
@@ -534,7 +534,7 @@ void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         const bool enter = ImGui::InputTextWithHint("##newspell", "Add a spell by name", &s.newSpell,
                                                     ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::SameLine();
-        if ((ImGui::Button("Add") || enter) && !dnd::trim(s.newSpell).empty()) {
+        if ((ui::Button("Add") || enter) && !dnd::trim(s.newSpell).empty()) {
             dnd::CharacterSpell spell;
             spell.name = dnd::trim(s.newSpell);
             if (const dnd::RefEntry* e =

@@ -121,7 +121,7 @@ bool entriesParts(Editor& e, json& obj, const std::string& prefix, const char* s
         sections.erase(static_cast<std::size_t>(removeAt));
         structural = c = true;
     }
-    if (ImGui::Button((ICON_FA_PLUS "  Add a " + dnd::toLower(sectionWord) + "##" + prefix).c_str())) {
+    if (ui::Button((ICON_FA_PLUS "  Add a " + dnd::toLower(sectionWord) + "##" + prefix).c_str())) {
         sections.push_back(section("New " + dnd::toLower(sectionWord), "Describe it here."));
         structural = c = true;
     }
@@ -283,7 +283,7 @@ void DrawSpeciesForm(Editor& e) {
         subs.erase(static_cast<std::size_t>(removeAt));
         structural = c = true;
     }
-    if (ImGui::Button(ICON_FA_PLUS "  Add a subrace or lineage")) {
+    if (ui::Button(ICON_FA_PLUS "  Add a subrace or lineage")) {
         subs.push_back(
             {{"name", "New lineage"}, {"entries", json::array({section("New trait", "Describe it here.")})}});
         structural = c = true;

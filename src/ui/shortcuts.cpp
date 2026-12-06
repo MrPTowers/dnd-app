@@ -150,7 +150,7 @@ void DrawShortcutSettings() {
         const bool capturing = g_capturing == a.id;
         const std::string label = capturing ? "Press keys..." : dnd::chordLabel(dnd::shortcutFor(a.id, overrides()));
         if (capturing) ImGui::PushStyleColor(ImGuiCol_Button, p.accent);
-        if (ImGui::Button(label.c_str(), ImVec2(-FLT_MIN, 0))) g_capturing = capturing ? "" : a.id;
+        if (ui::Button(label.c_str(), ImVec2(-FLT_MIN, 0))) g_capturing = capturing ? "" : a.id;
         if (capturing) ImGui::PopStyleColor();
         ImGui::TableNextColumn();
         if (overrides().count(a.id)) {
@@ -162,7 +162,7 @@ void DrawShortcutSettings() {
     }
     ImGui::EndTable();
     ImGui::BeginDisabled(overrides().empty());
-    if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Reset all shortcuts")) {
+    if (ui::Button(ICON_FA_ROTATE_LEFT "  Reset all shortcuts")) {
         settings().shortcuts.clear();
         saveSettings();
         g_capturing.clear();

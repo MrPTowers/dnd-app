@@ -471,7 +471,7 @@ bool DrawMapRouteWindow(float* miles) {
     ui::Tooltip("Maps from Leaflet blocks in your notes, then every image in the vault");
     ImGui::SameLine();
     ImGui::BeginDisabled(s.picker.busy() || !FilePicker::available());
-    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  File...")) {
+    if (ui::Button(ICON_FA_FOLDER_OPEN "  File...")) {
         const std::string start = vaultStore().ready() ? vaultStore().index().root() : std::string();
         s.picker.openFile("Choose a map image", start,
                           std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});

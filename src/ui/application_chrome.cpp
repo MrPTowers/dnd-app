@@ -305,7 +305,7 @@ void DrawTopBar(AppState& app, Page* page) {
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(p.danger.x, p.danger.y, p.danger.z, 0.30f));
         ImGui::PushStyleColor(ImGuiCol_Text, p.text);
         const std::string label = std::string(ICON_FA_KHANDA "  ") + combat;
-        if (ImGui::Button(label.c_str())) {
+        if (ui::Button(label.c_str())) {
             app.workspace = false;
             app.current = "encounter";
         }

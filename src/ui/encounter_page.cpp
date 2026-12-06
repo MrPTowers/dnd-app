@@ -136,14 +136,14 @@ void DrawMinisPopup(const dnd::Encounter& e) {
     }
     if (copy.empty()) ImGui::TextColored(p.textMuted, "No monsters in the encounter yet.");
     ImGui::BeginDisabled(copy.empty());
-    if (ImGui::Button(ICON_FA_COPY "  Copy list")) {
+    if (ui::Button(ICON_FA_COPY "  Copy list")) {
         ImGui::SetClipboardText(copy.c_str());
         Toast("Minis list copied", ToastKind::Success);
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(!vault);
-    if (ImGui::Button(ICON_FA_BOOK_OPEN "  Edit the table")) {
+    if (ui::Button(ICON_FA_BOOK_OPEN "  Edit the table")) {
         const dnd::VaultIndex& index = vaultStore().index();
         const std::string rel = minisNotePath();
         std::string error;
@@ -493,28 +493,28 @@ void DrawEncounterPage(ToolContext& ctx) {
 
     // Toolbar.
     ImGui::BeginDisabled(s.followTaleSpire);
-    if (ImGui::Button(ICON_FA_ARROW_DOWN_9_1 "  Sort by initiative")) e.sortByInitiative();
+    if (ui::Button(ICON_FA_ARROW_DOWN_9_1 "  Sort by initiative")) e.sortByInitiative();
     ImGui::SameLine();
     if (e.started()) {
-        if (ImGui::Button(ICON_FA_DICE_D20 "  Re-roll initiative")) e.rollInitiative(ctx.rng, true);
+        if (ui::Button(ICON_FA_DICE_D20 "  Re-roll initiative")) e.rollInitiative(ctx.rng, true);
         ImGui::SameLine();
     }
     ImGui::EndDisabled();
     if (campaigns().active()) {
         ImGui::BeginDisabled(campaigns().party.empty());
-        if (ImGui::Button(ICON_FA_USERS "  Add party")) AddPartyToEncounter();
+        if (ui::Button(ICON_FA_USERS "  Add party")) AddPartyToEncounter();
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_PAW "  Add companions")) addCompanions(s);
+        if (ui::Button(ICON_FA_PAW "  Add companions")) addCompanions(s);
         ui::Tooltip("Add the characters' companions (familiars, beast companions...): their HP stays in step with "
                     "the sheets");
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Add to session note"))
+        if (ui::Button(ICON_FA_FEATHER_POINTED "  Add to session note"))
             AppendToSession("Combat (" + std::to_string(e.combatants().size()) + " combatants)", CombatSummaryLines());
         ui::Tooltip(
             "Appends a combat summary (outcome, party HP and conditions, loot logged today) to today's session note");
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_FLOPPY_DISK "  Save to campaign")) ImGui::OpenPopup("save_encounter");
+        if (ui::Button(ICON_FA_FLOPPY_DISK "  Save to campaign")) ImGui::OpenPopup("save_encounter");
         if (ImGui::BeginPopup("save_encounter")) {
             static std::string name;
             if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
@@ -534,7 +534,7 @@ void DrawEncounterPage(ToolContext& ctx) {
         }
         ImGui::SameLine();
     }
-    if (ImGui::Button(ICON_FA_CHESS_PAWN "  TaleSpire minis")) ImGui::OpenPopup("##minis");
+    if (ui::Button(ICON_FA_CHESS_PAWN "  TaleSpire minis")) ImGui::OpenPopup("##minis");
     ui::Tooltip("The TaleSpire minis to place for this encounter, with their HP and AC");
     DrawMinisPopup(e);
     ImGui::SameLine();

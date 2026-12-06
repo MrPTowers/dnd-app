@@ -377,7 +377,7 @@ void DrawTimer(WorldPageState& s) {
         ImGui::TextUnformatted(clockText(elapsed).c_str());
     }
     ImGui::SameLine();
-    if (ImGui::Button(s.timerRunning ? ICON_FA_PAUSE "  Pause" : ICON_FA_PLAY "  Start")) {
+    if (ui::Button(s.timerRunning ? ICON_FA_PAUSE "  Pause" : ICON_FA_PLAY "  Start")) {
         if (s.timerRunning) {
             s.timerElapsed += ImGui::GetTime() - s.timerStartedAt;
         } else {
@@ -390,14 +390,14 @@ void DrawTimer(WorldPageState& s) {
         s.timerRunning = !s.timerRunning;
     }
     ui::FlowSameLine(ui::ButtonWidth("Reset"));
-    if (ImGui::Button("Reset")) {
+    if (ui::Button("Reset")) {
         s.timerRunning = false;
         s.timerElapsed = 0;
         s.sessionStarted = false;
     }
     if (campaigns().active()) {
         ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FEATHER_POINTED "  Write to session note"));
-        if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Write to session note")) WriteSessionNote(s);
+        if (ui::Button(ICON_FA_FEATHER_POINTED "  Write to session note")) WriteSessionNote(s);
         ui::Tooltip("Adds play time and the in-game dates to today's session note (and its properties)");
     }
 }
@@ -465,7 +465,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
                                  {"+1 day", 1440, "1 day"}};
     for (std::size_t i = 0; i < std::size(steps); ++i) {
         if (i) ImGui::SameLine();
-        if (ImGui::Button(steps[i].label)) advanceClock(ctx, s, steps[i].minutes);
+        if (ui::Button(steps[i].label)) advanceClock(ctx, s, steps[i].minutes);
         ui::Tooltip(steps[i].tip);
     }
     ImGui::Checkbox("Weather follows the season", &s.autoSeason);

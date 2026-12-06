@@ -36,7 +36,7 @@ bool TabNamesFit(const std::vector<std::string>& labels);
 bool TabItem(const char* icon, const std::string& name, const char* id, bool iconsOnly, ImGuiTabItemFlags flags = 0);
 // A button of a fixed width (0 = the rest of the line) whose label is cut with "..." when it doesn't fit.
 bool FitButton(const char* label, float width = 0.0f);
-// What ImGui::Button(label) is wide (the label up to "##").
+// What ui::Button(label) is wide (the label up to "##").
 float ButtonWidth(const char* label);
 // A row of items pinned to the right edge (call SameLine() first to stay on the current line), e.g. a header's buttons.
 // It measures what it drew last frame, so nobody keeps a count of the buttons in step by hand. minX keeps it clear of
@@ -76,6 +76,12 @@ bool FramedButton(const char* label, const char* id, float minWidth = 0.0f);
 void EndHeaderBar();
 
 // ---- Buttons ---------------------------------------------------------------------------
+// The app's button (#328): the same layout, ID and input handling as ImGui::Button, with the frame's color easing
+// between rest, hover and press (Settings > Animations off: instant). It follows the Button colors in effect, so
+// callers that push their own (accent, danger) keep them. Use it instead of ImGui::Button.
+bool Button(const char* label, const ImVec2& size = ImVec2(0, 0));
+// Eases a value kept per ID toward `target` (about ds::kMotionNormal to get there). For hover and press motion.
+float Ease(ImGuiID id, float target);
 bool PrimaryButton(const char* label, const ImVec2& size = ImVec2(0, 0)); // accent-filled
 bool DangerButton(const char* label, const ImVec2& size = ImVec2(0, 0));
 // A dialog's last row: the main button (accent; disabled unless `enabled`) and Cancel, which closes the popup.

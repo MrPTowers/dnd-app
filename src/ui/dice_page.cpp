@@ -236,7 +236,7 @@ void DrawRollControls(ToolContext& ctx, DicePageState& s) {
     for (int side : sides) {
         flow(ImGui::GetFontSize() * 3.2f);
         const std::string label = "d" + std::to_string(side);
-        if (ImGui::Button(label.c_str(), ImVec2(ImGui::GetFontSize() * 3.2f, 0))) {
+        if (ui::Button(label.c_str(), ImVec2(ImGui::GetFontSize() * 3.2f, 0))) {
             s.expression = std::to_string(s.quickCount) + "d" + std::to_string(side);
             if (s.quickModifier) s.expression += (s.quickModifier > 0 ? "+" : "") + std::to_string(s.quickModifier);
             roll(ctx, s, s.expression);
@@ -402,7 +402,7 @@ void DrawMacroList(ToolContext& ctx, DicePageState& s, std::vector<dnd::DiceMacr
     for (int i = 0; i < static_cast<int>(macros.size()); ++i) {
         const auto& m = macros[static_cast<std::size_t>(i)];
         ImGui::PushID(i);
-        if (ImGui::Button((ICON_FA_DICE "  " + m.name).c_str())) {
+        if (ui::Button((ICON_FA_DICE "  " + m.name).c_str())) {
             s.expression = m.formula;
             roll(ctx, s, m.formula, m.name);
         }
@@ -455,7 +455,7 @@ void DrawMacros(ToolContext& ctx, DicePageState& s) {
     const bool valid =
         dnd::trim(s.macroFormula).rfind("[[", 0) == 0 || dnd::DiceExpression::parse(s.macroFormula, &error);
     ImGui::BeginDisabled(dnd::trim(s.macroName).empty() || !valid);
-    if (ImGui::Button(ICON_FA_PLUS "  Add")) {
+    if (ui::Button(ICON_FA_PLUS "  Add")) {
         const dnd::DiceMacro m{dnd::trim(s.macroName), dnd::trim(s.macroFormula)};
         if (s.macroScope == 1 && camp.active()) {
             s.campaignMacros.push_back(m);

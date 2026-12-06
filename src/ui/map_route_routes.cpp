@@ -120,7 +120,7 @@ dnd::PlayerJourney playerJourney(MapRouteState& s) {
 void DrawJourneyControls(MapRouteState& s) {
     const Palette& p = palette();
     if (!s.trip.active) {
-        if (ImGui::Button(ICON_FA_PERSON_HIKING "  Start journey")) {
+        if (ui::Button(ICON_FA_PERSON_HIKING "  Start journey")) {
             s.trip = {};
             s.trip.active = true;
             if (s.editing.empty()) Toast("Save the route to keep this journey between sessions", ToastKind::Info);
@@ -134,7 +134,7 @@ void DrawJourneyControls(MapRouteState& s) {
     dnd::MapPoint at;
     const dnd::JourneyPosition pos = partyPosition(s, &at);
     if (JourneyMapShown()) UpdateJourneyMap(playerJourney(s));
-    if (ImGui::Button((std::string(ICON_FA_PERSON_HIKING "  Day ") + std::to_string(s.trip.day)).c_str()))
+    if (ui::Button((std::string(ICON_FA_PERSON_HIKING "  Day ") + std::to_string(s.trip.day)).c_str()))
         ImGui::OpenPopup("##journey");
     ui::Tooltip("The journey: log, checks and end");
     ImGui::SameLine();
@@ -152,7 +152,7 @@ void DrawJourneyControls(MapRouteState& s) {
                                dnd::terrainName(terrain),
                                nav > 0 ? ("navigation DC " + std::to_string(nav)).c_str() : "no navigation check");
         }
-        if (ImGui::Button(ICON_FA_DICE_D20 "  Encounter check")) {
+        if (ui::Button(ICON_FA_DICE_D20 "  Encounter check")) {
             static dnd::Rng rng;
             const int roll = rng.uniform(1, 20);
             journeyLog(s, "encounter check d20 = " + std::to_string(roll));
@@ -160,7 +160,7 @@ void DrawJourneyControls(MapRouteState& s) {
         }
         ui::Tooltip("Roll a d20 for a random encounter; you decide what it means");
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_CAMPGROUND "  Rest a day")) {
+        if (ui::Button(ICON_FA_CAMPGROUND "  Rest a day")) {
             journeyLog(s, "rested");
             ++s.trip.day;
             ++s.pendingDays;
@@ -178,13 +178,13 @@ void DrawJourneyControls(MapRouteState& s) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
         ImGui::InputTextWithHint("##reason", "Why (encounter, detour...)", &s.trip.reason);
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_HAND "  Stop and camp")) {
+        if (ui::Button(ICON_FA_HAND "  Stop and camp")) {
             travelDay(s, s.trip.stopHours / perDay,
                       dnd::trim(s.trip.reason).empty() ? "stopped early" : dnd::trim(s.trip.reason));
             s.trip.reason.clear();
         }
         ui::Tooltip("Travel only this many hours today, then make camp");
-        if (ImGui::Button(ICON_FA_ROUTE "  Change the plan")) {
+        if (ui::Button(ICON_FA_ROUTE "  Change the plan")) {
             dnd::MapPoint party;
             const dnd::JourneyPosition here = partyPosition(s, &party);
             if (here.t > 1e-6 && here.leg + 1 < s.route.size()) { // pin the party's spot so the route ahead can change
@@ -202,20 +202,20 @@ void DrawJourneyControls(MapRouteState& s) {
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::BeginDisabled(s.trip.log.empty());
-        if (ImGui::Button(ICON_FA_BOOK "  Log to session")) {
+        if (ui::Button(ICON_FA_BOOK "  Log to session")) {
             AppendToSession("Journey: " + (s.routeName.empty() ? std::string("route") : s.routeName), s.trip.log);
         }
         ImGui::EndDisabled();
         ui::Tooltip("Add the journey log to today's session note");
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_COPY "  Copy log")) {
+        if (ui::Button(ICON_FA_COPY "  Copy log")) {
             std::string text;
             for (const auto& line : s.trip.log) text += "- " + line + "\n";
             ImGui::SetClipboardText(text.c_str());
             Toast("Journey log copied", ToastKind::Success);
         }
         ImGui::SameLine();
-        if (ImGui::Button(JourneyMapShown() ? ICON_FA_TV "  Hide from players" : ICON_FA_TV "  Show players")) {
+        if (ui::Button(JourneyMapShown() ? ICON_FA_TV "  Hide from players" : ICON_FA_TV "  Show players")) {
             if (JourneyMapShown())
                 ClearHandout();
             else
@@ -223,7 +223,7 @@ void DrawJourneyControls(MapRouteState& s) {
         }
         ui::Tooltip("Show the map on the Player View with the path travelled and the party; stops ahead stay hidden");
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_FLAG_CHECKERED "  End journey")) {
+        if (ui::Button(ICON_FA_FLAG_CHECKERED "  End journey")) {
             if (JourneyMapShown()) ClearHandout();
             s.trip = {};
             saveJourney(s);
@@ -239,7 +239,7 @@ void DrawJourneyControls(MapRouteState& s) {
 void DrawSavedRoutes(MapRouteState& s) {
     const Palette& p = palette();
     ImGui::BeginDisabled(s.route.size() < 2 || !vaultStore().ready());
-    if (ImGui::Button(s.editing.empty() ? ICON_FA_FLOPPY_DISK "  Save route" : ICON_FA_FLOPPY_DISK "  Save")) {
+    if (ui::Button(s.editing.empty() ? ICON_FA_FLOPPY_DISK "  Save route" : ICON_FA_FLOPPY_DISK "  Save")) {
         withMapInVault(s, "Routes are saved as notes next to their map", [](MapRouteState& st) { st.askSave = true; });
     }
     ImGui::EndDisabled();
@@ -248,12 +248,12 @@ void DrawSavedRoutes(MapRouteState& s) {
     ImGui::SameLine();
     const std::string label = std::string(ICON_FA_LAYER_GROUP "  Routes (") + std::to_string(s.routes.size()) + ")";
     ImGui::BeginDisabled(s.routes.empty() && s.editing.empty());
-    if (ImGui::Button(label.c_str())) ImGui::OpenPopup("##saved_routes");
+    if (ui::Button(label.c_str())) ImGui::OpenPopup("##saved_routes");
     ImGui::EndDisabled();
     ui::Tooltip("Saved routes on this map: show, edit or open them");
     ImGui::SameLine();
     ImGui::BeginDisabled(s.route.size() < 2);
-    if (ImGui::Button(ICON_FA_MOUNTAIN_SUN "  Legs")) ImGui::OpenPopup("##route_legs");
+    if (ui::Button(ICON_FA_MOUNTAIN_SUN "  Legs")) ImGui::OpenPopup("##route_legs");
     ImGui::EndDisabled();
     ui::Tooltip("Terrain and travel mode of each leg, and travel speeds");
     DrawLegsPopup(s);
@@ -294,7 +294,7 @@ void DrawSavedRoutes(MapRouteState& s) {
                     "map keeps the paint.");
         ImGui::SameLine();
         ImGui::BeginDisabled(s.places.terrain.empty() || s.route.size() < 2);
-        if (ImGui::Button("Apply to legs")) {
+        if (ui::Button("Apply to legs")) {
             beginEdit(s);
             fitLegs(s);
             for (std::size_t i = 0; i < s.legs.size(); ++i) legTerrainFromMap(s, i);

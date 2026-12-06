@@ -341,7 +341,7 @@ void DrawMoodButton(MusicState& s, std::size_t i, Flow& flow) {
     ImGui::PushStyleColor(ImGuiCol_Text, selected ? p.background : p.text);
     if (hint) ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, p.accent);
-    if (ImGui::Button(label.c_str(), ImVec2(w - shuffleWidth - ImGui::GetStyle().ItemInnerSpacing.x, h))) {
+    if (ui::Button(label.c_str(), ImVec2(w - shuffleWidth - ImGui::GetStyle().ItemInnerSpacing.x, h))) {
         s.mood = selected ? -1 : static_cast<int>(i);
         s.highlighted = -1;
     }
@@ -350,7 +350,7 @@ void DrawMoodButton(MusicState& s, std::size_t i, Flow& flow) {
     ImGui::PopStyleColor(3);
     if (hint) ui::Tooltip("Suggested: an encounter is running");
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
-    if (ImGui::Button(ICON_FA_SHUFFLE, ImVec2(shuffleWidth, h))) {
+    if (ui::Button(ICON_FA_SHUFFLE, ImVec2(shuffleWidth, h))) {
         s.mood = static_cast<int>(i);
         shuffle(s, m);
     }

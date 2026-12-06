@@ -428,7 +428,7 @@ void DrawGiveDialog(ReferencePageState& s, const dnd::ReferenceData& data) {
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    if (ui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -444,7 +444,7 @@ void DrawSearchPanel(ToolContext& ctx, ReferencePageState& s, const dnd::Referen
     const int active = activeFacetCount(facets);
     const std::string filterLabel =
         std::string(ICON_FA_FILTER "  Filters") + (active ? " (" + std::to_string(active) + ")" : "") + "###filters";
-    if (ImGui::Button(filterLabel.c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup("ref_filters");
+    if (ui::Button(filterLabel.c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup("ref_filters");
     const ImVec2 belowFilters(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 2);
     ui::Tooltip("Filter by book and by kind-specific facets. Click a value to include it, again to exclude it.\n"
                 "The search box also takes tags: school:evocation cr:5 damage:fire source:XPHB");

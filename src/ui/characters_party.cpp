@@ -46,7 +46,7 @@ void DrawLevelingControls(SheetState& s) {
                 "rolled) or double dice (the rules as written)");
     if (!s.xpLeveling || s.characters.empty()) return;
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_STAR "  Award XP")) {
+    if (ui::Button(ICON_FA_STAR "  Award XP")) {
         s.xpAward = 0;
         ImGui::OpenPopup("award_xp");
     }
@@ -76,7 +76,7 @@ void DrawLevelingControls(SheetState& s) {
             award(s.xpAward / party);
         ui::Tooltip("Divide it evenly (an encounter's XP)");
         ImGui::SameLine();
-        if (ImGui::Button(("Each gets " + std::to_string(s.xpAward)).c_str())) award(s.xpAward);
+        if (ui::Button(("Each gets " + std::to_string(s.xpAward)).c_str())) award(s.xpAward);
         ImGui::EndDisabled();
         ImGui::EndPopup();
     }
@@ -201,7 +201,7 @@ void saveAll(SheetState& s) {
 // Short rest / Long rest for the whole party, from the Party overview.
 void DrawPartyRests(SheetState& s) {
     const Palette& p = palette();
-    if (ImGui::Button(ICON_FA_MUG_HOT "  Party short rest")) ImGui::OpenPopup("party_short_rest");
+    if (ui::Button(ICON_FA_MUG_HOT "  Party short rest")) ImGui::OpenPopup("party_short_rest");
     ui::Tooltip("Everyone takes a short rest: spend hit dice for each, then pact slots and short-rest features "
                 "come back");
     if (ImGui::BeginPopup("party_short_rest")) {
@@ -236,7 +236,7 @@ void DrawPartyRests(SheetState& s) {
         ImGui::EndPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_BED "  Party long rest")) ImGui::OpenPopup("party_long_rest");
+    if (ui::Button(ICON_FA_BED "  Party long rest")) ImGui::OpenPopup("party_long_rest");
     ui::Tooltip("Everyone takes a long rest: HP, slots, features and hit dice");
     if (ImGui::BeginPopup("party_long_rest")) {
         ui::WrapText(p.textMuted, "Hit dice back on this long rest, for everyone:");
@@ -253,7 +253,7 @@ void DrawPartyRests(SheetState& s) {
                                        [](const dnd::Character& c) { return c.edition == 2024; });
         if (ui::PrimaryButton(newer ? "All of them (2024)" : "Half of them (2014)")) take(newer);
         ImGui::SameLine();
-        if (ImGui::Button(newer ? "Half of them (2014)" : "All of them (2024)")) take(!newer);
+        if (ui::Button(newer ? "Half of them (2014)" : "All of them (2024)")) take(!newer);
         ImGui::EndPopup();
     }
 }
@@ -263,12 +263,12 @@ void DrawPartyRests(SheetState& s) {
 void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
-    if (ImGui::Button(ICON_FA_KHANDA "  Add party to encounter")) AddPartyToEncounter();
+    if (ui::Button(ICON_FA_KHANDA "  Add party to encounter")) AddPartyToEncounter();
     ui::Tooltip("Adds the characters that aren't in the encounter yet. Their HP and conditions stay in step with "
                 "the tracker.");
     if (!inWindow) {
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Pop out")) s.partyWindow = true;
+        if (ui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Pop out")) s.partyWindow = true;
         ui::Tooltip("Open the party overview in its own window");
     }
     if (!s.characters.empty()) {
@@ -360,7 +360,7 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
 
 // Reset (a new secret, the old link stops working) or remove a player link.
 void DrawLinkButtons(SheetState& s, dnd::Character& c) {
-    if (ImGui::Button(ICON_FA_ROTATE "  Reset the link")) {
+    if (ui::Button(ICON_FA_ROTATE "  Reset the link")) {
         const std::string name = c.name;
         ui::RequestConfirm("Reset " + name + "'s link?", "The old link stops working; share the new one.", "Reset",
                            [name] {
@@ -373,7 +373,7 @@ void DrawLinkButtons(SheetState& s, dnd::Character& c) {
                            });
     }
     ImGui::SameLine();
-    if (ImGui::Button("Remove the link")) {
+    if (ui::Button("Remove the link")) {
         c.playerToken.clear();
         markDirty(s);
     }

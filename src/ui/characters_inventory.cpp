@@ -224,7 +224,7 @@ bool DrawItemEffectButton(SheetState& s, const dnd::Character& c, dnd::Character
     if (ImGui::BeginPopup("item_effect")) {
         EditEffectFields(draft, false);
         ImGui::Checkbox("Needs attunement", &needsAttunement);
-        if (ImGui::Button(ICON_FA_CHECK " Save")) {
+        if (ui::Button(ICON_FA_CHECK " Save")) {
             item.effect = draft;
             item.needsAttunement = needsAttunement;
             changed = true;
@@ -232,7 +232,7 @@ bool DrawItemEffectButton(SheetState& s, const dnd::Character& c, dnd::Character
         }
         if (item.effect) {
             ImGui::SameLine();
-            if (ImGui::Button(ICON_FA_TRASH " Remove the effect")) {
+            if (ui::Button(ICON_FA_TRASH " Remove the effect")) {
                 item.effect.reset();
                 changed = true;
                 ImGui::CloseCurrentPopup();
@@ -254,13 +254,13 @@ void DrawAttunement(SheetState& s, dnd::Character& c, int attuned) {
             OpenDetails(s, "item", item.name);
         ImGui::SameLine(ImGui::GetContentRegionMax().x - em * 5.5f);
         if (on) {
-            if (ImGui::Button("Unattune", ImVec2(em * 5.5f, 0))) {
+            if (ui::Button("Unattune", ImVec2(em * 5.5f, 0))) {
                 item.attuned = false;
                 markDirty(s);
             }
         } else {
             ImGui::BeginDisabled(attuned >= 3);
-            if (ImGui::Button("Attune", ImVec2(em * 5.5f, 0))) {
+            if (ui::Button("Attune", ImVec2(em * 5.5f, 0))) {
                 item.attuned = true;
                 markDirty(s);
             }
@@ -319,12 +319,12 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4);
         ImGui::Combo("##moneyCoin", &coin, coins, 5);
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_PLUS " Add")) {
+        if (ui::Button(ICON_FA_PLUS " Add")) {
             dnd::changeCoins(c.coins, coin, amount);
             markDirty(s);
         }
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_MINUS " Spend")) {
+        if (ui::Button(ICON_FA_MINUS " Spend")) {
             std::string note;
             if (dnd::changeCoins(c.coins, coin, -amount, &note)) {
                 markDirty(s);
@@ -380,7 +380,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         const char* label = ICON_FA_PRINT " Print cards";
         ui::FlowSameLine(ui::ButtonWidth(label), ImGui::GetFontSize() * 1.5f);
         ImGui::BeginDisabled(!CanPrintCards());
-        if (ImGui::Button(label)) ImGui::OpenPopup("print_item_cards");
+        if (ui::Button(label)) ImGui::OpenPopup("print_item_cards");
         ImGui::EndDisabled();
         ui::Tooltip("The items as printable cards (PDF), 2.5 x 3.5 in, nine to a page");
         if (ImGui::BeginPopup("print_item_cards")) {

@@ -85,7 +85,7 @@ void DrawSplitCoins(LootPageState& s, const dnd::LootResult& r) {
     }
     ImGui::Spacing();
     ImGui::BeginDisabled(picked.empty());
-    if (ImGui::Button(ICON_FA_COINS "  Give")) {
+    if (ui::Button(ICON_FA_COINS "  Give")) {
         const std::string extraTo = anyRemainder ? picked[static_cast<std::size_t>(s.splitExtra)] : "";
         const int saved = GiveCoinsToCharacters(picked, split.share, extraTo, split.remainder);
         if (saved > 0) {
@@ -97,7 +97,7 @@ void DrawSplitCoins(LootPageState& s, const dnd::LootResult& r) {
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -268,7 +268,7 @@ void DrawItemCard(ToolContext& ctx, LootPageState& s) {
         ui::CopyButton("copy_item", item.name, "Copy the name");
         if (vaultStore().ready()) {
             ImGui::SameLine();
-            if (ImGui::Button(ICON_FA_FILE_CIRCLE_PLUS "  Save item note")) SaveItemNote(ctx, item);
+            if (ui::Button(ICON_FA_FILE_CIRCLE_PLUS "  Save item note")) SaveItemNote(ctx, item);
             ui::Tooltip(("Creates a note in " + LayoutFolder("item")).c_str());
         }
     }
@@ -383,12 +383,12 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
-    if (ImGui::Button(ICON_FA_ROTATE "  Re-roll")) {
+    if (ui::Button(ICON_FA_ROTATE "  Re-roll")) {
         s.config = s.resultConfig;
         generate(ctx, s);
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_COPY "  Copy as text")) {
+    if (ui::Button(ICON_FA_COPY "  Copy as text")) {
         ImGui::SetClipboardText(resultAsText(r).c_str());
         Toast("Treasure copied to clipboard", ToastKind::Success);
     }
@@ -398,7 +398,7 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
         if (anyCoins) {
             ImGui::SameLine();
             ImGui::BeginDisabled(s.splitDone);
-            if (ImGui::Button(ICON_FA_COINS "  Split coins")) {
+            if (ui::Button(ICON_FA_COINS "  Split coins")) {
                 s.splitNames = CampaignCharacterNames();
                 s.splitPick.assign(s.splitNames.size(), 1);
                 s.splitExtra = 0;
@@ -410,7 +410,7 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
             DrawSplitCoins(s, r);
         }
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_BOOK_ATLAS "  Add to loot log")) {
+        if (ui::Button(ICON_FA_BOOK_ATLAS "  Add to loot log")) {
             std::vector<std::string> lines;
             const std::string text = resultAsText(r);
             std::size_t start = 0;
@@ -430,7 +430,7 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
             AddLootToLog(title, lines);
         }
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Add to session note")) {
+        if (ui::Button(ICON_FA_FEATHER_POINTED "  Add to session note")) {
             std::vector<std::string> bullets;
             const std::string text = resultAsText(r);
             std::size_t start = 0;

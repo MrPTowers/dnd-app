@@ -170,14 +170,14 @@ void DrawDdbImportDialog() {
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(busy || s.picker.busy() || !FilePicker::available());
-    if (ImGui::Button(ICON_FA_FILE_IMPORT "  Choose a JSON file..."))
+    if (ui::Button(ICON_FA_FILE_IMPORT "  Choose a JSON file..."))
         s.picker.openFile("Choose a D&D Beyond character file", "", std::vector<std::string>{"JSON", "*.json"});
     ImGui::EndDisabled();
     ui::Tooltip("If you'd rather not make the character public: open "
                 "character-service.dndbeyond.com/character/v5/character/<id> while logged in, save the page as a "
                 ".json file and pick it here.");
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
     if (busy) ImGui::TextColored(p.textMuted, "Asking D&D Beyond...");
     if (s.pending) {
         ImGui::Spacing();
@@ -187,13 +187,13 @@ void DrawDdbImportDialog() {
                            "items and notes) with the D&D Beyond version.",
                            s.pending->name.c_str());
         ImGui::PopTextWrapPos();
-        if (ImGui::Button(("Replace " + s.pending->name).c_str())) {
+        if (ui::Button(("Replace " + s.pending->name).c_str())) {
             auto c = std::move(*s.pending);
             s.pending.reset();
             save(std::move(c));
         }
         ImGui::SameLine();
-        if (ImGui::Button("Keep the current one")) s.pending.reset();
+        if (ui::Button("Keep the current one")) s.pending.reset();
     }
     if (!s.error.empty()) {
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34);

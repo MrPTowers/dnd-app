@@ -77,7 +77,7 @@ void DrawSharingHelp() {
     }
 #if defined(_WIN32)
     ImGui::BeginDisabled(task.valid());
-    if (ImGui::Button(ICON_FA_SHIELD_HALVED "  Allow through Windows Firewall"))
+    if (ui::Button(ICON_FA_SHIELD_HALVED "  Allow through Windows Firewall"))
         task = std::async(std::launch::async, [] { return dnd::allowThroughFirewall("DnD Toolbox (Player View)"); });
     ImGui::EndDisabled();
     ui::Tooltip("Adds an inbound firewall rule for this app on every network type (asks for admin rights once). "
@@ -660,7 +660,7 @@ void DrawPlayerViewControls() {
                            std::filesystem::u8path(s.handoutPath).filename().u8string().c_str());
         if (ui::PrimaryButton(ICON_FA_LIST_OL "  Back to initiative")) ClearHandout();
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_BOOK_OPEN "  Keep in their handouts")) RevealImageHandout(s.handoutPath, false);
+        if (ui::Button(ICON_FA_BOOK_OPEN "  Keep in their handouts")) RevealImageHandout(s.handoutPath, false);
         ui::Tooltip("Adds the image to the Handouts tab on every player's page");
         ImGui::SameLine();
     } else if (s.journeyShown) {
@@ -669,7 +669,7 @@ void DrawPlayerViewControls() {
         ImGui::SameLine();
     }
     ImGui::BeginDisabled(s.picker.busy() || !FilePicker::available());
-    if (ImGui::Button(ICON_FA_IMAGE "  Show an image...")) {
+    if (ui::Button(ICON_FA_IMAGE "  Show an image...")) {
         const std::string start = vaultStore().ready() ? vaultStore().index().root() : std::string();
         s.picker.openFile("Show an image to the players", start,
                           std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});

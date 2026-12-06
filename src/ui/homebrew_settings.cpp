@@ -208,7 +208,7 @@ void DrawBrowser(ToolContext& ctx) {
     ui::SearchBox("##brew_search", query, "Search by title, author or source",
                   -closeWidth - ImGui::GetStyle().ItemSpacing.x);
     ImGui::SameLine();
-    if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Close")) ImGui::CloseCurrentPopup();
 
     if (s.downloadJob.running())
         ImGui::ProgressBar(static_cast<float>(s.downloadDone) /
@@ -437,7 +437,7 @@ void DrawHomebrewSettings(ToolContext& ctx) {
     if (!s.manifest.files.empty()) {
         ImGui::SameLine();
         ImGui::BeginDisabled(busy);
-        if (ImGui::Button(ICON_FA_ROTATE "  Check for updates")) startCatalogFetch(true, true);
+        if (ui::Button(ICON_FA_ROTATE "  Check for updates")) startCatalogFetch(true, true);
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "checked weekly%s%s", s.manifest.checked > 0 ? ", last " : "",

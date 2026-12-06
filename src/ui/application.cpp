@@ -233,7 +233,7 @@ void DrawPageContent(AppState& app, Page& page, ToolContext& ctx) {
         const Palette& p = palette();
         ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 4));
         ImGui::TextColored(p.textMuted, ICON_FA_UP_RIGHT_FROM_SQUARE "  %s is open in its own window.", page.label);
-        if (ImGui::Button(ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER "  Bring it back here")) page.poppedOut = false;
+        if (ui::Button(ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER "  Bring it back here")) page.poppedOut = false;
         return;
     }
     ImGui::BeginChild(("##page_" + std::string(page.id)).c_str(), ImVec2(0, 0), ImGuiChildFlags_None);

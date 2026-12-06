@@ -163,7 +163,7 @@ void DrawGenerator(ToolContext& ctx, NamePageState& s) {
         generate(ctx, s);
     if (!s.results.empty()) {
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_XMARK "  Clear")) s.results.clear();
+        if (ui::Button(ICON_FA_XMARK "  Clear")) s.results.clear();
     }
 }
 

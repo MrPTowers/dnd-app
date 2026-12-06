@@ -175,7 +175,7 @@ void DrawControls(ToolContext& ctx, AbilityPageState& s) {
     if (ui::PrimaryButton(ICON_FA_DICE "  Roll ability scores", ImVec2(ImGui::GetFontSize() * 14, 0))) roll(ctx);
     if (s.hasResult) {
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_XMARK "  Clear")) s.hasResult = false;
+        if (ui::Button(ICON_FA_XMARK "  Clear")) s.hasResult = false;
     }
 }
 
@@ -323,7 +323,7 @@ void saveToNote(const std::string& relativePath, const dnd::AbilityScores& score
 void DrawSaveToNote(AbilityPageState& s) {
     const auto& notes = campaigns().pcNotes;
     if (!campaigns().vaultConnected()) return;
-    if (ImGui::Button(ICON_FA_FILE_EXPORT "  Save to PC note")) ImGui::OpenPopup("save_scores");
+    if (ui::Button(ICON_FA_FILE_EXPORT "  Save to PC note")) ImGui::OpenPopup("save_scores");
     ui::Tooltip("Writes str, dex, con, int, wis and cha to a PC note's properties");
     if (!ImGui::BeginPopup("save_scores")) return;
     if (notes.empty()) {
@@ -356,7 +356,7 @@ void DrawSummary(AbilityPageState& s) {
         ImGui::TextColored(left == 0 ? p.success : p.accent, ICON_FA_COINS "  %d of %d points left", left,
                            dnd::kPointBuyBudget);
         ImGui::SameLine(0, 24);
-        if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Reset")) s.pointBuy.fill(8);
+        if (ui::Button(ICON_FA_ROTATE_LEFT "  Reset")) s.pointBuy.fill(8);
         ImGui::SameLine();
         ui::CopyButton("copy_scores", summary(s), "Copy the scores");
         ImGui::SameLine();
@@ -386,12 +386,12 @@ void DrawSummary(AbilityPageState& s) {
                        vsStandard);
 
     ImGui::Spacing();
-    if (ImGui::Button(ICON_FA_ARROW_DOWN_WIDE_SHORT "  Sort high to low")) sortHighToLow(s);
+    if (ui::Button(ICON_FA_ARROW_DOWN_WIDE_SHORT "  Sort high to low")) sortHighToLow(s);
     ui::Tooltip("Put the highest score in STR, next in DEX, and so on - then drag to taste");
     ImGui::SameLine();
     if (s.method != kArray) {
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_SHUFFLE "  Rolled order")) std::iota(s.assigned.begin(), s.assigned.end(), 0);
+        if (ui::Button(ICON_FA_SHUFFLE "  Rolled order")) std::iota(s.assigned.begin(), s.assigned.end(), 0);
     }
     ImGui::SameLine();
     ui::CopyButton("copy_scores", summary(s), "Copy the scores");

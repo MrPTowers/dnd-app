@@ -171,7 +171,7 @@ void DrawWorldMaps(ToolContext& ctx) {
     if (ui::PrimaryButton(ICON_FA_ROUTE "  Plan a route")) OpenMapRoute(absolute);
     ui::Tooltip("Open this map in the route window: measure, save routes and run journeys day by day");
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_TV "  Show players")) ShowHandout(absolute);
+    if (ui::Button(ICON_FA_TV "  Show players")) ShowHandout(absolute);
     ui::Tooltip("Show the whole map in the Player View");
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_BOOK_OPEN, "Open the map's note")) OpenNoteInBrowser(ctx, m.notePath);

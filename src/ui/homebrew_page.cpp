@@ -338,21 +338,21 @@ void DrawHeader(PageState& s, WorldBrew& b) {
     const bool renamed = dnd::trim(s.title) != b.file.title() || dnd::trim(s.abbreviation) != b.file.abbreviation();
     ImGui::SameLine();
     ImGui::BeginDisabled(!renamed || dnd::trim(s.title).empty() || dnd::trim(s.abbreviation).empty());
-    if (ImGui::Button("Rename")) {
+    if (ui::Button("Rename")) {
         b.file.rename(s.title, s.abbreviation);
         if (saveFile(b)) Toast("Renamed to " + b.file.title(), ToastKind::Success);
     }
     ImGui::EndDisabled();
     ImGui::SameLine(0, 16);
     ImGui::BeginDisabled(s.importPicker.busy() || !FilePicker::available());
-    if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import..."))
+    if (ui::Button(ICON_FA_FILE_IMPORT "  Import..."))
         s.importPicker.openFile("Import a 5etools homebrew file", "", std::vector<std::string>{"JSON", "*.json"});
     ui::Tooltip("Adds the monsters, items, spells, feats, classes, species and backgrounds of a 5etools homebrew "
                 "file to your homebrew (entries with the same name are replaced).");
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(s.exportPicker.busy() || !FilePicker::available() || b.file.size() == 0);
-    if (ImGui::Button(ICON_FA_FILE_EXPORT "  Export..."))
+    if (ui::Button(ICON_FA_FILE_EXPORT "  Export..."))
         s.exportPicker.saveFile("Export your homebrew", b.file.title() + ".json",
                                 std::vector<std::string>{"JSON", "*.json"});
     ui::Tooltip("Saves your homebrew as a 5etools homebrew file to share or load elsewhere.");
@@ -505,7 +505,7 @@ void DrawEditor(ToolContext& ctx, PageState& s, WorldBrew& b) {
     const bool saved = e.index >= 0 && e.index < static_cast<int>(b.file.entries(e.prop).size());
     if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save")) saveEntry(s, false);
     ImGui::SameLine();
-    if (saved && ImGui::Button(ICON_FA_TRASH "  Delete")) {
+    if (saved && ui::Button(ICON_FA_TRASH "  Delete")) {
         const std::string name = b.file.entries(e.prop)[static_cast<std::size_t>(e.index)].value("name", "");
         ui::RequestConfirm("Delete " + name + "?",
                            e.prop == "monster" ? "It's removed from your homebrew file, and its stat block note is "
@@ -522,7 +522,7 @@ void DrawEditor(ToolContext& ctx, PageState& s, WorldBrew& b) {
                            });
     }
     if (saved) ImGui::SameLine();
-    if (ImGui::Button("Close")) {
+    if (ui::Button("Close")) {
         e = Editor{};
         return;
     }
@@ -612,7 +612,7 @@ void DrawKind(ToolContext& ctx, PageState& s, WorldBrew& b, int k) {
     ImGui::TableNextColumn();
     // New: from scratch or from an existing entry (and, for items, a generic variant).
     const std::string word = singular(prop);
-    if (ImGui::Button((ICON_FA_PLUS "  New " + word + "...").c_str())) ImGui::OpenPopup("new_entry");
+    if (ui::Button((ICON_FA_PLUS "  New " + word + "...").c_str())) ImGui::OpenPopup("new_entry");
     ImGui::SetNextWindowPos(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 2), ImGuiCond_Appearing);
     if (ImGui::BeginPopup("new_entry")) {
         const float wrap = ImGui::GetFontSize() * 22;

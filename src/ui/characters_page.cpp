@@ -284,8 +284,8 @@ void DrawList(SheetState& s) {
     }
     if (s.characters.empty()) ImGui::TextColored(p.textMuted, "No characters yet.");
     ImGui::Spacing();
-    if (ImGui::Button(ICON_FA_USER_PLUS "  New character", ImVec2(-1, 0))) newCharacter(s);
-    if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import from D&D Beyond", ImVec2(-1, 0))) OpenDdbImport();
+    if (ui::Button(ICON_FA_USER_PLUS "  New character", ImVec2(-1, 0))) newCharacter(s);
+    if (ui::Button(ICON_FA_FILE_IMPORT "  Import from D&D Beyond", ImVec2(-1, 0))) OpenDdbImport();
     DrawInviteButton(s);
 }
 
@@ -397,10 +397,10 @@ void DrawPcNotePrompt(SheetState& s) {
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(s.pcPromptLink < 0);
-        if (ImGui::Button(ICON_FA_LINK "  Link")) link(store.pcNotes[static_cast<std::size_t>(s.pcPromptLink)].title);
+        if (ui::Button(ICON_FA_LINK "  Link")) link(store.pcNotes[static_cast<std::size_t>(s.pcPromptLink)].title);
         ImGui::EndDisabled();
     }
-    if (ImGui::Button("Skip")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Skip")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -530,7 +530,7 @@ void DrawBuilderCard(SheetState& s, dnd::Character& c) {
         ImGui::Spacing();
         DrawPlayerLink(s, c);
         ImGui::Spacing();
-        if (ImGui::Button("Fill it in by hand instead")) {
+        if (ui::Button("Fill it in by hand instead")) {
             c.buildState.clear();
             c.buildNote.clear();
             c.buildDraft.clear();
@@ -556,7 +556,7 @@ void DrawBuilderCard(SheetState& s, dnd::Character& c) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
         ImGui::InputTextWithHint("##sendback_note", "What to change (optional)", &note);
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_ROTATE_LEFT "  Send back")) {
+        if (ui::Button(ICON_FA_ROTATE_LEFT "  Send back")) {
             c.buildState = "building";
             c.buildNote = dnd::trim(note);
             note.clear();
@@ -602,7 +602,7 @@ void DrawHomeParty(ToolContext& ctx) {
     if (s.generation != campaigns().generation && !s.dirty) reload(s);
     if (s.characters.empty()) {
         ImGui::TextColored(p.textMuted, "No characters yet.");
-        if (ImGui::Button(ICON_FA_USER_PLUS "  New character")) ctx.navigate("characters");
+        if (ui::Button(ICON_FA_USER_PLUS "  New character")) ctx.navigate("characters");
         return;
     }
     const float em = ImGui::GetFontSize();

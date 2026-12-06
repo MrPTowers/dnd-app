@@ -142,10 +142,10 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
         advanceClock(ctx, s, 1440LL * days);
         s.inDowntime = was;
     };
-    if (ImGui::Button("+1 day")) pass(1);
+    if (ui::Button("+1 day")) pass(1);
     ui::Tooltip("A day of downtime passes on the clock, and every project gets a day of work");
     ImGui::SameLine();
-    if (ImGui::Button("+1 workweek")) pass(5);
+    if (ui::Button("+1 workweek")) pass(5);
     ui::Tooltip("Five days of downtime (Xanathar's workweek)");
     ImGui::EndDisabled();
 

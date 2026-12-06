@@ -229,7 +229,7 @@ void DrawDataSettings(ToolContext&) {
         ImGui::ProgressBar(st.state == State::Checking ? -1.0f * static_cast<float>(ImGui::GetTime()) : fraction,
                            ImVec2(-cancelWidth - style.ItemSpacing.x, 0), label.c_str());
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_XMARK "  Cancel")) updater.cancel();
+        if (ui::Button(ICON_FA_XMARK "  Cancel")) updater.cancel();
     } else {
         const bool have = HasDownloadedData();
         if (ui::PrimaryButton(have ? ICON_FA_ROTATE "  Check for updates" : ICON_FA_DOWNLOAD "  Download 5etools data"))
@@ -261,7 +261,7 @@ void DrawDataSettings(ToolContext&) {
     ui::Tooltip(("Reading from " + store.path() + "\nRelative paths are inside the app's assets/ folder").c_str());
     ImGui::SameLine();
     ImGui::BeginDisabled(!dialogsAvailable() || folderDialog().busy());
-    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse")) folderDialog().selectFolder("Choose the 5etools data folder");
+    if (ui::Button(ICON_FA_FOLDER_OPEN "  Browse")) folderDialog().selectFolder("Choose the 5etools data folder");
     ImGui::EndDisabled();
     if (!dialogsAvailable()) ui::Tooltip("No native dialog tool found (install zenity or kdialog on Linux)");
     ImGui::SameLine();

@@ -350,7 +350,7 @@ void DrawImportModal(SpellPageState& s, FiveToolsStore& store) {
     ImportState& im = s.import;
     if (!store.hasSpells()) {
         ui::EmptyState(ICON_FA_DATABASE, "No 5etools spell data loaded. Set it up in Settings.");
-        if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+        if (ui::Button("Close")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
         return;
     }
@@ -468,7 +468,7 @@ void DrawImportModal(SpellPageState& s, FiveToolsStore& store) {
     if (ui::DangerButton("Replace list")) importSelected(true);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -510,7 +510,7 @@ void DrawSpellPage(ToolContext& ctx) {
     ui::BeginCard("known", "Spell list", ICON_FA_BOOK, height);
     DrawListPicker(s);
     DrawAddField(s, ctx.data);
-    if (ImGui::Button(ICON_FA_FILE_IMPORT "  Import from 5etools", ImVec2(-FLT_MIN, 0))) {
+    if (ui::Button(ICON_FA_FILE_IMPORT "  Import from 5etools", ImVec2(-FLT_MIN, 0))) {
         ctx.data.ensureReady();
         ImGui::OpenPopup("Import spells from 5etools");
     }

@@ -229,7 +229,7 @@ void DrawEditor(TablesPageState& s) {
     ImGui::EndDisabled();
     ui::Tooltip(("Saved as a note in " + folder).c_str());
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
     if (!vaultStore().ready()) ImGui::TextColored(palette().warning, "Connect your Obsidian vault to save tables.");
     ImGui::EndPopup();
 }
@@ -309,7 +309,7 @@ void DrawSelected(ToolContext& ctx, TablesPageState& s) {
                        t->origin == "vault" ? t->source.c_str() : ("5etools " + t->source).c_str());
     if (ui::PrimaryButton((std::string(ICON_FA_DICE "  Roll d") + std::to_string(t->die)).c_str())) roll(ctx, s, *t);
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_DICE "  Roll 3")) {
+    if (ui::Button(ICON_FA_DICE "  Roll 3")) {
         for (int i = 0; i < 3; ++i) roll(ctx, s, *t);
     }
     if (ImGui::CollapsingHeader("Rows")) {
@@ -340,7 +340,7 @@ void DrawResults(ToolContext& ctx, TablesPageState& s) {
         ui::WrapText(p.textMuted, "Rolls collect here. Lock the ones you like and reroll the rest.");
         return;
     }
-    if (ImGui::Button(ICON_FA_ROTATE "  Reroll unlocked")) {
+    if (ui::Button(ICON_FA_ROTATE "  Reroll unlocked")) {
         for (auto& line : s.results)
             if (!line.locked)
                 if (const auto* t = findByKey(s, line.tableKey)) line.result = dnd::rollTable(*t, ctx.rng, resolver(s));
@@ -352,11 +352,11 @@ void DrawResults(ToolContext& ctx, TablesPageState& s) {
     ui::CopyButton("copy_results", text, "Copy as markdown");
     if (vaultStore().ready()) {
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_FILE_CIRCLE_PLUS "  Save as note")) SaveResults(s);
+        if (ui::Button(ICON_FA_FILE_CIRCLE_PLUS "  Save as note")) SaveResults(s);
         ui::Tooltip(("Saved in " + LayoutFolder("generated")).c_str());
     }
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_BROOM "  Clear unlocked"))
+    if (ui::Button(ICON_FA_BROOM "  Clear unlocked"))
         s.results.erase(
             std::remove_if(s.results.begin(), s.results.end(), [](const ResultLine& l) { return !l.locked; }),
             s.results.end());

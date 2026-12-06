@@ -180,7 +180,7 @@ void DrawEncounters(ToolContext& ctx, WorldPageState& s) {
                         g.group.monster->challenge + ")");
         ImGui::PopID();
     }
-    if (ImGui::Button(ICON_FA_KHANDA "  Send to the tracker")) {
+    if (ui::Button(ICON_FA_KHANDA "  Send to the tracker")) {
         for (const auto& g : s.groups) AddMonsterToEncounter(ctx, g.group.monster->key(), g.group.count);
     }
     SaveButton("enc_save", "Encounter - " + (biome.empty() ? std::string("any biome") : biome), lines);
@@ -212,7 +212,7 @@ void DrawWeather(ToolContext& ctx, WorldPageState& s) {
     }
     if (!s.days.empty()) {
         ImGui::SameLine();
-        if (ImGui::Button("Restart")) s.days.clear();
+        if (ui::Button("Restart")) s.days.clear();
     }
     if (s.days.empty()) return;
     const auto& today = s.days.back();
@@ -261,7 +261,7 @@ void RollOddity(ToolContext& ctx, WorldPageState& s, const char* name) {
 void DrawOddities(ToolContext& ctx, WorldPageState& s) {
     if (ui::PrimaryButton(ICON_FA_WAND_SPARKLES "  Wild magic surge")) RollOddity(ctx, s, "Wild Magic Surge");
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_GEM "  Trinket")) RollOddity(ctx, s, "Trinkets");
+    if (ui::Button(ICON_FA_GEM "  Trinket")) RollOddity(ctx, s, "Trinkets");
     ImGui::SameLine();
     ImGui::TextColored(palette().textMuted, "%s tables", settings().rulesEdition == 2024 ? "2024" : "2014");
     if (!s.oddities.empty()) {
@@ -301,14 +301,14 @@ void DrawNames(ToolContext& ctx, WorldPageState& s) {
             }
         }
     };
-    if (ImGui::Button(ICON_FA_BEER_MUG_EMPTY "  Tavern")) add("Tavern", dnd::tavernName(s.lists, ctx.rng));
+    if (ui::Button(ICON_FA_BEER_MUG_EMPTY "  Tavern")) add("Tavern", dnd::tavernName(s.lists, ctx.rng));
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_STORE "  Shop"))
+    if (ui::Button(ICON_FA_STORE "  Shop"))
         add("Shop", dnd::generateShopName(static_cast<dnd::ShopKind>(ctx.rng.uniform(0, 6)), ctx.rng));
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_CITY "  Settlement")) add("Settlement", dnd::settlementName(s.lists, ctx.rng));
+    if (ui::Button(ICON_FA_CITY "  Settlement")) add("Settlement", dnd::settlementName(s.lists, ctx.rng));
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_COMMENTS "  Rumor")) add("Rumor", s.lists.pick("rumor", ctx.rng));
+    if (ui::Button(ICON_FA_COMMENTS "  Rumor")) add("Rumor", s.lists.pick("rumor", ctx.rng));
     std::vector<std::string> lines;
     int remove = -1;
     for (std::size_t i = 0; i < s.names.size(); ++i) {
@@ -332,7 +332,7 @@ void DrawNames(ToolContext& ctx, WorldPageState& s) {
 
     ImGui::Spacing();
     ui::SectionLabel("Plot hook");
-    if (ImGui::Button(ICON_FA_DICE "  Hook")) {
+    if (ui::Button(ICON_FA_DICE "  Hook")) {
         const dnd::PlotHook fresh = dnd::plotHook(s.lists, ctx.rng);
         if (!s.hasHook || !s.hookLocks[0]) s.hook.patron = fresh.patron;
         if (!s.hasHook || !s.hookLocks[1]) s.hook.task = fresh.task;

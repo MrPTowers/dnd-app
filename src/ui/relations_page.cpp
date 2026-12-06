@@ -160,7 +160,7 @@ void DrawRelationsPage(ToolContext& ctx) {
     ImGui::Checkbox("NPCs without links", &s.showLonely);
     if (s.layoutFor[0] != s.showUntyped || s.layoutFor[1] != s.showLonely) relayout(s);
     ImGui::SameLine();
-    if (ImGui::Button(ICON_FA_EXPAND "  Fit")) {
+    if (ui::Button(ICON_FA_EXPAND "  Fit")) {
         s.pan = {0, 0};
         s.zoom = 1.0f;
     }

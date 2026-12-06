@@ -41,7 +41,7 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
         // The rolls these rules have.
         const auto rollButton = [&](const std::string& what, int bonus) {
             ImGui::Spacing();
-            if (ImGui::Button((ICON_FA_DICE_D20 " Roll " + what + " " + signedText(bonus)).c_str()))
+            if (ui::Button((ICON_FA_DICE_D20 " Roll " + what + " " + signedText(bonus)).c_str()))
                 roll(c, what, d20(bonus));
             ui::Tooltip(kAdvantageTip + 1);
         };

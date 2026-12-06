@@ -164,11 +164,11 @@ float ButtonWidth(const char* label) {
 
 bool FitButton(const char* label, float width) {
     if (width <= 0.0f) width = ImGui::GetContentRegionAvail().x;
-    if (ButtonWidth(label) <= width) return ImGui::Button(label, ImVec2(width, 0));
+    if (ButtonWidth(label) <= width) return Button(label, ImVec2(width, 0));
     // Draw the label ourselves, cut with "...", on a button with no visible label of its own.
     const char* end = ImGui::FindRenderedTextEnd(label);
     const std::string id = std::string("##") + label;
-    const bool pressed = ImGui::Button(id.c_str(), ImVec2(width, 0));
+    const bool pressed = Button(id.c_str(), ImVec2(width, 0));
     const ImVec2 pad = ImGui::GetStyle().FramePadding;
     const ImVec2 lo(ImGui::GetItemRectMin().x + pad.x, ImGui::GetItemRectMin().y + pad.y);
     const ImVec2 hi(ImGui::GetItemRectMax().x - pad.x, ImGui::GetItemRectMax().y - pad.y);
@@ -317,13 +317,54 @@ void EndPanel(bool highlight) {
 
 // ---- Buttons ---------------------------------------------------------------------------
 
+float Ease(ImGuiID id, float target) {
+    ImGuiStorage* storage = ImGui::GetStateStorage();
+    float* value = storage->GetFloatRef(id, target);
+    if (!settings().animations) {
+        *value = target;
+        return target;
+    }
+    // Exponential approach: about 98% of the way in ds::kMotionNormal.
+    const float rate = 1.0f - std::exp(-ImGui::GetIO().DeltaTime * 4.0f / ds::kMotionNormal);
+    *value += (target - *value) * rate;
+    if (std::fabs(target - *value) < 0.002f) *value = target;
+    return *value;
+}
+
+bool Button(const char* label, const ImVec2& size) {
+    // ImGui::Button lays out, handles input and draws the label with a clear frame; the eased frame goes behind it
+    // on a lower draw channel.
+    ImGuiStyle& style = ImGui::GetStyle();
+    const ImVec4 rest = style.Colors[ImGuiCol_Button], hover = style.Colors[ImGuiCol_ButtonHovered],
+                 press = style.Colors[ImGuiCol_ButtonActive];
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImDrawListSplitter splitter;
+    splitter.Split(draw, 2);
+    splitter.SetCurrentChannel(draw, 1);
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
+    const bool clicked = ImGui::Button(label, size);
+    ImGui::PopStyleColor(3);
+    const ImGuiID id = ImGui::GetItemID();
+    const bool active = ImGui::IsItemActive();
+    const float h = Ease(id, ImGui::IsItemHovered() || active ? 1.0f : 0.0f);
+    const float a = Ease(ImHashStr("press", 0, id), active ? 1.0f : 0.0f);
+    const ImVec4 color = Mix(Mix(rest, hover, h), press, a);
+    splitter.SetCurrentChannel(draw, 0);
+    draw->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(color),
+                        style.FrameRounding);
+    splitter.Merge(draw);
+    return clicked;
+}
+
 bool PrimaryButton(const char* label, const ImVec2& size) {
     const Palette& p = palette();
     ImGui::PushStyleColor(ImGuiCol_Button, p.accent);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, p.accentHover);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, p.accentActive);
     ImGui::PushStyleColor(ImGuiCol_Text, p.onAccent);
-    const bool clicked = ImGui::Button(label, size);
+    const bool clicked = Button(label, size);
     ImGui::PopStyleColor(4);
     return clicked;
 }
@@ -333,7 +374,7 @@ bool DialogButtons(const char* okLabel, bool enabled, bool alsoOk) {
     const bool ok = PrimaryButton(okLabel) || alsoOk;
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    if (Button("Cancel")) ImGui::CloseCurrentPopup();
     return ok;
 }
 
@@ -342,7 +383,7 @@ bool DangerButton(const char* label, const ImVec2& size) {
     ImGui::PushStyleColor(ImGuiCol_Button, WithAlpha(p.danger, 0.20f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, WithAlpha(p.danger, 0.35f));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, WithAlpha(p.danger, 0.50f));
-    const bool clicked = ImGui::Button(label, size);
+    const bool clicked = Button(label, size);
     ImGui::PopStyleColor(3);
     return clicked;
 }
@@ -361,7 +402,7 @@ void DrawCenteredIcon(const char* icon, const ImVec2& min, const ImVec2& max, Im
 bool IconOnlyButton(const char* icon, const char* id, ImVec2 size) {
     if (size.x <= 0) size.x = ImGui::GetFrameHeight();
     if (size.y <= 0) size.y = ImGui::GetFrameHeight();
-    const bool clicked = ImGui::Button(id, size);
+    const bool clicked = Button(id, size);
     // GetColorU32 includes the style alpha, so disabled buttons dim their icon too.
     DrawCenteredIcon(icon, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_Text));
     return clicked;
@@ -427,7 +468,7 @@ bool SegmentedControl(const char* id, const char* const labels[], int count, int
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, selected ? p.accentActive : hover);
         ImGui::PushStyleColor(ImGuiCol_Text, selected ? p.onAccent : p.text);
         ImGui::PushID(i);
-        if (ImGui::Button(labels[i], ImVec2(segment, 0)) && !selected) {
+        if (Button(labels[i], ImVec2(segment, 0)) && !selected) {
             *index = i;
             changed = true;
         }
@@ -618,7 +659,7 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons, 
         char text[8];
         std::snprintf(text, sizeof(text), "%+d", step);
         ImGui::PushStyleColor(ImGuiCol_Text, step < 0 ? p.danger : p.success);
-        if (ImGui::Button(text, ImVec2(ImGui::GetFontSize() * 2.0f, 0))) delta = step;
+        if (Button(text, ImVec2(ImGui::GetFontSize() * 2.0f, 0))) delta = step;
         ImGui::PopStyleColor();
     }
     ImGui::PopStyleVar();
@@ -752,7 +793,7 @@ void DrawConfirmDialog() {
         ImGui::Spacing();
         const float bw = ImGui::GetFontSize() * 7;
         ImGui::SetCursorPosX(ImGui::GetWindowWidth() - bw * 2 - ImGui::GetStyle().ItemSpacing.x - 20.0f);
-        if (ImGui::Button("Cancel", ImVec2(bw, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        if (Button("Cancel", ImVec2(bw, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
         ImGui::SameLine();
         if (DangerButton(r.confirmLabel.c_str(), ImVec2(bw, 0))) {
             if (r.onConfirm) r.onConfirm();

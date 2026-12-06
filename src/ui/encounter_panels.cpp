@@ -69,7 +69,7 @@ void DrawRewards(EncounterPageState& s, ToolContext& ctx) {
     ImGui::SameLine();
     if (ui::SegmentedControl("##hoard", kinds, 2, &kind)) s.rewardHoard = kind == 1;
     ImGui::SameLine();
-    if (ImGui::Button(s.rewardTitle.empty() ? ICON_FA_COINS "  Roll loot" : ICON_FA_ROTATE "  Reroll")) {
+    if (ui::Button(s.rewardTitle.empty() ? ICON_FA_COINS "  Roll loot" : ICON_FA_ROTATE "  Reroll")) {
         s.rewardTitle = RollLootForEncounter(ctx, s.rewardTier, s.rewardHoard, s.rewardLines);
         s.rewardLogged = false;
     }
@@ -130,7 +130,7 @@ void DrawCombatSummary(EncounterPageState& s, ToolContext& ctx) {
         lines.push_back("- XP: " + std::to_string(sum.xpTotal) +
                         (sum.pcs > 0 ? " (" + std::to_string(sum.xpEach) + " each)" : ""));
     if (campaigns().active()) {
-        if (ImGui::Button(ICON_FA_FEATHER_POINTED "  Add to session note")) {
+        if (ui::Button(ICON_FA_FEATHER_POINTED "  Add to session note")) {
             auto all = CombatSummaryLines(); // party HP, conditions, loot
             all.insert(all.begin(), lines.begin(), lines.end());
             all.erase(std::remove_if(all.begin() + static_cast<std::ptrdiff_t>(lines.size()), all.end(),
@@ -146,7 +146,7 @@ void DrawCombatSummary(EncounterPageState& s, ToolContext& ctx) {
     for (const auto& l : lines) text += l + "\n";
     ui::CopyButton("copy_summary", text, "Copy the summary");
     ImGui::SameLine();
-    if (ImGui::Button("Dismiss")) s.summary.reset();
+    if (ui::Button("Dismiss")) s.summary.reset();
     if (s.summary) DrawRewards(s, ctx);
     ui::EndCard();
     ImGui::Spacing();
@@ -350,10 +350,10 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
         ImGui::TextColored(p.textMuted, empty ? "Add combatants above, roll initiative, then start combat."
                                               : "Roll initiative (or type it in), then start combat.");
         ImGui::BeginDisabled(empty);
-        if (ImGui::Button(ICON_FA_DICE_D20 "  Roll initiative (all)")) e.rollInitiative(ctx.rng, true);
+        if (ui::Button(ICON_FA_DICE_D20 "  Roll initiative (all)")) e.rollInitiative(ctx.rng, true);
         ui::Tooltip("Rolls d20 + modifier for everyone and sorts");
         ImGui::SameLine();
-        if (ImGui::Button(ICON_FA_DICE_D20 "  Roll for NPCs only")) e.rollInitiative(ctx.rng, false);
+        if (ui::Button(ICON_FA_DICE_D20 "  Roll for NPCs only")) e.rollInitiative(ctx.rng, false);
         ui::Tooltip("Keep the players' own rolls");
         ImGui::SameLine();
         if (ui::PrimaryButton(ICON_FA_PLAY "  Start combat")) {
@@ -395,7 +395,7 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
                     ImGui::GetCursorPosX() - ImGui::GetStyle().WindowPadding.x + 16.0f);
     ImGui::BeginGroup();
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.8f));
-    if (ImGui::Button(ICON_FA_BACKWARD "  Previous", ImVec2(bw, 0))) e.previousTurn();
+    if (ui::Button(ICON_FA_BACKWARD "  Previous", ImVec2(bw, 0))) e.previousTurn();
     ui::Tooltip(ShortcutLabel("encounter.previous").c_str());
     ImGui::SameLine();
     if (ui::PrimaryButton("Next turn  " ICON_FA_FORWARD, ImVec2(bw, 0))) advanceTurn(s);
