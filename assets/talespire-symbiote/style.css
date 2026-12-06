@@ -1,7 +1,7 @@
-:root { --bg: #1e1b18; --surface: #2a2520; --border: #5a4e3e; --text: #e8dcc4; --muted: #b8ab92;
-        --accent: #d4a94a; --ok: #6aa84f; --bad: #c0392b; }
+:root { --bg: #101215; --surface: #191c21; --border: #3b414b; --text: #ebe8e1; --muted: #9aa0a8;
+        --accent: #dcaa48; --ok: #5cc28a; --bad: #e2605a; } /* the app's charcoal theme (#222) */
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 Inter, system-ui, sans-serif; }
 header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
 header h1 { font-size: 15px; margin: 0; color: var(--accent); flex: 1; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
@@ -34,7 +34,7 @@ button.link { background: none; border: 0; color: var(--muted); text-decoration:
          font: inherit; font-size: 12px; cursor: pointer; }
 .results { margin: 4px 0 10px; }
 .results button { display: block; width: 100%; text-align: left; margin-top: 3px; }
-.banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #4a1f1a;
+.banner { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #3a1d1c;
           border-bottom: 1px solid var(--bad); }
 .banner span { flex: 1; }
 h2 { font-size: 16px; margin: 4px 0; color: var(--accent); }
@@ -56,4 +56,4 @@ h3 { font-size: 13px; margin: 12px 0 4px; color: var(--accent); text-transform: 
 .attack { display: flex; gap: 4px; align-items: center; margin: 4px 0; }
 .attack .main { flex: 1; text-align: left; }
 .rollable { color: var(--accent); cursor: pointer; text-decoration: underline dotted; }
-.warn { color: #e0a040; }
+.warn { color: #e9a640; }

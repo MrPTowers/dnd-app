@@ -1,17 +1,17 @@
-:root { --bg: #16120f; --surface: #221c17; --border: #3a3027; --text: #efe6d4; --muted: #9c8f7c; --accent: #d4a548;
-        --bad: #d9534f; }
+:root { --bg: #101215; --surface: #191c21; --border: #3b414b; --text: #ebe8e1; --muted: #9aa0a8; --accent: #dcaa48;
+        --bad: #e2605a; } /* the app's charcoal theme (#222) */
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 Inter, system-ui, sans-serif; }
 main { padding: 16px; max-width: 40em; }
-h1 { font-family: Georgia, serif; color: var(--accent); font-size: 20px; margin: 0 0 8px; }
+h1 { font-family: Cinzel, Georgia, serif; color: var(--accent); font-size: 20px; margin: 0 0 8px; }
 p { color: var(--muted); }
 code { color: var(--text); }
 label { display: block; margin: 12px 0 4px; }
 input { width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface);
         color: var(--text); font: inherit; }
 button.primary { margin-top: 10px; padding: 7px 14px; border: 0; border-radius: 6px; background: var(--accent);
-                 color: #1b140c; font: inherit; font-weight: 600; cursor: pointer; }
+                 color: #17130a; font: inherit; font-weight: 600; cursor: pointer; }
 button.link { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer;
               font: inherit; padding: 0; }
 .hidden { display: none !important; }
