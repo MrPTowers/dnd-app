@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.11 - 2026-12-05
+
+- Under the hood (nothing changes in use): the "Route on a map" window (1654 lines) is split the same way. `map_route_window.cpp` keeps the window and loading and saving maps, places and routes; the code moves, as it was, to `map_route_canvas.cpp` (the map: zoom, pan, clicks, drawn routes), `map_route_routes.cpp` (travelling a route day by day and the saved routes list) and `map_route_popups.cpp` (naming a place, the legs, the map's distance). Shared state is in `map_route_internal.h` (namespace `MyApp::mr`) (#326).
+
 ## 0.44.10 - 2026-12-05
 
 - Under the hood (nothing changes in use): the Encounter page (2688 lines) is split the same way. `encounter_page.cpp` keeps the page, the turn order, damage and the functions other pages call; the code moves, as it was, to `encounter_add.cpp` (adding monsters, vault stat blocks, the add form and saved encounters), `encounter_rows.cpp` (the tracker's rows: status, conditions, HP, death saves, the row menu, drag to reorder), `encounter_panels.cpp` (rewards and the combat summary, the log, the add bar, difficulty, the turn banner) and `encounter_talespire.cpp` (following TaleSpire's initiative and what the Symbiote is sent). Shared state is in `encounter_page_internal.h` (namespace `MyApp::enc`) (#326).
