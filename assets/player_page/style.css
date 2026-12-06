@@ -69,6 +69,10 @@ input[type=number] { width:5.5em; }
 input.search { width:100%; }
 .pip { width:1.6em; height:1.6em; padding:0; border-radius:50%; }
 .pip.on { background:var(--accent); border-color:var(--accent); }
+/* Spent: an empty ring, like the app. */
+.pip:not(.on) { background:transparent; border:1.5px solid var(--frame); }
+/* Native checkboxes and radios in the theme's gold, a touch larger than the browser's default. */
+input[type=checkbox], input[type=radio] { accent-color:var(--accent); width:1.1em; height:1.1em; vertical-align:-.15em; }
 .skills { columns:2 13em; column-gap:16px; }
 .skill { display:flex; justify-content:space-between; align-items:center; width:100%; padding:2px 6px; break-inside:avoid; }
 .skill .mark { display:inline-block; width:1.1em; font-size:.75em; color:var(--accent); }
