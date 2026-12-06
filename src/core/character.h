@@ -240,6 +240,10 @@ struct CharacterSnapshot {
     std::string time;    // "2026-12-05 21:40"
     std::string label;   // "Before level 5"
     std::string changes; // what changed since: "Wizard 4 -> 5; max HP 24 -> 31" ("" = nothing)
+    // A level-up snapshot's ("Before level N") class-related parts as JSON, for Manage character's level down:
+    // {"level":N,"classes":[...],"maxHp","abilities","features":[{"name","source"}],"spells":[names],
+    // "resources":[{"name","max"}],"slotsMax","pactSlots","pactLevel"} ("" for other snapshots).
+    std::string before;
 };
 
 struct Character {

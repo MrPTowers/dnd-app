@@ -908,6 +908,30 @@ std::optional<Character> loadSnapshot(const std::string& file) {
     return characterFromJson(*text);
 }
 
+namespace {
+// What level down needs from a "Before level N" snapshot (see CharacterSnapshot::before).
+std::string levelSnapshotPart(const Character& snap, const std::string& label) {
+    json out{{"level", std::atoi(label.c_str() + 13)},
+             {"maxHp", snap.maxHp},
+             {"abilities", snap.abilities},
+             {"slotsMax", snap.slotsMax},
+             {"pactSlots", snap.pactSlots},
+             {"pactLevel", snap.pactLevel}};
+    json classes = json::array();
+    for (const auto& k : snap.classes)
+        classes.push_back({{"name", k.name}, {"subclass", k.subclass}, {"level", k.level}, {"hitDie", k.hitDie}});
+    out["classes"] = classes;
+    json features = json::array(), spells = json::array(), resources = json::array();
+    for (const auto& f : snap.features) features.push_back({{"name", f.name}, {"source", f.source}});
+    for (const auto& x : snap.spells) spells.push_back(x.name);
+    for (const auto& r : snap.resources) resources.push_back({{"name", r.name}, {"max", r.max}});
+    out["features"] = features;
+    out["spells"] = spells;
+    out["resources"] = resources;
+    return out.dump();
+}
+} // namespace
+
 std::vector<CharacterSnapshot> listSnapshots(const Character& c) {
     std::vector<CharacterSnapshot> out;
     const std::string folder = snapshotFolder(c);
@@ -928,6 +952,7 @@ std::vector<CharacterSnapshot> listSnapshots(const Character& c) {
         }
         if (s.time.empty()) s.time = entry.path().stem().u8string();
         s.changes = compareCharacters(*snap, c);
+        if (s.label.rfind("Before level ", 0) == 0) s.before = levelSnapshotPart(*snap, s.label);
         out.push_back(std::move(s));
     }
     std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.time > b.time; });

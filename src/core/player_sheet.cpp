@@ -249,10 +249,14 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
              return d;
          }()},
         {"snapshots",
-         [&c] {
+         [&c, owner] {
              json list = json::array();
-             for (const auto& s : c.snapshots)
-                 list.push_back({{"time", s.time}, {"label", s.label}, {"changes", s.changes}});
+             for (const auto& s : c.snapshots) {
+                 json e{{"time", s.time}, {"label", s.label}, {"changes", s.changes}};
+                 // A level-up snapshot's class parts, for level down on the owner's page.
+                 if (owner && !s.before.empty()) e["before"] = json::parse(s.before, nullptr, false);
+                 list.push_back(e);
+             }
              return list;
          }()},
         {"settings",

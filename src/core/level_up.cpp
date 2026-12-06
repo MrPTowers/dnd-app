@@ -209,7 +209,8 @@ json classJson(const ReferenceData& data, const RefEntry& entry, int maxLevel) {
                  {"caster", metaCaster(n.meta)},
                  {"features", features(n.children, maxLevel)}};
         const json meta = n.meta.empty() ? json() : json::parse(n.meta, nullptr, false);
-        // Its picks (Maneuvers...) and the names of its always-prepared spells (gone when it's swapped out).
+        // Its picks (Maneuvers...) and its always-prepared spells with the class level each comes at (they go
+        // when it's swapped out or the level is lost).
         if (meta.is_object() && meta.contains("options")) sub["options"] = meta["options"];
         if (meta.is_object() && meta.contains("spells") && meta["spells"].is_array()) {
             json names = json::array();
@@ -222,7 +223,7 @@ json classJson(const ReferenceData& data, const RefEntry& entry, int maxLevel) {
                             spell = spell.substr(0, spell.find('|'));
                             spell = spell.substr(0, spell.find('#'));
                             const RefEntry* sp = data.find(RefKind::Spell, spell, "", e.edition() == 2024);
-                            names.push_back(sp ? sp->name : spell);
+                            names.push_back({{"name", sp ? sp->name : spell}, {"level", leadingNumber(lvl, 1)}});
                         }
             }
             sub["spells"] = names;

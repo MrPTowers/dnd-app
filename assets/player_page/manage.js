@@ -1,7 +1,7 @@
 // Player page: Manage character (#352), like D&D Beyond's manage view. Sections across the top (Class for now);
 // every change applies at once: a snapshot first ("Before <change>"), then one edit, which the DM sees under
 // Player changes and can undo. Level up is one action inside it (builder.js, levelUpForm).
-let mng = null; // {name, data:{lu, b}, sec, open:Set}
+let mng = null; // {name, data:{lu, b}, sec, open:Set, down:{ci, hp} while a level down is being confirmed}
 async function startManage() {
   mng = {name:sheet.character.name, data:null, sec:'class', open:new Set()};
   render(); window.scrollTo(0, 0);
@@ -100,8 +100,8 @@ function mngSetSubclass(ci, key) {
       for (const g of mngGroups(ch, kk, Object.assign({}, data, {start:{}}), old)) for (const x of g.chosen) oldPicks.add(x.i);
       ch.features = ch.features.filter((f, i) => !gone.has(low(f.name)) && !oldPicks.has(i));
       ch.resources = ch.resources.filter(r => !res.has(low(r.name)));
-      const keep = new Set(((sub && sub.spells) || []).map(low));
-      const spells = new Set((old.spells || []).map(low));
+      const keep = new Set(((sub && sub.spells) || []).map(x => low(x.name)));
+      const spells = new Set((old.spells || []).map(x => low(x.name)));
       ch.spells = ch.spells.filter(s => !(s.alwaysPrepared && spells.has(low(s.name)) && !keep.has(low(s.name))));
     }
     kk.subclass = sub ? sub.name : '';
@@ -133,7 +133,9 @@ function mngOptional(ci, name, on) {
 function mngClassCard(c, k, ci) {
   const data = dataClass(k.name, c.edition), sub = mngSub(data, k.subclass);
   let h = '<div class="card mng-class"><div class="row"><span class="grow fit mng-title">' + esc(k.name) + ' <span class="muted">Level ' + k.level + '</span></span>' +
+    (c.classes.length > 1 || k.level > 1 ? '<button onclick="mngStartDown(' + ci + ')">Level down</button>' : '') +
     '<button class="primary" onclick="mngLevelUp(' + ci + ')">Level up</button></div>';
+  if (mng.down && mng.down.ci === ci) h += mngDownPanel(c, ci);
   if (!data) return h + '<p class="muted small">Your DM\'s app has no 5etools data for ' + esc(k.name) + ': change it with Edit sheet.</p></div>';
   // The subclass: chosen from its level on (or already there), changeable.
   if (data.subclasses.length && (k.level >= data.subclassLevel || k.subclass)) {
@@ -178,4 +180,127 @@ function manageForm() {
   if (!mng.data.lu.classes.length) h += '<p class="muted small">Your DM\'s app has no 5etools class data, so only Level up works here.</p>';
   c.classes.forEach((k, i) => { h += mngClassCard(c, k, i); });
   return h + '<div class="row" style="margin-top:12px"><button onclick="mngLevelUp(-1)">' + (c.classes.length ? 'Add a class (multiclass)' : 'Choose a class') + '</button></div>';
+}
+
+// ---- Level down (#355), like D&D Beyond: undoes the class's last level. With the snapshot Level up took
+// ("Before level N", its class parts sent by the DM's app) when that level is the latest one gained: only what is
+// new since and belongs to that level goes, and the exact HP, slots and uses come back. Otherwise it's worked
+// out from the class data, and the player says how many hit points the level gave.
+const mod = s => Math.floor((s - 10) / 2);
+function mngLevelSnapshot(c, ci) {
+  const total = c.classes.reduce((n, k) => n + k.level, 0);
+  const want = c.classes.map((k, i) => low(k.name) + ' ' + (i === ci ? k.level - 1 : k.level)).filter(x => !/ 0$/.test(x)).sort().join('|');
+  const s = (c.snapshots || []).find(x => x.before && x.before.level === total &&
+    (x.before.classes || []).map(k => low(k.name) + ' ' + k.level).sort().join('|') === want);
+  return s ? s.before : null;
+}
+// "STR +2, DEX +1" (Level up's ASI text, or a feat's "Chosen: ...") -> the scores it raised.
+function mngAsiOf(f) {
+  const d = [0, 0, 0, 0, 0, 0];
+  const asi = /^(ability score improvement|epic boon)$/i.test(f.name), feat = /^feat, /i.test(f.source || '');
+  if (!asi && !feat) return d;
+  const text = String(f.text || ''), part = asi ? text.split('\n\n')[0] : (/Chosen: ([^\n]*)/.exec(text) || [])[1] || '';
+  for (const m of part.matchAll(/\b(STR|DEX|CON|INT|WIS|CHA) \+(\d+)/g)) d[ABBR.indexOf(m[1])] += +m[2];
+  return d;
+}
+function mngDownPlan(c, ci) {
+  const k = c.classes[ci], L = k.level, data = dataClass(k.name, c.edition), sub = mngSub(data, k.subclass);
+  const snap = mngLevelSnapshot(c, ci), gone = L <= 1, subGone = !gone && !!k.subclass && !!data && L - 1 < data.subclassLevel;
+  const total = c.classes.reduce((n, x) => n + x.level, 0);
+  const plan = {ci, k, L, snap, gone, subGone, sub, features:new Set(), spells:new Set(), d:[0, 0, 0, 0, 0, 0], resources:[], notes:[]};
+  // The level's features: Level up's sources ("Wizard 5", "Evocation 6", "Feat, Wizard 4") and the data's names.
+  const sources = new Set([k.name + ' ' + L, k.name + ' ' + L + ' (optional)', 'Feat, ' + k.name + ' ' + L].map(low));
+  if (k.subclass) sources.add(low(k.subclass + ' ' + L));
+  if (sub) sources.add(low(sub.name + ' ' + L));
+  const names = new Set(['ability score improvement', 'epic boon']), resNames = new Set();
+  const levelFeats = data ? data.features.filter(f => f.level === L).concat(sub ? sub.features.filter(f => f.level === L) : []) : [];
+  for (const f of levelFeats) { names.add(low(f.name)); if (f.resource) resNames.add(low(f.resource.name || f.name)); }
+  const atLevel = s => { const n = String(s || '').match(/\d+/g); return !n || n.includes(String(L)); };
+  const inSnap = snap ? new Set((snap.features || []).map(f => low(f.name) + '|' + low(f.source))) : null;
+  const classSource = s => { const x = low(s); return [k.name, k.subclass, sub && sub.name, 'feat, ' + k.name].filter(Boolean).some(n => x === low(n) || x.startsWith(low(n) + ' ')); };
+  c.features.forEach((f, i) => {
+    const mine = sources.has(low(f.source)) || (names.has(low(f.name)) && atLevel(f.source));
+    if (gone ? classSource(f.source) || mine : snap ? mine && !inSnap.has(low(f.name) + '|' + low(f.source)) : mine) plan.features.add(i);
+  });
+  // Below the subclass level the subclass goes, with all its features and spells.
+  // The subclass's always-prepared spells that go: all of them with the subclass, else the level's own.
+  const subSpells = new Set(((sub && sub.spells) || []).filter(x => subGone || gone || x.level === L).map(x => low(x.name)));
+  if (subGone || gone) {
+    const subNames = new Set(((sub && sub.features) || []).map(f => low(f.name)));
+    c.features.forEach((f, i) => { if (subNames.has(low(f.name))) plan.features.add(i); });
+  }
+  for (const i of plan.features) { const a = mngAsiOf(c.features[i]); a.forEach((n, j) => { plan.d[j] -= n; }); }
+  // Spells: with the snapshot, the ones learned since for this class; the whole class's when it goes.
+  const snapSpells = snap ? new Set((snap.spells || []).map(low)) : null;
+  c.spells.forEach((s, i) => {
+    const forClass = low(s.source) === low(k.name);
+    if (s.alwaysPrepared && subSpells.has(low(s.name))) plan.spells.add(i);
+    else if (gone && forClass) plan.spells.add(i);
+    else if (snap && forClass && !s.alwaysPrepared && !snapSpells.has(low(s.name))) plan.spells.add(i);
+  });
+  if (!snap && !gone && casterKind(k) && spellNeeds({data, level:L}).spells + spellNeeds({data, level:L}).cantrips > 0)
+    plan.notes.push('Spells you learned at ' + k.name + ' ' + L + ' stay: remove them in Manage spells.');
+  // Hit points: the snapshot's difference, else the average; the player can change it.
+  const conBefore = mod(c.abilities[2]), conAfter = mod(c.abilities[2] + plan.d[2]);
+  const conPart = (conBefore - conAfter) * total;
+  plan.hp = snap ? Math.max(0, c.maxHp - snap.maxHp) : Math.max(1, Math.floor(k.hitDie / 2) + 1 + conAfter) + conPart;
+  // Limited uses: the snapshot's numbers, else the class table one level down; the level's own ones go.
+  const t = (data && data.tables) || {};
+  const norm = s => s.toLowerCase().replace(/\bpoints?\b/g, '').replace(/s\b/g, '').replace(/\s+/g, ' ').trim();
+  c.resources.forEach((r, i) => {
+    const sr = snap ? (snap.resources || []).find(x => low(x.name) === low(r.name)) : null;
+    const label = Object.keys(t).find(l => norm(l) === norm(r.name));
+    if (snap && sr) { if (sr.max < r.max) plan.resources.push({i, to:sr.max}); return; }
+    if (resNames.has(low(r.name)) && (gone || snap || !label)) { plan.resources.push({i, to:0}); return; }
+    if (!label) return;
+    const n = gone ? 0 : parseInt(t[label][L - 2], 10) || 0;
+    if (n < r.max) plan.resources.push({i, to:n});
+  });
+  // Spell slots: the snapshot's, else the multiclass table without this level (a caster class only).
+  const classes = c.classes.map((x, i) => Object.assign({}, x, i === ci ? {level:L - 1, subclass:subGone ? '' : x.subclass} : {})).filter(x => x.level > 0);
+  if (snap) plan.slots = {slots:snap.slotsMax, pactSlots:snap.pactSlots, pactLevel:snap.pactLevel};
+  else if (casterKind(k)) { const s = suggestedSlots(classes, c.edition); plan.slots = {slots:s.slots, pactSlots:s.pact ? s.pact.slots : 0, pactLevel:s.pact ? s.pact.level : 0}; }
+  plan.classes = classes;
+  // Class choices over the lower level's count: Manage shows them as too many, to change afterwards.
+  if (data && !gone) for (const g of mngGroups(c, k, data, sub)) {
+    const n = mngGroups(c, Object.assign({}, k, {level:L - 1}), data, subGone ? null : sub).find(x => x.name === g.name);
+    if (g.chosen.length > (n ? n.n : 0)) plan.notes.push(g.name + ': ' + g.chosen.length + ' chosen, ' + (n ? n.n : 0) + ' allowed at level ' + (L - 1) + ': change them below afterwards.');
+  }
+  if (gone) plan.notes.push('Proficiencies ' + k.name + ' gave stay: change them with Edit sheet.');
+  return plan;
+}
+function mngStartDown(ci) { const p = mngDownPlan(sheet.character, ci); mng.down = {ci, hp:p.hp}; render(); }
+function mngDownPanel(c, ci) {
+  const p = mngDownPlan(c, ci), k = p.k;
+  let h = '<div class="mng-down"><div class="mng-head">Level down: ' + esc(k.name) + ' ' + p.L + ' → ' + (p.L - 1) + (p.gone ? ' (the class goes)' : '') + '</div>';
+  h += '<p class="muted small">' + (p.snap ? 'Worked out from the snapshot taken when you gained this level: what you added since stays.' :
+    'Worked out from the class data (no snapshot of this level being gained).') + '</p>';
+  const list = (title, items) => items.length ? '<div class="small"><b>' + title + '</b> ' + items.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>' : '';
+  h += list('Features that go:', [...p.features].map(i => c.features[i].name));
+  h += list('Spells that go:', [...p.spells].map(i => c.spells[i].name));
+  if (p.subGone) h += '<div class="small"><b>Subclass:</b> ' + esc(k.subclass) + ' goes (it comes at level ' + dataClass(k.name, c.edition).subclassLevel + ').</div>';
+  const asi = asiText(p.d.map(n => -n));
+  if (asi) h += '<div class="small"><b>Ability scores back:</b> ' + esc(asi.replace(/\+/g, '−')) + '</div>';
+  h += list('Uses:', p.resources.map(r => c.resources[r.i].name + (r.to ? ' ' + c.resources[r.i].max + ' → ' + r.to : ' (goes)')));
+  if (p.slots && p.slots.slots.join() !== c.slotsMax.join()) h += '<div class="small"><b>Spell slots:</b> ' + esc(c.slotsMax.filter(n => n).join('/') || 'none') + ' → ' + esc(p.slots.slots.filter(n => n).join('/') || 'none') + '</div>';
+  h += '<div class="row small" style="margin-top:6px"><span>Max HP to take away</span><input type="number" min="0" style="width:5em" value="' + mng.down.hp + '" oninput="mng.down.hp = Math.max(0, parseInt(this.value, 10) || 0); document.getElementById(\'mngHp\').textContent = Math.max(1, sheet.character.maxHp - mng.down.hp)">' +
+    '<span class="muted">' + (p.snap ? 'from the snapshot' : 'average d' + k.hitDie + ' + CON') + ': max HP ' + c.maxHp + ' → <span id="mngHp">' + Math.max(1, c.maxHp - mng.down.hp) + '</span></span></div>';
+  for (const n of p.notes) h += '<p class="muted small">' + esc(n) + '</p>';
+  return h + '<div class="row" style="margin-top:8px"><span class="grow"></span><button onclick="mng.down = null; render()">Cancel</button><button class="primary" onclick="mngLevelDown(' + ci + ')">Level down</button></div></div>';
+}
+function mngLevelDown(ci) {
+  const c0 = sheet.character, p = mngDownPlan(c0, ci), hp = mng.down ? mng.down.hp : p.hp;
+  mng.down = null;
+  mngApply('level down: ' + p.k.name + ' ' + p.L, c => {
+    c.abilities = c.abilities.map((s, i) => s + p.d[i]);
+    c.maxHp = Math.max(1, c.maxHp - hp);
+    for (const r of p.resources) c.resources[r.i] = r.to > 0 ? Object.assign({}, c.resources[r.i], {max:r.to, used:Math.min(c.resources[r.i].used, r.to)}) : null;
+    c.resources = c.resources.filter(Boolean);
+    c.features = c.features.filter((f, i) => !p.features.has(i));
+    c.spells = c.spells.filter((s, i) => !p.spells.has(i));
+    if (p.slots) { c.slotsMax = p.slots.slots.slice(); c.pactSlots = p.slots.pactSlots; c.pactLevel = p.slots.pactLevel; }
+    const k = c.classes[ci];
+    if (p.gone) c.classes.splice(ci, 1);
+    else { k.level = p.L - 1; k.hitDiceUsed = Math.min(k.hitDiceUsed || 0, k.level); if (p.subGone) k.subclass = ''; }
+  });
 }

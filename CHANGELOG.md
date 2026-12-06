@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.17 - 2026-12-06
+
+- Manage character: each class card has a **Level down** button, like D&D Beyond's. It opens a summary of what goes (the level's features, spells, subclass, ability score increase, uses and spell slots) with the max HP to take away, then applies at once with a snapshot first. (#355)
+- When the level being undone is the latest one gained and Level up's "Before level N" snapshot exists, it's worked out from that snapshot: only what's new since and belongs to that level goes (its features, the class spells learned since, its ability score increase or feat), and HP, uses and spell slots go back to the snapshot's numbers. Anything added later, like a feat from the DM, stays. To do this the DM's app now sends each level-up snapshot's class parts to the owner's page. (#355)
+- Otherwise (an imported character, or a class whose levels came earlier) it's worked out from the class data: the level's features, uses from the class table, spell slots from the multiclass table. The hit points to take away start at the average (hit die average + CON) and you can change them. Spells you learned at that level stay, with a note to remove them in Manage spells. (#355)
+- Any class can be lowered, as on D&D Beyond. Going below the subclass level removes the subclass with its features and spells; removing a class's last level removes the class (its proficiencies stay, to change with Edit sheet). A single class at level 1 can't be lowered. Class choices over the lower level's count are listed, to change afterwards. (#355)
+- Subclass spells (Life Domain's Beacon of Hope at 5) now go when the level that granted them is lost. (#355)
+
 ## 0.46.16 - 2026-12-06
 
 - Player page: the Level up button is now **Manage character**, laid out like D&D Beyond's manage view, with sections across the top (Class for now; species, background and ability scores come next in this epic). The DM keeps the app's edit mode. (#354)
@@ -12,6 +20,7 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 - Every change applies at once: a snapshot comes first ("Before subclass Light Domain"), then the change, which the DM sees under Player changes and can undo. No new player action was needed: Manage uses the same snapshot and sheet edit as Level up. (#354)
 - The DM's app now sends every subclass of the party's classes in full (so any of them can be picked), and the invocation and metamagic lists for every character, not only while building. (#354)
 - Fixed: 2014 subclasses that the 2024 rules re-list (Light Domain, Life Domain...) showed some features twice in Level up. (#354)
+
 ## 0.46.15 - 2026-12-06
 
 - Characters: in a narrow window (around 1100px), the details sidebar and Manage spells no longer squeeze the sheet to a sliver. When the sheet would get narrower than about 44 font sizes beside them, the sidebar floats over the sheet's right edge with its shadow, like D&D Beyond's, and the sheet keeps its full width underneath (the party list stays). Wide windows keep the side-by-side layout. (#353)
