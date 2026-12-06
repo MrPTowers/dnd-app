@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.19 - 2026-12-06
+
+- Segmented choices (Individual / Treasure hoard, the CR tiers, Both / 2014 / 2024 and the rest) leave the usual gap below them, so the label of the next row no longer sits right against them (Loot showed it most). (#330)
+
 ## 0.45.18 - 2026-12-06
 
 - Number fields with - and + buttons (dice counts, modifiers, initiative, HP amounts, durations...) are never too narrow for their number: they use tighter side padding and always keep room for four digits beside the buttons. (#330)
