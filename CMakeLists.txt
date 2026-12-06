@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.47.1 LANGUAGES CXX)
+project(DND-App VERSION 0.47.2 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -299,7 +299,19 @@ if(DND_BUILD_APP)
     # QR codes for the shared Player View address (Nayuki, MIT).
     add_library(qrcodegen STATIC external/qrcodegen/qrcodegen.cpp)
     target_include_directories(qrcodegen SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/external/qrcodegen)
-    target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui qrcodegen nlohmann_json::nlohmann_json)
+    # WebP pictures (maps from Dungeondraft, handouts): libwebp's decoder, built from source (#335).
+    include(FetchContent)
+    foreach(opt ANIM_UTILS CWEBP DWEBP GIF2WEBP IMG2WEBP VWEBP WEBPINFO WEBPMUX EXTRAS LIBWEBPMUX)
+        set(WEBP_BUILD_${opt} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    FetchContent_Declare(libwebp
+        GIT_REPOSITORY https://github.com/webmproject/libwebp.git
+        GIT_TAG v1.5.0
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(libwebp)
+    target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui qrcodegen nlohmann_json::nlohmann_json webpdecoder)
+    target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE ${libwebp_SOURCE_DIR}/src)
     target_compile_definitions(${PROJECT_NAME} PRIVATE DND_APP_VERSION="${PROJECT_VERSION}")
     if(DND_RELEASE_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
         target_compile_definitions(${PROJECT_NAME} PRIVATE DND_RELEASE_BUILD=1) # updates itself

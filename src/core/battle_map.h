@@ -46,4 +46,20 @@ int gridDistanceFeet(int col1, int row1, int col2, int row2, bool alternateDiago
 // The cell size from a drag across `cells` cells (the larger of the two directions), at least 4 px.
 double cellFromDrag(double dx, double dy, int cells);
 
+// A Universal VTT map (.dd2vtt from Dungeondraft, .uvtt): its picture and where its grid lies (#335). Walls,
+// doors and lights are left for when the battle map has dynamic lighting.
+struct UniversalVttMap {
+    std::string image;     // the picture's bytes
+    std::string extension; // "png", "webp" or "jpg", from the bytes
+    double cell = 0;       // pixels per grid cell
+    double offsetX = 0, offsetY = 0;
+    int cols = 0, rows = 0;
+};
+bool isUniversalVttFile(const std::string& path); // by extension: .dd2vtt, .uvtt, .df2vtt
+std::optional<UniversalVttMap> parseUniversalVtt(const std::string& json, std::string* error = nullptr);
+// Reads a Universal VTT file, writes its picture to `imagesDir`/<name>.<extension> and returns the map with the
+// grid set (no tokens yet).
+std::optional<BattleMap> importUniversalVtt(const std::string& file, const std::string& imagesDir,
+                                            const std::string& name, std::string* error = nullptr);
+
 } // namespace dnd
