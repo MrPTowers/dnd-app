@@ -66,7 +66,10 @@
     "notes": "",
     "quantity": 1,
     "spent": 0,
-    "weight": 10.0
+    "weight": 10.0,
+    "charges": 3,
+    "chargesUsed": 0,
+    "chargesReset": "long"
    },
    {
     "attuned": false,
@@ -223,6 +226,7 @@
    "hair": "",
    "height": "",
    "ideals": "",
+   "lifestyle": "",
    "organizations": "",
    "size": "",
    "skin": "",
@@ -249,32 +253,44 @@
    {
     "attuned": false,
     "attunementNote": "",
+    "charges": 3,
+    "chargesNote": "",
+    "chargesReset": "long",
+    "chargesUsed": 0,
     "container": "",
     "cost": "",
     "description": "",
     "equipped": false,
+    "homebrew": false,
     "name": "Rope",
     "needsAttunement": false,
     "properties": "",
     "quantity": 1,
     "rarity": "",
     "spent": 0,
+    "tags": "",
     "type": "",
     "weight": 10.0
    },
    {
     "attuned": false,
     "attunementNote": "",
+    "charges": 0,
+    "chargesNote": "",
+    "chargesReset": "",
+    "chargesUsed": 0,
     "container": "",
     "cost": "",
     "description": "",
     "equipped": false,
+    "homebrew": false,
     "name": "Arrows",
     "needsAttunement": false,
     "properties": "",
     "quantity": 20,
     "rarity": "",
     "spent": 0,
+    "tags": "",
     "type": "",
     "weight": 1.0
    }
@@ -798,6 +814,53 @@
    "expect": {
     "hp": 30,
     "slotsUsed.0": 0
+   }
+  },
+  {
+   "name": "charges are spent, never past the item's count",
+   "steps": [
+    {
+     "op": "item",
+     "index": 0,
+     "chargesUsed": 9
+    }
+   ],
+   "expect": {
+    "items.0.chargesUsed": 3
+   }
+  },
+  {
+   "name": "a long rest brings back an item's charges",
+   "steps": [
+    {
+     "op": "item",
+     "index": 0,
+     "chargesUsed": 2
+    },
+    {
+     "op": "rest",
+     "kind": "long"
+    }
+   ],
+   "expect": {
+    "items.0.chargesUsed": 0
+   }
+  },
+  {
+   "name": "a short rest leaves long-rest charges",
+   "steps": [
+    {
+     "op": "item",
+     "index": 0,
+     "chargesUsed": 2
+    },
+    {
+     "op": "rest",
+     "kind": "short"
+    }
+   ],
+   "expect": {
+    "items.0.chargesUsed": 2
    }
   },
   {

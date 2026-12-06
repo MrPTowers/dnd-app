@@ -87,6 +87,12 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
             rollButton(skill, c.skillBonus(skill));
         }
         if (s.detailName == "Initiative") rollButton("initiative", c.initiative());
+    } else if (kind == "about") {
+        for (const auto& [title, text] : c.descriptions) {
+            ui::SectionLabel(title.c_str());
+            DrawFeatureText(text);
+            ImGui::Spacing();
+        }
     } else if (kind == "spell") {
         const auto it = std::find_if(c.spells.begin(), c.spells.end(), [&](const dnd::CharacterSpell& x) {
             return x.name == s.detailName && dnd::spellEdition(c, x) == (s.detailEdition ? s.detailEdition : c.edition);
@@ -101,8 +107,11 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
             if (!it->notes.empty()) ImGui::TextWrapped("Notes: %s", it->notes.c_str());
             ImGui::Separator();
         }
-        if (!refBody(
-                FindReferenceEntry(dnd::RefKind::Spell, s.detailName, s.detailEdition ? s.detailEdition : c.edition)))
+        if (it != c.spells.end() && !it->text.empty() &&
+            !FindReferenceEntry(dnd::RefKind::Spell, s.detailName, s.detailEdition ? s.detailEdition : c.edition))
+            DrawFeatureText(it->text); // a homebrew spell: D&D Beyond's own details
+        else if (!refBody(FindReferenceEntry(dnd::RefKind::Spell, s.detailName,
+                                             s.detailEdition ? s.detailEdition : c.edition)))
             ui::WrapText(p.textMuted, "No details: load the 5etools data in Settings (or it's homebrew).");
     } else if (kind == "feature") {
         const auto it = std::find_if(c.features.begin(), c.features.end(),
@@ -152,6 +161,12 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
                 };
                 field("Properties", it->properties);
                 field("Cost", it->cost);
+                field("Tags", it->tags);
+                if (it->homebrew) ImGui::TextColored(p.textMuted, "Homebrew");
+                if (it->charges > 0) {
+                    DrawItemCharges(s, *it);
+                    if (!it->chargesNote.empty()) ui::WrapText(p.textMuted, it->chargesNote.c_str());
+                }
                 if (!it->notes.empty()) DrawFeatureText(it->notes);
                 ImGui::Separator();
                 if (!it->description.empty()) {

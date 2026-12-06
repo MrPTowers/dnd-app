@@ -320,6 +320,7 @@ std::string characterToJson(const Character& c) {
             sj["shortRest"] = s.shortRest;
         }
         if (!s.resource.empty()) sj["resource"] = s.resource;
+        if (!s.text.empty()) sj["text"] = s.text;
         spells.push_back(sj);
     }
     j["spells"] = spells;
@@ -347,6 +348,14 @@ std::string characterToJson(const Character& c) {
         put("container", i.container);
         if (i.capacity > 0) items.back()["capacity"] = i.capacity;
         if (i.weightless) items.back()["weightless"] = true;
+        put("tags", i.tags);
+        if (i.homebrew) items.back()["homebrew"] = true;
+        if (i.charges > 0) {
+            items.back()["charges"] = i.charges;
+            items.back()["chargesUsed"] = i.chargesUsed;
+            put("chargesReset", i.chargesReset);
+            put("chargesNote", i.chargesNote);
+        }
         if (i.effect) items.back()["effect"] = effectsJson({*i.effect})[0];
     }
     j["items"] = items;
@@ -356,6 +365,11 @@ std::string characterToJson(const Character& c) {
         j["infusions"] = inf;
     }
     if (!c.masteries.empty()) j["masteries"] = c.masteries;
+    if (!c.descriptions.empty()) {
+        nlohmann::ordered_json d = nlohmann::ordered_json::array();
+        for (const auto& [title, text] : c.descriptions) d.push_back({{"title", title}, {"text", text}});
+        j["descriptions"] = d;
+    }
     if (!c.details.empty()) {
         nlohmann::ordered_json d = nlohmann::ordered_json::object();
         for (const auto& [key, member] : CharacterDetails::fields())
@@ -530,6 +544,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(s, "shortRest", cs.shortRest);
             read(s, "resource", cs.resource);
             read(s, "edition", cs.edition);
+            read(s, "text", cs.text);
             if (cs.edition != 2014 && cs.edition != 2024) cs.edition = 0;
             cs.uses = std::clamp(cs.uses, 0, 99);
             cs.used = std::clamp(cs.used, 0, cs.uses);
@@ -565,11 +580,22 @@ std::optional<Character> characterFromJson(const std::string& text) {
             if (i.contains("capacity") && i["capacity"].is_number())
                 ci.capacity = std::clamp(i["capacity"].get<double>(), 0.0, 100000.0);
             ci.weightless = i.value("weightless", false);
+            read(i, "tags", ci.tags);
+            ci.homebrew = i.value("homebrew", false);
+            read(i, "charges", ci.charges);
+            read(i, "chargesUsed", ci.chargesUsed);
+            ci.chargesUsed = std::clamp(ci.chargesUsed, 0, std::max(0, ci.charges));
+            read(i, "chargesReset", ci.chargesReset);
+            read(i, "chargesNote", ci.chargesNote);
             if (i.contains("effect"))
                 if (auto e = effectsFromJson(json::array({i["effect"]})); !e.empty()) ci.effect = e[0];
             c.items.push_back(ci);
         }
     read(j, "masteries", c.masteries);
+    if (j.contains("descriptions") && j["descriptions"].is_array())
+        for (const auto& d : j["descriptions"])
+            if (d.is_object() && d.contains("title") && d["title"].is_string())
+                c.descriptions.emplace_back(d["title"].get<std::string>(), d.value("text", std::string()));
     if (j.contains("details") && j["details"].is_object())
         for (const auto& [key, member] : CharacterDetails::fields()) read(j["details"], key, c.details.*member);
     if (j.contains("settings") && j["settings"].is_object()) {

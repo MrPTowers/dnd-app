@@ -54,18 +54,18 @@ TEST(cards_from_reference_and_sheet) {
 
     dnd::Character c;
     c.name = "Icarus";
-    dnd::CharacterSpell spell{"Fireball", 3, true, false, "Wizard", "Big one.", 0, 0, false, "", 0};
+    dnd::CharacterSpell spell{"Fireball", 3, true, false, "Wizard", "Big one.", 0, 0, false, "", 0, ""};
     const auto sc = dnd::cardFromCharacterSpell(c, spell, fireball);
     bool classes = false;
     for (const auto& f : sc.facts) classes = classes || f.first == "Classes";
     CHECK(!classes && sc.footer.find("Icarus") == 0 && sc.footer.find("Wizard") != std::string::npos);
     CHECK(!sc.body.empty() && sc.body.back().heading == "Notes." && sc.body.back().text == "Big one.");
     const auto unknown =
-        dnd::cardFromCharacterSpell(c, {"Homebrew Zap", 0, false, false, "", "", 0, 0, false, "", 0}, nullptr);
+        dnd::cardFromCharacterSpell(c, {"Homebrew Zap", 0, false, false, "", "", 0, 0, false, "", 0, ""}, nullptr);
     CHECK(unknown.subtitle == "Cantrip" && unknown.body.empty());
 
-    dnd::CharacterItem sword{"Longsword", 2,  0,  true, false, "", 0,  false, std::nullopt,
-                             "",          "", "", "",   "",    "", "", 0,     false};
+    dnd::CharacterItem sword{"Longsword", 2,  0, true,  false, "",    0, false, std::nullopt, "", "", "", "", "",
+                             "",          "", 0, false, "",    false, 0, 0,     "",           ""};
     const auto ic = dnd::cardFromCharacterItem(c, sword, data.find(dnd::RefKind::Item, "Longsword"));
     CHECK(ic.title == "Longsword (2)" && ic.footer.find("equipped") != std::string::npos);
     bool weight = false, cost = false;

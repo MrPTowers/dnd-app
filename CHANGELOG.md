@@ -2,6 +2,21 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.10 - 2026-12-06
+
+- D&D Beyond import keeps much more of what D&D Beyond sends (#351):
+  - Item charges: how many, how many are spent and when they come back (Caelum's Arcanic Condenser, Tenzin's Risarii Earring, a Sending Stone). They show as pips under the item in the inventory and in its details, in the app and on the player page, where players can spend them. A short rest brings back short-rest charges; a long rest brings back rest and "at dawn" charges, except dawn charges that regain a roll ("1d4 charges daily at dawn"), which stay by hand with D&D Beyond's note shown in the details.
+  - Item tags ("Damage, Combat") and the homebrew flag, shown in the item's details.
+  - Lifestyle, now a row in the Background tab's characteristics (app and page).
+  - D&D Beyond's settings (hit points per level, encumbrance, coin weight) on a first import; a reimport keeps the app's.
+  - A custom background's name (Tenzin's Tempestarii) and the feature it borrows.
+  - The species', class' and subclass' write-ups: click the class line under the name to read them.
+  - Picked options: a class pick (an Elemental Discipline, a Metamagic, an armor model) is a feature of its own under the feature that offers it; a species or feat pick (mostly an ability) is a "Chosen" line on that feature.
+  - What a scaling feature is at the character's level ("**At your level:** d6" on Martial Arts).
+  - When an action is used (bonus action, reaction, minutes) in the attack's notes.
+  - A homebrew spell's details (casting time, range, components, duration, text), shown when 5etools has no entry.
+- Optional class features stay for the broader edit (#352), where they'll be toggled one by one like in D&D Beyond.
+
 ## 0.46.9 - 2026-12-06
 
 - Skills show D&D Beyond's marks, in the app and on the player page: a filled dot for proficiency, a ringed dot for expertise, a half-filled dot for half proficiency and an empty ring for none (expertise used to be a star). (#347)

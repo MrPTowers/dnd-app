@@ -26,9 +26,10 @@ dnd::Character hero() {
     c.pactSlots = 2;
     c.pactLevel = 2;
     c.resources = {{"Hex", 1, 0, true}};
-    c.items = {{"Rope", 1, 10, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false}};
-    c.spells = {{"Eldritch Blast", 0, true, false, "Warlock", "", 0, 0, false, ""},
-                {"Hex", 1, true, false, "Warlock", "", 0, 0, false, ""}};
+    c.items = {{"Rope", 1,  10, false, false, "",    0, false, std::nullopt, "", "", "", "", "",
+                "",     "", 0,  false, "",    false, 0, 0,     "",           ""}};
+    c.spells = {{"Eldritch Blast", 0, true, false, "Warlock", "", 0, 0, false, "", 0, ""},
+                {"Hex", 1, true, false, "Warlock", "", 0, 0, false, "", 0, ""}};
     c.playerToken = "secret";
     c.pcNote = "Leif";
     return c;
@@ -253,7 +254,7 @@ TEST(player_sheet_json_spell_and_feature_details) {
     dnd::Character c;
     c.name = "Ash";
     c.classes = {{"Wizard", "", 3, 6, 0}};
-    c.spells = {{"Fire Bolt", 0, false, false, "", "", 0, 0, false, ""}};
+    c.spells = {{"Fire Bolt", 0, false, false, "", "", 0, 0, false, "", 0, ""}};
     c.features = {{"Arcane Recovery", "Wizard 1", "Once a day as an action you recover slots."}};
     const std::string text =
         "# Fire Bolt\n\n*Evocation cantrip*\n\n**Casting Time:** 1 action  \n**Range:** 120 feet  \n\n"
@@ -319,7 +320,7 @@ TEST(character_builder_slot) {
 
 TEST(cast_without_a_slot) {
     dnd::Character c;
-    c.spells.push_back({"Feather Fall", 1, true, false, "Fey Touched", "", 0, 0, false, ""});
+    c.spells.push_back({"Feather Fall", 1, true, false, "Fey Touched", "", 0, 0, false, "", 0, ""});
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1})").valid); // no slots
     const auto r = dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1,"free":true})");
     CHECK(r.valid && r.castSpell == "Feather Fall" && r.castLevel == 1 && !r.changed);
@@ -328,9 +329,9 @@ TEST(cast_without_a_slot) {
 TEST(limited_use_spells) {
     dnd::Character c;
     c.resources.push_back({"Fey Touched", 1, 0, false});
-    c.spells.push_back({"Misty Step", 2, true, false, "Fey Touched", "", 0, 0, false, "Fey Touched"});
-    c.spells.push_back({"Hex", 1, true, false, "Fey Touched", "", 0, 0, false, "Fey Touched"});
-    c.spells.push_back({"Speak with Animals", 1, true, false, "Firbolg", "", 2, 0, true, ""});
+    c.spells.push_back({"Misty Step", 2, true, false, "Fey Touched", "", 0, 0, false, "Fey Touched", 0, ""});
+    c.spells.push_back({"Hex", 1, true, false, "Fey Touched", "", 0, 0, false, "Fey Touched", 0, ""});
+    c.spells.push_back({"Speak with Animals", 1, true, false, "Firbolg", "", 2, 0, true, "", 0, ""});
     // Own uses: two, back on a short rest.
     auto r = dnd::applyPlayerAction(c, R"({"op":"cast","index":2,"level":1,"free":true})");
     CHECK(r.valid && r.changed && c.spells[2].used == 1 && dnd::spellUsesLeft(c, c.spells[2]) == 1);
@@ -353,7 +354,7 @@ TEST(limited_use_spells) {
     CHECK(back && back->spells[2].uses == 2 && back->spells[2].used == 1 && back->spells[2].shortRest &&
           back->spells[0].resource == "Fey Touched");
     dnd::Character plain;
-    plain.spells.push_back({"Shield", 1, true, false, "Wizard", "", 0, 0, false, ""});
+    plain.spells.push_back({"Shield", 1, true, false, "Wizard", "", 0, 0, false, "", 0, ""});
     CHECK(dnd::characterToJson(plain).find("\"uses\"") == std::string::npos);
     // The player's edit mode sets them.
     r = dnd::applyPlayerAction(
@@ -462,10 +463,54 @@ TEST(item_and_condition_effects) {
     CHECK(!dnd::itemEffect("+1 Longsword", "")); // the attack line has the weapon's bonus
     CHECK(!dnd::itemEffect("Bag of Holding", R"({"type":"W"})"));
     // On only while equipped, and attuned when it needs it.
-    c.items.push_back(
-        {"Ring of Protection", 1, 0, true, false, "", 0, true, ring, "", "", "", "", "", "", "", 0, false});
-    c.items.push_back(
-        {"Belt of Hill Giant Strength", 1, 0, true, true, "", 0, true, belt, "", "", "", "", "", "", "", 0, false});
+    c.items.push_back({"Ring of Protection",
+                       1,
+                       0,
+                       true,
+                       false,
+                       "",
+                       0,
+                       true,
+                       ring,
+                       "",
+                       "",
+                       "",
+                       "",
+                       "",
+                       "",
+                       "",
+                       0,
+                       false,
+                       "",
+                       false,
+                       0,
+                       0,
+                       "",
+                       ""});
+    c.items.push_back({"Belt of Hill Giant Strength",
+                       1,
+                       0,
+                       true,
+                       true,
+                       "",
+                       0,
+                       true,
+                       belt,
+                       "",
+                       "",
+                       "",
+                       "",
+                       "",
+                       "",
+                       "",
+                       0,
+                       false,
+                       "",
+                       false,
+                       0,
+                       0,
+                       "",
+                       ""});
     CHECK(dnd::effectiveArmorClass(c) == 14 && c.score(dnd::Str) == 21 && c.modifier(dnd::Str) == 5);
     CHECK(dnd::applyPlayerAction(c, R"({"op":"item","index":0,"attuned":true})").valid);
     CHECK(dnd::effectiveArmorClass(c) == 15 && dnd::withEffects(c, "Wisdom save", "1d20") == "1d20+1");
@@ -494,8 +539,30 @@ TEST(item_and_condition_effects) {
     c.edition = 2024;
     CHECK(dnd::withEffects(c, "Strength save", "1d20") == "1d20+1");
     // The page gets the conditions' effects and the item data offer.
-    c.items.push_back(
-        {"Cloak of Protection", 1, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false});
+    c.items.push_back({"Cloak of Protection",
+                       1,
+                       0,
+                       false,
+                       false,
+                       "",
+                       0,
+                       false,
+                       std::nullopt,
+                       "",
+                       "",
+                       "",
+                       "",
+                       "",
+                       "",
+                       "",
+                       0,
+                       false,
+                       "",
+                       false,
+                       0,
+                       0,
+                       "",
+                       ""});
     const std::string json =
         dnd::playerSheetJson(c, {}, {}, true, false, {}, false, false, {{"Cloak of Protection", {*ring, true}}});
     CHECK(json.find("\"Poisoned\":{") != std::string::npos && json.find("\"dataEffect\"") != std::string::npos &&
@@ -695,7 +762,7 @@ TEST(player_sheet_snapshots) {
     CHECK(dnd::saveSnapshot(c, "Before level 5", "2026-12-05 21:40"));
     c.classes[0].level = 5;
     c.maxHp = 31;
-    c.spells.push_back({"Fireball", 3, true, false, "Wizard", "", 0, 0, false, "", 0});
+    c.spells.push_back({"Fireball", 3, true, false, "Wizard", "", 0, 0, false, "", 0, ""});
     const auto list = dnd::listSnapshots(c);
     CHECK(list.size() == 1 && list[0].label == "Before level 5" && list[0].time == "2026-12-05 21:40");
     CHECK(list[0].changes.find("Wizard 4 -> 5") != std::string::npos &&

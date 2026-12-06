@@ -247,6 +247,34 @@ bool DrawItemEffectButton(SheetState& s, const dnd::Character& c, dnd::Character
     return changed;
 }
 
+void DrawItemCharges(SheetState& s, dnd::CharacterItem& item) {
+    if (item.charges <= 0) return;
+    const Palette& p = palette();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(p.textMuted, "Charges");
+    if (item.charges <= 12) {
+        DrawResourcePips(s, item.charges, item.chargesUsed, "charges");
+    } else {
+        ImGui::SameLine();
+        int left = item.charges - item.chargesUsed;
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        if (ui::InputInt("##charges", &left)) {
+            item.chargesUsed = item.charges - std::clamp(left, 0, item.charges);
+            markDirty(s);
+        }
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "/ %d", item.charges);
+    }
+    const char* reset = item.chargesReset == "short"  ? "short rest"
+                        : item.chargesReset == "long" ? "long rest"
+                        : item.chargesReset == "dawn" ? "at dawn"
+                                                      : "";
+    if (*reset) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%s", reset);
+    }
+}
+
 // The Attunement view, D&D Beyond style: three slots with the attuned items, then the items that could be.
 void DrawAttunement(SheetState& s, dnd::Character& c, int attuned) {
     const Palette& p = palette();
@@ -461,6 +489,11 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
                 if (const std::string line = itemTypeLine(item, attunable(s, item, c.edition));
                     !line.empty() && ImGui::IsItemHovered() && !ImGui::IsItemActive())
                     ui::ShowTooltip(line.c_str());
+                if (item.charges > 0) {
+                    const int before = item.chargesUsed;
+                    DrawItemCharges(s, item);
+                    changed |= item.chargesUsed != before;
+                }
                 if (recover) {
                     ImGui::SameLine();
                     if (ImGui::SmallButton(recoverLabel.c_str())) {
@@ -558,8 +591,8 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         markDirty(s);
     }
     if (ImGui::SmallButton(ICON_FA_PLUS " Add an item")) {
-        c.items.push_back(
-            {"New item", 1, 0, false, false, "", 0, false, std::nullopt, "", "", "", "", "", "", "", 0, false});
+        c.items.push_back({"New item", 1,  0, false, false, "",    0, false, std::nullopt, "", "", "", "", "",
+                           "",         "", 0, false, "",    false, 0, 0,     "",           ""});
         markDirty(s);
     }
 }

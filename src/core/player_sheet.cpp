@@ -318,6 +318,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                    {"shortRest", sp.shortRest}, {"resource", sp.resource},
                    {"edition", sp.edition}};
         if (const auto it = spellText.find(sp.name); it != spellText.end()) addSpellInfo(spell, it->second);
+        if (!sp.text.empty()) spell["text"] = sp.text; // a homebrew spell's details from D&D Beyond
         character["spells"].push_back(spell);
     }
     character["items"] = json::array();
@@ -335,7 +336,13 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                       {"cost", it.cost},
                                       {"attunementNote", it.attunementNote},
                                       {"description", it.description},
-                                      {"container", it.container}});
+                                      {"container", it.container},
+                                      {"tags", it.tags},
+                                      {"homebrew", it.homebrew},
+                                      {"charges", it.charges},
+                                      {"chargesUsed", it.chargesUsed},
+                                      {"chargesReset", it.chargesReset},
+                                      {"chargesNote", it.chargesNote}});
         if (const auto rule = containerRule(it)) // a container: capacity (0 = no limit), weightless contents
             character["items"].back()["box"] = {{"capacity", rule->capacity}, {"weightless", rule->weightless}};
         if (it.effect)
@@ -344,6 +351,11 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
             character["items"].back()["dataEffect"] = effectsJson({d->second.first})[0];
             character["items"].back()["dataNeedsAttunement"] = d->second.second;
         }
+    }
+    if (!c.descriptions.empty()) { // the species', class' and subclass' write-ups
+        character["descriptions"] = json::array();
+        for (const auto& [title, text] : c.descriptions)
+            character["descriptions"].push_back({{"title", title}, {"text", text}});
     }
     character["features"] = json::array();
     for (const auto& f : c.features)

@@ -189,6 +189,68 @@ TEST(ddb_half_proficiency_and_overrides) {
     CHECK(c->skillBonus("Stealth") == c->modifier(dnd::Dex) + (c->proficiencyBonus() + 1) / 2);
 }
 
+// Everything else D&D Beyond sends that the sheet uses (#351): item charges, tags and homebrew, lifestyle, settings,
+// write-ups, picked options, level scales, action timing and homebrew spells.
+TEST(ddb_import_keeps_the_rest) {
+    std::string json = kDdbCharacter;
+    const auto put = [&json](const std::string& at, const std::string& with) {
+        const auto i = json.find(at);
+        CHECK(i != std::string::npos);
+        if (i != std::string::npos) json.replace(i, at.size(), with);
+    };
+    put(R"("name":"Potion of Healing","filterType":"Potion","weight":0.5})",
+        R"("name":"Condenser","filterType":"Wondrous item","isHomebrew":true,"tags":["Utility","Damage"]},)"
+        R"("limitedUse":{"maxUses":4,"numberUsed":3,"resetType":"Dawn","resetTypeDescription":"<p>Regains 1d4 charges at dawn.</p>"})");
+    put(R"("currencies":)",
+        R"("lifestyleId":5,"preferences":{"hitPointType":2,"encumbranceType":3,"ignoreCoinWeight":false},)"
+        R"("options":{"class":[{"componentId":11,"definition":{"name":"(3rd Level) Water Whip","description":"<p>A whip.</p>"}}],)"
+        R"("feat":[],"race":[{"componentId":31,"definition":{"name":"Wisdom","description":"<p>Wis.</p>"}}]},"currencies":)");
+    put(R"({"definition":{"id":11,"name":"Second Wind","requiredLevel":1,"description":"<p>Heal.</p>"}})",
+        R"({"definition":{"id":11,"name":"Second Wind","requiredLevel":1,"description":"<p>Heal.</p>"},"levelScale":{"description":"1d10"}})");
+    put(R"({"definition":{"name":"Fey Ancestry",)", R"({"definition":{"id":31,"name":"Fey Ancestry",)");
+    put(R"("fullName":"Half-Elf",)", R"("fullName":"Half-Elf","description":"<p>Two worlds.</p>",)");
+    put(R"("subclassDefinition":{"name":"Champion"})",
+        R"("subclassDefinition":{"name":"Champion","description":"<p>Crits.</p>"})");
+    put(R"({"definition":{"name":"Fire Bolt","level":0})",
+        R"({"definition":{"name":"Fire Bolt","level":0,"isHomebrew":true,"school":"Evocation","activation":{"activationTime":1,"activationType":1},)"
+        R"("range":{"origin":"Ranged","rangeValue":120},"components":[1,2],"duration":{"durationType":"Instantaneous"},"description":"<p>Hot.</p>"})");
+    put(R"("range":{"aoeSize":15},)", R"("range":{"aoeSize":15},"activation":{"activationType":3},)");
+    const auto c = dnd::characterFromDdb(json);
+    CHECK(c.has_value());
+    if (!c) return;
+    const auto item =
+        std::find_if(c->items.begin(), c->items.end(), [](const auto& i) { return i.name == "Condenser"; });
+    CHECK(item != c->items.end() && item->homebrew && item->tags == "Utility, Damage");
+    CHECK(item->charges == 4 && item->chargesUsed == 3 && item->chargesReset == "dawn" &&
+          item->chargesNote == "Regains 1d4 charges at dawn.");
+    CHECK(c->details.lifestyle == "Comfortable");
+    CHECK(c->settings.hpType == "rolled" && c->settings.encumbrance == "variant" && c->settings.coinWeight);
+    CHECK(c->descriptions.size() == 2 && c->descriptions[0].first == "Half-Elf" &&
+          c->descriptions[1] == std::make_pair(std::string("Champion"), std::string("Crits.")));
+    const auto feature = [&c](const std::string& name) {
+        const auto f =
+            std::find_if(c->features.begin(), c->features.end(), [&](const auto& x) { return x.name == name; });
+        return f == c->features.end() ? nullptr : &*f;
+    };
+    CHECK(feature("Water Whip") && feature("Water Whip")->source == "Second Wind" &&
+          feature("Water Whip")->text == "A whip.");
+    CHECK(feature("Fey Ancestry") && feature("Fey Ancestry")->text.find("**Chosen:** Wisdom") != std::string::npos);
+    CHECK(feature("Second Wind") && feature("Second Wind")->text == "Heal.\n\n**At your level:** 1d10");
+    CHECK(c->attacks.size() == 3 && c->attacks[2].notes == "Bonus action");
+    const auto bolt =
+        std::find_if(c->spells.begin(), c->spells.end(), [](const auto& s) { return s.name == "Fire Bolt"; });
+    CHECK(bolt != c->spells.end() && bolt->text.find("*Evocation cantrip*") == 0 &&
+          bolt->text.find("**Range:** 120 feet") != std::string::npos &&
+          bolt->text.find("**Components:** V, S") != std::string::npos && bolt->text.find("Hot.") != std::string::npos);
+    CHECK(c->spells[0].text.empty()); // Shield isn't homebrew: 5etools has it
+    // Rests: a dawn roll stays by hand; a short-rest charge comes back.
+    dnd::Character copy = *c;
+    dnd::longRest(copy, true);
+    CHECK(std::find_if(copy.items.begin(), copy.items.end(), [](const auto& i) {
+              return i.name == "Condenser";
+          })->chargesUsed == 3);
+}
+
 TEST(ddb_reimport_keeps_app_data) {
     auto fresh = dnd::characterFromDdb(kDdbCharacter);
     CHECK(fresh.has_value());

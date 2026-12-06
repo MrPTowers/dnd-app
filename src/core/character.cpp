@@ -230,6 +230,8 @@ void shortRest(Character& c) {
     applyPartyMember(c, m);
     for (auto& sp : c.spells)
         if (sp.shortRest) sp.used = 0;
+    for (auto& it : c.items)
+        if (it.chargesReset == "short") it.chargesUsed = 0;
     c.effects.erase(
         std::remove_if(c.effects.begin(), c.effects.end(), [](const CharacterEffect& e) { return e.until == "short"; }),
         c.effects.end());
@@ -794,6 +796,13 @@ void longRest(Character& c, bool allHitDice) {
     c.tempHp = 0;
     c.deathSaveSuccesses = c.deathSaveFailures = 0;
     for (auto& sp : c.spells) sp.used = 0;
+    // Charges back on a rest come back; "at dawn" ones too (the rest runs through it), unless they regain a roll
+    // ("1d4 charges daily at dawn"), which stays by hand.
+    static const std::regex roll(R"(\d+d\d+)");
+    for (auto& it : c.items)
+        if (it.chargesReset == "short" || it.chargesReset == "long" ||
+            (it.chargesReset == "dawn" && !std::regex_search(it.chargesNote, roll)))
+            it.chargesUsed = 0;
     c.effects.erase(
         std::remove_if(c.effects.begin(), c.effects.end(), [](const CharacterEffect& e) { return !e.until.empty(); }),
         c.effects.end());
@@ -1058,6 +1067,7 @@ const std::vector<std::pair<const char*, std::string CharacterDetails::*>>& Char
         {"skin", &CharacterDetails::skin},
         {"age", &CharacterDetails::age},
         {"weight", &CharacterDetails::weight},
+        {"lifestyle", &CharacterDetails::lifestyle},
         {"traits", &CharacterDetails::traits},
         {"ideals", &CharacterDetails::ideals},
         {"bonds", &CharacterDetails::bonds},

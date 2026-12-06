@@ -536,6 +536,7 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         if (readNumber(j, "quantity", n)) item.quantity = std::clamp(n, 0, 99999);
         if (j.contains("equipped") && j["equipped"].is_boolean()) item.equipped = j["equipped"].get<bool>();
         if (j.contains("attuned") && j["attuned"].is_boolean()) item.attuned = j["attuned"].get<bool>();
+        if (readNumber(j, "chargesUsed", n)) item.chargesUsed = std::clamp(n, 0, item.charges);
         if (j.contains("container") && j["container"].is_string()) { // move it into a container, or out
             const std::string box = text(j, "container", 120);
             if (!canPutInContainer(c, i, box)) return PlayerActionResult{};

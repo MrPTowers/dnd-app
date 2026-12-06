@@ -212,6 +212,60 @@ std::string ddbHtmlToText(const std::string& html) {
     return b == std::string::npos ? "" : tidy.substr(b, e - b + 1);
 }
 
+namespace {
+
+// A homebrew spell's details from D&D Beyond (5etools has no entry for it) as markdown; "" for any other spell.
+std::string homebrewSpellText(const json& def) {
+    if (!jsonFlag(def, "isHomebrew")) return "";
+    const int level = jsonInt(def, "level");
+    const std::string school = toLower(jsonString(def, "school"));
+    std::string md = "*" +
+                     (level == 0 ? titleCase(school) + " cantrip" : "Level " + std::to_string(level) + " " + school) +
+                     (jsonFlag(def, "ritual") ? " (ritual)" : "") + "*\n\n";
+    const json& act = field(def, "activation");
+    const int t = std::max(1, jsonInt(act, "activationTime", 1));
+    const auto plural = [t](const char* one, const char* many) {
+        return std::to_string(t) + " " + (t == 1 ? one : many);
+    };
+    std::string casting = jsonString(def, "castingTimeDescription");
+    switch (jsonInt(act, "activationType")) {
+    case 1: casting = plural("action", "actions") + (casting.empty() ? "" : ", " + casting); break;
+    case 3: casting = "1 bonus action" + (casting.empty() ? "" : ", " + casting); break;
+    case 4: casting = "1 reaction" + (casting.empty() ? "" : ", " + casting); break;
+    case 6: casting = plural("minute", "minutes"); break;
+    case 7: casting = plural("hour", "hours"); break;
+    default: break;
+    }
+    const json& range = field(def, "range");
+    const std::string origin = jsonString(range, "origin");
+    std::string reach = origin == "Ranged" ? std::to_string(jsonInt(range, "rangeValue")) + " feet" : origin;
+    if (jsonInt(range, "aoeValue") > 0)
+        reach +=
+            " (" + std::to_string(jsonInt(range, "aoeValue")) + "-foot " + toLower(jsonString(range, "aoeType")) + ")";
+    std::string parts;
+    for (const json& p : field(def, "components"))
+        if (p.is_number_integer() && p.get<int>() >= 1 && p.get<int>() <= 3)
+            parts += std::string(parts.empty() ? "" : ", ") + "VSM"[p.get<int>() - 1];
+    if (!jsonString(def, "componentsDescription").empty())
+        parts += " (" + jsonString(def, "componentsDescription") + ")";
+    const json& dur = field(def, "duration");
+    const std::string kind = jsonString(dur, "durationType");
+    const int n = jsonInt(dur, "durationInterval");
+    const std::string span =
+        n > 0 ? std::to_string(n) + " " + toLower(jsonString(dur, "durationUnit")) + (n == 1 ? "" : "s") : "";
+    const std::string lasts = kind == "Concentration" ? "Concentration, up to " + span : kind == "Time" ? span : kind;
+    const auto line = [&md](const char* label, const std::string& v) {
+        if (!v.empty()) md += std::string("**") + label + ":** " + v + "\n";
+    };
+    line("Casting Time", casting);
+    line("Range", reach);
+    line("Components", parts);
+    line("Duration", lasts);
+    return md + "\n" + ddbHtmlToText(jsonString(def, "description"));
+}
+
+} // namespace
+
 std::optional<Character> characterFromDdb(const std::string& text, std::string* error) {
     const json root = json::parse(text, nullptr, false);
     const json& d = root.is_object() && root.contains("data") ? root["data"] : root;
@@ -229,6 +283,30 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     if (d.contains("id") && d["id"].is_number_integer()) c.ddbId = std::to_string(d["id"].get<long long>());
     c.species = jsonString(field(d, "race"), "fullName");
     c.background = jsonString(field(field(d, "background"), "definition"), "name");
+    // A custom background ("Tempestarii"): its own name, its feature from the background it borrows.
+    const json& customBg = field(field(d, "background"), "customBackground");
+    if (jsonFlag(field(d, "background"), "hasCustomBackground") && !jsonString(customBg, "name").empty())
+        c.background = jsonString(customBg, "name");
+    // The species', class' and subclass' own write-ups, for the details panel from the header.
+    if (const std::string text = ddbHtmlToText(jsonString(field(d, "race"), "description")); !text.empty())
+        c.descriptions.emplace_back(c.species, text);
+    for (const json& k : field(d, "classes")) {
+        for (const json* def : {&field(k, "definition"), &field(k, "subclassDefinition")})
+            if (const std::string text = ddbHtmlToText(jsonString(*def, "description"));
+                !text.empty() && !jsonString(*def, "name").empty())
+                c.descriptions.emplace_back(jsonString(*def, "name"), text);
+    }
+    // D&D Beyond's settings: hit points per level, encumbrance, coin weight.
+    const json& prefs = field(d, "preferences");
+    if (const int hp = jsonInt(prefs, "hitPointType"); hp == 1 || hp == 2)
+        c.settings.hpType = hp == 1 ? "fixed" : "rolled";
+    if (const int enc = jsonInt(prefs, "encumbranceType"); enc >= 1 && enc <= 3)
+        c.settings.encumbrance = enc == 1 ? "on" : enc == 2 ? "off" : "variant";
+    if (prefs.contains("ignoreCoinWeight") && prefs["ignoreCoinWeight"].is_boolean())
+        c.settings.coinWeight = !prefs["ignoreCoinWeight"].get<bool>();
+    static const char* const lifestyles[] = {"",       "Wretched",    "Squalid", "Poor",
+                                             "Modest", "Comfortable", "Wealthy", "Aristocratic"};
+    if (const int life = jsonInt(d, "lifestyleId"); life > 0 && life < 8) c.details.lifestyle = lifestyles[life];
     static const char* const alignments[] = {
         "",        "Lawful Good",     "Neutral Good", "Chaotic Good", "Lawful Neutral",
         "Neutral", "Chaotic Neutral", "Lawful Evil",  "Neutral Evil", "Chaotic Evil"};
@@ -582,6 +660,7 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             spell.prepared = jsonFlag(s, "prepared") || spell.level == 0;
             spell.alwaysPrepared = jsonFlag(s, "alwaysPrepared");
             spell.source = source;
+            spell.text = homebrewSpellText(field(s, "definition"));
             if (!spell.name.empty()) addSpellOnce(c, spell);
         }
     }
@@ -594,6 +673,7 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             spell.prepared = true;
             spell.alwaysPrepared = true;
             spell.source = titleCase(group);
+            spell.text = homebrewSpellText(field(s, "definition"));
             if (!spell.name.empty()) addSpellOnce(c, spell);
         }
     }
@@ -635,6 +715,20 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             item.cost = cost.str();
         }
         item.description = ddbHtmlToText(jsonString(def, "description"));
+        item.homebrew = jsonFlag(def, "isHomebrew");
+        for (const json& t : field(def, "tags"))
+            if (t.is_string()) item.tags += (item.tags.empty() ? "" : ", ") + t.get<std::string>();
+        // Charges (a Wand, a Sending Stone, a homebrew device): D&D Beyond keeps them on the inventory entry.
+        if (const json& use = field(i, "limitedUse"); jsonInt(use, "maxUses") > 0) {
+            item.charges = jsonInt(use, "maxUses");
+            item.chargesUsed = std::clamp(jsonInt(use, "numberUsed"), 0, item.charges);
+            const std::string reset = jsonString(use, "resetType");
+            item.chargesReset = reset == "ShortRest"  ? "short"
+                                : reset == "LongRest" ? "long"
+                                : reset == "Dawn"     ? "dawn"
+                                                      : "";
+            item.chargesNote = ddbHtmlToText(jsonString(use, "resetTypeDescription"));
+        }
         if (jsonFlag(def, "isContainer")) {
             item.capacity = def.contains("capacityWeight") && def["capacityWeight"].is_number()
                                 ? def["capacityWeight"].get<double>()
@@ -739,6 +833,16 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                     attack.range = std::to_string(jsonInt(range, "aoeSize")) + " ft.";
                 else if (jsonInt(range, "range") > 0)
                     attack.range = std::to_string(jsonInt(range, "range")) + " ft.";
+                // When it's used: D&D Beyond's activation (1 action, 3 bonus action, 4 reaction, 6 minutes, 7 hours).
+                const json& act = field(a, "activation");
+                const int actTime = std::max(1, jsonInt(act, "activationTime", 1));
+                switch (jsonInt(act, "activationType")) {
+                case 3: attack.notes = "Bonus action"; break;
+                case 4: attack.notes = "Reaction"; break;
+                case 6: attack.notes = std::to_string(actTime) + (actTime == 1 ? " minute" : " minutes"); break;
+                case 7: attack.notes = std::to_string(actTime) + (actTime == 1 ? " hour" : " hours"); break;
+                default: break;
+                }
                 c.attacks.push_back(attack);
                 if (const std::string text = ddbHtmlToText(jsonString(a, "description")); !text.empty())
                     attackTexts.push_back({name,
@@ -784,8 +888,14 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             const json& def = field(f, "definition");
             const std::string name = jsonString(def, "name");
             if (jsonInt(def, "requiredLevel", 1) > classLevel || skipped.count(name)) continue;
-            c.features.push_back({name, className + " " + std::to_string(jsonInt(def, "requiredLevel", 1)),
-                                  ddbHtmlToText(jsonString(def, "description"))});
+            std::string text = ddbHtmlToText(jsonString(def, "description"));
+            // What it is at this level (Martial Arts "d6", Infuse Item "2 infused items").
+            const json& scale = field(f, "levelScale");
+            std::string now = jsonString(scale, "description");
+            if (now.empty()) now = jsonString(field(scale, "dice"), "diceString");
+            if (now.empty() && jsonInt(scale, "fixedValue") > 0) now = std::to_string(jsonInt(scale, "fixedValue"));
+            if (!now.empty()) text += (text.empty() ? "" : "\n\n") + std::string("**At your level:** ") + now;
+            c.features.push_back({name, className + " " + std::to_string(jsonInt(def, "requiredLevel", 1)), text});
         }
     }
     for (const json& t : field(field(d, "race"), "racialTraits")) {
@@ -798,9 +908,51 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         const json& def = field(f, "definition");
         c.features.push_back({jsonString(def, "name"), "Feat", ddbHtmlToText(jsonString(def, "description"))});
     }
-    if (const json& bg = field(field(d, "background"), "definition"); !jsonString(bg, "featureName").empty())
+    const json& borrowedBg = field(customBg, "featuresBackground"); // the background it is, or one that holds it
+    const json& borrowed = jsonString(borrowedBg, "featureName").empty() ? field(borrowedBg, "definition") : borrowedBg;
+    if (const json& bg = jsonString(field(field(d, "background"), "definition"), "featureName").empty()
+                             ? borrowed
+                             : field(field(d, "background"), "definition");
+        !jsonString(bg, "featureName").empty())
         c.features.push_back(
             {jsonString(bg, "featureName"), c.background, ddbHtmlToText(jsonString(bg, "featureDescription"))});
+
+    // Picked options (an Elemental Discipline, a Metamagic, a feat's ability): a class pick is a feature of its own
+    // under the feature that offers it; a species or feat pick (an ability, mostly) is a line on that feature.
+    std::map<long long, std::string> offeredBy;
+    const auto idOf = [](const json& def) {
+        return def.contains("id") && def["id"].is_number_integer() ? def["id"].get<long long>() : -1LL;
+    };
+    for (const json& k : field(d, "classes"))
+        for (const json& f : field(k, "classFeatures"))
+            offeredBy[idOf(field(f, "definition"))] = jsonString(field(f, "definition"), "name");
+    for (const json& t : field(field(d, "race"), "racialTraits"))
+        offeredBy[idOf(field(t, "definition"))] = jsonString(field(t, "definition"), "name");
+    for (const json& f : field(d, "feats"))
+        offeredBy[idOf(field(f, "definition"))] = jsonString(field(f, "definition"), "name");
+    static const std::regex levelPrefix(R"(^\([^)]*\)\s*)");
+    for (const auto& [group, list] : field(d, "options").items()) {
+        if (!list.is_array()) continue;
+        for (const json& o : list) {
+            const json& def = field(o, "definition");
+            const std::string name = std::regex_replace(jsonString(def, "name"), levelPrefix, "");
+            const std::string text = ddbHtmlToText(jsonString(def, "description"));
+            const long long component = o.contains("componentId") && o["componentId"].is_number_integer()
+                                            ? o["componentId"].get<long long>()
+                                            : -1;
+            const auto from = offeredBy.find(component);
+            const std::string offer = from != offeredBy.end() ? from->second : "";
+            if (name.empty()) continue;
+            if (group == "class") {
+                if (std::none_of(c.features.begin(), c.features.end(), [&](const auto& f) { return f.name == name; }))
+                    c.features.push_back({name, offer.empty() ? "Class" : offer, text});
+            } else if (const auto at = std::find_if(c.features.begin(), c.features.end(),
+                                                    [&](const auto& f) { return !offer.empty() && f.name == offer; });
+                       at != c.features.end()) {
+                at->text += (at->text.empty() ? "" : "\n\n") + std::string("**Chosen:** ") + name;
+            }
+        }
+    }
 
     // The Background tab: characteristics, traits and connections.
     const auto any = [&d](const char* key) {

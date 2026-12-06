@@ -196,6 +196,8 @@ void DrawInventory(SheetState& s, dnd::Character& c);
 
 // characters_actions.cpp
 void DrawResourcePips(SheetState& s, int max, int& used, const char* id);
+// An item's charges (a Wand, a Sending Stone): pips (a number field past 12) and when they come back.
+void DrawItemCharges(SheetState& s, dnd::CharacterItem& item);
 void DrawActions(SheetState& s, dnd::Character& c);
 
 // characters_spells.cpp
