@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.44.12 LANGUAGES CXX)
+project(DND-App VERSION 0.44.13 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -216,6 +216,8 @@ if(DND_BUILD_APP)
         src/ui/world_generators.cpp
         src/ui/world_calendar.cpp
         src/ui/world_downtime.cpp
+        src/ui/loot_controls.cpp
+        src/ui/loot_result.cpp
         src/ui/file_picker.cpp
         src/ui/data_settings.cpp
         src/ui/loot_page.cpp

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.13 - 2026-12-05
+
+- Under the hood (nothing changes in use): the Loot tool (1174 lines) is split the same way. `loot_page.cpp` keeps the page, the presets, formatting and rolling; the code moves, as it was, to `loot_controls.cpp` (presets bar, DMG and budget settings, magic item weights, sources, pinned blocks, prices) and `loot_result.cpp` (coins and their split, treasure, magic items and their card, the receipt). Shared state is in `loot_page_internal.h` (namespace `MyApp::loot`) (#326).
+
 ## 0.44.12 - 2026-12-05
 
 - Under the hood (nothing changes in use): the World page (1505 lines) is split the same way. `world_page.cpp` keeps the page, the regions and the Travel tab; the code moves, as it was, to `world_generators.cpp` (random encounters, weather, wild magic and trinkets, names and hooks), `world_calendar.cpp` (the date, clock, calendar, events and session timer) and `world_downtime.cpp` (projects and crafting). Shared state is in `world_page_internal.h` (namespace `MyApp::wp`) (#326).
