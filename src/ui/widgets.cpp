@@ -543,7 +543,8 @@ bool SegmentedControl(const char* id, const char* const labels[], int count, int
     if (width < 0.0f) width = ImGui::GetContentRegionAvail().x;
     if (width > 0.0f) segment = (width - spacing * (count - 1)) / count;
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, 0));
+    // Tight between segments, the usual gap below (a 0 here left no room before the next row).
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, ImGui::GetStyle().ItemSpacing.y));
     for (int i = 0; i < count; ++i) {
         if (i > 0) ImGui::SameLine();
         const bool selected = *index == i;
