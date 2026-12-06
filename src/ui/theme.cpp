@@ -27,7 +27,7 @@ Palette darkFantasy() {
     p.warning = rgb(233, 166, 64);
     p.danger = rgb(226, 96, 90);
     p.info = rgb(104, 160, 226);
-    p.surfaceSunken = rgb(13, 15, 18);
+    p.surfaceSunken = rgb(18, 20, 24);
     p.borderStrong = rgb(78, 86, 99);
     p.accentMuted = rgb(220, 170, 72, 0.16f);
     p.focus = rgb(234, 190, 100, 0.85f);
@@ -63,6 +63,7 @@ Palette parchment() {
 
 Palette highContrast() {
     Palette p;
+    p.buttonBorder = 1;
     p.background = rgb(0, 0, 0);
     p.surface = rgb(10, 10, 10);
     p.surfaceRaised = rgb(28, 28, 28);
@@ -125,7 +126,7 @@ void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     style.WindowBorderSize = 1;
     style.ChildBorderSize = 1;
     style.PopupBorderSize = 1;
-    style.FrameBorderSize = theme == dnd::ThemeId::HighContrast ? 1.0f : 0.0f;
+    style.FrameBorderSize = 1.0f; // fields, combos and checkboxes get a hairline edge (buttons draw their own fill)
     style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
     style.SeparatorTextBorderSize = 1;
     style.HoverDelayShort = 0.25f;

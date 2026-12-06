@@ -360,7 +360,9 @@ bool Button(const char* label, const ImVec2& size) {
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, palette().buttonBorder);
     const bool clicked = ImGui::Button(label, size);
+    ImGui::PopStyleVar();
     ImGui::PopStyleColor(3);
     const ImGuiID id = ImGui::GetItemID();
     const bool active = ImGui::IsItemActive();
