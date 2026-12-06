@@ -69,6 +69,7 @@ static const char* kDdbCharacter = R"j({"success":true,"data":{
             "race":[{"name":"Fire Breath","dice":{"diceString":"2d6"},"damageTypeId":7,"saveStatId":2,"abilityModifierStatId":3,
                      "range":{"aoeSize":15},"description":"<p>Exhale fire.</p>","limitedUse":{"maxUses":0,"useProficiencyBonus":true,"resetType":2,"numberUsed":0}}]},
  "feats":[{"definition":{"name":"Alert","description":"<ul><li>+5 initiative</li><li>No surprise</li></ul>"}}],
+ "customItems":[{"id":9,"name":"Arcane Focus (Flare Gun)","description":"<p>Shoots sparks.</p>","weight":2,"cost":null,"quantity":1,"notes":"From Gramps"},{"id":10,"name":"Harp","quantity":null}],
  "customProficiencies":[{"name":"Dwarvish","type":3}],"customSenses":[],
  "traits":{"personalityTraits":"Brave.","ideals":null},"notes":{"backstory":"From the north.","otherNotes":null}
 }})j";
@@ -106,7 +107,7 @@ TEST(ddb_import_character) {
     // Fighter (non-caster) + Wizard 2 -> 3 first-level slots, 2 used.
     CHECK(c->slotsMax[0] == 3 && c->slotsUsed[0] == 2 && c->spellcastingAbility == "int");
     CHECK(c->spells.size() == 3 && c->spells[0].source == "Wizard" && c->spells[1].prepared);
-    CHECK(c->coins[3] == 30 && c->coins[4] == 4 && c->items.size() == 8);
+    CHECK(c->coins[3] == 30 && c->coins[4] == 4 && c->items.size() == 10);
     CHECK(c->resistances == std::vector<std::string>{"Lightning"} && c->immunities.empty()); // the Defenses box
     CHECK(c->saveNotes == std::vector<std::string>{"Advantage on Dexterity saving throws against effects you can see"});
     // What D&D Beyond knows about each item: attunement, type line, properties, cost, description.
@@ -124,6 +125,12 @@ TEST(ddb_import_character) {
     CHECK(c->attacks[1].toHit == "+2" && c->attacks[1].range == "20/60 ft.");
     CHECK(c->attacks[2].name == "Fire Breath" && c->attacks[2].toHit == "DC 12 DEX" &&
           c->attacks[2].damage == "2d6 fire");
+    // Custom items.
+    const auto flare = std::find_if(c->items.begin(), c->items.end(),
+                                    [](const dnd::CharacterItem& i) { return i.name == "Arcane Focus (Flare Gun)"; });
+    CHECK(flare != c->items.end() && flare->type == "Custom" && flare->weight == 2 && flare->quantity == 1);
+    CHECK(flare->description == "Shoots sparks." && flare->notes == "From Gramps" && flare->cost.empty());
+    CHECK(std::any_of(c->items.begin(), c->items.end(), [](const dnd::CharacterItem& i) { return i.name == "Harp"; }));
     // An attack no feature explains keeps D&D Beyond's description as a feature.
     const auto breath = std::find_if(c->features.begin(), c->features.end(),
                                      [](const dnd::CharacterFeature& f) { return f.name == "Fire Breath"; });
