@@ -1,11 +1,16 @@
 # Writes OUT, a .cpp holding the player page (assets/player_page/) as chunks of raw strings.
-# index.html includes style.css and app.js at their marker lines; join.html (the invite join page) style.css. Run as: cmake -DSRC=<dir> -DOUT=<file> -P
+# index.html includes style.css and the page scripts (app.js first, then one file per tab or area) at their marker
+# lines; join.html (the invite join page) style.css. Run as: cmake -DSRC=<dir> -DOUT=<file> -P
 file(READ ${SRC}/index.html DND_PAGE)
 file(READ ${SRC}/style.css DND_STYLE)
-file(READ ${SRC}/app.js DND_SCRIPT)
+set(DND_SCRIPT "")
+foreach(script app sheet spells inventory handouts table builder)
+    file(READ ${SRC}/${script}.js DND_PART)
+    string(APPEND DND_SCRIPT "${DND_PART}")
+endforeach()
 file(READ ${SRC}/join.html DND_JOIN)
 string(REPLACE "/*@include style.css*/\n" "${DND_STYLE}" DND_PAGE "${DND_PAGE}")
-string(REPLACE "//@include app.js\n" "${DND_SCRIPT}" DND_PAGE "${DND_PAGE}")
+string(REPLACE "//@include scripts\n" "${DND_SCRIPT}" DND_PAGE "${DND_PAGE}")
 string(REPLACE "/*@include style.css*/\n" "${DND_STYLE}" DND_JOIN "${DND_JOIN}")
 set(DND_OUT "// Generated from assets/player_page/ by cmake/embed_player_page.cmake. Do not edit.\nnamespace dnd {\n")
 # Appends the variable `var` to DND_OUT as the null-terminated chunk array `name` (a function, not a macro:
