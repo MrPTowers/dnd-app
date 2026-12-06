@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.44.14 LANGUAGES CXX)
+project(DND-App VERSION 0.44.15 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -132,6 +132,8 @@ add_custom_command(
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_player_page.cmake
     DEPENDS ${DND_PLAYER_PAGE_DIR}/index.html ${DND_PLAYER_PAGE_DIR}/style.css ${DND_PLAYER_PAGE_DIR}/app.js
+            ${DND_PLAYER_PAGE_DIR}/sheet.js ${DND_PLAYER_PAGE_DIR}/spells.js ${DND_PLAYER_PAGE_DIR}/inventory.js
+            ${DND_PLAYER_PAGE_DIR}/handouts.js ${DND_PLAYER_PAGE_DIR}/table.js ${DND_PLAYER_PAGE_DIR}/builder.js
             ${DND_PLAYER_PAGE_DIR}/join.html
             ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_player_page.cmake
     COMMENT "Embedding the player page"
