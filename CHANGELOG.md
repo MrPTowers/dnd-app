@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.21 - 2026-12-06
+
+- Player page: spent spell slots, hit dice and uses are empty rings, as in the app, instead of dark dots that looked like available ones. Checkboxes (equipped, inspiration, prepared...) are in the theme's gold and a little larger instead of the browser's blue. (#331)
+
 ## 0.45.20 - 2026-12-06
 
 - Player page: the row of Table, Collections and character buttons at the top no longer slides under the floating Dice and Rolls buttons on a tablet or narrow window. The six abilities sit in one row, or two rows of three on a narrow screen; they used to wrap five and one, leaving Charisma alone. (#331)
