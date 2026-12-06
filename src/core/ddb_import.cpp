@@ -638,6 +638,25 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         attack.notes = props;
         c.attacks.push_back(attack);
     }
+    // Items made in D&D Beyond ("Add custom item") are kept apart from the inventory.
+    for (const json& i : field(d, "customItems")) {
+        CharacterItem item;
+        item.name = jsonString(i, "name");
+        if (item.name.empty()) continue;
+        item.type = "Custom";
+        item.quantity = std::max(1, jsonInt(i, "quantity", 1));
+        item.weight = i.contains("weight") && i["weight"].is_number() ? i["weight"].get<double>() : 0.0;
+        if (i.contains("cost") && i["cost"].is_number() && i["cost"].get<double>() > 0) {
+            std::ostringstream cost;
+            cost << i["cost"].get<double>() << " gp";
+            item.cost = cost.str();
+        }
+        item.description = ddbHtmlToText(jsonString(i, "description"));
+        item.notes = ddbHtmlToText(jsonString(i, "notes"));
+        if (i.contains("containerEntityId") && i["containerEntityId"].is_number_integer())
+            containerOf.emplace_back(c.items.size(), i["containerEntityId"].get<long long>());
+        c.items.push_back(item);
+    }
     for (const auto& [index, id] : containerOf)
         if (const auto it = itemIds.find(id);
             it != itemIds.end() && index < c.items.size() && it->second != c.items[index].name)

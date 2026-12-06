@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.7 - 2026-12-06
+
+- D&D Beyond import: custom items (made with D&D Beyond's "Add custom item", such as Leif's Arcane Focus (Flare Gun) and Harp) are imported with their quantity, weight, cost, description and notes, marked "Custom" as D&D Beyond shows them. D&D Beyond keeps them apart from the regular inventory, which is why they were missed. Reimport a character to get them. (#348)
+
 ## 0.46.6 - 2026-12-06
 
 - Artificer infusions are back: the 5etools download script (`scripts/fetch_5etools.sh`) never fetched `optionalfeatures.json`, the file infusions, Elemental Disciplines, invocations and other class options come from, so the bundled data had none and Learn an infusion said to load the data even though it was loaded. The script now fetches it. When the file is missing, the list says so and points to downloading the data again in Settings. (#345)
