@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.5 - 2026-12-05
+
+- Lighter, calmer panels: card and panel outlines are now mostly neutral with a hint of gold (the full gold outline marks a highlighted panel), each card sits on a soft shadow, and cards have a little more padding. Text fields and dropdowns inside cards sit in a sunken well, so they read as places to type, while buttons stay a step above the card. Both themes (#328).
+
 ## 0.45.4 - 2026-12-05
 
 - Buttons now ease smoothly into their hover and pressed colors instead of switching at once (about a fifth of a second), everywhere in the app. Turning off Settings > Animations makes it instant again. Under the hood, every button goes through one design-system button (`ui::Button`), so later style changes reach all of them at once. At rest, everything looks exactly as before (#328).
