@@ -264,6 +264,7 @@ std::string characterToJson(const Character& c) {
     if (!c.immunities.empty()) j["immunities"] = c.immunities;
     if (!c.vulnerabilities.empty()) j["vulnerabilities"] = c.vulnerabilities;
     if (!c.saveNotes.empty()) j["saveNotes"] = c.saveNotes;
+    if (!c.origin.empty()) j["origin"] = nlohmann::ordered_json::parse(c.origin, nullptr, false);
 
     j["armorClass"] = c.armorClass;
     j["maxHp"] = c.maxHp;
@@ -453,6 +454,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
     read(j, "immunities", c.immunities);
     read(j, "vulnerabilities", c.vulnerabilities);
     read(j, "saveNotes", c.saveNotes);
+    if (j.contains("origin") && j["origin"].is_object()) c.origin = j["origin"].dump();
 
     read(j, "armorClass", c.armorClass);
     read(j, "maxHp", c.maxHp);

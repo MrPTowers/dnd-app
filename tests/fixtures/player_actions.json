@@ -871,6 +871,34 @@
     }
    ],
    "expect": null
+  },
+  {
+   "name": "an edit records what the species gave",
+   "steps": [
+    {
+     "op": "edit",
+     "character": {
+      "species": "Elf",
+      "origin": {
+       "species": {
+        "name": "Elf",
+        "languages": [
+         "Elvish"
+        ],
+        "bonus": {
+         "dex": 2
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expect": {
+    "species": "Elf",
+    "origin.species.name": "Elf",
+    "origin.species.languages.0": "Elvish",
+    "origin.species.bonus.dex": 2
+   }
   }
  ]
 }

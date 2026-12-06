@@ -148,6 +148,11 @@ void applySheetEdit(Character& c, const json& e) {
     setList("vulnerabilities", c.vulnerabilities, 30);
     setList("saveNotes", c.saveNotes, 20);
     setList("masteries", c.masteries, 12);
+    // What the species and background gave (Manage character): a small object, or null to forget it.
+    if (e.contains("origin") && e["origin"].is_object() && e["origin"].dump().size() <= 20000)
+        c.origin = e["origin"].dump();
+    else if (e.contains("origin") && e["origin"].is_null())
+        c.origin.clear();
     c.armorClass = number(e, "armorClass", c.armorClass, 0, 50);
     c.maxHp = number(e, "maxHp", c.maxHp, 1, 9999);
     c.hp = std::min(c.hp, c.currentMaxHp());
@@ -306,6 +311,7 @@ std::string describeChanges(const json& before, const json& after, std::vector<s
                                                                      {"vulnerabilities", "vulnerabilities"},
                                                                      {"saveNotes", "saving throw notes"},
                                                                      {"masteries", "weapon masteries"},
+                                                                     {"origin", "what the species and background gave"},
                                                                      {"spellSlotsUsed", "used spell slots"}};
             const auto w = words.find(key);
             parts.push_back("changed " + (w != words.end() ? w->second : key));

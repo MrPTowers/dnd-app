@@ -12,6 +12,7 @@
 #include <regex>
 #include <set>
 #include <sstream>
+#include <tuple>
 
 namespace dnd {
 
@@ -1008,6 +1009,63 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             break;
         }
     }
+    // What the species and the background gave (D&D Beyond says each modifier's source), so Manage character can
+    // take it back when either changes.
+    {
+        json origin = json::object();
+        for (const auto& [group, key, name] :
+             {std::tuple<const char*, const char*, std::string>{"race", "species", c.species},
+              {"background", "background", c.background}}) {
+            if (name.empty()) continue;
+            json rec{{"name", name},
+                     {"skills", json::array()},
+                     {"tools", json::array()},
+                     {"languages", json::array()},
+                     {"weapons", json::array()},
+                     {"bonus", json::object()},
+                     {"features", json::array()},
+                     {"feat", ""},
+                     {"spells", json::array()}};
+            const auto push = [](json& list, const std::string& v) {
+                if (!v.empty() && std::find(list.begin(), list.end(), v) == list.end()) list.push_back(v);
+            };
+            for (const auto& m : mods) {
+                if (m.group != group) continue;
+                const std::string label = m.name.empty() ? titleCase(m.subType) : m.name;
+                if (m.type == "proficiency" || m.type == "expertise") {
+                    if (m.subType.rfind("choose-", 0) == 0 || m.subType.find("saving-throws") != std::string::npos)
+                        continue;
+                    if (skillSlugs.count(m.subType))
+                        push(rec["skills"], skillName(m.subType));
+                    else if (std::find(c.toolProficiencies.begin(), c.toolProficiencies.end(), label) !=
+                             c.toolProficiencies.end())
+                        push(rec["tools"], label);
+                    else if (std::find(c.weaponProficiencies.begin(), c.weaponProficiencies.end(), label) !=
+                             c.weaponProficiencies.end())
+                        push(rec["weapons"], label);
+                } else if (m.type == "language") {
+                    push(rec["languages"], label);
+                } else if (m.type == "bonus") {
+                    for (std::size_t i = 0; i < 6; ++i)
+                        if (m.subType == std::string(kAbilityNames[i]) + "-score")
+                            rec["bonus"][kAbilityKeys[i]] = rec["bonus"].value(kAbilityKeys[i], 0) + m.value;
+                } else if ((m.type == "set-base" || m.type == "sense") && m.subType == "darkvision" && m.value > 0) {
+                    rec["darkvision"] = m.value;
+                }
+            }
+            for (const auto& f : c.features)
+                if (f.source == name) push(rec["features"], f.name);
+            for (const json& sp : field(field(d, "spells"), group))
+                push(rec["spells"], jsonString(field(sp, "definition"), "name"));
+            if (group == std::string("race")) {
+                rec["speed"] = jsonInt(field(field(field(d, "race"), "weightSpeeds"), "normal"), "walk", 30);
+                if (!rec.contains("darkvision")) rec["darkvision"] = 0;
+            }
+            origin[key] = rec;
+        }
+        if (!origin.empty()) c.origin = origin.dump();
+    }
+
     // Attacks no feature explains (Fist of Unbroken Air, an Elemental Discipline): D&D Beyond's text as a feature.
     for (auto& f : attackTexts)
         if (!featureForAttack(c, f.name)) c.features.push_back(std::move(f));

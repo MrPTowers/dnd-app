@@ -510,9 +510,9 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
     for (const int edition : editions) feats[std::to_string(edition)] = featList(data, edition);
     json out{{"classes", classes}, {"spells", spells}, {"feats", feats}};
     if (!spellInfo.empty()) out["spellInfo"] = spellInfo; // served apart as spells.json (splitSpellInfo)
-    // The builder's part: optional features (invocations, metamagic...) and which books are core and
-    // which homebrew is the world's for Manage character and the builder; species, backgrounds and gear
-    // only while a slot is being built.
+    // The builder's part, for Manage character and the builder: optional features (invocations, metamagic...),
+    // species and backgrounds of the party's editions, and which books are core and which homebrew is the
+    // world's; gear for starting equipment only while a slot is being built.
     std::set<int> building;
     for (const auto& c : party)
         if (c.buildState == "building") building.insert(c.edition);
@@ -521,13 +521,13 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
                      {"worldSources", worldSources}};
         builder["optional"] =
             data.optionalFeaturesJson.empty() ? json::array() : json::parse(data.optionalFeaturesJson, nullptr, false);
+        builder["species"] = json::object();
+        builder["backgrounds"] = json::object();
+        for (const int edition : editions) {
+            builder["species"][std::to_string(edition)] = builderEntries(data, RefKind::Race, edition);
+            builder["backgrounds"][std::to_string(edition)] = builderEntries(data, RefKind::Background, edition);
+        }
         if (!building.empty()) {
-            builder["species"] = json::object();
-            builder["backgrounds"] = json::object();
-            for (const int edition : building) {
-                builder["species"][std::to_string(edition)] = builderEntries(data, RefKind::Race, edition);
-                builder["backgrounds"][std::to_string(edition)] = builderEntries(data, RefKind::Background, edition);
-            }
             // Mundane gear for starting equipment: "name|source" (lower case) -> its fields.
             json items = json::object();
             for (const auto& e : data.entries)

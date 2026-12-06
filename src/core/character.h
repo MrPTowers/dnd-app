@@ -269,6 +269,10 @@ struct Character {
     std::string buildNote;  // the DM's note when sending it back
     std::string buildRules; // JSON: builderRules() below
     std::string buildDraft; // JSON: the builder page's progress
+    // JSON: what the species and the background gave, so changing either takes it back (Manage character):
+    // {"species":{"name","skills":[],"tools":[],"languages":[],"weapons":[],"bonus":{"dex":2},"features":[names],
+    // "spells":[names],"feat","speed","darkvision"},"background":{...}} ("" = not recorded).
+    std::string origin;
 
     // Scores and proficiencies
     std::array<int, 6> abilities{10, 10, 10, 10, 10, 10};

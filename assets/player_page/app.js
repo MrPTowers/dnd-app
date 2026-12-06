@@ -332,7 +332,7 @@ function render() {
   if (editing && (!own || editing.name !== c.name)) editing = null;
   if (lvl && (!own || lvl.name !== c.name)) lvl = null;
   if (lvl) { document.getElementById('app').innerHTML = h + levelUpForm(); renderFeed(); renderDice(); return; }
-  if (mng && (!own || mng.name !== c.name)) mng = null;
+  if (mng && (!own || mng.name !== c.name)) { mng = null; if (bld && bld.manage) bld = null; }
   if (mng) { document.getElementById('app').innerHTML = h + manageForm(); renderFeed(); renderDice(); return; }
   if (editing) { document.getElementById('app').innerHTML = h + editForm(); renderFeed(); renderDice(); return; }
   const pets = (c.companions || []).length || c.wildShape || (own && (sheet.wildShapes || []).length);

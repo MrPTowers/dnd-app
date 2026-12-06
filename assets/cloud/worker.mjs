@@ -18,7 +18,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 24; // 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 25; // 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -950,6 +950,9 @@ export function editSheet(c, e) {
     const l = strList(e[key], max);
     if (l) c[key] = l;
   }
+  // What the species and background gave (core applySheetEdit): a small object, or null to forget it.
+  if (e.origin && typeof e.origin === 'object' && !Array.isArray(e.origin) && JSON.stringify(e.origin).length <= 20000) c.origin = e.origin;
+  else if (e.origin === null) delete c.origin;
   c.armorClass = num(e.armorClass, c.armorClass, 0, 50);
   c.maxHp = num(e.maxHp, c.maxHp, 1, 9999);
   c.hp = Math.min(c.hp, maxHpOf(c));
