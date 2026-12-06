@@ -15,6 +15,7 @@
 #include "ui/campaign_store.h"
 #include "ui/cloud_sync.h"
 #include "ui/ddb_import_dialog.h"
+#include "ui/fonts.h"
 #include "ui/markdown_view.h"
 #include "ui/monsters.h"
 #include "ui/theme.h"
@@ -605,21 +606,31 @@ void DrawHomeParty(ToolContext& ctx) {
         if (ui::Button(ICON_FA_USER_PLUS "  New character")) ctx.navigate("characters");
         return;
     }
+    // One row each: the name (ends in "..." when long), AC, then the HP bar in the space left; conditions on a
+    // line of their own under it.
     const float em = ImGui::GetFontSize();
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float acWidth = ImGui::CalcTextSize("AC 20").x;
+    const float barWidth = std::clamp(width * 0.42f, em * 5, em * 9);
+    const float nameWidth = std::max(em * 3, width - acWidth - barWidth - gap * 2);
     for (std::size_t i = 0; i < s.characters.size(); ++i) {
         const auto& c = s.characters[i];
         ImGui::PushID(static_cast<int>(i));
-        if (ui::Selectable(("##who" + c.name).c_str(), false, ImGuiSelectableFlags_AllowOverlap, ImVec2(em * 8, 0))) {
+        const float x = ImGui::GetCursorPosX();
+        if (ui::Selectable("##who", false, ImGuiSelectableFlags_AllowOverlap,
+                           ImVec2(nameWidth + gap + acWidth, ImGui::GetFrameHeight()))) {
             OpenCharacterSheet(c.name);
             ctx.navigate("characters");
         }
         ui::Tooltip(("Open " + c.name + "'s sheet").c_str());
-        ImGui::SameLine(ImGui::GetCursorStartPos().x);
-        ImGui::TextUnformatted(c.name.c_str());
-        ImGui::SameLine(em * 8.5f);
+        ImGui::SameLine(x);
+        ImGui::AlignTextToFramePadding();
+        ui::FitText(c.name, nameWidth);
+        ImGui::SameLine(x + nameWidth + gap);
         ImGui::TextColored(p.textMuted, "AC %d", dnd::effectiveArmorClass(c));
-        ImGui::SameLine(em * 12);
-        ui::HpBar("hp", c.hp, c.currentMaxHp(), em * 8, false, c.tempHp);
+        ImGui::SameLine(x + nameWidth + acWidth + gap * 2);
+        ui::HpBar("hp", c.hp, c.currentMaxHp(), barWidth, false, c.tempHp);
         std::string extra;
         for (const auto& cond : c.conditions) extra += (extra.empty() ? "" : ", ") + cond;
         if (c.exhaustion > 0)
@@ -627,8 +638,8 @@ void DrawHomeParty(ToolContext& ctx) {
         if (!c.concentration.empty())
             extra += (extra.empty() ? "" : ", ") + std::string("concentrating on ") + c.concentration;
         if (!extra.empty()) {
-            ImGui::SameLine();
-            ImGui::TextColored(p.warning, "%s", extra.c_str());
+            ScopedFont small(nullptr, ds::kTextCaption);
+            ui::WrapText(p.warning, extra);
         }
         ImGui::PopID();
     }

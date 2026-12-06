@@ -81,9 +81,11 @@ void FitTextColored(const ImVec4& color, const char* text, float width) {
         ImGui::PopStyleColor();
         return;
     }
+    // Level with the uncut text: keep the line's baseline offset (AlignTextToFramePadding), as Text does.
+    const float baseline = ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset;
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    const ImRect bb(at, ImVec2(at.x + width, at.y + size.y));
-    ImGui::ItemSize(bb.GetSize());
+    const ImRect bb(ImVec2(at.x, at.y + baseline), ImVec2(at.x + width, at.y + baseline + size.y));
+    ImGui::ItemSize(ImVec2(width, size.y), baseline);
     if (!ImGui::ItemAdd(bb, 0)) return;
     ImGui::PushStyleColor(ImGuiCol_Text, color);
     ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), bb.Min, bb.Max, bb.Max.x, text,
