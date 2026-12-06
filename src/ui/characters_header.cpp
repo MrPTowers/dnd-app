@@ -1029,13 +1029,20 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const float labels = ImGui::CalcTextSize("  Short rest").x + ImGui::CalcTextSize("  Long rest").x;
     static bool compact = false;
     static float measured = 0; // the tools' width last frame (kept in the header's own storage, read inside it)
+    // The tools' width with the usual spacing: stacked and compact they draw tighter, and deciding with that
+    // narrower width flipped the header between the two layouts every frame (#346).
+    static float loose = 0;
     float nameWidth = 0;
     {
         ScopedFont heading(fonts().heading, 1.6f);
         nameWidth = ImGui::CalcTextSize(c.name.c_str()).x;
     }
     const float room = ImGui::GetContentRegionAvail().x - Px(28) - d - em * 1.9f;
-    const bool stacked = measured > 0 && nameWidth > room - (measured - (compact ? 0.0f : labels));
+    // Back on one row only with an em to spare: right at the edge the estimates from the two layouts differ by a
+    // fraction of a pixel, which flipped it every frame too.
+    static bool wasStacked = false;
+    const bool stacked = loose > 0 && nameWidth > room - (loose - (compact ? 0.0f : labels)) - (wasStacked ? em : 0.0f);
+    wasStacked = stacked;
     ui::BeginHeaderBar("sheet_header", stacked ? d + em * 3.6f : em * 5.0f);
     // Portrait (initials without one).
     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -1252,6 +1259,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     }
     ui::EndRightAligned();
     measured = ui::RightAlignedWidth("sheet_tools");
+    if (!tightest || loose <= 0) loose = measured;
     ImGui::PopStyleVar(2);
     DrawRemoveCharacter(s, c);
     ui::EndHeaderBar();
