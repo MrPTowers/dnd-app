@@ -7,6 +7,7 @@
 #include "core/effect_table.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
+#include "ui/ddb_import_dialog.h"
 #include "ui/fonts.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
@@ -1094,6 +1095,23 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         ImGui::EndPopup();
     }
     ImGui::SameLine();
+    if (!c.ddbId.empty()) { // imported: bring the sheet back in line with D&D Beyond (#300)
+        const bool busy = DdbReimportBusy();
+        ImGui::BeginDisabled(busy);
+        if (ui::IconButton(ICON_FA_ARROWS_ROTATE, busy ? "Asking D&D Beyond..."
+                                                       : "Reimport from D&D Beyond: replace the sheet with the "
+                                                         "character as it is there now")) {
+            const std::string name = c.name, id = c.ddbId;
+            ui::RequestConfirm("Reimport " + name + " from D&D Beyond?",
+                               "The sheet (abilities, classes, items, spells, features, HP, slots and conditions) "
+                               "is replaced by the D&D Beyond version. The player's link, portrait, notes, journal, "
+                               "DM notes, saved rolls and companions stay. The current sheet is saved as a snapshot "
+                               "first, so it can be restored. D&D Beyond only shares characters set to Public.",
+                               "Reimport", [name, id] { StartDdbReimport(name, id); });
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+    }
     ImGui::BeginDisabled(s.pdfPicker.busy() || !FilePicker::available());
     if (ui::IconButton(ICON_FA_FILE_PDF, "Export PDF: the sheet as a printable PDF (the DM's notes stay out)")) {
         s.pdfCharacter = c.name;

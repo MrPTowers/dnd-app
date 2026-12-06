@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.3 - 2026-12-06
+
+- Reimport from D&D Beyond: a character imported from D&D Beyond has a reimport button (the circling arrows) among the sheet's tools. After a confirm it downloads the character again from its saved D&D Beyond id and replaces the sheet: abilities, classes, items, spells, features, HP, slots and conditions. It keeps what only the app has: the name, the player's link, PC note, portrait, "played by" and notes (D&D Beyond's are used when these are empty), the journal, DM notes, saved rolls, dice color, companions, infusions, weapon masteries, linked spell list, character settings and the player change log. Active effects, concentration, exhaustion and Wild Shape reset with the rest of the play state, as a fresh D&D Beyond sheet would. The sheet as it was is saved as a "Before reimport" snapshot first, so it can be restored. Importing a character of the same name from the Import dialog (a link or a JSON file, for characters you'd rather not make public) now works the same way instead of replacing everything. (#300)
+
 ## 0.46.2 - 2026-12-06
 
 - Character sheet: the passive senses are three small tiles beside the ability scores (Perception, Investigation and Insight, with "passive" under the number) instead of a wide card of their own, filling the empty space under the Proficiency box. They wrap under the scores in a narrow window; other senses (darkvision...) are listed on a line under the tiles. Click a tile for the rule. The player page is unchanged. (#341)
