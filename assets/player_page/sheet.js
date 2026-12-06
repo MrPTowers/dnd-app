@@ -297,10 +297,7 @@ function numbers(c, d) {
     '<div class="tile static shield" onclick="showDetails(\'rule\', \'Armor Class\')"' + (acNow(c) !== c.armorClass ? ' title="AC ' + c.armorClass + ' without effects"' : '') + '><div class="k">AC</div><div class="v">' + acNow(c) + '</div></div>' +
     '<div class="tile" onclick="check(' + d.initiative + ', \'Initiative\')"><div class="k info" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Initiative\')">Initiative</div><div class="v">' + sign(d.initiative) + '</div></div>' +
     '<div class="tile static" onclick="showDetails(\'rule\', \'Speed\')"><div class="k">Speed</div><div class="v">' + speedNow(c) + '</div><div class="s"' + (speedNow(c) !== c.speed ? ' title="Exhaustion and effects: ' + c.speed + ' ft. normally">ft. *' : '>ft.') + '</div></div>' +
-    '<div class="tile static" onclick="showDetails(\'rule\', \'Proficiency Bonus\')"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
-    '<div class="tile static" onclick="showDetails(\'rule\', \'Passive Perception\')"><div class="k">Passive Perc.</div><div class="v">' + d.passivePerception + '</div></div>' +
-    '<div class="tile static" onclick="showDetails(\'rule\', \'Skill:Insight\')"><div class="k">Passive Insight</div><div class="v">' + (10 + d.skills[6].bonus) + '</div></div>' +
-    '<div class="tile static" onclick="showDetails(\'rule\', \'Skill:Investigation\')"><div class="k">Passive Invest.</div><div class="v">' + (10 + d.skills[8].bonus) + '</div></div></div>';
+    '<div class="tile static" onclick="showDetails(\'rule\', \'Proficiency Bonus\')"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div></div>';
   // While advantage or disadvantage is on (set in the Dice sidebar), a reminder that clears it.
   h += '<h2>Abilities' + (mode ? ' <button class="badge" title="d20 rolls from the sheet use this. Click for normal rolls." onclick="setMode(0)">' +
        (mode === 1 ? 'Advantage' : 'Disadvantage') + ' ×</button>' : '') + '</h2><div class="tiles abil">';
@@ -311,7 +308,7 @@ function numbers(c, d) {
   for (let i = 0; i < 6; i++)
     h += '<button class="save' + (c.saveProficient[i] ? ' p' : '') + '" onclick="saveThrow(' + i + ', ' + d.saves[i] + ')"><span class="dot"></span><span class="lbl" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Save:' + ABIL[i] + '\')">' +
          ABIL[i] + '</span> <b>' + sign(d.saves[i]) + '</b></button>';
-  h += '</div>' + (c.saveNotes || []).map(n => '<div class="small" style="margin-top:4px">🛡 ' + esc(n) + '</div>').join('') + '</div><h2>Skills</h2><div class="skills">';
+  h += '</div>' + (c.saveNotes || []).map(n => '<div class="small" style="margin-top:4px">🛡 ' + esc(n) + '</div>').join('') + '</div>' + sensesCard(c, d) + '<h2>Skills</h2><div class="skills">';
   for (const s of d.skills)
     h += '<div class="skill' + (s.level ? ' p' : '') + '"><span><span class="mark">' + (s.level === 2 ? '★' : s.level === 1 ? '●' : '') + '</span><span class="nm" title="Details" onclick=\'showDetails("rule", ' + esc(JSON.stringify('Skill:' + s.name)) + ')\'>' + esc(s.name) +
          '</span></span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
@@ -585,11 +582,19 @@ function features(c) {
   return h;
 }
 // Proficiencies & Training, like D&D Beyond's panel: always on the main sheet, "None" for empty lists.
+// Senses, like D&D Beyond: the three passive scores in boxes, then darkvision and the like.
+function sensesCard(c, d) {
+  const rows = [['Passive Perception', d.passivePerception, 'Passive Perception'], ['Passive Insight', 10 + d.skills[6].bonus, 'Skill:Insight'],
+                ['Passive Investigation', 10 + d.skills[8].bonus, 'Skill:Investigation']];
+  return '<div class="card senses"><h2 style="margin-top:0">Senses</h2>' +
+    rows.map(([label, v, rule]) => '<button class="sense" onclick="showDetails(\'rule\', \'' + rule + '\')"><b class="box">' + v + '</b><span class="fit">' + label.toUpperCase() + '</span></button>').join('') +
+    '<div class="small' + (c.senses && c.senses.length ? '' : ' muted') + '" style="margin-top:6px">' +
+    (c.senses && c.senses.length ? esc(c.senses.join(', ')) : 'No other senses (darkvision, blindsight...) on this sheet.') + '</div></div>';
+}
 function proficiencies(c) {
   const lists = [['Armor', c.armorProficiencies], ['Weapons', c.weaponProficiencies], ['Tools', c.toolProficiencies], ['Languages', c.languages]];
   let h = '<div class="card"><h2 style="margin-top:0">Proficiencies &amp; Training</h2><div class="profgrid">' +
     lists.map(([label, list]) => '<div><div class="muted small">' + label.toUpperCase() + '</div>' + (list && list.length ? esc(list.join(', ')) : '<span class="muted">None</span>') + '</div>').join('') + '</div>';
-  if (c.senses && c.senses.length) h += '<div style="margin-top:6px"><span class="muted">Senses:</span> ' + esc(c.senses.join(', ')) + '</div>';
   return h + masteryBox(c) + '</div>';
 }
 // 2024 Weapon Mastery, like D&D Beyond: the weapons picked with their property, changed from the list of
