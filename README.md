@@ -1,25 +1,48 @@
 # DnD App
 
-A desktop toolbox for Dungeon Masters built with C++17 and [Dear ImGui](https://github.com/ocornut/imgui) (GLFW + OpenGL 3, docking branch).
+A desktop toolbox for Dungeon Masters built with C++17 and [Dear ImGui](https://github.com/ocornut/imgui) (GLFW + OpenGL 3, docking branch), paired with player web pages served on the LAN and through a Cloudflare Worker.
+
+## Screenshots
+
+| Character Sheet | Encounter Tracker |
+| :---: | :---: |
+| ![Character sheet](docs/screenshots/characters.png) | ![Encounter tracker](docs/screenshots/encounter.png) |
+
+| Reference Browser | Quick Tools — Dice Roller |
+| :---: | :---: |
+| ![Reference browser](docs/screenshots/reference.png) | ![Dice roller](docs/screenshots/dice.png) |
 
 ## Tools
 
-Pick a tool from the sidebar. **Quick Tools** groups the Dice Roller, DC Randomizer, Ability Scores, Spells, Names,
-NPCs, Loot and Shops as tabs (it reopens on the last tab you used); in Workspace mode each of them is its own dockable tab.
+Pick a page from the sidebar (`Ctrl+1`–`Ctrl+0`), press **Ctrl+K** for the command palette, or **F1** for all keyboard shortcuts. Tools can be popped out into their own windows, or docked side by side in **Workspace** mode (`Ctrl+Shift+W`).
 
-- **DC Randomizer** – rolls a difficulty class around the base for Easy … Impossible.
-- **Ability Score Generator** – six scores with a bounded total, or 4d6 drop lowest.
-- **Spell Randomizer** – edit a spell list in the app (or import it from 5etools) and pick prepared spells at random.
-- **Name Generator** – names for every official race (with subraces, lineages and legacies) and gender, or invented from syllables.
-- **Encounter Tracker** – initiative order, turns and rounds, HP and conditions.
-- **Campaign & Notes** – connect your Obsidian vault: party, saved encounters and loot log live as notes in the
-  campaign folder; browse, search and read every note (callouts, tables, images, embeds, clickable links and dice).
-- **Loot Generator** – DMG treasure tables with adjustable gold / objects / magic item amounts, or a gp budget from party
-  level and size split between them; magic items weighted by rarity, category and source book, with block/pin lists
-  and named presets (requires 5etools data; coins only without it).
+### Play
+- **Home** – dashboard with tonight's session note, session timer, active scene, party status, and quick actions.
+- **Campaign** – connect your Obsidian vault, manage the party roster (with D&D Beyond import), saved encounters, and loot log.
+- **Characters** – full character sheets (HP, AC, saves, senses, actions, spells, inventory, features, companions, Wild Shape, PDF export) and private player links.
+- **Session** – tonight's session prep, step-by-step scenes runner, player handouts, quest log, and session recap builder.
 
-Press **Ctrl+K** for the command palette and **F1** for all keyboard shortcuts. Tools can be popped out
-into their own windows, or docked side by side in **Workspace** mode (Ctrl+Shift+W).
+### World
+- **Notes** – Obsidian vault browser and editor with `[[wikilinks]]`, callouts, tables, images, Fantasy Statblocks, and backlinks.
+- **World** – random encounter, weather, wild magic, trinket, name, and plot hook generators; in-game calendar and clock; travel pace and route-on-map planner; downtime tracking.
+- **Tables** – roll on vault tables, 5etools tables, and custom weighted/d100 tables.
+
+### Tools
+- **Reference** – searchable 5etools browser for spells, items, monsters, conditions, rules, classes, feats, species, backgrounds, books, and printable card/reference collections (2014 & 2024 rules).
+- **Homebrew** – create and edit custom monsters, items, spells, feats, classes, subclasses, species, backgrounds, and magic item variants.
+- **Encounter** – initiative order, turns and rounds, HP, death saves, condition durations, concentration checks, difficulty calculator (2014/2024), combat log, tactical battle map, and TaleSpire Symbiote sync.
+- **Quick Tools** – grouped as tabs (or individual dockable windows in Workspace mode):
+  - **Dice Roller** – formulas (`kh`/`kl`, advantage, rerolls, exploding), statistics, saved macros, and note tables.
+  - **DC Randomizer** – difficulty class rolls around Easy through Impossible.
+  - **Ability Scores** – 4d6 drop lowest, bounded random, point buy, and standard array.
+  - **Spells** – manage spell lists and prepare spells at random.
+  - **Names** – fantasy names by race/gender or syllable generator.
+  - **NPCs** – quick NPCs with personality, motivations, optional stat blocks, and one-click vault notes.
+  - **Loot** – DMG & XDMG treasure tables or gp-budget splits with magic item weights, presets, and receipts.
+  - **Shops** – merchant stock by settlement size with prices, haggling, and shopkeepers.
+  - **Slabs** – searchable TaleSpire slab library for copying builds straight into TaleSpire.
+  - **Music** – soundboard over your vault's `Music` note by mood, with shuffle and a Frequently used (pinned + most played) section.
+  - **NPC graph** – interactive relationship map built from vault links and NPC `Relationships` sections.
 
 ## Building
 
