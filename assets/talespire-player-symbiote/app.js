@@ -19,12 +19,14 @@ async function saveLink(link) {
   try { localStorage.setItem('dnd-toolbox-player-link', link); } catch (e) { /* nothing to do */ }
 }
 
-// "https://x/c/token/" from whatever was pasted (with or without the trailing slash), or "".
+// The player link from whatever was pasted (with or without the trailing slash), or "": the app's
+// "https://<worker>/p/<campaign key>/c/<token>/" (player pages anywhere) or "http://<ip>:<port>/c/<token>/"
+// (on the network). Checked by tests/talespire/symbiote_test.mjs against every link the app hands out.
 function normalize(text) {
   let url;
-  try { url = new URL(text.trim()); } catch (e) { return ''; }
+  try { url = new URL(String(text).trim()); } catch (e) { return ''; }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
-  const m = /^(\/c\/[A-Za-z0-9]+)\/?/.exec(url.pathname);
+  const m = /^((?:\/p\/[A-Za-z0-9-]{8,40})?\/c\/[A-Za-z0-9]+)(?:\/|$)/.exec(url.pathname);
   return m ? url.origin + m[1] + '/' : '';
 }
 
@@ -45,7 +47,7 @@ async function save() {
   const error = document.getElementById('error');
   if (!link) {
     error.textContent = 'That isn\'t a player link. Ask your DM for the link from your character sheet ' +
-                        '(it has /c/ in it).';
+                        '(the one that opens your sheet, with /c/ in it).';
     return;
   }
   error.textContent = '';

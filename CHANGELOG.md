@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.2 - 2026-12-05
+
+- TaleSpire player Symbiote: it now takes the "player pages anywhere" links (`https://<your worker>/p/<campaign>/c/<token>/`). Before, those links got "That isn't a player link". Links on your network (`http://<ip>:<port>/c/<token>/`) and the internet tunnel links keep working, with or without the trailing slash, and rolls still go to TaleSpire's dice tray. Invite codes aren't taken in the Symbiote: players paste the link to their own sheet, and the error hint now says so. Players need the updated Symbiote (version 1.1, the DnD-Toolbox-Player-Symbiote zip of this release). A new test, `node tests/talespire/symbiote_test.mjs` (also run by ctest), checks the Symbiote against every player link format the app hands out (#318).
+
 ## 0.44.1 - 2026-12-05
 
 - For development: `scripts/check_duplication.sh` finds copy-pasted code in the C++ sources, the player page and the worker (jscpd 3.5 through npx). It prints the duplicated share per language and the largest clones, and fails above a threshold (2% by default; `--all` lists every clone). It is not a commit gate. Today the share is 1.27%. The diagnostic report in #319 ranks what to clean up before the style overhaul (#319).
