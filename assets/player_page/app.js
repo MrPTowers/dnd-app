@@ -181,7 +181,10 @@ function derive(c) {
   const half = c.jackOfAllTrades ? Math.floor(prof / 2) : 0;
   const skills = SKILLS.map(([name, a]) => {
     const l = (c.skills || {})[name] || 0;
-    return {name, level:l, bonus:modifiers[a] + (l >= 2 ? prof * 2 : l === 1 ? prof : half)};
+    // Half proficiency without proficiency: Jack of All Trades (rounded down) or one skill's (1 down, 2 up).
+    const hs = l ? 0 : Math.max(c.jackOfAllTrades ? 1 : 0, (c.halfSkills || {})[name] || 0);
+    return {name, level:l, half:hs,
+      bonus:modifiers[a] + (l >= 2 ? prof * 2 : l === 1 ? prof : hs === 2 ? Math.ceil(prof / 2) : hs === 1 ? Math.floor(prof / 2) : 0)};
   });
   const ability = KEYS.indexOf(c.spellcastingAbility);
   const spellAttack = prof + (ability >= 0 ? modifiers[ability] : 0);

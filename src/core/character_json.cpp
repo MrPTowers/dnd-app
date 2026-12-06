@@ -250,6 +250,11 @@ std::string characterToJson(const Character& c) {
     for (const auto& [name, level] : c.skills) skills[name] = level;
     j["skills"] = skills;
     j["jackOfAllTrades"] = c.jackOfAllTrades;
+    if (!c.halfSkills.empty()) {
+        nlohmann::ordered_json half = nlohmann::ordered_json::object();
+        for (const auto& [name, kind] : c.halfSkills) half[name] = kind;
+        j["halfSkills"] = half;
+    }
     j["armorProficiencies"] = c.armorProficiencies;
     j["weaponProficiencies"] = c.weaponProficiencies;
     j["toolProficiencies"] = c.toolProficiencies;
@@ -421,6 +426,10 @@ std::optional<Character> characterFromJson(const std::string& text) {
             if (level.is_number_integer() && level.get<int>() > 0)
                 c.skills.emplace_back(name, std::min(2, level.get<int>()));
     read(j, "jackOfAllTrades", c.jackOfAllTrades);
+    if (j.contains("halfSkills") && j["halfSkills"].is_object())
+        for (const auto& [name, kind] : j["halfSkills"].items())
+            if (kind.is_number_integer() && kind.get<int>() > 0)
+                c.halfSkills.emplace_back(name, std::min(2, kind.get<int>()));
     read(j, "armorProficiencies", c.armorProficiencies);
     read(j, "weaponProficiencies", c.weaponProficiencies);
     read(j, "toolProficiencies", c.toolProficiencies);

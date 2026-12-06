@@ -235,6 +235,7 @@
   "exhaustion": 0,
   "experience": 0,
   "features": [],
+  "halfSkills": {},
   "hp": 22,
   "immunities": [],
   "infusionLimits": [

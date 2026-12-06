@@ -310,7 +310,7 @@ function numbers(c, d) {
          ABIL[i] + '</span> <b>' + sign(d.saves[i]) + '</b></button>';
   h += '</div>' + (c.saveNotes || []).map(n => '<div class="small" style="margin-top:4px">🛡 ' + esc(n) + '</div>').join('') + '</div>' + sensesCard(c, d) + '<h2>Skills</h2><div class="skills">';
   for (const s of d.skills)
-    h += '<div class="skill' + (s.level ? ' p' : '') + '"><span><span class="mark">' + (s.level === 2 ? '★' : s.level === 1 ? '●' : '') + '</span><span class="nm" title="Details" onclick=\'showDetails("rule", ' + esc(JSON.stringify('Skill:' + s.name)) + ')\'>' + esc(s.name) +
+    h += '<div class="skill' + (s.level || s.half ? ' p' : '') + '"><span><span class="mark' + (s.level === 2 ? ' e' : s.level === 1 ? ' p' : s.half ? ' h' : '') + '" title="' + (s.level === 2 ? 'Expertise' : s.level === 1 ? 'Proficient' : s.half ? 'Half proficiency' : 'Not proficient') + '"></span><span class="nm" title="Details" onclick=\'showDetails("rule", ' + esc(JSON.stringify('Skill:' + s.name)) + ')\'>' + esc(s.name) +
          '</span></span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
   return h + '</div>' + proficiencies(c);
 }

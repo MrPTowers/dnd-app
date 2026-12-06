@@ -171,6 +171,24 @@ TEST(ddb_senses_from_set_base_and_traits) {
     CHECK(c && c->senses.size() == 1 && c->senses[0] == "Darkvision 60 ft.");
 }
 
+TEST(ddb_half_proficiency_and_overrides) {
+    std::string json = kDdbCharacter;
+    // Half proficiency rounded up on Dexterity checks, and Performance set to expertise by hand.
+    const std::string at = R"("modifiers":{)";
+    json.replace(json.find(at), at.size(),
+                 R"("characterValues":[{"typeId":26,"value":4,"valueId":"18","valueTypeId":"1958004211"}],)"
+                 R"("modifiers":{)");
+    const std::string feat = R"("feat":[])";
+    json.replace(json.find(feat), feat.size(),
+                 R"("feat":[{"type":"half-proficiency-round-up","subType":"dexterity-ability-checks"}])");
+    const auto c = dnd::characterFromDdb(json);
+    CHECK(c.has_value());
+    CHECK(c->skillLevel("Performance") == 2);
+    CHECK(c->skillHalf("Stealth") == 2 && c->skillHalf("Sleight of Hand") == 2 && c->skillHalf("Arcana") == 0);
+    // Half the proficiency bonus, rounded up.
+    CHECK(c->skillBonus("Stealth") == c->modifier(dnd::Dex) + (c->proficiencyBonus() + 1) / 2);
+}
+
 TEST(ddb_reimport_keeps_app_data) {
     auto fresh = dnd::characterFromDdb(kDdbCharacter);
     CHECK(fresh.has_value());

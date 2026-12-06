@@ -339,6 +339,14 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     const auto addUnique = [](std::vector<std::string>& list, const std::string& value) {
         if (!value.empty() && std::find(list.begin(), list.end(), value) == list.end()) list.push_back(value);
     };
+    const auto halfSkill = [&c](const std::string& name, int kind) {
+        for (auto& [n, k] : c.halfSkills)
+            if (n == name) {
+                k = std::max(k, kind);
+                return;
+            }
+        c.halfSkills.emplace_back(name, kind);
+    };
     const auto setSkill = [&c](const std::string& name, int level) {
         for (auto& [n, l] : c.skills)
             if (n == name) {
@@ -372,6 +380,16 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             }
         } else if (m.type == "half-proficiency" && m.subType == "ability-checks") {
             c.jackOfAllTrades = true;
+        } else if (m.type == "half-proficiency" || m.type == "half-proficiency-round-up") {
+            // On a skill ("stealth"), an ability's checks ("dexterity-ability-checks") or all checks (rounded up).
+            const int kind = m.type == "half-proficiency" ? 1 : 2;
+            for (const auto& s : characterSkills()) {
+                std::string slug = toLower(s.name);
+                std::replace(slug.begin(), slug.end(), ' ', '-');
+                if (m.subType == slug || m.subType == "ability-checks" ||
+                    m.subType == std::string(kAbilityNames[static_cast<std::size_t>(s.ability)]) + "-ability-checks")
+                    halfSkill(s.name, kind);
+            }
         } else if ((m.type == "advantage" || m.type == "disadvantage") && m.subType.size() >= 13 &&
                    m.subType.compare(m.subType.size() - 13, 13, "saving-throws") == 0) {
             // "dexterity-saving-throws" + "against effects you can see" -> a saving throw note.
@@ -414,6 +432,28 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             addUnique(c.toolProficiencies, name);
         else if (type == 1 && !skillName(toLower(name)).empty())
             setSkill(skillName(toLower(name)), 1);
+    }
+    // Proficiency levels set by hand in D&D Beyond (a skill's Customize): 1 none, 2 half, 3 proficient, 4 expertise.
+    static const std::map<std::string, std::string> ddbSkillIds = {
+        {"2", "Athletics"},    {"3", "Acrobatics"},       {"4", "Sleight of Hand"}, {"5", "Stealth"},
+        {"6", "Arcana"},       {"7", "History"},          {"8", "Investigation"},   {"9", "Nature"},
+        {"10", "Religion"},    {"11", "Animal Handling"}, {"12", "Insight"},        {"13", "Medicine"},
+        {"14", "Perception"},  {"15", "Survival"},        {"16", "Deception"},      {"17", "Intimidation"},
+        {"18", "Performance"}, {"19", "Persuasion"}};
+    for (const json& v : field(d, "characterValues")) {
+        if (jsonInt(v, "typeId") != 26 || !v.contains("value") || !v["value"].is_number_integer()) continue;
+        const auto skill = ddbSkillIds.find(jsonString(v, "valueId"));
+        if (skill == ddbSkillIds.end()) continue;
+        const int level = v["value"].get<int>();
+        const std::string& name = skill->second;
+        c.skills.erase(
+            std::remove_if(c.skills.begin(), c.skills.end(), [&](const auto& sk) { return sk.first == name; }),
+            c.skills.end());
+        c.halfSkills.erase(
+            std::remove_if(c.halfSkills.begin(), c.halfSkills.end(), [&](const auto& sk) { return sk.first == name; }),
+            c.halfSkills.end());
+        if (level == 2) c.halfSkills.emplace_back(name, 1);
+        if (level >= 3) c.skills.emplace_back(name, level - 2);
     }
     for (const json& s : field(d, "customSenses"))
         if (jsonInt(s, "distance") > 0)

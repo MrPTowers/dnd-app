@@ -286,6 +286,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     }
     character["skills"] = json::object();
     for (const auto& [name, level] : c.skills) character["skills"][name] = level;
+    character["halfSkills"] = json::object();
+    for (const auto& [name, kind] : c.halfSkills) character["halfSkills"][name] = kind;
     character["classes"] = json::array();
     for (const auto& k : c.classes)
         character["classes"].push_back({{"name", k.name},

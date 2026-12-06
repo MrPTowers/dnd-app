@@ -81,12 +81,21 @@ int Character::skillBonus(const std::string& skill) const {
     Ability ability = Str;
     for (const auto& s : characterSkills())
         if (skill == s.name) ability = s.ability;
-    const int level = skillLevel(skill);
-    const int prof = level >= 2        ? proficiencyBonus() * 2
-                     : level == 1      ? proficiencyBonus()
-                     : jackOfAllTrades ? proficiencyBonus() / 2
-                                       : 0;
+    const int level = skillLevel(skill), half = skillHalf(skill);
+    const int prof = level >= 2   ? proficiencyBonus() * 2
+                     : level == 1 ? proficiencyBonus()
+                     : half == 2  ? (proficiencyBonus() + 1) / 2
+                     : half == 1  ? proficiencyBonus() / 2
+                                  : 0;
     return modifier(ability) + prof;
+}
+
+int Character::skillHalf(const std::string& skill) const {
+    if (skillLevel(skill) > 0) return 0;
+    int half = jackOfAllTrades ? 1 : 0;
+    for (const auto& [name, kind] : halfSkills)
+        if (name == skill) half = std::max(half, kind);
+    return half;
 }
 
 int Character::initiative() const {
