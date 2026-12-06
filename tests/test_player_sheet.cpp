@@ -781,7 +781,20 @@ TEST(player_sheet_snapshots) {
     const dnd::Character back = dnd::restoredFromSnapshot(c, *snap);
     CHECK(back.classes[0].level == 4 && back.maxHp == 24 && back.playerToken == "tok" && back.file == c.file);
     const auto r = dnd::applyPlayerAction(c, R"({"op":"snapshot","label":"Before the dragon"})");
-    CHECK(r.valid && !r.changed && r.snapshotLabel == "Before the dragon");
+    CHECK(r.valid && !r.changed && r.snapshotLabel == "Before the dragon" && !r.snapshotManage);
+    // Manage snapshots are flagged and counted since the last reimport (#359).
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"snapshot","label":"Before subclass","manage":true})").snapshotManage);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"snapshot","manage":"yes"})").snapshotManage);
+    CHECK(dnd::saveSnapshot(c, "Before subclass", "2026-12-05 22:00", nullptr, true));
+    c.snapshots = dnd::listSnapshots(c);
+    CHECK(c.snapshots[0].manage && !c.snapshots[1].manage && dnd::manageChangesSinceImport(c) == 1);
+    CHECK(dnd::saveSnapshot(c, "Before reimport", "2026-12-05 22:10"));
+    CHECK(dnd::saveSnapshot(c, "Before level 6", "2026-12-05 22:20", nullptr, true));
+    CHECK(dnd::saveSnapshot(c, "Before species", "2026-12-05 22:30", nullptr, true));
+    c.snapshots = dnd::listSnapshots(c);
+    CHECK(dnd::manageChangesSinceImport(c) == 2);
+    CHECK(dnd::manageChangesWarning(2).find("undoes 2 Manage character changes") != std::string::npos &&
+          dnd::manageChangesWarning(1).find("change (") != std::string::npos);
     fs::remove_all(dir);
 }
 

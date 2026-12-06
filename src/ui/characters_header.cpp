@@ -1191,11 +1191,13 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
                                                        : "Reimport from D&D Beyond: replace the sheet with the "
                                                          "character as it is there now")) {
             const std::string name = c.name, id = c.ddbId;
+            const int manage = dnd::manageChangesSinceImport(c);
             ui::RequestConfirm("Reimport " + name + " from D&D Beyond?",
                                "The sheet (abilities, classes, items, spells, features, HP, slots and conditions) "
                                "is replaced by the D&D Beyond version. The player's link, portrait, notes, journal, "
                                "DM notes, saved rolls and companions stay. The current sheet is saved as a snapshot "
-                               "first, so it can be restored. D&D Beyond only shares characters set to Public.",
+                               "first, so it can be restored. D&D Beyond only shares characters set to Public." +
+                                   (manage > 0 ? "\n\n" + dnd::manageChangesWarning(manage) : std::string()),
                                "Reimport", [name, id] { StartDdbReimport(name, id); });
         }
         ImGui::EndDisabled();

@@ -865,7 +865,7 @@ void CharactersTick() {
             result.summary.clear();
         if (!result.snapshotLabel.empty()) {
             std::string error;
-            if (dnd::saveSnapshot(c, result.snapshotLabel, "", &error))
+            if (dnd::saveSnapshot(c, result.snapshotLabel, "", &error, result.snapshotManage))
                 c.snapshots = dnd::listSnapshots(c);
             else
                 result.summary = "couldn't save a snapshot: " + error;

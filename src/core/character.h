@@ -247,6 +247,7 @@ struct CharacterSnapshot {
     // {"level":N,"classes":[...],"maxHp","abilities","features":[{"name","source"}],"spells":[names],
     // "resources":[{"name","max"}],"slotsMax","pactSlots","pactLevel"} ("" for other snapshots).
     std::string before;
+    bool manage = false; // taken by Manage character or level up on the player page, before a change
 };
 
 struct Character {

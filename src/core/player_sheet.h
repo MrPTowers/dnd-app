@@ -80,11 +80,18 @@ struct PlayerActionResult {
     std::string questTitle, questNote;  // a note for the party's quest board (core/quests.h)
     bool rollHeals = false;             // hit dice on a short rest: the total heals the character
     std::string snapshotLabel;          // save a snapshot of the character with this label ("" = no)
+    bool snapshotManage = false;        // ... taken before a Manage character change (CharacterSnapshot::manage)
     std::optional<std::pair<int, int>> moveToken; // move the character's battle map token to this cell
 };
 
-bool saveSnapshot(const Character& c, const std::string& label, const std::string& time, std::string* error = nullptr);
+bool saveSnapshot(const Character& c, const std::string& label, const std::string& time, std::string* error = nullptr,
+                  bool manage = false);
 std::vector<CharacterSnapshot> listSnapshots(const Character& c);
+// How many Manage character changes (level ups included) were made since the last D&D Beyond reimport, or
+// since the start when there was none: the Manage snapshots newer than the newest "Before reimport" one.
+int manageChangesSinceImport(const Character& c);
+// The reimport prompts' line about them: "It undoes 3 Manage character changes made since ...".
+std::string manageChangesWarning(int count);
 std::optional<Character> loadSnapshot(const std::string& file);
 // Restoring: the snapshot's sheet, keeping what belongs to the current file (its path, the player's link and
 // note, the change log).
