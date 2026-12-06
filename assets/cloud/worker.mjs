@@ -18,7 +18,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 25; // 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 26; // 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -126,6 +126,13 @@ function json(value, status = 200) {
     status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
 }
+// Installing the page as an app (core playerPageManifest): named after the campaign (the view's appName).
+// Relative URLs resolve against the manifest's address, so each link installs as itself.
+export function pageManifest(view) {
+  const name = (view && typeof view.appName === 'string' && view.appName.trim()) || 'DnD Toolbox';
+  return { name, short_name: name, start_url: './', scope: './', display: 'standalone', background_color: '#101215',
+           theme_color: '#101215', icons: [{ src: 'icon.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] };
+}
 function text(body, status = 200, type = 'text/plain; charset=utf-8') {
   return new Response(body, { status, headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } });
 }
@@ -148,6 +155,7 @@ export class Party {
     this.data = (await this.storage.get('data')) ||
                 { members: [], view: {}, feed: [], code: '', applied: 0, seq: 0, log: [] };
     this.page = (await this.storage.get('page')) || null;
+    this.icon = (await this.storage.get('icon')) || null; // the page's home-screen icon (PNG, base64)
     this.levelUp = (await this.storage.get('levelUp')) || null;
     this.builder = (await this.storage.get('builder')) || null;
     this.spellInfo = (await this.storage.get('spellInfo')) || null;
@@ -203,6 +211,12 @@ export class Party {
     if (file === 'spells.json' && token) return text(this.spellInfo || '{}', 200, 'application/json');
     if (file === 'levelup.json' && token) return text(this.levelUp || '{"classes":[],"spells":{}}', 200, 'application/json');
     if (file === 'sw.js') return text(SERVICE_WORKER, 200, 'text/javascript; charset=utf-8');
+    if (file === 'manifest.json') return text(JSON.stringify(pageManifest(this.data.view)), 200, 'application/manifest+json');
+    if (file === 'icon.png') {
+      if (!this.icon) return text('Not found', 404);
+      return new Response(Uint8Array.from(atob(this.icon), ch => ch.charCodeAt(0)),
+                          { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' } });
+    }
     if (file === 'portraits.json') return text(this.portraits || '{}', 200, 'application/json');
     return text('Not found', 404);
   }
@@ -226,6 +240,10 @@ export class Party {
         if (want && want.code) await tell(want.code, 'set', { key, expires: want.expires });
         d.pointer = want;
       }
+    }
+    if (typeof body.icon === 'string' && body.icon.length < 500000 && body.icon !== this.icon) {
+      this.icon = body.icon;
+      await this.storage.put('icon', this.icon);
     }
     if (typeof body.page === 'string' && body.page !== this.page) {
       this.page = body.page;

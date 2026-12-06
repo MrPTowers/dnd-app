@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.1 - 2026-12-06
+
+- The player page installs as an app on phones, tablets and computers. Where the browser offers it (Chrome, Edge, Android), an **Install app** button sits at the end of the top tabs; on iPhone and iPad the same button shows the steps (Share, then Add to Home Screen). The button hides once the page runs as the app, and inside TaleSpire. (#334)
+- The installed app is named after the campaign ("DnD Toolbox" when no campaign is open) and opens the player's own link full screen. Its icon is the desktop app's gold d20 on the page's charcoal, padded so Android's round masks don't cut it. Installing in the browser needs the internet link (https); on the LAN, iPhone's Add to Home Screen still works. (#334)
+- Offline, the page says so in a banner on every view and turns read-only: your sheet, spells, inventory and notes as last seen stay readable, but edit and roll controls are off (nothing is queued) until the connection is back. A Level up, Manage character change or sheet edit in progress isn't thrown away; it just can't be applied until then. (#334)
+
 ## 0.47.0 - 2026-12-06
 
 Release: **Manage character** (#352). The player page's Level up becomes a broader edit, like D&D Beyond's manage view: change the subclass, class choices and optional features (#354), level down (#355), change species and background (#356), set ability scores by the DM's methods (#357), change the feat or increase taken at each ASI level (#358), and the D&D Beyond reimport warns how many of these changes it would undo (#359). Every change applies at once, with a snapshot first.

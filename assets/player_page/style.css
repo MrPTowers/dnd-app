@@ -157,6 +157,10 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
 .seg button.on { background:var(--accent); color:var(--onaccent); }
 .order .card.current { outline:2px solid var(--accent); }
 .yourturn { border:2px solid var(--accent); font-weight:600; text-align:center; }
+.offline-banner { border:2px solid var(--warn); color:var(--warn); font-weight:600; text-align:center; }
+.shown .install { margin-left:auto; }
+.install-help p { margin:4px 0 8px; }
+body.offline #diceSide button { pointer-events:none; opacity:.5; }
 .att { border:1px solid var(--line); border-radius:8px; padding:6px 10px; margin:6px 0; } h3.atth { font-size:1em; margin:12px 0 4px; }
 .die { min-width:4.2em; font-weight:600; }
 .die b { color:var(--accent); }

@@ -70,17 +70,18 @@ float distanceToSegment(Pt p, Pt a, Pt b) {
     return std::sqrt(cx * cx + cy * cy);
 }
 
-// Gold hexagon (a d20 silhouette) with the inner triangle face outlined.
-std::vector<unsigned char> drawIcon(int size) {
+// Gold hexagon (a d20 silhouette) with the inner triangle face outlined. `tile`: smaller, on the player page's
+// charcoal, for home-screen icons (inside the safe zone that Android's round masks keep).
+std::vector<unsigned char> drawIcon(int size, bool tile = false) {
     std::vector<unsigned char> px(static_cast<std::size_t>(size * size * 4), 0);
-    const float c = size / 2.0f, r = size * 0.46f;
+    const float c = size / 2.0f, r = size * (tile ? 0.34f : 0.46f);
     std::vector<Pt> hex;
     for (int i = 0; i < 6; ++i) {
         const float a = kPi / 3.0f * i - kPi / 2.0f;
         hex.push_back({c + r * std::cos(a), c + r * std::sin(a)});
     }
     const Pt tri[3] = {{c, c - r * 0.55f}, {c - r * 0.62f, c + r * 0.42f}, {c + r * 0.62f, c + r * 0.42f}};
-    const float line = std::max(1.0f, size / 28.0f);
+    const float line = std::max(1.0f, r / 12.88f); // size / 28 for the app icon
     // Edges from the hexagon corners to the triangle corners, like a d20's facets.
     static const int links[][2] = {{0, 0}, {1, 0}, {1, 2}, {2, 2}, {3, 1}, {3, 2}, {4, 1}, {5, 0}, {5, 1}};
     constexpr int kSamples = 4; // 4x4 supersampling for smooth edges
@@ -103,8 +104,16 @@ std::vector<unsigned char> drawIcon(int size) {
                     coverage += 1;
                 }
             }
-            if (coverage == 0) continue;
             unsigned char* o = &px[(static_cast<std::size_t>(y) * size + x) * 4];
+            if (tile) { // over the page's background (#101215)
+                const float k = kSamples * kSamples - coverage;
+                o[0] = static_cast<unsigned char>((r + 16 * k) / (kSamples * kSamples));
+                o[1] = static_cast<unsigned char>((g + 18 * k) / (kSamples * kSamples));
+                o[2] = static_cast<unsigned char>((b + 21 * k) / (kSamples * kSamples));
+                o[3] = 255;
+                continue;
+            }
+            if (coverage == 0) continue;
             o[0] = static_cast<unsigned char>(r / coverage);
             o[1] = static_cast<unsigned char>(g / coverage);
             o[2] = static_cast<unsigned char>(b / coverage);
@@ -355,10 +364,10 @@ bool OpenExternal(const std::string& uri) {
 #endif
 }
 
-bool ExportAppIcon(const std::string& path, int size) {
+bool ExportAppIcon(const std::string& path, int size, bool tile) {
     const bool ico = path.size() > 4 && path.compare(path.size() - 4, 4, ".ico") == 0;
     if (!ico) {
-        const auto pixels = drawIcon(size);
+        const auto pixels = drawIcon(size, tile);
         return stbi_write_png(path.c_str(), size, size, 4, pixels.data(), size * 4) != 0;
     }
     // ICO with PNG-compressed entries (supported since Windows Vista).

@@ -110,9 +110,13 @@ void rememberWindowGeometry(GLFWwindow* window) {
 } // namespace
 
 int main(int argc, char** argv) {
-    // Packaging helper: DND-App --export-icon <file.png|file.ico> [size]
+    // Packaging helper: DND-App --export-icon <file.png|file.ico> [size] [--tile] (--tile: the player page's
+    // home-screen icon, scripts/make_page_icon.sh)
     if (argc >= 3 && std::strcmp(argv[1], "--export-icon") == 0)
-        return MyApp::ExportAppIcon(argv[2], argc >= 4 ? std::atoi(argv[3]) : 256) ? 0 : 1;
+        return MyApp::ExportAppIcon(argv[2], argc >= 4 ? std::atoi(argv[3]) : 256,
+                                    argc >= 5 && std::strcmp(argv[4], "--tile") == 0)
+                   ? 0
+                   : 1;
 
     const CommandLine cl = parseCommandLine(argc, argv);
     const bool screenshot = cl.launch.screenshotMode;

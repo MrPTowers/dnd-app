@@ -12,6 +12,7 @@ async function startManage() {
 function mngLevelUp(cls) { startLevelUp(cls); }
 // Applies a change to a copy of the sheet: snapshot, then the edit. The copy shows right away.
 async function mngApply(label, change) {
+  if (offlineNow) return showError('You\'re offline: changes are off until the connection is back.');
   const c = JSON.parse(JSON.stringify(sheet.character));
   if (change(c) === false) return;
   if (mng) mng.ab = null; // the abilities section starts again from the new sheet

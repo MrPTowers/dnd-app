@@ -131,6 +131,17 @@ TEST(player_sheet_requests) {
     CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/secret"), "abcd2345", site, actions).status == 301);
     const auto sw = dnd::handlePlayerSiteRequest(request("GET", "/c/secret/sw.js"), "abcd2345", site, actions);
     CHECK(sw.status == 200 && sw.body.find("caches.open") != std::string::npos); // offline pages
+    // Installable page (#334): the manifest is named after the view's appName; the icon is a PNG.
+    auto manifest = nlohmann::json::parse(
+        dnd::handlePlayerSiteRequest(request("GET", "/c/secret/manifest.json"), "abcd2345", site, actions).body);
+    CHECK(manifest["name"] == "DnD Toolbox" && manifest["start_url"] == "./" &&
+          manifest["icons"][0]["src"] == "icon.png");
+    CHECK(nlohmann::json::parse(dnd::playerPageManifest(R"({"appName":"The Halting Problem"})"))["short_name"] ==
+          "The Halting Problem");
+    const auto icon = dnd::handlePlayerSiteRequest(request("GET", "/c/secret/icon.png"), "abcd2345", site, actions);
+    CHECK(icon.status == 200 && icon.contentType == "image/png" && icon.body.compare(1, 3, "PNG") == 0 &&
+          icon.body.size() > 1000);
+    CHECK(dnd::playerPageIconBase64().compare(0, 4, "iVBO") == 0);
     const std::string own =
         dnd::handlePlayerSiteRequest(request("GET", "/c/secret/live.json"), "abcd2345", site, actions).body;
     CHECK(

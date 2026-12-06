@@ -408,6 +408,7 @@ void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::str
     if (withPage) {
         push.page = dnd::playerPageHtml();
         push.joinPage = dnd::joinPageHtml();
+        push.icon = dnd::playerPageIconBase64();
         push.code = c.code;
     }
     if (withLevelUp) push.levelUpJson = *c.levelUp;

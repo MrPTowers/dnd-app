@@ -8,6 +8,7 @@ function startEdit() { editing = JSON.parse(JSON.stringify(sheet.character)); re
 function editedPart(c) { const e = {}; for (const k of EDIT_KEYS) e[k] = c[k]; return JSON.stringify(e); }
 function stopEdit(save) {
   const changed = editedPart(editing) !== editedPart(sheet.character);
+  if (save && changed && offlineNow) return showError('You\'re offline: your edits stay here until the connection is back.');
   if (save && changed) {
     const e = JSON.parse(editedPart(editing));
     for (const k of Object.keys(e.skills)) if (!e.skills[k]) delete e.skills[k];
@@ -1611,6 +1612,7 @@ function levelUpForm() {
     '<button id="lvlGo" class="primary" ' + (why ? 'disabled' : '') + ' onclick="finishLevelUp()">Level up</button></div>';
 }
 async function finishLevelUp() {
+  if (offlineNow) return showError('You\'re offline: the level up waits here until the connection is back.');
   const info = levelUpInfo();
   if (levelUpReady(info)) return;
   if (lvl.snapshot !== false) await send({op:'snapshot', label:'Before level ' + (info.c.classes.reduce((n, k) => n + k.level, 0) + 1), manage:true});
