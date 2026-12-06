@@ -400,17 +400,9 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     ImGui::InputInt("##hp_amount", &s.hpAmount, 0);
     s.hpAmount = std::max(0, s.hpAmount);
     ImGui::SameLine();
-    static const char* const kDamageTypes[] = {"Type",    "Acid",      "Bludgeoning", "Cold",     "Fire",
-                                               "Force",   "Lightning", "Necrotic",    "Piercing", "Poison",
-                                               "Psychic", "Radiant",   "Slashing",    "Thunder"};
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-    ImGui::Combo("##dmgtype", &s.damageType, kDamageTypes, IM_ARRAYSIZE(kDamageTypes));
-    ui::Tooltip("Damage type: applies resistances, immunities and vulnerabilities");
-    ImGui::SameLine();
     if (ImGui::Button("Damage")) {
         std::string defense;
-        const int taken =
-            dnd::damageAfterDefenses(c, s.hpAmount, s.damageType > 0 ? kDamageTypes[s.damageType] : "", &defense);
+        const int taken = dnd::damageAfterDefenses(c, s.hpAmount, "", &defense);
         if (!defense.empty())
             Toast(c.name + ": " + defense + " (" + std::to_string(s.hpAmount) + " → " + std::to_string(taken) + ")",
                   ToastKind::Info);
@@ -986,7 +978,10 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const char* longLabel = compact ? ICON_FA_BED "##long" : ICON_FA_BED "  Long rest";
     // On the name's row, so a long class line below never runs under them.
     ImGui::SetCursorPos(ImVec2(0, st.WindowPadding.y));
-    ui::BeginRightAligned("sheet_tools", d + em * 4);
+    // Tighter buttons than the page's, so the row fits beside the name (the header is redesigned in #329).
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(em * 0.5f, ImGui::GetStyle().FramePadding.y));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(em * 0.4f, ImGui::GetStyle().ItemSpacing.y));
+    ui::BeginRightAligned("sheet_tools", d + em * 7);
     if (ImGui::Button(shortLabel)) ImGui::OpenPopup("short_rest");
     ui::Tooltip("Short rest: spend hit dice, then pact slots and short-rest features come back");
     if (ImGui::BeginPopup("short_rest")) {
@@ -1120,6 +1115,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         ImGui::OpenPopup("Remove character###remove_character");
     }
     ui::EndRightAligned();
+    ImGui::PopStyleVar(2);
     DrawRemoveCharacter(s, c);
     ui::EndHeaderBar();
 }
