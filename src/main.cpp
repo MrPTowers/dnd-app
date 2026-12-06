@@ -167,7 +167,7 @@ int main(int argc, char** argv) {
         settings.windowHeight = cl.height;
     }
     if (cl.theme == "dark") settings.theme = dnd::ThemeId::DarkFantasy;
-    if (cl.theme == "parchment") settings.theme = dnd::ThemeId::Parchment;
+    if (cl.theme == "parchment" || cl.theme == "light") settings.theme = dnd::ThemeId::Parchment;
     if (cl.theme == "contrast") settings.theme = dnd::ThemeId::HighContrast;
     const float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
     if (!screenshot)

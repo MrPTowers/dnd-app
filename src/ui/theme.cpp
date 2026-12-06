@@ -9,43 +9,55 @@ constexpr ImVec4 rgb(int r, int g, int b, float a = 1.0f) { return ImVec4(r / 25
 
 ImVec4 withAlpha(ImVec4 c, float a) { return ImVec4(c.x, c.y, c.z, a); }
 
+// Dark (charcoal, #222): neutral gray-blue surfaces with a gold accent.
 Palette darkFantasy() {
     Palette p;
-    p.background = rgb(18, 15, 13);
-    p.surface = rgb(28, 24, 21);
-    p.surfaceRaised = rgb(40, 34, 29);
-    p.surfaceHover = rgb(54, 46, 39);
-    p.border = rgb(70, 60, 50);
-    p.accent = rgb(196, 154, 76);
-    p.accentHover = rgb(214, 174, 96);
-    p.accentActive = rgb(170, 130, 58);
-    p.onAccent = rgb(24, 18, 12);
-    p.text = rgb(236, 226, 206);
-    p.textMuted = rgb(160, 148, 128);
-    p.success = rgb(110, 176, 98);
-    p.warning = rgb(222, 166, 64);
-    p.danger = rgb(196, 70, 62);
-    p.info = rgb(102, 150, 210);
+    p.background = rgb(16, 18, 21);
+    p.surface = rgb(25, 28, 33);
+    p.surfaceRaised = rgb(34, 38, 45);
+    p.surfaceHover = rgb(44, 49, 58);
+    p.border = rgb(50, 56, 66);
+    p.accent = rgb(220, 170, 72);
+    p.accentHover = rgb(234, 190, 100);
+    p.accentActive = rgb(192, 146, 56);
+    p.onAccent = rgb(23, 19, 10);
+    p.text = rgb(235, 232, 225);
+    p.textMuted = rgb(154, 160, 168);
+    p.success = rgb(92, 194, 138);
+    p.warning = rgb(233, 166, 64);
+    p.danger = rgb(226, 96, 90);
+    p.info = rgb(104, 160, 226);
+    p.surfaceSunken = rgb(13, 15, 18);
+    p.borderStrong = rgb(78, 86, 99);
+    p.accentMuted = rgb(220, 170, 72, 0.16f);
+    p.focus = rgb(234, 190, 100, 0.85f);
+    p.shadow = rgb(0, 0, 0, 0.45f);
     return p;
 }
 
+// Light: the same roles on cool light grays, with a darker gold for contrast on white.
 Palette parchment() {
     Palette p;
-    p.background = rgb(226, 214, 188);
-    p.surface = rgb(240, 231, 210);
-    p.surfaceRaised = rgb(250, 244, 228);
-    p.surfaceHover = rgb(232, 220, 194);
-    p.border = rgb(190, 172, 140);
-    p.accent = rgb(132, 38, 32);
-    p.accentHover = rgb(154, 52, 44);
-    p.accentActive = rgb(112, 30, 26);
-    p.onAccent = rgb(250, 242, 226);
-    p.text = rgb(48, 36, 26);
-    p.textMuted = rgb(112, 96, 78);
-    p.success = rgb(56, 120, 50);
-    p.warning = rgb(170, 110, 20);
-    p.danger = rgb(160, 40, 34);
-    p.info = rgb(40, 90, 150);
+    p.background = rgb(228, 231, 236);
+    p.surface = rgb(242, 244, 247);
+    p.surfaceRaised = rgb(255, 255, 255);
+    p.surfaceHover = rgb(232, 235, 240);
+    p.border = rgb(206, 211, 219);
+    p.accent = rgb(150, 106, 18);
+    p.accentHover = rgb(170, 124, 30);
+    p.accentActive = rgb(126, 88, 12);
+    p.onAccent = rgb(255, 252, 244);
+    p.text = rgb(28, 32, 38);
+    p.textMuted = rgb(92, 100, 111);
+    p.success = rgb(34, 128, 80);
+    p.warning = rgb(168, 102, 8);
+    p.danger = rgb(190, 56, 44);
+    p.info = rgb(44, 108, 176);
+    p.surfaceSunken = rgb(235, 238, 242);
+    p.borderStrong = rgb(170, 177, 188);
+    p.accentMuted = rgb(150, 106, 18, 0.12f);
+    p.focus = rgb(150, 106, 18, 0.85f);
+    p.shadow = rgb(30, 36, 48, 0.18f);
     return p;
 }
 
@@ -66,11 +78,18 @@ Palette highContrast() {
     p.warning = rgb(255, 170, 0);
     p.danger = rgb(255, 80, 80);
     p.info = rgb(110, 180, 255);
+    p.surfaceSunken = rgb(0, 0, 0);
+    p.borderStrong = rgb(255, 255, 255);
+    p.accentMuted = rgb(255, 214, 0, 0.25f);
+    p.focus = rgb(255, 214, 0);
+    p.shadow = rgb(0, 0, 0, 0.6f);
     return p;
 }
 } // namespace
 
 const Palette& palette() { return g_palette; }
+
+float Px(float size) { return size * ImGui::GetStyle().FontScaleDpi; }
 
 void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     switch (theme) {
@@ -88,21 +107,21 @@ void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     style.FontSizeBase = fontSizeBase;
 
     // Sizes (4 px grid).
-    style.WindowPadding = ImVec2(16, 16);
-    style.FramePadding = ImVec2(10, 6);
-    style.CellPadding = ImVec2(8, 6);
-    style.ItemSpacing = ImVec2(8, 8);
-    style.ItemInnerSpacing = ImVec2(6, 6);
+    style.WindowPadding = ImVec2(ds::kSpace5, ds::kSpace4 + 2);
+    style.FramePadding = ImVec2(ds::kSpace3, 7);
+    style.CellPadding = ImVec2(ds::kSpace3 - 2, 7);
+    style.ItemSpacing = ImVec2(ds::kSpace3 - 2, ds::kSpace3 - 2);
+    style.ItemInnerSpacing = ImVec2(ds::kSpace2, 6);
     style.IndentSpacing = 20;
     style.ScrollbarSize = 12;
     style.GrabMinSize = 12;
-    style.WindowRounding = 6;
-    style.ChildRounding = 6;
-    style.FrameRounding = 4;
-    style.PopupRounding = 6;
+    style.WindowRounding = ds::kRadiusLg;
+    style.ChildRounding = ds::kRadiusLg;
+    style.FrameRounding = ds::kRadiusMd;
+    style.PopupRounding = ds::kRadiusLg;
     style.ScrollbarRounding = 6;
-    style.GrabRounding = 4;
-    style.TabRounding = 4;
+    style.GrabRounding = ds::kRadiusSm;
+    style.TabRounding = ds::kRadiusMd;
     style.WindowBorderSize = 1;
     style.ChildBorderSize = 1;
     style.PopupBorderSize = 1;
@@ -119,7 +138,7 @@ void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     c[ImGuiCol_PopupBg] = p.surfaceRaised;
     c[ImGuiCol_Border] = p.border;
     c[ImGuiCol_BorderShadow] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_FrameBg] = p.surfaceRaised;
+    c[ImGuiCol_FrameBg] = p.surfaceSunken;
     c[ImGuiCol_FrameBgHovered] = p.surfaceHover;
     c[ImGuiCol_FrameBgActive] = p.surfaceHover;
     c[ImGuiCol_TitleBg] = p.background;
@@ -136,7 +155,7 @@ void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     c[ImGuiCol_Button] = p.surfaceRaised;
     c[ImGuiCol_ButtonHovered] = p.surfaceHover;
     c[ImGuiCol_ButtonActive] = withAlpha(p.accent, 0.45f);
-    c[ImGuiCol_Header] = withAlpha(p.accent, 0.22f);
+    c[ImGuiCol_Header] = p.accentMuted;
     c[ImGuiCol_HeaderHovered] = withAlpha(p.accent, 0.32f);
     c[ImGuiCol_HeaderActive] = withAlpha(p.accent, 0.45f);
     c[ImGuiCol_Separator] = p.border;
@@ -168,7 +187,7 @@ void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     c[ImGuiCol_TextSelectedBg] = withAlpha(p.accent, 0.35f);
     c[ImGuiCol_TreeLines] = p.border;
     c[ImGuiCol_DragDropTarget] = p.accent;
-    c[ImGuiCol_NavCursor] = p.accent;
+    c[ImGuiCol_NavCursor] = p.focus;
     c[ImGuiCol_NavWindowingHighlight] = p.accent;
     c[ImGuiCol_NavWindowingDimBg] = withAlpha(p.background, 0.6f);
     c[ImGuiCol_ModalWindowDimBg] = withAlpha(p.background, 0.6f);

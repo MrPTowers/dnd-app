@@ -62,8 +62,7 @@ void DrawAppearance(ToolContext& ctx) {
     dnd::Settings& s = ctx.settings;
 
     ui::SectionLabel("Theme");
-    const char* themes[] = {ICON_FA_MOON "  Dark fantasy", ICON_FA_SCROLL "  Parchment",
-                            ICON_FA_CIRCLE_HALF_STROKE "  High contrast"};
+    const char* themes[] = {ICON_FA_MOON "  Dark", ICON_FA_SUN "  Light", ICON_FA_CIRCLE_HALF_STROKE "  High contrast"};
     int theme = static_cast<int>(s.theme);
     if (ui::SegmentedControl("theme", themes, 3, &theme)) {
         s.theme = static_cast<dnd::ThemeId>(theme);

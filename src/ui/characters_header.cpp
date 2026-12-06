@@ -986,7 +986,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const char* longLabel = compact ? ICON_FA_BED "##long" : ICON_FA_BED "  Long rest";
     // On the name's row, so a long class line below never runs under them.
     ImGui::SetCursorPos(ImVec2(0, st.WindowPadding.y));
-    ui::BeginRightAligned("sheet_tools", d + em * 7);
+    ui::BeginRightAligned("sheet_tools", d + em * 4);
     if (ImGui::Button(shortLabel)) ImGui::OpenPopup("short_rest");
     ui::Tooltip("Short rest: spend hit dice, then pact slots and short-rest features come back");
     if (ImGui::BeginPopup("short_rest")) {
