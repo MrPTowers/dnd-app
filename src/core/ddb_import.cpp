@@ -771,4 +771,29 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     return c;
 }
 
+Character reimportedFromDdb(const Character& current, const Character& fresh) {
+    Character c = fresh;
+    c.name = current.name;
+    c.file = current.file;
+    if (c.ddbId.empty()) c.ddbId = current.ddbId;
+    c.playerToken = current.playerToken;
+    c.pcNote = current.pcNote;
+    if (!current.player.empty()) c.player = current.player;
+    if (!current.portrait.empty()) c.portrait = current.portrait;
+    if (!current.notes.empty()) c.notes = current.notes;
+    c.dmNotes = current.dmNotes;
+    c.journal = current.journal;
+    c.customRolls = current.customRolls;
+    c.diceColor = current.diceColor;
+    c.trackAmmo = current.trackAmmo;
+    c.companions = current.companions;
+    c.infusions = current.infusions;
+    c.masteries = current.masteries;
+    c.spellList = current.spellList;
+    c.settings = current.settings;
+    c.playerChanges = current.playerChanges;
+    c.snapshots = current.snapshots;
+    return c;
+}
+
 } // namespace dnd

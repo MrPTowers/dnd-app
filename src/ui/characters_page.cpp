@@ -7,6 +7,7 @@
 #include "ui/characters_page_internal.h"
 
 #include "core/campaign_stats.h"
+#include "core/ddb_import.h"
 #include "core/log.h"
 #include "core/process.h"
 #include "core/statblock.h"
@@ -751,6 +752,25 @@ void CharactersTick() {
         return;
     }
     if (s.generation != store.generation && !s.dirty && s.pendingSave.empty()) reload(s);
+    if (auto r = TakeDdbReimport()) {
+        const auto it =
+            std::find_if(s.characters.begin(), s.characters.end(), [&r](const auto& c) { return c.name == r->name; });
+        std::string error = r->error;
+        if (error.empty() && it == s.characters.end()) error = r->name + " is no longer in the party.";
+        if (error.empty() && !dnd::saveSnapshot(*it, "Before reimport", "", &error))
+            error = "Couldn't save the current sheet first: " + error;
+        if (!error.empty()) {
+            Toast("Reimport of " + r->name + " failed: " + error, ToastKind::Error);
+        } else {
+            dnd::Character& c = *it;
+            c = dnd::reimportedFromDdb(c, *r->fresh);
+            c.snapshots = dnd::listSnapshots(c);
+            saveNow(s, c, static_cast<std::size_t>(it - s.characters.begin()), false);
+            Toast("Reimported " + c.name + " from D&D Beyond (" + c.classLine() +
+                      "); the old sheet is in its snapshots",
+                  ToastKind::Success);
+        }
+    }
     syncWithEncounter(s);
     grantSubclassSpells(s);
     takePortraitPick(s);

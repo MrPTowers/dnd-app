@@ -140,6 +140,46 @@ TEST(ddb_import_character) {
     CHECK(error == "Character is private");
 }
 
+TEST(ddb_reimport_keeps_app_data) {
+    auto fresh = dnd::characterFromDdb(kDdbCharacter);
+    CHECK(fresh.has_value());
+    dnd::Character current = *fresh;
+    current.name = "Hero";
+    current.file = "/c/Hero.json";
+    current.playerToken = "secret";
+    current.pcNote = "Hero";
+    current.player = "Ana";
+    current.portrait = "portraits/Hero.png";
+    current.notes = "My notes";
+    current.dmNotes = "Secret hook";
+    current.diceColor = "#ff0000";
+    current.abilities[0] = 3;
+    current.hp = 1;
+    current.slotsUsed[0] = 2;
+    current.exhaustion = 2;
+    current.effects.push_back({});
+    current.companions.push_back({});
+    current.customRolls.push_back({});
+
+    const dnd::Character c = dnd::reimportedFromDdb(current, *fresh);
+    // App-only data stays.
+    CHECK(c.name == "Hero" && c.file == "/c/Hero.json" && c.playerToken == "secret" && c.pcNote == "Hero");
+    CHECK(c.player == "Ana" && c.portrait == "portraits/Hero.png" && c.notes == "My notes");
+    CHECK(c.dmNotes == "Secret hook" && c.diceColor == "#ff0000");
+    CHECK(c.companions.size() == 1 && c.customRolls.size() == 1);
+    // The sheet and play state come from D&D Beyond.
+    CHECK(c.abilities[0] == fresh->abilities[0] && c.hp == fresh->hp && c.slotsUsed == fresh->slotsUsed);
+    CHECK(c.exhaustion == 0 && c.effects.empty());
+    CHECK(c.ddbId == "123456");
+
+    // Empty app fields take the D&D Beyond values.
+    current.player.clear();
+    current.portrait.clear();
+    current.notes.clear();
+    const dnd::Character d = dnd::reimportedFromDdb(current, *fresh);
+    CHECK(d.player == fresh->player && d.portrait == fresh->portrait && d.notes == fresh->notes);
+}
+
 TEST(ddb_html_to_text) {
     CHECK(dnd::ddbHtmlToText("<p>One &amp; two.</p>\r\n<p>Three</p>") == "One & two.\n\nThree" ||
           dnd::ddbHtmlToText("<p>One &amp; two.</p>\r\n<p>Three</p>") == "One & two.\nThree");

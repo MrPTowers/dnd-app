@@ -21,6 +21,13 @@ std::string ddbCharacterApiUrl(const std::string& id);
 // nullopt with `error` set if it isn't a DDB character.
 std::optional<Character> characterFromDdb(const std::string& json, std::string* error = nullptr);
 
+// Reimporting a character (#300): the fresh D&D Beyond sheet (rules, items, spells, HP, slots, conditions...),
+// keeping what only the app has: the name and file, the player's link, PC note and saved rolls, the portrait,
+// "played by" and notes (unless empty), the journal, DM notes, dice color, companions, infusions, weapon masteries,
+// linked spell list, character settings and the player change log. Active effects, concentration, exhaustion
+// and Wild Shape reset with the rest of the play state.
+Character reimportedFromDdb(const Character& current, const Character& fresh);
+
 // HTML from DDB descriptions as plain text with paragraphs and list items kept.
 std::string ddbHtmlToText(const std::string& html);
 

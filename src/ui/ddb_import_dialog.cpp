@@ -4,6 +4,7 @@
 #include "core/character.h"
 #include "core/ddb_import.h"
 #include "core/log.h"
+#include "core/player_sheet.h"
 #include "core/process.h"
 #include "core/storage.h"
 #include "core/user_paths.h"
@@ -50,6 +51,16 @@ ImportState& self() {
     return s;
 }
 
+struct ReimportState {
+    std::string name;
+    std::shared_ptr<Fetch> fetch;
+};
+
+ReimportState& reimportState() {
+    static ReimportState s;
+    return s;
+}
+
 void fetchCharacter(const std::shared_ptr<Fetch>& fetch, const std::string& id) {
     const std::string path = dnd::userFile("ddb/" + id + ".json");
     std::string error = dnd::downloadFile(dnd::ddbCharacterApiUrl(id), path);
@@ -74,7 +85,13 @@ void save(dnd::Character c) {
     dnd::FileStamp stamp;
     for (const auto& m : store.party)
         if (m.name == dnd::safeNoteName(c.name)) {
-            // Replacing: keep the link to the PC note chosen earlier.
+            // Replacing: a reimport, keeping what only the app has (the player's link, notes, portrait...).
+            for (const auto& current : store.campaign->loadCharacters())
+                if (current.file == m.file) {
+                    if (!dnd::saveSnapshot(current, "Before reimport", ""))
+                        dnd::log::warning("No snapshot of " + c.name);
+                    c = dnd::reimportedFromDdb(current, c);
+                }
             c.file = m.file;
             stamp = m.stamp;
             if (c.pcNote.empty()) c.pcNote = m.pcNote;
@@ -115,6 +132,30 @@ void importText(const std::string& text) {
 }
 
 } // namespace
+
+void StartDdbReimport(const std::string& name, const std::string& ddbId) {
+    ReimportState& r = reimportState();
+    if (r.fetch) return;
+    r.name = name;
+    r.fetch = std::make_shared<Fetch>();
+    std::thread(fetchCharacter, r.fetch, ddbId).detach();
+}
+
+bool DdbReimportBusy() { return reimportState().fetch != nullptr; }
+
+std::optional<DdbReimport> TakeDdbReimport() {
+    ReimportState& r = reimportState();
+    if (!r.fetch || !r.fetch->done) return std::nullopt;
+    const auto fetch = std::move(r.fetch);
+    std::lock_guard<std::mutex> lock(fetch->mutex);
+    DdbReimport result{r.name, std::nullopt, fetch->error};
+    if (result.error.empty()) {
+        std::string error;
+        result.fresh = dnd::characterFromDdb(fetch->text, &error);
+        if (!result.fresh) result.error = "D&D Beyond's answer isn't a character (" + error + ").";
+    }
+    return result;
+}
 
 void OpenDdbImport() {
     self().open = true;
@@ -183,8 +224,9 @@ void DrawDdbImportDialog() {
         ImGui::Spacing();
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34);
         ImGui::TextColored(p.warning,
-                           "%s is already in the party. Importing replaces the whole character (stats, HP, slots, "
-                           "items and notes) with the D&D Beyond version.",
+                           "%s is already in the party. Importing replaces the sheet (stats, items, spells, HP and "
+                           "slots) with the D&D Beyond version; the player's link, portrait, notes, journal and DM "
+                           "notes stay, and the current sheet is saved as a snapshot first.",
                            s.pending->name.c_str());
         ImGui::PopTextWrapPos();
         if (ui::Button(("Replace " + s.pending->name).c_str())) {
@@ -201,7 +243,8 @@ void DrawDdbImportDialog() {
         ImGui::PopTextWrapPos();
     }
     ImGui::Spacing();
-    ui::WrapText(p.textMuted, "The import is one-time: afterwards the app's sheet is the character.");
+    ui::WrapText(p.textMuted, "Afterwards the app's sheet is the character; the sheet's reimport button brings it back "
+                              "in line with D&D Beyond.");
     if (!campaigns().active() || s.close) ImGui::CloseCurrentPopup();
     s.close = false;
     ImGui::EndPopup();
