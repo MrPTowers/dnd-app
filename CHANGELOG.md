@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.14 - 2026-12-06
+
+- Player page: clicking a name (an attack, skill, sense, save, spell, item, condition, the AC or Speed tiles) opens its details panel again. The panel was being drawn behind the sheet since the style overhaul, so nothing seemed to happen. The Manage spells panel had the same problem and is fixed too. (#344)
+- On another player's sheet the names open their details too, as in the app; rolls, pips and casting there stay off, and the panel's close button works. (#344)
+- An attack with no item or reference text (a homebrew discipline, Channel Divinity, Psychic Blades) shows the feature that explains it, as the app does. (#344)
+
 ## 0.46.13 - 2026-12-06
 
 - D&D Beyond import: every musical instrument counts as a tool proficiency, including the Harp and the 2024 and Forgotten Realms ones (Birdpipes, Yarting...). Leif's Harp used to land among his weapons. Reimport to fix it.

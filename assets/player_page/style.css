@@ -208,6 +208,11 @@ table.spells button { padding:6px 9px; }
 .ro .sense { pointer-events:none; }
 .ro .edit { display:none !important; }
 .ro .tile, .ro .skill, .ro .card button, .ro table button, .ro .pip, .ro input, .ro .tiles button { pointer-events:none; }
+/* Someone else's sheet: no rolls or changes, but every name still opens its details (#344), and the panel closes. */
+.ro [onclick*="showDetails"], .ro .card [onclick*="showDetails"], .ro table [onclick*="showDetails"],
+.ro .item [onclick*="showDetails"], .ro .tiles [onclick*="showDetails"] { pointer-events:auto; }
+.ro-panel button, .ro-panel input, .ro-panel .pip, .ro-panel select { pointer-events:none; }
+.ro-panel .head button, .ro-panel [onclick*="showDetails"] { pointer-events:auto; }
 .jwrap { position:relative; width:fit-content; max-width:100%; margin:8px auto; overflow:hidden; border-radius:8px; touch-action:none; cursor:grab; }
 .jmap { position:relative; transform-origin:0 0; }
 .jmap img { margin:0; border-radius:0; }

@@ -343,7 +343,14 @@ function render() {
        t === 'features' ? features(c) : t === 'companions' ? companions(c) : t === 'background' ? backgroundTab(c) : notes(c);
   if (details && !manage) h += detailsDrawer(c, d);
   const drawer = document.getElementById('drawer'), drawerTop = drawer ? drawer.scrollTop : 0;
-  document.getElementById('app').innerHTML = h + '</div></div>';
+  const app = document.getElementById('app');
+  app.innerHTML = h + '</div></div>';
+  // Side panels (details, Manage spells) are drawn inside the tab's card, which is its own stacking layer: moved
+  // out to the page so they cover the sheet (#344). On someone else's sheet they stay read-only ("ro").
+  for (const panel of app.querySelectorAll('.card .drawer')) {
+    if (!own) panel.classList.add('ro-panel');
+    app.appendChild(panel);
+  }
   const again = document.getElementById('drawer');
   if (again) again.scrollTop = drawerTop;
   renderFeed(); renderDice();

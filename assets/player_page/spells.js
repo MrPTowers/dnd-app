@@ -41,6 +41,16 @@ function closeManage() { manage = null; render(); }
 // The details panel: what a clicked name means (a rule with this character's numbers, a spell, feature,
 // item, attack or condition). It slides in from the right, full screen on phones.
 let details = null; // {kind, name, ed}
+// The feature that explains an attack with no item or reference text (core featureForAttack): the same name, the
+// name before ":" or "(" ("Channel Divinity: Turn Undead"), a feature named "<attack>: ...", else one whose text
+// mentions it.
+function featureForAttack(c, attack) {
+  const low = s => String(s || '').trim().toLowerCase(), name = low(attack), fs = c.features || [];
+  if (!name) return null;
+  const base = name.split(/[:(]/)[0].trim();
+  return fs.find(f => low(f.name) === name) || (base && base !== name && fs.find(f => low(f.name) === base)) ||
+         fs.find(f => low(f.name).startsWith(name + ':')) || fs.find(f => String(f.text || '').toLowerCase().includes(name)) || null;
+}
 function showDetails(kind, name, ed) {
   details = details && details.kind === kind && details.name === name && details.ed === (ed || 0) ? null : {kind, name, ed:ed || 0};
   if (details) manage = null;
@@ -88,8 +98,9 @@ function detailsDrawer(c, d) {
     if (a) h += '<p>To hit <b>' + esc(a.toHit) + '</b> · Damage <b>' + esc(a.damage) + '</b>' + (a.range ? '<br><span class="muted">Range ' + esc(a.range) + '</span>' : '') + '</p>' +
                 (a.notes ? '<p>' + esc(a.notes) + '</p>' : '') +
                 (attackMastery(c, a) ? '<p><b>Mastery: ' + attackMastery(c, a) + '.</b> ' + esc(MASTERY_RULES[attackMastery(c, a)]) + '</p>' : '');
-    const t = strip((sheet.itemText || {})[n]);
+    const t = strip((sheet.itemText || {})[n]), f = t ? null : featureForAttack(c, n);
     if (t) h += md(t);
+    else if (f) h += '<div class="muted">' + esc(f.name + (f.source ? ' · ' + f.source : '')) + '</div>' + md(f.text || '');
   } else if (k === 'item') {
     const it = (c.items || []).find(x => x.name === n);
     if (it) h += (itemLine(it) ? '<div class="muted"><i>' + esc(itemLine(it)) + '</i></div>' : '') +
