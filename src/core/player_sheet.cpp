@@ -78,6 +78,16 @@ json builderRules(const Character& c) {
     return out;
 }
 
+std::vector<std::string> scoreMethods(const Character& c) {
+    std::vector<std::string> out;
+    for (const auto& m : c.settings.scoreMethods)
+        if (std::find(builderMethods().begin(), builderMethods().end(), m) != builderMethods().end()) out.push_back(m);
+    if (!out.empty()) return out;
+    if (c.buildRules.empty()) return builderMethods();
+    for (const auto& m : builderRules(c)["methods"]) out.push_back(m.get<std::string>());
+    return out;
+}
+
 std::string builderRulesText(const Character& c) {
     const json r = builderRules(c);
     static const std::map<std::string, std::string> names = {
@@ -264,7 +274,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
           {"coinWeight", c.settings.coinWeight},
           {"encumbrance", c.settings.encumbrance},
           {"multiclassRules", c.settings.multiclassRules},
-          {"abilityCap", c.settings.abilityCap}}},
+          {"abilityCap", c.settings.abilityCap},
+          {"scoreMethods", scoreMethods(c)}}},
         {"masteryLimit", masteryLimit(c)},
         {"notes", c.notes},
         {"armorProficiencies", c.armorProficiencies},

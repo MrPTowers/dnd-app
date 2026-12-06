@@ -1225,7 +1225,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
                        !(c.settings == dnd::CharacterSettings{})))
         ImGui::OpenPopup("character_settings");
     if (ImGui::BeginPopup("character_settings")) {
-        if (DrawCharacterSettings(c.settings)) markDirty(s);
+        if (DrawCharacterSettings(c)) markDirty(s);
         ImGui::EndPopup();
     }
     ImGui::SameLine();

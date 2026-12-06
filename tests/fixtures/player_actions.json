@@ -340,7 +340,13 @@
    "coinWeight": false,
    "encumbrance": "",
    "hpType": "",
-   "multiclassRules": false
+   "multiclassRules": false,
+   "scoreMethods": [
+    "pointbuy",
+    "array",
+    "roll",
+    "manual"
+   ]
   },
   "skills": {},
   "slotsMax": [

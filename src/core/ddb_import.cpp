@@ -1063,7 +1063,24 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             }
             origin[key] = rec;
         }
-        if (!origin.empty()) c.origin = origin.dump();
+        // The base scores and the score bonuses of class levels and feats (Ability Score Improvements), so
+        // Manage character's abilities show the base apart from the bonuses.
+        json base = json::array(), improvements = json::object();
+        for (std::size_t i = 0; i < 6; ++i) {
+            int v = 10;
+            for (const json& st : field(d, "stats"))
+                if (jsonInt(st, "id") == static_cast<int>(i) + 1) v = jsonInt(st, "value", 10);
+            base.push_back(v);
+            int bonus = 0;
+            for (const auto& m : mods)
+                if ((m.group == "class" || m.group == "feat") && m.type == "bonus" &&
+                    m.subType == std::string(kAbilityNames[i]) + "-score")
+                    bonus += m.value;
+            if (bonus) improvements[kAbilityKeys[i]] = bonus;
+        }
+        origin["base"] = base;
+        origin["improvements"] = {{"bonus", improvements}};
+        c.origin = origin.dump();
     }
 
     // Attacks no feature explains (Fist of Unbroken Air, an Elemental Discipline): D&D Beyond's text as a feature.

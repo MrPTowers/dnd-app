@@ -2,6 +2,7 @@
 
 #include "ui/characters_page_internal.h"
 
+#include "core/player_sheet.h"
 #include "core/text.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -10,7 +11,9 @@
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
+#include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <filesystem>
 
 namespace MyApp::chars {
@@ -160,7 +163,8 @@ void DrawSnapshots(SheetState& s, dnd::Character& c, std::size_t index) {
 
 // Character settings, like D&D Beyond's: optional rules for one character. The DM sets them here; the
 // player page and its level up follow them.
-bool DrawCharacterSettings(dnd::CharacterSettings& set) {
+bool DrawCharacterSettings(dnd::Character& c) {
+    dnd::CharacterSettings& set = c.settings;
     const Palette& p = palette();
     bool changed = false;
     ImGui::TextUnformatted("Character settings");
@@ -195,6 +199,45 @@ bool DrawCharacterSettings(dnd::CharacterSettings& set) {
     ImGui::SetNextItemWidth(w);
     if (ImGui::SliderInt("Ability score cap", &set.abilityCap, 10, 30)) changed = true;
     ui::Tooltip("The highest an ability score goes with Ability Score Improvements at level up (normally 20)");
+    // Ability score methods for Manage character on the player page (#357).
+    ImGui::TextUnformatted("Ability score methods");
+    ui::Tooltip("What Manage character offers for the base scores. None ticked: the builder rules' methods for a "
+                "built character, else all four");
+    {
+        const std::vector<std::string> now = dnd::scoreMethods(c);
+        static const std::pair<const char*, const char*> kMethods[] = {
+            {"pointbuy", "Point buy"}, {"array", "Standard array"}, {"roll", "Rolled"}, {"manual", "Manual"}};
+        bool first = true;
+        for (const auto& [id, label] : kMethods) {
+            if (!first) ui::FlowSameLine(ImGui::CalcTextSize(label).x + ImGui::GetFrameHeight() * 2);
+            first = false;
+            bool on = std::find(now.begin(), now.end(), id) != now.end();
+            if (ImGui::Checkbox(label, &on)) {
+                std::vector<std::string> next;
+                for (const auto& [other, ignored] : kMethods)
+                    if (other == std::string(id) ? on : std::find(now.begin(), now.end(), other) != now.end())
+                        next.push_back(other);
+                set.scoreMethods = next;
+                changed = true;
+            }
+        }
+    }
+    // The rolled set the player keeps (rolled once); clearing it lets them roll again.
+    {
+        nlohmann::json origin = nlohmann::json::parse(c.origin.empty() ? "{}" : c.origin, nullptr, false);
+        if (origin.is_object() && origin.contains("rolls") && origin["rolls"].is_array()) {
+            std::string rolls;
+            for (const auto& r : origin["rolls"]) rolls += (rolls.empty() ? "" : ", ") + r.dump();
+            ui::FitTextColored(p.textMuted, ("Rolled scores: " + rolls).c_str());
+            ui::FlowSameLine(ImGui::CalcTextSize("Clear").x + ImGui::GetStyle().FramePadding.x * 2);
+            if (ui::Button("Clear")) {
+                origin.erase("rolls");
+                c.origin = origin.empty() ? "" : origin.dump();
+                changed = true;
+            }
+            ui::Tooltip("Lets the player roll a new set in Manage character");
+        }
+    }
     if (!(set == dnd::CharacterSettings{}) && ImGui::SmallButton("Reset to the defaults")) {
         set = dnd::CharacterSettings{};
         changed = true;

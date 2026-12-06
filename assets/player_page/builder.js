@@ -1436,6 +1436,8 @@ function builderCharacter(c) {
   out.origin = {};
   if (si.e) out.origin.species = originRecord(si, out.species);
   if (bi.e) out.origin.background = originRecord(bi, out.background);
+  out.origin.base = base; out.origin.method = builderMethod(c);
+  if (out.origin.method === 'roll') out.origin.rolls = builderRolls(c).slice();
   // Hit points: the full die at level 1, then the average (half the die + 1) each level.
   if (k) out.maxHp = Math.max(1, (k.hitDie || 8) + con + (ci.level - 1) * Math.max(1, (k.hitDie || 8) / 2 + 1 + con));
   if (k) out.classes[0].level = ci.level;

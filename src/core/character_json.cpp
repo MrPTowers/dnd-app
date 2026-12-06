@@ -383,6 +383,7 @@ std::string characterToJson(const Character& c) {
                          {"encumbrance", c.settings.encumbrance},
                          {"multiclassRules", c.settings.multiclassRules},
                          {"abilityCap", c.settings.abilityCap}};
+    if (!c.settings.scoreMethods.empty()) j["settings"]["scoreMethods"] = c.settings.scoreMethods;
     j["coins"] = {{"cp", c.coins[0]}, {"sp", c.coins[1]}, {"ep", c.coins[2]}, {"gp", c.coins[3]}, {"pp", c.coins[4]}};
     nlohmann::ordered_json features = nlohmann::ordered_json::array();
     for (const auto& f : c.features) features.push_back({{"name", f.name}, {"source", f.source}, {"text", f.text}});
@@ -608,6 +609,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
         c.settings.multiclassRules = s.value("multiclassRules", false);
         if (s.contains("abilityCap") && s["abilityCap"].is_number_integer())
             c.settings.abilityCap = std::clamp(s["abilityCap"].get<int>(), 10, 30);
+        read(s, "scoreMethods", c.settings.scoreMethods);
     }
     if (j.contains("infusions") && j["infusions"].is_array())
         for (const auto& x : j["infusions"]) {

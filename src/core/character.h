@@ -177,9 +177,12 @@ struct CharacterSettings {
     std::string encumbrance;      // "" = the campaign's choice, "off", "on" (capacity), "variant" (5x / 10x STR)
     bool multiclassRules = false; // a new class needs 13 in its abilities (and in the current classes')
     int abilityCap = 20;          // the highest an ability score goes with Ability Score Improvements
+    // Ability score methods Manage character offers ("pointbuy", "array", "roll", "manual"); empty = the builder
+    // rules' methods for a built character, else all four (see scoreMethods()).
+    std::vector<std::string> scoreMethods;
     bool operator==(const CharacterSettings& o) const {
         return hpType == o.hpType && coinWeight == o.coinWeight && encumbrance == o.encumbrance &&
-               multiclassRules == o.multiclassRules && abilityCap == o.abilityCap;
+               multiclassRules == o.multiclassRules && abilityCap == o.abilityCap && scoreMethods == o.scoreMethods;
     }
 };
 
@@ -271,7 +274,9 @@ struct Character {
     std::string buildDraft; // JSON: the builder page's progress
     // JSON: what the species and the background gave, so changing either takes it back (Manage character):
     // {"species":{"name","skills":[],"tools":[],"languages":[],"weapons":[],"bonus":{"dex":2},"features":[names],
-    // "spells":[names],"feat","speed","darkvision"},"background":{...}} ("" = not recorded).
+    // "spells":[names],"feat","speed","darkvision"},"background":{...},"base":[6 base scores],
+    // "method":"pointbuy","rolls":[6 rolled once],"improvements":{"bonus":{...}} (D&D Beyond ASIs)} ("" = not
+    // recorded).
     std::string origin;
 
     // Scores and proficiencies

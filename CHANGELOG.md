@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.19 - 2026-12-06
+
+- Manage character has an **Abilities** section, like D&D Beyond's: a table of each score's base, species bonus, background bonus, improvements (Ability Score Improvements and feats), other bonuses and items beside the total. (#357)
+- Change the base scores by point buy, standard array, rolled or manual, then **Use these scores**. The bonuses stay, max HP follows a CON change, and it applies at once with a snapshot first. (#357)
+- Rolled is rolled once and kept, as in the builder: your DM's app rolls 4d6 drop lowest six times in the party feed, the set stays on the character, and rolling again needs the DM to clear it (Character settings shows the set with a Clear button). (#357)
+- New character setting in the DM's app, **Ability score methods**: which methods Manage offers. With none ticked it follows the builder rules for a built character, else all four. (The settings aren't on the gallery page, so it isn't there either.) (#357)
+- The base comes from the character's record when there is one: the builder and Manage record it, and the D&D Beyond import records the base scores and its improvements, so reimport a character to get it. Bonuses nothing explains (set by hand, or D&D Beyond's other bonuses) show as **Other** and stay when the base changes. Without a record the base is the score less the bonuses known here. (#357)
+
 ## 0.46.18 - 2026-12-06
 
 - Manage character has **Species** and **Background** sections, like the builder's steps: search the list, pick one, make its choices (subrace, skills, languages, ability scores, feat...), see what goes and what comes in, then change it. It applies at once with a snapshot first, and the DM sees it under Player changes. (#356)

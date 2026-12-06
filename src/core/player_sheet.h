@@ -36,6 +36,9 @@ const std::vector<std::string>& builderMethods();
 nlohmann::json builderRules(const Character& c);
 // "Level 1, 2024 rules, point buy or standard array, core books and world homebrew".
 std::string builderRulesText(const Character& c);
+// The ability score methods Manage character offers: the character setting, else the builder rules' methods for a
+// built character, else all four.
+std::vector<std::string> scoreMethods(const Character& c);
 
 // The sheet as the player page reads it: the character (without file paths or links) plus the
 // derived numbers. `spellText` maps a spell name to its details (markdown); `rolls` are the
