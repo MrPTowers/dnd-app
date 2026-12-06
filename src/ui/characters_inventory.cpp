@@ -395,54 +395,105 @@ bool DrawItemForm(SheetState& s, dnd::Character& c, dnd::CharacterItem& item) {
     return changed;
 }
 
-// The Attunement view, D&D Beyond style: three slots with the attuned items, then the items that could be.
+// The Attunement section, D&D Beyond style: the attuned items as three slots on the left (an empty one asks for an
+// item from the right), the items that need attunement on the right. Narrow: one above the other.
 void DrawAttunement(SheetState& s, dnd::Character& c, int attuned) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
-    const auto row = [&](dnd::CharacterItem& item, std::size_t i, bool on) {
-        ImGui::PushID(static_cast<int>(i));
-        ui::BeginCard("att");
-        if (ui::FitSelectable(item.name, false, 0, ImVec2(ImGui::GetContentRegionAvail().x - em * 6, 0)))
-            OpenDetails(s, "item", item.name);
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - em * 5.5f);
-        if (on) {
-            if (ui::Button("Unattune", ImVec2(em * 5.5f, 0))) {
-                item.attuned = false;
-                markDirty(s);
+    const float pad = Px(ds::kSpace3);
+    const float boxHeight = ImGui::GetTextLineHeight() * 2 + pad * 2 + Px(2);
+    // One framed box: the item's name (its rarity's color) and type line, or `empty`; a button on the right.
+    // Clicking the name opens its details. Returns true when the button was pressed.
+    const auto box = [&](dnd::CharacterItem* item, std::size_t i, const char* button, const char* tip, bool disabled,
+                         const char* empty) {
+        ImGui::PushID(item ? static_cast<int>(i) : -1 - static_cast<int>(i));
+        const float width = ImGui::GetContentRegionAvail().x;
+        const ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + width, a.y + boxHeight);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float buttonWidth = button ? ui::ButtonWidth(button) : 0.0f;
+        bool pressed = false;
+        if (item) {
+            const bool open = DetailItem(s, c) == item;
+            ImGui::InvisibleButton("##open", ImVec2(std::max(1.0f, width - buttonWidth - pad), boxHeight));
+            const bool hover = ImGui::IsItemHovered();
+            if (ImGui::IsItemClicked()) OpenItemDetails(s, c, i);
+            dl->AddRectFilled(a, b, ImGui::GetColorU32(hover || open ? p.surfaceHover : p.surfaceRaised),
+                              Px(ds::kRadiusSm));
+            dl->AddRect(a, b, ImGui::GetColorU32(open ? p.accent : p.border), Px(ds::kRadiusSm));
+            const std::string rarity = rarityOf(s, *item, c.edition);
+            const float maxX = b.x - pad - (button ? buttonWidth + pad : 0.0f);
+            ui::DrawFittedText(dl, ImVec2(a.x + pad, a.y + pad), maxX,
+                               ImGui::GetColorU32(rarity.empty() ? p.text : ui::RarityColor(rarity)),
+                               item->name.c_str());
+            const std::string line = itemTypeLine(*item, true);
+            ui::DrawFittedText(dl, ImVec2(a.x + pad, a.y + pad + ImGui::GetTextLineHeight() + Px(2)), maxX,
+                               ImGui::GetColorU32(p.textMuted), line.c_str());
+            if (button) {
+                ImGui::SetCursorScreenPos(
+                    ImVec2(b.x - pad - buttonWidth, a.y + (boxHeight - ImGui::GetFrameHeight()) * 0.5f));
+                ImGui::BeginDisabled(disabled);
+                pressed = ui::Button(button);
+                ImGui::EndDisabled();
+                if (tip) ui::Tooltip(tip);
             }
-        } else {
-            ImGui::BeginDisabled(attuned >= 3);
-            if (ui::Button("Attune", ImVec2(em * 5.5f, 0))) {
-                item.attuned = true;
-                markDirty(s);
-            }
-            ImGui::EndDisabled();
-            if (attuned >= 3) ui::Tooltip("All three attunement slots are used: unattune an item first");
+        } else { // an empty slot
+            ImGui::Dummy(ImVec2(width, boxHeight));
+            dl->AddRect(a, b, ImGui::GetColorU32(p.border), Px(ds::kRadiusSm));
+            const float textWidth = ImGui::CalcTextSize(empty).x;
+            ui::DrawFittedText(dl,
+                               ImVec2(a.x + std::max(pad, (width - textWidth) * 0.5f),
+                                      a.y + (boxHeight - ImGui::GetTextLineHeight()) * 0.5f),
+                               b.x - pad, ImGui::GetColorU32(p.textMuted), empty);
         }
-        const std::string line = itemTypeLine(item, true);
-        ImGui::TextColored(p.textMuted, "%s", line.c_str());
-        ui::EndCard();
+        ImGui::SetCursorScreenPos(ImVec2(a.x, b.y + Px(ds::kSpace2)));
+        ImGui::Dummy(ImVec2(0, 0));
         ImGui::PopID();
+        return pressed;
     };
-    ui::SectionLabel("Attuned items");
-    int shown = 0;
-    for (std::size_t i = 0; i < c.items.size(); ++i)
-        if (c.items[i].attuned) {
-            row(c.items[i], i, true);
-            ++shown;
-        }
-    for (int slot = shown; slot < 3; ++slot) ImGui::TextColored(p.textMuted, "  %d. Empty attunement slot", slot + 1);
-    if (attuned > 3)
-        ImGui::TextColored(p.danger, ICON_FA_TRIANGLE_EXCLAMATION "  Attuned to %d items (3 at most)", attuned);
-    ImGui::Spacing();
-    ui::SectionLabel("Attunable items");
-    bool any = false;
-    for (std::size_t i = 0; i < c.items.size(); ++i)
-        if (!c.items[i].attuned && attunable(s, c.items[i], c.edition)) {
-            row(c.items[i], i, false);
-            any = true;
-        }
-    if (!any) ImGui::TextColored(p.textMuted, "No other items here require attunement.");
+    const auto attunedColumn = [&] {
+        ui::SectionLabel(("Attuned items (" + std::to_string(attuned) + "/3)").c_str());
+        int shown = 0;
+        for (std::size_t i = 0; i < c.items.size(); ++i)
+            if (c.items[i].attuned) {
+                if (box(&c.items[i], i, "Unattune", nullptr, false, nullptr)) {
+                    c.items[i].attuned = false;
+                    markDirty(s);
+                }
+                ++shown;
+            }
+        for (int slot = shown; slot < 3; ++slot)
+            box(nullptr, static_cast<std::size_t>(slot), nullptr, nullptr, false, "Choose an item from the right");
+        if (attuned > 3)
+            ui::WrapText(p.danger, ICON_FA_TRIANGLE_EXCLAMATION "  Attuned to " + std::to_string(attuned) +
+                                       " items: three at most. Unattune one.");
+    };
+    const auto requiringColumn = [&] {
+        ui::SectionLabel("Items requiring attunement");
+        bool any = false;
+        for (std::size_t i = 0; i < c.items.size(); ++i)
+            if (!c.items[i].attuned && attunable(s, c.items[i], c.edition)) {
+                if (box(&c.items[i], i, "Attune",
+                        attuned >= 3 ? "All three attunement slots are used: unattune an item first" : nullptr,
+                        attuned >= 3, nullptr)) {
+                    c.items[i].attuned = true;
+                    markDirty(s);
+                }
+                any = true;
+            }
+        if (!any) ui::WrapText(p.textMuted, "No other items here require attunement.");
+    };
+    if (ImGui::GetContentRegionAvail().x >= em * 30 &&
+        ImGui::BeginTable("attunement", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX)) {
+        ImGui::TableNextColumn();
+        attunedColumn();
+        ImGui::TableNextColumn();
+        requiringColumn();
+        ImGui::EndTable();
+    } else {
+        attunedColumn();
+        ImGui::Spacing();
+        requiringColumn();
+    }
 }
 
 void DrawInventory(SheetState& s, dnd::Character& c) {
@@ -459,7 +510,9 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             markDirty(s);
         }
         ImGui::PopID();
-        if (i < 4) ImGui::SameLine();
+        if (i < 4) // wraps when the next coin doesn't fit
+            ui::FlowSameLine(ImGui::CalcTextSize(coins[i + 1]).x + ImGui::GetStyle().ItemSpacing.x +
+                             ImGui::GetFontSize() * 5);
     }
     // Add or spend an amount; spending breaks larger coins (or uses smaller ones) when needed.
     {
@@ -507,11 +560,6 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             ImGui::TextColored(p.textMuted, "Carrying %.1f lb of %d lb (STR x 15)", weight, capacity);
         ImGui::SameLine(0, ImGui::GetFontSize() * 1.5f);
     }
-    if (attuned > 3)
-        ImGui::TextColored(p.danger, ICON_FA_TRIANGLE_EXCLAMATION "  Attuned to %d items (3 at most)", attuned);
-    else
-        ImGui::TextColored(p.textMuted, "Attuned to %d of 3", attuned);
-    ImGui::SameLine(0, ImGui::GetFontSize() * 1.5f);
     bool track = s.encumbrance;
     if (ImGui::Checkbox("Encumbrance", &track)) {
         std::string error;
@@ -713,6 +761,14 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
                            "",         "", 0, false, "",    false, 0, 0,     "",           ""});
         markDirty(s);
         OpenItemDetails(s, c, c.items.size() - 1, true); // straight to its form
+    }
+    // The Attunement section closes the list, as in D&D Beyond (the Attunement filter shows it alone).
+    if (attuned > 0 || std::any_of(c.items.begin(), c.items.end(),
+                                   [&](const dnd::CharacterItem& it) { return attunable(s, it, c.edition); })) {
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        DrawAttunement(s, c, attuned);
     }
 }
 
