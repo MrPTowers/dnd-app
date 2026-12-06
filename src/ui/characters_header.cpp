@@ -152,6 +152,12 @@ void offerEffects(SheetState& s, const dnd::Character& c, const std::string& nam
 }
 
 // Active effects as chips (x ends one), and "+ Effect" for a custom one: a buff, a curse, a homebrew boon.
+// On a row of chips and small buttons: starts a new line when the next one (with this label) won't fit.
+void RoomFor(const std::string& label) {
+    if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(label.c_str()).x + ImGui::GetFontSize() * 2.2f)
+        ImGui::NewLine();
+}
+
 void DrawEffects(SheetState& s, dnd::Character& c) {
     const Palette& p = palette();
     int remove = -1;
@@ -159,8 +165,10 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
         bool closed = false;
         ImGui::PushID(1000 + static_cast<int>(i));
         const auto& e = c.effects[i];
-        ui::Chip((ICON_FA_WAND_MAGIC_SPARKLES " " + e.name + (e.rounds > 0 ? " " + roundsText(e.rounds) : "")).c_str(),
-                 p.accent, true, &closed);
+        const std::string chip =
+            ICON_FA_WAND_MAGIC_SPARKLES " " + e.name + (e.rounds > 0 ? " " + roundsText(e.rounds) : "");
+        RoomFor(chip);
+        ui::Chip(chip.c_str(), p.accent, true, &closed);
         ui::Tooltip(dnd::effectSummary(c.effects[i]).c_str());
         ImGui::PopID();
         if (closed) remove = static_cast<int>(i);
@@ -174,6 +182,7 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
         const auto& item = c.items[i];
         if (!item.effect || !item.equipped || (item.needsAttunement && !item.attuned)) continue;
         ImGui::PushID(3000 + static_cast<int>(i));
+        RoomFor(ICON_FA_WAND_MAGIC_SPARKLES " " + item.name);
         ui::Chip((ICON_FA_WAND_MAGIC_SPARKLES " " + item.name).c_str(), p.textMuted, false, nullptr);
         ui::Tooltip(
             (dnd::effectSummary(*item.effect) + "\nFrom an equipped item (change it in the inventory)").c_str());
@@ -217,6 +226,7 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
     }
     // One button: a window with the common effects (one click applies) and a Custom tab.
     static dnd::CharacterEffect draft;
+    RoomFor(ICON_FA_PLUS " Effect");
     if (ImGui::SmallButton(ICON_FA_PLUS " Effect")) {
         draft = dnd::CharacterEffect{};
         draft.source = "Custom";
@@ -360,15 +370,18 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     ImGui::BeginGroup();
     ui::SectionLabel("Hit points");
     if (ImGui::IsItemClicked()) OpenDetails(s, "rule", "Hit Points");
-    ImGui::Text("%d / %d", c.hp, c.currentMaxHp());
-    if (c.maxHpChange != 0) {
-        ImGui::SameLine();
-        ImGui::TextColored(c.maxHpChange > 0 ? p.accent : p.danger, "(%+d max)", c.maxHpChange);
-        ui::Tooltip("A temporary change to max HP (a long rest ends it)");
-    }
-    if (c.tempHp > 0) {
-        ImGui::SameLine();
-        ImGui::TextColored(p.accent, "+%d temp", c.tempHp);
+    // The numbers are on the bar; the label line only carries what the bar doesn't say.
+    if (c.maxHpChange != 0 || c.tempHp > 0) {
+        ScopedFont small(nullptr, ds::kTextCaption);
+        if (c.maxHpChange != 0) {
+            ImGui::SameLine();
+            ImGui::TextColored(c.maxHpChange > 0 ? p.accent : p.danger, "%+d max", c.maxHpChange);
+            ui::Tooltip("A temporary change to max HP (a long rest ends it)");
+        }
+        if (c.tempHp > 0) {
+            ImGui::SameLine();
+            ImGui::TextColored(p.info, "+%d temp", c.tempHp);
+        }
     }
     const HpSnapshot before{c.name, c.hp, c.tempHp, c.deathSaveSuccesses, c.deathSaveFailures, c.concentration};
     if (c.wildShape) { // the form, with its own HP under 2014 rules
@@ -390,7 +403,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
             }
         }
     }
-    if (const int delta = ui::HpBar("sheet_hp", c.hp, c.currentMaxHp(), ImGui::GetFontSize() * 10, true, c.tempHp);
+    if (const int delta = ui::HpBar("sheet_hp", c.hp, c.currentMaxHp(), ImGui::GetFontSize() * 13, true, c.tempHp);
         delta != 0) {
         c.hp = std::clamp(c.hp + delta, 0, c.currentMaxHp());
         afterHpChange(s, c, before, delta < 0 ? -delta : 0);
@@ -409,17 +422,17 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         dnd::damageCharacter(c, taken); // temp HP, then a 2014 Wild Shape form's own HP
         afterHpChange(s, c, before, taken);
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::CalcTextSize("Heal").x + ImGui::GetStyle().FramePadding.x * 2);
     if (ui::Button("Heal")) {
         dnd::healCharacter(c, s.hpAmount);
         afterHpChange(s, c, before, 0);
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::CalcTextSize("Temp").x + ImGui::GetStyle().FramePadding.x * 2);
     if (ui::Button("Temp")) {
         c.tempHp = std::max(c.tempHp, s.hpAmount);
         afterHpChange(s, c, before, 0);
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::CalcTextSize("Max HP").x + ImGui::GetStyle().FramePadding.x * 2);
     if (ui::Button("Max HP")) {
         s.maxHpChange = c.maxHpChange;
         ImGui::OpenPopup("max_hp_change");
@@ -548,6 +561,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     for (std::size_t i = 0; i < c.conditions.size(); ++i) {
         bool closed = false;
         ImGui::PushID(static_cast<int>(i));
+        RoomFor(c.conditions[i]);
         if (ui::Chip(c.conditions[i].c_str(), p.warning, true, &closed) && !closed)
             OpenDetails(s, "condition", c.conditions[i]);
         conditionTooltip(s, c.conditions[i], c.edition);
@@ -559,6 +573,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         c.conditions.erase(c.conditions.begin() + removeCondition);
         markDirty(s);
     }
+    RoomFor(ICON_FA_PLUS " Condition");
     if (ImGui::SmallButton(ICON_FA_PLUS " Condition")) ImGui::OpenPopup("add_condition");
     if (ImGui::BeginPopup("add_condition")) {
         for (const char* name : dnd::kConditionNames)
@@ -589,7 +604,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
             text += (text.empty() ? "" : "  \xc2\xb7  ") + std::string("Vulnerable ") + join(c.vulnerabilities);
         if (!text.empty()) {
             ImGui::TextColored(p.info, ICON_FA_SHIELD_HALVED "  %s", text.c_str());
-            ui::Tooltip("Defenses: applied when damage of that type is taken (pick the type beside Damage)");
+            ui::Tooltip("Defenses against damage types (the Damage button takes the amount as entered)");
         }
     }
     if (c.hp == 0) {
@@ -954,9 +969,21 @@ void DrawRemoveCharacter(SheetState& s, const dnd::Character& c) {
 void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
-    ui::BeginHeaderBar("sheet_header", em * 5.0f);
-    // Portrait (initials without one).
     const float d = em * 3.2f;
+    // When the whole name doesn't fit beside the tools (even with the rests as icons), the tools move to a row of
+    // their own under the class line. Measured with the icon-only rests, so the choice doesn't flicker.
+    const float labels = ImGui::CalcTextSize("  Short rest").x + ImGui::CalcTextSize("  Long rest").x;
+    static bool compact = false;
+    static float measured = 0; // the tools' width last frame (kept in the header's own storage, read inside it)
+    float nameWidth = 0;
+    {
+        ScopedFont heading(fonts().heading, 1.6f);
+        nameWidth = ImGui::CalcTextSize(c.name.c_str()).x;
+    }
+    const float room = ImGui::GetContentRegionAvail().x - Px(28) - d - em * 1.9f;
+    const bool stacked = measured > 0 && nameWidth > room - (measured - (compact ? 0.0f : labels));
+    ui::BeginHeaderBar("sheet_header", stacked ? d + em * 3.6f : em * 5.0f);
+    // Portrait (initials without one).
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const ImVec2 centre(at.x + d / 2, at.y + d / 2);
@@ -987,7 +1014,9 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const ImGuiStyle& st = ImGui::GetStyle();
     const float right = ImGui::GetWindowWidth() - st.WindowPadding.x;
     const float textWidth =
-        std::max(em * 6, right - ui::RightAlignedWidth("sheet_tools") - em - ImGui::GetCursorPosX());
+        stacked ? right - ImGui::GetCursorPosX() : std::max(em * 6, right - measured - em - ImGui::GetCursorPosX());
+    // The class line is below the tools' row, so it may run the header's full width.
+    const float lineWidth = std::max(textWidth, right - ImGui::GetCursorPosX());
     ImGui::BeginGroup();
     {
         ScopedFont heading(fonts().heading, 1.6f);
@@ -1000,23 +1029,24 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     if (!c.species.empty()) line += " \xc2\xb7 " + c.species;
     if (!c.background.empty()) line += " \xc2\xb7 " + c.background;
     if (!c.player.empty()) line += " \xc2\xb7 played by " + c.player;
-    ui::FitTextColored(p.textMuted, line, textWidth);
+    ui::FitTextColored(p.textMuted, line, lineWidth);
     if (s.dirty) ImGui::TextColored(p.textMuted, "Saving...");
     ImGui::EndGroup();
 
     // Right side: rests, then the tools, measured as drawn. Short of room, the rests show their icons only.
-    static bool compact = false;
-    const float labels = ImGui::CalcTextSize("  Short rest").x + ImGui::CalcTextSize("  Long rest").x;
-    const float measured = ui::RightAlignedWidth("sheet_tools");
-    if (measured > 0) compact = measured + (compact ? labels : 0.0f) > right - d - em * 12;
+    if (measured > 0)
+        compact = measured + (compact ? labels : 0.0f) > right - (stacked ? st.WindowPadding.x : d + em * 12);
     const char* shortLabel = compact ? ICON_FA_MUG_HOT "##short" : ICON_FA_MUG_HOT "  Short rest";
     const char* longLabel = compact ? ICON_FA_BED "##long" : ICON_FA_BED "  Long rest";
     // On the name's row, so a long class line below never runs under them.
-    ImGui::SetCursorPos(ImVec2(0, st.WindowPadding.y));
+    ImGui::SetCursorPos(ImVec2(0, stacked ? st.WindowPadding.y + d + em * 0.5f : st.WindowPadding.y));
     // Tighter buttons than the page's, so the row fits beside the name (the header is redesigned in #329).
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(em * 0.5f, ImGui::GetStyle().FramePadding.y));
+    // Narrowest (stacked, icons only): tighter still.
+    const bool tightest = stacked && compact;
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                        ImVec2(em * (tightest ? 0.35f : 0.5f), ImGui::GetStyle().FramePadding.y));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(em * 0.4f, ImGui::GetStyle().ItemSpacing.y));
-    ui::BeginRightAligned("sheet_tools", d + em * 7);
+    ui::BeginRightAligned("sheet_tools", stacked ? st.WindowPadding.x : d + em * 7);
     if (ui::Button(shortLabel)) ImGui::OpenPopup("short_rest");
     ui::Tooltip("Short rest: spend hit dice, then pact slots and short-rest features come back");
     if (ImGui::BeginPopup("short_rest")) {
@@ -1059,7 +1089,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         if (ui::Button(newer ? "Half of them (2014)" : "All of them (2024)")) take(!newer);
         ImGui::EndPopup();
     }
-    ImGui::SameLine(0, st.ItemSpacing.x * 3);
+    ImGui::SameLine(0, st.ItemSpacing.x * (tightest ? 1 : 3));
     if (ui::IconButton(ICON_FA_DICE, s.feedOpen ? "Hide the roll feed" : "Show the roll feed", s.feedOpen))
         s.feedOpen = !s.feedOpen;
     ImGui::SameLine();
@@ -1150,6 +1180,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         ImGui::OpenPopup("Remove character###remove_character");
     }
     ui::EndRightAligned();
+    measured = ui::RightAlignedWidth("sheet_tools");
     ImGui::PopStyleVar(2);
     DrawRemoveCharacter(s, c);
     ui::EndHeaderBar();
