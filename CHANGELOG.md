@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.10 - 2026-12-05
+
+- Under the hood (nothing changes in use): the Encounter page (2688 lines) is split the same way. `encounter_page.cpp` keeps the page, the turn order, damage and the functions other pages call; the code moves, as it was, to `encounter_add.cpp` (adding monsters, vault stat blocks, the add form and saved encounters), `encounter_rows.cpp` (the tracker's rows: status, conditions, HP, death saves, the row menu, drag to reorder), `encounter_panels.cpp` (rewards and the combat summary, the log, the add bar, difficulty, the turn banner) and `encounter_talespire.cpp` (following TaleSpire's initiative and what the Symbiote is sent). Shared state is in `encounter_page_internal.h` (namespace `MyApp::enc`) (#326).
+
 ## 0.44.9 - 2026-12-05
 
 - Under the hood (nothing changes in use): the Homebrew page (2507 lines in one file) is split like the Characters page. `homebrew_page.cpp` keeps the page, the entry list and the editor; the forms move, as they were, to `homebrew_forms.cpp` (the shared fields, items, spells and feats), `homebrew_class_forms.cpp` (classes and subclasses), `homebrew_species_forms.cpp` (species, backgrounds and item variants) and `homebrew_monster_form.cpp`. What they share is declared in `homebrew_page_internal.h` (namespace `MyApp::hb`). The page looks the same pixel for pixel. This is the first of six pages in #326; each gets its own commit (#326).
