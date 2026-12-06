@@ -8,11 +8,14 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_store.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 
+#include <algorithm>
 #include <ctime>
 #include <filesystem>
 #include <set>
@@ -228,6 +231,154 @@ void DrawRevealedHandouts() {
         list().erase(list().begin() + remove);
         save();
     }
+}
+
+// ---- One character's handouts (the sheet's DM tab) ---------------------------------------------
+
+namespace {
+bool isImage(const std::string& path) {
+    const std::string ext = dnd::toLower(std::filesystem::u8path(path).extension().u8string());
+    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".gif" || ext == ".webp" || ext == ".bmp";
+}
+
+// Sent to this character only, and opened on their page right away.
+void sendTo(const std::string& character, dnd::Handout h) {
+    h.id = dnd::newHandoutId();
+    h.players = {character};
+    h.revealed = nowText();
+    list().push_back(std::move(h));
+    showNow(list().back());
+    if (save()) Toast("Sent " + list().back().title + " to " + character, ToastKind::Success);
+}
+
+// The note and image pickers' searches, and the quick handout being written.
+struct SendState {
+    std::string noteQuery, imageQuery, title, text;
+};
+SendState& sendState() {
+    static SendState st;
+    return st;
+}
+
+bool sameName(const std::string& a, const std::string& b) { return dnd::toLower(a) == dnd::toLower(b); }
+} // namespace
+
+void DrawCharacterHandouts(const std::string& character) {
+    if (!campaigns().active()) return;
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    SendState& st = sendState();
+    // Send: a vault note, an image from the vault, or a few lines written here.
+    if (ImGui::Button(ICON_FA_FILE_LINES "  Send a note")) ImGui::OpenPopup("send_note");
+    ui::Tooltip(("A vault note, for " + character + " only (DM comments and DM notes stay hidden)").c_str());
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_IMAGE "  Send an image").x + em);
+    if (ImGui::Button(ICON_FA_IMAGE "  Send an image")) ImGui::OpenPopup("send_image");
+    ui::Tooltip(("An image from the vault, for " + character + " only").c_str());
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_PEN "  Write one").x + em);
+    if (ImGui::Button(ICON_FA_PEN "  Write one")) ImGui::OpenPopup("send_text");
+    ui::Tooltip("A secret, a vision, a letter: a few lines for this player only");
+    const auto picker = [&](const char* id, std::string& query, bool images) {
+        if (!ImGui::BeginPopup(id)) return;
+        ImGui::SetNextItemWidth(em * 18);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::InputTextWithHint("##q", images ? "Search images..." : "Search notes...", &query);
+        const dnd::VaultIndex& vault = vaultStore().index();
+        const std::string q = dnd::toLower(dnd::trim(query));
+        int shown = 0;
+        ImGui::BeginChild("list", ImVec2(em * 18, em * 14));
+        if (images) {
+            for (const auto& rel : vault.attachments()) {
+                if (!isImage(rel) || (!q.empty() && dnd::toLower(rel).find(q) == std::string::npos)) continue;
+                if (++shown > 200) break;
+                if (ui::FitSelectable(rel)) {
+                    dnd::Handout h;
+                    h.title = std::filesystem::u8path(rel).stem().u8string();
+                    h.image = vault.absolutePath(rel);
+                    sendTo(character, h);
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+        } else {
+            for (const auto& n : vault.notes()) {
+                if (!q.empty() && dnd::toLower(n.title).find(q) == std::string::npos) continue;
+                if (++shown > 200) break;
+                if (ui::FitSelectable(n.title)) {
+                    dnd::Handout h;
+                    h.title = n.title;
+                    h.text = dnd::playerSafeText(vault.text(n.path).value_or(""), n.title);
+                    h.note = n.path;
+                    sendTo(character, h);
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+        }
+        if (shown == 0) ImGui::TextColored(p.textMuted, "%s", vault.isOpen() ? "Nothing matches." : "No vault open.");
+        ImGui::EndChild();
+        ImGui::EndPopup();
+    };
+    picker("send_note", st.noteQuery, false);
+    picker("send_image", st.imageQuery, true);
+    if (ImGui::BeginPopup("send_text")) {
+        ImGui::SetNextItemWidth(em * 22);
+        ImGui::InputTextWithHint("##title", "Title: \"A letter from your sister\"", &st.title);
+        ImGui::InputTextMultiline("##text", &st.text, ImVec2(em * 22, em * 8));
+        ImGui::BeginDisabled(dnd::trim(st.text).empty());
+        if (ui::PrimaryButton(ICON_FA_PAPER_PLANE "  Send")) {
+            dnd::Handout h;
+            h.title = dnd::trim(st.title).empty() ? std::string("A note from the DM") : dnd::trim(st.title);
+            h.text = dnd::playerSafeText(st.text);
+            sendTo(character, h);
+            st.title.clear();
+            st.text.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    // What they see now, newest first.
+    ImGui::Spacing();
+    int seen = 0, remove = -1;
+    for (int i = static_cast<int>(list().size()) - 1; i >= 0; --i) {
+        dnd::Handout& h = list()[static_cast<std::size_t>(i)];
+        if (!dnd::handoutVisibleTo(h, character)) continue;
+        ++seen;
+        ImGui::PushID(i);
+        if (ui::IconButton(ICON_FA_BOLT, "Show now: opens it on their page")) {
+            showNow(h);
+            save();
+        }
+        ImGui::SameLine(0, 2);
+        if (ui::IconButton(ICON_FA_EYE_SLASH, ("Hide it from " + character).c_str())) {
+            if (h.players.empty()) { // everyone's: everyone else keeps it
+                for (const auto& n : CampaignCharacterNames())
+                    if (!sameName(n, character)) h.players.push_back(n);
+            } else {
+                h.players.erase(std::remove_if(h.players.begin(), h.players.end(),
+                                               [&](const std::string& n) { return sameName(n, character); }),
+                                h.players.end());
+            }
+            if (h.players.empty()) remove = i;
+            save();
+        }
+        ImGui::SameLine();
+        const std::string audience = h.players.empty()       ? "everyone"
+                                     : h.players.size() == 1 ? "only them"
+                                                             : dnd::handoutAudience(h);
+        const float right = ImGui::CalcTextSize(audience.c_str()).x + em;
+        ImGui::AlignTextToFramePadding();
+        ui::FitText((h.image.empty() ? ICON_FA_FILE_LINES "  " : ICON_FA_IMAGE "  ") + h.title,
+                    std::max(em * 4, ImGui::GetContentRegionAvail().x - right));
+        ImGui::SameLine();
+        ui::FitTextColored(p.textMuted, audience, std::max(em * 2, ImGui::GetContentRegionAvail().x));
+        ImGui::PopID();
+    }
+    if (remove >= 0) {
+        list().erase(list().begin() + remove);
+        save();
+    }
+    if (seen == 0) ui::WrapText(p.textMuted, character + " has no handouts yet.");
 }
 
 std::string HandoutsPageJson(const std::string& character) { return dnd::handoutsPageJson(list(), character); }

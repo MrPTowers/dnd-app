@@ -1,3 +1,4 @@
+#include "core/character.h"
 #include "core/handout.h"
 #include "test_framework.h"
 
@@ -58,4 +59,37 @@ TEST(handout_library) {
 
     CHECK(dnd::withJsonField("{\"a\":1}", "h", "[]") == "{\"a\":1,\"h\":[]}");
     CHECK(dnd::withJsonField("{}", "h", "[]") == "{\"h\":[]}");
+}
+
+TEST(handout_dm_notes_section) {
+    const std::string note = "---\ntags: [pc]\n---\n# Icarus\n\nA wizard.\n\n## DM notes\nHis sister is the villain.\n"
+                             "\n### Plot\nSecret heir.\n\n## Sheet (DnD Toolbox)\nLevel 3\n";
+    CHECK(dnd::noteSection(note, "dm notes") == "His sister is the villain.\n\n### Plot\nSecret heir.");
+    CHECK(dnd::noteSection(note, "Missing").empty());
+    // Players never see it, even when the PC note itself is revealed.
+    const std::string safe = dnd::playerSafeText(note, "Icarus");
+    CHECK(safe.find("villain") == std::string::npos && safe.find("Secret heir") == std::string::npos);
+    CHECK(safe.find("A wizard.") != std::string::npos && safe.find("Level 3") != std::string::npos);
+
+    // Replaced in place, the rest kept; added at the end when missing; removed when empty.
+    const std::string edited = dnd::withNoteSection(note, dnd::kDmNotesHeading, "New plan.");
+    CHECK(dnd::noteSection(edited, "DM notes") == "New plan.");
+    CHECK(edited.find("## Sheet (DnD Toolbox)\nLevel 3") != std::string::npos);
+    CHECK(edited.find("Secret heir") == std::string::npos && edited.find("A wizard.") != std::string::npos);
+    CHECK(edited.find("New plan.\n\n## Sheet") != std::string::npos);
+    const std::string added = dnd::withNoteSection("# Vex\n\nRogue.\n", "DM notes", "Owes the guild.");
+    CHECK(added == "# Vex\n\nRogue.\n\n## DM notes\nOwes the guild.\n");
+    CHECK(dnd::withNoteSection(added, "DM notes", "  ") == "# Vex\n\nRogue.\n");
+    // A "## DM notes" line inside a code block isn't the section.
+    CHECK(dnd::noteSection("```\n## DM notes\nx\n```\n", "DM notes").empty());
+}
+
+TEST(handout_dm_notes_survive_pc_summary) {
+    dnd::Character c;
+    c.name = "Icarus";
+    c.classes = {{"Wizard", "", 3, 6, 0}};
+    const std::string note = dnd::withNoteSection("# Icarus\n\nA wizard.\n", dnd::kDmNotesHeading, "Secret heir.");
+    const std::string synced = dnd::pcNoteWithSummary(note, c);
+    CHECK(dnd::noteSection(synced, "DM notes") == "Secret heir.");
+    CHECK(dnd::noteSection(dnd::pcNoteWithSummary(synced, c), "DM notes") == "Secret heir.");
 }

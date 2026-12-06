@@ -300,6 +300,11 @@ bool EditInt(const char* label, int& value, int min, int max, float width) {
     return true;
 }
 
+std::string& sheetTabToOpen() {
+    static std::string id;
+    return id;
+}
+
 bool& newRequested() {
     static bool requested = false;
     return requested;
@@ -725,6 +730,7 @@ bool WithCharacter(const std::string& name, const std::function<bool(dnd::Charac
 }
 void StartNewCharacter() { newRequested() = true; }
 void OpenInviteDialog() { state().inviteOpen = true; }
+void OpenSheetTab(const std::string& id) { sheetTabToOpen() = id; }
 std::string TakeCharacterToOpen() { return std::exchange(characterToOpen(), std::string()); }
 
 void CharactersTick() {
@@ -1089,34 +1095,42 @@ void DrawCharactersPage(ToolContext& ctx) {
         const bool iconsOnly = !ui::TabNamesFit({ICON_FA_KHANDA "  Actions", ICON_FA_WAND_SPARKLES "  Spells",
                                                  ICON_FA_SACK_DOLLAR "  Inventory", ICON_FA_SCROLL "  Features",
                                                  ICON_FA_PAW "  " + companions, ICON_FA_ID_CARD "  Background",
-                                                 ICON_FA_FEATHER "  Notes"});
+                                                 ICON_FA_FEATHER "  Notes", ICON_FA_USER_SECRET "  DM"});
+        const std::string wantTab = std::exchange(sheetTabToOpen(), std::string());
+        const auto pick = [&wantTab](const char* id) {
+            return wantTab == id ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+        };
         if (ImGui::BeginTabBar("sheet_tabs")) {
-            if (ui::TabItem(ICON_FA_KHANDA, "Actions", "actions", iconsOnly)) {
+            if (ui::TabItem(ICON_FA_KHANDA, "Actions", "actions", iconsOnly, pick("actions"))) {
                 DrawActions(s, c);
                 ImGui::EndTabItem();
             }
-            if (ui::TabItem(ICON_FA_WAND_SPARKLES, "Spells", "spells", iconsOnly)) {
+            if (ui::TabItem(ICON_FA_WAND_SPARKLES, "Spells", "spells", iconsOnly, pick("spells"))) {
                 DrawSpells(s, c, ctx);
                 ImGui::EndTabItem();
             }
-            if (ui::TabItem(ICON_FA_SACK_DOLLAR, "Inventory", "inventory", iconsOnly)) {
+            if (ui::TabItem(ICON_FA_SACK_DOLLAR, "Inventory", "inventory", iconsOnly, pick("inventory"))) {
                 DrawInventory(s, c);
                 ImGui::EndTabItem();
             }
-            if (ui::TabItem(ICON_FA_SCROLL, "Features", "features", iconsOnly)) {
+            if (ui::TabItem(ICON_FA_SCROLL, "Features", "features", iconsOnly, pick("features"))) {
                 DrawFeatures(s, c, ctx);
                 ImGui::EndTabItem();
             }
-            if (ui::TabItem(ICON_FA_PAW, companions, "companions", iconsOnly)) {
+            if (ui::TabItem(ICON_FA_PAW, companions, "companions", iconsOnly, pick("companions"))) {
                 DrawCompanions(s, c, ctx);
                 ImGui::EndTabItem();
             }
-            if (ui::TabItem(ICON_FA_ID_CARD, "Background", "background", iconsOnly)) {
+            if (ui::TabItem(ICON_FA_ID_CARD, "Background", "background", iconsOnly, pick("background"))) {
                 DrawBackground(s, c);
                 ImGui::EndTabItem();
             }
-            if (ui::TabItem(ICON_FA_FEATHER, "Notes", "notes", iconsOnly)) {
+            if (ui::TabItem(ICON_FA_FEATHER, "Notes", "notes", iconsOnly, pick("notes"))) {
                 DrawNotes(s, c);
+                ImGui::EndTabItem();
+            }
+            if (ui::TabItem(ICON_FA_USER_SECRET, "DM", "dm", iconsOnly, pick("dm"))) {
+                DrawDmTab(s, c);
                 ImGui::EndTabItem();
             }
             ImGui::EndTabBar();

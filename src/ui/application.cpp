@@ -1006,6 +1006,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "playerview-controls" || options.show == "sharing") openPlayerViewControls() = 4;
     if (options.show == "sharing" || options.show == "invite") StartPlayerViewSharing();
     if (options.show == "invite") OpenInviteDialog();
+    if (options.show.rfind("tab:", 0) == 0) OpenSheetTab(options.show.substr(4));
     if (options.show.rfind("handout:", 0) == 0) ShowHandout(options.show.substr(8));
     if (options.show.rfind("ref:", 0) == 0) OpenReferenceLink(options.show.substr(4));
     if (options.show.rfind("homebrew", 0) == 0)

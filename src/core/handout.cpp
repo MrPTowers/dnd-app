@@ -8,6 +8,7 @@
 #include <cctype>
 #include <random>
 #include <sstream>
+#include <utility>
 
 namespace dnd {
 
@@ -54,8 +55,84 @@ std::string plainLinks(const std::string& text) {
 
 bool hasDmComments(const std::string& markdown) { return markdown.find("%%") != std::string::npos; }
 
+namespace {
+// "## DM notes" (any case, trailing spaces) -> true for that heading.
+bool isSectionHeading(const std::string& line, const std::string& heading) {
+    std::string t = trim(line);
+    if (t.rfind("## ", 0) != 0) return false;
+    return toLower(trim(t.substr(3))) == toLower(heading);
+}
+bool isTopHeading(const std::string& line) { // a level 1 or 2 heading ends a section
+    return line.rfind("# ", 0) == 0 || line.rfind("## ", 0) == 0;
+}
+// The section's lines [begin, end) in `lines`; begin = the heading's index, npos when missing.
+std::pair<std::size_t, std::size_t> sectionRange(const std::vector<std::string>& lines, const std::string& heading) {
+    bool fence = false;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        if (trim(lines[i]).rfind("```", 0) == 0) fence = !fence;
+        if (fence || !isSectionHeading(lines[i], heading)) continue;
+        std::size_t end = i + 1;
+        bool inner = false;
+        for (; end < lines.size(); ++end) {
+            if (trim(lines[end]).rfind("```", 0) == 0) inner = !inner;
+            if (!inner && isTopHeading(lines[end])) break;
+        }
+        return {i, end};
+    }
+    return {std::string::npos, std::string::npos};
+}
+std::vector<std::string> splitLines(const std::string& text) {
+    std::vector<std::string> lines;
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        lines.push_back(line);
+    }
+    return lines;
+}
+} // namespace
+
+std::string noteSection(const std::string& markdown, const std::string& heading) {
+    const auto lines = splitLines(markdown);
+    const auto [begin, end] = sectionRange(lines, heading);
+    if (begin == std::string::npos) return "";
+    std::string out;
+    for (std::size_t i = begin + 1; i < end; ++i) out += lines[i] + "\n";
+    return trim(out);
+}
+
+std::string withNoteSection(const std::string& markdown, const std::string& heading, const std::string& body) {
+    auto lines = splitLines(markdown);
+    const std::string text = trim(body);
+    std::vector<std::string> section;
+    if (!text.empty()) {
+        section.push_back("## " + heading);
+        for (const auto& l : splitLines(text)) section.push_back(l);
+    }
+    const auto [begin, end] = sectionRange(lines, heading);
+    if (begin != std::string::npos) {
+        if (!section.empty() && end < lines.size()) section.push_back(""); // a blank line before the next heading
+        std::size_t to = end;
+        // Removing it: take the blank lines before it too.
+        std::size_t from = begin;
+        if (section.empty())
+            while (from > 0 && trim(lines[from - 1]).empty()) --from;
+        lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(from), lines.begin() + static_cast<std::ptrdiff_t>(to));
+        lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(from), section.begin(), section.end());
+    } else if (!section.empty()) {
+        while (!lines.empty() && trim(lines.back()).empty()) lines.pop_back();
+        if (!lines.empty()) lines.push_back("");
+        lines.insert(lines.end(), section.begin(), section.end());
+    }
+    std::string out;
+    for (const auto& l : lines) out += l + "\n";
+    return out;
+}
+
 std::string playerSafeText(const std::string& markdown, const std::string& title) {
-    const std::string body = plainLinks(stripComments(Note::parse(markdown).body));
+    const std::string body =
+        plainLinks(stripComments(withNoteSection(Note::parse(markdown).body, kDmNotesHeading, "")));
     std::istringstream in(body);
     std::string out, line;
     int blank = 0;
