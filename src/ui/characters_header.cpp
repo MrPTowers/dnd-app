@@ -517,8 +517,11 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         }
         if (changed) markDirty(s);
     }
+}
 
-    // Inspiration, conditions, death saves
+// Inspiration, exhaustion, conditions and effects, death saves, hit dice (and experience).
+void DrawPlayState(SheetState& s, dnd::Character& c, float dpi) {
+    const Palette& p = palette();
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
     if (ImGui::Checkbox("Inspiration", &c.inspiration)) markDirty(s);
     if (ImGui::IsItemClicked() && ImGui::GetIO().MousePos.x > ImGui::GetItemRectMin().x + ImGui::GetFrameHeight())
@@ -738,39 +741,70 @@ void DrawSaves(SheetState& s, dnd::Character& c) {
     ui::EndCard();
 }
 
-// The passive senses as three small tiles in the room beside the ability scores (they wrap under them when that
-// room is short), with the character's other senses (darkvision...) on a line below. Click a tile for the rule.
-void DrawSenses(SheetState& s, const dnd::Character& c, float height) {
+// The senses box, like D&D Beyond's: each passive score in a box at the start of its row, the character's other
+// senses (darkvision...) under them, the title at the bottom. Click a row for the rule.
+void DrawSenses(SheetState& s, const dnd::Character& c, float width) {
     const Palette& p = palette();
-    const std::pair<const char*, int> tiles[] = {{"Perception", c.passivePerception()},
-                                                 {"Investigation", 10 + c.skillBonus("Investigation")},
-                                                 {"Insight", 10 + c.skillBonus("Insight")}};
-    float width = ImGui::GetFontSize() * 4.6f; // as wide as an ability tile, or the longest label
-    {
-        ScopedFont font(fonts().ui, 0.85f);
-        width = std::max(width, ImGui::CalcTextSize("Investigation").x + Px(ds::kSpace3) * 2);
-    }
-    const ImGuiStyle& st = ImGui::GetStyle();
-    ui::FlowSameLine(width * 3 + st.ItemSpacing.x * 2 + Px(ds::kSpace4), Px(ds::kSpace4));
-    ImGui::BeginGroup();
-    for (std::size_t i = 0; i < 3; ++i) {
-        const auto& [name, value] = tiles[i];
+    ui::BeginCard("senses", nullptr, nullptr, 0.0f, width);
+    const std::pair<const char*, int> rows[] = {{"PASSIVE PERCEPTION", c.passivePerception()},
+                                                {"PASSIVE INVESTIGATION", 10 + c.skillBonus("Investigation")},
+                                                {"PASSIVE INSIGHT", 10 + c.skillBonus("Insight")}};
+    const float em = ImGui::GetFontSize(), rowHeight = em * 1.8f, box = em * 2.4f;
+    for (const auto& [name, value] : rows) {
         ImGui::PushID(name);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        ImGui::InvisibleButton("##sense", ImVec2(w, rowHeight));
+        const float h = ui::Ease(ImGui::GetItemID(), ImGui::IsItemHovered() ? 1.0f : 0.0f);
+        if (ImGui::IsItemClicked()) { // its own rule: "Passive Insight"
+            std::string rule = name;
+            for (std::size_t i = 1; i < rule.size(); ++i)
+                if (rule[i - 1] != ' ') rule[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(rule[i])));
+            OpenDetails(s, "rule", rule);
+        }
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const float round = rowHeight * 0.5f;
+        // The label's pill starts under the box, so the box sits on its rounded end.
+        draw->AddRectFilled(ImVec2(at.x + box * 0.5f, at.y + Px(2)), ImVec2(at.x + w, at.y + rowHeight - Px(2)),
+                            ImGui::GetColorU32(ui::Mix(p.surfaceSunken, p.surfaceHover, h)), round);
+        draw->AddRect(ImVec2(at.x + box * 0.5f, at.y + Px(2)), ImVec2(at.x + w, at.y + rowHeight - Px(2)),
+                      ImGui::GetColorU32(p.border), round);
+        draw->AddRectFilled(at, ImVec2(at.x + box, at.y + rowHeight), ImGui::GetColorU32(p.surfaceRaised), round);
+        draw->AddRect(at, ImVec2(at.x + box, at.y + rowHeight), ImGui::GetColorU32(p.borderStrong), round, 0, 1.5f);
         const std::string number = std::to_string(value);
-        ui::StatTile("sense", name, number.c_str(), "passive", ImVec2(width, height));
-        if (ImGui::IsItemClicked()) OpenDetails(s, "rule", "Passive Perception");
-        ui::Tooltip((std::string("Passive ") + name + ": " + number + "\nClick for the rule").c_str());
+        {
+            ScopedFont font(fonts().bold, 1.0f);
+            const ImVec2 size = ImGui::CalcTextSize(number.c_str());
+            draw->AddText(ImVec2(at.x + (box - size.x) * 0.5f, at.y + (rowHeight - size.y) * 0.5f),
+                          ImGui::GetColorU32(p.text), number.c_str());
+        }
+        {
+            ScopedFont font(fonts().bold, ds::kTextCaption);
+            const float x = at.x + box + Px(ds::kSpace2);
+            ui::DrawFittedText(draw, ImVec2(x, at.y + (rowHeight - ImGui::GetFontSize()) * 0.5f),
+                               at.x + w - Px(ds::kSpace3), ImGui::GetColorU32(p.text), name);
+        }
+        ui::Tooltip((std::string(name) + ": " + number + "\nClick for the rule").c_str());
         ImGui::PopID();
-        if (i < 2) ImGui::SameLine();
+        ImGui::Dummy(ImVec2(0, Px(2)));
     }
-    if (!c.senses.empty()) {
-        std::string text;
-        for (const auto& v : c.senses) text += (text.empty() ? "" : ", ") + v;
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width * 3 + st.ItemSpacing.x * 2);
-        ImGui::TextColored(p.textMuted, "%s", text.c_str());
-        ImGui::PopTextWrapPos();
+    std::string other;
+    for (const auto& v : c.senses) other += (other.empty() ? "" : ", ") + v;
+    if (other.empty()) other = "No other senses";
+    {
+        // Centered when it fits on a line, else wrapped.
+        const float w = ImGui::GetContentRegionAvail().x, tw = ImGui::CalcTextSize(other.c_str()).x;
+        if (tw < w) ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (w - tw) * 0.5f);
+        ui::WrapText(c.senses.empty() ? p.textMuted : p.text, other);
     }
-    ImGui::EndGroup();
+    {
+        ScopedFont heading(fonts().heading, 1.05f);
+        const char* title = "Senses";
+        const float w = ImGui::GetContentRegionAvail().x, tw = ImGui::CalcTextSize(title).x;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, (w - tw) * 0.5f));
+        ImGui::TextUnformatted(title);
+    }
+    ui::EndCard();
 }
 
 void DrawScores(SheetState& s, dnd::Character& c) {
@@ -797,9 +831,41 @@ void DrawScores(SheetState& s, dnd::Character& c) {
         }
         ImGui::EndGroup();
         ImGui::PopID();
-        if (i < 5) ImGui::SameLine();
+        if (i < 5) ui::FlowSameLine(tile.x);
     }
-    DrawSenses(s, c, tile.y);
+}
+
+// Under the HP block and the AC... tiles: the play state rows and the ability scores, with the Senses box beside
+// them in the room under the tiles (as on D&D Beyond); in a narrow sheet the box comes after the scores. Then the
+// saving throws.
+void DrawStatusAndScores(SheetState& s, dnd::Character& c, float dpi) {
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float em = ImGui::GetFontSize(), gap = Px(ds::kSpace4);
+    const float scores = em * 4.6f * 6 + st.ItemSpacing.x * 5;
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float minBox = em * 15, maxBox = em * 19;
+    if (avail >= scores + gap + minBox) {
+        const float box = std::min(maxBox, avail - scores - gap);
+        // The left column is a child of fixed width, so the rows wrap before the box.
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::BeginChild("status_column", ImVec2(scores, 0), ImGuiChildFlags_AutoResizeY,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::PopStyleVar();
+        DrawPlayState(s, c, dpi);
+        ImGui::Spacing();
+        DrawScores(s, c);
+        ImGui::EndChild();
+        ImGui::SameLine(0, gap);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + em * 0.2f);
+        DrawSenses(s, c, box);
+    } else {
+        DrawPlayState(s, c, dpi);
+        ImGui::Spacing();
+        DrawScores(s, c);
+        ImGui::Spacing();
+        DrawSenses(s, c, std::min(avail, maxBox));
+    }
+    ImGui::Spacing();
     DrawSaves(s, c);
 }
 

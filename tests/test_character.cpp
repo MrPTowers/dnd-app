@@ -414,7 +414,8 @@ TEST(sheet_rules_explain_with_the_characters_numbers) {
     CHECK(rules.at("Skill:Arcana").find("An Intelligence check") != std::string::npos);
     CHECK(rules.at("Save:DEX").find("+2") != std::string::npos);
     CHECK(rules.at("Ability:INT").find("Intelligence 16 (+3)") != std::string::npos);
-    CHECK(rules.size() == 8 + 12 + 18);
+    CHECK(rules.count("Passive Investigation") && rules.count("Passive Insight"));
+    CHECK(rules.size() == 10 + 12 + 18);
 }
 
 TEST(character_item_details_round_trip) {

@@ -283,14 +283,14 @@ void EndHeaderBar() {
               ImGui::GetColorU32(Mix(p.border, p.accent, 0.6f)), frameCut());
 }
 
-void BeginCard(const char* id, const char* title, const char* icon, float height) {
+void BeginCard(const char* id, const char* title, const char* icon, float height, float width) {
     const Palette& p = palette();
     // The frame is drawn behind the card on the parent window in EndCard (child windows draw on top).
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(ds::kSpace5) - Px(4), Px(ds::kSpace4)));
     ImGuiChildFlags flags = ImGuiChildFlags_AlwaysUseWindowPadding;
     if (height <= 0.0f) flags |= ImGuiChildFlags_AutoResizeY;
-    ImGui::BeginChild(id, ImVec2(0, std::max(0.0f, height)), flags);
+    ImGui::BeginChild(id, ImVec2(std::max(0.0f, width), std::max(0.0f, height)), flags);
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
     // Controls inside a card need to stand out from the card background.

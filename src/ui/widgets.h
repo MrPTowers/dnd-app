@@ -56,8 +56,9 @@ void BeginContainedTooltip();      // same, for custom tooltip content (EndToolt
 void HelpMarker(const char* text); // "(?)" icon with a tooltip
 
 // Framed panel (thin outline, cut corners) with optional header. Always call EndCard() after
-// BeginCard(). height 0 = grow to fit content.
-void BeginCard(const char* id, const char* title = nullptr, const char* icon = nullptr, float height = 0.0f);
+// BeginCard(). height 0 = grow to fit content; width 0 = the rest of the row.
+void BeginCard(const char* id, const char* title = nullptr, const char* icon = nullptr, float height = 0.0f,
+               float width = 0.0f);
 void EndCard();
 // A framed panel (a scrolling child window with the card frame, no title): side lists, previews.
 // `flags` are extra child flags (AutoResizeY, AlwaysUseWindowPadding...). EndPanel(true) lights the
