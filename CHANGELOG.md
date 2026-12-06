@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.0 - 2026-12-05
+
+Release: DM and Reference tools. Anything in the Reference can be added straight to a character, the encounter, the loot log or a collection. Spells and items print as cards. Every rulebook and adventure can be read in a Books tab, with hover cards on links. Collections of entries are kept in the world and shared with chosen players' pages. Players join a campaign with one invite code or link and claim or build a character, with your approval. Each character sheet has a private DM tab with DM notes and handouts for that player alone. Encounter setups are planned ahead in the campaign or the world, with a difficulty preview, and run with one click. See 0.43.1 to 0.43.9 for details.
+
 ## 0.43.9 - 2026-12-05
 
 - Encounter setups: plan encounters ahead and run them when the party gets there. "Setups..." on the Encounter page (and "Add to... > An encounter setup" on any monster in the Reference) opens a window listing this campaign's setups and the world's (seen by every campaign in it). A setup has a name, notes (where, tactics, treasure), and monsters with how many of each, picked from the bestiary for your rules edition. It shows the difficulty for the campaign party right away (XP, multiplier and rating, by the 2014 or 2024 rules from Settings), or for a party you type in with "Another party". "Run it" adds its monsters to the encounter tracker and goes there; monsters that aren't in the bestiary are named in a message instead of being skipped silently. "Move to the world" (or back to the campaign), "Export..." to save it as a JSON file to share, "Import..." to add setups from such a file, and "Delete". Kept in `DnD Toolbox/Encounter setups.json` in the campaign or world folder. Like D&D Beyond's Encounter Builder, but your setups live in your vault. The existing encounter templates ("Save to campaign > As a template", "Add from template...") are unchanged. The tests can now be run by name (`dnd_tests <name>`), and the overflow check no longer flags a resizable window's resize borders (#258).
