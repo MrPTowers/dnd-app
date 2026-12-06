@@ -23,11 +23,12 @@ struct Palette {
     ImVec4 warning;
     ImVec4 danger;
     ImVec4 info;
-    ImVec4 surfaceSunken; // wells: input fields, bar tracks, list backgrounds
-    ImVec4 borderStrong;  // emphasized outlines (selected or focused panels)
-    ImVec4 accentMuted;   // accent-tinted backgrounds: selected rows, the active sidebar item
-    ImVec4 focus;         // keyboard focus ring
-    ImVec4 shadow;        // drop shadows under popups and raised cards
+    ImVec4 surfaceSunken;   // wells: input fields, bar tracks, list backgrounds
+    ImVec4 borderStrong;    // emphasized outlines (selected or focused panels)
+    ImVec4 accentMuted;     // accent-tinted backgrounds: selected rows, the active sidebar item
+    ImVec4 focus;           // keyboard focus ring
+    ImVec4 shadow;          // drop shadows under popups and raised cards
+    float buttonBorder = 0; // edge on buttons (High contrast only; fields always have one)
 };
 
 // Design tokens (#328). Sizes are in unscaled pixels: pass them through Px() (DPI scale) when drawing.

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.16 - 2026-12-06
+
+- Text fields, dropdowns and checkboxes have a hairline edge, and their wells are a little lighter, so they read as fields instead of black holes on the charcoal theme. Buttons keep their soft fills without an edge (High contrast still outlines everything). (#330)
+
 ## 0.45.15 - 2026-12-06
 
 - Home: the Party card fits its width. A long name ends in "..." (full name on hover) instead of running into the AC, the HP bars line up and use the space left, and conditions get a line of their own under the character. Recent rolls are one line each, ending in "...", with the full result on hover; long results used to run past the card. The cards in each row now end level, so the dashboard no longer has ragged gaps. Text cut with "..." anywhere in the app now sits on the same baseline as the text beside it. (#330)
