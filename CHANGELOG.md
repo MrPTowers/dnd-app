@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.0 - 2026-12-06
+
+Release: **Manage character** (#352). The player page's Level up becomes a broader edit, like D&D Beyond's manage view: change the subclass, class choices and optional features (#354), level down (#355), change species and background (#356), set ability scores by the DM's methods (#357), change the feat or increase taken at each ASI level (#358), and the D&D Beyond reimport warns how many of these changes it would undo (#359). Every change applies at once, with a snapshot first.
+
 ## 0.46.21 - 2026-12-06
 
 - Characters imported from D&D Beyond stay editable in Manage character. The reimport confirmation (the Characters page's Reimport button and the import dialog's "already in the party" prompt) now says how many Manage character changes it would undo, level ups included, counted from the snapshots the player page took since the last reimport (or since the start, if there was none). The line only shows when there are some; the "Before reimport" snapshot can bring them back. (#359)
