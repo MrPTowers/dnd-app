@@ -220,12 +220,23 @@ void DrawFrame(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 line, flo
 
 ImU32 FrameFill() { return ImGui::GetColorU32(palette().surfaceRaised); }
 ImU32 FrameLine() {
+    // Mostly neutral with a hint of gold (#328): the full accent outline marks highlighted panels.
     const Palette& p = palette();
-    return ImGui::GetColorU32(Mix(p.border, p.accent, 0.38f));
+    return ImGui::GetColorU32(Mix(p.borderStrong, p.accent, 0.16f));
 }
 
 namespace {
 float frameCut() { return ImGui::GetFontSize() * 0.5f; }
+
+// A soft drop shadow under a card or panel frame: a few widening, fading copies below it.
+void DrawFrameShadow(ImDrawList* draw, ImVec2 a, ImVec2 b, float cut) {
+    const ImVec4 shadow = palette().shadow;
+    for (int i = 3; i >= 1; --i) {
+        const float grow = Px(1.5f) * static_cast<float>(i);
+        DrawFrame(draw, ImVec2(a.x - grow * 0.5f, a.y + grow * 0.3f), ImVec2(b.x + grow * 0.5f, b.y + grow),
+                  ImGui::GetColorU32(WithAlpha(shadow, shadow.w * 0.22f)), 0, cut + grow * 0.5f);
+    }
+}
 } // namespace
 
 void BeginHeaderBar(const char* id, float height) {
@@ -271,7 +282,7 @@ void BeginCard(const char* id, const char* title, const char* icon, float height
     const Palette& p = palette();
     // The frame is drawn behind the card on the parent window in EndCard (child windows draw on top).
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 14));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(Px(ds::kSpace5) - Px(4), Px(ds::kSpace4)));
     ImGuiChildFlags flags = ImGuiChildFlags_AlwaysUseWindowPadding;
     if (height <= 0.0f) flags |= ImGuiChildFlags_AutoResizeY;
     ImGui::BeginChild(id, ImVec2(0, std::max(0.0f, height)), flags);
@@ -279,9 +290,10 @@ void BeginCard(const char* id, const char* title, const char* icon, float height
     ImGui::PopStyleColor();
     // Controls inside a card need to stand out from the card background.
     const ImVec4 frame = Mix(p.surfaceRaised, p.border, 0.45f), frameHover = Mix(p.surfaceRaised, p.border, 0.75f);
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, frame);
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, frameHover);
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, frameHover);
+    // Fields sit in a sunken well; buttons are raised a step above the card.
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, p.surfaceSunken);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, Mix(p.surfaceSunken, p.border, 0.6f));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, Mix(p.surfaceSunken, p.border, 0.6f));
     ImGui::PushStyleColor(ImGuiCol_Button, frame);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, frameHover);
     if (title) {
@@ -297,6 +309,7 @@ void BeginCard(const char* id, const char* title, const char* icon, float height
 void EndCard() {
     ImGui::PopStyleColor(5);
     ImGui::EndChild();
+    DrawFrameShadow(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), frameCut());
     DrawFrame(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), FrameFill(), FrameLine(),
               frameCut());
 }
@@ -311,6 +324,7 @@ void BeginPanel(const char* id, const ImVec2& size, ImGuiChildFlags flags, ImGui
 void EndPanel(bool highlight) {
     ImGui::EndChild();
     const ImU32 line = highlight ? ImGui::GetColorU32(palette().accent) : FrameLine();
+    DrawFrameShadow(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), frameCut());
     DrawFrame(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), FrameFill(), line,
               frameCut());
 }
