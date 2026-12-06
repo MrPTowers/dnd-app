@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.1 - 2026-12-06
+
+- Character sheet: scrolling down a little, just until the header leaves the top, no longer makes the sheet bounce in place. The header's toolbar kept re-measuring itself while out of view, got the size wrong and switched the header to its taller layout, which pulled it back into view. It now keeps the last size it measured on screen. (#340)
+
 ## 0.46.0 - 2026-12-06
 
 Release: Style overhaul. A new charcoal dark theme with gold accents, and a matching cool Light theme (High contrast stays), all built on one set of design tokens for colors, spacing, radii, type and motion. The developer style guide (`--page gallery`) shows them. Buttons and list rows ease into hover; fields have hairline edges; toasts slide in. The sidebar is grouped into Play, World and Tools. The character sheet gets a D&D Beyond-style Senses card, an HP bar with readable numbers that turns amber and red as HP drops, round resource pips, and a header that stacks its tools when the name won't fit. Every page was gone over so nothing runs past its edge at common sizes. The player page and join page ship the app's fonts (Inter and Cinzel) and the same tokens; both TaleSpire Symbiotes use the new palette. The Damage type dropdown is gone from the app and the page. (#222: #328, #329, #330, #331, #332, plus #333)
