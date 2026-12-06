@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.12 - 2026-12-05
+
+- Under the hood (nothing changes in use): the World page (1505 lines) is split the same way. `world_page.cpp` keeps the page, the regions and the Travel tab; the code moves, as it was, to `world_generators.cpp` (random encounters, weather, wild magic and trinkets, names and hooks), `world_calendar.cpp` (the date, clock, calendar, events and session timer) and `world_downtime.cpp` (projects and crafting). Shared state is in `world_page_internal.h` (namespace `MyApp::wp`) (#326).
+
 ## 0.44.11 - 2026-12-05
 
 - Under the hood (nothing changes in use): the "Route on a map" window (1654 lines) is split the same way. `map_route_window.cpp` keeps the window and loading and saving maps, places and routes; the code moves, as it was, to `map_route_canvas.cpp` (the map: zoom, pan, clicks, drawn routes), `map_route_routes.cpp` (travelling a route day by day and the saved routes list) and `map_route_popups.cpp` (naming a place, the legs, the map's distance). Shared state is in `map_route_internal.h` (namespace `MyApp::mr`) (#326).
