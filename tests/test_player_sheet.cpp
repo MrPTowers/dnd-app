@@ -806,3 +806,15 @@ TEST(player_action_details) {
     CHECK(pub.find("Green") != std::string::npos && pub.find("My sister.") == std::string::npos);
     CHECK(dnd::playerSheetJson(c, {}, {}).find("My sister.") != std::string::npos);
 }
+
+TEST(player_sheet_origin_record) {
+    // What the species and background gave: kept in the file, sent to the page, forgotten with null.
+    dnd::Character c;
+    CHECK(dnd::applyPlayerAction(c,
+                                 R"({"op":"edit","character":{"origin":{"species":{"name":"Elf","bonus":{"dex":2}}}}})")
+              .valid);
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && nlohmann::json::parse(back->origin)["species"]["bonus"]["dex"] == 2);
+    CHECK(nlohmann::json::parse(dnd::playerSheetJson(c, {}, {}))["character"]["origin"]["species"]["name"] == "Elf");
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"edit","character":{"origin":null}})").valid && c.origin.empty());
+}

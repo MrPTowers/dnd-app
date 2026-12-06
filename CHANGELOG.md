@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.18 - 2026-12-06
+
+- Manage character has **Species** and **Background** sections, like the builder's steps: search the list, pick one, make its choices (subrace, skills, languages, ability scores, feat...), see what goes and what comes in, then change it. It applies at once with a snapshot first, and the DM sees it under Player changes. (#356)
+- What the old species or background gave goes automatically: its traits or feature, skills, tools, languages, weapon proficiencies, ability bonuses, feat and spells; for a species also its speed and darkvision. Hand-added things stay. (#356)
+- Characters now keep a record of what their species and background gave. The builder writes it, Manage writes it, and the D&D Beyond import fills it from D&D Beyond's per-source bonuses, so reimport a character to get it. With no record (made by hand, or imported or built before this), a change takes back only what the data says the old one always gives (its traits, fixed proficiencies and fixed bonus). Anything picked for it stays, for you to remove with Edit sheet. (#356)
+- The DM's app now sends the species and background lists for every character, not only while building. (#356)
+
 ## 0.46.17 - 2026-12-06
 
 - Manage character: each class card has a **Level down** button, like D&D Beyond's. It opens a summary of what goes (the level's features, spells, subclass, ability score increase, uses and spell slots) with the max HP to take away, then applies at once with a snapshot first. (#355)

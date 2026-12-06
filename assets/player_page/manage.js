@@ -173,10 +173,12 @@ function mngClassCard(c, k, ci) {
 }
 function manageForm() {
   const c = sheet.character;
-  let h = '<div class="editbar row"><h1 class="grow fit">Manage ' + esc(c.name) + '</h1><button onclick="mng = null; render(); window.scrollTo(0, 0)">Done</button></div>' +
-    '<div class="tabs">' + [['class', 'Class']].map(([id, label]) => '<button class="' + (mng.sec === id ? 'on' : '') + '" onclick="mng.sec = \'' + id + '\'; render()">' + label + '</button>').join('') + '</div>';
+  let h = '<div class="editbar row"><h1 class="grow fit">Manage ' + esc(c.name) + '</h1><button onclick="mng = null; bld = null; render(); window.scrollTo(0, 0)">Done</button></div>' +
+    '<div class="tabs">' + [['class', 'Class'], ['species', 'Species'], ['background', 'Background']].map(([id, label]) => '<button class="' + (mng.sec === id ? 'on' : '') + '" onclick="mng.sec = \'' + id + '\'; render()">' + label + '</button>').join('') + '</div>';
   if (!mng.data) return h + '<p class="muted">Loading the options from your DM\'s app...</p>';
   h += '<p class="muted small">Changes apply at once, with a snapshot first so you (or your DM) can undo them.</p>';
+  bldReg = [];
+  if (mng.sec === 'species' || mng.sec === 'background') return h + mngOriginSection(c, mng.sec);
   if (!mng.data.lu.classes.length) h += '<p class="muted small">Your DM\'s app has no 5etools class data, so only Level up works here.</p>';
   c.classes.forEach((k, i) => { h += mngClassCard(c, k, i); });
   return h + '<div class="row" style="margin-top:12px"><button onclick="mngLevelUp(-1)">' + (c.classes.length ? 'Add a class (multiclass)' : 'Choose a class') + '</button></div>';
@@ -303,4 +305,122 @@ function mngLevelDown(ci) {
     if (p.gone) c.classes.splice(ci, 1);
     else { k.level = p.L - 1; k.hitDiceUsed = Math.min(k.hitDiceUsed || 0, k.level); if (p.subGone) k.subclass = ''; }
   });
+}
+
+// ---- Species and background (#356), like the builder's steps. The builder's own code draws the choices: while
+// Manage is open `bld` is Manage's draft (flagged `manage`, so it isn't saved as a build draft) and `bldData` its data.
+// What the old one gave goes: the character's origin record when it names it (the builder, Manage and the D&D
+// Beyond import fill it), else only what the data says it always gives (its traits, fixed proficiencies, bonus).
+const uniqLow = l => { const seen = new Set(); return l.filter(x => x && !seen.has(low(x)) && seen.add(low(x))); };
+// What a builder species or background step gives, as an origin record.
+function originRecord(info, name) {
+  const fc = info.featChoices || {}, bonus = {};
+  for (const src of [info.bonus || {}, fc.bonus || {}]) for (const k of KEYS) if (src[k]) bonus[k] = (bonus[k] || 0) + src[k];
+  const rec = {name, skills:uniqLow([...(info.skills || []), ...(fc.skills || [])].map(skillName)), tools:uniqLow([...(info.tools || []), ...(fc.tools || [])]),
+    languages:uniqLow([...(info.languages || []), ...(fc.languages || [])]), weapons:uniqLow(info.weapons || []), bonus,
+    features:(info.traits || info.features || []).map(f => f.name), feat:info.feat ? info.feat.name : '',
+    spells:[...(info.spells || []), ...(fc.spells || [])].map(s => s.name)};
+  if (info.speed !== undefined) { rec.speed = info.speed; rec.darkvision = info.darkvision || 0; }
+  return rec;
+}
+function mngBld(c) {
+  if (!mng.bld) mng.bld = {name:c.name, manage:true, step:'', draft:{species:'', background:'', picks:{}}, open:{}, q:{}};
+  bld = mng.bld;
+  if (!bldData || bldData.loading) bldData = mng.data;
+}
+// The data entry a sheet's species or background names: "Elf (High)" is also "High Elf".
+function mngFindOrigin(c, kind, name) {
+  const all = kind === 'species' ? (mng.data.b.species || {})[c.edition] || [] : (mng.data.b.backgrounds || {})[c.edition] || [];
+  const n = low(name), swap = e => { const m = /^(.*) \((.*)\)$/.exec(e.name); return m ? low(m[2] + ' ' + m[1]) : ''; };
+  const e = n ? all.find(x => low(x.name) === n) || all.find(x => swap(x) === n) : null;
+  if (!e || !e.parent) return e ? {e, sub:null} : null;
+  const parent = all.find(x => !x.parent && x.name === e.parent && x.source === (e.raw || {})._parentSource) || all.find(x => !x.parent && x.name === e.parent);
+  return parent ? {e:parent, sub:e} : {e, sub:null};
+}
+// Runs the builder's step for a draft (without drawing its choices).
+function mngStepInfo(c, kind, draft) {
+  const keep = bld.draft, n = bldReg.length;
+  bld.draft = draft;
+  const info = kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
+  bld.draft = keep; bldReg.length = n;
+  return info;
+}
+// What the current species or background gave: its record, else the data's fixed grants (and its traits by source).
+function mngOldGrants(c, kind) {
+  const name = c[kind], rec = ((c.origin || {})[kind]);
+  if (rec && low(rec.name) === low(name)) return {rec, recorded:true};
+  const found = name ? mngFindOrigin(c, kind, name) : null;
+  if (!found) return {rec:{name, skills:[], tools:[], languages:[], weapons:[], bonus:{}, features:[], feat:'', spells:[]}, recorded:false, unknown:!!name};
+  const picks = found.sub ? {'species.sub':[keyOf(found.sub)]} : {};
+  const info = mngStepInfo(c, kind, {species:kind === 'species' ? keyOf(found.e) : '', background:kind === 'background' ? keyOf(found.e) : '', picks});
+  return {rec:originRecord(info, name), recorded:false};
+}
+// The change as a list of what goes and what comes (for the summary), and the new sheet.
+function mngOriginChange(c, kind, info, newName) {
+  const old = mngOldGrants(c, kind).rec, add = originRecord(info, newName);
+  const other = (c.origin || {})[kind === 'species' ? 'background' : 'species'] || {};
+  const otherHas = (field, v) => (other[field] || []).some(x => low(x) === low(v));
+  const ch = JSON.parse(JSON.stringify(c)), oldName = low(c[kind]);
+  for (const s of old.skills) if (!otherHas('skills', s)) delete ch.skills[skillName(s)];
+  for (const [field, key] of [['tools', 'toolProficiencies'], ['languages', 'languages'], ['weapons', 'weaponProficiencies']])
+    ch[key] = ch[key].filter(v => !(old[field] || []).some(x => low(x) === low(v)) || otherHas(field, v));
+  KEYS.forEach((k, i) => { ch.abilities[i] -= (old.bonus || {})[k] || 0; });
+  const oldFeatures = new Set((old.features || []).map(low));
+  ch.features = ch.features.filter(f => !(low(f.source) === oldName || (oldFeatures.has(low(f.name)) && low(f.source) === low(old.name)) ||
+    (old.feat && low(f.name) === low(old.feat) && /^feat/i.test(f.source || ''))));
+  const oldSpells = new Set((old.spells || []).map(low));
+  ch.spells = ch.spells.filter(s => !(s.alwaysPrepared && oldSpells.has(low(s.name))));
+  // The new one's grants.
+  ch[kind] = newName;
+  for (const s of add.skills) if (!ch.skills[s]) ch.skills[s] = 1;
+  for (const [field, key] of [['tools', 'toolProficiencies'], ['languages', 'languages'], ['weapons', 'weaponProficiencies']]) ch[key] = uniqLow(ch[key].concat(add[field]));
+  const cap = (c.settings || {}).abilityCap || 20;
+  KEYS.forEach((k, i) => { if (add.bonus[k]) ch.abilities[i] = Math.min(Math.max(cap, c.abilities[i]), ch.abilities[i] + add.bonus[k]); });
+  for (const f of info.traits || info.features || []) ch.features.push({name:f.name, source:f.source || newName, text:f.text || ''});
+  if (info.feat) ch.features.push({name:info.feat.name, source:'Feat', text:info.feat.text || ''});
+  for (const s of [...(info.spells || []), ...((info.featChoices || {}).spells || [])])
+    if (!ch.spells.some(x => low(x.name) === low(s.name)))
+      ch.spells.push({name:s.name, level:s.level, prepared:true, alwaysPrepared:true, source:s.source || newName, notes:'', uses:s.level > 0 && s.uses ? s.uses : 0, used:0, shortRest:false, resource:''});
+  if (kind === 'species') {
+    ch.speed = add.speed || ch.speed;
+    if (old.darkvision || add.darkvision) ch.senses = ch.senses.filter(s => !/^darkvision\b/i.test(s));
+    if (add.darkvision) ch.senses.push('Darkvision ' + add.darkvision + ' ft.');
+  }
+  ch.origin = Object.assign({}, c.origin || {}, {[kind]:add});
+  return {old, add, ch};
+}
+function mngOriginSection(c, kind) {
+  mngBld(c);
+  const word = kind === 'species' ? 'Species' : 'Background', list = kind === 'species' ? builderSpecies(c) : builderBackgrounds(c);
+  const g = mngOldGrants(c, kind);
+  let h = '<div class="card mng-class"><div class="row"><span class="grow fit mng-title">' + esc(c[kind] || 'No ' + word.toLowerCase()) + '</span></div>';
+  h += '<p class="muted small">' + (g.recorded ? 'What it gave is recorded, so a change takes all of it back.' : g.unknown ?
+    'Your DM\'s data doesn\'t have ' + esc(c[kind]) + ': a change takes back only its traits (features from ' + esc(c[kind]) + '). Remove anything else it gave with Edit sheet.' :
+    c[kind] ? 'What it gave isn\'t recorded (imported or made by hand): a change takes back only what ' + esc(c[kind]) + ' always gives, not what you picked for it.' : '') + '</p>';
+  h += '<div class="mng-head">Change ' + word.toLowerCase() + '</div>' + builderList(kind, list, word.toLowerCase());
+  const chosen = bld.draft[kind] && list.find(e => keyOf(e) === bld.draft[kind]);
+  if (!chosen) return h + '</div>';
+  const info = kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
+  const newName = kind === 'species' ? (info.sub ? info.sub.name : info.e.name) : info.e.name;
+  h += '<div class="mng-head">' + esc(newName) + '</div>' + bldDetailsCard(chosen, '') + info.html;
+  const {old, add} = mngOriginChange(c, kind, info, newName);
+  const chips = (title, l) => l.length ? '<div class="small"><b>' + title + '</b> ' + l.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>' : '';
+  const bonusText = b => asiText(KEYS.map(k => b[k] || 0));
+  const goes = [...old.skills, ...old.tools, ...old.languages, ...(old.weapons || []), ...old.features, old.feat, ...old.spells].filter(Boolean);
+  const comes = [...add.skills, ...add.tools, ...add.languages, ...add.weapons, ...add.features, add.feat, ...add.spells].filter(Boolean);
+  h += '<div class="mng-down">' + chips('Goes:', goes.concat(bonusText(old.bonus || {}) ? [bonusText(old.bonus).replace(/\+/g, '−')] : [])) +
+    chips('Comes in:', comes.concat(bonusText(add.bonus) ? [bonusText(add.bonus)] : [])) +
+    (kind === 'species' && add.speed ? '<div class="small"><b>Speed</b> ' + c.speed + ' → ' + add.speed + ' ft.' + (add.darkvision ? ', darkvision ' + add.darkvision + ' ft.' : '') + '</div>' : '') +
+    '<div class="row" style="margin-top:8px"><span class="grow muted small">Hand-added things stay.</span><button onclick="bld.draft[\'' + kind + '\'] = \'\'; render()">Cancel</button>' +
+    '<button class="primary" onclick="mngSetOrigin(\'' + kind + '\')">Change to ' + esc(newName) + '</button></div></div>';
+  return h + '</div>';
+}
+function mngSetOrigin(kind) {
+  const c = sheet.character, info = kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
+  if (!info.e) return;
+  const newName = kind === 'species' ? (info.sub ? info.sub.name : info.e.name) : info.e.name;
+  const {ch} = mngOriginChange(c, kind, info, newName);
+  bld.draft[kind] = '';
+  for (const id of Object.keys(bld.draft.picks)) if (id.startsWith(kind + '.')) delete bld.draft.picks[id];
+  mngApply(kind + ' ' + newName, x => { Object.assign(x, JSON.parse(editedPart(ch))); });
 }

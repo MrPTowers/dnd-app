@@ -288,6 +288,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         character["buildRules"] = builderRules(c);
         if (owner) character["buildDraft"] = json::parse(c.buildDraft.empty() ? "{}" : c.buildDraft, nullptr, false);
     }
+    if (!c.origin.empty()) character["origin"] = json::parse(c.origin, nullptr, false);
     character["skills"] = json::object();
     for (const auto& [name, level] : c.skills) character["skills"][name] = level;
     character["halfSkills"] = json::object();

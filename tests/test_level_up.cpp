@@ -161,9 +161,9 @@ TEST(builder_data_while_a_slot_is_built) {
       "optionalfeature":[{"name":"Archery","source":"HB","featureType":["FS:F"],"entries":["+2 to ranged attacks."]}]})");
     dnd::Character slot;
     slot.edition = 2014;
-    // No slot being built: only the optional features (Manage character's class choices), no species.
+    // No slot being built: optional features, species and backgrounds (Manage character), no gear.
     const auto plain = nlohmann::json::parse(dnd::levelUpDataJson(data, {slot}));
-    CHECK(plain["builder"]["optional"][0]["name"] == "Archery" && !plain["builder"].contains("species") &&
+    CHECK(plain["builder"]["optional"][0]["name"] == "Archery" && plain["builder"]["species"]["2014"].size() == 2 &&
           !plain["builder"].contains("items"));
     CHECK(nlohmann::json::parse(dnd::levelUpDataJson(data, {})).count("builder") == 0);
     slot.buildState = "building";

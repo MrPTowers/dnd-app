@@ -23,8 +23,8 @@
 
 namespace dnd {
 
-// With a party it also has "builder": {"optional":[optional features], "core":[books],
-// "worldSources":[ids]}, and while a slot is being built "species":{"<edition>":[...]}, "backgrounds" and "items"
+// With a party it also has "builder": {"optional":[optional features], "species":{"<edition>":[...]},
+// "backgrounds":{...}, "core":[books], "worldSources":[ids]}, and while a slot is being built "items"
 // (`worldSources`: the world homebrew's source ids, so the page can tell it from other homebrew).
 std::string levelUpDataJson(const ReferenceData& data, const std::vector<Character>& party,
                             const std::vector<std::string>& worldSources = {});

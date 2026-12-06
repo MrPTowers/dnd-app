@@ -1,5 +1,7 @@
 #include "test_framework.h"
 
+#include <nlohmann/json.hpp>
+
 #include "core/ddb_import.h"
 
 #include <algorithm>
@@ -98,6 +100,13 @@ TEST(ddb_import_character) {
     CHECK(c->saveProficient[dnd::Str] && c->saveProficient[dnd::Con] && !c->saveProficient[dnd::Int]);
     CHECK(c->skillLevel("Athletics") == 1 && c->skillLevel("Perception") == 2);
     CHECK(c->weaponProficiencies.size() == 1 && c->weaponProficiencies[0] == "Martial Weapons");
+    // What the species and background gave, for Manage character (#356).
+    const auto origin = nlohmann::json::parse(c->origin);
+    CHECK(origin["species"]["name"] == "Half-Elf" && origin["species"]["bonus"]["cha"] == 2 &&
+          origin["species"]["bonus"]["dex"] == 1 && origin["species"]["languages"][0] == "Elvish" &&
+          origin["species"]["darkvision"] == 60 && origin["species"]["speed"] == 30 &&
+          origin["species"]["spells"][0] == "Dancing Lights");
+    CHECK(origin["background"]["name"] == "Soldier" && origin["background"]["features"][0] == "Military Rank");
     CHECK(c->toolProficiencies.size() == 2 && c->toolProficiencies[1] == "Harp" && c->languages.size() == 2 &&
           c->senses[0] == "Darkvision 60 ft.");
     // Chain mail 16 + shield 2 + attuned ring 1; the unequipped amulet's HP doesn't count.

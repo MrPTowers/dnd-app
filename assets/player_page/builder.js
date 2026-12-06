@@ -3,7 +3,7 @@
 let editing = null;
 const EDIT_KEYS = ['player','species','background','alignment','experience','classes','abilities','saveProficient','skills','jackOfAllTrades',
   'armorProficiencies','weaponProficiencies','toolProficiencies','languages','senses','resistances','immunities','vulnerabilities','saveNotes','masteries','armorClass','maxHp','speed','initiativeOverride',
-  'passivePerceptionOverride','spellcastingAbility','slotsMax','pactSlots','pactLevel','resources','attacks','spells','features'];
+  'passivePerceptionOverride','spellcastingAbility','slotsMax','pactSlots','pactLevel','resources','attacks','spells','features','origin'];
 function startEdit() { editing = JSON.parse(JSON.stringify(sheet.character)); render(); window.scrollTo(0, 0); }
 function editedPart(c) { const e = {}; for (const k of EDIT_KEYS) e[k] = c[k]; return JSON.stringify(e); }
 function stopEdit(save) {
@@ -546,6 +546,7 @@ async function builderLoad() {
 // Saves the draft shortly after the last change.
 function builderSave() {
   clearTimeout(bldTimer);
+  if (bld && bld.manage) return; // Manage character's draft isn't a build
   bldTimer = setTimeout(() => { if (bld) send({op:'buildDraft', draft:Object.assign({}, bld.draft, {step:bld.step})}); }, 800);
 }
 function builderSet(key, value) { if (!bld) return; bld.draft[key] = value; builderSave(); }
@@ -1431,6 +1432,10 @@ function builderCharacter(c) {
     toolProficiencies:uniq([...ci.tools, ...bi.tools, ...si.tools, ...featC.flatMap(f => f.tools)]),
     languages:uniq([...bi.languages, ...si.languages, ...featC.flatMap(f => f.languages)]),
     senses:si.darkvision ? ['Darkvision ' + si.darkvision + ' ft.'] : [], speed:si.speed, features, spells, masteries:ci.masteries};
+  // What the species and background gave, so Manage character can change them later.
+  out.origin = {};
+  if (si.e) out.origin.species = originRecord(si, out.species);
+  if (bi.e) out.origin.background = originRecord(bi, out.background);
   // Hit points: the full die at level 1, then the average (half the die + 1) each level.
   if (k) out.maxHp = Math.max(1, (k.hitDie || 8) + con + (ci.level - 1) * Math.max(1, (k.hitDie || 8) / 2 + 1 + con));
   if (k) out.classes[0].level = ci.level;
