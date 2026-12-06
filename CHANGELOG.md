@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.1 - 2026-12-05
+
+- For development: `scripts/check_duplication.sh` finds copy-pasted code in the C++ sources, the player page and the worker (jscpd 3.5 through npx). It prints the duplicated share per language and the largest clones, and fails above a threshold (2% by default; `--all` lists every clone). It is not a commit gate. Today the share is 1.27%. The diagnostic report in #319 ranks what to clean up before the style overhaul (#319).
+
 ## 0.44.0 - 2026-12-05
 
 Release: DM and Reference tools. Anything in the Reference can be added straight to a character, the encounter, the loot log or a collection. Spells and items print as cards. Every rulebook and adventure can be read in a Books tab, with hover cards on links. Collections of entries are kept in the world and shared with chosen players' pages. Players join a campaign with one invite code or link and claim or build a character, with your approval. Each character sheet has a private DM tab with DM notes and handouts for that player alone. Encounter setups are planned ahead in the campaign or the world, with a difficulty preview, and run with one click. See 0.43.1 to 0.43.9 for details.
