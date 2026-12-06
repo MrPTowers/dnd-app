@@ -198,7 +198,10 @@ float RightAlignedWidth(const char* id) {
 
 void EndRightAligned() {
     ImGui::EndGroup();
-    ImGui::GetStateStorage()->SetFloat(ImGui::GetID("##width"), ImGui::GetItemRectSize().x);
+    // A window scrolled out of view skips its items, and the group's size is then wrong (it grew each frame, #340):
+    // keep the last width measured while drawn, or a header whose layout depends on it bounced as it scrolled away.
+    if (!ImGui::GetCurrentWindowRead()->SkipItems)
+        ImGui::GetStateStorage()->SetFloat(ImGui::GetID("##width"), ImGui::GetItemRectSize().x);
     ImGui::PopID();
 }
 
