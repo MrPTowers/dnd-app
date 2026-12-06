@@ -17,7 +17,8 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
 
 ## Commands
 - Build: `cmake --build build -j8` (after adding files: `cmake -S . -B build` first)
-- Tests: `./build/dnd_tests` and `node tests/cloud/worker_test.mjs`
+- Tests: `./build/dnd_tests`, `node tests/cloud/worker_test.mjs` and `node tests/talespire/symbiote_test.mjs`
+  (the player Symbiote's link parser against every player link format)
 - Format: `CLANG_FORMAT=<scratchpad>/venv/bin/clang-format scripts/format.sh` (clang-format 18; run before
   every commit)
 - Page JS syntax check: `node --check assets/player_page/app.js`
@@ -37,7 +38,7 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
   the choices made and `(#N)`). Push right away.
 - Each finished epic: minor bump, commit `Release X.Y.0: <name>`, annotated tag `vX.Y.0` (pushed), and close
   the epic with a comment listing its sub-issues.
-- Commit gate: `ctest --test-dir build | grep -q "100% tests passed" && node tests/cloud/worker_test.mjs`.
+- Commit gate: `ctest --test-dir build | grep -q "100% tests passed"` (runs dnd_tests and both node tests).
 - `CharacterItem` aggregate inits must list every field (or -Wmissing-field-initializers warns); end them with
   `std::nullopt, "", "", "", "", "", "", "", 0, false}`.
 - Never commit D&D Beyond JSON exports. Never print or ask for the Cloudflare token.

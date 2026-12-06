@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.44.1 LANGUAGES CXX)
+project(DND-App VERSION 0.44.2 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -396,10 +396,12 @@ if(DND_BUILD_TESTS)
     add_executable(player_page_preview tools/player_page_preview/preview.cpp)
     target_link_libraries(player_page_preview PRIVATE dnd_core nlohmann_json::nlohmann_json)
     dnd_set_warnings(player_page_preview)
-    # The cloud Worker's own tests (JavaScript), when Node is installed.
+    # The cloud Worker's own tests and the TaleSpire Symbiote's link parser (JavaScript), when Node is installed.
     find_program(DND_NODE node)
     if(DND_NODE)
         add_test(NAME cloud_worker COMMAND ${DND_NODE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cloud/worker_test.mjs)
+        add_test(NAME talespire_symbiote COMMAND ${DND_NODE}
+                                                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/talespire/symbiote_test.mjs)
     endif()
 endif()
 
