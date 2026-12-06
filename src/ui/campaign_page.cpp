@@ -506,8 +506,8 @@ void DrawTimeline(ToolContext& ctx) {
         const std::string label =
             (sn.number > 0 ? "Session " + std::to_string(sn.number) : sn.title) + "  -  " + sn.date;
         ImGui::PushStyleColor(ImGuiCol_Text, p.accent);
-        if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None,
-                              ImVec2(ImGui::CalcTextSize(label.c_str()).x, 0)))
+        if (ui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None,
+                           ImVec2(ImGui::CalcTextSize(label.c_str()).x, 0)))
             OpenNoteInBrowser(ctx, sn.path);
         ImGui::PopStyleColor();
         ui::Tooltip("Open the session note");
@@ -558,9 +558,9 @@ void DrawCampaignHeader() {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
     if (ImGui::BeginCombo("##switch", ICON_FA_SHUFFLE "  Switch campaign")) {
         for (const auto& folder : store.campaignFolders)
-            if (ImGui::Selectable(folder.c_str(), folder == store.campaign->folder())) store.open(folder, true);
+            if (ui::Selectable(folder.c_str(), folder == store.campaign->folder())) store.open(folder, true);
         ImGui::Separator();
-        if (ImGui::Selectable("Close campaign")) {
+        if (ui::Selectable("Close campaign")) {
             store.close();
             settings().campaignFolder.clear();
             saveSettings();

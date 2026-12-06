@@ -61,8 +61,7 @@ void DrawRewards(EncounterPageState& s, ToolContext& ctx) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
     if (ImGui::BeginCombo("##tier", dnd::kCrTiers[static_cast<std::size_t>(s.rewardTier)].label)) {
         for (int i = 0; i < static_cast<int>(std::size(dnd::kCrTiers)); ++i)
-            if (ImGui::Selectable(dnd::kCrTiers[static_cast<std::size_t>(i)].label, i == s.rewardTier))
-                s.rewardTier = i;
+            if (ui::Selectable(dnd::kCrTiers[static_cast<std::size_t>(i)].label, i == s.rewardTier)) s.rewardTier = i;
         ImGui::EndCombo();
     }
     ui::Tooltip("Set from the toughest defeated monster");

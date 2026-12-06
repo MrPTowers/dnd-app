@@ -73,9 +73,9 @@ void pickOrType(const char* id, std::string& value, const std::vector<std::strin
     if (!choices.empty()) {
         ImGui::SameLine(0, 2);
         if (ImGui::BeginCombo("##pick", nullptr, ImGuiComboFlags_NoPreview)) {
-            if (ImGui::Selectable("(none)", value.empty())) value.clear();
+            if (ui::Selectable("(none)", value.empty())) value.clear();
             for (const auto& c : choices)
-                if (ImGui::Selectable(c.c_str(), c == value)) value = c;
+                if (ui::Selectable(c.c_str(), c == value)) value = c;
             ImGui::EndCombo();
         }
     }

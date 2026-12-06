@@ -63,13 +63,12 @@ void DrawPresetBar(LootPageState& s) {
     if (ImGui::BeginCombo("##preset", current.c_str())) {
         ImGui::TextColored(p.textMuted, "Built-in");
         for (const auto& preset : dnd::builtInLootPresets())
-            if (ImGui::Selectable(preset.name.c_str(), match && match->name == preset.name))
-                s.config.applyPreset(preset);
+            if (ui::Selectable(preset.name.c_str(), match && match->name == preset.name)) s.config.applyPreset(preset);
         if (!s.userPresets.empty()) {
             ImGui::Separator();
             ImGui::TextColored(p.textMuted, "Yours");
             for (const auto& preset : s.userPresets)
-                if (ImGui::Selectable((preset.name + "##user").c_str(), match && match->name == preset.name))
+                if (ui::Selectable((preset.name + "##user").c_str(), match && match->name == preset.name))
                     s.config.applyPreset(preset);
         }
         ImGui::EndCombo();

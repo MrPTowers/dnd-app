@@ -84,13 +84,13 @@ void DrawInfusions(SheetState& s, dnd::Character& c) {
         auto& inf = c.infusions[i];
         ImGui::PushID(static_cast<int>(i));
         ui::BeginCard("inf");
-        if (ImGui::Selectable(inf.name.c_str(), false, 0,
-                              ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 15, 0)))
+        if (ui::Selectable(inf.name.c_str(), false, 0,
+                           ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 15, 0)))
             OpenDetails(s, "infusion", inf.name);
         ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFontSize() * 14);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
         if (ImGui::BeginCombo("##item", inf.item.empty() ? "Not in an item" : inf.item.c_str())) {
-            if (ImGui::Selectable("Not in an item", inf.item.empty())) {
+            if (ui::Selectable("Not in an item", inf.item.empty())) {
                 inf.item.clear();
                 markDirty(s);
             }
@@ -98,8 +98,8 @@ void DrawInfusions(SheetState& s, dnd::Character& c) {
                 const bool taken = std::any_of(c.infusions.begin(), c.infusions.end(),
                                                [&](const auto& x) { return &x != &inf && x.item == it.name; });
                 const bool full = inf.item.empty() && infused >= active;
-                if (ImGui::Selectable(it.name.c_str(), inf.item == it.name,
-                                      taken || full ? ImGuiSelectableFlags_Disabled : 0)) {
+                if (ui::Selectable(it.name.c_str(), inf.item == it.name,
+                                   taken || full ? ImGuiSelectableFlags_Disabled : 0)) {
                     inf.item = it.name;
                     markDirty(s);
                 }
@@ -129,7 +129,7 @@ void DrawInfusions(SheetState& s, dnd::Character& c) {
                 continue;
             const bool locked = info.level > level;
             const std::string label = info.name + (locked ? "  (level " + std::to_string(info.level) + ")" : "");
-            if (ImGui::Selectable(label.c_str(), false, locked ? ImGuiSelectableFlags_Disabled : 0)) {
+            if (ui::Selectable(label.c_str(), false, locked ? ImGuiSelectableFlags_Disabled : 0)) {
                 c.infusions.push_back({info.name, ""});
                 markDirty(s);
             }
@@ -492,7 +492,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
                     if (ui::SmallIconButton(ICON_FA_BOX_OPEN, "##move")) ImGui::OpenPopup("move");
                     ui::Tooltip("Move to a container");
                     if (ImGui::BeginPopup("move")) {
-                        if (ImGui::Selectable("Equipment (carried)", boxOf(item) < 0)) {
+                        if (ui::Selectable("Equipment (carried)", boxOf(item) < 0)) {
                             item.container.clear();
                             changed = true;
                         }
@@ -500,9 +500,9 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
                             if (b == i) continue;
                             const std::string name = c.items[b].name;
                             const bool allowed = dnd::canPutInContainer(c, i, name);
-                            if (ImGui::Selectable((name + "##" + std::to_string(b)).c_str(),
-                                                  boxOf(item) == static_cast<int>(b),
-                                                  allowed ? 0 : ImGuiSelectableFlags_Disabled)) {
+                            if (ui::Selectable((name + "##" + std::to_string(b)).c_str(),
+                                               boxOf(item) == static_cast<int>(b),
+                                               allowed ? 0 : ImGuiSelectableFlags_Disabled)) {
                                 item.container = name;
                                 changed = true;
                             }

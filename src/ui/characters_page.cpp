@@ -243,13 +243,13 @@ void createCharacter(SheetState& s, const NewCharacterForm& f) {
 
 void DrawList(SheetState& s) {
     const Palette& p = palette();
-    if (ImGui::Selectable(ICON_FA_USERS "  Party overview", s.partyView, 0, ImVec2(0, ImGui::GetFontSize() * 1.6f)))
+    if (ui::Selectable(ICON_FA_USERS "  Party overview", s.partyView, 0, ImVec2(0, ImGui::GetFontSize() * 1.6f)))
         s.partyView = true;
     ImGui::Separator();
     for (const auto& c : s.characters) {
         const bool open = !s.partyView && c.name == s.selected;
         const std::string label = "##char" + c.name;
-        if (ImGui::Selectable(label.c_str(), open, 0, ImVec2(0, ImGui::GetFontSize() * 2.8f))) {
+        if (ui::Selectable(label.c_str(), open, 0, ImVec2(0, ImGui::GetFontSize() * 2.8f))) {
             s.selected = c.name;
             s.editing = false;
             s.partyView = false;
@@ -391,7 +391,7 @@ void DrawPcNotePrompt(SheetState& s) {
                                 : "An existing PC note...";
         if (ImGui::BeginCombo("##pc_link", shown)) {
             for (std::size_t i = 0; i < store.pcNotes.size(); ++i)
-                if (ImGui::Selectable(store.pcNotes[i].title.c_str(), static_cast<int>(i) == s.pcPromptLink))
+                if (ui::Selectable(store.pcNotes[i].title.c_str(), static_cast<int>(i) == s.pcPromptLink))
                     s.pcPromptLink = static_cast<int>(i);
             ImGui::EndCombo();
         }
@@ -609,8 +609,7 @@ void DrawHomeParty(ToolContext& ctx) {
     for (std::size_t i = 0; i < s.characters.size(); ++i) {
         const auto& c = s.characters[i];
         ImGui::PushID(static_cast<int>(i));
-        if (ImGui::Selectable(("##who" + c.name).c_str(), false, ImGuiSelectableFlags_AllowOverlap,
-                              ImVec2(em * 8, 0))) {
+        if (ui::Selectable(("##who" + c.name).c_str(), false, ImGuiSelectableFlags_AllowOverlap, ImVec2(em * 8, 0))) {
             OpenCharacterSheet(c.name);
             ctx.navigate("characters");
         }

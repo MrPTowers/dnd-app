@@ -57,8 +57,8 @@ void noteRow(ToolContext& ctx, const dnd::VaultNote& note, const char* icon, boo
     if (ui::SmallIconButton(icon, "##open")) OpenNoteInBrowser(ctx, note.path);
     ui::Tooltip(("Open " + note.path).c_str());
     ImGui::SameLine();
-    if (ImGui::Selectable(note.title.c_str(), false, 0,
-                          ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() * 1.5f, 0)))
+    if (ui::Selectable(note.title.c_str(), false, 0,
+                       ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() * 1.5f, 0)))
         OpenNoteInBrowser(ctx, note.path);
     if (pinned) {
         ImGui::SameLine();
@@ -121,8 +121,8 @@ void DrawPlanned(ToolContext& ctx, const dnd::VaultNote* prep, const dnd::PrepSe
                 ctx.navigate("reference");
             }
             ImGui::SameLine();
-            if (ImGui::Selectable(name.c_str(), false, 0,
-                                  ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() * 1.5f, 0))) {
+            if (ui::Selectable(name.c_str(), false, 0,
+                               ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() * 1.5f, 0))) {
                 ShowReferenceKey(key);
                 ctx.navigate("reference");
             }
@@ -266,7 +266,7 @@ void DrawRecap(const std::vector<dnd::SessionNote>& sessions) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
     if (ImGui::BeginCombo("##recapnote", label(sn).c_str())) {
         for (int i = static_cast<int>(sessions.size()) - 1; i >= 0; --i)
-            if (ImGui::Selectable(label(sessions[static_cast<std::size_t>(i)]).c_str(), i == r.pick)) r.pick = i;
+            if (ui::Selectable(label(sessions[static_cast<std::size_t>(i)]).c_str(), i == r.pick)) r.pick = i;
         ImGui::EndCombo();
     }
     const dnd::VaultIndex& index = vaultStore().index();

@@ -270,7 +270,7 @@ bool bookRow(const BooksState& s, const dnd::BookInfo& b, bool selected) {
     const bool downloaded = s.downloaded.count(b.id) > 0;
     const ImVec2 start = ImGui::GetCursorScreenPos();
     ImGui::PushID(b.id.c_str());
-    const bool clicked = ImGui::Selectable("##book", selected);
+    const bool clicked = ui::Selectable("##book", selected);
     bookTooltip(b, downloaded);
     const std::string code = (downloaded ? "" : ICON_FA_CLOUD_ARROW_DOWN " ") + b.id;
     const float codeWidth = ImGui::CalcTextSize(code.c_str()).x;

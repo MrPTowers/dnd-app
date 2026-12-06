@@ -333,7 +333,7 @@ void DrawUpdateStatus() {
     if (label == nullptr) return;
     ImGui::SameLine(0, 24);
     ImGui::PushStyleColor(ImGuiCol_Text, palette().accent);
-    if (ImGui::Selectable(label, false, ImGuiSelectableFlags_None, ImVec2(ImGui::CalcTextSize(label).x, 0)))
+    if (ui::Selectable(label, false, ImGuiSelectableFlags_None, ImVec2(ImGui::CalcTextSize(label).x, 0)))
         s.openDialog = true;
     ImGui::PopStyleColor();
     ui::Tooltip(("Version " + s.release.version + ": see what's new").c_str());

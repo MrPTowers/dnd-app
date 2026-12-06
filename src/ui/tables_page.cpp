@@ -276,7 +276,7 @@ void DrawList(TablesPageState& s) {
             const float tagW = ImGui::CalcTextSize(tag.c_str()).x;
             const ImVec2 pos = ImGui::GetCursorScreenPos();
             const float width = ImGui::GetContentRegionAvail().x;
-            if (ImGui::Selectable("##t", s.selected == t.key(), 0, ImVec2(width, 0))) s.selected = t.key();
+            if (ui::Selectable("##t", s.selected == t.key(), 0, ImVec2(width, 0))) s.selected = t.key();
             if (ImGui::IsItemHovered() && ImGui::CalcTextSize(t.name.c_str()).x > width - tagW - 12)
                 ui::ShowTooltip(t.name.c_str());
             ImDrawList* dl = ImGui::GetWindowDrawList();

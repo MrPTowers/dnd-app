@@ -114,7 +114,7 @@ bool keyCombo(json& obj, const char* key, const char* label,
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
     if (ImGui::BeginCombo((std::string("##") + key).c_str(), shown.c_str())) {
         for (const auto& [code, name] : options)
-            if (ImGui::Selectable(name.c_str(), code == v)) {
+            if (ui::Selectable(name.c_str(), code == v)) {
                 if (code.empty())
                     obj.erase(key);
                 else

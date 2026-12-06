@@ -316,8 +316,7 @@ void DrawEventEditor(WorldPageState& s) {
     e.month = std::clamp(e.month, 0, std::max(0, months - 1));
     if (ImGui::BeginCombo("##month", months ? s.calendar.months[static_cast<std::size_t>(e.month)].name.c_str() : "")) {
         for (int m = 0; m < months; ++m)
-            if (ImGui::Selectable(s.calendar.months[static_cast<std::size_t>(m)].name.c_str(), m == e.month))
-                e.month = m;
+            if (ui::Selectable(s.calendar.months[static_cast<std::size_t>(m)].name.c_str(), m == e.month)) e.month = m;
         ImGui::EndCombo();
     }
     ImGui::SameLine();

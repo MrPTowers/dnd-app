@@ -249,7 +249,7 @@ void DrawPickMonsterPopup(EncounterPageState& s) {
     ImGui::BeginChild("##pick_list", ImVec2(ImGui::GetFontSize() * 18, ImGui::GetFontSize() * 12));
     for (const dnd::Monster* m : searchMonsters(s.pickSearch, 60)) {
         const std::string label = m->name + "  (CR " + m->challenge + ", " + m->source + ")##" + m->key();
-        if (ImGui::Selectable(label.c_str())) {
+        if (ui::Selectable(label.c_str())) {
             pickMonsterFor(s, s.pickFor, *m);
             s.pickFor = 0;
             ImGui::CloseCurrentPopup();

@@ -161,7 +161,7 @@ void DrawStatblockPicker(EncounterPageState& s, ToolContext& ctx) {
         ImGui::PushID(static_cast<int>(i));
         const std::string label = b.name + "   AC " + std::to_string(b.armorClass) + "  HP " +
                                   std::to_string(b.hitPoints) + (b.challenge.empty() ? "" : "  CR " + b.challenge);
-        if (ImGui::Selectable(label.c_str())) {
+        if (ui::Selectable(label.c_str())) {
             addStatblock(b, s.monsterCount, s.rollHp ? &ctx.rng : nullptr);
             ImGui::CloseCurrentPopup();
         }
@@ -228,9 +228,9 @@ void DrawBestiaryPicker(EncounterPageState& s, ToolContext& ctx) {
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
                 const bool selected = s.monsterSelected == m.key();
-                if (ImGui::Selectable(m.name.c_str(), selected,
-                                      ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick |
-                                          ImGuiSelectableFlags_DontClosePopups)) {
+                if (ui::Selectable(m.name.c_str(), selected,
+                                   ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick |
+                                       ImGuiSelectableFlags_DontClosePopups)) {
                     s.monsterSelected = m.key();
                     if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                         addMonster(ctx, m, s.monsterCount, s.rollHp);
@@ -408,7 +408,7 @@ void DrawTemplatePopup(EncounterPageState& s, ToolContext& ctx) {
         for (const auto& c : t.combatants) xp += c.xp;
         const std::string label = t.name + "   (" + std::to_string(t.combatants.size()) + " combatants" +
                                   (xp > 0 ? ", " + std::to_string(xp) + " XP" : "") + ")";
-        if (ImGui::Selectable(label.c_str())) {
+        if (ui::Selectable(label.c_str())) {
             addTemplate(s, ctx, t);
             ImGui::CloseCurrentPopup();
         }

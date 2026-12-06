@@ -150,7 +150,7 @@ void DrawFactions(ToolContext& ctx, QuestState& s) {
         ImGui::SameLine();
         const dnd::VaultNote* note = index.resolve(f.name, questPath());
         if (note) {
-            if (ImGui::Selectable(f.name.c_str(), false, 0, ImVec2(ImGui::CalcTextSize(f.name.c_str()).x, 0)))
+            if (ui::Selectable(f.name.c_str(), false, 0, ImVec2(ImGui::CalcTextSize(f.name.c_str()).x, 0)))
                 OpenNoteInBrowser(ctx, note->path);
             ui::Tooltip(("Open " + note->path).c_str());
         } else {

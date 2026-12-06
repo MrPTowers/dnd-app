@@ -188,7 +188,7 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
             const std::pair<const char*, int> steps[] = {
                 {"1 round", 1}, {"1 minute", 10}, {"10 minutes", 100}, {"1 hour", 600}};
             for (const auto& [label, rounds] : steps)
-                if (ImGui::Selectable(label)) {
+                if (ui::Selectable(label)) {
                     for (const auto& name : dnd::passTime(c, rounds))
                         Toast(c.name + ": " + name + " ended", ToastKind::Info);
                     markDirty(s);
@@ -235,7 +235,7 @@ void DrawEffects(SheetState& s, dnd::Character& c) {
                     std::string label = table[i].name;
                     label.append("  (").append(table[i].source).append(")");
                     ImGui::BeginDisabled(full);
-                    if (ImGui::Selectable(label.c_str())) {
+                    if (ui::Selectable(label.c_str())) {
                         c.effects.push_back(table[i]);
                         markDirty(s);
                         Toast(c.name + ": " + table[i].name, ToastKind::Success);
@@ -570,7 +570,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     if (ImGui::BeginPopup("add_condition")) {
         for (const char* name : dnd::kConditionNames)
             if (std::find(c.conditions.begin(), c.conditions.end(), name) == c.conditions.end() &&
-                ImGui::Selectable(name)) {
+                ui::Selectable(name)) {
                 c.conditions.emplace_back(name);
                 const std::string spell = c.concentration;
                 if (dnd::checkConcentration(c)) Toast(c.name + " lost concentration on " + spell, ToastKind::Warning);
@@ -688,7 +688,7 @@ void DrawSaves(SheetState& s, dnd::Character& c) {
             }
             const std::string label = std::string(names[i]) + "  " + signedText(c.saveBonus(a));
             ImGui::PushStyleColor(ImGuiCol_Text, proficient ? p.text : p.textMuted);
-            const bool clicked = ImGui::Selectable(label.c_str(), false, 0, ImVec2(em * 4.5f, 0));
+            const bool clicked = ui::Selectable(label.c_str(), false, 0, ImVec2(em * 4.5f, 0));
             if (ClickedLeft(ImGui::CalcTextSize(names[i]).x + em * 0.3f))
                 OpenDetails(s, "rule", std::string("Save:") + names[i]);
             else if (clicked && !dnd::saveNotesFor(c, static_cast<int>(i)).empty() && !ImGui::GetIO().KeyShift &&
@@ -783,7 +783,7 @@ void DrawSkills(SheetState& s, dnd::Character& c) {
         // Room on the left for a small proficiency mark (dot) or expertise mark (star).
         const std::string label = std::string("     ") + info.name + "  " + signedText(c.skillBonus(info.name));
         ImGui::PushStyleColor(ImGuiCol_Text, level > 0 ? p.text : p.textMuted);
-        const bool clicked = ImGui::Selectable(label.c_str());
+        const bool clicked = ui::Selectable(label.c_str());
         if (ClickedLeft(ImGui::CalcTextSize((std::string("     ") + info.name).c_str()).x))
             OpenDetails(s, "rule", std::string("Skill:") + info.name);
         else if (clicked)

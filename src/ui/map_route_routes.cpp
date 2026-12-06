@@ -342,7 +342,7 @@ void DrawSavedRoutes(MapRouteState& s) {
             ImGui::PopID();
         }
         ImGui::Separator();
-        if (ImGui::Selectable(ICON_FA_PLUS "  New route")) {
+        if (ui::Selectable(ICON_FA_PLUS "  New route")) {
             beginEdit(s);
             s.route.clear();
             s.legs.clear();

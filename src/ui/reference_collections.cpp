@@ -241,7 +241,7 @@ void DrawCollectionsPanel(ToolContext&) {
             (c.share != dnd::CollectionShare::Nobody ? ICON_FA_SHARE_NODES " " : "") + std::to_string(c.entries.size());
         const float countWidth = ImGui::CalcTextSize(count.c_str()).x;
         const ImVec2 start = ImGui::GetCursorScreenPos();
-        if (ImGui::Selectable("##c", s.selected == c.id)) s.selected = c.id;
+        if (ui::Selectable("##c", s.selected == c.id)) s.selected = c.id;
         const float right = ImGui::GetItemRectMax().x;
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             ui::ShowTooltip((c.name + "\n" + std::to_string(c.entries.size()) + " entries" +
@@ -336,7 +336,7 @@ void DrawCollectionView(ToolContext& ctx) {
         const float metaWidth = ImGui::CalcTextSize(meta.c_str()).x;
         const ImVec2 start = ImGui::GetCursorScreenPos();
         const float rowWidth = ImGui::GetContentRegionAvail().x - removeWidth - ImGui::GetStyle().ItemSpacing.x;
-        if (ImGui::Selectable("##e", false, 0, ImVec2(rowWidth, 0))) OpenReferenceLink(e.link());
+        if (ui::Selectable("##e", false, 0, ImVec2(rowWidth, 0))) OpenReferenceLink(e.link());
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_NoSharedDelay))
             ShowReferenceHoverCard(ctx, e.link());
         const float right = ImGui::GetItemRectMax().x;

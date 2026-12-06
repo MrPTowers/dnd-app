@@ -77,7 +77,7 @@ void DrawSplitCoins(LootPageState& s, const dnd::LootResult& r) {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
             if (ImGui::BeginCombo("##extra", picked[static_cast<std::size_t>(s.splitExtra)].c_str())) {
                 for (std::size_t i = 0; i < picked.size(); ++i)
-                    if (ImGui::Selectable(picked[i].c_str(), static_cast<int>(i) == s.splitExtra))
+                    if (ui::Selectable(picked[i].c_str(), static_cast<int>(i) == s.splitExtra))
                         s.splitExtra = static_cast<int>(i);
                 ImGui::EndCombo();
             }
@@ -287,8 +287,8 @@ void DrawMagicItems(ToolContext& ctx, LootPageState& s, dnd::LootResult& r) {
         const ImVec4 color = item.rarity.empty() ? p.text : ui::RarityColor(item.rarity);
         ImGui::TextColored(color, ICON_FA_WAND_SPARKLES);
         ImGui::SameLine();
-        if (ImGui::Selectable(item.name.c_str(), s.card && s.card->name == item.name, ImGuiSelectableFlags_None,
-                              ImVec2(ImGui::CalcTextSize(item.name.c_str()).x, 0)))
+        if (ui::Selectable(item.name.c_str(), s.card && s.card->name == item.name, ImGuiSelectableFlags_None,
+                           ImVec2(ImGui::CalcTextSize(item.name.c_str()).x, 0)))
             s.card = item;
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
             const ItemDetails d = detailsFor(ctx, item);

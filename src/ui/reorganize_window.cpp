@@ -233,7 +233,7 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
                 if (ImGui::BeginCombo("##to", "Choose a folder...", ImGuiComboFlags_HeightLarge)) {
                     for (const auto& f : folders) {
                         if (dnd::isProtectedFolder(f) || f == folderOf(m.from)) continue;
-                        if (ImGui::Selectable(f.c_str())) {
+                        if (ui::Selectable(f.c_str())) {
                             m.to = f + "/" + fileOf(m.from);
                             m.unsure = false;
                             m.reason = "chosen by you";
@@ -365,7 +365,7 @@ void DrawSessionGroups(ReorgState& s, const dnd::VaultIndex& vault) {
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::BeginCombo("##campaign", current.c_str())) {
             for (const auto& folder : campaigns().campaignFolders)
-                if (ImGui::Selectable(folder.c_str(), it != s.sessionGroups.end() && it->second == folder)) {
+                if (ui::Selectable(folder.c_str(), it != s.sessionGroups.end() && it->second == folder)) {
                     s.sessionGroups[g] = folder;
                     s.dirty = true;
                 }

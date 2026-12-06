@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.7 - 2026-12-05
+
+- List rows (the party list, notes, Reference results, pickers and menus) now ease into their hover and pressed colors like the buttons, and a selected row has softly rounded corners. Table rows that span every column keep their current highlight. Under the hood, every list row goes through one `ui::Selectable` (#328).
+
 ## 0.45.6 - 2026-12-05
 
 - Toasts are restyled: a neutral rounded card with a small colored bar for its kind (green saved, blue info, red error), more padding, and a short slide in from the right as each one appears (instant with Settings > Animations off). The HP bar's numbers now pick dark or white text by how bright the fill is, so they stay readable on the light theme's deeper green, amber and red. For checks, `--show toasts` shows sample toasts once the app has loaded (#328).

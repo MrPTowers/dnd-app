@@ -80,6 +80,11 @@ void EndHeaderBar();
 // between rest, hover and press (Settings > Animations off: instant). It follows the Button colors in effect, so
 // callers that push their own (accent, danger) keep them. Use it instead of ImGui::Button.
 bool Button(const char* label, const ImVec2& size = ImVec2(0, 0));
+// The app's list row: ImGui::Selectable with the hover and press colors eased like Button. Rows spanning all table
+// columns (ImGuiSelectableFlags_SpanAllColumns in a table) are drawn by ImGui as before.
+bool Selectable(const char* label, bool selected = false, ImGuiSelectableFlags flags = 0,
+                const ImVec2& size = ImVec2(0, 0));
+bool Selectable(const char* label, bool* selected, ImGuiSelectableFlags flags = 0, const ImVec2& size = ImVec2(0, 0));
 // Eases a value kept per ID toward `target` (about ds::kMotionNormal to get there). For hover and press motion.
 float Ease(ImGuiID id, float target);
 bool PrimaryButton(const char* label, const ImVec2& size = ImVec2(0, 0)); // accent-filled

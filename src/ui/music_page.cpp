@@ -223,7 +223,7 @@ void suggestInput(const char* label, std::string* value, const std::vector<std::
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     if (ImGui::BeginCombo((std::string("##pick_") + label).c_str(), nullptr, ImGuiComboFlags_NoPreview)) {
         for (const auto& option : options)
-            if (ImGui::Selectable(option.c_str(), option == *value)) *value = option;
+            if (ui::Selectable(option.c_str(), option == *value)) *value = option;
         ImGui::EndCombo();
     }
     ImGui::SameLine();

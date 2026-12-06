@@ -105,7 +105,7 @@ void DrawBackground(SheetState& s, dnd::Character& c) {
                     for (const auto& option : options) {
                         const std::string text = option.get<std::string>();
                         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30);
-                        if (ImGui::Selectable(text.c_str())) {
+                        if (ui::Selectable(text.c_str())) {
                             std::string& value = d.*member;
                             if (!value.empty() && value.back() != '\n') value += '\n';
                             value += text;

@@ -162,7 +162,7 @@ void DrawCommandPalette(const std::vector<Command>& commands) {
         const Command& c = *matches[static_cast<std::size_t>(i)].second;
         ImGui::PushID(i);
         const float rowRight = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-        if (ImGui::Selectable(c.label.c_str(), i == selected)) run = &c;
+        if (ui::Selectable(c.label.c_str(), i == selected)) run = &c;
         if (!c.shortcut.empty()) {
             ImGui::SameLine(rowRight - ImGui::CalcTextSize(c.shortcut.c_str()).x);
             ImGui::TextColored(palette().textMuted, "%s", c.shortcut.c_str());

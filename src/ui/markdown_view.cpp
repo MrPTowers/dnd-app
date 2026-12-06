@@ -539,7 +539,7 @@ void renderEmbed(const dnd::WikiLink& link, MarkdownContext& ctx) {
     ImGui::PopStyleColor();
     ImGui::TextColored(p.accent, ICON_FA_FILE_LINES);
     ImGui::SameLine();
-    if (ImGui::Selectable(note->title.c_str(), false, 0, ImVec2(ImGui::CalcTextSize(note->title.c_str()).x, 0)) &&
+    if (ui::Selectable(note->title.c_str(), false, 0, ImVec2(ImGui::CalcTextSize(note->title.c_str()).x, 0)) &&
         ctx.openNote)
         ctx.openNote(note->path);
     if (ctx.depth >= 1) {
