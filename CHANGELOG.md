@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.15 - 2026-12-06
+
+- Characters: in a narrow window (around 1100px), the details sidebar and Manage spells no longer squeeze the sheet to a sliver. When the sheet would get narrower than about 44 font sizes beside them, the sidebar floats over the sheet's right edge with its shadow, like D&D Beyond's, and the sheet keeps its full width underneath (the party list stays). Wide windows keep the side-by-side layout. (#353)
+
 ## 0.46.14 - 2026-12-06
 
 - Player page: clicking a name (an attack, skill, sense, save, spell, item, condition, the AC or Speed tiles) opens its details panel again. The panel was being drawn behind the sheet since the style overhaul, so nothing seemed to happen. The Manage spells panel had the same problem and is fixed too. (#344)

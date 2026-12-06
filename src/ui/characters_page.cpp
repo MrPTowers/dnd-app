@@ -1032,6 +1032,9 @@ void DrawPartyWindow(ToolContext& ctx) {
     ImGui::End();
 }
 
+// The narrowest the sheet gets beside a sidebar, in font sizes; below it the sidebar overlays the sheet.
+constexpr float kMinSheetEm = 44;
+
 void DrawCharactersPage(ToolContext& ctx) {
     SheetState& s = state();
     const Palette& p = palette();
@@ -1072,7 +1075,12 @@ void DrawCharactersPage(ToolContext& ctx) {
     const bool showFeed = managing || detailing ||
                           (s.feedOpen && !s.partyView && selected != s.characters.end() &&
                            ImGui::GetContentRegionAvail().x > ImGui::GetFontSize() * 68);
-    ImGui::BeginChild("sheet", ImVec2(showFeed ? -(feedWidth + ImGui::GetStyle().ItemSpacing.x) : 0, 0));
+    // Below a readable sheet width, the details or Manage spells sidebar floats over the sheet's right edge,
+    // like D&D Beyond's, instead of squeezing the sheet (#353). The roll feed hides there instead (above).
+    const bool overlay =
+        (managing || detailing) && ImGui::GetContentRegionAvail().x - feedWidth - ImGui::GetStyle().ItemSpacing.x <
+                                       ImGui::GetFontSize() * kMinSheetEm;
+    ImGui::BeginChild("sheet", ImVec2(showFeed && !overlay ? -(feedWidth + ImGui::GetStyle().ItemSpacing.x) : 0, 0));
     if (s.partyView) {
         DrawPartyCards(s, ctx, false);
         ImGui::EndChild();
@@ -1160,7 +1168,25 @@ void DrawCharactersPage(ToolContext& ctx) {
         }
     } // not while the player builds it
     ImGui::EndChild();
-    if (showFeed) {
+    if (overlay) {
+        // A transparent window over the sheet, drawn after it (so on top, and first to take the mouse); the
+        // margin on its left holds the panel's shadow over the sheet.
+        const ImVec2 sheetMax = ImGui::GetItemRectMax();
+        const float margin = Px(ds::kSpace2);
+        ImGui::SetCursorScreenPos(ImVec2(sheetMax.x - feedWidth - margin, ImGui::GetItemRectMin().y));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::BeginChild("sidebar_overlay", ImVec2(feedWidth + margin, ImGui::GetItemRectSize().y), 0,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+        ImGui::SetCursorPos(ImVec2(margin, 0));
+        if (managing)
+            DrawManageSpells(s, c, ctx, feedWidth);
+        else
+            DrawDetails(s, c, ctx, feedWidth);
+        ImGui::EndChild();
+    } else if (showFeed) {
         ImGui::SameLine();
         if (managing)
             DrawManageSpells(s, c, ctx, feedWidth);
