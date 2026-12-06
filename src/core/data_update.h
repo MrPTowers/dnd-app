@@ -20,8 +20,6 @@ struct RemoteFile {
     std::string sha;  // git blob hash
 };
 
-// The data/ subfolders whose listings are needed ("" is data/ itself).
-const std::vector<std::string>& dataListingFolders();
 // Files of one GitHub "contents" listing (JSON array) under data/<folder>, keeping only the
 // files the app uses.
 std::vector<RemoteFile> parseDataListing(const std::string& json, const std::string& folder);

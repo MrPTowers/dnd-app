@@ -11,6 +11,9 @@
 
 namespace dnd {
 
+// The order of the group labels in that list.
+static int bookGroupOrder(const std::string& label);
+
 using nlohmann::json;
 
 namespace {

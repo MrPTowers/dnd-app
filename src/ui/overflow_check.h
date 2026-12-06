@@ -20,9 +20,6 @@ struct ImDrawData;
 namespace MyApp {
 
 void EnableOverflowCheck(bool on);
-// The problems found in the frame just rendered, one line each ("window 'Characters##page': text cut at
-// right edge around (812, 455)").
-std::vector<std::string> OverflowProblems(const ImDrawData* drawData);
 void PrintOverflowReport(const ImDrawData* drawData, std::FILE* out);
 // Text clipped on purpose inside this rectangle (screen coordinates, this frame) isn't a problem, e.g. the HP
 // bar's label drawn in two colours split at the fill.

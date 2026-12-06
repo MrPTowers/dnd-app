@@ -56,7 +56,6 @@ GameTime advance(const GameTime& t, long long minutes, const Calendar& c);
 
 std::string timeOfDay(int minute); // "morning", "night", ...
 std::string seasonOf(const GameTime& t, const Calendar& c);
-int weekdayIndex(const GameTime& t, const Calendar& c); // 0-based
 // "Day 3, 14 Mutal, Year 1, 08:00 (morning)"
 std::string formatGameTime(const GameTime& t, const Calendar& c);
 
@@ -111,7 +110,6 @@ struct TravelResult {
     std::string paceEffect;          // "-5 passive Perception" / "able to use stealth"
 };
 
-double paceMph(TravelPace pace); // 2, 3 or 4 (the same in 2014 and 2024)
 TravelResult planTravel(const TravelPlan& plan);
 
 // The forced march rule for those DCs, in words: "Forced march: 2 Constitution saves each day, one

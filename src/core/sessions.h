@@ -47,10 +47,6 @@ std::string guessSessionGroup(const VaultIndex& vault);
 // Folder holding most session notes, or "Session notes" if there are none yet.
 std::string sessionFolder(const VaultIndex& vault);
 
-// Text for a new session note. `previousTitle` empty -> "N/A".
-std::string newSessionNoteText(const std::string& date, const std::string& group, int number,
-                               const std::string& previousTitle);
-
 // Replaces the "**Next:** ..." navigation line with a link to `nextTitle`. Unchanged text if
 // there is no such line.
 std::string setNextLink(const std::string& noteText, const std::string& nextTitle);

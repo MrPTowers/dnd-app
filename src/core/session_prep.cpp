@@ -12,6 +12,8 @@
 
 namespace dnd {
 
+static std::string sceneText(const Scene& scene, int level = 2);
+
 namespace {
 
 int headingLevel(const std::string& line) {

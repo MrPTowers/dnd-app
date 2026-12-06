@@ -171,8 +171,6 @@ struct Spell {
 
 // Parses one spells-*.json file.
 std::optional<std::vector<Spell>> parseSpellFile(const std::string& jsonText, std::string& error);
-// Fills Spell::classes from spells/sources.json content.
-bool applySpellClasses(std::vector<Spell>& spells, const std::string& sourcesJson, std::string& error);
 
 // Sorted, de-duplicated list of every class that appears in the spells' class lists.
 std::vector<std::string> spellClassNames(const std::vector<Spell>& spells);

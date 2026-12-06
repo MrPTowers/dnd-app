@@ -28,6 +28,5 @@ struct Palette {
 // Applies colours and sizes for the theme. dpiScale is the monitor content scale.
 void ApplyTheme(dnd::ThemeId theme, float dpiScale);
 const Palette& palette();
-const char* themeName(dnd::ThemeId theme);
 
 } // namespace MyApp

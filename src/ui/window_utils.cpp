@@ -43,6 +43,9 @@
 
 namespace MyApp {
 
+// True when running inside WSL (WSLg draws a plain white frame around X11/Wayland windows).
+static bool RunningUnderWsl();
+
 namespace {
 constexpr float kPi = 3.14159265f;
 

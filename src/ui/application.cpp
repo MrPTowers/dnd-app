@@ -43,6 +43,12 @@
 
 namespace MyApp {
 
+// Fullscreen is owned by main.cpp (it needs the GLFW window); the UI only asks for it.
+static void RequestFullscreenToggle();
+static bool IsFullscreen();
+// True while the app draws its own title bar and border instead of the system frame.
+static bool CustomFrameActive();
+
 namespace {
 
 struct Page {

@@ -59,7 +59,6 @@ std::vector<Scene> parseScenes(const std::string& noteText);
 // the end of tonight's section; a note without headings gets a "# Session 1" section first).
 // Everything else in the note stays as written.
 std::string withScenes(const std::string& noteText, const std::vector<Scene>& scenes);
-std::string sceneText(const Scene& scene, int level = 2);
 
 // "NPC", "Place" or "" from a note's folder and tags.
 std::string noteCategory(const std::string& folder, const std::vector<std::string>& tags);

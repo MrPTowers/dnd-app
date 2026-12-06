@@ -14,6 +14,9 @@
 
 namespace dnd {
 
+// The data/ subfolders whose listings are needed ("" is data/ itself).
+static const std::vector<std::string>& dataListingFolders();
+
 namespace fs = std::filesystem;
 using nlohmann::json;
 

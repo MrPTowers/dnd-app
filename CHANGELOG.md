@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.6 - 2026-12-05
+
+- Under the hood (nothing changes in use): dead code removed and module surfaces narrowed.
+  - **Removed, nothing called them:** `combatantsToJson`, `CloudSharedUrl`, `themeName` and the PDF writer's `pageCount`.
+  - **Now private to their own file (no other file or test used them):** 32 functions that were declared in headers. For example, the travel leg keys, the calendar's weekday index, the player sheet's change log helpers, the Symbiote link's start and stop, and the fullscreen toggles.
+  - **Kept public on purpose:** the small drawing helpers in `widgets.h` (`FitButton`, `DrawFrame`, `DrawCenteredIcon`), which the style overhaul will use, and `CurrentWorldFolder` (#323).
+
 ## 0.44.5 - 2026-12-05
 
 - Under the hood (nothing changes in use; twelve pages checked pixel for pixel), shared UI helpers instead of copies:

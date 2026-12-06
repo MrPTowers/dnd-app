@@ -13,6 +13,9 @@
 
 namespace dnd {
 
+// Fills Spell::classes from spells/sources.json content.
+static bool applySpellClasses(std::vector<Spell>& spells, const std::string& sourcesJson, std::string& error);
+
 using nlohmann::json;
 
 namespace {

@@ -371,7 +371,6 @@ nlohmann::json wildShapeJson(const WildShape& w);
 std::optional<WildShape> wildShapeFromJson(const nlohmann::json& j);
 // Companions as JSON (the character file, the player page) and back (at most 20, values clamped).
 nlohmann::json companionsJson(const std::vector<Companion>& companions);
-std::vector<Companion> companionsFromJson(const nlohmann::json& list);
 
 // Casting at `level` (1-9): a regular slot first, then a pact slot of that level or higher.
 // False (nothing spent) if none is left.

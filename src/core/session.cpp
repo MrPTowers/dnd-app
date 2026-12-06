@@ -95,12 +95,6 @@ Combatant combatantFrom(const json& j) {
 }
 } // namespace
 
-std::string combatantsToJson(const std::vector<Combatant>& combatants) {
-    json list = json::array();
-    for (const Combatant& c : combatants) list.push_back(combatantJson(c));
-    return list.dump();
-}
-
 std::string sessionToJson(const SessionState& state) {
     json history = json::array();
     for (const HistoryRecord& h : state.history)

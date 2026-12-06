@@ -324,7 +324,6 @@ bool CloudSyncActive() { return cloud().sync != nullptr; }
 bool CloudSyncReachable() { return cloud().sync && cloud().sync->reachable; }
 
 std::string CloudPlayerBaseUrl() { return cloud().sync ? cloud().sync->base : ""; }
-std::string CloudSharedUrl() { return cloud().sync ? cloud().sync->base + "v/" + cloud().code + "/" : ""; }
 
 void CloudSyncTick() {
     CloudState& c = cloud();

@@ -32,9 +32,6 @@ private:
 
 // ---- App-drawn window frame (used where the system frame is unthemeable, e.g. WSLg) ----
 
-// True when running inside WSL (WSLg draws a plain white frame around X11/Wayland windows).
-bool RunningUnderWsl();
-
 // Edge or corner being resized; values match _NET_WM_MOVERESIZE directions.
 enum class ResizeEdge {
     None = -1,

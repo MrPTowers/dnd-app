@@ -10,6 +10,10 @@
 
 namespace dnd {
 
+// Text for a new session note. `previousTitle` empty -> "N/A".
+static std::string newSessionNoteText(const std::string& date, const std::string& group, int number,
+                                      const std::string& previousTitle);
+
 namespace {
 bool inTemplates(const VaultNote& n) { return n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0; }
 

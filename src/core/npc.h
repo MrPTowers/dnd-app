@@ -20,7 +20,6 @@ inline constexpr std::size_t kNpcFieldCount = 10;
 
 // Display label ("Personality" for Trait) and table key ("trait").
 const char* npcFieldLabel(NpcField field);
-const char* npcFieldKey(NpcField field);
 
 struct NpcTables {
     std::map<std::string, std::vector<std::string>> lists; // key ("occupation") -> entries

@@ -30,7 +30,4 @@ inline constexpr int kSessionFormatVersion = 1;
 std::string sessionToJson(const SessionState& state);
 std::optional<SessionState> sessionFromJson(const std::string& json);
 
-// JSON for a single combatant list; shared with campaign encounter notes.
-std::string combatantsToJson(const std::vector<Combatant>& combatants);
-
 } // namespace dnd

@@ -10,6 +10,13 @@
 
 namespace dnd {
 
+// Every 5etools property the workshop keeps (the kinds above plus the parts classes and species
+// are made of: subclass, classFeature, subclassFeature, subrace).
+static const std::vector<std::string>& workshopProps();
+// The entry with the features (from a 5etools file's feature list) that belong to it, under
+// "dndToolboxFeatures", sorted by level.
+static nlohmann::json joinFeatures(const std::string& prop, nlohmann::json entry, const nlohmann::json& features);
+
 using nlohmann::json;
 
 const std::vector<WorkshopKind>& workshopKinds() {

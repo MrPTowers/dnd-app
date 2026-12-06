@@ -22,7 +22,6 @@ public:
     // The width of a text in points, and the text broken into lines no wider than `width`.
     static double textWidth(const std::string& utf8, double size, bool bold = false);
     static std::vector<std::string> wrap(const std::string& utf8, double size, double width, bool bold = false);
-    int pageCount() const { return static_cast<int>(pages_.size()); }
     std::string bytes() const; // the finished file
 
 private:

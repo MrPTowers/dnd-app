@@ -17,7 +17,6 @@ void CloudSyncTick();             // once per frame: follows the open campaign, 
 bool CloudSyncActive();           // set up, not paused, and a campaign is open
 bool CloudSyncReachable();        // the last request to the Worker worked
 std::string CloudPlayerBaseUrl(); // "https://dnd-toolbox.x.workers.dev/p/<campaign key>/" ("" when inactive)
-std::string CloudSharedUrl();     // the read-only page for the whole party ("" when inactive)
 
 // What the pages show (sent when it changed). Call CloudActionsApplied first: the cloud shows actions
 // the sheets don't have yet on top of them.

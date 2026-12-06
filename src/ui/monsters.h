@@ -32,9 +32,4 @@ void DrawMonsterCard(ToolContext& ctx, const dnd::Monster& m, const std::string&
 void DrawTaggedText(ToolContext& ctx, const std::string& text, const std::string& who = "");
 void DrawTaggedText(ToolContext& ctx, const std::vector<dnd::TextSegment>& segments, const std::string& who = "");
 
-// Rolls a formula for the stat block card: toast + roll history. Returns false if invalid.
-// Goes to TaleSpire instead when `target` (or the Settings choice) says so.
-bool RollForMonster(ToolContext& ctx, const std::string& who, const std::string& what, const std::string& formula,
-                    RollTarget target = RollTarget::Default);
-
 } // namespace MyApp

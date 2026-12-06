@@ -28,9 +28,6 @@ struct MarkdownContext {
 
 void RenderMarkdown(const std::string& markdown, MarkdownContext& ctx);
 
-// True for code block languages that belong to Obsidian plugins.
-bool IsPluginBlock(const std::string& language);
-
 // Finds dice expressions such as "2d6+3", "d20" or "4d8 - 1" in text; used for clickable dice.
 bool LooksLikeDice(const std::string& word);
 

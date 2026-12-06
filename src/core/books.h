@@ -46,8 +46,6 @@ std::vector<BookInfo> parseBookIndex(const std::string& json, bool adventures);
 // Both indexes in reading order: core rules first, then supplements, settings, other books and
 // adventures, each by publication date.
 std::vector<BookInfo> sortBooks(std::vector<BookInfo> books);
-// The order of the group labels in that list.
-int bookGroupOrder(const std::string& label);
 // "Chapter 1: Playing the Game", or just the name.
 std::string chapterTitle(const BookChapter& chapter);
 

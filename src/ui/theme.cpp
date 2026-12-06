@@ -72,15 +72,6 @@ Palette highContrast() {
 
 const Palette& palette() { return g_palette; }
 
-const char* themeName(dnd::ThemeId theme) {
-    switch (theme) {
-    case dnd::ThemeId::DarkFantasy: return "Dark fantasy";
-    case dnd::ThemeId::Parchment: return "Parchment";
-    case dnd::ThemeId::HighContrast: return "High contrast";
-    }
-    return "Unknown";
-}
-
 void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     switch (theme) {
     case dnd::ThemeId::Parchment: g_palette = parchment(); break;

@@ -17,9 +17,6 @@ struct WorkshopKind {
     const char* label; // "Monsters"
 };
 const std::vector<WorkshopKind>& workshopKinds();
-// Every 5etools property the workshop keeps (the kinds above plus the parts classes and species
-// are made of: subclass, classFeature, subclassFeature, subrace).
-const std::vector<std::string>& workshopProps();
 
 // "Sagar/Campaigns/The Halting Problem" -> "Sagar"; "Campaigns/Test Run" -> "" (the vault).
 // False when the path has no "Campaigns" folder (the caller detects the world another way).
@@ -75,9 +72,6 @@ private:
 // "classFeature" for "class", "subclassFeature" for "subclass", "subrace" for "race", "" otherwise.
 // (Species keep their subraces under "dndToolboxSubraces" while edited.)
 std::string featurePropOf(const std::string& prop);
-// The entry with the features (from a 5etools file's feature list) that belong to it, under
-// "dndToolboxFeatures", sorted by level.
-nlohmann::json joinFeatures(const std::string& prop, nlohmann::json entry, const nlohmann::json& features);
 
 // The raw 5etools JSON of an entry (a class or subclass comes with its features joined), from the 5etools data folder
 // or the homebrew texts (null when it isn't found). Reads files, so call it off the UI thread for big folders.

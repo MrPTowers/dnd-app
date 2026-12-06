@@ -27,6 +27,9 @@
 
 namespace MyApp {
 
+// True for code block languages that belong to Obsidian plugins.
+static bool IsPluginBlock(const std::string& language);
+
 using dnd::trim;
 
 namespace {

@@ -24,6 +24,11 @@
 
 namespace MyApp {
 
+// Rolls a formula for the stat block card: toast + roll history. Returns false if invalid.
+// Goes to TaleSpire instead when `target` (or the Settings choice) says so.
+static bool RollForMonster(ToolContext& ctx, const std::string& who, const std::string& what,
+                           const std::string& formula, RollTarget target = RollTarget::Default);
+
 namespace {
 
 struct MonsterCache {
