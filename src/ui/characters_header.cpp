@@ -737,52 +737,39 @@ void DrawSaves(SheetState& s, dnd::Character& c) {
     ui::EndCard();
 }
 
-// The passive senses in their own card, like D&D Beyond's: each number in a box beside its name, then the character's
-// other senses (darkvision...). Click a row for the rule.
-void DrawSenses(SheetState& s, const dnd::Character& c) {
+// The passive senses as three small tiles in the room beside the ability scores (they wrap under them when that
+// room is short), with the character's other senses (darkvision...) on a line below. Click a tile for the rule.
+void DrawSenses(SheetState& s, const dnd::Character& c, float height) {
     const Palette& p = palette();
-    ui::BeginCard("senses", "Senses");
-    const std::pair<const char*, int> rows[] = {{"PASSIVE PERCEPTION", c.passivePerception()},
-                                                {"PASSIVE INVESTIGATION", 10 + c.skillBonus("Investigation")},
-                                                {"PASSIVE INSIGHT", 10 + c.skillBonus("Insight")}};
-    const float em = ImGui::GetFontSize(), rowHeight = em * 2.1f, box = em * 2.6f;
-    for (const auto& [name, value] : rows) {
+    const std::pair<const char*, int> tiles[] = {{"Perception", c.passivePerception()},
+                                                 {"Investigation", 10 + c.skillBonus("Investigation")},
+                                                 {"Insight", 10 + c.skillBonus("Insight")}};
+    float width = ImGui::GetFontSize() * 4.6f; // as wide as an ability tile, or the longest label
+    {
+        ScopedFont font(fonts().ui, 0.85f);
+        width = std::max(width, ImGui::CalcTextSize("Investigation").x + Px(ds::kSpace3) * 2);
+    }
+    const ImGuiStyle& st = ImGui::GetStyle();
+    ui::FlowSameLine(width * 3 + st.ItemSpacing.x * 2 + Px(ds::kSpace4), Px(ds::kSpace4));
+    ImGui::BeginGroup();
+    for (std::size_t i = 0; i < 3; ++i) {
+        const auto& [name, value] = tiles[i];
         ImGui::PushID(name);
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float width = ImGui::GetContentRegionAvail().x;
-        ImGui::InvisibleButton("##sense", ImVec2(width, rowHeight));
-        const float h = ui::Ease(ImGui::GetItemID(), ImGui::IsItemHovered() ? 1.0f : 0.0f);
-        if (ImGui::IsItemClicked()) OpenDetails(s, "rule", "Passive Perception");
-        ImDrawList* draw = ImGui::GetWindowDrawList();
-        const float round = Px(ds::kRadiusMd);
-        draw->AddRectFilled(at, ImVec2(at.x + width, at.y + rowHeight),
-                            ImGui::GetColorU32(ui::Mix(p.surfaceSunken, p.surfaceHover, h)), round);
-        draw->AddRectFilled(at, ImVec2(at.x + box, at.y + rowHeight), ImGui::GetColorU32(p.surfaceRaised), round);
-        draw->AddRect(at, ImVec2(at.x + box, at.y + rowHeight), ImGui::GetColorU32(p.borderStrong), round);
         const std::string number = std::to_string(value);
-        {
-            ScopedFont font(fonts().heading, ds::kTitleSmall);
-            const ImVec2 size = ImGui::CalcTextSize(number.c_str());
-            draw->AddText(ImVec2(at.x + (box - size.x) * 0.5f, at.y + (rowHeight - size.y) * 0.5f),
-                          ImGui::GetColorU32(p.text), number.c_str());
-        }
-        {
-            ScopedFont font(fonts().bold, ds::kTextCaption);
-            const float x = at.x + box + Px(ds::kSpace3);
-            ui::DrawFittedText(draw, ImVec2(x, at.y + (rowHeight - ImGui::GetFontSize()) * 0.5f),
-                               at.x + width - Px(ds::kSpace2), ImGui::GetColorU32(p.textMuted), name);
-        }
+        ui::StatTile("sense", name, number.c_str(), "passive", ImVec2(width, height));
+        if (ImGui::IsItemClicked()) OpenDetails(s, "rule", "Passive Perception");
+        ui::Tooltip((std::string("Passive ") + name + ": " + number + "\nClick for the rule").c_str());
         ImGui::PopID();
-        ImGui::Dummy(ImVec2(0, Px(2)));
+        if (i < 2) ImGui::SameLine();
     }
     if (!c.senses.empty()) {
         std::string text;
         for (const auto& v : c.senses) text += (text.empty() ? "" : ", ") + v;
-        ui::WrapText(p.text, text);
-    } else {
-        ui::WrapText(p.textMuted, "No other senses (darkvision, blindsight...) on this sheet.");
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width * 3 + st.ItemSpacing.x * 2);
+        ImGui::TextColored(p.textMuted, "%s", text.c_str());
+        ImGui::PopTextWrapPos();
     }
-    ui::EndCard();
+    ImGui::EndGroup();
 }
 
 void DrawScores(SheetState& s, dnd::Character& c) {
@@ -811,8 +798,8 @@ void DrawScores(SheetState& s, dnd::Character& c) {
         ImGui::PopID();
         if (i < 5) ImGui::SameLine();
     }
+    DrawSenses(s, c, tile.y);
     DrawSaves(s, c);
-    DrawSenses(s, c);
 }
 
 void DrawSkills(SheetState& s, dnd::Character& c) {

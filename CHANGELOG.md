@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.2 - 2026-12-06
+
+- Character sheet: the passive senses are three small tiles beside the ability scores (Perception, Investigation and Insight, with "passive" under the number) instead of a wide card of their own, filling the empty space under the Proficiency box. They wrap under the scores in a narrow window; other senses (darkvision...) are listed on a line under the tiles. Click a tile for the rule. The player page is unchanged. (#341)
+
 ## 0.46.1 - 2026-12-06
 
 - Character sheet: scrolling down a little, just until the header leaves the top, no longer makes the sheet bounce in place. The header's toolbar kept re-measuring itself while out of view, got the size wrong and switched the header to its taller layout, which pulled it back into view. It now keeps the last size it measured on screen. (#340)
