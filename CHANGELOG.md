@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.10 - 2026-12-05
+
+- The in-app character sheet has a Senses card under Saving throws, like D&D Beyond: Passive Perception, Investigation and Insight each as a row with the number in a box, then the character's other senses (darkvision and the like), or a note when the sheet has none. Click a row for the rule. The combat row loses its Passive Perc. tile, and the "Senses:" line moves out of Proficiencies & Training into this card (#329).
+
 ## 0.45.9 - 2026-12-05
 
 - A redesigned sidebar: pages are grouped under small Play, World and Tools labels. The order is unchanged, so Ctrl+1 to Ctrl+0 still open the same pages. Hovering a page eases in a soft highlight. The open page gets a gold-tinted fill, a gold bar and a bold name. A hairline now separates the sidebar from the page. The collapsed sidebar keeps the groups apart with small gaps (#329).

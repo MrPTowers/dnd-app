@@ -490,13 +490,6 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     if (speed != c.speed && ImGui::IsItemHovered())
         ImGui::SetTooltip("Exhaustion and effects: %d ft. normally", c.speed);
     tileButton("t_prof", "Proficiency", signedText(c.proficiencyBonus()), "", "", "", "Proficiency Bonus");
-    const int insight = 10 + c.skillBonus("Insight"), investigation = 10 + c.skillBonus("Investigation");
-    const std::string passives = "Ins " + std::to_string(insight) + " \xc2\xb7 Inv " + std::to_string(investigation);
-    tileButton("t_pp", "Passive Perc.", std::to_string(c.passivePerception()), passives.c_str(), "", "",
-               "Passive Perception");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Passive Perception %d\nPassive Insight %d\nPassive Investigation %d", c.passivePerception(),
-                          insight, investigation);
     ImGui::EndGroup();
     if (s.editing) {
         bool changed = EditInt("AC", c.armorClass, 0, 40);
@@ -729,6 +722,54 @@ void DrawSaves(SheetState& s, dnd::Character& c) {
     ui::EndCard();
 }
 
+// The passive senses in their own card, like D&D Beyond's: each number in a box beside its name, then the character's
+// other senses (darkvision...). Click a row for the rule.
+void DrawSenses(SheetState& s, const dnd::Character& c) {
+    const Palette& p = palette();
+    ui::BeginCard("senses", "Senses");
+    const std::pair<const char*, int> rows[] = {{"PASSIVE PERCEPTION", c.passivePerception()},
+                                                {"PASSIVE INVESTIGATION", 10 + c.skillBonus("Investigation")},
+                                                {"PASSIVE INSIGHT", 10 + c.skillBonus("Insight")}};
+    const float em = ImGui::GetFontSize(), rowHeight = em * 2.1f, box = em * 2.6f;
+    for (const auto& [name, value] : rows) {
+        ImGui::PushID(name);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        ImGui::InvisibleButton("##sense", ImVec2(width, rowHeight));
+        const float h = ui::Ease(ImGui::GetItemID(), ImGui::IsItemHovered() ? 1.0f : 0.0f);
+        if (ImGui::IsItemClicked()) OpenDetails(s, "rule", "Passive Perception");
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const float round = Px(ds::kRadiusMd);
+        draw->AddRectFilled(at, ImVec2(at.x + width, at.y + rowHeight),
+                            ImGui::GetColorU32(ui::Mix(p.surfaceSunken, p.surfaceHover, h)), round);
+        draw->AddRectFilled(at, ImVec2(at.x + box, at.y + rowHeight), ImGui::GetColorU32(p.surfaceRaised), round);
+        draw->AddRect(at, ImVec2(at.x + box, at.y + rowHeight), ImGui::GetColorU32(p.borderStrong), round);
+        const std::string number = std::to_string(value);
+        {
+            ScopedFont font(fonts().heading, ds::kTitleSmall);
+            const ImVec2 size = ImGui::CalcTextSize(number.c_str());
+            draw->AddText(ImVec2(at.x + (box - size.x) * 0.5f, at.y + (rowHeight - size.y) * 0.5f),
+                          ImGui::GetColorU32(p.text), number.c_str());
+        }
+        {
+            ScopedFont font(fonts().bold, ds::kTextCaption);
+            const float x = at.x + box + Px(ds::kSpace3);
+            ui::DrawFittedText(draw, ImVec2(x, at.y + (rowHeight - ImGui::GetFontSize()) * 0.5f),
+                               at.x + width - Px(ds::kSpace2), ImGui::GetColorU32(p.textMuted), name);
+        }
+        ImGui::PopID();
+        ImGui::Dummy(ImVec2(0, Px(2)));
+    }
+    if (!c.senses.empty()) {
+        std::string text;
+        for (const auto& v : c.senses) text += (text.empty() ? "" : ", ") + v;
+        ui::WrapText(p.text, text);
+    } else {
+        ui::WrapText(p.textMuted, "No other senses (darkvision, blindsight...) on this sheet.");
+    }
+    ui::EndCard();
+}
+
 void DrawScores(SheetState& s, dnd::Character& c) {
     const char* names[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
     const ImVec2 tile(ImGui::GetFontSize() * 4.6f, ImGui::GetFontSize() * 3.6f);
@@ -756,6 +797,7 @@ void DrawScores(SheetState& s, dnd::Character& c) {
         if (i < 5) ImGui::SameLine();
     }
     DrawSaves(s, c);
+    DrawSenses(s, c);
 }
 
 void DrawSkills(SheetState& s, dnd::Character& c) {
@@ -831,13 +873,6 @@ void DrawProficiencies(const dnd::Character& c) {
         line("Tools", c.toolProficiencies);
         line("Languages", c.languages);
         ImGui::EndTable();
-    }
-    if (!c.senses.empty()) {
-        std::string text;
-        for (const auto& v : c.senses) text += (text.empty() ? "" : ", ") + v;
-        ImGui::TextColored(p.textMuted, "Senses:");
-        ImGui::SameLine();
-        ImGui::TextWrapped("%s", text.c_str());
     }
     // 2024 Weapon Mastery: the weapons picked and their properties (edited on the Features tab).
     if (const int limit = dnd::masteryLimit(c); c.edition == 2024 && (limit > 0 || !c.masteries.empty())) {
