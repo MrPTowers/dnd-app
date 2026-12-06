@@ -62,6 +62,9 @@ struct CharacterSpell {
     bool shortRest = false;
     std::string resource;
     int edition = 0; // the rules it's from: 2014 ("Legacy") or 2024; 0 = the character's edition
+    // D&D Beyond's own details (school, casting time, range, components, duration, description) as markdown, for a
+    // spell 5etools has no entry for (homebrew); "" otherwise.
+    std::string text;
 };
 
 // An active effect on the character (Bless, Rage, a custom one): what it changes and how long it lasts.
@@ -105,6 +108,14 @@ struct CharacterItem {
     std::string container;
     double capacity = 0;
     bool weightless = false;
+    std::string tags;      // D&D Beyond's tags: "Damage, Utility"
+    bool homebrew = false; // a homebrew item in D&D Beyond
+    // Charges (Wand of Magic Missiles, a Sending Stone): how many and how many are spent, when they come back
+    // ("short", "long", "dawn" or "" for by hand) and how (D&D Beyond's "regains 1d4 charges daily at dawn").
+    int charges = 0;
+    int chargesUsed = 0;
+    std::string chargesReset;
+    std::string chargesNote;
 };
 
 // What a container holds: its capacity in lb (0 = no weight limit) and whether its contents count toward
@@ -150,7 +161,7 @@ struct CharacterFeature {
 // The Background tab, like D&D Beyond's: characteristics, personality and connections. Lists (traits,
 // ideals, bonds, flaws) are one entry per line.
 struct CharacterDetails {
-    std::string gender, eyes, size, height, faith, hair, skin, age, weight;
+    std::string gender, eyes, size, height, faith, hair, skin, age, weight, lifestyle;
     std::string traits, ideals, bonds, flaws;
     std::string appearance, organizations, allies, enemies, backstory;
     // The fields by key ("eyes", "traits"...), for the pages and the player's edits.
@@ -308,6 +319,9 @@ struct Character {
     CharacterDetails details;
     std::array<int, 5> coins{}; // cp, sp, ep, gp, pp
     std::vector<CharacterFeature> features;
+    // Long descriptions from D&D Beyond (species, classes, subclasses; homebrew ones have no 5etools entry):
+    // title -> markdown, shown in the details sidebar from the header's class line.
+    std::vector<std::pair<std::string, std::string>> descriptions;
     std::string notes;                 // the player's notes / backstory (markdown)
     std::string dmNotes;               // the DM's private notes (secrets, hooks): never sent to the player pages
     std::vector<JournalEntry> journal; // the player's journal, oldest first

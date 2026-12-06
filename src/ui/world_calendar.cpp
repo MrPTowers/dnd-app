@@ -132,8 +132,8 @@ std::string finishProject(const dnd::DowntimeProject& p) {
     Toast(ICON_FA_HAMMER "  " + p.character + " finished " + what, ToastKind::Success);
     if (!p.item.empty())
         WithCharacter(p.character, [&p](dnd::Character& c) {
-            dnd::CharacterItem item{p.item, 1,  0,  false, false, "", 0,  false, std::nullopt,
-                                    "",     "", "", "",    "",    "", "", 0,     false};
+            dnd::CharacterItem item{p.item, 1,  0, false, false, "",    0, false, std::nullopt, "", "", "", "", "",
+                                    "",     "", 0, false, "",    false, 0, 0,     "",           ""};
             item.notes = "Made in downtime";
             c.items.push_back(item);
             return true;

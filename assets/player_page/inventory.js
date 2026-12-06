@@ -38,6 +38,21 @@ function ammoFor(c, a) {
   return first;
 }
 let invView = 0; // 0 all items, 1 attunement
+// An item's charges as pips (a count past 12), with when they come back: tap one to spend it or get it back.
+function itemCharges(it, i) {
+  if (!(it.charges > 0)) return '';
+  const used = it.chargesUsed || 0, reset = {short:'short rest', long:'long rest', dawn:'at dawn'}[it.chargesReset] || '';
+  let h = '<span class="row small" style="display:inline-flex;gap:4px;flex-wrap:wrap"><span class="muted">Charges</span> ';
+  if (it.charges <= 12)
+    for (let k = 0; k < it.charges; k++)
+      h += '<button class="pip' + (k < used ? '' : ' on') + '" title="' + (k < used ? 'used' : 'available') +
+           '" onclick="send({op:\'item\', index:' + i + ', chargesUsed:' + (k < used ? k : k + 1) + '})"></button>';
+  else
+    h += '<button onclick="send({op:\'item\', index:' + i + ', chargesUsed:' + Math.min(it.charges, used + 1) + '})">−</button> ' +
+         (it.charges - used) + '/' + it.charges + ' <button onclick="send({op:\'item\', index:' + i + ', chargesUsed:' + Math.max(0, used - 1) + '})">+</button>';
+  return h + (reset ? ' <span class="muted">' + reset + '</span>' : '') + '</span>';
+}
+
 function canAttune(it) { return it.needsAttunement || it.attuned || (sheet.attunable || []).includes(it.name); }
 function itemLine(it) {
   let l = it.type || '';
@@ -134,7 +149,7 @@ function inventory(c) {
       : it.dataEffect ? '<br><button class="link small" title="' + esc(effectText(it.dataEffect)) + '" onclick=\'send({op:"itemEffect", index:' + i + ', effect:' + esc(JSON.stringify(it.dataEffect)) + ', needsAttunement:' + !!it.dataNeedsAttunement + '})\'>✦ Apply its bonuses</button>' : '';
     const rar = (sheet.itemRarity || {})[it.name];
     h += '<tr><td><button class="nm' + (rar ? ' r-' + rar.replace(/ /g, '') : '') + '" onclick=\'showDetails("item", ' + esc(JSON.stringify(it.name)) + ')\'>' + esc(it.name) + '</button>' + (it.attuned ? ' <span class="muted small">(attuned)</span>' : '') +
-         (itemLine(it) ? '<br><span class="muted small">' + esc(itemLine(it)) + '</span>' : '') + fx + moveSel(it, i) + '</td><td style="white-space:nowrap">' +
+         (itemLine(it) ? '<br><span class="muted small">' + esc(itemLine(it)) + '</span>' : '') + (it.charges > 0 ? '<br>' + itemCharges(it, i) : '') + fx + moveSel(it, i) + '</td><td style="white-space:nowrap">' +
          '<button onclick="send({op:\'item\', index:' + i + ', quantity:' + Math.max(0, it.quantity - 1) + '})">−</button> ' + it.quantity +
          ' <button onclick="send({op:\'item\', index:' + i + ', quantity:' + (it.quantity + 1) + '})">+</button></td>' +
          (c.trackAmmo && it.spent > 1 ? ' <button title="' + it.spent + ' used since the last recovery" onclick="send({op:\'recoverAmmo\', index:' + i + '})">Recover ' + Math.floor(it.spent / 2) + '</button>' : '') + '</td>' +

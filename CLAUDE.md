@@ -48,7 +48,7 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
   the epic with a comment listing its sub-issues.
 - Commit gate: `ctest --test-dir build | grep -q "100% tests passed"` (runs dnd_tests and both node tests).
 - `CharacterItem` aggregate inits must list every field (or -Wmissing-field-initializers warns); end them with
-  `std::nullopt, "", "", "", "", "", "", "", 0, false}`.
+  `std::nullopt, "", "", "", "", "", "", "", 0, false, "", false, 0, 0, "", ""}`.
 - Never commit D&D Beyond JSON exports. Never print or ask for the Cloudflare token.
 - Unplanned details: follow D&D Beyond as the model and note the choice in the changelog.
 

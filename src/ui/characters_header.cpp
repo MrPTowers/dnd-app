@@ -1101,6 +1101,10 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     if (!c.background.empty()) line += " \xc2\xb7 " + c.background;
     if (!c.player.empty()) line += " \xc2\xb7 played by " + c.player;
     ui::FitTextColored(p.textMuted, line, lineWidth);
+    if (!c.descriptions.empty()) { // D&D Beyond's write-ups of the species, class and subclass
+        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if (ImGui::IsItemClicked()) OpenDetails(s, "about", "Species and class");
+    }
     if (s.dirty) ImGui::TextColored(p.textMuted, "Saving...");
     ImGui::EndGroup();
 

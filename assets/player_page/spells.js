@@ -71,8 +71,10 @@ function detailsDrawer(c, d) {
       h += '<div class="row" style="margin:6px 0">' + hit + eff + castControl(c, s, i) + '</div>';
       if (s.notes) h += '<p><b>Notes:</b> ' + esc(s.notes) + '</p>';
     }
-    const t = strip(sheet.spellText[n]);
+    const t = strip(sheet.spellText[n]) || (s && s.text) || ''; // a homebrew spell: D&D Beyond's own details
     h += t ? md(t) : '<p class="muted">No details available.</p>';
+  } else if (k === 'about') {
+    for (const x of c.descriptions || []) h += '<h3>' + esc(x.title) + '</h3>' + md(x.text);
   } else if (k === 'feature') {
     const f = c.features.find(x => x.name === n);
     if (f) {
@@ -93,6 +95,8 @@ function detailsDrawer(c, d) {
     if (it) h += (itemLine(it) ? '<div class="muted"><i>' + esc(itemLine(it)) + '</i></div>' : '') +
                  '<p>Quantity ' + it.quantity + (it.weight ? ' · ' + it.weight + ' lb' : '') + (it.equipped ? ' · equipped' : '') + (it.attuned ? ' · attuned' : '') + '</p>' +
                  (it.properties ? '<p><b>Properties:</b> ' + esc(it.properties) + '</p>' : '') + (it.cost ? '<p><b>Cost:</b> ' + esc(it.cost) + '</p>' : '') +
+                 (it.tags ? '<p><b>Tags:</b> ' + esc(it.tags) + '</p>' : '') + (it.homebrew ? '<p class="muted small">Homebrew</p>' : '') +
+                 (it.charges > 0 ? '<p>' + itemCharges(it, c.items.indexOf(it)) + '</p>' + (it.chargesNote ? '<p class="muted small">' + esc(it.chargesNote) + '</p>' : '') : '') +
                  (it.notes ? md(it.notes) : '');
     const t = it && it.description ? it.description : strip((sheet.itemText || {})[n]);
     h += t ? md(t) : (it && it.notes ? '' : '<p class="muted">No description for this item.</p>');

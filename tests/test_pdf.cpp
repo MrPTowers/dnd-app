@@ -31,7 +31,7 @@ TEST(pdf_character_sheet) {
     c.name = "Icarus";
     c.classes = {{"Wizard", "", 3, 6, 0}};
     c.attacks = {{"Dagger", "+4", "1d4+2 piercing", "20/60 ft.", "Finesse"}};
-    c.spells = {{"Fire Bolt", 0, false, false, "Wizard", "", 0, 0, false, "", 0}};
+    c.spells = {{"Fire Bolt", 0, false, false, "Wizard", "", 0, 0, false, "", 0, ""}};
     c.features = {{"Arcane Recovery", "Wizard 1", std::string(3000, 'x') + " long text"}};
     c.notes = "Likes **owls**.";
     c.dmNotes = "SECRET-DM-NOTE";

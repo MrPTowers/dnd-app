@@ -67,7 +67,8 @@ void DrawBackground(SheetState& s, dnd::Character& c) {
             {"Size", &dnd::CharacterDetails::size},
             {"Age", &dnd::CharacterDetails::age},
             {"Height", &dnd::CharacterDetails::height},
-            {"Weight", &dnd::CharacterDetails::weight}};
+            {"Weight", &dnd::CharacterDetails::weight},
+            {"Lifestyle", &dnd::CharacterDetails::lifestyle}};
         if (ImGui::BeginTable("##chars", 4, ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("l1", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 5.5f);
             ImGui::TableSetupColumn("v1", ImGuiTableColumnFlags_WidthStretch);

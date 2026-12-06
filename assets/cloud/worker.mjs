@@ -18,7 +18,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 23; // 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 24; // 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -470,7 +470,7 @@ const index = (a, list) => (isInt(a.index) && a.index >= 0 && a.index < list.len
 
 // Changes the page-shaped character `c`; false when the action isn't valid.
 // The Background tab's fields (core CharacterDetails::fields).
-const DETAIL_FIELDS = ['gender', 'eyes', 'size', 'height', 'faith', 'hair', 'skin', 'age', 'weight', 'traits', 'ideals',
+const DETAIL_FIELDS = ['gender', 'eyes', 'size', 'height', 'faith', 'hair', 'skin', 'age', 'weight', 'lifestyle', 'traits', 'ideals',
   'bonds', 'flaws', 'appearance', 'organizations', 'allies', 'enemies', 'backstory'];
 
 export function applyAction(c, a) {
@@ -682,6 +682,7 @@ export function applyAction(c, a) {
       if (isInt(a.quantity)) c.items[i].quantity = clamp(Math.floor(a.quantity), 0, 99999);
       if (typeof a.equipped === 'boolean') c.items[i].equipped = a.equipped;
       if (typeof a.attuned === 'boolean') c.items[i].attuned = a.attuned;
+      if (isInt(a.chargesUsed)) c.items[i].chargesUsed = clamp(Math.floor(a.chargesUsed), 0, c.items[i].charges || 0);
       if (typeof a.container === 'string') { // core canPutInContainer: into a container item, never into itself or a loop
         const box = a.container.slice(0, 120), it = c.items[i];
         if (box) {
@@ -839,10 +840,15 @@ export function applyAction(c, a) {
         c.pactUsed = 0;
         for (const r of c.resources) if (r.shortRest) r.used = 0;
         for (const sp of c.spells) if (sp.shortRest) sp.used = 0;
+        for (const it of c.items || []) if (it.chargesReset === 'short') it.chargesUsed = 0;
         c.effects = (c.effects || []).filter(e => e.until !== 'short');
         passTime(c, 600);
       } else if (a.kind === 'long') {
         for (const sp of c.spells) sp.used = 0;
+        // core longRest: rest and dawn charges come back, except dawn ones that regain a roll ("1d4 charges")
+        for (const it of c.items || [])
+          if (it.chargesReset === 'short' || it.chargesReset === 'long' ||
+              (it.chargesReset === 'dawn' && !/\d+d\d+/.test(it.chargesNote || ''))) it.chargesUsed = 0;
         c.effects = (c.effects || []).filter(e => !e.until);
         passTime(c, 4800);
         delete c.wildShape;

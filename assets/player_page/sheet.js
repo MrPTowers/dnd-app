@@ -90,8 +90,9 @@ function deathSaves(ok, bad) {
 function header(c, d) {
   const initials = c.name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   const pic = portraits[c.name];
-  let h = '<div class="sheethead">' + (pic ? '<img class="portrait" alt="" src="' + esc(pic) + '">' : '<div class="portrait">' + esc(initials) + '</div>') + '<div><h1>'  + esc(c.name) + '</h1><div class="muted">' +
-    esc([(c.classes.length > 1 ? 'Level ' + d.level + ' ' : '') + d.classLine, c.species, c.background].filter(x => x).join(' · ')) + '</div></div>' +
+  let h = '<div class="sheethead">' + (pic ? '<img class="portrait" alt="" src="' + esc(pic) + '">' : '<div class="portrait">' + esc(initials) + '</div>') + '<div><h1>'  + esc(c.name) + '</h1>' +
+    ((c.descriptions || []).length ? '<button class="nm muted" style="text-align:left" title="About the species and class" onclick="showDetails(\'about\', \'Species and class\')">' : '<div class="muted">') +
+    esc([(c.classes.length > 1 ? 'Level ' + d.level + ' ' : '') + d.classLine, c.species, c.background].filter(x => x).join(' · ')) + ((c.descriptions || []).length ? '</button>' : '</div>') + '</div>' +
     (own ? '' : '<div class="tools">' + themeButton() + '</div>') +
     (own ? '<div class="tools edit"><button onclick="setRest(\'short\')">Short rest</button>' +
       '<button onclick="setRest(\'long\')">Long rest</button>' +
@@ -662,7 +663,7 @@ function featureList(c) {
 // appearance only. Fields save as you type.
 let bgFilter = 'all', bgPick = '';
 const BG_GRID = [['Alignment','alignment'],['Faith','faith'],['Gender','gender'],['Hair','hair'],['Eyes','eyes'],['Skin','skin'],
-                 ['Size','size'],['Age','age'],['Height','height'],['Weight','weight']];
+                 ['Size','size'],['Age','age'],['Height','height'],['Weight','weight'],['Lifestyle','lifestyle']];
 const BG_LISTS = [['traits','Personality Traits'],['ideals','Ideals'],['bonds','Bonds'],['flaws','Flaws']];
 function backgroundTab(c) {
   const d = c.details || {}, f = bgFilter;
