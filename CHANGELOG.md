@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.14 - 2026-12-05
+
+- Under the hood (nothing changes in use): the app shell (`application.cpp`, 1119 lines) is split the same way, the last of the six big UI files. `application.cpp` keeps the pages, the main area, shortcuts, commands and startup; the code moves, as it was, to `application_chrome.cpp` (the sidebar, the top bar, back / forward between places) and `application_frame.cpp` (fullscreen requests, and the title bar, edge resizing and border drawn when the app replaces the system frame). Shared pieces are in `application_internal.h` (namespace `MyApp::app`). With this, no file in the six pages is over 900 lines (#326).
+
 ## 0.44.13 - 2026-12-05
 
 - Under the hood (nothing changes in use): the Loot tool (1174 lines) is split the same way. `loot_page.cpp` keeps the page, the presets, formatting and rolling; the code moves, as it was, to `loot_controls.cpp` (presets bar, DMG and budget settings, magic item weights, sources, pinned blocks, prices) and `loot_result.cpp` (coins and their split, treasure, magic items and their card, the receipt). Shared state is in `loot_page_internal.h` (namespace `MyApp::loot`) (#326).
