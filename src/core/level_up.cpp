@@ -166,7 +166,7 @@ std::string metaCaster(const std::string& meta) {
                                                                             : "";
 }
 
-json classJson(const ReferenceData& data, const RefEntry& entry, int maxLevel, const std::string& subclass) {
+json classJson(const ReferenceData& data, const RefEntry& entry, int maxLevel) {
     // The class with the workshop's subclasses for it (their own entries, "Cleric: Ember Domain")
     // folded in like the book ones. Edition -1 keeps them out of the subclass level below.
     RefEntry e = entry;
@@ -199,28 +199,35 @@ json classJson(const ReferenceData& data, const RefEntry& entry, int maxLevel, c
         }
     }
     if (subclassLevel == 0) subclassLevel = 3;
-    // The character's subclass: an exact name first ("Way of the Four Elements: Remastered" must not
-    // pick up "Way of the Four Elements"), else one name containing the other.
-    bool exact = false;
-    for (const auto& n : e.body) {
-        if (n.kind != EntryNode::Kind::Section || !n.collapsible || subclass.empty()) continue;
-        std::string name, source;
-        splitSource(n.name, name, source);
-        exact |= equalsIgnoreCase(name, subclass);
-    }
+    // Every subclass up to the class's level: Manage character can switch to any of them.
     for (const auto& n : e.body) {
         if (n.kind != EntryNode::Kind::Section || !n.collapsible) continue;
         std::string name, source;
         splitSource(n.name, name, source);
-        const bool mine =
-            !subclass.empty() && (exact ? equalsIgnoreCase(name, subclass)
-                                        : containsIgnoreCase(name, subclass) || containsIgnoreCase(subclass, name));
-        if (!subclass.empty() && !mine) continue;
-        const int upTo = mine ? maxLevel : std::min(maxLevel, subclassLevel);
-        subs.push_back({{"name", name},
-                        {"source", source},
-                        {"caster", metaCaster(n.meta)},
-                        {"features", features(n.children, upTo)}});
+        json sub{{"name", name},
+                 {"source", source},
+                 {"caster", metaCaster(n.meta)},
+                 {"features", features(n.children, maxLevel)}};
+        const json meta = n.meta.empty() ? json() : json::parse(n.meta, nullptr, false);
+        // Its picks (Maneuvers...) and the names of its always-prepared spells (gone when it's swapped out).
+        if (meta.is_object() && meta.contains("options")) sub["options"] = meta["options"];
+        if (meta.is_object() && meta.contains("spells") && meta["spells"].is_array()) {
+            json names = json::array();
+            for (const auto& group : meta["spells"]) {
+                if (!group.is_object() || !group.contains("prepared") || !group["prepared"].is_object()) continue;
+                for (const auto& [lvl, list] : group["prepared"].items())
+                    for (const auto& item : list)
+                        if (item.is_string()) {
+                            std::string spell = item.get<std::string>();
+                            spell = spell.substr(0, spell.find('|'));
+                            spell = spell.substr(0, spell.find('#'));
+                            const RefEntry* sp = data.find(RefKind::Spell, spell, "", e.edition() == 2024);
+                            names.push_back(sp ? sp->name : spell);
+                        }
+            }
+            sub["spells"] = names;
+        }
+        subs.push_back(sub);
     }
     json out{{"name", e.name},
              {"source", e.source},
@@ -436,14 +443,14 @@ splitSpellInfo(std::shared_ptr<const std::string> text) {
 
 std::string levelUpSignature(const std::vector<Character>& party) {
     std::set<std::string> parts;
-    for (const auto& c : party)
-        for (const auto& k : c.classes)
-            parts.insert(std::to_string(c.edition) + "|" + toLower(k.name) + "|" + toLower(k.subclass));
+    for (const auto& c : party) {
+        parts.insert("edition|" + std::to_string(c.edition));
+        for (const auto& k : c.classes) parts.insert(std::to_string(c.edition) + "|" + toLower(k.name));
+    }
     for (const auto& c : party)
         if (c.buildState == "building") {
             parts.insert("build|" + std::to_string(c.edition));
-            if (const auto k = draftClass(c))
-                parts.insert(std::to_string(c.edition) + "|" + toLower(k->name) + "|" + toLower(k->subclass));
+            if (const auto k = draftClass(c)) parts.insert(std::to_string(c.edition) + "|" + toLower(k->name));
         }
     std::string out;
     for (const auto& p : parts) out += p + ";";
@@ -464,7 +471,7 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
             if (!spells.contains(key)) spells[key] = spellList(data, e.name, ed, &spellInfo);
         }
     };
-    // Classes in the party: everything (one entry per class and subclass choice).
+    // Classes in the party: everything, every subclass in full (one entry per class and edition).
     std::set<std::string> added;
     for (const auto& c : party) {
         editions.insert(c.edition);
@@ -473,11 +480,11 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
         for (const auto& k : lines) {
             const RefEntry* e = classEntry(data, k.name, c.edition);
             if (!e) continue;
-            const std::string key = std::to_string(e->edition()) + "|" + e->name + "|" + toLower(k.subclass);
+            const std::string key = std::to_string(e->edition()) + "|" + e->name + "|";
             done.insert(std::to_string(c.edition) + "|" + toLower(e->name));
             addSpells(*e, c.edition);
             if (!added.insert(key).second) continue;
-            classes.push_back(classJson(data, *e, 20, k.subclass));
+            classes.push_back(classJson(data, *e, 20));
         }
     }
     // Every other class, for multiclassing: level 1 only.
@@ -491,7 +498,7 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
             if (done.count(std::to_string(edition) + "|" + toLower(name))) continue;
             const RefEntry* e = classEntry(data, name, edition);
             if (!e || !added.insert(std::to_string(e->edition()) + "|" + e->name + "|").second) continue;
-            classes.push_back(classJson(data, *e, 1, ""));
+            classes.push_back(classJson(data, *e, 1));
             addSpells(*e, edition);
         }
     }
@@ -502,33 +509,36 @@ std::string levelUpDataJson(const ReferenceData& data, const std::vector<Charact
     for (const int edition : editions) feats[std::to_string(edition)] = featList(data, edition);
     json out{{"classes", classes}, {"spells", spells}, {"feats", feats}};
     if (!spellInfo.empty()) out["spellInfo"] = spellInfo; // served apart as spells.json (splitSpellInfo)
-    // The character builder (only while a slot is being built): species, backgrounds and optional
-    // features of the slots' editions, and which books are core and which homebrew is the world's.
+    // The builder's part: optional features (invocations, metamagic...) and which books are core and
+    // which homebrew is the world's for Manage character and the builder; species, backgrounds and gear
+    // only while a slot is being built.
     std::set<int> building;
     for (const auto& c : party)
         if (c.buildState == "building") building.insert(c.edition);
-    if (!building.empty()) {
-        json builder{{"species", json::object()},
-                     {"backgrounds", json::object()},
-                     {"core", json::array({"PHB", "XPHB", "DMG", "XDMG", "MM", "XMM"})},
+    if (!party.empty()) {
+        json builder{{"core", json::array({"PHB", "XPHB", "DMG", "XDMG", "MM", "XMM"})},
                      {"worldSources", worldSources}};
-        for (const int edition : building) {
-            builder["species"][std::to_string(edition)] = builderEntries(data, RefKind::Race, edition);
-            builder["backgrounds"][std::to_string(edition)] = builderEntries(data, RefKind::Background, edition);
-        }
-        // Mundane gear for starting equipment: "name|source" (lower case) -> its fields.
-        json items = json::object();
-        for (const auto& e : data.entries)
-            if (e.kind == RefKind::Item && !e.raw.empty()) {
-                json item = json::parse(e.raw, nullptr, false);
-                if (!item.is_object()) continue;
-                item["name"] = e.name;
-                item["source"] = e.source;
-                items[toLower(e.name + "|" + e.source)] = item;
-            }
-        builder["items"] = items;
         builder["optional"] =
             data.optionalFeaturesJson.empty() ? json::array() : json::parse(data.optionalFeaturesJson, nullptr, false);
+        if (!building.empty()) {
+            builder["species"] = json::object();
+            builder["backgrounds"] = json::object();
+            for (const int edition : building) {
+                builder["species"][std::to_string(edition)] = builderEntries(data, RefKind::Race, edition);
+                builder["backgrounds"][std::to_string(edition)] = builderEntries(data, RefKind::Background, edition);
+            }
+            // Mundane gear for starting equipment: "name|source" (lower case) -> its fields.
+            json items = json::object();
+            for (const auto& e : data.entries)
+                if (e.kind == RefKind::Item && !e.raw.empty()) {
+                    json item = json::parse(e.raw, nullptr, false);
+                    if (!item.is_object()) continue;
+                    item["name"] = e.name;
+                    item["source"] = e.source;
+                    items[toLower(e.name + "|" + e.source)] = item;
+                }
+            builder["items"] = items;
+        }
         out["builder"] = builder;
     }
     return out.dump();

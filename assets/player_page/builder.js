@@ -95,7 +95,7 @@ const SLOT_TABLE = [[], [2], [3], [4,2], [4,3], [4,3,2], [4,3,3], [4,3,3,1], [4,
 function casterKind(k) {
   const n = k.name.toLowerCase(), sub = (k.subclass || '').toLowerCase();
   // The DM's data says so for homebrew classes and subclasses (and any class that has the field).
-  const d = lvl && lvl.data ? dataClass(k.name, sheet.character.edition) : null;
+  const d = luData() ? dataClass(k.name, sheet.character.edition) : null;
   if (d && d.caster) return d.caster;
   const ds = d && sub ? d.subclasses.find(x => x.name.toLowerCase() === sub) : null;
   if (ds && ds.caster) return ds.caster;
@@ -120,18 +120,24 @@ function suggestedSlots(classes, edition) {
   const row = SLOT_TABLE[Math.min(20, level)];
   return {slots:[...Array(9).keys()].map(i => row[i] || 0), pact};
 }
-async function startLevelUp() {
-  lvl = {name:sheet.character.name, data:null, cls:sheet.character.classes.length ? 0 : -1, newName:'', newHitDie:8, subclass:'',
+// Level up `cls` (a class line's index, -1 for a new class), from Manage character.
+async function startLevelUp(cls) {
+  const c = sheet.character;
+  lvl = {name:c.name, data:null, cls:cls >= 0 && cls < c.classes.length ? cls : cls < 0 ? -1 : c.classes.length ? 0 : -1, newName:'', newHitDie:8, subclass:'',
          hpMode:'', hp:null, rollLabel:'', skip:new Set(), spells:new Set(), filter:'', topLevel:0, slots:null, pactSlots:0, pactLevel:0,
          asi:null, later:false};
+  if (mng && mng.data) lvl.data = mng.data.lu; // Manage character has it already
   resetLevelUp();
   render(); window.scrollTo(0, 0);
+  if (lvl.data) return;
   try { const r = await fetch('levelup.json', {cache:'no-store'}); const d = await r.json(); if (lvl) lvl.data = d; }
   catch (e) { if (lvl) lvl.data = {classes:[], spells:{}}; }
   if (lvl) { resetLevelUp(); render(); }
 }
+// The class data from levelup.json: Level up's copy, else Manage character's.
+function luData() { return (lvl && lvl.data) || (mng && mng.data && mng.data.lu) || null; }
 function dataClass(name, edition) {
-  const all = (lvl.data && lvl.data.classes) || [], n = name.trim().toLowerCase();
+  const all = (luData() || {}).classes || [], n = name.trim().toLowerCase();
   return all.find(k => k.name.toLowerCase() === n && k.edition === edition) || all.find(k => k.name.toLowerCase() === n) || null;
 }
 // What the current choices mean: the class, its new level, its data and the features that come with it.
@@ -149,6 +155,8 @@ function levelUpInfo() {
               data.subclasses.find(x => x.name.toLowerCase().includes(subName) || subName.includes(x.name.toLowerCase())) : null;
   const features = [];
   if (data) for (const f of data.features) if (f.level === level && !f.optional) features.push({key:'c:' + f.name, name:f.name, from:name + ' ' + level, text:f.text, resource:f.resource});
+  // Optional class features (Tasha's) of the level: offered unticked, as in Manage character.
+  if (data) for (const f of data.features) if (f.level === level && f.optional) features.push({key:'o:' + f.name, name:f.name, from:name + ' ' + level + ' (optional)', text:f.text, optional:true});
   if (sub) for (const f of sub.features) if (f.level === level) features.push({key:'s:' + f.name, name:f.name, from:sub.name + ' ' + level, text:f.text, resource:f.resource});
   const classes = c.classes.map(k => Object.assign({}, k));
   if (existing) { classes[lvl.cls].level = level; if (needsSubclass) classes[lvl.cls].subclass = lvl.subclass; }
@@ -167,6 +175,7 @@ function resetLevelUp() {
   lvl.hpMode = ''; lvl.hp = null; lvl.skip = new Set(); lvl.spells = new Set(); lvl.later = false;
   lvl.asi = {mode:'', picks:[], feat:'', featPick:-1, q:''};
   const info = levelUpInfo(), c = info.c;
+  for (const f of info.features) if (f.optional) lvl.skip.add(f.key);
   // Without a class list: spells up to the highest slot, else the highest level the character already has.
   lvl.topLevel = Math.max(c.slotsMax.reduce((t, n, i) => n > 0 ? i + 1 : t, 0), c.pactSlots > 0 ? c.pactLevel : 0,
                           ...c.spells.map(x => x.level), 0);

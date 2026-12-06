@@ -23,14 +23,14 @@
 
 namespace dnd {
 
-// While a builder slot is being built it also has "builder": {"species":{"<edition>":[...]},
-// "backgrounds":{...}, "optional":[optional features], "core":[books], "worldSources":[ids]}
+// With a party it also has "builder": {"optional":[optional features], "core":[books],
+// "worldSources":[ids]}, and while a slot is being built "species":{"<edition>":[...]}, "backgrounds" and "items"
 // (`worldSources`: the world homebrew's source ids, so the page can tell it from other homebrew).
 std::string levelUpDataJson(const ReferenceData& data, const std::vector<Character>& party,
                             const std::vector<std::string>& worldSources = {});
 
 // Splits the level-up data into the part for Level up and its "builder" part (null when there is
-// none): the builder's data is big, so pages fetch it as builder.json only while building.
+// none): the builder's data is big, so pages fetch it as builder.json only for the builder and Manage character.
 std::pair<std::shared_ptr<const std::string>, std::shared_ptr<const std::string>>
 splitBuilderData(std::shared_ptr<const std::string> json);
 
@@ -53,7 +53,7 @@ std::vector<CharacterSpell> subclassSpells(const ReferenceData& data, const Char
 std::pair<std::shared_ptr<const std::string>, std::shared_ptr<const std::string>>
 splitSpellInfo(std::shared_ptr<const std::string> json);
 
-// What levelUpDataJson depends on (classes, subclasses and editions in the party): rebuild when it changes.
+// What levelUpDataJson depends on (classes and editions in the party): rebuild when it changes.
 std::string levelUpSignature(const std::vector<Character>& party);
 
 } // namespace dnd
