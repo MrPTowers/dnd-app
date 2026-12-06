@@ -2,6 +2,7 @@
 // kept with the campaign (DnD Toolbox/Handouts.json) and listed on the players' pages; Show now
 // pops one open on their pages (and on the Player View when everyone sees it).
 
+#include "core/clock.h"
 #include "core/handout.h"
 #include "core/text.h"
 #include "ui/campaign_store.h"
@@ -34,19 +35,6 @@ bool save() {
         return false;
     }
     return true;
-}
-
-std::string nowText() {
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[24];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M", &local);
-    return buffer;
 }
 
 void showNow(dnd::Handout& h) {
@@ -117,7 +105,7 @@ void DrawNoteRevealControls(const std::string& notePath, const std::string& titl
             made.text = safeText;
             made.note = notePath;
             made.players = players;
-            made.revealed = nowText();
+            made.revealed = dnd::localTimeText("%Y-%m-%d %H:%M");
             list().push_back(made);
             if (now) showNow(list().back());
             if (save()) Toast("Revealed " + title + " to " + dnd::handoutAudience(made), ToastKind::Success);
@@ -170,7 +158,7 @@ void RevealImageHandout(const std::string& absolutePath, bool now) {
     h.id = dnd::newHandoutId();
     h.title = std::filesystem::u8path(absolutePath).stem().u8string();
     h.image = absolutePath;
-    h.revealed = nowText();
+    h.revealed = dnd::localTimeText("%Y-%m-%d %H:%M");
     list().push_back(h);
     if (now) showNow(list().back());
     if (save()) Toast("Added " + h.title + " to the players' handouts", ToastKind::Success);
@@ -186,7 +174,7 @@ void ShareTextHandout(const std::string& title, const std::string& markdown, con
         if (h.note == key) { // shared before: update it
             h.title = title;
             h.text = text;
-            h.revealed = nowText();
+            h.revealed = dnd::localTimeText("%Y-%m-%d %H:%M");
             if (now) showNow(h);
             if (save()) Toast("Updated " + title + " in the players' handouts", ToastKind::Success);
             return;
@@ -196,7 +184,7 @@ void ShareTextHandout(const std::string& title, const std::string& markdown, con
     h.title = title;
     h.text = text;
     h.note = key;
-    h.revealed = nowText();
+    h.revealed = dnd::localTimeText("%Y-%m-%d %H:%M");
     list().push_back(h);
     if (now) showNow(list().back());
     if (save()) Toast("Added " + title + " to the players' handouts", ToastKind::Success);
@@ -245,7 +233,7 @@ bool isImage(const std::string& path) {
 void sendTo(const std::string& character, dnd::Handout h) {
     h.id = dnd::newHandoutId();
     h.players = {character};
-    h.revealed = nowText();
+    h.revealed = dnd::localTimeText("%Y-%m-%d %H:%M");
     list().push_back(std::move(h));
     showNow(list().back());
     if (save()) Toast("Sent " + list().back().title + " to " + character, ToastKind::Success);

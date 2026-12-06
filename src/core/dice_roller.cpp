@@ -1,4 +1,5 @@
 #include "core/dice_roller.h"
+#include "core/markdown_table.h"
 
 #include "core/text.h"
 
@@ -643,27 +644,6 @@ std::string applyAdvantage(const std::string& expression, int mode) {
 // ---- Table rolls -------------------------------------------------------------------------------
 
 namespace {
-std::vector<std::string> cellsOf(const std::string& line) {
-    std::vector<std::string> cells;
-    std::string t = trim(line);
-    if (!t.empty() && t.front() == '|') t.erase(0, 1);
-    if (!t.empty() && t.back() == '|') t.pop_back();
-    std::string cell;
-    for (std::size_t i = 0; i < t.size(); ++i) {
-        if (t[i] == '\\' && i + 1 < t.size() && t[i + 1] == '|') {
-            cell += '|';
-            ++i;
-        } else if (t[i] == '|') {
-            cells.push_back(trim(cell));
-            cell.clear();
-        } else {
-            cell += t[i];
-        }
-    }
-    cells.push_back(trim(cell));
-    return cells;
-}
-
 bool isSeparatorRow(const std::string& line) {
     const std::string t = trim(line);
     return !t.empty() && t[0] == '|' && t.find_first_not_of("|-: \t") == std::string::npos &&
@@ -727,10 +707,10 @@ std::optional<TableRoll> rollOnTable(const std::string& markdown, const std::str
     // First table in range.
     for (std::size_t i = begin; i + 1 < end; ++i) {
         if (trim(lines[i]).rfind('|', 0) != 0 || !isSeparatorRow(lines[i + 1])) continue;
-        const auto header = cellsOf(lines[i]);
+        const auto header = tableRowCells(lines[i], false);
         std::vector<std::vector<std::string>> rows;
         for (std::size_t j = i + 2; j < end && trim(lines[j]).rfind('|', 0) == 0; ++j)
-            rows.push_back(cellsOf(lines[j]));
+            rows.push_back(tableRowCells(lines[j], false));
         if (rows.empty()) return std::nullopt;
         auto rest = [](const std::vector<std::string>& cells, std::size_t from) {
             std::string out;

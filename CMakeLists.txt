@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.44.2 LANGUAGES CXX)
+project(DND-App VERSION 0.44.3 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -45,6 +45,9 @@ add_library(dnd_core STATIC
     src/core/names.cpp
     src/core/encounter.cpp
     src/core/encounter_setups.cpp
+    src/core/markdown_table.cpp
+    src/core/json_util.cpp
+    src/core/clock.cpp
     src/core/dice.cpp
     src/core/fivetools.cpp
     src/core/loot.cpp
@@ -327,6 +330,9 @@ if(DND_BUILD_TESTS)
         tests/test_names.cpp
         tests/test_encounter.cpp
         tests/test_encounter_setups.cpp
+        tests/test_markdown_table.cpp
+        tests/test_json_util.cpp
+        tests/test_clock.cpp
         tests/test_fivetools.cpp
         tests/test_loot.cpp
         tests/test_loot_custom.cpp

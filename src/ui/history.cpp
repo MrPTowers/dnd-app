@@ -1,4 +1,5 @@
 #include "ui/history.h"
+#include "core/clock.h"
 #include "ui/tools.h"
 
 #include "core/text.h"
@@ -25,24 +26,12 @@ std::deque<HistoryEntry>& entries() {
 }
 constexpr std::size_t kMaxEntries = 200;
 
-std::string nowHHMM() {
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[8];
-    std::strftime(buffer, sizeof(buffer), "%H:%M", &local);
-    return buffer;
-}
 } // namespace
 
 void PushHistory(const std::string& pageId, const std::string& icon, const std::string& tool, const std::string& text,
                  bool hidden) {
     auto& list = entries();
-    list.push_front({nowHHMM(), icon, tool, text, pageId, hidden, "", ""});
+    list.push_front({dnd::localTimeText("%H:%M"), icon, tool, text, pageId, hidden, "", ""});
     if (list.size() > kMaxEntries) list.pop_back();
     if (tool == "Dice") RecordRollStats(text); // the characters' natural 20s and 1s and damage
 }

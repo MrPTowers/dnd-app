@@ -2,6 +2,7 @@
 // rolls, per-die breakdown, statistics, macros (app-wide and per campaign), table rolls
 // from vault notes, and a roll log.
 
+#include "core/clock.h"
 #include "core/dice_roller.h"
 #include "core/macros.h"
 #include "core/note.h"
@@ -74,19 +75,6 @@ DicePageState& state() {
     return s;
 }
 
-std::string nowHHMM() {
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[8];
-    std::strftime(buffer, sizeof(buffer), "%H:%M", &local);
-    return buffer;
-}
-
 void pushLog(DicePageState& s, LogEntry entry) {
     s.log.push_front(std::move(entry));
     if (s.log.size() > 100) s.log.pop_back();
@@ -123,7 +111,7 @@ void rollTable(DicePageState& s, const std::string& link, const std::string& lab
     s.label = label;
     const std::string line =
         s.tableSource + ": " + roll->result + " (" + roll->die + " " + std::to_string(roll->roll) + ")";
-    pushLog(s, {nowHHMM(), label.empty() ? s.tableSource : label, line, roll->roll, s.hidden});
+    pushLog(s, {dnd::localTimeText("%H:%M"), label.empty() ? s.tableSource : label, line, roll->roll, s.hidden});
     PushHistory("dice", ICON_FA_TABLE_LIST, "Table", line, s.hidden);
 }
 
@@ -149,8 +137,8 @@ void roll(ToolContext& ctx, DicePageState& s, const std::string& formula, const 
     s.result = expr->roll(ctx.rng);
     s.label = label;
     const std::string name = label.empty() ? effective : label + " (" + effective + ")";
-    pushLog(s, {nowHHMM(), label.empty() ? effective : label, s.result->breakdown, s.result->total, s.hidden,
-                s.result->critical, s.result->fumble});
+    pushLog(s, {dnd::localTimeText("%H:%M"), label.empty() ? effective : label, s.result->breakdown, s.result->total,
+                s.hidden, s.result->critical, s.result->fumble});
     std::string history = name + ": " + std::to_string(s.result->total);
     if (s.result->critical) history += " (natural 20)";
     if (s.result->fumble) history += " (natural 1)";

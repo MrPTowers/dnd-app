@@ -1,4 +1,5 @@
 #include "ui/campaign_store.h"
+#include "core/clock.h"
 
 #include "core/reorganize.h"
 #include "core/sessions.h"
@@ -93,21 +94,6 @@ void CampaignStore::refreshVault() {
     campaignFolders = dnd::findCampaignFolders(settings().vaultPath);
     pcNotes = dnd::findNotesWithTag(settings().vaultPath, "pc");
 }
-
-namespace {
-std::string today() {
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[16];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
-    return buffer;
-}
-} // namespace
 
 bool AddPartyToEncounter() {
     CampaignStore& store = campaigns();
@@ -209,7 +195,7 @@ bool AddLootToLog(const std::string& title, const std::vector<std::string>& line
     CampaignStore& store = campaigns();
     if (!store.active()) return false;
     std::string error;
-    if (!store.campaign->appendLoot(today(), title, lines, &error)) {
+    if (!store.campaign->appendLoot(dnd::todayDate(), title, lines, &error)) {
         Toast("Couldn't update the loot log: " + error, ToastKind::Error);
         return false;
     }
@@ -324,8 +310,8 @@ std::string CreateTodaySession() {
     const CampaignStore& store = campaigns();
     if (!store.active() || store.sessionGroup.empty() || !vaultStore().ready()) return "";
     std::string error;
-    const auto created =
-        dnd::createSessionNote(vaultStore().index(), today(), store.sessionGroup, &error, LayoutFolder("session"));
+    const auto created = dnd::createSessionNote(vaultStore().index(), dnd::todayDate(), store.sessionGroup, &error,
+                                                LayoutFolder("session"));
     if (!created) {
         Toast("Couldn't create the session note: " + error, ToastKind::Error);
         return "";
@@ -344,7 +330,7 @@ void AppendToSession(const std::string& title, const std::vector<std::string>& l
         return;
     }
     for (const auto& s : CampaignSessions())
-        if (s.date == today() || s.title == today()) {
+        if (s.date == dnd::todayDate() || s.title == dnd::todayDate()) {
             appendToNote(s.path, title, lines);
             return;
         }
@@ -362,7 +348,7 @@ void DrawSessionAppendDialog() {
     if (!ImGui::BeginPopupModal("Add to a session note", nullptr,
                                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
         return;
-    ImGui::TextUnformatted(("There's no session note for today (" + today() + ").").c_str());
+    ImGui::TextUnformatted(("There's no session note for today (" + dnd::todayDate() + ").").c_str());
     ImGui::Spacing();
     if (ui::PrimaryButton("Create today's session note")) {
         const std::string path = CreateTodaySession();
@@ -423,8 +409,9 @@ std::vector<std::string> CombatSummaryLines() {
     }
     const CampaignStore& store = campaigns();
     for (const auto& entry : store.lootLog)
-        if (entry.heading.rfind(today(), 0) == 0) {
-            lines.push_back("- Loot: " + entry.heading.substr(std::min(entry.heading.size(), today().size() + 3)));
+        if (entry.heading.rfind(dnd::todayDate(), 0) == 0) {
+            lines.push_back("- Loot: " +
+                            entry.heading.substr(std::min(entry.heading.size(), dnd::todayDate().size() + 3)));
             for (const auto& l : entry.lines) lines.push_back("    - " + l);
         }
     return lines;

@@ -1,4 +1,5 @@
 #include "core/reference.h"
+#include "core/json_util.h"
 
 #include "core/bestiary.h"
 #include "core/fivetools.h"
@@ -17,21 +18,6 @@ namespace dnd {
 using nlohmann::json;
 
 namespace {
-
-std::string str(const json& j, const char* key, const std::string& fallback = "") {
-    if (!j.is_object()) return fallback;
-    const auto it = j.find(key);
-    if (it == j.end()) return fallback;
-    if (it->is_string()) return it->get<std::string>();
-    if (it->is_number_integer()) return std::to_string(it->get<long long>());
-    return fallback;
-}
-
-int num(const json& j, const char* key, int fallback = 0) {
-    if (!j.is_object()) return fallback;
-    const auto it = j.find(key);
-    return it != j.end() && it->is_number() ? static_cast<int>(it->get<double>()) : fallback;
-}
 
 std::string capitalize(std::string s) {
     if (!s.empty()) s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
@@ -91,13 +77,13 @@ std::string inlineText(const json& e) {
         return join(parts, " ");
     }
     if (!e.is_object()) return "";
-    if (str(e, "type") == "cell" && e.contains("roll")) {
+    if (jsonText(e, "type") == "cell" && e.contains("roll")) {
         const json& r = e["roll"];
-        if (r.contains("exact")) return std::to_string(num(r, "exact"));
-        const int lo = num(r, "min"), hi = num(r, "max");
+        if (r.contains("exact")) return std::to_string(jsonInt(r, "exact"));
+        const int lo = jsonInt(r, "min"), hi = jsonInt(r, "max");
         return lo == hi ? std::to_string(lo) : std::to_string(lo) + "-" + std::to_string(hi);
     }
-    std::string text = str(e, "name");
+    std::string text = jsonText(e, "name");
     if (e.contains("entry")) text += (text.empty() ? "" : ". ") + inlineText(e["entry"]);
     if (e.contains("entries")) text += (text.empty() ? "" : ". ") + inlineText(e["entries"]);
     if (e.contains("text")) text += inlineText(e["text"]);
@@ -128,11 +114,11 @@ void parseInto(const json& e, std::vector<EntryNode>& out) {
         return;
     }
     if (!e.is_object()) return;
-    const std::string type = str(e, "type", "entries");
+    const std::string type = jsonText(e, "type", "entries");
     if (type == "entries" || type == "section" || type == "variant" || type == "variantSub" || type == "optfeature") {
         EntryNode n;
         n.kind = EntryNode::Kind::Section;
-        n.name = str(e, "name");
+        n.name = jsonText(e, "name");
         parseChildren(e, n);
         if (n.name.empty()) // unnamed groups: inline their children
             for (auto& c : n.children) out.push_back(std::move(c));
@@ -142,13 +128,13 @@ void parseInto(const json& e, std::vector<EntryNode>& out) {
         EntryNode n;
         n.kind = EntryNode::Kind::List;
         for (const auto& item : e.value("items", e.value("entries", json::array()))) {
-            if (item.is_object() && (str(item, "type") == "item" || str(item, "type") == "itemSub") &&
+            if (item.is_object() && (jsonText(item, "type") == "item" || jsonText(item, "type") == "itemSub") &&
                 item.contains("name")) {
                 std::vector<EntryNode> inner;
                 if (item.contains("entry")) parseInto(item["entry"], inner);
                 if (item.contains("entries")) parseInto(item["entries"], inner);
                 std::string first = inner.empty() || inner[0].kind != EntryNode::Kind::Paragraph ? "" : inner[0].text;
-                EntryNode li = paragraph("{@b " + str(item, "name") + "} " + first);
+                EntryNode li = paragraph("{@b " + jsonText(item, "name") + "} " + first);
                 n.children.push_back(std::move(li));
                 for (std::size_t k = first.empty() ? 0 : 1; k < inner.size(); ++k)
                     n.children.push_back(std::move(inner[k]));
@@ -164,12 +150,12 @@ void parseInto(const json& e, std::vector<EntryNode>& out) {
         if (e.contains("entry")) parseInto(e["entry"], inner);
         if (e.contains("entries")) parseInto(e["entries"], inner);
         const std::string first = inner.empty() || inner[0].kind != EntryNode::Kind::Paragraph ? "" : inner[0].text;
-        out.push_back(paragraph("{@b " + str(e, "name") + "} " + first));
+        out.push_back(paragraph("{@b " + jsonText(e, "name") + "} " + first));
         for (std::size_t k = first.empty() ? 0 : 1; k < inner.size(); ++k) out.push_back(std::move(inner[k]));
     } else if (type == "table") {
         EntryNode n;
         n.kind = EntryNode::Kind::Table;
-        n.caption = str(e, "caption");
+        n.caption = jsonText(e, "caption");
         for (const auto& c : e.value("colLabels", json::array())) n.columns.push_back(inlineText(c));
         for (const auto& row : e.value("rows", json::array())) {
             std::vector<std::string> cells;
@@ -184,14 +170,14 @@ void parseInto(const json& e, std::vector<EntryNode>& out) {
     } else if (type == "inset" || type == "insetReadaloud") {
         EntryNode n;
         n.kind = EntryNode::Kind::Inset;
-        n.name = str(e, "name");
+        n.name = jsonText(e, "name");
         if (type == "insetReadaloud") n.meta = R"({"readaloud":true})";
         parseChildren(e, n);
         out.push_back(std::move(n));
     } else if (type == "quote") {
         EntryNode n;
         n.kind = EntryNode::Kind::Quote;
-        n.text = str(e, "by");
+        n.text = jsonText(e, "by");
         parseChildren(e, n);
         out.push_back(std::move(n));
     } else if (type == "inline" || type == "inlineBlock") {
@@ -201,18 +187,19 @@ void parseInto(const json& e, std::vector<EntryNode>& out) {
         for (const auto& a : e.value("attributes", json::array()))
             if (a.is_string()) abilities.push_back(abilityName(a.get<std::string>()));
         const std::string what = type == "abilityDc"
-                                     ? str(e, "name") + " save DC = 8 + your proficiency bonus + your "
-                                     : str(e, "name") + " attack modifier = your proficiency bonus + your ";
+                                     ? jsonText(e, "name") + " save DC = 8 + your proficiency bonus + your "
+                                     : jsonText(e, "name") + " attack modifier = your proficiency bonus + your ";
         out.push_back(paragraph("{@b " + what + join(abilities, " or ") + " modifier}"));
     } else if (type == "refOptionalfeature" || type == "refClassFeature" || type == "refSubclassFeature" ||
                type == "refFeat") {
-        std::string ref = str(e, "optionalfeature", str(e, "classFeature", str(e, "subclassFeature", str(e, "feat"))));
+        std::string ref = jsonText(e, "optionalfeature",
+                                   jsonText(e, "classFeature", jsonText(e, "subclassFeature", jsonText(e, "feat"))));
         ref = ref.substr(0, ref.find('|'));
         if (!ref.empty()) out.push_back(paragraph("• " + ref));
-    } else if (type == "statblock" && !str(e, "name").empty()) {
+    } else if (type == "statblock" && !jsonText(e, "name").empty()) {
         // A spell, monster or item printed in a book: a link to it (the book reader shows its card).
-        const std::string tag = str(e, "tag", str(e, "prop", "creature"));
-        EntryNode n = paragraph("{@" + tag + " " + str(e, "name") + "|" + str(e, "source") + "}");
+        const std::string tag = jsonText(e, "tag", jsonText(e, "prop", "creature"));
+        EntryNode n = paragraph("{@" + tag + " " + jsonText(e, "name") + "|" + jsonText(e, "source") + "}");
         n.meta = R"({"statblock":true})";
         out.push_back(std::move(n));
     } else if (type == "image" || type == "gallery" || type == "hr" || type == "flowchart") {
@@ -220,7 +207,7 @@ void parseInto(const json& e, std::vector<EntryNode>& out) {
     } else {
         EntryNode n;
         n.kind = EntryNode::Kind::Section;
-        n.name = str(e, "name");
+        n.name = jsonText(e, "name");
         parseChildren(e, n);
         if (n.name.empty())
             for (auto& c : n.children) out.push_back(std::move(c));
@@ -289,11 +276,11 @@ std::string rawOf(const json& j) {
 RefEntry baseEntry(RefKind kind, const json& j) {
     RefEntry r;
     r.kind = kind;
-    r.name = str(j, "name");
-    r.source = str(j, "source");
-    r.page = num(j, "page");
+    r.name = jsonText(j, "name");
+    r.source = jsonText(j, "source");
+    r.page = jsonInt(j, "page");
     r.reprinted = isReprinted(j);
-    r.editionField = str(j, "edition");
+    r.editionField = jsonText(j, "edition");
     if (j.contains("entries")) r.body = nodesOf(j["entries"]);
     if (kind == RefKind::Race || kind == RefKind::Background || kind == RefKind::Feat || kind == RefKind::Class)
         r.raw = rawOf(j);
@@ -314,21 +301,21 @@ std::string timeText(const json& t) {
     if (!t.is_array() || t.empty()) return "";
     std::vector<std::string> parts;
     for (const auto& x : t) {
-        const int n = num(x, "number", 1);
-        std::string unit = str(x, "unit");
+        const int n = jsonInt(x, "number", 1);
+        std::string unit = jsonText(x, "unit");
         if (unit == "bonus") unit = "bonus action";
         std::string part = std::to_string(n) + " " + unit + (n != 1 ? "s" : "");
-        if (x.contains("condition")) part += ", " + str(x, "condition");
+        if (x.contains("condition")) part += ", " + jsonText(x, "condition");
         parts.push_back(part);
     }
     return join(parts, " or ");
 }
 
 std::string rangeText(const json& r) {
-    const std::string type = str(r, "type");
+    const std::string type = jsonText(r, "type");
     const json d = r.value("distance", json::object());
-    const std::string dtype = str(d, "type");
-    const int amount = num(d, "amount");
+    const std::string dtype = jsonText(d, "type");
+    const int amount = jsonInt(d, "amount");
     auto dist = [&]() {
         if (dtype == "self" || dtype == "touch" || dtype == "sight" || dtype == "unlimited") return capitalize(dtype);
         return std::to_string(amount) + " " + (amount == 1 && dtype == "feet" ? std::string("foot") : dtype);
@@ -347,7 +334,11 @@ std::string componentsText(const json& c) {
     if (c.value("s", false)) parts.emplace_back("S");
     if (c.contains("m")) {
         const json& m = c["m"];
-        parts.push_back("M (" + (m.is_string() ? m.get<std::string>() : m.is_object() ? str(m, "text") : "") + ")");
+        parts.push_back("M (" +
+                        (m.is_string()   ? m.get<std::string>()
+                         : m.is_object() ? jsonText(m, "text")
+                                         : "") +
+                        ")");
     }
     if (c.value("r", false)) parts.emplace_back("R");
     return join(parts);
@@ -357,7 +348,7 @@ std::string durationText(const json& d) {
     if (!d.is_array() || d.empty()) return "";
     std::vector<std::string> parts;
     for (const auto& x : d) {
-        const std::string type = str(x, "type");
+        const std::string type = jsonText(x, "type");
         if (type == "instant")
             parts.emplace_back("Instantaneous");
         else if (type == "permanent")
@@ -366,8 +357,8 @@ std::string durationText(const json& d) {
             parts.emplace_back("Special");
         else if (type == "timed") {
             const json t = x.value("duration", json::object());
-            const int amount = num(t, "amount", 1);
-            std::string text = std::to_string(amount) + " " + str(t, "type") + (amount != 1 ? "s" : "");
+            const int amount = jsonInt(t, "amount", 1);
+            std::string text = std::to_string(amount) + " " + jsonText(t, "type") + (amount != 1 ? "s" : "");
             if (x.value("concentration", false)) text.insert(0, "Concentration, up to ");
             parts.push_back(text);
         }
@@ -378,8 +369,8 @@ std::string durationText(const json& d) {
 void addSpells(ReferenceData& data, const json& file, std::map<std::string, std::set<std::string>>& classes) {
     for (const auto& s : file.value("spell", json::array())) {
         RefEntry r = baseEntry(RefKind::Spell, s);
-        const int level = num(s, "level");
-        const std::string school = schoolName(str(s, "school"));
+        const int level = jsonInt(s, "level");
+        const std::string school = schoolName(jsonText(s, "school"));
         r.subtitle = level == 0 ? school + " cantrip" : ordinal(level) + "-level " + toLower(school);
         const bool ritual = s.contains("meta") && s["meta"].is_object() && s["meta"].value("ritual", false);
         if (ritual) r.subtitle += " (ritual)";
@@ -390,7 +381,7 @@ void addSpells(ReferenceData& data, const json& file, std::map<std::string, std:
         std::set<std::string> cls = classes[toLower(r.name + "|" + r.source)];
         // Homebrew spells may list their classes themselves.
         if (s.contains("classes") && s["classes"].is_object())
-            for (const auto& c : s["classes"].value("fromClassList", json::array())) cls.insert(str(c, "name"));
+            for (const auto& c : s["classes"].value("fromClassList", json::array())) cls.insert(jsonText(c, "name"));
         const std::string classList = join(std::vector<std::string>(cls.begin(), cls.end()));
         if (!classList.empty()) r.facts.emplace_back("Classes", classList);
         if (s.contains("entriesHigherLevel")) {
@@ -437,7 +428,7 @@ void loadSpells(ReferenceData& data, const std::string& dir) {
         for (auto src = sources->begin(); src != sources->end(); ++src)
             for (auto sp = src.value().begin(); sp != src.value().end(); ++sp)
                 for (const auto& c : sp.value().value("class", json::array()))
-                    classes[toLower(sp.key() + "|" + src.key())].insert(str(c, "name"));
+                    classes[toLower(sp.key() + "|" + src.key())].insert(jsonText(c, "name"));
     for (auto it = index->begin(); it != index->end(); ++it) {
         if (!it.value().is_string()) continue;
         const auto file = readJson(dir + "/spells/" + it.value().get<std::string>(), data.warnings);
@@ -488,8 +479,8 @@ void addItems(ReferenceData& data, const json& j, const char* key) {
     {
         for (const auto& i : j.value(key, json::array())) {
             RefEntry r = baseEntry(RefKind::Item, i);
-            const std::string type = itemTypeText(str(i, "type").substr(0, str(i, "type").find('|')), i);
-            const std::string rarity = str(i, "rarity", "none");
+            const std::string type = itemTypeText(jsonText(i, "type").substr(0, jsonText(i, "type").find('|')), i);
+            const std::string rarity = jsonText(i, "rarity", "none");
             std::string attune;
             if (i.contains("reqAttune"))
                 attune = i["reqAttune"].is_string() ? "requires attunement " + i["reqAttune"].get<std::string>()
@@ -511,14 +502,15 @@ void addItems(ReferenceData& data, const json& j, const char* key) {
             r.subtitle = type;
             if (rarity != "none") r.subtitle += ", " + rarity;
             if (!attune.empty()) r.subtitle += " (" + attune + ")";
-            if (const int value = num(i, "value"); value > 0)
+            if (const int value = jsonInt(i, "value"); value > 0)
                 r.facts.emplace_back("Value", value >= 100 ? std::to_string(value / 100) + " gp"
                                                            : std::to_string(value) + " cp");
             if (i.contains("weight")) r.facts.emplace_back("Weight", i["weight"].dump() + " lb.");
             if (i.contains("dmg1"))
-                r.facts.emplace_back("Damage", str(i, "dmg1") +
-                                                   (i.contains("dmg2") ? " (" + str(i, "dmg2") + " versatile)" : ""));
-            if (i.contains("ac")) r.facts.emplace_back("Armor Class", std::to_string(num(i, "ac")));
+                r.facts.emplace_back("Damage",
+                                     jsonText(i, "dmg1") +
+                                         (i.contains("dmg2") ? " (" + jsonText(i, "dmg2") + " versatile)" : ""));
+            if (i.contains("ac")) r.facts.emplace_back("Armor Class", std::to_string(jsonInt(i, "ac")));
             r.filters["rarity"] = rarity;
             r.filters["type"] = type;
             r.filters["attunement"] = attune.empty() ? "No attunement" : "Requires attunement";
@@ -544,20 +536,20 @@ void addSimple(ReferenceData& data, const json& j, const char* key, RefKind kind
             std::vector<std::string> times;
             for (const auto& t : e["time"])
                 times.push_back(t.is_string() ? t.get<std::string>()
-                                              : std::to_string(num(t, "number", 1)) + " " + str(t, "unit"));
+                                              : std::to_string(jsonInt(t, "number", 1)) + " " + jsonText(t, "unit"));
             r.facts.emplace_back("Time", join(times, " or "));
         }
         if (kind == RefKind::Rule) {
             static const std::map<std::string, std::string> types = {
                 {"C", "Core rule"}, {"O", "Optional rule"}, {"V", "Variant rule"}, {"VO", "Variant optional rule"}};
-            const auto it = types.find(str(e, "ruleType"));
+            const auto it = types.find(jsonText(e, "ruleType"));
             r.subtitle = it == types.end() ? "Rule" : it->second;
             r.filters["type"] = r.subtitle;
         }
         if (kind == RefKind::Feat) {
             static const std::map<std::string, std::string> categories = {
                 {"G", "General"}, {"O", "Origin"}, {"FS", "Fighting Style"}, {"EB", "Epic Boon"}, {"D", "Dragonmark"}};
-            const std::string c = str(e, "category");
+            const std::string c = jsonText(e, "category");
             const auto it = categories.find(c.substr(0, c.find(':')));
             r.subtitle = (it == categories.end() ? std::string("Feat") : it->second + " feat");
             r.filters["category"] = it == categories.end() ? "Other" : it->second;
@@ -565,7 +557,8 @@ void addSimple(ReferenceData& data, const json& j, const char* key, RefKind kind
                 std::vector<std::string> pre;
                 const json& p = e["prerequisite"][0];
                 if (p.contains("level"))
-                    pre.push_back("Level " + (p["level"].is_number() ? p["level"].dump() : str(p["level"], "level")));
+                    pre.push_back("Level " +
+                                  (p["level"].is_number() ? p["level"].dump() : jsonText(p["level"], "level")));
                 if (p.contains("ability") && p["ability"].is_array()) {
                     // [{"str": 13}, {"con": 13}] is "Strength or Constitution 13+".
                     std::vector<std::string> names;
@@ -586,7 +579,7 @@ void addSimple(ReferenceData& data, const json& j, const char* key, RefKind kind
                 const auto names = [&p](const char* key, const char* fallback) {
                     std::vector<std::string> out;
                     for (const auto& x : p.value(key, json::array())) {
-                        std::string n = x.is_string() ? x.get<std::string>() : x.is_object() ? str(x, "name") : "";
+                        std::string n = x.is_string() ? x.get<std::string>() : x.is_object() ? jsonText(x, "name") : "";
                         n = n.substr(0, n.find('|'));
                         if (!n.empty()) out.push_back(capitalize(n));
                     }
@@ -624,7 +617,8 @@ void addSimple(ReferenceData& data, const json& j, const char* key, RefKind kind
                         for (const auto& k : choose["from"])
                             if (k.is_string()) from.push_back(abilityName(k.get<std::string>()));
                         if (!from.empty())
-                            parts.push_back("+" + std::to_string(num(choose, "amount", 1)) + " " + join(from, " or "));
+                            parts.push_back("+" + std::to_string(jsonInt(choose, "amount", 1)) + " " +
+                                            join(from, " or "));
                     }
                     if (!parts.empty() && a.contains("max")) parts.back() += " (up to " + a["max"].dump() + ")";
                 }
@@ -705,7 +699,7 @@ void raceFacts(RefEntry& r, const json& e) {
     }
     if (e.contains("speed")) {
         const json& s = e["speed"];
-        std::string speed = s.is_number() ? s.dump() + " ft." : std::to_string(num(s, "walk", 30)) + " ft.";
+        std::string speed = s.is_number() ? s.dump() + " ft." : std::to_string(jsonInt(s, "walk", 30)) + " ft.";
         if (s.is_object())
             for (const char* other : {"fly", "swim", "climb"})
                 if (s.contains(other) && s[other].is_number())
@@ -751,17 +745,17 @@ void addRaces(ReferenceData& data, const json& j) {
         if (!r.name.empty()) data.entries.push_back(std::move(r));
     }
     for (const auto& s : j.value("subrace", json::array())) {
-        const std::string sub = str(s, "name");
+        const std::string sub = jsonText(s, "name");
         if (sub.empty()) continue;
-        const auto parent = byKey.find(toLower(str(s, "raceName") + "|" + str(s, "raceSource")));
+        const auto parent = byKey.find(toLower(jsonText(s, "raceName") + "|" + jsonText(s, "raceSource")));
         RefEntry r = baseEntry(RefKind::Race, s);
-        r.name = str(s, "raceName") + " (" + sub + ")";
-        r.subtitle = "Subrace of " + str(s, "raceName");
+        r.name = jsonText(s, "raceName") + " (" + sub + ")";
+        r.subtitle = "Subrace of " + jsonText(s, "raceName");
         if (parent != byKey.end()) {
             json raw = r.raw.empty() ? json::object() : json::parse(r.raw);
             const std::string parentRaw = rawOf(*parent->second);
             raw["_parent"] = parentRaw.empty() ? json::object() : json::parse(parentRaw);
-            raw["_parentSource"] = str(s, "raceSource");
+            raw["_parentSource"] = jsonText(s, "raceSource");
             r.raw = raw.dump();
             raceFacts(r, *parent->second);
             auto base =
@@ -800,16 +794,16 @@ std::string resourceText(const json& r) {
         if (steps.size() > 1) out += ")";
     }
     if (out.empty()) return "";
-    const std::string name = str(r, "name");
+    const std::string name = jsonText(r, "name");
     return "{@b " + (name.empty() ? std::string("Uses") : name) + ":} " + out + "; you regain all of them on a " +
-           (str(r, "rest") == "short" ? "short or long rest." : "long rest.");
+           (jsonText(r, "rest") == "short" ? "short or long rest." : "long rest.");
 }
 
 // A class or subclass feature as a "Level 3: Name" section (with its limited uses, if any).
 EntryNode featureNode(const json& f) {
     EntryNode n;
     n.kind = EntryNode::Kind::Section;
-    n.name = "Level " + std::to_string(num(f, "level")) + ": " + str(f, "name");
+    n.name = "Level " + std::to_string(jsonInt(f, "level")) + ": " + jsonText(f, "name");
     if (f.contains("entries")) n.children = nodesOf(f["entries"]);
     if (f.value("isClassFeatureVariant", false)) n.meta = json{{"optional", true}}.dump(); // Tasha's optional features
     if (f.contains("dndToolboxResource") && f["dndToolboxResource"].is_object()) {
@@ -833,7 +827,7 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
         RefEntry r = baseEntry(RefKind::Class, c);
         r.body.clear();
         const json hd = c.value("hd", json::object());
-        if (!hd.empty()) r.facts.emplace_back("Hit Die", "d" + std::to_string(num(hd, "faces", 8)));
+        if (!hd.empty()) r.facts.emplace_back("Hit Die", "d" + std::to_string(jsonInt(hd, "faces", 8)));
         std::vector<std::string> saves;
         for (const auto& p : c.value("proficiency", json::array()))
             if (p.is_string()) saves.push_back(abilityName(p.get<std::string>()));
@@ -845,7 +839,7 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
         if (!armor.empty()) r.facts.emplace_back("Armor", join(armor));
         if (!weapons.empty()) r.facts.emplace_back("Weapons", join(weapons));
         // Prepared spells: a formula (2014: "<$level$> + <$wis_mod$>") or a number per level (2024).
-        const std::string formula = str(c, "preparedSpells");
+        const std::string formula = jsonText(c, "preparedSpells");
         if (!formula.empty()) {
             const bool half = formula.find("/ 2") != std::string::npos;
             std::string ability;
@@ -919,25 +913,26 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
         // Features by level.
         std::vector<const json*> own;
         for (const auto& f : features)
-            if (str(f, "className") == r.name && str(f, "classSource") == r.source) own.push_back(&f);
+            if (jsonText(f, "className") == r.name && jsonText(f, "classSource") == r.source) own.push_back(&f);
         std::stable_sort(own.begin(), own.end(),
-                         [](const json* a, const json* b) { return num(*a, "level") < num(*b, "level"); });
+                         [](const json* a, const json* b) { return jsonInt(*a, "level") < jsonInt(*b, "level"); });
         for (const json* f : own) r.body.push_back(featureNode(*f));
         // Subclasses, folded.
         for (const auto& s : file.value("subclass", json::array())) {
-            if (str(s, "className") != r.name || str(s, "classSource") != r.source) continue;
+            if (jsonText(s, "className") != r.name || jsonText(s, "classSource") != r.source) continue;
             EntryNode sub;
             sub.kind = EntryNode::Kind::Section;
             sub.collapsible = true;
-            sub.name = str(s, "name") + " (" + str(s, "source") + ")";
-            sub.edition = editionOf(str(s, "edition"), str(s, "source"));
+            sub.name = jsonText(s, "name") + " (" + jsonText(s, "source") + ")";
+            sub.edition = editionOf(jsonText(s, "edition"), jsonText(s, "source"));
             std::vector<const json*> sf;
             for (const auto& f : subFeatures)
-                if (str(f, "className") == r.name && str(f, "subclassShortName") == str(s, "shortName") &&
-                    str(f, "subclassSource") == str(s, "source"))
+                if (jsonText(f, "className") == r.name &&
+                    jsonText(f, "subclassShortName") == jsonText(s, "shortName") &&
+                    jsonText(f, "subclassSource") == jsonText(s, "source"))
                     sf.push_back(&f);
             std::stable_sort(sf.begin(), sf.end(),
-                             [](const json* a, const json* b) { return num(*a, "level") < num(*b, "level"); });
+                             [](const json* a, const json* b) { return jsonInt(*a, "level") < jsonInt(*b, "level"); });
             for (const json* f : sf) sub.children.push_back(featureNode(*f));
             json meta = json::object();
             if (s.contains("casterProgression") && s["casterProgression"].is_string())
@@ -945,8 +940,8 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
             // The subclass's spells (domain, oath, specialist...): always prepared, by class level.
             if (s.contains("additionalSpells") && s["additionalSpells"].is_array()) {
                 meta["spells"] = s["additionalSpells"];
-                meta["short"] = str(s, "shortName");
-                meta["name"] = str(s, "name");
+                meta["short"] = jsonText(s, "shortName");
+                meta["name"] = jsonText(s, "name");
             }
             if (!meta.empty()) sub.meta = meta.dump();
             r.body.push_back(std::move(sub));
@@ -957,24 +952,25 @@ void addClasses(ReferenceData& data, const json& file, bool orphanSubclasses) {
     for (const auto& s : file.value("subclass", json::array())) {
         bool hasParent = false;
         for (const auto& c : file.value("class", json::array()))
-            hasParent =
-                hasParent || (str(c, "name") == str(s, "className") && str(c, "source") == str(s, "classSource"));
+            hasParent = hasParent || (jsonText(c, "name") == jsonText(s, "className") &&
+                                      jsonText(c, "source") == jsonText(s, "classSource"));
         if (hasParent) continue;
         RefEntry r = baseEntry(RefKind::Class, s);
         r.body.clear();
-        r.name = str(s, "className") + ": " + str(s, "name");
-        r.subtitle = "Subclass of " + str(s, "className");
+        r.name = jsonText(s, "className") + ": " + jsonText(s, "name");
+        r.subtitle = "Subclass of " + jsonText(s, "className");
         std::vector<const json*> sf;
         for (const auto& f : subFeatures)
-            if (str(f, "subclassShortName") == str(s, "shortName") && str(f, "subclassSource") == str(s, "source"))
+            if (jsonText(f, "subclassShortName") == jsonText(s, "shortName") &&
+                jsonText(f, "subclassSource") == jsonText(s, "source"))
                 sf.push_back(&f);
         std::stable_sort(sf.begin(), sf.end(),
-                         [](const json* a, const json* b) { return num(*a, "level") < num(*b, "level"); });
+                         [](const json* a, const json* b) { return jsonInt(*a, "level") < jsonInt(*b, "level"); });
         for (const json* f : sf) r.body.push_back(featureNode(*f));
-        r.filters["className"] = str(s, "className");
+        r.filters["className"] = jsonText(s, "className");
         if (s.contains("casterProgression") && s["casterProgression"].is_string())
             r.filters["caster"] = s["casterProgression"].get<std::string>();
-        if (!str(s, "name").empty()) data.entries.push_back(std::move(r));
+        if (!jsonText(s, "name").empty()) data.entries.push_back(std::move(r));
     }
 }
 
@@ -998,10 +994,10 @@ void loadQuickReference(ReferenceData& data, const std::string& dir) {
         const json sections = j->value("data", json::object()).value(key, json::array());
         for (std::size_t i = 0; i < sections.size(); ++i) {
             const std::string section =
-                prefix + (i < contents.size() ? str(contents[i], "name") : "Section " + std::to_string(i + 1));
+                prefix + (i < contents.size() ? jsonText(contents[i], "name") : "Section " + std::to_string(i + 1));
             ++order;
             for (const auto& e : sections[i].value("entries", json::array())) {
-                if (!e.is_object() || str(e, "name").empty()) continue;
+                if (!e.is_object() || jsonText(e, "name").empty()) continue;
                 RefEntry r = baseEntry(RefKind::QuickRef, e);
                 if (r.source.empty()) r.source = "PHB";
                 r.section = section;
@@ -1207,10 +1203,10 @@ void addOptionalFeatures(ReferenceData& data, const json& j) {
     if (!j.contains("optionalfeature") || !j["optionalfeature"].is_array()) return;
     json list = data.optionalFeaturesJson.empty() ? json::array() : json::parse(data.optionalFeaturesJson);
     for (const auto& o : j["optionalfeature"]) {
-        if (!o.is_object() || str(o, "name").empty()) continue;
-        list.push_back({{"name", str(o, "name")},
-                        {"source", str(o, "source")},
-                        {"edition", editionOf(str(o, "edition"), str(o, "source"))},
+        if (!o.is_object() || jsonText(o, "name").empty()) continue;
+        list.push_back({{"name", jsonText(o, "name")},
+                        {"source", jsonText(o, "source")},
+                        {"edition", editionOf(jsonText(o, "edition"), jsonText(o, "source"))},
                         {"types", o.value("featureType", json::array())},
                         {"pre", o.value("prerequisite", json())},
                         {"text", o.contains("entries") ? nodesMarkdown(nodesOf(o["entries"])) : std::string()}});

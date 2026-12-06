@@ -26,6 +26,12 @@ bool equalsIgnoreCase(const std::string& a, const std::string& b) {
            std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) { return lowerChar(x) == lowerChar(y); });
 }
 
+bool startsWith(const std::string& s, const std::string& prefix) { return s.rfind(prefix, 0) == 0; }
+
+bool endsWith(const std::string& s, const std::string& suffix) {
+    return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
 bool containsIgnoreCase(const std::string& text, const std::string& query) {
     if (query.empty()) return true;
     return toLower(text).find(toLower(query)) != std::string::npos;

@@ -1,4 +1,5 @@
 #include "core/player_sheet.h"
+#include "core/clock.h"
 
 #include "core/campaign.h"
 #include "core/character.h"
@@ -671,19 +672,6 @@ std::string describeChanges(const json& before, const json& after, std::vector<s
     return out;
 }
 
-std::string nowText() {
-    const std::time_t t = std::time(nullptr);
-    std::tm tm{};
-#ifdef _WIN32
-    localtime_s(&tm, &t);
-#else
-    localtime_r(&t, &tm);
-#endif
-    char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M", &tm);
-    return buffer;
-}
-
 } // namespace
 
 bool recordPlayerChange(Character& c, const Character& before, std::string* summary) {
@@ -694,7 +682,7 @@ bool recordPlayerChange(Character& c, const Character& before, std::string* summ
     if (keys.empty()) return false;
     json old = json::object();
     for (const auto& k : keys) old[k] = was.contains(k) ? was[k] : json();
-    c.playerChanges.push_back({nowText(), text, old.dump()});
+    c.playerChanges.push_back({localTimeText("%Y-%m-%d %H:%M"), text, old.dump()});
     if (c.playerChanges.size() > Character::kMaxPlayerChanges) c.playerChanges.erase(c.playerChanges.begin());
     if (summary) *summary = text;
     return true;
@@ -1399,7 +1387,7 @@ bool saveSnapshot(const Character& c, const std::string& label, const std::strin
         if (error) *error = "save the character first";
         return false;
     }
-    const std::string when = time.empty() ? nowText() : time;
+    const std::string when = time.empty() ? localTimeText("%Y-%m-%d %H:%M") : time;
     std::string stamp = when; // "2026-12-05 21:40" -> "2026-12-05 2140" (no ':' in file names)
     stamp.erase(std::remove(stamp.begin(), stamp.end(), ':'), stamp.end());
     std::string name = safeNoteName(stamp + " " + (label.empty() ? std::string("Snapshot") : label));

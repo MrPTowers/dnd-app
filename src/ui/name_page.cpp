@@ -1,4 +1,5 @@
 #include "core/campaign.h"
+#include "core/clock.h"
 #include "core/config.h"
 #include "core/names.h"
 #include "core/note.h"
@@ -180,19 +181,6 @@ NpcNoteDialog& npcDialog() {
     return d;
 }
 
-std::string todayDate() {
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[16];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
-    return buffer;
-}
-
 void OpenNpcDialog(const std::string& name, const std::vector<std::string>& lines = {},
                    const std::vector<std::pair<std::string, std::string>>& properties = {}) {
     const dnd::VaultIndex& vault = vaultStore().index();
@@ -253,7 +241,7 @@ void DrawNpcDialog(ToolContext& ctx) {
     if (ui::PrimaryButton("Create note")) {
         std::string text = "---\ntags:\n  - npc\n---\n# " + title + "\n";
         if (!d.templatePath.empty())
-            if (const auto tpl = vault.text(d.templatePath)) text = dnd::applyTemplate(*tpl, title, todayDate());
+            if (const auto tpl = vault.text(d.templatePath)) text = dnd::applyTemplate(*tpl, title, dnd::todayDate());
         if (!d.properties.empty() || !d.lines.empty()) {
             dnd::Note note = dnd::Note::parse(text);
             for (const auto& [key, value] : d.properties)

@@ -1,4 +1,5 @@
 #include "core/names.h"
+#include "core/text.h"
 
 #include <algorithm>
 #include <array>
@@ -9,18 +10,6 @@
 namespace dnd {
 
 namespace {
-std::string trim(const std::string& s) {
-    const auto first = s.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return "";
-    const auto last = s.find_last_not_of(" \t\r\n");
-    return s.substr(first, last - first + 1);
-}
-
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
 void appendCsv(std::vector<std::string>& out, const std::string& csv) {
     std::stringstream ss(csv);
     std::string item;
@@ -62,7 +51,7 @@ std::vector<NameTable> parseNameTables(std::istream& in) {
         NameTable& t = sec.table;
         const auto colon = line.find(':');
         if (colon != std::string::npos) {
-            const std::string category = lower(trim(line.substr(0, colon)));
+            const std::string category = toLower(trim(line.substr(0, colon)));
             if (category == "masculine")
                 current = &t.masculine;
             else if (category == "feminine")
@@ -81,7 +70,7 @@ std::vector<NameTable> parseNameTables(std::istream& in) {
     }
 
     // Races in order, each followed by its variants ("variants:" order, then other variant sections).
-    auto same = [](const std::string& a, const std::string& b) { return lower(a) == lower(b); };
+    auto same = [](const std::string& a, const std::string& b) { return toLower(a) == toLower(b); };
     std::vector<NameTable> tables;
     for (const Section& race : sections) {
         if (!race.table.variant.empty()) continue;
@@ -125,7 +114,7 @@ std::vector<std::string> nameRaces(const std::vector<NameTable>& tables) {
 std::vector<const NameTable*> raceTables(const std::vector<NameTable>& tables, const std::string& race) {
     std::vector<const NameTable*> out;
     for (const auto& t : tables)
-        if (lower(t.race) == lower(race)) out.push_back(&t);
+        if (toLower(t.race) == toLower(race)) out.push_back(&t);
     return out;
 }
 
@@ -136,10 +125,10 @@ const NameTable* findNameTable(const std::vector<NameTable>& tables, const std::
         if (variant.empty())
             return ofRace[static_cast<std::size_t>(rng.uniform(0, static_cast<int>(ofRace.size()) - 1))];
         for (const NameTable* t : ofRace)
-            if (lower(t->variant) == lower(variant)) return t;
+            if (toLower(t->variant) == toLower(variant)) return t;
     }
     for (const auto& t : tables)
-        if (lower(t.ancestry) == lower(race)) return &t;
+        if (toLower(t.ancestry) == toLower(race)) return &t;
     return nullptr;
 }
 

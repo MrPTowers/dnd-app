@@ -1,4 +1,5 @@
 #include "core/config.h"
+#include "core/text.h"
 
 #include <cstdlib>
 #include <filesystem>
@@ -14,15 +15,6 @@
 #endif
 
 namespace dnd {
-
-namespace {
-std::string trim(const std::string& s) {
-    const auto first = s.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return "";
-    const auto last = s.find_last_not_of(" \t\r\n");
-    return s.substr(first, last - first + 1);
-}
-} // namespace
 
 namespace {
 std::string executableDir() {

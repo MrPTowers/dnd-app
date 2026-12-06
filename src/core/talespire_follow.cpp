@@ -7,14 +7,6 @@
 
 namespace dnd {
 
-namespace {
-std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-} // namespace
-
 std::string cleanCreatureName(const std::string& name) {
     std::string out;
     bool inTag = false;
@@ -64,10 +56,10 @@ FollowResult followTaleSpire(std::vector<Combatant>& combatants, const std::vect
             }
     for (std::size_t q = 0; q < queue.size(); ++q) {
         if (linked[q] >= 0) continue;
-        const std::string name = lower(queue[q].name);
+        const std::string name = toLower(queue[q].name);
         for (std::size_t i = 0; i < combatants.size(); ++i)
             if (!used[i] && combatants[i].taleSpireId.empty() && !combatants[i].isLair &&
-                lower(combatants[i].name) == name) {
+                toLower(combatants[i].name) == name) {
                 used[i] = true;
                 linked[q] = static_cast<int>(i);
                 combatants[i].taleSpireId = queue[q].id;

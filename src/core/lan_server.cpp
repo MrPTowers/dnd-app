@@ -1,5 +1,6 @@
 #include "core/lan_server.h"
 #include "core/level_up.h"
+#include "core/text.h"
 
 #include "core/log.h"
 #include "core/player_sheet.h"
@@ -105,14 +106,8 @@ std::string localIpAddress() {
 }
 
 namespace {
-std::string lowercase(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-
 bool isChunked(const std::string& head) {
-    return lowercase(head).find("\r\ntransfer-encoding: chunked") != std::string::npos;
+    return toLower(head).find("\r\ntransfer-encoding: chunked") != std::string::npos;
 }
 
 // Decodes a chunked body; nullopt while it's incomplete.
@@ -143,7 +138,7 @@ std::string httpRequestBody(const std::string& request) {
 namespace {
 // Content-Length from a request head (0 if missing).
 std::size_t contentLength(const std::string& head) {
-    const std::string lower = lowercase(head);
+    const std::string lower = toLower(head);
     const auto at = lower.find("\r\ncontent-length:");
     if (at == std::string::npos) return 0;
     return static_cast<std::size_t>(std::strtoul(lower.c_str() + at + 17, nullptr, 10));

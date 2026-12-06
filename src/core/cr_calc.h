@@ -43,7 +43,8 @@ int estimateDamagePerRound(const Monster& m);
 int estimateAttackBonus(const Monster& m);
 int estimateSaveDc(const Monster& m);
 
-// A bestiary monster as an editable stat block (5etools tags turned into plain text).
-Statblock statblockFromMonster(const Monster& m);
+// A bestiary monster as an editable stat block. Feature text joins its paragraphs, with 5etools tags turned into
+// plain text, or kept with keepTags (the homebrew workshop's monster form).
+Statblock statblockFromMonster(const Monster& m, bool keepTags = false);
 
 } // namespace dnd

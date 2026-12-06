@@ -1,4 +1,5 @@
 #include "core/collections.h"
+#include "core/json_util.h"
 
 #include "core/ability_scores.h"
 #include "core/bestiary.h"
@@ -14,11 +15,6 @@ namespace dnd {
 using nlohmann::json;
 
 namespace {
-
-std::string str(const json& j, const char* key) {
-    const auto it = j.find(key);
-    return it != j.end() && it->is_string() ? it->get<std::string>() : std::string();
-}
 
 const char* shareName(CollectionShare s) {
     switch (s) {
@@ -63,10 +59,10 @@ std::vector<Collection> parseCollections(const std::string& text, std::string* e
     for (const auto& c : j["collections"]) {
         if (!c.is_object()) continue;
         Collection col;
-        col.id = str(c, "id");
-        col.name = str(c, "name");
+        col.id = jsonString(c, "id");
+        col.name = jsonString(c, "name");
         if (col.name.empty()) continue;
-        const std::string share = str(c, "share");
+        const std::string share = jsonString(c, "share");
         col.share = share == "everyone" ? CollectionShare::Everyone
                     : share == "some"   ? CollectionShare::Some
                                         : CollectionShare::Nobody;
@@ -74,7 +70,7 @@ std::vector<Collection> parseCollections(const std::string& text, std::string* e
             if (n.is_string() && !n.get<std::string>().empty()) col.sharedWith.push_back(n.get<std::string>());
         for (const auto& e : c.value("entries", json::array())) {
             if (!e.is_object()) continue;
-            col.add({str(e, "kind"), str(e, "name"), str(e, "source")});
+            col.add({jsonString(e, "kind"), jsonString(e, "name"), jsonString(e, "source")});
         }
         if (col.id.empty() || ids.count(col.id)) col.id = newCollectionId(out);
         ids.insert(col.id);

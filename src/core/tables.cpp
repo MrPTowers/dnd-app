@@ -1,4 +1,5 @@
 #include "core/tables.h"
+#include "core/markdown_table.h"
 
 #include "core/bestiary.h"
 #include "core/dice_roller.h"
@@ -17,33 +18,6 @@ namespace dnd {
 using nlohmann::json;
 
 namespace {
-
-std::vector<std::string> cellsOf(const std::string& line) {
-    std::vector<std::string> cells;
-    std::string t = trim(line);
-    if (t.empty() || t.front() != '|') return cells;
-    std::string cell;
-    for (std::size_t i = 1; i < t.size(); ++i) {
-        if (t[i] == '\\' && i + 1 < t.size() && t[i + 1] == '|') {
-            cell += '|';
-            ++i;
-        } else if (t[i] == '|') {
-            cells.push_back(trim(cell));
-            cell.clear();
-        } else {
-            cell += t[i];
-        }
-    }
-    if (!trim(cell).empty()) cells.push_back(trim(cell));
-    return cells;
-}
-
-bool isSeparator(const std::vector<std::string>& cells) {
-    if (cells.empty()) return false;
-    for (const auto& c : cells)
-        if (c.empty() || c.find_first_not_of("-: ") != std::string::npos) return false;
-    return true;
-}
 
 // "d8", "1d100", "{@dice d20}" -> sides; 0 if not a die header.
 int dieOf(const std::string& header) {
@@ -241,13 +215,13 @@ std::vector<RandomTable> parseMarkdownTables(const std::string& markdown, const 
             heading = trim(t.substr(t.find_first_not_of('#')));
             continue;
         }
-        const auto cells = cellsOf(t);
+        const auto cells = tableRowCells(t);
         if (!cells.empty()) {
             finishList();
             if (!inTable) {
                 inTable = true;
                 header = cells;
-            } else if (!isSeparator(cells)) {
+            } else if (!isTableSeparator(cells)) {
                 rows.push_back(cells);
             }
             continue;

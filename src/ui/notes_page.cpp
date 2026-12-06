@@ -1,6 +1,7 @@
 // Notes page: browse, search and read the Obsidian vault (and create notes for missing links).
 
 #include "core/campaign.h"
+#include "core/clock.h"
 #include "core/handout.h"
 #include "core/note.h"
 #include "core/statblock.h"
@@ -111,19 +112,6 @@ std::string urlEncode(const std::string& text) {
         }
     }
     return out;
-}
-
-std::string today() {
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[16];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
-    return buffer;
 }
 
 std::vector<const dnd::VaultNote*> templates(const dnd::VaultIndex& vault) {
@@ -313,7 +301,7 @@ void DrawCreateDialog(VaultStore& store) {
     if (ui::PrimaryButton("Create")) {
         std::string text = "# " + name + "\n";
         if (!s.createTemplate.empty())
-            if (const auto tpl = vault.text(s.createTemplate)) text = dnd::applyTemplate(*tpl, name, today());
+            if (const auto tpl = vault.text(s.createTemplate)) text = dnd::applyTemplate(*tpl, name, dnd::todayDate());
         std::string error;
         if (dnd::writeFileAtomic(vault.absolutePath(rel), text, &error)) {
             Toast("Created " + rel, ToastKind::Success);

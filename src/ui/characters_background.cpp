@@ -1,5 +1,6 @@
 // Characters page: the Background and Notes tabs.
 
+#include "core/clock.h"
 #include "ui/characters_page_internal.h"
 
 #include "ui/theme.h"
@@ -150,15 +151,7 @@ void DrawNotes(SheetState& s, dnd::Character& c) {
     ImGui::SameLine();
     ui::WrapText(p.textMuted, "the player's dated entries (they write them on their page)");
     if (ui::IconButton(ICON_FA_PLUS, "New entry")) {
-        const std::time_t t = std::time(nullptr);
-        std::tm local{};
-#if defined(_WIN32)
-        localtime_s(&local, &t);
-#else
-        localtime_r(&t, &local);
-#endif
-        char date[16];
-        std::strftime(date, sizeof(date), "%Y-%m-%d", &local);
+        const std::string date = dnd::todayDate();
         c.journal.push_back({date, "New entry", ""});
         markDirty(s);
     }

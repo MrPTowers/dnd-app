@@ -1,5 +1,7 @@
 #include "core/monster_form.h"
 
+#include "core/cr_calc.h"
+
 #include "core/text.h"
 
 #include <cctype>
@@ -11,17 +13,6 @@ namespace dnd {
 using nlohmann::json;
 
 namespace {
-
-Statblock::Features features(const std::vector<MonsterFeature>& in) {
-    Statblock::Features out;
-    out.reserve(in.size());
-    for (const auto& f : in) {
-        std::string text;
-        for (const auto& p : f.text) text += (text.empty() ? "" : " ") + p;
-        out.emplace_back(f.name, text);
-    }
-    return out;
-}
 
 // "a, b; c" -> ["a", "b", "c"]; "" and dashes -> [].
 json list(const std::string& text, bool lower) {
@@ -53,31 +44,7 @@ int modifier(int score) { return score / 2 - 5; }
 
 } // namespace
 
-Statblock monsterForm(const Monster& m) {
-    Statblock s;
-    s.name = m.name;
-    s.armorClass = m.armorClass;
-    s.hitPoints = m.hitPoints;
-    s.hitDice = m.hitDice;
-    s.initiativeModifier = m.initiativeBonus;
-    s.stats = m.stats;
-    s.challenge = m.challenge;
-    s.sizeType = m.sizeType;
-    s.alignment = m.alignment;
-    s.speed = m.speed;
-    s.senses = m.senses;
-    s.languages = m.languages;
-    s.resistances = m.resistText;
-    s.immunities = m.immuneText;
-    s.vulnerabilities = m.vulnerableText;
-    s.conditionImmunities = m.conditionImmune;
-    s.traits = features(m.traits);
-    s.actions = features(m.actions);
-    s.bonusActions = features(m.bonusActions);
-    s.reactions = features(m.reactions);
-    s.legendary = features(m.legendary);
-    return s;
-}
+Statblock monsterForm(const Monster& m) { return statblockFromMonster(m, true); }
 
 std::optional<Statblock> monsterFormFromJson(const json& raw) {
     if (!raw.is_object() || !raw.contains("name")) return std::nullopt;

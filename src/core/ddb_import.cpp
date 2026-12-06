@@ -1,4 +1,5 @@
 #include "core/ddb_import.h"
+#include "core/json_util.h"
 
 #include "core/campaign.h"
 #include "core/text.h"
@@ -27,26 +28,9 @@ void addSpellOnce(Character& c, const CharacterSpell& spell) {
 
 const char* const kAbilityNames[6] = {"strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"};
 
-std::string str(const json& j, const char* key) {
-    return j.is_object() && j.contains(key) && j[key].is_string() ? j[key].get<std::string>() : "";
-}
-int num(const json& j, const char* key, int fallback = 0) {
-    if (!j.is_object() || !j.contains(key)) return fallback;
-    const json& v = j[key];
-    if (v.is_number_integer()) return v.get<int>();
-    if (v.is_number()) return static_cast<int>(v.get<double>());
-    return fallback;
-}
-bool flag(const json& j, const char* key) {
-    return j.is_object() && j.contains(key) && j[key].is_boolean() && j[key].get<bool>();
-}
 const json& field(const json& j, const char* key) {
     static const json null;
     return j.is_object() && j.contains(key) ? j[key] : null;
-}
-std::string lower(std::string s) {
-    for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
 }
 std::string signedText(int v) { return (v >= 0 ? "+" : "") + std::to_string(v); }
 int abilityMod(int score) { return score >= 10 ? (score - 10) / 2 : -((11 - score) / 2); }
@@ -95,7 +79,7 @@ namespace {
 // A <table>...</table> (the inner HTML) as a markdown table: one row per <tr>, cells from <td>/<th>
 // as one line each, a separator after the first row. A <caption> becomes a bold line above it.
 std::string htmlTableToMarkdown(const std::string& inner) {
-    const std::string low = lower(inner);
+    const std::string low = toLower(inner);
     std::vector<std::vector<std::string>> rows;
     std::string caption;
     if (const auto c = low.find("<caption"); c != std::string::npos) {
@@ -154,12 +138,12 @@ std::string ddbHtmlToText(const std::string& html) {
         if (c == '<') {
             const auto end = html.find('>', i);
             if (end == std::string::npos) break;
-            std::string tag = lower(html.substr(i + 1, end - i - 1));
+            std::string tag = toLower(html.substr(i + 1, end - i - 1));
             const bool closing = !tag.empty() && tag[0] == '/';
             if (closing) tag.erase(0, 1);
             tag = tag.substr(0, tag.find_first_of(" /"));
             if (tag == "table" && !closing) { // the whole table at once, as markdown
-                const auto close = lower(html).find("</table>", end);
+                const auto close = toLower(html).find("</table>", end);
                 const std::size_t stop = close == std::string::npos ? html.size() : close;
                 out += htmlTableToMarkdown(html.substr(end + 1, stop - end - 1));
                 i = close == std::string::npos ? html.size() : close + 8;
@@ -239,18 +223,18 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     }
 
     Character c;
-    c.name = str(d, "name");
-    c.player = str(d, "username");
+    c.name = jsonString(d, "name");
+    c.player = jsonString(d, "username");
     if (d.contains("id") && d["id"].is_number_integer()) c.ddbId = std::to_string(d["id"].get<long long>());
-    c.species = str(field(d, "race"), "fullName");
-    c.background = str(field(field(d, "background"), "definition"), "name");
+    c.species = jsonString(field(d, "race"), "fullName");
+    c.background = jsonString(field(field(d, "background"), "definition"), "name");
     static const char* const alignments[] = {
         "",        "Lawful Good",     "Neutral Good", "Chaotic Good", "Lawful Neutral",
         "Neutral", "Chaotic Neutral", "Lawful Evil",  "Neutral Evil", "Chaotic Evil"};
-    const int alignment = num(d, "alignmentId");
+    const int alignment = jsonInt(d, "alignmentId");
     if (alignment > 0 && alignment < 10) c.alignment = alignments[alignment];
-    c.experience = num(d, "currentXp");
-    c.portrait = str(field(d, "decorations"), "avatarUrl");
+    c.experience = jsonInt(d, "currentXp");
+    c.portrait = jsonString(field(d, "decorations"), "avatarUrl");
 
     // Classes (the starting class first, as DDB lists it).
     std::map<long long, std::string> classById;
@@ -260,20 +244,21 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     for (const json& k : field(d, "classes")) {
         const json& def = field(k, "definition");
         CharacterClass cc;
-        cc.name = str(def, "name");
-        cc.subclass = str(field(k, "subclassDefinition"), "name");
-        cc.level = std::clamp(num(k, "level", 1), 1, 20);
-        cc.hitDie = num(def, "hitDice", 8);
-        cc.hitDiceUsed = std::clamp(num(k, "hitDiceUsed"), 0, cc.level);
+        cc.name = jsonString(def, "name");
+        cc.subclass = jsonString(field(k, "subclassDefinition"), "name");
+        cc.level = std::clamp(jsonInt(k, "level", 1), 1, 20);
+        cc.hitDie = jsonInt(def, "hitDice", 8);
+        cc.hitDiceUsed = std::clamp(jsonInt(k, "hitDiceUsed"), 0, cc.level);
         if (field(k, "id").is_number_integer()) classById[k["id"].get<long long>()] = cc.name;
         for (const json& f : field(k, "classFeatures"))
-            (flag(k, "isStartingClass") ? startingClassFeatures : otherClassFeatures)
-                .insert(num(field(f, "definition"), "id"));
+            (jsonFlag(k, "isStartingClass") ? startingClassFeatures : otherClassFeatures)
+                .insert(jsonInt(field(f, "definition"), "id"));
         for (const json& s : field(def, "sources"))
-            if (num(s, "sourceId") == 145 || num(s, "sourceId") == 148) c.edition = 2024; // 2024 PHB / free rules
-        if (spellAbility < 0 && flag(def, "canCastSpells") && num(def, "spellCastingAbilityId") > 0)
-            spellAbility = num(def, "spellCastingAbilityId") - 1;
-        if (flag(k, "isStartingClass"))
+            if (jsonInt(s, "sourceId") == 145 || jsonInt(s, "sourceId") == 148)
+                c.edition = 2024; // 2024 PHB / free rules
+        if (spellAbility < 0 && jsonFlag(def, "canCastSpells") && jsonInt(def, "spellCastingAbilityId") > 0)
+            spellAbility = jsonInt(def, "spellCastingAbilityId") - 1;
+        if (jsonFlag(k, "isStartingClass"))
             c.classes.insert(c.classes.begin(), cc);
         else
             c.classes.push_back(cc);
@@ -285,8 +270,8 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     std::set<int> activeItems;
     for (const json& i : field(d, "inventory")) {
         const json& def = field(i, "definition");
-        if (flag(i, "equipped") && (!flag(def, "canAttune") || flag(i, "isAttuned")))
-            activeItems.insert(num(def, "id"));
+        if (jsonFlag(i, "equipped") && (!jsonFlag(def, "canAttune") || jsonFlag(i, "isAttuned")))
+            activeItems.insert(jsonInt(def, "id"));
     }
 
     // Modifiers that apply.
@@ -294,14 +279,14 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     for (const auto& [group, list] : field(d, "modifiers").items()) {
         if (!list.is_array()) continue;
         for (const json& m : list) {
-            Modifier mod{str(m, "type"),
-                         str(m, "subType"),
-                         str(m, "friendlySubtypeName"),
-                         num(m, "fixedValue", num(m, "value")),
-                         num(m, "componentId"),
+            Modifier mod{jsonString(m, "type"),
+                         jsonString(m, "subType"),
+                         jsonString(m, "friendlySubtypeName"),
+                         jsonInt(m, "fixedValue", jsonInt(m, "value")),
+                         jsonInt(m, "componentId"),
                          group,
                          ""};
-            mod.restriction = str(m, "restriction");
+            mod.restriction = jsonString(m, "restriction");
             if (group == "item" && !activeItems.count(mod.componentId)) continue;
             // A class taken later in a multiclass grants only some of its proficiencies.
             if (group == "class" && m.contains("availableToMulticlass") && m["availableToMulticlass"].is_boolean() &&
@@ -323,11 +308,11 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         int base = 10, bonus = 0;
         std::optional<int> override;
         for (const json& s : field(d, "stats"))
-            if (num(s, "id") == static_cast<int>(i) + 1) base = num(s, "value", 10);
+            if (jsonInt(s, "id") == static_cast<int>(i) + 1) base = jsonInt(s, "value", 10);
         for (const json& s : field(d, "bonusStats"))
-            if (num(s, "id") == static_cast<int>(i) + 1) bonus = num(s, "value", 0);
+            if (jsonInt(s, "id") == static_cast<int>(i) + 1) bonus = jsonInt(s, "value", 0);
         for (const json& s : field(d, "overrideStats"))
-            if (num(s, "id") == static_cast<int>(i) + 1 && s["value"].is_number()) override = num(s, "value");
+            if (jsonInt(s, "id") == static_cast<int>(i) + 1 && s["value"].is_number()) override = jsonInt(s, "value");
         int score = base + bonus + sumBonus(std::string(kAbilityNames[i]) + "-score");
         for (const auto& m : mods)
             if (m.type == "set" && m.subType == std::string(kAbilityNames[i]) + "-score")
@@ -338,13 +323,13 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     // Proficiencies.
     std::set<std::string> skillSlugs;
     for (const auto& s : characterSkills()) {
-        std::string slug = lower(s.name);
+        std::string slug = toLower(s.name);
         std::replace(slug.begin(), slug.end(), ' ', '-');
         skillSlugs.insert(slug);
     }
     const auto skillName = [](const std::string& slug) {
         for (const auto& s : characterSkills()) {
-            std::string n = lower(s.name);
+            std::string n = toLower(s.name);
             std::replace(n.begin(), n.end(), ' ', '-');
             if (n == slug) return std::string(s.name);
         }
@@ -413,8 +398,8 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         }
     }
     for (const json& p : field(d, "customProficiencies")) {
-        const std::string name = str(p, "name");
-        const int type = num(p, "type"); // 1 skill, 2 tool, 3 language, 4 armor, 5 weapon
+        const std::string name = jsonString(p, "name");
+        const int type = jsonInt(p, "type"); // 1 skill, 2 tool, 3 language, 4 armor, 5 weapon
         if (type == 3)
             addUnique(c.languages, name);
         else if (type == 4)
@@ -423,12 +408,12 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             addUnique(c.weaponProficiencies, name);
         else if (type == 2)
             addUnique(c.toolProficiencies, name);
-        else if (type == 1 && !skillName(lower(name)).empty())
-            setSkill(skillName(lower(name)), 1);
+        else if (type == 1 && !skillName(toLower(name)).empty())
+            setSkill(skillName(toLower(name)), 1);
     }
     for (const json& s : field(d, "customSenses"))
-        if (num(s, "distance") > 0)
-            c.senses.push_back(str(s, "name") + " " + std::to_string(num(s, "distance")) + " ft.");
+        if (jsonInt(s, "distance") > 0)
+            c.senses.push_back(jsonString(s, "name") + " " + std::to_string(jsonInt(s, "distance")) + " ft.");
 
     const int level = c.level();
     const int prof = c.proficiencyBonus();
@@ -436,26 +421,26 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
 
     // Hit points.
     if (field(d, "overrideHitPoints").is_number()) {
-        c.maxHp = num(d, "overrideHitPoints");
+        c.maxHp = jsonInt(d, "overrideHitPoints");
     } else {
-        c.maxHp = num(d, "baseHitPoints", 1) + num(d, "bonusHitPoints") + mod(Con) * level +
+        c.maxHp = jsonInt(d, "baseHitPoints", 1) + jsonInt(d, "bonusHitPoints") + mod(Con) * level +
                   sumBonus("hit-points-per-level") * level + sumBonus("hit-points");
     }
     c.maxHp = std::max(1, c.maxHp);
-    c.hp = std::clamp(c.maxHp - num(d, "removedHitPoints"), 0, c.maxHp);
-    c.tempHp = std::max(0, num(d, "temporaryHitPoints"));
+    c.hp = std::clamp(c.maxHp - jsonInt(d, "removedHitPoints"), 0, c.maxHp);
+    c.tempHp = std::max(0, jsonInt(d, "temporaryHitPoints"));
 
     // Armor class from what's worn.
     int armorBase = 0, shield = 0;
     int armorType = 0; // 1 light, 2 medium, 3 heavy
     for (const json& i : field(d, "inventory")) {
         const json& def = field(i, "definition");
-        if (!flag(i, "equipped") || !def.contains("armorClass") || !def["armorClass"].is_number()) continue;
-        const int type = num(def, "armorTypeId");
+        if (!jsonFlag(i, "equipped") || !def.contains("armorClass") || !def["armorClass"].is_number()) continue;
+        const int type = jsonInt(def, "armorTypeId");
         if (type == 4)
-            shield = std::max(shield, num(def, "armorClass"));
-        else if (type >= 1 && type <= 3 && num(def, "armorClass") > armorBase) {
-            armorBase = num(def, "armorClass");
+            shield = std::max(shield, jsonInt(def, "armorClass"));
+        else if (type >= 1 && type <= 3 && jsonInt(def, "armorClass") > armorBase) {
+            armorBase = jsonInt(def, "armorClass");
             armorType = type;
         }
     }
@@ -474,24 +459,24 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     c.armorClass = ac + shield + sumBonus("armor-class");
 
     // Speed, initiative, passive Perception.
-    c.speed = num(field(field(field(d, "race"), "weightSpeeds"), "normal"), "walk", 30) + sumBonus("speed") +
+    c.speed = jsonInt(field(field(field(d, "race"), "weightSpeeds"), "normal"), "walk", 30) + sumBonus("speed") +
               sumBonus("speed-walking");
     if (const int bonus = sumBonus("initiative"); bonus != 0) c.initiativeOverride = c.initiative() + bonus;
     if (const int bonus = sumBonus("passive-perception"); bonus != 0)
         c.passivePerceptionOverride = c.passivePerception() + bonus;
 
     // Live state.
-    c.deathSaveSuccesses = num(field(d, "deathSaves"), "successCount");
-    c.deathSaveFailures = num(field(d, "deathSaves"), "failCount");
-    c.inspiration = flag(d, "inspiration");
+    c.deathSaveSuccesses = jsonInt(field(d, "deathSaves"), "successCount");
+    c.deathSaveFailures = jsonInt(field(d, "deathSaves"), "failCount");
+    c.inspiration = jsonFlag(d, "inspiration");
     static const char* const conditions[] = {
         "",          "Blinded",   "Charmed",   "Deafened", "Exhaustion", "Frightened", "Grappled", "Incapacitated",
         "Invisible", "Paralyzed", "Petrified", "Poisoned", "Prone",      "Restrained", "Stunned",  "Unconscious"};
     for (const json& cond : field(d, "conditions")) {
-        const int id = num(cond, "id");
+        const int id = jsonInt(cond, "id");
         if (id <= 0 || id > 15) continue;
         std::string name = conditions[id];
-        if (id == 4 && num(cond, "level") > 0) name += " " + std::to_string(num(cond, "level"));
+        if (id == 4 && jsonInt(cond, "level") > 0) name += " " + std::to_string(jsonInt(cond, "level"));
         c.conditions.push_back(name);
     }
 
@@ -500,7 +485,7 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         int casterLevel = 0, casterClasses = 0;
         std::string singleClass;
         for (const auto& k : c.classes) {
-            const std::string n = lower(k.name), sub = lower(k.subclass);
+            const std::string n = toLower(k.name), sub = toLower(k.subclass);
             int add = 0;
             if (n == "bard" || n == "cleric" || n == "druid" || n == "sorcerer" || n == "wizard")
                 add = k.level;
@@ -530,15 +515,15 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             c.slotsMax = standardSlots("wizard", std::min(casterLevel, 20), c.edition).slots;
         }
         for (const json& s : field(d, "spellSlots")) {
-            const int lvl = num(s, "level");
+            const int lvl = jsonInt(s, "level");
             if (lvl >= 1 && lvl <= 9) {
                 const auto idx = static_cast<std::size_t>(lvl - 1);
-                c.slotsMax[idx] = std::max(c.slotsMax[idx], num(s, "available"));
-                c.slotsUsed[idx] = std::clamp(num(s, "used"), 0, c.slotsMax[idx]);
+                c.slotsMax[idx] = std::max(c.slotsMax[idx], jsonInt(s, "available"));
+                c.slotsUsed[idx] = std::clamp(jsonInt(s, "used"), 0, c.slotsMax[idx]);
             }
         }
         for (const json& s : field(d, "pactMagic"))
-            if (num(s, "level") == c.pactLevel) c.pactUsed = std::clamp(num(s, "used"), 0, c.pactSlots);
+            if (jsonInt(s, "level") == c.pactLevel) c.pactUsed = std::clamp(jsonInt(s, "used"), 0, c.pactSlots);
     }
 
     // Spells.
@@ -548,10 +533,10 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         const std::string source = classById.count(classId) ? classById[classId] : "";
         for (const json& s : field(group, "spells")) {
             CharacterSpell spell;
-            spell.name = str(field(s, "definition"), "name");
-            spell.level = num(field(s, "definition"), "level");
-            spell.prepared = flag(s, "prepared") || spell.level == 0;
-            spell.alwaysPrepared = flag(s, "alwaysPrepared");
+            spell.name = jsonString(field(s, "definition"), "name");
+            spell.level = jsonInt(field(s, "definition"), "level");
+            spell.prepared = jsonFlag(s, "prepared") || spell.level == 0;
+            spell.alwaysPrepared = jsonFlag(s, "alwaysPrepared");
             spell.source = source;
             if (!spell.name.empty()) addSpellOnce(c, spell);
         }
@@ -560,8 +545,8 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         if (!list.is_array()) continue;
         for (const json& s : list) {
             CharacterSpell spell;
-            spell.name = str(field(s, "definition"), "name");
-            spell.level = num(field(s, "definition"), "level");
+            spell.name = jsonString(field(s, "definition"), "name");
+            spell.level = jsonInt(field(s, "definition"), "level");
             spell.prepared = true;
             spell.alwaysPrepared = true;
             spell.source = titleCase(group);
@@ -571,11 +556,11 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
 
     // Items, coins and weapon attacks.
     const auto proficientWith = [&c](const json& def) {
-        const int category = num(def, "categoryId"); // 1 simple, 2 martial
+        const int category = jsonInt(def, "categoryId"); // 1 simple, 2 martial
         for (const auto& p : c.weaponProficiencies) {
-            const std::string l = lower(p);
+            const std::string l = toLower(p);
             if ((category == 1 && l == "simple weapons") || (category == 2 && l == "martial weapons")) return true;
-            if (l == lower(str(def, "type")) || l == lower(str(def, "name"))) return true;
+            if (l == toLower(jsonString(def, "type")) || l == toLower(jsonString(def, "name"))) return true;
         }
         return false;
     };
@@ -584,28 +569,29 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     for (const json& i : field(d, "inventory")) {
         const json& def = field(i, "definition");
         CharacterItem item;
-        item.name = str(def, "name");
-        item.quantity = std::max(1, num(i, "quantity", 1));
+        item.name = jsonString(def, "name");
+        item.quantity = std::max(1, jsonInt(i, "quantity", 1));
         item.weight = def.contains("weight") && def["weight"].is_number() ? def["weight"].get<double>() : 0.0;
-        item.equipped = flag(i, "equipped");
-        item.attuned = flag(i, "isAttuned");
-        item.needsAttunement = flag(def, "canAttune");
-        item.attunementNote = ddbHtmlToText(str(def, "attunementDescription"));
-        const std::string filter = str(def, "filterType"), type = str(def, "type");
-        item.type = (filter == "Weapon" || filter == "Armor") && !type.empty() && lower(type) != lower(filter)
-                        ? filter + " (" + lower(type) + ")"
+        item.equipped = jsonFlag(i, "equipped");
+        item.attuned = jsonFlag(i, "isAttuned");
+        item.needsAttunement = jsonFlag(def, "canAttune");
+        item.attunementNote = ddbHtmlToText(jsonString(def, "attunementDescription"));
+        const std::string filter = jsonString(def, "filterType"), type = jsonString(def, "type");
+        item.type = (filter == "Weapon" || filter == "Armor") && !type.empty() && toLower(type) != toLower(filter)
+                        ? filter + " (" + toLower(type) + ")"
                     : !type.empty() ? type
                                     : filter;
-        item.rarity = str(def, "rarity");
+        item.rarity = jsonString(def, "rarity");
         for (const json& p : field(def, "properties"))
-            if (!str(p, "name").empty()) item.properties += (item.properties.empty() ? "" : ", ") + str(p, "name");
+            if (!jsonString(p, "name").empty())
+                item.properties += (item.properties.empty() ? "" : ", ") + jsonString(p, "name");
         if (def.contains("cost") && def["cost"].is_number() && def["cost"].get<double>() > 0) {
             std::ostringstream cost;
             cost << def["cost"].get<double>() << " gp";
             item.cost = cost.str();
         }
-        item.description = ddbHtmlToText(str(def, "description"));
-        if (flag(def, "isContainer")) {
+        item.description = ddbHtmlToText(jsonString(def, "description"));
+        if (jsonFlag(def, "isContainer")) {
             item.capacity = def.contains("capacityWeight") && def["capacityWeight"].is_number()
                                 ? def["capacityWeight"].get<double>()
                                 : 0.0;
@@ -618,33 +604,33 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         if (i.contains("id") && i["id"].is_number_integer()) itemIds[i["id"].get<long long>()] = item.name;
         if (!item.name.empty()) c.items.push_back(item);
 
-        if (str(def, "filterType") != "Weapon") continue;
+        if (jsonString(def, "filterType") != "Weapon") continue;
         std::vector<std::string> properties;
-        for (const json& p : field(def, "properties")) properties.push_back(lower(str(p, "name")));
+        for (const json& p : field(def, "properties")) properties.push_back(toLower(jsonString(p, "name")));
         const auto has = [&properties](const char* p) {
             return std::find(properties.begin(), properties.end(), p) != properties.end();
         };
-        const bool ranged = num(def, "attackType") == 2;
+        const bool ranged = jsonInt(def, "attackType") == 2;
         const int abilityBonus = has("finesse") ? std::max(mod(Str), mod(Dex)) : ranged ? mod(Dex) : mod(Str);
         int magic = 0;
         for (const json& gm : field(def, "grantedModifiers"))
-            if (str(gm, "type") == "bonus" && str(gm, "subType") == "magic")
-                magic += num(gm, "fixedValue", num(gm, "value"));
+            if (jsonString(gm, "type") == "bonus" && jsonString(gm, "subType") == "magic")
+                magic += jsonInt(gm, "fixedValue", jsonInt(gm, "value"));
         CharacterAttack attack;
         attack.name = item.name;
         attack.toHit = signedText(abilityBonus + (proficientWith(def) ? prof : 0) + magic);
-        const std::string dice = str(field(def, "damage"), "diceString");
+        const std::string dice = jsonString(field(def, "damage"), "diceString");
         const int damageBonus = abilityBonus + magic;
         attack.damage = dice +
                         (dice.empty()       ? std::to_string(damageBonus)
                          : damageBonus != 0 ? signedText(damageBonus)
                                             : "") +
-                        (str(def, "damageType").empty() ? "" : " " + lower(str(def, "damageType")));
-        const int range = num(def, "range", 5), longRange = num(def, "longRange", range);
+                        (jsonString(def, "damageType").empty() ? "" : " " + toLower(jsonString(def, "damageType")));
+        const int range = jsonInt(def, "range", 5), longRange = jsonInt(def, "longRange", range);
         attack.range = longRange > range ? std::to_string(range) + "/" + std::to_string(longRange) + " ft."
                                          : std::to_string(range) + " ft.";
         std::string props;
-        for (const json& p : field(def, "properties")) props += (props.empty() ? "" : ", ") + str(p, "name");
+        for (const json& p : field(def, "properties")) props += (props.empty() ? "" : ", ") + jsonString(p, "name");
         attack.notes = props;
         c.attacks.push_back(attack);
     }
@@ -654,54 +640,54 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             c.items[index].container = it->second;
     const json& coins = field(d, "currencies");
     const char* coinKeys[] = {"cp", "sp", "ep", "gp", "pp"};
-    for (std::size_t i = 0; i < 5; ++i) c.coins[i] = num(coins, coinKeys[i]);
+    for (std::size_t i = 0; i < 5; ++i) c.coins[i] = jsonInt(coins, coinKeys[i]);
 
     // Actions: save or damage actions become attacks, limited uses become resources.
     for (const auto& [group, list] : field(d, "actions").items()) {
         if (!list.is_array()) continue;
         for (const json& a : list) {
-            const std::string name = str(a, "name");
-            const std::string dice = str(field(a, "dice"), "diceString");
-            const int saveStat = num(a, "saveStatId");
+            const std::string name = jsonString(a, "name");
+            const std::string dice = jsonString(field(a, "dice"), "diceString");
+            const int saveStat = jsonInt(a, "saveStatId");
             if (!dice.empty() || saveStat > 0) {
                 CharacterAttack attack;
                 attack.name = name;
-                const int abilityId = num(a, "abilityModifierStatId");
+                const int abilityId = jsonInt(a, "abilityModifierStatId");
                 if (saveStat > 0 && saveStat <= 6) {
                     const int dc = field(a, "fixedSaveDc").is_number()
-                                       ? num(a, "fixedSaveDc")
+                                       ? jsonInt(a, "fixedSaveDc")
                                        : 8 + prof + (abilityId > 0 ? mod(static_cast<std::size_t>(abilityId - 1)) : 0);
                     std::string stat = kAbilityKeys[static_cast<std::size_t>(saveStat - 1)];
                     for (auto& ch : stat) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
                     attack.toHit = "DC " + std::to_string(dc) + " " + stat;
                 } else if (field(a, "fixedToHit").is_number()) {
-                    attack.toHit = signedText(num(a, "fixedToHit"));
+                    attack.toHit = signedText(jsonInt(a, "fixedToHit"));
                 }
                 static const char* const damageTypes[] = {"",       "bludgeoning", "piercing", "slashing",  "necrotic",
                                                           "acid",   "cold",        "fire",     "lightning", "thunder",
                                                           "poison", "psychic",     "radiant",  "force"};
-                const int damageType = num(a, "damageTypeId");
+                const int damageType = jsonInt(a, "damageTypeId");
                 attack.damage =
                     dice + (damageType > 0 && damageType < 14 ? std::string(" ") + damageTypes[damageType] : "");
                 const json& range = field(a, "range");
-                if (num(range, "aoeSize") > 0)
-                    attack.range = std::to_string(num(range, "aoeSize")) + " ft.";
-                else if (num(range, "range") > 0)
-                    attack.range = std::to_string(num(range, "range")) + " ft.";
+                if (jsonInt(range, "aoeSize") > 0)
+                    attack.range = std::to_string(jsonInt(range, "aoeSize")) + " ft.";
+                else if (jsonInt(range, "range") > 0)
+                    attack.range = std::to_string(jsonInt(range, "range")) + " ft.";
                 c.attacks.push_back(attack);
             }
             const json& use = field(a, "limitedUse");
             if (use.is_object()) {
-                int max = num(use, "maxUses");
-                if (flag(use, "useProficiencyBonus")) max += prof;
-                if (const int stat = num(use, "statModifierUsesId"); stat > 0 && stat <= 6)
+                int max = jsonInt(use, "maxUses");
+                if (jsonFlag(use, "useProficiencyBonus")) max += prof;
+                if (const int stat = jsonInt(use, "statModifierUsesId"); stat > 0 && stat <= 6)
                     max += std::max(1, mod(static_cast<std::size_t>(stat - 1)));
                 if (max > 0) {
                     CharacterResource r;
                     r.name = name;
                     r.max = max;
-                    r.used = std::clamp(num(use, "numberUsed"), 0, max);
-                    r.shortRest = num(use, "resetType") == 1;
+                    r.used = std::clamp(jsonInt(use, "numberUsed"), 0, max);
+                    r.shortRest = jsonInt(use, "resetType") == 1;
                     c.resources.push_back(r);
                 }
             }
@@ -721,28 +707,29 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                                                   "Ability Score Increases",
                                                   "Ability Score Increase"};
     for (const json& k : field(d, "classes")) {
-        const int classLevel = num(k, "level", 1);
-        const std::string className = str(field(k, "definition"), "name");
+        const int classLevel = jsonInt(k, "level", 1);
+        const std::string className = jsonString(field(k, "definition"), "name");
         for (const json& f : field(k, "classFeatures")) {
             const json& def = field(f, "definition");
-            const std::string name = str(def, "name");
-            if (num(def, "requiredLevel", 1) > classLevel || skipped.count(name)) continue;
-            c.features.push_back({name, className + " " + std::to_string(num(def, "requiredLevel", 1)),
-                                  ddbHtmlToText(str(def, "description"))});
+            const std::string name = jsonString(def, "name");
+            if (jsonInt(def, "requiredLevel", 1) > classLevel || skipped.count(name)) continue;
+            c.features.push_back({name, className + " " + std::to_string(jsonInt(def, "requiredLevel", 1)),
+                                  ddbHtmlToText(jsonString(def, "description"))});
         }
     }
     for (const json& t : field(field(d, "race"), "racialTraits")) {
         const json& def = field(t, "definition");
-        const std::string name = str(def, "name");
+        const std::string name = jsonString(def, "name");
         if (skipped.count(name)) continue;
-        c.features.push_back({name, c.species, ddbHtmlToText(str(def, "description"))});
+        c.features.push_back({name, c.species, ddbHtmlToText(jsonString(def, "description"))});
     }
     for (const json& f : field(d, "feats")) {
         const json& def = field(f, "definition");
-        c.features.push_back({str(def, "name"), "Feat", ddbHtmlToText(str(def, "description"))});
+        c.features.push_back({jsonString(def, "name"), "Feat", ddbHtmlToText(jsonString(def, "description"))});
     }
-    if (const json& bg = field(field(d, "background"), "definition"); !str(bg, "featureName").empty())
-        c.features.push_back({str(bg, "featureName"), c.background, ddbHtmlToText(str(bg, "featureDescription"))});
+    if (const json& bg = field(field(d, "background"), "definition"); !jsonString(bg, "featureName").empty())
+        c.features.push_back(
+            {jsonString(bg, "featureName"), c.background, ddbHtmlToText(jsonString(bg, "featureDescription"))});
 
     // The Background tab: characteristics, traits and connections.
     const auto any = [&d](const char* key) {
@@ -760,25 +747,25 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     det.weight = any("weight");
     det.faith = any("faith");
     const json& traits = field(d, "traits");
-    det.traits = str(traits, "personalityTraits");
-    det.ideals = str(traits, "ideals");
-    det.bonds = str(traits, "bonds");
-    det.flaws = str(traits, "flaws");
-    det.appearance = str(traits, "appearance");
+    det.traits = jsonString(traits, "personalityTraits");
+    det.ideals = jsonString(traits, "ideals");
+    det.bonds = jsonString(traits, "bonds");
+    det.flaws = jsonString(traits, "flaws");
+    det.appearance = jsonString(traits, "appearance");
     const json& n = field(d, "notes");
-    det.backstory = str(n, "backstory");
-    det.allies = str(n, "allies");
-    det.enemies = str(n, "enemies");
-    det.organizations = str(n, "organizations");
+    det.backstory = jsonString(n, "backstory");
+    det.allies = jsonString(n, "allies");
+    det.enemies = jsonString(n, "enemies");
+    det.organizations = jsonString(n, "organizations");
     // The rest of the notes tab as sections of the player's notes.
     std::string notes;
     const auto section = [&notes](const char* title, const std::string& value) {
         if (value.empty()) return;
         notes += std::string("## ") + title + "\n\n" + value + "\n\n";
     };
-    section("Possessions", str(n, "personalPossessions"));
-    section("Other Holdings", str(n, "otherHoldings"));
-    section("Other Notes", str(n, "otherNotes"));
+    section("Possessions", jsonString(n, "personalPossessions"));
+    section("Other Holdings", jsonString(n, "otherHoldings"));
+    section("Other Notes", jsonString(n, "otherNotes"));
     while (!notes.empty() && notes.back() == '\n') notes.pop_back();
     c.notes = notes;
     return c;

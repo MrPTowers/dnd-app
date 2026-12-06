@@ -7,6 +7,8 @@ namespace dnd {
 std::string trim(const std::string& s);
 std::string toLower(std::string s);
 bool equalsIgnoreCase(const std::string& a, const std::string& b);
+bool startsWith(const std::string& s, const std::string& prefix);
+bool endsWith(const std::string& s, const std::string& suffix);
 
 // True if query is empty or appears in text, ignoring case.
 bool containsIgnoreCase(const std::string& text, const std::string& query);

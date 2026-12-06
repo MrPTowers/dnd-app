@@ -43,12 +43,6 @@ std::string joinLines(const std::vector<std::string>& lines) {
     return out;
 }
 
-std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-
 // Heading level (1-6) of a line, 0 if it isn't one.
 int headingLevel(const std::string& line) {
     const std::string t = trim(line);
@@ -165,7 +159,7 @@ std::vector<MusicTrack> parseMusicNote(const std::string& markdown) {
             continue;
         }
         std::string sub = t[0] == '-' ? trim(t.substr(1)) : t;
-        if (lower(sub).rfind("tags:", 0) == 0) {
+        if (toLower(sub).rfind("tags:", 0) == 0) {
             pending.tags = splitTags(sub.substr(5));
             pending.lastLine = static_cast<int>(i);
         } else if (const auto http = sub.find("http"); http != std::string::npos && pending.url.empty()) {
@@ -184,7 +178,7 @@ std::vector<MusicMood> musicMoods(const std::vector<MusicTrack>& tracks) {
     std::vector<MusicMood> moods;
     auto find = [&](const std::string& name) -> MusicMood* {
         for (auto& m : moods)
-            if (lower(m.name) == lower(name)) return &m;
+            if (toLower(m.name) == toLower(name)) return &m;
         return nullptr;
     };
     for (std::size_t i = 0; i < tracks.size(); ++i) {
@@ -211,7 +205,7 @@ std::vector<MusicMood> musicMoods(const std::vector<MusicTrack>& tracks) {
 }
 
 std::string musicService(const std::string& url) {
-    const std::string u = lower(url);
+    const std::string u = toLower(url);
     if (u.find("spotify.com") != std::string::npos) return "spotify";
     if (u.find("youtube.com") != std::string::npos || u.find("youtu.be") != std::string::npos) return "youtube";
     return "";
@@ -325,7 +319,7 @@ std::string musicNoteWithEdit(const std::string& note, const MusicTrack& old, co
         const std::string& line = lines[static_cast<std::size_t>(i)];
         std::string sub = trim(line);
         if (!sub.empty() && sub[0] == '-') sub = trim(sub.substr(1));
-        if (lower(sub).rfind("tags:", 0) == 0) continue;
+        if (toLower(sub).rfind("tags:", 0) == 0) continue;
         if (!linkDone && sub.find("http") != std::string::npos) {
             block.push_back("\t- " + updated.url);
             linkDone = true;

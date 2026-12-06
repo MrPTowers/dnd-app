@@ -2,6 +2,7 @@
 // from tonight's section of the campaign's Session Prep note, items pinned from the Notes and
 // Reference pages, planned encounters, open to-dos as hooks, and the session timer.
 
+#include "core/clock.h"
 #include "core/recap.h"
 #include "core/session_prep.h"
 #include "core/storage.h"
@@ -36,19 +37,6 @@ std::vector<dnd::SessionPin> loadPins() {
 
 void savePins(const std::vector<dnd::SessionPin>& pins) {
     if (campaigns().active()) campaigns().campaign->setProperty(kPinsProperty, dnd::serializePins(pins));
-}
-
-std::string today() {
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[16];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
-    return buffer;
 }
 
 // The campaign's Session Prep note: inside the campaign folder, else anywhere in the vault.
@@ -230,7 +218,7 @@ void DrawHomeTonight(ToolContext& ctx) {
     const auto sessions = CampaignSessions();
     const dnd::SessionNote* todayNote = nullptr;
     for (const auto& sn : sessions)
-        if (sn.date == today()) todayNote = &sn;
+        if (sn.date == dnd::todayDate()) todayNote = &sn;
     if (todayNote) {
         if (ImGui::Button(ICON_FA_BOOK_OPEN "  Today's note")) OpenNoteInBrowser(ctx, todayNote->path);
         ImGui::SameLine();
@@ -269,7 +257,7 @@ void DrawRecap(const std::vector<dnd::SessionNote>& sessions) {
     }
     if (r.pick < 0 || r.pick >= static_cast<int>(sessions.size())) {
         r.pick = static_cast<int>(sessions.size()) - 1;
-        if (sessions[static_cast<std::size_t>(r.pick)].date == today() && r.pick > 0) --r.pick;
+        if (sessions[static_cast<std::size_t>(r.pick)].date == dnd::todayDate() && r.pick > 0) --r.pick;
     }
     const dnd::SessionNote& sn = sessions[static_cast<std::size_t>(r.pick)];
     const auto label = [](const dnd::SessionNote& n) {
@@ -345,7 +333,7 @@ void DrawSessionPage(ToolContext& ctx) {
     const auto sessions = CampaignSessions();
     const dnd::SessionNote* todayNote = nullptr;
     for (const auto& sn : sessions)
-        if (sn.date == today()) todayNote = &sn;
+        if (sn.date == dnd::todayDate()) todayNote = &sn;
     if (todayNote) {
         if (ui::PrimaryButton(ICON_FA_BOOK_OPEN "  Open today's session note")) OpenNoteInBrowser(ctx, todayNote->path);
         ImGui::SameLine();

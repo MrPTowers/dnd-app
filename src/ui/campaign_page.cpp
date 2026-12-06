@@ -1,6 +1,7 @@
 // Campaign page: connect the Obsidian vault, pick a campaign folder, and manage the party,
 // saved encounters and loot log stored in "<campaign>/DnD Toolbox/".
 
+#include "core/clock.h"
 #include "core/note.h"
 #include "core/recap.h"
 #include "core/shop.h"
@@ -587,19 +588,6 @@ TemplatePreview& templatePreview() {
     return t;
 }
 
-std::string todayDate() {
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[16];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
-    return buffer;
-}
-
 void ReplaceTemplate(const TemplatePreview& t) {
     VaultStore& store = vaultStore();
     const dnd::VaultIndex& vault = store.index();
@@ -607,7 +595,7 @@ void ReplaceTemplate(const TemplatePreview& t) {
     if (!original) return;
     // Back up outside Templates/ so Templater's template list stays clean.
     const std::string title = std::filesystem::u8path(t.path).stem().u8string();
-    const std::string backup = "DnD Toolbox Backups/Templates/" + title + " (" + todayDate() + ").md";
+    const std::string backup = "DnD Toolbox Backups/Templates/" + title + " (" + dnd::todayDate() + ").md";
     std::string error;
     if (!dnd::writeFileAtomic(vault.absolutePath(backup), *original, &error) ||
         !dnd::writeFileAtomic(vault.absolutePath(t.path), t.improved, &error)) {
