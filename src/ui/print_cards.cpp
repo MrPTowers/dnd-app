@@ -6,7 +6,7 @@
 #include "ui/tools.h"
 #include "ui/window_utils.h"
 
-#include <portable-file-dialogs.h>
+#include "ui/file_picker.h"
 
 #include <filesystem>
 #include <memory>
@@ -16,7 +16,7 @@ namespace MyApp {
 namespace {
 
 struct PrintJob {
-    std::unique_ptr<pfd::save_file> picker;
+    FilePicker picker;
     std::vector<dnd::PrintCard> cards;
 };
 
@@ -27,21 +27,19 @@ PrintJob& job() {
 
 } // namespace
 
-bool CanPrintCards() { return !job().picker && pfd::settings::available(); }
+bool CanPrintCards() { return !job().picker.busy() && FilePicker::available(); }
 
 void PrintCards(std::vector<dnd::PrintCard> cards, const std::string& name) {
     PrintJob& j = job();
-    if (j.picker || cards.empty()) return;
+    if (j.picker.busy() || cards.empty()) return;
     j.cards = std::move(cards);
-    j.picker = std::make_unique<pfd::save_file>("Save the cards as a PDF", name + ".pdf",
-                                                std::vector<std::string>{"PDF", "*.pdf"});
+    j.picker.saveFile("Save the cards as a PDF", name + ".pdf", std::vector<std::string>{"PDF", "*.pdf"});
 }
 
 void PrintCardsTick() {
     PrintJob& j = job();
-    if (!j.picker || !j.picker->ready(0)) return;
-    std::string target = j.picker->result();
-    j.picker.reset();
+    std::string target;
+    if (!j.picker.done(target)) return;
     const auto cards = std::move(j.cards);
     j.cards.clear();
     if (target.empty()) return;

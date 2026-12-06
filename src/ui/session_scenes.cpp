@@ -58,9 +58,7 @@ std::vector<std::string> musicChoices() {
 bool saveScenes(const std::string& prepPath, const std::vector<dnd::Scene>& scenes) {
     const dnd::VaultIndex& index = vaultStore().index();
     const std::string text = index.text(prepPath).value_or("");
-    std::string error;
-    if (!dnd::writeFileAtomic(index.absolutePath(prepPath), dnd::withScenes(text, scenes), &error)) {
-        Toast("Couldn't save the scenes: " + error, ToastKind::Error);
+    if (!SaveOrToast(index.absolutePath(prepPath), dnd::withScenes(text, scenes), "the scenes")) {
         return false;
     }
     vaultStore().refreshSoon();
@@ -117,8 +115,7 @@ void DrawEditor(const std::string& prepPath, std::vector<dnd::Scene>& scenes) {
     ImGui::InputTextMultiline("##notes", &s.draft.notes, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 8));
     std::string title = dnd::trim(s.draft.title);
     std::replace(title.begin(), title.end(), '\n', ' ');
-    ImGui::BeginDisabled(title.empty());
-    if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Save")) {
+    if (ui::DialogButtons(ICON_FA_FLOPPY_DISK "  Save", !title.empty())) {
         dnd::Scene scene = s.draft;
         scene.title = title;
         scene.notes = dnd::trim(scene.notes);
@@ -130,9 +127,6 @@ void DrawEditor(const std::string& prepPath, std::vector<dnd::Scene>& scenes) {
         if (saveScenes(prepPath, updated)) scenes = updated;
         ImGui::CloseCurrentPopup();
     }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

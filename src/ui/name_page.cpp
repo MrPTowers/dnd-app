@@ -237,8 +237,8 @@ void DrawNpcDialog(ToolContext& ctx) {
     if (exists)
         ImGui::TextColored(palette().warning, ICON_FA_TRIANGLE_EXCLAMATION "  A note called %s already exists.",
                            title.c_str());
-    ImGui::BeginDisabled(dnd::trim(d.name).empty() || dnd::fileStamp(vault.absolutePath(rel)).exists);
-    if (ui::PrimaryButton("Create note")) {
+    if (ui::DialogButtons("Create note",
+                          !(dnd::trim(d.name).empty() || dnd::fileStamp(vault.absolutePath(rel)).exists))) {
         std::string text = "---\ntags:\n  - npc\n---\n# " + title + "\n";
         if (!d.templatePath.empty())
             if (const auto tpl = vault.text(d.templatePath)) text = dnd::applyTemplate(*tpl, title, dnd::todayDate());
@@ -268,9 +268,6 @@ void DrawNpcDialog(ToolContext& ctx) {
         }
         ImGui::CloseCurrentPopup();
     }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

@@ -37,12 +37,11 @@ void DrawIdentity(SheetState& s, dnd::Character& c) { // edit mode (the header b
         c.edition = edition == 1 ? 2024 : 2014;
         changed = true;
     }
-    ImGui::BeginDisabled(s.portraitPicker != nullptr || !pfd::settings::available());
+    ImGui::BeginDisabled(s.portraitPicker.busy() || !FilePicker::available());
     if (ImGui::Button(ICON_FA_IMAGE "  Portrait...")) {
         s.portraitFor = c.name;
-        s.portraitPicker =
-            std::make_unique<pfd::open_file>("Choose a portrait for " + c.name, "",
-                                             std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});
+        s.portraitPicker.openFile("Choose a portrait for " + c.name, "",
+                                  std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp"});
     }
     ImGui::EndDisabled();
     if (!c.portrait.empty()) {

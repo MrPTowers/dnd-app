@@ -19,11 +19,11 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
+#include "ui/file_picker.h"
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 #include <nlohmann/json.hpp>
-#include <portable-file-dialogs.h>
 
 #include <algorithm>
 #include <ctime>
@@ -41,7 +41,7 @@ struct CampaignPageState {
     std::string vaultInput;
     std::string linkFolder;
     std::string saveName;
-    std::unique_ptr<pfd::select_folder> folderDialog;
+    FilePicker folderDialog;
 };
 
 CampaignPageState& state() {
@@ -91,9 +91,8 @@ void DrawVaultPicker(bool compact) {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 11);
     ImGui::InputTextWithHint("##vault", "Path to your Obsidian vault folder", &s.vaultInput);
     ImGui::SameLine();
-    ImGui::BeginDisabled(s.folderDialog != nullptr || !pfd::settings::available());
-    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse"))
-        s.folderDialog = std::make_unique<pfd::select_folder>("Choose your Obsidian vault");
+    ImGui::BeginDisabled(s.folderDialog.busy() || !FilePicker::available());
+    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse")) s.folderDialog.selectFolder("Choose your Obsidian vault");
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(dnd::trim(s.vaultInput).empty());
@@ -104,10 +103,7 @@ void DrawVaultPicker(bool compact) {
         }
     }
     ImGui::EndDisabled();
-    if (s.folderDialog && s.folderDialog->ready(0)) {
-        s.vaultInput = s.folderDialog->result();
-        s.folderDialog.reset();
-    }
+    if (std::string folder; s.folderDialog.done(folder)) s.vaultInput = folder;
     if (!store.error.empty()) ImGui::TextColored(p.warning, "%s", store.error.c_str());
 }
 
@@ -677,12 +673,10 @@ void DrawTemplates(ToolContext& ctx) {
             }
             ImGui::EndTabBar();
         }
-        if (ui::PrimaryButton(ICON_FA_WAND_SPARKLES "  Replace my template")) {
+        if (ui::DialogButtons(ICON_FA_WAND_SPARKLES "  Replace my template")) {
             ReplaceTemplate(t);
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 }

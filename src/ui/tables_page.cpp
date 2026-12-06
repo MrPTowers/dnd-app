@@ -169,13 +169,7 @@ void SaveResults(const TablesPageState& s) {
     for (const auto& line : s.results)
         for (const auto& l : dnd::tableResultLines(line.result)) body += l + "\n";
     note.body = body;
-    std::string error;
-    if (dnd::writeFileAtomic(vault.absolutePath(rel), note.serialize(), &error)) {
-        vaultStore().refreshSoon();
-        Toast("Created " + rel, ToastKind::Success);
-    } else {
-        Toast("Couldn't create the note: " + error, ToastKind::Error);
-    }
+    CreateVaultNote(rel, note.serialize());
 }
 
 void DrawEditor(TablesPageState& s) {

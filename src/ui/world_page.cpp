@@ -221,13 +221,7 @@ void SaveNote(const std::string& title, const std::vector<std::string>& lines) {
     std::string body = "# " + title + "\n\n";
     for (const auto& l : lines) body += l + "\n";
     note.body = body;
-    std::string error;
-    if (dnd::writeFileAtomic(vault.absolutePath(rel), note.serialize(), &error)) {
-        vaultStore().refreshSoon();
-        Toast("Created " + rel, ToastKind::Success);
-    } else {
-        Toast("Couldn't create the note: " + error, ToastKind::Error);
-    }
+    CreateVaultNote(rel, note.serialize());
 }
 
 void SaveButton(const char* id, const std::string& title, const std::vector<std::string>& lines) {
@@ -646,9 +640,7 @@ void loadDowntime(WorldPageState& s) {
 }
 
 void saveDowntime(const WorldPageState& s) {
-    std::string error;
-    if (!dnd::writeFileAtomic(downtimePath(), dnd::downtimeText(s.downtime, campaigns().campaign->name()), &error))
-        Toast("Couldn't save the downtime projects: " + error, ToastKind::Error);
+    SaveOrToast(downtimePath(), dnd::downtimeText(s.downtime, campaigns().campaign->name()), "the downtime projects");
 }
 
 // A project just finished: a toast, its item into the character's inventory; returns the session-log line.
@@ -795,7 +787,7 @@ void DrawCalendarEditor(WorldPageState& s) {
         ImGui::InputTextWithHint("##day", ("Day " + std::to_string(i + 1)).c_str(), &s.weekdayEdit[i]);
         ImGui::PopID();
     }
-    if (ui::PrimaryButton("Save to the calendar note")) {
+    if (ui::DialogButtons("Save to the calendar note")) {
         const dnd::VaultIndex& vault = vaultStore().index();
         if (const auto text = vault.text(s.calendarPath)) {
             std::string error;
@@ -810,8 +802,6 @@ void DrawCalendarEditor(WorldPageState& s) {
         }
         ImGui::CloseCurrentPopup();
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -861,8 +851,7 @@ void DrawEventEditor(WorldPageState& s) {
         e.year = std::max(1, e.year);
     }
     ImGui::Spacing();
-    ImGui::BeginDisabled(dnd::trim(e.text).empty());
-    if (ui::PrimaryButton(ICON_FA_FLOPPY_DISK "  Add to the calendar")) {
+    if (ui::DialogButtons(ICON_FA_FLOPPY_DISK "  Add to the calendar", !dnd::trim(e.text).empty())) {
         dnd::WorldEvent event = e;
         event.text = dnd::trim(event.text);
         if (s.eventYearly) event.year = 0;
@@ -892,9 +881,6 @@ void DrawEventEditor(WorldPageState& s) {
         }
         ImGui::CloseCurrentPopup();
     }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

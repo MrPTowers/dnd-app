@@ -13,10 +13,10 @@
 #include "ui/tools.h"
 #include "ui/widgets.h"
 
+#include "ui/file_picker.h"
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
-#include <portable-file-dialogs.h>
 
 #include <atomic>
 #include <filesystem>
@@ -40,7 +40,7 @@ struct ImportState {
     std::string link;
     std::string error;
     std::shared_ptr<Fetch> fetch;
-    std::unique_ptr<pfd::open_file> picker;
+    FilePicker picker;
     std::optional<dnd::Character> pending; // waiting for "Replace?"
     bool close = false;                    // imported: close the dialog
 };
@@ -132,14 +132,12 @@ void DrawDdbImportDialog() {
         else
             importText(fetch->text);
     }
-    if (s.picker && s.picker->ready(0)) {
-        const auto files = s.picker->result();
-        s.picker.reset();
-        if (!files.empty()) {
-            if (const auto text = dnd::readFile(files[0]))
+    if (std::string file; s.picker.done(file)) {
+        if (!file.empty()) {
+            if (const auto text = dnd::readFile(file))
                 importText(*text);
             else
-                s.error = "Couldn't read " + files[0];
+                s.error = "Couldn't read " + file;
         }
     }
 
@@ -171,10 +169,9 @@ void DrawDdbImportDialog() {
         std::thread(fetchCharacter, s.fetch, *id).detach();
     }
     ImGui::SameLine();
-    ImGui::BeginDisabled(busy || s.picker != nullptr || !pfd::settings::available());
+    ImGui::BeginDisabled(busy || s.picker.busy() || !FilePicker::available());
     if (ImGui::Button(ICON_FA_FILE_IMPORT "  Choose a JSON file..."))
-        s.picker = std::make_unique<pfd::open_file>("Choose a D&D Beyond character file", "",
-                                                    std::vector<std::string>{"JSON", "*.json"});
+        s.picker.openFile("Choose a D&D Beyond character file", "", std::vector<std::string>{"JSON", "*.json"});
     ImGui::EndDisabled();
     ui::Tooltip("If you'd rather not make the character public: open "
                 "character-service.dndbeyond.com/character/v5/character/<id> while logged in, save the page as a "

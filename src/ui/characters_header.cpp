@@ -1047,16 +1047,14 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         ImGui::EndPopup();
     }
     ImGui::SameLine();
-    ImGui::BeginDisabled(s.pdfPicker != nullptr || !pfd::settings::available());
+    ImGui::BeginDisabled(s.pdfPicker.busy() || !FilePicker::available());
     if (ui::IconButton(ICON_FA_FILE_PDF, "Export PDF: the sheet as a printable PDF (the DM's notes stay out)")) {
         s.pdfCharacter = c.name;
-        s.pdfPicker = std::make_unique<pfd::save_file>("Export " + c.name + " as a PDF", c.name + ".pdf",
-                                                       std::vector<std::string>{"PDF", "*.pdf"});
+        s.pdfPicker.saveFile("Export " + c.name + " as a PDF", c.name + ".pdf",
+                             std::vector<std::string>{"PDF", "*.pdf"});
     }
     ImGui::EndDisabled();
-    if (s.pdfPicker && s.pdfPicker->ready(0)) {
-        std::string target = s.pdfPicker->result();
-        s.pdfPicker.reset();
+    if (std::string target; s.pdfPicker.done(target)) {
         if (!target.empty() && c.name == s.pdfCharacter) {
             if (std::filesystem::u8path(target).extension().empty()) target += ".pdf";
             std::string error;

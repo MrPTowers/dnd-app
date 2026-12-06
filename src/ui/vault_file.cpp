@@ -4,11 +4,30 @@
 #include "core/world_homebrew.h"
 #include "ui/campaign_store.h"
 #include "ui/toast.h"
+#include "ui/tools.h"
 #include "ui/vault_store.h"
 
 #include <imgui.h>
 
 namespace MyApp {
+
+bool SaveOrToast(const std::string& path, const std::string& text, const std::string& what) {
+    std::string error;
+    if (dnd::writeFileAtomic(path, text, &error)) return true;
+    Toast("Couldn't save " + what + ": " + error, ToastKind::Error);
+    return false;
+}
+
+bool CreateVaultNote(const std::string& rel, const std::string& text) {
+    std::string error;
+    if (!dnd::writeFileAtomic(vaultStore().index().absolutePath(rel), text, &error)) {
+        Toast("Couldn't create the note: " + error, ToastKind::Error);
+        return false;
+    }
+    vaultStore().refreshSoon();
+    Toast("Created " + rel, ToastKind::Success);
+    return true;
+}
 
 std::string CurrentWorldFolder() {
     if (!vaultStore().ready()) return "";

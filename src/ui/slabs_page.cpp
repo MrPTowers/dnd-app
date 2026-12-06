@@ -118,9 +118,7 @@ void save(SlabsState& s) {
             return;
         }
     }
-    std::string error;
-    if (!dnd::writeFileAtomic(index.absolutePath(rel), dnd::slabNoteText(slab), &error)) {
-        Toast("Couldn't save the slab: " + error, ToastKind::Error);
+    if (!SaveOrToast(index.absolutePath(rel), dnd::slabNoteText(slab), "the slab")) {
         return;
     }
     Toast((s.editPath.empty() ? "Created " : "Saved ") + rel, ToastKind::Success);

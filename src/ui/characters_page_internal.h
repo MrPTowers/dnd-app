@@ -11,8 +11,8 @@
 #include "core/storage.h"
 #include "ui/tools.h"
 
+#include "ui/file_picker.h"
 #include <nlohmann/json.hpp>
-#include <portable-file-dialogs.h>
 
 #include <cstddef>
 #include <map>
@@ -29,9 +29,9 @@ namespace MyApp::chars {
 constexpr const char* kPage = "characters";
 
 struct SheetState {
-    int generation = -1;                       // campaign store generation the list was loaded for
-    std::unique_ptr<pfd::save_file> pdfPicker; // Export PDF: where to save it
-    std::string pdfCharacter;                  // ...for this character
+    int generation = -1;      // campaign store generation the list was loaded for
+    FilePicker pdfPicker;     // Export PDF: where to save it
+    std::string pdfCharacter; // ...for this character
     std::vector<dnd::Character> characters;
     std::vector<dnd::FileStamp> stamps;
     std::string selected; // character name
@@ -85,9 +85,9 @@ struct SheetState {
     std::map<std::string, std::string> subclassSpellsFor; // name -> what its subclass spells were granted for
     std::string portraitSignature;                        // what the portraits sent to the pages were built from
     double publishedAt = -1;
-    int offlineChanges = 0;                         // players' changes from while the app was closed, not yet announced
-    std::unique_ptr<pfd::open_file> portraitPicker; // the DM choosing a portrait
-    std::string portraitFor;                        // ...for this character
+    int offlineChanges = 0;    // players' changes from while the app was closed, not yet announced
+    FilePicker portraitPicker; // the DM choosing a portrait
+    std::string portraitFor;   // ...for this character
     std::string detailKind,
         detailName;            // the details sidebar: "rule", "spell", "feature", "item", "attack", "condition"
     int detailEdition = 0;     // a spell's edition (0 = the character's)

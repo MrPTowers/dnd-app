@@ -310,8 +310,7 @@ void DrawCharacterHandouts(const std::string& character) {
         ImGui::SetNextItemWidth(em * 22);
         ImGui::InputTextWithHint("##title", "Title: \"A letter from your sister\"", &st.title);
         ImGui::InputTextMultiline("##text", &st.text, ImVec2(em * 22, em * 8));
-        ImGui::BeginDisabled(dnd::trim(st.text).empty());
-        if (ui::PrimaryButton(ICON_FA_PAPER_PLANE "  Send")) {
+        if (ui::DialogButtons(ICON_FA_PAPER_PLANE "  Send", !dnd::trim(st.text).empty())) {
             dnd::Handout h;
             h.title = dnd::trim(st.title).empty() ? std::string("A note from the DM") : dnd::trim(st.title);
             h.text = dnd::playerSafeText(st.text);
@@ -320,9 +319,6 @@ void DrawCharacterHandouts(const std::string& character) {
             st.text.clear();
             ImGui::CloseCurrentPopup();
         }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
     // What they see now, newest first.

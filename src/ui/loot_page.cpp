@@ -874,13 +874,7 @@ void SaveItemNote(ToolContext& ctx, const dnd::LootItem& item) {
     if (!meta.empty()) body += "*" + meta + "*\n\n";
     for (const auto& e : d.entries) body += dnd::monsterPlainText(e) + "\n\n";
     note.body = body;
-    std::string error;
-    if (dnd::writeFileAtomic(vault.absolutePath(rel), note.serialize(), &error)) {
-        vaultStore().refreshSoon();
-        Toast("Created " + rel, ToastKind::Success);
-    } else {
-        Toast("Couldn't create the note: " + error, ToastKind::Error);
-    }
+    CreateVaultNote(rel, note.serialize());
 }
 
 void DrawItemCard(ToolContext& ctx, LootPageState& s) {

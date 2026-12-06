@@ -80,9 +80,7 @@ void saveInvite(SheetState& s) {
     dnd::pruneJoinRequests(s.invite, now());
     std::error_code ec;
     std::filesystem::create_directories(std::filesystem::u8path(s.inviteFile).parent_path(), ec);
-    std::string error;
-    if (!dnd::writeFileAtomic(s.inviteFile, dnd::inviteJson(s.invite), &error))
-        Toast("Couldn't save the invite: " + error, ToastKind::Error);
+    SaveOrToast(s.inviteFile, dnd::inviteJson(s.invite), "the invite");
 }
 
 bool takeJoinRequest(SheetState& s, const std::string& body) {

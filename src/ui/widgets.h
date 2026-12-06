@@ -78,6 +78,9 @@ void EndHeaderBar();
 // ---- Buttons ---------------------------------------------------------------------------
 bool PrimaryButton(const char* label, const ImVec2& size = ImVec2(0, 0)); // accent-filled
 bool DangerButton(const char* label, const ImVec2& size = ImVec2(0, 0));
+// A dialog's last row: the main button (accent; disabled unless `enabled`) and Cancel, which closes the popup.
+// True when the main button is clicked, or when `alsoOk` is set (Enter pressed in one of the dialog's fields).
+bool DialogButtons(const char* okLabel, bool enabled = true, bool alsoOk = false);
 bool IconButton(const char* icon, const char* tooltip, bool active = false);
 // A button showing one icon glyph centered by its ink (icon fonts place glyphs off-center in
 // their advance box, so ImGui's own label centering looks shifted). `id` is the ImGui ID

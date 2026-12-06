@@ -12,10 +12,10 @@
 #include "ui/tools.h"
 #include "ui/widgets.h"
 
+#include "ui/file_picker.h"
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
-#include <portable-file-dialogs.h>
 
 #include <chrono>
 #include <filesystem>
@@ -182,13 +182,13 @@ void DataUpdateTick() {
 
 namespace {
 // Native folder dialogs run asynchronously so the UI keeps drawing while they are open.
-std::unique_ptr<pfd::select_folder>& folderDialog() {
-    static std::unique_ptr<pfd::select_folder> dialog;
+FilePicker& folderDialog() {
+    static FilePicker dialog;
     return dialog;
 }
 
 bool dialogsAvailable() {
-    static const bool available = pfd::settings::available();
+    static const bool available = FilePicker::available();
     return available;
 }
 
@@ -260,9 +260,8 @@ void DrawDataSettings(ToolContext&) {
     ImGui::InputTextWithHint("##dir", "Automatic (the download, else assets/5etools/data)", &store.dataDir);
     ui::Tooltip(("Reading from " + store.path() + "\nRelative paths are inside the app's assets/ folder").c_str());
     ImGui::SameLine();
-    ImGui::BeginDisabled(!dialogsAvailable() || folderDialog() != nullptr);
-    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse"))
-        folderDialog() = std::make_unique<pfd::select_folder>("Choose the 5etools data folder");
+    ImGui::BeginDisabled(!dialogsAvailable() || folderDialog().busy());
+    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse")) folderDialog().selectFolder("Choose the 5etools data folder");
     ImGui::EndDisabled();
     if (!dialogsAvailable()) ui::Tooltip("No native dialog tool found (install zenity or kdialog on Linux)");
     ImGui::SameLine();
@@ -270,9 +269,7 @@ void DrawDataSettings(ToolContext&) {
         store.load(true);
     }
 
-    if (auto& dialog = folderDialog(); dialog && dialog->ready(0)) {
-        const std::string chosen = dialog->result();
-        dialog.reset();
+    if (std::string chosen; folderDialog().done(chosen)) {
         if (!chosen.empty()) {
             store.dataDir = chosen;
             store.load(true);

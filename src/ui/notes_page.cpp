@@ -297,24 +297,13 @@ void DrawCreateDialog(VaultStore& store) {
     const std::string rel = (s.createFolder.empty() ? "" : s.createFolder + "/") + name + ".md";
     const bool exists = vault.find(rel) != nullptr;
     if (exists) ImGui::TextColored(palette().warning, "A note with that name already exists there.");
-    ImGui::BeginDisabled(dnd::trim(s.createName).empty() || exists);
-    if (ui::PrimaryButton("Create")) {
+    if (ui::DialogButtons("Create", !(dnd::trim(s.createName).empty() || exists))) {
         std::string text = "# " + name + "\n";
         if (!s.createTemplate.empty())
             if (const auto tpl = vault.text(s.createTemplate)) text = dnd::applyTemplate(*tpl, name, dnd::todayDate());
-        std::string error;
-        if (dnd::writeFileAtomic(vault.absolutePath(rel), text, &error)) {
-            Toast("Created " + rel, ToastKind::Success);
-            store.refreshSoon();
-            openPath(rel);
-        } else {
-            Toast("Couldn't create the note: " + error, ToastKind::Error);
-        }
+        if (CreateVaultNote(rel, text)) openPath(rel);
         ImGui::CloseCurrentPopup();
     }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 

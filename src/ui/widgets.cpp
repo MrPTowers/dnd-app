@@ -328,6 +328,15 @@ bool PrimaryButton(const char* label, const ImVec2& size) {
     return clicked;
 }
 
+bool DialogButtons(const char* okLabel, bool enabled, bool alsoOk) {
+    ImGui::BeginDisabled(!enabled);
+    const bool ok = PrimaryButton(okLabel) || alsoOk;
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    return ok;
+}
+
 bool DangerButton(const char* label, const ImVec2& size) {
     const Palette& p = palette();
     ImGui::PushStyleColor(ImGuiCol_Button, WithAlpha(p.danger, 0.20f));
