@@ -235,8 +235,7 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
             if (ImGui::BeginCombo("of", anchor ? anchor->name.c_str() : c.name.c_str())) {
                 for (const auto& other : s.encounter.combatants()) {
                     if (other.isLair) continue;
-                    if (ImGui::Selectable(other.name.c_str(), other.id == s.durationAnchor))
-                        s.durationAnchor = other.id;
+                    if (ui::Selectable(other.name.c_str(), other.id == s.durationAnchor)) s.durationAnchor = other.id;
                 }
                 ImGui::EndCombo();
             }
@@ -248,7 +247,7 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
         if (ImGui::BeginCombo("##effect", ICON_FA_WAND_MAGIC_SPARKLES " Add an effect")) {
             static const dnd::Character kAnyone; // the table at its base values (Rage +2, Bladesong AC 1)
             for (const auto& e : dnd::effectTable(kAnyone))
-                if (ImGui::Selectable((e.name + " (" + e.source + ")").c_str())) {
+                if (ui::Selectable((e.name + " (" + e.source + ")").c_str())) {
                     c.effects.push_back(e);
                     logEvent(s, c.name + ": " + e.name);
                 }
@@ -468,7 +467,7 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
                     else if (adjusted > 10)
                         label += "  (vulnerable)";
                 }
-                if (ImGui::Selectable(label.c_str(), s.damageType == t)) s.damageType = t;
+                if (ui::Selectable(label.c_str(), s.damageType == t)) s.damageType = t;
             }
             ImGui::EndCombo();
         }

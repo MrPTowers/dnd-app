@@ -130,7 +130,7 @@ void DrawNoteRow(const dnd::VaultNote& note, const char* icon = ICON_FA_FILE_LIN
     ImGui::TextUnformatted(icon);
     ImGui::PopStyleColor();
     ImGui::SameLine();
-    if (ImGui::Selectable(note.title.c_str(), selected)) openPath(note.path);
+    if (ui::Selectable(note.title.c_str(), selected)) openPath(note.path);
     ImGui::PopID();
 }
 
@@ -162,7 +162,7 @@ void DrawNavigator(const dnd::VaultIndex& vault) {
         ImGui::BeginChild("##results");
         for (const auto& hit : hits) {
             ImGui::PushID(hit.note->path.c_str());
-            if (ImGui::Selectable(hit.note->title.c_str(), hit.note->path == currentPath())) openPath(hit.note->path);
+            if (ui::Selectable(hit.note->title.c_str(), hit.note->path == currentPath())) openPath(hit.note->path);
             ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
             ImGui::PushTextWrapPos(0.0f);
             ImGui::TextUnformatted(hit.snippet.empty() ? hit.note->folder.c_str() : hit.snippet.c_str());
@@ -281,16 +281,16 @@ void DrawCreateDialog(VaultStore& store) {
     ImGui::SetNextItemWidth(w);
     if (ImGui::BeginCombo("Folder", s.createFolder.empty() ? "(vault root)" : s.createFolder.c_str(),
                           ImGuiComboFlags_HeightLarge)) {
-        if (ImGui::Selectable("(vault root)", s.createFolder.empty())) s.createFolder.clear();
+        if (ui::Selectable("(vault root)", s.createFolder.empty())) s.createFolder.clear();
         for (const auto& f : vault.folders())
-            if (ImGui::Selectable(f.c_str(), f == s.createFolder)) s.createFolder = f;
+            if (ui::Selectable(f.c_str(), f == s.createFolder)) s.createFolder = f;
         ImGui::EndCombo();
     }
     ImGui::SetNextItemWidth(w);
     if (ImGui::BeginCombo("Template", s.createTemplate.empty() ? "Blank note" : s.createTemplate.c_str())) {
-        if (ImGui::Selectable("Blank note", s.createTemplate.empty())) s.createTemplate.clear();
+        if (ui::Selectable("Blank note", s.createTemplate.empty())) s.createTemplate.clear();
         for (const auto* t : templates(vault))
-            if (ImGui::Selectable(t->title.c_str(), t->path == s.createTemplate)) s.createTemplate = t->path;
+            if (ui::Selectable(t->title.c_str(), t->path == s.createTemplate)) s.createTemplate = t->path;
         ImGui::EndCombo();
     }
     const std::string name = dnd::safeNoteName(s.createName);

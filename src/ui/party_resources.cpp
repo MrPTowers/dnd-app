@@ -209,9 +209,9 @@ void DrawResourceEditor(dnd::PartyMember& m) {
     const auto lists = dnd::listSpellListNames(spellListsDir());
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
     if (ImGui::BeginCombo("##spell_list", m.spellList.empty() ? "None" : m.spellList.c_str())) {
-        if (ImGui::Selectable("None", m.spellList.empty())) m.spellList.clear();
+        if (ui::Selectable("None", m.spellList.empty())) m.spellList.clear();
         for (const auto& name : lists)
-            if (ImGui::Selectable(name.c_str(), name == m.spellList)) m.spellList = name;
+            if (ui::Selectable(name.c_str(), name == m.spellList)) m.spellList = name;
         ImGui::EndCombo();
     }
     ui::Tooltip("A list from the Spells page; its prepared spells show beside the slots");

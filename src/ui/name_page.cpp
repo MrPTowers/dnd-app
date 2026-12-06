@@ -217,17 +217,17 @@ void DrawNpcDialog(ToolContext& ctx) {
     if (ImGui::BeginCombo("Folder", d.folder.empty() ? "(vault root)" : d.folder.c_str(),
                           ImGuiComboFlags_HeightLarge)) {
         for (const auto& f : vault.folders())
-            if (ImGui::Selectable(f.c_str(), f == d.folder)) d.folder = f;
+            if (ui::Selectable(f.c_str(), f == d.folder)) d.folder = f;
         ImGui::EndCombo();
     }
     ImGui::SetNextItemWidth(w);
     const std::string tplLabel =
         d.templatePath.empty() ? "Blank note" : std::filesystem::u8path(d.templatePath).stem().u8string();
     if (ImGui::BeginCombo("Template", tplLabel.c_str())) {
-        if (ImGui::Selectable("Blank note", d.templatePath.empty())) d.templatePath.clear();
+        if (ui::Selectable("Blank note", d.templatePath.empty())) d.templatePath.clear();
         for (const auto& n : vault.notes())
             if ((n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0) &&
-                ImGui::Selectable(n.title.c_str(), n.path == d.templatePath))
+                ui::Selectable(n.title.c_str(), n.path == d.templatePath))
                 d.templatePath = n.path;
         ImGui::EndCombo();
     }
@@ -347,7 +347,7 @@ void DrawFavorites(NamePageState& s) {
         if (ui::IconButton(ICON_FA_XMARK, "Remove")) toRemove = name;
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
-        ImGui::Selectable(name.c_str());
+        ui::Selectable(name.c_str());
         if (ImGui::IsItemClicked()) {
             ImGui::SetClipboardText(name.c_str());
             Toast("Copied \"" + name + "\"", ToastKind::Success);

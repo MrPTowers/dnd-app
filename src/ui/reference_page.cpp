@@ -500,7 +500,7 @@ void DrawSearchPanel(ToolContext& ctx, ReferencePageState& s, const dnd::Referen
                 header = true;
             }
             ImGui::PushID(("pin" + pin.name + pin.source).c_str());
-            if (ImGui::Selectable((std::string(ICON_FA_STAR "  ") + pin.name).c_str()))
+            if (ui::Selectable((std::string(ICON_FA_STAR "  ") + pin.name).c_str()))
                 show(s, {pin.kind, pin.name, pin.source});
             ImGui::PopID();
         }
@@ -553,7 +553,7 @@ void DrawSearchPanel(ToolContext& ctx, ReferencePageState& s, const dnd::Referen
             for (const auto* e : results) {
                 if (e->section != section) continue;
                 ImGui::PushID(e);
-                if (ImGui::Selectable(e->name.c_str(), selected == e)) show(s, {e->kind, e->name, e->source});
+                if (ui::Selectable(e->name.c_str(), selected == e)) show(s, {e->kind, e->name, e->source});
                 ImGui::PopID();
             }
             ImGui::TreePop();
@@ -574,7 +574,7 @@ void DrawSearchPanel(ToolContext& ctx, ReferencePageState& s, const dnd::Referen
             const bool isSelected = selected == &e;
             // The name is clipped before the source so long names don't run into it.
             const ImVec2 rowStart = ImGui::GetCursorScreenPos();
-            if (ImGui::Selectable("##entry", isSelected)) show(s, {e.kind, e.name, e.source});
+            if (ui::Selectable("##entry", isSelected)) show(s, {e.kind, e.name, e.source});
             if (HasAddTo(e) && ImGui::BeginPopupContextItem("add_to")) {
                 ImGui::TextColored(p.textMuted, "Add to...");
                 ImGui::Separator();

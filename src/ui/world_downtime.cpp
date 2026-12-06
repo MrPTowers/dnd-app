@@ -85,7 +85,7 @@ bool DrawCraftingPicker(WorldPageState& s, const std::string& who) {
         });
         if (found.size() > 8) found.resize(8);
         for (const auto* e : found)
-            if (ImGui::Selectable((e->name + "  (" + e->subtitle + ")##" + e->key()).c_str())) {
+            if (ui::Selectable((e->name + "  (" + e->subtitle + ")##" + e->key()).c_str())) {
                 pick(*e);
                 s.craftQuery = e->name;
             }
@@ -223,7 +223,7 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
         if (ImGui::BeginCombo("##who", names[static_cast<std::size_t>(s.draftCharacter)].c_str())) {
             for (int k = 0; k < static_cast<int>(names.size()); ++k)
-                if (ImGui::Selectable(names[static_cast<std::size_t>(k)].c_str(), k == s.draftCharacter))
+                if (ui::Selectable(names[static_cast<std::size_t>(k)].c_str(), k == s.draftCharacter))
                     s.draftCharacter = k;
             ImGui::EndCombo();
         }
@@ -240,7 +240,7 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
         }
         if (ImGui::BeginCombo("##what", activities[static_cast<std::size_t>(s.draftActivity)].name)) {
             for (int k = 0; k < static_cast<int>(activities.size()); ++k)
-                if (ImGui::Selectable(activities[static_cast<std::size_t>(k)].name, k == s.draftActivity)) apply(k);
+                if (ui::Selectable(activities[static_cast<std::size_t>(k)].name, k == s.draftActivity)) apply(k);
             ImGui::EndCombo();
         }
         const auto& activity = activities[static_cast<std::size_t>(s.draftActivity)];

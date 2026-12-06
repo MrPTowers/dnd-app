@@ -35,7 +35,7 @@ void DrawRecentRolls(ToolContext& ctx) {
         ImGui::TextColored(p.accent, "%s", e.icon.c_str());
         ImGui::SameLine();
         ImGui::PushTextWrapPos(0.0f);
-        if (ImGui::Selectable(e.text.c_str())) ctx.navigate(e.pageId.c_str());
+        if (ui::Selectable(e.text.c_str())) ctx.navigate(e.pageId.c_str());
         ImGui::PopTextWrapPos();
         ui::Tooltip(("Open " + e.tool).c_str());
         ImGui::PopID();

@@ -105,7 +105,7 @@ void drawToolbar(MapViewState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
     if (ImGui::BeginCombo("##maps", s.loaded ? s.map.name.c_str() : "Choose a map")) {
         for (const auto& n : s.names)
-            if (ImGui::Selectable(n.c_str(), s.loaded && n == s.map.name)) openMap(s, n);
+            if (ui::Selectable(n.c_str(), s.loaded && n == s.map.name)) openMap(s, n);
         if (s.names.empty()) ImGui::TextDisabled("No maps yet");
         ImGui::EndCombo();
     }
@@ -262,8 +262,8 @@ void DrawBattleMap(dnd::Encounter& e) {
         ImGui::PushID(c.id);
         const bool placed = s.map.token(c.name) != nullptr;
         ImGui::PushStyleColor(ImGuiCol_Text, c.isPlayer ? p.accent : placed ? p.text : p.textMuted);
-        if (ImGui::Selectable((std::string(placed ? ICON_FA_LOCATION_DOT " " : "   ") + c.name).c_str(),
-                              s.placing == c.name))
+        if (ui::Selectable((std::string(placed ? ICON_FA_LOCATION_DOT " " : "   ") + c.name).c_str(),
+                           s.placing == c.name))
             s.placing = s.placing == c.name ? "" : c.name;
         ImGui::PopStyleColor();
         if (placed && ImGui::BeginPopupContextItem()) {

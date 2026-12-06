@@ -282,7 +282,7 @@ void DrawRecent(NpcPageState& s) {
     ui::SectionLabel("Recent");
     for (std::size_t i = 1; i < s.recent.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
-        if (ImGui::Selectable(oneLine(s.recent[i]).c_str())) s.npc = s.recent[i];
+        if (ui::Selectable(oneLine(s.recent[i]).c_str())) s.npc = s.recent[i];
         ImGui::PopID();
     }
 }

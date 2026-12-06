@@ -170,7 +170,7 @@ void DrawInviteDialog(SheetState& s) {
         ImGui::SetNextItemWidth(em * 8);
         if (ImGui::BeginCombo("##expiry", "Change...")) {
             for (std::size_t i = 0; i < std::size(kExpiryDays); ++i)
-                if (ImGui::Selectable(kExpiryNames[i])) {
+                if (ui::Selectable(kExpiryNames[i])) {
                     inv.expires = kExpiryDays[i] == 0 ? 0 : t + kExpiryDays[i] * 24LL * 3600;
                     saveInvite(s);
                 }

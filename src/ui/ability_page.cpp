@@ -256,7 +256,7 @@ void DrawBonuses(AbilityPageState& s) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
         if (ImGui::BeginCombo("Ancestry", list[static_cast<std::size_t>(s.ancestry)].name.c_str())) {
             for (int i = 0; i < static_cast<int>(list.size()); ++i)
-                if (ImGui::Selectable(list[static_cast<std::size_t>(i)].name.c_str(), i == s.ancestry)) {
+                if (ui::Selectable(list[static_cast<std::size_t>(i)].name.c_str(), i == s.ancestry)) {
                     s.ancestry = i;
                     s.picks = {};
                 }
@@ -267,7 +267,7 @@ void DrawBonuses(AbilityPageState& s) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
         if (ImGui::BeginCombo(label, dnd::kAbilityNames[static_cast<std::size_t>(*value)])) {
             for (int i = 0; i < 6; ++i)
-                if (ImGui::Selectable(dnd::kAbilityNames[static_cast<std::size_t>(i)], i == *value)) *value = i;
+                if (ui::Selectable(dnd::kAbilityNames[static_cast<std::size_t>(i)], i == *value)) *value = i;
             ImGui::EndCombo();
         }
     };
@@ -335,7 +335,7 @@ void DrawSaveToNote(AbilityPageState& s) {
             if (n.relativePath == s.saveTo) current = n.title;
         if (ImGui::BeginCombo("##pcnote", current.c_str())) {
             for (const auto& n : notes)
-                if (ImGui::Selectable(n.title.c_str(), n.relativePath == s.saveTo)) s.saveTo = n.relativePath;
+                if (ui::Selectable(n.title.c_str(), n.relativePath == s.saveTo)) s.saveTo = n.relativePath;
             ImGui::EndCombo();
         }
         ImGui::BeginDisabled(s.saveTo.empty());

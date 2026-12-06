@@ -122,7 +122,7 @@ void DrawListPicker(SpellPageState& s) {
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - (ImGui::GetFrameHeight() + 8.0f) * 3);
     if (ImGui::BeginCombo("##list", (ICON_FA_USER "  " + s.current).c_str())) {
         for (const auto& name : s.lists)
-            if (ImGui::Selectable(name.c_str(), name == s.current)) selectList(s, name);
+            if (ui::Selectable(name.c_str(), name == s.current)) selectList(s, name);
         ImGui::EndCombo();
     }
     ui::Tooltip("Spell list (one per character)");
@@ -231,7 +231,7 @@ void DrawAddField(SpellPageState& s, FiveToolsStore& store) {
             for (const dnd::Spell* spell : unique) {
                 ImGui::PushID(spell);
                 // MouseDown (not click) so the choice registers before the input loses focus.
-                ImGui::Selectable(spell->name.c_str());
+                ui::Selectable(spell->name.c_str());
                 if (ImGui::IsItemHovered() && ImGui::IsMouseDown(ImGuiMouseButton_Left)) add(spell->name);
                 ImGui::SameLine(popupWidth - ImGui::GetFontSize() * 7);
                 ImGui::TextColored(palette().textMuted, "%s", levelLabel(spell->level).c_str());
@@ -372,14 +372,14 @@ void DrawImportModal(SpellPageState& s, FiveToolsStore& store) {
     ImGui::SetNextItemWidth(w);
     if (ImGui::BeginCombo("##class", classes[static_cast<std::size_t>(im.classIndex)].c_str())) {
         for (int i = 0; i < static_cast<int>(classes.size()); ++i)
-            if (ImGui::Selectable(classes[static_cast<std::size_t>(i)].c_str(), im.classIndex == i)) im.classIndex = i;
+            if (ui::Selectable(classes[static_cast<std::size_t>(i)].c_str(), im.classIndex == i)) im.classIndex = i;
         ImGui::EndCombo();
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(w);
     if (ImGui::BeginCombo("##school", schools[static_cast<std::size_t>(im.school)].c_str())) {
         for (int i = 0; i < static_cast<int>(schools.size()); ++i)
-            if (ImGui::Selectable(schools[static_cast<std::size_t>(i)].c_str(), im.school == i)) im.school = i;
+            if (ui::Selectable(schools[static_cast<std::size_t>(i)].c_str(), im.school == i)) im.school = i;
         ImGui::EndCombo();
     }
     ImGui::SameLine();

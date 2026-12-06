@@ -102,12 +102,12 @@ void drawSpellUsesPopup(SheetState& s, dnd::Character& c, dnd::CharacterSpell& s
     if (spell.uses > 0 && ImGui::Checkbox("Back on a short rest", &spell.shortRest)) markDirty(s);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
     if (ImGui::BeginCombo("Or spends from", spell.resource.empty() ? "Nothing" : spell.resource.c_str())) {
-        if (ImGui::Selectable("Nothing", spell.resource.empty())) {
+        if (ui::Selectable("Nothing", spell.resource.empty())) {
             spell.resource.clear();
             markDirty(s);
         }
         for (const auto& r : c.resources)
-            if (ImGui::Selectable(r.name.c_str(), spell.resource == r.name)) {
+            if (ui::Selectable(r.name.c_str(), spell.resource == r.name)) {
                 spell.resource = r.name;
                 spell.uses = spell.used = 0;
                 markDirty(s);
@@ -156,8 +156,8 @@ void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx) {
     }
     if (ImGui::SmallButton("Cast")) ImGui::OpenPopup("cast_level");
     if (ImGui::BeginPopup("cast_level")) {
-        if (poolLeft >= 0 && ImGui::Selectable(("Without a slot (" + std::to_string(poolLeft) + " left)").c_str(),
-                                               false, poolLeft > 0 ? 0 : ImGuiSelectableFlags_Disabled))
+        if (poolLeft >= 0 && ui::Selectable(("Without a slot (" + std::to_string(poolLeft) + " left)").c_str(), false,
+                                            poolLeft > 0 ? 0 : ImGuiSelectableFlags_Disabled))
             castSpell(s, c, spell, 0, static_cast<int>(idx));
         for (int lv = spell.level; lv <= 9; ++lv) {
             const auto i = static_cast<std::size_t>(lv - 1);
@@ -168,7 +168,7 @@ void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx) {
                 lv > spell.level && !row.scaling.perSlot.empty()
                     ? "  \xc2\xb7  " + dnd::scaledSpellDice(row.dice, row.scaling, spell.level, lv, c.level())
                     : "";
-            if (ImGui::Selectable(
+            if (ui::Selectable(
                     ("Level " + std::to_string(lv) + " (" + std::to_string(left) + " left)" + upcast).c_str(), false,
                     left > 0 ? 0 : ImGuiSelectableFlags_Disabled))
                 castSpell(s, c, spell, lv);
@@ -494,7 +494,7 @@ void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         }
         ImGui::SameLine(rowX + em * 1.6f);
         const bool open = s.openSpell == spell.name;
-        if (ImGui::Selectable((spell.name + "##name").c_str(), open, 0, ImVec2(em * 14, 0)))
+        if (ui::Selectable((spell.name + "##name").c_str(), open, 0, ImVec2(em * 14, 0)))
             s.openSpell = open ? "" : spell.name;
         ImGui::SameLine(rowX + em * 16.2f);
         ImGui::TextColored(p.textMuted, "%s", spell.source.c_str());
@@ -610,7 +610,7 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
         // The whole row up to the buttons opens the details; name, then level and Legacy, muted.
         const float x0 = ImGui::GetCursorPosX(), buttons = ImGui::GetContentRegionMax().x - em * 5.6f;
         const ImVec2 start = ImGui::GetCursorScreenPos();
-        if (ImGui::Selectable("##n", open, ImGuiSelectableFlags_AllowOverlap, ImVec2(buttons - x0 - em * 0.4f, 0)))
+        if (ui::Selectable("##n", open, ImGuiSelectableFlags_AllowOverlap, ImVec2(buttons - x0 - em * 0.4f, 0)))
             s.manageDetails = open ? "" : key;
         ImGui::SameLine();
         ImGui::SetCursorScreenPos(start);

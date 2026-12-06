@@ -154,7 +154,7 @@ void DrawAddCompanion(SheetState& s, dnd::Character& c) {
     };
     ui::SectionLabel("Class companions (scale with your level)");
     for (const auto& name : dnd::classCompanionNames())
-        if (ImGui::Selectable(name.c_str()))
+        if (ui::Selectable(name.c_str()))
             if (auto m = dnd::classCompanion(name, c)) add(*m);
     ImGui::Separator();
     ui::SectionLabel("From the bestiary");
@@ -169,7 +169,7 @@ void DrawAddCompanion(SheetState& s, dnd::Character& c) {
         for (const dnd::Monster* m : MonstersForEdition()) {
             if (dnd::toLower(m->name).find(q) == std::string::npos) continue;
             if (++shown > 60) break;
-            if (ImGui::Selectable((m->name + "  (CR " + m->challenge + ", " + m->source + ")").c_str()))
+            if (ui::Selectable((m->name + "  (CR " + m->challenge + ", " + m->source + ")").c_str()))
                 add(dnd::companionFromMonster(*m, kKinds[kind]));
         }
         if (shown == 0) ImGui::TextDisabled("No creature matches.");
@@ -209,10 +209,10 @@ void DrawWildShape(SheetState& s, dnd::Character& c) {
         if (!dnd::canWildShapeInto(c, *m, &why)) {
             if (dnd::toLower(m->sizeType).find("beast") == std::string::npos) continue;
             ImGui::TextDisabled("%s (CR %s): %s", m->name.c_str(), m->challenge.c_str(), why.c_str());
-        } else if (ImGui::Selectable((ICON_FA_PAW " " + m->name + "  (CR " + m->challenge + ", AC " +
-                                      std::to_string(m->armorClass) + ", " + std::to_string(m->hitPoints) + " HP, " +
-                                      m->speed + ")")
-                                         .c_str())) {
+        } else if (ui::Selectable((ICON_FA_PAW " " + m->name + "  (CR " + m->challenge + ", AC " +
+                                   std::to_string(m->armorClass) + ", " + std::to_string(m->hitPoints) + " HP, " +
+                                   m->speed + ")")
+                                      .c_str())) {
             if (dnd::startWildShape(c, dnd::wildShapeFrom(*m))) {
                 markDirty(s);
                 query.clear();
@@ -298,7 +298,7 @@ void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         if (ImGui::BeginPopup("companion_condition")) {
             for (const char* name : dnd::kConditionNames)
                 if (std::find(m.conditions.begin(), m.conditions.end(), name) == m.conditions.end() &&
-                    ImGui::Selectable(name)) {
+                    ui::Selectable(name)) {
                     m.conditions.emplace_back(name);
                     markDirty(s);
                 }

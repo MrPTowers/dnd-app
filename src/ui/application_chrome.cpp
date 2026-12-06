@@ -253,7 +253,7 @@ float DrawNavButtons(AppState& app) {
         for (int i = static_cast<int>(places.size()) - 1; i >= 0; --i) {
             ImGui::PushID(i);
             const bool here = i == n.history.position();
-            if (ImGui::Selectable(placeLabel(places[static_cast<std::size_t>(i)]).c_str(), here)) target = i;
+            if (ui::Selectable(placeLabel(places[static_cast<std::size_t>(i)]).c_str(), here)) target = i;
             ImGui::PopID();
         }
         ImGui::EndPopup();

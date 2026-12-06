@@ -271,8 +271,8 @@ void DrawSubclassForm(Editor& e) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
     if (ImGui::BeginCombo("##class", shown.c_str())) {
         for (const auto& [name, source] : classes)
-            if (ImGui::Selectable(std::string(name).append(" (").append(source).append(")").c_str(),
-                                  name == j.value("className", "") && source == j.value("classSource", ""))) {
+            if (ui::Selectable(std::string(name).append(" (").append(source).append(")").c_str(),
+                               name == j.value("className", "") && source == j.value("classSource", ""))) {
                 j["className"] = name;
                 j["classSource"] = source;
                 c = true;

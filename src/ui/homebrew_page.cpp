@@ -449,7 +449,7 @@ void DrawCopyPicker(PageState& s, const std::string& prop) {
         if (++shown > 200) break;
         std::string label = shownName;
         label.append("  (").append(source).append(")##").append(shownName).append("|").append(source);
-        if (ImGui::Selectable(label.c_str())) {
+        if (ui::Selectable(label.c_str())) {
             c.waitingFor = name;
             c.waitingKey = name;
             c.waitingKey.append("|").append(source);
@@ -617,7 +617,7 @@ void DrawKind(ToolContext& ctx, PageState& s, WorldBrew& b, int k) {
     if (ImGui::BeginPopup("new_entry")) {
         const float wrap = ImGui::GetFontSize() * 22;
         const auto choice = [&](const char* label, const std::string& help) {
-            const bool picked = ImGui::Selectable(label);
+            const bool picked = ui::Selectable(label);
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
             ImGui::TextColored(p.textMuted, "%s", help.c_str());
             ImGui::PopTextWrapPos();
@@ -670,7 +670,7 @@ void DrawKind(ToolContext& ctx, PageState& s, WorldBrew& b, int k) {
               [](const Row& a, const Row& z) { return dnd::toLower(a.name) < dnd::toLower(z.name); });
     for (const auto& r : rows) {
         const bool selected = s.editor.prop == r.prop && s.editor.index == r.index;
-        if (ImGui::Selectable((r.name + "##" + r.prop + std::to_string(r.index)).c_str(), selected))
+        if (ui::Selectable((r.name + "##" + r.prop + std::to_string(r.index)).c_str(), selected))
             openEntry(s.editor, r.prop, r.index,
                       dnd::featurePropOf(r.prop).empty() ? b.file.entries(r.prop)[static_cast<std::size_t>(r.index)]
                                                          : b.file.withFeatures(r.prop, r.index));

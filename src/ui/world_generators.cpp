@@ -97,9 +97,9 @@ void DrawEncounters(ToolContext& ctx, WorldPageState& s) {
                                         ? regionList[static_cast<std::size_t>(s.region - 1)]
                                         : "No region";
     if (ImGui::BeginCombo("##region", regionLabel.c_str(), ImGuiComboFlags_HeightLarge)) {
-        if (ImGui::Selectable("No region", s.region == 0)) s.region = 0;
+        if (ui::Selectable("No region", s.region == 0)) s.region = 0;
         for (int i = 0; i < static_cast<int>(regionList.size()); ++i)
-            if (ImGui::Selectable(regionList[static_cast<std::size_t>(i)].c_str(), s.region == i + 1)) s.region = i + 1;
+            if (ui::Selectable(regionList[static_cast<std::size_t>(i)].c_str(), s.region == i + 1)) s.region = i + 1;
         ImGui::EndCombo();
     }
     ui::Tooltip("Regions are notes tagged #region; each maps to a biome");
@@ -107,10 +107,10 @@ void DrawEncounters(ToolContext& ctx, WorldPageState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
     const std::string biome = currentBiome(s, regionList);
     if (ImGui::BeginCombo("##biome", biome.empty() ? "Any biome" : biome.c_str())) {
-        if (s.region == 0 && ImGui::Selectable("Any biome", s.biome == 0)) s.biome = 0;
+        if (s.region == 0 && ui::Selectable("Any biome", s.biome == 0)) s.biome = 0;
         for (int i = 0; i < static_cast<int>(dnd::kBiomes.size()); ++i)
-            if (ImGui::Selectable(dnd::kBiomes[static_cast<std::size_t>(i)],
-                                  biome == dnd::kBiomes[static_cast<std::size_t>(i)])) {
+            if (ui::Selectable(dnd::kBiomes[static_cast<std::size_t>(i)],
+                               biome == dnd::kBiomes[static_cast<std::size_t>(i)])) {
                 if (s.region > 0) {
                     s.regionBiomes[regionList[static_cast<std::size_t>(s.region - 1)]] =
                         dnd::kBiomes[static_cast<std::size_t>(i)];

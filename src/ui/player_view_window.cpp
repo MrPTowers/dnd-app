@@ -626,9 +626,9 @@ void DrawPlayerViewControls() {
     ImGui::BeginDisabled(!ownWindows());
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18);
     if (ImGui::BeginCombo("##screen", current.c_str())) {
-        if (ImGui::Selectable("Window (drag it to the other screen)", s.monitor < 0)) s.monitor = -1;
+        if (ui::Selectable("Window (drag it to the other screen)", s.monitor < 0)) s.monitor = -1;
         for (int i = 0; i < monitors.Size; ++i)
-            if (ImGui::Selectable(labels[static_cast<std::size_t>(i)].c_str(), s.monitor == i)) {
+            if (ui::Selectable(labels[static_cast<std::size_t>(i)].c_str(), s.monitor == i)) {
                 s.monitor = i;
                 s.open = true;
             }

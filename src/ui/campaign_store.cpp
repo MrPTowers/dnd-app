@@ -369,7 +369,7 @@ void DrawSessionAppendDialog() {
         for (std::size_t i = 0; i < shown; ++i) {
             const auto& s = sessions[sessions.size() - 1 - i];
             const std::string label = "Session " + std::to_string(s.number) + " - " + s.date + "##" + s.path;
-            if (ImGui::Selectable(label.c_str())) {
+            if (ui::Selectable(label.c_str())) {
                 appendToNote(s.path, p.title, p.lines);
                 ImGui::CloseCurrentPopup();
             }

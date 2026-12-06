@@ -133,7 +133,7 @@ bool FitSelectable(const std::string& label, bool selected, ImGuiSelectableFlags
     const std::string id = "##" + (hash == std::string::npos ? label : label.substr(hash + 2));
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const float lineHeight = ImGui::GetTextLineHeight();
-    const bool pressed = ImGui::Selectable(id.c_str(), selected, flags, ImVec2(size.x, std::max(size.y, lineHeight)));
+    const bool pressed = Selectable(id.c_str(), selected, flags, ImVec2(size.x, std::max(size.y, lineHeight)));
     // The Selectable reaches into the item spacing; the text stays inside the column.
     const float maxX = std::min(ImGui::GetItemRectMax().x, ImGui::GetWindowDrawList()->GetClipRectMax().x);
     const bool cut =
@@ -370,6 +370,44 @@ bool Button(const char* label, const ImVec2& size) {
                         style.FrameRounding);
     splitter.Merge(draw);
     return clicked;
+}
+
+bool Selectable(const char* label, bool selected, ImGuiSelectableFlags flags, const ImVec2& size) {
+    if ((flags & ImGuiSelectableFlags_SpanAllColumns) && ImGui::GetCurrentTable())
+        return ImGui::Selectable(label, selected, flags, size);
+    ImGuiStyle& style = ImGui::GetStyle();
+    const ImVec4 header = style.Colors[ImGuiCol_Header], hover = style.Colors[ImGuiCol_HeaderHovered],
+                 press = style.Colors[ImGuiCol_HeaderActive];
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImDrawListSplitter splitter;
+    splitter.Split(draw, 2);
+    splitter.SetCurrentChannel(draw, 1);
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
+    const bool clicked = ImGui::Selectable(label, selected, flags, size);
+    ImGui::PopStyleColor(3);
+    const ImGuiID id = ImGui::GetItemID();
+    const bool active = ImGui::IsItemActive();
+    const bool disabled = (flags & ImGuiSelectableFlags_Disabled) != 0;
+    const float h = Ease(id, !disabled && (ImGui::IsItemHovered() || active) ? 1.0f : 0.0f);
+    const float a = Ease(ImHashStr("press", 0, id), active ? 1.0f : 0.0f);
+    const ImVec4 base = selected ? header : WithAlpha(hover, 0.0f);
+    const ImVec4 color = Mix(Mix(base, hover, h), press, a);
+    splitter.SetCurrentChannel(draw, 0);
+    if (color.w > 0.0f)
+        draw->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(color),
+                            Px(ds::kRadiusSm));
+    splitter.Merge(draw);
+    return clicked;
+}
+
+bool Selectable(const char* label, bool* selected, ImGuiSelectableFlags flags, const ImVec2& size) {
+    if (Selectable(label, *selected, flags, size)) {
+        *selected = !*selected;
+        return true;
+    }
+    return false;
 }
 
 bool PrimaryButton(const char* label, const ImVec2& size) {
@@ -735,7 +773,7 @@ bool SearchCombo(const char* id, const std::vector<std::string>& items, int* ind
     int first = -2; // first visible entry (-1 = noneLabel)
     if (noneLabel && query.empty()) {
         first = -1;
-        if (ImGui::Selectable(noneLabel, *index < 0)) {
+        if (Selectable(noneLabel, *index < 0)) {
             changed = *index >= 0;
             *index = -1;
         }
@@ -751,7 +789,7 @@ bool SearchCombo(const char* id, const std::vector<std::string>& items, int* ind
             }
             if (first == -2) first = i;
             const bool selected = i == *index;
-            if (ImGui::Selectable(item.c_str(), selected)) {
+            if (Selectable(item.c_str(), selected)) {
                 changed = !selected;
                 *index = i;
             }
