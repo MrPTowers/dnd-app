@@ -491,29 +491,32 @@ void DrawEncounterPage(ToolContext& ctx) {
         return;
     }
 
-    // Toolbar.
+    // Toolbar: wraps to a second row when the buttons don't fit.
+    const auto next = [](const char* label) {
+        ui::FlowSameLine(ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2);
+    };
     ImGui::BeginDisabled(s.followTaleSpire);
     if (ui::Button(ICON_FA_ARROW_DOWN_9_1 "  Sort by initiative")) e.sortByInitiative();
-    ImGui::SameLine();
+    next(ICON_FA_DICE_D20 "  Re-roll initiative");
     if (e.started()) {
         if (ui::Button(ICON_FA_DICE_D20 "  Re-roll initiative")) e.rollInitiative(ctx.rng, true);
-        ImGui::SameLine();
+        next(ICON_FA_USERS "  Add party");
     }
     ImGui::EndDisabled();
     if (campaigns().active()) {
         ImGui::BeginDisabled(campaigns().party.empty());
         if (ui::Button(ICON_FA_USERS "  Add party")) AddPartyToEncounter();
         ImGui::EndDisabled();
-        ImGui::SameLine();
+        next(ICON_FA_PAW "  Add companions");
         if (ui::Button(ICON_FA_PAW "  Add companions")) addCompanions(s);
         ui::Tooltip("Add the characters' companions (familiars, beast companions...): their HP stays in step with "
                     "the sheets");
-        ImGui::SameLine();
+        next(ICON_FA_FEATHER_POINTED "  Add to session note");
         if (ui::Button(ICON_FA_FEATHER_POINTED "  Add to session note"))
             AppendToSession("Combat (" + std::to_string(e.combatants().size()) + " combatants)", CombatSummaryLines());
         ui::Tooltip(
             "Appends a combat summary (outcome, party HP and conditions, loot logged today) to today's session note");
-        ImGui::SameLine();
+        next(ICON_FA_FLOPPY_DISK "  Save to campaign");
         if (ui::Button(ICON_FA_FLOPPY_DISK "  Save to campaign")) ImGui::OpenPopup("save_encounter");
         if (ImGui::BeginPopup("save_encounter")) {
             static std::string name;
@@ -532,12 +535,12 @@ void DrawEncounterPage(ToolContext& ctx) {
             ImGui::EndDisabled();
             ImGui::EndPopup();
         }
-        ImGui::SameLine();
+        next(ICON_FA_CHESS_PAWN "  TaleSpire minis");
     }
     if (ui::Button(ICON_FA_CHESS_PAWN "  TaleSpire minis")) ImGui::OpenPopup("##minis");
     ui::Tooltip("The TaleSpire minis to place for this encounter, with their HP and AC");
     DrawMinisPopup(e);
-    ImGui::SameLine();
+    next(ICON_FA_TRASH "  Clear all");
     if (ui::DangerButton(ICON_FA_TRASH "  Clear all"))
         ui::RequestConfirm("Clear the encounter?", "All combatants will be removed.", "Clear all", [&s] {
             const dnd::Encounter snapshot = s.encounter;

@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.17 - 2026-12-06
+
+- Encounter: the toolbar (Sort, Re-roll, Add party... Clear all) wraps to a second row instead of running off the page. A long combatant name ends in "..." to leave room for its badges (note, stat block, concentration). The row menu button is level with the row and fits its column. The concentration check's Roll, Passed and Failed buttons move under the message together when they don't fit beside it. (#330)
+- World: the travel distance field is wide enough for its number. Sliders have a slimmer grab, so less of their value text is hidden under it. (#330)
+
 ## 0.45.16 - 2026-12-06
 
 - Text fields, dropdowns and checkboxes have a hairline edge, and their wells are a little lighter, so they read as fields instead of black holes on the charcoal theme. Buttons keep their soft fills without an edge (High contrast still outlines everything). (#330)

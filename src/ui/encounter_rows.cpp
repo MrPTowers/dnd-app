@@ -137,10 +137,13 @@ void DrawConcentrationChecks(EncounterPageState& s, ToolContext& ctx) {
         ImGui::SameLine();
         ImGui::Text("%s took damage: DC %d Constitution save to keep concentration%s", c->name.c_str(), check.dc,
                     c->concentrationNote.empty() ? "" : (" on " + c->concentrationNote).c_str());
-        ImGui::SameLine();
         bool resolved = false, failed = false;
         const std::string roll =
             std::string(ICON_FA_DICE_D20 "  Roll (") + (c->conSave >= 0 ? "+" : "") + std::to_string(c->conSave) + ")";
+        // The buttons stay together: on the text's line when all three fit, else on the next.
+        const float pad = ImGui::GetStyle().FramePadding.x * 2, gap = ImGui::GetStyle().ItemSpacing.x;
+        ui::FlowSameLine(ImGui::CalcTextSize(roll.c_str()).x + ImGui::CalcTextSize(ICON_FA_CHECK "  Passed").x +
+                         ImGui::CalcTextSize(ICON_FA_XMARK "  Failed").x + pad * 3 + gap * 2);
         if (ui::PrimaryButton(roll.c_str())) {
             const auto expr = dnd::DiceExpression::parse("1d20" + std::string(c->conSave >= 0 ? "+" : "") +
                                                          std::to_string(c->conSave));
@@ -497,7 +500,9 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
 
 // Row "..." menu: edit, duplicate, remove (sets removeId).
 void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
-    if (ImGui::SmallButton(ICON_FA_ELLIPSIS_VERTICAL)) ImGui::OpenPopup("row_menu");
+    if (ui::IconOnlyButton(ICON_FA_ELLIPSIS_VERTICAL, "##row_menu", ImVec2(ImGui::GetFontSize() * 1.5f, 0)))
+        ImGui::OpenPopup("row_menu");
+    ui::Tooltip("Edit, duplicate or remove");
     bool openEdit = false, openConcentration = false;
     if (ImGui::BeginPopup("row_menu")) {
         if (ImGui::MenuItem(ICON_FA_PEN "  Edit...")) openEdit = true;
@@ -612,7 +617,7 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
     ImGui::TableSetupColumn("AC", ImGuiTableColumnFlags_WidthFixed, fs * 3.2f);
     ImGui::TableSetupColumn("HP", ImGuiTableColumnFlags_WidthFixed, fs * (compact ? 7.0f : 16.5f));
     ImGui::TableSetupColumn("Conditions", ImGuiTableColumnFlags_WidthStretch, compact ? 0.8f : 1.4f);
-    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, fs * 1.4f);
+    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, fs * 2.0f);
     if (!defeatedOnly) {
         ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, ImVec4(0, 0, 0, 0));
         ImGui::TableHeadersRow();
@@ -690,10 +695,14 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
                 ImGui::TextColored(c.isPlayer ? p.info : p.textMuted, "%s", c.isPlayer ? ICON_FA_USER : ICON_FA_DRAGON);
             }
             ImGui::SameLine();
+            // The name ends in "..." to leave room for the badges after it (their width as drawn last frame).
+            const ImGuiID trailId = ImGui::GetID("##trail");
+            const float trail = ImGui::GetStateStorage()->GetFloat(trailId, 0.0f);
             {
                 ScopedFont font(fonts().heading, 1.05f);
-                ImGui::TextUnformatted(c.name.c_str());
+                ui::FitText(c.name, std::max(ImGui::GetFontSize() * 3, ImGui::GetContentRegionAvail().x - trail));
             }
+            const float afterName = ImGui::GetItemRectMax().x;
             if (!c.playerName.empty()) {
                 ImGui::SameLine();
                 ImGui::TextColored(p.textMuted, ICON_FA_MASK);
@@ -728,6 +737,7 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
                     s.cardId = s.cardId == c.id ? 0 : c.id;
             }
             DrawCombatStatus(s, c);
+            ImGui::GetStateStorage()->SetFloat(trailId, std::max(0.0f, ImGui::GetItemRectMax().x - afterName));
         }
         if (!defeatedOnly && ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kRowPayload)) {
