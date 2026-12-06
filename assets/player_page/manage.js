@@ -145,6 +145,7 @@ function mngClassCard(c, k, ci) {
     if (sub) h += mngDetails('sub:' + ci, '<span class="muted small">' + esc(sub.name) + ' features up to level ' + k.level + '</span>',
       sub.features.filter(f => f.level <= k.level && !f.optional).map(f => '<p><b>' + esc(f.name) + '</b> <span class="muted">level ' + f.level + '</span></p>' + md(f.text || '')).join('') || '<p class="muted">None yet.</p>');
   } else if (data.subclasses.length) h += '<p class="muted small">Subclass at level ' + data.subclassLevel + '.</p>';
+  h += mngAsiRows(c, k, ci, data);
   // Class choices (invocations, metamagic, maneuvers, fighting style...), each slot changeable.
   mngGroups(c, k, data, sub).forEach((g, gi) => {
     const over = g.chosen.length > g.n;
@@ -182,6 +183,7 @@ function manageForm() {
   if (mng.sec === 'species' || mng.sec === 'background') return h + mngOriginSection(c, mng.sec);
   if (mng.sec === 'abilities') return h + mngAbilitiesSection(c);
   if (!mng.data.lu.classes.length) h += '<p class="muted small">Your DM\'s app has no 5etools class data, so only Level up works here.</p>';
+  mngBld(c); // the feat choices draw with the builder's pick boxes
   c.classes.forEach((k, i) => { h += mngClassCard(c, k, i); });
   return h + '<div class="row" style="margin-top:12px"><button onclick="mngLevelUp(-1)">' + (c.classes.length ? 'Add a class (multiclass)' : 'Choose a class') + '</button></div>';
 }
@@ -234,10 +236,14 @@ function mngDownPlan(c, ci) {
     c.features.forEach((f, i) => { if (subNames.has(low(f.name))) plan.features.add(i); });
   }
   for (const i of plan.features) { const a = mngAsiOf(c.features[i]); a.forEach((n, j) => { plan.d[j] -= n; }); }
+  // A feat taken at this level: its recorded skills, tools, languages and spells (Manage, #358).
+  plan.asiRec = ((c.origin || {}).asi || {})[k.name + ' ' + L] || null;
   // Spells: with the snapshot, the ones learned since for this class; the whole class's when it goes.
   const snapSpells = snap ? new Set((snap.spells || []).map(low)) : null;
+  const recSpells = new Set(((plan.asiRec || {}).spells || []).map(low));
   c.spells.forEach((s, i) => {
     const forClass = low(s.source) === low(k.name);
+    if (s.alwaysPrepared && recSpells.has(low(s.name))) { plan.spells.add(i); return; }
     if (s.alwaysPrepared && subSpells.has(low(s.name))) plan.spells.add(i);
     else if (gone && forClass) plan.spells.add(i);
     else if (snap && forClass && !s.alwaysPrepared && !snapSpells.has(low(s.name))) plan.spells.add(i);
@@ -282,6 +288,7 @@ function mngDownPanel(c, ci) {
   const list = (title, items) => items.length ? '<div class="small"><b>' + title + '</b> ' + items.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>' : '';
   h += list('Features that go:', [...p.features].map(i => c.features[i].name));
   h += list('Spells that go:', [...p.spells].map(i => c.spells[i].name));
+  if (p.asiRec) h += list('From its feat:', [...(p.asiRec.skills || []), ...(p.asiRec.tools || []), ...(p.asiRec.languages || [])]);
   if (p.subGone) h += '<div class="small"><b>Subclass:</b> ' + esc(k.subclass) + ' goes (it comes at level ' + dataClass(k.name, c.edition).subclassLevel + ').</div>';
   const asi = asiText(p.d.map(n => -n));
   if (asi) h += '<div class="small"><b>Ability scores back:</b> ' + esc(asi.replace(/\+/g, '−')) + '</div>';
@@ -302,6 +309,12 @@ function mngLevelDown(ci) {
     c.resources = c.resources.filter(Boolean);
     c.features = c.features.filter((f, i) => !p.features.has(i));
     c.spells = c.spells.filter((s, i) => !p.spells.has(i));
+    if (p.asiRec) {
+      for (const s of p.asiRec.skills || []) delete c.skills[skillName(s)];
+      c.toolProficiencies = c.toolProficiencies.filter(v => !(p.asiRec.tools || []).some(x => low(x) === low(v)));
+      c.languages = c.languages.filter(v => !(p.asiRec.languages || []).some(x => low(x) === low(v)));
+      if (c.origin && c.origin.asi) delete c.origin.asi[p.k.name + ' ' + p.L];
+    }
     if (p.slots) { c.slotsMax = p.slots.slots.slice(); c.pactSlots = p.slots.pactSlots; c.pactLevel = p.slots.pactLevel; }
     const k = c.classes[ci];
     if (p.gone) c.classes.splice(ci, 1);
@@ -554,4 +567,151 @@ function mngSetBase() {
     ch.abilities = totals;
     ch.origin = Object.assign({}, ch.origin || {}, {base, method:m});
   });
+}
+
+// ---- Feats and ASIs after the fact (#358): each Ability Score Improvement level of a class shows what was taken
+// there and can be changed, with Level up's rules (prerequisites, repeatable feats, the score cap) and the builder's
+// feat choices. Level up's records say what each level gave: "Ability Score Improvement" from "Wizard 4" with
+// "STR +2" first, or a feat from "Feat, Wizard 4" with "Chosen: ..."; the feat's skills, tools, languages and spells
+// are kept in origin.asi["Wizard 4"]. A level with no record: the player says what it was, or nothing.
+const ASI_NAMES = /^(ability score improvement|epic boon)$/i;
+function mngAsiLevels(data, k) {
+  return data ? data.features.filter(f => ASI_NAMES.test(f.name) && f.level <= k.level && !f.optional) : [];
+}
+function mngAsiNow(c, k, L) {
+  const src = low(k.name + ' ' + L);
+  let i = c.features.findIndex(f => ASI_NAMES.test(f.name) && low(f.source) === src);
+  if (i >= 0) return {kind:'asi', i, d:mngAsiOf(c.features[i])};
+  i = c.features.findIndex(f => low(f.source) === 'feat, ' + src);
+  if (i >= 0) return {kind:'feat', i, d:mngAsiOf(c.features[i]), name:c.features[i].name};
+  return null;
+}
+// Nothing says what the level gave: no feature, or a D&D Beyond "Ability Score Improvement" without "STR +2".
+const mngAsiUnknown = now => !now || (now.kind === 'asi' && !now.d.some(x => x));
+function mngAsiStart(ci, L) { mng.asi = {ci, L, mode:'', picks:[], feat:'', featPick:-1, q:'', oldFeat:'', oldMode:'', oldPicks:[]}; for (const id of Object.keys(bld.draft.picks)) if (id.startsWith('asi.')) delete bld.draft.picks[id]; render(); }
+function mngAsiPick(which, mode, i) {
+  const a = mng.asi, key = which === 'old' ? 'oldPicks' : 'picks', mk = which === 'old' ? 'oldMode' : 'mode';
+  let p = a[mk] === mode ? a[key] : [];
+  if (mode === 'two') p = p[0] === i ? [] : [i];
+  else p = p.includes(i) ? p.filter(x => x !== i) : p.concat([i]).slice(-2);
+  a[key] = p; a[mk] = p.length ? mode : '';
+  if (which === 'new') { a.feat = ''; }
+  render();
+}
+const mngIncrease = (mode, picks) => { const d = [0, 0, 0, 0, 0, 0]; if (mode === 'two' && picks.length === 1) d[picks[0]] = 2; else if (mode === 'split' && picks.length === 2) picks.forEach(i => { d[i] = 1; }); return d; };
+// The sheet without the level's old pick, and what that took away.
+function mngAsiWithout(c, k, L) {
+  const ch = JSON.parse(JSON.stringify(c)), now = mngAsiNow(c, k, L), a = mng.asi, key = k.name + ' ' + L;
+  const rec = ((c.origin || {}).asi || {})[key] || {};
+  let d = [0, 0, 0, 0, 0, 0], gone = [];
+  const unknown = mngAsiUnknown(now);
+  if (now) { d = now.d; gone.push(c.features[now.i].name); ch.features.splice(now.i, 1); }
+  if (unknown) { // no record of the increase: what the player says it was
+    if (a.oldFeat) { const i = ch.features.findIndex(f => f.name === a.oldFeat && /^feat/i.test(f.source || '')); if (i >= 0) { gone.push(a.oldFeat); d = mngAsiOf(ch.features[i]); ch.features.splice(i, 1); } }
+    const inc = mngIncrease(a.oldMode, a.oldPicks);
+    if (inc.some(x => x)) { d = d.map((n, i) => n + inc[i]); gone.push(asiText(inc));
+      const imp = ((ch.origin || {}).improvements || {}).bonus; // D&D Beyond's record of increases
+      if (imp) KEYS.forEach((x, i) => { if (inc[i] && imp[x]) { imp[x] -= Math.min(imp[x], inc[i]); if (!imp[x]) delete imp[x]; } });
+    }
+  }
+  ch.abilities = ch.abilities.map((s, i) => s - d[i]);
+  for (const s of rec.skills || []) delete ch.skills[skillName(s)];
+  for (const [f, key2] of [['tools', 'toolProficiencies'], ['languages', 'languages']]) ch[key2] = ch[key2].filter(v => !(rec[f] || []).some(x => low(x) === low(v)));
+  ch.spells = ch.spells.filter(s => !(s.alwaysPrepared && (rec.spells || []).some(x => low(x) === low(s.name))));
+  gone.push(...(rec.skills || []), ...(rec.tools || []), ...(rec.languages || []), ...(rec.spells || []));
+  if (ch.origin && ch.origin.asi) delete ch.origin.asi[key];
+  return {ch, d, gone};
+}
+function mngFeatOptions(c, boon) {
+  const all = ((mng.data.lu.feats || {})[c.edition]) || [], taken = new Set(c.features.map(x => low(x.name))), info = {c, classes:c.classes}, out = [];
+  for (const f of all) {
+    if (c.edition === 2024 && !(f.category === 'Epic Boon feat' || (!boon && f.category === 'General feat'))) continue;
+    if (taken.has(low(f.name)) && !f.repeatable) continue;
+    const note = featCheck(f, c, info);
+    if (note !== null) out.push(Object.assign({key:f.name + '|' + f.source, note}, f));
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name) || a.source.localeCompare(b.source));
+}
+// The new pick on top of the sheet without the old one: {ch, d, feat, choices} or null while it isn't made.
+function mngAsiWith(base, k, L, dataFeature) {
+  const a = mng.asi, cap = (base.settings || {}).abilityCap || 20, ch = JSON.parse(JSON.stringify(base)), key = k.name + ' ' + L;
+  let d = [0, 0, 0, 0, 0, 0], feat = null, choices = null;
+  if (a.mode === 'two' || a.mode === 'split') {
+    d = mngIncrease(a.mode, a.picks);
+    if (!d.some(x => x)) return null;
+    d = d.map((n, i) => Math.max(0, Math.min(n, cap - ch.abilities[i])));
+    ch.features.push({name:dataFeature.name, source:k.name + ' ' + L, text:asiText(d) + '\n\n' + (dataFeature.text || '')});
+  } else if (a.mode === 'feat') {
+    feat = mngFeatOptions(base, /epic boon/i.test(dataFeature.name)).find(f => f.key === a.feat);
+    if (!feat) return null;
+    choices = featChoices(base, feat, 'asi.' + L, '');
+    KEYS.forEach((x, i) => { d[i] = Math.max(0, Math.min(choices.bonus[x] || 0, cap - ch.abilities[i])); });
+    ch.features.push({name:feat.name, source:'Feat, ' + k.name + ' ' + L, text:(feat.text || '') + (d.some(x => x) ? '\n\nChosen: ' + asiText(d) : '')});
+    for (const s of choices.skills) if (!ch.skills[skillName(s)]) ch.skills[skillName(s)] = 1;
+    ch.toolProficiencies = uniqLow(ch.toolProficiencies.concat(choices.tools));
+    ch.languages = uniqLow(ch.languages.concat(choices.languages));
+    for (const s of choices.spells) if (!ch.spells.some(x => low(x.name) === low(s.name)))
+      ch.spells.push({name:s.name, level:s.level, prepared:true, alwaysPrepared:true, source:s.source || feat.name, notes:'', uses:s.level > 0 && s.uses ? s.uses : 0, used:0, shortRest:false, resource:''});
+    const rec = {skills:choices.skills.map(skillName), tools:choices.tools, languages:choices.languages, spells:choices.spells.map(s => s.name)};
+    if (rec.skills.length || rec.tools.length || rec.languages.length || rec.spells.length)
+      ch.origin = Object.assign({}, ch.origin || {}, {asi:Object.assign({}, (ch.origin || {}).asi || {}, {[key]:rec})});
+  } else return null;
+  ch.abilities = ch.abilities.map((s, i) => s + d[i]);
+  return {ch, d, feat, choices};
+}
+function mngAsiPanel(c, k, ci, f) {
+  const a = mng.asi, L = f.level, now = mngAsiNow(c, k, L), boon = /epic boon/i.test(f.name);
+  const w = mngAsiWithout(c, k, L), base = w.ch, cap = (c.settings || {}).abilityCap || 20;
+  let h = '<div class="mng-down"><div class="mng-head">Change level ' + L + ': ' + esc(f.name) + '</div>';
+  const row = (which, mode, label, amount, scores) => '<div class="muted small" style="margin-top:4px">' + label + '</div><div class="row">' + KEYS.map((x, i) => {
+    const on = (which === 'old' ? a.oldMode : a.mode) === mode && (which === 'old' ? a.oldPicks : a.picks).includes(i);
+    return '<button class="opt' + (on ? ' on' : '') + '"' + (which === 'new' && !on && scores[i] + amount > cap ? ' disabled' : '') + ' onclick="mngAsiPick(\'' + which + '\', \'' + mode + '\', ' + i + ')">+' + amount + ' ' + ABBR[i] +
+      ' <span class="muted small">' + scores[i] + '</span></button>';
+  }).join('') + '</div>';
+  if (mngAsiUnknown(now)) {
+    const feats = c.features.filter(x => /^feat$/i.test(x.source || ''));
+    h += '<p class="muted small">Your sheet doesn\'t say what you took at this level (imported or made by hand). Say what it was so it goes, or leave it.</p>' +
+      (feats.length ? '<select onchange="mng.asi.oldFeat = this.value; render()"><option value="">Not a feat on the sheet</option>' + feats.map(x => '<option' + (a.oldFeat === x.name ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' : '') +
+      (boon ? '' : row('old', 'two', 'It was +2 to one score', 2, c.abilities) + row('old', 'split', 'It was +1 to two scores', 1, c.abilities));
+  }
+  if (w.gone.length) h += '<div class="small"><b>Goes:</b> ' + w.gone.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>';
+  h += '<div class="mng-head">Take instead</div>';
+  if (!boon) h += row('new', 'two', '+2 to one score', 2, base.abilities) + row('new', 'split', '+1 to two scores', 1, base.abilities) + '<div class="muted small" style="margin-top:10px">Or a feat</div>';
+  const list = mngFeatOptions(base, boon), q = low(a.q);
+  h += '<input placeholder="Search feats" value="' + esc(a.q) + '" oninput="mng.asi.q = this.value; render(); const el = document.getElementById(\'mngFeatQ\'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }" id="mngFeatQ">' +
+    '<div style="max-height:260px;overflow:auto">' + list.filter(x => !q || low(x.name).includes(q)).map(x => '<div class="mrow"><span class="grow">' + esc(x.name) + ' <span class="muted small">' + esc(x.source) + (x.note ? ' · ' + esc(x.note) : '') + '</span></span>' +
+      '<button class="opt' + (a.feat === x.key ? ' on' : '') + '" onclick=\'mng.asi.feat = mng.asi.feat === ' + esc(JSON.stringify(x.key)) + ' ? "" : ' + esc(JSON.stringify(x.key)) + '; mng.asi.mode = mng.asi.feat ? "feat" : ""; mng.asi.picks = []; render()\'>' + (a.feat === x.key ? 'Chosen' : 'Choose') + '</button></div>').join('') + '</div>';
+  const res = mngAsiWith(base, k, L, f);
+  if (a.mode === 'feat' && res && res.feat) h += mngDetails('feat:' + res.feat.key, '<b>' + esc(res.feat.name) + '</b>', md(res.feat.text || '')) + res.choices.html;
+  if (res) {
+    const hp = (mod(res.ch.abilities[2]) - mod(c.abilities[2])) * c.classes.reduce((n, x) => n + x.level, 0);
+    h += '<div class="small" style="margin-top:6px"><b>Scores:</b> ' + KEYS.map((x, i) => res.ch.abilities[i] !== c.abilities[i] ? ABIL[i] + ' ' + c.abilities[i] + ' → ' + res.ch.abilities[i] : '').filter(Boolean).join(', ') +
+      (hp ? ' · max HP ' + sign(hp) : '') + '</div>';
+  }
+  return h + '<div class="row" style="margin-top:8px"><span class="grow"></span><button onclick="mng.asi = null; render()">Cancel</button><button class="primary"' + (res ? '' : ' disabled') +
+    ' onclick="mngAsiApply()">Change</button></div></div>';
+}
+function mngAsiApply() {
+  const c = sheet.character, a = mng.asi, k = c.classes[a.ci], data = dataClass(k.name, c.edition);
+  const f = mngAsiLevels(data, k).find(x => x.level === a.L), res = f && mngAsiWith(mngAsiWithout(c, k, a.L).ch, k, a.L, f);
+  if (!res) return;
+  mng.asi = null;
+  mngApply('level ' + a.L + ' ' + (res.feat ? 'feat ' + res.feat.name : asiText(res.d)), ch => {
+    const hp = (mod(res.ch.abilities[2]) - mod(ch.abilities[2])) * ch.classes.reduce((n, x) => n + x.level, 0);
+    Object.assign(ch, JSON.parse(editedPart(res.ch)));
+    ch.maxHp = Math.max(1, ch.maxHp + hp);
+  });
+}
+// The class card's list of its ASI levels.
+function mngAsiRows(c, k, ci, data) {
+  const levels = mngAsiLevels(data, k);
+  if (!levels.length) return '';
+  let h = '<div class="mng-head">Ability score improvements and feats</div>';
+  for (const f of levels) {
+    const now = mngAsiNow(c, k, f.level);
+    const what = mngAsiUnknown(now) ? 'not recorded' : now.kind === 'feat' ? now.name + (now.d.some(x => x) ? ' (' + asiText(now.d) + ')' : '') : asiText(now.d) || f.name;
+    h += '<div class="row mng-pick"><span class="grow fit">Level ' + f.level + ': ' + esc(what) + '</span><button onclick="mngAsiStart(' + ci + ', ' + f.level + ')">Change</button></div>';
+    if (mng.asi && mng.asi.ci === ci && mng.asi.L === f.level) h += mngAsiPanel(c, k, ci, f);
+  }
+  return h;
 }

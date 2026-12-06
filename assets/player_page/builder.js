@@ -405,7 +405,7 @@ function featRows(info) {
     const fixed = g ? asiText([0, 1, 2, 3, 4, 5].map(i => g.fixed[i] || 0)) : '';
     return '<div class="mrow"><span class="grow">' + esc(f.name) + ' <span class="muted small">' + esc(f.source) + (fixed ? ' · ' + fixed : '') +
       (g && g.choose ? ' · +1 ' + g.choose.map(i => ABBR[i]).join('/') : '') + (f.note ? ' · ' + esc(f.note) : '') + '</span></span>' +
-      '<button class="' + (on ? 'on' : '') + '" onclick=\'pickFeat(' + esc(JSON.stringify(f.key)) + ')\'>' + (on ? 'Chosen' : 'Choose') + '</button></div>';
+      '<button class="opt' + (on ? ' on' : '') + '" onclick=\'pickFeat(' + esc(JSON.stringify(f.key)) + ')\'>' + (on ? 'Chosen' : 'Choose') + '</button></div>';
   }).join('');
 }
 function filterFeats(text) { lvl.asi.q = text; document.getElementById('featList').innerHTML = featRows(levelUpInfo()); }
@@ -417,7 +417,7 @@ function asiSection(info, n) {
   if (!boon) {
     const row = (mode, label, amount) => '<div class="muted small" style="margin-top:4px">' + label + '</div><div class="row">' + KEYS.map((k, i) => {
       const on = a.mode === mode && a.picks.includes(i);
-      return '<button class="' + (on ? 'on' : '') + '"' + (!on && c.abilities[i] + amount > ((c.settings || {}).abilityCap || 20) ? ' disabled' : '') + ' onclick="asiPick(\'' + mode + '\', ' + i + ')">+' + amount + ' ' + ABBR[i] +
+      return '<button class="opt' + (on ? ' on' : '') + '"' + (!on && c.abilities[i] + amount > ((c.settings || {}).abilityCap || 20) ? ' disabled' : '') + ' onclick="asiPick(\'' + mode + '\', ' + i + ')">+' + amount + ' ' + ABBR[i] +
         ' <span class="muted small">' + c.abilities[i] + '</span></button>';
     }).join('') + '</div>';
     h += row('two', '+2 to one score', 2) + row('split', '+1 to two scores', 1) + '<div class="muted small" style="margin-top:10px">Or take a feat</div>';
@@ -429,7 +429,7 @@ function asiSection(info, n) {
     h += '<details open><summary>' + esc(feat.name) + '</summary><div class="pre small">' + esc(feat.text) + '</div></details>';
     if (g && g.choose)
       h += '<div class="muted small">Increase one score by 1</div><div class="row">' + g.choose.map(i =>
-        '<button class="' + (a.featPick === i ? 'on' : '') + '"' + (c.abilities[i] >= g.max ? ' disabled' : '') + ' onclick="lvl.asi.featPick = ' + i + '; render()">+1 ' + ABBR[i] +
+        '<button class="opt' + (a.featPick === i ? ' on' : '') + '"' + (c.abilities[i] >= g.max ? ' disabled' : '') + ' onclick="lvl.asi.featPick = ' + i + '; render()">+1 ' + ABBR[i] +
         ' <span class="muted small">' + c.abilities[i] + '</span></button>').join('') + '</div>';
   }
   const d = asiChanges(info);
