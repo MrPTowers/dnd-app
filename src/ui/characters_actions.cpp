@@ -28,18 +28,34 @@ std::string damageFormula(const std::string& damage) {
 }
 
 void DrawResourcePips(SheetState& s, int max, int& used, const char* id) {
+    // Round pips (D&D Beyond style): filled gold while left, an empty ring once spent; the hover eases in a ring.
     const Palette& p = palette();
+    const float size = ImGui::GetFrameHeight() * 0.62f;
+    const float lift = (ImGui::GetFrameHeight() - size) * 0.5f;
+    float lineY = 0;
     ImGui::PushID(id);
     for (int i = 0; i < max; ++i) {
-        ImGui::SameLine();
+        ImGui::SameLine(0, i == 0 ? -1.0f : Px(4));
+        if (i == 0) lineY = ImGui::GetCursorPosY();
+        ImGui::SetCursorPosY(lineY + lift);
         ImGui::PushID(i);
         const bool spent = i < used;
-        ImGui::PushStyleColor(ImGuiCol_Text, spent ? p.textMuted : p.accent);
-        if (ImGui::SmallButton(spent ? ICON_FA_CIRCLE_XMARK : ICON_FA_CIRCLE)) {
+        if (ImGui::InvisibleButton("##pip", ImVec2(size, size))) {
             used = spent ? i : i + 1;
             markDirty(s);
         }
-        ImGui::PopStyleColor();
+        const float hover = ui::Ease(ImGui::GetItemID(), ImGui::IsItemHovered() ? 1.0f : 0.0f);
+        const ImVec2 a = ImGui::GetItemRectMin();
+        const ImVec2 centre(a.x + size * 0.5f, a.y + size * 0.5f);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (spent)
+            dl->AddCircle(centre, size * 0.42f, ImGui::GetColorU32(p.borderStrong), 0, Px(1.5f));
+        else
+            dl->AddCircleFilled(centre, size * 0.42f, ImGui::GetColorU32(p.accent));
+        if (hover > 0.01f)
+            dl->AddCircle(centre, size * 0.5f + Px(1),
+                          ImGui::GetColorU32(ImVec4(p.accent.x, p.accent.y, p.accent.z, hover * 0.8f)), 0, Px(1.5f));
+        ui::Tooltip(spent ? "Spent: click to get it back" : "Click to mark it used");
         ImGui::PopID();
     }
     ImGui::PopID();
