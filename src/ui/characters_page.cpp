@@ -1104,8 +1104,7 @@ void DrawCharactersPage(ToolContext& ctx) {
 
         ImGui::Spacing();
         DrawCombatNumbers(s, c, ctx.dpiScale);
-        ImGui::Spacing();
-        DrawScores(s, c);
+        DrawStatusAndScores(s, c, ctx.dpiScale);
         ImGui::Spacing();
         DrawSkills(s, c);
         ImGui::Spacing();

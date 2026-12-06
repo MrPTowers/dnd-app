@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <map>
+#include <regex>
 #include <set>
 #include <sstream>
 
@@ -386,7 +387,10 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                       name);
         } else if (m.type == "language") {
             addUnique(c.languages, name);
-        } else if (m.type == "sense" && m.value > 0) {
+        } else if ((m.type == "sense" ||
+                    (m.type == "set-base" && (m.subType == "darkvision" || m.subType == "blindsight" ||
+                                              m.subType == "tremorsense" || m.subType == "truesight"))) &&
+                   m.value > 0) {
             std::string sense = name + " " + std::to_string(m.value) + " ft.";
             bool replaced = false;
             for (auto& existing : c.senses)
@@ -768,6 +772,20 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     section("Other Notes", jsonString(n, "otherNotes"));
     while (!notes.empty() && notes.back() == '\n') notes.pop_back();
     c.notes = notes;
+    // A sense a species trait gives without a modifier (some species, homebrew): "Darkvision" with "60 feet" in its
+    // text.
+    for (const char* sense : {"Darkvision", "Blindsight", "Tremorsense", "Truesight"}) {
+        const bool known =
+            std::any_of(c.senses.begin(), c.senses.end(), [&](const std::string& v) { return v.rfind(sense, 0) == 0; });
+        if (known) continue;
+        for (const auto& f : c.features) {
+            if (f.name != sense) continue;
+            std::smatch range;
+            if (std::regex_search(f.text, range, std::regex(R"((\d+)[ -](?:feet|foot|ft))")))
+                c.senses.push_back(std::string(sense) + " " + range[1].str() + " ft.");
+            break;
+        }
+    }
     return c;
 }
 

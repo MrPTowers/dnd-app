@@ -913,6 +913,14 @@ std::map<std::string, std::string> sheetRules(const Character& c) {
                                 "Stealth or a trap's DC. Passive Insight " +
                                 std::to_string(10 + c.skillBonus("Insight")) + ", Passive Investigation " +
                                 std::to_string(10 + c.skillBonus("Investigation")) + ".";
+    out["Passive Investigation"] = "**Passive Investigation " + std::to_string(10 + c.skillBonus("Investigation")) +
+                                   "** (10 + Investigation " + sign(c.skillBonus("Investigation")) + ")" +
+                                   "\n\nWhat you work out without searching: the DM may compare it with a hidden "
+                                   "door's or a clue's DC when you're not actively looking.";
+    out["Passive Insight"] = "**Passive Insight " + std::to_string(10 + c.skillBonus("Insight")) + "** (10 + Insight " +
+                             sign(c.skillBonus("Insight")) + ")" +
+                             "\n\nWhat you sense without trying: the DM compares it with a creature's Deception "
+                             "check when it lies to you.";
     out["Hit Points"] = "**Hit points " + std::to_string(c.hp) + " / " + std::to_string(c.currentMaxHp()) + "**" +
                         (c.tempHp > 0 ? ", " + std::to_string(c.tempHp) + " temporary" : std::string()) +
                         "\n\nDamage takes temporary hit points first, then hit points. At 0 you fall unconscious and "

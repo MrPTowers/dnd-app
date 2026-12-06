@@ -2,6 +2,8 @@
 
 #include "core/ddb_import.h"
 
+#include <algorithm>
+
 // A small made-up character in D&D Beyond's format: a Fighter 3 / Wizard 2 half-elf.
 static const char* kDdbCharacter = R"j({"success":true,"data":{
  "id":123456,"name":"Test Hero","username":"tester","alignmentId":2,"currentXp":2700,
@@ -13,6 +15,7 @@ static const char* kDdbCharacter = R"j({"success":true,"data":{
  "overrideStats":[{"id":1,"value":null},{"id":2,"value":null},{"id":3,"value":null},{"id":4,"value":null},{"id":5,"value":null},{"id":6,"value":null}],
  "race":{"fullName":"Half-Elf","weightSpeeds":{"normal":{"walk":30}},"racialTraits":[
    {"definition":{"name":"Age","description":"<p>Old.</p>"}},
+   {"definition":{"name":"Darkvision","description":"<p>You can see in dim light within 60 feet of you.</p>"}},
    {"definition":{"name":"Fey Ancestry","description":"<p>You have <strong>advantage</strong> on saves against being charmed.</p>"}}]},
  "background":{"definition":{"name":"Soldier","featureName":"Military Rank","featureDescription":"<p>Rank &amp; file.</p>"}},
  "classes":[
@@ -138,6 +141,23 @@ TEST(ddb_import_character) {
 
     CHECK(!dnd::characterFromDdb(R"({"success":false,"message":"Character is private"})", &error));
     CHECK(error == "Character is private");
+}
+
+TEST(ddb_senses_from_set_base_and_traits) {
+    std::string json = kDdbCharacter;
+    const std::string modifier = R"("type":"sense","subType":"darkvision")";
+    const auto at = json.find(modifier);
+    CHECK(at != std::string::npos);
+    // A species whose darkvision is a "set-base" modifier.
+    std::string setBase = json;
+    setBase.replace(at, modifier.size(), R"("type":"set-base","subType":"darkvision")");
+    auto c = dnd::characterFromDdb(setBase);
+    CHECK(c && c->senses.size() == 1 && c->senses[0] == "Darkvision 60 ft.");
+    // No modifier at all: the Darkvision trait's text gives the range.
+    std::string traitOnly = json;
+    traitOnly.replace(at, modifier.size(), R"("type":"bonus","subType":"none")");
+    c = dnd::characterFromDdb(traitOnly);
+    CHECK(c && c->senses.size() == 1 && c->senses[0] == "Darkvision 60 ft.");
 }
 
 TEST(ddb_reimport_keeps_app_data) {

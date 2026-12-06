@@ -172,6 +172,8 @@ void offerEffects(SheetState& s, const dnd::Character& c, const std::string& nam
 void OpenDetails(SheetState& s, const std::string& kind, const std::string& name, int edition = 0);
 void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi);
 void DrawScores(SheetState& s, dnd::Character& c);
+void DrawPlayState(SheetState& s, dnd::Character& c, float dpi);
+void DrawStatusAndScores(SheetState& s, dnd::Character& c, float dpi);
 void DrawSkills(SheetState& s, dnd::Character& c);
 void DrawProficiencies(const dnd::Character& c);
 void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index);

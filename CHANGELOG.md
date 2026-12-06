@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.4 - 2026-12-06
+
+- Character sheet: Senses is a box like D&D Beyond's instead of the three tiles from 0.46.2. Each passive score (Perception, Investigation, Insight) is a number in a box at the start of its row, the character's other senses (darkvision...) are listed under them, and the title is at the bottom. It fills the empty space right of the ability scores, under the AC, Initiative, Speed and Proficiency tiles; in a narrow sheet it goes under the scores. Each row opens its own rule, so clicking another row switches the sidebar instead of closing it. The six ability score tiles wrap in a narrow sheet instead of running past the edge. (#342)
+- D&D Beyond import: darkvision, blindsight, tremorsense and truesight that D&D Beyond gives as a base value, or only through a species trait's text ("within 60 feet"), now show in Senses. Reimport a character to pick them up. (#342)
+
 ## 0.46.3 - 2026-12-06
 
 - Reimport from D&D Beyond: a character imported from D&D Beyond has a reimport button (the circling arrows) among the sheet's tools. After a confirm it downloads the character again from its saved D&D Beyond id and replaces the sheet: abilities, classes, items, spells, features, HP, slots and conditions. It keeps what only the app has: the name, the player's link, PC note, portrait, "played by" and notes (D&D Beyond's are used when these are empty), the journal, DM notes, saved rolls, dice color, companions, infusions, weapon masteries, linked spell list, character settings and the player change log. Active effects, concentration, exhaustion and Wild Shape reset with the rest of the play state, as a fresh D&D Beyond sheet would. The sheet as it was is saved as a "Before reimport" snapshot first, so it can be restored. Importing a character of the same name from the Import dialog (a link or a JSON file, for characters you'd rather not make public) now works the same way instead of replacing everything. (#300)
