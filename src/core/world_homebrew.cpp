@@ -1,4 +1,5 @@
 #include "core/world_homebrew.h"
+#include "core/json_util.h"
 
 #include "core/storage.h"
 #include "core/text.h"
@@ -65,21 +66,21 @@ std::string abbreviationFrom(const std::string& name) {
 
 json& source(json& doc) { return doc["_meta"]["sources"][0]; }
 
-std::string text(const json& j, const char* key) {
-    const auto it = j.find(key);
-    return it != j.end() && it->is_string() ? it->get<std::string>() : "";
-}
-
 // Does the feature `f` belong to the class or subclass `entry`?
 bool featureOf(const std::string& prop, const json& entry, const json& f) {
     if (!f.is_object()) return false;
     if (prop == "race")
-        return text(f, "raceName") == text(entry, "name") && text(f, "raceSource") == text(entry, "source");
+        return jsonString(f, "raceName") == jsonString(entry, "name") &&
+               jsonString(f, "raceSource") == jsonString(entry, "source");
     if (prop == "class")
-        return text(f, "className") == text(entry, "name") && text(f, "classSource") == text(entry, "source");
-    const std::string shortName = text(entry, "shortName").empty() ? text(entry, "name") : text(entry, "shortName");
-    return text(f, "className") == text(entry, "className") && text(f, "classSource") == text(entry, "classSource") &&
-           text(f, "subclassShortName") == shortName && text(f, "subclassSource") == text(entry, "source");
+        return jsonString(f, "className") == jsonString(entry, "name") &&
+               jsonString(f, "classSource") == jsonString(entry, "source");
+    const std::string shortName =
+        jsonString(entry, "shortName").empty() ? jsonString(entry, "name") : jsonString(entry, "shortName");
+    return jsonString(f, "className") == jsonString(entry, "className") &&
+           jsonString(f, "classSource") == jsonString(entry, "classSource") &&
+           jsonString(f, "subclassShortName") == shortName &&
+           jsonString(f, "subclassSource") == jsonString(entry, "source");
 }
 
 const char* const kFeatureIdentity[] = {"source",         "className", "classSource", "subclassShortName",
@@ -109,9 +110,9 @@ json joinFeatures(const std::string& prop, json entry, const json& features) {
     if (prop == "class" && entry.contains("classFeatures") && entry["classFeatures"].is_array())
         for (const auto& ref : entry["classFeatures"]) {
             if (!ref.is_object() || !ref.value("gainSubclassFeature", false)) continue;
-            const std::string r = text(ref, "classFeature");
+            const std::string r = jsonString(ref, "classFeature");
             for (auto& f : list)
-                if (r.rfind(text(f, "name") + "|", 0) == 0 && r.size() > 2 &&
+                if (r.rfind(jsonString(f, "name") + "|", 0) == 0 && r.size() > 2 &&
                     r.substr(r.rfind('|') + 1) == std::to_string(f.value("level", 0)))
                     f["gainSubclassFeature"] = true;
         }
@@ -240,15 +241,15 @@ int WorldHomebrew::putWithFeatures(const std::string& prop, json entry, int repl
         }
     }
     entry["source"] = id_;
-    const std::string name = text(entry, "name");
-    if (prop == "subclass" && text(entry, "shortName").empty()) entry["shortName"] = name;
+    const std::string name = jsonString(entry, "name");
+    if (prop == "subclass" && jsonString(entry, "shortName").empty()) entry["shortName"] = name;
     std::stable_sort(features.begin(), features.end(),
                      [](const json& a, const json& b) { return a.value("level", 0) < b.value("level", 0); });
     json refs = json::array();
     json& out = doc_[featureProp];
     if (!out.is_array()) out = json::array();
     for (json f : features) {
-        if (!f.is_object() || trim(text(f, "name")).empty()) continue;
+        if (!f.is_object() || trim(jsonString(f, "name")).empty()) continue;
         if (prop == "race") { // subraces: no levels or references
             f["source"] = id_;
             f["raceName"] = name;
@@ -264,15 +265,16 @@ int WorldHomebrew::putWithFeatures(const std::string& prop, json entry, int repl
         if (prop == "class") {
             f["className"] = name;
             f["classSource"] = id_;
-            const std::string ref = text(f, "name") + "|" + name + "|" + id_ + "|" + std::to_string(level);
+            const std::string ref = jsonString(f, "name") + "|" + name + "|" + id_ + "|" + std::to_string(level);
             refs.push_back(gain ? json{{"classFeature", ref}, {"gainSubclassFeature", true}} : json(ref));
         } else {
-            f["className"] = text(entry, "className");
-            f["classSource"] = text(entry, "classSource");
-            f["subclassShortName"] = text(entry, "shortName");
+            f["className"] = jsonString(entry, "className");
+            f["classSource"] = jsonString(entry, "classSource");
+            f["subclassShortName"] = jsonString(entry, "shortName");
             f["subclassSource"] = id_;
-            refs.push_back(text(f, "name") + "|" + text(entry, "className") + "|" + text(entry, "classSource") + "|" +
-                           text(entry, "shortName") + "|" + id_ + "|" + std::to_string(level));
+            refs.push_back(jsonString(f, "name") + "|" + jsonString(entry, "className") + "|" +
+                           jsonString(entry, "classSource") + "|" + jsonString(entry, "shortName") + "|" + id_ + "|" +
+                           std::to_string(level));
         }
         out.push_back(f);
     }

@@ -1,4 +1,5 @@
 #include "core/bestiary.h"
+#include "core/json_util.h"
 
 #include "core/ability_scores.h"
 #include "core/fivetools.h"
@@ -21,35 +22,6 @@ using nlohmann::json;
 namespace {
 
 // Type-tolerant field access (5etools data mixes numbers and strings in places).
-std::string str(const json& j, const char* key, const std::string& fallback = "") {
-    if (!j.is_object()) return fallback;
-    const auto it = j.find(key);
-    if (it == j.end()) return fallback;
-    if (it->is_string()) return it->get<std::string>();
-    if (it->is_number_integer()) return std::to_string(it->get<long long>());
-    return fallback;
-}
-
-int num(const json& j, const char* key, int fallback = 0) {
-    if (!j.is_object()) return fallback;
-    const auto it = j.find(key);
-    if (it == j.end()) return fallback;
-    if (it->is_number()) return static_cast<int>(it->get<double>());
-    if (it->is_string()) {
-        const std::string t = it->get<std::string>();
-        char* end = nullptr;
-        const long v = std::strtol(t.c_str(), &end, 10);
-        return end != t.c_str() ? static_cast<int>(v) : fallback;
-    }
-    return fallback;
-}
-
-bool flag(const json& j, const char* key) {
-    if (!j.is_object()) return false;
-    const auto it = j.find(key);
-    return it != j.end() && it->is_boolean() && it->get<bool>();
-}
-
 const char* const kAbilities[] = {"str", "dex", "con", "int", "wis", "cha"};
 
 std::string capitalize(std::string s) {
@@ -89,15 +61,16 @@ void replaceInStrings(json& j, const std::string& from, const std::string& to) {
     }
 }
 
-std::string featureName(const json& f) { return f.is_object() ? str(f, "name", "") : ""; }
+std::string featureName(const json& f) { return f.is_object() ? jsonText(f, "name", "") : ""; }
 
 // The subset of 5etools' _copy "_mod" modes that matter for stat blocks.
 void applyMod(json& target, const std::string& prop, const json& mod) {
-    const std::string mode = str(mod, "mode", "");
+    const std::string mode = jsonText(mod, "mode", "");
     if (prop == "*") {
         if (mode == "replaceTxt") {
             for (const char* key : {"trait", "action", "bonus", "reaction", "legendary", "spellcasting"})
-                if (target.contains(key)) replaceInStrings(target[key], str(mod, "replace", ""), str(mod, "with", ""));
+                if (target.contains(key))
+                    replaceInStrings(target[key], jsonText(mod, "replace", ""), jsonText(mod, "with", ""));
         }
         return;
     }
@@ -117,7 +90,7 @@ void applyMod(json& target, const std::string& prop, const json& mod) {
         for (const auto& item : arr) result.push_back(item);
         arr = result;
     } else if (mode == "insertArr") {
-        const int index = std::clamp(num(mod, "index", 0), 0, static_cast<int>(arr.size()));
+        const int index = std::clamp(jsonInt(mod, "index", 0, true), 0, static_cast<int>(arr.size()));
         arr.insert(arr.begin() + index, items.begin(), items.end());
     } else if (mode == "replaceArr" || mode == "replaceOrAppendArr") {
         const std::string name =
@@ -150,7 +123,7 @@ std::string rawKey(const std::string& name, const std::string& source) { return 
 json resolveCopy(const json& m, const RawIndex& index, int depth = 0) {
     if (!m.contains("_copy") || depth > 8) return m;
     const json& copy = m["_copy"];
-    const auto base = index.find(rawKey(str(copy, "name", ""), str(copy, "source", "")));
+    const auto base = index.find(rawKey(jsonText(copy, "name", ""), jsonText(copy, "source", "")));
     if (base == index.end()) return m;
     json result = resolveCopy(base->second, index, depth + 1);
     for (const char* drop : {"reprintedAs", "srd", "srd52", "basicRules", "basicRules2024", "legendaryGroup"})
@@ -201,7 +174,7 @@ std::string typeText(const json& t) {
             if (tag.is_string())
                 tags.push_back(tag.get<std::string>());
             else if (tag.is_object())
-                tags.push_back(trim(str(tag, "prefix", "") + " " + str(tag, "tag", "")));
+                tags.push_back(trim(jsonText(tag, "prefix", "") + " " + jsonText(tag, "tag", "")));
         }
     if (!tags.empty()) type += " (" + joinList(tags) + ")";
     return type;
@@ -236,13 +209,13 @@ std::string alignmentText(const json& a) {
             codes.push_back(item.get<std::string>());
         else if (item.is_object()) {
             if (item.contains("special"))
-                options.push_back(str(item, "special", ""));
+                options.push_back(jsonText(item, "special", ""));
             else if (item.contains("alignment")) {
                 std::vector<std::string> sub;
                 for (const auto& c : item["alignment"])
                     if (c.is_string()) sub.push_back(c.get<std::string>());
                 std::string text = alignmentWords(sub);
-                if (item.contains("chance")) text += " (" + std::to_string(num(item, "chance", 0)) + "%)";
+                if (item.contains("chance")) text += " (" + std::to_string(jsonInt(item, "chance", 0, true)) + "%)";
                 options.push_back(text);
             }
         }
@@ -257,8 +230,8 @@ std::string speedText(const json& s) {
     auto one = [](const json& v) -> std::string {
         if (v.is_number()) return std::to_string(v.get<int>()) + " ft.";
         if (v.is_object())
-            return std::to_string(num(v, "number", 0)) + " ft." +
-                   (v.contains("condition") ? " " + stripTags(str(v, "condition", "")) : "");
+            return std::to_string(jsonInt(v, "number", 0, true)) + " ft." +
+                   (v.contains("condition") ? " " + stripTags(jsonText(v, "condition", "")) : "");
         if (v.is_boolean()) return "equal to walking speed";
         return "";
     };
@@ -266,7 +239,7 @@ std::string speedText(const json& s) {
     for (const char* mode : {"burrow", "climb", "fly", "swim"})
         if (s.contains(mode)) {
             std::string text = std::string(mode) + " " + one(s[mode]);
-            if (std::string(mode) == "fly" && flag(s, "canHover") && text.find("hover") == std::string::npos)
+            if (std::string(mode) == "fly" && jsonFlag(s, "canHover") && text.find("hover") == std::string::npos)
                 text += " (hover)";
             parts.push_back(text);
         }
@@ -300,7 +273,7 @@ void damageList(const json& a, const char* key, std::vector<std::string>& types,
             types.push_back(toLower(item.get<std::string>()));
         } else if (item.is_object()) {
             if (item.contains("special")) {
-                conditional.push_back(stripTags(str(item, "special", "")));
+                conditional.push_back(stripTags(jsonText(item, "special", "")));
                 continue;
             }
             std::vector<std::string> sub;
@@ -308,14 +281,14 @@ void damageList(const json& a, const char* key, std::vector<std::string>& types,
                 for (const auto& t : item[key])
                     if (t.is_string()) sub.push_back(t.get<std::string>());
             std::string part = joinList(sub);
-            if (item.contains("note")) part += " " + stripTags(str(item, "note", ""));
+            if (item.contains("note")) part += " " + stripTags(jsonText(item, "note", ""));
             if (item.contains("preNote")) {
-                std::string pre = stripTags(str(item, "preNote", ""));
+                std::string pre = stripTags(jsonText(item, "preNote", ""));
                 pre += ' ';
                 part.insert(0, pre);
             }
             conditional.push_back(trim(part));
-            if (!flag(item, "cond"))
+            if (!jsonFlag(item, "cond"))
                 for (const auto& t : sub) types.push_back(toLower(t));
         }
     }
@@ -331,10 +304,10 @@ std::string conditionImmuneText(const json& a) {
             parts.push_back(item.get<std::string>());
         else if (item.is_object() && item.contains("conditionImmune")) {
             std::string part = stringList(item["conditionImmune"]);
-            if (item.contains("note")) part += " " + stripTags(str(item, "note", ""));
+            if (item.contains("note")) part += " " + stripTags(jsonText(item, "note", ""));
             parts.push_back(part);
         } else if (item.is_object() && item.contains("special")) {
-            parts.push_back(stripTags(str(item, "special", "")));
+            parts.push_back(stripTags(jsonText(item, "special", "")));
         }
     }
     return joinList(parts);
@@ -351,7 +324,7 @@ void flattenEntries(const json& e, std::vector<std::string>& out, const std::str
         return;
     }
     if (!e.is_object()) return;
-    const std::string type = str(e, "type", "");
+    const std::string type = jsonText(e, "type", "");
     if (type == "list") {
         if (e.contains("items"))
             for (const auto& item : e["items"]) flattenEntries(item, out, prefix + "• ");
@@ -370,7 +343,7 @@ void flattenEntries(const json& e, std::vector<std::string>& out, const std::str
             }
         return;
     }
-    const std::string name = str(e, "name", "");
+    const std::string name = jsonText(e, "name", "");
     std::vector<std::string> inner;
     if (e.contains("entries")) flattenEntries(e["entries"], inner);
     if (e.contains("entry")) flattenEntries(e["entry"], inner);
@@ -392,7 +365,7 @@ std::vector<MonsterFeature> features(const json& j, const char* key) {
     for (const auto& f : j[key]) {
         if (!f.is_object()) continue;
         MonsterFeature feature;
-        feature.name = monsterPlainText(str(f, "name", ""));
+        feature.name = monsterPlainText(jsonText(f, "name", ""));
         if (f.contains("entries")) flattenEntries(f["entries"], feature.text);
         out.push_back(std::move(feature));
     }
@@ -406,7 +379,7 @@ std::string spellNames(const json& list) {
             if (s.is_string())
                 names.push_back(s.get<std::string>());
             else if (s.is_object() && s.contains("entry"))
-                names.push_back(str(s, "entry", ""));
+                names.push_back(jsonText(s, "entry", ""));
         }
     return joinList(names);
 }
@@ -414,7 +387,7 @@ std::string spellNames(const json& list) {
 // Monster "spellcasting" blocks as features.
 MonsterFeature spellcastingFeature(const json& sc) {
     MonsterFeature f;
-    f.name = stripTags(str(sc, "name", "Spellcasting"));
+    f.name = stripTags(jsonText(sc, "name", "Spellcasting"));
     if (sc.contains("headerEntries")) flattenEntries(sc["headerEntries"], f.text);
     if (sc.contains("will")) f.text.push_back("At will: " + spellNames(sc["will"]));
     if (sc.contains("daily") && sc["daily"].is_object())
@@ -428,7 +401,7 @@ MonsterFeature spellcastingFeature(const json& sc) {
         for (auto it = sc["spells"].begin(); it != sc["spells"].end(); ++it) {
             const json& level = it.value();
             std::string label = it.key() == "0" ? "Cantrips" : "Level " + it.key();
-            if (level.contains("slots")) label += " (" + std::to_string(num(level, "slots", 0)) + " slots)";
+            if (level.contains("slots")) label += " (" + std::to_string(jsonInt(level, "slots", 0, true)) + " slots)";
             if (level.contains("spells")) f.text.push_back(label + ": " + spellNames(level["spells"]));
         }
     if (sc.contains("footerEntries")) flattenEntries(sc["footerEntries"], f.text);
@@ -442,9 +415,9 @@ int proficiencyForChallenge(double cr) {
 
 Monster toMonster(const json& j) {
     Monster m;
-    m.name = str(j, "name", "");
-    m.source = str(j, "source", "");
-    m.edition = str(j, "edition", "");
+    m.name = jsonText(j, "name", "");
+    m.source = jsonText(j, "source", "");
+    m.edition = jsonText(j, "edition", "");
     std::vector<std::string> sizes;
     if (j.contains("size") && j["size"].is_array())
         for (const auto& s : j["size"])
@@ -456,14 +429,14 @@ Monster toMonster(const json& j) {
         if (ac.is_number()) {
             m.armorClass = ac.get<int>();
         } else if (ac.is_object()) {
-            m.armorClass = num(ac, "ac", 10);
+            m.armorClass = jsonInt(ac, "ac", 10, true);
             if (ac.contains("from")) m.armorNote = stringList(ac["from"]);
-            if (ac.contains("special")) m.armorNote = stripTags(str(ac, "special", ""));
+            if (ac.contains("special")) m.armorNote = stripTags(jsonText(ac, "special", ""));
         }
     }
     if (j.contains("hp") && j["hp"].is_object()) {
-        m.hitPoints = std::max(1, num(j["hp"], "average", 1));
-        m.hitDice = str(j["hp"], "formula", "");
+        m.hitPoints = std::max(1, jsonInt(j["hp"], "average", 1, true));
+        m.hitDice = jsonText(j["hp"], "formula", "");
     }
     if (j.contains("speed")) m.speed = speedText(j["speed"]);
     for (std::size_t i = 0; i < 6; ++i)
@@ -471,7 +444,7 @@ Monster toMonster(const json& j) {
     if (j.contains("save")) m.saves = bonusMapText(j["save"]);
     if (j.contains("skill")) m.skills = bonusMapText(j["skill"]);
     if (j.contains("senses")) m.senses = stringList(j["senses"]);
-    m.passivePerception = num(j, "passive", 10 + abilityModifier(m.stats[4]));
+    m.passivePerception = jsonInt(j, "passive", 10 + abilityModifier(m.stats[4]), true);
     if (j.contains("languages")) m.languages = stringList(j["languages"]);
     if (j.contains("resist")) damageList(j["resist"], "resist", m.resist, m.resistText);
     if (j.contains("immune")) damageList(j["immune"], "immune", m.immune, m.immuneText);
@@ -482,8 +455,8 @@ Monster toMonster(const json& j) {
         if (j["cr"].is_string())
             m.challenge = j["cr"].get<std::string>();
         else if (j["cr"].is_object()) {
-            m.challenge = str(j["cr"], "cr", "0");
-            xp = num(j["cr"], "xp", -1);
+            m.challenge = jsonText(j["cr"], "cr", "0");
+            xp = jsonInt(j["cr"], "xp", -1, true);
         }
     } else {
         m.challenge = "";
@@ -497,10 +470,10 @@ Monster toMonster(const json& j) {
             m.initiativeBonus = init.get<int>();
         else if (init.is_object()) {
             if (init.contains("initiative"))
-                m.initiativeBonus = num(init, "initiative", m.initiativeBonus);
+                m.initiativeBonus = jsonInt(init, "initiative", m.initiativeBonus, true);
             else if (init.contains("proficiency"))
-                m.initiativeBonus +=
-                    num(init, "proficiency", 0) * proficiencyForChallenge(std::max(0.0, challengeValue(m.challenge)));
+                m.initiativeBonus += jsonInt(init, "proficiency", 0, true) *
+                                     proficiencyForChallenge(std::max(0.0, challengeValue(m.challenge)));
         }
     }
 
@@ -512,14 +485,15 @@ Monster toMonster(const json& j) {
     if (j.contains("spellcasting") && j["spellcasting"].is_array())
         for (const auto& sc : j["spellcasting"]) {
             if (!sc.is_object()) continue;
-            const std::string as = str(sc, "displayAs", "trait");
+            const std::string as = jsonText(sc, "displayAs", "trait");
             auto& target = as == "action"     ? m.actions
                            : as == "bonus"    ? m.bonusActions
                            : as == "reaction" ? m.reactions
                                               : m.traits;
             target.push_back(spellcastingFeature(sc));
         }
-    if (!m.legendary.empty()) m.legendaryActions = j.contains("legendaryActions") ? num(j, "legendaryActions", 3) : 3;
+    if (!m.legendary.empty())
+        m.legendaryActions = j.contains("legendaryActions") ? jsonInt(j, "legendaryActions", 3, true) : 3;
     for (const auto& t : m.traits) {
         if (!containsIgnoreCase(t.name, "Legendary Resistance")) continue;
         const auto paren = t.name.find('(');
@@ -534,7 +508,7 @@ Monster toMonster(const json& j) {
             }
     if (j.contains("reprintedAs") && j["reprintedAs"].is_array() && !j["reprintedAs"].empty()) {
         const json& r = j["reprintedAs"][0];
-        m.reprintedAs = r.is_string() ? r.get<std::string>() : r.is_object() ? str(r, "uid", "") : "";
+        m.reprintedAs = r.is_string() ? r.get<std::string>() : r.is_object() ? jsonText(r, "uid", "") : "";
     }
     return m;
 }
@@ -559,7 +533,7 @@ std::vector<Monster> parseBestiary(const std::vector<std::string>& jsonTexts, st
         if (!doc.contains("monster") || !doc["monster"].is_array()) continue;
         for (auto& m : doc["monster"]) {
             if (!m.is_object() || !m.contains("name")) continue;
-            index[rawKey(str(m, "name", ""), str(m, "source", ""))] = m;
+            index[rawKey(jsonText(m, "name", ""), jsonText(m, "source", ""))] = m;
             raw.push_back(std::move(m));
         }
     }

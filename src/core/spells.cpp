@@ -1,4 +1,5 @@
 #include "core/spells.h"
+#include "core/text.h"
 
 #include <algorithm>
 #include <cctype>
@@ -7,21 +8,6 @@
 #include <system_error>
 
 namespace dnd {
-
-namespace {
-std::string trim(const std::string& s) {
-    const auto first = s.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return "";
-    const auto last = s.find_last_not_of(" \t\r\n");
-    return s.substr(first, last - first + 1);
-}
-
-bool equalsIgnoreCase(const std::string& a, const std::string& b) {
-    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](unsigned char x, unsigned char y) {
-               return std::tolower(x) == std::tolower(y);
-           });
-}
-} // namespace
 
 std::optional<SpellList> loadSpellList(const std::string& path) {
     std::ifstream in(path);

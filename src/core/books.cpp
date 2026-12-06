@@ -1,4 +1,5 @@
 #include "core/books.h"
+#include "core/json_util.h"
 
 #include "core/bestiary.h"
 #include "core/text.h"
@@ -18,15 +19,10 @@ bool startsWithIgnoreCase(const std::string& text, const std::string& prefix) {
     return text.size() >= prefix.size() && equalsIgnoreCase(text.substr(0, prefix.size()), prefix);
 }
 
-std::string str(const json& j, const char* key) {
-    const auto it = j.find(key);
-    return it != j.end() && it->is_string() ? it->get<std::string>() : std::string();
-}
-
 std::string ordinalText(const json& c) {
     const auto it = c.find("ordinal");
     if (it == c.end() || !it->is_object()) return "";
-    std::string type = str(*it, "type");
+    std::string type = jsonString(*it, "type");
     if (type.empty()) return "";
     type[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(type[0])));
     const auto id = it->find("identifier");
@@ -112,16 +108,16 @@ std::vector<BookInfo> parseBookIndex(const std::string& text, bool adventures) {
     for (const auto& b : *list) {
         if (!b.is_object()) continue;
         BookInfo info;
-        info.id = str(b, "id");
-        info.name = str(b, "name");
+        info.id = jsonString(b, "id");
+        info.name = jsonString(b, "name");
         if (info.id.empty() || info.name.empty()) continue;
-        info.source = str(b, "source");
+        info.source = jsonString(b, "source");
         if (info.source.empty()) info.source = info.id;
-        info.group = str(b, "group");
-        info.published = str(b, "published");
-        info.author = str(b, "author");
+        info.group = jsonString(b, "group");
+        info.published = jsonString(b, "published");
+        info.author = jsonString(b, "author");
         info.adventure = adventures;
-        info.storyline = str(b, "storyline");
+        info.storyline = jsonString(b, "storyline");
         if (const auto level = b.find("level"); level != b.end() && level->is_object()) {
             info.levelStart = level->value("start", 0);
             info.levelEnd = level->value("end", 0);
@@ -129,13 +125,13 @@ std::vector<BookInfo> parseBookIndex(const std::string& text, bool adventures) {
         for (const auto& c : b.value("contents", json::array())) {
             if (!c.is_object()) continue;
             BookChapter chapter;
-            chapter.name = str(c, "name");
+            chapter.name = jsonString(c, "name");
             chapter.ordinal = ordinalText(c);
             for (const auto& h : c.value("headers", json::array())) {
                 if (h.is_string())
                     chapter.headers.push_back({h.get<std::string>(), 0});
-                else if (h.is_object() && !str(h, "header").empty())
-                    chapter.headers.push_back({str(h, "header"), h.value("depth", 0)});
+                else if (h.is_object() && !jsonString(h, "header").empty())
+                    chapter.headers.push_back({jsonString(h, "header"), h.value("depth", 0)});
             }
             info.contents.push_back(std::move(chapter));
         }
@@ -169,7 +165,7 @@ Book parseBook(const std::string& text) {
         if (it == j.end()) continue;
         const json* data = &*it;
         if (data->is_array() && !data->empty() && data->front().is_object() && data->front().contains("data")) {
-            book.id = str(data->front(), "id");
+            book.id = jsonString(data->front(), "id");
             data = &data->front()["data"];
         }
         if (!data->is_array()) continue;
@@ -180,7 +176,7 @@ Book parseBook(const std::string& text) {
             } else { // an unnamed chapter: wrap its nodes
                 EntryNode wrap;
                 wrap.kind = EntryNode::Kind::Section;
-                wrap.name = str(chapter, "name");
+                wrap.name = jsonString(chapter, "name");
                 wrap.children = std::move(nodes);
                 book.chapters.push_back(std::move(wrap));
             }

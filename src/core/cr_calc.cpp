@@ -155,7 +155,7 @@ int estimateSaveDc(const Monster& m) {
     return best;
 }
 
-Statblock statblockFromMonster(const Monster& m) {
+Statblock statblockFromMonster(const Monster& m, bool keepTags) {
     Statblock s;
     s.name = m.name;
     s.armorClass = m.armorClass;
@@ -173,10 +173,17 @@ Statblock statblockFromMonster(const Monster& m) {
     s.immunities = m.immuneText;
     s.vulnerabilities = m.vulnerableText;
     s.conditionImmunities = m.conditionImmune;
-    auto features = [](const std::vector<MonsterFeature>& in) {
+    auto features = [keepTags](const std::vector<MonsterFeature>& in) {
         Statblock::Features out;
         out.reserve(in.size());
-        for (const auto& f : in) out.emplace_back(f.name, plain(f.text));
+        for (const auto& f : in) {
+            std::string text;
+            if (keepTags)
+                for (const auto& p : f.text) text += (text.empty() ? "" : " ") + p;
+            else
+                text = plain(f.text);
+            out.emplace_back(f.name, text);
+        }
         return out;
     };
     s.traits = features(m.traits);

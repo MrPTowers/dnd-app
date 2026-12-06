@@ -1,4 +1,5 @@
 #include "core/data_update.h"
+#include "core/text.h"
 
 #include "core/log.h"
 #include "core/process.h"
@@ -21,13 +22,6 @@ const std::vector<std::string>& dataListingFolders() {
                                                      "generated", "book",   "adventure"};
     return folders;
 }
-
-namespace {
-bool startsWith(const std::string& s, const std::string& prefix) { return s.rfind(prefix, 0) == 0; }
-bool endsWith(const std::string& s, const std::string& suffix) {
-    return s.size() >= suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;
-}
-} // namespace
 
 bool isWantedDataFile(const std::string& path) {
     if (!endsWith(path, ".json")) return false;

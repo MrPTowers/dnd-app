@@ -4,6 +4,7 @@
 #include "core/bestiary.h"
 #include "core/dice.h"
 #include "core/dice_roller.h"
+#include "core/markdown_table.h"
 #include "core/note.h"
 #include "core/text.h"
 #include "ui/fonts.h"
@@ -407,27 +408,6 @@ bool isTableSeparator(const std::string& line) {
     return t.find_first_not_of("|-: \t") == std::string::npos && t.find('-') != std::string::npos;
 }
 
-std::vector<std::string> tableCells(const std::string& line) {
-    std::vector<std::string> cells;
-    std::string t = trim(line);
-    if (!t.empty() && t.front() == '|') t.erase(0, 1);
-    if (!t.empty() && t.back() == '|') t.pop_back();
-    std::string cell;
-    for (std::size_t i = 0; i < t.size(); ++i) {
-        if (t[i] == '\\' && i + 1 < t.size() && t[i + 1] == '|') {
-            cell += '|';
-            ++i;
-        } else if (t[i] == '|') {
-            cells.push_back(trim(cell));
-            cell.clear();
-        } else {
-            cell += t[i];
-        }
-    }
-    cells.push_back(trim(cell));
-    return cells;
-}
-
 struct CalloutStyle {
     ImVec4 color;
     const char* icon;
@@ -638,10 +618,11 @@ void RenderMarkdown(const std::string& markdown, MarkdownContext& ctx) {
         } else if (t == "---" || t == "***" || t == "___") {
             ImGui::Separator();
         } else if (t.rfind('|', 0) == 0 && i + 1 < lines.size() && isTableSeparator(lines[i + 1])) { // table
-            const auto header = tableCells(t);
+            const auto header = dnd::tableRowCells(t, false);
             std::vector<std::vector<std::string>> rows;
             std::size_t j = i + 2;
-            for (; j < lines.size() && trim(lines[j]).rfind('|', 0) == 0; ++j) rows.push_back(tableCells(lines[j]));
+            for (; j < lines.size() && trim(lines[j]).rfind('|', 0) == 0; ++j)
+                rows.push_back(dnd::tableRowCells(lines[j], false));
             i = j - 1;
             const int columns = static_cast<int>(std::max<std::size_t>(header.size(), 1));
             if (ImGui::BeginTable("##table", columns,

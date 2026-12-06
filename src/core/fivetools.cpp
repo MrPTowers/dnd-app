@@ -1,4 +1,5 @@
 #include "core/fivetools.h"
+#include "core/json_util.h"
 
 #include "core/text.h"
 
@@ -15,21 +16,6 @@ namespace dnd {
 using nlohmann::json;
 
 namespace {
-
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
-
-std::string str(const json& j, const char* key, const std::string& fallback = "") {
-    const auto it = j.find(key);
-    return it != j.end() && it->is_string() ? it->get<std::string>() : fallback;
-}
-
-int integer(const json& j, const char* key, int fallback = 0) {
-    const auto it = j.find(key);
-    return it != j.end() && it->is_number() ? it->get<int>() : fallback;
-}
 
 std::vector<std::string> split(const std::string& s, char sep) {
     std::vector<std::string> parts;
@@ -51,27 +37,27 @@ CoinDice parseCoins(const json& j) {
 std::optional<TreasureRoll> parseTreasureRoll(const json& row, const char* key) {
     const auto it = row.find(key);
     if (it == row.end() || !it->is_object()) return std::nullopt;
-    TreasureRoll roll{integer(*it, "type"), str(*it, "amount", "1")};
+    TreasureRoll roll{jsonInt(*it, "type"), jsonString(*it, "amount", "1")};
     if (roll.type == 0) return std::nullopt; // e.g. dragon hoards use typeTable instead
     return roll;
 }
 
 LootTable parseLootTable(const json& j) {
     LootTable table;
-    table.name = str(j, "name");
-    table.source = str(j, "source");
-    table.crMin = integer(j, "crMin");
-    table.crMax = integer(j, "crMax", 30);
+    table.name = jsonString(j, "name");
+    table.source = jsonString(j, "source");
+    table.crMin = jsonInt(j, "crMin");
+    table.crMax = jsonInt(j, "crMax", 30);
     if (j.contains("coins")) table.coins = parseCoins(j["coins"]);
     for (const json& r : j.value("table", json::array())) {
         LootRow row;
-        row.min = integer(r, "min");
-        row.max = integer(r, "max", row.min);
+        row.min = jsonInt(r, "min");
+        row.max = jsonInt(r, "max", row.min);
         if (r.contains("coins")) row.coins = parseCoins(r["coins"]);
         row.gems = parseTreasureRoll(r, "gems");
         row.artObjects = parseTreasureRoll(r, "artObjects");
         for (const json& m : r.value("magicItems", json::array()))
-            if (m.is_object()) row.magicItems.push_back({str(m, "type"), str(m, "amount", "1")});
+            if (m.is_object()) row.magicItems.push_back({jsonString(m, "type"), jsonString(m, "amount", "1")});
         table.rows.push_back(std::move(row));
     }
     return table;
@@ -79,8 +65,8 @@ LootTable parseLootTable(const json& j) {
 
 ValuedTable parseValuedTable(const json& j) {
     ValuedTable table;
-    table.source = str(j, "source");
-    table.type = integer(j, "type");
+    table.source = jsonString(j, "source");
+    table.type = jsonInt(j, "type");
     for (const json& e : j.value("table", json::array()))
         if (e.is_string()) table.entries.push_back(stripTags(e.get<std::string>()));
     return table;
@@ -88,9 +74,9 @@ ValuedTable parseValuedTable(const json& j) {
 
 MagicItemEntry parseMagicItemEntry(const json& r) {
     MagicItemEntry entry;
-    entry.min = integer(r, "min");
-    entry.max = integer(r, "max", entry.min);
-    entry.item = stripTags(str(r, "item"));
+    entry.min = jsonInt(r, "min");
+    entry.max = jsonInt(r, "max", entry.min);
+    entry.item = stripTags(jsonString(r, "item"));
     if (r.contains("choose") && r["choose"].is_object()) {
         for (const auto& [kind, value] : r["choose"].items()) {
             entry.chooseKind = kind;
@@ -203,7 +189,7 @@ std::optional<LootData> parseLoot(const std::string& jsonText, std::string& erro
     for (const json& t : j->value("gems", json::array())) data.gems.push_back(parseValuedTable(t));
     for (const json& t : j->value("artObjects", json::array())) data.artObjects.push_back(parseValuedTable(t));
     for (const json& t : j->value("magicItems", json::array())) {
-        MagicItemTable table{str(t, "name"), str(t, "source"), str(t, "type"), {}};
+        MagicItemTable table{jsonString(t, "name"), jsonString(t, "source"), jsonString(t, "type"), {}};
         for (const json& r : t.value("table", json::array())) table.rows.push_back(parseMagicItemEntry(r));
         data.magicItems.push_back(std::move(table));
     }
@@ -213,10 +199,10 @@ std::optional<LootData> parseLoot(const std::string& jsonText, std::string& erro
 // ---- Items -----------------------------------------------------------------------------
 
 const Item* ItemData::find(const std::string& name, const std::string& preferredSource) const {
-    const std::string key = lower(name);
+    const std::string key = toLower(name);
     const Item* match = nullptr;
     for (const Item& item : items) {
-        if (lower(item.name) != key) continue;
+        if (toLower(item.name) != key) continue;
         if (preferredSource.empty() || item.source == preferredSource) return &item;
         if (!match) match = &item;
     }
@@ -238,7 +224,7 @@ void flattenItemEntries(const json& e, std::vector<std::string>& out, const std:
     } else if (e.is_array()) {
         for (const auto& x : e) flattenItemEntries(x, out, prefix);
     } else if (e.is_object()) {
-        const std::string type = str(e, "type");
+        const std::string type = jsonString(e, "type");
         if (type == "list") {
             for (const auto& x : e.value("items", json::array())) flattenItemEntries(x, out, prefix + "\u2022 ");
         } else if (type == "table") {
@@ -254,7 +240,7 @@ void flattenItemEntries(const json& e, std::vector<std::string>& out, const std:
             std::vector<std::string> inner;
             flattenItemEntries(e.value("entries", json::array()), inner);
             if (e.contains("entry")) flattenItemEntries(e["entry"], inner);
-            const std::string name = str(e, "name");
+            const std::string name = jsonString(e, "name");
             for (std::size_t k = 0; k < inner.size(); ++k) {
                 std::string line = prefix;
                 if (k == 0 && !name.empty()) {
@@ -280,11 +266,11 @@ std::optional<ItemData> parseItems(const std::string& jsonText, std::string& err
     ItemData data;
     for (const json& i : (*j)["item"]) {
         Item item;
-        item.name = str(i, "name");
-        item.source = str(i, "source");
-        item.rarity = str(i, "rarity");
-        item.type = stripSource(str(i, "type"));
-        item.valueCp = integer(i, "value");
+        item.name = jsonString(i, "name");
+        item.source = jsonString(i, "source");
+        item.rarity = jsonString(i, "rarity");
+        item.type = stripSource(jsonString(i, "type"));
+        item.valueCp = jsonInt(i, "value");
         item.wondrous = i.value("wondrous", false);
         item.staff = i.value("staff", false);
         item.loot = !i.value("dndToolboxNoLoot", false);
@@ -293,7 +279,7 @@ std::optional<ItemData> parseItems(const std::string& jsonText, std::string& err
         if (!item.name.empty()) data.items.push_back(std::move(item));
     }
     for (const json& g : j->value("itemGroup", json::array())) {
-        auto& members = data.groups[str(g, "name")];
+        auto& members = data.groups[jsonString(g, "name")];
         if (!members.empty()) continue; // keep the first (usually DMG) version of a group
         for (const json& m : g.value("items", json::array()))
             if (m.is_string()) members.push_back(stripSource(m.get<std::string>()));
@@ -341,11 +327,11 @@ std::string expandMagicVariants(const std::string& baseJson, const std::string& 
             for (auto it = inherits.begin(); it != inherits.end(); ++it)
                 if (it.key() != "namePrefix" && it.key() != "nameSuffix" && it.key() != "nameRemove")
                     item[it.key()] = it.value();
-            std::string name = str(b, "name");
-            if (const std::string remove = str(inherits, "nameRemove"); !remove.empty())
+            std::string name = jsonString(b, "name");
+            if (const std::string remove = jsonString(inherits, "nameRemove"); !remove.empty())
                 if (const auto at = name.find(remove); at != std::string::npos) name.erase(at, remove.size());
-            item["name"] = str(inherits, "namePrefix") + name + str(inherits, "nameSuffix");
-            item["baseItem"] = str(b, "name") + "|" + str(b, "source");
+            item["name"] = jsonString(inherits, "namePrefix") + name + jsonString(inherits, "nameSuffix");
+            item["baseItem"] = jsonString(b, "name") + "|" + jsonString(b, "source");
             if (v.value("dndToolboxNoLoot", false)) item["dndToolboxNoLoot"] = true;
             // {=bonusWeapon}, {=dmgType} and the like: the item's own values.
             std::string text = item.value("entries", json::array()).dump();
@@ -376,24 +362,24 @@ bool parseItemVariants(ItemData& items, const std::string& baseJson, const std::
     if (!base || !variants || !base->is_object() || !variants->is_object()) return false;
     for (const json& b : base->value("baseitem", json::array())) {
         BaseItem item;
-        item.name = str(b, "name");
-        item.source = str(b, "source");
-        item.type = str(b, "type");
-        item.edition = str(b, "edition");
-        item.valueCp = integer(b, "value");
+        item.name = jsonString(b, "name");
+        item.source = jsonString(b, "source");
+        item.type = jsonString(b, "type");
+        item.edition = jsonString(b, "edition");
+        item.valueCp = jsonInt(b, "value");
         for (auto it = b.begin(); it != b.end(); ++it)
             if (it.value().is_boolean()) item.flags[it.key()] = it.value().get<bool>();
         if (!item.name.empty()) items.baseItems.push_back(std::move(item));
     }
     for (const json& v : variants->value("magicvariant", json::array())) {
         MagicVariant variant;
-        variant.name = str(v, "name");
+        variant.name = jsonString(v, "name");
         const json inherits = v.value("inherits", json::object());
-        variant.source = str(inherits, "source");
-        variant.edition = str(v, "edition", str(inherits, "edition"));
-        variant.prefix = str(inherits, "namePrefix");
-        variant.suffix = str(inherits, "nameSuffix");
-        variant.rarity = str(inherits, "rarity");
+        variant.source = jsonString(inherits, "source");
+        variant.edition = jsonString(v, "edition", jsonString(inherits, "edition"));
+        variant.prefix = jsonString(inherits, "namePrefix");
+        variant.suffix = jsonString(inherits, "nameSuffix");
+        variant.rarity = jsonString(inherits, "rarity");
         variant.attunement = attunementText(inherits);
         for (const json& r : v.value("requires", json::array())) {
             std::map<std::string, std::string> req;
@@ -496,14 +482,14 @@ std::optional<std::vector<Spell>> parseSpellFile(const std::string& jsonText, st
     std::vector<Spell> spells;
     for (const json& s : (*j)["spell"]) {
         Spell spell;
-        spell.name = str(s, "name");
-        spell.source = str(s, "source");
-        spell.level = integer(s, "level");
-        spell.school = schoolName(str(s, "school"));
+        spell.name = jsonString(s, "name");
+        spell.source = jsonString(s, "source");
+        spell.level = jsonInt(s, "level");
+        spell.school = schoolName(jsonString(s, "school"));
         // Homebrew spells may list their classes themselves (official ones use sources.json).
         if (s.contains("classes") && s["classes"].is_object())
             for (const json& c : s["classes"].value("fromClassList", json::array())) {
-                const std::string name = str(c, "name");
+                const std::string name = jsonString(c, "name");
                 if (!name.empty() && std::find(spell.classes.begin(), spell.classes.end(), name) == spell.classes.end())
                     spell.classes.push_back(name);
             }
@@ -522,7 +508,7 @@ bool applySpellClasses(std::vector<Spell>& spells, const std::string& sourcesJso
         if (entry == bySource->end() || !entry->is_object()) continue;
         std::set<std::string> unique;
         for (const json& c : entry->value("class", json::array()))
-            if (c.is_object() && !c.contains("definedInSource")) unique.insert(str(c, "name"));
+            if (c.is_object() && !c.contains("definedInSource")) unique.insert(jsonString(c, "name"));
         spell.classes.assign(unique.begin(), unique.end());
     }
     return true;

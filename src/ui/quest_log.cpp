@@ -1,6 +1,7 @@
 // Quest log card (Campaign page): quests with a status, notes with [[links]] to NPCs and places,
 // and the party's standing with factions (group notes), all kept in <campaign>/Quests.md.
 
+#include "core/clock.h"
 #include "core/quests.h"
 #include "core/storage.h"
 #include "core/text.h"
@@ -209,15 +210,7 @@ bool AddPlayerQuestNote(const std::string& quest, const std::string& who, const 
     QuestState& s = state();
     if (!campaigns().active() || !vaultStore().ready()) return false;
     load(s);
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char date[16];
-    std::strftime(date, sizeof(date), "%Y-%m-%d", &local);
+    const std::string date = dnd::todayDate();
     if (!dnd::addPlayerQuestNote(s.log, quest, who, date, text)) {
         Toast(who + "'s note: the quest " + quest + " isn't on the board", ToastKind::Warning);
         return false;

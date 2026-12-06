@@ -11,7 +11,8 @@
 //   --show <overlay>         open "history", "palette", "shortcuts", "whatsnew", "homebrew[:query]",
 //                            "playerview", "playerview-controls",
 //                            "sharing", "invite" (sharing + the Invite players dialog), "tab:<sheet tab>",
-//                            "setups" (the Encounter setups window), "handout:<image>" or "ref:<link>" (a Reference entry: "item:Rope|PHB")
+//                            "setups" (the Encounter setups window), "handout:<image>" or "ref:<link>" (a Reference
+//                            entry: "item:Rope|PHB")
 //   --theme <name>           "dark", "parchment" or "contrast"
 //   --size <W>x<H>           window size (e.g. 1280x1400 for tall screenshots)
 //   --seed-config <dir>      screenshots: copy this folder into the temporary settings folder first

@@ -2,6 +2,7 @@
 // day to day, wild magic and trinkets, names, plot hooks and rumors.
 
 #include "core/calendar.h"
+#include "core/clock.h"
 #include "core/config.h"
 #include "core/downtime.h"
 #include "core/note.h"
@@ -752,19 +753,6 @@ std::string clockText(double seconds) {
     return buffer;
 }
 
-std::string todayDate() {
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[16];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &local);
-    return buffer;
-}
-
 // Writes play time and the in-game dates to today's session note (properties + a summary).
 void WriteSessionNote(WorldPageState& s) {
     const double played = s.timerElapsed + (s.timerRunning ? ImGui::GetTime() - s.timerStartedAt : 0.0);
@@ -778,7 +766,7 @@ void WriteSessionNote(WorldPageState& s) {
     // Properties on today's session note, when it exists.
     if (vaultStore().ready())
         for (const auto& sn : CampaignSessions())
-            if (sn.date == todayDate()) {
+            if (sn.date == dnd::todayDate()) {
                 const dnd::VaultIndex& vault = vaultStore().index();
                 if (const auto text = vault.text(sn.path)) {
                     dnd::Note note = dnd::Note::parse(*text);

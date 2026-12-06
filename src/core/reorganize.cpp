@@ -1,4 +1,5 @@
 #include "core/reorganize.h"
+#include "core/clock.h"
 
 #include "core/note.h"
 #include "core/storage.h"
@@ -422,19 +423,6 @@ std::string stripMd(const std::string& path) {
     return path.size() > 3 && toLower(path.substr(path.size() - 3)) == ".md" ? path.substr(0, path.size() - 3) : path;
 }
 
-std::string timestamp() {
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d_%H%M%S", &local);
-    return buffer;
-}
-
 json stampJson(const FileStamp& st) { return {{"size", st.size}, {"modified", st.modified}}; }
 
 bool sameStamp(const json& j, const FileStamp& st) {
@@ -621,7 +609,7 @@ ReorgResult applyReorganization(const VaultIndex& vault, const std::vector<Plann
     }
 
     // Backup of everything that moves or changes, before touching the vault.
-    const fs::path logDir = fs::u8path(backupRoot) / timestamp();
+    const fs::path logDir = fs::u8path(backupRoot) / localTimeText("%Y-%m-%d_%H%M%S");
     std::error_code ec;
     fs::create_directories(logDir / "files", ec);
     std::set<std::string> originals;

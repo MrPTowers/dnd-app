@@ -1,4 +1,5 @@
 #include "core/log.h"
+#include "core/clock.h"
 
 #include <chrono>
 #include <cstdio>
@@ -29,20 +30,6 @@ const char* levelName(Level level) {
     return "?";
 }
 
-std::string timestamp() {
-    const auto now = std::chrono::system_clock::now();
-    const std::time_t t = std::chrono::system_clock::to_time_t(now);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    char buffer[32];
-    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", &local);
-    return buffer;
-}
-
 void rotateIfNeeded() {
     std::error_code ec;
     if (g_path.empty() || std::filesystem::file_size(g_path, ec) < g_maxBytes || ec) return;
@@ -71,7 +58,7 @@ const std::string& path() { return g_path; }
 
 void write(Level level, const std::string& message) {
     std::lock_guard<std::mutex> lock(g_mutex);
-    const std::string line = timestamp() + " " + levelName(level) + " " + message;
+    const std::string line = localTimeText("%Y-%m-%d %H:%M:%S") + " " + levelName(level) + " " + message;
     if (level >= Level::Warning || g_path.empty()) std::cerr << line << '\n';
     if (g_stream) {
         g_stream << line << '\n';

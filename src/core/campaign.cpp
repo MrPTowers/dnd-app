@@ -1,4 +1,5 @@
 #include "core/campaign.h"
+#include "core/markdown_table.h"
 
 #include "core/character.h"
 #include "core/note.h"
@@ -58,35 +59,6 @@ bool skipDirectory(const fs::path& p) {
 }
 
 // Markdown table cells: "| a | b \| c |" -> {"a", "b | c"}.
-std::vector<std::string> tableCells(const std::string& line) {
-    std::vector<std::string> cells;
-    std::string t = trim(line);
-    if (t.empty() || t.front() != '|') return cells;
-    std::string cell;
-    for (std::size_t i = 1; i < t.size(); ++i) {
-        if (t[i] == '\\' && i + 1 < t.size() && t[i + 1] == '|') {
-            cell += '|';
-            ++i;
-        } else if (t[i] == '|') {
-            cells.push_back(trim(cell));
-            cell.clear();
-        } else {
-            cell += t[i];
-        }
-    }
-    if (!trim(cell).empty()) cells.push_back(trim(cell));
-    return cells;
-}
-
-std::string escapeCell(const std::string& text) {
-    std::string out;
-    for (char c : text) {
-        if (c == '|') out += '\\';
-        out += c == '\n' ? ' ' : c;
-    }
-    return out;
-}
-
 int toInt(const std::string& text, int fallback) {
     std::string t = trim(text);
     if (!t.empty() && t[0] == '+') t.erase(0, 1);
@@ -456,14 +428,14 @@ std::string encounterNoteText(const SavedEncounter& e, const std::string& existi
     body += "| Name | Type | Init mod | Initiative | HP | Max HP | AC | Conditions | XP | Monster |\n";
     body += "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
     for (const Combatant& c : e.combatants) {
-        body += "| " + escapeCell(c.name) + " | " +
+        body += "| " + escapeTableCell(c.name) + " | " +
                 (c.isPlayer ? "PC"
                  : c.isLair ? "Lair"
                             : "NPC") +
                 " | " + signedText(c.initiativeModifier) + " | " + std::to_string(c.initiative) + " | " +
                 std::to_string(c.hp) + " | " + std::to_string(c.maxHp) + " | " + std::to_string(c.armorClass) + " | " +
-                escapeCell(conditionsText(c)) + " | " + (c.xp > 0 ? std::to_string(c.xp) : "") + " | " +
-                escapeCell(c.monster) + " |\n";
+                escapeTableCell(conditionsText(c)) + " | " + (c.xp > 0 ? std::to_string(c.xp) : "") + " | " +
+                escapeTableCell(c.monster) + " |\n";
     }
     if (!e.notes.empty()) body += "\n" + e.notes;
     if (body.back() != '\n') body += '\n';
@@ -485,7 +457,7 @@ SavedEncounter parseEncounterNote(const std::string& text, const std::string& na
     // Find the header row ("| Name | ...") and remember each column's position.
     std::vector<std::string> header;
     for (; i < lines.size(); ++i) {
-        header = tableCells(lines[i]);
+        header = tableRowCells(lines[i]);
         if (!header.empty() && equalsIgnoreCase(header[0], "Name")) break;
     }
     auto column = [&](const char* label) {
@@ -500,7 +472,7 @@ SavedEncounter parseEncounterNote(const std::string& text, const std::string& na
     if (i < lines.size()) {
         int nextId = 1;
         for (tableEnd = i + 1; tableEnd < lines.size(); ++tableEnd) {
-            const auto cells = tableCells(lines[tableEnd]);
+            const auto cells = tableRowCells(lines[tableEnd]);
             if (cells.empty()) break;
             if (cells[0].rfind("---", 0) == 0 || cells[0].rfind(":--", 0) == 0) continue; // separator row
             auto cell = [&](int c) {

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.44.3 - 2026-12-05
+
+- Under the hood (nothing changes in use): shared core helpers instead of copies. Markdown table rows are read by one `core/markdown_table` (it was five copies in the dice roller, the note view, encounter notes, tables and TaleSpire; a row of just "|" and a "\|" inside a cell now read the same everywhere). JSON fields are read through `core/json_util` (it was eight files' own readers). Local dates and times come from `core/clock` (it was fourteen copies). Private copies of `trim`, `lower` and `equalsIgnoreCase` are gone, with `startsWith`/`endsWith` added to `core/text`. A bestiary monster becomes a stat block in one place for both the CR calculator and the homebrew monster form. Duplicated code is down from 1.27% to 0.89% (`scripts/check_duplication.sh`) (#320).
+
 ## 0.44.2 - 2026-12-05
 
 - TaleSpire player Symbiote: it now takes the "player pages anywhere" links (`https://<your worker>/p/<campaign>/c/<token>/`). Before, those links got "That isn't a player link". Links on your network (`http://<ip>:<port>/c/<token>/`) and the internet tunnel links keep working, with or without the trailing slash, and rolls still go to TaleSpire's dice tray. Invite codes aren't taken in the Symbiote: players paste the link to their own sheet, and the error hint now says so. Players need the updated Symbiote (version 1.1, the DnD-Toolbox-Player-Symbiote zip of this release). A new test, `node tests/talespire/symbiote_test.mjs` (also run by ctest), checks the Symbiote against every player link format the app hands out (#318).
