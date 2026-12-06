@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.8 - 2026-12-05
+
+- The player page now uses the app's fonts: Inter for text and Cinzel for names, titles and numbers. Both are subset to Latin letters and common punctuation and built into the page (about 93 KB, part of the page itself, so the LAN server and the cloud need nothing new). The page also gets the approved mock-up's spacing: more padding in cards and the header, wider gaps between tiles and buttons, larger buttons with softer corners, and buttons and fields that ease into their hover colors. The page mirrors the app's design tokens (spacing, radii, title font) as CSS variables. The spells table's Cast buttons are a little tighter so they fit at phone widths. This completes the design system step of the style overhaul. Chips and tabs keep ImGui's own instant hover for now (#328).
+
 ## 0.45.7 - 2026-12-05
 
 - List rows (the party list, notes, Reference results, pickers and menus) now ease into their hover and pressed colors like the buttons, and a selected row has softly rounded corners. Table rows that span every column keep their current highlight. Under the hood, every list row goes through one `ui::Selectable` (#328).
