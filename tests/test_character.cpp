@@ -629,3 +629,19 @@ TEST(character_roll_kinds) {
     CHECK(dnd::rollKind("Thieves' Tools check") == "check" && dnd::rollKind("Sneak Attack dice") == "damage");
     CHECK(dnd::rollKind("2d6") == "other");
 }
+
+TEST(feature_for_attack) {
+    dnd::Character c;
+    c.features.push_back({});
+    c.features.back().name = "Psychic Blades";
+    c.features.push_back({});
+    c.features.back().name = "Channel Divinity: Preserve Life";
+    c.features.push_back({});
+    c.features.back().name = "Elemental Disciplines";
+    c.features.back().text = "You learn Fist of Unbroken Air and one more.";
+    CHECK(dnd::featureForAttack(c, "Psychic Blades: Attack (DEX)") == &c.features[0]);
+    CHECK(dnd::featureForAttack(c, "psychic blades") == &c.features[0]);
+    CHECK(dnd::featureForAttack(c, "Channel Divinity") == &c.features[1]);
+    CHECK(dnd::featureForAttack(c, "Fist of Unbroken Air") == &c.features[2]);
+    CHECK(dnd::featureForAttack(c, "Longsword") == nullptr);
+}
