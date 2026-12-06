@@ -24,6 +24,7 @@
 namespace dnd {
 struct RandomTable;
 struct TableRollResult;
+struct Monster;
 } // namespace dnd
 
 namespace MyApp {
@@ -276,6 +277,12 @@ void DrawQrCode(const std::string& text, float size);                 // a QR co
 // applies what players did on their sheet pages and keeps those pages current.
 void CharactersTick();
 void DrawPartyWindow(ToolContext& ctx); // the popped-out party overview, while open
+// Encounter setups (encounters planned ahead, in the campaign or the world): the window, drawn every frame while
+// open, and the Reference's "Add to... > An encounter setup" submenu for a monster.
+void OpenEncounterSetups();
+void DrawEncounterSetupsWindow(ToolContext& ctx);
+bool EncounterSetupsAvailable();
+void DrawAddToSetupMenu(const dnd::Monster& m);
 
 // Adds a line to the combat log while combat is running.
 void LogCombatEvent(const std::string& text);
