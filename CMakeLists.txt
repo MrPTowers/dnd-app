@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.44.7 LANGUAGES CXX)
+project(DND-App VERSION 0.44.8 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -75,6 +75,7 @@ add_library(dnd_core STATIC
     src/core/collections.cpp
     src/core/invite.cpp
     src/core/reference.cpp
+    src/core/reference_load.cpp
     src/core/tables.cpp
     src/core/worldgen.cpp
     src/core/calendar.cpp
@@ -89,6 +90,9 @@ add_library(dnd_core STATIC
     src/core/tunnel.cpp
     src/core/app_update.cpp
     src/core/character.cpp
+    src/core/character_gear.cpp
+    src/core/character_json.cpp
+    src/core/character_party.cpp
     src/core/cards.cpp
     src/core/character_pdf.cpp
     src/core/downtime.cpp
@@ -100,6 +104,7 @@ add_library(dnd_core STATIC
     src/core/companion.cpp
     src/core/ddb_import.cpp
     src/core/player_sheet.cpp
+    src/core/player_actions.cpp
     src/core/party_sync.cpp
     src/core/cloud_sync.cpp
     src/core/http_client.cpp
