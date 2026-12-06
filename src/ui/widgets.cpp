@@ -376,6 +376,36 @@ bool Button(const char* label, const ImVec2& size) {
     return clicked;
 }
 
+namespace {
+// Number fields: half the usual side padding and a 2 px gap before the step buttons.
+struct NumberFieldStyle {
+    // With step buttons, the field is never so narrow that four digits don't fit beside them.
+    explicit NumberFieldStyle(bool steps) {
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float width = ImGui::CalcItemWidth();
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(st.FramePadding.x * 0.5f, st.FramePadding.y));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(Px(2), st.ItemInnerSpacing.y));
+        if (steps) {
+            const float least = ImGui::GetFrameHeight() * 2 + Px(2) * 2 + ImGui::CalcTextSize("0000").x +
+                                ImGui::GetStyle().FramePadding.x * 2;
+            ImGui::SetNextItemWidth(std::max(width, least));
+        }
+    }
+    ~NumberFieldStyle() { ImGui::PopStyleVar(2); }
+};
+} // namespace
+
+bool InputInt(const char* label, int* v, int step, int stepFast, ImGuiInputTextFlags flags) {
+    NumberFieldStyle style(step > 0);
+    return ImGui::InputInt(label, v, step, stepFast, flags);
+}
+
+bool InputFloat(const char* label, float* v, float step, float stepFast, const char* format,
+                ImGuiInputTextFlags flags) {
+    NumberFieldStyle style(step > 0.0f);
+    return ImGui::InputFloat(label, v, step, stepFast, format, flags);
+}
+
 bool Selectable(const char* label, bool selected, ImGuiSelectableFlags flags, const ImVec2& size) {
     if ((flags & ImGuiSelectableFlags_SpanAllColumns) && ImGui::GetCurrentTable())
         return ImGui::Selectable(label, selected, flags, size);

@@ -252,7 +252,7 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
     ui::Tooltip("100% = list price. Double-click to type.");
     ImGui::SameLine(0, 16);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    ImGui::InputInt("Persuasion", &s.persuasion, 0);
+    ui::InputInt("Persuasion", &s.persuasion, 0);
     ImGui::SameLine();
     if (ui::Button(ICON_FA_HANDSHAKE "  Haggle")) {
         const auto r = dnd::DiceExpression::parse("1d20" + std::string(s.persuasion >= 0 ? "+" : "") +

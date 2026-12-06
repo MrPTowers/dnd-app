@@ -227,7 +227,7 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
         // Duration for conditions switched on here.
         ui::SectionLabel("Duration for new conditions");
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-        ImGui::InputInt("rounds", &s.durationRounds);
+        ui::InputInt("rounds", &s.durationRounds);
         s.durationRounds = std::clamp(s.durationRounds, 0, 100);
         ui::Tooltip("0 = until removed");
         if (s.durationRounds > 0) {
@@ -264,10 +264,10 @@ void DrawConditionsCell(EncounterPageState& s, dnd::Combatant& c, bool compact) 
             ImGui::InputTextWithHint("##customfx", "Custom effect", &custom);
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
-            ImGui::InputInt("AC##cfx", &customAc, 0);
+            ui::InputInt("AC##cfx", &customAc, 0);
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
-            ImGui::InputInt("rounds##cfx", &customRounds, 0);
+            ui::InputInt("rounds##cfx", &customRounds, 0);
             customAc = std::clamp(customAc, -20, 20);
             customRounds = std::clamp(customRounds, 0, 14400);
             ImGui::SameLine();
@@ -450,7 +450,7 @@ void DrawHpCell(EncounterPageState& s, dnd::Combatant& c, bool compact) {
     if (ImGui::BeginPopup("exact_hp")) {
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-        ImGui::InputInt("Amount", &s.exactHp, 0, 0); // typed values count even without Enter
+        ui::InputInt("Amount", &s.exactHp, 0, 0); // typed values count even without Enter
         const bool enter = ImGui::IsItemDeactivatedAfterEdit() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
         s.exactHp = std::max(0, s.exactHp);
         static const char* types[] = {"",        "acid",      "bludgeoning", "cold",     "fire",
@@ -556,14 +556,14 @@ void DrawRowMenu(EncounterPageState& s, dnd::Combatant& c, int& removeId) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
         ImGui::InputText("Name", &b.name);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-        ImGui::InputInt("Max HP", &b.maxHp, 0);
+        ui::InputInt("Max HP", &b.maxHp, 0);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-        ImGui::InputInt("AC", &b.armorClass, 0);
+        ui::InputInt("AC", &b.armorClass, 0);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-        ImGui::InputInt("Init mod", &b.initiativeModifier, 0);
+        ui::InputInt("Init mod", &b.initiativeModifier, 0);
         if (!b.isPlayer) {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-            ImGui::InputInt("XP", &b.xp, 0);
+            ui::InputInt("XP", &b.xp, 0);
             ui::Tooltip("Counts towards the encounter difficulty (set automatically from the monster's CR)");
         }
         ImGui::Checkbox("Player character", &b.isPlayer);
@@ -658,7 +658,7 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
 
         ImGui::TableNextColumn();
         ImGui::SetNextItemWidth(-FLT_MIN);
-        ImGui::InputInt("##init", &c.initiative, 0);
+        ui::InputInt("##init", &c.initiative, 0);
         if (ImGui::IsItemDeactivatedAfterEdit()) e.sortByInitiative();
         if (!defeatedOnly && ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kRowPayload)) {

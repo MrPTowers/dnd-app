@@ -276,7 +276,7 @@ void DrawAddMonsterPopup(EncounterPageState& s, ToolContext& ctx) {
         ImGui::SameLine(0, 24);
     }
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    ImGui::InputInt("How many", &s.monsterCount);
+    ui::InputInt("How many", &s.monsterCount);
     s.monsterCount = std::clamp(s.monsterCount, 1, 20);
     ImGui::SameLine(0, 16);
     int hpMode = s.rollHp ? 1 : 0;

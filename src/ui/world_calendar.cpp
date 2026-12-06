@@ -321,7 +321,7 @@ void DrawEventEditor(WorldPageState& s) {
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    ImGui::InputInt("day", &e.day);
+    ui::InputInt("day", &e.day);
     const int monthDays = months ? s.calendar.months[static_cast<std::size_t>(e.month)].days : 1;
     e.day = std::clamp(e.day, 1, std::max(1, monthDays));
     ImGui::Checkbox("Every year", &s.eventYearly);
@@ -329,7 +329,7 @@ void DrawEventEditor(WorldPageState& s) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
         if (e.year <= 0) e.year = s.now.year;
-        ImGui::InputInt("year", &e.year);
+        ui::InputInt("year", &e.year);
         e.year = std::max(1, e.year);
     }
     ImGui::Spacing();
@@ -430,16 +430,16 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
     }
     if (ImGui::BeginPopup("set_date")) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-        ImGui::InputInt("Year", &s.setYear);
+        ui::InputInt("Year", &s.setYear);
         std::vector<const char*> months;
         months.reserve(s.calendar.months.size());
         for (const auto& m : s.calendar.months) months.push_back(m.name.c_str());
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
         ImGui::Combo("Month", &s.setMonth, months.data(), static_cast<int>(months.size()));
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-        ImGui::InputInt("Day", &s.setDay);
+        ui::InputInt("Day", &s.setDay);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-        ImGui::InputInt("Hour", &s.setHour);
+        ui::InputInt("Hour", &s.setHour);
         s.setYear = std::max(1, s.setYear);
         s.setDay = std::clamp(s.setDay, 1, s.calendar.months[static_cast<std::size_t>(s.setMonth)].days);
         s.setHour = std::clamp(s.setHour, 0, 23);
@@ -485,7 +485,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
     ImGui::InputTextWithHint("##rem", "Custom, e.g. Bless", &s.reminderLabel);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-    ImGui::InputInt("min", &s.reminderMinutes);
+    ui::InputInt("min", &s.reminderMinutes);
     s.reminderMinutes = std::clamp(s.reminderMinutes, 1, 60 * 24 * 30);
     ImGui::SameLine();
     ImGui::BeginDisabled(dnd::trim(s.reminderLabel).empty());

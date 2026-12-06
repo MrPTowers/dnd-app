@@ -178,7 +178,7 @@ bool featureList(Editor& e, json& j, bool forClass, bool& structural) {
             formRow("Level");
             int level = f.value("level", 1);
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-            if (ImGui::InputInt("##level", &level)) {
+            if (ui::InputInt("##level", &level)) {
                 f["level"] = std::clamp(level, 1, 20);
                 c = true;
             }
@@ -358,7 +358,7 @@ void DrawClassForm(Editor& e) {
     formRow("Skills: choose");
     int count = choose.value("count", 2);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    bool skillsChanged = ImGui::InputInt("##skillcount", &count);
+    bool skillsChanged = ui::InputInt("##skillcount", &count);
     ImGui::SameLine();
     ImGui::TextColored(palette().textMuted, "from:");
     json from = choose.value("from", json::array());

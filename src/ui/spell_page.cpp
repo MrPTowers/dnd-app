@@ -297,7 +297,7 @@ void DrawPrepared(ToolContext& ctx, SpellPageState& s) {
     const Palette& p = palette();
     ui::SectionLabel("Spells to prepare");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-    ImGui::InputInt("##count", &s.preparedCount);
+    ui::InputInt("##count", &s.preparedCount);
     s.preparedCount = std::clamp(s.preparedCount, 1, 50);
     ImGui::SameLine();
     ImGui::BeginDisabled(s.spells.empty());

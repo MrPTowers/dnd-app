@@ -183,7 +183,7 @@ void drawToolbar(MapViewState& s) {
         changed |= ImGui::DragFloat("y", &oy, 0.2f, -2000.0f, 2000.0f, "%.1f");
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
-        ImGui::InputInt("squares", &s.alignCells);
+        ui::InputInt("squares", &s.alignCells);
         s.alignCells = std::clamp(s.alignCells, 1, 50);
         if (changed) {
             s.map.cell = cell;

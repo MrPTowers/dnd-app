@@ -107,13 +107,13 @@ void DrawCr(Editor& e) {
     in.armorClass = e.form.armorClass;
     const float w = ImGui::GetFontSize() * 7;
     ImGui::SetNextItemWidth(w);
-    ImGui::InputInt("Damage per round", &in.damagePerRound);
+    ui::InputInt("Damage per round", &in.damagePerRound);
     in.damagePerRound = std::clamp(in.damagePerRound, 0, 999);
     ImGui::SameLine();
     ui::HelpMarker("Average damage over three rounds of its best attacks or abilities, with every attack hitting. "
                    "Filled in with an estimate from its actions.");
     ImGui::SetNextItemWidth(w);
-    ImGui::InputInt(in.useSaveDc ? "Save DC" : "Attack bonus", &in.attackBonus);
+    ui::InputInt(in.useSaveDc ? "Save DC" : "Attack bonus", &in.attackBonus);
     in.attackBonus = std::clamp(in.attackBonus, 0, 30);
     ImGui::SameLine();
     ImGui::Checkbox("Uses a save DC", &in.useSaveDc);
@@ -173,11 +173,11 @@ void DrawMonsterForm(Editor& e) {
     const float narrow = ImGui::GetFontSize() * 6;
     row("AC / HP");
     ImGui::SetNextItemWidth(narrow);
-    ImGui::InputInt("##ac", &d.armorClass);
+    ui::InputInt("##ac", &d.armorClass);
     d.armorClass = std::clamp(d.armorClass, 1, 30);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(narrow);
-    ImGui::InputInt("##hp", &d.hitPoints);
+    ui::InputInt("##hp", &d.hitPoints);
     d.hitPoints = std::clamp(d.hitPoints, 1, 9999);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(field);

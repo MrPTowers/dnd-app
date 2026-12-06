@@ -192,10 +192,10 @@ void drawDifficulty(SetupsState& s, const dnd::EncounterSetup& e) {
         if (canUseCampaign) ImGui::SameLine();
         const float em = ImGui::GetFontSize();
         ImGui::SetNextItemWidth(em * 6);
-        if (ImGui::InputInt("PCs##party_size", &s.partySize)) s.partySize = std::clamp(s.partySize, 1, 12);
+        if (ui::InputInt("PCs##party_size", &s.partySize)) s.partySize = std::clamp(s.partySize, 1, 12);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(em * 6);
-        if (ImGui::InputInt("Level##party_level", &s.partyLevel)) s.partyLevel = std::clamp(s.partyLevel, 1, 20);
+        if (ui::InputInt("Level##party_level", &s.partyLevel)) s.partyLevel = std::clamp(s.partyLevel, 1, 20);
     }
 }
 
@@ -297,7 +297,7 @@ void drawEditor(ToolContext& ctx, SetupsState& s) {
             ui::FitTextColored(p.textMuted, m.challenge.empty() ? "-" : m.challenge, ImGui::GetContentRegionAvail().x);
             ImGui::TableNextColumn();
             ImGui::SetNextItemWidth(-FLT_MIN);
-            if (ImGui::InputInt("##count", &m.count)) {
+            if (ui::InputInt("##count", &m.count)) {
                 m.count = std::clamp(m.count, 1, 99);
                 changed = true;
             }

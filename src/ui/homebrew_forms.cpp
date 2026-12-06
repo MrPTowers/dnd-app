@@ -95,7 +95,7 @@ bool keyInt(json& obj, const char* key, const char* label, int scale) {
     formRow(label);
     int v = obj.contains(key) && obj[key].is_number() ? static_cast<int>(obj[key].get<double>() / scale) : 0;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
-    if (!ImGui::InputInt((std::string("##") + key).c_str(), &v)) return false;
+    if (!ui::InputInt((std::string("##") + key).c_str(), &v)) return false;
     if (v <= 0)
         obj.erase(key);
     else
@@ -244,7 +244,7 @@ void DrawItemForm(Editor& e) {
     formRow("Weight");
     float weight = j.contains("weight") && j["weight"].is_number() ? j["weight"].get<float>() : 0.0f;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
-    if (ImGui::InputFloat("lb.##weight", &weight, 0, 0, "%.2g")) {
+    if (ui::InputFloat("lb.##weight", &weight, 0, 0, "%.2g")) {
         c = true;
         if (weight <= 0)
             j.erase("weight");
@@ -361,7 +361,7 @@ bool spellTime(json& j, float narrow) {
     formRow("Casting time");
     int n = t[0].value("number", 1);
     ImGui::SetNextItemWidth(narrow);
-    if (ImGui::InputInt("##timen", &n)) {
+    if (ui::InputInt("##timen", &n)) {
         t[0]["number"] = std::max(1, n);
         c = true;
     }
@@ -405,7 +405,7 @@ bool spellRange(json& j, float narrow) {
     if (shape == 0 || shape >= 5) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(narrow);
-        changed = ImGui::InputInt("##amount", &amount, 0) || changed;
+        changed = ui::InputInt("##amount", &amount, 0) || changed;
         ImGui::SameLine();
         if (shape == 0)
             changed = ImGui::Checkbox("miles", &miles) || changed;
@@ -491,7 +491,7 @@ bool spellDuration(json& j, float narrow) {
     ImGui::SameLine();
     int amount = span.value("amount", 1);
     ImGui::SetNextItemWidth(narrow);
-    if (ImGui::InputInt("##damount", &amount, 0)) {
+    if (ui::InputInt("##damount", &amount, 0)) {
         span["amount"] = std::max(1, amount);
         c = true;
     }
@@ -596,7 +596,7 @@ void DrawSpellForm(Editor& e) {
     formRow("Level");
     int level = j.value("level", 1);
     ImGui::SetNextItemWidth(narrow);
-    if (ImGui::InputInt("##level", &level)) {
+    if (ui::InputInt("##level", &level)) {
         j["level"] = std::clamp(level, 0, 9);
         c = true;
     }
@@ -704,7 +704,7 @@ bool featPrerequisites(json& j) {
                 }
     formRow("Ability score");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    bool abilityChanged = ImGui::InputInt("##premin", &minimum, 0);
+    bool abilityChanged = ui::InputInt("##premin", &minimum, 0);
     ImGui::SameLine();
     ImGui::TextColored(palette().textMuted, "or higher in any of:");
     formRow("");
@@ -770,7 +770,7 @@ bool featAbility(json& j, bool withMax) {
             ImGui::TextUnformatted(kAbilityShort[i]);
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 3.5f);
-            if (ImGui::InputInt((std::string("##fix") + kAbilityKeys[i]).c_str(), &n, 0)) {
+            if (ui::InputInt((std::string("##fix") + kAbilityKeys[i]).c_str(), &n, 0)) {
                 c = true;
                 if (n > 0)
                     a[kAbilityKeys[i]] = std::min(n, 10);
@@ -795,7 +795,7 @@ bool featAbility(json& j, bool withMax) {
         formRow("Increase by");
         int amount = ch.value("amount", 1);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-        if (ImGui::InputInt("##amount", &amount)) {
+        if (ui::InputInt("##amount", &amount)) {
             c = true;
             ch["amount"] = std::clamp(amount, 1, 10);
         }

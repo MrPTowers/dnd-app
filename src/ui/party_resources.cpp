@@ -154,17 +154,17 @@ void DrawResourceEditor(dnd::PartyMember& m) {
         ImGui::TextColored(p.textMuted, "%s", kOrdinals[lvl]);
         ImGui::SetNextItemWidth(n);
         ImGui::PushID(static_cast<int>(lvl));
-        ImGui::InputInt("##slots", &m.slotsMax[lvl], 0);
+        ui::InputInt("##slots", &m.slotsMax[lvl], 0);
         m.slotsMax[lvl] = std::clamp(m.slotsMax[lvl], 0, 9);
         m.slotsUsed[lvl] = std::min(m.slotsUsed[lvl], m.slotsMax[lvl]);
         ImGui::PopID();
         ImGui::EndGroup();
     }
     ImGui::SetNextItemWidth(n);
-    ImGui::InputInt("Pact slots", &m.pactSlots, 0);
+    ui::InputInt("Pact slots", &m.pactSlots, 0);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(n);
-    ImGui::InputInt("Pact slot level", &m.pactLevel, 0);
+    ui::InputInt("Pact slot level", &m.pactLevel, 0);
     m.pactSlots = std::clamp(m.pactSlots, 0, 9);
     m.pactLevel = std::clamp(m.pactLevel, 1, 5);
     m.pactUsed = std::min(m.pactUsed, m.pactSlots);
@@ -189,7 +189,7 @@ void DrawResourceEditor(dnd::PartyMember& m) {
         ImGui::InputTextWithHint("##name", "Rage, Ki, ...", &r.name);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(n);
-        ImGui::InputInt("uses", &r.max, 0);
+        ui::InputInt("uses", &r.max, 0);
         r.max = std::clamp(r.max, 1, 30);
         r.used = std::min(r.used, r.max);
         ImGui::SameLine();

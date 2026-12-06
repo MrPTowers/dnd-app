@@ -302,7 +302,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         ImGui::TextColored(p.textMuted, "%s", coins[i]);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
-        if (ImGui::InputInt("##coin", &c.coins[i], 0)) {
+        if (ui::InputInt("##coin", &c.coins[i], 0)) {
             c.coins[i] = std::max(0, c.coins[i]);
             markDirty(s);
         }
@@ -313,7 +313,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
     {
         static int amount = 1, coin = 3;
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
-        ImGui::InputInt("##moneyAmt", &amount, 0);
+        ui::InputInt("##moneyAmt", &amount, 0);
         amount = std::max(1, amount);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4);
@@ -469,7 +469,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
                 }
                 ImGui::TableNextColumn();
                 ImGui::SetNextItemWidth(-1);
-                if (ImGui::InputInt("##q", &item.quantity, 0)) {
+                if (ui::InputInt("##q", &item.quantity, 0)) {
                     item.quantity = std::max(0, item.quantity);
                     changed = true;
                 }

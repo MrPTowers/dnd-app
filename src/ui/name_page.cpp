@@ -155,7 +155,7 @@ void DrawGenerator(ToolContext& ctx, NamePageState& s) {
     ImGui::EndDisabled();
     ImGui::SameLine(0, 24);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-    ImGui::InputInt("How many", &s.count);
+    ui::InputInt("How many", &s.count);
     s.count = std::clamp(s.count, 1, 30);
 
     ImGui::Spacing();

@@ -90,7 +90,7 @@ void EditEffectFields(dnd::CharacterEffect& e, bool timed) {
     };
     const auto number = [&](const char* label, int& value, int step, int lo, int hi) {
         ImGui::SetNextItemWidth(w);
-        ImGui::InputInt(label, &value, step);
+        ui::InputInt(label, &value, step);
         value = std::clamp(value, lo, hi);
     };
     text("Name", e.name, "Bless");
@@ -111,11 +111,11 @@ void EditEffectFields(dnd::CharacterEffect& e, bool timed) {
         for (std::size_t i = 0; i < 6; ++i) {
             ImGui::PushID(static_cast<int>(i));
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-            ImGui::InputInt((std::string(kNames[i]) + " at least").c_str(), &e.abilitySet[i], 0);
+            ui::InputInt((std::string(kNames[i]) + " at least").c_str(), &e.abilitySet[i], 0);
             e.abilitySet[i] = std::clamp(e.abilitySet[i], 0, 30);
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-            ImGui::InputInt("bonus", &e.abilityBonus[i], 0);
+            ui::InputInt("bonus", &e.abilityBonus[i], 0);
             e.abilityBonus[i] = std::clamp(e.abilityBonus[i], -10, 10);
             ImGui::PopID();
         }
@@ -327,7 +327,7 @@ void DrawExperience(SheetState& s, dnd::Character& c, float dpi) {
     if (ImGui::BeginPopup("add_xp")) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        const bool enter = ImGui::InputInt("##add_xp", &s.xpAward, 50, 500, ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool enter = ui::InputInt("##add_xp", &s.xpAward, 50, 500, ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::SameLine();
         if (ui::PrimaryButton("Add") || enter) {
             c.experience = std::clamp(c.experience + s.xpAward, 0, 10000000);
@@ -410,7 +410,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     }
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
-    ImGui::InputInt("##hp_amount", &s.hpAmount, 0);
+    ui::InputInt("##hp_amount", &s.hpAmount, 0);
     s.hpAmount = std::max(0, s.hpAmount);
     ImGui::SameLine();
     if (ui::Button("Damage")) {
@@ -442,7 +442,7 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
         ui::WrapText(p.textMuted, "Temporary change to max HP (Aid: +5, a reduction: -8).\nA long rest ends it.");
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        const bool enter = ImGui::InputInt("##max_change", &s.maxHpChange, 1, 5, ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool enter = ui::InputInt("##max_change", &s.maxHpChange, 1, 5, ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "max %d", std::max(1, c.maxHp + s.maxHpChange));
         if (ui::PrimaryButton("Apply") || enter) {
@@ -802,7 +802,7 @@ void DrawScores(SheetState& s, dnd::Character& c) {
             (std::string("Click the number: ability check") + kAdvantageTip + "\nClick the name: details").c_str());
         if (s.editing) {
             ImGui::SetNextItemWidth(tile.x);
-            if (ImGui::InputInt("##score", &c.abilities[i], 0)) {
+            if (ui::InputInt("##score", &c.abilities[i], 0)) {
                 c.abilities[i] = std::clamp(c.abilities[i], 1, 30);
                 markDirty(s);
             }
