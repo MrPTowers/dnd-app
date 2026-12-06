@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.21 - 2026-12-06
+
+- Characters imported from D&D Beyond stay editable in Manage character. The reimport confirmation (the Characters page's Reimport button and the import dialog's "already in the party" prompt) now says how many Manage character changes it would undo, level ups included, counted from the snapshots the player page took since the last reimport (or since the start, if there was none). The line only shows when there are some; the "Before reimport" snapshot can bring them back. (#359)
+- Snapshots taken by Manage character and Level up are marked as such in their files, so they can be counted. (#359)
+
 ## 0.46.20 - 2026-12-06
 
 - Manage character: each class card lists its **Ability Score Improvement** levels with what was taken at each (an increase like "STR +2", or a feat and its increase), and a Change button. (#358)

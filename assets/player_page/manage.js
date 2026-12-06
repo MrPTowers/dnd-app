@@ -19,7 +19,7 @@ async function mngApply(label, change) {
   for (const k of Object.keys(e.skills)) if (!e.skills[k]) delete e.skills[k];
   Object.assign(sheet.character, JSON.parse(editedPart(c)));
   render();
-  await send({op:'snapshot', label:('Before ' + label).slice(0, 80)});
+  await send({op:'snapshot', label:('Before ' + label).slice(0, 80), manage:true});
   await send({op:'edit', character:e});
 }
 function mngToggle(key, open) { if (!mng) return; if (open) mng.open.add(key); else mng.open.delete(key); }

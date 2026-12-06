@@ -516,6 +516,7 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         // The app saves it (the page can't write files); nothing on the sheet changes.
         r.snapshotLabel = trim(text(j, "label", 80));
         if (r.snapshotLabel.empty()) r.snapshotLabel = "Saved by the player";
+        r.snapshotManage = j.contains("manage") && j["manage"].is_boolean() && j["manage"].get<bool>();
         r.changed = false;
         r.summary = "saved a snapshot of their character (" + r.snapshotLabel + ")";
     } else if (op == "notes" && j.contains("text") && j["text"].is_string()) {
@@ -887,7 +888,8 @@ std::string snapshotFolder(const Character& c) {
     return (characters.parent_path() / "Snapshots" / fs::u8path(safeNoteName(c.name))).u8string();
 }
 
-bool saveSnapshot(const Character& c, const std::string& label, const std::string& time, std::string* error) {
+bool saveSnapshot(const Character& c, const std::string& label, const std::string& time, std::string* error,
+                  bool manage) {
     const std::string folder = snapshotFolder(c);
     if (folder.empty()) {
         if (error) *error = "save the character first";
@@ -904,6 +906,7 @@ bool saveSnapshot(const Character& c, const std::string& label, const std::strin
         target = fs::u8path(folder) / fs::u8path(name + " (" + std::to_string(n) + ").json");
     json j = json::parse(characterToJson(c));
     j["snapshot"] = {{"time", when}, {"label", label}};
+    if (manage) j["snapshot"]["manage"] = true;
     j.erase("playerChanges");
     return writeFileAtomic(target.u8string(), j.dump(1), error);
 }
@@ -955,6 +958,8 @@ std::vector<CharacterSnapshot> listSnapshots(const Character& c) {
         if (j.contains("snapshot") && j["snapshot"].is_object()) {
             s.time = j["snapshot"].value("time", "");
             s.label = j["snapshot"].value("label", "");
+            const auto& m = j["snapshot"];
+            s.manage = m.contains("manage") && m["manage"].is_boolean() && m["manage"].get<bool>();
         }
         if (s.time.empty()) s.time = entry.path().stem().u8string();
         s.changes = compareCharacters(*snap, c);
@@ -963,6 +968,22 @@ std::vector<CharacterSnapshot> listSnapshots(const Character& c) {
     }
     std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.time > b.time; });
     return out;
+}
+
+int manageChangesSinceImport(const Character& c) {
+    std::string since; // the newest reimport's time ("" = never reimported)
+    for (const auto& s : c.snapshots)
+        if (s.label == "Before reimport" && s.time > since) since = s.time;
+    int n = 0;
+    for (const auto& s : c.snapshots)
+        if (s.manage && s.time >= since) ++n;
+    return n;
+}
+
+std::string manageChangesWarning(int count) {
+    return "It undoes " + std::to_string(count) + " Manage character change" + (count == 1 ? "" : "s") +
+           " (level ups included) made on the player page since the last import; the \"Before reimport\" snapshot "
+           "can bring them back.";
 }
 
 std::string compareCharacters(const Character& before, const Character& after) {

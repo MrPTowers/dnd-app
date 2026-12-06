@@ -1613,7 +1613,7 @@ function levelUpForm() {
 async function finishLevelUp() {
   const info = levelUpInfo();
   if (levelUpReady(info)) return;
-  if (lvl.snapshot !== false) await send({op:'snapshot', label:'Before level ' + (info.c.classes.reduce((n, k) => n + k.level, 0) + 1)});
+  if (lvl.snapshot !== false) await send({op:'snapshot', label:'Before level ' + (info.c.classes.reduce((n, k) => n + k.level, 0) + 1), manage:true});
   const c = JSON.parse(JSON.stringify(info.c));
   c.classes = info.classes;
   const asi = asiFeature(info), d = asi ? asiChanges(info) : null, feat = d && lvl.asi.mode === 'feat' ? chosenFeat(info) : null;

@@ -43,6 +43,7 @@ struct ImportState {
     std::shared_ptr<Fetch> fetch;
     FilePicker picker;
     std::optional<dnd::Character> pending; // waiting for "Replace?"
+    int pendingManage = 0;                 // Manage character changes the replace would undo (#359)
     bool close = false;                    // imported: close the dialog
 };
 
@@ -128,6 +129,15 @@ void importText(const std::string& text) {
         save(std::move(*c));
         return;
     }
+    s.pendingManage = 0;
+    CampaignStore& store = campaigns();
+    for (const auto& m : store.party)
+        if (m.name == dnd::safeNoteName(c->name))
+            for (auto& current : store.campaign->loadCharacters())
+                if (current.file == m.file) {
+                    current.snapshots = dnd::listSnapshots(current);
+                    s.pendingManage = dnd::manageChangesSinceImport(current);
+                }
     s.pending = std::move(*c);
 }
 
@@ -228,6 +238,8 @@ void DrawDdbImportDialog() {
                            "slots) with the D&D Beyond version; the player's link, portrait, notes, journal and DM "
                            "notes stay, and the current sheet is saved as a snapshot first.",
                            s.pending->name.c_str());
+        if (s.pendingManage > 0)
+            ImGui::TextColored(p.warning, "%s", dnd::manageChangesWarning(s.pendingManage).c_str());
         ImGui::PopTextWrapPos();
         if (ui::Button(("Replace " + s.pending->name).c_str())) {
             auto c = std::move(*s.pending);
