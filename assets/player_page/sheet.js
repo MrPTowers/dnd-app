@@ -111,7 +111,7 @@ function header(c, d) {
        '<span class="row edit"><input id="amount" type="number" min="0" value="1" inputmode="numeric">' +
        '<button class="bad" onclick="hp(\'damage\')">Damage</button><button class="ok" onclick="hp(\'heal\')">Heal</button>' +
        '<button onclick="hp(\'temp\')">Temp</button><button onclick="maxHpChange()" title="A temporary change to max HP, like Aid or a reduction">Max HP</button></span></div>' +
-       '<div class="hpbar"><div style="width:' + pct + '%"></div>' + (temp ? '<div class="temp" style="width:' + tempPct + '%" title="' + temp + ' temporary hit points"></div>' : '') + '</div>';
+       '<div class="hpbar"><div' + hpClass(c.hp, max) + ' style="width:' + pct + '%"></div>' + (temp ? '<div class="temp" style="width:' + tempPct + '%" title="' + temp + ' temporary hit points"></div>' : '') + '</div>';
   if (c.wildShape) {
     const w = c.wildShape;
     h += '<div class="row small">🐾 <b>' + esc(w.name) + '</b>' + (w.ownHp ? ' <span title="The form\'s own hit points: damage takes them first and carries over at 0">' + w.hp + ' / ' + w.maxHp + ' HP</span>' : '') +
@@ -165,7 +165,7 @@ function header(c, d) {
   if (ruleOpen && c.conditions.includes(ruleOpen) && rules[ruleOpen])
     h += '<div class="card small"><b>' + esc(ruleOpen) + '</b> <button class="link muted" onclick="toggleRule(\'\')">×</button><div class="pre">' + esc(rules[ruleOpen]) + '</div></div>';
   h += '</div>';
-  h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + max + '</span><div class="hpbar"><div style="width:' + pct + '%"></div></div>' +
+  h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + max + '</span><div class="hpbar"><div' + hpClass(c.hp, max) + ' style="width:' + pct + '%"></div></div>' +
        '<span class="muted small">AC</span> <b>' + acNow(c) + '</b></div>';
   return h;
 }
@@ -199,6 +199,8 @@ function damageAfter(c, n, type) {
   if (has(defenses(c, 2))) n *= 2;
   return n;
 }
+// The HP bar's fill: green, amber below half, red at a quarter or less (the app's HpBar).
+function hpClass(hp, max) { const f = max > 0 ? hp / max : 0; return f > 0.5 ? '' : f > 0.25 ? ' class="low"' : ' class="critical"'; }
 function hp(op) {
   const n = parseInt(document.getElementById('amount').value, 10);
   if (!(n >= 0)) return;
