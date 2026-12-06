@@ -280,7 +280,7 @@ TEST(level_up_subclass_picks_and_spells_for_manage) {
     const auto j = nlohmann::json::parse(dnd::levelUpDataJson(data, {c}));
     const auto& sub = j["classes"][0]["subclasses"][0];
     CHECK(sub["options"][0]["name"] == "Maneuvers" && sub["options"][0]["progression"]["3"] == 3);
-    CHECK(sub["spells"].size() == 1 && sub["spells"][0] == "Spark");
+    CHECK(sub["spells"].size() == 1 && sub["spells"][0]["name"] == "Spark" && sub["spells"][0]["level"] == 3);
 }
 
 TEST(level_up_relisted_subclass_keeps_its_class_features) {

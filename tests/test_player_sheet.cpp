@@ -767,6 +767,15 @@ TEST(player_sheet_snapshots) {
     CHECK(list.size() == 1 && list[0].label == "Before level 5" && list[0].time == "2026-12-05 21:40");
     CHECK(list[0].changes.find("Wizard 4 -> 5") != std::string::npos &&
           list[0].changes.find("added the spell Fireball") != std::string::npos);
+    // A level-up snapshot carries its class parts for level down, on the owner's page only.
+    const auto before = nlohmann::json::parse(list[0].before);
+    CHECK(before["level"] == 5 && before["maxHp"] == 24 && before["classes"][0]["level"] == 4 &&
+          before["spells"].empty() && before.contains("slotsMax"));
+    c.snapshots = list;
+    CHECK(nlohmann::json::parse(dnd::playerSheetJson(c, {}, {}))["character"]["snapshots"][0]["before"]["level"] == 5);
+    CHECK(
+        !nlohmann::json::parse(dnd::playerSheetJson(c, {}, {}, false))["character"]["snapshots"][0].contains("before"));
+    CHECK(dnd::saveSnapshot(c, "Before the dragon", "2026-12-05 21:50") && dnd::listSnapshots(c)[0].before.empty());
     const auto snap = dnd::loadSnapshot(list[0].file);
     c.playerToken = "tok";
     const dnd::Character back = dnd::restoredFromSnapshot(c, *snap);
