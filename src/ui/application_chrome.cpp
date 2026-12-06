@@ -46,32 +46,49 @@ namespace MyApp::app {
 // One full-width navigation row. Returns true when clicked.
 bool NavItem(const char* id, const char* icon, const char* label, bool active, bool collapsed) {
     const Palette& p = palette();
-    const float height = ImGui::GetFontSize() * 2.3f;
+    const float height = ImGui::GetFontSize() * 2.2f;
     ImGui::PushID(id);
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
     const bool clicked = ImGui::InvisibleButton("##nav", ImVec2(width, height));
     const bool hovered = ImGui::IsItemHovered();
+    // Hover eases in and out (#329); the active page keeps a gold-tinted fill and a bar on the left.
+    const float h = ui::Ease(ImGui::GetItemID(), hovered && !active ? 1.0f : 0.0f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 max(pos.x + width, pos.y + height);
-    if (active || hovered)
-        dl->AddRectFilled(pos, max, col(active ? ImVec4(p.accent.x, p.accent.y, p.accent.z, 0.16f) : p.surfaceHover),
-                          ImGui::GetStyle().FrameRounding);
-    if (active) dl->AddRectFilled(pos, ImVec2(pos.x + 3.0f, max.y), col(p.accent), 2.0f);
+    const float round = Px(ds::kRadiusMd);
+    if (active)
+        dl->AddRectFilled(pos, max, col(p.accentMuted), round);
+    else if (h > 0.0f)
+        dl->AddRectFilled(pos, max, col(ui::WithAlpha(p.surfaceHover, p.surfaceHover.w * h)), round);
+    if (active)
+        dl->AddRectFilled(ImVec2(pos.x, pos.y + Px(6)), ImVec2(pos.x + Px(3), max.y - Px(6)), col(p.accent), Px(2));
 
-    const ImVec4 textColor = active ? p.accent : (hovered ? p.text : p.textMuted);
+    const ImVec4 textColor = active ? p.accent : ui::Mix(p.textMuted, p.text, h);
     const float textY = pos.y + (height - ImGui::GetFontSize()) * 0.5f;
     const ImVec2 iconSize = ImGui::CalcTextSize(icon);
-    const float iconX = collapsed ? pos.x + (width - iconSize.x) * 0.5f : pos.x + 14.0f;
+    const float iconX = collapsed ? pos.x + (width - iconSize.x) * 0.5f : pos.x + Px(ds::kSpace3) + Px(2);
     dl->AddText(ImVec2(iconX, textY), col(textColor), icon);
-    if (!collapsed)
-        dl->AddText(ImVec2(pos.x + 14.0f + ImGui::GetFontSize() * 1.9f, textY), col(active ? p.text : textColor),
-                    label);
-    else if (hovered)
+    if (!collapsed) {
+        ScopedFont font(active ? fonts().bold : fonts().ui);
+        dl->AddText(ImVec2(pos.x + Px(ds::kSpace3) + Px(2) + ImGui::GetFontSize() * 1.9f, textY),
+                    col(active ? p.text : textColor), label);
+    } else if (hovered) {
         ui::ShowTooltip(label);
+    }
     ImGui::PopID();
     return clicked;
 }
+
+namespace {
+// The sidebar's groups: a small label before the first page of each (the page order, and so Ctrl+1-0, stays).
+const char* sectionBefore(const char* pageId) {
+    if (!std::strcmp(pageId, "home")) return "Play";
+    if (!std::strcmp(pageId, "notes")) return "World";
+    if (!std::strcmp(pageId, "reference")) return "Tools";
+    return nullptr;
+}
+} // namespace
 
 void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
     dnd::Settings& settings = MyApp::settings();
@@ -111,6 +128,17 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
                       ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
     for (Page& page : app.pages) {
         if (!listedInSidebar(app, page)) continue;
+        if (const char* section = sectionBefore(page.id); section && !collapsed) {
+            ImGui::Dummy(ImVec2(0, Px(section[0] == 'P' ? 2 : ds::kSpace2)));
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + Px(ds::kSpace3) + Px(2));
+            ScopedFont font(fonts().bold, ds::kTextCaption);
+            ImGui::PushStyleColor(ImGuiCol_Text, ui::WithAlpha(p.textMuted, 0.8f));
+            ImGui::TextUnformatted(section);
+            ImGui::PopStyleColor();
+            ImGui::Dummy(ImVec2(0, Px(2)));
+        } else if (section && collapsed && section[0] != 'P') {
+            ImGui::Dummy(ImVec2(0, Px(ds::kSpace2)));
+        }
         const bool active = !app.workspace ? app.current == page.id : page.inWorkspace;
         if (NavItem(page.id, page.icon, page.label, active, collapsed)) {
             if (app.workspace) {
@@ -139,6 +167,9 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
         saveSettings();
     }
 
+    // A hairline between the sidebar and the page.
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(pos.x + size.x - 1, pos.y), ImVec2(pos.x + size.x - 1, pos.y + size.y),
+                                        col(p.border));
     ImGui::End();
     ImGui::PopStyleVar(4);
     ImGui::PopStyleColor();
