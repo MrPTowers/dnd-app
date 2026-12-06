@@ -65,6 +65,8 @@ input[type=number] { width:5.5em; }
 .mng-head { font-size:.75em; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:14px 0 6px; }
 .mng-class select { max-width:100%; }
 .mng-pick { margin-top:4px; }
+.mng-table { overflow-x:auto; }
+.mng-table td, .mng-table th { padding:2px 6px; text-align:center; }
 .mng-down { margin-top:10px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; }
 .mng-down .small { margin-top:4px; }
 .chip { display:inline-block; border:1px solid var(--warn); color:var(--warn); border-radius:999px; padding:1px 10px; margin:2px; }

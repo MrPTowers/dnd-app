@@ -107,6 +107,7 @@ TEST(ddb_import_character) {
           origin["species"]["darkvision"] == 60 && origin["species"]["speed"] == 30 &&
           origin["species"]["spells"][0] == "Dancing Lights");
     CHECK(origin["background"]["name"] == "Soldier" && origin["background"]["features"][0] == "Military Rank");
+    CHECK(origin["base"][0] == 15 && origin["base"][5] == 8 && origin["improvements"]["bonus"].is_object());
     CHECK(c->toolProficiencies.size() == 2 && c->toolProficiencies[1] == "Harp" && c->languages.size() == 2 &&
           c->senses[0] == "Darkvision 60 ft.");
     // Chain mail 16 + shield 2 + attuned ring 1; the unequipped amulet's HP doesn't count.

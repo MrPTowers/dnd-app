@@ -14,6 +14,7 @@ function mngLevelUp(cls) { startLevelUp(cls); }
 async function mngApply(label, change) {
   const c = JSON.parse(JSON.stringify(sheet.character));
   if (change(c) === false) return;
+  if (mng) mng.ab = null; // the abilities section starts again from the new sheet
   const e = JSON.parse(editedPart(c));
   for (const k of Object.keys(e.skills)) if (!e.skills[k]) delete e.skills[k];
   Object.assign(sheet.character, JSON.parse(editedPart(c)));
@@ -174,11 +175,12 @@ function mngClassCard(c, k, ci) {
 function manageForm() {
   const c = sheet.character;
   let h = '<div class="editbar row"><h1 class="grow fit">Manage ' + esc(c.name) + '</h1><button onclick="mng = null; bld = null; render(); window.scrollTo(0, 0)">Done</button></div>' +
-    '<div class="tabs">' + [['class', 'Class'], ['species', 'Species'], ['background', 'Background']].map(([id, label]) => '<button class="' + (mng.sec === id ? 'on' : '') + '" onclick="mng.sec = \'' + id + '\'; render()">' + label + '</button>').join('') + '</div>';
+    '<div class="tabs">' + [['class', 'Class'], ['species', 'Species'], ['background', 'Background'], ['abilities', 'Abilities']].map(([id, label]) => '<button class="' + (mng.sec === id ? 'on' : '') + '" onclick="mng.sec = \'' + id + '\'; render()">' + label + '</button>').join('') + '</div>';
   if (!mng.data) return h + '<p class="muted">Loading the options from your DM\'s app...</p>';
   h += '<p class="muted small">Changes apply at once, with a snapshot first so you (or your DM) can undo them.</p>';
   bldReg = [];
   if (mng.sec === 'species' || mng.sec === 'background') return h + mngOriginSection(c, mng.sec);
+  if (mng.sec === 'abilities') return h + mngAbilitiesSection(c);
   if (!mng.data.lu.classes.length) h += '<p class="muted small">Your DM\'s app has no 5etools class data, so only Level up works here.</p>';
   c.classes.forEach((k, i) => { h += mngClassCard(c, k, i); });
   return h + '<div class="row" style="margin-top:12px"><button onclick="mngLevelUp(-1)">' + (c.classes.length ? 'Add a class (multiclass)' : 'Choose a class') + '</button></div>';
@@ -423,4 +425,133 @@ function mngSetOrigin(kind) {
   bld.draft[kind] = '';
   for (const id of Object.keys(bld.draft.picks)) if (id.startsWith(kind + '.')) delete bld.draft.picks[id];
   mngApply(kind + ' ' + newName, x => { Object.assign(x, JSON.parse(editedPart(ch))); });
+}
+
+// ---- Ability scores (#357), like D&D Beyond: base scores by the methods the DM allows (character settings), with
+// the species, background, improvements (ASIs, feats), other bonuses and items beside each total. The sheet keeps
+// totals; the base is the origin record's when it has one, else the total less the known bonuses.
+function mngScoreParts(c) {
+  const o = c.origin || {}, rec = kind => (o[kind] && low(o[kind].name) === low(c[kind]) ? o[kind].bonus || {} : {});
+  const sp = rec('species'), bg = rec('background'), imp = (o.improvements || {}).bonus || {};
+  const asi = [0, 0, 0, 0, 0, 0];
+  for (const f of c.features) mngAsiOf(f).forEach((n, i) => { asi[i] += n; });
+  const now = scoresNow(c), recorded = Array.isArray(o.base) && o.base.length === 6;
+  return KEYS.map((k, i) => {
+    const p = {species:sp[k] || 0, background:bg[k] || 0, improvements:(imp[k] || 0) + asi[i], items:now[i] - c.abilities[i], total:now[i]};
+    const known = p.species + p.background + p.improvements;
+    p.base = recorded ? o.base[i] : c.abilities[i] - known;
+    p.other = c.abilities[i] - known - p.base;
+    return p;
+  });
+}
+function mngAbState(c) {
+  if (mng.ab) return mng.ab;
+  const o = c.origin || {}, parts = mngScoreParts(c), base = parts.map(p => p.base);
+  const methods = ((c.settings || {}).scoreMethods || Object.keys(BUILD_METHODS)).filter(m => BUILD_METHODS[m]);
+  const method = methods.includes(o.method) ? o.method : methods.length === 1 ? methods[0] : '';
+  const fromPool = pool => { const left = pool.slice(), at = base.map(v => { const k = left.indexOf(v); if (k < 0) return null; left[k] = null; return k; }); return at.every(x => x != null) ? at : []; };
+  mng.ab = {method, methods, pb:base.every(v => v >= 8 && v <= 15) ? base.slice() : [8, 8, 8, 8, 8, 8], manual:base.slice(),
+            assign:{array:fromPool(ARRAY), roll:Array.isArray(o.rolls) ? fromPool(o.rolls) : []}, rollSent:false};
+  return mng.ab;
+}
+// The rolled set: kept on the character (origin.rolls); a new one comes from the party feed after Roll.
+function mngRolls(c) {
+  const o = c.origin || {};
+  if (Array.isArray(o.rolls) && o.rolls.length === 6) return o.rolls;
+  const ab = mng.ab, got = [];
+  if (!ab.rollSent) return null;
+  for (const x of feed) {
+    const line = feedLine(x), m = /Ability score roll (\d)\b.*=\s*(\d+)\s*$/.exec(line);
+    if (m && line.indexOf(c.name + ': ') >= 0 && !got[+m[1] - 1]) got[+m[1] - 1] = +m[2];
+  }
+  if (got.filter(x => x).length === 6 && !ab.saved) { // keep it at once, so it can't be rolled again
+    ab.saved = true;
+    const e = JSON.parse(editedPart(c));
+    e.origin = Object.assign({}, c.origin || {}, {rolls:got});
+    for (const k of Object.keys(e.skills)) if (!e.skills[k]) delete e.skills[k];
+    c.origin = e.origin;
+    send({op:'edit', character:e});
+  }
+  return got;
+}
+function mngRoll() {
+  if (!mng.ab || mng.ab.rollSent) return;
+  mng.ab.rollSent = true;
+  for (let i = 1; i <= 6; i++) send({op:'roll', formula:'4d6kh3', label:'Ability score roll ' + i});
+  render();
+}
+function mngNewBase(c) {
+  const ab = mngAbState(c), m = ab.method;
+  if (m === 'pointbuy') return ab.pb.slice();
+  if (m === 'manual') return ab.manual.slice();
+  const pool = m === 'array' ? ARRAY : mngRolls(c) || [], at = ab.assign[m] || [];
+  return KEYS.map((_, i) => at[i] != null && pool[at[i]] ? pool[at[i]] : null);
+}
+function mngAbPb(i, delta) {
+  const pb = mng.ab.pb, v = pb[i] + delta, spent = pb.reduce((n, x, k) => n + PB_COST[k === i ? v : x], 0);
+  if (v < 8 || v > 15 || spent > 27) return;
+  pb[i] = v; render();
+}
+function mngAbAssign(i, k) {
+  const at = mng.ab.assign[mng.ab.method] = mng.ab.assign[mng.ab.method] || [];
+  for (let j = 0; j < 6; j++) if (at[j] === k) at[j] = null;
+  at[i] = at[i] === k ? null : k; render();
+}
+function mngAbilitiesSection(c) {
+  const ab = mngAbState(c), parts = mngScoreParts(c), m = ab.method;
+  const sg = n => n ? (n > 0 ? '+' : '−') + Math.abs(n) : '';
+  const show = {other:parts.some(p => p.other), items:parts.some(p => p.items)};
+  let h = '<div class="card mng-class"><div class="mng-head">Your scores</div><div class="mng-table"><table class="small"><tr><th></th><th>Base</th><th>Species</th><th>Backgr.</th><th>Impr.</th>' +
+    (show.other ? '<th title="Bonuses the sheet has that nothing here explains (set by hand or by D&D Beyond)">Other</th>' : '') + (show.items ? '<th>Items</th>' : '') + '<th>Total</th></tr>';
+  parts.forEach((p, i) => {
+    h += '<tr><td><b>' + ABIL[i] + '</b></td><td>' + p.base + '</td><td>' + sg(p.species) + '</td><td>' + sg(p.background) + '</td><td>' + sg(p.improvements) + '</td>' +
+      (show.other ? '<td>' + sg(p.other) + '</td>' : '') + (show.items ? '<td>' + sg(p.items) + '</td>' : '') + '<td><b>' + p.total + '</b> <span class="muted">' + sign(mod(p.total)) + '</span></td></tr>';
+  });
+  h += '</table></div>';
+  if (!Array.isArray((c.origin || {}).base)) h += '<p class="muted small">The base is worked out as the score less the bonuses known here (no record of it yet).</p>';
+  // New base scores by the allowed methods.
+  h += '<div class="mng-head">Change base scores</div>';
+  h += ab.methods.length > 1 ? '<div class="row seg">' + ab.methods.map(x => '<button class="' + (m === x ? 'on' : '') + '" onclick="mng.ab.method = \'' + x + '\'; render()">' + esc(BUILD_METHODS[x]) + '</button>').join('') + '</div>' :
+    '<p class="small">Method: <b>' + esc(BUILD_METHODS[m]) + '</b> (your DM\'s rule)</p>';
+  if (!m) return h + '</div>';
+  const assign = pool => {
+    const at = ab.assign[m] || [];
+    let t = '<table class="small">';
+    KEYS.forEach((_, i) => {
+      t += '<tr><td><b>' + ABIL[i] + '</b></td><td>' + pool.map((v, k) => v ? '<button class="opt' + (at[i] === k ? ' on' : '') + '"' + (at.includes(k) && at[i] !== k ? ' style="opacity:.45"' : '') +
+        ' onclick="mngAbAssign(' + i + ', ' + k + ')">' + v + '</button>' : '').join('') + '</td></tr>';
+    });
+    return t + '</table>';
+  };
+  if (m === 'pointbuy') {
+    const spent = ab.pb.reduce((n, x) => n + PB_COST[x], 0);
+    h += '<p class="small">Points: <b>' + spent + ' / 27</b> spent. Scores go from 8 to 15.</p><table class="small">' + KEYS.map((_, i) =>
+      '<tr><td><b>' + ABIL[i] + '</b></td><td><button onclick="mngAbPb(' + i + ', -1)">−</button> <b>' + ab.pb[i] + '</b> <button onclick="mngAbPb(' + i + ', 1)">+</button></td><td class="muted">costs ' + PB_COST[ab.pb[i]] + '</td></tr>').join('') + '</table>';
+  } else if (m === 'array') h += assign(ARRAY);
+  else if (m === 'roll') {
+    const rolls = mngRolls(c);
+    if (!rolls) h += '<p class="small">Your DM\'s app rolls 4d6 and drops the lowest die, six times, in the party feed. The set is kept: rolling again needs your DM.</p><button class="primary" onclick="mngRoll()">Roll my scores</button>';
+    else if (rolls.filter(x => x).length < 6) { h += '<p class="muted small">Rolling... (' + rolls.filter(x => x).length + ' / 6)</p>'; setTimeout(() => { if (mng && mng.sec === 'abilities') render(); }, 1000); }
+    else h += '<p class="muted small">Your rolled set: ' + rolls.join(', ') + '</p>' + assign(rolls);
+  } else if (m === 'manual')
+    h += '<p class="small">Type the scores your DM agreed to.</p>' + KEYS.map((_, i) => '<label class="f" style="display:inline-block;width:5em;margin-right:6px"><span class="muted small">' + ABIL[i] +
+      '</span><input type="number" min="3" max="20" value="' + ab.manual[i] + '" onchange="mng.ab.manual[' + i + '] = Math.max(3, Math.min(20, parseInt(this.value, 10) || 10)); render()"></label>').join('');
+  const base = mngNewBase(c), ready = base.every(v => v != null);
+  if (ready && base.some((v, i) => v !== parts[i].base)) {
+    const totals = c.abilities.map((s, i) => s + base[i] - parts[i].base), hp = (mod(totals[2]) - mod(c.abilities[2])) * c.classes.reduce((n, k) => n + k.level, 0);
+    h += '<div class="mng-down small"><b>New scores:</b> ' + KEYS.map((_, i) => ABIL[i] + ' ' + totals[i]).join(', ') + (hp ? '. Max HP ' + c.maxHp + ' → ' + Math.max(1, c.maxHp + hp) + ' (CON).' : '') +
+      '<div class="row" style="margin-top:8px"><span class="grow"></span><button class="primary" onclick="mngSetBase()">Use these scores</button></div></div>';
+  } else if (!ready) h += '<p class="muted small">Give each ability a score to go on.</p>';
+  return h + '</div>';
+}
+function mngSetBase() {
+  const c = sheet.character, parts = mngScoreParts(c), base = mngNewBase(c), m = mng.ab.method;
+  if (base.some(v => v == null)) return;
+  mng.ab = null;
+  mngApply('ability scores (' + BUILD_METHODS[m] + ')', ch => {
+    const totals = ch.abilities.map((s, i) => Math.max(1, Math.min(30, s + base[i] - parts[i].base)));
+    ch.maxHp = Math.max(1, ch.maxHp + (mod(totals[2]) - mod(ch.abilities[2])) * ch.classes.reduce((n, k) => n + k.level, 0));
+    ch.abilities = totals;
+    ch.origin = Object.assign({}, ch.origin || {}, {base, method:m});
+  });
 }

@@ -164,7 +164,7 @@ bool EditInt(const char* label, int& value, int min, int max, float width = 0);
 // characters_edit.cpp
 void DrawIdentity(SheetState& s, dnd::Character& c);
 void DrawSnapshots(SheetState& s, dnd::Character& c, std::size_t index);
-bool DrawCharacterSettings(dnd::CharacterSettings& set);
+bool DrawCharacterSettings(dnd::Character& c);
 
 // characters_header.cpp
 const std::string& conditionRules(SheetState& s, const std::string& name, int edition);
