@@ -361,6 +361,7 @@ bool HasAddTo(const dnd::RefEntry& e) {
 void DrawAddToItems(ToolContext& ctx, ReferencePageState& s, const dnd::RefEntry& e) {
     if (e.kind == dnd::RefKind::Monster) {
         if (ImGui::MenuItem(ICON_FA_KHANDA "  The encounter")) AddMonsterToEncounter(ctx, e.key(), 1);
+        if (const dnd::Monster* m = FindMonster(e.key())) DrawAddToSetupMenu(*m);
     } else if (e.kind == dnd::RefKind::Spell) {
         if (ImGui::MenuItem(ICON_FA_BOOK_OPEN "  The spell list")) AddSpellToCurrentList(e.name);
     } else if (e.kind == dnd::RefKind::Item && campaigns().active()) {

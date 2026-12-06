@@ -171,6 +171,10 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb
     const ImGuiWindow* w = ctx->CurrentWindow;
     if (!w || w->SkipItems || w->ScrollbarX || id == w->ID || id == w->MoveId) return;
     if (id == ImGui::GetWindowScrollbarID(const_cast<ImGuiWindow*>(w), ImGuiAxis_Y)) return; // in the padding
+    for (int n = 0; n < 4; ++n) // a resizable window's borders and corners reach past its edge on purpose
+        if (id == ImGui::GetWindowResizeBorderID(const_cast<ImGuiWindow*>(w), static_cast<ImGuiDir>(n)) ||
+            id == ImGui::GetWindowResizeCornerID(const_cast<ImGuiWindow*>(w), n))
+            return;
 
     if (w->ClipRect.GetWidth() < 1.0f || w->ClipRect.GetHeight() < 1.0f) return;
     if (bb.Max.y <= w->ClipRect.Min.y || bb.Min.y >= w->ClipRect.Max.y) return; // scrolled out of view vertically

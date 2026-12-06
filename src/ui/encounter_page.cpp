@@ -896,6 +896,10 @@ void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
         ui::Tooltip("Encounter templates saved in this campaign");
         DrawTemplatePopup(s, ctx);
     }
+    const char* setupsLabel = ICON_FA_CHESS_ROOK "  Setups...";
+    ui::FlowSameLine(ui::ButtonWidth(setupsLabel));
+    if (ImGui::SmallButton(setupsLabel)) OpenEncounterSetups();
+    ui::Tooltip("Encounters planned ahead, in this campaign or the world: check their difficulty, then run them");
 }
 
 // Encounter difficulty from the campaign party (or a manual party) and the monsters' XP.
