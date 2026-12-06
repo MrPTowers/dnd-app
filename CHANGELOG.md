@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.20 - 2026-12-06
+
+- Manage character: each class card lists its **Ability Score Improvement** levels with what was taken at each (an increase like "STR +2", or a feat and its increase), and a Change button. (#358)
+- Change applies Level up's rules: +2 to one score or +1 to two, up to the character's score cap, or a feat whose prerequisites you meet (a feat you have only if it's repeatable; 2024: general feats, epic boons at the boon level). The feat's own choices (its ability score, skills, tools, languages, spells) are made right there. The old pick goes (its increase, the feat, and what the feat gave), the new one comes in, and max HP follows a CON change. It applies at once with a snapshot first. (#358)
+- What a feat taken this way gave (skills, tools, languages, spells) is recorded, so changing it again, or a Level down past that level, takes it back too. (#358)
+- A level the sheet has no record of (imported or made by hand, or a D&D Beyond "Ability Score Improvement" without the scores): you can say what it was, a feat on the sheet and/or an increase, so it goes; or leave it and just add the new pick. A D&D Beyond increase you name comes off its record of improvements too. (#358)
+- Fixed: in Level up's ability score step the picked increase, feat and feat score didn't look picked. (#358)
+
 ## 0.46.19 - 2026-12-06
 
 - Manage character has an **Abilities** section, like D&D Beyond's: a table of each score's base, species bonus, background bonus, improvements (Ability Score Improvements and feats), other bonuses and items beside the total. (#357)
