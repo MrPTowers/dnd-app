@@ -486,6 +486,30 @@ test('join by invite: short link, join page, requests for the app', async () => 
   assert.equal((await top('/j/XYZ789')).status, 404);
 });
 
+// The player actions shared with the app's tests (tests/fixtures/player_actions.json, run by dnd_tests too): the
+// worker's applyAction must do what core applyPlayerAction does (#324).
+test('player actions match the app (shared fixture)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const fixture = JSON.parse(await readFile(new URL('../fixtures/player_actions.json', import.meta.url), 'utf8'));
+  const at = (obj, path) => path.split('.').reduce((v, k) => (v == null ? undefined : v[Array.isArray(v) ? Number(k) : k]), obj);
+  const problems = [];
+  for (const kase of fixture.cases) {
+    const c = structuredClone(fixture.page);
+    let ok = false;
+    for (const step of kase.steps) ok = applyAction(c, structuredClone(step));
+    if (kase.expect === null) {
+      if (ok) problems.push(kase.name + ': should be refused');
+      continue;
+    }
+    if (!ok) { problems.push(kase.name + ': refused'); continue; }
+    for (const [path, value] of Object.entries(kase.expect))
+      if (JSON.stringify(at(c, path)) !== JSON.stringify(value))
+        problems.push(`${kase.name}: ${path} is ${JSON.stringify(at(c, path))}, expected ${JSON.stringify(value)}`);
+  }
+  assert.ok(fixture.cases.length >= 30);
+  assert.deepEqual(problems, []);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log('[ OK ] ' + name); } catch (e) { ++failed; console.log('[FAIL] ' + name + '\n' + e.stack); }

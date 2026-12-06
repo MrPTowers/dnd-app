@@ -1,0 +1,812 @@
+{
+ "about": "Player actions run by both the app (core applyPlayerAction, tests/test_player_actions_fixture.cpp) and the Cloudflare Worker (applyAction, tests/cloud/worker_test.mjs), so the two stay the same (#324). 'file' is the character as the app saves it, 'page' the same character as the player page and the worker see it (the C++ test checks they match). Each case applies its steps to a fresh copy; 'expect' maps page paths (dots between keys and list indexes) to values, or is null when the last step must be refused.",
+ "file": {
+  "abilities": {
+   "cha": 17,
+   "con": 13,
+   "dex": 14,
+   "int": 10,
+   "str": 12,
+   "wis": 12
+  },
+  "alignment": "",
+  "armorClass": 10,
+  "armorProficiencies": [],
+  "attacks": [],
+  "background": "",
+  "classes": [
+   {
+    "hitDiceUsed": 1,
+    "hitDie": 8,
+    "level": 3,
+    "name": "Warlock",
+    "subclass": ""
+   },
+   {
+    "hitDiceUsed": 0,
+    "hitDie": 10,
+    "level": 2,
+    "name": "Fighter",
+    "subclass": ""
+   }
+  ],
+  "coins": {
+   "cp": 0,
+   "ep": 0,
+   "gp": 12,
+   "pp": 0,
+   "sp": 5
+  },
+  "conditions": [
+   "Poisoned"
+  ],
+  "customRolls": [
+   {
+    "formula": "1d20+2",
+    "name": "Luck"
+   }
+  ],
+  "ddbId": "",
+  "deathSaves": {
+   "failures": 0,
+   "successes": 0
+  },
+  "edition": 2014,
+  "experience": 0,
+  "features": [],
+  "format": "dnd-toolbox-character",
+  "hp": 22,
+  "initiative": null,
+  "inspiration": false,
+  "items": [
+   {
+    "attuned": false,
+    "equipped": false,
+    "name": "Rope",
+    "notes": "",
+    "quantity": 1,
+    "spent": 0,
+    "weight": 10.0
+   },
+   {
+    "attuned": false,
+    "equipped": false,
+    "name": "Arrows",
+    "notes": "",
+    "quantity": 20,
+    "spent": 0,
+    "weight": 1.0
+   }
+  ],
+  "jackOfAllTrades": false,
+  "languages": [],
+  "maxHp": 30,
+  "name": "Leif",
+  "notes": "Owes Brin 5 gp",
+  "pactMagic": {
+   "level": 2,
+   "slots": 2,
+   "used": 0
+  },
+  "passivePerception": null,
+  "pcNote": "",
+  "player": "",
+  "portrait": "",
+  "resources": [
+   {
+    "max": 1,
+    "name": "Hex",
+    "shortRest": true,
+    "used": 0
+   },
+   {
+    "max": 1,
+    "name": "Second Wind",
+    "shortRest": true,
+    "used": 1
+   }
+  ],
+  "saveProficiencies": [],
+  "senses": [],
+  "skills": {},
+  "species": "",
+  "speed": 30,
+  "spellList": "",
+  "spellSlots": [
+   2,
+   1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "spellSlotsUsed": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "spellcastingAbility": "cha",
+  "spells": [
+   {
+    "alwaysPrepared": false,
+    "level": 0,
+    "name": "Eldritch Blast",
+    "notes": "",
+    "prepared": true,
+    "source": "Warlock"
+   },
+   {
+    "alwaysPrepared": false,
+    "level": 1,
+    "name": "Hex",
+    "notes": "",
+    "prepared": true,
+    "source": "Warlock"
+   }
+  ],
+  "tempHp": 0,
+  "toolProficiencies": [],
+  "version": 1,
+  "weaponProficiencies": []
+ },
+ "page": {
+  "abilities": [
+   12,
+   14,
+   13,
+   10,
+   12,
+   17
+  ],
+  "alignment": "",
+  "armorClass": 10,
+  "armorClassWithEffects": 10,
+  "armorProficiencies": [],
+  "attacks": [],
+  "background": "",
+  "classes": [
+   {
+    "hitDiceUsed": 1,
+    "hitDie": 8,
+    "level": 3,
+    "name": "Warlock",
+    "subclass": ""
+   },
+   {
+    "hitDiceUsed": 0,
+    "hitDie": 10,
+    "level": 2,
+    "name": "Fighter",
+    "subclass": ""
+   }
+  ],
+  "coins": [
+   0,
+   5,
+   0,
+   12,
+   0
+  ],
+  "companions": [],
+  "concentration": "",
+  "conditions": [
+   "Poisoned"
+  ],
+  "customRolls": [
+   {
+    "formula": "1d20+2",
+    "name": "Luck"
+   }
+  ],
+  "deathSaveFailures": 0,
+  "deathSaveSuccesses": 0,
+  "details": {
+   "age": "",
+   "allies": "",
+   "appearance": "",
+   "backstory": "",
+   "bonds": "",
+   "enemies": "",
+   "eyes": "",
+   "faith": "",
+   "flaws": "",
+   "gender": "",
+   "hair": "",
+   "height": "",
+   "ideals": "",
+   "organizations": "",
+   "size": "",
+   "skin": "",
+   "traits": "",
+   "weight": ""
+  },
+  "diceColor": "",
+  "edition": 2014,
+  "effects": [],
+  "exhaustion": 0,
+  "experience": 0,
+  "features": [],
+  "hp": 22,
+  "immunities": [],
+  "infusionLimits": [
+   0,
+   0
+  ],
+  "infusions": [],
+  "initiativeOverride": null,
+  "inspiration": false,
+  "items": [
+   {
+    "attuned": false,
+    "attunementNote": "",
+    "container": "",
+    "cost": "",
+    "description": "",
+    "equipped": false,
+    "name": "Rope",
+    "needsAttunement": false,
+    "properties": "",
+    "quantity": 1,
+    "rarity": "",
+    "spent": 0,
+    "type": "",
+    "weight": 10.0
+   },
+   {
+    "attuned": false,
+    "attunementNote": "",
+    "container": "",
+    "cost": "",
+    "description": "",
+    "equipped": false,
+    "name": "Arrows",
+    "needsAttunement": false,
+    "properties": "",
+    "quantity": 20,
+    "rarity": "",
+    "spent": 0,
+    "type": "",
+    "weight": 1.0
+   }
+  ],
+  "jackOfAllTrades": false,
+  "journal": [],
+  "languages": [],
+  "masteries": [],
+  "masteryLimit": 0,
+  "maxHp": 30,
+  "maxHpChange": 0,
+  "name": "Leif",
+  "notes": "Owes Brin 5 gp",
+  "pactLevel": 2,
+  "pactSlots": 2,
+  "pactUsed": 0,
+  "passivePerceptionOverride": null,
+  "player": "",
+  "portrait": false,
+  "resistances": [],
+  "resources": [
+   {
+    "max": 1,
+    "name": "Hex",
+    "shortRest": true,
+    "used": 0
+   },
+   {
+    "max": 1,
+    "name": "Second Wind",
+    "shortRest": true,
+    "used": 1
+   }
+  ],
+  "saveNotes": [],
+  "saveProficient": [
+   false,
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "senses": [],
+  "settings": {
+   "abilityCap": 20,
+   "coinWeight": false,
+   "encumbrance": "",
+   "hpType": "",
+   "multiclassRules": false
+  },
+  "skills": {},
+  "slotsMax": [
+   2,
+   1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "slotsUsed": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "snapshots": [],
+  "species": "",
+  "speed": 30,
+  "spellcastingAbility": "cha",
+  "spells": [
+   {
+    "alwaysPrepared": false,
+    "edition": 0,
+    "level": 0,
+    "name": "Eldritch Blast",
+    "notes": "",
+    "prepared": true,
+    "resource": "",
+    "shortRest": false,
+    "source": "Warlock",
+    "used": 0,
+    "uses": 0
+   },
+   {
+    "alwaysPrepared": false,
+    "edition": 0,
+    "level": 1,
+    "name": "Hex",
+    "notes": "",
+    "prepared": true,
+    "resource": "",
+    "shortRest": false,
+    "source": "Warlock",
+    "used": 0,
+    "uses": 0
+   }
+  ],
+  "tempHp": 0,
+  "toolProficiencies": [],
+  "trackAmmo": false,
+  "vulnerabilities": [],
+  "weaponProficiencies": [],
+  "wildShape": null
+ },
+ "cases": [
+  {
+   "name": "damage takes hit points",
+   "steps": [
+    {
+     "op": "damage",
+     "amount": 5
+    }
+   ],
+   "expect": {
+    "hp": 17
+   }
+  },
+  {
+   "name": "damage takes temporary hit points first",
+   "steps": [
+    {
+     "op": "temp",
+     "value": 3
+    },
+    {
+     "op": "damage",
+     "amount": 5
+    }
+   ],
+   "expect": {
+    "tempHp": 0,
+    "hp": 20
+   }
+  },
+  {
+   "name": "negative damage is refused",
+   "steps": [
+    {
+     "op": "damage",
+     "amount": -1
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "healing stops at the maximum",
+   "steps": [
+    {
+     "op": "heal",
+     "amount": 100
+    }
+   ],
+   "expect": {
+    "hp": 30
+   }
+  },
+  {
+   "name": "temporary hit points",
+   "steps": [
+    {
+     "op": "temp",
+     "value": 4
+    }
+   ],
+   "expect": {
+    "tempHp": 4
+   }
+  },
+  {
+   "name": "inspiration",
+   "steps": [
+    {
+     "op": "inspiration",
+     "value": true
+    }
+   ],
+   "expect": {
+    "inspiration": true
+   }
+  },
+  {
+   "name": "inspiration needs true or false",
+   "steps": [
+    {
+     "op": "inspiration",
+     "value": "yes"
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "death save successes",
+   "steps": [
+    {
+     "op": "deathSaves",
+     "kind": "successes",
+     "value": 2
+    }
+   ],
+   "expect": {
+    "deathSaveSuccesses": 2
+   }
+  },
+  {
+   "name": "death save failures stop at 3",
+   "steps": [
+    {
+     "op": "deathSaves",
+     "kind": "failures",
+     "value": 5
+    }
+   ],
+   "expect": {
+    "deathSaveFailures": 3
+   }
+  },
+  {
+   "name": "a condition added",
+   "steps": [
+    {
+     "op": "condition",
+     "name": "Prone",
+     "add": true
+    }
+   ],
+   "expect": {
+    "conditions": [
+     "Poisoned",
+     "Prone"
+    ]
+   }
+  },
+  {
+   "name": "a condition removed",
+   "steps": [
+    {
+     "op": "condition",
+     "name": "Poisoned",
+     "add": false
+    }
+   ],
+   "expect": {
+    "conditions": []
+   }
+  },
+  {
+   "name": "exhaustion stops at 6",
+   "steps": [
+    {
+     "op": "exhaustion",
+     "level": 9
+    }
+   ],
+   "expect": {
+    "exhaustion": 6
+   }
+  },
+  {
+   "name": "spell slots used stop at the maximum",
+   "steps": [
+    {
+     "op": "slot",
+     "level": 1,
+     "used": 5
+    }
+   ],
+   "expect": {
+    "slotsUsed.0": 2
+   }
+  },
+  {
+   "name": "no level 10 slots",
+   "steps": [
+    {
+     "op": "slot",
+     "level": 10,
+     "used": 1
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "pact slots",
+   "steps": [
+    {
+     "op": "pact",
+     "used": 1
+    }
+   ],
+   "expect": {
+    "pactUsed": 1
+   }
+  },
+  {
+   "name": "a resource",
+   "steps": [
+    {
+     "op": "resource",
+     "index": 1,
+     "used": 0
+    }
+   ],
+   "expect": {
+    "resources.1.used": 0
+   }
+  },
+  {
+   "name": "a resource that isn't there",
+   "steps": [
+    {
+     "op": "resource",
+     "index": 5,
+     "used": 0
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "hit dice used stop at the class level",
+   "steps": [
+    {
+     "op": "hitDice",
+     "index": 0,
+     "used": 9
+    }
+   ],
+   "expect": {
+    "classes.0.hitDiceUsed": 3
+   }
+  },
+  {
+   "name": "coins set",
+   "steps": [
+    {
+     "op": "coins",
+     "index": 3,
+     "value": 20
+    }
+   ],
+   "expect": {
+    "coins": [
+     0,
+     5,
+     0,
+     20,
+     0
+    ]
+   }
+  },
+  {
+   "name": "money added",
+   "steps": [
+    {
+     "op": "money",
+     "index": 3,
+     "amount": 5
+    }
+   ],
+   "expect": {
+    "coins.3": 17
+   }
+  },
+  {
+   "name": "money spent",
+   "steps": [
+    {
+     "op": "money",
+     "index": 3,
+     "amount": -2
+    }
+   ],
+   "expect": {
+    "coins.3": 10
+   }
+  },
+  {
+   "name": "notes",
+   "steps": [
+    {
+     "op": "notes",
+     "text": "Meet at dawn"
+    }
+   ],
+   "expect": {
+    "notes": "Meet at dawn"
+   }
+  },
+  {
+   "name": "an item added",
+   "steps": [
+    {
+     "op": "addItem",
+     "name": "Torch"
+    }
+   ],
+   "expect": {
+    "items.2.name": "Torch",
+    "items.2.quantity": 1
+   }
+  },
+  {
+   "name": "an item changed",
+   "steps": [
+    {
+     "op": "item",
+     "index": 1,
+     "quantity": 15,
+     "equipped": true
+    }
+   ],
+   "expect": {
+    "items.1.quantity": 15,
+    "items.1.equipped": true
+   }
+  },
+  {
+   "name": "an item removed",
+   "steps": [
+    {
+     "op": "removeItem",
+     "index": 0
+    }
+   ],
+   "expect": {
+    "items.0.name": "Arrows"
+   }
+  },
+  {
+   "name": "a saved roll added",
+   "steps": [
+    {
+     "op": "addRoll",
+     "name": "Boom",
+     "formula": "2d6"
+    }
+   ],
+   "expect": {
+    "customRolls.1.formula": "2d6",
+    "customRolls.1.name": "Boom"
+   }
+  },
+  {
+   "name": "a saved roll must be a roll",
+   "steps": [
+    {
+     "op": "addRoll",
+     "name": "Bad",
+     "formula": "hello"
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "a saved roll removed",
+   "steps": [
+    {
+     "op": "removeRoll",
+     "index": 0
+    }
+   ],
+   "expect": {
+    "customRolls": []
+   }
+  },
+  {
+   "name": "concentrating",
+   "steps": [
+    {
+     "op": "concentrate",
+     "name": "Hex"
+    }
+   ],
+   "expect": {
+    "concentration": "Hex"
+   }
+  },
+  {
+   "name": "a short rest restores pact slots and short rest resources",
+   "steps": [
+    {
+     "op": "pact",
+     "used": 2
+    },
+    {
+     "op": "resource",
+     "index": 0,
+     "used": 1
+    },
+    {
+     "op": "rest",
+     "kind": "short"
+    }
+   ],
+   "expect": {
+    "pactUsed": 0,
+    "resources.0.used": 0
+   }
+  },
+  {
+   "name": "a long rest restores hit points and slots",
+   "steps": [
+    {
+     "op": "slot",
+     "level": 1,
+     "used": 2
+    },
+    {
+     "op": "rest",
+     "kind": "long"
+    }
+   ],
+   "expect": {
+    "hp": 30,
+    "slotsUsed.0": 0
+   }
+  },
+  {
+   "name": "an unknown op is refused",
+   "steps": [
+    {
+     "op": "teleport"
+    }
+   ],
+   "expect": null
+  }
+ ]
+}

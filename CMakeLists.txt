@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.44.6 LANGUAGES CXX)
+project(DND-App VERSION 0.44.7 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -335,6 +335,7 @@ if(DND_BUILD_TESTS)
         tests/test_markdown_table.cpp
         tests/test_json_util.cpp
         tests/test_clock.cpp
+        tests/test_player_actions_fixture.cpp
         tests/test_fivetools.cpp
         tests/test_loot.cpp
         tests/test_loot_custom.cpp
