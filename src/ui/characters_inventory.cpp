@@ -270,9 +270,129 @@ void DrawItemCharges(SheetState& s, dnd::CharacterItem& item) {
                         : item.chargesReset == "dawn" ? "at dawn"
                                                       : "";
     if (*reset) {
-        ImGui::SameLine();
+        ui::FlowSameLine(ImGui::CalcTextSize(reset).x);
         ImGui::TextColored(p.textMuted, "%s", reset);
     }
+}
+
+void OpenItemDetails(SheetState& s, const dnd::Character& c, std::size_t index, bool edit) {
+    if (index >= c.items.size()) return;
+    const std::string& name = c.items[index].name;
+    const bool sameName = s.detailKind == "item" && s.detailName == name;
+    if (sameName && s.detailItem != static_cast<int>(index)) { // another item of that name: switch to it
+        s.detailItem = static_cast<int>(index);
+        s.detailEditing = edit;
+        return;
+    }
+    OpenDetails(s, "item", name);
+    if (s.detailKind == "item") {
+        s.detailItem = static_cast<int>(index);
+        s.detailEditing = edit;
+    }
+}
+
+dnd::CharacterItem* DetailItem(SheetState& s, dnd::Character& c) {
+    if (s.detailKind != "item") return nullptr;
+    if (s.detailItem >= 0 && s.detailItem < static_cast<int>(c.items.size()) &&
+        c.items[static_cast<std::size_t>(s.detailItem)].name == s.detailName)
+        return &c.items[static_cast<std::size_t>(s.detailItem)];
+    for (std::size_t i = 0; i < c.items.size(); ++i)
+        if (c.items[i].name == s.detailName) {
+            s.detailItem = static_cast<int>(i);
+            return &c.items[i];
+        }
+    return nullptr;
+}
+
+bool DrawItemForm(SheetState& s, dnd::Character& c, dnd::CharacterItem& item) {
+    const Palette& p = palette();
+    bool changed = false;
+    const auto label = [&p](const char* text) {
+        ImGui::Spacing();
+        ImGui::TextColored(p.textMuted, "%s", text);
+        ImGui::SetNextItemWidth(-1);
+    };
+    const auto line = [&](const char* text, const char* id, std::string& value) {
+        label(text);
+        changed |= ImGui::InputText(id, &value);
+    };
+    const auto block = [&](const char* text, const char* id, std::string& value) {
+        label(text);
+        changed |= ImGui::InputTextMultiline(id, &value, ImVec2(-1, ImGui::GetTextLineHeight() * 7));
+    };
+    const std::string oldName = item.name;
+    label("Name");
+    if (ImGui::InputText("##name", &item.name)) {
+        changed = true;
+        dnd::renameContainer(c, oldName, item.name); // its contents follow
+        s.detailName = item.name;
+    }
+    line("Type", "##type", item.type);
+    label("Rarity");
+    static const char* const rarities[] = {"", "Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Artifact"};
+    if (ImGui::BeginCombo("##rarity", item.rarity.empty() ? "None" : item.rarity.c_str())) {
+        for (const char* r : rarities)
+            if (ui::Selectable(*r ? r : "None", item.rarity == r)) {
+                item.rarity = r;
+                changed = true;
+            }
+        ImGui::EndCombo();
+    }
+    // Quantity and weight side by side.
+    const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    ImGui::Spacing();
+    ImGui::BeginGroup();
+    ImGui::TextColored(p.textMuted, "Quantity");
+    ImGui::SetNextItemWidth(half);
+    if (ui::InputInt("##qty", &item.quantity)) {
+        item.quantity = std::max(0, item.quantity);
+        changed = true;
+    }
+    ImGui::EndGroup();
+    ImGui::SameLine();
+    ImGui::BeginGroup();
+    ImGui::TextColored(p.textMuted, "Weight (lb)");
+    ImGui::SetNextItemWidth(half);
+    if (ImGui::InputDouble("##weight", &item.weight, 0, 0, "%.2g")) {
+        item.weight = std::max(0.0, item.weight);
+        changed = true;
+    }
+    ImGui::EndGroup();
+    line("Cost", "##cost", item.cost);
+    line("Properties", "##props", item.properties);
+    line("Tags", "##tags", item.tags);
+    ImGui::Spacing();
+    changed |= ImGui::Checkbox("Requires attunement", &item.needsAttunement);
+    if (item.needsAttunement) line("Attunement by", "##attnote", item.attunementNote);
+    label("Charges (0 = none)");
+    if (ui::InputInt("##charges", &item.charges)) {
+        item.charges = std::clamp(item.charges, 0, 999);
+        item.chargesUsed = std::min(item.chargesUsed, item.charges);
+        changed = true;
+    }
+    if (item.charges > 0) {
+        label("Charges come back");
+        static const char* const resets[][2] = {
+            {"", "By hand"}, {"short", "On a short rest"}, {"long", "On a long rest"}, {"dawn", "At dawn"}};
+        const char* shown = "By hand";
+        for (const auto& r : resets)
+            if (item.chargesReset == r[0]) shown = r[1];
+        if (ImGui::BeginCombo("##reset", shown)) {
+            for (const auto& r : resets)
+                if (ui::Selectable(r[1], item.chargesReset == r[0])) {
+                    item.chargesReset = r[0];
+                    changed = true;
+                }
+            ImGui::EndCombo();
+        }
+        line("How they come back", "##chargenote", item.chargesNote);
+    }
+    block("Description", "##desc", item.description);
+    block("Notes", "##notes", item.notes);
+    ImGui::Spacing();
+    if (ui::PrimaryButton(ICON_FA_CHECK "  Done")) s.detailEditing = false;
+    if (changed) markDirty(s);
+    return changed;
 }
 
 // The Attunement view, D&D Beyond style: three slots with the attuned items, then the items that could be.
@@ -461,7 +581,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             ImGui::TableSetupColumn("Equipped", ImGuiTableColumnFlags_WidthStretch, 0.8f);
             ImGui::TableSetupColumn("Attuned", ImGuiTableColumnFlags_WidthStretch, 0.8f);
             ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed,
-                                    ImGui::GetFontSize() * (boxes.empty() ? 3.4f : 5.0f));
+                                    ImGui::GetFontSize() * (boxes.empty() ? 3.4f : 5.6f));
             ImGui::TableHeadersRow();
             for (std::size_t i : rows) {
                 auto& item = c.items[i];
@@ -472,23 +592,21 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
                 ImGui::TableNextColumn();
                 const bool recover = c.trackAmmo && item.spent > 1;
                 const std::string recoverLabel = "Recover half (" + std::to_string(item.spent / 2) + ")";
-                if (ui::SmallIconButton(ICON_FA_CIRCLE_INFO, "##info")) OpenDetails(s, "item", item.name);
-                ui::Tooltip("Details");
-                ImGui::SameLine(0, 2);
-                ImGui::SetNextItemWidth(recover
-                                            ? -(ImGui::CalcTextSize(recoverLabel.c_str()).x +
-                                                ImGui::GetStyle().FramePadding.x * 2 + ImGui::GetStyle().ItemSpacing.x)
-                                            : -1);
+                // The name opens its details (the pencil there edits it), like D&D Beyond.
+                const float nameWidth =
+                    ImGui::GetContentRegionAvail().x -
+                    (recover ? ImGui::CalcTextSize(recoverLabel.c_str()).x + ImGui::GetStyle().FramePadding.x * 2 +
+                                   ImGui::GetStyle().ItemSpacing.x
+                             : 0.0f);
                 const std::string rarity = rarityOf(s, item, c.edition);
                 if (!rarity.empty()) ImGui::PushStyleColor(ImGuiCol_Text, ui::RarityColor(rarity));
-                if (ImGui::InputText("##n", &item.name)) {
-                    changed = true;
-                    dnd::renameContainer(c, oldName, item.name); // its contents follow
-                }
+                ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
+                const bool open = DetailItem(s, c) == &item;
+                if (ui::FitSelectable(item.name.empty() ? "(unnamed)##n" : item.name + "##n", open, 0,
+                                      ImVec2(nameWidth, ImGui::GetFrameHeight())))
+                    OpenItemDetails(s, c, i);
+                ImGui::PopStyleVar();
                 if (!rarity.empty()) ImGui::PopStyleColor();
-                if (const std::string line = itemTypeLine(item, attunable(s, item, c.edition));
-                    !line.empty() && ImGui::IsItemHovered() && !ImGui::IsItemActive())
-                    ui::ShowTooltip(line.c_str());
                 if (item.charges > 0) {
                     const int before = item.chargesUsed;
                     DrawItemCharges(s, item);
@@ -594,6 +712,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         c.items.push_back({"New item", 1,  0, false, false, "",    0, false, std::nullopt, "", "", "", "", "",
                            "",         "", 0, false, "",    false, 0, 0,     "",           ""});
         markDirty(s);
+        OpenItemDetails(s, c, c.items.size() - 1, true); // straight to its form
     }
 }
 

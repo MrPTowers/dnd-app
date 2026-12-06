@@ -133,9 +133,10 @@ bool FitSelectable(const std::string& label, bool selected, ImGuiSelectableFlags
     const std::size_t hash = label.find("##");
     const std::string text = label.substr(0, hash);
     const std::string id = "##" + (hash == std::string::npos ? label : label.substr(hash + 2));
-    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImVec2 at = ImGui::GetCursorScreenPos();
     const float lineHeight = ImGui::GetTextLineHeight();
     const bool pressed = Selectable(id.c_str(), selected, flags, ImVec2(size.x, std::max(size.y, lineHeight)));
+    at.y += (std::max(size.y, lineHeight) - lineHeight) * ImGui::GetStyle().SelectableTextAlign.y; // a taller row
     // The Selectable reaches into the item spacing; the text stays inside the column.
     const float maxX = std::min(ImGui::GetItemRectMax().x, ImGui::GetWindowDrawList()->GetClipRectMax().x);
     const bool cut =

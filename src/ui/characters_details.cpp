@@ -5,6 +5,7 @@
 #include "core/reference.h"
 #include "core/text.h"
 
+#include "ui/fonts.h"
 #include "ui/reference_view.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
@@ -50,8 +51,23 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
     std::string title = s.detailName;
     for (const char* prefix : {"Ability:", "Save:", "Skill:"})
         if (title.rfind(prefix, 0) == 0) title = title.substr(std::strlen(prefix));
-    ui::SectionLabel((ICON_FA_CIRCLE_INFO "  " + title).c_str());
-    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+    dnd::CharacterItem* const shownItem = DetailItem(s, c);
+    const float buttons =
+        ImGui::GetFrameHeight() * (shownItem ? 2.0f : 1.0f) + (shownItem ? ImGui::GetStyle().ItemSpacing.x : 0.0f);
+    { // the section label's look, cut to fit beside the buttons
+        std::string upper = ICON_FA_CIRCLE_INFO "  " + title;
+        for (char& ch : upper) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        ScopedFont small(nullptr, 0.82f);
+        ui::FitTextColored(p.textMuted, upper,
+                           ImGui::GetContentRegionAvail().x - buttons - ImGui::GetStyle().ItemSpacing.x);
+    }
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - buttons);
+    if (shownItem) { // the pencil: the details as a form, like D&D Beyond's Customize
+        if (ui::IconButton(s.detailEditing ? ICON_FA_EYE : ICON_FA_PEN,
+                           s.detailEditing ? "Back to the details" : "Edit this item"))
+            s.detailEditing = !s.detailEditing;
+        ImGui::SameLine();
+    }
     if (ui::IconButton(ICON_FA_XMARK, "Close (back to the rolls)")) s.detailKind.clear();
     ImGui::BeginChild("details_body", ImVec2(0, 0));
     ImGui::PushTextWrapPos(0);
@@ -143,8 +159,14 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
                 ImGui::Separator();
             }
         } else {
-            const auto it = std::find_if(c.items.begin(), c.items.end(),
-                                         [&](const dnd::CharacterItem& i) { return i.name == s.detailName; });
+            if (shownItem && s.detailEditing) {
+                DrawItemForm(s, c, *shownItem);
+                ImGui::PopTextWrapPos();
+                ImGui::EndChild();
+                ui::EndPanel();
+                return;
+            }
+            const auto it = shownItem ? c.items.begin() + (shownItem - c.items.data()) : c.items.end();
             if (it != c.items.end()) {
                 if (const std::string line = itemTypeLine(*it, attunable(s, *it, c.edition)); !line.empty())
                     ImGui::TextColored(p.textMuted, "%s", line.c_str());

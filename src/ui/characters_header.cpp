@@ -350,6 +350,8 @@ void OpenDetails(SheetState& s, const std::string& kind, const std::string& name
     s.detailKind = same ? "" : kind;
     s.detailName = same ? "" : name;
     s.detailEdition = edition;
+    s.detailItem = -1;
+    s.detailEditing = false;
     if (!same) s.manageSpells = false;
 }
 // Whether the last item was clicked on its top part (a tile's label): there it opens the details,

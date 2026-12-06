@@ -88,9 +88,11 @@ struct SheetState {
     FilePicker portraitPicker; // the DM choosing a portrait
     std::string portraitFor;   // ...for this character
     std::string detailKind,
-        detailName;            // the details sidebar: "rule", "spell", "feature", "item", "attack", "condition"
-    int detailEdition = 0;     // a spell's edition (0 = the character's)
-    bool manageSpells = false; // the Manage spells sidebar (in place of the rolls)
+        detailName;             // the details sidebar: "rule", "spell", "feature", "item", "attack", "condition"
+    int detailEdition = 0;      // a spell's edition (0 = the character's)
+    int detailItem = -1;        // the item's index (two can share a name); -1 = by name
+    bool detailEditing = false; // the item's details as a form (the pencil)
+    bool manageSpells = false;  // the Manage spells sidebar (in place of the rolls)
     std::string manageQuery, manageDetails;                         // its search; the spell row opened ("ed|name")
     int manageEdition = 0;                                          // 0 = both, else 2014 or 2024
     std::map<std::string, std::vector<dnd::ClassSpell>> classLists; // "ed|class" -> its spells
@@ -198,6 +200,12 @@ void DrawInventory(SheetState& s, dnd::Character& c);
 void DrawResourcePips(SheetState& s, int max, int& used, const char* id);
 // An item's charges (a Wand, a Sending Stone): pips (a number field past 12) and when they come back.
 void DrawItemCharges(SheetState& s, dnd::CharacterItem& item);
+// Opens (or closes, when it's open) an inventory item's details; `edit` opens them as the form.
+void OpenItemDetails(SheetState& s, const dnd::Character& c, std::size_t index, bool edit = false);
+// The item the details sidebar shows, or nullptr.
+dnd::CharacterItem* DetailItem(SheetState& s, dnd::Character& c);
+// The item's details as a form, like D&D Beyond's Customize. True when something changed.
+bool DrawItemForm(SheetState& s, dnd::Character& c, dnd::CharacterItem& item);
 void DrawActions(SheetState& s, dnd::Character& c);
 
 // characters_spells.cpp
