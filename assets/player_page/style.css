@@ -75,7 +75,12 @@ input.search { width:100%; }
 input[type=checkbox], input[type=radio] { accent-color:var(--accent); width:1.1em; height:1.1em; vertical-align:-.15em; }
 .skills { columns:2 13em; column-gap:16px; }
 .skill { display:flex; justify-content:space-between; align-items:center; width:100%; padding:2px 6px; break-inside:avoid; }
-.skill .mark { display:inline-block; width:1.1em; font-size:.75em; color:var(--accent); }
+/* D&D Beyond's marks: filled = proficient, ringed = expertise, half-filled = half proficiency, empty = none. */
+.skill .mark { display:inline-block; width:.6em; height:.6em; margin:0 .55em 0 .15em; border-radius:50%;
+  border:1.5px solid var(--muted); vertical-align:middle; box-sizing:border-box; }
+.skill .mark.p { background:var(--accent); border-color:var(--accent); }
+.skill .mark.e { background:var(--accent); border-color:var(--accent); box-shadow:0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent); }
+.skill .mark.h { border-color:var(--accent); background:linear-gradient(90deg, var(--accent) 50%, transparent 50%); }
 .skill .bonus { min-width:3.2em; padding:2px 8px; font-weight:600; color:var(--text); }
 .skill.p { color:var(--text); font-weight:600; } .skill:not(.p) { color:var(--muted); }
 .tabs { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--line); margin-top:16px; }

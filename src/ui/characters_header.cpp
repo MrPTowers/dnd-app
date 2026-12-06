@@ -876,44 +876,54 @@ void DrawSkills(SheetState& s, dnd::Character& c) {
     for (std::size_t i = 0; i < skills.size(); ++i) {
         if (i % 6 == 0) ImGui::TableNextColumn();
         const auto& info = skills[i];
-        const int level = c.skillLevel(info.name);
+        const int level = c.skillLevel(info.name), half = c.skillHalf(info.name);
         ImGui::PushID(info.name);
         if (s.editing) {
-            const char* levels[] = {"-", "P", "E"};
+            // None, half (this skill), proficient, expertise.
+            const char* levels[] = {"-", "\xc2\xbd", "P", "E"};
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 3.4f);
-            int lv = level;
-            if (ImGui::Combo("##lvl", &lv, levels, 3)) {
-                c.skills.erase(std::remove_if(c.skills.begin(), c.skills.end(),
-                                              [&info](const auto& sk) { return sk.first == info.name; }),
-                               c.skills.end());
-                if (lv > 0) c.skills.emplace_back(info.name, lv);
+            int lv = level > 0 ? level + 1 : 0;
+            for (const auto& [n, k] : c.halfSkills)
+                if (n == info.name && level == 0) lv = 1;
+            if (ImGui::Combo("##lvl", &lv, levels, 4)) {
+                const auto named = [&info](const auto& sk) { return sk.first == info.name; };
+                c.skills.erase(std::remove_if(c.skills.begin(), c.skills.end(), named), c.skills.end());
+                c.halfSkills.erase(std::remove_if(c.halfSkills.begin(), c.halfSkills.end(), named), c.halfSkills.end());
+                if (lv == 1) c.halfSkills.emplace_back(info.name, 1);
+                if (lv >= 2) c.skills.emplace_back(info.name, lv - 1);
                 markDirty(s);
             }
             ImGui::SameLine();
         }
-        // Room on the left for a small proficiency mark (dot) or expertise mark (star).
+        // Room on the left for D&D Beyond's mark: filled proficient, ringed expertise, half-filled half.
         const std::string label = std::string("     ") + info.name + "  " + signedText(c.skillBonus(info.name));
-        ImGui::PushStyleColor(ImGuiCol_Text, level > 0 ? p.text : p.textMuted);
+        ImGui::PushStyleColor(ImGuiCol_Text, level > 0 || half > 0 ? p.text : p.textMuted);
         const bool clicked = ui::Selectable(label.c_str());
         if (ClickedLeft(ImGui::CalcTextSize((std::string("     ") + info.name).c_str()).x))
             OpenDetails(s, "rule", std::string("Skill:") + info.name);
         else if (clicked)
             roll(c, info.name, d20(c.skillBonus(info.name)));
-        ui::Tooltip("Click the number: roll it. Click the name: details");
+        ui::Tooltip((std::string(level == 2   ? "Expertise. "
+                                 : level == 1 ? "Proficient. "
+                                 : half       ? "Half proficiency. "
+                                              : "") +
+                     "Click the number: roll it. Click the name: details")
+                        .c_str());
         ImGui::PopStyleColor();
-        if (level > 0) {
-            const float em = ImGui::GetFontSize();
+        {
+            const float em = ImGui::GetFontSize(), r = em * 0.2f;
             const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
             const ImVec2 mark(a.x + em * 0.55f, (a.y + b.y) / 2);
             ImDrawList* draw = ImGui::GetWindowDrawList();
-            if (level == 1) {
-                draw->AddCircleFilled(mark, em * 0.2f, ImGui::GetColorU32(p.text));
-            } else {
-                const float size = em * 0.62f;
-                const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0, ICON_FA_STAR);
-                draw->AddText(ImGui::GetFont(), size, ImVec2(mark.x - ts.x / 2, mark.y - ts.y / 2),
-                              ImGui::GetColorU32(p.accent), ICON_FA_STAR);
+            const ImU32 accent = ImGui::GetColorU32(p.accent);
+            if (level >= 1) draw->AddCircleFilled(mark, r, accent);
+            if (level == 2) draw->AddCircle(mark, r + em * 0.14f, accent, 0, 1.5f);
+            if (level == 0 && half > 0) {
+                draw->PathArcTo(mark, r, 3.14159265f * 0.5f, 3.14159265f * 1.5f);
+                draw->PathFillConvex(accent);
+                draw->AddCircle(mark, r, accent, 0, 1.2f);
             }
+            if (level == 0 && half == 0) draw->AddCircle(mark, r, ImGui::GetColorU32(p.textMuted), 0, 1.2f);
         }
         ImGui::PopID();
     }

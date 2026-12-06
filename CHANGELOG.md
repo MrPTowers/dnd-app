@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.9 - 2026-12-06
+
+- Skills show D&D Beyond's marks, in the app and on the player page: a filled dot for proficiency, a ringed dot for expertise, a half-filled dot for half proficiency and an empty ring for none (expertise used to be a star). (#347)
+- Half proficiency on single skills: a feature that gives half proficiency on one skill or on one ability's checks (rounded down, or rounded up like D&D Beyond's "round up" kind) now counts, alongside Jack of All Trades. The skill editor has a "½" level. (#347)
+- D&D Beyond import: those half proficiencies are read, and so are proficiency levels set by hand in D&D Beyond (a skill's Customize), which is where Leif's Performance expertise came from. Leif now matches D&D Beyond: Performance +11, Sleight of Hand and Stealth +4. Reimport to pick them up. (#347)
+
 ## 0.46.8 - 2026-12-06
 
 - Character sheet: opening a name's details no longer makes the sheet jitter at some window sizes. The narrower sheet put the header right at the edge between its one-row and stacked layouts, and it flipped between them every frame: stacked, its tools draw tighter and measured narrower, which said one row would fit; on one row they measured wider again. It now decides with the tools' usual width, and only goes back to one row with a little room to spare. (#346)

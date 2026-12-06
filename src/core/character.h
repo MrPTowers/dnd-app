@@ -260,6 +260,9 @@ struct Character {
     std::array<bool, 6> saveProficient{};
     std::vector<std::pair<std::string, int>> skills; // skill name -> 1 proficient, 2 expertise
     bool jackOfAllTrades = false;                    // half proficiency on other ability checks
+    // Half proficiency on one skill (D&D Beyond: a feature's "half proficiency" on a skill or an ability's checks):
+    // skill name -> 1 rounded down, 2 rounded up. Only for skills without proficiency.
+    std::vector<std::pair<std::string, int>> halfSkills;
     std::vector<std::string> armorProficiencies, weaponProficiencies, toolProficiencies, languages;
     std::vector<std::string> senses; // "Darkvision 60 ft."
     // Defenses: damage types ("Lightning") and, for immunities, conditions too ("Poisoned").
@@ -322,6 +325,7 @@ struct Character {
     int modifier(Ability a) const;
     int saveBonus(Ability a) const;
     int skillLevel(const std::string& skill) const; // 0, 1 or 2
+    int skillHalf(const std::string& skill) const;  // without proficiency: 0, 1 half (down) or 2 half (up)
     int skillBonus(const std::string& skill) const;
     int initiative() const;
     int passivePerception() const;
