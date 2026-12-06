@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.6 - 2026-12-06
+
+- Artificer infusions are back: the 5etools download script (`scripts/fetch_5etools.sh`) never fetched `optionalfeatures.json`, the file infusions, Elemental Disciplines, invocations and other class options come from, so the bundled data had none and Learn an infusion said to load the data even though it was loaded. The script now fetches it. When the file is missing, the list says so and points to downloading the data again in Settings. (#345)
+
 ## 0.46.5 - 2026-12-06
 
 - Attack details: an attack that comes from a feature no longer says "No reference entry for this name". The sidebar shows the character's own feature: the same name, the name before a colon (Psychic Blades: Attack (DEX)), a feature named after it (Channel Divinity: Preserve Life), or one whose text mentions it. It falls back to 5etools' optional features (Elemental Disciplines, invocations) and then to a spell of that name. The D&D Beyond import also keeps an attack's own description when no feature explains it, so homebrew options such as Fist of Unbroken Air show D&D Beyond's text after a reimport. (#343)
