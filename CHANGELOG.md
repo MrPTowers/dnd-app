@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.13 - 2026-12-06
+
+- D&D Beyond import: every musical instrument counts as a tool proficiency, including the Harp and the 2024 and Forgotten Realms ones (Birdpipes, Yarting...). Leif's Harp used to land among his weapons. Reimport to fix it.
+
 ## 0.46.12 - 2026-12-06
 
 - Attunement looks like D&D Beyond's: an Attunement section at the bottom of the inventory, with the attuned items as three slots on the left ("Attuned items (1/3)"; an empty slot says "Choose an item from the right") and the items requiring attunement on the right, each with Attune or Unattune. Attune is off while all three slots are full; more than three attuned (from an import) shows a warning. Clicking an item opens its details. The Attunement filter shows the section alone; on a narrow sheet the two lists stack. The "Attuned to x of 3" line is gone. Party items requiring attunement wait for the shared party inventory (#223). (#350)
