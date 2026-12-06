@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.11 - 2026-12-06
+
+- Inventory: an item's name opens its details in the sidebar, like D&D Beyond (the separate info button is gone). Two items with the same name (two Bedrolls) each open their own. (#349)
+- The item's details have a pencil that turns the sidebar into a form, like D&D Beyond's Customize: name, type, rarity, quantity, weight, cost, properties, tags, attunement (and who can attune), charges (how many, when they come back, how) and description and notes. The eye goes back to the details; renaming a container keeps its contents in it. A new item opens straight in the form. (#349)
+
 ## 0.46.10 - 2026-12-06
 
 - D&D Beyond import keeps much more of what D&D Beyond sends (#351):
