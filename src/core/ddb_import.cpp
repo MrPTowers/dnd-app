@@ -433,6 +433,11 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             }
         c.skills.emplace_back(name, level);
     };
+    // Musical instruments are tools (D&D Beyond names each one; 2014 and 2024 books and the Forgotten Realms').
+    static const std::set<std::string> kInstruments = {
+        "bagpipes", "drum",    "dulcimer", "flute",     "lute",    "lyre",      "horn",     "pan-flute",
+        "shawm",    "viol",    "harp",     "birdpipes", "glaur",   "hand-drum", "longhorn", "songhorn",
+        "tantan",   "thelarr", "tocken",   "wargong",   "yarting", "zulkoon"};
     for (const auto& m : mods) {
         const std::string name = m.name.empty() ? titleCase(m.subType) : m.name;
         if (m.type == "proficiency" || m.type == "expertise") {
@@ -449,9 +454,7 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                 else if (s.find("tools") != std::string::npos || s.find("kit") != std::string::npos ||
                          s.find("supplies") != std::string::npos || s.find("utensils") != std::string::npos ||
                          s.find("set") != std::string::npos || s.find("instrument") != std::string::npos ||
-                         s == "bagpipes" || s == "drum" || s == "dulcimer" || s == "flute" || s == "lute" ||
-                         s == "lyre" || s == "horn" || s == "pan-flute" || s == "shawm" || s == "viol" ||
-                         s.find("vehicles") != std::string::npos)
+                         kInstruments.count(s) || s.find("vehicles") != std::string::npos)
                     addUnique(c.toolProficiencies, name);
                 else
                     addUnique(c.weaponProficiencies, name);

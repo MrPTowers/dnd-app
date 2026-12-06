@@ -44,7 +44,8 @@ static const char* kDdbCharacter = R"j({"success":true,"data":{
            {"type":"proficiency","subType":"daggers","friendlySubtypeName":"Daggers","componentId":20,"availableToMulticlass":false},
            {"type":"proficiency","subType":"choose-a-fighter-skill","componentId":10}],
   "background":[{"type":"expertise","subType":"perception","componentId":5},
-                {"type":"proficiency","subType":"vehicles-land","friendlySubtypeName":"Vehicles (Land)","componentId":5}],
+                {"type":"proficiency","subType":"vehicles-land","friendlySubtypeName":"Vehicles (Land)","componentId":5},
+                {"type":"proficiency","subType":"harp","friendlySubtypeName":"Harp","componentId":5}],
   "item":[{"type":"bonus","subType":"armor-class","fixedValue":1,"componentId":900},
           {"type":"bonus","subType":"hit-points","fixedValue":10,"componentId":901}],
   "feat":[],"condition":[]},
@@ -97,7 +98,8 @@ TEST(ddb_import_character) {
     CHECK(c->saveProficient[dnd::Str] && c->saveProficient[dnd::Con] && !c->saveProficient[dnd::Int]);
     CHECK(c->skillLevel("Athletics") == 1 && c->skillLevel("Perception") == 2);
     CHECK(c->weaponProficiencies.size() == 1 && c->weaponProficiencies[0] == "Martial Weapons");
-    CHECK(c->toolProficiencies.size() == 1 && c->languages.size() == 2 && c->senses[0] == "Darkvision 60 ft.");
+    CHECK(c->toolProficiencies.size() == 2 && c->toolProficiencies[1] == "Harp" && c->languages.size() == 2 &&
+          c->senses[0] == "Darkvision 60 ft.");
     // Chain mail 16 + shield 2 + attuned ring 1; the unequipped amulet's HP doesn't count.
     CHECK(c->armorClass == 19);
     CHECK(c->maxHp == 35 && c->hp == 30 && c->tempHp == 3); // 30 + CON 1 x 5
