@@ -377,6 +377,10 @@ nlohmann::json companionsJson(const std::vector<Companion>& companions);
 // The limited-use resource that goes with a feature, by name ("Channel Divinity" and "Channel Divinity:
 // Turn Undead"), or -1.
 int featureResource(const Character& c, const CharacterFeature& feature);
+// The character's feature that explains an attack, for its details: the same name, the name before a ":" or "("
+// ("Psychic Blades: Attack (DEX)" -> "Psychic Blades"), a feature named "<attack>: ..." ("Channel Divinity:
+// Preserve Life"), or else one whose text mentions the attack. nullptr if none.
+const CharacterFeature* featureForAttack(const Character& c, const std::string& attack);
 // A feature's first sentence as plain text (markdown and tables dropped), at most 160 characters.
 std::string featureSummary(const std::string& text);
 // The sheet's rules explained for the details sidebar, as markdown with this character's numbers:

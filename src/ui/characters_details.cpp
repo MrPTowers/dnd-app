@@ -2,6 +2,9 @@
 
 #include "ui/characters_page_internal.h"
 
+#include "core/reference.h"
+#include "core/text.h"
+
 #include "ui/reference_view.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
@@ -10,8 +13,34 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <map>
+#include <nlohmann/json.hpp>
 
 namespace MyApp::chars {
+
+namespace {
+// An option's text from 5etools' optionalfeatures (Elemental Disciplines, invocations...) by name, "" if none.
+std::string optionalFeatureText(const std::string& name) {
+    static const dnd::ReferenceData* parsedFor = nullptr;
+    static std::size_t parsedSize = 0; // the data can reload in place
+    static std::map<std::string, std::string> texts;
+    const dnd::ReferenceData* data = LoadedReference();
+    const std::size_t size = data ? data->optionalFeaturesJson.size() : 0;
+    if (data != parsedFor || size != parsedSize) {
+        parsedFor = data;
+        parsedSize = size;
+        texts.clear();
+        const auto all = size ? nlohmann::json::parse(data->optionalFeaturesJson, nullptr, false) : nlohmann::json();
+        if (all.is_array())
+            for (const auto& o : all) {
+                std::string& text = texts[dnd::toLower(o.value("name", ""))];
+                if (text.empty()) text = o.value("text", "");
+            }
+    }
+    const auto it = texts.find(dnd::toLower(dnd::trim(name)));
+    return it == texts.end() ? std::string() : it->second;
+}
+} // namespace
 
 // The details sidebar, in place of the rolls column: what a clicked name means (a spell, feature, item,
 // attack, condition or one of the sheet's rules), with this character's numbers.
@@ -134,8 +163,24 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
                 }
             }
         }
-        if (!refBody(FindReferenceEntry(dnd::RefKind::Item, s.detailName, c.edition)))
-            ImGui::TextColored(p.textMuted, "No reference entry for this name.");
+        bool shown = refBody(FindReferenceEntry(dnd::RefKind::Item, s.detailName, c.edition));
+        if (!shown && kind == "attack") {
+            // An attack from a feature (Psychic Blades, Channel Divinity...) or a picked option (an Elemental
+            // Discipline): the character's feature text, else the 5etools option, else a spell of that name.
+            if (const dnd::CharacterFeature* f = dnd::featureForAttack(c, s.detailName)) {
+                ImGui::TextColored(p.textMuted, "%s",
+                                   (f->name + (f->source.empty() ? "" : " \xc2\xb7 " + f->source)).c_str());
+                ImGui::Spacing();
+                DrawFeatureText(f->text);
+                shown = true;
+            } else if (const std::string text = optionalFeatureText(s.detailName); !text.empty()) {
+                DrawFeatureText(text);
+                shown = true;
+            } else {
+                shown = refBody(FindReferenceEntry(dnd::RefKind::Spell, s.detailName, c.edition));
+            }
+        }
+        if (!shown) ImGui::TextColored(p.textMuted, "No reference entry for this name.");
     } else if (kind == "infusion") {
         const InfusionInfo* info = findInfusion(s.detailName);
         if (!info) {

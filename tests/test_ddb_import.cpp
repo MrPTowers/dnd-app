@@ -67,7 +67,7 @@ static const char* kDdbCharacter = R"j({"success":true,"data":{
  "spells":{"race":[{"definition":{"name":"Dancing Lights","level":0}}],"class":null},
  "actions":{"class":[{"name":"Second Wind","limitedUse":{"maxUses":1,"numberUsed":1,"resetType":1}}],
             "race":[{"name":"Fire Breath","dice":{"diceString":"2d6"},"damageTypeId":7,"saveStatId":2,"abilityModifierStatId":3,
-                     "range":{"aoeSize":15},"limitedUse":{"maxUses":0,"useProficiencyBonus":true,"resetType":2,"numberUsed":0}}]},
+                     "range":{"aoeSize":15},"description":"<p>Exhale fire.</p>","limitedUse":{"maxUses":0,"useProficiencyBonus":true,"resetType":2,"numberUsed":0}}]},
  "feats":[{"definition":{"name":"Alert","description":"<ul><li>+5 initiative</li><li>No surprise</li></ul>"}}],
  "customProficiencies":[{"name":"Dwarvish","type":3}],"customSenses":[],
  "traits":{"personalityTraits":"Brave.","ideals":null},"notes":{"backstory":"From the north.","otherNotes":null}
@@ -124,6 +124,10 @@ TEST(ddb_import_character) {
     CHECK(c->attacks[1].toHit == "+2" && c->attacks[1].range == "20/60 ft.");
     CHECK(c->attacks[2].name == "Fire Breath" && c->attacks[2].toHit == "DC 12 DEX" &&
           c->attacks[2].damage == "2d6 fire");
+    // An attack no feature explains keeps D&D Beyond's description as a feature.
+    const auto breath = std::find_if(c->features.begin(), c->features.end(),
+                                     [](const dnd::CharacterFeature& f) { return f.name == "Fire Breath"; });
+    CHECK(breath != c->features.end() && breath->source == "Species" && breath->text == "Exhale fire.");
     CHECK(c->resources.size() == 2 && c->resources[0].shortRest && c->resources[0].used == 1 &&
           c->resources[1].max == 3);
     // Features up to the class level, minus bookkeeping ones.

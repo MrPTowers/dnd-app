@@ -824,6 +824,24 @@ int preparedSpellCount(const std::string& className, int classLevel, int ability
     return std::max(1, levelPart + abilityModifier);
 }
 
+const CharacterFeature* featureForAttack(const Character& c, const std::string& attack) {
+    const std::string name = toLower(trim(attack));
+    if (name.empty()) return nullptr;
+    const auto find = [&c](auto&& pred) -> const CharacterFeature* {
+        for (const auto& f : c.features)
+            if (pred(toLower(trim(f.name)))) return &f;
+        return nullptr;
+    };
+    if (const auto* f = find([&](const std::string& n) { return n == name; })) return f;
+    const std::string base = trim(name.substr(0, std::min(name.find(':'), name.find('('))));
+    if (!base.empty() && base != name)
+        if (const auto* f = find([&](const std::string& n) { return n == base; })) return f;
+    if (const auto* f = find([&](const std::string& n) { return n.rfind(name + ":", 0) == 0; })) return f;
+    for (const auto& f : c.features)
+        if (toLower(f.text).find(name) != std::string::npos) return &f;
+    return nullptr;
+}
+
 int featureResource(const Character& c, const CharacterFeature& feature) {
     const std::string n = toLower(trim(feature.name));
     if (n.size() < 3) return -1;

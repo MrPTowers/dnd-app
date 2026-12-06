@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.46.5 - 2026-12-06
+
+- Attack details: an attack that comes from a feature no longer says "No reference entry for this name". The sidebar shows the character's own feature: the same name, the name before a colon (Psychic Blades: Attack (DEX)), a feature named after it (Channel Divinity: Preserve Life), or one whose text mentions it. It falls back to 5etools' optional features (Elemental Disciplines, invocations) and then to a spell of that name. The D&D Beyond import also keeps an attack's own description when no feature explains it, so homebrew options such as Fist of Unbroken Air show D&D Beyond's text after a reimport. (#343)
+
 ## 0.46.4 - 2026-12-06
 
 - Character sheet: Senses is a box like D&D Beyond's instead of the three tiles from 0.46.2. Each passive score (Perception, Investigation, Insight) is a number in a box at the start of its row, the character's other senses (darkvision...) are listed under them, and the title is at the bottom. It fills the empty space right of the ability scores, under the AC, Initiative, Speed and Proficiency tiles; in a narrow sheet it goes under the scores. Each row opens its own rule, so clicking another row switches the sidebar instead of closing it. The six ability score tiles wrap in a narrow sheet instead of running past the edge. (#342)

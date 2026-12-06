@@ -646,7 +646,9 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     const char* coinKeys[] = {"cp", "sp", "ep", "gp", "pp"};
     for (std::size_t i = 0; i < 5; ++i) c.coins[i] = jsonInt(coins, coinKeys[i]);
 
-    // Actions: save or damage actions become attacks, limited uses become resources.
+    // Actions: save or damage actions become attacks, limited uses become resources. An attack's description is
+    // kept for its details (a homebrew or picked option has no other text): see the end.
+    std::vector<CharacterFeature> attackTexts;
     for (const auto& [group, list] : field(d, "actions").items()) {
         if (!list.is_array()) continue;
         for (const json& a : list) {
@@ -679,6 +681,12 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                 else if (jsonInt(range, "range") > 0)
                     attack.range = std::to_string(jsonInt(range, "range")) + " ft.";
                 c.attacks.push_back(attack);
+                if (const std::string text = ddbHtmlToText(jsonString(a, "description")); !text.empty())
+                    attackTexts.push_back({name,
+                                           group == "race"   ? "Species"
+                                           : group == "feat" ? "Feat"
+                                                             : "Class",
+                                           text});
             }
             const json& use = field(a, "limitedUse");
             if (use.is_object()) {
@@ -786,6 +794,9 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             break;
         }
     }
+    // Attacks no feature explains (Fist of Unbroken Air, an Elemental Discipline): D&D Beyond's text as a feature.
+    for (auto& f : attackTexts)
+        if (!featureForAttack(c, f.name)) c.features.push_back(std::move(f));
     return c;
 }
 
