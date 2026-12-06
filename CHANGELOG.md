@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.11 - 2026-12-05
+
+- The player page's sheet has the same Senses card: the three passive scores move out of the tile row into boxed rows under Saving throws (tap one for the rule), followed by the character's other senses, which used to sit in the Proficiencies card. (#329)
+
 ## 0.45.10 - 2026-12-05
 
 - The in-app character sheet has a Senses card under Saving throws, like D&D Beyond: Passive Perception, Investigation and Insight each as a row with the number in a box, then the character's other senses (darkvision and the like), or a note when the sheet has none. Click a row for the rule. The combat row loses its Passive Perc. tile, and the "Senses:" line moves out of Proficiencies & Training into this card (#329).

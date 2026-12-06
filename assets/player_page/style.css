@@ -186,6 +186,12 @@ table.spells button { padding:6px 9px; }
 .save .dot { width:.6em; height:.6em; border-radius:50%; border:1.5px solid var(--muted); flex:none; }
 .save.p .dot { background:var(--accent); border-color:var(--accent); }
 .ro .save { pointer-events:none; }
+/* Senses: each passive score boxed, like D&D Beyond. */
+.sense { display:flex; align-items:center; gap:12px; width:100%; margin:0 0 6px; padding:6px 10px 6px 6px; text-align:left; background:var(--bg); border-color:var(--line); }
+.sense:hover { background:var(--raised); }
+.sense .box { flex:none; min-width:2.4em; padding:2px 6px; text-align:center; border:1px solid var(--frame); border-radius:var(--radius-md); font:1.15em var(--title); color:var(--text); }
+.sense .fit { min-width:0; font-size:.8em; font-weight:700; letter-spacing:.06em; }
+.ro .sense { pointer-events:none; }
 .ro .edit { display:none !important; }
 .ro .tile, .ro .skill, .ro .card button, .ro table button, .ro .pip, .ro input, .ro .tiles button { pointer-events:none; }
 .jwrap { position:relative; width:fit-content; max-width:100%; margin:8px auto; overflow:hidden; border-radius:8px; touch-action:none; cursor:grab; }
