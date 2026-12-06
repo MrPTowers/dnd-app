@@ -60,6 +60,9 @@ struct MusicState {
     int lastShuffled = -1;
     TrackDraft draft;
     int removeIndex = -1;
+    std::string usageVault;
+    bool usageLoaded = false;
+    dnd::MusicUsage usage;
 };
 
 MusicState& state() {
@@ -67,7 +70,30 @@ MusicState& state() {
     return s;
 }
 
+std::string usagePath() { return dnd::userFile("music_usage.json"); }
+
+void ensureUsage(MusicState& s) {
+    const std::string& vault = settings().vaultPath;
+    if (s.usageLoaded && s.usageVault == vault) return;
+    s.usageVault = vault;
+    s.usageLoaded = true;
+    s.usage = dnd::parseMusicUsage(dnd::readFile(usagePath()).value_or(""), vault);
+}
+
+void saveUsage(const MusicState& s) {
+    if (s.usageVault.empty()) return;
+    const std::string existing = dnd::readFile(usagePath()).value_or("");
+    dnd::writeFileAtomic(usagePath(), dnd::serializeMusicUsage(existing, s.usageVault, s.usage));
+}
+
+void togglePin(MusicState& s, const std::string& trackName) {
+    ensureUsage(s);
+    s.usage.togglePin(trackName);
+    saveUsage(s);
+}
+
 void load(MusicState& s) {
+    ensureUsage(s);
     if (!vaultStore().ready()) {
         s.tracks.clear();
         s.moods.clear();
@@ -116,6 +142,7 @@ bool suggested(const dnd::MusicMood& mood) {
 
 void copyTrack(const dnd::MusicTrack& t) {
     ImGui::SetClipboardText(t.url.c_str());
+    RecordMusicPlay(t.name);
     Toast(ICON_FA_LINK "  Copied the link for " + t.name, ToastKind::Success);
 }
 
@@ -359,57 +386,101 @@ void DrawMoodButton(MusicState& s, std::size_t i, Flow& flow) {
     ImGui::PopID();
 }
 
-void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth) {
+void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth, bool showMood = false) {
     const Palette& p = palette();
     const dnd::MusicTrack& t = s.tracks[index];
     const float h = ImGui::GetFontSize() * 4.6f;
     flow.next(cardWidth);
     ImGui::PushID(static_cast<int>(index));
+    ImGui::BeginGroup();
     const ImVec2 min = ImGui::GetCursorScreenPos();
+    ImGui::SetNextItemAllowOverlap();
     const bool clicked = ImGui::InvisibleButton("##card", ImVec2(cardWidth, h));
     const bool hovered = ImGui::IsItemHovered();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImVec2 max(min.x + cardWidth, min.y + h);
-    const bool lit = s.highlighted == static_cast<int>(index);
-    dl->AddRectFilled(min, max, ImGui::GetColorU32(hovered ? p.surfaceRaised : p.surface), 6.0f);
-    dl->AddRect(min, max, ImGui::GetColorU32(lit ? p.accent : p.border), 6.0f, 0, lit ? 2.0f : 1.0f);
     const float pad = ImGui::GetFontSize() * 0.6f;
+    const float starSize = ImGui::GetFontSize() * 1.25f;
+    const ImVec2 max(min.x + cardWidth, min.y + h);
+    const ImVec2 starMin(max.x - starSize - pad * 0.6f, min.y + pad * 0.55f);
+    const ImVec2 starMax(starMin.x + starSize, starMin.y + starSize);
+    const bool pinned = s.usage.isPinned(t.name);
+    const int plays = s.usage.playCount(t.name);
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool lit = s.highlighted == static_cast<int>(index);
+    dl->AddRectFilled(min, max, ImGui::GetColorU32(hovered ? p.surfaceRaised : p.surface), ds::kRadiusMd);
+    dl->AddRect(min, max, ImGui::GetColorU32(lit ? p.accent : p.border), ds::kRadiusMd, 0, lit ? 2.0f : 1.0f);
     const std::string service = dnd::musicService(t.url);
     const char* icon = service == "youtube" ? ICON_FA_CIRCLE_PLAY : ICON_FA_MUSIC;
     dl->AddText(ImVec2(min.x + pad, min.y + pad), ImGui::GetColorU32(p.accent), icon);
     const float textX = min.x + pad * 1.7f + ImGui::CalcTextSize(icon).x;
-    dl->PushClipRect(min, ImVec2(max.x - pad, max.y), true);
-    dl->AddText(ImVec2(textX, min.y + pad), ImGui::GetColorU32(p.text), t.name.c_str());
-    dl->AddText(nullptr, 0.0f, ImVec2(textX, min.y + pad + ImGui::GetTextLineHeightWithSpacing()),
-                ImGui::GetColorU32(p.textMuted), t.description.c_str(), nullptr, max.x - pad - textX);
-    std::string tags;
-    for (const auto& tag : t.tags) tags += (tags.empty() ? "" : "  ") + ("#" + tag);
-    if (!tags.empty())
-        dl->AddText(ImVec2(textX, max.y - pad - ImGui::GetTextLineHeight()), ImGui::GetColorU32(p.info), tags.c_str());
-    dl->PopClipRect();
+    const float nameMaxX = std::max(textX, starMin.x - pad * 0.5f);
+    const float lineMaxX = std::max(textX, max.x - pad);
+    ui::DrawFittedText(dl, ImVec2(textX, min.y + pad), nameMaxX, ImGui::GetColorU32(p.text), t.name.c_str());
+    if (!t.description.empty()) {
+        ui::DrawFittedText(dl, ImVec2(textX, min.y + pad + ImGui::GetTextLineHeightWithSpacing()), lineMaxX,
+                           ImGui::GetColorU32(p.textMuted), t.description.c_str());
+    }
+    std::string footer;
+    if (showMood) {
+        footer = t.heading.empty() ? t.mood : t.heading;
+        if (plays > 0) footer += "  \xc2\xb7  " + std::to_string(plays) + (plays == 1 ? " play" : " plays");
+    } else {
+        for (const auto& tag : t.tags) footer += (footer.empty() ? "" : "  ") + ("#" + tag);
+    }
+    if (!footer.empty()) {
+        ui::DrawFittedText(dl, ImVec2(textX, max.y - pad - ImGui::GetTextLineHeight()), lineMaxX,
+                           ImGui::GetColorU32(p.info), footer.c_str());
+    }
     if (clicked) {
         s.highlighted = static_cast<int>(index);
         copyTrack(t);
     }
-    if (hovered)
-        ui::ShowTooltip((t.name + (t.description.empty() ? "" : "\n" + t.description) +
-                         "\nClick: copy the link (for the Discord bot)\nRight-click: open, edit, remove")
+    if (hovered) {
+        const std::string moodLine = t.heading.empty() ? t.mood : t.heading;
+        ui::ShowTooltip((t.name + (moodLine.empty() ? "" : " (" + moodLine + ")") +
+                         (t.description.empty() ? "" : "\n" + t.description) +
+                         (plays > 0 ? "\nPlayed " + std::to_string(plays) + (plays == 1 ? " time" : " times") : "") +
+                         "\nClick: copy the link (for the Discord bot)\nRight-click: open, pin, edit, remove")
                             .c_str());
+    }
     if (ImGui::BeginPopupContextItem("##track_menu")) {
         if (ImGui::MenuItem(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Open", service == "youtube"   ? "YouTube"
                                                                          : service == "spotify" ? "Spotify"
-                                                                                                : nullptr))
-            if (!OpenExternal(t.url)) Toast("Couldn't open the link", ToastKind::Error);
+                                                                                                : nullptr)) {
+            if (OpenExternal(t.url))
+                RecordMusicPlay(t.name);
+            else
+                Toast("Couldn't open the link", ToastKind::Error);
+        }
         if (ImGui::MenuItem(ICON_FA_LINK "  Copy link")) copyTrack(t);
+        if (ImGui::MenuItem(pinned ? ICON_FA_STAR "  Unpin" : ICON_FA_STAR "  Pin")) togglePin(s, t.name);
         ImGui::Separator();
         if (ImGui::MenuItem(ICON_FA_PEN "  Edit...")) openDraft(s, static_cast<int>(index));
         if (ImGui::MenuItem(ICON_FA_TRASH "  Remove")) s.removeIndex = static_cast<int>(index);
         ImGui::EndPopup();
     }
+
+    ImGui::SetCursorScreenPos(starMin);
+    if (ImGui::InvisibleButton("##star", ImVec2(starSize, starSize))) togglePin(s, t.name);
+    const bool starHovered = ImGui::IsItemHovered();
+    const float starEase = ui::Ease(ImGui::GetItemID(), (pinned || starHovered) ? 1.0f : 0.0f);
+    const ImVec4 starColor = ui::Mix(ui::WithAlpha(p.textMuted, 0.45f), p.accent, starEase);
+    ui::DrawCenteredIcon(ICON_FA_STAR, starMin, starMax, ImGui::GetColorU32(starColor));
+    if (starHovered) ui::ShowTooltip(pinned ? "Unpin from Frequently used" : "Pin to Frequently used");
+    ImGui::EndGroup();
+
     ImGui::PopID();
 }
 
 } // namespace
+
+void RecordMusicPlay(const std::string& trackName) {
+    MusicState& s = state();
+    ensureUsage(s);
+    if (s.usageVault.empty() || trackName.empty()) return;
+    s.usage.recordPlay(trackName);
+    saveUsage(s);
+}
 
 void DrawMusicPage(ToolContext& /*ctx*/) {
     MusicState& s = state();
@@ -444,8 +515,25 @@ void DrawMusicPage(ToolContext& /*ctx*/) {
         return;
     }
 
-    // Mood buttons, grouped by top heading.
     const float width = ImGui::GetContentRegionAvail().x;
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const int columns = std::max(1, static_cast<int>((width + spacing) / (ImGui::GetFontSize() * 17.0f + spacing)));
+    const float cardWidth = (width - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns) - 1.0f;
+
+    // Frequently used tracks (pinned first, then most played).
+    const std::vector<std::size_t> frequent = dnd::frequentMusicTracks(s.tracks, s.usage, 8);
+    if (!frequent.empty()) {
+        ImGui::Spacing();
+        ui::SectionLabel("Frequently used");
+        ImGui::PushID("frequent");
+        Flow freqFlow{width};
+        for (const std::size_t index : frequent) DrawTrackCard(s, index, freqFlow, cardWidth, true);
+        ImGui::PopID();
+        ImGui::Spacing();
+        ImGui::Separator();
+    }
+
+    // Mood buttons, grouped by top heading.
     std::vector<std::string> groups;
     for (const auto& m : s.moods)
         if (std::find(groups.begin(), groups.end(), m.group) == groups.end()) groups.push_back(m.group);
@@ -467,11 +555,10 @@ void DrawMusicPage(ToolContext& /*ctx*/) {
     }
     const dnd::MusicMood& mood = s.moods[static_cast<std::size_t>(s.mood)];
     ui::SectionLabel((mood.group.empty() ? mood.name : mood.group + " / " + mood.name).c_str());
-    const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    const int columns = std::max(1, static_cast<int>((width + spacing) / (ImGui::GetFontSize() * 17.0f + spacing)));
-    const float cardWidth = (width - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns) - 1.0f;
+    ImGui::PushID("mood_tracks");
     Flow flow{width};
-    for (const std::size_t index : mood.tracks) DrawTrackCard(s, index, flow, cardWidth);
+    for (const std::size_t index : mood.tracks) DrawTrackCard(s, index, flow, cardWidth, false);
+    ImGui::PopID();
 }
 
 } // namespace MyApp

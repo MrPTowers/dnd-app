@@ -82,3 +82,63 @@ TEST(music_note_edits) {
     parsed = dnd::parseMusicNote(dnd::musicNoteWithout(kNote, tracks[0]));
     CHECK(parsed.size() == 2 && parsed[0].name == "Warm up");
 }
+
+TEST(music_usage_and_frequent) {
+    std::vector<dnd::MusicTrack> tracks;
+    for (int i = 0; i < 10; ++i) {
+        dnd::MusicTrack t;
+        t.group = "Ambient";
+        t.mood = "City";
+        t.heading = "Ambient / City";
+        t.name = "Track " + std::to_string(i);
+        t.url = "https://youtu.be/" + std::to_string(i);
+        tracks.push_back(t);
+    }
+
+    dnd::MusicUsage u;
+    u.recordPlay("Track 2");
+    u.recordPlay("Track 2");
+    u.recordPlay("Track 5");
+    u.recordPlay("Track 1");
+    u.recordPlay("Track 1");
+    u.recordPlay("Track 1");
+    u.recordPlay("Removed Track");
+    CHECK(u.playCount("Track 1") == 3);
+    CHECK(u.playCount("Track 0") == 0);
+
+    // Most played first, note order on ties; removed track is ignored.
+    auto freq = dnd::frequentMusicTracks(tracks, u, 8);
+    CHECK((freq == std::vector<std::size_t>{1, 2, 5}));
+
+    // Pinned tracks come first regardless of play count; unstar removes.
+    CHECK(u.togglePin("Track 9"));
+    CHECK(u.togglePin("Track 2"));
+    CHECK(u.isPinned("Track 9") && u.isPinned("Track 2"));
+    freq = dnd::frequentMusicTracks(tracks, u, 8);
+    CHECK((freq == std::vector<std::size_t>{9, 2, 1, 5}));
+    CHECK(!u.togglePin("Track 9"));
+    freq = dnd::frequentMusicTracks(tracks, u, 8);
+    CHECK((freq == std::vector<std::size_t>{2, 1, 5}));
+
+    // Capped at maxCount for unpinned tracks, while all pinned tracks stay.
+    for (int i = 0; i < 10; ++i) u.recordPlay(tracks[static_cast<std::size_t>(i)].name);
+    CHECK(dnd::frequentMusicTracks(tracks, u, 4).size() == 4);
+    for (int i = 0; i < 6; ++i)
+        if (!u.isPinned(tracks[static_cast<std::size_t>(i)].name))
+            u.togglePin(tracks[static_cast<std::size_t>(i)].name);
+    CHECK(dnd::frequentMusicTracks(tracks, u, 4).size() == 6);
+
+    // Per-vault persistence round-trip preserves other vaults and tolerates trailing slashes.
+    std::string json = dnd::serializeMusicUsage("", "/vaults/a/", u);
+    dnd::MusicUsage other;
+    other.recordPlay("Other Song");
+    other.togglePin("Other Song");
+    json = dnd::serializeMusicUsage(json, "/vaults/b", other);
+
+    const dnd::MusicUsage loadedA = dnd::parseMusicUsage(json, "/vaults/a");
+    const dnd::MusicUsage loadedB = dnd::parseMusicUsage(json, "/vaults/b/");
+    CHECK(loadedA.playCount("Track 1") == u.playCount("Track 1"));
+    CHECK(loadedA.pinned == u.pinned);
+    CHECK(loadedB.playCount("Other Song") == 1 && loadedB.isPinned("Other Song"));
+    CHECK(dnd::parseMusicUsage("not json", "/vaults/a").plays.empty());
+}

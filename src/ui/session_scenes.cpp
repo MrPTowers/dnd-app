@@ -203,12 +203,17 @@ void DrawRun(ToolContext& ctx, const std::string& prepPath, std::vector<dnd::Sce
             if (const auto text = index.text(note->path)) tracks = dnd::parseMusicNote(*text);
         const dnd::MusicTrack* track = findTrack(tracks, sc.music);
         ImGui::BeginDisabled(!track);
-        if (ui::SmallIconButton(ICON_FA_PLAY, "##play") && track && !OpenExternal(track->url))
-            Toast("Couldn't open the link", ToastKind::Error);
+        if (ui::SmallIconButton(ICON_FA_PLAY, "##play") && track) {
+            if (OpenExternal(track->url))
+                RecordMusicPlay(track->name);
+            else
+                Toast("Couldn't open the link", ToastKind::Error);
+        }
         ui::Tooltip(track ? ("Open " + track->name).c_str() : "Not in the Music note");
         ImGui::SameLine(0, 2);
         if (ui::SmallIconButton(ICON_FA_LINK, "##copy") && track) {
             ImGui::SetClipboardText(track->url.c_str());
+            RecordMusicPlay(track->name);
             Toast("Copied the link to " + track->name, ToastKind::Success);
         }
         ui::Tooltip("Copy the link (for the Discord bot)");

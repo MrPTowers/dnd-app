@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.12 - 2026-12-05
+
+- The Music page now has a **Frequently used** section at the top with your pinned and most played tracks one click away. Click the star on any track card (or Pin / Unpin in its right-click menu) to keep it pinned first regardless of play count; the rest of the section (up to 8 entries total, with all pinned tracks always shown) fills with your most played tracks from the Music page and from Session scenes. Play counts and pins are saved per vault by track name in `music_usage.json`, so they survive restarts and renamed or removed tracks drop out automatically. Each entry shows its mood and play count and plays like any track (#311).
+
 ## 0.45.11 - 2026-12-05
 
 - The player page's sheet has the same Senses card: the three passive scores move out of the tile row into boxed rows under Saving throws (tap one for the rule), followed by the character's other senses, which used to sit in the Proficiencies card. (#329)
