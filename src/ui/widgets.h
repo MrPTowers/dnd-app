@@ -80,6 +80,11 @@ void EndHeaderBar();
 // between rest, hover and press (Settings > Animations off: instant). It follows the Button colors in effect, so
 // callers that push their own (accent, danger) keep them. Use it instead of ImGui::Button.
 bool Button(const char* label, const ImVec2& size = ImVec2(0, 0));
+// ImGui::InputInt / InputFloat with tighter side padding, so the number keeps its room beside the - and + buttons.
+// Use these instead of the ImGui ones.
+bool InputInt(const char* label, int* v, int step = 1, int stepFast = 100, ImGuiInputTextFlags flags = 0);
+bool InputFloat(const char* label, float* v, float step = 0.0f, float stepFast = 0.0f, const char* format = "%.3f",
+                ImGuiInputTextFlags flags = 0);
 // The app's list row: ImGui::Selectable with the hover and press colors eased like Button. Rows spanning all table
 // columns (ImGuiSelectableFlags_SpanAllColumns in a table) are drawn by ImGui as before.
 bool Selectable(const char* label, bool selected = false, ImGuiSelectableFlags flags = 0,

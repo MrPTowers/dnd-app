@@ -278,7 +278,7 @@ void DrawDistancePopup(MapRouteState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
     // No EnterReturnsTrue: with it, a typed value is only kept when Enter is pressed, so clicking
     // "Set scale" used the old distance.
-    ImGui::InputFloat("##distance", &s.calibrationDistance, 0, 0, "%.2f");
+    ui::InputFloat("##distance", &s.calibrationDistance, 0, 0, "%.2f");
     const bool enter = ImGui::IsItemDeactivatedAfterEdit() && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
     s.calibrationDistance = std::max(0.0f, s.calibrationDistance);
     ImGui::SameLine();

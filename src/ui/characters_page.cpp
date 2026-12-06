@@ -294,7 +294,7 @@ void DrawList(SheetState& s) {
 
 bool EditInt(const char* label, int& value, int min, int max, float width) {
     ImGui::SetNextItemWidth(width > 0 ? width : ImGui::GetFontSize() * 6);
-    if (!ImGui::InputInt(label, &value)) return false;
+    if (!ui::InputInt(label, &value)) return false;
     value = std::clamp(value, min, max);
     return true;
 }
@@ -485,7 +485,7 @@ void DrawNewCharacterDialog(SheetState& s) {
     if (f.mode == 0) {
         row("Starting level");
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-        if (ImGui::InputInt("##level", &f.level)) f.level = std::clamp(f.level, 1, 20);
+        if (ui::InputInt("##level", &f.level)) f.level = std::clamp(f.level, 1, 20);
         static const char* const methodNames[] = {"Point buy", "Standard array", "Rolled (4d6)", "Manual"};
         row("Ability scores");
         for (int i = 0; i < 4; ++i) {

@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.45.18 - 2026-12-06
+
+- Number fields with - and + buttons (dice counts, modifiers, initiative, HP amounts, durations...) are never too narrow for their number: they use tighter side padding and always keep room for four digits beside the buttons. (#330)
+- Settings sit in one readable column on a wide window instead of stretching edge to edge, with a little more room under the dice roll choice. (#330)
+- Tables: with no tables in the vault, the hint is muted and the empty list box under it is gone. (#330)
+
 ## 0.45.17 - 2026-12-06
 
 - Encounter: the toolbar (Sort, Re-roll, Add party... Clear all) wraps to a second row instead of running off the page. A long combatant name ends in "..." to leave room for its badges (note, stat block, concentration). The row menu button is level with the row and fits its column. The concentration check's Roll, Passed and Failed buttons move under the message together when they don't fit beside it. (#330)

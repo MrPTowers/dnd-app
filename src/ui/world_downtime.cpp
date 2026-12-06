@@ -65,7 +65,7 @@ bool DrawCraftingPicker(WorldPageState& s, const std::string& who) {
                              &s.craftQuery);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    ImGui::InputInt("crafters", &s.crafters);
+    ui::InputInt("crafters", &s.crafters);
     s.crafters = std::clamp(s.crafters, 1, 8);
     ui::Tooltip("Characters working on it together split the days");
     const auto pick = [&](const dnd::RefEntry& e) { s.craftItem = e.name; };
@@ -271,10 +271,10 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
                                      &s.draft.detail);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
         ImGui::BeginDisabled(scroll || planned);
-        ImGui::InputInt("days", &s.draft.daysNeeded);
+        ui::InputInt("days", &s.draft.daysNeeded);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-        ImGui::InputInt("gp", &s.draft.cost, 5, 50);
+        ui::InputInt("gp", &s.draft.cost, 5, 50);
         ImGui::EndDisabled();
         s.draft.daysNeeded = std::clamp(s.draft.daysNeeded, 1, 10000);
         s.draft.cost = std::clamp(s.draft.cost, 0, 10000000);

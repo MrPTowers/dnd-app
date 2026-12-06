@@ -406,7 +406,7 @@ void DrawGiveDialog(ReferencePageState& s, const dnd::ReferenceData& data) {
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-    ImGui::InputInt("##qty", &s.giveQuantity);
+    ui::InputInt("##qty", &s.giveQuantity);
     s.giveQuantity = std::clamp(s.giveQuantity, 1, 9999);
     ImGui::Spacing();
     const bool enter = ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter);

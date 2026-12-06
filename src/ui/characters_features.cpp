@@ -312,7 +312,7 @@ void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
             ImGui::PushID(static_cast<int>(a));
             if (s.editing) {
                 ImGui::SetNextItemWidth(em * 3.2f);
-                if (ImGui::InputInt(kNames[a], &m.abilities[a], 0)) {
+                if (ui::InputInt(kNames[a], &m.abilities[a], 0)) {
                     m.abilities[a] = std::clamp(m.abilities[a], 1, 30);
                     markDirty(s);
                 }
@@ -380,20 +380,20 @@ void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
             ImGui::SetNextItemWidth(em * 8);
             changed |= ImGui::InputText("Kind", &m.kind);
             ImGui::SetNextItemWidth(em * 5);
-            if (ImGui::InputInt("AC", &m.armorClass, 0)) {
+            if (ui::InputInt("AC", &m.armorClass, 0)) {
                 m.armorClass = std::clamp(m.armorClass, 0, 50);
                 changed = true;
             }
             ImGui::SameLine();
             ImGui::SetNextItemWidth(em * 5);
-            if (ImGui::InputInt("Max HP", &m.maxHp, 0)) {
+            if (ui::InputInt("Max HP", &m.maxHp, 0)) {
                 m.maxHp = std::clamp(m.maxHp, 1, 9999);
                 m.hp = std::min(m.hp, m.maxHp);
                 changed = true;
             }
             ImGui::SameLine();
             ImGui::SetNextItemWidth(em * 5);
-            if (ImGui::InputInt("Temp HP", &m.tempHp, 0)) {
+            if (ui::InputInt("Temp HP", &m.tempHp, 0)) {
                 m.tempHp = std::clamp(m.tempHp, 0, 999);
                 changed = true;
             }

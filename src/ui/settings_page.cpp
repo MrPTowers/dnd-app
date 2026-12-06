@@ -160,7 +160,20 @@ void DrawAbout() {
 }
 } // namespace
 
+namespace {
+void DrawSettingsCards(ToolContext& ctx);
+}
+
+// One readable column (like Obsidian's settings): the cards stop at about 56 em on a wide window.
 void DrawSettingsPage(ToolContext& ctx) {
+    const float width = std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 56);
+    ImGui::BeginChild("settings_column", ImVec2(width, 0), ImGuiChildFlags_AutoResizeY);
+    DrawSettingsCards(ctx);
+    ImGui::EndChild();
+}
+
+namespace {
+void DrawSettingsCards(ToolContext& ctx) {
     ui::BeginCard("appearance", "Appearance", ICON_FA_PALETTE);
     DrawAppearance(ctx);
     ui::EndCard();
@@ -170,6 +183,7 @@ void DrawSettingsPage(ToolContext& ctx) {
     {
         const char* targets[] = {ICON_FA_DESKTOP "  In the app", ICON_FA_DICE_D20 "  In TaleSpire"};
         if (ui::SegmentedControl("roll_target", targets, 2, &settings().rollTarget)) saveSettings();
+        ImGui::Dummy(ImVec2(0, Px(ds::kSpace1)));
         ImGui::PushStyleColor(ImGuiCol_Text, palette().textMuted);
         ImGui::TextWrapped("In TaleSpire: dice buttons and dice links (Dice page, stat blocks, dice in notes, the "
                            "palette) open a talespire://dice link, so the dice land in TaleSpire's tray where your "
@@ -246,6 +260,7 @@ void DrawSettingsPage(ToolContext& ctx) {
     DrawUpdateSettings(ctx);
     ui::EndCard();
 }
+} // namespace
 
 void ShowWhatsNew() { WhatsNewForced() = true; }
 

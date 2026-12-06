@@ -223,7 +223,7 @@ void DrawRollControls(ToolContext& ctx, DicePageState& s) {
     ImGui::Spacing();
     ui::SectionLabel("Quick dice");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    ImGui::InputInt("##qcount", &s.quickCount);
+    ui::InputInt("##qcount", &s.quickCount);
     s.quickCount = std::clamp(s.quickCount, 1, 100);
     ui::Tooltip("How many dice");
     // Same line if `width` still fits, else wrap.
@@ -247,7 +247,7 @@ void DrawRollControls(ToolContext& ctx, DicePageState& s) {
     ImGui::TextColored(p.textMuted, "mod");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    ImGui::InputInt("##qmod", &s.quickModifier);
+    ui::InputInt("##qmod", &s.quickModifier);
     s.quickModifier = std::clamp(s.quickModifier, -100, 100);
     if (!s.error.empty()) ImGui::TextColored(p.danger, ICON_FA_TRIANGLE_EXCLAMATION "  %s", s.error.c_str());
 }

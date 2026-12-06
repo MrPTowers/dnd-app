@@ -359,7 +359,7 @@ bool DrawStatblockCard(const std::string& yaml) {
     }
     static int count = 1;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.5f);
-    ImGui::InputInt("##count", &count, 1);
+    ui::InputInt("##count", &count, 1);
     count = std::clamp(count, 1, 20);
     ImGui::SameLine();
     if (ui::PrimaryButton(ICON_FA_KHANDA "  Add to encounter")) addStatblock(*sb, count);

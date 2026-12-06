@@ -54,7 +54,7 @@ void DrawLevelingControls(SheetState& s) {
         ImGui::TextColored(palette().textMuted, "Experience for the whole party (%zu characters)", s.characters.size());
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        ImGui::InputInt("##award", &s.xpAward, 50, 500);
+        ui::InputInt("##award", &s.xpAward, 50, 500);
         s.xpAward = std::clamp(s.xpAward, 0, 1000000);
         const int party = static_cast<int>(s.characters.size());
         const auto award = [&](int each) {

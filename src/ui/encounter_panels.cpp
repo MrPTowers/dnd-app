@@ -197,7 +197,7 @@ void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
         ImGui::InputTextWithHint("##name", "Goblin, Elara, ...", &f.name, ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputInt("##init", &f.initiativeModifier, 0);
+    ui::InputInt("##init", &f.initiativeModifier, 0);
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
     const bool hpOk = validHp(f.hp);
@@ -208,11 +208,11 @@ void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
                      : "Type a number or a dice formula like 7d8+14");
     ImGui::TableNextColumn();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputInt("##ac", &f.armorClass, 0);
+    ui::InputInt("##ac", &f.armorClass, 0);
     ImGui::TableNextColumn();
     if (!f.isPlayer) {
         ImGui::SetNextItemWidth(-FLT_MIN);
-        ImGui::InputInt("##qty", &f.quantity, 0);
+        ui::InputInt("##qty", &f.quantity, 0);
     }
     f.armorClass = std::max(0, f.armorClass);
     f.quantity = std::clamp(f.quantity, 1, 20);
@@ -306,9 +306,9 @@ void DrawDifficulty(EncounterPageState& s) {
             ui::WrapText(p.textMuted, "Levels come from the campaign party (Campaign page).");
         } else {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-            ImGui::InputInt("Characters", &s.manualPartySize);
+            ui::InputInt("Characters", &s.manualPartySize);
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-            ImGui::InputInt("Level", &s.manualPartyLevel);
+            ui::InputInt("Level", &s.manualPartyLevel);
             s.manualPartySize = std::clamp(s.manualPartySize, 1, 12);
             s.manualPartyLevel = std::clamp(s.manualPartyLevel, 1, 20);
             ui::WrapText(p.textMuted, "Open a campaign with a party to use its levels.");

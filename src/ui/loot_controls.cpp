@@ -158,7 +158,7 @@ void DrawBudgetTableEditor(LootPageState& s) {
                 ImGui::PushID(k);
                 ImGui::SetNextItemWidth(-FLT_MIN);
                 int& v = s.config.budgetTable[static_cast<std::size_t>(level)][static_cast<std::size_t>(k)];
-                ImGui::InputInt("##v", &v, 0);
+                ui::InputInt("##v", &v, 0);
                 v = std::max(0, v);
                 ImGui::PopID();
             }
@@ -497,12 +497,12 @@ void DrawPrices(LootPageState& s) {
             auto& price = s.config.prices[static_cast<std::size_t>(r)];
             ImGui::TableNextColumn();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-            ImGui::InputInt("##min", &price.min, 0);
+            ui::InputInt("##min", &price.min, 0);
             ImGui::SameLine();
             ImGui::TextUnformatted("to");
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-            ImGui::InputInt("gp##max", &price.max, 0);
+            ui::InputInt("gp##max", &price.max, 0);
             price.min = std::max(1, price.min);
             price.max = std::max(price.min, price.max);
             ImGui::PopID();

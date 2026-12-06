@@ -261,10 +261,12 @@ void DrawList(TablesPageState& s) {
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "(loading 5etools tables...)");
     }
-    if (shown.empty() && s.source == 0)
-        ImGui::TextWrapped(
-            "No tables in your vault yet. Tag a note #table (or put it in a Tables folder): its markdown "
-            "tables and lists become rollable. Or click + to make one.");
+    if (shown.empty() && s.source == 0) {
+        ui::WrapText(palette().textMuted,
+                     "No tables in your vault yet. Tag a note #table (or put it in a Tables folder): its markdown "
+                     "tables and lists become rollable. Or click + to make one.");
+        return;
+    }
     ui::BeginPanel("##tables", ImVec2(0, 0));
     ImGuiListClipper clipper;
     clipper.Begin(static_cast<int>(shown.size()));

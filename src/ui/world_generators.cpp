@@ -131,10 +131,10 @@ void DrawEncounters(ToolContext& ctx, WorldPageState& s) {
     ui::SegmentedControl("enc_diff", labels.data(), static_cast<int>(labels.size()), &s.difficulty);
     if (!campaigns().active() || campaigns().party.empty()) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-        ImGui::InputInt("PCs", &s.manualSize);
+        ui::InputInt("PCs", &s.manualSize);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-        ImGui::InputInt("level", &s.manualLevel);
+        ui::InputInt("level", &s.manualLevel);
         s.manualSize = std::clamp(s.manualSize, 1, 10);
         s.manualLevel = std::clamp(s.manualLevel, 1, 20);
     } else {

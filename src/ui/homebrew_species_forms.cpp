@@ -158,7 +158,7 @@ bool languagesField(Editor& e, json& obj, const std::string& prefix) {
     ImGui::SameLine();
     int any = lang.value("anyStandard", 0);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 2.5f);
-    c = ImGui::InputInt("##any", &any, 0) || c;
+    c = ui::InputInt("##any", &any, 0) || c;
     if (!c) return false;
     json next = json::object();
     std::istringstream in(v);
@@ -209,7 +209,7 @@ bool speedFields(json& j) {
         ImGui::SameLine(ImGui::GetFontSize() * (i % 2 ? 20.5f : 12.5f));
         int v = s.contains(kinds[i][0]) && s[kinds[i][0]].is_number() ? s[kinds[i][0]].get<int>() : 0;
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 3.5f);
-        if (ImGui::InputInt((std::string("##speed") + kinds[i][0]).c_str(), &v, 0)) {
+        if (ui::InputInt((std::string("##speed") + kinds[i][0]).c_str(), &v, 0)) {
             c = true;
             if (v > 0)
                 s[kinds[i][0]] = v;

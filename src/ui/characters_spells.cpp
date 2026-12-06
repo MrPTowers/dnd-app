@@ -93,7 +93,7 @@ void drawSpellUsesPopup(SheetState& s, dnd::Character& c, dnd::CharacterSpell& s
     if (!ImGui::BeginPopup("spell_uses")) return;
     ImGui::TextDisabled("Casting %s without a slot", spell.name.c_str());
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    if (ImGui::InputInt("Own uses", &spell.uses)) {
+    if (ui::InputInt("Own uses", &spell.uses)) {
         spell.uses = std::clamp(spell.uses, 0, 99);
         spell.used = std::min(spell.used, spell.uses);
         if (spell.uses > 0) spell.resource.clear();
