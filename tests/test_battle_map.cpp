@@ -2,6 +2,9 @@
 
 #include "core/battle_map.h"
 
+#include <filesystem>
+#include <fstream>
+
 TEST(battle_map_grid_and_distance) {
     dnd::BattleMap m;
     m.cell = 70;
@@ -43,4 +46,41 @@ TEST(battle_map_fog) {
     CHECK(m.brush(5, 5, 0, false) && !m.visible(5, 5));
     const auto back = dnd::battleMapFromJson(dnd::battleMapToJson(m));
     CHECK(back && back->fog && back->revealed == m.revealed);
+}
+
+TEST(battle_map_universal_vtt) {
+    namespace fs = std::filesystem;
+    // "\x89PNG\r\n\x1a\n" + "abc" in base64, as Dungeondraft writes it (format 0.3, walls and lights ignored).
+    const std::string png = "iVBORw0KGgphYmM=";
+    const std::string file = R"({"format":0.3,"resolution":{"map_origin":{"x":0,"y":0},"map_size":{"x":20,"y":15},
+        "pixels_per_grid":256},"line_of_sight":[[{"x":1,"y":1},{"x":2,"y":1}]],"portals":[],"lights":[],
+        "image":")" + png + "\"}";
+    const auto vtt = dnd::parseUniversalVtt(file);
+    CHECK(vtt && vtt->cell == 256 && vtt->cols == 20 && vtt->rows == 15 && vtt->offsetX == 0 && vtt->offsetY == 0);
+    CHECK(vtt->extension == "png" && vtt->image == std::string("\x89PNG\r\n\x1a\nabc", 11));
+    // An origin off the grid shifts the grid lines; a data URL prefix and line breaks are fine.
+    const auto shifted = dnd::parseUniversalVtt(R"({"resolution":{"map_origin":{"x":-0.25,"y":0.5},
+        "pixels_per_grid":100},"image":"data:image/png;base64,iVBORw0K\nGgphYmM="})");
+    CHECK(shifted && shifted->offsetX == 25 && shifted->offsetY == 50 && shifted->image.size() == 11);
+    // WebP and JPEG pictures are recognised; anything else is refused with a reason.
+    CHECK(dnd::parseUniversalVtt(R"({"resolution":{"pixels_per_grid":70},"image":"UklGRgAAAABXRUJQ"})")->extension ==
+          "webp");
+    std::string error;
+    CHECK(!dnd::parseUniversalVtt(R"({"resolution":{"pixels_per_grid":70},"image":"aGVsbG8="})", &error) &&
+          error.find("PNG") != std::string::npos);
+    CHECK(!dnd::parseUniversalVtt(R"({"resolution":{"pixels_per_grid":70}})", &error) &&
+          error.find("picture") != std::string::npos);
+    CHECK(!dnd::parseUniversalVtt(R"({"image":"iVBORw0KGgphYmM="})") && !dnd::parseUniversalVtt("not json"));
+    CHECK(dnd::isUniversalVttFile("/maps/Cave.DD2VTT") && dnd::isUniversalVttFile("a.uvtt") &&
+          !dnd::isUniversalVttFile("a.png"));
+    // Importing writes the picture beside the encounter setups and sets the grid.
+    const fs::path dir = fs::temp_directory_path() / "dnd_uvtt_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    { std::ofstream(dir / "Cave.dd2vtt") << file; }
+    const auto map = dnd::importUniversalVtt((dir / "Cave.dd2vtt").u8string(), (dir / "Maps").u8string(), "Cave");
+    CHECK(map && map->name == "Cave" && map->cell == 256 && fs::exists(dir / "Maps" / "Cave.png") &&
+          fs::file_size(dir / "Maps" / "Cave.png") == 11 && map->image == (dir / "Maps" / "Cave.png").u8string());
+    CHECK(!dnd::importUniversalVtt((dir / "missing.dd2vtt").u8string(), (dir / "Maps").u8string(), "X", &error));
+    fs::remove_all(dir);
 }

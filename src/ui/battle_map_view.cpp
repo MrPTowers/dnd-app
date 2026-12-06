@@ -100,6 +100,38 @@ std::string initials(const std::string& name) {
     return out + number;
 }
 
+// A new map from the picked file: an image (then fit the grid by hand) or a Universal VTT file, which brings its
+// grid (#335). It takes the typed name, or the file's.
+void newMapFromFile(MapViewState& s, const std::string& file) {
+    std::string name = dnd::trim(s.newName);
+    if (name.empty()) name = std::filesystem::u8path(file).stem().u8string();
+    name = dnd::safeNoteName(name);
+    if (dnd::isUniversalVttFile(file)) { // #335: the picture goes beside the encounter setups
+        std::string error;
+        if (auto map = dnd::importUniversalVtt(file, campaigns().campaign->dataDir() + "/Maps", name, &error)) {
+            s.map = std::move(*map);
+            s.loaded = true;
+            s.newName.clear();
+            s.tool = Tool::Move;
+            saveMap(s);
+            refreshList(s);
+            Toast("Imported " + name + " with its grid", ToastKind::Success);
+        } else {
+            Toast("Couldn't import the map: " + error, ToastKind::Error);
+        }
+    } else {
+        s.map = {};
+        s.map.name = name;
+        s.map.image = file;
+        s.loaded = true;
+        s.newName.clear();
+        s.tool = Tool::Align;
+        saveMap(s);
+        refreshList(s);
+        Toast("Drag across 3 grid squares to fit the grid", ToastKind::Info);
+    }
+}
+
 void drawToolbar(MapViewState& s) {
     // Map picker.
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
@@ -113,27 +145,18 @@ void drawToolbar(MapViewState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
     ImGui::InputTextWithHint("##newmap", "New map name", &s.newName);
     ImGui::SameLine();
-    ImGui::BeginDisabled(dnd::trim(s.newName).empty() || s.picker.busy() || !FilePicker::available());
-    if (ui::Button(ICON_FA_IMAGE "  From an image...")) {
+    ImGui::BeginDisabled(s.picker.busy() || !FilePicker::available());
+    if (ui::Button(ICON_FA_IMAGE "  From a file...")) {
         const std::string start = vaultStore().ready() ? vaultStore().index().root() : std::string();
-        s.picker.openFile("Choose a battle map image", start,
-                          std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp *.webp"});
+        s.picker.openFile("Choose a battle map image or Universal VTT file", start,
+                          std::vector<std::string>{
+                              "Maps", "*.png *.jpg *.jpeg *.gif *.bmp *.webp *.dd2vtt *.uvtt *.df2vtt", "Images",
+                              "*.png *.jpg *.jpeg *.gif *.bmp *.webp", "Universal VTT", "*.dd2vtt *.uvtt *.df2vtt"});
     }
     ImGui::EndDisabled();
-    ui::Tooltip("Any image: a grid map or a picture you lay a grid over");
-    if (std::string file; s.picker.done(file)) {
-        if (!file.empty()) {
-            s.map = {};
-            s.map.name = dnd::safeNoteName(dnd::trim(s.newName));
-            s.map.image = file;
-            s.loaded = true;
-            s.newName.clear();
-            s.tool = Tool::Align;
-            saveMap(s);
-            refreshList(s);
-            Toast("Drag across 3 grid squares to fit the grid", ToastKind::Info);
-        }
-    }
+    ui::Tooltip("Any image (a grid map or a picture you lay a grid over), or a Universal VTT file (.dd2vtt from "
+                "Dungeondraft, .uvtt), which brings its grid along. Without a name, the map takes the file's.");
+    if (std::string file; s.picker.done(file) && !file.empty()) newMapFromFile(s, file);
     if (!s.loaded) return;
     // Tools.
     static const char* const kTools[] = {ICON_FA_HAND " Move", ICON_FA_RULER " Measure", ICON_FA_BORDER_ALL " Grid",
@@ -240,7 +263,8 @@ void DrawBattleMap(dnd::Encounter& e) {
     }
     drawToolbar(s);
     if (!s.loaded) {
-        ui::EmptyState(ICON_FA_MAP, "Name a map and pick its image, or choose a saved map.");
+        ui::EmptyState(ICON_FA_MAP,
+                       "Pick a map image or a Universal VTT file (.dd2vtt, .uvtt), or choose a saved map.");
         return;
     }
     const Texture tex = LoadTexture(s.map.image);

@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.2 - 2026-12-06
+
+- The Encounter battle map imports **Universal VTT** files (`.dd2vtt` from Dungeondraft, `.uvtt` and `.df2vtt` from other map makers). The map's picture is saved with the campaign in `DnD Toolbox/Maps/<name>.png` (or `.webp` / `.jpg`, whatever the file holds), and the grid comes from the file (its cell size and offset), so there's nothing to fit by hand. Walls, doors and lights in the file are ignored until the battle map has dynamic lighting. (#335)
+- "From an image..." is now **From a file...** and takes both images and Universal VTT files. With the name box empty, the map takes the file's name. (#335)
+- The app now shows **WebP** pictures (Dungeondraft can export maps as WebP): battle maps, handouts and anything else that shows an image. It uses libwebp's decoder, built with the app. (#335)
+
 ## 0.47.1 - 2026-12-06
 
 - The player page installs as an app on phones, tablets and computers. Where the browser offers it (Chrome, Edge, Android), an **Install app** button sits at the end of the top tabs; on iPhone and iPad the same button shows the steps (Share, then Add to Home Screen). The button hides once the page runs as the app, and inside TaleSpire. (#334)

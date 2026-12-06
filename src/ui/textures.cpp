@@ -11,6 +11,7 @@
 #define STBI_ONLY_GIF
 #define STBI_ONLY_BMP
 #include <stb_image.h>
+#include <webp/decode.h>
 
 #include <cstdint>
 #include <unordered_map>
@@ -32,8 +33,11 @@ Texture upload(const std::string& path) {
     const auto bytes = dnd::readFile(path); // handles UTF-8 paths on Windows
     if (!bytes) return {};
     int w = 0, h = 0, channels = 0;
-    unsigned char* pixels = stbi_load_from_memory(reinterpret_cast<const unsigned char*>(bytes->data()),
-                                                  static_cast<int>(bytes->size()), &w, &h, &channels, 4);
+    const auto* data = reinterpret_cast<const unsigned char*>(bytes->data());
+    // WebP (stb_image doesn't read it): libwebp's decoder (#335).
+    const bool webp = bytes->size() > 12 && bytes->compare(0, 4, "RIFF") == 0 && bytes->compare(8, 4, "WEBP") == 0;
+    unsigned char* pixels = webp ? WebPDecodeRGBA(data, bytes->size(), &w, &h)
+                                 : stbi_load_from_memory(data, static_cast<int>(bytes->size()), &w, &h, &channels, 4);
     if (!pixels) return {};
     GLuint id = 0;
     glGenTextures(1, &id);
@@ -42,7 +46,10 @@ Texture upload(const std::string& path) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-    stbi_image_free(pixels);
+    if (webp)
+        WebPFree(pixels);
+    else
+        stbi_image_free(pixels);
     return {static_cast<ImTextureID>(static_cast<std::intptr_t>(id)), w, h};
 }
 } // namespace
