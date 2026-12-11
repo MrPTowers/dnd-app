@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.48.2 - 2026-12-11
+
+- When your turn comes in combat, the player page plays a short two-note chime and vibrates your phone (where the browser allows it). This works on LAN and cloud pages and in the player Symbiote. As you chose, it's on by default and each player can mute it on their own device: with the bell on the Your turn banner (and on the "combat is about to start" card), or with **Your-turn chime** in the dice tray. It doesn't chime when you open the page in the middle of your turn, only when the turn moves to you. Browsers only allow sound after you've tapped the page once, so the vibration may be the only alert until then. (#389)
+
 ## 0.48.1 - 2026-12-11
 
 - **Quick Tools fit their space:**

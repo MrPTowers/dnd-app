@@ -12,7 +12,8 @@ function dice(c) {
   let h = '<div class="row"><span class="seg">' +
     ['Normal', 'Advantage', 'Disadvantage'].map((m, i) => '<button class="' + (mode === i ? 'on' : '') + '" onclick="setMode(' + i + ')">' + m + '</button>').join('') +
     '</span></div><p class="muted small" style="margin-top:4px">For d20 rolls from the sheet: checks, saves and attacks.</p>' +
-    '<label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label>' +
+    '<label class="small"><input type="checkbox" ' + (taleSpire ? 'checked' : '') + ' onchange="setTaleSpire(this.checked)"> ' + (inSymbiote ? 'Roll in the dice tray' : 'Roll in TaleSpire') + '</label> ' +
+    '<label class="small" title="A chime and a vibration when your turn comes"><input type="checkbox" ' + (turnSound ? 'checked' : '') + ' onchange="setTurnSound(this.checked)"> Your-turn chime</label>' +
     '<div class="row small"><label><input type="checkbox" ' + (dice3d ? 'checked' : '') + ' onchange="dice3d = this.checked; try { localStorage.setItem(\'dice3d\', this.checked ? \'1\' : \'0\'); } catch (e) {}"> 3D dice</label>' +
     '<label title="Your dice color, for everyone at the table">Color <input type="color" value="' + esc(c.diceColor || '#b8862b') + '" onchange="send({op:\'diceColor\', color:this.value})" style="min-height:0;width:2.4em;padding:0"></label></div>';
   h += '<p class="muted small">Tap dice to build a roll, or type a formula (2d6+3, 4d6kh3, 2d20kl1).</p><div class="row">' +
@@ -238,15 +239,45 @@ function topTabs() {
 }
 // Combat on every tab: "Your turn" on the player's own turn; before combat, their initiative.
 function mine() { return party.filter(m => m.own); }
+// The your-turn alert (#389): a short chime and a phone vibration when your turn comes. On by default; muted per
+// device. Browsers only play sound after a tap on the page, so the first tap unlocks it.
+let turnSound = true, lastTurnKey = null, audioCtx = null;
+try { turnSound = localStorage.getItem('turnSound') !== '0'; } catch (e) {}
+function setTurnSound(on) { turnSound = on; try { localStorage.setItem('turnSound', on ? '1' : '0'); } catch (e) {} render(); }
+function unlockAudio() {
+  try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) {}
+}
+document.addEventListener('pointerdown', unlockAudio, { once: true });
+function chime() {
+  try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch (e) {}
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const t = audioCtx.currentTime;
+  [[784, 0], [1047, 0.16]].forEach(([f, at]) => { // two rising notes
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.25, t + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.45);
+    o.connect(g).connect(audioCtx.destination); o.start(t + at); o.stop(t + at + 0.5);
+  });
+}
+// Chimes when the turn becomes one of yours (not when the page opens on it).
+function turnAlert(names) {
+  const key = view && view.combat && view.current && names.includes(view.current) ? (view.round || 0) + '|' + view.current : '';
+  if (lastTurnKey !== null && key && key !== lastTurnKey && turnSound) chime();
+  lastTurnKey = key;
+}
+function soundButton() {
+  return '<button class="link" title="' + (turnSound ? 'Mute the your-turn chime' : 'Turn the your-turn chime on') + '" onclick="setTurnSound(' + !turnSound + ')">' + (turnSound ? '🔔' : '🔕') + '</button>';
+}
 function turnBanner() {
   if (!view || !view.entries) return '';
   const names = mine().map(m => m.sheet.character.name);
-  if (view.combat) return view.current && names.includes(view.current) ? '<div class="card yourturn">⚔ Your turn, ' + esc(view.current) + '!</div>' : '';
+  turnAlert(names);
+  if (view.combat) return view.current && names.includes(view.current) ? '<div class="card yourturn row"><span class="grow">⚔ Your turn, ' + esc(view.current) + '!</span>' + soundButton() + '</div>' : '';
   return mine().filter(m => view.entries.some(e => e.player && e.name === m.sheet.character.name)).map(m => {
     const c = m.sheet.character, i = names.indexOf(c.name);
     return '<div class="card row">⚔ <span class="grow">Combat is about to start: <b>' + esc(c.name) + '</b>, your initiative</span>' +
       '<input type="number" id="ini' + i + '" style="width:5em" placeholder="' + sign(derive(c).initiative) + '">' +
-      '<button onclick="setInitiative(' + i + ')">Set</button><button onclick="rollInitiative(' + i + ')" title="Roll ' + sign(derive(c).initiative) + '">Roll</button></div>';
+      '<button onclick="setInitiative(' + i + ')">Set</button><button onclick="rollInitiative(' + i + ')" title="Roll ' + sign(derive(c).initiative) + '">Roll</button>' + soundButton() + '</div>';
   }).join('');
 }
 function setInitiative(i) {
