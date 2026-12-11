@@ -214,6 +214,10 @@ function manageList(c) {
     const count = kind === 'known' ? leveled.length : leveled.filter(([s]) => s.prepared).length;
     const limit = kind === 'known' ? knownLimit(k, info) : preparedLimit(c, k, info);
     const over = limit != null && count > limit;
+    // At the prepared limit, Prepare is off until one is unprepared (#363).
+    const full = kind !== 'known' && limit != null && count >= limit;
+    const prep = action => full ? '<button disabled title="You have ' + count + ' of ' + limit + ' spells prepared: unprepare one first">Prepare</button>'
+                                : '<button onclick=\'send(' + arg(action) + ')\'>Prepare</button>';
     h += '<h2 style="margin-top:14px">' + esc(k.name) + '</h2><div class="muted small">' +
          (kind === 'known' ? 'You know a set number of spells: learn new ones when you level up (you may swap one then).'
            : kind === 'spellbook' ? 'Copy spells into your spellbook, then prepare from it after a long rest.'
@@ -230,7 +234,7 @@ function manageList(c) {
       if (s.alwaysPrepared) b = '<span class="chip small">Always prepared</span>';
       else if (s.level === 0 || kind === 'known' || !kind) b = '<button class="un" onclick=\'send(' + arg(who) + ')\'>Delete</button>';
       else if (kind === 'spellbook') b = (s.prepared ? '<button class="on un" onclick=\'send(' + arg({op:'prepare', name:s.name, edition:ed, prepared:false}) + ')\'>Unprepare</button>'
-                                                    : '<button onclick=\'send(' + arg({op:'prepare', name:s.name, edition:ed, prepared:true}) + ')\'>Prepare</button>') +
+                                                    : prep({op:'prepare', name:s.name, edition:ed, prepared:true})) +
                                          '<button class="link muted" title="Remove from the spellbook" onclick=\'send(' + arg(who) + ')\'>×</button>';
       else b = '<button class="on un" onclick=\'send(' + arg(who) + ')\'>Unprepare</button>';
       h += manageRow(c, 'm:' + ed + '|' + s.name, s.name, s.level, ed, b);
@@ -251,12 +255,12 @@ function manageList(c) {
         let b;
         if (s && s.alwaysPrepared) b = '<span class="chip small">Always prepared</span>';
         else if (s) b = kind === 'spellbook' && l > 0 && !s.prepared
-          ? '<button onclick=\'send(' + arg(add(true)) + ')\'>Prepare</button>'
+          ? prep(add(true))
           : '<button class="on un" onclick=\'send(' + arg(kind === 'spellbook' && l > 0 ? {op:'prepare', name, edition:ed, prepared:false} : {op:'removeSpell', name, edition:ed}) + ')\'>' +
             (l === 0 || kind === 'known' ? 'Delete' : 'Unprepare') + '</button>';
         else if (l === 0 || kind === 'known' || !kind) b = '<button onclick=\'send(' + arg(add(true)) + ')\'>Learn</button>';
         else if (kind === 'spellbook') b = '<button onclick=\'send(' + arg(add(false, {spellbook:true})) + ')\' title="Copy it into your spellbook">+ Spellbook</button>';
-        else b = '<button onclick=\'send(' + arg(add(true)) + ')\'>Prepare</button>';
+        else b = prep(add(true));
         h += manageRow(c, 'l:' + k.name + '|' + ed + '|' + name, name, l, ed, b);
         rows++;
       }
