@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.5 - 2026-12-10
+
+- Fixed: Wild Shape on the player page seemed to do nothing. With no Wild Shape uses left, the app refuses the change, but the page didn't say so. The page's Wild Shape section now shows how many uses are left; with none, it says which rest brings them back and the Turn into buttons are greyed out. The DM app's Wild Shape section shows the uses left too. (#361)
+
 ## 0.47.4 - 2026-12-10
 
 - A companion's or Wild Shape form's name opens its full stat block (traits, actions, bonus actions, reactions), in both apps. In the DM app it opens in a popup from the name; on the player page in the details side panel. Attacks stay rollable where they were. (#360)
