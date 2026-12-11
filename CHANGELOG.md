@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.50.3 - 2026-12-11
+
+- The Session page's Tonight card has an **Add to timeline** button, so moments go into the world's history when you ask for it, as you wanted. It opens a small box with today's in-game date and a party name, then you write what happened. Each line you write becomes its own entry. The entry goes under that date in the Timeline note, inside the party's group, all in the note's own style: as dated bullets if you keep it loose, or as "### date" headings once it's tidied. The date and the party group are created when they're missing, and dates stay in order. The party name starts as the campaign's name; once you change it (to "Party 1", say), the campaign remembers it. Leave it blank for something that happened to the whole world. If there's no Timeline note yet, one is made beside the calendar note. (#400)
+
 ## 0.50.2 - 2026-12-11
 
 - The Campaign page's Timeline card now shows the world's history from the Timeline note, instead of the list of sessions, as you asked. It's stylized, with both views you picked. An **overview strip** across the top shows each era as a colored span and each date as a marker, with as many labels as fit; hover any marker for its date, click it to jump there. Below it, a **vertical rail** has a band per era, a dot per date, and each entry as a card; a party's entries carry its name and a colored edge, and deeper bullets are listed under the entry. "Overview strip" turns the strip off. The Timeline note is found beside the calendar note (or anywhere in the vault, by that name), and a button opens it. **Tidy the note** (the broom) shows the whole note rewritten in the cleaner shape you asked for ("## Era", "### 14 Arcanus 357 PC", a party's entries under "- **Party 1**") so you can look it over. Nothing is written until you press **Write it to the note**. The button is greyed out once the note is already tidy. (#399)

@@ -352,7 +352,10 @@ void DrawSessionPage(ToolContext& ctx) {
         if (ui::Button(ICON_FA_USERS "  Add party recap")) AppendToSession("Party recap", PartyRecapLines());
         ui::Tooltip("Adds each character's HP and conditions now, levels gained, rests, natural 20s and 1s and "
                     "their biggest hit to today's session note");
+        ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_TIMELINE "  Add to timeline").x +
+                         ImGui::GetStyle().FramePadding.x * 2);
     }
+    DrawAddToTimeline();
     DrawSessionTimer();
     ui::EndCard();
     ImGui::Spacing();
