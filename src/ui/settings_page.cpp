@@ -85,6 +85,13 @@ void DrawAppearance(ToolContext& ctx) {
     ui::WrapText(palette().textMuted, "Ctrl + and Ctrl - zoom in and out, Ctrl 0 goes back to 100%.");
 
     ImGui::Spacing();
+    if (ImGui::Checkbox("Colorblind-safe colors", &s.colorblind)) {
+        SetColorblind(s.colorblind);
+        ReapplyTheme();
+        saveSettings();
+    }
+    ui::Tooltip("Blue, yellow and vermillion for good, warning and bad, instead of green, amber and red; on top of any "
+                "theme");
     bool calm = !s.animations; // reduced motion (#408): the same setting, said the other way round
     if (ImGui::Checkbox("Reduce motion", &calm)) {
         s.animations = !calm;
@@ -130,6 +137,7 @@ void DrawLayout(ToolContext& ctx) {
                                s.fivetoolsDir = dataDir;
                                s.currentSpellList = list;
                                ImGui::GetStyle().FontScaleMain = s.fontScale;
+                               SetColorblind(s.colorblind);
                                ReapplyTheme();
                                saveSettings();
                                Toast("Settings reset", ToastKind::Success);

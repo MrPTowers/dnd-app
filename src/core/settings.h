@@ -14,7 +14,8 @@ struct Settings {
     ThemeId theme = ThemeId::DarkFantasy;
     float fontScale = 1.0f; // the zoom (#406): 0.8 .. 1.5 of everything, on top of DPI scaling ("font_scale")
     bool animations = true;
-    bool viewports = true; // allow tools to be dragged out as OS windows
+    bool colorblind = false; // the colorblind-safe palette on top of the theme (#410)
+    bool viewports = true;   // allow tools to be dragged out as OS windows
     bool sidebarCollapsed = false;
 
     int windowX = -1, windowY = -1; // -1 = let the OS decide

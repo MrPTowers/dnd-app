@@ -52,6 +52,7 @@ struct CommandLine {
     std::string screenshotPath;
     int frames = 30;
     std::string theme;           // "dark", "parchment" or "contrast" (overrides the saved setting)
+    bool colorblind = false;     // --colorblind: the colorblind-safe palette (#410), for screenshots
     float zoom = 0.0f;           // --zoom 1.5 (0 = the saved setting), for overflow checks at every zoom (#406)
     int width = 0, height = 0;   // window size override (screenshots)
     std::string vault, campaign; // Obsidian vault / campaign folder overrides
@@ -76,6 +77,8 @@ CommandLine parseCommandLine(int argc, char** argv) {
             cl.launch.demo = true;
         else if (arg == "--show" && hasValue)
             cl.launch.show = argv[++i];
+        else if (arg == "--colorblind")
+            cl.colorblind = true;
         else if (arg == "--zoom" && hasValue)
             cl.zoom = static_cast<float>(std::atof(argv[++i]));
         else if (arg == "--theme" && hasValue)
@@ -177,6 +180,7 @@ int main(int argc, char** argv) {
     if (cl.theme == "parchment" || cl.theme == "light") settings.theme = dnd::ThemeId::Parchment;
     if (cl.theme == "contrast") settings.theme = dnd::ThemeId::HighContrast;
     if (cl.zoom > 0.0f) settings.fontScale = std::clamp(cl.zoom, 0.8f, 1.5f);
+    if (cl.colorblind) settings.colorblind = true;
     const float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
     if (!screenshot)
         glfwWindowHint(GLFW_MAXIMIZED, settings.startMaximized || settings.maximized ? GLFW_TRUE : GLFW_FALSE);
@@ -216,6 +220,7 @@ int main(int argc, char** argv) {
 
     MyApp::LoadFonts();
     ImGui::GetStyle().FontScaleMain = settings.fontScale;
+    MyApp::SetColorblind(settings.colorblind);
     MyApp::ApplyTheme(settings.theme, main_scale);
     MyApp::ApplyNativeFrameTheme(window);
     dnd::ThemeId frameTheme = settings.theme;

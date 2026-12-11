@@ -93,11 +93,21 @@ const Palette& palette() { return g_palette; }
 // DPI scale times the zoom (#406), which lives in FontScaleMain (ImGui overwrites FontScaleDpi on DPI changes).
 float Px(float size) { return size * ImGui::GetStyle().FontScaleDpi * ImGui::GetStyle().FontScaleMain; }
 
+static bool g_colorblind = false;
+void SetColorblind(bool on) { g_colorblind = on; }
+
 void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     switch (theme) {
     case dnd::ThemeId::Parchment: g_palette = parchment(); break;
     case dnd::ThemeId::HighContrast: g_palette = highContrast(); break;
     default: g_palette = darkFantasy(); break;
+    }
+    if (g_colorblind) { // Okabe-Ito: no red against green (#410); deeper shades on the light theme
+        const bool light = theme == dnd::ThemeId::Parchment;
+        g_palette.success = light ? rgb(0, 114, 178) : rgb(86, 180, 233);
+        g_palette.warning = light ? rgb(138, 122, 0) : rgb(240, 228, 66);
+        g_palette.danger = light ? rgb(179, 71, 0) : rgb(213, 94, 0);
+        g_palette.info = light ? rgb(161, 81, 126) : rgb(204, 121, 167);
     }
     const Palette& p = g_palette;
 
