@@ -325,19 +325,31 @@ function numbers(c, d) {
          '</span></span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
   return h + '</div>' + proficiencies(c);
 }
-// Theme: '' follows the device, else 'light' or 'dark'.
+// Theme (#424): '' follows the device (Charcoal or Light), else an id from the theme library. The app fills THEMES
+// and the html[data-theme] rules in style.css from its theme table when it serves the page.
+const THEMES = [/*@themes-json*/];
 let theme = '';
-try { theme = localStorage.getItem('theme') || ''; } catch (e) {}
-function applyTheme() { document.documentElement.classList.toggle('light', theme === 'light'); document.documentElement.classList.toggle('dark', theme === 'dark'); }
+try { theme = localStorage.getItem('theme') || ''; if (theme === 'dark') theme = 'charcoal'; } catch (e) {}
+function themeDef(id) { return THEMES.find(t => t.id === id) || (id === 'charcoal' ? { id, light: false } : id === 'light' ? { id, light: true } : null); }
+function applyTheme() {
+  const t = themeDef(theme), root = document.documentElement;
+  if (t) root.dataset.theme = t.id; else delete root.dataset.theme;
+  root.classList.toggle('light', !!t && t.light); root.classList.toggle('dark', !!t && !t.light);
+}
 function setTheme(t) { theme = t; try { localStorage.setItem('theme', t); } catch (e) {} applyTheme(); render(); }
 applyTheme();
 function setMode(m) { mode = m; render(); }
-// The theme icon in the sheet header: auto (follows the device) -> light -> dark.
+// The theme icon in the sheet header opens the display menu, where the themes are.
 function themeButton() {
-  const next = theme === '' ? 'light' : theme === 'light' ? 'dark' : '';
-  const icon = theme === 'light' ? '☀' : theme === 'dark' ? '☾' : '◐';
-  const now = theme === 'light' ? 'Light' : theme === 'dark' ? 'Dark' : 'Auto (follows your device)';
-  return '<button class="link themebtn" title="Theme: ' + now + '. Click to change." onclick="setTheme(\'' + next + '\')">' + icon + '</button>';
+  const t = themeDef(theme), now = t ? (t.name || t.id) : 'Auto (follows your device)';
+  return '<button class="link themebtn" title="Theme: ' + esc(now) + '. Click to change." onclick="aaOpen = true; render(); scrollTo(0, 0)">◐</button>';
+}
+// The theme tiles in the display menu, each in its own colors.
+function themeSwatches() {
+  const tile = (id, name, bg, fg, accent) => '<button class="swatch' + (theme === id ? ' on' : '') + '" title="' + esc(name) + '" onclick="setTheme(\'' + id + '\')" style="background:' + bg + ';color:' + fg + '">' +
+    (accent ? '<i style="background:' + accent + '"></i>' : '') + '<span class="fit">' + esc(name) + '</span></button>';
+  return '<div class="swatches">' + tile('', 'Auto', 'var(--raised)', 'var(--text)', '') +
+    THEMES.map(t => tile(t.id, t.name, t.bg, t.text, t.accent)).join('') + '</div>';
 }
 function setTaleSpire(on) { taleSpire = on; try { localStorage.setItem(inSymbiote ? 'taleSpireTray' : 'taleSpire', on ? '1' : '0'); } catch (e) {} }
 

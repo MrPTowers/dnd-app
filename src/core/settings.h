@@ -6,13 +6,11 @@
 
 namespace dnd {
 
-enum class ThemeId { DarkFantasy = 0, Parchment = 1, HighContrast = 2 };
-
 // User preferences. Defaults come from assets/config/app.conf and are overridden by
 // settings.conf in the per-user config directory, which is the only file the app writes.
 struct Settings {
-    ThemeId theme = ThemeId::DarkFantasy;
-    float fontScale = 1.0f; // the zoom (#406): 0.8 .. 1.5 of everything, on top of DPI scaling ("font_scale")
+    std::string theme = "charcoal"; // a theme id from core/themes.h (#424): "theme_id"; old files have "theme" 0/1/2
+    float fontScale = 1.0f;         // the zoom (#406): 0.8 .. 1.5 of everything, on top of DPI scaling ("font_scale")
     bool animations = true;
     bool colorblind = false; // the colorblind-safe palette on top of the theme (#410)
     bool viewports = true;   // allow tools to be dragged out as OS windows

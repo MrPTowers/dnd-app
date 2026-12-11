@@ -117,6 +117,9 @@ void UrlLink(const std::string& url, const char* tooltip = "Open in your browser
 // width 0 = each segment sized to its label; < 0 = fill the available width.
 bool SegmentedControl(const char* id, const char* const labels[], int count, int* index, float width = 0.0f);
 float SegmentedControlWidth(const char* const labels[], int count); // its natural width (width 0)
+// The theme library (#424) as tiles, each drawn in its own colors; they wrap to new rows. `noneLabel` adds a first
+// tile meaning "no theme" (an empty id). Returns true when `id` changed.
+bool ThemeSwatches(const char* strId, std::string& id, const char* noneLabel = nullptr);
 
 // ---- Display ---------------------------------------------------------------------------
 // Large number that animates (counts up) when it changes. scale multiplies the base font size.

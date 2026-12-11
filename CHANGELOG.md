@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.53.1 - 2026-12-11
+
+- **Theme library.** The app and the player page now share 19 themes:
+  - Charcoal (still the default), Light and High contrast.
+  - Warm dark and Midnight (the #222 mock-ups), and the original Dark fantasy and Parchment from before #222.
+  - Twelve new ones: Forest, Crimson, Arcane, Frost, Ember, Abyss, Shadow, Rose and Royal (dark), and Sandstone, Sylvan and Tide (light).
+
+  In the app, Settings → Theme shows them all as tiles, each drawn in its own colors, and the command palette has a "Theme: …" entry for each. On the player page they're in the **Aa** menu, with **Auto** (follows your device) first. The ◐ button on the sheet now opens that menu instead of cycling Auto, Light and Dark. A player's choice is saved on their device. Every theme passes a contrast check for body text, muted text and the accent on every panel color. Your current theme carries over. (#424)
+
 ## 0.53.0 - 2026-12-11
 
 Release: **Auto-update and installers** (#229).

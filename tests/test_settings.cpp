@@ -36,7 +36,7 @@ TEST(settings_defaults_then_user_override) {
         u << "theme=0\nfont_scale=1.25\nanimations=0\nwindow_width=300\n";
     }
     auto s = dnd::loadSettings(defaults, user);
-    CHECK(s.theme == dnd::ThemeId::DarkFantasy);
+    CHECK(s.theme == "charcoal"); // the old numbered setting still reads
     CHECK(s.fontScale > 1.24f && s.fontScale < 1.26f);
     CHECK(!s.animations);
     CHECK(s.windowWidth == 800); // clamped to the minimum
@@ -50,6 +50,9 @@ TEST(settings_defaults_then_user_override) {
     const auto again = dnd::loadSettings(defaults, user);
     CHECK(again.spellList == "/abs/list.txt" && again.maximized);
     CHECK(again.quickToolsTab == "spells");
+    s.theme = "forest";
+    CHECK(dnd::saveSettings(s, user));
+    CHECK(dnd::loadSettings(defaults, user).theme == "forest");
 
     std::remove(defaults.c_str());
     std::remove(user.c_str());
@@ -57,12 +60,12 @@ TEST(settings_defaults_then_user_override) {
 
 TEST(settings_bad_values_fall_back) {
     dnd::Config cfg;
-    cfg.set("theme", "99");
+    cfg.set("theme_id", "no-such-theme");
     cfg.set("font_scale", "huge");
     cfg.set("viewports", "maybe");
     dnd::Settings s;
     s.readFrom(cfg);
-    CHECK(s.theme == dnd::ThemeId::DarkFantasy);
+    CHECK(s.theme == "charcoal");
     CHECK(s.fontScale == 1.0f);
     CHECK(s.viewports);
 }

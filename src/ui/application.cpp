@@ -10,6 +10,7 @@
 
 #include "core/nav_history.h"
 #include "core/rng.h"
+#include "core/themes.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/app_update.h"
@@ -402,7 +403,7 @@ void setZoom(AppState& app, float zoom) {
     Toast("Zoom " + std::to_string(static_cast<int>(std::lround(zoom * 100))) + "%", ToastKind::Info);
 }
 
-void setTheme(AppState& app, dnd::ThemeId theme) {
+void setTheme(AppState& app, const std::string& theme) {
     settings().theme = theme;
     ApplyTheme(theme, app.dpiScale);
     saveSettings();
@@ -498,9 +499,10 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
                             app.resetWorkspaceLayout = true;
                         }});
     commands.push_back({"Collapse / expand sidebar", ShortcutLabel("sidebar"), [] { toggleSidebar(); }});
-    commands.push_back({"Theme: dark", "", [&app] { setTheme(app, dnd::ThemeId::DarkFantasy); }});
-    commands.push_back({"Theme: light", "", [&app] { setTheme(app, dnd::ThemeId::Parchment); }});
-    commands.push_back({"Theme: high contrast", "", [&app] { setTheme(app, dnd::ThemeId::HighContrast); }});
+    for (const auto& t : dnd::themes()) { // every theme in the library (#424)
+        const std::string id = t.id;
+        commands.push_back({std::string("Theme: ") + t.name, "", [&app, id] { setTheme(app, id); }});
+    }
     commands.push_back({"Reload 5etools data", "", [&ctx] { ctx.data.load(true); }});
     commands.push_back({"Toggle fullscreen", "F11", [] { RequestFullscreenToggle(); }});
     commands.push_back({"Keyboard shortcuts", ShortcutLabel("shortcuts"), [] { OpenShortcutSheet(); }});

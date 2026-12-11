@@ -34,6 +34,7 @@
 #include "core/config.h"
 #include "core/log.h"
 #include "core/process.h"
+#include "core/themes.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/app_update.h"
@@ -176,9 +177,12 @@ int main(int argc, char** argv) {
         settings.windowWidth = cl.width;
         settings.windowHeight = cl.height;
     }
-    if (cl.theme == "dark") settings.theme = dnd::ThemeId::DarkFantasy;
-    if (cl.theme == "parchment" || cl.theme == "light") settings.theme = dnd::ThemeId::Parchment;
-    if (cl.theme == "contrast") settings.theme = dnd::ThemeId::HighContrast;
+    if (cl.theme == "dark")
+        settings.theme = dnd::kDefaultTheme;
+    else if (cl.theme == "contrast")
+        settings.theme = dnd::kHighContrastTheme;
+    else if (dnd::findTheme(cl.theme))
+        settings.theme = cl.theme; // any theme id (#424)
     if (cl.zoom > 0.0f) settings.fontScale = std::clamp(cl.zoom, 0.8f, 1.5f);
     if (cl.colorblind) settings.colorblind = true;
     const float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
@@ -223,7 +227,7 @@ int main(int argc, char** argv) {
     MyApp::SetColorblind(settings.colorblind);
     MyApp::ApplyTheme(settings.theme, main_scale);
     MyApp::ApplyNativeFrameTheme(window);
-    dnd::ThemeId frameTheme = settings.theme;
+    std::string frameTheme = settings.theme;
     io.ConfigDpiScaleFonts = true;
     io.ConfigDpiScaleViewports = true;
 

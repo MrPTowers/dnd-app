@@ -1,5 +1,6 @@
 #include "core/player_sheet.h"
 #include "core/clock.h"
+#include "core/themes.h"
 
 #include "core/campaign.h"
 #include "core/character.h"
@@ -98,6 +99,13 @@ const char* playerPageHtml() {
     static const std::string page = [] {
         std::string out;
         for (const char* const* chunk = kPlayerPageChunks; *chunk; ++chunk) out += *chunk;
+        // The theme library (#424), from the same table the app uses: the CSS rules and the picker's list.
+        const auto fill = [&out](const std::string& marker, const std::string& with) {
+            const auto at = out.find(marker);
+            if (at != std::string::npos) out.replace(at, marker.size(), with);
+        };
+        fill("/*@themes-css*/", themesCss());
+        fill("[/*@themes-json*/]", themesJson());
         return out;
     }();
     return page.c_str();
