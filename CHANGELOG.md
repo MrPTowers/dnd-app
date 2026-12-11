@@ -2,6 +2,21 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.25 - 2026-12-11
+
+- The DM app's Characters page has a **Party stash** card at the bottom of the Party overview.
+  - **Purse:** the party purse is editable.
+  - **Split:** you set each character's share (1 each by default; 0 leaves someone out) and see each part before giving it out. Each part is paid in gp, sp and cp, converting coins as needed, and what doesn't divide evenly stays in the purse.
+  - **Items:** the item list can be edited (name, quantity, weight). Each item has Give to a character and Remove; **Add an item** and **From a character** move things in.
+  - **Weight:** the stash's total weight is shown and counts against no one.
+  - **Moves:** they follow the players' rules (items come off and are un-attuned when they go in) and show in the party recap.
+- **Fitting the Party overview:**
+  - The party cards fit their column; the Sheet button no longer sticks out.
+  - The rest buttons and the Milestone/XP and critical-hit toggles wrap to a new line when the row runs out.
+  - Long resource names and the spell line end in "..." with the full text on hover.
+  - Resource pips wrap inside the card, on the sheet too.
+- For screenshots, `--show party` opens the Party overview. (#382)
+
 ## 0.47.24 - 2026-12-11
 
 - The party stash begins (epic #223): each campaign now has a shared stash of items and a party purse, saved with the campaign as DnD Toolbox/Party stash.json. Players can take an item (all of a stack or some of it) into their inventory, put one of theirs in, and take coins out of the purse or put coins in, without the DM's approval, like D&D Beyond's Party Inventory. Each move shows as a toast and in the DM's log and the party feed ("Leif took 2 Potion of Healing from the party stash"). Matching stacks merge; an item put in the stash comes off (unequipped and unattuned, out of its container). A container must be emptied first. Putting in more coins of one kind than you carry breaks larger coins, as spending does. The stash goes to the player pages with the sheets. Its page section, the DM's card, the loot and shop button and the cloud pages come in the next steps. (#381)

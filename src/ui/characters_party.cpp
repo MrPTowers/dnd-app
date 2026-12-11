@@ -21,8 +21,13 @@ namespace MyApp::chars {
 // How the campaign levels up (milestone or XP, kept in Campaign.md) and, with XP, awarding it.
 void DrawLevelingControls(SheetState& s) {
     if (!campaigns().active()) return;
-    ImGui::SameLine(0, ImGui::GetFontSize() * 1.5f);
+    // The toggles wrap to a new line where the row runs out (#313).
+    const auto segWidth = [](const char* const* labels) {
+        const float pad = ImGui::GetStyle().FramePadding.x * 2;
+        return ImGui::CalcTextSize(labels[0]).x + ImGui::CalcTextSize(labels[1]).x + pad * 2;
+    };
     const char* modes[] = {"Milestone", "XP"};
+    ui::FlowSameLine(segWidth(modes), ImGui::GetFontSize() * 1.5f);
     int mode = s.xpLeveling ? 1 : 0;
     if (ui::SegmentedControl("leveling", modes, 2, &mode)) {
         std::string error;
@@ -32,8 +37,8 @@ void DrawLevelingControls(SheetState& s) {
             Toast("Couldn't save the leveling choice: " + error, ToastKind::Error);
     }
     ui::Tooltip("How this campaign levels up: at milestones the DM picks, or by experience points");
-    ImGui::SameLine(0, ImGui::GetFontSize());
     const char* crits[] = {"Max + roll", "Double dice"};
+    ui::FlowSameLine(segWidth(crits), ImGui::GetFontSize());
     int crit = s.critDouble ? 1 : 0;
     if (ui::SegmentedControl("crits", crits, 2, &crit)) {
         std::string error;
@@ -45,7 +50,7 @@ void DrawLevelingControls(SheetState& s) {
     ui::Tooltip("Critical hits in this campaign: max + roll (the dice count as their maximum, plus one more set "
                 "rolled) or double dice (the rules as written)");
     if (!s.xpLeveling || s.characters.empty()) return;
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_STAR "  Award XP").x + ImGui::GetStyle().FramePadding.x * 2);
     if (ui::Button(ICON_FA_STAR "  Award XP")) {
         s.xpAward = 0;
         ImGui::OpenPopup("award_xp");
@@ -235,7 +240,7 @@ void DrawPartyRests(SheetState& s) {
         }
         ImGui::EndPopup();
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_BED "  Party long rest").x + ImGui::GetStyle().FramePadding.x * 2);
     if (ui::Button(ICON_FA_BED "  Party long rest")) ImGui::OpenPopup("party_long_rest");
     ui::Tooltip("Everyone takes a long rest: HP, slots, features and hit dice");
     if (ImGui::BeginPopup("party_long_rest")) {
@@ -266,13 +271,16 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
     if (ui::Button(ICON_FA_KHANDA "  Add party to encounter")) AddPartyToEncounter();
     ui::Tooltip("Adds the characters that aren't in the encounter yet. Their HP and conditions stay in step with "
                 "the tracker.");
+    const auto width = [](const char* label) {
+        return ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2;
+    };
     if (!inWindow) {
-        ImGui::SameLine();
+        ui::FlowSameLine(width(ICON_FA_UP_RIGHT_FROM_SQUARE "  Pop out"));
         if (ui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Pop out")) s.partyWindow = true;
         ui::Tooltip("Open the party overview in its own window");
     }
     if (!s.characters.empty()) {
-        ImGui::SameLine();
+        ui::FlowSameLine(width(ICON_FA_MUG_HOT "  Party short rest"));
         DrawPartyRests(s);
     }
     DrawLevelingControls(s);
@@ -280,7 +288,7 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
         ImGui::TextColored(p.textMuted, "No characters yet.");
         return;
     }
-    const float cardWidth = em * 17;
+    const float cardWidth = std::min(em * 17, ImGui::GetContentRegionAvail().x);
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     const int columns =
         std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + spacing) / (cardWidth + spacing)));
@@ -299,38 +307,44 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
             ImGui::TextColored(p.accent, ICON_FA_STAR);
             ui::Tooltip("Inspiration");
         }
-        ImGui::SameLine(cardWidth - em * 3.6f);
+        // Measured inside the card (its padding), so nothing runs past its edge (#313).
+        const float inner = ImGui::GetContentRegionAvail().x;
+        ImGui::SameLine();
+        ui::BeginRightAligned("sheet_btn");
         if (ImGui::SmallButton("Sheet")) {
             s.selected = c.name;
             s.partyView = false;
             s.editing = false;
             if (inWindow) ctx.navigate(kPage);
         }
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardWidth - em * 1.2f);
+        ui::EndRightAligned();
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
         ImGui::TextColored(p.textMuted, "%s%s", c.classLine().c_str(),
                            c.player.empty() ? "" : (" \xc2\xb7 " + c.player).c_str());
         ImGui::PopTextWrapPos();
         // HP
-        ui::HpBar("hp", c.hp, c.currentMaxHp(), cardWidth - em * 1.4f, false, c.tempHp);
+        ui::HpBar("hp", c.hp, c.currentMaxHp(), inner, false, c.tempHp);
         if (c.hp <= 0)
             ImGui::TextColored(p.danger, "Death saves: %d success%s, %d failure%s", c.deathSaveSuccesses,
                                c.deathSaveSuccesses == 1 ? "" : "es", c.deathSaveFailures,
                                c.deathSaveFailures == 1 ? "" : "s");
         ImGui::Text(ICON_FA_SHIELD_HALVED " %d   Init %s   Speed %d ft.", dnd::effectiveArmorClass(c),
                     signedText(c.initiative()).c_str(), dnd::currentSpeed(c));
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardWidth - em * 1.2f);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
         ImGui::TextWrapped("Passive Perception %d \xc2\xb7 Investigation %d \xc2\xb7 Insight %d", c.passivePerception(),
                            10 + c.skillBonus("Investigation"), 10 + c.skillBonus("Insight"));
         ImGui::PopTextWrapPos();
         if (!c.spellcastingAbility.empty())
-            ImGui::TextColored(p.info, ICON_FA_WAND_SPARKLES "  Spell save DC %d \xc2\xb7 Spell attack %s",
-                               8 + c.spellAttackBonus(), signedText(c.spellAttackBonus()).c_str());
+            ui::FitTextColored(p.info,
+                               ICON_FA_WAND_SPARKLES "  Spell save DC " + std::to_string(8 + c.spellAttackBonus()) +
+                                   " \xc2\xb7 Spell attack " + signedText(c.spellAttackBonus()),
+                               inner);
         // Limited-use features: click a pip to spend it (or get it back).
         for (std::size_t r = 0; r < c.resources.size(); ++r) {
             auto& res = c.resources[r];
             if (res.max <= 0 || res.max > 12) continue;
             ImGui::PushID(static_cast<int>(r));
-            ImGui::TextColored(p.textMuted, "%s", res.name.c_str());
+            ui::FitTextColored(p.textMuted, res.name, inner);
             const int before = res.used;
             DrawResourcePips(s, res.max, res.used, "res");
             if (res.used != before) saveNow(s, c, index, false);
@@ -348,7 +362,7 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
         if (!c.languages.empty()) {
             std::string languages;
             for (const auto& l : c.languages) languages += (languages.empty() ? "" : ", ") + l;
-            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardWidth - em * 1.2f);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + inner);
             ImGui::TextColored(p.textMuted, ICON_FA_LANGUAGE " %s", languages.c_str());
             ImGui::PopTextWrapPos();
         }
@@ -356,6 +370,7 @@ void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow) {
         ImGui::PopID();
         column = (column + 1) % columns;
     }
+    DrawPartyStash(s);
 }
 
 // Reset (a new secret, the old link stops working) or remove a player link.

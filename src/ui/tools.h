@@ -91,6 +91,7 @@ void PrintCards(std::vector<dnd::PrintCard> cards, const std::string& name);
 bool CanPrintCards();
 void PrintCardsTick();                    // once per frame
 void OpenInviteDialog();                  // the Characters page's Invite players dialog
+void OpenPartyOverview();                 // the Characters page's Party overview (--show party)
 void OpenSheetTab(const std::string& id); // a character sheet tab: "actions", "spells", ..., "dm"
 void StartNewCharacter();                 // the Characters page makes a new character and opens it for editing
 void DrawNotesPage(ToolContext& ctx);

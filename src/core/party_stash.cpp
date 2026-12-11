@@ -100,6 +100,30 @@ std::string partyStashPageJson(const PartyStash& stash) {
     return json{{"coins", stash.coins}, {"weight", partyStashWeight(stash)}, {"items", items}}.dump();
 }
 
+std::vector<std::array<int, 5>> splitPurse(std::array<int, 5>& purse, const std::vector<int>& shares) {
+    std::vector<std::array<int, 5>> out(shares.size(), std::array<int, 5>{});
+    long long total = 0, sum = 0;
+    static const int value[5] = {1, 10, 50, 100, 1000}; // in cp
+    for (std::size_t i = 0; i < 5; ++i) total += static_cast<long long>(purse[i]) * value[i];
+    for (int s : shares) sum += std::max(0, s);
+    if (sum <= 0 || total <= 0) return out;
+    long long given = 0;
+    const auto coins = [](long long cp) {
+        std::array<int, 5> c{};
+        c[3] = static_cast<int>(cp / 100);
+        c[1] = static_cast<int>(cp % 100 / 10);
+        c[0] = static_cast<int>(cp % 10);
+        return c;
+    };
+    for (std::size_t i = 0; i < shares.size(); ++i) {
+        const long long part = total * std::max(0, shares[i]) / sum;
+        out[i] = coins(part);
+        given += part;
+    }
+    purse = coins(total - given);
+    return out;
+}
+
 bool isStashAction(const std::string& body) {
     const json j = json::parse(body, nullptr, false);
     if (!j.is_object() || !j.contains("op") || !j["op"].is_string()) return false;

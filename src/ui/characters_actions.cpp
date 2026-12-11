@@ -35,8 +35,9 @@ void DrawResourcePips(SheetState& s, int max, int& used, const char* id) {
     float lineY = 0;
     ImGui::PushID(id);
     for (int i = 0; i < max; ++i) {
-        ImGui::SameLine(0, i == 0 ? -1.0f : Px(4));
-        if (i == 0) lineY = ImGui::GetCursorPosY();
+        // The pips wrap to a new line where the row runs out (#313).
+        ui::FlowSameLine(size, i == 0 ? -1.0f : Px(4));
+        if (i == 0 || ImGui::GetCursorPosY() > lineY + lift + 0.5f) lineY = ImGui::GetCursorPosY();
         ImGui::SetCursorPosY(lineY + lift);
         ImGui::PushID(i);
         const bool spent = i < used;
