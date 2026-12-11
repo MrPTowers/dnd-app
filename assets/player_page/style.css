@@ -218,6 +218,44 @@ html.calm *, html.calm *::before, html.calm *::after { transition:none !importan
 .swatches { display:grid; grid-template-columns:repeat(auto-fill, minmax(8.5em, 1fr)); gap:var(--space-1); margin:4px 0 10px; }
 .swatches .swatch { display:flex; align-items:center; gap:8px; min-width:0; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius-md); text-align:left; }
 .swatches .swatch i { flex:none; width:12px; height:12px; border-radius:50%; }
+/* Frame styles (#426): the character's choice puts html.fr-<id> on the page; a frame tile in the Look card has the class
+   itself. Shield tiles keep their shape. */
+.frametiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(8.5em, 1fr)); gap:var(--space-2); margin:4px 0 10px; }
+.frametiles .frametile { margin:0; padding:12px 10px; text-align:center; color:var(--text); min-width:0; }
+.frametiles .frametile.on { color:var(--accent); font-weight:700; } .frametiles .frametile.on span::before { content:'✓ '; }
+:is(html.fr-rounded, html.fr-square, html.fr-stone, html.fr-bracket, html.fr-scroll, html.fr-minimal) :is(.card:not(.frametile), .sheethead, .tile:not(.shield)),
+:is(.fr-rounded, .fr-square, .fr-stone, .fr-bracket, .fr-scroll, .fr-minimal).card { clip-path:none; }
+:is(html.fr-rounded, html.fr-square, html.fr-stone, html.fr-bracket, html.fr-scroll, html.fr-minimal) :is(.card:not(.frametile), .sheethead, .tile:not(.shield))::before,
+:is(.fr-rounded, .fr-square, .fr-stone, .fr-bracket, .fr-scroll, .fr-minimal).card::before { clip-path:none; }
+:is(html.fr-rounded :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-rounded.card) { border-radius:var(--radius-lg); }
+:is(html.fr-rounded :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-rounded.card)::before { border-radius:calc(var(--radius-lg) - 1px); }
+:is(html.fr-scroll :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-scroll.card) { border-radius:var(--radius-md); }
+:is(html.fr-scroll :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-scroll.card)::before { border-radius:calc(var(--radius-md) - 1px);
+  background:linear-gradient(var(--accent), var(--accent)) top / 100% 4px no-repeat, linear-gradient(var(--accent), var(--accent)) bottom / 100% 4px no-repeat, var(--surface); }
+html.fr-scroll .sheethead::before { background:linear-gradient(var(--accent), var(--accent)) top / 100% 4px no-repeat, linear-gradient(var(--accent), var(--accent)) bottom / 100% 4px no-repeat, var(--head); }
+:is(html.fr-double :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-double.card)::before { box-shadow:inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--frame); }
+:is(html.fr-gilded :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-gilded.card) { background:var(--accent); }
+:is(html.fr-gilded :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-gilded.card)::before { inset:2px; }
+:is(html.fr-ornate :is(.card:not(.frametile), .tile:not(.shield)), .fr-ornate.card)::before {
+  background:radial-gradient(circle at 9px 9px, var(--accent) 2.5px, transparent 3px), radial-gradient(circle at calc(100% - 9px) 9px, var(--accent) 2.5px, transparent 3px),
+  radial-gradient(circle at 9px calc(100% - 9px), var(--accent) 2.5px, transparent 3px), radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), var(--accent) 2.5px, transparent 3px), var(--surface); }
+html.fr-ornate .sheethead::before {
+  background:radial-gradient(circle at 9px 9px, var(--accent) 2.5px, transparent 3px), radial-gradient(circle at calc(100% - 9px) 9px, var(--accent) 2.5px, transparent 3px),
+  radial-gradient(circle at 9px calc(100% - 9px), var(--accent) 2.5px, transparent 3px), radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), var(--accent) 2.5px, transparent 3px), var(--head); }
+:is(html.fr-notched :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-notched.card) {
+  clip-path:polygon(var(--cut) 0, calc(100% - var(--cut)) 0, calc(100% - var(--cut)) var(--cut), 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, var(--cut) calc(100% - var(--cut)), 0 calc(100% - var(--cut)), 0 var(--cut), var(--cut) var(--cut)); }
+:is(html.fr-notched :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-notched.card)::before {
+  clip-path:polygon(calc(var(--cut) - 1px) 0, calc(100% - var(--cut) + 1px) 0, calc(100% - var(--cut) + 1px) calc(var(--cut) - 1px), 100% calc(var(--cut) - 1px), 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, calc(var(--cut) - 1px) 100%, calc(var(--cut) - 1px) calc(100% - var(--cut) + 1px), 0 calc(100% - var(--cut) + 1px), 0 calc(var(--cut) - 1px), calc(var(--cut) - 1px) calc(var(--cut) - 1px)); }
+:is(html.fr-bracket :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-bracket.card) {
+  background:linear-gradient(var(--accent), var(--accent)) 0 0 / 14px 3px, linear-gradient(var(--accent), var(--accent)) 0 0 / 3px 14px,
+  linear-gradient(var(--accent), var(--accent)) 100% 0 / 14px 3px, linear-gradient(var(--accent), var(--accent)) 100% 0 / 3px 14px,
+  linear-gradient(var(--accent), var(--accent)) 0 100% / 14px 3px, linear-gradient(var(--accent), var(--accent)) 0 100% / 3px 14px,
+  linear-gradient(var(--accent), var(--accent)) 100% 100% / 14px 3px, linear-gradient(var(--accent), var(--accent)) 100% 100% / 3px 14px, var(--line);
+  background-repeat:no-repeat; }
+:is(html.fr-stone :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-stone.card)::before { inset:3px; box-shadow:inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent); }
+:is(html.fr-runic :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-runic.card)::before { outline:1px dashed var(--frame); outline-offset:-6px; }
+:is(html.fr-minimal :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-minimal.card) { background:var(--surface); }
+html.fr-minimal .sheethead { background:var(--head); }
 .look .row { display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; margin:6px 0; }
 .look input[type=color] { width:3em; height:2em; padding:0 2px; }
 .warnline { color:var(--warn); margin:6px 0 0; }

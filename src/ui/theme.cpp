@@ -1,6 +1,7 @@
 #include "ui/theme.h"
 
 #include "core/themes.h"
+#include "ui/widgets.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -149,6 +150,7 @@ dnd::ThemeDef lookTheme(const std::string& theme, const std::string& accent, con
 
 struct SavedLook {
     Palette palette;
+    std::string frame;
     ImVec4 colors[ImGuiCol_COUNT];
 };
 std::vector<SavedLook> g_looks;
@@ -207,13 +209,16 @@ void ApplyTheme(const std::string& theme, float dpiScale) {
 } // namespace MyApp
 
 namespace MyApp {
-void PushLook(const std::string& theme, const std::string& accent, const std::string& background) {
+void PushLook(const std::string& theme, const std::string& accent, const std::string& background,
+              const std::string& frame) {
     ImGuiStyle& style = ImGui::GetStyle();
     SavedLook saved;
     saved.palette = g_palette;
+    saved.frame = ui::FrameStyle();
+    ui::SetFrameStyle(frame);
     std::copy(std::begin(style.Colors), std::end(style.Colors), std::begin(saved.colors));
     g_looks.push_back(saved);
-    if (theme.empty() && accent.empty() && background.empty()) return; // the app's own look
+    if (theme.empty() && accent.empty() && background.empty()) return; // the app's own colors (the frame is set)
     g_palette = fromTheme(lookTheme(theme, accent, background));
     applyColorblind(g_palette);
     setColors(style.Colors, g_palette);
@@ -223,6 +228,7 @@ void PopLook() {
     if (g_looks.empty()) return;
     ImGuiStyle& style = ImGui::GetStyle();
     g_palette = g_looks.back().palette;
+    ui::SetFrameStyle(g_looks.back().frame);
     std::copy(std::begin(g_looks.back().colors), std::end(g_looks.back().colors), std::begin(style.Colors));
     g_looks.pop_back();
 }

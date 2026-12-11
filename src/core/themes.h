@@ -24,6 +24,15 @@ const ThemeDef& themeOrDefault(const std::string& id);
 inline constexpr const char* kDefaultTheme = "charcoal";
 inline constexpr const char* kHighContrastTheme = "high-contrast";
 
+// Frame styles for the sheet's boxes (#426), drawn by the app (ui::DrawFrame) and the page (style.css, html.fr-<id>).
+struct FrameDef {
+    const char* id;   // "" = chamfered corners, the default
+    const char* name; // "Chamfered"
+};
+const std::vector<FrameDef>& frames();
+const FrameDef* findFrame(const std::string& id);
+std::string framesJson(); // [{"id":..,"name":..}] for the page's picker
+
 // Colors as numbers.
 std::uint32_t mixColor(std::uint32_t a, std::uint32_t b, double t); // t = 0 -> a, 1 -> b
 double contrastRatio(std::uint32_t a, std::uint32_t b);             // WCAG: 1 .. 21

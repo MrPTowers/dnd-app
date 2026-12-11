@@ -769,6 +769,10 @@ void StartNewCharacter() { newRequested() = true; }
 void OpenInviteDialog() { state().inviteOpen = true; }
 void OpenPartyOverview() { state().partyView = true; }
 void OpenSheetTab(const std::string& id) { sheetTabToOpen() = id; }
+bool& SheetLookToOpen() {
+    static bool open = false;
+    return open;
+}
 std::string TakeCharacterToOpen() { return std::exchange(characterToOpen(), std::string()); }
 
 // Milliseconds since 1970: refused actions' ids (#380).
@@ -1198,11 +1202,11 @@ void DrawCharactersPage(ToolContext& ctx) {
         (managing || detailing) && ImGui::GetContentRegionAvail().x - feedWidth - ImGui::GetStyle().ItemSpacing.x <
                                        ImGui::GetFontSize() * kMinSheetEm;
     // The character's own look (#425): its theme and colors for the sheet, as on its player page.
-    const bool look =
-        !s.partyView && selected != s.characters.end() &&
-        (!selected->lookTheme.empty() || !selected->lookAccent.empty() || !selected->lookBackground.empty());
+    const bool look = !s.partyView && selected != s.characters.end() &&
+                      (!selected->lookTheme.empty() || !selected->lookAccent.empty() ||
+                       !selected->lookBackground.empty() || !selected->lookFrame.empty());
     if (look) {
-        PushLook(selected->lookTheme, selected->lookAccent, selected->lookBackground);
+        PushLook(selected->lookTheme, selected->lookAccent, selected->lookBackground, selected->lookFrame);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, p.background);
     }
     ImGui::BeginChild("sheet", ImVec2(showFeed && !overlay ? -(feedWidth + ImGui::GetStyle().ItemSpacing.x) : 0, 0),

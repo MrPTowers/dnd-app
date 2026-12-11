@@ -858,7 +858,13 @@ PlayerActionResult applyAction(Character& c, const std::string& body) {
         if (!std::regex_match(theme, themeId)) return PlayerActionResult{};
         for (const std::string* x : {&accent, &background})
             if (!x->empty() && !std::regex_match(*x, color)) return PlayerActionResult{};
-        if (c.lookTheme == theme && c.lookAccent == accent && c.lookBackground == background) return unchanged();
+        // The frame style (#426): optional, so a page from before it keeps the frame.
+        std::string frame = c.lookFrame;
+        if (j.contains("frame") && (!field("frame", frame) || !std::regex_match(frame, themeId)))
+            return PlayerActionResult{};
+        if (c.lookTheme == theme && c.lookAccent == accent && c.lookBackground == background && c.lookFrame == frame)
+            return unchanged();
+        c.lookFrame = frame;
         c.lookTheme = theme;
         c.lookAccent = accent;
         c.lookBackground = background;

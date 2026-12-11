@@ -330,6 +330,7 @@ function numbers(c, d) {
 // Theme (#424): '' follows the device (Charcoal or Light), else an id from the theme library. The app fills THEMES
 // and the html[data-theme] rules in style.css from its theme table when it serves the page.
 const THEMES = [/*@themes-json*/];
+const FRAMES = [/*@frames-json*/]; // the frame styles (#426): html.fr-<id> in style.css
 let theme = '';
 try { theme = localStorage.getItem('theme') || ''; if (theme === 'dark') theme = 'charcoal'; } catch (e) {}
 function themeDef(id) { return THEMES.find(t => t.id === id) || (id === 'charcoal' ? { id, light: false } : id === 'light' ? { id, light: true } : null); }
@@ -361,6 +362,8 @@ function applyTheme() {
   }
   if (look.accent) { set('--accent', look.accent); set('--onaccent', textOn(look.accent)); set('--gold', mixHex(look.accent, '#000000', 0.35)); }
   root.classList.toggle('light', light); root.classList.toggle('dark', dark);
+  [...root.classList].filter(k => k.startsWith('fr-')).forEach(k => root.classList.remove(k));
+  if (look.frame && /^[a-z0-9-]+$/.test(look.frame)) root.classList.add('fr-' + look.frame);
 }
 function setTheme(t) { theme = t; try { localStorage.setItem('theme', t); } catch (e) {} applyTheme(); render(); }
 applyTheme();
@@ -380,7 +383,11 @@ function themeSwatches(current = theme, pick = 'setTheme', none = 'Auto') {
 // The Look card (#425): the character's theme and custom colors, saved on the sheet so they follow the player to any
 // device (and show on the DM's sheet). Each change sends all three.
 let lookOpen = false;
-function sendLook(part) { const c = sheet.character; send(Object.assign({op:'look', theme:'', accent:'', background:''}, c.look || {}, part)); }
+function sendLook(part) { const c = sheet.character; send(Object.assign({op:'look', theme:'', accent:'', background:'', frame:''}, c.look || {}, part)); }
+// The frame tiles: each a small box drawn in that frame.
+function frameTiles(current) {
+  return '<div class="frametiles">' + FRAMES.map(f => '<button class="frametile card' + (f.id ? ' fr-' + f.id : '') + (current === f.id ? ' on' : '') + '" title="' + esc(f.name) + '" onclick="sendLook({frame:\'' + f.id + '\'})"><span class="fit">' + esc(f.name) + '</span></button>').join('') + '</div>';
+}
 function lookCard(c) {
   const look = c.look || {}, t = themeDef(look.theme) || themeDef(theme) || THEMES[0] || {};
   const bg = look.background || t.bg || '#101215', accent = look.accent || t.accent || '#dcaa48';
@@ -389,6 +396,7 @@ function lookCard(c) {
   const low = contrast(accent, bg) < 3;
   return '<div class="card look"><h2>Look</h2><p class="muted small">How ' + esc(c.name) + '\'s sheet looks, on any device and on the DM\'s screen.</p>' +
     (THEMES.length ? '<div class="muted small">Theme</div>' + themeSwatches(look.theme || '', 'pickLookTheme', 'My device\'s theme') : '') +
+    (FRAMES.length ? '<div class="muted small">Frame</div>' + frameTiles(look.frame || '') : '') +
     color('accent', 'Accent', accent, !!look.accent) + color('background', 'Background', bg, !!look.background) +
     (low ? '<p class="warnline">The accent is hard to see on this background: pick a lighter or darker one.</p>' : '') + '</div>';
 }
