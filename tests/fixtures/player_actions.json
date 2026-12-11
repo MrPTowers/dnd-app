@@ -334,6 +334,22 @@
    false,
    false
   ],
+  "abilityOther": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "abilityOverride": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
   "senses": [],
   "settings": {
    "abilityCap": 20,
@@ -976,6 +992,37 @@
    "expect": {
     "spells.2.name": "Bless",
     "spells.2.prepared": true
+   }
+  },
+  {
+   "name": "a sheet edit sets an ability's Other modifier and Override score (#379)",
+   "steps": [
+    {
+     "op": "edit",
+     "character": {
+      "abilityOther": [
+       0,
+       2,
+       0,
+       0,
+       0,
+       0
+      ],
+      "abilityOverride": [
+       19,
+       0,
+       0,
+       0,
+       0,
+       40
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "abilityOther.1": 2,
+    "abilityOverride.0": 19,
+    "abilityOverride.5": 30
    }
   }
  ]

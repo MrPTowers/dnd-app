@@ -16,6 +16,20 @@
 
 namespace dnd {
 
+namespace {
+// The per-ability Other modifier and Override (#379): arrays of six, clamped.
+template <class Json>
+void readAbilityExtras(const Json& j, Character& c) {
+    const auto read6 = [&](const char* key, std::array<int, 6>& out, int lo, int hi) {
+        if (!j.contains(key) || !j[key].is_array() || j[key].size() != 6) return;
+        for (std::size_t i = 0; i < 6; ++i)
+            if (j[key][i].is_number()) out[i] = std::clamp(j[key][i].template get<int>(), lo, hi);
+    };
+    read6("abilityOther", c.abilityOther, -20, 20);
+    read6("abilityOverride", c.abilityOverride, 0, 30);
+}
+} // namespace
+
 static std::vector<Companion> companionsFromJson(const nlohmann::json& list);
 using nlohmann::json;
 
@@ -245,6 +259,8 @@ std::string characterToJson(const Character& c) {
         if (c.saveProficient[i]) saves.push_back(kAbilityKeys[i]);
     }
     j["abilities"] = abilities;
+    if (c.abilityOther != std::array<int, 6>{}) j["abilityOther"] = c.abilityOther;
+    if (c.abilityOverride != std::array<int, 6>{}) j["abilityOverride"] = c.abilityOverride;
     j["saveProficiencies"] = saves;
     nlohmann::ordered_json skills = nlohmann::ordered_json::object();
     for (const auto& [name, level] : c.skills) skills[name] = level;
@@ -433,6 +449,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
 
     if (j.contains("abilities") && j["abilities"].is_object())
         for (std::size_t i = 0; i < 6; ++i) read(j["abilities"], kAbilityKeys[i], c.abilities[i]);
+    readAbilityExtras(j, c);
     std::vector<std::string> saves;
     read(j, "saveProficiencies", saves);
     for (std::size_t i = 0; i < 6; ++i)

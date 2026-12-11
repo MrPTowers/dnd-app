@@ -56,10 +56,12 @@ int Character::score(Ability a) const {
         set = std::max(set, e.abilitySet[i]);
         bonus += e.abilityBonus[i];
     };
+    const bool beast = wildShape && i < 3;
+    if (!beast && abilityOverride[i] > 0) return std::clamp(abilityOverride[i], 1, 30);
     for (const auto& e : effects) apply(e);
     for (const auto& item : items)
         if (item.effect && item.equipped && (!item.needsAttunement || item.attuned)) apply(*item.effect);
-    return std::clamp(std::max(base + bonus, set), 1, 30);
+    return std::clamp(std::max(base + (beast ? 0 : abilityOther[i]) + bonus, set), 1, 30);
 }
 
 int Character::modifier(Ability a) const {

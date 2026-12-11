@@ -28,6 +28,20 @@
 
 namespace dnd {
 
+namespace {
+// The per-ability Other modifier and Override (#379): arrays of six, clamped.
+template <class Json>
+void readAbilityExtras(const Json& j, Character& c) {
+    const auto read6 = [&](const char* key, std::array<int, 6>& out, int lo, int hi) {
+        if (!j.contains(key) || !j[key].is_array() || j[key].size() != 6) return;
+        for (std::size_t i = 0; i < 6; ++i)
+            if (j[key][i].is_number()) out[i] = std::clamp(j[key][i].template get<int>(), lo, hi);
+    };
+    read6("abilityOther", c.abilityOther, -20, 20);
+    read6("abilityOverride", c.abilityOverride, 0, 30);
+}
+} // namespace
+
 // Snapshots (CharacterSnapshot): the folder for a character's snapshots ("" before it has a file), saving
 // one (the file name is the time and label; an empty time is now), listing them newest first with what changed since
 // each, and reading one back. compareCharacters says what differs: "Wizard 4 -> 5; added the spell Fireball".
@@ -125,6 +139,7 @@ void applySheetEdit(Character& c, const json& e) {
     if (e.contains("abilities") && e["abilities"].is_array() && e["abilities"].size() == 6)
         for (std::size_t i = 0; i < 6; ++i)
             if (e["abilities"][i].is_number()) c.abilities[i] = std::clamp(e["abilities"][i].get<int>(), 1, 30);
+    readAbilityExtras(e, c);
     if (e.contains("saveProficient") && e["saveProficient"].is_array() && e["saveProficient"].size() == 6)
         for (std::size_t i = 0; i < 6; ++i)
             if (e["saveProficient"][i].is_boolean()) c.saveProficient[i] = e["saveProficient"][i].get<bool>();
@@ -312,7 +327,9 @@ std::string describeChanges(const json& before, const json& after, std::vector<s
                                                                      {"saveNotes", "saving throw notes"},
                                                                      {"masteries", "weapon masteries"},
                                                                      {"origin", "what the species and background gave"},
-                                                                     {"spellSlotsUsed", "used spell slots"}};
+                                                                     {"spellSlotsUsed", "used spell slots"},
+                                                                     {"abilityOther", "ability score modifiers"},
+                                                                     {"abilityOverride", "ability score overrides"}};
             const auto w = words.find(key);
             parts.push_back("changed " + (w != words.end() ? w->second : key));
         }

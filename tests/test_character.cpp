@@ -779,3 +779,24 @@ TEST(record_asi_levels) {
     dnd::recordAsi(c, "Sorcerer", 12, "Alert", {}, false, "Always on the lookout.");
     CHECK(dnd::asiRecord(c, "Sorcerer", 12).feat == "Alert" && c.features.back().text == "Always on the lookout.");
 }
+
+// D&D Beyond's Other modifier adds to a score; an Override is the score whatever else applies (#379).
+TEST(ability_other_modifier_and_override) {
+    dnd::Character c;
+    c.abilities = {10, 14, 12, 8, 13, 15};
+    c.abilityOther[1] = 2;
+    CHECK(c.score(dnd::Dex) == 16);
+    dnd::CharacterEffect belt;
+    belt.abilityBonus[1] = 1;
+    c.effects.push_back(belt);
+    CHECK(c.score(dnd::Dex) == 17);
+    c.abilityOverride[1] = 12;
+    CHECK(c.score(dnd::Dex) == 12 && c.modifier(dnd::Dex) == 1);
+    c.abilityOverride[1] = 0;
+    CHECK(c.score(dnd::Dex) == 17);
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->abilityOther[1] == 2 && back->abilityOverride[1] == 0);
+    c.abilityOverride[5] = 19;
+    const auto back2 = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back2 && back2->abilityOverride[5] == 19 && back2->score(dnd::Cha) == 19);
+}

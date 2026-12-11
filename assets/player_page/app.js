@@ -119,7 +119,9 @@ function scoresNow(c) {
   for (const e of (c.effects || []).concat((c.items || []).filter(itemOn).map(it => it.effect)))
     for (let i = 0; i < 6; i++) { set[i] = Math.max(set[i], (e.abilitySet || [])[i] || 0); bonus[i] += (e.abilityBonus || [])[i] || 0; }
   const base = c.abilities.map((s, i) => c.wildShape && i < 3 ? c.wildShape.physical[i] : s); // a beast's STR, DEX, CON
-  return base.map((s, i) => Math.max(1, Math.min(30, Math.max(s + bonus[i], set[i]))));
+  // D&D Beyond's Other modifier and Override score (#379); a beast's physical scores ignore them.
+  const other = c.abilityOther || [], over = c.abilityOverride || [], beast = i => c.wildShape && i < 3;
+  return base.map((s, i) => !beast(i) && over[i] > 0 ? Math.min(30, over[i]) : Math.max(1, Math.min(30, Math.max(s + (beast(i) ? 0 : other[i] || 0) + bonus[i], set[i]))));
 }
 // Print / PDF: the sheet laid out for paper in a hidden frame, then the browser's print dialog (Save as PDF).
 // Snapshots: save the character as it is (the DM's app keeps it), and what changed since each one. The DM

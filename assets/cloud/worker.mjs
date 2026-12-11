@@ -18,7 +18,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 28; // 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 29; // 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -973,6 +973,12 @@ export function editSheet(c, e) {
   if (classes) c.classes = classes;
   if (Array.isArray(e.abilities) && e.abilities.length === 6)
     e.abilities.forEach((v, i) => { if (isInt(v)) c.abilities[i] = clamp(Math.trunc(v), 1, 30); });
+  for (const [k, lo, hi] of [['abilityOther', -20, 20], ['abilityOverride', 0, 30]])
+    if (Array.isArray(e[k]) && e[k].length === 6) {
+      const now = Array.isArray(c[k]) && c[k].length === 6 ? c[k].slice() : [0, 0, 0, 0, 0, 0];
+      e[k].forEach((v, i) => { if (typeof v === 'number' && isFinite(v)) now[i] = clamp(Math.trunc(v), lo, hi); });
+      c[k] = now;
+    }
   if (Array.isArray(e.saveProficient) && e.saveProficient.length === 6)
     e.saveProficient.forEach((v, i) => { if (typeof v === 'boolean') c.saveProficient[i] = v; });
   if (e.skills && typeof e.skills === 'object') {
