@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.15 - 2026-12-10
+
+- Battle map: two new buttons in the Encounter battle map's toolbar. **Close** puts the map away; it stays in the map list, and players stop seeing it. **Delete** asks first, then removes the saved map (its grid, tokens and fog). It also removes the picture the app copied for it under DnD Toolbox/Maps (from a Universal VTT import), unless another map uses that picture. An image you picked from elsewhere is yours and is never deleted. (#371)
+
 ## 0.47.14 - 2026-12-10
 
 - Music: right-click a track in **Frequently used** and choose **Remove from Frequently used** to take it out of that section. This unpins it and resets its play count, so it doesn't come straight back. It stays in your Music note and in its mood below. Plain Remove still takes it out of the note. (#370)
