@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.4 - 2026-12-10
+
+- A companion's or Wild Shape form's name opens its full stat block (traits, actions, bonus actions, reactions), in both apps. In the DM app it opens in a popup from the name; on the player page in the details side panel. Attacks stay rollable where they were. (#360)
+- Choosing a Wild Shape form shows each beast's stat block first: the DM app's form search has an info button on every beast, and on the player page "Turn into..." is now a list where each name opens its stat block, with a Turn into button beside it. (#360)
+
 ## 0.47.3 - 2026-12-10
 
 - The Encounter battle map prints at **1-inch squares** for the table: **Print...** on the map's toolbar makes a PDF tiled across Letter or A4 pages, with the margin you pick (a quarter inch to an inch) and crop marks if you want them. The panel says how many pages it takes before you save. (#336)

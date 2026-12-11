@@ -935,10 +935,31 @@ void CharactersTick() {
         dnd::PartySheet sheet{
             c.playerToken, "",
             dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling, conditionText, s.encumbrance, s.critDouble)};
+        // Stat blocks for the details panel (#360): companions and the Wild Shape form for everyone, the forms the
+        // Druid can take on the owner's page too. Markdown, cached by monster.
+        const auto statBlocks = [&](bool owner) {
+            nlohmann::json out = nlohmann::json::object();
+            const auto add = [&](const std::string& key) {
+                if (key.empty() || out.contains(key)) return;
+                auto cached = s.spellText.find("monster|" + key);
+                if (cached == s.spellText.end()) {
+                    const dnd::Monster* m = FindMonster(key);
+                    cached = s.spellText.emplace("monster|" + key, m ? dnd::monsterStatBlockMarkdown(*m) : "").first;
+                }
+                if (!cached->second.empty()) out[key] = cached->second;
+            };
+            for (const auto& m : c.companions) add(m.monster);
+            if (c.wildShape) add(c.wildShape->monster);
+            if (owner)
+                for (const auto& w : wildShapesFor(s, c)) add(w.monster);
+            return out.dump();
+        };
+        sheet.publicJson = dnd::withJsonField(sheet.publicJson, "statBlocks", statBlocks(false));
         if (!c.playerToken.empty())
-            sheet.ownerJson =
-                dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, s.xpLeveling, conditionText,
-                                     s.encumbrance, s.critDouble, itemData, wildShapesFor(s, c));
+            sheet.ownerJson = dnd::withJsonField(dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true,
+                                                                      s.xpLeveling, conditionText, s.encumbrance,
+                                                                      s.critDouble, itemData, wildShapesFor(s, c)),
+                                                 "statBlocks", statBlocks(true));
         if (!sheet.ownerJson.empty()) {
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "handouts", HandoutsPageJson(c.name));
             // Reference collections shared with this character (everyone's come with the Player View).

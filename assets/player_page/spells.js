@@ -59,7 +59,7 @@ function showDetails(kind, name, ed) {
 function closeDetails() { details = null; render(); }
 function detailsDrawer(c, d) {
   const k = details.kind, n = details.name;
-  const title = n.replace(/^(Ability|Save|Skill):/, '');
+  const title = k === 'monster' ? n.split('|')[0] : n.replace(/^(Ability|Save|Skill):/, '');
   let h = '<div class="drawer" id="drawer"><div class="head"><h2>' + esc(title) + '</h2><button class="link" onclick="closeDetails()" title="Close">×</button></div><div class="small">';
   const strip = t => (t || '').replace(/^---[\s\S]*?\n---\s*/, '');
   if (k === 'rule') {
@@ -83,6 +83,8 @@ function detailsDrawer(c, d) {
     }
     const t = strip(sheet.spellText[n]) || (s && s.text) || ''; // a homebrew spell: D&D Beyond's own details
     h += t ? md(t) : '<p class="muted">No details available.</p>';
+  } else if (k === 'monster') { // a companion's or Wild Shape form's stat block (#360)
+    h += md((sheet.statBlocks || {})[n] || '') || '<p class="muted">No stat block available.</p>';
   } else if (k === 'about') {
     for (const x of c.descriptions || []) h += '<h3>' + esc(x.title) + '</h3>' + md(x.text);
   } else if (k === 'feature') {

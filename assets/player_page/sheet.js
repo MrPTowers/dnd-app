@@ -393,20 +393,30 @@ function companionHp(i, delta) {
   if (delta < 0) { const t = Math.min(temp, -delta); temp -= t; hp = Math.max(0, hp + delta + t); } else hp = Math.min(m.maxHp, hp + delta);
   send({op:'companionHp', index:i, hp, tempHp:temp});
 }
+// A monster's name that opens its stat block in the details panel (#360), when the sheet has it.
+function monsterName(name, key) {
+  return key && (sheet.statBlocks || {})[key]
+    ? '<button class="link nm monster" title="See its stat block" onclick=\'showDetails("monster", ' + esc(JSON.stringify(key)) + ')\'>' + esc(name) + '</button>'
+    : esc(name);
+}
+let formsOpen = false; // the Wild Shape form list, kept open across renders
 function companions(c) {
   let h = '';
   const shapes = (sheet && sheet.wildShapes) || [];
   if (c.wildShape) {
     const w = c.wildShape;
-    h += '<h2>🐾 Wild Shape: ' + esc(w.name) + '</h2><p class="small">AC ' + w.armorClass + ' · ' + esc(w.speed) + ' · STR ' + w.physical[0] + ' DEX ' + w.physical[1] + ' CON ' + w.physical[2] +
+    h += '<h2>🐾 Wild Shape: ' + monsterName(w.name, w.monster) + '</h2><p class="small">AC ' + w.armorClass + ' · ' + esc(w.speed) + ' · STR ' + w.physical[0] + ' DEX ' + w.physical[1] + ' CON ' + w.physical[2] +
          (w.ownHp ? ' · form HP ' + w.hp + ' / ' + w.maxHp : '') + '</p>' + (own ? '<button onclick="send({op:\'wildShape\', end:true})">Revert</button>' : '');
   } else if (own && shapes.length) {
-    h += '<h2>Wild Shape</h2><select onchange="if (this.value !== \'\') send({op:\'wildShape\', form:sheet.wildShapes[+this.value]}); this.value=\'\'"><option value="">Turn into…</option>' +
-         shapes.map((w, i) => '<option value="' + i + '">' + esc(w.name) + ' (AC ' + w.armorClass + ', ' + w.maxHp + ' HP, ' + esc(w.speed) + ')</option>').join('') + '</select>';
+    // The forms the Druid can take, each with its stat block (#360) and a Turn into button.
+    h += '<h2>Wild Shape</h2><details class="item"' + (formsOpen ? ' open' : '') + ' ontoggle="formsOpen = this.open"><summary>Turn into… <span class="muted small">(' + shapes.length + ' forms)</span></summary>' +
+         '<div class="forms">' + shapes.map((w, i) => '<div class="row form"><span class="grow fit">' + monsterName(w.name, w.monster) +
+           ' <span class="muted small">AC ' + w.armorClass + ' · ' + w.maxHp + ' HP · ' + esc(w.speed) + '</span></span>' +
+           '<button onclick="send({op:\'wildShape\', form:sheet.wildShapes[' + i + ']})">Turn into</button></div>').join('') + '</div></details>';
   }
   (c.companions || []).forEach((m, i) => {
     const mod = s => Math.floor((s - 10) / 2), who = m.name + ': ';
-    h += '<h2>' + esc(m.name) + ' <span class="muted small">' + esc(m.kind) + ' · AC ' + m.armorClass + ' · ' + esc(m.speed) + '</span></h2>' +
+    h += '<h2>' + monsterName(m.name, m.monster) + ' <span class="muted small">' + esc(m.kind) + ' · AC ' + m.armorClass + ' · ' + esc(m.speed) + '</span></h2>' +
          '<div class="row"><b>' + m.hp + ' / ' + m.maxHp + ' HP</b>' + (m.tempHp ? ' <span class="muted">+' + m.tempHp + ' temp</span>' : '') +
          (own ? [-5, -1, 1, 5].map(d => '<button onclick="companionHp(' + i + ', ' + d + ')">' + (d > 0 ? '+' : '−') + Math.abs(d) + '</button>').join('') : '') + '</div>' +
          '<div class="row small">' + ABBR.map((n, k) => '<button class="link" onclick=\'rollCompanion(d20(' + mod(m.abilities[k]) + '), ' + esc(JSON.stringify(who + n + ' check')) + ')\'>' + n + ' ' + m.abilities[k] + ' (' + sign(mod(m.abilities[k])) + ')</button>').join(' ') + '</div>';
