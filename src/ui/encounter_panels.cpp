@@ -41,6 +41,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -177,57 +178,94 @@ void DrawCombatLog(EncounterPageState& s) {
 
 void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
     AddForm& f = s.form;
-    const float num = ImGui::GetFontSize() * 4.5f;
-    if (!ImGui::BeginTable("##addbar", 7, ImGuiTableFlags_SizingFixedFit)) return;
-    ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
-    for (int i = 0; i < 4; ++i) ImGui::TableSetupColumn("num", ImGuiTableColumnFlags_WidthFixed, num);
-    ImGui::TableSetupColumn("pc", ImGuiTableColumnFlags_WidthFixed);
-    ImGui::TableSetupColumn("add", ImGuiTableColumnFlags_WidthFixed);
+    const float em = ImGui::GetFontSize();
+    const float num = em * 4.5f;
+    const char* types[] = {ICON_FA_DRAGON " NPC", ICON_FA_USER " PC"};
+    const char* addLabel = ICON_FA_PLUS "  Add";
+    // One row when the name still gets 8 em beside the numbers, the type and Add; else two rows (narrow or zoomed
+    // in): the name, the type and Add, then the four numbers sharing the width.
+    const float cell = ImGui::GetStyle().CellPadding.x * 2;
+    const float oneRow = em * 8 + num * 4 + ui::SegmentedControlWidth(types, 2) + ui::ButtonWidth(addLabel) + cell * 7;
+    const bool twoRows = ImGui::GetContentRegionAvail().x < oneRow;
 
-    const char* labels[] = {"Name", "Init mod", "HP", "AC", f.isPlayer ? "" : "Quantity", "Type", ""};
-    ImGui::TableNextRow();
-    for (const char* label : labels) {
-        ImGui::TableNextColumn();
-        ui::SectionLabel(label);
-    }
-    ImGui::TableNextRow();
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    const bool enter =
-        ImGui::InputTextWithHint("##name", "Goblin, Elara, ...", &f.name, ImGuiInputTextFlags_EnterReturnsTrue);
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    ui::InputInt("##init", &f.initiativeModifier, 0);
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(-FLT_MIN);
+    bool enter = false;
     const bool hpOk = validHp(f.hp);
-    if (!hpOk) ImGui::PushStyleColor(ImGuiCol_FrameBg, ui::WithAlpha(palette().danger, 0.35f));
-    ImGui::InputText("##hp", &f.hp);
-    if (!hpOk) ImGui::PopStyleColor();
-    ui::Tooltip(hpOk ? "Hit points, or a formula like 7d8+14 rolled for each copy"
-                     : "Type a number or a dice formula like 7d8+14");
-    ImGui::TableNextColumn();
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    ui::InputInt("##ac", &f.armorClass, 0);
-    ImGui::TableNextColumn();
-    if (!f.isPlayer) {
+    const auto name = [&] {
         ImGui::SetNextItemWidth(-FLT_MIN);
-        ui::InputInt("##qty", &f.quantity, 0);
+        enter = ImGui::InputTextWithHint("##name", "Goblin, Elara, ...", &f.name, ImGuiInputTextFlags_EnterReturnsTrue);
+    };
+    const auto numbers = [&] {
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ui::InputInt("##init", &f.initiativeModifier, 0);
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (!hpOk) ImGui::PushStyleColor(ImGuiCol_FrameBg, ui::WithAlpha(palette().danger, 0.35f));
+        ImGui::InputText("##hp", &f.hp);
+        if (!hpOk) ImGui::PopStyleColor();
+        ui::Tooltip(hpOk ? "Hit points, or a formula like 7d8+14 rolled for each copy"
+                         : "Type a number or a dice formula like 7d8+14");
+        ImGui::TableNextColumn();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ui::InputInt("##ac", &f.armorClass, 0);
+        ImGui::TableNextColumn();
+        if (!f.isPlayer) {
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ui::InputInt("##qty", &f.quantity, 0);
+        }
+    };
+    const auto typeAndAdd = [&] {
+        ImGui::TableNextColumn();
+        int type = f.isPlayer ? 1 : 0;
+        if (ui::SegmentedControl("type", types, 2, &type)) f.isPlayer = type == 1;
+        ImGui::TableNextColumn();
+        ImGui::BeginDisabled(f.name.empty() || !hpOk);
+        if (ui::PrimaryButton(addLabel) || (enter && !f.name.empty() && hpOk)) {
+            addFromForm(s, ctx.rng);
+            ImGui::SetKeyboardFocusHere(-1);
+        }
+        ImGui::EndDisabled();
+    };
+    const auto labelRow = [](std::initializer_list<const char*> labels) {
+        ImGui::TableNextRow();
+        for (const char* label : labels) {
+            ImGui::TableNextColumn();
+            ui::SectionLabel(label);
+        }
+        ImGui::TableNextRow();
+    };
+    const char* qtyLabel = f.isPlayer ? "" : "Quantity";
+    if (!twoRows) {
+        if (!ImGui::BeginTable("##addbar", 7, ImGuiTableFlags_SizingFixedFit)) return;
+        ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
+        for (int i = 0; i < 4; ++i) ImGui::TableSetupColumn("num", ImGuiTableColumnFlags_WidthFixed, num);
+        ImGui::TableSetupColumn("pc", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("add", ImGuiTableColumnFlags_WidthFixed);
+        labelRow({"Name", "Init mod", "HP", "AC", qtyLabel, "Type", ""});
+        ImGui::TableNextColumn();
+        name();
+        numbers();
+        typeAndAdd();
+        ImGui::EndTable();
+    } else {
+        if (ImGui::BeginTable("##addbar_name", 3, ImGuiTableFlags_SizingFixedFit)) {
+            ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn("pc", ImGuiTableColumnFlags_WidthFixed);
+            ImGui::TableSetupColumn("add", ImGuiTableColumnFlags_WidthFixed);
+            labelRow({"Name", "Type", ""});
+            ImGui::TableNextColumn();
+            name();
+            typeAndAdd();
+            ImGui::EndTable();
+        }
+        if (ImGui::BeginTable("##addbar_numbers", 4, ImGuiTableFlags_SizingStretchSame)) {
+            labelRow({"Init mod", "HP", "AC", qtyLabel});
+            numbers();
+            ImGui::EndTable();
+        }
     }
     f.armorClass = std::max(0, f.armorClass);
     f.quantity = std::clamp(f.quantity, 1, 20);
-    ImGui::TableNextColumn();
-    int type = f.isPlayer ? 1 : 0;
-    const char* types[] = {ICON_FA_DRAGON " NPC", ICON_FA_USER " PC"};
-    if (ui::SegmentedControl("type", types, 2, &type)) f.isPlayer = type == 1;
-    ImGui::TableNextColumn();
-    ImGui::BeginDisabled(f.name.empty() || !hpOk);
-    if (ui::PrimaryButton(ICON_FA_PLUS "  Add") || (enter && !f.name.empty() && hpOk)) {
-        addFromForm(s, ctx.rng);
-        ImGui::SetKeyboardFocusHere(-1);
-    }
-    ImGui::EndDisabled();
-    ImGui::EndTable();
     // A requested open waits a couple of frames: windows created on the first frames take
     // focus, which would close the popup again.
     bool openNow = false;
@@ -240,7 +278,7 @@ void DrawAddBar(EncounterPageState& s, ToolContext& ctx) {
                 "filled in");
     DrawAddMonsterPopup(s, ctx);
     if (campaigns().active()) {
-        ImGui::SameLine();
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_LAYER_GROUP "  Add from template..."));
         if (ImGui::SmallButton(ICON_FA_LAYER_GROUP "  Add from template...")) ImGui::OpenPopup("add_template");
         ui::Tooltip("Encounter templates saved in this campaign");
         DrawTemplatePopup(s, ctx);
@@ -346,15 +384,15 @@ void DrawTurnBanner(EncounterPageState& s, ToolContext& ctx) {
     const bool empty = e.combatants().empty();
 
     if (!e.started()) {
-        ImGui::TextColored(p.textMuted, empty ? "Add combatants above, roll initiative, then start combat."
-                                              : "Roll initiative (or type it in), then start combat.");
+        ui::WrapText(p.textMuted, empty ? "Add combatants above, roll initiative, then start combat."
+                                        : "Roll initiative (or type it in), then start combat.");
         ImGui::BeginDisabled(empty);
         if (ui::Button(ICON_FA_DICE_D20 "  Roll initiative (all)")) e.rollInitiative(ctx.rng, true);
         ui::Tooltip("Rolls d20 + modifier for everyone and sorts");
-        ImGui::SameLine();
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_DICE_D20 "  Roll for NPCs only"));
         if (ui::Button(ICON_FA_DICE_D20 "  Roll for NPCs only")) e.rollInitiative(ctx.rng, false);
         ui::Tooltip("Keep the players' own rolls");
-        ImGui::SameLine();
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_PLAY "  Start combat"));
         if (ui::PrimaryButton(ICON_FA_PLAY "  Start combat")) {
             e.sortByInitiative();
             e.start();
