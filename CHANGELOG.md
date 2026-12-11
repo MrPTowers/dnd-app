@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.10 - 2026-12-10
+
+- Fixed attacks from features imported from D&D Beyond, such as the Soulknife's Psychic Blades. They came in with no to-hit and without the ability modifier on their damage. Now an attack from a feature gets its to-hit from its ability plus proficiency (Psychic Blades +8 for a DEX 20 rogue), and its damage adds the ability modifier when the feature's text says so ("1d6 plus the ability modifier you used"). A bonus-action attack never adds it: the second psychic blade is a plain 1d4. D&D Beyond gives the same data for attacks that don't add it, so the text decides; the Armorer's Lightning Launcher, for example, stays 1d6 lightning and only gains its to-hit. Save DCs that mention a modifier no longer leak it into the damage. Reimport a character from D&D Beyond to pick up the fix. (#366)
+- Fixed Monk weapons: with Martial Arts, a monk weapon (2014: shortswords and simple melee weapons that aren't two-handed or heavy; 2024: simple melee weapons and martial melee weapons with Light) uses Dexterity when it's better, and the Martial Arts die when it's bigger than the weapon's. This applies to D&D Beyond imports and to the starting weapons from the page's character builder. A level 5 Monk's Quarterstaff now reads +7, 1d6+4 rather than +2, 1d6-1. (#366)
+
 ## 0.47.9 - 2026-12-10
 
 - Spells: only prepared casters (Cleric, Druid, Paladin, Artificer) and Wizards add spells outside a level-up. On the player page's Manage spells, a known caster (Bard, Sorcerer, Warlock, Ranger, or a class without its own spell rules) no longer gets the class list or Learn buttons, and its known spells no longer have Delete: new spells, and the one swap, come with level-ups. Cantrips work the same way for every class: none are learned or deleted outside a level-up, so the class lists no longer show cantrips. Prepared casters still prepare and unprepare from their list, and Wizards still copy spells into their spellbook and remove them. The DM's app keeps Learn and Delete for every class, with a note (and a tooltip on Learn) that they're outside the rules. The app and the cloud refuse these changes from the page too ("you learn new spells on a level-up"). (#364)
