@@ -393,7 +393,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                 ImGui::TableNextColumn();
                 ui::FitTextColored(p.textMuted, row.time);
                 ImGui::TableNextColumn();
-                ui::FitTextColored(p.textMuted, row.range);
+                ui::FitTextColored(p.textMuted, dnd::spellRangeWithFeats(c, row.range, row.attack));
                 ImGui::TableNextColumn();
                 if (row.attack) {
                     if (ui::FramedButton(signedText(attack).c_str(), "##hit", em * 2.6f))

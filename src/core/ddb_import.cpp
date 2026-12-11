@@ -596,9 +596,11 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     // Speed, initiative, passive Perception.
     c.speed = jsonInt(field(field(field(d, "race"), "weightSpeeds"), "normal"), "walk", 30) + sumBonus("speed") +
               sumBonus("speed-walking");
-    if (const int bonus = sumBonus("initiative"); bonus != 0) c.initiativeOverride = c.initiative() + bonus;
+    // D&D Beyond's bonuses include feats (Alert, Observant): from the plain values, not ours with feats (#372).
+    if (const int bonus = sumBonus("initiative"); bonus != 0)
+        c.initiativeOverride = c.modifier(Dex) + (c.jackOfAllTrades ? prof / 2 : 0) + bonus;
     if (const int bonus = sumBonus("passive-perception"); bonus != 0)
-        c.passivePerceptionOverride = c.passivePerception() + bonus;
+        c.passivePerceptionOverride = 10 + c.skillBonus("Perception") + bonus;
 
     // Live state.
     c.deathSaveSuccesses = jsonInt(field(d, "deathSaves"), "successCount");

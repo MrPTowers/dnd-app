@@ -114,7 +114,9 @@ TEST(ddb_import_character) {
     // Chain mail 16 + shield 2 + attuned ring 1; the unequipped amulet's HP doesn't count.
     CHECK(c->armorClass == 19);
     CHECK(c->maxHp == 35 && c->hp == 30 && c->tempHp == 3); // 30 + CON 1 x 5
-    CHECK(c->speed == 30 && c->initiative() == 2 && c->passivePerception() == 16);
+    // Alert with no initiative modifier in this export: the feat adds its +5 (#372); a real export's modifier sets
+    // the override instead.
+    CHECK(c->speed == 30 && c->initiative() == 2 + 5 && c->passivePerception() == 16);
     CHECK(c->inspiration && c->deathSaveSuccesses == 2 && c->deathSaveFailures == 1);
     CHECK(c->conditions.size() == 2 && c->conditions[0] == "Poisoned" && c->conditions[1] == "Exhaustion 2");
     // Fighter (non-caster) + Wizard 2 -> 3 first-level slots, 2 used.

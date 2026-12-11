@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.16 - 2026-12-10
+
+- Feats now change the numbers on the sheet, in the DM app and on the player page (#372):
+  - **Spell Sniper:** spells that use a spell attack show the longer range. 2014 doubles it (Chill Touch 120 → 240 ft); 2024 adds 60 ft (to ranges of 10 ft or more). Touch and Self ranges don't change.
+  - **Alert:** adds +5 initiative (2014) or your proficiency bonus (2024).
+  - **Observant (2014):** adds +5 to passive Perception and passive Investigation.
+  - When a character's initiative or passive Perception was set by a D&D Beyond import, which already includes these feats, that number is kept as it is. Tenzin's and Caelum's saved sheets had lost their imported initiative, so their Alert now counts again. Elm's Observant now adds to passive Investigation, which the import never kept.
+- **Tough** (+2 max HP per level) and **Mobile / Speedy** (+10 ft speed) are applied when the feat is taken on the player page: in the character builder, at level up (Tough adds 2 more HP with each later level too), and in Manage character (dropping the feat or a level takes them back off). Characters imported from D&D Beyond keep D&D Beyond's HP and speed, which already include them. (#372)
+
 ## 0.47.15 - 2026-12-10
 
 - Battle map: two new buttons in the Encounter battle map's toolbar. **Close** puts the map away; it stays in the map list, and players stop seeing it. **Delete** asks first, then removes the saved map (its grid, tokens and fog). It also removes the picture the app copied for it under DnD Toolbox/Maps (from a Universal VTT import), unless another map uses that picture. An image you picked from elsewhere is yours and is never deleted. (#371)

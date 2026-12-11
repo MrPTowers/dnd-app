@@ -99,12 +99,17 @@ int Character::skillHalf(const std::string& skill) const {
 }
 
 int Character::initiative() const {
-    return initiativeOverride ? *initiativeOverride : modifier(Dex) + (jackOfAllTrades ? proficiencyBonus() / 2 : 0);
+    return initiativeOverride
+               ? *initiativeOverride
+               : modifier(Dex) + (jackOfAllTrades ? proficiencyBonus() / 2 : 0) + featInitiativeBonus(*this);
 }
 
 int Character::passivePerception() const {
-    return passivePerceptionOverride ? *passivePerceptionOverride : 10 + skillBonus("Perception");
+    return passivePerceptionOverride ? *passivePerceptionOverride
+                                     : 10 + skillBonus("Perception") + featPassiveBonus(*this);
 }
+
+int Character::passiveInvestigation() const { return 10 + skillBonus("Investigation") + featPassiveBonus(*this); }
 
 int Character::spellAttackBonus() const {
     for (std::size_t i = 0; i < kAbilityKeys.size(); ++i)
@@ -832,6 +837,27 @@ std::string spellCasterKind(const Character& c, const CharacterSpell& spell) {
     return c.classes.size() == 1 ? casterKind(c.classes.front().name) : "";
 }
 
+bool hasFeat(const Character& c, const std::string& feat) {
+    return std::any_of(c.features.begin(), c.features.end(),
+                       [&](const CharacterFeature& f) { return equalsIgnoreCase(trim(f.name), feat); });
+}
+
+int featInitiativeBonus(const Character& c) {
+    return hasFeat(c, "Alert") ? (c.edition == 2024 ? c.proficiencyBonus() : 5) : 0;
+}
+
+int featPassiveBonus(const Character& c) { return c.edition != 2024 && hasFeat(c, "Observant") ? 5 : 0; }
+
+std::string spellRangeWithFeats(const Character& c, const std::string& range, bool attack) {
+    if (!attack || !hasFeat(c, "Spell Sniper")) return range;
+    static const std::regex feet(R"(^\s*(\d+)\s*(feet|foot|ft\.?)(.*)$)", std::regex::icase);
+    std::smatch m;
+    if (!std::regex_match(range, m, feet)) return range;
+    const int ft = std::stoi(m[1].str());
+    if (c.edition == 2024 && ft < 10) return range;
+    return std::to_string(c.edition == 2024 ? ft + 60 : ft * 2) + " " + m[2].str() + m[3].str();
+}
+
 int preparedSpellCount(const std::string& className, int classLevel, int abilityModifier) {
     const std::string n = toLower(trim(className));
     int levelPart = classLevel;
@@ -948,9 +974,10 @@ std::map<std::string, std::string> sheetRules(const Character& c) {
                                 "\n\nWhat you notice without looking: the DM compares it with a hidden creature's "
                                 "Stealth or a trap's DC. Passive Insight " +
                                 std::to_string(10 + c.skillBonus("Insight")) + ", Passive Investigation " +
-                                std::to_string(10 + c.skillBonus("Investigation")) + ".";
-    out["Passive Investigation"] = "**Passive Investigation " + std::to_string(10 + c.skillBonus("Investigation")) +
-                                   "** (10 + Investigation " + sign(c.skillBonus("Investigation")) + ")" +
+                                std::to_string(c.passiveInvestigation()) + ".";
+    out["Passive Investigation"] = "**Passive Investigation " + std::to_string(c.passiveInvestigation()) +
+                                   "** (10 + Investigation " + sign(c.skillBonus("Investigation")) +
+                                   (featPassiveBonus(c) ? ", +5 Observant" : "") + ")" +
                                    "\n\nWhat you work out without searching: the DM may compare it with a hidden "
                                    "door's or a clue's DC when you're not actively looking.";
     out["Passive Insight"] = "**Passive Insight " + std::to_string(10 + c.skillBonus("Insight")) + "** (10 + Insight " +

@@ -366,7 +366,10 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                    {"uses", sp.uses},           {"used", sp.used},
                    {"shortRest", sp.shortRest}, {"resource", sp.resource},
                    {"edition", sp.edition}};
-        if (const auto it = spellText.find(sp.name); it != spellText.end()) addSpellInfo(spell, it->second);
+        if (const auto it = spellText.find(sp.name); it != spellText.end()) {
+            addSpellInfo(spell, it->second);
+            spell["range"] = spellRangeWithFeats(c, spell["range"].get<std::string>(), spell["attack"].get<bool>());
+        }
         if (!sp.text.empty()) spell["text"] = sp.text; // a homebrew spell's details from D&D Beyond
         character["spells"].push_back(spell);
     }

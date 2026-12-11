@@ -15,6 +15,7 @@ async function mngApply(label, change) {
   if (offlineNow) return showError('You\'re offline: changes are off until the connection is back.');
   const c = JSON.parse(JSON.stringify(sheet.character));
   if (change(c) === false) return;
+  featNumbers(sheet.character, c); // Tough, Mobile / Speedy taken, dropped or a level changed (#372)
   if (mng) mng.ab = null; // the abilities section starts again from the new sheet
   const e = JSON.parse(editedPart(c));
   for (const k of Object.keys(e.skills)) if (!e.skills[k]) delete e.skills[k];
@@ -254,7 +255,8 @@ function mngDownPlan(c, ci) {
   // Hit points: the snapshot's difference, else the average; the player can change it.
   const conBefore = mod(c.abilities[2]), conAfter = mod(c.abilities[2] + plan.d[2]);
   const conPart = (conBefore - conAfter) * total;
-  plan.hp = snap ? Math.max(0, c.maxHp - snap.maxHp) : Math.max(1, Math.floor(k.hitDie / 2) + 1 + conAfter) + conPart;
+  // Tough's 2 for the level is taken off by itself (featNumbers, #372), so not counted in the snapshot's difference.
+  plan.hp = snap ? Math.max(0, c.maxHp - snap.maxHp - (hasFeat(c, 'Tough') ? 2 : 0)) : Math.max(1, Math.floor(k.hitDie / 2) + 1 + conAfter) + conPart;
   // Limited uses: the snapshot's numbers, else the class table one level down; the level's own ones go.
   const t = (data && data.tables) || {};
   const norm = s => s.toLowerCase().replace(/\bpoints?\b/g, '').replace(/s\b/g, '').replace(/\s+/g, ' ').trim();
@@ -282,6 +284,7 @@ function mngDownPlan(c, ci) {
 }
 function mngStartDown(ci) { const p = mngDownPlan(sheet.character, ci); mng.down = {ci, hp:p.hp}; render(); }
 function mngDownPanel(c, ci) {
+  const tough = hasFeat(c, 'Tough') ? 2 : 0; // taken off by itself (featNumbers, #372)
   const p = mngDownPlan(c, ci), k = p.k;
   let h = '<div class="mng-down"><div class="mng-head">Level down: ' + esc(k.name) + ' ' + p.L + ' → ' + (p.L - 1) + (p.gone ? ' (the class goes)' : '') + '</div>';
   h += '<p class="muted small">' + (p.snap ? 'Worked out from the snapshot taken when you gained this level: what you added since stays.' :
@@ -295,8 +298,8 @@ function mngDownPanel(c, ci) {
   if (asi) h += '<div class="small"><b>Ability scores back:</b> ' + esc(asi.replace(/\+/g, '−')) + '</div>';
   h += list('Uses:', p.resources.map(r => c.resources[r.i].name + (r.to ? ' ' + c.resources[r.i].max + ' → ' + r.to : ' (goes)')));
   if (p.slots && p.slots.slots.join() !== c.slotsMax.join()) h += '<div class="small"><b>Spell slots:</b> ' + esc(c.slotsMax.filter(n => n).join('/') || 'none') + ' → ' + esc(p.slots.slots.filter(n => n).join('/') || 'none') + '</div>';
-  h += '<div class="row small" style="margin-top:6px"><span>Max HP to take away</span><input type="number" min="0" style="width:5em" value="' + mng.down.hp + '" oninput="mng.down.hp = Math.max(0, parseInt(this.value, 10) || 0); document.getElementById(\'mngHp\').textContent = Math.max(1, sheet.character.maxHp - mng.down.hp)">' +
-    '<span class="muted">' + (p.snap ? 'from the snapshot' : 'average d' + k.hitDie + ' + CON') + ': max HP ' + c.maxHp + ' → <span id="mngHp">' + Math.max(1, c.maxHp - mng.down.hp) + '</span></span></div>';
+  h += '<div class="row small" style="margin-top:6px"><span>Max HP to take away</span><input type="number" min="0" style="width:5em" value="' + mng.down.hp + '" oninput="mng.down.hp = Math.max(0, parseInt(this.value, 10) || 0); document.getElementById(\'mngHp\').textContent = Math.max(1, sheet.character.maxHp - mng.down.hp' + (tough ? ' - 2' : '') + ')">' +
+    '<span class="muted">' + (p.snap ? 'from the snapshot' : 'average d' + k.hitDie + ' + CON') + ': max HP ' + c.maxHp + ' → <span id="mngHp">' + Math.max(1, c.maxHp - mng.down.hp - tough) + '</span>' + (tough ? ' (Tough: 2 more)' : '') + '</span></div>';
   for (const n of p.notes) h += '<p class="muted small">' + esc(n) + '</p>';
   return h + '<div class="row" style="margin-top:8px"><span class="grow"></span><button onclick="mng.down = null; render()">Cancel</button><button class="primary" onclick="mngLevelDown(' + ci + ')">Level down</button></div></div>';
 }

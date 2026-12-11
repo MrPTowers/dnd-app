@@ -193,11 +193,26 @@ function derive(c) {
   });
   const ability = KEYS.indexOf(c.spellcastingAbility);
   const spellAttack = prof + (ability >= 0 ? modifiers[ability] : 0);
+  // Feats that change numbers (core featInitiativeBonus / featPassiveBonus, #372): Alert, Observant (2014).
+  const alert = hasFeat(c, 'Alert') ? (c.edition === 2024 ? prof : 5) : 0, observant = c.edition !== 2024 && hasFeat(c, 'Observant') ? 5 : 0;
   return {level, proficiency:prof, modifiers, skills, spellAttack, spellDc:8 + spellAttack,
     classLine:c.classes.map(k => k.name + (k.subclass ? ' (' + k.subclass + ')' : '') + ' ' + k.level).join(' / '),
     saves:modifiers.map((m, i) => m + (c.saveProficient[i] ? prof : 0)),
-    initiative:c.initiativeOverride != null ? c.initiativeOverride : modifiers[1] + half,
-    passivePerception:c.passivePerceptionOverride != null ? c.passivePerceptionOverride : 10 + skills[11].bonus};
+    initiative:c.initiativeOverride != null ? c.initiativeOverride : modifiers[1] + half + alert,
+    passivePerception:c.passivePerceptionOverride != null ? c.passivePerceptionOverride : 10 + skills[11].bonus + observant,
+    passiveInvestigation:10 + skills[8].bonus + observant};
+}
+// The character has a feature named `feat` (core hasFeat).
+function hasFeat(c, feat) { return (c.features || []).some(f => (f.name || '').trim().toLowerCase() === feat.toLowerCase()); }
+// Feats whose numbers are stored on the sheet (#372), applied when a feat is taken, dropped or a level changes on
+// the page: Tough (+2 max HP per level) and Mobile / Speedy (+10 ft speed). `old` is the sheet before (null for a
+// new character). D&D Beyond imports already have them in their numbers; only changes made here move them.
+function featNumbers(old, ch) {
+  const levels = x => (x.classes || []).reduce((n, k) => n + (k.level || 0), 0);
+  const tough = x => x && hasFeat(x, 'Tough') ? 2 * levels(x) : 0;
+  const fast = x => x && (hasFeat(x, 'Mobile') || hasFeat(x, 'Speedy')) ? 10 : 0;
+  ch.maxHp = Math.max(1, (ch.maxHp || 0) + tough(ch) - tough(old));
+  ch.speed = Math.max(0, (ch.speed || 0) + fast(ch) - fast(old));
 }
 function damageFormula(text) { const m = /^\s*([0-9]*d[0-9]+(\s*[+-]\s*[0-9]*d?[0-9]+)*)/.exec(text || ''); return m ? m[1].replace(/\s+/g, '') : ''; }
 
