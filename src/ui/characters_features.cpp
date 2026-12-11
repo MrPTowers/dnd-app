@@ -118,7 +118,7 @@ void DrawAsiLevels(SheetState& s, dnd::Character& c) {
                                      : r.feat.empty() ? inc
                                                       : r.feat + (inc.empty() ? "" : " (" + inc + ")");
             ImGui::AlignTextToFramePadding();
-            ui::FitTextColored(r.known ? p.text : p.warning, (id + ": " + what).c_str(),
+            ui::FitTextColored(r.known ? p.text : p.warning, (std::string(id).append(": ").append(what)).c_str(),
                                ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 6);
             if (!r.known) {
                 ui::FlowSameLine(ImGui::GetFontSize() * 5);

@@ -639,7 +639,6 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             ImGui::TableHeadersRow();
             for (std::size_t i : rows) {
                 auto& item = c.items[i];
-                const std::string oldName = item.name;
                 ImGui::PushID(static_cast<int>(i));
                 ImGui::TableNextRow();
                 bool changed = false;

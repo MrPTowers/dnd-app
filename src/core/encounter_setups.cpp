@@ -48,7 +48,7 @@ std::string newSetupId(const std::vector<EncounterSetup>& setups) {
 }
 
 std::string uniqueSetupName(const std::vector<EncounterSetup>& setups, const std::string& name) {
-    const std::string base = trim(name).empty() ? std::string("Encounter") : trim(name);
+    std::string base = trim(name).empty() ? std::string("Encounter") : trim(name);
     const auto taken = [&setups](const std::string& n) {
         return std::any_of(setups.begin(), setups.end(),
                            [&n](const EncounterSetup& s) { return toLower(s.name) == toLower(n); });

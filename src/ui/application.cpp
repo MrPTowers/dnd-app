@@ -642,7 +642,9 @@ void RenderUI() {
     DrawEncounterSetupsWindow(ctx);
     AppUpdateTick(ctx);
     ui::DrawConfirmDialog();
-    if (demoToastsFrame() > 0 && --demoToastsFrame() == 0) {
+    const bool demoDue = demoToastsFrame() == 1; // the frame the countdown reaches 0
+    if (demoToastsFrame() > 0) --demoToastsFrame();
+    if (demoDue) {
         Toast("Saved 11 spells", ToastKind::Success);
         Toast("Removed Goblin 2", ToastKind::Info, [] {});
         Toast("Couldn't open data/list.txt", ToastKind::Error);

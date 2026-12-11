@@ -154,7 +154,7 @@ std::string addWhisperLines(const std::string& noteText, const std::vector<std::
     if (block < 0) return appendToToolboxSection(noteText, "Whispers", lines);
     std::size_t end = all.size(); // the next heading after the block
     for (std::size_t i = static_cast<std::size_t>(block) + 1; i < all.size(); ++i)
-        if (all[i].rfind("#", 0) == 0) {
+        if (all[i].rfind('#', 0) == 0) {
             end = i;
             break;
         }

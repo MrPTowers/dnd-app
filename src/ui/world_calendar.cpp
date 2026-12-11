@@ -149,6 +149,7 @@ void workDowntimeDays(WorldPageState& s, int days) {
     const auto finished = dnd::workDowntime(s.downtime, days);
     if (s.downtime.empty()) return;
     std::vector<std::string> lines;
+    lines.reserve(finished.size());
     for (const std::size_t i : finished) lines.push_back(finishProject(s.downtime[i]));
     saveDowntime(s);
     if (!lines.empty()) AppendToSession("Downtime", lines);
@@ -656,8 +657,9 @@ void DrawMonthGrid(WorldPageState& s) {
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     for (int day = 1; day <= days; ++day) {
         const int cell = first + day - 1;
-        const ImVec2 a(origin.x + cellW * static_cast<float>(cell % cols) + 1,
-                       origin.y + headH + cellH * static_cast<float>(cell / cols) + 1);
+        const int row = cell / cols, col = cell % cols; // whole rows
+        const ImVec2 a(origin.x + cellW * static_cast<float>(col) + 1,
+                       origin.y + headH + cellH * static_cast<float>(row) + 1);
         const ImVec2 b(a.x + cellW - 2, a.y + cellH - 2);
         const bool today = atToday && day == s.now.day;
         const bool hot = hovered && mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y;
@@ -681,7 +683,7 @@ void DrawMonthGrid(WorldPageState& s) {
         if (hot) {
             const std::string date =
                 c.weekdayName(cell % cols) + ", " + c.months[static_cast<std::size_t>(s.gridMonth)].name + " " + number;
-            ui::ShowTooltip((date + (tip.empty() ? "" : "\n" + tip)).c_str());
+            ui::ShowTooltip((tip.empty() ? date : std::string(date).append("\n").append(tip)).c_str());
         }
     }
 }

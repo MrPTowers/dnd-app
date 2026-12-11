@@ -403,7 +403,8 @@ std::string cardsPdf(const std::vector<PrintCard>& cards) {
                 pdf.newPage();
                 slot = 0;
             }
-            const double left = kLeft + (slot % 3) * kCardW, top = kTop + (slot / 3) * kCardH;
+            const int row = slot / 3, col = slot % 3; // a 3 x 3 sheet
+            const double left = kLeft + col * kCardW, top = kTop + row * kCardH;
             ++slot;
             pdf.box(left, top, kCardW, kCardH, 0.4, 0.7); // cut line
             const double x = left + kPad;

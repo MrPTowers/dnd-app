@@ -112,7 +112,7 @@ std::string withNoteSection(const std::string& markdown, const std::string& head
     }
     const auto [begin, end] = sectionRange(lines, heading);
     if (begin != std::string::npos) {
-        if (!section.empty() && end < lines.size()) section.push_back(""); // a blank line before the next heading
+        if (!section.empty() && end < lines.size()) section.emplace_back(""); // a blank line before the next heading
         std::size_t to = end;
         // Removing it: take the blank lines before it too.
         std::size_t from = begin;
@@ -122,7 +122,7 @@ std::string withNoteSection(const std::string& markdown, const std::string& head
         lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(from), section.begin(), section.end());
     } else if (!section.empty()) {
         while (!lines.empty() && trim(lines.back()).empty()) lines.pop_back();
-        if (!lines.empty()) lines.push_back("");
+        if (!lines.empty()) lines.emplace_back("");
         lines.insert(lines.end(), section.begin(), section.end());
     }
     std::string out;

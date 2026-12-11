@@ -99,7 +99,7 @@ void DrawWhispersWindow() {
     for (const auto& n : names) {
         const int unread = dnd::unreadWhispers(w, n, true);
         const std::string label = unread ? n + " (" + std::to_string(unread) + ")" : n;
-        if (ui::FitSelectable(label + "##" + n, st.thread == n)) {
+        if (ui::FitSelectable(std::string(label).append("##").append(n), st.thread == n)) {
             st.thread = n;
             st.scrollDown = st.focusInput = true;
         }

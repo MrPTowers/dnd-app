@@ -100,7 +100,7 @@ std::string newCollectionId(const std::vector<Collection>& collections) {
 }
 
 std::string uniqueCollectionName(const std::vector<Collection>& collections, const std::string& rawName) {
-    const std::string name = trim(rawName).empty() ? std::string("Collection") : trim(rawName);
+    std::string name = trim(rawName).empty() ? std::string("Collection") : trim(rawName);
     auto taken = [&collections](const std::string& n) {
         return std::any_of(collections.begin(), collections.end(),
                            [&n](const Collection& c) { return equalsIgnoreCase(c.name, n); });
