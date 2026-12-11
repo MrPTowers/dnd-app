@@ -14,7 +14,7 @@ html.light { --bg:#e4e7ec; --surface:#f2f4f7; --raised:#ffffff; --text:#1c2026; 
         --ok:#228050; --warn:#a86608; --bad:#be382c; --line:#ced3db; --frame:#c3c9d2; --gold:#b08a3e; --head:#ffffff;
         --onaccent:#fffcf4; --bar:rgba(228,231,236,.97); color-scheme:light; }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 Inter, system-ui, sans-serif; }
+body { margin:0; background:var(--bg); color:var(--text); font:calc(15px * var(--text-scale, 1))/1.5 Inter, system-ui, sans-serif; }
 main { max-width:60em; margin:0 auto; padding:var(--space-4) 22px 7em; }
 h1 { font-family:var(--title); color:var(--accent); margin:.1em 0 0; font-size:1.9em; }
 h2 { font-size:.8em; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:1.6em 0 .6em; }
@@ -202,6 +202,9 @@ h2 .monster { font:inherit; text-transform:inherit; letter-spacing:inherit; colo
 .forms .form { border-top:1px solid var(--line); padding:4px 0; }
 .offline-banner { border:2px solid var(--warn); color:var(--warn); font-weight:600; text-align:center; }
 .shown .install { margin-left:auto; }
+.shown .aa { font-weight:700; margin-left:auto; } .shown .install ~ .aa { margin-left:0; }
+.aapanel .seg { display:flex; flex-wrap:wrap; gap:var(--space-1); } .aapanel .seg button { border-radius:999px; }
+.aapanel .seg button.on { background:var(--accent); color:var(--onaccent); border-color:var(--accent); }
 .install-help p { margin:4px 0 8px; }
 body.offline #diceSide button { pointer-events:none; opacity:.5; }
 .att { border:1px solid var(--line); border-radius:8px; padding:6px 10px; margin:6px 0; } h3.atth { font-size:1em; margin:12px 0 4px; }
@@ -255,7 +258,7 @@ table.spells button { padding:6px 9px; }
   .card { padding:10px; }
   h1 { font-size:1.4em; }
   .pickbox .opt { margin:4px 4px 0 0; }
-  textarea { font-size:16px; } input, select { font-size:16px; } /* no zoom on focus (iOS) */
+  textarea { font-size:max(16px, 1em); } input, select { font-size:max(16px, 1em); } /* no zoom on focus (iOS) */
 }
 .ro .item button { pointer-events:none; }
 .ro table button.link { pointer-events:auto; }

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.51.2 - 2026-12-11
+
+- The player page has an **Aa** button at the end of the top tabs. It opens a display panel with the text size: Small, Normal, Large and Extra large (90, 100, 115 and 130%), each button shown in its own size. As decided, it's saved on each device, so a phone can read larger than the laptop. Everything on the page grows with it, and text boxes never drop below the size that stops phones from zooming in when you tap them. The panel will also hold the reduced-motion and colorblind switches. (#407)
+
 ## 0.51.1 - 2026-12-11
 
 - **Zoom.** Ctrl + and Ctrl - zoom the whole app in and out, text and every size together (buttons, spacing, cards), and Ctrl 0 goes back to 100%. The keypad's + and - work too. As you decided, the steps are 80, 90, 100, 110, 125 and 150%, and the zoom is saved. In Settings it replaces the old Text size slider with a row of the same steps, and your old text size carries over as your starting zoom. A short note shows the new zoom each time. Ctrl 0 used to open the tenth sidebar page (Quick Tools); that page now has no key by default, and you can give it one in Settings → Shortcuts. Every page was checked at 80% and 150%. The fixes:
