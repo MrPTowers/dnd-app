@@ -564,7 +564,13 @@ bool SegmentedControl(const char* id, const char* const labels[], int count, int
     // Tight between segments, the usual gap below (a 0 here left no room before the next row).
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, ImGui::GetStyle().ItemSpacing.y));
     for (int i = 0; i < count; ++i) {
-        if (i > 0) ImGui::SameLine();
+        // Sized to their labels, the segments go on to a new line when the row is full (zoomed in, a narrow window).
+        if (i > 0) {
+            if (segment > 0.0f)
+                ImGui::SameLine();
+            else
+                FlowSameLine(ButtonWidth(labels[i]));
+        }
         const bool selected = *index == i;
         const ImVec4 idle = ImGui::GetStyleColorVec4(ImGuiCol_Button);
         const ImVec4 hover = ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered);

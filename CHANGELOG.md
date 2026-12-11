@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.8 - 2026-12-11
+
+- Button switches like the Ability scores tool's Method (Bounded total, 4d6 drop lowest, Point buy, Standard array) continue on a new line when the row is full, instead of running off the edge at 150%. (#421)
+
 ## 0.52.7 - 2026-12-11
 
 - The NPC generator's controls (ancestry, gender, Generate NPC, Clear) and the Create NPC Tables note button wrap to a new line when the row is full. At 150%, Generate NPC used to run off the edge. (#420)

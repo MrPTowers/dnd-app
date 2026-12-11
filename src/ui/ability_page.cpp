@@ -157,7 +157,7 @@ void DrawControls(ToolContext& ctx, AbilityPageState& s) {
             s.hasResult = false;
         }
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_CIRCLE_QUESTION).x);
     static const char* help[] = {
         "Six scores from 3 to 18, re-rolled until their total lands in the chosen range.",
         "For each score roll four d6 and drop the lowest die (the standard method).",
