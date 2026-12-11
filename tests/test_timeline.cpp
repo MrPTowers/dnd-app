@@ -4,7 +4,7 @@
 namespace {
 dnd::Calendar calendar() {
     dnd::Calendar c;
-    for (const char* m : {"Mutal", "Shilmere", "Arcanus", "Kholm"}) c.months.push_back({m, "", 28, ""});
+    for (const char* m : {"Mutal", "Shilmere", "Arcanus", "Kholm"}) c.months.push_back({m, "", 28, "", "", ""});
     return c;
 }
 // The shape of the real Timeline note, with made-up text.

@@ -64,6 +64,9 @@ struct WorldPageState {
     bool autoSeason = true;
     bool editCalendar = false;
     std::vector<std::string> weekdayEdit;
+    dnd::Calendar calendarEdit; // the calendar editor's copy (#401)
+    int calendarEditTab = 0;    // a tab to open on (2 = Holidays)
+    std::string holidayDate, holidayName, holidayRegion, newRegion;
     bool timerRunning = false;
     double timerStartedAt = 0, timerElapsed = 0;
     bool sessionStarted = false;

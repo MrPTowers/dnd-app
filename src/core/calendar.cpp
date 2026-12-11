@@ -87,7 +87,7 @@ Calendar parseCalendarNote(const std::string& markdown) {
     const Note note = Note::parse(markdown);
     std::string section;
     int daysPerMonth = 0, weekLength = 0;
-    std::vector<std::string> monthItems;
+    std::vector<std::string> monthItems, holidayLines;
     for (const auto& line : lines(note.body)) {
         const std::string t = trim(line);
         if (t.rfind("# ", 0) == 0 && section.empty() && c.name == "Calendar") c.name = trim(t.substr(2));
@@ -102,6 +102,7 @@ Calendar parseCalendarNote(const std::string& markdown) {
         if (section.rfind("season", 0) == 0 && listed && !item.empty()) c.seasons.push_back(item);
         if (section.rfind("month", 0) == 0 && listed && !item.empty()) monthItems.push_back(item);
         if ((section.rfind("day", 0) == 0 || section.rfind("week", 0) == 0) && listed) c.weekdays.push_back(item);
+        if (section.rfind("holiday", 0) == 0) holidayLines.push_back(line);
     }
     for (const auto& item : monthItems) {
         CalendarMonth m;
@@ -119,16 +120,233 @@ Calendar parseCalendarNote(const std::string& markdown) {
             m.name = trim(rest.substr(0, space));
             rest = space == std::string::npos ? "" : rest.substr(space);
         }
-        // Remaining tokens: "*** Sum" -> season code is the last word.
-        std::istringstream words(rest);
-        std::string word, last;
-        while (words >> word)
-            if (word.find_first_not_of('*') != std::string::npos) last = word;
-        m.season = seasonFor(last, c.seasons);
+        // Remaining tokens: "*** Sum" -> the season code is the last word that names a season; "- 30 days" sets
+        // this month's length; anything else is kept as written.
+        std::vector<std::string> words;
+        {
+            std::istringstream in(rest);
+            for (std::string w; in >> w;) words.push_back(w);
+        }
+        for (std::size_t w = 0; w + 1 < words.size(); ++w)
+            if (!words[w].empty() && std::all_of(words[w].begin(), words[w].end(), ::isdigit) &&
+                toLower(words[w + 1]).rfind("day", 0) == 0) {
+                m.days = std::clamp(std::stoi(words[w]), 1, 999);
+                words.erase(words.begin() + static_cast<long>(w), words.begin() + static_cast<long>(w) + 2);
+                if (w > 0 && words[w - 1] == "-") words.erase(words.begin() + static_cast<long>(w) - 1);
+                break;
+            }
+        if (!words.empty() && words.back().find_first_not_of('*') != std::string::npos) {
+            m.season = seasonFor(words.back(), c.seasons);
+            if (!m.season.empty()) {
+                m.seasonCode = words.back();
+                words.pop_back();
+            }
+        }
+        for (const auto& w : words) m.marks += (m.marks.empty() ? "" : " ") + w;
         if (!m.name.empty()) c.months.push_back(std::move(m));
     }
     if (weekLength > 0) c.weekdays.resize(static_cast<std::size_t>(weekLength));
+    // Holidays: an undated top-level bullet is a region; a dated bullet ("Celis 14: Festival") is a holiday in the
+    // region above it.
+    std::string region;
+    for (const auto& line : holidayLines) {
+        const std::string t = trim(line);
+        if (t.size() < 2 || (t[0] != '-' && t[0] != '*')) continue;
+        const std::string item = trim(t.substr(1));
+        const bool top = !line.empty() && line[0] != ' ' && line[0] != '\t';
+        if (item.empty()) continue;
+        std::size_t split = item.find(':');
+        if (split == std::string::npos) split = item.find(" - ");
+        Holiday h;
+        if (split != std::string::npos && parseHolidayDate(item.substr(0, split), c, h)) {
+            h.name = trim(item.substr(split + (item[split] == ':' ? 1 : 3)));
+            h.region = top ? "" : region;
+            c.holidays.push_back(h);
+        } else if (top) {
+            region = item;
+            c.holidayRegions.push_back(region);
+        }
+    }
     return c;
+}
+
+bool parseHolidayDate(const std::string& text, const Calendar& c, Holiday& out) {
+    const std::string t = toLower(trim(text));
+    int month = -1;
+    std::size_t at = std::string::npos, length = 0;
+    for (std::size_t m = 0; m < c.months.size(); ++m) {
+        const std::string name = toLower(c.months[m].name);
+        const auto pos = t.find(name);
+        if (!name.empty() && pos != std::string::npos && name.size() > length) {
+            month = static_cast<int>(m);
+            at = pos;
+            length = name.size();
+        }
+    }
+    if (month < 0) return false;
+    // The numbers around the name: "Celis 14", "Kholm 20-22", "14th of Celis".
+    const std::string rest = t.substr(0, at) + " " + t.substr(at + length);
+    std::vector<int> numbers;
+    for (std::size_t i = 0; i < rest.size();) {
+        if (std::isdigit(static_cast<unsigned char>(rest[i]))) {
+            std::size_t j = i;
+            while (j < rest.size() && std::isdigit(static_cast<unsigned char>(rest[j]))) ++j;
+            numbers.push_back(std::stoi(rest.substr(i, std::min<std::size_t>(j - i, 6))));
+            i = j;
+        } else {
+            ++i;
+        }
+    }
+    const int days = c.months[static_cast<std::size_t>(month)].days;
+    if (numbers.empty() || numbers.size() > 2 || numbers[0] < 1 || numbers[0] > days) return false;
+    out.month = month;
+    out.day = numbers[0];
+    out.endDay = numbers.size() == 2 && numbers[1] > numbers[0] && numbers[1] <= days ? numbers[1] : 0;
+    return true;
+}
+
+std::string formatHolidayDate(const Holiday& h, const Calendar& c) {
+    const std::string month = h.month >= 0 && h.month < static_cast<int>(c.months.size())
+                                  ? c.months[static_cast<std::size_t>(h.month)].name
+                                  : "?";
+    return month + " " + std::to_string(h.day) + (h.endDay > h.day ? "-" + std::to_string(h.endDay) : "");
+}
+
+std::vector<WorldEvent> holidayEvents(const Calendar& c) {
+    std::vector<WorldEvent> out;
+    for (const auto& h : c.holidays) {
+        const std::string text = h.name + (h.region.empty() ? "" : " (" + h.region + ")");
+        for (int d = h.day; d <= std::max(h.day, h.endDay); ++d) out.push_back({0, h.month, d, text});
+    }
+    return out;
+}
+
+namespace {
+
+// The note with the body of the section whose heading starts with `key` replaced by `body` (added at the end
+// when there's no such section).
+std::string replaceSection(const std::string& markdown, const std::string& key, const std::string& heading,
+                           const std::vector<std::string>& body) {
+    const auto all = lines(markdown);
+    std::vector<std::string> out;
+    bool found = false;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        out.push_back(all[i]);
+        if (found || headingOf(all[i]).rfind(key, 0) != 0) continue;
+        found = true;
+        std::size_t end = i + 1;
+        while (end < all.size() && headingOf(all[end]).empty()) ++end;
+        out.emplace_back("");
+        out.insert(out.end(), body.begin(), body.end());
+        if (end < all.size()) out.emplace_back("");
+        i = end - 1;
+    }
+    if (!found) {
+        while (!out.empty() && trim(out.back()).empty()) out.pop_back();
+        out.emplace_back("");
+        out.push_back(heading);
+        out.emplace_back("");
+        out.insert(out.end(), body.begin(), body.end());
+    }
+    std::string text;
+    for (const auto& l : out) text += l + "\n";
+    return text;
+}
+
+} // namespace
+
+std::string calendarNoteWithMonths(const std::string& markdown, const Calendar& c) {
+    bool same = true;
+    for (const auto& m : c.months) same = same && m.days == c.months.front().days;
+    const auto all = lines(markdown);
+    std::vector<std::string> out;
+    bool inMonths = false, written = false, sawMonths = false;
+    auto writeList = [&] {
+        for (std::size_t i = 0; i < c.months.size(); ++i) {
+            const auto& m = c.months[i];
+            // The season as it was written when it's the same season, else its name.
+            const std::string code =
+                m.season.empty()
+                    ? ""
+                    : (!m.seasonCode.empty() && seasonFor(m.seasonCode, c.seasons) == m.season ? m.seasonCode
+                                                                                               : m.season);
+            std::string line = std::to_string(i + 1) + ". " + trim(m.name);
+            if (!trim(m.note).empty()) line += " (" + trim(m.note) + ")";
+            if (!trim(m.marks).empty()) line += " " + trim(m.marks);
+            if (!code.empty()) line += " " + code;
+            if (!same) line += " - " + std::to_string(m.days) + " days";
+            out.push_back(line);
+        }
+        written = true;
+    };
+    for (const auto& line : all) {
+        const std::string h = headingOf(line);
+        if (!h.empty()) {
+            if (inMonths && !written) writeList();
+            inMonths = h.rfind("month", 0) == 0;
+            sawMonths = sawMonths || inMonths;
+            out.push_back(line);
+            continue;
+        }
+        std::string item;
+        if (inMonths && numberedItem(line, item)) {
+            if (!written) writeList();
+            continue;
+        }
+        // "13 months, 28 days each ...": the numbers follow the list.
+        if (inMonths && numberBefore(line, "days each") > 0 && !c.months.empty()) {
+            std::string l = line;
+            const std::string lower = toLower(l);
+            const auto daysAt = lower.find("days each");
+            std::size_t end = daysAt;
+            while (end > 0 && l[end - 1] == ' ') --end;
+            std::size_t start = end;
+            while (start > 0 && std::isdigit(static_cast<unsigned char>(l[start - 1]))) --start;
+            if (same) l = l.substr(0, start) + std::to_string(c.months.front().days) + l.substr(end);
+            const auto monthsAt = toLower(l).find(" months");
+            if (monthsAt != std::string::npos) {
+                std::size_t ms = monthsAt;
+                while (ms > 0 && std::isdigit(static_cast<unsigned char>(l[ms - 1]))) --ms;
+                if (ms < monthsAt) l = l.substr(0, ms) + std::to_string(c.months.size()) + l.substr(monthsAt);
+            }
+            out.push_back(l);
+            continue;
+        }
+        out.push_back(line);
+    }
+    if (inMonths && !written) writeList();
+    std::string text;
+    for (const auto& l : out) text += l + "\n";
+    if (!sawMonths) {
+        std::vector<std::string> body{std::to_string(c.months.size()) + " months, " +
+                                          std::to_string(c.months.empty() ? 30 : c.months.front().days) + " days each",
+                                      ""};
+        out.clear();
+        writeList();
+        body.insert(body.end(), out.begin(), out.end());
+        return replaceSection(markdown, "month", "## Months", body);
+    }
+    if (!markdown.empty() && markdown.back() != '\n' && !text.empty()) text.pop_back();
+    return text;
+}
+
+std::string calendarNoteWithHolidays(const std::string& markdown, const Calendar& c) {
+    std::vector<std::string> body;
+    std::vector<std::string> regions = c.holidayRegions;
+    for (const auto& h : c.holidays)
+        if (!h.region.empty() && std::find(regions.begin(), regions.end(), h.region) == regions.end())
+            regions.push_back(h.region);
+    const auto line = [&](const Holiday& h) { return formatHolidayDate(h, c) + ": " + trim(h.name); };
+    for (const auto& h : c.holidays)
+        if (h.region.empty()) body.push_back("- " + line(h));
+    for (const auto& r : regions) {
+        body.push_back("- " + r);
+        for (const auto& h : c.holidays)
+            if (h.region == r) body.push_back("\t- " + line(h));
+    }
+    std::string text = replaceSection(markdown, "holiday", "## Holidays", body);
+    if (!markdown.empty() && markdown.back() != '\n' && !text.empty()) text.pop_back();
+    return text;
 }
 
 std::string calendarNoteWithWeekdays(const std::string& markdown, const std::vector<std::string>& weekdays) {

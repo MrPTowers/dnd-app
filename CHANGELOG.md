@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.50.4 - 2026-12-11
+
+- Holidays come from the calendar note's "## Holidays" section, grouped by region as Sagar's note already is: a region bullet ("- Continental") with its holidays under it ("Celis 14: Festival of Light", or a range like "Kholm 20-22: The Long Market"; "3rd of Mutal" works too). They show in the upcoming events and are announced when the clock passes them, like the world's events. The pencil beside the date now opens a **Calendar** editor with three tabs, and saves into the note's own sections without touching the rest (Seasons, Zodiacs and so on):
+  - **Months**: name, note ("Loa month"), days and season; reorder, add and remove.
+  - **Weekdays**: how many and their names.
+  - **Holidays**: by region; add a holiday or a region, remove either.
+  The month lines keep what you wrote, the "***" marks and season codes like "Spr" included. When every month is the same length, the "13 months, 28 days each" line is updated; a month of its own length ends in "- 30 days". The holidays section is only rewritten when holidays change, and then the empty "- " placeholders under regions are dropped. Sagar's calendar only: no presets, no moons. (#401)
+
 ## 0.50.3 - 2026-12-11
 
 - The Session page's Tonight card has an **Add to timeline** button, so moments go into the world's history when you ask for it, as you wanted. It opens a small box with today's in-game date and a party name, then you write what happened. Each line you write becomes its own entry. The entry goes under that date in the Timeline note, inside the party's group, all in the note's own style: as dated bullets if you keep it loose, or as "### date" headings once it's tidied. The date and the party group are created when they're missing, and dates stay in order. The party name starts as the campaign's name; once you change it (to "Party 1", say), the campaign remembers it. Leave it blank for something that happened to the whole world. If there's no Timeline note yet, one is made beside the calendar note. (#400)

@@ -121,3 +121,57 @@ TEST(calendar_quest_deadline) {
     const auto yearly = dnd::questDeadline("Tax", "deadline: Mutal 1", c);
     CHECK(yearly && yearly->year == 0 && yearly->month == 0);
 }
+
+TEST(calendar_holidays_by_region) {
+    const std::string note = std::string(kCelecian) +
+                             "5. \n6. \n7. \n\n## Holidays\n\n- Continental\n\t- Celis 14: Festival of "
+                             "Light\n\t- Kholm 20-22: The Long Market\n- Drester\n\t- \n- Adria\n"
+                             "\t- 3rd of Mutal - First Frost\n\n## Zodiacs\n\nStars\n";
+    const auto c = dnd::parseCalendarNote(note);
+    CHECK(c.holidayRegions == std::vector<std::string>({"Continental", "Drester", "Adria"}));
+    CHECK(c.holidays.size() == 3);
+    CHECK(c.holidays[0].region == "Continental" && c.holidays[0].name == "Festival of Light" &&
+          c.holidays[0].month == 4 && c.holidays[0].day == 14 && c.holidays[0].endDay == 0);
+    CHECK(c.holidays[1].day == 20 && c.holidays[1].endDay == 22 &&
+          dnd::formatHolidayDate(c.holidays[1], c) == "Kholm 20-22");
+    CHECK(c.holidays[2].region == "Adria" && c.holidays[2].name == "First Frost" && c.holidays[2].day == 3);
+    const auto events = dnd::holidayEvents(c);
+    CHECK(events.size() == 5 && events[1].text == "The Long Market (Continental)" && events[3].day == 22);
+    // Written back grouped by region; the rest of the note is untouched.
+    auto edited = c;
+    edited.holidays.push_back({"Drester", "Harvest", 8, 1, 0});
+    const std::string out = dnd::calendarNoteWithHolidays(note, edited);
+    CHECK(out.find("## Holidays\n\n- Continental\n\t- Celis 14: Festival of Light\n\t- Kholm 20-22: The Long Market\n"
+                   "- Drester\n\t- Platinus 1: Harvest\n- Adria\n\t- Mutal 3: First Frost\n\n## Zodiacs\n\nStars\n") !=
+          std::string::npos);
+    CHECK(out.rfind(std::string(kCelecian), 0) == 0);
+    CHECK(dnd::parseCalendarNote(out).holidays.size() == 4);
+    // No section yet: added at the end.
+    CHECK(dnd::calendarNoteWithHolidays("# Cal\n", edited).find("\n## Holidays\n\n- Continental\n") !=
+          std::string::npos);
+}
+
+TEST(calendar_months_written_back) {
+    const auto c = dnd::parseCalendarNote(kCelecian);
+    CHECK(c.months[4].marks == "***" && c.months[4].seasonCode == "Sum" && c.months[4].season == "Summer");
+    // Unchanged: the same note.
+    CHECK(dnd::calendarNoteWithMonths(kCelecian, c) == kCelecian);
+    auto edited = c;
+    edited.months[1].name = "Shilmar";
+    edited.months[1].season = "Monsoon"; // a new season: written by name
+    edited.months[2].days = 30;          // one month longer: each gets its own length
+    const std::string out = dnd::calendarNoteWithMonths(kCelecian, edited);
+    CHECK(out.find("2. Shilmar (Lithmir month) Monsoon - 28 days\n3. Arcanus (Vorel month) Spr - 30 days\n") !=
+          std::string::npos);
+    CHECK(out.find("5. Celis (Celica month) *** Sum - 28 days\n") != std::string::npos);
+    const auto back = dnd::parseCalendarNote(out);
+    CHECK(back.months[2].days == 30 && back.months[3].days == 28 && back.months[1].season == "Monsoon" &&
+          back.months[4].marks == "***");
+    CHECK(dnd::calendarNoteWithMonths(out, back) == out);
+    // All the same length again: the "N days each" line changes.
+    for (auto& m : edited.months) m.days = 30;
+    edited.months.pop_back();
+    const std::string even = dnd::calendarNoteWithMonths(kCelecian, edited);
+    CHECK(even.find("12 months, 30 days each separated into 4 weeks") != std::string::npos);
+    CHECK(even.find(" - 30 days") == std::string::npos && dnd::parseCalendarNote(even).months.size() == 12);
+}
