@@ -115,6 +115,7 @@ void DrawNotesPage(ToolContext& ctx);
 void DrawDicePage(ToolContext& ctx);
 // Shows a vault note (path relative to the vault) on the Notes page.
 void OpenNoteInBrowser(ToolContext& ctx, const std::string& path);
+void SelectRelationsNote(const std::string& title); // the NPC graph's side panel on that note (#397)
 // Back / forward navigation: the note open on the Notes page ("" = none) and showing one
 // without switching pages.
 std::string CurrentNotePath();

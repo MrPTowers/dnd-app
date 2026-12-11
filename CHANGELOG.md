@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.49.4 - 2026-12-11
+
+- You can edit relationships right from the NPC graph, as you chose. Clicking an NPC or faction opens a side panel listing its relationships, colored by kind, with their details, plus a pencil to change one and a bin to remove it. **Add a relationship** opens a small form: the type (Rival, Lover, Serves...), who (pick an NPC or faction, or type any note's name), Secret / Broken / One-way, Weak / Normal / Strong, and any other notes for the brackets. Saving rewrites only that line of the note's Relationships section, creating the section if the note has none, and leaves the rest of the note alone. The note is edited where it lives, so shared world notes stay in the world folder. Removing one link from a line with several keeps the others. The panel also lists who mentions this note (click to go to them), and has a button to open the note. A click on an empty part of the graph closes the panel. Clicking a node used to open its note; that's the panel's open button now. With NPCs or factions but no relationships yet, the graph shows them so you can add the first one. (#397)
+
 ## 0.49.3 - 2026-12-11
 
 - Factions are now part of the NPC graph, as you chose. A faction note is one tagged #faction, #group or #organization (the same tags the Campaign page's faction standing uses), or one kept in a factions or organizations folder. It's drawn as a purple banner, while NPCs stay gold circles. Factions have their own Relationships section, like NPCs: `- Enemy of: [[Adventurers Guild]]`, `- Employs: [[Medire]] (secret)`. When the vault has factions, a **Both / NPCs / Factions** switch shows one side or both, and the legend explains the two shapes. The search box finds factions too. "NPCs without links" is now "Notes without links", since it shows unconnected factions as well. (#396)
