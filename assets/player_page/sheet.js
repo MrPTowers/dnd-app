@@ -133,8 +133,7 @@ function header(c, d) {
     if (own && c.classes.some(k => k.hitDiceUsed > 0)) h += '<button class="edit" onclick="resetHitDice()" title="Bring back every hit die (without resting)">Reset</button>';
     h += '</div>';
   }
-  h += '<div class="row" style="margin-top:6px">' + (own ? '<label><input type="checkbox" ' + (c.inspiration ? 'checked' : '') +
-       ' onchange="send({op:\'inspiration\', value:this.checked})"> Inspiration</label>' : c.inspiration ? '<span class="chip">Inspiration</span>' : '');
+  h += '<div class="row" style="margin-top:6px">';
   h += '<span class="chip"' + (c.exhaustion ? ' style="color:var(--warn)" title="' + esc(exhaustionText(c)) + ' A long rest removes one level."' : '') + '><button class="link" style="color:inherit" title="What each level does" onclick="showDetails(\'exhaustion\', \'Exhaustion\')">Exhaustion ' + (c.exhaustion || 0) + '</button>' +
     '<button class="edit" ' + (c.exhaustion ? '' : 'disabled ') + 'onclick="send({op:\'exhaustion\', level:' + ((c.exhaustion || 0) - 1) + '})">−</button>' +
     '<button class="edit" ' + ((c.exhaustion || 0) >= 6 ? 'disabled ' : '') + 'onclick="send({op:\'exhaustion\', level:' + ((c.exhaustion || 0) + 1) + '})">+</button></span>';
@@ -293,12 +292,23 @@ function concSave() {
 }
 function concLost() { concCheck = null; send({op:'concentrate', name:''}); }
 
+// Inspiration as a tile like D&D Beyond's (#375): a d20, dim without it and gold with it; a click toggles it.
+const D20 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">' +
+  '<path class="face" d="M12 2l8.66 5v10L12 22l-8.66-5V7z"/><path d="M12 7l4.5 8h-9z"/>' +
+  '<path d="M12 2v5M20.66 7l-4.16 8M3.34 7l4.16 8M12 22l-4.5-7M12 22l4.5-7M3.34 17l4.16-2M20.66 17l-4.16-2"/></svg>';
+function inspirationTile(c) {
+  const name = c.edition === 2024 ? 'Heroic Inspiration' : 'Inspiration', on = !!c.inspiration;
+  return '<div class="tile insp' + (on ? ' on' : '') + (own ? '' : ' static') + '"' + (own ? ' onclick="send({op:\'inspiration\', value:' + !on + '})"' : '') +
+         ' title="' + (on ? 'You have ' + name.toLowerCase() + (own ? ': click when you use it' : '') : 'No ' + name.toLowerCase() + (own ? ': click when your DM gives it' : '')) + '">' +
+         '<div class="k info" onclick="event.stopPropagation(); showDetails(\'rule\', \'Inspiration\')">' + name + '</div><div class="v">' + D20 + '</div></div>';
+}
 function numbers(c, d) {
   let h = '<div class="tiles">' +
     '<div class="tile static shield" onclick="showDetails(\'rule\', \'Armor Class\')"' + (acNow(c) !== c.armorClass ? ' title="AC ' + c.armorClass + ' without effects"' : '') + '><div class="k">AC</div><div class="v">' + acNow(c) + '</div></div>' +
     '<div class="tile" onclick="check(' + d.initiative + ', \'Initiative\')"><div class="k info" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Initiative\')">Initiative</div><div class="v">' + sign(d.initiative) + '</div></div>' +
     '<div class="tile static" onclick="showDetails(\'rule\', \'Speed\')"><div class="k">Speed</div><div class="v">' + speedNow(c) + '</div><div class="s"' + (speedNow(c) !== c.speed ? ' title="Exhaustion and effects: ' + c.speed + ' ft. normally">ft. *' : '>ft.') + '</div></div>' +
-    '<div class="tile static" onclick="showDetails(\'rule\', \'Proficiency Bonus\')"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div></div>';
+    '<div class="tile static" onclick="showDetails(\'rule\', \'Proficiency Bonus\')"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
+    inspirationTile(c) + '</div>';
   // While advantage or disadvantage is on (set in the Dice sidebar), a reminder that clears it.
   h += '<h2>Abilities' + (mode ? ' <button class="badge" title="d20 rolls from the sheet use this. Click for normal rolls." onclick="setMode(0)">' +
        (mode === 1 ? 'Advantage' : 'Disadvantage') + ' ×</button>' : '') + '</h2><div class="tiles abil">';

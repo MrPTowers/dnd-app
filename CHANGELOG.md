@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.19 - 2026-12-10
+
+- Inspiration is now a tile beside AC, Initiative, Speed and Proficiency, like D&D Beyond's, instead of a checkbox, in both the DM app and the player page. It shows a d20 that is dim without inspiration and gold, in a gold frame, with it. A click turns it on or off (the party feed still says when it's used); click its name for the rule. On 2024 sheets it's called Heroic Inspiration. Other players see it on your sheet but can't change it. (#375)
+
 ## 0.47.18 - 2026-12-10
 
 - Player page on phones: the circles for limited-use resources, hit dice and spell slots stay round. They had been stretched into ovals by the phone layout's taller buttons. On phones they are a little bigger than on a computer, so they're easier to tap. (#374)
