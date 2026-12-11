@@ -585,7 +585,22 @@ function selected(list, key) { return list.find(e => keyOf(e) === key) || null; 
 // d.picks[id] = [values]. A box: {id, options:[[value, label]], count}.
 function pickBox(id, title, options, count, note) {
   const d = bld.draft, have = (d.picks[id] || []).filter(v => options.some(o => o[0] === v));
-  const n = bldReg.push({id, options, count}) - 1;
+  const n = bldReg.push({id, title, options, count, owner:bld}) - 1;
+  // Manage's D&D Beyond style trait cards (#377): a collapsible card with the choice count and what's picked.
+  if (bld.cards) {
+    if (bld.hide && bld.hide.includes(id)) return ''; // the subrace: changing it is Change Species
+    const done = have.length >= count, key = 'pick:' + id, open = key in bld.cards ? bld.cards[key] : !done;
+    let h = '<details class="tcard"' + (open ? ' open' : '') + ' ontoggle=\'bldCardToggle(' + n + ', ' + esc(JSON.stringify(key)) + ', this.open)\'><summary><span class="grow fit">' + esc(title) +
+      (have.length ? ' <span class="muted small">' + esc(have.map(v => (options.find(o => o[0] === v) || [v, v])[1]).join(', ')) + '</span>' : '') + '</span>' +
+      '<span class="chip small' + (done ? '' : ' todo') + '">' + count + (count === 1 ? ' Choice' : ' Choices') + '</span></summary><div>' + (note ? '<div class="muted small">' + esc(note) + '</div>' : '');
+    if (options.length > 15) { // a long list is a dropdown per choice, like D&D Beyond's
+      for (let slot = 0; slot < count; slot++) {
+        h += '<select class="tsel" onchange="bldSelect(' + n + ', ' + slot + ', this.value)"><option value="">- Choose an option -</option>' +
+             options.map(([v, label], k) => '<option value="' + k + '"' + (have[slot] === v ? ' selected' : '') + '>' + esc(label) + '</option>').join('') + '</select>';
+      }
+    } else options.forEach(([v, label], k) => { h += '<button class="opt' + (have.includes(v) ? ' on' : '') + '" onclick="bldToggle(' + n + ', ' + k + ')">' + esc(label) + '</button>'; });
+    return h + '</div></details>';
+  }
   let h = '<div class="pickbox"><div class="small"><b>' + esc(title) + '</b> <span class="muted">' +
     (count > 1 ? 'choose ' + count + ' (' + have.length + ' / ' + count + ')' : 'choose 1') + '</span>' + (note ? ' <span class="muted">' + esc(note) + '</span>' : '') + '</div>';
   options.forEach(([v, label], k) => {
@@ -594,14 +609,28 @@ function pickBox(id, title, options, count, note) {
   });
   return h + '</div>';
 }
+function bldCardToggle(n, key, open) { const box = bldReg[n]; if (box && box.owner && box.owner.cards) box.owner.cards[key] = open; }
 function bldToggle(n, k) {
   const box = bldReg[n]; if (!box || !bld) return;
-  const d = bld.draft, v = box.options[k][0];
+  const owner = box.owner || bld, d = owner.draft, v = box.options[k][0], before = JSON.parse(JSON.stringify(d.picks));
   let have = (d.picks[box.id] || []).filter(x => box.options.some(o => o[0] === x));
   if (have.includes(v)) have = have.filter(x => x !== v);
   else have = (box.count === 1 ? [] : have).concat([v]).slice(-box.count);
-  d.picks[box.id] = have;
+  bldCommit(owner, box, have, before);
+}
+function bldCommit(owner, box, have, before) {
+  owner.draft.picks[box.id] = have;
+  if (owner.onPick) return owner.onPick(before); // Manage's current species: applies at once (#377)
   builderSave(); render();
+}
+function bldSelect(n, slot, k) {
+  const box = bldReg[n]; if (!box) return;
+  const owner = box.owner || bld, d = owner.draft, before = JSON.parse(JSON.stringify(d.picks));
+  const have = (d.picks[box.id] || []).filter(x => box.options.some(o => o[0] === x)).slice();
+  const v = k === '' ? null : box.options[+k][0];
+  if (v && have.includes(v) && have.indexOf(v) !== slot) return render(); // picked in another slot
+  if (v) have[slot] = v; else have.splice(slot, 1);
+  bldCommit(owner, box, have.filter(Boolean).slice(0, box.count), before);
 }
 const picked = id => (bld.draft.picks[id] || []);
 function freeText(id, title) {

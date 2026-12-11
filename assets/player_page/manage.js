@@ -375,8 +375,8 @@ function mngOldGrants(c, kind) {
   return {rec:originRecord(info, name), recorded:false};
 }
 // The change as a list of what goes and what comes (for the summary), and the new sheet.
-function mngOriginChange(c, kind, info, newName) {
-  const old = mngOldGrants(c, kind).rec, add = originRecord(info, newName);
+function mngOriginChange(c, kind, info, newName, oldRec) {
+  const old = oldRec || mngOldGrants(c, kind).rec, add = originRecord(info, newName);
   const other = (c.origin || {})[kind === 'species' ? 'background' : 'species'] || {};
   const otherHas = (field, v) => (other[field] || []).some(x => low(x) === low(v));
   const ch = JSON.parse(JSON.stringify(c)), oldName = low(c[kind]);
@@ -385,7 +385,9 @@ function mngOriginChange(c, kind, info, newName) {
     ch[key] = ch[key].filter(v => !(old[field] || []).some(x => low(x) === low(v)) || otherHas(field, v));
   KEYS.forEach((k, i) => { ch.abilities[i] -= (old.bonus || {})[k] || 0; });
   const oldFeatures = new Set((old.features || []).map(low));
-  ch.features = ch.features.filter(f => !(low(f.source) === oldName || (oldFeatures.has(low(f.name)) && low(f.source) === low(old.name)) ||
+  // Traits come back with their data source ("Human (Variant)"), which can differ from the sheet's name for it.
+  const traitSources = new Set((info.traits || info.features || []).map(f => low(f.source || newName)));
+  ch.features = ch.features.filter(f => !(low(f.source) === oldName || (oldFeatures.has(low(f.name)) && (low(f.source) === low(old.name) || traitSources.has(low(f.source)))) ||
     (old.feat && low(f.name) === low(old.feat) && /^feat/i.test(f.source || ''))));
   const oldSpells = new Set((old.spells || []).map(low));
   ch.spells = ch.spells.filter(s => !(s.alwaysPrepared && oldSpells.has(low(s.name))));
@@ -401,14 +403,108 @@ function mngOriginChange(c, kind, info, newName) {
     if (!ch.spells.some(x => low(x.name) === low(s.name)))
       ch.spells.push({name:s.name, level:s.level, prepared:true, alwaysPrepared:true, source:s.source || newName, notes:'', uses:s.level > 0 && s.uses ? s.uses : 0, used:0, shortRest:false, resource:''});
   if (kind === 'species') {
-    ch.speed = add.speed || ch.speed;
+    // Speed bonuses on top of the species' (Mobile, Speedy) stay.
+    const extra = old.speed ? c.speed - old.speed : hasFeat(c, 'Mobile') || hasFeat(c, 'Speedy') ? 10 : 0;
+    ch.speed = add.speed ? add.speed + Math.max(0, extra) : ch.speed;
     if (old.darkvision || add.darkvision) ch.senses = ch.senses.filter(s => !/^darkvision\b/i.test(s));
     if (add.darkvision) ch.senses.push('Darkvision ' + add.darkvision + ' ft.');
   }
   ch.origin = Object.assign({}, c.origin || {}, {[kind]:add});
   return {old, add, ch};
 }
+// ---- The current species, like D&D Beyond's page (#377): a picture, the name and a short description, then its
+// traits as cards; a choice's card shows its count and picks, and changing a pick applies at once. The picks are
+// filled in from the sheet: its origin record when it names this species, else what the sheet has.
+function mngCurrentDraft(c, kind) {
+  const found = c[kind] ? mngFindOrigin(c, kind, c[kind]) : null;
+  if (!found) return null;
+  const rec = (c.origin || {})[kind], recorded = !!(rec && low(rec.name) === low(c[kind]));
+  const have = new Set(), add = v => { if (v) have.add(low(v)); };
+  if (recorded) {
+    [...(rec.skills || []), ...(rec.tools || []), ...(rec.languages || []), ...(rec.weapons || []), ...(rec.spells || []), rec.feat].forEach(add);
+    for (const k of KEYS) if ((rec.bonus || {})[k]) add(k);
+  } else {
+    Object.keys(c.skills || {}).filter(k => c.skills[k]).forEach(add);
+    [...c.toolProficiencies, ...c.languages, ...c.weaponProficiencies].forEach(add);
+    c.spells.forEach(s => add(s.name));
+    c.features.filter(f => /^feat/i.test(f.source || '')).forEach(f => add(f.name));
+  }
+  const draft = {species:kind === 'species' ? keyOf(found.e) : '', background:kind === 'background' ? keyOf(found.e) : '',
+                 picks:found.sub ? {[kind + '.sub']:[keyOf(found.sub)]} : {}};
+  const cur = {name:c.name, manage:true, step:'', draft, open:{}, q:{}, kind, recorded, e:found.e, sub:found.sub, hide:[kind + '.sub'],
+               cards:(mng.cur && mng.cur.kind === kind && mng.cur.cards) || {}};
+  const keep = bld, step = () => kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
+  bld = cur;
+  // What the step always gives isn't a pick (Common for a species that adds one more language).
+  const start0 = bldReg.length, fixed = step();
+  bldReg.length = start0;
+  const fixedSet = new Set([...fixed.skills, ...fixed.tools, ...fixed.languages, ...(fixed.weapons || [])].map(low));
+  for (let round = 0; round < 4; round++) { // a subrace or feat brings more boxes
+    const start = bldReg.length;
+    step();
+    let changed = false;
+    for (const box of bldReg.slice(start)) {
+      if (!box.options || !box.count || (draft.picks[box.id] || []).length) continue;
+      const hit = ([v, label]) => [v, label, String(v).split('|')[0]].some(x => have.has(low(x)) && !fixedSet.has(low(x)));
+      const hits = box.options.filter(hit).map(o => o[0]).slice(0, box.count);
+      if (hits.length) { draft.picks[box.id] = hits; changed = true; }
+    }
+    bldReg.length = start;
+    if (!changed) break;
+  }
+  bld = keep;
+  return cur;
+}
+// A pick changed in a trait card: the old picks' grants go, the new ones' come, at once.
+function mngCurrentPicked(kind, before) {
+  const c = sheet.character, cur = mng.cur, after = cur.draft.picks, keep = bld;
+  const step = () => kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
+  bld = cur;
+  cur.draft.picks = before; const oldInfo = step();
+  cur.draft.picks = after; const newInfo = step();
+  bld = keep;
+  const {ch} = mngOriginChange(c, kind, newInfo, c[kind], originRecord(oldInfo, c[kind]));
+  mngApply(kind + ' choice', x => { Object.assign(x, JSON.parse(editedPart(ch))); });
+}
+function mngCurrentView(c, kind) {
+  const word = kind === 'species' ? 'Species' : 'Background';
+  const cur = mng.cur = mngCurrentDraft(c, kind);
+  const initial = esc((c[kind] || '?').trim().charAt(0).toUpperCase());
+  let h = '<div class="card mng-class"><div class="ohead"><div class="oicon" aria-hidden="true">' + initial + '</div><div class="grow" style="min-width:0">' +
+    '<div class="mng-title fit">' + esc(c[kind] || 'No ' + word.toLowerCase()) + '</div>';
+  if (!cur) {
+    h += '<p class="muted small">' + (c[kind] ? 'Your DM\'s data doesn\'t have ' + esc(c[kind]) + ', so its traits can\'t be shown here.' : 'Choose one below.') + '</p></div></div>';
+    return h;
+  }
+  const e = cur.sub || cur.e, text = String(cur.e.text || '').trim(), intro = /^#/.test(text) ? '' : text.split(/\n#/)[0].replace(/\s+/g, ' ').trim();
+  const facts = (e.facts || cur.e.facts || []).map(([k, v]) => k + ': ' + v).join(' · ');
+  h += (intro ? '<div class="small">' + esc(intro.length > 280 ? intro.slice(0, 277) + '...' : intro) + '</div>' : '') +
+       (facts ? '<div class="muted small">' + esc(facts) + '</div>' : '') + '</div></div>';
+  const keep = bld;
+  bld = cur;
+  const info = kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
+  bld = keep;
+  cur.onPick = before => mngCurrentPicked(kind, before);
+  h += '<div class="mng-head">' + word + ' Traits</div>';
+  if (!cur.recorded) h += '<p class="muted small">What you picked isn\'t recorded (imported or made by hand), so the picks below are filled in from your sheet. Check them: changing one swaps it on your sheet.</p>';
+  h += info.html;
+  // A trait the choice cards already show ("Skills", "Feat") isn't repeated.
+  const titles = bldReg.filter(x => x.owner === cur && x.title).map(x => low(x.title));
+  for (const t of info.traits || info.features || []) {
+    if (titles.some(x => x.startsWith(low(t.name)))) continue;
+    const key = 'trait:' + t.name, open = !!cur.cards[key];
+    h += '<details class="tcard"' + (open ? ' open' : '') + ' ontoggle=\'mng.cur.cards[' + esc(JSON.stringify(key)) + '] = this.open\'><summary><span class="grow fit">' + esc(t.name) + '</span></summary>' +
+         '<div class="small">' + md(t.text || '') + '</div></details>';
+  }
+  return h + '</div>';
+}
+
 function mngOriginSection(c, kind) {
+  // The current one like D&D Beyond (#377), with Change below; the list shows after Change.
+  if (kind === 'species' && !(mng.changing || {})[kind]) {
+    return mngCurrentView(c, kind) + '<div class="row" style="margin-top:10px"><button onclick="mng.changing = Object.assign({}, mng.changing, {' + kind + ':true}); render()">Change ' +
+      (kind === 'species' ? 'Species' : 'Background') + '</button></div>';
+  }
   mngBld(c);
   const word = kind === 'species' ? 'Species' : 'Background', list = kind === 'species' ? builderSpecies(c) : builderBackgrounds(c);
   const g = mngOldGrants(c, kind);
@@ -416,7 +512,8 @@ function mngOriginSection(c, kind) {
   h += '<p class="muted small">' + (g.recorded ? 'What it gave is recorded, so a change takes all of it back.' : g.unknown ?
     'Your DM\'s data doesn\'t have ' + esc(c[kind]) + ': a change takes back only its traits (features from ' + esc(c[kind]) + '). Remove anything else it gave with Edit sheet.' :
     c[kind] ? 'What it gave isn\'t recorded (imported or made by hand): a change takes back only what ' + esc(c[kind]) + ' always gives, not what you picked for it.' : '') + '</p>';
-  h += '<div class="mng-head">Change ' + word.toLowerCase() + '</div>' + builderList(kind, list, word.toLowerCase());
+  h += '<div class="row mng-head"><span class="grow">Change ' + word.toLowerCase() + '</span>' + (kind === 'species' ? '<button class="link" onclick="mng.changing = Object.assign({}, mng.changing, {' + kind + ':false}); bld.draft[\'' + kind + '\'] = \'\'; render()">Back</button>' : '') + '</div>' +
+       builderList(kind, list, word.toLowerCase());
   const chosen = bld.draft[kind] && list.find(e => keyOf(e) === bld.draft[kind]);
   if (!chosen) return h + '</div>';
   const info = kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
@@ -441,6 +538,7 @@ function mngSetOrigin(kind) {
   const {ch} = mngOriginChange(c, kind, info, newName);
   bld.draft[kind] = '';
   for (const id of Object.keys(bld.draft.picks)) if (id.startsWith(kind + '.')) delete bld.draft.picks[id];
+  mng.changing = Object.assign({}, mng.changing, {[kind]:false}); mng.cur = null;
   mngApply(kind + ' ' + newName, x => { Object.assign(x, JSON.parse(editedPart(ch))); });
 }
 

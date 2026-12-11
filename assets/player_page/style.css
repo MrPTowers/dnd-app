@@ -81,6 +81,20 @@ input[type=number] { width:5.5em; }
 .optlist .opt { display:block; width:100%; text-align:left; margin:2px 0; }
 .opt.on { border-color:var(--accent); color:var(--accent); }
 .pickbox { margin:10px 0; }
+/* Manage's species and background like D&D Beyond (#377): a picture tile, then the traits as cards. */
+.ohead { display:flex; gap:12px; align-items:flex-start; }
+.oicon { flex:none; width:64px; height:64px; display:flex; align-items:center; justify-content:center; font-family:var(--title); font-size:2em;
+         color:var(--accent); border:1.5px solid var(--gold); border-radius:var(--radius-lg); background:var(--raised); }
+.tcard { margin-top:8px; border:1px solid var(--line); border-radius:6px; background:var(--surface); }
+.tcard > summary { display:flex; gap:8px; align-items:center; cursor:pointer; padding:8px 10px; font-weight:600; list-style:none; }
+.tcard > summary::-webkit-details-marker { display:none; }
+.tcard > summary::after { content:'\25BE'; color:var(--muted); }
+.tcard[open] > summary::after { content:'\25B4'; }
+.tcard > div { padding:0 10px 10px; }
+.tcard .opt { margin:3px 4px 0 0; }
+.tsel { display:block; width:100%; max-width:420px; margin-top:6px; }
+.tcard .chip { color:var(--muted); border-color:var(--line); }
+.tcard .chip.todo { border-color:var(--accent); color:var(--accent); }
 .pickbox .opt { margin:3px 4px 0 0; }
 input.search { width:100%; }
 .pip { width:1.6em; height:1.6em; padding:0; border-radius:50%; }
