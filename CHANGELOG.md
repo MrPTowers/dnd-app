@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.6 - 2026-12-10
+
+- Notes get a table of contents. On the Notes page, an **On this page** column beside the note lists its headers, indented by level, with the one you're reading highlighted; click one to jump to it. It shows when a note has two or more headers and there's room beside it. (#362)
+- On the player page, the Notes tab's preview and each open journal entry start with a foldable **Contents** box listing their headers (a box rather than a side column, so it works on phones); tap a header to jump to it. (#362)
+
 ## 0.47.5 - 2026-12-10
 
 - Fixed: Wild Shape on the player page seemed to do nothing. With no Wild Shape uses left, the app refuses the change, but the page didn't say so. The page's Wild Shape section now shows how many uses are left; with none, it says which rest brings them back and the Turn into buttons are greyed out. The DM app's Wild Shape section shows the uses left too. (#361)

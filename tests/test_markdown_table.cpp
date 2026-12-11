@@ -24,3 +24,13 @@ TEST(markdown_table_rows) {
 
     CHECK(dnd::escapeTableCell("a|b\nc") == "a\\|b c");
 }
+
+TEST(markdown_headings) {
+    const auto h = dnd::markdownHeadings("# Bree\nText\n## The **Prancing** Pony\n```\n# not a heading\n```\n"
+                                         "#hashtag\n####### seven\n  ### [[Bree|The town]] and [map](x.png)\n");
+    CHECK(h.size() == 3);
+    CHECK(h[0].level == 1 && h[0].text == "Bree");
+    CHECK(h[1].level == 2 && h[1].text == "The Prancing Pony");
+    CHECK(h[2].level == 3 && h[2].text == "The town and map");
+    CHECK(dnd::markdownHeadings("").empty() && dnd::markdownHeadings("##  \n").empty());
+}

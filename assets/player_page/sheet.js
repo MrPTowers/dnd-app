@@ -751,7 +751,7 @@ function notes(c) {
   const seg = '<span class="seg"><button class="' + (notesPreview ? '' : 'on') + '" onclick="saveNotes(); notesPreview = false; render()">Edit</button>' +
               '<button class="' + (notesPreview ? 'on' : '') + '" onclick="saveNotes(); notesPreview = true; render()">Preview</button></span>';
   if (notesPreview)
-    return '<div class="row">' + seg + '</div><div class="card notes">' + (c.notes.trim() ? md(c.notes) : '<p class="muted">No notes yet.</p>') + '</div>';
+    return '<div class="row">' + seg + '</div><div class="card notes">' + (c.notes.trim() ? mdToc(c.notes, 'nh') : '<p class="muted">No notes yet.</p>') + '</div>';
   return '<div class="row"><span class="muted small grow">Your notes, in markdown (saved as you type).</span>' + seg + '</div>' +
          '<textarea id="notes" oninput="clearTimeout(notesTimer); notesTimer = setTimeout(saveNotes, 1000)" onblur="saveNotes()">' + esc(c.notes) + '</textarea>' + journal(c);
 }
@@ -770,7 +770,7 @@ function journal(c) {
     const e = list[i];
     if (journalEditing === i) { h += form(e.title, e.text); continue; }
     h += '<div class="card"><div class="row" style="cursor:pointer" onclick="journalOpen = journalOpen === ' + i + ' ? -1 : ' + i + '; render()"><span class="grow"><b>' + esc(e.title || 'Untitled') + '</b></span><span class="muted small">' + esc(e.date) + '</span></div>';
-    if (journalOpen === i) h += '<div>' + md(e.text) + '</div><div class="row"><button onclick="journalEditing = ' + i + '; render()">Edit</button><button onclick="removeJournal(' + i + ')">Delete</button></div>';
+    if (journalOpen === i) h += '<div>' + mdToc(e.text, 'jh' + i + '-') + '</div><div class="row"><button onclick="journalEditing = ' + i + '; render()">Edit</button><button onclick="removeJournal(' + i + ')">Delete</button></div>';
     h += '</div>';
   }
   return h;
@@ -837,6 +837,23 @@ function md(text) {
   }
   flush();
   return h;
+}
+// Markdown with a Contents box when it has 2+ headings (#362): each heading gets an id (prefix + its number) and
+// the box links to it. The box folds; it stays as the player left it.
+let tocOpen = true;
+function mdToc(text, prefix) {
+  let n = 0;
+  const items = [];
+  const body = md(text).replace(/<h([2-4])>([\s\S]*?)<\/h\1>/g, (all, level, inner) => {
+    const id = prefix + (n++);
+    items.push({level:+level, id, text:inner.replace(/<[^>]+>/g, '')});
+    return '<h' + level + ' id="' + id + '">' + inner + '</h' + level + '>';
+  });
+  if (items.length < 2) return body;
+  const top = Math.min(...items.map(x => x.level));
+  return '<details class="toc"' + (tocOpen ? ' open' : '') + ' ontoggle="tocOpen = this.open"><summary class="small">Contents</summary><div>' +
+    items.map(x => '<button class="link fit" style="padding-left:' + (x.level - top) + 'em" onclick="document.getElementById(\'' + x.id + '\').scrollIntoView({behavior:\'smooth\', block:\'start\'})">' + x.text + '</button>').join('') +
+    '</div></details>' + body;
 }
 function saveNotes() {
   clearTimeout(notesTimer);
