@@ -5,6 +5,7 @@
 
 #include "core/character_pdf.h"
 #include "core/effect_table.h"
+#include "core/text.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/ddb_import_dialog.h"
@@ -506,6 +507,36 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
     if (speed != c.speed && ImGui::IsItemHovered())
         ImGui::SetTooltip("Exhaustion and effects: %d ft. normally", c.speed);
     tileButton("t_prof", "Proficiency", signedText(c.proficiencyBonus()), "", "", "", "Proficiency Bonus");
+    // Inspiration, like D&D Beyond (#375): a d20, dim without it and gold with it. A click toggles it; the name opens
+    // the rule.
+    {
+        ui::FlowSameLine(tile.x);
+        const bool on = c.inspiration;
+        const char* name = c.edition == 2024 ? "Heroic Inspiration" : "Inspiration";
+        ui::StatTile("t_insp", "", "", nullptr, tile, on, ui::TileShape::Framed);
+        const ImVec2 a = ImGui::GetItemRectMin();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float pad = ImGui::GetFontSize() * 0.3f, base = ImGui::GetStyle().FontSizeBase;
+        ImGui::PushFont(fonts().ui, base * 0.85f);
+        const float labelW = std::min(ImGui::CalcTextSize(name).x, tile.x - pad * 2);
+        ui::DrawFittedText(dl, ImVec2(a.x + (tile.x - labelW) * 0.5f, a.y + tile.y * 0.08f), a.x + tile.x - pad,
+                           ImGui::GetColorU32(p.textMuted), name);
+        ImGui::PopFont();
+        ImGui::PushFont(fonts().ui, base * 1.9f);
+        const ImVec2 iconSize = ImGui::CalcTextSize(ICON_FA_DICE_D20);
+        dl->AddText(ImVec2(a.x + (tile.x - iconSize.x) * 0.5f, a.y + tile.y * 0.34f),
+                    ImGui::GetColorU32(on ? p.accent : ui::WithAlpha(p.textMuted, 0.6f)), ICON_FA_DICE_D20);
+        ImGui::PopFont();
+        if (ClickedTop()) {
+            OpenDetails(s, "rule", "Inspiration");
+        } else if (ImGui::IsItemClicked()) {
+            c.inspiration = !c.inspiration;
+            markDirty(s);
+        }
+        ui::Tooltip((std::string(on ? "Has " : "No ") + dnd::toLower(name) +
+                     (on ? ": click when it's used" : ": click to give it") + "\nClick the name for the rule")
+                        .c_str());
+    }
     ImGui::EndGroup();
     if (s.editing) {
         bool changed = EditInt("AC", c.armorClass, 0, 40);
@@ -525,10 +556,6 @@ void DrawCombatNumbers(SheetState& s, dnd::Character& c, float dpi) {
 void DrawPlayState(SheetState& s, dnd::Character& c, float dpi) {
     const Palette& p = palette();
     ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.2f));
-    if (ImGui::Checkbox("Inspiration", &c.inspiration)) markDirty(s);
-    if (ImGui::IsItemClicked() && ImGui::GetIO().MousePos.x > ImGui::GetItemRectMin().x + ImGui::GetFrameHeight())
-        OpenDetails(s, "rule", "Inspiration");
-    ImGui::SameLine(0, 18 * dpi);
     {
         ImGui::BeginGroup();
         ImGui::AlignTextToFramePadding();

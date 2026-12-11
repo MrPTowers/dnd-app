@@ -52,6 +52,12 @@ input[type=number] { width:5.5em; }
 .tile .v { font-family:var(--title); font-size:1.6em; }
 .tile .s { font-size:.8em; color:var(--accent); }
 .tile.static { cursor:default; }
+/* Inspiration (#375): a d20, dim without it, gold-framed and filled with it. */
+.tile.insp .v { color:var(--muted); line-height:1; padding-top:3px; }
+.tile.insp .v svg { width:1.15em; height:1.15em; }
+.tile.insp.on { --frame:var(--accent); }
+.tile.insp.on .v { color:var(--accent); }
+.tile.insp.on .v .face { fill:currentColor; fill-opacity:.22; }
 .hpbar { height:12px; border-radius:6px; background:var(--raised); overflow:hidden; margin:6px 0; }
 .hpbar { display:flex; }
 .hpbar div { height:100%; background:var(--ok); }
