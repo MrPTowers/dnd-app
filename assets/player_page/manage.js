@@ -577,7 +577,7 @@ function mngSetBase() {
 // there and can be changed, with Level up's rules (prerequisites, repeatable feats, the score cap) and the builder's
 // feat choices. Level up's records say what each level gave: "Ability Score Improvement" from "Wizard 4" with
 // "STR +2" first, or a feat from "Feat, Wizard 4" with "Chosen: ..."; the feat's skills, tools, languages and spells
-// are kept in origin.asi["Wizard 4"]. A level with no record: the player says what it was, or nothing.
+// are kept in origin.asi["Wizard 4"]. A level with no record waits for the DM to record it in their app (#376).
 const ASI_NAMES = /^(ability score improvement|epic boon)$/i;
 function mngAsiLevels(data, k) {
   return data ? data.features.filter(f => ASI_NAMES.test(f.name) && f.level <= k.level && !f.optional) : [];
@@ -672,12 +672,6 @@ function mngAsiPanel(c, k, ci, f) {
     return '<button class="opt' + (on ? ' on' : '') + '"' + (which === 'new' && !on && scores[i] + amount > cap ? ' disabled' : '') + ' onclick="mngAsiPick(\'' + which + '\', \'' + mode + '\', ' + i + ')">+' + amount + ' ' + ABBR[i] +
       ' <span class="muted small">' + scores[i] + '</span></button>';
   }).join('') + '</div>';
-  if (mngAsiUnknown(now)) {
-    const feats = c.features.filter(x => /^feat$/i.test(x.source || ''));
-    h += '<p class="muted small">Your sheet doesn\'t say what you took at this level (imported or made by hand). Say what it was so it goes, or leave it.</p>' +
-      (feats.length ? '<select onchange="mng.asi.oldFeat = this.value; render()"><option value="">Not a feat on the sheet</option>' + feats.map(x => '<option' + (a.oldFeat === x.name ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' : '') +
-      (boon ? '' : row('old', 'two', 'It was +2 to one score', 2, c.abilities) + row('old', 'split', 'It was +1 to two scores', 1, c.abilities));
-  }
   if (w.gone.length) h += '<div class="small"><b>Goes:</b> ' + w.gone.map(x => '<span class="chip">' + esc(x) + '</span>').join('') + '</div>';
   h += '<div class="mng-head">Take instead</div>';
   if (!boon) h += row('new', 'two', '+2 to one score', 2, base.abilities) + row('new', 'split', '+1 to two scores', 1, base.abilities) + '<div class="muted small" style="margin-top:10px">Or a feat</div>';
@@ -713,8 +707,13 @@ function mngAsiRows(c, k, ci, data) {
   let h = '<div class="mng-head">Ability score improvements and feats</div>';
   for (const f of levels) {
     const now = mngAsiNow(c, k, f.level);
-    const what = mngAsiUnknown(now) ? 'not recorded' : now.kind === 'feat' ? now.name + (now.d.some(x => x) ? ' (' + asiText(now.d) + ')' : '') : asiText(now.d) || f.name;
-    h += '<div class="row mng-pick"><span class="grow fit">Level ' + f.level + ': ' + esc(what) + '</span><button onclick="mngAsiStart(' + ci + ', ' + f.level + ')">Change</button></div>';
+    const unknown = mngAsiUnknown(now);
+    const what = unknown ? 'not recorded' : now.kind === 'feat' ? now.name + (now.d.some(x => x) ? ' (' + asiText(now.d) + ')' : '') : asiText(now.d) || f.name;
+    // The sheet doesn't say what this level gave: the DM records it in their app first (#376).
+    h += '<div class="row mng-pick"><span class="grow fit">Level ' + f.level + ': ' + esc(what) + '</span>' +
+      (unknown ? '<button disabled title="Your DM records what it was in their app (Features tab); then you can change it here">Change</button>'
+               : '<button onclick="mngAsiStart(' + ci + ', ' + f.level + ')">Change</button>') + '</div>';
+    if (unknown) h += '<p class="muted small" style="margin:2px 0 6px">Your sheet doesn\'t say what you took at level ' + f.level + '. Ask your DM to record it in their app; then you can change it here.</p>';
     if (mng.asi && mng.asi.ci === ci && mng.asi.L === f.level) h += mngAsiPanel(c, k, ci, f);
   }
   return h;

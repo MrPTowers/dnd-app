@@ -432,6 +432,26 @@ std::string spellCasterKind(const Character& c, const CharacterSpell& spell);
 // Artificer half, rounded up), at least 1.
 int preparedSpellCount(const std::string& className, int classLevel, int abilityModifier);
 
+// Ability score improvement levels (#376): 4, 8, 12, 16 and 19 (2024: the Epic Boon), Fighters 6 and 14 too,
+// Rogues 10.
+std::vector<int> asiLevels(const std::string& className, int edition);
+// What a class level's improvement was, as the page's Manage character reads it: an "Ability Score Improvement"
+// (or "Epic Boon") from "<Class> <level>" whose text starts "STR +2", or a feat from "Feat, <Class> <level>" (its
+// increase in "Chosen: CHA +1"). `known` false: the sheet doesn't say.
+struct AsiRecord {
+    bool known = false;
+    std::string feat;              // empty for an ability score increase
+    std::array<int, 6> increase{}; // by ability
+};
+AsiRecord asiRecord(const Character& c, const std::string& className, int level);
+// The DM records what a level was (#376): a feat (empty: an increase) with its increase. A feat on the sheet is
+// labelled for that level; a missing one is added with `featText`. `apply` adds the increase to the scores (for
+// what wasn't on the sheet yet). An unlabelled "Ability Score Improvement" from that level is replaced.
+void recordAsi(Character& c, const std::string& className, int level, const std::string& feat,
+               const std::array<int, 6>& increase, bool apply, const std::string& featText = "");
+// "STR +2, DEX +1".
+std::string increaseText(const std::array<int, 6>& increase);
+
 // Feats that change numbers on the sheet (#372). The character has a feature named `feat` ("Spell Sniper").
 bool hasFeat(const Character& c, const std::string& feat);
 // Alert: +5 initiative (2014) or + proficiency bonus (2024).
