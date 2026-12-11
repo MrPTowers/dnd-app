@@ -240,7 +240,7 @@ function topTabs() {
     (myWhispers() ? '<button class="' + (shown === '#whispers' ? 'on' : '') + '" onclick="setTop(\'#whispers\')">Whispers' + (unreadWhispers() && shown !== '#whispers' ? ' (' + unreadWhispers() + ' new)' : '') + '</button>' : '') +
     (myCollections().length ? '<button class="' + (shown === '#collections' ? 'on' : '') + '" onclick="setTop(\'#collections\')">Collections</button>' : '') +
     party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + installButton() +
-    '<button class="aa' + (aaOpen ? ' on' : '') + '" title="Text size and display" aria-label="Text size and display" aria-expanded="' + aaOpen + '" onclick="aaOpen = !aaOpen; render()">Aa</button></div>' +
+    '<button class="aa' + (aaOpen ? ' on' : '') + '" title="Theme, text size and display" aria-label="Theme, text size and display" aria-expanded="' + aaOpen + '" onclick="aaOpen = !aaOpen; render()">Aa</button></div>' +
     aaPanel() + gameDateLine();
 }
 // The display menu (#407): text size in four steps, saved on this device. Reduced motion and the colorblind palette
@@ -268,7 +268,8 @@ applyDisplay();
 function setTextSize(i) { textSize = i; try { localStorage.setItem('textSize', String(i)); } catch (e) {} applyDisplay(); render(); }
 function aaPanel() {
   if (!aaOpen) return '';
-  return '<div class="card aapanel"><div class="row"><span class="muted small">Text size</span><span class="seg">' +
+  return '<div class="card aapanel">' + (THEMES.length ? '<div class="muted small">Theme</div>' + themeSwatches() : '') +
+    '<div class="row"><span class="muted small">Text size</span><span class="seg">' +
     textSizes.map((t, i) => '<button class="' + (i === textSize ? 'on' : '') + '" style="font-size:' + t[1] + 'em" onclick="setTextSize(' + i + ')">' + t[0] + '</button>').join('') +
     '</span></div>' +
     '<label class="row"><input type="checkbox"' + (reduceMotion() ? ' checked' : '') + ' onchange="setReduceMotion(this.checked)"> Reduce motion' +

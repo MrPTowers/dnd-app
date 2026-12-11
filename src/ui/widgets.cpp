@@ -2,6 +2,7 @@
 
 #include "core/homebrew.h"
 #include "core/text.h"
+#include "core/themes.h"
 
 #include "ui/app_state.h"
 #include "ui/fonts.h"
@@ -35,7 +36,7 @@ ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t) {
 }
 
 ImVec4 RarityColor(const std::string& rarity) {
-    const bool light = settings().theme == dnd::ThemeId::Parchment;
+    const bool light = palette().light;
     if (rarity == "common") return palette().textMuted;
     if (rarity == "uncommon") return light ? ImVec4(0.15f, 0.50f, 0.15f, 1) : ImVec4(0.40f, 0.82f, 0.40f, 1);
     if (rarity == "rare") return light ? ImVec4(0.10f, 0.32f, 0.70f, 1) : ImVec4(0.40f, 0.62f, 1.00f, 1);
@@ -550,6 +551,57 @@ float SegmentedControlWidth(const char* const labels[], int count) {
     float width = 2.0f * static_cast<float>(count - 1); // the spacing below
     for (int i = 0; i < count; ++i) width += ButtonWidth(labels[i]);
     return width;
+}
+
+bool ThemeSwatches(const char* strId, std::string& id, const char* noneLabel) {
+    const auto u32 = [](std::uint32_t c) {
+        return IM_COL32(static_cast<int>((c >> 16) & 0xff), static_cast<int>((c >> 8) & 0xff),
+                        static_cast<int>(c & 0xff), 255);
+    };
+    const float w = ImGui::GetFontSize() * 8.5f, h = ImGui::GetFontSize() * 2.6f;
+    const float r = Px(ds::kRadiusMd);
+    bool changed = false;
+    ImGui::PushID(strId);
+    const auto& list = dnd::themes();
+    const int count = static_cast<int>(list.size()) + (noneLabel ? 1 : 0);
+    for (int i = 0; i < count; ++i) {
+        const dnd::ThemeDef* t = noneLabel ? (i == 0 ? nullptr : &list[static_cast<std::size_t>(i - 1)])
+                                           : &list[static_cast<std::size_t>(i)];
+        const std::string tid = t ? t->id : "";
+        const char* name = t ? t->name : noneLabel;
+        if (i) FlowSameLine(w);
+        ImGui::PushID(i);
+        const bool clicked = ImGui::InvisibleButton("##swatch", ImVec2(w, h));
+        ImGui::PopID();
+        const bool hovered = ImGui::IsItemHovered();
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const Palette& p = palette();
+        if (t) {
+            draw->AddRectFilled(a, b, u32(t->bg), r);
+            // A panel strip and the accent, as the theme draws them.
+            draw->AddRectFilled(ImVec2(a.x + h * 0.25f, a.y + h * 0.25f), ImVec2(a.x + h * 0.75f, b.y - h * 0.25f),
+                                u32(t->surface), Px(ds::kRadiusSm));
+            draw->AddCircleFilled(ImVec2(a.x + h * 0.5f, a.y + h * 0.5f), h * 0.14f, u32(t->accent));
+        } else {
+            draw->AddRectFilled(a, b, ImGui::GetColorU32(p.surfaceRaised), r);
+        }
+        const ImU32 textColor = t ? u32(t->text) : ImGui::GetColorU32(p.text);
+        const float textX = a.x + (t ? h * 0.95f : h * 0.3f);
+        DrawFittedText(draw, ImVec2(textX, a.y + (h - ImGui::GetFontSize()) * 0.5f), b.x - h * 0.2f, textColor, name);
+        const bool selected = id == tid;
+        if (selected)
+            draw->AddRect(a, b, ImGui::GetColorU32(p.accent), r, 0, Px(2.5f));
+        else
+            draw->AddRect(a, b, ImGui::GetColorU32(hovered ? p.borderStrong : p.border), r, 0, Px(1.0f));
+        if (hovered) Tooltip(name);
+        if (clicked && !selected) {
+            id = tid;
+            changed = true;
+        }
+    }
+    ImGui::PopID();
+    return changed;
 }
 
 bool SegmentedControl(const char* id, const char* const labels[], int count, int* index, float width) {

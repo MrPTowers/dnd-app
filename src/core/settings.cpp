@@ -1,4 +1,5 @@
 #include "core/settings.h"
+#include "core/themes.h"
 
 #include "core/user_paths.h"
 
@@ -32,7 +33,10 @@ bool toBool(const std::string& s, bool fallback) {
 } // namespace
 
 void Settings::readFrom(const Config& cfg) {
-    theme = static_cast<ThemeId>(toInt(cfg.get("theme"), static_cast<int>(theme)));
+    if (const std::string id = cfg.get("theme_id"); !id.empty())
+        theme = id;
+    else if (const std::string old = cfg.get("theme"); !old.empty()) // before #424: 0 dark, 1 light, 2 high contrast
+        theme = old == "1" ? "light" : old == "2" ? kHighContrastTheme : kDefaultTheme;
     fontScale = toFloat(cfg.get("font_scale"), fontScale);
     animations = toBool(cfg.get("animations"), animations);
     colorblind = toBool(cfg.get("colorblind"), colorblind);
@@ -80,7 +84,7 @@ void Settings::readFrom(const Config& cfg) {
 }
 
 void Settings::writeTo(Config& cfg) const {
-    cfg.set("theme", std::to_string(static_cast<int>(theme)));
+    cfg.set("theme_id", theme);
     cfg.set("font_scale", std::to_string(fontScale));
     cfg.set("animations", animations ? "1" : "0");
     cfg.set("colorblind", colorblind ? "1" : "0");
@@ -123,8 +127,7 @@ void Settings::writeTo(Config& cfg) const {
 }
 
 void Settings::clamp() {
-    const int t = static_cast<int>(theme);
-    if (t < 0 || t > static_cast<int>(ThemeId::HighContrast)) theme = ThemeId::DarkFantasy;
+    if (!findTheme(theme)) theme = kDefaultTheme;
     fontScale = std::clamp(fontScale, 0.8f, 1.5f);
     frameStyle = std::clamp(frameStyle, 0, 2);
     if (rulesEdition != 2024) rulesEdition = 2014;

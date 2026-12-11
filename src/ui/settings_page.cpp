@@ -62,10 +62,8 @@ void DrawAppearance(ToolContext& ctx) {
     dnd::Settings& s = ctx.settings;
 
     ui::SectionLabel("Theme");
-    const char* themes[] = {ICON_FA_MOON "  Dark", ICON_FA_SUN "  Light", ICON_FA_CIRCLE_HALF_STROKE "  High contrast"};
-    int theme = static_cast<int>(s.theme);
-    if (ui::SegmentedControl("theme", themes, 3, &theme)) {
-        s.theme = static_cast<dnd::ThemeId>(theme);
+    // The whole theme library (#424), each tile in its own colors.
+    if (ui::ThemeSwatches("theme", s.theme)) {
         ReapplyTheme();
         saveSettings();
     }

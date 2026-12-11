@@ -1,5 +1,10 @@
 #include "ui/theme.h"
 
+#include "core/themes.h"
+
+#include <cstdint>
+#include <string>
+
 namespace MyApp {
 
 namespace {
@@ -9,81 +14,37 @@ constexpr ImVec4 rgb(int r, int g, int b, float a = 1.0f) { return ImVec4(r / 25
 
 ImVec4 withAlpha(ImVec4 c, float a) { return ImVec4(c.x, c.y, c.z, a); }
 
-// Dark (charcoal, #222): neutral gray-blue surfaces with a gold accent.
-Palette darkFantasy() {
-    Palette p;
-    p.background = rgb(16, 18, 21);
-    p.surface = rgb(25, 28, 33);
-    p.surfaceRaised = rgb(34, 38, 45);
-    p.surfaceHover = rgb(44, 49, 58);
-    p.border = rgb(50, 56, 66);
-    p.accent = rgb(220, 170, 72);
-    p.accentHover = rgb(234, 190, 100);
-    p.accentActive = rgb(192, 146, 56);
-    p.onAccent = rgb(23, 19, 10);
-    p.text = rgb(235, 232, 225);
-    p.textMuted = rgb(154, 160, 168);
-    p.success = rgb(92, 194, 138);
-    p.warning = rgb(233, 166, 64);
-    p.danger = rgb(226, 96, 90);
-    p.info = rgb(104, 160, 226);
-    p.surfaceSunken = rgb(18, 20, 24);
-    p.borderStrong = rgb(78, 86, 99);
-    p.accentMuted = rgb(220, 170, 72, 0.16f);
-    p.focus = rgb(234, 190, 100, 0.85f);
-    p.shadow = rgb(0, 0, 0, 0.45f);
-    return p;
+ImVec4 col(std::uint32_t c, float a = 1.0f) {
+    return rgb(static_cast<int>((c >> 16) & 0xff), static_cast<int>((c >> 8) & 0xff), static_cast<int>(c & 0xff), a);
 }
 
-// Light: the same roles on cool light grays, with a darker gold for contrast on white.
-Palette parchment() {
+// A palette from the theme library (#424): the table's colors, and the hover, pressed and well shades mixed from
+// them (toward the text color for hovers, toward the background for wells).
+Palette fromTheme(const dnd::ThemeDef& t) {
+    const bool contrast = std::string(t.id) == dnd::kHighContrastTheme;
     Palette p;
-    p.background = rgb(228, 231, 236);
-    p.surface = rgb(242, 244, 247);
-    p.surfaceRaised = rgb(255, 255, 255);
-    p.surfaceHover = rgb(232, 235, 240);
-    p.border = rgb(206, 211, 219);
-    p.accent = rgb(150, 106, 18);
-    p.accentHover = rgb(170, 124, 30);
-    p.accentActive = rgb(126, 88, 12);
-    p.onAccent = rgb(255, 252, 244);
-    p.text = rgb(28, 32, 38);
-    p.textMuted = rgb(92, 100, 111);
-    p.success = rgb(34, 128, 80);
-    p.warning = rgb(168, 102, 8);
-    p.danger = rgb(190, 56, 44);
-    p.info = rgb(44, 108, 176);
-    p.surfaceSunken = rgb(235, 238, 242);
-    p.borderStrong = rgb(170, 177, 188);
-    p.accentMuted = rgb(150, 106, 18, 0.12f);
-    p.focus = rgb(150, 106, 18, 0.85f);
-    p.shadow = rgb(30, 36, 48, 0.18f);
-    return p;
-}
-
-Palette highContrast() {
-    Palette p;
-    p.buttonBorder = 1;
-    p.background = rgb(0, 0, 0);
-    p.surface = rgb(10, 10, 10);
-    p.surfaceRaised = rgb(28, 28, 28);
-    p.surfaceHover = rgb(48, 48, 48);
-    p.border = rgb(200, 200, 200);
-    p.accent = rgb(255, 214, 0);
-    p.accentHover = rgb(255, 230, 80);
-    p.accentActive = rgb(230, 190, 0);
-    p.onAccent = rgb(0, 0, 0);
-    p.text = rgb(255, 255, 255);
-    p.textMuted = rgb(210, 210, 210);
-    p.success = rgb(80, 230, 80);
-    p.warning = rgb(255, 170, 0);
-    p.danger = rgb(255, 80, 80);
-    p.info = rgb(110, 180, 255);
-    p.surfaceSunken = rgb(0, 0, 0);
-    p.borderStrong = rgb(255, 255, 255);
-    p.accentMuted = rgb(255, 214, 0, 0.25f);
-    p.focus = rgb(255, 214, 0);
-    p.shadow = rgb(0, 0, 0, 0.6f);
+    p.light = t.light;
+    p.buttonBorder = contrast ? 1.0f : 0.0f;
+    p.background = col(t.bg);
+    p.surface = col(t.surface);
+    p.surfaceRaised = col(t.raised);
+    p.surfaceHover = col(dnd::mixColor(t.raised, t.text, t.light ? 0.06 : contrast ? 0.12 : 0.07));
+    p.border = col(t.line);
+    p.borderStrong = col(t.frame);
+    p.surfaceSunken = col(contrast ? t.bg : dnd::mixColor(t.bg, t.surface, t.light ? 0.6 : 0.25));
+    p.accent = col(t.accent);
+    p.accentHover = col(dnd::mixColor(t.accent, t.light ? 0x000000 : 0xffffff, 0.15));
+    p.accentActive = col(dnd::mixColor(t.accent, 0x000000, 0.13));
+    p.onAccent = col(dnd::textOn(t.accent));
+    p.text = col(t.text);
+    p.textMuted = col(t.muted);
+    p.success = col(t.ok);
+    p.warning = col(t.warn);
+    p.danger = col(t.bad);
+    p.info = col(t.info);
+    p.accentMuted = col(t.accent, contrast ? 0.25f : t.light ? 0.12f : 0.16f);
+    p.focus = contrast ? col(t.accent) : withAlpha(p.accentHover, 0.85f);
+    p.shadow = t.light ? rgb(30, 36, 48, 0.18f) : rgb(0, 0, 0, contrast ? 0.6f : 0.45f);
     return p;
 }
 } // namespace
@@ -96,14 +57,10 @@ float Px(float size) { return size * ImGui::GetStyle().FontScaleDpi * ImGui::Get
 static bool g_colorblind = false;
 void SetColorblind(bool on) { g_colorblind = on; }
 
-void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
-    switch (theme) {
-    case dnd::ThemeId::Parchment: g_palette = parchment(); break;
-    case dnd::ThemeId::HighContrast: g_palette = highContrast(); break;
-    default: g_palette = darkFantasy(); break;
-    }
+void ApplyTheme(const std::string& theme, float dpiScale) {
+    g_palette = fromTheme(dnd::themeOrDefault(theme));
     if (g_colorblind) { // Okabe-Ito: no red against green (#410); deeper shades on the light theme
-        const bool light = theme == dnd::ThemeId::Parchment;
+        const bool light = g_palette.light;
         g_palette.success = light ? rgb(0, 114, 178) : rgb(86, 180, 233);
         g_palette.warning = light ? rgb(138, 122, 0) : rgb(240, 228, 66);
         g_palette.danger = light ? rgb(179, 71, 0) : rgb(213, 94, 0);

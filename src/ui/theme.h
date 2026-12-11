@@ -29,6 +29,7 @@ struct Palette {
     ImVec4 focus;           // keyboard focus ring
     ImVec4 shadow;          // drop shadows under popups and raised cards
     float buttonBorder = 0; // edge on buttons (High contrast only; fields always have one)
+    bool light = false;     // a light theme (dark text)
 };
 
 // Design tokens (#328). Sizes are in unscaled pixels: pass them through Px() (DPI scale) when drawing.
@@ -51,7 +52,7 @@ float Px(float size); // DPI scale and zoom
 // yellow, vermillion and reddish purple. Takes effect at the next ApplyTheme.
 void SetColorblind(bool on);
 // Applies colours and sizes for the theme. dpiScale is the monitor content scale.
-void ApplyTheme(dnd::ThemeId theme, float dpiScale);
+void ApplyTheme(const std::string& theme, float dpiScale); // a theme id from core/themes.h
 const Palette& palette();
 
 } // namespace MyApp
