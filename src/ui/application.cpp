@@ -392,6 +392,16 @@ void toggleSidebar() {
     saveSettings();
 }
 
+void setZoom(AppState& app, float zoom) {
+    zoom = std::clamp(zoom, 0.8f, 1.5f);
+    if (std::fabs(zoom - settings().fontScale) < 0.001f) return;
+    settings().fontScale = zoom;
+    ImGui::GetStyle().FontScaleMain = zoom;
+    ApplyTheme(settings().theme, app.dpiScale);
+    saveSettings();
+    Toast("Zoom " + std::to_string(static_cast<int>(std::lround(zoom * 100))) + "%", ToastKind::Info);
+}
+
 void setTheme(AppState& app, dnd::ThemeId theme) {
     settings().theme = theme;
     ApplyTheme(theme, app.dpiScale);
@@ -406,6 +416,14 @@ void HandleShortcuts(AppState& app) {
     if (ShortcutPressed("settings")) goTo(app, "settings");
     if (ShortcutPressed("workspace")) app.workspace = !app.workspace;
     if (ShortcutPressed("shortcuts")) OpenShortcutSheet();
+    // Zoom (#406); the keypad's + and - work too.
+    const ImGuiIO& zio = ImGui::GetIO();
+    const bool ctrlOnly = zio.KeyCtrl && !zio.KeyAlt;
+    if (ShortcutPressed("zoomIn") || (ctrlOnly && ImGui::IsKeyPressed(ImGuiKey_KeypadAdd, false)))
+        setZoom(app, dnd::zoomStep(settings().fontScale, 1));
+    if (ShortcutPressed("zoomOut") || (ctrlOnly && ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract, false)))
+        setZoom(app, dnd::zoomStep(settings().fontScale, -1));
+    if (ShortcutPressed("zoomReset") || (ctrlOnly && ImGui::IsKeyPressed(ImGuiKey_Keypad0, false))) setZoom(app, 1.0f);
     if (ShortcutPressed("back")) goBack(app);
     if (ShortcutPressed("forward")) goForward(app);
     // The mouse's side buttons (GLFW buttons 4 and 5).
@@ -560,7 +578,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
 
 void RenderUI() {
     AppState& app = state();
-    ToolContext ctx{app.rng, fiveTools(), settings(), app.dpiScale, [&app](const char* id) { goTo(app, id); }};
+    ToolContext ctx{app.rng, fiveTools(), settings(), app.dpiScale * ImGui::GetStyle().FontScaleMain,
+                    [&app](const char* id) { goTo(app, id); }};
     if (!pendingPage().empty()) {
         const std::string id = pendingPage();
         pendingPage().clear();
@@ -641,5 +660,9 @@ std::string SidebarPageLabel(int n) {
         if (hasPageShortcut(page) && ++visible == n) return page.label;
     return "";
 }
+
+void RequestZoom(float zoom) { app::setZoom(app::state(), zoom); }
+
+void ReapplyTheme() { ApplyTheme(settings().theme, app::state().dpiScale); }
 
 } // namespace MyApp

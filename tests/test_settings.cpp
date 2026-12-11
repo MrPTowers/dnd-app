@@ -66,3 +66,13 @@ TEST(settings_bad_values_fall_back) {
     CHECK(s.fontScale == 1.0f);
     CHECK(s.viewports);
 }
+
+TEST(settings_zoom_steps) {
+    CHECK(dnd::zoomStep(1.0f, 1) == 1.1f);
+    CHECK(dnd::zoomStep(1.1f, 1) == 1.25f);
+    CHECK(dnd::zoomStep(1.5f, 1) == 1.5f);
+    CHECK(dnd::zoomStep(1.0f, -1) == 0.9f);
+    CHECK(dnd::zoomStep(0.8f, -1) == 0.8f);
+    CHECK(dnd::zoomStep(1.15f, 1) == 1.25f); // an old text size between steps
+    CHECK(dnd::zoomStep(1.15f, -1) == 1.1f);
+}

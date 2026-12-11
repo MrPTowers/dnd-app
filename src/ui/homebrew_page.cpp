@@ -744,7 +744,8 @@ void DrawHomebrewPage(ToolContext& ctx) {
     }
     DrawHeader(s, b);
     ImGui::Spacing();
-    if (!ImGui::BeginTabBar("##homebrewtabs")) return;
+    // Shrinks the tabs (their names end in "...") rather than scrolling them out of view at a large zoom (#406).
+    if (!ImGui::BeginTabBar("##homebrewtabs", ImGuiTabBarFlags_FittingPolicyShrink)) return;
     const auto& kinds = dnd::workshopKinds();
     for (int k = 0; k < static_cast<int>(kinds.size()); ++k) {
         const std::string kindProp = kinds[static_cast<std::size_t>(k)].prop;

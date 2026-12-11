@@ -305,16 +305,6 @@ void DrawTopBar(AppState& app, Page* page) {
     ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y + 4.0f);
     const float navEnd = DrawNavButtons(app);
     ImGui::SetCursorPos(ImVec2(navEnd + ImGui::GetFontSize() * 0.8f, start.y));
-    ImGui::BeginGroup();
-    {
-        ScopedFont font(fonts().heading, 1.6f);
-        ImGui::TextColored(p.accent, "%s", icon);
-        ImGui::SameLine(0, 12);
-        ImGui::TextUnformatted(title);
-    }
-    ImGui::TextColored(p.textMuted, "%s", subtitle);
-    ImGui::EndGroup();
-
     // Right-aligned controls.
     // Their width is measured each frame (the buttons vary by mode), with an estimate for the first.
     const std::string combat = EncounterStatusLine();
@@ -322,12 +312,29 @@ void DrawTopBar(AppState& app, Page* page) {
     static std::string measuredFor;
     float rightWidth = measuredWidth;
     const std::string layoutKey = (combat.empty() ? std::string(app.workspace ? "ws" : "page") : combat) +
-                                  (campaigns().active() ? "|w" : ""); // the whispers button shows with a campaign
+                                  (campaigns().active() ? "|w" : "") + // the whispers button shows with a campaign
+                                  "|" + std::to_string(static_cast<int>(ImGui::GetFontSize())); // and the zoom (#406)
     if (rightWidth <= 0.0f || measuredFor != layoutKey) {
         const float buttonWidth = ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x;
         rightWidth = buttonWidth * 6;
         if (!combat.empty()) rightWidth += ImGui::CalcTextSize(combat.c_str()).x + ImGui::GetFontSize() * 2.5f;
     }
+    // The title stops before the right-hand buttons and the description at the window's edge; both end in "..."
+    // when they don't fit (a narrow window or a large zoom, #406).
+    const float padRight = ImGui::GetStyle().WindowPadding.x;
+    ImGui::BeginGroup();
+    {
+        ScopedFont font(fonts().heading, 1.6f);
+        ImGui::TextColored(p.accent, "%s", icon);
+        ImGui::SameLine(0, Px(12));
+        const float titleRoom =
+            ImGui::GetWindowWidth() - padRight - rightWidth - ImGui::GetFontSize() * 0.5f - ImGui::GetCursorPosX();
+        ui::FitText(title, std::max(ImGui::GetFontSize(), titleRoom));
+    }
+    ui::FitTextColored(p.textMuted, subtitle,
+                       std::max(ImGui::GetFontSize(), ImGui::GetWindowWidth() - padRight - ImGui::GetCursorPosX()));
+    ImGui::EndGroup();
+
     ImGui::SameLine(std::max(0.0f, ImGui::GetWindowWidth() - rightWidth - ImGui::GetStyle().WindowPadding.x));
     ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y + 4.0f);
     const float rightStart = ImGui::GetCursorScreenPos().x;

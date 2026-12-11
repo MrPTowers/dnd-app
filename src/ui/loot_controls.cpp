@@ -37,6 +37,11 @@ namespace MyApp::loot {
 
 // ---- Controls ---------------------------------------------------------------------------------
 
+// A 12-em slider with its label, for wrapping rows of them (#406).
+float SliderRowWidth(const char* label) {
+    return ImGui::GetFontSize() * 12 + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label).x;
+}
+
 // Slider for a multiplier stored as a factor, shown as a percentage.
 bool PercentSlider(const char* label, float* factor, float maxPercent = 300.0f) {
     float pct = *factor * 100.0f;
@@ -226,10 +231,10 @@ void DrawDmgControls(LootPageState& s) {
     ui::SectionLabel("Adjust the official amounts");
     PercentSlider("Gold", &c.coinMultiplier);
     ui::Tooltip("Scales every coin amount. Double-click to reset to 100%.");
-    ImGui::SameLine(0, 24);
+    ui::FlowSameLine(SliderRowWidth("Objects"), Px(24));
     PercentSlider("Objects", &c.objectMultiplier);
     ui::Tooltip("Scales how many gems and art objects appear.");
-    ImGui::SameLine(0, 24);
+    ui::FlowSameLine(SliderRowWidth("Magic items"), Px(24));
     PercentSlider("Magic items", &c.magicMultiplier);
     ui::Tooltip("Scales how many magic items appear (fractions round up or down at random).");
 }
@@ -274,10 +279,11 @@ void DrawBudgetControls(LootPageState& s) {
         std::snprintf(format, sizeof(format), "%%.0f  (%.0f%%%%)", *value / sum * 100.0f);
         ImGui::SliderFloat(label, value, 0.0f, 100.0f, format);
     };
+    // Each slider with its label; they wrap to a new line when the row is full (any zoom, #406).
     share("Gold", &c.goldShare);
-    ImGui::SameLine(0, 24);
+    ui::FlowSameLine(SliderRowWidth("Objects"), Px(24));
     share("Objects", &c.objectShare);
-    ImGui::SameLine(0, 24);
+    ui::FlowSameLine(SliderRowWidth("Magic items"), Px(24));
     share("Magic items", &c.magicShare);
     ui::Tooltip("Weights, not percentages: the bracket shows each share of the total");
     ShareBar(c.goldShare, c.objectShare, c.magicShare);

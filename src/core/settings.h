@@ -12,7 +12,7 @@ enum class ThemeId { DarkFantasy = 0, Parchment = 1, HighContrast = 2 };
 // settings.conf in the per-user config directory, which is the only file the app writes.
 struct Settings {
     ThemeId theme = ThemeId::DarkFantasy;
-    float fontScale = 1.0f; // 0.9 .. 1.5, on top of DPI scaling
+    float fontScale = 1.0f; // the zoom (#406): 0.8 .. 1.5 of everything, on top of DPI scaling ("font_scale")
     bool animations = true;
     bool viewports = true; // allow tools to be dragged out as OS windows
     bool sidebarCollapsed = false;
@@ -64,5 +64,9 @@ bool saveSettings(const Settings& settings, const std::string& userPath);
 // Convenience wrappers using assets/config/app.conf and <userConfigDir>/settings.conf.
 Settings loadSettings();
 bool saveSettings(const Settings& settings);
+
+// The zoom steps Ctrl + / Ctrl - go through (#406): 80, 90, 100, 110, 125, 150%. The next one up (direction 1) or
+// down (-1) from `zoom` (which may sit between steps); the same at either end.
+float zoomStep(float zoom, int direction);
 
 } // namespace dnd

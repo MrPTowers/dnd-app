@@ -266,6 +266,9 @@ void DrawCampaignStats();            // the Campaign page card
 // A stored in-game date ("1-01-14 08:00") in the world calendar's words; as stored without a calendar.
 std::string FormatGameDate(const std::string& stored);
 // The world calendar (invalid when the vault has none), its note, and the campaign's in-game date (#399).
+// Zoom (#406): sets the zoom (0.8 .. 1.5, saved) and re-applies the theme; ReapplyTheme after a theme or zoom change.
+void RequestZoom(float zoom);
+void ReapplyTheme();
 const dnd::Calendar& WorldCalendar();
 void OpenCalendarEditor(int tab = 0); // tab 2 = Holidays; the calendar editor (months, weekdays, holidays), on the
                                       // World page's Calendar tab
