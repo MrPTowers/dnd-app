@@ -2,11 +2,21 @@ name: Release
 
 # Builds the Windows portable zip and the Linux AppImage.
 # Pushing a tag like v0.2.0 also publishes them as a GitHub Release; running the
-# workflow manually only produces the build artifacts.
+# workflow manually only produces the build artifacts, unless it's given a tag: then it builds that tag's code with
+# this workflow and publishes it (for a release whose own run failed).
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Publish this existing tag (e.g. v0.52.0); empty = build artifacts only'
+        required: false
+        default: ''
+      latest:
+        description: 'Mark it as the latest release'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -17,11 +27,16 @@ jobs:
     timeout-minutes: 25 # a stuck runner fails instead of hanging
     outputs:
       version: ${{ steps.v.outputs.version }}
+      ref: ${{ steps.v.outputs.ref }} # the code to build: the tag, or this commit
     steps:
       - id: v
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT";
-          else echo "version=0.0.0" >> "$GITHUB_OUTPUT"; fi
+          if [[ -n "$TAG" ]]; then echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"; echo "ref=$TAG" >> "$GITHUB_OUTPUT";
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT";
+            echo "ref=$GITHUB_REF" >> "$GITHUB_OUTPUT";
+          else echo "version=0.0.0" >> "$GITHUB_OUTPUT"; echo "ref=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; fi
 
   windows:
     name: Windows portable zip
@@ -33,6 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.version.outputs.ref }}
           submodules: recursive
       - name: Install tools
         timeout-minutes: 20 # package mirrors are sometimes slow or hang
@@ -41,7 +57,7 @@ jobs:
         run: |
           cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64.cmake \
                 -DCMAKE_BUILD_TYPE=Release -DDND_BUILD_TESTS=OFF -DDND_RELEASE_VERSION="$VERSION"
-          cmake --build build-win --parallel
+          cmake --build build-win --parallel 4 # a cap: unlimited jobs ran the runner out of memory
           cmake --install build-win --prefix "$PWD/stage/DnD Toolbox"
       - name: Portable zip
         run: cd stage && zip -r "../DnD-Toolbox-$VERSION-windows-portable.zip" "DnD Toolbox"
@@ -67,6 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.version.outputs.ref }}
           submodules: recursive
       - name: Install dependencies
         timeout-minutes: 10 # package mirrors sometimes hang
@@ -75,7 +92,7 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDND_BUILD_TESTS=OFF \
                 -DCMAKE_INSTALL_PREFIX=/usr -DDND_RELEASE_VERSION="$VERSION"
-          cmake --build build --parallel
+          cmake --build build --parallel 4
           DESTDIR="$PWD/AppDir" cmake --install build
       - name: AppImage
         run: |
@@ -92,7 +109,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
     needs: [version, windows, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 25 # a stuck runner fails instead of hanging
@@ -104,5 +121,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           name: DnD Toolbox ${{ needs.version.outputs.version }}
+          tag_name: v${{ needs.version.outputs.version }}
+          make_latest: ${{ inputs.tag == '' || inputs.latest }}
           generate_release_notes: true
           files: dist/*

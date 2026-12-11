@@ -746,7 +746,7 @@ void DrawReferencePage(ToolContext& ctx) {
         ICON_FA_VIRUS,         ICON_FA_HEART_PULSE, ICON_FA_PERSON_RUNNING, ICON_FA_SCALE_BALANCED,
         ICON_FA_PEOPLE_GROUP,  ICON_FA_HAT_WIZARD,  ICON_FA_MEDAL,          ICON_FA_SCROLL,
         ICON_FA_BOLT};
-    constexpr int kTabCount = dnd::kRefKindCount + 2;
+    static constexpr int kTabCount = dnd::kRefKindCount + 2; // static: lambdas use it without a capture (MSVC)
     auto tabKind = [](int t) {
         return t == 0               ? static_cast<int>(dnd::RefKind::QuickRef)
                : t == 1             ? kBooksTab
