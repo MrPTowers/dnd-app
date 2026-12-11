@@ -24,8 +24,10 @@ namespace MyApp {
 namespace {
 
 struct Edge {
-    int a = 0, b = 0;
-    std::string type; // "" = untyped link
+    int a = 0, b = 0;  // a's note lists b
+    std::string type;  // "" = untyped link
+    dnd::Relation rel; // the details (#395)
+    dnd::RelationKind kind = dnd::RelationKind::Other;
 };
 
 struct RelationsState {
@@ -102,7 +104,7 @@ void load(RelationsState& s) {
                 const dnd::VaultNote* target = index.resolve(r.target, n->path);
                 if (!target || target == n) continue;
                 const int b = nodeFor(target, dnd::noteCategory(target->folder, target->tags) == "NPC");
-                s.edges.push_back({a, b, r.type});
+                s.edges.push_back({a, b, r.type, r, dnd::relationKind(r.type)});
                 typedPairs.insert({std::min(a, b), std::max(a, b)});
                 types.insert(r.type);
             }
@@ -115,7 +117,7 @@ void load(RelationsState& s) {
             const int b = node[target->path];
             const std::pair<int, int> key{std::min(a, b), std::max(a, b)};
             if (typedPairs.count(key) || !untypedPairs.insert(key).second) continue;
-            s.edges.push_back({a, b, ""});
+            s.edges.push_back({a, b, "", {}, dnd::RelationKind::Other});
         }
     }
     s.types.assign(types.begin(), types.end());
@@ -123,16 +125,123 @@ void load(RelationsState& s) {
     relayout(s);
 }
 
-ImU32 typeColor(const RelationsState& s, const std::string& type, float alpha) {
+// The colour of a kind (#395): ally green, rival red, family blue, romance pink, work gold, other grey.
+ImVec4 kindColor(dnd::RelationKind kind) {
     const Palette& p = palette();
-    if (type.empty()) return ImGui::GetColorU32(ImVec4(p.textMuted.x, p.textMuted.y, p.textMuted.z, 0.45f * alpha));
-    const auto it = std::find(s.types.begin(), s.types.end(), type);
-    const float hue = std::fmod(static_cast<float>(it - s.types.begin()) * 0.618034f + 0.05f, 1.0f);
-    float r, g, b;
-    ImGui::ColorConvertHSVtoRGB(hue, 0.55f, 0.9f, r, g, b);
-    return ImGui::GetColorU32(ImVec4(r, g, b, alpha));
+    switch (kind) {
+    case dnd::RelationKind::Ally: return p.success;
+    case dnd::RelationKind::Rival: return p.danger;
+    case dnd::RelationKind::Family: return p.info;
+    case dnd::RelationKind::Romance: return ImVec4(0.92f, 0.47f, 0.72f, 1.0f);
+    case dnd::RelationKind::Work: return p.accent;
+    case dnd::RelationKind::Other: break;
+    }
+    return ImVec4(p.text.x * 0.75f, p.text.y * 0.75f, p.text.z * 0.75f, 1.0f);
 }
-
+ImU32 edgeColor(const Edge& e, float alpha) {
+    const Palette& p = palette();
+    if (e.type.empty()) return ImGui::GetColorU32(ImVec4(p.textMuted.x, p.textMuted.y, p.textMuted.z, 0.45f * alpha));
+    const ImVec4 c = kindColor(e.kind);
+    return ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, alpha * (e.rel.broken ? 0.45f : 1.0f)));
+}
+// One tie: dashed when secret, faint with an x in the middle when broken, an arrowhead at the target when one-way,
+// thicker when strong. `stop` keeps the arrow off the target's circle.
+void drawTie(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 color, float thickness, bool dashed, bool broken, bool arrow,
+             float stop) {
+    const float dx = b.x - a.x, dy = b.y - a.y, len = std::sqrt(dx * dx + dy * dy);
+    if (len < 1.0f) return;
+    const ImVec2 u(dx / len, dy / len);
+    const float em = ImGui::GetFontSize();
+    ImVec2 end = b;
+    if (arrow) end = ImVec2(b.x - u.x * (stop + 1), b.y - u.y * (stop + 1));
+    const float total = arrow ? std::max(0.0f, len - stop - 1) : len;
+    if (dashed) {
+        const float dash = em * 0.55f, gap = em * 0.35f;
+        for (float t = 0; t < total; t += dash + gap) {
+            const float t2 = std::min(total, t + dash);
+            dl->AddLine(ImVec2(a.x + u.x * t, a.y + u.y * t), ImVec2(a.x + u.x * t2, a.y + u.y * t2), color, thickness);
+        }
+    } else {
+        dl->AddLine(a, end, color, thickness);
+    }
+    if (arrow) {
+        const float h = em * 0.55f + thickness, w = em * 0.3f + thickness * 0.5f;
+        const ImVec2 base(end.x - u.x * h, end.y - u.y * h);
+        dl->AddTriangleFilled(end, ImVec2(base.x - u.y * w, base.y + u.x * w),
+                              ImVec2(base.x + u.y * w, base.y - u.x * w), color);
+    }
+    if (broken) {
+        const ImVec2 m((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+        const float r = em * 0.28f;
+        dl->AddLine(ImVec2(m.x - r, m.y - r), ImVec2(m.x + r, m.y + r), color, 2.0f);
+        dl->AddLine(ImVec2(m.x - r, m.y + r), ImVec2(m.x + r, m.y - r), color, 2.0f);
+    }
+}
+float tieThickness(const Edge& e, bool on) {
+    if (e.type.empty()) return 1.0f;
+    const float base = e.rel.strength < 0 ? 1.2f : e.rel.strength > 0 ? 3.8f : 2.2f;
+    return on ? base + 1.0f : base;
+}
+// "Lover (secret, one-way)": the type with its details, for labels and tooltips.
+std::string tieLabel(const Edge& e) {
+    std::string d;
+    const auto add = [&d](const std::string& w) { d += (d.empty() ? "" : ", ") + w; };
+    if (e.rel.secret) add("secret");
+    if (e.rel.broken) add("broken");
+    if (e.rel.oneWay) add("one-way");
+    if (e.rel.strength < 0) add("weak");
+    if (e.rel.strength > 0) add("strong");
+    for (const auto& x : e.rel.extras) add(x);
+    return d.empty() ? e.type : e.type + " (" + d + ")";
+}
+// The legend (#395): the kinds in the graph, then a small sample of each line style.
+void drawLegend(const RelationsState& s) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    bool kinds[6] = {};
+    bool secret = false, broken = false, oneWay = false, strength = false;
+    for (const auto& e : s.edges) {
+        if (e.type.empty()) continue;
+        kinds[static_cast<int>(e.kind)] = true;
+        secret |= e.rel.secret;
+        broken |= e.rel.broken;
+        oneWay |= e.rel.oneWay;
+        strength |= e.rel.strength != 0;
+    }
+    bool first = true;
+    const auto next = [&first](float width) {
+        if (!first) ui::FlowSameLine(width);
+        first = false;
+    };
+    for (int k = 0; k < 6; ++k) {
+        if (!kinds[k]) continue;
+        const char* name = dnd::relationKindName(static_cast<dnd::RelationKind>(k));
+        next(ImGui::CalcTextSize(name).x + em * 1.2f);
+        ui::Chip(name, kindColor(static_cast<dnd::RelationKind>(k)));
+    }
+    const auto sample = [&](const char* label, bool dashed, bool brk, bool arrow, float thick, float thick2) {
+        const float w = em * 2.2f, width = w + em * 0.4f + ImGui::CalcTextSize(label).x;
+        next(width);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float y = at.y + ImGui::GetFrameHeight() * 0.5f;
+        const ImU32 c = ImGui::GetColorU32(ImVec4(p.text.x, p.text.y, p.text.z, brk ? 0.45f : 0.85f));
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (thick2 > 0) {
+            dl->AddLine(ImVec2(at.x, y - em * 0.2f), ImVec2(at.x + w, y - em * 0.2f), c, thick);
+            dl->AddLine(ImVec2(at.x, y + em * 0.2f), ImVec2(at.x + w, y + em * 0.2f), c, thick2);
+        } else {
+            drawTie(dl, ImVec2(at.x, y), ImVec2(at.x + w, y), c, thick, dashed, brk, arrow, 0);
+        }
+        ImGui::Dummy(ImVec2(w + em * 0.4f, ImGui::GetFrameHeight()));
+        ImGui::SameLine(0, 0);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(p.textMuted, "%s", label);
+    };
+    if (secret) sample("secret", true, false, false, 2.2f, 0);
+    if (broken) sample("broken", false, true, false, 2.2f, 0);
+    if (oneWay) sample("one-way", false, false, true, 2.2f, 0);
+    if (strength) sample("weak / strong", false, false, false, 1.2f, 3.8f);
+}
 } // namespace
 
 void DrawRelationsPage(ToolContext& ctx) {
@@ -165,15 +274,12 @@ void DrawRelationsPage(ToolContext& ctx) {
         s.zoom = 1.0f;
     }
     ImGui::SameLine();
-    ui::HelpMarker("Add typed relationships to NPC notes under a \"Relationships\" heading, one per line:\n"
-                   "- Rival: [[Medire Thorne]]\n- Owes money to: [[Godfrey]]\n\nDrag to pan, scroll to zoom, "
-                   "click an NPC to open its note.");
-    // Legend.
-    for (std::size_t i = 0; i < s.types.size(); ++i) {
-        if (i) ImGui::SameLine();
-        const ImVec4 c = ImGui::ColorConvertU32ToFloat4(typeColor(s, s.types[i], 1.0f));
-        ui::Chip(s.types[i].c_str(), c);
-    }
+    ui::HelpMarker("Add typed relationships to NPC notes under a \"Relationships\" heading, one per line, with "
+                   "details in brackets if you like:\n- Rival: [[Medire Thorne]]\n- Lover: [[Ophelia]] (secret)\n"
+                   "- Owes money to: [[Godfrey]] (one-way, weak)\n- Former friend: [[Bram]] (broken, strong)\n\n"
+                   "The colour comes from the type's words (ally, rival, family, romance, work). Drag to pan, "
+                   "scroll to zoom, click an NPC to open its note.");
+    drawLegend(s);
     if (s.edges.empty()) {
         ui::EmptyState(ICON_FA_DIAGRAM_PROJECT,
                        "No relationships yet. Link NPC notes to each other, or add lines like \"Rival: [[Name]]\" "
@@ -231,8 +337,9 @@ void DrawRelationsPage(ToolContext& ctx) {
         if (!s.showUntyped && e.type.empty()) continue;
         const bool on = lit >= 0 && (e.a == lit || e.b == lit);
         const float alpha = lit >= 0 && !on ? 0.15f : 1.0f;
-        dl->AddLine(toScreen(s.pos[static_cast<std::size_t>(e.a)]), toScreen(s.pos[static_cast<std::size_t>(e.b)]),
-                    typeColor(s, e.type, alpha), e.type.empty() ? 1.0f : (on ? 3.0f : 2.0f));
+        drawTie(dl, toScreen(s.pos[static_cast<std::size_t>(e.a)]), toScreen(s.pos[static_cast<std::size_t>(e.b)]),
+                edgeColor(e, alpha), tieThickness(e, on), e.rel.secret, e.rel.broken, e.rel.oneWay,
+                e.b == lit ? radius * 1.35f : radius);
     }
     // Nodes.
     for (std::size_t i = 0; i < s.notes.size(); ++i) {
@@ -254,11 +361,13 @@ void DrawRelationsPage(ToolContext& ctx) {
             const ImVec2 a = toScreen(s.pos[static_cast<std::size_t>(e.a)]),
                          b = toScreen(s.pos[static_cast<std::size_t>(e.b)]);
             const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-            const ImVec2 ts = ImGui::CalcTextSize(e.type.c_str());
+            const std::string label = tieLabel(e);
+            const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
             dl->AddRectFilled(ImVec2(mid.x - ts.x * 0.5f - 4, mid.y - ts.y * 0.5f - 1),
                               ImVec2(mid.x + ts.x * 0.5f + 4, mid.y + ts.y * 0.5f + 1), ImGui::GetColorU32(p.surface),
                               4.0f);
-            dl->AddText(ImVec2(mid.x - ts.x * 0.5f, mid.y - ts.y * 0.5f), typeColor(s, e.type, 1.0f), e.type.c_str());
+            dl->AddText(ImVec2(mid.x - ts.x * 0.5f, mid.y - ts.y * 0.5f), ImGui::GetColorU32(kindColor(e.kind)),
+                        label.c_str());
         }
     dl->PopClipRect();
     if (hover >= 0) {
@@ -266,9 +375,9 @@ void DrawRelationsPage(ToolContext& ctx) {
         std::string tip = s.notes[static_cast<std::size_t>(hover)]->title;
         for (const auto& e : s.edges)
             if (!e.type.empty() && e.a == hover)
-                tip += "\n" + e.type + ": " + s.notes[static_cast<std::size_t>(e.b)]->title;
+                tip += "\n" + tieLabel(e) + ": " + s.notes[static_cast<std::size_t>(e.b)]->title;
             else if (!e.type.empty() && e.b == hover)
-                tip += "\n" + s.notes[static_cast<std::size_t>(e.a)]->title + " -> " + e.type;
+                tip += "\n" + s.notes[static_cast<std::size_t>(e.a)]->title + " -> " + tieLabel(e);
         tip += "\n\nClick to open the note";
         ui::ShowTooltip(tip.c_str());
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x == 0 &&

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.49.2 - 2026-12-11
+
+- The NPC graph draws what kind of tie each line is, as you picked. The color shows the kind: ally green, rival red, family blue, romance pink, work gold, anything else grey. Secret ties are dashed, broken ones are faint with a small x in the middle, one-way links get an arrowhead at the person they point to, and thickness shows weak, normal or strong. A legend above the graph shows the kinds and line styles that appear in it, and nothing more. Hovering an NPC labels their ties with the details ("Lover (secret)"), and the tooltip lists them too. The help button shows the bracket syntax. The kind colors replace the old color per relationship type, which repeated colors once there were many types. (#395)
+
 ## 0.49.1 - 2026-12-11
 
 - Relationship lines in NPC and faction notes can carry details, as you chose: plain words in brackets after the links, in any order. For example `- Lover: [[Ophelia]] (secret)`, `- Owes money to: [[Taskmaster Ophelia]] (one-way, weak)`, `- Former friend: [[Bram]] (broken, strong)`. The words the app knows are secret, broken, one-way, weak and strong. Any other word ("since the fire") is kept as a note. A link counts as one-way only when its line says so. Each relationship also gets a kind, guessed from its type's words: ally or friend, rival or enemy, family, romance, work (serves, owes, mentor, member...), or other. The NPC graph uses these next (#395). Behind the scenes, the app can now add, change and remove a single relationship line without touching the rest of the note; a line with several links loses only the one removed. That's for the editing panel (#397). (#394)
