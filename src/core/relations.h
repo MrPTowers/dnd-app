@@ -14,13 +14,37 @@
 
 namespace dnd {
 
+// The kind of a relationship, guessed from its type's words (#394): it picks the graph's color.
+enum class RelationKind { Ally, Rival, Family, Romance, Work, Other };
+
 struct Relation {
     std::string type;   // "Rival" (as written)
     std::string target; // link target
+    // Details in brackets after the links (#394): "- Lover: [[Ophelia]] (secret, one-way, strong)".
+    bool secret = false;
+    bool broken = false;
+    bool oneWay = false;
+    int strength = 0;                // -1 weak, 0 normal, 1 strong
+    std::vector<std::string> extras; // other words in the brackets, as written
+    int line = -1;                   // the note's line it's on (0-based), for editing
+    bool operator==(const Relation& o) const;
 };
 
 // Typed relations from the note's Relationships section (any heading level).
 std::vector<Relation> parseRelations(const std::string& markdown);
+
+RelationKind relationKind(const std::string& type);
+const char* relationKindName(RelationKind kind); // "Ally", "Rival", ...
+
+// The line for a relation: "- Lover: [[Ophelia]] (secret, one-way)".
+std::string relationLine(const Relation& r);
+// Editing a note's Relationships section, the rest of the note untouched (#394). `line` and `target` say which
+// relation (as parseRelations gave them); a line with several links loses only that link.
+// Adds a line at the end of the section, creating "## Relationships" at the end of the note when there's none.
+std::string addRelation(const std::string& markdown, const Relation& r);
+std::string removeRelation(const std::string& markdown, int line, const std::string& target);
+// Replaces it with `r`, on its own line where the old one was.
+std::string replaceRelation(const std::string& markdown, int line, const std::string& target, const Relation& r);
 
 struct GraphEdge {
     int a = 0, b = 0;

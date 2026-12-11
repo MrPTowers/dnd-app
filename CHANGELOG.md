@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.49.1 - 2026-12-11
+
+- Relationship lines in NPC and faction notes can carry details, as you chose: plain words in brackets after the links, in any order. For example `- Lover: [[Ophelia]] (secret)`, `- Owes money to: [[Taskmaster Ophelia]] (one-way, weak)`, `- Former friend: [[Bram]] (broken, strong)`. The words the app knows are secret, broken, one-way, weak and strong. Any other word ("since the fire") is kept as a note. A link counts as one-way only when its line says so. Each relationship also gets a kind, guessed from its type's words: ally or friend, rival or enemy, family, romance, work (serves, owes, mentor, member...), or other. The NPC graph uses these next (#395). Behind the scenes, the app can now add, change and remove a single relationship line without touching the rest of the note; a line with several links loses only the one removed. That's for the editing panel (#397). (#394)
+
 ## 0.49.0 - 2026-12-11
 
 Release: **Turn alerts and whispers** (#224). Player pages chime and vibrate when your turn comes, mutable per device (#389). After a hit, a concentrating character's page shows the Constitution save DC until it's dismissed or concentration ends (#390). The DM and each player get a private whisper thread: the DM's inbox in the top bar, saved hidden in the session note (#391); a Whispers tab on the player page and in the Symbiote (#392); and the cloud pages while the DM's app is open (#393).
