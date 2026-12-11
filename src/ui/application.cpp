@@ -520,6 +520,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     app.runDemo = options.demo;
     if (options.show == "history") HistoryDrawerOpen() = true;
     if (options.show == "whispers") WhispersOpen() = true;
+    if (options.show.rfind("relations:", 0) == 0) SelectRelationsNote(options.show.substr(10));
     if (options.show == "palette") OpenCommandPalette();
     if (options.show == "shortcuts") OpenShortcutSheet();
     if (options.show == "whatsnew") ShowWhatsNew();

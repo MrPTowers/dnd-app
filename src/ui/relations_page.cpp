@@ -3,11 +3,14 @@
 
 #include "core/relations.h"
 #include "core/session_prep.h" // noteCategory
+#include "core/storage.h"
 #include "core/text.h"
 #include "ui/theme.h"
+#include "ui/toast.h"
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include <misc/cpp/imgui_stdlib.h>
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -40,6 +43,14 @@ struct RelationsState {
     bool showUntyped = true, showLonely = false;
     int show = 0; // 0 NPCs and factions, 1 NPCs, 2 factions (#396)
     int layoutShow = 0;
+    // The side panel (#397): the clicked note, kept by path across reloads, and the relationship being edited.
+    std::string selected;
+    bool editing = false;
+    int editLine = -1;      // -1: a new one
+    std::string editTarget; // the old target, when changing one
+    dnd::Relation draft;
+    std::string draftExtras; // "since the fire, ..."
+    int targetPick = -1;
     std::string query;
     int focus = -1;
     ImVec2 pan{0, 0};
@@ -293,7 +304,177 @@ void drawLegend(const RelationsState& s) {
             ImGui::TextColored(p.textMuted, "%s", label);
         }
 }
+// Writes a note after an edit of its Relationships section; the graph reloads when the vault sees the change.
+void writeNote(const std::string& path, const std::string& text) {
+    std::string error;
+    if (!dnd::writeFileAtomic(vaultStore().index().absolutePath(path), text, &error)) {
+        Toast("Couldn't save " + path + (error.empty() ? "" : ": " + error), ToastKind::Error);
+        return;
+    }
+    vaultStore().refreshSoon();
+}
+
+// The side panel (#397): the note's own relationships with edit and remove, a form to add or change one, and who
+// mentions it. Edits rewrite the note's Relationships section where the note lives (world notes stay in the world).
+void drawPanel(ToolContext& ctx, RelationsState& s, int node) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    const dnd::VaultNote* note = s.notes[static_cast<std::size_t>(node)];
+    const int kind = s.kindOf[static_cast<std::size_t>(node)];
+    ui::FitTextColored(p.text, note->title);
+    ImGui::TextColored(p.textMuted, "%s", kind == 1 ? "NPC" : kind == 2 ? "Faction" : "Note");
+    ImGui::SameLine();
+    ui::BeginRightAligned("panel_buttons");
+    if (ui::SmallIconButton(ICON_FA_UP_RIGHT_FROM_SQUARE, "##open")) OpenNoteInBrowser(ctx, note->path);
+    ui::Tooltip("Open the note");
+    ImGui::SameLine();
+    if (ui::SmallIconButton(ICON_FA_XMARK, "##close")) {
+        s.selected.clear();
+        s.editing = false;
+    }
+    ui::Tooltip("Close");
+    ui::EndRightAligned();
+    ImGui::Separator();
+
+    const auto text = vaultStore().index().text(note->path);
+    const std::vector<dnd::Relation> own = text ? dnd::parseRelations(*text) : std::vector<dnd::Relation>{};
+    if (kind > 0) {
+        ImGui::TextColored(p.textMuted, "RELATIONSHIPS");
+        int removeAt = -1;
+        for (std::size_t i = 0; i < own.size(); ++i) {
+            const auto& r = own[i];
+            ImGui::PushID(static_cast<int>(i));
+            const float buttons = ImGui::GetFrameHeight() * 2 + ImGui::GetStyle().ItemSpacing.x;
+            ImGui::BeginGroup();
+            const ImVec4 c = kindColor(dnd::relationKind(r.type));
+            ui::FitTextColored(c, r.type + ": " + r.target, ImGui::GetContentRegionAvail().x - buttons);
+            Edge e;
+            e.type = r.type;
+            e.rel = r;
+            const std::string label = tieLabel(e);
+            if (label != r.type)
+                ui::FitTextColored(p.textMuted, label.substr(r.type.size() + 1),
+                                   ImGui::GetContentRegionAvail().x - buttons);
+            ImGui::EndGroup();
+            ImGui::SameLine();
+            ui::BeginRightAligned("row");
+            if (ui::SmallIconButton(ICON_FA_PEN, "##edit")) {
+                s.editing = true;
+                s.editLine = r.line;
+                s.editTarget = r.target;
+                s.draft = r;
+                s.draftExtras.clear();
+                for (const auto& x : r.extras) s.draftExtras += (s.draftExtras.empty() ? "" : ", ") + x;
+                s.targetPick = -1;
+            }
+            ui::Tooltip("Change");
+            ImGui::SameLine();
+            if (ui::SmallIconButton(ICON_FA_TRASH, "##rm")) removeAt = static_cast<int>(i);
+            ui::Tooltip("Remove from the note");
+            ui::EndRightAligned();
+            ImGui::PopID();
+        }
+        if (own.empty()) ui::WrapText(p.textMuted, "None yet.");
+        if (removeAt >= 0 && text) {
+            writeNote(note->path, dnd::removeRelation(*text, own[static_cast<std::size_t>(removeAt)].line,
+                                                      own[static_cast<std::size_t>(removeAt)].target));
+            s.editing = false;
+        }
+        if (!s.editing && ui::Button(ICON_FA_PLUS "  Add a relationship")) {
+            s.editing = true;
+            s.editLine = -1;
+            s.editTarget.clear();
+            s.draft = {};
+            s.draftExtras.clear();
+            s.targetPick = -1;
+        }
+        if (s.editing) {
+            ImGui::Spacing();
+            ImGui::TextColored(p.textMuted, "%s", s.editLine < 0 ? "NEW RELATIONSHIP" : "CHANGE RELATIONSHIP");
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##type", "Type: Rival, Lover, Serves...", &s.draft.type);
+            // The other end: any NPC or faction, or a name typed in.
+            std::vector<std::string> names;
+            for (std::size_t i = 0; i < s.notes.size(); ++i)
+                if (s.kindOf[i] > 0 && static_cast<int>(i) != node) names.push_back(s.notes[i]->title);
+            std::sort(names.begin(), names.end());
+            names.erase(std::unique(names.begin(), names.end()), names.end());
+            const auto at = std::find(names.begin(), names.end(), s.draft.target);
+            s.targetPick = at == names.end() ? -1 : static_cast<int>(at - names.begin());
+            if (ui::SearchCombo("##target", names, &s.targetPick, s.draft.target.empty() ? "Who..." : nullptr,
+                                -FLT_MIN) &&
+                s.targetPick >= 0)
+                s.draft.target = names[static_cast<std::size_t>(s.targetPick)];
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##target_text", "...or type a note's name", &s.draft.target);
+            ImGui::Checkbox("Secret", &s.draft.secret);
+            ui::FlowSameLine(ImGui::CalcTextSize("Broken").x + ImGui::GetFrameHeight() + em);
+            ImGui::Checkbox("Broken", &s.draft.broken);
+            ui::FlowSameLine(ImGui::CalcTextSize("One-way").x + ImGui::GetFrameHeight() + em);
+            ImGui::Checkbox("One-way", &s.draft.oneWay);
+            ui::Tooltip("Only this side of the tie; draws an arrow");
+            static const char* const kStrength[] = {"Weak", "Normal", "Strong"};
+            int strength = s.draft.strength + 1;
+            if (ui::SegmentedControl("##strength", kStrength, 3, &strength, ImGui::GetContentRegionAvail().x))
+                s.draft.strength = strength - 1;
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##extras", "Other notes in the brackets (optional)", &s.draftExtras);
+            const bool ok = !dnd::trim(s.draft.type).empty() && !dnd::trim(s.draft.target).empty() &&
+                            s.draft.type.find_first_of(":[]") == std::string::npos &&
+                            s.draft.target.find_first_of("[]|") == std::string::npos;
+            ImGui::BeginDisabled(!ok || !text);
+            if (ui::PrimaryButton(s.editLine < 0 ? "Add" : "Save")) {
+                dnd::Relation r = s.draft;
+                r.type = dnd::trim(r.type);
+                r.target = dnd::trim(r.target);
+                r.extras.clear();
+                for (std::size_t a = 0; a <= s.draftExtras.size();) {
+                    const std::size_t b = std::min(s.draftExtras.find(',', a), s.draftExtras.size());
+                    const std::string w = dnd::trim(s.draftExtras.substr(a, b - a));
+                    if (!w.empty() && w.find_first_of("()") == std::string::npos) r.extras.push_back(w);
+                    a = b + 1;
+                }
+                writeNote(note->path, s.editLine < 0 ? dnd::addRelation(*text, r)
+                                                     : dnd::replaceRelation(*text, s.editLine, s.editTarget, r));
+                s.editing = false;
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (ui::Button("Cancel")) s.editing = false;
+        }
+    } else {
+        ui::WrapText(p.textMuted, "Not an NPC or faction note, so it has no relationships of its own. Tag it #npc or "
+                                  "#faction to give it some.");
+    }
+    // Who mentions it: click to go there.
+    std::vector<std::pair<int, std::string>> incoming;
+    for (const auto& e : s.edges)
+        if (!e.type.empty() && e.b == node) incoming.push_back({e.a, tieLabel(e)});
+    if (!incoming.empty()) {
+        ImGui::Spacing();
+        ImGui::TextColored(p.textMuted, "MENTIONED BY");
+        for (std::size_t i = 0; i < incoming.size(); ++i) {
+            ImGui::PushID(1000 + static_cast<int>(i));
+            const auto& [from, label] = incoming[i];
+            if (ui::FitSelectable(s.notes[static_cast<std::size_t>(from)]->title + " (" + label + ")")) {
+                s.selected = s.notes[static_cast<std::size_t>(from)]->path;
+                s.editing = false;
+            }
+            ImGui::PopID();
+        }
+    }
+}
+
 } // namespace
+
+namespace {
+std::string& pendingSelect() {
+    static std::string title;
+    return title;
+}
+} // namespace
+
+void SelectRelationsNote(const std::string& title) { pendingSelect() = title; }
 
 void DrawRelationsPage(ToolContext& ctx) {
     RelationsState& s = state();
@@ -341,15 +522,35 @@ void DrawRelationsPage(ToolContext& ctx) {
                    "scroll to zoom, click an NPC to open its note.");
     drawLegend(s);
     if (s.edges.empty()) {
-        ui::EmptyState(ICON_FA_DIAGRAM_PROJECT,
-                       "No relationships yet. Link NPC notes to each other, or add lines like \"Rival: [[Name]]\" "
-                       "under a Relationships heading.");
-        return;
+        if (std::find_if(s.kindOf.begin(), s.kindOf.end(), [](int k) { return k > 0; }) == s.kindOf.end()) {
+            ui::EmptyState(ICON_FA_DIAGRAM_PROJECT,
+                           "No NPCs or factions yet. Tag notes #npc or #faction (or keep them in an NPCs or Factions "
+                           "folder), then add their relationships here.");
+            return;
+        }
+        ui::WrapText(p.textMuted, "No relationships yet. Click an NPC or faction to add one.");
+        if (!s.showLonely) {
+            s.showLonely = true;
+            relayout(s);
+        }
     }
 
     // Canvas.
     const ImVec2 origin = ImGui::GetCursorScreenPos();
-    const ImVec2 size = ImVec2(ImGui::GetContentRegionAvail().x, std::max(ImGui::GetContentRegionAvail().y, 200.0f));
+    if (!pendingSelect().empty()) { // --show relations:<title>
+        for (const auto* n : s.notes)
+            if (n->title == pendingSelect()) s.selected = n->path;
+        pendingSelect().clear();
+    }
+    // The side panel takes the right of the canvas while a note is selected (#397).
+    int selectedNode = -1;
+    for (std::size_t i = 0; i < s.notes.size(); ++i)
+        if (s.notes[i]->path == s.selected) selectedNode = static_cast<int>(i);
+    if (selectedNode < 0) s.selected.clear(), s.editing = false;
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float panelWidth = selectedNode >= 0 ? std::min(ImGui::GetFontSize() * 20, avail * 0.45f) : 0.0f;
+    const float gap = panelWidth > 0 ? ImGui::GetStyle().ItemSpacing.x : 0.0f;
+    const ImVec2 size = ImVec2(avail - panelWidth - gap, std::max(ImGui::GetContentRegionAvail().y, 200.0f));
     ImGui::InvisibleButton("##canvas", size, ImGuiButtonFlags_MouseButtonLeft);
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -384,7 +585,7 @@ void DrawRelationsPage(ToolContext& ctx) {
             if ((c.x - m.x) * (c.x - m.x) + (c.y - m.y) * (c.y - m.y) <= radius * radius * 2.5f)
                 hover = static_cast<int>(i);
         }
-    const int lit = hover >= 0 ? hover : s.focus;
+    const int lit = hover >= 0 ? hover : selectedNode >= 0 ? selectedNode : s.focus;
     std::set<int> neighbours;
     if (lit >= 0)
         for (const auto& e : s.edges)
@@ -441,11 +642,24 @@ void DrawRelationsPage(ToolContext& ctx) {
                 tip += "\n" + tieLabel(e) + ": " + s.notes[static_cast<std::size_t>(e.b)]->title;
             else if (!e.type.empty() && e.b == hover)
                 tip += "\n" + s.notes[static_cast<std::size_t>(e.a)]->title + " -> " + tieLabel(e);
-        tip += "\n\nClick to open the note";
+        tip += "\n\nClick to see and edit the relationships";
         ui::ShowTooltip(tip.c_str());
         if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x == 0 &&
-            ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).y == 0)
-            OpenNoteInBrowser(ctx, s.notes[static_cast<std::size_t>(hover)]->path);
+            ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).y == 0) {
+            s.selected = s.notes[static_cast<std::size_t>(hover)]->path;
+            s.editing = false;
+        }
+    } else if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+               ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x == 0 &&
+               ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).y == 0) {
+        s.selected.clear(); // a click on empty canvas closes the panel
+        s.editing = false;
+    }
+    if (selectedNode >= 0 && panelWidth > 0) {
+        ImGui::SameLine(0, gap);
+        ImGui::BeginChild("##relations_panel", ImVec2(panelWidth, size.y), ImGuiChildFlags_Borders);
+        drawPanel(ctx, s, selectedNode);
+        ImGui::EndChild();
     }
 }
 
