@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.27 - 2026-12-11
+
+- On the player page, the Inventory tab now ends with **Party Inventory**, like D&D Beyond: the party stash's total weight (it counts against no one), the party purse with **Take** and **Put** for any coin, and the shared items with **Take**. Each of your own items has a stash button (a sack) to put it in. For a stack you're asked how many (all by default). Items that need attunement say "take it first": as you asked, nobody attunes to an item in the stash; it has to be in a character's inventory. Moves show in the party feed. (#384)
+
 ## 0.47.26 - 2026-12-11
 
 - Loot and shop items can go to the party, as you asked. A **Give to...** button (a hand) on each magic item in the loot generator's results and on each row of a shop's stock opens a menu: the party stash or any character. The item arrives filled in from the 5etools data (type, rarity, weight, attunement, description, bonuses). As you chose, nothing is paid: giving a shop item takes money from no one, not from the purse or a character. A loot roll's coins can go to the party purse in one click with **To party purse**, beside Split coins. Either way the coins count as given out, so they can't be handed out twice. Each gift shows as a toast and in the log. (#383)
