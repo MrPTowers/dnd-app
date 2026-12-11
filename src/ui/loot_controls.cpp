@@ -63,7 +63,7 @@ void DrawPresetBar(LootPageState& s) {
 
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(p.textMuted, ICON_FA_SLIDERS "  Preset");
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFontSize() * 14);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
     if (ImGui::BeginCombo("##preset", current.c_str())) {
         ImGui::TextColored(p.textMuted, "Built-in");
@@ -78,12 +78,12 @@ void DrawPresetBar(LootPageState& s) {
         }
         ImGui::EndCombo();
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     if (ui::IconButton(ICON_FA_FLOPPY_DISK, "Save as a preset")) {
         s.presetName = match && !isBuiltIn(match->name) ? match->name : "";
         ImGui::OpenPopup("save_preset");
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     const bool canDelete = match && !isBuiltIn(match->name);
     ImGui::BeginDisabled(!canDelete);
     if (ui::IconButton(ICON_FA_TRASH, "Delete this preset") && canDelete) {
@@ -98,7 +98,7 @@ void DrawPresetBar(LootPageState& s) {
             });
     }
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ROTATE_LEFT "  Reset to DMG defaults"));
     if (ui::Button(ICON_FA_ROTATE_LEFT "  Reset to DMG defaults")) {
         const dnd::LootConfig before = s.config;
         s.config.applyPreset(dnd::LootConfig{});
