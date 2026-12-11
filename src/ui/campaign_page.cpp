@@ -479,64 +479,6 @@ void DrawSessions(ToolContext& ctx) {
     }
 }
 
-// The campaign timeline: every session note, newest first, with its in-game dates, a one-line summary
-// (its recap, else its live notes) and what its log holds. Digests are cached by note and vault version.
-void DrawTimeline(ToolContext& ctx) {
-    const Palette& p = palette();
-    if (campaigns().sessionGroup.empty() || !vaultStore().ready()) {
-        ui::WrapText(p.textMuted, "Set the session group (Session notes) to build the timeline.");
-        return;
-    }
-    const auto sessions = CampaignSessions();
-    if (sessions.empty()) {
-        ImGui::TextColored(p.textMuted, "No session notes yet.");
-        return;
-    }
-    static std::map<std::string, std::pair<int, dnd::SessionDigest>> cache;
-    const dnd::VaultIndex& index = vaultStore().index();
-    for (auto it = sessions.rbegin(); it != sessions.rend(); ++it) {
-        const auto& sn = *it;
-        auto& entry = cache[sn.path];
-        if (entry.first != index.generation() + 1) {
-            const auto text = index.text(sn.path);
-            entry = {index.generation() + 1, text ? dnd::digestSession(*text) : dnd::SessionDigest{}};
-        }
-        const dnd::SessionDigest& d = entry.second;
-        ImGui::PushID(sn.path.c_str());
-        const std::string label =
-            (sn.number > 0 ? "Session " + std::to_string(sn.number) : sn.title) + "  -  " + sn.date;
-        ImGui::PushStyleColor(ImGuiCol_Text, p.accent);
-        if (ui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None,
-                           ImVec2(ImGui::CalcTextSize(label.c_str()).x, 0)))
-            OpenNoteInBrowser(ctx, sn.path);
-        ImGui::PopStyleColor();
-        ui::Tooltip("Open the session note");
-        std::string counts;
-        const auto add = [&counts](int n, const char* one, const char* many) {
-            if (n > 0) counts += (counts.empty() ? "" : " \xc2\xb7 ") + std::to_string(n) + " " + (n == 1 ? one : many);
-        };
-        add(d.battles, "battle", "battles");
-        add(d.loot, "treasure", "treasures");
-        add(d.journeys, "journey", "journeys");
-        if (!counts.empty()) {
-            ImGui::SameLine();
-            ImGui::TextColored(p.textMuted, "%s", counts.c_str());
-        }
-        if (!d.gameStart.empty() || !d.gameEnd.empty()) {
-            const std::string start = FormatGameDate(d.gameStart), end = FormatGameDate(d.gameEnd);
-            ImGui::TextColored(p.textMuted, ICON_FA_CALENDAR_DAYS "  %s",
-                               start.empty() ? end.c_str()
-                               : end.empty() ? start.c_str()
-                                             : (start + " -> " + end).c_str());
-        }
-        ImGui::PushTextWrapPos(0);
-        if (!d.summary.empty()) ImGui::TextUnformatted(d.summary.c_str());
-        ImGui::PopTextWrapPos();
-        ImGui::Spacing();
-        ImGui::PopID();
-    }
-}
-
 void DrawCampaignHeader() {
     CampaignStore& store = campaigns();
     const Palette& p = palette();
@@ -812,7 +754,7 @@ void DrawCampaignPage(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
     ui::BeginCard("timeline", "Timeline", ICON_FA_CLOCK_ROTATE_LEFT);
-    DrawTimeline(ctx);
+    DrawWorldTimeline(ctx); // the world's history (#399), not the list of sessions
     ui::EndCard();
     ImGui::Spacing();
     ui::BeginCard("stats", "Party stats", ICON_FA_CHART_BAR);

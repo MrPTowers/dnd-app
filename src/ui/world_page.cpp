@@ -241,6 +241,39 @@ std::string FormatGameDate(const std::string& stored) {
     return dnd::formatGameTime(dnd::gameTimeFromString(stored, s.calendar), s.calendar);
 }
 
+const dnd::Calendar& WorldCalendar() {
+    WorldPageState& s = state();
+    loadCalendar(s);
+    return s.calendar;
+}
+
+std::string WorldCalendarPath() {
+    WorldPageState& s = state();
+    loadCalendar(s);
+    return s.calendarPath;
+}
+
+dnd::GameTime CampaignGameTime() {
+    WorldPageState& s = state();
+    loadCalendar(s);
+    loadDate(s);
+    return s.now;
+}
+
+std::string WorldTimelinePath() {
+    if (!vaultStore().ready()) return "";
+    const dnd::VaultIndex& vault = vaultStore().index();
+    const std::string calendar = WorldCalendarPath();
+    const std::string folder = calendar.find('/') == std::string::npos ? "" : calendar.substr(0, calendar.rfind('/'));
+    std::string anywhere;
+    for (const auto& n : vault.notes()) {
+        if (dnd::toLower(dnd::trim(n.title)) != "timeline" || dnd::isProtectedFolder(n.folder)) continue;
+        if (n.folder == folder) return n.path;
+        if (anywhere.empty()) anywhere = n.path;
+    }
+    return anywhere;
+}
+
 void DrawSessionTimer() {
     WorldPageState& s = state();
     loadCalendar(s);

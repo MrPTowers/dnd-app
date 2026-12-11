@@ -1,0 +1,309 @@
+// The world timeline (#399), from the world's Timeline note: an overview strip across the top (eras as coloured
+// spans, a marker per date; click one to jump there) and a vertical rail below (era bands, a dot per date, its
+// entries as cards, a party's with a coloured tag). "Tidy the note" rewrites the note in the tidy shape after a
+// preview. Replaces the Campaign page's session-based timeline.
+#include "core/storage.h"
+#include "core/text.h"
+#include "core/timeline.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+#include "ui/tools.h"
+#include "ui/vault_store.h"
+#include "ui/widgets.h"
+
+#include <IconsFontAwesome6.h>
+#include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace MyApp {
+
+namespace {
+
+struct TimelineViewState {
+    int generation = -1;
+    std::string path;
+    std::string text;
+    dnd::WorldTimeline timeline;
+    bool strip = true;        // the overview strip shows
+    std::vector<float> dateY; // each date's y in the rail (last frame), in order
+    int jumpTo = -1;          // a date to scroll the rail to
+    bool tidyOpen = false;
+    std::string tidyText;
+};
+TimelineViewState& tv() {
+    static TimelineViewState s;
+    return s;
+}
+
+void load(TimelineViewState& s) {
+    if (!vaultStore().ready()) return;
+    const dnd::VaultIndex& vault = vaultStore().index();
+    if (s.generation == vault.generation()) return;
+    s.generation = vault.generation();
+    s.path = WorldTimelinePath();
+    const auto text = s.path.empty() ? std::nullopt : vault.text(s.path);
+    s.text = text ? *text : "";
+    s.timeline = dnd::parseTimeline(s.text, WorldCalendar());
+}
+
+// A steady colour per party name.
+ImVec4 partyColor(const std::string& party) {
+    const float hue =
+        std::fmod(static_cast<float>(std::hash<std::string>{}(party) % 1000) / 1000.0f * 0.618034f * 7.0f, 1.0f);
+    float r, g, b;
+    ImGui::ColorConvertHSVtoRGB(hue, 0.5f, 0.85f, r, g, b);
+    return ImVec4(r, g, b, 1.0f);
+}
+ImVec4 eraColor(std::size_t i) {
+    float r, g, b;
+    ImGui::ColorConvertHSVtoRGB(std::fmod(0.58f + static_cast<float>(i) * 0.17f, 1.0f), 0.35f, 0.7f, r, g, b);
+    return ImVec4(r, g, b, 1.0f);
+}
+
+// The strip's short label: "380y ago", "Y48 PC", "14 Arc 357".
+std::string shortDate(const dnd::TimelineDate& d, const dnd::Calendar& c) {
+    using K = dnd::TimelineDate::Kind;
+    const auto month = [&]() {
+        const std::string m = d.month >= 0 && d.month < static_cast<int>(c.months.size())
+                                  ? c.months[static_cast<std::size_t>(d.month)].name
+                                  : "";
+        return m.substr(0, std::min<std::size_t>(3, m.size()));
+    };
+    switch (d.kind) {
+    case K::LongAgo: return "Long ago";
+    case K::YearsAgo: return std::to_string(d.yearsAgo) + "y ago";
+    case K::Year: return "Year " + std::to_string(d.year);
+    case K::Month: return month() + (d.year ? " " + std::to_string(d.year) : "");
+    case K::Day: return std::to_string(d.day) + " " + month() + (d.year ? " " + std::to_string(d.year) : "");
+    case K::Undated: break;
+    }
+    return dnd::trim(d.label).empty() ? "..." : d.label;
+}
+
+void drawStrip(TimelineViewState& s, const dnd::Calendar& cal) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    int count = 0;
+    for (const auto& e : s.timeline.eras) count += static_cast<int>(e.dates.size());
+    if (count == 0) return;
+    // Fits the width: markers spread evenly; a label wherever there's room for one (hover shows every date).
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x, height = em * 3.6f;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height), ImGui::GetColorU32(p.surfaceRaised),
+                      em * 0.3f);
+    const float left = origin.x + em * 0.6f, right = origin.x + width - em * 0.6f;
+    const float step = count > 1 ? (right - left) / static_cast<float>(count - 1) : 0.0f;
+    const float lineY = origin.y + em * 1.9f;
+    dl->AddLine(ImVec2(left, lineY), ImVec2(right, lineY), ImGui::GetColorU32(p.border), 2.0f);
+    const float labelWidth = em * 4.6f;
+    const int every = step > 0 ? std::max(1, static_cast<int>(std::ceil(labelWidth / step))) : 1;
+    int index = 0, hover = -1;
+    float labelsEnd = origin.x - em; // where the last label drawn ends: the next must start after it
+    std::string hoverText;
+    for (std::size_t e = 0; e < s.timeline.eras.size(); ++e) {
+        const auto& era = s.timeline.eras[e];
+        if (era.dates.empty()) continue;
+        const float x0 = left + step * static_cast<float>(index) - (index ? step * 0.5f : em * 0.4f);
+        const float x1 = std::min(right + em * 0.4f,
+                                  left + step * static_cast<float>(index + static_cast<int>(era.dates.size()) - 1) +
+                                      (index + static_cast<int>(era.dates.size()) < count ? step * 0.5f : em * 0.4f));
+        const ImVec4 c = eraColor(e);
+        dl->AddRectFilled(ImVec2(x0 + 1, origin.y + em * 0.25f), ImVec2(x1 - 1, origin.y + em * 1.25f),
+                          ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, 0.35f)), em * 0.25f);
+        ui::DrawFittedText(dl, ImVec2(x0 + em * 0.3f, origin.y + em * 0.27f), x1 - em * 0.3f,
+                           ImGui::GetColorU32(p.text), era.title.empty() ? "History" : era.title.c_str());
+        for (std::size_t d = 0; d < era.dates.size(); ++d, ++index) {
+            const float x = left + step * static_cast<float>(index);
+            const ImVec2 m = ImGui::GetIO().MousePos;
+            const bool hot = ImGui::IsWindowHovered() && std::fabs(m.x - x) <= std::max(step * 0.5f, em * 0.3f) &&
+                             m.y >= origin.y && m.y <= origin.y + height;
+            if (hot) hover = index, hoverText = dnd::formatTimelineDate(era.dates[d], cal);
+            dl->AddCircleFilled(ImVec2(x, lineY), hot ? em * 0.36f : em * 0.26f,
+                                ImGui::GetColorU32(hot ? p.accent : c));
+            const std::string label = shortDate(era.dates[d], cal);
+            const float lw = std::min(labelWidth, ImGui::CalcTextSize(label.c_str()).x);
+            const float lx = std::clamp(x - lw * 0.5f, origin.x + em * 0.2f, origin.x + width - em * 0.2f - lw);
+            if (index % every == 0 && lx >= labelsEnd + em * 0.5f) {
+                ui::DrawFittedText(dl, ImVec2(lx, lineY + em * 0.45f), lx + lw + 1.0f,
+                                   ImGui::GetColorU32(hot ? p.text : p.textMuted), label.c_str());
+                labelsEnd = lx + lw;
+            }
+        }
+    }
+    ImGui::InvisibleButton("##strip", ImVec2(width, height));
+    if (hover >= 0) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        ui::ShowTooltip((hoverText + "\nClick to go there").c_str());
+        if (ImGui::IsItemClicked()) s.jumpTo = hover;
+    }
+}
+
+void drawRail(TimelineViewState& s, const dnd::Calendar& cal, float height) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    ImGui::BeginChild("##rail", ImVec2(0, height), ImGuiChildFlags_Borders);
+    if (s.jumpTo >= 0 && s.jumpTo < static_cast<int>(s.dateY.size())) {
+        ImGui::SetScrollY(s.dateY[static_cast<std::size_t>(s.jumpTo)]);
+        s.jumpTo = -1;
+    }
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->ChannelsSplit(2); // 0: rail, bands and card backgrounds; 1: text
+    dl->ChannelsSetCurrent(1);
+    const float railX = ImGui::GetCursorScreenPos().x + em * 0.6f;
+    const float indent = em * 1.6f;
+    std::vector<float> dots;
+    s.dateY.clear();
+    for (std::size_t e = 0; e < s.timeline.eras.size(); ++e) {
+        const auto& era = s.timeline.eras[e];
+        if (!era.title.empty()) { // the era's band
+            ImGui::Spacing();
+            const ImVec2 a = ImGui::GetCursorScreenPos();
+            const float w = ImGui::GetContentRegionAvail().x;
+            ImGui::Dummy(ImVec2(w, em * 1.7f));
+            const ImVec4 c = eraColor(e);
+            dl->ChannelsSetCurrent(0);
+            dl->AddRectFilled(a, ImVec2(a.x + w, a.y + em * 1.7f), ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, 0.28f)),
+                              em * 0.3f);
+            dl->ChannelsSetCurrent(1);
+            ui::DrawFittedText(dl, ImVec2(a.x + em * 0.6f, a.y + em * 0.3f), a.x + w - em * 0.6f,
+                               ImGui::GetColorU32(p.text), era.title.c_str());
+            ImGui::Spacing();
+        }
+        for (const auto& d : era.dates) {
+            s.dateY.push_back(ImGui::GetCursorPosY());
+            const bool dated = d.kind != dnd::TimelineDate::Kind::Undated || !dnd::trim(d.label).empty();
+            if (dated) {
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                dots.push_back(at.y + ImGui::GetTextLineHeight() * 0.5f);
+                ImGui::SetCursorScreenPos(ImVec2(at.x + indent, at.y));
+                ui::FitTextColored(p.accent, dnd::formatTimelineDate(d, cal));
+            }
+            for (const auto& entry : d.entries) {
+                // A card per entry; a party's carries its coloured edge and name.
+                ImGui::Indent(indent);
+                const ImVec2 a = ImGui::GetCursorScreenPos();
+                const float w = ImGui::GetContentRegionAvail().x;
+                const float pad = em * 0.5f;
+                ImGui::BeginGroup();
+                ImGui::Dummy(ImVec2(0, em * 0.1f));
+                ImGui::Indent(pad);
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w - pad * 2);
+                if (!entry.party.empty()) ImGui::TextColored(partyColor(entry.party), "%s", entry.party.c_str());
+                ImGui::TextUnformatted(entry.text.c_str());
+                for (const auto& det : entry.details) {
+                    const std::string line = "\xe2\x80\xa2 " + dnd::trim(det);
+                    ImGui::TextColored(p.textMuted, "%s", line.c_str());
+                }
+                ImGui::PopTextWrapPos();
+                ImGui::Unindent(pad);
+                ImGui::Dummy(ImVec2(w, em * 0.1f));
+                ImGui::EndGroup();
+                ImGui::Unindent(indent);
+                const float bottom = ImGui::GetItemRectMax().y;
+                dl->ChannelsSetCurrent(0);
+                dl->AddRectFilled(a, ImVec2(a.x + w, bottom), ImGui::GetColorU32(p.surfaceHover), em * 0.3f);
+                if (!entry.party.empty())
+                    dl->AddRectFilled(a, ImVec2(a.x + em * 0.2f, bottom), ImGui::GetColorU32(partyColor(entry.party)),
+                                      em * 0.1f);
+                dl->ChannelsSetCurrent(1);
+            }
+            ImGui::Spacing();
+        }
+    }
+    // The rail through the dots.
+    dl->ChannelsSetCurrent(0);
+    if (dots.size() > 1)
+        dl->AddLine(ImVec2(railX, dots.front()), ImVec2(railX, dots.back()), ImGui::GetColorU32(p.border), 2.0f);
+    for (float y : dots) dl->AddCircleFilled(ImVec2(railX, y), em * 0.3f, ImGui::GetColorU32(p.accent));
+    dl->ChannelsMerge();
+    ImGui::EndChild();
+}
+
+} // namespace
+
+void DrawWorldTimeline(ToolContext& ctx) {
+    TimelineViewState& s = tv();
+    const Palette& p = palette();
+    if (!vaultStore().ready()) {
+        ui::WrapText(p.textMuted, "Connect your vault to see the world's timeline.");
+        return;
+    }
+    load(s);
+    const dnd::Calendar& cal = WorldCalendar();
+    if (s.path.empty()) {
+        ui::WrapText(p.textMuted,
+                     "The world timeline comes from a note called \"Timeline\" (next to the calendar note): "
+                     "era headings, dates, and what happened as bullets under each date.");
+        return;
+    }
+    // Toolbar: the strip on or off, open the note, tidy it.
+    ImGui::Checkbox("Overview strip", &s.strip);
+    ui::Tooltip("Eras and dates across the top; click a date to jump to it");
+    ImGui::SameLine();
+    ui::BeginRightAligned("timeline_tools");
+    if (ui::SmallIconButton(ICON_FA_UP_RIGHT_FROM_SQUARE, "##open_timeline")) OpenNoteInBrowser(ctx, s.path);
+    ui::Tooltip("Open the Timeline note");
+    ImGui::SameLine();
+    const std::string tidy = dnd::timelineTidyText(s.timeline, cal);
+    ImGui::BeginDisabled(tidy == s.text || s.timeline.empty());
+    if (ui::SmallIconButton(ICON_FA_BROOM, "##tidy")) {
+        s.tidyText = tidy;
+        s.tidyOpen = true;
+    }
+    ImGui::EndDisabled();
+    ui::Tooltip(tidy == s.text
+                    ? "The note is already tidy"
+                    : "Tidy the note: \"## Era\", \"### 14 Arcanus 357 PC\" headings and bullets (you see it "
+                      "first)");
+    ui::EndRightAligned();
+    if (s.timeline.empty()) {
+        ui::WrapText(p.textMuted, "The Timeline note has no dates yet. Write one per line or bullet, like \"14th of "
+                                  "Arcanus YEAR 357 PC\", with what happened as bullets under it.");
+    } else {
+        if (s.strip) drawStrip(s, cal);
+        drawRail(
+            s, cal,
+            std::max(ImGui::GetFontSize() * 14, std::min(ImGui::GetContentRegionAvail().y, ImGui::GetFontSize() * 30)));
+    }
+
+    // Tidy: the rewritten note, to look over before it's written.
+    if (s.tidyOpen) {
+        ImGui::OpenPopup("Tidy the Timeline note");
+        s.tidyOpen = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(vp->WorkSize.x * 0.8f, ImGui::GetFontSize() * 40),
+                                    std::min(vp->WorkSize.y * 0.8f, ImGui::GetFontSize() * 34)),
+                             ImGuiCond_Appearing);
+    if (ImGui::BeginPopupModal("Tidy the Timeline note", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
+        ui::WrapText(p.textMuted,
+                     "The note will read like this: an \"##\" heading per era, a \"###\" heading per date, "
+                     "a party's entries under its name. Only the dates' wording changes; every entry stays.");
+        const float buttons = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+        ImGui::InputTextMultiline("##tidy_preview", &s.tidyText, ImVec2(-FLT_MIN, -buttons),
+                                  ImGuiInputTextFlags_ReadOnly);
+        if (ui::PrimaryButton("Write it to the note")) {
+            std::string error;
+            if (dnd::writeFileAtomic(vaultStore().index().absolutePath(s.path), s.tidyText, &error)) {
+                vaultStore().refreshSoon();
+                Toast("Tidied " + s.path, ToastKind::Success);
+            } else {
+                Toast("Couldn't write " + s.path + ": " + error, ToastKind::Error);
+            }
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+}
+
+} // namespace MyApp
