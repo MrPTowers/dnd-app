@@ -33,11 +33,13 @@ struct Edge {
 struct RelationsState {
     int generation = -1;
     std::vector<const dnd::VaultNote*> notes; // node -> note
-    std::vector<bool> isNpc;
+    std::vector<int> kindOf;                  // node: 0 another note, 1 NPC, 2 faction (#396)
     std::vector<Edge> edges;
     std::vector<std::string> types; // distinct relation types
     std::vector<std::pair<float, float>> pos;
     bool showUntyped = true, showLonely = false;
+    int show = 0; // 0 NPCs and factions, 1 NPCs, 2 factions (#396)
+    int layoutShow = 0;
     std::string query;
     int focus = -1;
     ImVec2 pan{0, 0};
@@ -50,19 +52,45 @@ RelationsState& state() {
     return s;
 }
 
+// The filter (#396): NPCs only hides factions, factions only hides NPCs.
+bool nodeShown(const RelationsState& s, int i) {
+    const int k = s.kindOf[static_cast<std::size_t>(i)];
+    return !((s.show == 1 && k == 2) || (s.show == 2 && k == 1));
+}
+bool edgeShown(const RelationsState& s, const Edge& e) {
+    return (s.showUntyped || !e.type.empty()) && nodeShown(s, e.a) && nodeShown(s, e.b);
+}
+// A faction note: tagged #faction, #group or #organization (like the Campaign page's standing list), or kept in a
+// factions / organizations folder.
+bool isFactionNote(const dnd::VaultNote& n) {
+    for (const auto& t : n.tags) {
+        const std::string tag = dnd::toLower(t);
+        if (tag == "faction" || tag == "group" || tag == "organization" || tag == "organisation" ||
+            tag.rfind("faction/", 0) == 0)
+            return true;
+    }
+    if (dnd::noteCategory(n.folder, n.tags) == "NPC") return false;
+    const std::string f = dnd::toLower(n.folder);
+    return f.find("faction") != std::string::npos || f.find("organi") != std::string::npos;
+}
+int nodeKindOf(const dnd::VaultNote& n) {
+    if (isFactionNote(n)) return 2;
+    return dnd::noteCategory(n.folder, n.tags) == "NPC" ? 1 : 0;
+}
+
 void relayout(RelationsState& s) {
     // Lay out only the visible nodes, using the visible edges.
     std::vector<int> index(s.notes.size(), -1);
     std::vector<int> degree(s.notes.size(), 0);
     for (const auto& e : s.edges)
-        if (s.showUntyped || !e.type.empty())
-            ++degree[static_cast<std::size_t>(e.a)], ++degree[static_cast<std::size_t>(e.b)];
+        if (edgeShown(s, e)) ++degree[static_cast<std::size_t>(e.a)], ++degree[static_cast<std::size_t>(e.b)];
     int count = 0;
     for (std::size_t i = 0; i < s.notes.size(); ++i)
-        if (degree[i] > 0 || (s.showLonely && s.isNpc[i])) index[i] = count++;
+        if (nodeShown(s, static_cast<int>(i)) && (degree[i] > 0 || (s.showLonely && s.kindOf[i] > 0)))
+            index[i] = count++;
     std::vector<dnd::GraphEdge> edges;
     for (const auto& e : s.edges)
-        if ((s.showUntyped || !e.type.empty()) && index[static_cast<std::size_t>(e.a)] >= 0)
+        if (edgeShown(s, e))
             edges.push_back({index[static_cast<std::size_t>(e.a)], index[static_cast<std::size_t>(e.b)]});
     const auto laid = dnd::layoutGraph(count, edges);
     s.pos.assign(s.notes.size(), {-1.0f, -1.0f});
@@ -70,6 +98,7 @@ void relayout(RelationsState& s) {
         if (index[i] >= 0) s.pos[i] = laid[static_cast<std::size_t>(index[i])];
     s.layoutFor[0] = s.showUntyped;
     s.layoutFor[1] = s.showLonely;
+    s.layoutShow = s.show;
 }
 
 void load(RelationsState& s) {
@@ -77,33 +106,31 @@ void load(RelationsState& s) {
     if (s.generation == index.generation()) return;
     s.generation = index.generation();
     s.notes.clear();
-    s.isNpc.clear();
+    s.kindOf.clear();
     s.edges.clear();
     s.types.clear();
     std::map<std::string, int> node; // path -> node
-    auto nodeFor = [&](const dnd::VaultNote* n, bool npc) {
+    auto nodeFor = [&](const dnd::VaultNote* n) {
         const auto it = node.find(n->path);
-        if (it != node.end()) {
-            if (npc) s.isNpc[static_cast<std::size_t>(it->second)] = true;
-            return it->second;
-        }
+        if (it != node.end()) return it->second;
         node[n->path] = static_cast<int>(s.notes.size());
         s.notes.push_back(n);
-        s.isNpc.push_back(npc);
+        s.kindOf.push_back(nodeKindOf(*n));
         return static_cast<int>(s.notes.size()) - 1;
     };
+    // NPCs and factions have their own Relationships sections (#396).
     std::vector<const dnd::VaultNote*> npcs;
     for (const auto& n : index.notes())
-        if (dnd::noteCategory(n.folder, n.tags) == "NPC") npcs.push_back(&n), nodeFor(&n, true);
+        if (nodeKindOf(n) > 0) npcs.push_back(&n), nodeFor(&n);
     std::set<std::pair<int, int>> typedPairs, untypedPairs;
     std::set<std::string> types;
     for (const dnd::VaultNote* n : npcs) {
-        const int a = nodeFor(n, true);
+        const int a = nodeFor(n);
         if (const auto text = index.text(n->path))
             for (const auto& r : dnd::parseRelations(*text)) {
                 const dnd::VaultNote* target = index.resolve(r.target, n->path);
                 if (!target || target == n) continue;
-                const int b = nodeFor(target, dnd::noteCategory(target->folder, target->tags) == "NPC");
+                const int b = nodeFor(target);
                 s.edges.push_back({a, b, r.type, r, dnd::relationKind(r.type)});
                 typedPairs.insert({std::min(a, b), std::max(a, b)});
                 types.insert(r.type);
@@ -113,7 +140,7 @@ void load(RelationsState& s) {
         const int a = node[n->path];
         for (const auto& link : n->links) {
             const dnd::VaultNote* target = index.resolve(link.target, n->path);
-            if (!target || target == n || dnd::noteCategory(target->folder, target->tags) != "NPC") continue;
+            if (!target || target == n || nodeKindOf(*target) == 0) continue;
             const int b = node[target->path];
             const std::pair<int, int> key{std::min(a, b), std::max(a, b)};
             if (typedPairs.count(key) || !untypedPairs.insert(key).second) continue;
@@ -137,6 +164,14 @@ ImVec4 kindColor(dnd::RelationKind kind) {
     case dnd::RelationKind::Other: break;
     }
     return ImVec4(p.text.x * 0.75f, p.text.y * 0.75f, p.text.z * 0.75f, 1.0f);
+}
+const ImVec4 kFactionColor(0.64f, 0.52f, 0.92f, 1.0f);
+// A faction's node: a banner (pennant) the size of an NPC's circle, notched at the bottom.
+void drawBanner(ImDrawList* dl, ImVec2 c, float r, ImU32 color) {
+    const float w = r * 1.05f, top = c.y - r * 1.15f, bottom = c.y + r * 1.15f, notch = c.y + r * 0.45f;
+    dl->AddRectFilled(ImVec2(c.x - w, top), ImVec2(c.x + w, notch), color, r * 0.2f, ImDrawFlags_RoundCornersTop);
+    dl->AddTriangleFilled(ImVec2(c.x - w, notch - 0.5f), ImVec2(c.x, notch - 0.5f), ImVec2(c.x - w, bottom), color);
+    dl->AddTriangleFilled(ImVec2(c.x, notch - 0.5f), ImVec2(c.x + w, notch - 0.5f), ImVec2(c.x + w, bottom), color);
 }
 ImU32 edgeColor(const Edge& e, float alpha) {
     const Palette& p = palette();
@@ -241,6 +276,22 @@ void drawLegend(const RelationsState& s) {
     if (broken) sample("broken", false, true, false, 2.2f, 0);
     if (oneWay) sample("one-way", false, false, true, 2.2f, 0);
     if (strength) sample("weak / strong", false, false, false, 1.2f, 3.8f);
+    // The node shapes, when the graph has factions (#396).
+    if (std::find(s.kindOf.begin(), s.kindOf.end(), 2) != s.kindOf.end())
+        for (int k = 1; k <= 2; ++k) {
+            const char* label = k == 1 ? "NPC" : "Faction";
+            next(em * 1.4f + ImGui::CalcTextSize(label).x);
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const ImVec2 c(at.x + em * 0.45f, at.y + ImGui::GetFrameHeight() * 0.5f);
+            if (k == 1)
+                ImGui::GetWindowDrawList()->AddCircleFilled(c, em * 0.4f, ImGui::GetColorU32(p.accent));
+            else
+                drawBanner(ImGui::GetWindowDrawList(), c, em * 0.4f, ImGui::GetColorU32(kFactionColor));
+            ImGui::Dummy(ImVec2(em * 1.25f, ImGui::GetFrameHeight()));
+            ImGui::SameLine(0, 0);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(p.textMuted, "%s", label);
+        }
 }
 } // namespace
 
@@ -253,7 +304,7 @@ void DrawRelationsPage(ToolContext& ctx) {
     }
     load(s);
     // Toolbar.
-    if (ui::SearchBox("##npc_search", s.query, "Find an NPC...", ImGui::GetFontSize() * 16)) {
+    if (ui::SearchBox("##npc_search", s.query, "Find an NPC or faction...", ImGui::GetFontSize() * 16)) {
         s.focus = -1;
         if (!dnd::trim(s.query).empty())
             for (std::size_t i = 0; i < s.notes.size(); ++i)
@@ -266,8 +317,17 @@ void DrawRelationsPage(ToolContext& ctx) {
     ImGui::Checkbox("Plain links", &s.showUntyped);
     ui::Tooltip("Also connect NPC notes that simply link to each other");
     ImGui::SameLine();
-    ImGui::Checkbox("NPCs without links", &s.showLonely);
-    if (s.layoutFor[0] != s.showUntyped || s.layoutFor[1] != s.showLonely) relayout(s);
+    ImGui::Checkbox("Notes without links", &s.showLonely);
+    ui::Tooltip("Also show NPCs and factions with no relationships yet");
+    // NPCs, factions or both (#396), when there are factions.
+    if (std::find(s.kindOf.begin(), s.kindOf.end(), 2) != s.kindOf.end()) {
+        static const char* const kShow[] = {"Both", "NPCs", "Factions"};
+        ui::FlowSameLine(ui::SegmentedControlWidth(kShow, 3));
+        ui::SegmentedControl("##show", kShow, 3, &s.show);
+    } else {
+        s.show = 0;
+    }
+    if (s.layoutFor[0] != s.showUntyped || s.layoutFor[1] != s.showLonely || s.layoutShow != s.show) relayout(s);
     ImGui::SameLine();
     if (ui::Button(ICON_FA_EXPAND "  Fit")) {
         s.pan = {0, 0};
@@ -328,13 +388,12 @@ void DrawRelationsPage(ToolContext& ctx) {
     std::set<int> neighbours;
     if (lit >= 0)
         for (const auto& e : s.edges)
-            if ((s.showUntyped || !e.type.empty()) && (e.a == lit || e.b == lit))
-                neighbours.insert(e.a == lit ? e.b : e.a);
+            if (edgeShown(s, e) && (e.a == lit || e.b == lit)) neighbours.insert(e.a == lit ? e.b : e.a);
     auto dimmed = [&](int i) { return lit >= 0 && i != lit && !neighbours.count(i); };
 
     // Edges, then labels of the lit node's edges.
     for (const auto& e : s.edges) {
-        if (!s.showUntyped && e.type.empty()) continue;
+        if (!edgeShown(s, e)) continue;
         const bool on = lit >= 0 && (e.a == lit || e.b == lit);
         const float alpha = lit >= 0 && !on ? 0.15f : 1.0f;
         drawTie(dl, toScreen(s.pos[static_cast<std::size_t>(e.a)]), toScreen(s.pos[static_cast<std::size_t>(e.b)]),
@@ -347,9 +406,13 @@ void DrawRelationsPage(ToolContext& ctx) {
         const int id = static_cast<int>(i);
         const ImVec2 c = toScreen(s.pos[i]);
         const float alpha = dimmed(id) ? 0.25f : 1.0f;
-        const ImVec4 fill = s.isNpc[i] ? p.accent : p.info;
-        dl->AddCircleFilled(c, id == lit ? radius * 1.35f : radius,
-                            ImGui::GetColorU32(ImVec4(fill.x, fill.y, fill.z, alpha)));
+        const int kind = s.kindOf[i];
+        const ImVec4 fill = kind == 1 ? p.accent : kind == 2 ? kFactionColor : p.info;
+        const float r = id == lit ? radius * 1.35f : radius;
+        if (kind == 2) // a faction: a banner, notched at the bottom (#396)
+            drawBanner(dl, c, r, ImGui::GetColorU32(ImVec4(fill.x, fill.y, fill.z, alpha)));
+        else
+            dl->AddCircleFilled(c, r, ImGui::GetColorU32(ImVec4(fill.x, fill.y, fill.z, alpha)));
         const char* name = s.notes[i]->title.c_str();
         const ImVec2 ts = ImGui::CalcTextSize(name);
         dl->AddText(ImVec2(c.x - ts.x * 0.5f, c.y + radius + 2),

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.49.3 - 2026-12-11
+
+- Factions are now part of the NPC graph, as you chose. A faction note is one tagged #faction, #group or #organization (the same tags the Campaign page's faction standing uses), or one kept in a factions or organizations folder. It's drawn as a purple banner, while NPCs stay gold circles. Factions have their own Relationships section, like NPCs: `- Enemy of: [[Adventurers Guild]]`, `- Employs: [[Medire]] (secret)`. When the vault has factions, a **Both / NPCs / Factions** switch shows one side or both, and the legend explains the two shapes. The search box finds factions too. "NPCs without links" is now "Notes without links", since it shows unconnected factions as well. (#396)
+
 ## 0.49.2 - 2026-12-11
 
 - The NPC graph draws what kind of tie each line is, as you picked. The color shows the kind: ally green, rival red, family blue, romance pink, work gold, anything else grey. Secret ties are dashed, broken ones are faint with a small x in the middle, one-way links get an arrowhead at the person they point to, and thickness shows weak, normal or strong. A legend above the graph shows the kinds and line styles that appear in it, and nothing more. Hovering an NPC labels their ties with the details ("Lover (secret)"), and the tooltip lists them too. The help button shows the bracket syntax. The kind colors replace the old color per relationship type, which repeated colors once there were many types. (#395)
