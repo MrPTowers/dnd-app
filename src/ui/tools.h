@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/calendar.h"
 #include "core/cards.h"
 #include "core/changelog.h"
 #include "core/character.h"
@@ -264,6 +265,14 @@ std::string CampaignStatsPageJson(); // for the players' Campaign tab
 void DrawCampaignStats();            // the Campaign page card
 // A stored in-game date ("1-01-14 08:00") in the world calendar's words; as stored without a calendar.
 std::string FormatGameDate(const std::string& stored);
+// The world calendar (invalid when the vault has none), its note, and the campaign's in-game date (#399).
+const dnd::Calendar& WorldCalendar();
+std::string WorldCalendarPath();
+dnd::GameTime CampaignGameTime();
+// The world's Timeline note: a note called "Timeline" beside the calendar note, else anywhere ("" = none).
+std::string WorldTimelinePath();
+// The world timeline (#399): an overview strip and a vertical rail, from the Timeline note (Campaign page).
+void DrawWorldTimeline(ToolContext& ctx);
 void ShareTextHandout(const std::string& title, const std::string& markdown, const std::string& key, bool showNow);
 // The players' pages: everyone's handouts for the view, one character's for their sheet, images by id.
 std::string HandoutsPageJson(const std::string& character);
