@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.48.3 - 2026-12-11
+
+- When a concentrating character takes damage, their player page now shows a notice at the top: "Make a DC 12 Constitution save to keep concentrating on Bless". The DC is half the damage, at least 10 and at most 30, and damage absorbed by temporary HP counts. As you asked, it's only a notice: it doesn't start or force a roll, so the player rolls however they like. It stays until they dismiss it (×) or concentration ends, and a new hit replaces it with the new DC. It comes from every place damage happens: the player's own Damage button, the DM's sheet, and the encounter tracker (for a player combatant who is concentrating there). It works on LAN and cloud pages and in the player Symbiote. The app updates the cloud worker to version 31 by itself. (#390)
+
 ## 0.48.2 - 2026-12-11
 
 - When your turn comes in combat, the player page plays a short two-note chime and vibrates your phone (where the browser allows it). This works on LAN and cloud pages and in the player Symbiote. As you chose, it's on by default and each player can mute it on their own device: with the bell on the Your turn banner (and on the "combat is about to start" card), or with **Your-turn chime** in the dice tray. It doesn't chime when you open the page in the middle of your turn, only when the turn moves to you. Browsers only allow sound after you've tapped the page once, so the vibration may be the only alert until then. (#389)

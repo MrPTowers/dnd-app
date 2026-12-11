@@ -684,6 +684,19 @@ bool SetCompanionHp(const std::string& owner, const std::string& companion, int 
     return false;
 }
 
+void RequestConcentrationSave(const std::string& name, int dc) {
+    SheetState& s = state();
+    if (!campaigns().active() || dc <= 0) return;
+    for (std::size_t i = 0; i < s.characters.size(); ++i) {
+        dnd::Character& c = s.characters[i];
+        if (c.name != name || c.concentration.empty()) continue;
+        c.concentrationSaveDc = dc;
+        saveNow(s, c, i, false);
+        s.publishedAt = -1;
+        return;
+    }
+}
+
 std::vector<std::string> TickCharacterEffects(const std::string& name, int rounds) {
     SheetState& s = state();
     if (!campaigns().active()) return {};

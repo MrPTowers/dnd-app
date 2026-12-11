@@ -302,11 +302,12 @@ struct Character {
     // Combat numbers (as on the sheet; an import fills them in)
     int armorClass = 10;
     int maxHp = 10;
-    int exhaustion = 0;        // 0-6
-    bool trackAmmo = false;    // attack rolls with Ammunition weapons use up the matching item
-    std::string diceColor;     // the player's 3D dice color ("#c0392b"; "" = the default)
-    std::string concentration; // the spell being concentrated on ("" = none)
-    int maxHpChange = 0;       // temporary: Aid (+5) or a reduction (-8); a long rest clears it
+    int exhaustion = 0;          // 0-6
+    bool trackAmmo = false;      // attack rolls with Ammunition weapons use up the matching item
+    std::string diceColor;       // the player's 3D dice color ("#c0392b"; "" = the default)
+    std::string concentration;   // the spell being concentrated on ("" = none)
+    int concentrationSaveDc = 0; // a hit while concentrating: the CON save the page asks for (#390); 0 = none
+    int maxHpChange = 0;         // temporary: Aid (+5) or a reduction (-8); a long rest clears it
     int speed = 30;
     std::optional<int> initiativeOverride;        // else DEX modifier (+ bonuses the import folded in)
     std::optional<int> passivePerceptionOverride; // else 10 + Perception

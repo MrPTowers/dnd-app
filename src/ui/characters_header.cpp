@@ -60,6 +60,7 @@ void afterHpChange(SheetState& s, dnd::Character& c, const HpSnapshot& before, i
         } else {
             s.concCheckFor = c.name;
             s.concCheckDc = dnd::concentrationDc(damage);
+            c.concentrationSaveDc = s.concCheckDc; // the player's page asks for the save too (#390)
         }
     }
     const int change = (c.hp + c.tempHp) - (before.hp + before.tempHp);

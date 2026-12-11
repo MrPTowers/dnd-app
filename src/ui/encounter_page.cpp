@@ -220,6 +220,7 @@ void dealDamage(EncounterPageState& s, dnd::Combatant& c, int amount, const std:
                                       [&c](const EncounterPageState::PendingCheck& p) { return p.id == c.id; }),
                        s.checks.end());
         s.checks.push_back({c.id, r.concentrationDc});
+        if (c.isPlayer) RequestConcentrationSave(c.name, r.concentrationDc); // their page asks too (#390)
     }
 }
 

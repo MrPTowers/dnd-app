@@ -74,6 +74,9 @@ struct SheetCombatInfo {
 std::optional<SheetCombatInfo> SheetCombatInfoFor(const std::string& name);
 // Sets a companion's HP from the encounter (and saves the sheet). False when it isn't there.
 bool SetCompanionHp(const std::string& owner, const std::string& companion, int hp, int tempHp);
+// A hit in the encounter on a player character who is concentrating: their page shows the CON save DC (#390).
+// Does nothing when the sheet isn't concentrating.
+void RequestConcentrationSave(const std::string& name, int dc);
 // Counts down the named character's effects by `rounds` (core passTime) and saves it; the effects that ended.
 std::vector<std::string> TickCharacterEffects(const std::string& name, int rounds);
 std::vector<std::string> PartyRecapLines(); // the party's recap for the session note (core partyRecap)

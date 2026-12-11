@@ -201,6 +201,7 @@
   ],
   "companions": [],
   "concentration": "",
+  "concentrationSaveDc": 0,
   "conditions": [
    "Poisoned"
   ],
@@ -796,6 +797,97 @@
    ],
    "expect": {
     "concentration": "Hex"
+   }
+  },
+  {
+   "name": "a hit while concentrating asks for a CON save (half the damage, temp HP included)",
+   "steps": [
+    {
+     "op": "concentrate",
+     "name": "Hex"
+    },
+    {
+     "op": "temp",
+     "value": 10
+    },
+    {
+     "op": "damage",
+     "amount": 24
+    }
+   ],
+   "expect": {
+    "concentration": "Hex",
+    "concentrationSaveDc": 12,
+    "hp": 8
+   }
+  },
+  {
+   "name": "a small hit while concentrating: DC 10",
+   "steps": [
+    {
+     "op": "concentrate",
+     "name": "Hex"
+    },
+    {
+     "op": "damage",
+     "amount": 3
+    }
+   ],
+   "expect": {
+    "concentrationSaveDc": 10
+   }
+  },
+  {
+   "name": "a hit while not concentrating asks for no save",
+   "steps": [
+    {
+     "op": "damage",
+     "amount": 24
+    }
+   ],
+   "expect": {
+    "concentrationSaveDc": 0
+   }
+  },
+  {
+   "name": "the concentration save notice can be dismissed",
+   "steps": [
+    {
+     "op": "concentrate",
+     "name": "Hex"
+    },
+    {
+     "op": "damage",
+     "amount": 5
+    },
+    {
+     "op": "dismissConcentrationSave"
+    }
+   ],
+   "expect": {
+    "concentration": "Hex",
+    "concentrationSaveDc": 0
+   }
+  },
+  {
+   "name": "ending concentration clears the save notice",
+   "steps": [
+    {
+     "op": "concentrate",
+     "name": "Hex"
+    },
+    {
+     "op": "damage",
+     "amount": 5
+    },
+    {
+     "op": "concentrate",
+     "name": ""
+    }
+   ],
+   "expect": {
+    "concentration": "",
+    "concentrationSaveDc": 0
    }
   },
   {
