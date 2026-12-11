@@ -508,10 +508,10 @@ void DrawRelationsPage(ToolContext& ctx) {
                     break;
                 }
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::CheckboxWidth("Plain links"));
     ImGui::Checkbox("Plain links", &s.showUntyped);
     ui::Tooltip("Also connect NPC notes that simply link to each other");
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::CheckboxWidth("Notes without links"));
     ImGui::Checkbox("Notes without links", &s.showLonely);
     ui::Tooltip("Also show NPCs and factions with no relationships yet");
     // NPCs, factions or both (#396), when there are factions.
@@ -523,12 +523,12 @@ void DrawRelationsPage(ToolContext& ctx) {
         s.show = 0;
     }
     if (s.layoutFor[0] != s.showUntyped || s.layoutFor[1] != s.showLonely || s.layoutShow != s.show) relayout(s);
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_EXPAND "  Fit"));
     if (ui::Button(ICON_FA_EXPAND "  Fit")) {
         s.pan = {0, 0};
         s.zoom = 1.0f;
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_CIRCLE_QUESTION).x);
     ui::HelpMarker("Add typed relationships to NPC notes under a \"Relationships\" heading, one per line, with "
                    "details in brackets if you like:\n- Rival: [[Medire Thorne]]\n- Lover: [[Ophelia]] (secret)\n"
                    "- Owes money to: [[Godfrey]] (one-way, weak)\n- Former friend: [[Bram]] (broken, strong)\n\n"

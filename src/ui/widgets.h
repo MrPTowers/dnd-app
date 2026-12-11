@@ -38,6 +38,8 @@ bool TabItem(const char* icon, const std::string& name, const char* id, bool ico
 bool FitButton(const char* label, float width = 0.0f);
 // What ui::Button(label) is wide (the label up to "##").
 float ButtonWidth(const char* label);
+// What ImGui::Checkbox(label) is wide (the box, the gap and the label up to "##"), for FlowSameLine.
+float CheckboxWidth(const char* label);
 // A row of items pinned to the right edge (call SameLine() first to stay on the current line), e.g. a header's buttons.
 // It measures what it drew last frame, so nobody keeps a count of the buttons in step by hand. minX keeps it clear of
 // the content on the left (window coordinates; it then runs past the edge rather than over that content).

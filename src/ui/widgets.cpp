@@ -175,6 +175,10 @@ float ButtonWidth(const char* label) {
     return ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f;
 }
 
+float CheckboxWidth(const char* label) {
+    return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label, nullptr, true).x;
+}
+
 bool FitButton(const char* label, float width) {
     if (width <= 0.0f) width = ImGui::GetContentRegionAvail().x;
     if (ButtonWidth(label) <= width) return Button(label, ImVec2(width, 0));
