@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.11 - 2026-12-11
+
+- **Windows installer.** Each release now has a `windows-setup.exe` next to the portable zip, which stays, as decided. Setup installs DnD Toolbox for your user only, in `%LOCALAPPDATA%\Programs\DnD Toolbox`, so it never asks for admin rights and the app can keep updating itself there. It always adds a Start menu entry. Two boxes start ticked and can be unticked: a desktop shortcut, and launching the app at the end. Uninstall it from Windows' Installed apps. It removes the whole program folder, including files later updates added, and then asks whether to also delete your settings and app data; "No" (keep them) is the default, and your vault is never touched. The builds aren't code-signed, so Windows may warn about an unknown publisher the first time (More info → Run anyway). It's built with Inno Setup on GitHub's Windows machines from the same build as the portable zip. (#411)
+
 ## 0.52.10 - 2026-12-11
 
 - Fixed the release and CI builds. Every release since 0.48.0 had failed: the build started unlimited compiles at once and GitHub's build machines killed it, so 0.48.0 to 0.52.0 never reached the Releases page or the in-app updater. Builds now run four compiles at a time. The Windows (MSVC) CI build also stopped on a Reference page lambda that used a constant it hadn't captured; that's fixed too. The release workflow can now be run by hand with a tag, to build that version's code with the fixed workflow and publish it. As you approved, 0.48.0 to 0.52.0 are published that way, with 0.52.0 marked latest. (#413)

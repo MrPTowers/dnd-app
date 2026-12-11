@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the Windows portable zip and the Linux AppImage.
+# Builds the Windows portable zip, the Windows setup (#411) and the Linux AppImage.
 # Pushing a tag like v0.2.0 also publishes them as a GitHub Release; running the
 # workflow manually only produces the build artifacts, unless it's given a tag: then it builds that tag's code with
 # this workflow and publishes it (for a release whose own run failed).
@@ -72,6 +72,34 @@ jobs:
             DnD-Toolbox-*-windows-portable.zip
             DnD-Toolbox-Player-Symbiote-*.zip
 
+  windows-setup:
+    name: Windows setup
+    needs: [version, windows]
+    runs-on: windows-latest
+    timeout-minutes: 25 # a stuck runner fails instead of hanging
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4 # the setup script and the icon (this workflow's own, also for an older tag)
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist-in
+      - name: Unpack the portable build
+        shell: pwsh
+        run: Expand-Archive -Path "dist-in/DnD-Toolbox-$env:VERSION-windows-portable.zip" -DestinationPath stage
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\stage\DnD Toolbox" "/DOutputDir=$PWD\dist" packaging\windows\dnd-toolbox.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup
+          path: dist/DnD-Toolbox-*-windows-setup.exe
+
   linux:
     name: Linux AppImage
     needs: version
@@ -110,7 +138,7 @@ jobs:
   publish:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
-    needs: [version, windows, linux]
+    needs: [version, windows, windows-setup, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 25 # a stuck runner fails instead of hanging
     steps:
