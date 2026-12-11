@@ -1,0 +1,108 @@
+#include "core/timeline.h"
+#include "test_framework.h"
+
+namespace {
+dnd::Calendar calendar() {
+    dnd::Calendar c;
+    for (const char* m : {"Mutal", "Shilmere", "Arcanus", "Kholm"}) c.months.push_back({m, "", 28, ""});
+    return c;
+}
+// The shape of the real Timeline note, with made-up text.
+const char* kLoose = "---\ntags:\n  - lore\n---\n## PRE CAMPAIGNS TIMELINE:\nLONG TIME AGO\n- The queen rose.\n"
+                     "- Heroes stopped her.\n- 380 YEARS AGO\n\t- A storm came.\n\t- A city froze.\n- Year 48 PC\n"
+                     "\t- The accord is signed\n\t\t- Four nations emerge\n- Mutal YEAR 357 PC\n\t- Independence\n"
+                     "## CAMPAIGN 1 & 2 START: \n- 14th of Arcanus YEAR 357 PC\n\t- Party 1\n\t\t- Leif arrives\n"
+                     "\t\t\t- Meets the lord\n\t- Party 2 \n\t\t- Shipwrecked\n- 15th of Arcanus\n\t- Party 1\n"
+                     "\t\t- Shopping\n- 18th of Arcanus\n\t- Party 1 heads to the bridge\n\t\t- Bandits\n"
+                     "- 2nd of Kholm\n\t- A funeral\n";
+} // namespace
+
+TEST(timeline_dates) {
+    const auto c = calendar();
+    using K = dnd::TimelineDate::Kind;
+    CHECK(dnd::parseTimelineDate("LONG TIME AGO", c).kind == K::LongAgo);
+    auto d = dnd::parseTimelineDate("380 YEARS AGO", c);
+    CHECK(d.kind == K::YearsAgo && d.yearsAgo == 380);
+    d = dnd::parseTimelineDate("Year 48 PC", c);
+    CHECK(d.kind == K::Year && d.year == 48 && d.era == "PC");
+    d = dnd::parseTimelineDate("7th of Arcanus YEAR 357 PC", c);
+    CHECK(d.kind == K::Day && d.day == 7 && d.month == 2 && d.year == 357 && d.era == "PC");
+    d = dnd::parseTimelineDate("15th of Arcanus ", c, 357, "PC");
+    CHECK(d.kind == K::Day && d.day == 15 && d.year == 357 && d.era == "PC");
+    d = dnd::parseTimelineDate("Mutal YEAR 357 PC", c);
+    CHECK(d.kind == K::Month && d.month == 0 && d.year == 357);
+    d = dnd::parseTimelineDate("Arcanus 14, 357", c);
+    CHECK(d.kind == K::Day && d.day == 14 && d.year == 357);
+    d = dnd::parseTimelineDate("14 Arcanus 357 PC", c);
+    CHECK(d.kind == K::Day && d.day == 14 && d.era == "PC");
+    CHECK(dnd::parseTimelineDate("Ethel dies", c).kind == K::Undated);
+    CHECK(dnd::parseTimelineDate("Party 1 heads to Arcanus", c).kind == K::Undated);
+    CHECK(dnd::parseTimelineDate("40th of Arcanus", c).kind == K::Undated); // past the month's end
+    CHECK(dnd::formatTimelineDate(dnd::parseTimelineDate("7th of Arcanus YEAR 357 PC", c), c) == "7 Arcanus 357 PC");
+    CHECK(dnd::formatTimelineDate(dnd::parseTimelineDate("380 YEARS AGO", c), c) == "380 years ago");
+}
+
+TEST(timeline_parse_the_loose_note) {
+    const auto c = calendar();
+    const auto tl = dnd::parseTimeline(kLoose, c);
+    CHECK(tl.frontmatter == "---\ntags:\n  - lore\n---\n");
+    CHECK(tl.eras.size() == 2);
+    CHECK(tl.eras[0].title == "PRE CAMPAIGNS TIMELINE" && tl.eras[1].title == "CAMPAIGN 1 & 2 START");
+    const auto& pre = tl.eras[0].dates;
+    CHECK(pre.size() == 4);
+    CHECK(pre[0].kind == dnd::TimelineDate::Kind::LongAgo && pre[0].entries.size() == 2);
+    CHECK(pre[1].yearsAgo == 380 && pre[1].entries.size() == 2 && pre[1].entries[1].text == "A city froze.");
+    CHECK(pre[2].entries.size() == 1 && pre[2].entries[0].details.size() == 1 &&
+          pre[2].entries[0].details[0] == "Four nations emerge");
+    const auto& camp = tl.eras[1].dates;
+    CHECK(camp.size() == 4);
+    CHECK(camp[0].entries.size() == 2 && camp[0].entries[0].party == "Party 1" &&
+          camp[0].entries[0].text == "Leif arrives" && camp[0].entries[0].details[0] == "Meets the lord");
+    CHECK(camp[0].entries[1].party == "Party 2" && camp[0].entries[1].text == "Shipwrecked");
+    CHECK(camp[1].year == 357 && camp[1].era == "PC" && camp[1].day == 15); // the year carries on
+    CHECK(camp[2].entries[0].party == "Party 1" && camp[2].entries[0].text == "Party 1 heads to the bridge");
+    CHECK(camp[3].month == 3 && camp[3].day == 2);
+}
+
+TEST(timeline_tidy) {
+    const auto c = calendar();
+    const std::string tidy = dnd::timelineTidyText(dnd::parseTimeline(kLoose, c), c);
+    CHECK(tidy == "---\ntags:\n  - lore\n---\n## Pre campaigns timeline\n\n### Long time ago\n- The queen rose.\n"
+                  "- Heroes stopped her.\n\n### 380 years ago\n- A storm came.\n- A city froze.\n\n### Year 48 PC\n"
+                  "- The accord is signed\n\t- Four nations emerge\n\n### Mutal 357 PC\n- Independence\n\n"
+                  "## Campaign 1 & 2 start\n\n### 14 Arcanus 357 PC\n- **Party 1**\n\t- Leif arrives\n"
+                  "\t\t- Meets the lord\n- **Party 2**\n\t- Shipwrecked\n\n### 15 Arcanus 357 PC\n- **Party 1**\n"
+                  "\t- Shopping\n\n### 18 Arcanus 357 PC\n- **Party 1**\n\t- heads to the bridge\n\t\t- Bandits\n\n"
+                  "### 2 Kholm 357 PC\n- A funeral\n");
+    // The tidy note reads back the same.
+    const auto again = dnd::parseTimeline(tidy, c);
+    CHECK(again.eras.size() == 2 && again.eras[1].dates.size() == 4);
+    CHECK(again.eras[1].dates[0].entries.size() == 2 && again.eras[1].dates[0].entries[1].party == "Party 2");
+    CHECK(again.eras[0].dates[2].entries[0].details[0] == "Four nations emerge");
+    CHECK(dnd::timelineTidyText(again, c) == tidy);
+}
+
+TEST(timeline_add_entries) {
+    const auto c = calendar();
+    dnd::GameTime t{357, 2, 15, 600};
+    // An existing date and party group: at the end of the group.
+    std::string out = dnd::addTimelineEntry(kLoose, c, t, "Party 1", "Buys a map");
+    CHECK(out.find("- 15th of Arcanus\n\t- Party 1\n\t\t- Shopping\n\t\t- Buys a map\n- 18th") != std::string::npos);
+    // A new party under an existing date.
+    out = dnd::addTimelineEntry(kLoose, c, t, "Party 2", "Sails away");
+    CHECK(out.find("\t\t- Shopping\n\t- Party 2\n\t\t- Sails away\n- 18th") != std::string::npos);
+    // A new date between two: in order, in the note's style.
+    t.day = 16;
+    out = dnd::addTimelineEntry(kLoose, c, t, "Party 1", "Rests");
+    CHECK(out.find("\t\t- Shopping\n- 16th of Arcanus\n\t- Party 1\n\t\t- Rests\n- 18th") != std::string::npos);
+    // After every date: at the end.
+    t = {357, 3, 9, 0};
+    out = dnd::addTimelineEntry(kLoose, c, t, "", "A bridge is built");
+    CHECK(out.find("\t- A funeral\n- 9th of Kholm\n\t- A bridge is built\n") != std::string::npos);
+    // The tidy shape gets a heading.
+    const std::string tidy = dnd::timelineTidyText(dnd::parseTimeline(kLoose, c), c);
+    t = {357, 2, 16, 0};
+    out = dnd::addTimelineEntry(tidy, c, t, "Party 1", "Rests");
+    CHECK(out.find("\t- Shopping\n\n### 16 Arcanus 357 PC\n- **Party 1**\n\t- Rests\n\n### 18 Arcanus") !=
+          std::string::npos);
+}
