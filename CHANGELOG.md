@@ -12,7 +12,7 @@ Release: **Shared party inventory** (#223). The campaign gets a party stash, lik
 
 ## 0.47.29 - 2026-12-11
 
-- The party stash and gifts between characters now work on the cloud player pages too, even while the DM app is closed. Taking from the stash, putting in, moving purse coins and giving an item to another party member happen right away on the cloud page, with the same rules as in the app: stacks merge, an item leaving a character is unequipped and unattuned, and a container must be emptied first. Every player sees the same stash at once. When the app comes back it replays the moves on the campaign's stash file and the characters, so nothing is lost. The cloud worker must be redeployed for this (version 30). (#385)
+- The party stash and gifts between characters now work on the cloud player pages too, even while the DM app is closed. Taking from the stash, putting in, moving purse coins and giving an item to another party member happen right away on the cloud page, with the same rules as in the app: stacks merge, an item leaving a character is unequipped and unattuned, and a container must be emptied first. Every player sees the same stash at once. When the app comes back it replays the moves on the campaign's stash file and the characters, so nothing is lost. The app updates the cloud worker to version 30 by itself the next time it starts with cloud pages on. (#385)
 
 ## 0.47.28 - 2026-12-11
 
