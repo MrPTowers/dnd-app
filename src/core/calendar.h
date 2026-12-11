@@ -88,6 +88,8 @@ std::string timeOfDay(int minute); // "morning", "night", ...
 std::string seasonOf(const GameTime& t, const Calendar& c);
 // "Day 3, 14 Mutal, Year 1, 08:00 (morning)"
 std::string formatGameTime(const GameTime& t, const Calendar& c);
+// The date alone, for players (#403): "Moonday, 14 Arcanus, Year 357" (the weekday only when it has a name).
+std::string formatGameDay(const GameTime& t, const Calendar& c);
 
 // "1-01-14 08:00" (year-month-day, 1-based month) for storing in Campaign.md.
 std::string gameTimeToString(const GameTime& t);

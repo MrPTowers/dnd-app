@@ -236,7 +236,13 @@ function topTabs() {
     (any ? '<button class="' + (shown === '#handouts' ? 'on' : '') + '" onclick="setTop(\'#handouts\')">Handouts' + (fresh ? ' (' + fresh + ' new)' : '') + '</button>' : '') +
     (myWhispers() ? '<button class="' + (shown === '#whispers' ? 'on' : '') + '" onclick="setTop(\'#whispers\')">Whispers' + (unreadWhispers() && shown !== '#whispers' ? ' (' + unreadWhispers() + ' new)' : '') + '</button>' : '') +
     (myCollections().length ? '<button class="' + (shown === '#collections' ? 'on' : '') + '" onclick="setTop(\'#collections\')">Collections</button>' : '') +
-    party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + installButton() + '</div>';
+    party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + installButton() + '</div>' +
+    gameDateLine();
+}
+// Today's in-game date (#403): the date alone, as the DM's calendar has it.
+function gameDateLine() {
+  const d = view && typeof view.gameDate === 'string' && view.gameDate.trim();
+  return d ? '<div class="gamedate fit">\u{1F4C5} ' + esc(d) + '</div>' : '';
 }
 // Combat on every tab: "Your turn" on the player's own turn; before combat, their initiative.
 function mine() { return party.filter(m => m.own); }

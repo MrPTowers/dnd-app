@@ -216,6 +216,7 @@ body.offline #diceSide button { pointer-events:none; opacity:.5; }
 img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto; }
 .shown { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
 .shown button { border-radius:999px; }
+.gamedate { color:var(--muted); font-size:.9em; margin:calc(-1 * var(--space-1)) 0 var(--space-3); }
 /* The page's top row clears the floating Dice (left) and Rolls (right) buttons when they'd sit over it. */
 @media (max-width:72em) { .shown.top { padding-right:4.6em; } body.canroll .shown.top { padding-left:4.2em; } }
 .shown button.on { background:var(--accent); color:var(--onaccent); border-color:var(--accent); font-weight:600; }
