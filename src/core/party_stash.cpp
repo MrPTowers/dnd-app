@@ -41,7 +41,66 @@ int number(const json& j, const char* key, int fallback) {
     return j.contains(key) && j[key].is_number() ? static_cast<int>(j[key].get<double>()) : fallback;
 }
 
+// Takes an item (some of a stack) off a character, as it leaves them: unequipped, unattuned, out of its container;
+// a container must be empty; its infusion ends when all of it goes.
+bool takeOff(Character& c, const json& j, CharacterItem& out, std::string& why) {
+    const int i = number(j, "index", -1);
+    if (i < 0 || static_cast<std::size_t>(i) >= c.items.size()) {
+        why = "that item isn't in your inventory";
+        return false;
+    }
+    CharacterItem& from = c.items[static_cast<std::size_t>(i)];
+    if (j.contains("name") && j["name"].is_string() && j["name"].get<std::string>() != from.name) {
+        why = "your inventory changed: that item isn't there any more";
+        return false;
+    }
+    if (std::any_of(c.items.begin(), c.items.end(), [&](const auto& x) { return x.container == from.name; }) &&
+        (containerRule(from) || from.capacity > 0)) {
+        why = "empty the " + from.name + " first";
+        return false;
+    }
+    const int n = std::clamp(number(j, "quantity", from.quantity), 1, from.quantity);
+    out = from;
+    out.quantity = n;
+    out.equipped = out.attuned = false;
+    out.container.clear();
+    out.spent = 0;
+    if (n >= from.quantity) {
+        for (auto& inf : c.infusions) // its infusion ends
+            if (inf.item == from.name) inf.item.clear();
+        c.items.erase(c.items.begin() + i);
+    } else {
+        from.quantity -= n;
+    }
+    return true;
+}
+
 } // namespace
+
+bool isGiveAction(const std::string& body) {
+    const json j = json::parse(body, nullptr, false);
+    return j.is_object() && j.value("op", std::string()) == "giveItem";
+}
+
+std::string giveActionTarget(const std::string& body) {
+    const json j = json::parse(body, nullptr, false);
+    return j.is_object() && j.contains("to") && j["to"].is_string() ? j["to"].get<std::string>() : "";
+}
+
+PlayerActionResult applyGiveAction(Character& from, Character& to, const std::string& body) {
+    const json j = json::parse(body, nullptr, false);
+    if (!j.is_object() || j.value("op", std::string()) != "giveItem") return {};
+    if (&from == &to) return refuse("you can't give an item to yourself");
+    if (to.items.size() >= 1000) return refuse(to.name + "'s inventory is full");
+    CharacterItem item;
+    std::string why;
+    if (!takeOff(from, j, item, why)) return refuse(why);
+    PlayerActionResult r;
+    r.valid = r.changed = true;
+    r.summary = "gave " + some(item.quantity, item.name) + " to " + to.name;
+    addTo(to.items, std::move(item));
+    return r;
+}
 
 bool PartyStash::operator==(const PartyStash& o) const {
     return coins == o.coins && partyStashToJson(*this) == partyStashToJson(o);
@@ -155,29 +214,11 @@ PlayerActionResult applyStashAction(Character& c, PartyStash& stash, const std::
             from.quantity -= n;
         addTo(c.items, std::move(item));
     } else if (op == "stashPut") {
-        const int i = number(j, "index", -1);
-        if (i < 0 || static_cast<std::size_t>(i) >= c.items.size()) return refuse("that item isn't in your inventory");
-        CharacterItem& from = c.items[static_cast<std::size_t>(i)];
-        if (j.contains("name") && j["name"].is_string() && j["name"].get<std::string>() != from.name)
-            return refuse("your inventory changed: that item isn't there any more");
-        if (std::any_of(c.items.begin(), c.items.end(), [&](const auto& x) { return x.container == from.name; }) &&
-            (containerRule(from) || from.capacity > 0))
-            return refuse("empty the " + from.name + " first");
         if (stash.items.size() >= 1000) return refuse("the party stash is full");
-        const int n = std::clamp(number(j, "quantity", from.quantity), 1, from.quantity);
-        CharacterItem item = from;
-        item.quantity = n;
-        item.equipped = item.attuned = false;
-        item.container.clear();
-        item.spent = 0;
-        r.summary = "put " + some(n, from.name) + " in the party stash";
-        if (n >= from.quantity) {
-            for (auto& inf : c.infusions) // its infusion ends
-                if (inf.item == from.name) inf.item.clear();
-            c.items.erase(c.items.begin() + i);
-        } else {
-            from.quantity -= n;
-        }
+        CharacterItem item;
+        std::string why;
+        if (!takeOff(c, j, item, why)) return refuse(why);
+        r.summary = "put " + some(item.quantity, item.name) + " in the party stash";
         addTo(stash.items, std::move(item));
     } else if (op == "stashCoins") {
         const int coin = number(j, "coin", -1), amount = std::clamp(number(j, "amount", 0), -99999999, 99999999);

@@ -154,7 +154,7 @@ function inventory(c) {
          ' <button onclick="send({op:\'item\', index:' + i + ', quantity:' + (it.quantity + 1) + '})">+</button></td>' +
          (c.trackAmmo && it.spent > 1 ? ' <button title="' + it.spent + ' used since the last recovery" onclick="send({op:\'recoverAmmo\', index:' + i + '})">Recover ' + Math.floor(it.spent / 2) + '</button>' : '') + '</td>' +
          '<td><input type="checkbox" ' + (it.equipped ? 'checked' : '') + ' onchange="send({op:\'item\', index:' + i + ', equipped:this.checked})"></td>' +
-         '<td style="white-space:nowrap">' + (sheet.stash ? '<button class="link muted" title="Put it in the party stash" onclick="stashPut(' + i + ')">' + ICON_STASH + '</button> ' : '') +
+         '<td style="white-space:nowrap">' + giveSelect(i) +
          '<button class="link muted" title="Remove" onclick=\'if (confirm("Remove " + ' + esc(JSON.stringify(it.name)) + ' + "?")) send({op:"removeItem", index:' + i + '})\'>×</button></td></tr>';
   });
   h += '</table>';
@@ -167,7 +167,6 @@ function inventory(c) {
 // ---- The party stash (#384), like D&D Beyond's Party Inventory: under your own items, the party purse with Take /
 // Put, and the shared items with Take. Its weight counts against no one. Nobody attunes to an item in the stash:
 // take it first.
-const ICON_STASH = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="vertical-align:-2px"><path fill="currentColor" d="M9 3h6l-1.5 3h-3zM7 8h10c2 2 4 5 4 8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5c0-3 2-6 4-8z"/></svg>';
 // How many of a stack: all of one, else asked (all by default).
 function howMany(it, verb) {
   if (it.quantity <= 1) return 1;
@@ -179,6 +178,20 @@ function howMany(it, verb) {
 function stashPut(i) {
   const it = sheet.character.items[i]; if (!it) return;
   const n = howMany(it, 'Put'); if (n) send({op:'stashPut', index:i, name:it.name, quantity:n});
+}
+// Give an item to the party stash or straight to another party member (#387): it moves at once.
+function giveSelect(i) {
+  const others = party.map(p => p.sheet && p.sheet.character && p.sheet.character.name).filter(n => n && n !== sheet.character.name);
+  if (!sheet.stash && !others.length) return '';
+  return '<select class="small give" title="Give to the party stash or another character" onchange="giveTo(' + i + ', this.value); this.value = \'\'">' +
+    '<option value="">Give…</option>' + (sheet.stash ? '<option value="\u0000stash">Party stash</option>' : '') +
+    others.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select> ';
+}
+function giveTo(i, to) {
+  if (!to) return;
+  if (to === '\u0000stash') return stashPut(i);
+  const it = sheet.character.items[i]; if (!it) return;
+  const n = howMany(it, 'Give ' + to); if (n) send({op:'giveItem', index:i, name:it.name, quantity:n, to});
 }
 function stashTake(i) {
   const it = (sheet.stash.items || [])[i]; if (!it) return;
@@ -199,7 +212,7 @@ function partyInventory() {
        names.map((n, i) => '<option value="' + i + '"' + (i === 3 ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
        '<button onclick="stashCoins(-1)" title="From the party purse to you">Take</button><button onclick="stashCoins(1)" title="From you to the party purse (breaks larger coins when needed)">Put</button></div>';
   const items = st.items || [];
-  if (!items.length) return h + '<p class="muted small">No items. Put one in with the ' + ICON_STASH + ' button on your items.</p>';
+  if (!items.length) return h + '<p class="muted small">No items. Put one in with Give… on your items.</p>';
   h += '<table><tr><th>Item</th><th>Qty</th><th>Weight</th><th></th></tr>';
   items.forEach((it, i) => {
     const line = [it.type, it.rarity].filter(Boolean).join(', ');

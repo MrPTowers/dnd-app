@@ -88,3 +88,23 @@ TEST(party_stash_split_by_shares) {
     dnd::splitPurse(keep, {0, 0});
     CHECK(keep[2] == 3); // nothing shared: the purse keeps its coins
 }
+
+TEST(give_item_to_another_character) {
+    dnd::Character leif, tenzin;
+    leif.name = "Leif";
+    tenzin.name = "Tenzin";
+    auto rope = item("Rope, hempen (50 feet)", 2, 10);
+    rope.equipped = true;
+    leif.items.push_back(rope);
+    tenzin.items.push_back(item("Rope, hempen (50 feet)", 1, 10));
+    const std::string body =
+        R"j({"op":"giveItem","index":0,"name":"Rope, hempen (50 feet)","quantity":1,"to":"Tenzin"})j";
+    CHECK(dnd::isGiveAction(body) && dnd::giveActionTarget(body) == "Tenzin");
+    auto r = dnd::applyGiveAction(leif, tenzin, body);
+    CHECK(r.valid && r.summary == "gave Rope, hempen (50 feet) to Tenzin");
+    CHECK(leif.items[0].quantity == 1 && tenzin.items.size() == 1 && tenzin.items[0].quantity == 2);
+    r = dnd::applyGiveAction(leif, leif, body);
+    CHECK(!r.valid && r.refusal == "you can't give an item to yourself");
+    r = dnd::applyGiveAction(leif, tenzin, R"({"op":"giveItem","index":0,"name":"Shield","to":"Tenzin"})");
+    CHECK(!r.valid && !r.refusal.empty());
+}

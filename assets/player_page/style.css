@@ -92,6 +92,7 @@ input[type=number] { width:5.5em; }
 .tcard[open] > summary::after { content:'\25B4'; }
 .tcard > div { padding:0 10px 10px; }
 .tcard .opt { margin:3px 4px 0 0; }
+select.give { max-width:6.5em; }
 .tcard label.f { display:block; margin-top:8px; }
 .tcard label.f textarea { width:100%; box-sizing:border-box; }
 .abgrid { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:8px; margin:8px 0; }
