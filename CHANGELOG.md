@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.50.5 - 2026-12-11
+
+- The Calendar and clock card has a **month grid** below the upcoming events. It's laid out in weeks, one column per weekday (the weekday's name, or its number when it has none), with today ringed. A colored dot beside a day's number marks what falls on it: gold for holidays and world events, blue for the campaign's schedule, amber for quest deadlines. Hover a day for its weekday and the list. The arrows page through months and years, and **Today** comes back. It shows the campaign's current month unless you've paged away. (#402)
+
 ## 0.50.4 - 2026-12-11
 
 - Holidays come from the calendar note's "## Holidays" section, grouped by region as Sagar's note already is: a region bullet ("- Continental") with its holidays under it ("Celis 14: Festival of Light", or a range like "Kholm 20-22: The Long Market"; "3rd of Mutal" works too). They show in the upcoming events and are announced when the clock passes them, like the world's events. The pencil beside the date now opens a **Calendar** editor with three tabs, and saves into the note's own sections without touching the rest (Seasons, Zodiacs and so on):

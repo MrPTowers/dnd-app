@@ -435,6 +435,15 @@ std::string seasonOf(const GameTime& t, const Calendar& c) {
     return c.months[static_cast<std::size_t>(t.month)].season;
 }
 
+int weekdayOf(const GameTime& t, const Calendar& c) { return weekdayIndex(t, c); }
+
+std::vector<WorldEvent> eventsOn(const std::vector<WorldEvent>& events, int year, int month, int day) {
+    std::vector<WorldEvent> out;
+    for (const auto& e : events)
+        if ((e.year == 0 || e.year == year) && e.month == month && e.day == day) out.push_back(e);
+    return out;
+}
+
 int weekdayIndex(const GameTime& t, const Calendar& c) {
     const int week = std::max<int>(1, static_cast<int>(c.weekdays.size()));
     return static_cast<int>((toMinutes(t, c) / 1440) % week);

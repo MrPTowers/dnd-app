@@ -175,3 +175,14 @@ TEST(calendar_months_written_back) {
     CHECK(even.find("12 months, 30 days each separated into 4 weeks") != std::string::npos);
     CHECK(even.find(" - 30 days") == std::string::npos && dnd::parseCalendarNote(even).months.size() == 12);
 }
+
+TEST(calendar_month_grid_helpers) {
+    const auto c = dnd::parseCalendarNote(kCelecian);
+    CHECK(dnd::weekdayOf({1, 0, 1, 0}, c) == 0);
+    CHECK(dnd::weekdayOf({1, 0, 8, 0}, c) == 0);
+    CHECK(dnd::weekdayOf({1, 1, 3, 0}, c) == 2); // 28-day months: every month starts on the same weekday
+    const std::vector<dnd::WorldEvent> events{{0, 4, 14, "Festival"}, {3, 4, 14, "Ritual"}, {0, 4, 15, "Other"}};
+    CHECK(dnd::eventsOn(events, 2, 4, 14).size() == 1);
+    CHECK(dnd::eventsOn(events, 3, 4, 14).size() == 2);
+    CHECK(dnd::eventsOn(events, 3, 5, 14).empty());
+}
