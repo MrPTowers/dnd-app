@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.30 - 2026-12-11
+
+- Party stash items that need attunement now show who in the party could attune to them, and how many free attunement slots each of them has (of 3), as a hint for who should take the item. This is information only: as you asked, nobody attunes to an item while it's in the stash. On the player page it's a "Could attune" line under the item; in the DM app it's in the item name's tooltip. When nobody meets the requirement, the page says so. The requirement is read from the item's note: a class ("by a cleric or paladin"), a species ("by a dwarf"), being a spellcaster, or an alignment ("of good alignment", "non-evil"). Each kind named must match. A requirement the app can't read (say, one about a Strength score) counts as met, so nobody is left out by mistake. (#386)
+
 ## 0.47.29 - 2026-12-11
 
 - The party stash and gifts between characters now work on the cloud player pages too, even while the DM app is closed. Taking from the stash, putting in, moving purse coins and giving an item to another party member happen right away on the cloud page, with the same rules as in the app: stacks merge, an item leaving a character is unequipped and unattuned, and a container must be emptied first. Every player sees the same stash at once. When the app comes back it replays the moves on the campaign's stash file and the characters, so nothing is lost. The cloud worker must be redeployed for this (version 30). (#385)

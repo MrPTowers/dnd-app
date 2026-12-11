@@ -154,7 +154,21 @@ void DrawPartyStash(SheetState& s) {
             ImGui::TableNextColumn();
             ImGui::SetNextItemWidth(-1);
             changed |= ImGui::InputText("##name", &it.name);
-            if (it.needsAttunement) ui::Tooltip("Requires attunement");
+            if (it.needsAttunement) {
+                // Who could attune once they take it (#386): nobody attunes in the stash.
+                std::string who;
+                for (const auto& c : s.characters)
+                    if (dnd::meetsAttunementNote(c, it.attunementNote)) {
+                        const auto n =
+                            std::count_if(c.items.begin(), c.items.end(), [](const auto& x) { return x.attuned; });
+                        who += (who.empty() ? "" : ", ") + c.name + " (" +
+                               (n < 3 ? std::to_string(3 - n) + " free" : std::string("no free slot")) + ")";
+                    }
+                const std::string tip =
+                    "Requires attunement" + (it.attunementNote.empty() ? "" : " " + it.attunementNote) +
+                    ". Nobody attunes in the stash.\nCould attune: " + (who.empty() ? "no one in the party" : who);
+                ui::Tooltip(tip.c_str());
+            }
             ImGui::TableNextColumn();
             ImGui::SetNextItemWidth(-1);
             if (ui::InputInt("##q", &it.quantity, 0)) {
