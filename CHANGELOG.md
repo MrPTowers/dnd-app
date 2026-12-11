@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.5 - 2026-12-11
+
+- The Homebrew page's source row (name, short form, Rename, Import..., Export...) wraps to a new line when it is full. At 150% in a small window, Import and Export used to run off the edge. (#418)
+
 ## 0.52.4 - 2026-12-11
 
 - On the Encounter page, the add bar switches to two rows when the window is too narrow (or zoomed in) for one: the name, NPC/PC and Add first, then Init mod, HP, AC and Quantity. Before, the name box was squeezed to nothing and Add ran off the edge. The buttons under it, and Roll initiative / Start combat, wrap to a new line when the row is full. (#417)

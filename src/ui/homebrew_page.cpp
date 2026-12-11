@@ -327,30 +327,30 @@ void DrawHeader(PageState& s, WorldBrew& b) {
     }
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("Source");
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFontSize() * 14);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
     ImGui::InputText("##title", &s.title);
     ui::Tooltip("Shown next to everything you make here, like PHB or MM.");
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFontSize() * 6);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
     ImGui::InputText("##abbr", &s.abbreviation);
     ui::Tooltip("Short form");
     const bool renamed = dnd::trim(s.title) != b.file.title() || dnd::trim(s.abbreviation) != b.file.abbreviation();
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth("Rename"));
     ImGui::BeginDisabled(!renamed || dnd::trim(s.title).empty() || dnd::trim(s.abbreviation).empty());
     if (ui::Button("Rename")) {
         b.file.rename(s.title, s.abbreviation);
         if (saveFile(b)) Toast("Renamed to " + b.file.title(), ToastKind::Success);
     }
     ImGui::EndDisabled();
-    ImGui::SameLine(0, 16);
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FILE_IMPORT "  Import..."), 16);
     ImGui::BeginDisabled(s.importPicker.busy() || !FilePicker::available());
     if (ui::Button(ICON_FA_FILE_IMPORT "  Import..."))
         s.importPicker.openFile("Import a 5etools homebrew file", "", std::vector<std::string>{"JSON", "*.json"});
     ui::Tooltip("Adds the monsters, items, spells, feats, classes, species and backgrounds of a 5etools homebrew "
                 "file to your homebrew (entries with the same name are replaced).");
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FILE_EXPORT "  Export..."));
     ImGui::BeginDisabled(s.exportPicker.busy() || !FilePicker::available() || b.file.size() == 0);
     if (ui::Button(ICON_FA_FILE_EXPORT "  Export..."))
         s.exportPicker.saveFile("Export your homebrew", b.file.title() + ".json",
