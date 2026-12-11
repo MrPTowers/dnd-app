@@ -115,6 +115,11 @@ std::vector<WorldEvent> eventsPassed(const std::vector<WorldEvent>& events, cons
 std::vector<std::pair<int, WorldEvent>> upcomingEvents(const std::vector<WorldEvent>& events, const GameTime& now,
                                                        int days, const Calendar& c);
 
+// The day's place in the week (0-based; days counted from year 1, day 1), for the month grid (#402).
+int weekdayOf(const GameTime& t, const Calendar& c);
+// The events on one day (yearly events every year).
+std::vector<WorldEvent> eventsOn(const std::vector<WorldEvent>& events, int year, int month, int day);
+
 // A quest's deadline: a "Deadline: Celis 20, 3" line in its notes (yearly "Celis 20" works too), as an
 // event titled "<title> (deadline)". nullopt when there is none or the date doesn't parse.
 std::optional<WorldEvent> questDeadline(const std::string& title, const std::string& notes, const Calendar& c);

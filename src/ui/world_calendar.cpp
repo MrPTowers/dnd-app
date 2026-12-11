@@ -589,6 +589,103 @@ void DrawTimer(WorldPageState& s) {
     }
 }
 
+// The month at a glance (#402): weeks by weekdays, today ringed, and a mark per holiday or world event, campaign
+// event and quest deadline; hover a day for its list. The arrows page through months; Today comes back.
+void DrawMonthGrid(WorldPageState& s) {
+    const Palette& p = palette();
+    const dnd::Calendar& c = s.calendar;
+    if (!c.valid()) return;
+    const float em = ImGui::GetFontSize();
+    if (s.gridMonth < 0 || s.gridMonth >= static_cast<int>(c.months.size())) {
+        s.gridYear = s.now.year;
+        s.gridMonth = s.now.month;
+    }
+    ImGui::Spacing();
+    ui::SectionLabel("Month");
+    const auto step = [&](int by) {
+        const int count = static_cast<int>(c.months.size());
+        int m = s.gridMonth + by, y = s.gridYear;
+        if (m < 0) m += count, --y;
+        if (m >= count) m -= count, ++y;
+        if (y >= 1) s.gridYear = y, s.gridMonth = m;
+    };
+    if (ui::SmallIconButton(ICON_FA_CHEVRON_LEFT, "##prev_month")) step(-1);
+    ui::Tooltip("Previous month");
+    ImGui::SameLine();
+    const bool atToday = s.gridYear == s.now.year && s.gridMonth == s.now.month;
+    const std::string title = c.months[static_cast<std::size_t>(s.gridMonth)].name + " " + std::to_string(s.gridYear);
+    const float todayWidth = atToday ? 0.0f : ui::ButtonWidth("Today") + ImGui::GetStyle().ItemSpacing.x;
+    ui::FitText(title, ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - todayWidth -
+                           ImGui::GetStyle().ItemSpacing.x * 2);
+    ImGui::SameLine();
+    if (ui::SmallIconButton(ICON_FA_CHEVRON_RIGHT, "##next_month")) step(1);
+    ui::Tooltip("Next month");
+    if (!atToday) {
+        ImGui::SameLine();
+        if (ui::Button("Today")) s.gridMonth = -1;
+    }
+    const int cols = std::max(1, static_cast<int>(c.weekdays.size()));
+    const int days = c.months[static_cast<std::size_t>(s.gridMonth)].days;
+    const int first = dnd::weekdayOf({s.gridYear, s.gridMonth, 1, 0}, c);
+    const int rows = (first + days + cols - 1) / cols;
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float cellW = width / static_cast<float>(cols),
+                cellH = std::max(em * 2.4f, std::min(cellW * 0.8f, em * 3.2f));
+    const float headH = ImGui::GetTextLineHeightWithSpacing();
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("##month_grid", ImVec2(width, headH + cellH * static_cast<float>(rows)));
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    // Weekday headings: the name (or its number when unnamed), fitted to the column.
+    for (int d = 0; d < cols; ++d) {
+        const std::string name = c.weekdays.empty() || dnd::trim(c.weekdays[static_cast<std::size_t>(d)]).empty()
+                                     ? std::to_string(d + 1)
+                                     : c.weekdays[static_cast<std::size_t>(d)];
+        const float x = origin.x + cellW * static_cast<float>(d);
+        const float tw = std::min(ImGui::CalcTextSize(name.c_str()).x, cellW - em * 0.4f);
+        ui::DrawFittedText(dl, ImVec2(x + (cellW - tw) * 0.5f, origin.y), x + cellW - em * 0.2f,
+                           ImGui::GetColorU32(p.textMuted), name.c_str());
+    }
+    struct Mark {
+        const std::vector<dnd::WorldEvent>* list;
+        ImVec4 color;
+        const char* kind;
+    };
+    const Mark marks[] = {
+        {&s.events, p.accent, "World"}, {&s.schedule, p.info, "Campaign"}, {&s.deadlines, p.warning, "Deadline"}};
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    for (int day = 1; day <= days; ++day) {
+        const int cell = first + day - 1;
+        const ImVec2 a(origin.x + cellW * static_cast<float>(cell % cols) + 1,
+                       origin.y + headH + cellH * static_cast<float>(cell / cols) + 1);
+        const ImVec2 b(a.x + cellW - 2, a.y + cellH - 2);
+        const bool today = atToday && day == s.now.day;
+        const bool hot = hovered && mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y;
+        dl->AddRectFilled(a, b, ImGui::GetColorU32(hot ? p.border : p.surfaceHover), em * 0.2f);
+        if (today) dl->AddRect(a, b, ImGui::GetColorU32(p.accent), em * 0.2f, 0, 2.0f);
+        const std::string number = std::to_string(day);
+        dl->AddText(ImVec2(a.x + em * 0.3f, a.y + em * 0.15f), ImGui::GetColorU32(today ? p.accent : p.text),
+                    number.c_str());
+        // A dot per kind of event that day.
+        std::string tip;
+        float dotX = a.x + em * 0.5f + ImGui::CalcTextSize(number.c_str()).x + em * 0.25f;
+        for (const auto& m : marks) {
+            const auto on = dnd::eventsOn(*m.list, s.gridYear, s.gridMonth, day);
+            if (on.empty()) continue;
+            if (dotX < b.x - em * 0.3f)
+                dl->AddCircleFilled(ImVec2(dotX, a.y + em * 0.15f + ImGui::GetTextLineHeight() * 0.5f), em * 0.2f,
+                                    ImGui::GetColorU32(m.color));
+            dotX += em * 0.55f;
+            for (const auto& e : on) tip += std::string(tip.empty() ? "" : "\n") + m.kind + ": " + e.text;
+        }
+        if (hot) {
+            const std::string date =
+                c.weekdayName(cell % cols) + ", " + c.months[static_cast<std::size_t>(s.gridMonth)].name + " " + number;
+            ui::ShowTooltip((date + (tip.empty() ? "" : "\n" + tip)).c_str());
+        }
+    }
+}
+
 void DrawClock(ToolContext& ctx, WorldPageState& s) {
     const Palette& p = palette();
     loadCalendar(s);
@@ -741,6 +838,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
         ImGui::Text("%s: %s", dnd::formatEventDate(u.event, s.calendar).c_str(), u.event.text.c_str());
         ImGui::PopID();
     }
+    DrawMonthGrid(s);
     DrawEventEditor(s);
     DrawCalendarEditor(s);
 }
