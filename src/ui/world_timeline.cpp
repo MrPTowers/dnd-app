@@ -5,6 +5,7 @@
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/timeline.h"
+#include "ui/campaign_store.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -304,6 +305,77 @@ void DrawWorldTimeline(ToolContext& ctx) {
         if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
+}
+
+// ---- Add to timeline (#400) ----------------------------------------------------------------------
+
+void DrawAddToTimeline() {
+    static std::string text, party;
+    static bool asked = false;
+    const Palette& p = palette();
+    const dnd::Calendar& cal = WorldCalendar();
+    if (!vaultStore().ready() || !cal.valid() || !campaigns().active()) return;
+    if (ui::Button(ICON_FA_TIMELINE "  Add to timeline")) {
+        ImGui::OpenPopup("add_to_timeline");
+        // The party's name in the timeline: the one used last in this campaign, else "Party 1" style from its name.
+        party = campaigns().campaign->property("timeline-party");
+        if (party.empty()) party = campaigns().campaign->name();
+        asked = true;
+    }
+    ui::Tooltip("Write what happened under today's in-game date in the world's Timeline note");
+    if (!ImGui::BeginPopup("add_to_timeline")) return;
+    const float em = ImGui::GetFontSize();
+    const dnd::GameTime now = CampaignGameTime();
+    dnd::TimelineDate today;
+    today.kind = dnd::TimelineDate::Kind::Day;
+    today.year = now.year;
+    today.month = now.month;
+    today.day = now.day;
+    ImGui::TextColored(p.accent, "%s", dnd::formatTimelineDate(today, cal).c_str());
+    std::string path = WorldTimelinePath();
+    if (path.empty())
+        ui::WrapText(p.textMuted, "There's no Timeline note yet: this makes one beside the calendar note.");
+    ImGui::SetNextItemWidth(em * 22);
+    ImGui::InputTextWithHint("##party", "Party (blank: the whole world)", &party);
+    ui::Tooltip("Entries are grouped under this name for the date, like \"Party 1\"");
+    if (asked) {
+        ImGui::SetKeyboardFocusHere();
+        asked = false;
+    }
+    ImGui::InputTextMultiline("##what", &text, ImVec2(em * 22, em * 4));
+    ImGui::BeginDisabled(dnd::trim(text).empty());
+    if (ui::PrimaryButton("Add")) {
+        if (path.empty()) {
+            const std::string calPath = WorldCalendarPath();
+            path = (calPath.find('/') == std::string::npos ? "" : calPath.substr(0, calPath.rfind('/') + 1)) +
+                   "Timeline.md";
+        }
+        const std::string full = vaultStore().index().absolutePath(path);
+        const auto existing = dnd::readFile(full);
+        const std::string before = existing ? *existing : "---\ntags:\n  - lore\n---\n";
+        // One line per entry: a multi-line text becomes one bullet each.
+        std::string out = before;
+        for (std::size_t a = 0; a <= text.size();) {
+            const std::size_t b = std::min(text.find('\n', a), text.size());
+            const std::string line = dnd::trim(text.substr(a, b - a));
+            if (!line.empty()) out = dnd::addTimelineEntry(out, cal, now, dnd::trim(party), line);
+            a = b + 1;
+        }
+        std::string error;
+        if (dnd::writeFileAtomic(full, out, &error)) {
+            vaultStore().refreshSoon();
+            campaigns().campaign->setProperty("timeline-party", dnd::trim(party));
+            Toast("Added to " + path, ToastKind::Success);
+            text.clear();
+            ImGui::CloseCurrentPopup();
+        } else {
+            Toast("Couldn't write " + path + ": " + error, ToastKind::Error);
+        }
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 } // namespace MyApp

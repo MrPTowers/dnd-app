@@ -273,6 +273,9 @@ dnd::GameTime CampaignGameTime();
 std::string WorldTimelinePath();
 // The world timeline (#399): an overview strip and a vertical rail, from the Timeline note (Campaign page).
 void DrawWorldTimeline(ToolContext& ctx);
+// "Add to timeline" (#400): a button and its popup, writing what happened under today's in-game date in the
+// Timeline note (in the party's group), Session page.
+void DrawAddToTimeline();
 void ShareTextHandout(const std::string& title, const std::string& markdown, const std::string& key, bool showNow);
 // The players' pages: everyone's handouts for the view, one character's for their sheet, images by id.
 std::string HandoutsPageJson(const std::string& character);
