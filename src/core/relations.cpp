@@ -4,17 +4,82 @@
 #include "core/vault.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <sstream>
 
 namespace dnd {
+
+bool Relation::operator==(const Relation& o) const {
+    return type == o.type && target == o.target && secret == o.secret && broken == o.broken && oneWay == o.oneWay &&
+           strength == o.strength && extras == o.extras && line == o.line;
+}
+
+namespace {
+std::vector<std::string> noteLines(const std::string& markdown) {
+    std::vector<std::string> lines;
+    std::istringstream in(markdown);
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    return lines;
+}
+std::string joinLines(const std::vector<std::string>& lines, bool finalNewline) {
+    std::string out;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        out += lines[i];
+        if (i + 1 < lines.size() || finalNewline) out += '\n';
+    }
+    return out;
+}
+// The Relationships section's lines: [heading, end) (end = the next heading at its level or above). -1 = none.
+std::pair<int, int> sectionRange(const std::vector<std::string>& lines) {
+    int start = -1, level = 0;
+    bool fence = false;
+    for (int i = 0; i < static_cast<int>(lines.size()); ++i) {
+        const std::string t = trim(lines[static_cast<std::size_t>(i)]);
+        if (t.rfind("```", 0) == 0) fence = !fence;
+        if (fence || t.empty() || t[0] != '#') continue;
+        const int lv = static_cast<int>(t.find_first_not_of('#'));
+        const std::string title = toLower(trim(t.substr(static_cast<std::size_t>(std::max(lv, 0)))));
+        if (start >= 0 && lv <= level) return {start, i};
+        if (start < 0 && (title.rfind("relationship", 0) == 0 || title == "relations")) start = i, level = lv;
+    }
+    return {start, start >= 0 ? static_cast<int>(lines.size()) : -1};
+}
+// The details in brackets after the last link: "(secret, one-way)".
+void readDetails(const std::string& afterLinks, Relation& r) {
+    const auto open = afterLinks.find('(');
+    const auto close = afterLinks.find(')', open == std::string::npos ? 0 : open);
+    if (open == std::string::npos || close == std::string::npos) return;
+    std::string inside = afterLinks.substr(open + 1, close - open - 1);
+    std::replace(inside.begin(), inside.end(), ';', ',');
+    std::istringstream words(inside);
+    for (std::string w; std::getline(words, w, ',');) {
+        const std::string t = trim(w), low = toLower(t);
+        if (t.empty()) continue;
+        if (low == "secret")
+            r.secret = true;
+        else if (low == "broken")
+            r.broken = true;
+        else if (low == "one-way" || low == "one way" || low == "oneway")
+            r.oneWay = true;
+        else if (low == "weak")
+            r.strength = -1;
+        else if (low == "strong")
+            r.strength = 1;
+        else
+            r.extras.push_back(t);
+    }
+}
+} // namespace
 
 std::vector<Relation> parseRelations(const std::string& markdown) {
     std::vector<Relation> out;
     std::istringstream in(markdown);
     int sectionLevel = 0; // > 0 while inside the Relationships section
     bool fence = false;
+    int lineNo = -1;
     for (std::string line; std::getline(in, line);) {
+        ++lineNo;
         const std::string t = trim(line);
         if (t.rfind("```", 0) == 0) fence = !fence;
         if (fence) continue;
@@ -34,10 +99,170 @@ std::vector<Relation> parseRelations(const std::string& markdown) {
         std::string type = trim(item.substr(0, colon));
         type.erase(std::remove(type.begin(), type.end(), '*'), type.end());
         if (type.empty()) continue;
-        for (const auto& l : parseWikiLinks(item.substr(colon + 1)))
-            if (!l.embed && !l.target.empty()) out.push_back({type, l.target});
+        const std::string rest = item.substr(colon + 1);
+        const auto lastLink = rest.rfind("]]");
+        Relation base;
+        base.type = type;
+        base.line = lineNo;
+        if (lastLink != std::string::npos) readDetails(rest.substr(lastLink + 2), base);
+        for (const auto& l : parseWikiLinks(rest))
+            if (!l.embed && !l.target.empty()) {
+                Relation r = base;
+                r.target = l.target;
+                out.push_back(std::move(r));
+            }
     }
     return out;
+}
+
+RelationKind relationKind(const std::string& type) {
+    std::vector<std::string> words;
+    std::string w;
+    for (char ch : toLower(type) + " ") {
+        if (std::isalpha(static_cast<unsigned char>(ch)))
+            w += ch;
+        else if (!w.empty())
+            words.push_back(w), w.clear();
+    }
+    // A word matches a key it starts with ("hates" ~ "hate"); short keys must match exactly ("son", not "sonnet").
+    const auto any = [&words](std::initializer_list<const char*> keys) {
+        for (const auto& word : words)
+            for (const char* k : keys) {
+                const std::string key = k;
+                if (word == key || (key.size() >= 4 && word.rfind(key, 0) == 0)) return true;
+            }
+        return false;
+    };
+    if (any({"mother",  "father",      "parent",      "son",         "daughter",   "child",  "children",
+             "brother", "sister",      "sibling",     "cousin",      "aunt",       "uncle",  "niece",
+             "nephew",  "grandmother", "grandfather", "grandparent", "grandchild", "family", "twin",
+             "kin",     "heir",        "ancestor",    "descendant",  "mom",        "dad"}))
+        return RelationKind::Family;
+    if (any({"lover", "love", "beloved", "crush", "romance", "romantic", "betrothed", "fiance", "fiancee", "wife",
+             "husband", "spouse", "married", "paramour", "suitor", "flame"}))
+        return RelationKind::Romance;
+    if (any({"rival", "enemy", "enemies", "foe", "nemesis", "hate", "hostile", "feud", "oppose", "against", "hunt",
+             "betray", "despise", "loathe", "vendetta", "grudge", "war"}))
+        return RelationKind::Rival;
+    if (any({"serve",      "servant",  "employ",  "employer",  "employee",  "work",        "boss",    "master",
+             "apprentice", "mentor",   "student", "member",    "leader",    "lead",        "agent",   "patron",
+             "client",     "owe",      "debt",    "contact",   "informant", "owes",        "owed",    "owing",
+             "guard",      "sworn",    "vassal",  "liege",     "lord",      "subordinate", "captain", "spy",
+             "hire",       "business", "partner", "colleague", "commands",  "reports"}))
+        return RelationKind::Work;
+    if (any({"ally", "allies", "allied", "friend", "trust", "protect", "companion", "comrade", "support", "admire",
+             "confidant", "loyal", "friendly", "helps"}))
+        return RelationKind::Ally;
+    return RelationKind::Other;
+}
+
+const char* relationKindName(RelationKind kind) {
+    switch (kind) {
+    case RelationKind::Ally: return "Ally";
+    case RelationKind::Rival: return "Rival";
+    case RelationKind::Family: return "Family";
+    case RelationKind::Romance: return "Romance";
+    case RelationKind::Work: return "Work";
+    case RelationKind::Other: break;
+    }
+    return "Other";
+}
+
+std::string relationLine(const Relation& r) {
+    std::vector<std::string> details;
+    if (r.secret) details.push_back("secret");
+    if (r.broken) details.push_back("broken");
+    if (r.oneWay) details.push_back("one-way");
+    if (r.strength < 0) details.push_back("weak");
+    if (r.strength > 0) details.push_back("strong");
+    for (const auto& e : r.extras) details.push_back(e);
+    std::string out = "- " + trim(r.type) + ": [[" + trim(r.target) + "]]";
+    if (!details.empty()) {
+        out += " (";
+        for (std::size_t i = 0; i < details.size(); ++i) out += (i ? ", " : "") + details[i];
+        out += ")";
+    }
+    return out;
+}
+
+std::string addRelation(const std::string& markdown, const Relation& r) {
+    auto lines = noteLines(markdown);
+    const bool finalNewline = markdown.empty() || markdown.back() == '\n';
+    auto [start, end] = sectionRange(lines);
+    if (start < 0) {
+        while (!lines.empty() && trim(lines.back()).empty()) lines.pop_back();
+        if (!lines.empty()) lines.push_back("");
+        lines.push_back("## Relationships");
+        lines.push_back("");
+        lines.push_back(relationLine(r));
+        return joinLines(lines, true);
+    }
+    int at = end; // after the section's last non-blank line
+    while (at > start + 1 && trim(lines[static_cast<std::size_t>(at - 1)]).empty()) --at;
+    if (at == start + 1) { // an empty section: leave a blank line under the heading
+        lines.insert(lines.begin() + at, "");
+        ++at;
+    }
+    lines.insert(lines.begin() + at, relationLine(r));
+    if (at + 1 < static_cast<int>(lines.size()) && !trim(lines[static_cast<std::size_t>(at + 1)]).empty() &&
+        trim(lines[static_cast<std::size_t>(at + 1)])[0] == '#')
+        lines.insert(lines.begin() + at + 1, "");
+    return joinLines(lines, finalNewline);
+}
+
+namespace {
+// Takes `target`'s link out of the line; true when nothing relational is left (the line should go).
+bool dropLink(std::string& line, const std::string& target) {
+    const auto colon = line.find(':');
+    if (colon == std::string::npos) return true;
+    int links = 0, matching = -1;
+    std::size_t pos = colon;
+    std::vector<std::pair<std::size_t, std::size_t>> spans; // [[...]] spans
+    while ((pos = line.find("[[", pos)) != std::string::npos) {
+        const auto close = line.find("]]", pos);
+        if (close == std::string::npos) break;
+        std::string inner = line.substr(pos + 2, close - pos - 2);
+        const auto bar = inner.find('|');
+        if (bar != std::string::npos) inner = inner.substr(0, bar);
+        const auto hash = inner.find('#');
+        if (hash != std::string::npos) inner = inner.substr(0, hash);
+        if (matching < 0 && trim(inner) == target) matching = links;
+        spans.push_back({pos, close + 2});
+        ++links;
+        pos = close + 2;
+    }
+    if (links <= 1 || matching < 0) return matching >= 0 || links == 0;
+    auto [a, b] = spans[static_cast<std::size_t>(matching)];
+    // Take a neighbouring ", " with it.
+    if (b + 1 < line.size() && line.compare(b, 2, ", ") == 0)
+        b += 2;
+    else if (a >= 2 && line.compare(a - 2, 2, ", ") == 0)
+        a -= 2;
+    line.erase(a, b - a);
+    return false;
+}
+} // namespace
+
+std::string removeRelation(const std::string& markdown, int line, const std::string& target) {
+    auto lines = noteLines(markdown);
+    if (line < 0 || line >= static_cast<int>(lines.size())) return markdown;
+    const bool finalNewline = !markdown.empty() && markdown.back() == '\n';
+    if (dropLink(lines[static_cast<std::size_t>(line)], target)) lines.erase(lines.begin() + line);
+    return joinLines(lines, finalNewline);
+}
+
+std::string replaceRelation(const std::string& markdown, int line, const std::string& target, const Relation& r) {
+    auto lines = noteLines(markdown);
+    if (line < 0 || line >= static_cast<int>(lines.size())) return addRelation(markdown, r);
+    const bool finalNewline = !markdown.empty() && markdown.back() == '\n';
+    std::string& old = lines[static_cast<std::size_t>(line)];
+    const std::string indent =
+        old.substr(0, old.find_first_not_of(" \t") == std::string::npos ? 0 : old.find_first_not_of(" \t"));
+    if (dropLink(old, target))
+        old = indent + relationLine(r);
+    else
+        lines.insert(lines.begin() + line + 1, indent + relationLine(r));
+    return joinLines(lines, finalNewline);
 }
 
 std::vector<std::pair<float, float>> layoutGraph(int nodes, const std::vector<GraphEdge>& edges, int iterations) {
