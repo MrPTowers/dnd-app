@@ -415,8 +415,25 @@ function mngOriginChange(c, kind, info, newName, oldRec) {
 // ---- The current species, like D&D Beyond's page (#377): a picture, the name and a short description, then its
 // traits as cards; a choice's card shows its count and picks, and changing a pick applies at once. The picks are
 // filled in from the sheet: its origin record when it names this species, else what the sheet has.
+// A background the data doesn't have (#378) is a custom one, like D&D Beyond's: any 2 skills and 2 tools or
+// languages, and its feature from the sheet.
+function mngCustomBgInfo(c) {
+  const ed = c.edition === 2024 ? 2024 : 2014, rec = (c.origin || {}).background, recorded = rec && low(rec.name) === low(c.background);
+  const out = {e:bld.e, html:'', skills:[], tools:[], languages:[], bonus:{}, feat:null, featChoices:null, features:[]};
+  out.html += pickBox('background.cskills', 'Skill Proficiencies', SKILLS.map(s => [s[0], s[0]]), 2);
+  const langs = LANGS[ed][0].concat(LANGS[ed][1]), tools = anyOf('tool', '', c);
+  out.html += pickBox('background.ctl', 'Tool or Language Proficiencies', [...langs.map(l => [l, l + ' (language)']), ...tools.map(t => [t, t + ' (tool)'])], 2);
+  out.skills = picked('background.cskills');
+  for (const v of picked('background.ctl')) (langs.includes(v) ? out.languages : out.tools).push(v);
+  const names = recorded ? (rec.features || []).map(low) : null;
+  out.features = c.features.filter(f => low(f.source) === low(c.background) || (names && names.includes(low(f.name)) && !/^feat/i.test(f.source || '')))
+                  .map(f => ({name:f.name, source:f.source || c.background, text:f.text || ''}));
+  return out;
+}
+const mngStepOf = (c, cur) => cur.custom ? mngCustomBgInfo(c) : cur.kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
 function mngCurrentDraft(c, kind) {
-  const found = c[kind] ? mngFindOrigin(c, kind, c[kind]) : null;
+  let found = c[kind] ? mngFindOrigin(c, kind, c[kind]) : null, custom = false;
+  if (!found && kind === 'background' && c.background) { found = {e:{name:c.background, source:'Custom', text:'', facts:[], raw:{}}, sub:null}; custom = true; }
   if (!found) return null;
   const rec = (c.origin || {})[kind], recorded = !!(rec && low(rec.name) === low(c[kind]));
   const have = new Set(), add = v => { if (v) have.add(low(v)); };
@@ -431,9 +448,9 @@ function mngCurrentDraft(c, kind) {
   }
   const draft = {species:kind === 'species' ? keyOf(found.e) : '', background:kind === 'background' ? keyOf(found.e) : '',
                  picks:found.sub ? {[kind + '.sub']:[keyOf(found.sub)]} : {}};
-  const cur = {name:c.name, manage:true, step:'', draft, open:{}, q:{}, kind, recorded, e:found.e, sub:found.sub, hide:[kind + '.sub'],
+  const cur = {name:c.name, manage:true, step:'', draft, open:{}, q:{}, kind, recorded, e:found.e, sub:found.sub, hide:[kind + '.sub'], custom,
                cards:(mng.cur && mng.cur.kind === kind && mng.cur.cards) || {}};
-  const keep = bld, step = () => kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
+  const keep = bld, step = () => mngStepOf(c, cur);
   bld = cur;
   // What the step always gives isn't a pick (Common for a species that adds one more language).
   const start0 = bldReg.length, fixed = step();
@@ -458,7 +475,7 @@ function mngCurrentDraft(c, kind) {
 // A pick changed in a trait card: the old picks' grants go, the new ones' come, at once.
 function mngCurrentPicked(kind, before) {
   const c = sheet.character, cur = mng.cur, after = cur.draft.picks, keep = bld;
-  const step = () => kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
+  const step = () => mngStepOf(c, cur);
   bld = cur;
   cur.draft.picks = before; const oldInfo = step();
   cur.draft.picks = after; const newInfo = step();
@@ -473,16 +490,17 @@ function mngCurrentView(c, kind) {
   let h = '<div class="card mng-class"><div class="ohead"><div class="oicon" aria-hidden="true">' + initial + '</div><div class="grow" style="min-width:0">' +
     '<div class="mng-title fit">' + esc(c[kind] || 'No ' + word.toLowerCase()) + '</div>';
   if (!cur) {
-    h += '<p class="muted small">' + (c[kind] ? 'Your DM\'s data doesn\'t have ' + esc(c[kind]) + ', so its traits can\'t be shown here.' : 'Choose one below.') + '</p></div></div>';
+    h += '<p class="muted small">' + (c[kind] ? 'Your DM\'s data doesn\'t have ' + esc(c[kind]) + ', so its traits can\'t be shown here.' : 'Use Change below to pick one.') + '</p></div></div>';
     return h;
   }
-  const e = cur.sub || cur.e, text = String(cur.e.text || '').trim(), intro = /^#/.test(text) ? '' : text.split(/\n#/)[0].replace(/\s+/g, ' ').trim();
+  const e = cur.sub || cur.e, text = String(cur.e.text || '').trim();
+  const intro = cur.custom ? 'A custom background: pick any two skills and two tools or languages, like D&D Beyond\'s.' : (text.split(/\n#/)[0].split(/\n\s*\n/).find(p => p.trim() && !/^\s*[-|#*]/.test(p)) || '').replace(/\s+/g, ' ').trim();
   const facts = (e.facts || cur.e.facts || []).map(([k, v]) => k + ': ' + v).join(' · ');
   h += (intro ? '<div class="small">' + esc(intro.length > 280 ? intro.slice(0, 277) + '...' : intro) + '</div>' : '') +
        (facts ? '<div class="muted small">' + esc(facts) + '</div>' : '') + '</div></div>';
   const keep = bld;
   bld = cur;
-  const info = kind === 'species' ? speciesInfo(c) : backgroundInfo(c);
+  const info = mngStepOf(c, cur);
   bld = keep;
   cur.onPick = before => mngCurrentPicked(kind, before);
   h += '<div class="mng-head">' + word + ' Traits</div>';
@@ -493,15 +511,39 @@ function mngCurrentView(c, kind) {
   for (const t of info.traits || info.features || []) {
     if (titles.some(x => x.startsWith(low(t.name)))) continue;
     const key = 'trait:' + t.name, open = !!cur.cards[key];
-    h += '<details class="tcard"' + (open ? ' open' : '') + ' ontoggle=\'mng.cur.cards[' + esc(JSON.stringify(key)) + '] = this.open\'><summary><span class="grow fit">' + esc(t.name) + '</span></summary>' +
-         '<div class="small">' + md(t.text || '') + '</div></details>';
+    h += mngCard(key, esc(t.name), '<div class="small">' + md(t.text || '') + '</div>');
   }
+  if (kind === 'background') h += mngBackgroundCards(c, cur);
   return h + '</div>';
+}
+function mngCard(key, title, body) {
+  return '<details class="tcard"' + (mng.cur.cards[key] ? ' open' : '') + ' ontoggle=\'mng.cur.cards[' + esc(JSON.stringify(key)) + '] = this.open\'><summary><span class="grow fit">' + title + '</span></summary><div>' + body + '</div></details>';
+}
+// The rest of D&D Beyond's background page (#378): the data's suggested characteristics (to read), then the
+// character's details as cards, saved as you type (the sheet's Background tab has the same fields).
+function mngBackgroundCards(c, cur) {
+  let h = '';
+  const m = /(?:^|\n)(#+)\s*Suggested Characteristics[^\n]*\n([\s\S]*)/.exec(cur.e.text || '');
+  if (m) {
+    const end = new RegExp('\\n#{1,' + m[1].length + '}\\s').exec(m[2]), body = end ? m[2].slice(0, end.index) : m[2];
+    h += mngCard('bg:suggested', 'Suggested Characteristics', '<div class="small">' + md(body.trim()) + '</div>');
+  }
+  const d = c.details || {}, input = (label, key) => '<label><span class="muted small">' + label + '</span><input id="bg_' + key + '" value="' + esc(d[key] || '') + '" oninput="bgTyped()" onblur="saveBg()"></label>';
+  const area = (label, key, rows, hint) => '<label class="f"><span class="muted small">' + label + '</span><textarea id="bg_' + key + '" style="min-height:' + (rows * 1.6 + 0.8) + 'em" placeholder="' + esc(hint || '') +
+    '" oninput="bgTyped()" onblur="saveBg()">' + esc(d[key] || '') + '</textarea></label>';
+  h += '<div class="mng-head">Characteristics</div>';
+  h += mngCard('bg:details', 'Character Details', '<div class="bggrid"><label><span class="muted small">Alignment</span><span>' + (esc(c.alignment || '') || '<span class="muted">-</span>') + '</span></label>' +
+    input('Faith', 'faith') + input('Lifestyle', 'lifestyle') + '</div>');
+  h += mngCard('bg:physical', 'Physical Characteristics', '<div class="bggrid">' + [['Hair','hair'],['Skin','skin'],['Eyes','eyes'],['Height','height'],['Weight','weight'],['Age','age'],['Gender','gender'],['Size','size']].map(([l, k]) => input(l, k)).join('') + '</div>' +
+    area('Appearance', 'appearance', 3, 'What others see'));
+  h += mngCard('bg:personal', 'Personal Characteristics', BG_LISTS.map(([k, l]) => area(l, k, 2, 'One per line')).join(''));
+  h += mngCard('bg:notes', 'Notes', [['Organizations','organizations',2],['Allies','allies',2],['Enemies','enemies',2],['Backstory','backstory',6]].map(([l, k, r]) => area(l, k, r)).join(''));
+  return h;
 }
 
 function mngOriginSection(c, kind) {
   // The current one like D&D Beyond (#377), with Change below; the list shows after Change.
-  if (kind === 'species' && !(mng.changing || {})[kind]) {
+  if (!(mng.changing || {})[kind]) {
     return mngCurrentView(c, kind) + '<div class="row" style="margin-top:10px"><button onclick="mng.changing = Object.assign({}, mng.changing, {' + kind + ':true}); render()">Change ' +
       (kind === 'species' ? 'Species' : 'Background') + '</button></div>';
   }
@@ -512,7 +554,7 @@ function mngOriginSection(c, kind) {
   h += '<p class="muted small">' + (g.recorded ? 'What it gave is recorded, so a change takes all of it back.' : g.unknown ?
     'Your DM\'s data doesn\'t have ' + esc(c[kind]) + ': a change takes back only its traits (features from ' + esc(c[kind]) + '). Remove anything else it gave with Edit sheet.' :
     c[kind] ? 'What it gave isn\'t recorded (imported or made by hand): a change takes back only what ' + esc(c[kind]) + ' always gives, not what you picked for it.' : '') + '</p>';
-  h += '<div class="row mng-head"><span class="grow">Change ' + word.toLowerCase() + '</span>' + (kind === 'species' ? '<button class="link" onclick="mng.changing = Object.assign({}, mng.changing, {' + kind + ':false}); bld.draft[\'' + kind + '\'] = \'\'; render()">Back</button>' : '') + '</div>' +
+  h += '<div class="row mng-head"><span class="grow">Change ' + word.toLowerCase() + '</span>' + ('<button class="link" onclick="mng.changing = Object.assign({}, mng.changing, {' + kind + ':false}); bld.draft[\'' + kind + '\'] = \'\'; render()">Back</button>') + '</div>' +
        builderList(kind, list, word.toLowerCase());
   const chosen = bld.draft[kind] && list.find(e => keyOf(e) === bld.draft[kind]);
   if (!chosen) return h + '</div>';

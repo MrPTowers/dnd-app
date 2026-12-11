@@ -92,8 +92,10 @@ input[type=number] { width:5.5em; }
 .tcard[open] > summary::after { content:'\25B4'; }
 .tcard > div { padding:0 10px 10px; }
 .tcard .opt { margin:3px 4px 0 0; }
+.tcard label.f { display:block; margin-top:8px; }
+.tcard label.f textarea { width:100%; box-sizing:border-box; }
 .tsel { display:block; width:100%; max-width:420px; margin-top:6px; }
-.tcard .chip { color:var(--muted); border-color:var(--line); }
+.tcard .chip { color:var(--muted); border-color:var(--line); white-space:nowrap; flex:none; }
 .tcard .chip.todo { border-color:var(--accent); color:var(--accent); }
 .pickbox .opt { margin:3px 4px 0 0; }
 input.search { width:100%; }
