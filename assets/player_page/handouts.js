@@ -78,3 +78,29 @@ function handoutsPage() {
   return '<h2>Handouts</h2><input id="handoutQ" placeholder="Search the handouts" value="' + esc(handoutQuery) + '" oninput="filterHandouts(this.value)" style="width:100%;margin-bottom:8px">' +
     '<div id="handoutList">' + handoutList() + '</div>';
 }
+
+// ---- Whispers (#392): the player's private thread with the DM, a top tab with the unread count. The DM's lines
+// count as read while the tab is open. No player-to-player whispers.
+function myWhispers() { const m = mine().find(x => Array.isArray(x.sheet.whispers)); return m ? m.sheet.whispers : null; }
+function unreadWhispers() { const w = myWhispers(); return w ? w.filter(x => x.fromDm && !x.read).length : 0; }
+function whisperTime(ms) { try { return new Date(ms).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); } catch (e) { return ''; } }
+function sendOwn(a) { const keep = own; own = mine().length > 0; send(a); own = keep; } // the tab isn't a sheet
+let whisperReadAt = -1;
+function whispersPage() {
+  const w = myWhispers() || [];
+  if (unreadWhispers() && whisperReadAt !== w.length) { whisperReadAt = w.length; sendOwn({op:'whisperRead'}); }
+  let h = '<h2>Whispers with the DM</h2><p class="muted small">Only you and the DM see these.</p><div class="whispers" id="whisperList">';
+  if (!w.length) h += '<p class="muted small">Nothing yet. Ask the DM something privately.</p>';
+  w.forEach(x => h += '<div class="wh ' + (x.fromDm ? 'dm' : 'me') + '"><span class="small muted">' + (x.fromDm ? 'DM' : 'You') + ' · ' + whisperTime(x.time) +
+    (!x.fromDm && x.read ? ' · seen' : '') + '</span><div>' + esc(x.text) + '</div></div>');
+  const off = !appOnline;
+  return h + '</div><div class="row" style="margin-top:8px"><input id="whisperText" class="grow" maxlength="500" placeholder="' +
+    (off ? 'The DM\'s app is closed: whispers are off until it\'s back' : 'Whisper to the DM') + '"' + (off ? ' disabled' : '') +
+    ' onkeydown="if (event.key === \'Enter\') sendWhisper()"><button onclick="sendWhisper()"' + (off ? ' disabled' : '') + '>Send</button></div>';
+}
+function sendWhisper() {
+  const el = document.getElementById('whisperText'), text = el ? el.value.trim() : '';
+  if (!text || !appOnline) return;
+  el.value = '';
+  sendOwn({op:'whisper', text});
+}
