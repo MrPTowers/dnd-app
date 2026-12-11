@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.47.2 LANGUAGES CXX)
+project(DND-App VERSION 0.47.3 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -99,6 +99,7 @@ add_library(dnd_core STATIC
     src/core/recap.cpp
     src/core/campaign_stats.cpp
     src/core/battle_map.cpp
+    src/core/battle_map_pdf.cpp
     src/core/pdf.cpp
     src/core/effect_table.cpp
     src/core/companion.cpp
@@ -139,6 +140,7 @@ add_custom_command(
     COMMENT "Embedding the player page"
     VERBATIM)
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_include_directories(dnd_core SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/external/stb) # zlib for PDF pictures
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 target_link_libraries(dnd_core PRIVATE nlohmann_json::nlohmann_json)
 find_package(Threads REQUIRED)
@@ -416,6 +418,7 @@ if(DND_BUILD_TESTS)
     tests/test_recap.cpp
     tests/test_campaign_stats.cpp
     tests/test_battle_map.cpp
+    tests/test_battle_map_pdf.cpp
     tests/test_companion.cpp
     tests/test_ddb_import.cpp
     tests/test_level_up.cpp

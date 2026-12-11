@@ -30,15 +30,10 @@ std::unordered_map<std::string, CachedTexture>& cache() {
 }
 
 Texture upload(const std::string& path) {
-    const auto bytes = dnd::readFile(path); // handles UTF-8 paths on Windows
-    if (!bytes) return {};
-    int w = 0, h = 0, channels = 0;
-    const auto* data = reinterpret_cast<const unsigned char*>(bytes->data());
-    // WebP (stb_image doesn't read it): libwebp's decoder (#335).
-    const bool webp = bytes->size() > 12 && bytes->compare(0, 4, "RIFF") == 0 && bytes->compare(8, 4, "WEBP") == 0;
-    unsigned char* pixels = webp ? WebPDecodeRGBA(data, bytes->size(), &w, &h)
-                                 : stbi_load_from_memory(data, static_cast<int>(bytes->size()), &w, &h, &channels, 4);
-    if (!pixels) return {};
+    int w = 0, h = 0;
+    std::string rgba;
+    if (!LoadImagePixels(path, w, h, rgba)) return {};
+    const auto* pixels = reinterpret_cast<const unsigned char*>(rgba.data());
     GLuint id = 0;
     glGenTextures(1, &id);
     glBindTexture(GL_TEXTURE_2D, id);
@@ -46,13 +41,29 @@ Texture upload(const std::string& path) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    return {static_cast<ImTextureID>(static_cast<std::intptr_t>(id)), w, h};
+}
+} // namespace
+
+bool LoadImagePixels(const std::string& path, int& width, int& height, std::string& rgba) {
+    const auto bytes = dnd::readFile(path); // handles UTF-8 paths on Windows
+    if (!bytes) return false;
+    int w = 0, h = 0, channels = 0;
+    const auto* data = reinterpret_cast<const unsigned char*>(bytes->data());
+    // WebP (stb_image doesn't read it): libwebp's decoder (#335).
+    const bool webp = bytes->size() >= 12 && bytes->compare(0, 4, "RIFF") == 0 && bytes->compare(8, 4, "WEBP") == 0;
+    unsigned char* pixels = webp ? WebPDecodeRGBA(data, bytes->size(), &w, &h)
+                                 : stbi_load_from_memory(data, static_cast<int>(bytes->size()), &w, &h, &channels, 4);
+    if (!pixels) return false;
+    width = w;
+    height = h;
+    rgba.assign(reinterpret_cast<const char*>(pixels), static_cast<std::size_t>(w) * h * 4);
     if (webp)
         WebPFree(pixels);
     else
         stbi_image_free(pixels);
-    return {static_cast<ImTextureID>(static_cast<std::intptr_t>(id)), w, h};
+    return true;
 }
-} // namespace
 
 Texture LoadTexture(const std::string& path) {
     auto& entries = cache();

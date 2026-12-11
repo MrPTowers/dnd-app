@@ -3,6 +3,7 @@
 // "DnD Toolbox/Battle maps/<name>.json".
 
 #include "core/battle_map.h"
+#include "core/battle_map_pdf.h"
 #include "core/campaign.h" // safeNoteName
 #include "core/encounter.h"
 #include "core/storage.h"
@@ -52,6 +53,9 @@ struct MapViewState {
     int alignCells = 3;
     int brush = 1;         // fog brush radius in cells
     bool painting = false; // a fog stroke in progress (saved when it ends)
+    // Printing at 1-inch squares (#336).
+    dnd::MapPrintOptions print;
+    FilePicker printPicker;
 };
 
 MapViewState& state() {
@@ -132,6 +136,54 @@ void newMapFromFile(MapViewState& s, const std::string& file) {
     }
 }
 
+// Print at 1-inch squares (#336): paper, margin and crop marks, how many pages that makes, then a PDF.
+void drawPrintPopup(MapViewState& s) {
+    const Palette& p = palette();
+    if (ImGui::BeginPopup("mapprint")) {
+        ImGui::TextUnformatted("Print at 1-inch squares");
+        static const char* const kPaper[] = {"Letter", "A4"};
+        int paper = s.print.a4 ? 1 : 0;
+        if (ui::SegmentedControl("##paper", kPaper, 2, &paper)) s.print.a4 = paper == 1;
+        float margin = static_cast<float>(s.print.margin);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8);
+        if (ui::InputFloat("Margin (in)", &margin, 0.25f, 0.25f, "%.2f"))
+            s.print.margin = std::clamp(static_cast<double>(margin), 0.25, 1.0);
+        ImGui::Checkbox("Crop marks", &s.print.cropMarks);
+        const Texture tex = LoadTexture(s.map.image);
+        const dnd::MapPrintLayout l = dnd::mapPrintLayout(tex.width, tex.height, s.map, s.print);
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 20);
+        if (l.pages() > 0)
+            ImGui::TextColored(p.textMuted,
+                               "%d page%s (%d across, %d down) of %d x %d squares, plus a sheet showing how "
+                               "they fit. The map, its grid and page labels print; tokens and fog don't.",
+                               l.pages(), l.pages() == 1 ? "" : "s", l.cols, l.rows, l.tileCols, l.tileRows);
+        else
+            ImGui::TextColored(p.warning, "The map's picture can't be opened.");
+        ImGui::PopTextWrapPos();
+        ImGui::BeginDisabled(l.pages() == 0 || s.printPicker.busy() || !FilePicker::available());
+        if (ui::Button(ICON_FA_FILE_PDF "  Save PDF...")) {
+            s.printPicker.saveFile("Save " + s.map.name + " for printing", s.map.name + ".pdf",
+                                   std::vector<std::string>{"PDF", "*.pdf"});
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+    if (std::string target; s.printPicker.done(target) && !target.empty()) {
+        if (fs::u8path(target).extension().empty()) target += ".pdf";
+        int w = 0, h = 0;
+        std::string rgba, error;
+        const std::string pdf =
+            LoadImagePixels(s.map.image, w, h, rgba) ? dnd::battleMapPdf(s.map, w, h, rgba, s.print) : std::string();
+        if (pdf.empty())
+            Toast("Couldn't make the PDF: the map's picture can't be read", ToastKind::Error);
+        else if (dnd::writeFileAtomic(target, pdf, &error))
+            Toast("Saved " + fs::u8path(target).filename().u8string() + ": print it at 100%", ToastKind::Success);
+        else
+            Toast("Couldn't save the PDF: " + error, ToastKind::Error);
+    }
+}
+
 void drawToolbar(MapViewState& s) {
     // Map picker.
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
@@ -174,6 +226,10 @@ void drawToolbar(MapViewState& s) {
     if (ImGui::Checkbox("Show to players", &BattleMapShown()) && BattleMapShown()) PlayerViewOpen() = true;
     ui::Tooltip("The map on the Player View and the players' Table tab, with solid fog; players can drag their "
                 "own token");
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_PRINT "  Print...").x + ImGui::GetStyle().FramePadding.x * 2);
+    if (ui::Button(ICON_FA_PRINT "  Print...")) ImGui::OpenPopup("mapprint");
+    ui::Tooltip("A PDF of the map at 1-inch squares, tiled across pages to cut out and tape together");
+    drawPrintPopup(s);
     if (s.tool == Tool::Fog) {
         if (ImGui::Checkbox("Fog of war", &s.map.fog)) saveMap(s);
         ui::Tooltip("Players see only the revealed squares; you see the fog dimmed");
