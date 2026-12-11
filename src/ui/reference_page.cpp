@@ -549,15 +549,20 @@ void DrawSearchPanel(ToolContext& ctx, ReferencePageState& s, const dnd::Referen
         order.reserve(sections.size());
         for (const auto& [n, name] : sections) order.push_back(name);
         for (const auto& section : order) {
+            // Opened from a link or Back: its section opens and scrolls into view.
+            if (s.scrollToSelection && selected && selected->section == section) ImGui::SetNextItemOpen(true);
             if (!ImGui::TreeNodeEx(section.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth)) continue;
             for (const auto* e : results) {
                 if (e->section != section) continue;
                 ImGui::PushID(e);
                 if (ui::Selectable(e->name.c_str(), selected == e)) show(s, {e->kind, e->name, e->source});
+                if (selected == e && s.scrollToSelection) ImGui::SetScrollHereY(0.3f);
                 ImGui::PopID();
             }
             ImGui::TreePop();
         }
+        // Done: left set, the tab bar kept selecting Quick reference and no other tab could be clicked (#369).
+        s.scrollToSelection = false;
         ui::EndPanel();
         return;
     }
@@ -599,6 +604,8 @@ void DrawSearchPanel(ToolContext& ctx, ReferencePageState& s, const dnd::Referen
             ImGui::PopID();
         }
     }
+    // An entry this list doesn't show (filtered out) mustn't keep the flag set: that locks the tabs (#369).
+    s.scrollToSelection = false;
     ui::EndPanel();
 }
 
