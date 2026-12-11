@@ -659,6 +659,10 @@ PlayerActionResult applyAction(Character& c, const std::string& body) {
             readNumber(j, "level", spell.level);
             spell.level = std::clamp(spell.level, 0, 9);
             spell.source = text(j, "source", 60);
+            // Cantrips and a known caster's spells come only on a level-up (#364); the DM's app adds any.
+            if (spell.level == 0) return refuse("cantrips are learned on a level-up");
+            const std::string kind = spellCasterKind(c, spell);
+            if (kind != "prepared" && kind != "spellbook") return refuse("you learn new spells on a level-up");
             spell.edition = edition == c.edition ? 0 : edition;
             spell.prepared = prepared && spell.level > 0;
             c.spells.push_back(spell);
@@ -675,6 +679,10 @@ PlayerActionResult applyAction(Character& c, const std::string& body) {
             return equalsIgnoreCase(s.name, name) && (edition == 0 || spellEdition(c, s) == edition);
         });
         if (it == c.spells.end()) return refuse("that spell isn't on your sheet any more");
+        // Known spells and cantrips go only by a level-up swap (#364): prepared spells and a spellbook's can go.
+        const std::string kind = spellCasterKind(c, *it);
+        if (it->alwaysPrepared || it->level == 0 || (kind != "prepared" && kind != "spellbook"))
+            return refuse("you change known spells and cantrips on a level-up");
         r.summary = "removed the spell " + it->name;
         c.spells.erase(it);
     } else if (op == "addRoll") {

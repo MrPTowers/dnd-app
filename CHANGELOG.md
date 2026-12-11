@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.9 - 2026-12-10
+
+- Spells: only prepared casters (Cleric, Druid, Paladin, Artificer) and Wizards add spells outside a level-up. On the player page's Manage spells, a known caster (Bard, Sorcerer, Warlock, Ranger, or a class without its own spell rules) no longer gets the class list or Learn buttons, and its known spells no longer have Delete: new spells, and the one swap, come with level-ups. Cantrips work the same way for every class: none are learned or deleted outside a level-up, so the class lists no longer show cantrips. Prepared casters still prepare and unprepare from their list, and Wizards still copy spells into their spellbook and remove them. The DM's app keeps Learn and Delete for every class, with a note (and a tooltip on Learn) that they're outside the rules. The app and the cloud refuse these changes from the page too ("you learn new spells on a level-up"). (#364)
+
 ## 0.47.8 - 2026-12-10
 
 - Spells: when a character already has as many spells prepared as their class allows, the Prepare buttons for that class are greyed out in Manage spells, in the DM app and on the player page (a Wizard's spellbook too), with "You have N of N spells prepared: unprepare one first" on hover. Unprepare stays available, and always-prepared spells don't count. The DM app's sheet edit mode keeps its plain prepared checkboxes as the DM's override. (#363)

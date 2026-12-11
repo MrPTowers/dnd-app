@@ -18,7 +18,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 27; // 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 28; // 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -487,11 +487,21 @@ const maxHpOf = c => Math.max(1, c.maxHp + (c.maxHpChange || 0));
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 const index = (a, list) => (isInt(a.index) && a.index >= 0 && a.index < list.length ? Math.floor(a.index) : -1);
 
-// Changes the page-shaped character `c`; false when the action isn't valid.
 // The Background tab's fields (core CharacterDetails::fields).
 const DETAIL_FIELDS = ['gender', 'eyes', 'size', 'height', 'faith', 'hair', 'skin', 'age', 'weight', 'lifestyle', 'traits', 'ideals',
   'bonds', 'flaws', 'appearance', 'organizations', 'allies', 'enemies', 'backstory'];
 
+// How a class gets its spells (core casterKind / spellCasterKind): by the spell's class, else the only class.
+function casterKind(name) {
+  const n = String(name || '').trim().toLowerCase();
+  return ['cleric', 'druid', 'paladin', 'artificer'].includes(n) ? 'prepared' : ['bard', 'sorcerer', 'warlock', 'ranger'].includes(n) ? 'known'
+    : n === 'wizard' ? 'spellbook' : '';
+}
+function spellCasterKind(c, source) {
+  return casterKind(source) || ((c.classes || []).length === 1 ? casterKind(c.classes[0].name) : '');
+}
+
+// Changes the page-shaped character `c`; false when the action isn't valid.
 export function applyAction(c, a) {
   const n = isInt(a.amount) ? Math.floor(a.amount) : isInt(a.value) ? Math.floor(a.value) : null;
   let i;
@@ -827,8 +837,10 @@ export function applyAction(c, a) {
       const s = c.spells.find(x => x.name.toLowerCase() === name.toLowerCase() && (!ed || edOf(x) === ed));
       if (s) { s.prepared = a.prepared; return true; }
       if ((!a.prepared && a.spellbook !== true) || c.spells.length >= 1000) return false; // spellbook: a Wizard copies it in unprepared
-      const level = isInt(a.level) ? clamp(Math.floor(a.level), 0, 9) : 0;
-      c.spells.push({ name, level, edition: ed === c.edition ? 0 : ed, prepared: a.prepared && level > 0, alwaysPrepared: false, source: str(a.source, 60) || '', notes: '' });
+      const level = isInt(a.level) ? clamp(Math.floor(a.level), 0, 9) : 0, source = str(a.source, 60) || '';
+      // Cantrips and a known caster's spells come only on a level-up (#364).
+      if (level === 0 || !['prepared', 'spellbook'].includes(spellCasterKind(c, source))) return false;
+      c.spells.push({ name, level, edition: ed === c.edition ? 0 : ed, prepared: a.prepared && level > 0, alwaysPrepared: false, source, notes: '' });
       return true;
     }
     case 'removeSpell': {
@@ -837,6 +849,9 @@ export function applyAction(c, a) {
       const at = c.spells.findIndex(x => x.name.toLowerCase() === String(name).toLowerCase() &&
                                          (!ed || (x.edition === 2014 || x.edition === 2024 ? x.edition : c.edition) === ed));
       if (at < 0) return false;
+      // Known spells and cantrips go only by a level-up swap (#364).
+      const sp = c.spells[at];
+      if (sp.alwaysPrepared || !(sp.level > 0) || !['prepared', 'spellbook'].includes(spellCasterKind(c, sp.source))) return false;
       c.spells.splice(at, 1);
       return true;
     }

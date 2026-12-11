@@ -905,6 +905,78 @@
     "origin.species.languages.0": "Elvish",
     "origin.species.bonus.dex": 2
    }
+  },
+  {
+   "name": "a known caster learns spells only on a level-up (#364)",
+   "steps": [
+    {
+     "op": "prepare",
+     "name": "Armor of Agathys",
+     "level": 1,
+     "source": "Warlock",
+     "prepared": true
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "a known spell goes only by a level-up swap (#364)",
+   "steps": [
+    {
+     "op": "removeSpell",
+     "name": "Hex"
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "cantrips come only with level-ups (#364)",
+   "steps": [
+    {
+     "op": "prepare",
+     "name": "Light",
+     "level": 0,
+     "source": "Wizard",
+     "prepared": true
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "a Wizard copies a spell into the spellbook and can remove it (#364)",
+   "steps": [
+    {
+     "op": "prepare",
+     "name": "Shield",
+     "level": 1,
+     "source": "Wizard",
+     "prepared": false,
+     "spellbook": true
+    },
+    {
+     "op": "removeSpell",
+     "name": "Shield"
+    }
+   ],
+   "expect": {
+    "spells.1.name": "Hex"
+   }
+  },
+  {
+   "name": "a prepared caster prepares from the class list (#364)",
+   "steps": [
+    {
+     "op": "prepare",
+     "name": "Bless",
+     "level": 1,
+     "source": "Cleric",
+     "prepared": true
+    }
+   ],
+   "expect": {
+    "spells.2.name": "Bless",
+    "spells.2.prepared": true
+   }
   }
  ]
 }
