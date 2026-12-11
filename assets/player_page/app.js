@@ -358,6 +358,7 @@ async function load() { try { const p = await fetchLive(''); if (p) take(p); } c
 setInterval(() => { if (pending && !busy()) { pending = false; render(); } }, 300);
 poll();
 function render() {
+  applyTheme(); // the shown character's look (#425)
   if (shown === '#campaign') {
     if (!(view && view.campaign && view.campaign.name)) { shown = ''; return render(); }
     sheet = null; own = false; document.title = view.campaign.name;

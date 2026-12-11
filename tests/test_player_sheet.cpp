@@ -813,6 +813,21 @@ TEST(player_sheet_snapshots) {
     fs::remove_all(dir);
 }
 
+TEST(player_action_look) {
+    dnd::Character c;
+    c.name = "Leif";
+    CHECK(
+        dnd::applyPlayerAction(c, R"({"op":"look","theme":"forest","accent":"#8cc56a","background":"#101010"})").valid);
+    CHECK(c.lookTheme == "forest" && c.lookAccent == "#8cc56a" && c.lookBackground == "#101010");
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->lookTheme == "forest" && back->lookAccent == "#8cc56a" && back->lookBackground == "#101010");
+    CHECK(dnd::playerSheetJson(c, {}, {}, true).find("\"look\":{") != std::string::npos);
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"look","theme":"","accent":"","background":""})").valid);
+    CHECK(c.lookTheme.empty() && c.lookAccent.empty() && c.lookBackground.empty());
+    CHECK(dnd::characterToJson(c).find("\"look\"") == std::string::npos);         // nothing set: not saved
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"look","theme":"forest"})").valid); // all three are sent
+}
+
 TEST(player_action_dice_color) {
     dnd::Character c;
     CHECK(dnd::applyPlayerAction(c, R"({"op":"diceColor","color":"#c0392b"})").valid && c.diceColor == "#c0392b");

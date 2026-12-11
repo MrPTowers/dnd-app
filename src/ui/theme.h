@@ -4,6 +4,8 @@
 
 #include <imgui.h>
 
+#include <string>
+
 namespace MyApp {
 
 // Named colour tokens shared by the theme and custom widgets.
@@ -54,5 +56,9 @@ void SetColorblind(bool on);
 // Applies colours and sizes for the theme. dpiScale is the monitor content scale.
 void ApplyTheme(const std::string& theme, float dpiScale); // a theme id from core/themes.h
 const Palette& palette();
+// A character's look (#425) for what's drawn until PopLook: its theme ("" = the app's) and custom accent and
+// background ("#rrggbb" or ""). Colors only; sizes stay.
+void PushLook(const std::string& theme, const std::string& accent, const std::string& background);
+void PopLook();
 
 } // namespace MyApp

@@ -97,10 +97,12 @@ function header(c, d) {
     (own ? '<div class="tools edit"><button onclick="setRest(\'short\')">Short rest</button>' +
       '<button onclick="setRest(\'long\')">Long rest</button>' +
       '<button class="primary' + (xpReady(c, d) ? ' ready' : '') + '" onclick="startManage()" title="Level up, subclass, class choices and optional features">' + (xpReady(c, d) ? 'Level up!' : 'Manage character') + '</button><button onclick="startEdit()">Edit sheet</button><button onclick="printSheet()" title="A printable sheet: print it, or pick Save as PDF in the print dialog">Print / PDF</button>' +
-      '<button class="' + (snapOpen ? 'on' : '') + '" onclick="snapOpen = !snapOpen; render()" title="Save your character as it is now and see what changed since">Snapshots</button>' + themeButton() + '</div>' : '') + '</div>';
+      '<button class="' + (snapOpen ? 'on' : '') + '" onclick="snapOpen = !snapOpen; render()" title="Save your character as it is now and see what changed since">Snapshots</button>' +
+      '<button class="' + (lookOpen ? 'on' : '') + '" onclick="lookOpen = !lookOpen; render()" title="The sheet\'s theme and colors, saved with the character">Look</button>' + themeButton() + '</div>' : '') + '</div>';
   if (sheet.xpLeveling) h += xpLine(c, d);
   if (own && rest) h += restPanel(c);
   if (own && snapOpen) h += snapshotsCard(c);
+  if (own && lookOpen) h += lookCard(c);
   const change = c.maxHpChange || 0, max = Math.max(1, c.maxHp + change);
   // Temp HP: its own segment after the fill (the bar holds HP + temp when that's more than the max).
   const temp = Math.max(0, c.tempHp || 0), scale = Math.max(max, Math.max(0, c.hp) + temp);
@@ -331,10 +333,34 @@ const THEMES = [/*@themes-json*/];
 let theme = '';
 try { theme = localStorage.getItem('theme') || ''; if (theme === 'dark') theme = 'charcoal'; } catch (e) {}
 function themeDef(id) { return THEMES.find(t => t.id === id) || (id === 'charcoal' ? { id, light: false } : id === 'light' ? { id, light: true } : null); }
+// The look a character chose (#425) wins over the device's theme: the shown sheet's, else the player's own.
+function activeLook() {
+  if (typeof party === 'undefined') return null;
+  const m = party.find(p => p.sheet.character.name === shown) || party.find(p => p.own);
+  return (m && m.sheet.character.look) || null;
+}
+const LOOK_VARS = ['--bg', '--surface', '--raised', '--line', '--frame', '--text', '--muted', '--head', '--bar', '--accent', '--onaccent', '--gold'];
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function mixHex(a, b, t) { const x = hexRgb(a), y = hexRgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+function luminance(h) { return hexRgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0); }
+function contrast(a, b) { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function textOn(bg) { return contrast(bg, '#17130a') >= contrast(bg, '#fffcf4') ? '#17130a' : '#fffcf4'; }
 function applyTheme() {
-  const t = themeDef(theme), root = document.documentElement;
+  const look = activeLook() || {}, root = document.documentElement;
+  const t = themeDef(look.theme) || themeDef(theme);
   if (t) root.dataset.theme = t.id; else delete root.dataset.theme;
-  root.classList.toggle('light', !!t && t.light); root.classList.toggle('dark', !!t && !t.light);
+  let light = !!t && t.light, dark = !!t && !t.light;
+  LOOK_VARS.forEach(v => root.style.removeProperty(v));
+  const set = (k, v) => root.style.setProperty(k, v);
+  if (look.background) { // a custom background: the panels are mixed from it, and the text reads on it
+    const bg = look.background, text = textOn(bg);
+    light = text === '#17130a'; dark = !light;
+    set('--bg', bg); set('--surface', mixHex(bg, text, 0.05)); set('--raised', mixHex(bg, text, 0.1));
+    set('--line', mixHex(bg, text, 0.16)); set('--frame', mixHex(bg, text, 0.26)); set('--text', text);
+    set('--muted', mixHex(text, bg, 0.36)); set('--head', mixHex(bg, text, 0.03)); set('--bar', bg);
+  }
+  if (look.accent) { set('--accent', look.accent); set('--onaccent', textOn(look.accent)); set('--gold', mixHex(look.accent, '#000000', 0.35)); }
+  root.classList.toggle('light', light); root.classList.toggle('dark', dark);
 }
 function setTheme(t) { theme = t; try { localStorage.setItem('theme', t); } catch (e) {} applyTheme(); render(); }
 applyTheme();
@@ -345,12 +371,28 @@ function themeButton() {
   return '<button class="link themebtn" title="Theme: ' + esc(now) + '. Click to change." onclick="aaOpen = true; render(); scrollTo(0, 0)">◐</button>';
 }
 // The theme tiles in the display menu, each in its own colors.
-function themeSwatches() {
-  const tile = (id, name, bg, fg, accent) => '<button class="swatch' + (theme === id ? ' on' : '') + '" title="' + esc(name) + '" onclick="setTheme(\'' + id + '\')" style="background:' + bg + ';color:' + fg + '">' +
+function themeSwatches(current = theme, pick = 'setTheme', none = 'Auto') {
+  const tile = (id, name, bg, fg, accent) => '<button class="swatch' + (current === id ? ' on' : '') + '" title="' + esc(name) + '" onclick="' + pick + '(\'' + id + '\')" style="background:' + bg + ';color:' + fg + '">' +
     (accent ? '<i style="background:' + accent + '"></i>' : '') + '<span class="fit">' + esc(name) + '</span></button>';
-  return '<div class="swatches">' + tile('', 'Auto', 'var(--raised)', 'var(--text)', '') +
+  return '<div class="swatches">' + tile('', none, 'var(--raised)', 'var(--text)', '') +
     THEMES.map(t => tile(t.id, t.name, t.bg, t.text, t.accent)).join('') + '</div>';
 }
+// The Look card (#425): the character's theme and custom colors, saved on the sheet so they follow the player to any
+// device (and show on the DM's sheet). Each change sends all three.
+let lookOpen = false;
+function sendLook(part) { const c = sheet.character; send(Object.assign({op:'look', theme:'', accent:'', background:''}, c.look || {}, part)); }
+function lookCard(c) {
+  const look = c.look || {}, t = themeDef(look.theme) || themeDef(theme) || THEMES[0] || {};
+  const bg = look.background || t.bg || '#101215', accent = look.accent || t.accent || '#dcaa48';
+  const color = (key, label, value, own) => '<label class="row">' + label + ' <input type="color" value="' + esc(value) + '" onchange="sendLook({' + key + ':this.value})">' +
+    (own ? '<button class="link" onclick="sendLook({' + key + ':\'\'})">Use the theme\'s</button>' : '<span class="muted small">the theme\'s</span>') + '</label>';
+  const low = contrast(accent, bg) < 3;
+  return '<div class="card look"><h2>Look</h2><p class="muted small">How ' + esc(c.name) + '\'s sheet looks, on any device and on the DM\'s screen.</p>' +
+    (THEMES.length ? '<div class="muted small">Theme</div>' + themeSwatches(look.theme || '', 'pickLookTheme', 'My device\'s theme') : '') +
+    color('accent', 'Accent', accent, !!look.accent) + color('background', 'Background', bg, !!look.background) +
+    (low ? '<p class="warnline">The accent is hard to see on this background: pick a lighter or darker one.</p>' : '') + '</div>';
+}
+function pickLookTheme(id) { sendLook({theme:id}); }
 function setTaleSpire(on) { taleSpire = on; try { localStorage.setItem(inSymbiote ? 'taleSpireTray' : 'taleSpire', on ? '1' : '0'); } catch (e) {} }
 
 let actFilter = 0;

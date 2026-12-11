@@ -2,8 +2,11 @@
 
 #include "core/themes.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <string>
+#include <vector>
 
 namespace MyApp {
 
@@ -47,59 +50,21 @@ Palette fromTheme(const dnd::ThemeDef& t) {
     p.shadow = t.light ? rgb(30, 36, 48, 0.18f) : rgb(0, 0, 0, contrast ? 0.6f : 0.45f);
     return p;
 }
-} // namespace
+bool g_colorblind = false;
+std::string g_themeId = dnd::kDefaultTheme;
 
-const Palette& palette() { return g_palette; }
-
-// DPI scale times the zoom (#406), which lives in FontScaleMain (ImGui overwrites FontScaleDpi on DPI changes).
-float Px(float size) { return size * ImGui::GetStyle().FontScaleDpi * ImGui::GetStyle().FontScaleMain; }
-
-static bool g_colorblind = false;
-void SetColorblind(bool on) { g_colorblind = on; }
-
-void ApplyTheme(const std::string& theme, float dpiScale) {
-    g_palette = fromTheme(dnd::themeOrDefault(theme));
-    if (g_colorblind) { // Okabe-Ito: no red against green (#410); deeper shades on the light theme
-        const bool light = g_palette.light;
-        g_palette.success = light ? rgb(0, 114, 178) : rgb(86, 180, 233);
-        g_palette.warning = light ? rgb(138, 122, 0) : rgb(240, 228, 66);
-        g_palette.danger = light ? rgb(179, 71, 0) : rgb(213, 94, 0);
-        g_palette.info = light ? rgb(161, 81, 126) : rgb(204, 121, 167);
+void applyColorblind(Palette& pal) {
+    if (!g_colorblind) return;
+    { // Okabe-Ito: no red against green (#410); deeper shades on the light theme
+        const bool light = pal.light;
+        pal.success = light ? rgb(0, 114, 178) : rgb(86, 180, 233);
+        pal.warning = light ? rgb(138, 122, 0) : rgb(240, 228, 66);
+        pal.danger = light ? rgb(179, 71, 0) : rgb(213, 94, 0);
+        pal.info = light ? rgb(161, 81, 126) : rgb(204, 121, 167);
     }
-    const Palette& p = g_palette;
+}
 
-    ImGuiStyle& style = ImGui::GetStyle();
-    const float fontScaleMain = style.FontScaleMain;
-    const float fontSizeBase = style.FontSizeBase;
-    style = ImGuiStyle();
-    style.FontScaleMain = fontScaleMain;
-    style.FontSizeBase = fontSizeBase;
-
-    // Sizes (4 px grid).
-    style.WindowPadding = ImVec2(ds::kSpace5, ds::kSpace4 + 2);
-    style.FramePadding = ImVec2(ds::kSpace3, 7);
-    style.CellPadding = ImVec2(ds::kSpace3 - 2, 7);
-    style.ItemSpacing = ImVec2(ds::kSpace3 - 2, ds::kSpace3 - 2);
-    style.ItemInnerSpacing = ImVec2(ds::kSpace2, 6);
-    style.IndentSpacing = 20;
-    style.ScrollbarSize = 12;
-    style.GrabMinSize = 8; // a slim grab, so less of the value text sits under it
-    style.WindowRounding = ds::kRadiusLg;
-    style.ChildRounding = ds::kRadiusLg;
-    style.FrameRounding = ds::kRadiusMd;
-    style.PopupRounding = ds::kRadiusLg;
-    style.ScrollbarRounding = 6;
-    style.GrabRounding = ds::kRadiusSm;
-    style.TabRounding = ds::kRadiusMd;
-    style.WindowBorderSize = 1;
-    style.ChildBorderSize = 1;
-    style.PopupBorderSize = 1;
-    style.FrameBorderSize = 1.0f; // fields, combos and checkboxes get a hairline edge (buttons draw their own fill)
-    style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
-    style.SeparatorTextBorderSize = 1;
-    style.HoverDelayShort = 0.25f;
-
-    ImVec4* c = style.Colors;
+void setColors(ImVec4* c, const Palette& p) {
     c[ImGuiCol_Text] = p.text;
     c[ImGuiCol_TextDisabled] = p.textMuted;
     c[ImGuiCol_WindowBg] = p.surface;
@@ -160,9 +125,105 @@ void ApplyTheme(const std::string& theme, float dpiScale) {
     c[ImGuiCol_NavWindowingHighlight] = p.accent;
     c[ImGuiCol_NavWindowingDimBg] = withAlpha(p.background, 0.6f);
     c[ImGuiCol_ModalWindowDimBg] = withAlpha(p.background, 0.6f);
+}
+
+// A character's look (#425) on top of a theme: a custom background (panels mixed from it, text that reads on it) and
+// accent, the same way the player page does it.
+dnd::ThemeDef lookTheme(const std::string& theme, const std::string& accent, const std::string& background) {
+    dnd::ThemeDef t = dnd::themeOrDefault(dnd::findTheme(theme) ? theme : g_themeId);
+    std::uint32_t c = 0;
+    if (dnd::parseHexColor(background, c)) {
+        const std::uint32_t text = dnd::textOn(c);
+        t.light = text != 0xfffcf4;
+        t.bg = c;
+        t.surface = dnd::mixColor(c, text, 0.05);
+        t.raised = dnd::mixColor(c, text, 0.1);
+        t.line = dnd::mixColor(c, text, 0.16);
+        t.frame = dnd::mixColor(c, text, 0.26);
+        t.text = text;
+        t.muted = dnd::mixColor(text, c, 0.36);
+    }
+    if (dnd::parseHexColor(accent, c)) t.accent = c;
+    return t;
+}
+
+struct SavedLook {
+    Palette palette;
+    ImVec4 colors[ImGuiCol_COUNT];
+};
+std::vector<SavedLook> g_looks;
+} // namespace
+
+const Palette& palette() { return g_palette; }
+
+// DPI scale times the zoom (#406), which lives in FontScaleMain (ImGui overwrites FontScaleDpi on DPI changes).
+float Px(float size) { return size * ImGui::GetStyle().FontScaleDpi * ImGui::GetStyle().FontScaleMain; }
+
+void SetColorblind(bool on) { g_colorblind = on; }
+
+void ApplyTheme(const std::string& theme, float dpiScale) {
+    g_themeId = theme;
+    g_palette = fromTheme(dnd::themeOrDefault(theme));
+    applyColorblind(g_palette);
+    const Palette& p = g_palette;
+
+    ImGuiStyle& style = ImGui::GetStyle();
+    const float fontScaleMain = style.FontScaleMain;
+    const float fontSizeBase = style.FontSizeBase;
+    style = ImGuiStyle();
+    style.FontScaleMain = fontScaleMain;
+    style.FontSizeBase = fontSizeBase;
+
+    // Sizes (4 px grid).
+    style.WindowPadding = ImVec2(ds::kSpace5, ds::kSpace4 + 2);
+    style.FramePadding = ImVec2(ds::kSpace3, 7);
+    style.CellPadding = ImVec2(ds::kSpace3 - 2, 7);
+    style.ItemSpacing = ImVec2(ds::kSpace3 - 2, ds::kSpace3 - 2);
+    style.ItemInnerSpacing = ImVec2(ds::kSpace2, 6);
+    style.IndentSpacing = 20;
+    style.ScrollbarSize = 12;
+    style.GrabMinSize = 8; // a slim grab, so less of the value text sits under it
+    style.WindowRounding = ds::kRadiusLg;
+    style.ChildRounding = ds::kRadiusLg;
+    style.FrameRounding = ds::kRadiusMd;
+    style.PopupRounding = ds::kRadiusLg;
+    style.ScrollbarRounding = 6;
+    style.GrabRounding = ds::kRadiusSm;
+    style.TabRounding = ds::kRadiusMd;
+    style.WindowBorderSize = 1;
+    style.ChildBorderSize = 1;
+    style.PopupBorderSize = 1;
+    style.FrameBorderSize = 1.0f; // fields, combos and checkboxes get a hairline edge (buttons draw their own fill)
+    style.WindowTitleAlign = ImVec2(0.0f, 0.5f);
+    style.SeparatorTextBorderSize = 1;
+    style.HoverDelayShort = 0.25f;
+
+    setColors(style.Colors, p);
 
     style.ScaleAllSizes(dpiScale * fontScaleMain); // the zoom scales every size along with the text (#406)
     style.FontScaleDpi = dpiScale;
 }
 
+} // namespace MyApp
+
+namespace MyApp {
+void PushLook(const std::string& theme, const std::string& accent, const std::string& background) {
+    ImGuiStyle& style = ImGui::GetStyle();
+    SavedLook saved;
+    saved.palette = g_palette;
+    std::copy(std::begin(style.Colors), std::end(style.Colors), std::begin(saved.colors));
+    g_looks.push_back(saved);
+    if (theme.empty() && accent.empty() && background.empty()) return; // the app's own look
+    g_palette = fromTheme(lookTheme(theme, accent, background));
+    applyColorblind(g_palette);
+    setColors(style.Colors, g_palette);
+}
+
+void PopLook() {
+    if (g_looks.empty()) return;
+    ImGuiStyle& style = ImGui::GetStyle();
+    g_palette = g_looks.back().palette;
+    std::copy(std::begin(g_looks.back().colors), std::end(g_looks.back().colors), std::begin(style.Colors));
+    g_looks.pop_back();
+}
 } // namespace MyApp

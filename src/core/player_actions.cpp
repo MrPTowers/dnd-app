@@ -843,6 +843,25 @@ PlayerActionResult applyAction(Character& c, const std::string& body) {
         if (!color.empty() && !std::regex_match(color, std::regex("#[0-9a-fA-F]{6}"))) return PlayerActionResult{};
         if (c.diceColor == color) return unchanged();
         c.diceColor = color;
+    } else if (op == "look") {
+        // The sheet's look (#425): a theme id ("" = the viewer's own) and accent and background colors ("" = the
+        // theme's). All three are sent each time. The worker checks the same: an id-shaped theme, "#rrggbb" colors.
+        const auto field = [&j](const char* key, std::string& out) {
+            if (!j.contains(key) || !j[key].is_string()) return false;
+            out = j[key].get<std::string>();
+            return true;
+        };
+        std::string theme, accent, background;
+        if (!field("theme", theme) || !field("accent", accent) || !field("background", background))
+            return PlayerActionResult{};
+        static const std::regex themeId("[a-z0-9-]{0,32}"), color("#[0-9a-fA-F]{6}");
+        if (!std::regex_match(theme, themeId)) return PlayerActionResult{};
+        for (const std::string* x : {&accent, &background})
+            if (!x->empty() && !std::regex_match(*x, color)) return PlayerActionResult{};
+        if (c.lookTheme == theme && c.lookAccent == accent && c.lookBackground == background) return unchanged();
+        c.lookTheme = theme;
+        c.lookAccent = accent;
+        c.lookBackground = background;
     } else if (op == "trackAmmo" && j.contains("on") && j["on"].is_boolean()) {
         if (c.trackAmmo == j["on"].get<bool>()) return unchanged();
         c.trackAmmo = j["on"].get<bool>();
