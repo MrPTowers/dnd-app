@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.53.0 - 2026-12-11
+
+Release: **Auto-update and installers** (#229).
+- Windows has a setup, `windows-setup.exe`, next to the portable zip. It installs per user, needs no admin rights, can add a desktop shortcut, and asks on uninstall whether to keep your settings (#411).
+- Installed copies update themselves in place, and Windows' Installed apps list shows the new version (#412).
+- Fixed the release builds, which had failed since 0.48.0, and republished 0.48.0 to 0.52.0 (#413). CI is fully green again (#423).
+
 ## 0.52.13 - 2026-12-11
 
 - Behind the scenes: fixed the 42 static-analysis warnings that piled up while CI was failing, so every CI check passes again. Nothing changes for you: they're small tidy-ups, like building strings without throwaway copies, safer number conversions, reserving list space up front, and merging two identical branches in the timeline reader. (#423)
