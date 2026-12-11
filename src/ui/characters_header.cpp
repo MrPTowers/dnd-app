@@ -1097,7 +1097,9 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     static bool wasStacked = false;
     const bool stacked = loose > 0 && nameWidth > room - (loose - (compact ? 0.0f : labels)) - (wasStacked ? em : 0.0f);
     wasStacked = stacked;
-    ui::BeginHeaderBar("sheet_header", stacked ? d + em * 3.6f : em * 5.0f);
+    static int toolRows = 1; // the stacked tools' rows last frame
+    const float extraRows = (toolRows - 1) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
+    ui::BeginHeaderBar("sheet_header", stacked ? d + em * 3.6f + extraRows : em * 5.0f);
     // Portrait (initials without one).
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -1166,6 +1168,15 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
                         ImVec2(em * (tightest ? 0.35f : 0.5f), ImGui::GetStyle().FramePadding.y));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(em * 0.4f, ImGui::GetStyle().ItemSpacing.y));
     ui::BeginRightAligned("sheet_tools", stacked ? st.WindowPadding.x : d + em * 7);
+    // Stacked, the tools wrap to more rows when even the icons don't fit the width (zoomed in), and the header
+    // grows to hold them.
+    const float icon = ImGui::GetFrameHeight();
+    const auto next = [stacked](float width, float spacing = -1.0f) {
+        if (stacked)
+            ui::FlowSameLine(width, spacing);
+        else
+            ImGui::SameLine(0, spacing);
+    };
     if (ui::Button(shortLabel)) ImGui::OpenPopup("short_rest");
     ui::Tooltip("Short rest: spend hit dice, then pact slots and short-rest features come back");
     if (ImGui::BeginPopup("short_rest")) {
@@ -1189,7 +1200,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         if (ui::Button("Reset")) ResetChosenHitDice(c);
         ImGui::EndPopup();
     }
-    ImGui::SameLine();
+    next(ui::ButtonWidth(longLabel));
     if (ui::Button(longLabel)) ImGui::OpenPopup("long_rest");
     ui::Tooltip("Long rest: HP, slots, features and hit dice");
     if (ImGui::BeginPopup("long_rest")) {
@@ -1208,14 +1219,14 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         if (ui::Button(newer ? "Half of them (2014)" : "All of them (2024)")) take(!newer);
         ImGui::EndPopup();
     }
-    ImGui::SameLine(0, st.ItemSpacing.x * (tightest ? 1 : 3));
+    next(icon, st.ItemSpacing.x * (tightest ? 1 : 3));
     if (ui::IconButton(ICON_FA_DICE, s.feedOpen ? "Hide the roll feed" : "Show the roll feed", s.feedOpen))
         s.feedOpen = !s.feedOpen;
-    ImGui::SameLine();
+    next(icon);
     if (ui::IconButton(s.editing ? ICON_FA_CHECK : ICON_FA_PEN, s.editing ? "Done editing" : "Edit the sheet",
                        s.editing))
         s.editing = !s.editing;
-    ImGui::SameLine();
+    next(icon);
     if (ui::IconButton(ICON_FA_CAMERA, "Snapshots: save the character as it is now, compare or restore later",
                        !c.snapshots.empty())) {
         c.snapshots = dnd::listSnapshots(c);
@@ -1225,7 +1236,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         DrawSnapshots(s, c, index);
         ImGui::EndPopup();
     }
-    ImGui::SameLine();
+    next(icon);
     if (!c.ddbId.empty()) { // imported: bring the sheet back in line with D&D Beyond (#300)
         const bool busy = DdbReimportBusy();
         ImGui::BeginDisabled(busy);
@@ -1243,7 +1254,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
                                "Reimport", [name, id] { StartDdbReimport(name, id); });
         }
         ImGui::EndDisabled();
-        ImGui::SameLine();
+        next(icon);
     }
     ImGui::BeginDisabled(s.pdfPicker.busy() || !FilePicker::available());
     if (ui::IconButton(ICON_FA_FILE_PDF, "Export PDF: the sheet as a printable PDF (the DM's notes stay out)")) {
@@ -1264,7 +1275,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
             }
         }
     }
-    ImGui::SameLine();
+    next(icon);
     if (ui::IconButton(ICON_FA_SLIDERS, "Character settings: optional rules for this character",
                        !(c.settings == dnd::CharacterSettings{})))
         ImGui::OpenPopup("character_settings");
@@ -1272,7 +1283,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         if (DrawCharacterSettings(c)) markDirty(s);
         ImGui::EndPopup();
     }
-    ImGui::SameLine();
+    next(icon);
     if (ui::IconButton(ICON_FA_LINK, "Player link: the player's own page for this character", !c.playerToken.empty()))
         ImGui::OpenPopup("player_link");
     if (ImGui::BeginPopup("player_link")) {
@@ -1280,7 +1291,7 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         ImGui::EndPopup();
     }
     if (!c.playerChanges.empty()) {
-        ImGui::SameLine();
+        next(icon);
         const std::string tip = "Player changes (" + std::to_string(c.playerChanges.size()) +
                                 "): what the player changed on their page, with Undo";
         if (ui::IconButton(ICON_FA_CLOCK_ROTATE_LEFT, tip.c_str(), true)) ImGui::OpenPopup("player_changes");
@@ -1312,12 +1323,16 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         }
         ImGui::EndPopup();
     }
-    ImGui::SameLine();
+    next(icon);
     if (ui::IconButton(ICON_FA_TRASH, "Remove this character")) {
         s.removePcNote = false;
         ImGui::OpenPopup("Remove character###remove_character");
     }
     ui::EndRightAligned();
+    const float rowStep = icon + ImGui::GetStyle().ItemSpacing.y;
+    toolRows = stacked ? std::max(1, static_cast<int>(std::lround(
+                                         (ImGui::GetItemRectSize().y + ImGui::GetStyle().ItemSpacing.y) / rowStep)))
+                       : 1;
     measured = ui::RightAlignedWidth("sheet_tools");
     if (!tightest || loose <= 0) loose = measured;
     ImGui::PopStyleVar(2);

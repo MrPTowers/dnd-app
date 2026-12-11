@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.3 - 2026-12-11
+
+- The character sheet fits a narrow window or a high zoom. When the sheet would get narrower than 30 em, the character list on the left gives way (down to 10 em), and its buttons end in "..." with the full text on hover. In the sheet's header, when even the icon-only tools don't fit, they wrap to a second row and the header grows to hold it. HP bars with -5/-1/+1/+5 buttons shrink to leave room for the buttons, which go under the bar when there's still no room. Before, at 150% in a small window, the tools and the HP buttons ran off the right edge. (#416)
+
 ## 0.52.2 - 2026-12-11
 
 - The relationship map's toolbar wraps to a new line when the row is full. At 150% in a small window, "Notes without links" used to run off the edge. (#415)

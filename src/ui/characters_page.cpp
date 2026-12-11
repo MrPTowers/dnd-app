@@ -246,7 +246,7 @@ void createCharacter(SheetState& s, const NewCharacterForm& f) {
 
 void DrawList(SheetState& s) {
     const Palette& p = palette();
-    if (ui::Selectable(ICON_FA_USERS "  Party overview", s.partyView, 0, ImVec2(0, ImGui::GetFontSize() * 1.6f)))
+    if (ui::FitSelectable(ICON_FA_USERS "  Party overview", s.partyView, 0, ImVec2(0, ImGui::GetFontSize() * 1.6f)))
         s.partyView = true;
     ImGui::Separator();
     for (const auto& c : s.characters) {
@@ -294,8 +294,8 @@ void DrawList(SheetState& s) {
     }
     if (s.characters.empty()) ImGui::TextColored(p.textMuted, "No characters yet.");
     ImGui::Spacing();
-    if (ui::Button(ICON_FA_USER_PLUS "  New character", ImVec2(-1, 0))) newCharacter(s);
-    if (ui::Button(ICON_FA_FILE_IMPORT "  Import from D&D Beyond", ImVec2(-1, 0))) OpenDdbImport();
+    if (ui::FitButton(ICON_FA_USER_PLUS "  New character")) newCharacter(s);
+    if (ui::FitButton(ICON_FA_FILE_IMPORT "  Import from D&D Beyond")) OpenDdbImport();
     DrawInviteButton(s);
 }
 
@@ -1173,11 +1173,15 @@ void DrawCharactersPage(ToolContext& ctx) {
         s.partyView = false;
     }
 
-    // Wide enough for the longest button label ("Import from D&D Beyond") at any font size.
+    // Wide enough for the longest button label ("Import from D&D Beyond") at any font size, unless that leaves the
+    // sheet under 30 em (a narrow window, or zoomed in): then the list gives way, down to 10 em, and its buttons end
+    // in "...".
     const ImGuiStyle& style = ImGui::GetStyle();
-    const float listWidth = std::max(ImGui::GetFontSize() * 13,
-                                     ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import from D&D Beyond").x +
-                                         style.FramePadding.x * 2 + style.WindowPadding.x * 2 + style.ScrollbarSize);
+    const float em = ImGui::GetFontSize();
+    const float listWidth =
+        std::min(std::max(em * 13, ImGui::CalcTextSize(ICON_FA_FILE_IMPORT "  Import from D&D Beyond").x +
+                                       style.FramePadding.x * 2 + style.WindowPadding.x * 2 + style.ScrollbarSize),
+                 std::max(em * 10, ImGui::GetContentRegionAvail().x - em * 30));
     ui::BeginPanel("char_list", ImVec2(listWidth, 0));
     DrawList(s);
     ui::EndPanel();
