@@ -10,6 +10,7 @@
 </style></head>
 <body><main id="app"><p class="muted">Loading...</p></main>
 <div id="rolls" onclick="toggleFeed(true)"></div>
+<div id="notice" role="alert" title="Dismiss" onclick="this.textContent=''"></div>
 <button id="feedBtn" onclick="toggleFeed(true)">Rolls</button>
 <button id="diceBtn" onclick="toggleDice(true)">Dice</button>
 <aside id="dice"><div class="head"><h2>Dice</h2><button class="link" onclick="toggleDice(false)" title="Hide">×</button></div><div id="diceSide"></div></aside>

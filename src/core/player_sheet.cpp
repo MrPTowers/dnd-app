@@ -454,6 +454,20 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         .dump();
 }
 
+void notePlayerRefusal(std::vector<PlayerRefusal>& list, const std::string& op, const std::string& reason,
+                       long long nowMs) {
+    const long long id = list.empty() ? nowMs : std::max(nowMs, list.back().id + 1);
+    list.push_back({id, op.substr(0, 32), reason.substr(0, 200)});
+    if (list.size() > 5) list.erase(list.begin(), list.end() - 5);
+}
+
+std::string playerRefusalsJson(const std::vector<PlayerRefusal>& list, long long nowMs) {
+    json out = json::array();
+    for (const auto& r : list)
+        if (nowMs - r.id < 60000) out.push_back({{"id", r.id}, {"op", r.op}, {"reason", r.reason}});
+    return out.dump();
+}
+
 std::string rollFeedJson(const std::vector<FeedRoll>& rolls) {
     json out = json::array();
     for (const auto& r : rolls) out.push_back({{"time", r.time}, {"who", r.who}, {"text", r.text}});

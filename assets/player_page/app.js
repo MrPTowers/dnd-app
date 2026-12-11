@@ -36,12 +36,16 @@ async function send(action) {
   setTimeout(load, 250);
 }
 let errorTimer = 0;
-function showError(text) {
-  const el = document.getElementById('error');
+// The Dice panel's line when it's on screen, else (or `over`: it comes with a live update, whose re-render would
+// wipe the line) a notice over the page (#380).
+function showError(text, over) {
+  const line = document.getElementById('error'), box = line && line.getBoundingClientRect();
+  const onScreen = box && box.width > 0 && box.right > 0 && box.left < innerWidth;
+  const el = onScreen && !over ? line : document.getElementById('notice');
   if (!el) return;
   el.textContent = text;
   clearTimeout(errorTimer);
-  errorTimer = setTimeout(() => { el.textContent = ''; }, 6000);
+  errorTimer = setTimeout(() => { for (const id of ['error', 'notice']) { const e = document.getElementById(id); if (e) e.textContent = ''; } }, 6000);
 }
 function d20(bonus) {
   const dice = mode === 1 ? '2d20kh1' : mode === 2 ? '2d20kl1' : '1d20';
@@ -218,6 +222,7 @@ function take(p) {
   if (p.v === liveVersion) return;
   liveVersion = p.v;
   party = p.party; view = p.view; pending = true;
+  showRefused(party.length && party[0].own ? party[0].sheet.refused : null);
   if (shown === null && personal && party.length && party[0].own) shown = party[0].sheet.character.name;
   if (lvl && lvl.hpMode === 'rolling') levelUpRollArrived();
   const sig = party.map(m => m.sheet.character.name + (m.sheet.character.portrait ? '*' : '')).join('|');
@@ -225,6 +230,16 @@ function take(p) {
   const f = JSON.stringify(p.feed);
   if (f !== lastFeed) { lastFeed = f; feed = p.feed; renderFeed(); }
   checkShowNow();
+}
+// Actions the DM's app refused (#380): each shown once, remembered across reloads.
+let refusedSeen = 0;
+try { refusedSeen = +localStorage.getItem('refusedSeen:' + location.pathname) || 0; } catch (e) {}
+function showRefused(list) {
+  const fresh = (list || []).filter(r => r.id > refusedSeen);
+  if (!fresh.length) return;
+  refusedSeen = Math.max(...fresh.map(r => r.id));
+  try { localStorage.setItem('refusedSeen:' + location.pathname, String(refusedSeen)); } catch (e) {}
+  showError('Your DM\'s app couldn\'t apply that: ' + fresh.map(r => r.reason).join('; ') + '.', true);
 }
 async function fetchLive(since) {
   // A request that hangs (a stalled connection) is dropped after a while so the page keeps updating;

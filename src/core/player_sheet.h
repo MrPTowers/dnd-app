@@ -70,6 +70,7 @@ std::string rollFeedJson(const std::vector<FeedRoll>& rolls); // most recent fir
 
 struct PlayerActionResult {
     bool valid = false;   // a known action with sensible values
+    std::string refusal;  // not valid: why, for the player's page ("no Wild Shape uses left")
     bool changed = false; // the character changed: save it
     std::string summary;  // for the DM: "took 5 damage" ("" = nothing worth a toast)
     // Done by the app (they need the dice and the spell text):
@@ -88,6 +89,18 @@ struct PlayerActionResult {
     bool snapshotManage = false;        // ... taken before a Manage character change (CharacterSnapshot::manage)
     std::optional<std::pair<int, int>> moveToken; // move the character's battle map token to this cell
 };
+
+// Actions the app refused, kept a while per player link so their page can say so (#380). The id is the time it
+// was refused (ms since 1970), so the page shows each once and across app restarts.
+struct PlayerRefusal {
+    long long id = 0;
+    std::string op, reason;
+};
+// Adds one (ids rise even within the same millisecond) and keeps the last 5.
+void notePlayerRefusal(std::vector<PlayerRefusal>& list, const std::string& op, const std::string& reason,
+                       long long nowMs);
+// The owner sheet's "refused" list: [{"id":..,"op":"wildShape","reason":"..."}], those under 60 s old.
+std::string playerRefusalsJson(const std::vector<PlayerRefusal>& list, long long nowMs);
 
 bool saveSnapshot(const Character& c, const std::string& label, const std::string& time, std::string* error = nullptr,
                   bool manage = false);
