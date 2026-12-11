@@ -94,6 +94,38 @@ void openMap(MapViewState& s, const std::string& name) {
     s.pan = {0, 0};
 }
 
+// Puts the map away (#371): it stays in the list; players stop seeing it.
+void closeMap(MapViewState& s) {
+    s.loaded = false;
+    s.map = {};
+    s.placing.clear();
+    s.dragging.clear();
+    s.measuring = s.aligning = s.painting = false;
+}
+
+// Deletes a saved map (#371) and the picture the app copied for it under "DnD Toolbox/Maps" (a Universal VTT
+// import), unless another map uses that picture. A picture picked from elsewhere is the user's and stays.
+void deleteMap(MapViewState& s, const std::string& name, const std::string& image) {
+    std::error_code ec;
+    if (!fs::remove(fs::u8path(mapsDir() + "/" + name + ".json"), ec) || ec) {
+        Toast("Couldn't delete the map " + name, ToastKind::Error);
+        return;
+    }
+    if (s.loaded && s.map.name == name) closeMap(s);
+    refreshList(s);
+    const fs::path picture = fs::u8path(image).lexically_normal();
+    const fs::path copies = fs::u8path(campaigns().campaign->dataDir() + "/Maps").lexically_normal();
+    const bool copied = !image.empty() && picture.parent_path() == copies;
+    bool shared = false;
+    for (const auto& other : s.names) {
+        const auto text = dnd::readFile(mapsDir() + "/" + other + ".json");
+        const auto map = text ? dnd::battleMapFromJson(*text) : std::nullopt;
+        if (map && fs::u8path(map->image).lexically_normal() == picture) shared = true;
+    }
+    if (copied && !shared) fs::remove(picture, ec);
+    Toast("Deleted the map " + name, ToastKind::Success);
+}
+
 // Short token label: initials and a trailing number ("Goblin 2" -> "G2", "Icarus" -> "Ic").
 std::string initials(const std::string& name) {
     std::string out, number;
@@ -230,6 +262,21 @@ void drawToolbar(MapViewState& s) {
     if (ui::Button(ICON_FA_PRINT "  Print...")) ImGui::OpenPopup("mapprint");
     ui::Tooltip("A PDF of the map at 1-inch squares, tiled across pages to cut out and tape together");
     drawPrintPopup(s);
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_XMARK "  Close").x + ImGui::GetStyle().FramePadding.x * 2);
+    if (ui::Button(ICON_FA_XMARK "  Close")) {
+        closeMap(s);
+        return;
+    }
+    ui::Tooltip("Put the map away; it stays in the list");
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_TRASH "  Delete").x + ImGui::GetStyle().FramePadding.x * 2);
+    if (ui::Button(ICON_FA_TRASH "  Delete")) {
+        const std::string name = s.map.name, image = s.map.image;
+        ui::RequestConfirm("Delete " + name + "?",
+                           "The saved map (its grid, tokens and fog) is deleted, with the picture the app copied for "
+                           "it under DnD Toolbox/Maps. A picture you picked from elsewhere stays where it is.",
+                           "Delete", [name, image] { deleteMap(state(), name, image); });
+    }
+    ui::Tooltip("Delete the saved map");
     if (s.tool == Tool::Fog) {
         if (ImGui::Checkbox("Fog of war", &s.map.fog)) saveMap(s);
         ui::Tooltip("Players see only the revealed squares; you see the fog dimmed");
