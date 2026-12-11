@@ -216,7 +216,7 @@ bool DrawCharacterSettings(dnd::Character& c) {
                 std::vector<std::string> next;
                 for (const auto& [other, ignored] : kMethods)
                     if (other == std::string(id) ? on : std::find(now.begin(), now.end(), other) != now.end())
-                        next.push_back(other);
+                        next.emplace_back(other);
                 set.scoreMethods = next;
                 changed = true;
             }

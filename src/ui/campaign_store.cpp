@@ -229,6 +229,7 @@ bool SaveWhispers() {
             utc.tm_isdst = local.tm_isdst;
             const int offset = static_cast<int>(std::difftime(std::mktime(&local), std::mktime(&utc)) / 60);
             std::vector<std::string> lines;
+            lines.reserve(fresh.size());
             for (std::size_t i : fresh) lines.push_back(dnd::whisperNoteLine(c.whispers.list[i], offset));
             if (dnd::writeFileAtomic(path, dnd::addWhisperLines(*text, lines), nullptr)) {
                 for (std::size_t i : fresh) c.whispers.list[i].inNote = true;

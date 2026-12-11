@@ -182,7 +182,7 @@ void markBookPlace(ReferencePageState& s) {
         s.history[static_cast<std::size_t>(s.position)].book = mark; // update the step we're on
         return;
     }
-    const auto keep = static_cast<std::size_t>(s.position + 1);
+    const auto keep = static_cast<std::size_t>(s.position) + 1;
     if (keep < s.history.size()) s.history.resize(keep);
     s.history.push_back({ReferenceLink{}, mark});
     s.position = static_cast<int>(s.history.size()) - 1;
@@ -190,7 +190,7 @@ void markBookPlace(ReferencePageState& s) {
 
 void push(ReferencePageState& s, HistoryItem item) {
     // Drop "forward" history when opening something new.
-    const auto keep = static_cast<std::size_t>(s.position + 1);
+    const auto keep = static_cast<std::size_t>(s.position) + 1;
     if (keep < s.history.size()) s.history.resize(keep);
     s.history.push_back(std::move(item));
     if (s.history.size() > 100) s.history.erase(s.history.begin());
@@ -759,6 +759,7 @@ void DrawReferencePage(ToolContext& ctx) {
                                                   : dnd::refKindName(static_cast<dnd::RefKind>(k)));
     };
     std::vector<std::string> names;
+    names.reserve(kTabCount);
     for (int t = 0; t < kTabCount; ++t) names.push_back(tabName(tabKind(t)));
     const bool iconsOnly = !ui::TabNamesFit(names);
     if (ImGui::BeginTabBar("##ref_kinds", ImGuiTabBarFlags_FittingPolicyMixed)) {

@@ -518,7 +518,7 @@ void drawChapterNav(BooksState& s, const char* id) {
     }
     ImGui::EndDisabled();
     if (s.chapter + 1 < count)
-        ui::Tooltip(dnd::monsterPlainText(s.book->book.chapters[static_cast<std::size_t>(s.chapter + 1)].name).c_str());
+        ui::Tooltip(dnd::monsterPlainText(s.book->book.chapters[static_cast<std::size_t>(s.chapter) + 1].name).c_str());
     ui::EndRightAligned();
     ImGui::PopID();
 }

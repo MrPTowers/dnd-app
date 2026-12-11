@@ -463,7 +463,7 @@ void drawPanel(ToolContext& ctx, RelationsState& s, int node) {
     // Who mentions it: click to go there.
     std::vector<std::pair<int, std::string>> incoming;
     for (const auto& e : s.edges)
-        if (!e.type.empty() && e.b == node) incoming.push_back({e.a, tieLabel(e)});
+        if (!e.type.empty() && e.b == node) incoming.emplace_back(e.a, tieLabel(e));
     if (!incoming.empty()) {
         ImGui::Spacing();
         ImGui::TextColored(p.textMuted, "MENTIONED BY");

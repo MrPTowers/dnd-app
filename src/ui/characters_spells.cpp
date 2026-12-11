@@ -309,6 +309,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                     return a->level != b->level ? a->level < b->level : dnd::toLower(a->name) < dnd::toLower(b->name);
                 });
                 std::vector<dnd::PrintCard> cards;
+                cards.reserve(list.size());
                 for (const auto* sp : list)
                     cards.push_back(dnd::cardFromCharacterSpell(
                         c, *sp, FindReferenceEntry(dnd::RefKind::Spell, sp->name, dnd::spellEdition(c, *sp))));

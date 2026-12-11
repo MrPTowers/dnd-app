@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.13 - 2026-12-11
+
+- Behind the scenes: fixed the 42 static-analysis warnings that piled up while CI was failing, so every CI check passes again. Nothing changes for you: they're small tidy-ups, like building strings without throwaway copies, safer number conversions, reserving list space up front, and merging two identical branches in the timeline reader. (#423)
+
 ## 0.52.12 - 2026-12-11
 
 - Installed copies update themselves like the portable folder: **Download and install** in the app replaces the files in place, with no admin prompt. When the new version starts, it updates the version shown in Windows' Installed apps list, so the list never shows an old number after a self-update. The README has a new Download section (the setup, the portable zip, the AppImage). It also now says Ctrl+1 to Ctrl+9 for the sidebar pages, since Ctrl+0 became the zoom reset. (#412)

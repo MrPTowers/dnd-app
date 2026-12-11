@@ -253,7 +253,7 @@ WorldTimeline parseTimeline(const std::string& markdown, const Calendar& calenda
         if (t[0] == '#') {
             const std::size_t hashes = t.find_first_not_of('#');
             const std::string title = stripMarks(t.substr(hashes == std::string::npos ? t.size() : hashes));
-            if (hashes != std::string::npos && hashes <= 2) { // an era
+            if (hashes <= 2) { // an era
                 if (!tl.eras.back().title.empty() || !tl.eras.back().dates.empty()) tl.eras.push_back({});
                 tl.eras.back().title = title;
                 date = nullptr;
@@ -295,14 +295,10 @@ WorldTimeline parseTimeline(const std::string& markdown, const Calendar& calenda
             date->entries.push_back({text, partyPrefix(text), {}});
             last = &date->entries.back();
             lastLevel = level;
-        } else if (!party.empty() && level == partyLevel + 1) {
-            date->entries.push_back({text, party, {}});
-            last = &date->entries.back();
-            lastLevel = level;
-        } else if (last) {
+        } else if (last && (party.empty() || level != partyLevel + 1)) { // deeper: a detail of the entry above
             last->details.push_back(std::string(static_cast<std::size_t>(std::max(0, level - lastLevel - 1) * 2), ' ') +
                                     text);
-        } else {
+        } else { // an entry in the party's group (or the first under a date)
             date->entries.push_back({text, party, {}});
             last = &date->entries.back();
             lastLevel = level;
@@ -342,7 +338,7 @@ std::string timelineTidyText(const WorldTimeline& timeline, const Calendar& cale
                         text = trim(text.substr(e.party.size()));
                 }
                 group = e.party;
-                out += indent + "- " + text + "\n";
+                out.append(indent).append("- ").append(text).append("\n");
                 for (const auto& det : e.details) {
                     const std::size_t extra =
                         det.find_first_not_of(' ') == std::string::npos ? 0 : det.find_first_not_of(' ') / 2;
@@ -448,7 +444,7 @@ std::string addTimelineEntry(const std::string& markdown, const Calendar& calend
                 "- " + ordinal(when.day) + " of " + month +
                 (sameYear ? "" : " YEAR " + std::to_string(when.year) + (eraText.empty() ? "" : " " + eraText)));
         } else {
-            if (at > 0 && !trim(lines[static_cast<std::size_t>(at - 1)]).empty()) add.push_back("");
+            if (at > 0 && !trim(lines[static_cast<std::size_t>(at - 1)]).empty()) add.emplace_back("");
             add.push_back("### " + std::to_string(when.day) + " " + month + " " + std::to_string(when.year) +
                           (eraText.empty() ? "" : " " + eraText));
         }

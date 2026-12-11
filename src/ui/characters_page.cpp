@@ -879,10 +879,8 @@ void CharactersTick() {
             saveNow(s, *receiver, static_cast<std::size_t>(receiver - s.characters.data()), false);
         if (!result.valid) { // the page shows why (#380); the DM only gets a log line
             std::string op;
-            try {
-                const auto j = nlohmann::json::parse(action.body);
-                if (j.is_object()) op = j.value("op", std::string());
-            } catch (const nlohmann::json::exception&) {}
+            const auto j = nlohmann::json::parse(action.body, nullptr, false); // no throw: bad JSON is discarded
+            if (j.is_object()) op = j.value("op", std::string());
             dnd::notePlayerRefusal(s.playerRefusals[token], op, result.refusal, wallClockMs());
             dnd::log::info(c.name + ": " + (op.empty() ? "an action" : op) + " refused: " + result.refusal);
             s.publishedAt = -1;

@@ -1008,9 +1008,10 @@ void DrawProficiencies(const dnd::Character& c) {
             const std::string& w = c.masteries[i];
             const std::string property = dnd::weaponMasteryProperty(w);
             ImGui::SameLine();
-            ImGui::TextUnformatted(
-                (w + (property.empty() ? "" : " (" + property + ")") + (i + 1 < c.masteries.size() ? "," : ""))
-                    .c_str());
+            std::string shown = w;
+            if (!property.empty()) shown.append(" (").append(property).append(")");
+            if (i + 1 < c.masteries.size()) shown += ",";
+            ImGui::TextUnformatted(shown.c_str());
             if (!property.empty()) ui::Tooltip((property + ": " + dnd::masteryRule(property)).c_str());
         }
     }

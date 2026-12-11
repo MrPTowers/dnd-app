@@ -170,11 +170,11 @@ const char* relationKindName(RelationKind kind) {
 
 std::string relationLine(const Relation& r) {
     std::vector<std::string> details;
-    if (r.secret) details.push_back("secret");
-    if (r.broken) details.push_back("broken");
-    if (r.oneWay) details.push_back("one-way");
-    if (r.strength < 0) details.push_back("weak");
-    if (r.strength > 0) details.push_back("strong");
+    if (r.secret) details.emplace_back("secret");
+    if (r.broken) details.emplace_back("broken");
+    if (r.oneWay) details.emplace_back("one-way");
+    if (r.strength < 0) details.emplace_back("weak");
+    if (r.strength > 0) details.emplace_back("strong");
     for (const auto& e : r.extras) details.push_back(e);
     std::string out = "- " + trim(r.type) + ": [[" + trim(r.target) + "]]";
     if (!details.empty()) {
@@ -191,9 +191,9 @@ std::string addRelation(const std::string& markdown, const Relation& r) {
     auto [start, end] = sectionRange(lines);
     if (start < 0) {
         while (!lines.empty() && trim(lines.back()).empty()) lines.pop_back();
-        if (!lines.empty()) lines.push_back("");
-        lines.push_back("## Relationships");
-        lines.push_back("");
+        if (!lines.empty()) lines.emplace_back("");
+        lines.emplace_back("## Relationships");
+        lines.emplace_back("");
         lines.push_back(relationLine(r));
         return joinLines(lines, true);
     }
@@ -204,8 +204,8 @@ std::string addRelation(const std::string& markdown, const Relation& r) {
         ++at;
     }
     lines.insert(lines.begin() + at, relationLine(r));
-    if (at + 1 < static_cast<int>(lines.size()) && !trim(lines[static_cast<std::size_t>(at + 1)]).empty() &&
-        trim(lines[static_cast<std::size_t>(at + 1)])[0] == '#')
+    if (at + 1 < static_cast<int>(lines.size()) && !trim(lines[static_cast<std::size_t>(at) + 1]).empty() &&
+        trim(lines[static_cast<std::size_t>(at) + 1])[0] == '#')
         lines.insert(lines.begin() + at + 1, "");
     return joinLines(lines, finalNewline);
 }
@@ -227,7 +227,7 @@ bool dropLink(std::string& line, const std::string& target) {
         const auto hash = inner.find('#');
         if (hash != std::string::npos) inner = inner.substr(0, hash);
         if (matching < 0 && trim(inner) == target) matching = links;
-        spans.push_back({pos, close + 2});
+        spans.emplace_back(pos, close + 2);
         ++links;
         pos = close + 2;
     }

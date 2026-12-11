@@ -112,7 +112,9 @@ std::vector<std::string> PdfDocument::wrap(const std::string& utf8, double size,
         std::istringstream words(paragraph);
         std::string word, current;
         while (words >> word) {
-            const std::string tryLine = current.empty() ? word : current + " " + word;
+            std::string tryLine = current;
+            if (!tryLine.empty()) tryLine += " ";
+            tryLine += word;
             if (!current.empty() && textWidth(tryLine, size, bold) > width) {
                 lines.push_back(current);
                 current = word;
@@ -186,10 +188,10 @@ std::string PdfDocument::bytes() const {
     const std::size_t n = pages_.empty() ? 1 : pages_.size();
     std::string kids;
     for (std::size_t i = 0; i < n; ++i) kids += std::to_string(5 + 2 * i) + " 0 R ";
-    objects.push_back("<< /Type /Catalog /Pages 2 0 R >>");
+    objects.emplace_back("<< /Type /Catalog /Pages 2 0 R >>");
     objects.push_back("<< /Type /Pages /Kids [" + kids + "] /Count " + std::to_string(n) + " >>");
-    objects.push_back("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
-    objects.push_back("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+    objects.emplace_back("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+    objects.emplace_back("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
     // Pictures come after the pages: object 5 + 2n + k.
     std::string xobjects;
     for (std::size_t k = 0; k < images_.size(); ++k)
