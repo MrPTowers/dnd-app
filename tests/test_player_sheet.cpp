@@ -842,3 +842,39 @@ TEST(player_sheet_origin_record) {
     CHECK(nlohmann::json::parse(dnd::playerSheetJson(c, {}, {}))["character"]["origin"]["species"]["name"] == "Elf");
     CHECK(dnd::applyPlayerAction(c, R"({"op":"edit","character":{"origin":null}})").valid && c.origin.empty());
 }
+
+// #380: a refused action says why, and the app keeps the last few for the player's page for a minute.
+TEST(player_action_refusals) {
+    dnd::Character c;
+    c.name = "Fern";
+    c.classes.push_back({"Druid", "", 2, 8, 0});
+    c.resources.push_back({"Wild Shape", 1, 1, true}); // no uses left
+    const std::string wolf = R"({"op":"wildShape","form":{"name":"Wolf","armorClass":13,"maxHp":11,"hp":11}})";
+    auto r = dnd::applyPlayerAction(c, wolf);
+    CHECK(!r.valid && r.refusal == "no Wild Shape uses left" && !c.wildShape);
+    r = dnd::applyPlayerAction(c, R"({"op":"wildShape","end":true})");
+    CHECK(!r.valid && r.refusal == "you're not in Wild Shape");
+    c.spells.push_back({});
+    c.spells[0].name = "Thunderwave";
+    c.spells[0].level = 1;
+    r = dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1})"); // no slots at all
+    CHECK(!r.valid && r.refusal == "no level 1 spell slot left");
+    r = dnd::applyPlayerAction(c, R"({"op":"money","index":3,"amount":-5})");
+    CHECK(!r.valid && r.refusal == "you don't have enough coins");
+    // Anything else: the fallback.
+    r = dnd::applyPlayerAction(c, R"({"op":"nonsense"})");
+    CHECK(!r.valid && r.refusal == "it doesn't match your sheet any more");
+    CHECK(dnd::applyPlayerAction(c, R"({"op":"temp","value":3})").refusal.empty());
+
+    std::vector<dnd::PlayerRefusal> list;
+    const long long t = 1'800'000'000'000;
+    dnd::notePlayerRefusal(list, "wildShape", "no Wild Shape uses left", t);
+    dnd::notePlayerRefusal(list, "cast", "no level 1 spell slot left", t); // same millisecond: ids still rise
+    CHECK(list.size() == 2 && list[1].id == t + 1);
+    const std::string fresh = dnd::playerRefusalsJson(list, t + 1000);
+    CHECK(fresh.find(R"("op":"wildShape","reason":"no Wild Shape uses left")") != std::string::npos &&
+          fresh.find("no level 1 spell slot left") != std::string::npos);
+    CHECK(dnd::playerRefusalsJson(list, t + 61000) == "[]"); // a minute later they're gone
+    for (int i = 0; i < 6; ++i) dnd::notePlayerRefusal(list, "op", "reason " + std::to_string(i), t + 2000 + i);
+    CHECK(list.size() == 5 && list.back().reason == "reason 5" && list.front().reason == "reason 1");
+}

@@ -361,7 +361,16 @@ bool undoPlayerChange(Character& c, std::size_t index) {
     return true;
 }
 
-PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
+namespace {
+
+// A refused action with a reason for the player's page.
+PlayerActionResult refuse(std::string reason) {
+    PlayerActionResult r;
+    r.refusal = std::move(reason);
+    return r;
+}
+
+PlayerActionResult applyAction(Character& c, const std::string& body) {
     PlayerActionResult r;
     json j;
     try {
@@ -463,7 +472,9 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
             const std::string name = text(j, "learn", 100);
             if (name.empty() || static_cast<int>(c.infusions.size()) >= known ||
                 std::any_of(c.infusions.begin(), c.infusions.end(), [&](const auto& x) { return x.name == name; }))
-                return PlayerActionResult{};
+                return refuse(static_cast<int>(c.infusions.size()) >= known
+                                  ? "you already know as many infusions as you can (" + std::to_string(known) + ")"
+                                  : "you already know that infusion");
             c.infusions.push_back({name, ""});
             r.summary = "learned the " + name + " infusion";
         } else if (j.contains("forget") && readNumber(j, "forget", n) && n >= 0 &&
@@ -480,7 +491,10 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
                                                [&](const auto& x) { return &x != &inf && x.item == item; });
                 const auto infused = std::count_if(c.infusions.begin(), c.infusions.end(),
                                                    [](const auto& x) { return !x.item.empty(); });
-                if (!has || taken || (inf.item.empty() && infused >= active)) return PlayerActionResult{};
+                if (!has) return refuse(item + " isn't in your inventory any more");
+                if (taken) return refuse(item + " already holds another infusion");
+                if (inf.item.empty() && infused >= active)
+                    return refuse("you already have as many infused items as you can (" + std::to_string(active) + ")");
             }
             inf.item = item;
             r.summary = item.empty() ? "ended the " + inf.name + " infusion" : "infused " + item + " with " + inf.name;
@@ -500,7 +514,8 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
             if (std::find(list.begin(), list.end(), w) != list.end()) return PlayerActionResult{};
             list.push_back(w);
         }
-        if (static_cast<int>(list.size()) > masteryLimit(c)) return PlayerActionResult{};
+        if (static_cast<int>(list.size()) > masteryLimit(c))
+            return refuse("that's more weapon masteries than you can pick (" + std::to_string(masteryLimit(c)) + ")");
         c.masteries = list;
         std::string names;
         for (const auto& w : list) names += (names.empty() ? "" : ", ") + w;
@@ -508,7 +523,9 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
     } else if (op == "money" && validIndex(j, c.coins.size(), i) && readNumber(j, "amount", n)) {
         // Add or spend coins; spending breaks larger coins when needed.
         std::string note;
-        if (n == 0 || !changeCoins(c.coins, i, std::clamp(n, -99999999, 99999999), &note)) return PlayerActionResult{};
+        if (n == 0) return PlayerActionResult{};
+        if (!changeCoins(c.coins, i, std::clamp(n, -99999999, 99999999), &note))
+            return refuse("you don't have enough coins");
         static const char* const names[5] = {"cp", "sp", "ep", "gp", "pp"};
         r.summary = (n > 0 ? "got " : "spent ") + std::to_string(std::abs(n)) + " " + names[i] +
                     (note.empty() ? "" : " (" + note + ")");
@@ -546,7 +563,7 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         if (readNumber(j, "chargesUsed", n)) item.chargesUsed = std::clamp(n, 0, item.charges);
         if (j.contains("container") && j["container"].is_string()) { // move it into a container, or out
             const std::string box = text(j, "container", 120);
-            if (!canPutInContainer(c, i, box)) return PlayerActionResult{};
+            if (!canPutInContainer(c, i, box)) return refuse("it can't go in that container");
             item.container = box;
             r.summary = box.empty() ? "took " + item.name + " out" : "put " + item.name + " in " + box;
         }
@@ -657,7 +674,7 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         const auto it = std::find_if(c.spells.begin(), c.spells.end(), [&](const CharacterSpell& s) {
             return equalsIgnoreCase(s.name, name) && (edition == 0 || spellEdition(c, s) == edition);
         });
-        if (it == c.spells.end()) return PlayerActionResult{};
+        if (it == c.spells.end()) return refuse("that spell isn't on your sheet any more");
         r.summary = "removed the spell " + it->name;
         c.spells.erase(it);
     } else if (op == "addRoll") {
@@ -745,9 +762,10 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         // one of its own uses or one from its linked resource when it has them.
         const bool free = j.value("free", false) && n == spell.level;
         const bool limited = spellUsesLeft(c, spell) >= 0;
-        if (spell.level > 0 && free && !castWithoutSlot(c, i)) return PlayerActionResult{};
-        if (spell.level > 0 && !free && (n < spell.level || n > 9 || !spendSpellSlot(c, n)))
-            return PlayerActionResult{};
+        if (spell.level > 0 && free && !castWithoutSlot(c, i)) return refuse("no uses of " + spell.name + " left");
+        if (spell.level > 0 && !free && (n < spell.level || n > 9)) return PlayerActionResult{};
+        if (spell.level > 0 && !free && !spendSpellSlot(c, n))
+            return refuse("no level " + std::to_string(n) + " spell slot left");
         r.changed = spell.level > 0 && (!free || limited);
         if (j.contains("concentration") && j["concentration"] == true) { // casting another one ends the first
             endConcentration(c);
@@ -780,7 +798,8 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         for (const auto& v : j["levels"])
             if (v.is_number_integer() && levels.size() < 20) levels.push_back(v.get<int>());
         const std::string feature = slotRecovery(c).feature;
-        if (!recoverSlots(c, levels)) return PlayerActionResult{};
+        if (!recoverSlots(c, levels))
+            return refuse((feature.empty() ? std::string("you") : feature) + " can't recover those slots");
         r.summary =
             "used " + feature + " (" + std::to_string(levels.size()) + (levels.size() == 1 ? " slot)" : " slots)");
     } else if (op == "details" && j.contains("field") && j["field"].is_string() && j.contains("value") &&
@@ -847,12 +866,13 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
         }
     } else if (op == "wildShape") {
         if (j.value("end", false)) {
-            if (!c.wildShape) return PlayerActionResult{};
+            if (!c.wildShape) return refuse("you're not in Wild Shape");
             r.summary = "left the " + c.wildShape->name + " form";
             endWildShape(c);
         } else {
             auto form = wildShapeFromJson(j.value("form", json()));
-            if (!form || !startWildShape(c, *form)) return PlayerActionResult{};
+            if (!form) return PlayerActionResult{};
+            if (!startWildShape(c, *form)) return refuse("no Wild Shape uses left");
             r.summary = "turned into a " + c.wildShape->name;
         }
     } else if (op == "passTime" && readNumber(j, "rounds", n) && n >= 1 && n <= 14400) {
@@ -875,6 +895,14 @@ PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
     } else {
         return PlayerActionResult{};
     }
+    return r;
+}
+
+} // namespace
+
+PlayerActionResult applyPlayerAction(Character& c, const std::string& body) {
+    PlayerActionResult r = applyAction(c, body);
+    if (!r.valid && r.refusal.empty()) r.refusal = "it doesn't match your sheet any more";
     return r;
 }
 

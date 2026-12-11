@@ -336,6 +336,17 @@ test('the app pushes, players read; others see the public sheet', async () => {
   assert.equal((await call('/v/wrong/live.json')).status, 404);
 });
 
+test('actions the app refused reach only their player (#380)', async () => {
+  const owner = sheet('Icarus');
+  owner.refused = [{ id: 1800000000000, op: 'wildShape', reason: 'no Wild Shape uses left' }];
+  assert.deepEqual(publicSheet(owner).refused, []);
+  await post('/api/push', { applied: 0, members: [{ token: 'tok1', owner, public: publicSheet(owner) }] }, 'key123');
+  const own = await (await call('/c/tok1/live.json')).json();
+  assert.equal(own.party[0].sheet.refused[0].reason, 'no Wild Shape uses left');
+  const shared = await (await call('/v/view5678/live.json')).json();
+  assert.ok(shared.party.every(m => !(m.sheet.refused || []).length));
+});
+
 test('installable page: manifest named after the campaign, icon from the app (#334)', async () => {
   assert.equal((await (await call('/c/tok1/manifest.json')).json()).name, 'DnD Toolbox');
   assert.equal((await call('/c/tok1/icon.png')).status, 404);

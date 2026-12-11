@@ -47,8 +47,9 @@ struct SheetState {
     std::string newSpell;
     std::string openSpell; // spell whose details are shown
     // Player pages
-    std::map<std::string, std::vector<std::string>> playerRolls; // token -> latest rolls, newest first
-    std::map<std::string, std::string> spellText;                // "name|edition" -> details (markdown)
+    std::map<std::string, std::vector<std::string>> playerRolls;           // token -> latest rolls, newest first
+    std::map<std::string, std::vector<dnd::PlayerRefusal>> playerRefusals; // token -> actions refused lately (#380)
+    std::map<std::string, std::string> spellText;                          // "name|edition" -> details (markdown)
     std::map<std::string, std::optional<std::pair<dnd::CharacterEffect, bool>>> itemData; // "name|edition" -> effect
     std::map<std::string, bool> itemAttune;        // "name|edition" -> the 5etools item requires attunement
     std::map<std::string, std::string> itemRarity; // "name|edition" -> the 5etools item's rarity ("" = mundane)

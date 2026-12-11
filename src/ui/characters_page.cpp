@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <ctime>
 #include <filesystem>
 #include <functional>
@@ -738,6 +739,12 @@ void OpenInviteDialog() { state().inviteOpen = true; }
 void OpenSheetTab(const std::string& id) { sheetTabToOpen() = id; }
 std::string TakeCharacterToOpen() { return std::exchange(characterToOpen(), std::string()); }
 
+// Milliseconds since 1970: refused actions' ids (#380).
+static long long wallClockMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
 void CharactersTick() {
     SheetState& s = state();
     CampaignStore& store = campaigns();
@@ -803,7 +810,17 @@ void CharactersTick() {
         dnd::Character& c = *it;
         const auto index = static_cast<std::size_t>(it - s.characters.begin());
         dnd::PlayerActionResult result = dnd::applyPlayerAction(c, action.body);
-        if (!result.valid) continue;
+        if (!result.valid) { // the page shows why (#380); the DM only gets a log line
+            std::string op;
+            try {
+                const auto j = nlohmann::json::parse(action.body);
+                if (j.is_object()) op = j.value("op", std::string());
+            } catch (const nlohmann::json::exception&) {}
+            dnd::notePlayerRefusal(s.playerRefusals[token], op, result.refusal, wallClockMs());
+            dnd::log::info(c.name + ": " + (op.empty() ? "an action" : op) + " refused: " + result.refusal);
+            s.publishedAt = -1;
+            continue;
+        }
         // A built character's new name must not take over another character's file.
         const auto taken = [&s, &c](const std::string& name) {
             return std::any_of(s.characters.begin(), s.characters.end(),
@@ -960,6 +977,10 @@ void CharactersTick() {
                                                                       s.xpLeveling, conditionText, s.encumbrance,
                                                                       s.critDouble, itemData, wildShapesFor(s, c)),
                                                  "statBlocks", statBlocks(true));
+        if (!sheet.ownerJson.empty()) {
+            sheet.ownerJson = dnd::withJsonField(
+                sheet.ownerJson, "refused", dnd::playerRefusalsJson(s.playerRefusals[c.playerToken], wallClockMs()));
+        }
         if (!sheet.ownerJson.empty()) {
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "handouts", HandoutsPageJson(c.name));
             // Reference collections shared with this character (everyone's come with the Player View).

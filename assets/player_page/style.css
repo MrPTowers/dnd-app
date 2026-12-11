@@ -172,6 +172,11 @@ body.offline #diceSide button { pointer-events:none; opacity:.5; }
 .die { min-width:4.2em; font-weight:600; }
 .die b { color:var(--accent); }
 #error { color:var(--bad); }
+/* Errors when the Dice panel's line isn't on screen (a refused action, #380): over the page, wraps between words. */
+#notice { position:fixed; left:50%; top:56px; transform:translateX(-50%); z-index:7; max-width:min(32em, 92vw);
+  padding:var(--space-2) var(--space-3); background:var(--raised); color:var(--bad); border:1px solid var(--bad);
+  border-radius:var(--radius-md); box-shadow:0 4px 16px rgba(0,0,0,.35); overflow-wrap:break-word; cursor:pointer; }
+#notice:empty { display:none; }
 img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto; }
 .shown { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
 .shown button { border-radius:999px; }
