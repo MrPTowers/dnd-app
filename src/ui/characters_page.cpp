@@ -736,6 +736,7 @@ bool WithCharacter(const std::string& name, const std::function<bool(dnd::Charac
 }
 void StartNewCharacter() { newRequested() = true; }
 void OpenInviteDialog() { state().inviteOpen = true; }
+void OpenPartyOverview() { state().partyView = true; }
 void OpenSheetTab(const std::string& id) { sheetTabToOpen() = id; }
 std::string TakeCharacterToOpen() { return std::exchange(characterToOpen(), std::string()); }
 

@@ -231,6 +231,7 @@ void DrawHitDiceBoxes(const dnd::Character& c, std::size_t index);
 void SpendChosenHitDice(dnd::Character& c);
 void ResetChosenHitDice(const dnd::Character& c);
 void DrawPartyCards(SheetState& s, ToolContext& ctx, bool inWindow);
+void DrawPartyStash(SheetState& s); // characters_stash.cpp (#382)
 void DrawPlayerLink(SheetState& s, dnd::Character& c);
 NewCharacterForm& newForm(); // the New character dialog's state
 // Joining by invite (characters_invite.cpp).

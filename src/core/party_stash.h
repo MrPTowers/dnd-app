@@ -37,6 +37,11 @@ std::string partyStashPageJson(const PartyStash& stash);
 //   {"op":"stashCoins","coin":3,"amount":-10}                               take (negative) or put (positive) coins
 // The item's name must match (the list may have changed since the page drew it). changed: both changed.
 bool isStashAction(const std::string& body);
+
+// Split (#382): the purse's value shared by custom shares (one per character, 0 = left out), each part paid
+// in gp, sp and cp (coins converted as needed). What doesn't divide evenly stays in the purse, which keeps its
+// coins when nothing is shared. Returns each character's coins.
+std::vector<std::array<int, 5>> splitPurse(std::array<int, 5>& purse, const std::vector<int>& shares);
 PlayerActionResult applyStashAction(Character& c, PartyStash& stash, const std::string& body);
 
 } // namespace dnd

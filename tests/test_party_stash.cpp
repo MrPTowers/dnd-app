@@ -75,3 +75,16 @@ TEST(party_stash_coins) {
     CHECK(!r.valid && r.refusal == "you don't have enough coins");
     CHECK(dnd::isStashAction(R"({"op":"stashPut","index":0})") && !dnd::isStashAction(R"({"op":"money"})"));
 }
+
+TEST(party_stash_split_by_shares) {
+    std::array<int, 5> purse{5, 0, 0, 100, 1}; // 11,005 cp
+    const auto parts = dnd::splitPurse(purse, {2, 1, 1, 0});
+    CHECK(parts.size() == 4);
+    CHECK(parts[0][3] == 55 && parts[0][1] == 0 && parts[0][0] == 2); // half: 5,502 cp
+    CHECK(parts[1][3] == 27 && parts[1][1] == 5 && parts[1][0] == 1); // a quarter: 2,751 cp
+    CHECK(parts[3] == (std::array<int, 5>{}));
+    CHECK(purse == (std::array<int, 5>{1, 0, 0, 0, 0})); // the copper that doesn't divide stays
+    std::array<int, 5> keep{0, 0, 3, 0, 0};
+    dnd::splitPurse(keep, {0, 0});
+    CHECK(keep[2] == 3); // nothing shared: the purse keeps its coins
+}

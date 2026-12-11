@@ -526,6 +526,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "playerview-controls" || options.show == "sharing") openPlayerViewControls() = 4;
     if (options.show == "sharing" || options.show == "invite") StartPlayerViewSharing();
     if (options.show == "invite") OpenInviteDialog();
+    if (options.show == "party") OpenPartyOverview();
     if (options.show == "setups") OpenEncounterSetups();
     if (options.show == "toasts") demoToastsFrame() = 30; // the style guide's toasts, for screenshots
     if (options.show.rfind("tab:", 0) == 0) OpenSheetTab(options.show.substr(4));
