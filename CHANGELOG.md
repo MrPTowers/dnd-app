@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.50.1 - 2026-12-11
+
+- The app can now read the world's Timeline note as you keep it by hand. Era headings ("## Pre campaigns timeline"), dates written as their own line or as a top-level bullet ("Long time ago", "380 years ago", "Year 48 PC", "Mutal YEAR 357 PC", "7th of Arcanus YEAR 357 PC"), and dates that leave the year out ("15th of Arcanus" carries on from the date before) all count. The bullets under a date are its entries, and a "Party 1" bullet groups that party's. Tested on a copy of Sagar's Timeline: every date and entry is read. Two more pieces are ready for the next steps. One adds an entry under a date in the note's own style, in date order, creating the date or party group when needed (for #400). The other writes the note in a tidier shape: "## Era", "### 14 Arcanus 357 PC", entries as bullets, a party's under "- **Party 1**" (for the Tidy action, #399). The tidy shape reads back the same, and only the date wording changes, never the content. No-break spaces Obsidian sometimes leaves in headings are handled. (#398)
+
 ## 0.50.0 - 2026-12-11
 
 Release: **Factions and relationships** (#225). Relationship lines take details in brackets, like (secret), (broken), (one-way), (weak) or (strong), and each gets a kind from its words (#394). The NPC graph draws them: colored by kind, dashed when secret, faint with an x when broken, arrows for one-way links, thickness for strength, with a legend (#395). Factions are banner nodes with their own relationships, and a filter shows NPCs, factions or both (#396). A side panel adds, changes and removes relationships right in the notes (#397).
