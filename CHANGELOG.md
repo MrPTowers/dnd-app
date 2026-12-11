@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.11 - 2026-12-10
+
+- In the DM app's character view, the Actions tab now lists the limited-use resources ("More limited uses") above the Saved rolls, which come last. With the Other filter, Saved rolls still show. (#367)
+
 ## 0.47.10 - 2026-12-10
 
 - Fixed attacks from features imported from D&D Beyond, such as the Soulknife's Psychic Blades. They came in with no to-hit and without the ability modifier on their damage. Now an attack from a feature gets its to-hit from its ability plus proficiency (Psychic Blades +8 for a DEX 20 rogue), and its damage adds the ability modifier when the feature's text says so ("1d6 plus the ability modifier you used"). A bonus-action attack never adds it: the second psychic blade is a plain 1d4. D&D Beyond gives the same data for attacks that don't add it, so the text decides; the Armorer's Lightning Launcher, for example, stays 1d6 lightning and only gains its to-hit. Save DCs that mention a modifier no longer leak it into the damage. Reimport a character from D&D Beyond to pick up the fix. (#366)
