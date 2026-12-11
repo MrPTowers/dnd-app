@@ -218,6 +218,9 @@ html.calm *, html.calm *::before, html.calm *::after { transition:none !importan
 .swatches { display:grid; grid-template-columns:repeat(auto-fill, minmax(8.5em, 1fr)); gap:var(--space-1); margin:4px 0 10px; }
 .swatches .swatch { display:flex; align-items:center; gap:8px; min-width:0; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius-md); text-align:left; }
 .swatches .swatch i { flex:none; width:12px; height:12px; border-radius:50%; }
+.look .row { display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; margin:6px 0; }
+.look input[type=color] { width:3em; height:2em; padding:0 2px; }
+.warnline { color:var(--warn); margin:6px 0 0; }
 .swatches .swatch.on { outline:2.5px solid var(--accent); outline-offset:1px; }
 .aapanel .seg button.on { background:var(--accent); color:var(--onaccent); border-color:var(--accent); }
 .install-help p { margin:4px 0 8px; }

@@ -1197,7 +1197,17 @@ void DrawCharactersPage(ToolContext& ctx) {
     const bool overlay =
         (managing || detailing) && ImGui::GetContentRegionAvail().x - feedWidth - ImGui::GetStyle().ItemSpacing.x <
                                        ImGui::GetFontSize() * kMinSheetEm;
-    ImGui::BeginChild("sheet", ImVec2(showFeed && !overlay ? -(feedWidth + ImGui::GetStyle().ItemSpacing.x) : 0, 0));
+    // The character's own look (#425): its theme and colors for the sheet, as on its player page.
+    const bool look =
+        !s.partyView && selected != s.characters.end() &&
+        (!selected->lookTheme.empty() || !selected->lookAccent.empty() || !selected->lookBackground.empty());
+    if (look) {
+        PushLook(selected->lookTheme, selected->lookAccent, selected->lookBackground);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, p.background);
+    }
+    ImGui::BeginChild("sheet", ImVec2(showFeed && !overlay ? -(feedWidth + ImGui::GetStyle().ItemSpacing.x) : 0, 0),
+                      look ? ImGuiChildFlags_AlwaysUseWindowPadding : 0);
+    if (look) ImGui::PopStyleColor();
     if (s.partyView) {
         DrawPartyCards(s, ctx, false);
         ImGui::EndChild();
@@ -1285,6 +1295,7 @@ void DrawCharactersPage(ToolContext& ctx) {
         }
     } // not while the player builds it
     ImGui::EndChild();
+    if (look) PopLook();
     if (overlay) {
         // A transparent window over the sheet, drawn after it (so on top, and first to take the mouse); the
         // margin on its left holds the panel's shadow over the sheet.

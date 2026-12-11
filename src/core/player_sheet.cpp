@@ -355,6 +355,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                         {"level", k.level},
                                         {"hitDie", k.hitDie},
                                         {"hitDiceUsed", k.hitDiceUsed}});
+    if (!c.lookTheme.empty() || !c.lookAccent.empty() || !c.lookBackground.empty()) // as the file has it (#425)
+        character["look"] = {{"theme", c.lookTheme}, {"accent", c.lookAccent}, {"background", c.lookBackground}};
     character["effects"] = effectsJson(c.effects);
     character["companions"] = companionsJson(c.companions);
     character["wildShape"] = c.wildShape ? wildShapeJson(*c.wildShape) : json();

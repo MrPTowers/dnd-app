@@ -6,6 +6,7 @@
 #include "core/character_pdf.h"
 #include "core/effect_table.h"
 #include "core/text.h"
+#include "core/themes.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
 #include "ui/ddb_import_dialog.h"
@@ -1075,6 +1076,50 @@ void DrawRemoveCharacter(SheetState& s, const dnd::Character& c) {
     ImGui::EndPopup();
 }
 
+// The sheet's look (#425), as the player's Look card has it: a theme ("" = the app's) and custom accent and background.
+void DrawLookEditor(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    ui::SectionLabel("Look");
+    ui::WrapText(p.textMuted,
+                 "How " + c.name + "'s sheet looks, here and on the player's page. Players can change it too.");
+    ImGui::Spacing();
+    if (ui::ThemeSwatches("look_theme", c.lookTheme, "The app's theme")) markDirty(s);
+    ImGui::Spacing();
+    const dnd::ThemeDef& base = dnd::themeOrDefault(c.lookTheme.empty() ? settings().theme : c.lookTheme);
+    const auto colorRow = [&](const char* label, std::string& value, std::uint32_t themeColor) {
+        ImGui::PushID(label);
+        std::uint32_t now = themeColor;
+        dnd::parseHexColor(value, now);
+        float rgb[3] = {static_cast<float>((now >> 16) & 0xff) / 255.0f, static_cast<float>((now >> 8) & 0xff) / 255.0f,
+                        static_cast<float>(now & 0xff) / 255.0f};
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        ImGui::SameLine(ImGui::GetFontSize() * 7);
+        if (ImGui::ColorEdit3("##color", rgb, ImGuiColorEditFlags_NoInputs)) {
+            const auto byte = [](float v) {
+                return static_cast<std::uint32_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255));
+            };
+            value = dnd::hexColor(byte(rgb[0]) << 16 | byte(rgb[1]) << 8 | byte(rgb[2]));
+            markDirty(s);
+        }
+        ImGui::SameLine();
+        if (value.empty()) {
+            ImGui::TextDisabled("the theme's");
+        } else if (ui::Button("Use the theme's")) {
+            value.clear();
+            markDirty(s);
+        }
+        ImGui::PopID();
+    };
+    colorRow("Accent", c.lookAccent, base.accent);
+    colorRow("Background", c.lookBackground, base.bg);
+    std::uint32_t accent = base.accent, bg = base.bg;
+    dnd::parseHexColor(c.lookAccent, accent);
+    dnd::parseHexColor(c.lookBackground, bg);
+    if (dnd::contrastRatio(accent, bg) < 3.0)
+        ui::WrapText(p.warning, "The accent is hard to see on this background: pick a lighter or darker one.");
+}
+
 void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
@@ -1322,6 +1367,14 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
             }
             if (c.playerChanges.empty()) ImGui::CloseCurrentPopup();
         }
+        ImGui::EndPopup();
+    }
+    next(icon);
+    if (ui::IconButton(ICON_FA_PALETTE, "Look: this sheet's theme and colors (the player can change them too)"))
+        ImGui::OpenPopup("sheet_look");
+    ImGui::SetNextWindowSize(ImVec2(std::min(em * 47, ImGui::GetMainViewport()->WorkSize.x * 0.9f), 0));
+    if (ImGui::BeginPopup("sheet_look")) {
+        DrawLookEditor(s, c);
         ImGui::EndPopup();
     }
     next(icon);

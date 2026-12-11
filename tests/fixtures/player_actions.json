@@ -1116,6 +1116,66 @@
     "abilityOverride.0": 19,
     "abilityOverride.5": 30
    }
+  },
+  {
+   "name": "look sets the theme and custom colors",
+   "steps": [
+    {
+     "op": "look",
+     "theme": "forest",
+     "accent": "#8cc56a",
+     "background": ""
+    }
+   ],
+   "expect": {
+    "look.theme": "forest",
+    "look.accent": "#8cc56a",
+    "look.background": ""
+   }
+  },
+  {
+   "name": "look can be cleared back to the default (accepted)",
+   "steps": [
+    {
+     "op": "look",
+     "theme": "forest",
+     "accent": "",
+     "background": "#102030"
+    },
+    {
+     "op": "look",
+     "theme": "",
+     "accent": "",
+     "background": ""
+    }
+   ],
+   "expect": {
+    "hp": 22
+   }
+  },
+  {
+   "name": "look refuses a bad color",
+   "steps": [
+    {
+     "op": "look",
+     "theme": "forest",
+     "accent": "red",
+     "background": ""
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "look refuses a theme that isn't an id",
+   "steps": [
+    {
+     "op": "look",
+     "theme": "Forest; x",
+     "accent": "",
+     "background": ""
+    }
+   ],
+   "expect": null
   }
  ]
 }

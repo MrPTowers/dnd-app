@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.53.2 - 2026-12-11
+
+- **A look for each character.** Players can give their sheet its own theme and colors, saved with the character, so it follows them to any device and the TaleSpire Symbiote:
+  - On the player page, a **Look** button in the sheet's tools opens a card with the theme tiles. **My device's theme** keeps the device's choice from the Aa menu.
+  - An **Accent** and a **Background** color picker sit on top of the theme. Each has a **Use the theme's** button to undo it.
+  - With a custom background, the panels are mixed from it and the text switches to dark or light so it stays readable. A warning shows when the accent is hard to see on the background.
+
+  The look shows on that character's sheet, and on the rest of the page (Table, Handouts…) for its player; a character's look wins over the device theme. The DM's Characters page draws each sheet in its character's look, while the rest of the app keeps the DM's theme. The sheet header's palette button opens the same editor for the DM. Only what's set is saved, so older character files are unchanged. (#425)
+
 ## 0.53.1 - 2026-12-11
 
 - **Theme library.** The app and the player page now share 19 themes:
