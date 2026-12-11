@@ -1238,10 +1238,16 @@ function gearSheet(c, ch, items, ci) {
     const x = it.data, t = itemType(x);
     if (!x || (t !== 'M' && t !== 'R') || !x.dmg1) continue;
     const props = (x.property || []).map(p => String(p.uri || p).split('|')[0]);
-    const ability = t === 'R' ? 1 : props.includes('F') ? (mod(1) > mod(0) ? 1 : 0) : 0;
+    // Monk weapons (Martial Arts): Dexterity instead of Strength and the Martial Arts die when it's bigger (#366).
+    const monk = (ci.k || {}).name === 'Monk' && t === 'M' &&
+      (c.edition === 2024 ? x.weaponCategory === 'simple' || props.includes('L')
+                           : (x.weaponCategory === 'simple' && !props.includes('2H') && !props.includes('H')) || x.name === 'Shortsword');
+    const ability = t === 'R' ? 1 : props.includes('F') || monk ? (mod(1) > mod(0) ? 1 : 0) : 0;
+    const maDie = c.edition === 2024 ? 6 : 4, die = /^1d(\d+)$/.exec(x.dmg1);
+    const dmg = monk && die && +die[1] < maDie ? '1d' + maDie : x.dmg1;
     const proficient = profs.includes((x.weaponCategory || '') ) || profs.some(w => w.startsWith(x.weaponCategory || '-')) || profs.some(w => w.replace(/s$/, '') === x.name.toLowerCase());
     const hit = mod(ability) + (proficient ? prof : 0), m = mod(ability);
-    attacks.push({name:x.name, toHit:(hit >= 0 ? '+' : '') + hit, damage:x.dmg1 + (m ? (m > 0 ? '+' : '') + m : '') + ' ' + (DMG[x.dmgType] || ''),
+    attacks.push({name:x.name, toHit:(hit >= 0 ? '+' : '') + hit, damage:dmg + (m ? (m > 0 ? '+' : '') + m : '') + ' ' + (DMG[x.dmgType] || ''),
       range:x.range ? x.range + ' ft.' : props.includes('R') ? '10 ft.' : '5 ft.',
       notes:props.map(p => PROPS[p] || '').filter(Boolean).join(', ') + (x.dmg2 ? ' (' + x.dmg2 + ' two-handed)' : '')});
   }

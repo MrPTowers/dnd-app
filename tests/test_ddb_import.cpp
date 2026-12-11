@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/ability_scores.h"
 #include "core/ddb_import.h"
 
 #include <algorithm>
@@ -322,4 +323,42 @@ TEST(ddb_html_tables_become_markdown) {
                   "| 8th | 1 | \xe2\x80\x94 |") != std::string::npos);
     CHECK(text.find("You can stay in a beast shape.") != std::string::npos);
     CHECK(text.rfind("Your druid level determines the beasts.", 0) == 0);
+}
+
+// Action attacks (#366): a to-hit from the ability and proficiency; the modifier on the damage only when the
+// text says so, and not on a bonus-action attack.
+TEST(ddb_action_attacks_to_hit_and_damage) {
+    std::string json = kDdbCharacter;
+    const std::string actions = R"j("actions":{"class":[)j";
+    const auto at = json.find(actions);
+    CHECK(at != std::string::npos);
+    const std::string blades =
+        "<p>it deals psychic damage equal to 1d6 plus the ability modifier you used for the attack roll.</p>";
+    json.insert(
+        at + actions.size(),
+        R"j({"name":"Psychic Blades: Attack (DEX)","abilityModifierStatId":2,"isProficient":true,"attackTypeRange":2,)j"
+        R"j("dice":{"diceString":"1d6"},"damageTypeId":11,"activation":{"activationType":1},"description":")j" +
+            blades +
+            R"j("},{"name":"Psychic Blades: Bonus Attack (DEX)","abilityModifierStatId":2,"isProficient":true,)j"
+            R"j("attackTypeRange":2,"dice":{"diceString":"1d4"},"damageTypeId":11,"activation":{"activationType":3},)j"
+            R"j("description":")j" +
+            blades +
+            R"j("},{"name":"Lightning Launcher","abilityModifierStatId":4,"isProficient":true,"attackTypeRange":2,)j"
+            R"j("dice":{"diceString":"1d6"},"damageTypeId":8,"activation":{"activationType":1},)j"
+            R"j("description":"<p>it deals 1d6 lightning damage on a hit.</p>"},)j");
+    const auto c = dnd::characterFromDdb(json);
+    CHECK(c.has_value());
+    if (!c) return;
+    const auto find = [&](const std::string& name) {
+        for (const auto& a : c->attacks)
+            if (a.name == name) return a;
+        return dnd::CharacterAttack{};
+    };
+    const auto sign = [](int v) { return (v >= 0 ? "+" : "") + std::to_string(v); };
+    const int dex = dnd::abilityModifier(c->abilities[1]), intel = dnd::abilityModifier(c->abilities[3]);
+    const auto main = find("Psychic Blades: Attack (DEX)"), bonus = find("Psychic Blades: Bonus Attack (DEX)"),
+               launcher = find("Lightning Launcher");
+    CHECK(main.toHit == sign(dex + 3) && main.damage == "1d6" + (dex ? sign(dex) : "") + " psychic");
+    CHECK(bonus.toHit == sign(dex + 3) && bonus.damage == "1d4 psychic");
+    CHECK(launcher.toHit == sign(intel + 3) && launcher.damage == "1d6 lightning");
 }

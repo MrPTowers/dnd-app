@@ -35,6 +35,15 @@ const json& field(const json& j, const char* key) {
     return j.is_object() && j.contains(key) ? j[key] : null;
 }
 std::string signedText(int v) { return (v >= 0 ? "+" : "") + std::to_string(v); }
+
+// A feature's text says its damage adds an ability modifier: "1d6 plus the ability modifier you used for the
+// attack roll", "your Martial Arts die + your Wisdom modifier" (#366).
+bool damageAddsModifier(const std::string& text) {
+    static const std::regex says(
+        R"((\dd\d+|die)\s+(plus|\+)\s+(the ability modifier you used|your (strength|dexterity|constitution|intelligence|wisdom|charisma|spellcasting ability) modifier))",
+        std::regex::icase);
+    return std::regex_search(text, says);
+}
 int abilityMod(int score) { return score >= 10 ? (score - 10) / 2 : -((11 - score) / 2); }
 
 // "Light Armor" style names for DDB slugs without a friendly name.
@@ -694,6 +703,9 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     };
     std::vector<std::pair<std::size_t, long long>> containerOf; // item index -> container entity id
     std::map<long long, std::string> itemIds;
+    int monkLevel = 0;
+    for (const auto& k : c.classes)
+        if (equalsIgnoreCase(k.name, "Monk")) monkLevel = k.level;
     for (const json& i : field(d, "inventory")) {
         const json& def = field(i, "definition");
         CharacterItem item;
@@ -753,7 +765,17 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             return std::find(properties.begin(), properties.end(), p) != properties.end();
         };
         const bool ranged = jsonInt(def, "attackType") == 2;
-        const int abilityBonus = has("finesse") ? std::max(mod(Str), mod(Dex)) : ranged ? mod(Dex) : mod(Str);
+        // Monk weapons (Martial Arts): Dexterity instead of Strength, and the Martial Arts die when it's bigger
+        // (#366). 2014: shortswords and simple melee weapons that aren't two-handed or heavy; 2024: simple melee
+        // weapons and martial melee weapons with Light.
+        const bool martialArts =
+            monkLevel > 0 && !ranged &&
+            (c.edition == 2024 ? jsonInt(def, "categoryId") == 1 || has("light")
+                               : (jsonInt(def, "categoryId") == 1 && !has("two-handed") && !has("heavy")) ||
+                                     equalsIgnoreCase(jsonString(def, "type"), "Shortsword"));
+        const int abilityBonus = has("finesse") || martialArts ? std::max(mod(Str), mod(Dex))
+                                 : ranged                      ? mod(Dex)
+                                                               : mod(Str);
         int magic = 0;
         for (const json& gm : field(def, "grantedModifiers"))
             if (jsonString(gm, "type") == "bonus" && jsonString(gm, "subType") == "magic")
@@ -761,7 +783,19 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         CharacterAttack attack;
         attack.name = item.name;
         attack.toHit = signedText(abilityBonus + (proficientWith(def) ? prof : 0) + magic);
-        const std::string dice = jsonString(field(def, "damage"), "diceString");
+        std::string dice = jsonString(field(def, "damage"), "diceString");
+        if (martialArts) {
+            const int die = c.edition == 2024 ? (monkLevel >= 17   ? 12
+                                                 : monkLevel >= 11 ? 10
+                                                 : monkLevel >= 5  ? 8
+                                                                   : 6)
+                                              : (monkLevel >= 17   ? 10
+                                                 : monkLevel >= 11 ? 8
+                                                 : monkLevel >= 5  ? 6
+                                                                   : 4);
+            if (jsonInt(field(def, "damage"), "diceCount") <= 1 && jsonInt(field(def, "damage"), "diceValue") < die)
+                dice = "1d" + std::to_string(die);
+        }
         const int damageBonus = abilityBonus + magic;
         attack.damage = dice +
                         (dice.empty()       ? std::to_string(damageBonus)
@@ -825,13 +859,27 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                     attack.toHit = "DC " + std::to_string(dc) + " " + stat;
                 } else if (field(a, "fixedToHit").is_number()) {
                     attack.toHit = signedText(jsonInt(a, "fixedToHit"));
+                } else if (abilityId > 0 && abilityId <= 6 && jsonInt(a, "attackTypeRange") > 0) {
+                    // An attack roll with an ability (Psychic Blades, Lightning Launcher): D&D Beyond leaves the
+                    // to-hit to be worked out (#366).
+                    attack.toHit = signedText(mod(static_cast<std::size_t>(abilityId - 1)) +
+                                              (jsonFlag(a, "isProficient") ? prof : 0));
+                }
+                // The ability modifier on the damage: only when the feature says so ("1d6 plus the ability
+                // modifier you used", "+ your Wisdom modifier"), and never on a bonus-action attack (Psychic
+                // Blades' second blade is a plain 1d4). D&D Beyond's fields are the same either way (#366).
+                std::string damageDice = dice;
+                if (abilityId > 0 && abilityId <= 6 && !dice.empty() && dice.find('+') == std::string::npos &&
+                    !(jsonInt(a, "attackTypeRange") > 0 && jsonInt(field(a, "activation"), "activationType") == 3) &&
+                    damageAddsModifier(ddbHtmlToText(jsonString(a, "description")))) {
+                    if (const int m = mod(static_cast<std::size_t>(abilityId - 1)); m != 0) damageDice += signedText(m);
                 }
                 static const char* const damageTypes[] = {"",       "bludgeoning", "piercing", "slashing",  "necrotic",
                                                           "acid",   "cold",        "fire",     "lightning", "thunder",
                                                           "poison", "psychic",     "radiant",  "force"};
                 const int damageType = jsonInt(a, "damageTypeId");
                 attack.damage =
-                    dice + (damageType > 0 && damageType < 14 ? std::string(" ") + damageTypes[damageType] : "");
+                    damageDice + (damageType > 0 && damageType < 14 ? std::string(" ") + damageTypes[damageType] : "");
                 const json& range = field(a, "range");
                 if (jsonInt(range, "aoeSize") > 0)
                     attack.range = std::to_string(jsonInt(range, "aoeSize")) + " ft.";
