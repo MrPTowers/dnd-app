@@ -368,6 +368,11 @@ bool MusicUsage::togglePin(const std::string& name) {
     return true;
 }
 
+void MusicUsage::forget(const std::string& name) {
+    plays.erase(name);
+    pinned.erase(std::remove(pinned.begin(), pinned.end(), name), pinned.end());
+}
+
 MusicUsage parseMusicUsage(const std::string& json, const std::string& vaultKey) {
     MusicUsage out;
     const std::string key = normalizeVaultKey(vaultKey);

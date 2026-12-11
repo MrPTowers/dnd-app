@@ -119,6 +119,11 @@ TEST(music_usage_and_frequent) {
     CHECK(!u.togglePin("Track 9"));
     freq = dnd::frequentMusicTracks(tracks, u, 8);
     CHECK((freq == std::vector<std::size_t>{2, 1, 5}));
+    // Removed from Frequently used (#370): unpinned and its plays forgotten.
+    u.forget("Track 2");
+    CHECK(!u.isPinned("Track 2") && u.playCount("Track 2") == 0);
+    freq = dnd::frequentMusicTracks(tracks, u, 8);
+    CHECK((freq == std::vector<std::size_t>{1, 5}));
 
     // Capped at maxCount for unpinned tracks, while all pinned tracks stay.
     for (int i = 0; i < 10; ++i) u.recordPlay(tracks[static_cast<std::size_t>(i)].name);

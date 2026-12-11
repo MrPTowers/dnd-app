@@ -92,6 +92,13 @@ void togglePin(MusicState& s, const std::string& trackName) {
     saveUsage(s);
 }
 
+// Out of Frequently used: unpinned and its plays forgotten, so it doesn't come back on its own (#370).
+void forgetTrack(MusicState& s, const std::string& trackName) {
+    ensureUsage(s);
+    s.usage.forget(trackName);
+    saveUsage(s);
+}
+
 void load(MusicState& s) {
     ensureUsage(s);
     if (!vaultStore().ready()) {
@@ -440,7 +447,8 @@ void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth
         ui::ShowTooltip((t.name + (moodLine.empty() ? "" : " (" + moodLine + ")") +
                          (t.description.empty() ? "" : "\n" + t.description) +
                          (plays > 0 ? "\nPlayed " + std::to_string(plays) + (plays == 1 ? " time" : " times") : "") +
-                         "\nClick: copy the link (for the Discord bot)\nRight-click: open, pin, edit, remove")
+                         "\nClick: copy the link (for the Discord bot)\nRight-click: open, pin, edit, remove" +
+                         std::string(showMood ? " (from Frequently used or the note)" : ""))
                             .c_str());
     }
     if (ImGui::BeginPopupContextItem("##track_menu")) {
@@ -454,6 +462,7 @@ void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth
         }
         if (ImGui::MenuItem(ICON_FA_LINK "  Copy link")) copyTrack(t);
         if (ImGui::MenuItem(pinned ? ICON_FA_STAR "  Unpin" : ICON_FA_STAR "  Pin")) togglePin(s, t.name);
+        if (showMood && ImGui::MenuItem(ICON_FA_XMARK "  Remove from Frequently used")) forgetTrack(s, t.name);
         ImGui::Separator();
         if (ImGui::MenuItem(ICON_FA_PEN "  Edit...")) openDraft(s, static_cast<int>(index));
         if (ImGui::MenuItem(ICON_FA_TRASH "  Remove")) s.removeIndex = static_cast<int>(index);
