@@ -237,6 +237,15 @@ void DrawWildShape(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     }
     static std::string query;
     ImGui::TextColored(p.textMuted, "Allowed: %s", dnd::wildShapeLimit(c).c_str());
+    for (const auto& r : c.resources) // uses left (#361); none left means a form can't be taken
+        if (dnd::toLower(r.name) == "wild shape") {
+            ImGui::SameLine();
+            if (r.used >= r.max)
+                ImGui::TextColored(p.warning, "  No uses left (%s rest)", r.shortRest ? "short or long" : "long");
+            else
+                ImGui::TextColored(p.textMuted, "  %d of %d uses left", r.max - r.used, r.max);
+            break;
+        }
     ui::SearchBox("##wildshape_search", query, "Beast: Wolf, Brown Bear...", ImGui::GetFontSize() * 14);
     if (query.size() < 2) return;
     const std::string q = dnd::toLower(query);

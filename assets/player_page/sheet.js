@@ -409,10 +409,15 @@ function companions(c) {
          (w.ownHp ? ' · form HP ' + w.hp + ' / ' + w.maxHp : '') + '</p>' + (own ? '<button onclick="send({op:\'wildShape\', end:true})">Revert</button>' : '');
   } else if (own && shapes.length) {
     // The forms the Druid can take, each with its stat block (#360) and a Turn into button.
-    h += '<h2>Wild Shape</h2><details class="item"' + (formsOpen ? ' open' : '') + ' ontoggle="formsOpen = this.open"><summary>Turn into… <span class="muted small">(' + shapes.length + ' forms)</span></summary>' +
+    // Uses left (#361): with none, the app refuses the change, so Turn into is off with the reason.
+    const res = (c.resources || []).find(r => r.name.toLowerCase() === 'wild shape'), left = res ? res.max - res.used : null;
+    const none = left !== null && left <= 0;
+    h += '<h2>Wild Shape</h2>' + (res ? '<p class="small' + (none ? '" style="color:var(--warn)' : ' muted') + '">' +
+         (none ? 'No Wild Shape uses left: ' + (res.shortRest ? 'a short or long rest' : 'a long rest') + ' brings them back.' : left + ' of ' + res.max + ' uses left.') + '</p>' : '') +
+         '<details class="item"' + (formsOpen ? ' open' : '') + ' ontoggle="formsOpen = this.open"><summary>Turn into… <span class="muted small">(' + shapes.length + (shapes.length === 1 ? ' form' : ' forms') + ')</span></summary>' +
          '<div class="forms">' + shapes.map((w, i) => '<div class="row form"><span class="grow fit">' + monsterName(w.name, w.monster) +
            ' <span class="muted small">AC ' + w.armorClass + ' · ' + w.maxHp + ' HP · ' + esc(w.speed) + '</span></span>' +
-           '<button onclick="send({op:\'wildShape\', form:sheet.wildShapes[' + i + ']})">Turn into</button></div>').join('') + '</div></details>';
+           '<button' + (none ? ' disabled title="No Wild Shape uses left"' : '') + ' onclick="send({op:\'wildShape\', form:sheet.wildShapes[' + i + ']})">Turn into</button></div>').join('') + '</div></details>';
   }
   (c.companions || []).forEach((m, i) => {
     const mod = s => Math.floor((s - 10) / 2), who = m.name + ': ';
