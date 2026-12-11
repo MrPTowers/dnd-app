@@ -725,6 +725,14 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons, 
         const float hpX = lo.x + (hi.x - lo.x) * fraction;
         const float fillX = lo.x + (hi.x - lo.x) * (fraction + tempFraction);
         ImDrawList* dl = ImGui::GetWindowDrawList();
+        // Not by color alone (#409): diagonal stripes on the fill below half HP, twice as dense at a quarter or less.
+        if (health <= 0.5f && hpX > lo.x + 1) {
+            const float gap = ImGui::GetFontSize() * (health > 0.25f ? 0.6f : 0.3f), h = hi.y - lo.y;
+            dl->PushClipRect(lo, ImVec2(hpX, hi.y), true);
+            for (float x = lo.x - h; x < hpX; x += gap)
+                dl->AddLine(ImVec2(x, hi.y), ImVec2(x + h, lo.y), IM_COL32(0, 0, 0, 70), 1.5f);
+            dl->PopClipRect();
+        }
         if (tempFraction > 0) { // the temp HP segment, after the fill
             const float pad = ImGui::GetStyle().FrameBorderSize;
             dl->AddRectFilled(ImVec2(hpX, lo.y + pad), ImVec2(fillX, hi.y - pad), ImGui::GetColorU32(p.info));

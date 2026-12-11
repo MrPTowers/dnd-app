@@ -277,9 +277,16 @@ void DrawList(SheetState& s) {
         const ImVec4 hpColor = fraction > 0.5f ? p.success : fraction > 0.25f ? p.warning : p.danger;
         const ImVec2 bar0(min.x + 6, max.y - em * 0.32f), bar1(max.x - 8, max.y - em * 0.32f + 4);
         draw->AddRectFilled(bar0, bar1, ImGui::GetColorU32(ui::WithAlpha(p.textMuted, 0.25f)), 2.0f);
-        if (fraction > 0)
-            draw->AddRectFilled(bar0, ImVec2(bar0.x + (bar1.x - bar0.x) * fraction, bar1.y),
-                                ImGui::GetColorU32(hpColor), 2.0f);
+        // Solid above half HP, dashed below, dotted at a quarter or less: not by color alone (#409).
+        const float fillEnd = bar0.x + (bar1.x - bar0.x) * fraction;
+        if (fraction > 0.5f) {
+            draw->AddRectFilled(bar0, ImVec2(fillEnd, bar1.y), ImGui::GetColorU32(hpColor), 2.0f);
+        } else if (fraction > 0) {
+            const float dash = em * (fraction > 0.25f ? 0.6f : 0.2f), gap = em * 0.2f;
+            for (float x = bar0.x; x < fillEnd; x += dash + gap)
+                draw->AddRectFilled(ImVec2(x, bar0.y), ImVec2(std::min(x + dash, fillEnd), bar1.y),
+                                    ImGui::GetColorU32(hpColor), 1.0f);
+        }
         ui::Tooltip(
             (c.name + "\n" + c.classLine() + "\nHP " + std::to_string(c.hp) + " / " + std::to_string(c.currentMaxHp()) +
              (c.tempHp > 0 ? " (+" + std::to_string(c.tempHp) + " temp)" : "") + ", AC " + std::to_string(c.armorClass))

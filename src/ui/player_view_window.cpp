@@ -343,11 +343,25 @@ void drawBattleMap(const dnd::PlayerView& view, float scale) {
         const float radius = static_cast<float>(c * 0.42) * k;
         const float fade = t.down ? 0.35f : 1.0f;
         const ImVec4 base = t.player ? ImVec4(0.25f, 0.5f, 0.9f, fade) : ImVec4(0.75f, 0.2f, 0.2f, fade);
-        dl->AddCircleFilled(centre, radius, ImGui::GetColorU32(base));
+        // Players are round, the rest rounded squares, and the downed are crossed out: not by color alone (#409).
         const ImU32 ring = t.current          ? ImGui::GetColorU32(p.accent)
                            : t.health.empty() ? IM_COL32(20, 20, 20, 200)
                                               : ImGui::GetColorU32(healthColor(t.healthLevel));
-        dl->AddCircle(centre, radius, ring, 0, std::max(1.5f, radius * (t.current ? 0.18f : 0.12f)));
+        const float ringWidth = std::max(1.5f, radius * (t.current ? 0.18f : 0.12f));
+        if (t.player) {
+            dl->AddCircleFilled(centre, radius, ImGui::GetColorU32(base));
+            dl->AddCircle(centre, radius, ring, 0, ringWidth);
+        } else {
+            const ImVec2 lo(centre.x - radius, centre.y - radius), hi(centre.x + radius, centre.y + radius);
+            dl->AddRectFilled(lo, hi, ImGui::GetColorU32(base), radius * 0.3f);
+            dl->AddRect(lo, hi, ring, radius * 0.3f, 0, ringWidth);
+        }
+        if (t.down) {
+            const float d = radius * 0.6f;
+            const ImU32 cross = IM_COL32(230, 230, 230, 200);
+            dl->AddLine(ImVec2(centre.x - d, centre.y - d), ImVec2(centre.x + d, centre.y + d), cross, radius * 0.12f);
+            dl->AddLine(ImVec2(centre.x - d, centre.y + d), ImVec2(centre.x + d, centre.y - d), cross, radius * 0.12f);
+        }
         std::string label = t.name.substr(0, 1);
         const auto digits = t.name.find_last_not_of("0123456789");
         if (digits != std::string::npos && digits + 1 < t.name.size())

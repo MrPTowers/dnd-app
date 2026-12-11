@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.51.4 - 2026-12-11
+
+- **Never color alone.** Everything that used to say something only by its color now also has a shape, an icon or words:
+  - **HP bars:** stripes below half HP, denser at a quarter or less, in the app and on the player page. The Characters list's thin HP line is dashed below half and dotted at a quarter.
+  - **Dice:** a star on a die's highest face, a skull on a 1 and a check on a success. The roll history marks natural 20s and 1s with a star or skull. On the page, the last roll says "★ Natural 20!" or "☠ Natural 1."
+  - **NPC graph:** every link carries its kind's icon in the middle (a handshake for allies, a bolt for rivals, a house for family, a heart for romance, a briefcase for work), and the legend chips show the same icons.
+  - **Player View and the page's battle map:** player tokens stay round while the rest are rounded squares, and downed tokens are crossed out instead of only faded.
+  Conditions already showed their names, so they're unchanged. (#409)
+
 ## 0.51.3 - 2026-12-11
 
 - **Reduce motion.** In the app, Settings' Animations checkbox is now **Reduce motion**. It's the same setting, said the way accessibility settings usually say it, and it turns off the counting-up dice results, eased hover fades, sliding toasts and the sliding history drawer. On the player page, the Aa panel has its own **Reduce motion** switch: no rolling 3D dice, sliding side panels or button fades. As decided, it follows the device's own reduced-motion setting until you change it on the page, and then your choice is saved on that device. The panel says when it's following your device. (#408)
