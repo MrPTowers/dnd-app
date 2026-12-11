@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.29 - 2026-12-11
+
+- The party stash and gifts between characters now work on the cloud player pages too, even while the DM app is closed. Taking from the stash, putting in, moving purse coins and giving an item to another party member happen right away on the cloud page, with the same rules as in the app: stacks merge, an item leaving a character is unequipped and unattuned, and a container must be emptied first. Every player sees the same stash at once. When the app comes back it replays the moves on the campaign's stash file and the characters, so nothing is lost. The cloud worker must be redeployed for this (version 30). (#385)
+
 ## 0.47.28 - 2026-12-11
 
 - Items can go straight from one character to another, as you asked. On the player page, each of your items has a **Give…** menu: the party stash or another party member. In the DM app, each row of a character's Inventory tab has a give button (a hand) with the same choices. As you chose, the item moves at once, with no accepting. It comes off the giver like an item put in the stash: unequipped, unattuned, out of its container (a container must be emptied first), and matching stacks merge. For a stack the page asks how many. The party feed and the DM's log say who gave what to whom. The cloud pages get this with the stash (#385). (#387)

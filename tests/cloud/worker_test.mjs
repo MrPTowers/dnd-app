@@ -18,7 +18,7 @@ globalThis.Response = class {
   async json() { return JSON.parse(this.body); }
 };
 
-const { default: worker, Party, applyAction, roll, rollError, taleSpireRoll, publicSheet, editSheet } =
+const { default: worker, Party, applyAction, applyShared, roll, rollError, taleSpireRoll, publicSheet, editSheet } =
   await import('../../assets/cloud/worker.mjs');
 
 class Storage {
@@ -89,6 +89,33 @@ test('limited-use spells', () => {
   assert.ok(applyAction(c, { op: 'rest', kind: 'short' }) && c.spells[1].used === 0 && c.resources[0].used === 1);
   editSheet(c, { spells: [{ name: 'Shield', level: 1, uses: 1, shortRest: true }] });
   assert.ok(c.spells[0].uses === 1 && c.spells[0].used === 0 && c.spells[0].shortRest);
+});
+
+test('party stash and gifts while the app is away (#385, #387)', () => {
+  const sheet = (name, items, coins) => ({ character: { name, items, coins, infusions: [] } });
+  const stash = { coins: [0, 0, 0, 10, 0], weight: 1.5, items: [{ name: 'Potion of Healing', quantity: 3, weight: 0.5 }] };
+  const leif = { token: 'a', owner: Object.assign(sheet('Leif', [{ name: 'Potion of Healing', quantity: 1, weight: 0.5 }], [0, 0, 0, 2, 1]), { stash }) };
+  const tenzin = { token: 'b', owner: Object.assign(sheet('Tenzin', [], [0, 0, 0, 0, 0]), { stash: JSON.parse(JSON.stringify(stash)) }) };
+  const members = [leif, tenzin];
+  assert.ok(applyShared(members, leif, { op: 'stashTake', index: 0, name: 'Potion of Healing', quantity: 2 }));
+  assert.equal(leif.owner.character.items[0].quantity, 3); // the stacks merge
+  assert.equal(leif.owner.stash.items[0].quantity, 1);
+  assert.equal(tenzin.owner.stash.items[0].quantity, 1); // every copy of the stash changes
+  assert.ok(!applyShared(members, leif, { op: 'stashTake', index: 0, name: 'Rope' })); // a stale page
+  assert.ok(applyShared(members, leif, { op: 'stashCoins', coin: 3, amount: -4 }));
+  assert.equal(leif.owner.character.coins[3], 6);
+  assert.equal(tenzin.owner.stash.coins[3], 6);
+  assert.ok(!applyShared(members, leif, { op: 'stashCoins', coin: 3, amount: -7 }));
+  leif.owner.character.items.push({ name: 'Longsword', quantity: 1, weight: 3, equipped: true });
+  assert.ok(applyShared(members, leif, { op: 'stashPut', index: 1, name: 'Longsword' }));
+  assert.ok(!tenzin.owner.stash.items.find(x => x.name === 'Longsword').equipped);
+  assert.equal(tenzin.owner.stash.weight, 3.5);
+  // A gift: it moves at once and comes off the giver.
+  assert.ok(applyShared(members, leif, { op: 'giveItem', index: 0, name: 'Potion of Healing', quantity: 1, to: 'Tenzin' }));
+  assert.equal(leif.owner.character.items[0].quantity, 2);
+  assert.equal(tenzin.owner.character.items[0].name, 'Potion of Healing');
+  assert.ok(!applyShared(members, leif, { op: 'giveItem', index: 0, to: 'Leif' })); // not to yourself
+  assert.ok(!applyShared(members, leif, { op: 'giveItem', index: 0, to: 'Nobody' }));
 });
 
 test('journal', () => {

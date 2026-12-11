@@ -18,7 +18,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 29; // 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 30; // 30: party stash and giving items while the app is away (stashTake, stashPut, stashCoins, giveItem); 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -113,6 +113,85 @@ function changeCoins(coins, k, amount) {
   if (rest > 0) return false;
   for (let i = 0; i < 5; i++) coins[i] = w[i];
   return true;
+}
+
+// ---- The party stash (#385) and gifts between characters (#387), while the app is away (core party_stash.cpp).
+// The stash rides on every owner sheet ("stash"); a move changes all the copies. The app replays the moves on its
+// own stash file when it's back.
+const COIN_NAMES = ['cp', 'sp', 'ep', 'gp', 'pp'];
+const someOf = (n, name) => n === 1 ? name : n + ' ' + name;
+function stacksWith(a, b) {
+  return a.name === b.name && (a.weight || 0) === (b.weight || 0) && (a.type || '') === (b.type || '') && !a.effect && !b.effect &&
+         !(a.charges > 0) && !(b.charges > 0) && !a.box && !b.box && (a.description || '') === (b.description || '');
+}
+function addStack(list, item) {
+  const hit = list.find(x => stacksWith(x, item));
+  if (hit) hit.quantity = Math.min(99999, hit.quantity + item.quantity);
+  else list.push(item);
+}
+// Takes an item (some of a stack) off a character: unequipped, unattuned, out of its container. Null when it can't.
+function takeOff(c, a) {
+  const i = Number(a.index), from = Number.isInteger(i) ? c.items[i] : null;
+  if (!from || (typeof a.name === 'string' && a.name !== from.name)) return null;
+  if (from.box && c.items.some(x => x.container === from.name && x !== from)) return null; // empty it first
+  const n = Math.max(1, Math.min(from.quantity, Number.isFinite(+a.quantity) ? Math.trunc(+a.quantity) : from.quantity));
+  const item = Object.assign({}, from, { quantity: n, equipped: false, attuned: false, container: '', spent: 0 });
+  if (n >= from.quantity) {
+    for (const inf of c.infusions || []) if (inf.item === from.name) inf.item = '';
+    c.items.splice(i, 1);
+  } else from.quantity -= n;
+  return item;
+}
+function stashWeight(st) { return Math.round(st.items.reduce((w, it) => w + (it.weight || 0) * it.quantity, 0) * 100) / 100; }
+// One stash move on a character and the stash: true when it happened.
+function applyStash(c, st, a) {
+  if (a.op === 'stashTake') {
+    const i = Number(a.index), from = Number.isInteger(i) ? st.items[i] : null;
+    if (!from || (typeof a.name === 'string' && a.name !== from.name) || c.items.length >= 1000) return false;
+    const n = Math.max(1, Math.min(from.quantity, Number.isFinite(+a.quantity) ? Math.trunc(+a.quantity) : from.quantity));
+    const item = Object.assign({ equipped: false, attuned: false, container: '', spent: 0 }, from, { quantity: n });
+    if (n >= from.quantity) st.items.splice(i, 1); else from.quantity -= n;
+    addStack(c.items, item);
+  } else if (a.op === 'stashPut') {
+    if (st.items.length >= 1000) return false;
+    const item = takeOff(c, a);
+    if (!item) return false;
+    addStack(st.items, item);
+  } else if (a.op === 'stashCoins') {
+    const k = Number(a.coin), n = Math.trunc(Number(a.amount) || 0);
+    if (!Number.isInteger(k) || k < 0 || k > 4 || !n) return false;
+    if (n < 0) {
+      if (st.coins[k] < -n) return false;
+      st.coins[k] += n;
+      c.coins[k] = Math.min(99999999, c.coins[k] - n);
+    } else {
+      if (!changeCoins(c.coins, k, -n)) return false;
+      st.coins[k] = Math.min(99999999, st.coins[k] + n);
+    }
+  } else return false;
+  st.weight = stashWeight(st);
+  return true;
+}
+// An action on the campaign's members: stash moves and gifts change more than one sheet; the rest go to applyAction.
+export function applyShared(members, member, a) {
+  const c = member.owner.character;
+  if (/^stash(Take|Put|Coins)$/.test(a.op || '')) {
+    const st = member.owner.stash;
+    if (!st || !Array.isArray(st.items) || !Array.isArray(st.coins)) return false;
+    if (!applyStash(c, st, a)) return false;
+    for (const m of members) if (m.owner && m !== member) m.owner.stash = JSON.parse(JSON.stringify(st));
+    return true;
+  }
+  if (a.op === 'giveItem') {
+    const to = members.find(m => m.owner && m.owner.character && m.owner.character.name === a.to);
+    if (!to || to === member || to.owner.character.items.length >= 1000) return false;
+    const item = takeOff(c, a);
+    if (!item) return false;
+    addStack(to.owner.character.items, item);
+    to.public = publicSheet(to.owner);
+    return true;
+  }
+  return applyAction(c, a);
 }
 
 function randomId(n) {
@@ -277,7 +356,7 @@ export class Party {
       for (const e of d.log)
         if (e.offline && e.seq > d.applied) {
           const member = d.members.find(x => x.token === e.token && x.owner);
-          if (member) { applyAction(member.owner.character, JSON.parse(e.body)); member.public = publicSheet(member.owner); }
+          if (member) { applyShared(d.members, member, JSON.parse(e.body)); member.public = publicSheet(member.owner); }
         }
     }
     await this.save();
@@ -384,7 +463,7 @@ export class Party {
   // Applies an action while the app is away: the sheet changes here, dice are rolled here.
   applyOffline(entry, a, member) {
     const d = this.data, c = member.owner.character;
-    if (!applyAction(c, a)) return false;
+    if (!applyShared(d.members, member, a)) return false;
     if (a.op === 'roll' && !a.taleSpire && rollError(String(a.formula || ''))) {
       entry.rolled = 'couldn\'t roll ' + String(a.formula).slice(0, 100) + ' while the app was closed';
     } else if (a.op === 'roll' && !a.taleSpire) {
