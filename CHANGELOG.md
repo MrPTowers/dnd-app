@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.13 - 2026-12-10
+
+- Fixed: in Reference, after opening an entry from Quick reference, the other Reference tabs couldn't be clicked. The page kept steering back to Quick reference until something else reset it. Now the other tabs work right away. Opening a Quick reference topic from a link or with Back also opens its section and scrolls to it. (#369)
+
 ## 0.47.12 - 2026-12-10
 
 - On the player page, the Actions tab's All filter now lists every limited-use resource, like D&D Beyond. Resources that no action card shows (a Soulknife's Psychic Whispers and Recovery, for example) appear under **More limited uses**, with their pips, after Other. Saved rolls get their own section at the end, as in the DM app (#367). The Other filter still lists the saved rolls in its own section, and Limited use is unchanged. (#368)
