@@ -686,14 +686,16 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
         ImGui::PushID(k.name.c_str());
         ImGui::Spacing();
         ui::SectionLabel(k.name.c_str());
-        ImGui::PushTextWrapPos(0);
-        ImGui::TextColored(p.textMuted, "%s",
-                           kind == "known" ? "Knows a set number of spells: learns new ones on a level-up."
-                           : kind == "spellbook"
-                               ? "Copies spells into the spellbook, prepares from it after a long rest."
-                           : kind == "prepared" ? "Prepares any spell on the class list after a long rest."
-                                                : "");
-        ImGui::PopTextWrapPos();
+        // The player's page adds cantrips and a known caster's spells only on a level-up (#364); the DM adds
+        // any here, outside the rules.
+        ui::WrapText(
+            p.textMuted,
+            (std::string(kind == "known"       ? "Knows a set number of spells: learns new ones on a level-up."
+                         : kind == "spellbook" ? "Copies spells into the spellbook, prepares from it after a long rest."
+                         : kind == "prepared"  ? "Prepares any spell on the class list after a long rest."
+                                               : "Learns new spells on a level-up.") +
+             " Cantrips come with level-ups. The player's page follows that; Learn and Delete here are outside the "
+             "rules."));
         std::string title = std::string(kind == "known"       ? "Known spells"
                                         : kind == "spellbook" ? "Spellbook"
                                                               : "Prepared spells") +
@@ -774,6 +776,7 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
                     }
                 } else if (x.level == 0 || kind == "known" || kind.empty()) {
                     if (ImGui::SmallButton("Learn")) add(true);
+                    ui::Tooltip("Outside the rules: players learn this only on a level-up");
                 } else if (kind == "spellbook") {
                     if (ImGui::SmallButton("+ Book")) add(false);
                     ui::Tooltip("Copy it into the spellbook");

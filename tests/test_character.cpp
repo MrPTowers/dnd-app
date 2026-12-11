@@ -217,10 +217,18 @@ TEST(manage_spells_actions) {
     CHECK(c.spells.size() == 1 && c.spells[0].prepared && c.spells[0].level == 1 && c.spells[0].source == "Wizard");
     dnd::applyPlayerAction(c, R"({"op":"prepare","name":"shield","prepared":false})");
     CHECK(c.spells.size() == 1 && !c.spells[0].prepared);
-    dnd::applyPlayerAction(c, R"({"op":"prepare","name":"Light","level":0,"prepared":true})");
-    CHECK(c.spells.size() == 2 && !c.spells[1].prepared); // a cantrip is known, not prepared
+    // Cantrips come only with level-ups (#364): the page can't learn or delete one.
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"prepare","name":"Light","level":0,"source":"Wizard","prepared":true})")
+               .valid);
+    dnd::CharacterSpell light;
+    light.name = "Light";
+    c.spells.push_back(light);
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"removeSpell","name":"Light"})").valid);
     dnd::applyPlayerAction(c, R"({"op":"removeSpell","name":"Shield"})");
     CHECK(c.spells.size() == 1 && c.spells[0].name == "Light");
+    // A known caster's spells change only on a level-up.
+    CHECK(!dnd::applyPlayerAction(c, R"({"op":"prepare","name":"Hex","level":1,"source":"Warlock","prepared":true})")
+               .valid);
 }
 
 TEST(duplicate_spells_from_one_source_load_once) {

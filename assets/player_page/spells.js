@@ -25,8 +25,9 @@ function castControl(c, s, i) {
 }
 function toggleSpell(id) { if (open.has(id)) open.delete(id); else open.add(id); render(); }
 // Manage spells, D&D Beyond style: a side panel with the slots, then per class the spells on the sheet
-// (prepared / known / spellbook, with Unprepare or Delete) and the class list in both editions (2014
-// spells tagged Legacy, with a 2014 / 2024 / Both filter) to Prepare, Learn or copy into a spellbook.
+// (prepared / known / spellbook, with Unprepare) and, for prepared casters and Wizards, the class list in
+// both editions (2014 spells tagged Legacy, with a 2014 / 2024 / Both filter) to Prepare or copy into a
+// spellbook. Cantrips and a known caster's spells change only on a level-up (#364).
 // Each row opens for the spell's details (spells.json, see core/level_up.h).
 let manage = null; // {data, info, q, ed:'both'|'2014'|'2024', open:Set}
 async function openManage() {
@@ -200,6 +201,8 @@ function manageList(c) {
   const classNames = c.classes.map(k => k.name.toLowerCase());
   for (const k of c.classes) {
     const kind = spellStyle(k.name);
+    // Only prepared casters and Wizards add spells outside a level-up; cantrips and known spells come with level-ups (#364).
+    const learns = kind === 'prepared' || kind === 'spellbook';
     // The class list in the chosen editions: 2024 spells and every 2014 spell (Legacy), like D&D Beyond.
     let list = [];
     if (shownEd(2024)) list = list.concat(listOf(2024, k.name).filter(x => !x[2]).map(x => [x[0], x[1], 2024]));
@@ -219,9 +222,10 @@ function manageList(c) {
     const prep = action => full ? '<button disabled title="You have ' + count + ' of ' + limit + ' spells prepared: unprepare one first">Prepare</button>'
                                 : '<button onclick=\'send(' + arg(action) + ')\'>Prepare</button>';
     h += '<h2 style="margin-top:14px">' + esc(k.name) + '</h2><div class="muted small">' +
-         (kind === 'known' ? 'You know a set number of spells: learn new ones when you level up (you may swap one then).'
+         (kind === 'known' ? 'You know a set number of spells: you learn new ones, and may swap one, when you level up.'
            : kind === 'spellbook' ? 'Copy spells into your spellbook, then prepare from it after a long rest.'
-           : kind === 'prepared' ? 'Prepare any spell on your class list after a long rest.' : '') + (top ? ' Spells up to ' + ORD(top) + ' level.' : '') + '</div>';
+           : kind === 'prepared' ? 'Prepare any spell on your class list after a long rest.' : 'You learn new spells when you level up.') +
+         (learns && top ? ' Spells up to ' + ORD(top) + ' level.' : '') + ' New cantrips come with level-ups.</div>';
     // The spells on the sheet.
     const title = (kind === 'known' ? 'Known spells' : kind === 'spellbook' ? 'Spellbook' : 'Prepared spells') + ' (' + count + (limit != null ? ' / ' + limit : '') + ')' +
                   (kind === 'spellbook' ? ' · ' + leveled.length + ' in the book' : '');
@@ -232,7 +236,7 @@ function manageList(c) {
       const ed = spellEd(c, s), who = {op:'removeSpell', name:s.name, edition:ed};
       let b;
       if (s.alwaysPrepared) b = '<span class="chip small">Always prepared</span>';
-      else if (s.level === 0 || kind === 'known' || !kind) b = '<button class="un" onclick=\'send(' + arg(who) + ')\'>Delete</button>';
+      else if (s.level === 0 || !learns) b = '';
       else if (kind === 'spellbook') b = (s.prepared ? '<button class="on un" onclick=\'send(' + arg({op:'prepare', name:s.name, edition:ed, prepared:false}) + ')\'>Unprepare</button>'
                                                     : prep({op:'prepare', name:s.name, edition:ed, prepared:true})) +
                                          '<button class="link muted" title="Remove from the spellbook" onclick=\'send(' + arg(who) + ')\'>×</button>';
@@ -242,23 +246,21 @@ function manageList(c) {
     if (!sheetRows.length) h += '<p class="muted small">None yet.</p>';
     h += '</div></details>';
     // The class list.
-    if (list.length) {
+    if (learns && list.some(([, l]) => l > 0)) {
       const addTitle = kind === 'known' ? 'Learn spells' : kind === 'spellbook' ? 'Add to the spellbook' : 'Prepare spells';
       h += '<details class="msec" ' + (manage.open.has('list:' + k.name) || q ? 'open' : '') + ' ontoggle="this.open ? manage.open.add(\'list:' + esc(k.name) + '\') : manage.open.delete(\'list:' + esc(k.name) + '\')">' +
            '<summary>' + addTitle + ' (' + esc(k.name) + ' list)</summary><div>';
       let level = -1, rows = 0;
       for (const [name, l, ed] of list) {
-        if (l > top || !hit(name)) continue;
+        if (l === 0 || l > top || !hit(name)) continue;
         if (l !== level) { level = l; h += '<div class="muted small" style="margin-top:8px">' + (l === 0 ? 'CANTRIPS' : ORD(l).toUpperCase() + ' LEVEL') + '</div>'; }
         const s = c.spells.find(x => x.name.toLowerCase() === name.toLowerCase() && spellEd(c, x) === ed);
         const add = (prepared, extra) => ({op:'prepare', name, level:l, source:k.name, edition:ed, prepared, ...extra});
         let b;
         if (s && s.alwaysPrepared) b = '<span class="chip small">Always prepared</span>';
-        else if (s) b = kind === 'spellbook' && l > 0 && !s.prepared
+        else if (s) b = kind === 'spellbook' && !s.prepared
           ? prep(add(true))
-          : '<button class="on un" onclick=\'send(' + arg(kind === 'spellbook' && l > 0 ? {op:'prepare', name, edition:ed, prepared:false} : {op:'removeSpell', name, edition:ed}) + ')\'>' +
-            (l === 0 || kind === 'known' ? 'Delete' : 'Unprepare') + '</button>';
-        else if (l === 0 || kind === 'known' || !kind) b = '<button onclick=\'send(' + arg(add(true)) + ')\'>Learn</button>';
+          : '<button class="on un" onclick=\'send(' + arg(kind === 'spellbook' ? {op:'prepare', name, edition:ed, prepared:false} : {op:'removeSpell', name, edition:ed}) + ')\'>Unprepare</button>';
         else if (kind === 'spellbook') b = '<button onclick=\'send(' + arg(add(false, {spellbook:true})) + ')\' title="Copy it into your spellbook">+ Spellbook</button>';
         else b = prep(add(true));
         h += manageRow(c, 'l:' + k.name + '|' + ed + '|' + name, name, l, ed, b);

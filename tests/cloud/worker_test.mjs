@@ -180,7 +180,8 @@ test('rules match the app', () => {
   assert.ok(applyAction(c, { op: 'prepare', name: 'Shield', level: 1, source: 'Wizard', prepared: true }));
   assert.ok(c.spells.some(s => s.name === 'Shield' && s.prepared && s.level === 1));
   assert.ok(applyAction(c, { op: 'prepare', name: 'shield', prepared: false }) && !c.spells.find(s => s.name === 'Shield').prepared);
-  assert.ok(applyAction(c, { op: 'removeSpell', name: 'Shield' }) && !c.spells.some(s => s.name === 'Shield'));
+  // A Fighter's spell (no class that prepares or copies spells) goes only on a level-up (#364).
+  assert.ok(!applyAction(c, { op: 'removeSpell', name: 'Shield' }) && c.spells.some(s => s.name === 'Shield'));
   assert.ok(!applyAction(c, { op: 'prepare', name: 'Nope', prepared: false }));
   assert.ok(applyAction(c, { op: 'prepare', name: 'Mage Armor', level: 1, source: 'Wizard', prepared: false, spellbook: true }) && c.spells.find(s => s.name === 'Mage Armor').prepared === false);
   // A spell of the other edition is a second spell, kept apart by its edition.
