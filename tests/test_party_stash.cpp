@@ -1,0 +1,77 @@
+#include "core/party_stash.h"
+#include "test_framework.h"
+
+namespace {
+dnd::CharacterItem item(const std::string& name, int quantity, double weight) {
+    dnd::CharacterItem it;
+    it.name = name;
+    it.quantity = quantity;
+    it.weight = weight;
+    return it;
+}
+} // namespace
+
+TEST(party_stash_storage_and_weight) {
+    dnd::PartyStash s;
+    s.coins = {5, 0, 0, 120, 1};
+    s.items.push_back(item("Potion of Healing", 3, 0.5));
+    auto rope = item("Rope, hempen (50 feet)", 1, 10);
+    rope.equipped = true; // nothing in the stash is worn
+    s.items.push_back(rope);
+    const auto back = dnd::partyStashFromJson(dnd::partyStashToJson(s));
+    CHECK(back.coins[3] == 120 && back.coins[4] == 1 && back.items.size() == 2);
+    CHECK(back.items[0].name == "Potion of Healing" && back.items[0].quantity == 3 && !back.items[1].equipped);
+    CHECK(dnd::partyStashWeight(back) == 11.5);
+    CHECK(dnd::partyStashFromJson("not json").items.empty());
+    CHECK(dnd::partyStashPageJson(back).find("\"weight\":11.5") != std::string::npos);
+}
+
+TEST(party_stash_take_and_put_items) {
+    dnd::PartyStash s;
+    s.items.push_back(item("Potion of Healing", 3, 0.5));
+    dnd::Character c;
+    c.name = "Leif";
+    c.items.push_back(item("Potion of Healing", 1, 0.5));
+    auto r = dnd::applyStashAction(c, s, R"({"op":"stashTake","index":0,"name":"Potion of Healing","quantity":2})");
+    CHECK(r.valid && r.changed && r.summary == "took 2 Potion of Healing from the party stash");
+    CHECK(s.items[0].quantity == 1 && c.items.size() == 1 && c.items[0].quantity == 3); // the stacks merge
+    // A stale page: the name doesn't match.
+    r = dnd::applyStashAction(c, s, R"({"op":"stashTake","index":0,"name":"Rope"})");
+    CHECK(!r.valid && !r.refusal.empty());
+    // All of a stack: it leaves the list.
+    r = dnd::applyStashAction(c, s, R"({"op":"stashTake","index":0,"name":"Potion of Healing"})");
+    CHECK(r.valid && s.items.empty() && c.items[0].quantity == 4);
+    // Putting an equipped item: it comes off.
+    auto sword = item("Longsword", 1, 3);
+    sword.equipped = true;
+    c.items.push_back(sword);
+    r = dnd::applyStashAction(c, s, R"({"op":"stashPut","index":1,"name":"Longsword"})");
+    CHECK(r.valid && r.summary == "put Longsword in the party stash" && c.items.size() == 1);
+    CHECK(s.items.size() == 1 && !s.items[0].equipped);
+    // A container with things in it stays until it's empty.
+    c.items.push_back(item("Backpack", 1, 5));
+    auto rations = item("Rations (1 day)", 2, 2);
+    rations.container = "Backpack";
+    c.items.push_back(rations);
+    r = dnd::applyStashAction(c, s, R"({"op":"stashPut","index":1,"name":"Backpack"})");
+    CHECK(!r.valid && r.refusal == "empty the Backpack first");
+    r = dnd::applyStashAction(c, s, R"j({"op":"stashPut","index":2,"name":"Rations (1 day)","quantity":1})j");
+    CHECK(r.valid && c.items[2].quantity == 1 && s.items.back().quantity == 1 && s.items.back().container.empty());
+}
+
+TEST(party_stash_coins) {
+    dnd::PartyStash s;
+    s.coins = {0, 0, 0, 10, 0};
+    dnd::Character c;
+    c.coins = {0, 0, 0, 2, 1};
+    auto r = dnd::applyStashAction(c, s, R"({"op":"stashCoins","coin":3,"amount":-4})");
+    CHECK(r.valid && s.coins[3] == 6 && c.coins[3] == 6 && r.summary == "took 4 gp from the party purse");
+    r = dnd::applyStashAction(c, s, R"({"op":"stashCoins","coin":3,"amount":-7})");
+    CHECK(!r.valid && r.refusal == "the party purse doesn't have that many" && s.coins[3] == 6);
+    // Putting in more gold than carried breaks the platinum piece.
+    r = dnd::applyStashAction(c, s, R"({"op":"stashCoins","coin":3,"amount":10})");
+    CHECK(r.valid && s.coins[3] == 16 && c.coins[4] == 0 && c.coins[3] == 6);
+    r = dnd::applyStashAction(c, s, R"({"op":"stashCoins","coin":4,"amount":5})");
+    CHECK(!r.valid && r.refusal == "you don't have enough coins");
+    CHECK(dnd::isStashAction(R"({"op":"stashPut","index":0})") && !dnd::isStashAction(R"({"op":"money"})"));
+}

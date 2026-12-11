@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.24 - 2026-12-11
+
+- The party stash begins (epic #223): each campaign now has a shared stash of items and a party purse, saved with the campaign as DnD Toolbox/Party stash.json. Players can take an item (all of a stack or some of it) into their inventory, put one of theirs in, and take coins out of the purse or put coins in, without the DM's approval, like D&D Beyond's Party Inventory. Each move shows as a toast and in the DM's log and the party feed ("Leif took 2 Potion of Healing from the party stash"). Matching stacks merge; an item put in the stash comes off (unequipped and unattuned, out of its container). A container must be emptied first. Putting in more coins of one kind than you carry breaks larger coins, as spending does. The stash goes to the player pages with the sheets. Its page section, the DM's card, the loot and shop button and the cloud pages come in the next steps. (#381)
+
 ## 0.47.23 - 2026-12-11
 
 - On the player page, Manage character's Abilities tab now looks more like D&D Beyond's abilities page. The compact scores table stays, as you asked.
