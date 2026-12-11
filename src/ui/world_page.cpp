@@ -241,6 +241,11 @@ std::string FormatGameDate(const std::string& stored) {
     return dnd::formatGameTime(dnd::gameTimeFromString(stored, s.calendar), s.calendar);
 }
 
+void OpenCalendarEditor(int tab) {
+    state().editCalendar = true;
+    state().calendarEditTab = tab;
+}
+
 const dnd::Calendar& WorldCalendar() {
     WorldPageState& s = state();
     loadCalendar(s);

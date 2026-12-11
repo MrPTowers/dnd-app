@@ -58,6 +58,7 @@ void loadCalendar(WorldPageState& s) {
             auto c = dnd::parseCalendarNote(*text);
             if (c.valid()) {
                 s.events = dnd::parseCalendarEvents(*text, c);
+                for (auto& h : dnd::holidayEvents(c)) s.events.push_back(std::move(h)); // holidays count (#401)
                 s.calendar = std::move(c);
                 s.calendarPath = n.path;
                 s.dateFor = -1; // re-read the campaign date against this calendar (and sync the season)
@@ -253,32 +254,219 @@ void WriteSessionNote(WorldPageState& s) {
     AppendToSession("Session clock", lines);
 }
 
+// The calendar editor (#401): months (name, note, days, season), weekday names and holidays by region, saved
+// into the calendar note's own sections (the rest of the note is untouched).
 void DrawCalendarEditor(WorldPageState& s) {
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
     if (s.editCalendar) {
+        s.calendarEdit = s.calendar;
         s.weekdayEdit = s.calendar.weekdays;
         if (s.weekdayEdit.empty()) s.weekdayEdit.resize(7);
-        ImGui::OpenPopup("Weekday names");
+        s.holidayDate.clear();
+        s.holidayName.clear();
+        s.holidayRegion = s.calendar.holidayRegions.empty() ? "" : s.calendar.holidayRegions.front();
+        ImGui::OpenPopup("Calendar");
         s.editCalendar = false;
     }
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (!ImGui::BeginPopupModal("Weekday names", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::TextColored(palette().textMuted, "Saved into the \"Days\" list of %s", s.calendarPath.c_str());
-    for (std::size_t i = 0; i < s.weekdayEdit.size(); ++i) {
-        ImGui::PushID(static_cast<int>(i));
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
-        ImGui::InputTextWithHint("##day", ("Day " + std::to_string(i + 1)).c_str(), &s.weekdayEdit[i]);
-        ImGui::PopID();
+    ImGui::SetNextWindowSize(
+        ImVec2(std::min(vp->WorkSize.x * 0.9f, em * 38), std::min(vp->WorkSize.y * 0.85f, em * 34)),
+        ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("Calendar", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+    dnd::Calendar& c = s.calendarEdit;
+    ui::WrapText(p.textMuted, "Saved into " + s.calendarPath + ": its Months, Days and Holidays sections.");
+    const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+    ImGui::BeginChild("##cal_edit", ImVec2(0, -footer));
+    if (ImGui::BeginTabBar("##cal_tabs")) {
+        if (ImGui::BeginTabItem("Months")) {
+            std::vector<const char*> seasons{"(none)"};
+            for (const auto& name : c.seasons) seasons.push_back(name.c_str());
+            int remove = -1, up = -1;
+            if (ImGui::BeginTable("##months", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+                ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+                ImGui::TableSetupColumn("Note", ImGuiTableColumnFlags_WidthStretch, 1.2f);
+                ImGui::TableSetupColumn("Days", ImGuiTableColumnFlags_WidthFixed, em * 6.5f);
+                float seasonWidth = ImGui::CalcTextSize("(none)").x;
+                for (const auto& name : c.seasons)
+                    seasonWidth = std::max(seasonWidth, ImGui::CalcTextSize(name.c_str()).x);
+                ImGui::TableSetupColumn("Season", ImGuiTableColumnFlags_WidthFixed,
+                                        seasonWidth + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2 +
+                                            2);
+                ImGui::TableSetupColumn("##tools", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() * 2 + 4);
+                ImGui::TableHeadersRow();
+                for (std::size_t m = 0; m < c.months.size(); ++m) {
+                    auto& month = c.months[m];
+                    ImGui::PushID(static_cast<int>(m));
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    ImGui::InputText("##name", &month.name);
+                    ImGui::TableNextColumn();
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    ImGui::InputTextWithHint("##note", "e.g. Loa month", &month.note);
+                    ImGui::TableNextColumn();
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    ui::InputInt("##days", &month.days);
+                    month.days = std::clamp(month.days, 1, 999);
+                    ImGui::TableNextColumn();
+                    int season = 0;
+                    for (std::size_t k = 0; k < c.seasons.size(); ++k)
+                        if (c.seasons[k] == month.season) season = static_cast<int>(k) + 1;
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    if (ImGui::Combo("##season", &season, seasons.data(), static_cast<int>(seasons.size())))
+                        month.season = season == 0 ? "" : c.seasons[static_cast<std::size_t>(season - 1)];
+                    ImGui::TableNextColumn();
+                    ImGui::BeginDisabled(m == 0);
+                    if (ui::SmallIconButton(ICON_FA_ARROW_UP, "##up")) up = static_cast<int>(m);
+                    ImGui::EndDisabled();
+                    ui::Tooltip("Move up");
+                    ImGui::SameLine(0, 4);
+                    ImGui::BeginDisabled(c.months.size() <= 1);
+                    if (ui::SmallIconButton(ICON_FA_TRASH, "##remove")) remove = static_cast<int>(m);
+                    ImGui::EndDisabled();
+                    ui::Tooltip("Remove this month");
+                    ImGui::PopID();
+                }
+                ImGui::EndTable();
+            }
+            if (up > 0) std::swap(c.months[static_cast<std::size_t>(up)], c.months[static_cast<std::size_t>(up - 1)]);
+            if (remove >= 0) c.months.erase(c.months.begin() + remove);
+            if (ui::Button(ICON_FA_PLUS "  Add a month")) {
+                dnd::CalendarMonth m;
+                m.name = "New month";
+                m.days = c.months.empty() ? 30 : c.months.back().days;
+                c.months.push_back(m);
+            }
+            ImGui::TextColored(p.textMuted, "%d days a year", c.daysPerYear());
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Weekdays")) {
+            int count = static_cast<int>(s.weekdayEdit.size());
+            ImGui::SetNextItemWidth(em * 8);
+            if (ui::InputInt("Days a week", &count))
+                s.weekdayEdit.resize(static_cast<std::size_t>(std::clamp(count, 1, 14)));
+            for (std::size_t i = 0; i < s.weekdayEdit.size(); ++i) {
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::SetNextItemWidth(std::min(em * 14, ImGui::GetContentRegionAvail().x));
+                ImGui::InputTextWithHint("##day", ("Day " + std::to_string(i + 1)).c_str(), &s.weekdayEdit[i]);
+                ImGui::PopID();
+            }
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Holidays", nullptr, s.calendarEditTab == 2 ? ImGuiTabItemFlags_SetSelected : 0)) {
+            // Each region with its holidays.
+            std::vector<std::string> regions = c.holidayRegions;
+            for (const auto& h : c.holidays)
+                if (std::find(regions.begin(), regions.end(), h.region) == regions.end()) regions.push_back(h.region);
+            int removeHoliday = -1, removeRegion = -1;
+            for (std::size_t r = 0; r < regions.size(); ++r) {
+                ImGui::PushID(static_cast<int>(r));
+                ImGui::Spacing();
+                ui::FitTextColored(p.accent, regions[r].empty() ? "Everywhere" : regions[r]);
+                const bool listed =
+                    std::find(c.holidayRegions.begin(), c.holidayRegions.end(), regions[r]) != c.holidayRegions.end();
+                bool any = false;
+                for (std::size_t h = 0; h < c.holidays.size(); ++h) {
+                    if (c.holidays[h].region != regions[r]) continue;
+                    any = true;
+                    ImGui::PushID(static_cast<int>(h));
+                    ImGui::Indent(em);
+                    const std::string line = dnd::formatHolidayDate(c.holidays[h], c) + ": " + c.holidays[h].name;
+                    ui::BeginRightAligned("hol");
+                    if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) removeHoliday = static_cast<int>(h);
+                    ui::Tooltip("Remove this holiday");
+                    ui::EndRightAligned();
+                    ImGui::SameLine(ImGui::GetCursorStartPos().x + em);
+                    ui::FitText(line, ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - em * 0.5f);
+                    ImGui::Unindent(em);
+                    ImGui::PopID();
+                }
+                if (!any) {
+                    ImGui::Indent(em);
+                    ImGui::TextColored(p.textMuted, "No holidays yet");
+                    if (listed) {
+                        ImGui::SameLine();
+                        if (ui::SmallIconButton(ICON_FA_TRASH, "##rmregion")) removeRegion = static_cast<int>(r);
+                        ui::Tooltip("Remove this region");
+                    }
+                    ImGui::Unindent(em);
+                }
+                ImGui::PopID();
+            }
+            if (removeHoliday >= 0) c.holidays.erase(c.holidays.begin() + removeHoliday);
+            if (removeRegion >= 0)
+                c.holidayRegions.erase(std::find(c.holidayRegions.begin(), c.holidayRegions.end(),
+                                                 regions[static_cast<std::size_t>(removeRegion)]));
+            ImGui::Spacing();
+            ImGui::Separator();
+            // Add a holiday.
+            ui::SectionLabel("Add a holiday");
+            ImGui::SetNextItemWidth(em * 9);
+            ImGui::InputTextWithHint("##hdate", "Celis 14 / Kholm 20-22", &s.holidayDate);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(std::max(em * 6, ImGui::GetContentRegionAvail().x - em * 9 -
+                                                         ImGui::GetFrameHeight() -
+                                                         ImGui::GetStyle().ItemSpacing.x * 2));
+            ImGui::InputTextWithHint("##hname", "Name, e.g. Festival of Light", &s.holidayName);
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(em * 9);
+            if (ImGui::BeginCombo("##hregion", s.holidayRegion.empty() ? "Everywhere" : s.holidayRegion.c_str())) {
+                if (ui::Selectable("Everywhere", s.holidayRegion.empty())) s.holidayRegion.clear();
+                for (const auto& r : c.holidayRegions)
+                    if (ui::Selectable(r.c_str(), r == s.holidayRegion)) s.holidayRegion = r;
+                ImGui::EndCombo();
+            }
+            dnd::Holiday h;
+            const bool dateOk = dnd::parseHolidayDate(s.holidayDate, c, h);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!dateOk || dnd::trim(s.holidayName).empty());
+            if (ui::SmallIconButton(ICON_FA_PLUS, "##addh")) {
+                h.name = dnd::trim(s.holidayName);
+                h.region = s.holidayRegion;
+                c.holidays.push_back(h);
+                s.holidayName.clear();
+                s.holidayDate.clear();
+            }
+            ImGui::EndDisabled();
+            ui::Tooltip("Add the holiday");
+            if (!dnd::trim(s.holidayDate).empty() && !dateOk)
+                ui::WrapText(p.warning, "Write the date as a month and a day of this calendar, like \"Celis 14\" or "
+                                        "\"Kholm 20-22\".");
+            ImGui::SetNextItemWidth(em * 12);
+            ImGui::InputTextWithHint("##region", "New region, e.g. Drester", &s.newRegion);
+            ImGui::SameLine();
+            const std::string region = dnd::trim(s.newRegion);
+            ImGui::BeginDisabled(region.empty() || std::find(c.holidayRegions.begin(), c.holidayRegions.end(),
+                                                             region) != c.holidayRegions.end());
+            if (ui::Button("Add region")) {
+                c.holidayRegions.push_back(region);
+                s.holidayRegion = region;
+                s.newRegion.clear();
+            }
+            ImGui::EndDisabled();
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
     }
+    s.calendarEditTab = 0;
+    ImGui::EndChild();
     if (ui::DialogButtons("Save to the calendar note")) {
         const dnd::VaultIndex& vault = vaultStore().index();
         if (const auto text = vault.text(s.calendarPath)) {
+            std::string out = dnd::calendarNoteWithWeekdays(*text, s.weekdayEdit);
+            out = dnd::calendarNoteWithMonths(out, c);
+            if (c.holidays.size() != s.calendar.holidays.size() || c.holidayRegions != s.calendar.holidayRegions ||
+                dnd::calendarNoteWithHolidays("", c) != dnd::calendarNoteWithHolidays("", s.calendar))
+                out = dnd::calendarNoteWithHolidays(out, c); // only when they changed
             std::string error;
-            if (dnd::writeFileAtomic(vault.absolutePath(s.calendarPath),
-                                     dnd::calendarNoteWithWeekdays(*text, s.weekdayEdit), &error)) {
+            if (out == *text) {
+                Toast("Nothing changed", ToastKind::Info);
+            } else if (dnd::writeFileAtomic(vault.absolutePath(s.calendarPath), out, &error)) {
                 vaultStore().refreshSoon();
-                s.calendar.weekdays = s.weekdayEdit;
-                Toast("Saved the weekday names", ToastKind::Success);
+                s.calendarFor = -1; // read it again
+                Toast("Saved the calendar", ToastKind::Success);
             } else {
                 Toast("Couldn't save: " + error, ToastKind::Error);
             }
@@ -419,7 +607,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
     const std::string season = dnd::seasonOf(s.now, s.calendar);
     ImGui::TextColored(p.textMuted, "%s%s%s", s.calendar.name.c_str(), season.empty() ? "" : " - ", season.c_str());
     ImGui::SameLine();
-    if (ui::IconButton(ICON_FA_PEN, "Name the weekdays")) s.editCalendar = true;
+    if (ui::IconButton(ICON_FA_PEN, "Edit the calendar: months, weekdays and holidays")) s.editCalendar = true;
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_CALENDAR_DAYS, "Set the date")) {
         s.setYear = s.now.year;

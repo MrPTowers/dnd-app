@@ -10,11 +10,27 @@
 
 namespace dnd {
 
+struct WorldEvent;
+
 struct CalendarMonth {
     std::string name; // "Mutal"
     std::string note; // "Loa month"
     int days = 30;
-    std::string season; // "Winter" ("" if unknown)
+    std::string season;     // "Winter" ("" if unknown)
+    std::string marks;      // other words on its line, kept as written ("***")
+    std::string seasonCode; // the season as written ("Spr"), kept when the season doesn't change
+};
+
+// A holiday from the calendar note's "## Holidays" section, under its region (#401):
+//   - Continental
+//   \t- Celis 14: Festival of Light
+//   \t- Kholm 20-22: The Long Market
+struct Holiday {
+    std::string region; // "" when not under one
+    std::string name;
+    int month = 0;  // index into Calendar::months
+    int day = 1;    // first day
+    int endDay = 0; // last day of a range (0 = one day)
 };
 
 struct Calendar {
@@ -22,6 +38,8 @@ struct Calendar {
     std::vector<CalendarMonth> months;
     std::vector<std::string> weekdays; // empty names allowed ("Day 3" is shown)
     std::vector<std::string> seasons;
+    std::vector<std::string> holidayRegions; // in the note's order, empty regions too
+    std::vector<Holiday> holidays;
 
     bool valid() const { return !months.empty(); }
     int daysPerYear() const;
@@ -36,6 +54,18 @@ Calendar parseCalendarNote(const std::string& markdown);
 // The note with the weekday names written into its "## Days" list (the rest is unchanged;
 // the list is created when missing).
 std::string calendarNoteWithWeekdays(const std::string& markdown, const std::vector<std::string>& weekdays);
+// The note with its "## Months" list rewritten from `c.months` ("5. Celis (Celica month) *** Sum"), and its
+// "N days each" line updated when every month is as long; months of their own length end in "- 30 days" (#401).
+std::string calendarNoteWithMonths(const std::string& markdown, const Calendar& c);
+// The note with its "## Holidays" section rewritten from `c.holidayRegions` and `c.holidays`, grouped by region
+// (the section is added at the end when missing). Other sections are untouched.
+std::string calendarNoteWithHolidays(const std::string& markdown, const Calendar& c);
+// "Celis 14" / "Kholm 20-22".
+std::string formatHolidayDate(const Holiday& h, const Calendar& c);
+// Parses "Celis 14", "Kholm 20-22", "14th of Celis" (false when it isn't a date in this calendar).
+bool parseHolidayDate(const std::string& text, const Calendar& c, Holiday& out);
+// The holidays as yearly events, one per day ("Festival of Light (Continental)"), for the upcoming list and grid.
+std::vector<WorldEvent> holidayEvents(const Calendar& c);
 
 // A moment in the calendar.
 struct GameTime {

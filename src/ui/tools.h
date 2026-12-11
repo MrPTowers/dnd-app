@@ -267,6 +267,8 @@ void DrawCampaignStats();            // the Campaign page card
 std::string FormatGameDate(const std::string& stored);
 // The world calendar (invalid when the vault has none), its note, and the campaign's in-game date (#399).
 const dnd::Calendar& WorldCalendar();
+void OpenCalendarEditor(int tab = 0); // tab 2 = Holidays; the calendar editor (months, weekdays, holidays), on the
+                                      // World page's Calendar tab
 std::string WorldCalendarPath();
 dnd::GameTime CampaignGameTime();
 // The world's Timeline note: a note called "Timeline" beside the calendar note, else anywhere ("" = none).
