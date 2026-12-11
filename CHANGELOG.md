@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.51.0 - 2026-12-11
+
+Release: **World calendar and timeline** (#226).
+- The app reads the world's Timeline note as you keep it, every date style included (#398).
+- The Campaign page shows the timeline with an overview strip and a vertical rail. **Tidy the note** rewrites the note in a cleaner shape, after showing you the result (#399).
+- **Add to timeline** on the Session page writes what happened under today's date, in the party's group (#400).
+- Holidays are read from the calendar note by region, and a calendar editor changes months, weekdays and holidays in the note (#401).
+- A month grid shows today, holidays, events and deadlines (#402).
+- Players see today's in-game date on their page (#403).
+
 ## 0.50.6 - 2026-12-11
 
 - Players see today's in-game date on their page, under the tabs at the top, on every tab ("📅 14 Arcanus, Year 357"). As you decided, it's the date alone: no time of day, holidays or events. The weekday is shown only when your calendar names it (Sagar's weekdays are unnamed, so it's left out). It follows the campaign's date as you advance the clock, over the LAN and through the cloud pages alike. There's no date line when there's no calendar or campaign. (#403)
