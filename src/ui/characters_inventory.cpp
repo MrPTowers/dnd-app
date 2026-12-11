@@ -2,6 +2,9 @@
 
 #include "ui/characters_page_internal.h"
 
+#include "core/party_stash.h"
+#include "ui/campaign_store.h"
+
 #include "core/effect_table.h"
 #include "core/text.h"
 #include "ui/campaign_store.h"
@@ -621,6 +624,9 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
         return -1;
     };
     int remove = -1;
+    // Give to another character or the party stash (#387): the item and who ("" = the stash).
+    std::pair<int, std::string> give{-1, ""};
+    const bool canGive = campaigns().active();
     const auto drawTable = [&](const char* id, const std::vector<std::size_t>& rows) {
         if (ImGui::BeginTable(id, 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch, 3.0f);
@@ -629,7 +635,7 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             ImGui::TableSetupColumn("Equipped", ImGuiTableColumnFlags_WidthStretch, 0.8f);
             ImGui::TableSetupColumn("Attuned", ImGuiTableColumnFlags_WidthStretch, 0.8f);
             ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed,
-                                    ImGui::GetFontSize() * (boxes.empty() ? 3.4f : 5.6f));
+                                    ImGui::GetFontSize() * ((boxes.empty() ? 3.4f : 5.6f) + (canGive ? 2.2f : 0)));
             ImGui::TableHeadersRow();
             for (std::size_t i : rows) {
                 auto& item = c.items[i];
@@ -713,6 +719,19 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
                         ImGui::EndPopup();
                     }
                 }
+                if (canGive) {
+                    ImGui::SameLine(0, 2);
+                    if (ui::SmallIconButton(ICON_FA_HAND_HOLDING, "##give")) ImGui::OpenPopup("give");
+                    ui::Tooltip("Give to another character or the party stash");
+                    if (ImGui::BeginPopup("give")) {
+                        if (ui::Selectable(ICON_FA_SACK_DOLLAR "  Party stash")) give = {static_cast<int>(i), ""};
+                        ImGui::Separator();
+                        for (const auto& other : s.characters)
+                            if (other.name != c.name && ui::FitSelectable(other.name))
+                                give = {static_cast<int>(i), other.name};
+                        ImGui::EndPopup();
+                    }
+                }
                 ImGui::SameLine(0, 2);
                 if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
                 if (changed) markDirty(s);
@@ -750,7 +769,36 @@ void DrawInventory(SheetState& s, dnd::Character& c) {
             drawTable("contents", inside);
         ImGui::PopID();
     }
-    if (remove >= 0) {
+    if (give.first >= 0) {
+        // The same rules as the players' moves (core party_stash): the whole stack, which comes off.
+        const auto& item = c.items[static_cast<std::size_t>(give.first)];
+        nlohmann::json body{{"index", give.first}, {"name", item.name}};
+        const auto indexOf = [&s](const dnd::Character& x) {
+            return static_cast<std::size_t>(&x - s.characters.data());
+        };
+        dnd::PlayerActionResult r;
+        dnd::Character* to = nullptr;
+        if (give.second.empty()) {
+            body["op"] = "stashPut";
+            r = dnd::applyStashAction(c, campaigns().stash, body.dump());
+            if (r.valid && !SavePartyStash()) r.valid = false;
+        } else {
+            for (auto& other : s.characters)
+                if (other.name == give.second) to = &other;
+            body["op"] = "giveItem";
+            body["to"] = give.second;
+            if (to) r = dnd::applyGiveAction(c, *to, body.dump());
+        }
+        if (!r.valid) {
+            if (!r.refusal.empty()) Toast("Couldn't give it: " + r.refusal, ToastKind::Error);
+        } else {
+            saveNow(s, c, indexOf(c), false);
+            if (to) saveNow(s, *to, indexOf(*to), false);
+            s.partyEvents.push_back(c.name + " " + r.summary);
+            s.publishedAt = -1;
+            Toast(c.name + " " + r.summary, ToastKind::Success);
+        }
+    } else if (remove >= 0) {
         const std::string gone = c.items[static_cast<std::size_t>(remove)].name;
         c.items.erase(c.items.begin() + remove);
         dnd::renameContainer(c, gone, ""); // what was in it is carried

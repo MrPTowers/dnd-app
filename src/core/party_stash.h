@@ -38,6 +38,13 @@ std::string partyStashPageJson(const PartyStash& stash);
 // The item's name must match (the list may have changed since the page drew it). changed: both changed.
 bool isStashAction(const std::string& body);
 
+// Giving an item straight to another party member (#387): {"op":"giveItem","index":3,"name":"Rope","quantity":1,
+// "to":"Tenzin"}. It moves at once (no accepting), coming off the giver like an item put in the stash. `to` must be
+// the receiver's name. changed: both characters changed.
+bool isGiveAction(const std::string& body);
+std::string giveActionTarget(const std::string& body); // its "to"
+PlayerActionResult applyGiveAction(Character& from, Character& to, const std::string& body);
+
 // Split (#382): the purse's value shared by custom shares (one per character, 0 = left out), each part paid
 // in gp, sp and cp (coins converted as needed). What doesn't divide evenly stays in the purse, which keeps its
 // coins when nothing is shared. Returns each character's coins.

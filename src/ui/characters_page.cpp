@@ -813,9 +813,24 @@ void CharactersTick() {
         // The party stash (#223): the character and the campaign's stash change together.
         const bool stashAction = dnd::isStashAction(action.body);
         if (stashAction && !campaigns().active()) continue;
-        dnd::PlayerActionResult result = stashAction ? dnd::applyStashAction(c, campaigns().stash, action.body)
-                                                     : dnd::applyPlayerAction(c, action.body);
+        // Giving an item to another party member (#387): both characters change.
+        dnd::Character* receiver = nullptr;
+        if (dnd::isGiveAction(action.body)) {
+            const std::string to = dnd::giveActionTarget(action.body);
+            for (auto& other : s.characters)
+                if (other.name == to) receiver = &other;
+        }
+        dnd::PlayerActionResult result;
+        if (stashAction)
+            result = dnd::applyStashAction(c, campaigns().stash, action.body);
+        else if (dnd::isGiveAction(action.body))
+            result = receiver ? dnd::applyGiveAction(c, *receiver, action.body) : dnd::PlayerActionResult{};
+        else
+            result = dnd::applyPlayerAction(c, action.body);
+        if (dnd::isGiveAction(action.body) && !receiver) result.refusal = "that character isn't in the party";
         if (stashAction && result.valid && result.changed && !SavePartyStash()) result.summary.clear();
+        if (receiver && result.valid && result.changed)
+            saveNow(s, *receiver, static_cast<std::size_t>(receiver - s.characters.data()), false);
         if (!result.valid) { // the page shows why (#380); the DM only gets a log line
             std::string op;
             try {
