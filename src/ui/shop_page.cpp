@@ -274,11 +274,13 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
                     .c_str());
 
     ImGui::Spacing();
-    if (ImGui::BeginTable("##stock", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+    const bool give = campaigns().active(); // a Give column: to a character or the party stash (#383)
+    if (ImGui::BeginTable("##stock", give ? 5 : 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
         ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Rarity", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 9);
         ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 3);
         ImGui::TableSetupColumn("Price", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 6);
+        if (give) ImGui::TableSetupColumn("##give", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 2);
         ImGui::TableHeadersRow();
         for (std::size_t i = 0; i < shop.stock.size(); ++i) {
             const auto& item = shop.stock[i];
@@ -304,6 +306,10 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
             ImGui::Text("%d", item.quantity);
             ImGui::TableNextColumn();
             ImGui::Text("%d gp", dnd::priceWithMarkup(item.priceGp, s.markup));
+            if (give) {
+                ImGui::TableNextColumn();
+                DrawGiveMenu("give", item.name, 1, dnd::is2024Source(item.source) ? 2024 : 2014);
+            }
             ImGui::PopID();
         }
         ImGui::EndTable();

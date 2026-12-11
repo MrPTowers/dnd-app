@@ -4,11 +4,15 @@
 
 #include "ui/characters_page_internal.h"
 
+#include "core/effect_table.h"
+#include "core/log.h"
 #include "core/party_stash.h"
+#include "core/reference.h"
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
+#include "ui/tools.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -218,3 +222,62 @@ void DrawPartyStash(SheetState& s) {
 }
 
 } // namespace MyApp::chars
+
+namespace MyApp {
+
+bool GiveItem(const std::string& to, const std::string& name, int quantity, int edition) {
+    if (!campaigns().active() || name.empty()) return false;
+    quantity = std::max(1, quantity);
+    dnd::CharacterItem item;
+    if (const dnd::RefEntry* e = FindReferenceEntry(dnd::RefKind::Item, name, edition))
+        item = dnd::characterItemFromReference(*e, quantity);
+    else {
+        item.name = name;
+        item.quantity = quantity;
+    }
+    const std::string what = (quantity > 1 ? std::to_string(quantity) + " " : "") + name;
+    if (to.empty()) {
+        campaigns().stash.items.push_back(item);
+        if (!SavePartyStash()) return false;
+        chars::state().publishedAt = -1;
+        dnd::log::info(what + " went to the party stash");
+        Toast(what + " went to the party stash", ToastKind::Success);
+        return true;
+    }
+    const bool ok = WithCharacter(to, [&](dnd::Character& c) {
+        c.items.push_back(item);
+        return true;
+    });
+    if (!ok) return false;
+    chars::state().partyEvents.push_back(to + " got " + what);
+    chars::state().publishedAt = -1;
+    dnd::log::info(to + " got " + what);
+    Toast(to + " got " + what, ToastKind::Success);
+    return true;
+}
+
+bool AddToPartyPurse(const std::array<int, 5>& coins) {
+    if (!campaigns().active()) return false;
+    auto& purse = campaigns().stash.coins;
+    for (std::size_t i = 0; i < 5; ++i) purse[i] = std::min(99999999, purse[i] + std::max(0, coins[i]));
+    if (!SavePartyStash()) return false;
+    chars::state().publishedAt = -1;
+    return true;
+}
+
+void DrawGiveMenu(const char* id, const std::string& name, int quantity, int edition) {
+    if (!campaigns().active()) return;
+    ImGui::PushID(id);
+    if (ui::SmallIconButton(ICON_FA_HAND_HOLDING, "##give")) ImGui::OpenPopup("give_to");
+    ui::Tooltip("Give to a character or the party stash (nothing is paid)");
+    if (ImGui::BeginPopup("give_to")) {
+        if (ui::Selectable(ICON_FA_SACK_DOLLAR "  Party stash")) GiveItem("", name, quantity, edition);
+        ImGui::Separator();
+        for (const auto& who : CampaignCharacterNames())
+            if (ui::FitSelectable(who)) GiveItem(who, name, quantity, edition);
+        ImGui::EndPopup();
+    }
+    ImGui::PopID();
+}
+
+} // namespace MyApp

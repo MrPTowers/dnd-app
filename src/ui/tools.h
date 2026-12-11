@@ -89,9 +89,16 @@ bool WithCharacter(const std::string& name, const std::function<bool(dnd::Charac
 // CanPrintCards is false while a save dialog is already open or there's no file dialog.
 void PrintCards(std::vector<dnd::PrintCard> cards, const std::string& name);
 bool CanPrintCards();
-void PrintCardsTick();                    // once per frame
-void OpenInviteDialog();                  // the Characters page's Invite players dialog
-void OpenPartyOverview();                 // the Characters page's Party overview (--show party)
+void PrintCardsTick();    // once per frame
+void OpenInviteDialog();  // the Characters page's Invite players dialog
+void OpenPartyOverview(); // the Characters page's Party overview (--show party)
+// The party stash (#383): gives an item, filled in from the 5etools data when it has it, to a character, or to the
+// party stash when `to` is ""; saves it, with a log line and a toast. Nothing is paid. False when it couldn't.
+bool GiveItem(const std::string& to, const std::string& name, int quantity = 1, int edition = 0);
+// Adds coins (cp, sp, ep, gp, pp) to the party purse and saves it.
+bool AddToPartyPurse(const std::array<int, 5>& coins);
+// A "Give to..." icon button: a menu of the campaign's characters and the party stash (GiveItem).
+void DrawGiveMenu(const char* id, const std::string& name, int quantity = 1, int edition = 0);
 void OpenSheetTab(const std::string& id); // a character sheet tab: "actions", "spells", ..., "dm"
 void StartNewCharacter();                 // the Characters page makes a new character and opens it for editing
 void DrawNotesPage(ToolContext& ctx);
