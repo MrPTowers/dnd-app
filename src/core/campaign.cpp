@@ -721,6 +721,15 @@ bool Campaign::saveHandouts(const std::vector<Handout>& handouts, std::string* e
     return writeFileAtomic(join(dataDir(), "Handouts.json"), handoutsToJson(handouts), error);
 }
 
+PartyStash Campaign::loadPartyStash() const {
+    const auto text = readFile(join(dataDir(), "Party stash.json"));
+    return text ? partyStashFromJson(*text) : PartyStash{};
+}
+
+bool Campaign::savePartyStash(const PartyStash& stash, std::string* error) const {
+    return writeFileAtomic(join(dataDir(), "Party stash.json"), partyStashToJson(stash), error);
+}
+
 bool Campaign::appendLoot(const std::string& date, const std::string& title, const std::vector<std::string>& lines,
                           std::string* error) const {
     const std::string path = join(dataDir(), "Loot Log.md");

@@ -809,7 +809,12 @@ void CharactersTick() {
         if (it == s.characters.end()) continue;
         dnd::Character& c = *it;
         const auto index = static_cast<std::size_t>(it - s.characters.begin());
-        dnd::PlayerActionResult result = dnd::applyPlayerAction(c, action.body);
+        // The party stash (#223): the character and the campaign's stash change together.
+        const bool stashAction = dnd::isStashAction(action.body);
+        if (stashAction && !campaigns().active()) continue;
+        dnd::PlayerActionResult result = stashAction ? dnd::applyStashAction(c, campaigns().stash, action.body)
+                                                     : dnd::applyPlayerAction(c, action.body);
+        if (stashAction && result.valid && result.changed && !SavePartyStash()) result.summary.clear();
         if (!result.valid) { // the page shows why (#380); the DM only gets a log line
             std::string op;
             try {
@@ -983,6 +988,9 @@ void CharactersTick() {
         }
         if (!sheet.ownerJson.empty()) {
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "handouts", HandoutsPageJson(c.name));
+            if (campaigns().active()) // the party stash (#223), shown in the Inventory tab
+                sheet.ownerJson =
+                    dnd::withJsonField(sheet.ownerJson, "stash", dnd::partyStashPageJson(campaigns().stash));
             // Reference collections shared with this character (everyone's come with the Player View).
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "collections", CollectionsPageJson(c.name));
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "suggestedDetails", suggestedDetailsFor(s, c).dump());

@@ -76,6 +76,7 @@ void CampaignStore::close() {
     encounters.clear();
     lootLog.clear();
     handouts.clear();
+    stash = {};
     ++generation;
 }
 
@@ -87,6 +88,7 @@ void CampaignStore::reload() {
     encounters = campaign->loadEncounters();
     lootLog = campaign->loadLootLog();
     handouts = campaign->loadHandouts();
+    stash = campaign->loadPartyStash();
     ++generation;
 }
 
@@ -190,6 +192,15 @@ bool UpdatePartyMember(const dnd::PartyMember& member) {
 }
 
 bool SaveEncounterTemplate(const std::string& name, bool overwrite) { return saveEncounter(name, overwrite, true); }
+
+bool SavePartyStash() {
+    auto& c = campaigns();
+    if (!c.active()) return false;
+    std::string error;
+    if (c.campaign->savePartyStash(c.stash, &error)) return true;
+    Toast("Couldn't save the party stash: " + error, ToastKind::Error);
+    return false;
+}
 
 bool AddLootToLog(const std::string& title, const std::vector<std::string>& lines) {
     CampaignStore& store = campaigns();

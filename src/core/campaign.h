@@ -9,10 +9,12 @@
 //   DnD Toolbox/Encounters/<Name>.md   saved encounters (combatants as a markdown table)
 //   DnD Toolbox/Loot Log.md            treasure found, one "## date - title" section each
 //   DnD Toolbox/Handouts.json          notes and images revealed to players (core/handout.h)
+//   DnD Toolbox/Party stash.json       the party's shared items and purse (core/party_stash.h)
 
 #include "core/encounter.h"
 #include "core/handout.h"
 #include "core/macros.h"
+#include "core/party_stash.h"
 #include "core/storage.h"
 
 #include <array>
@@ -187,6 +189,10 @@ public:
     // Handouts revealed to players ("Handouts.json")
     std::vector<Handout> loadHandouts() const;
     bool saveHandouts(const std::vector<Handout>& handouts, std::string* error = nullptr) const;
+
+    // The party stash ("Party stash.json", core/party_stash.h)
+    PartyStash loadPartyStash() const;
+    bool savePartyStash(const PartyStash& stash, std::string* error = nullptr) const;
 
 private:
     void migratePartyNotes() const;

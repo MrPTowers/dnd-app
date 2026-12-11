@@ -1,0 +1,180 @@
+#include "core/party_stash.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+
+namespace dnd {
+
+using json = nlohmann::json;
+
+namespace {
+
+const char* const kCoinNames[5] = {"cp", "sp", "ep", "gp", "pp"};
+
+// Two stacks of the same thing merge: same name and details, nothing worn, used or charged.
+bool stacks(const CharacterItem& a, const CharacterItem& b) {
+    return a.name == b.name && a.weight == b.weight && a.type == b.type && a.notes == b.notes && !a.effect &&
+           !b.effect && a.charges == 0 && b.charges == 0 && a.capacity == 0 && b.capacity == 0 &&
+           a.description == b.description;
+}
+
+void addTo(std::vector<CharacterItem>& list, CharacterItem item) {
+    for (auto& x : list)
+        if (stacks(x, item)) {
+            x.quantity = std::min(99999, x.quantity + item.quantity);
+            return;
+        }
+    list.push_back(std::move(item));
+}
+
+std::string some(int n, const std::string& name) { return n == 1 ? name : std::to_string(n) + " " + name; }
+
+PlayerActionResult refuse(const std::string& why) {
+    PlayerActionResult r;
+    r.refusal = why;
+    return r;
+}
+
+int number(const json& j, const char* key, int fallback) {
+    return j.contains(key) && j[key].is_number() ? static_cast<int>(j[key].get<double>()) : fallback;
+}
+
+} // namespace
+
+bool PartyStash::operator==(const PartyStash& o) const {
+    return coins == o.coins && partyStashToJson(*this) == partyStashToJson(o);
+}
+
+std::string partyStashToJson(const PartyStash& stash) {
+    // The items as a character file writes them (one place knows that format).
+    Character tmp;
+    tmp.items = stash.items;
+    const json c = json::parse(characterToJson(tmp));
+    nlohmann::ordered_json out;
+    out["version"] = 1;
+    out["coins"] = stash.coins;
+    out["items"] = c.value("items", json::array());
+    return out.dump(2);
+}
+
+PartyStash partyStashFromJson(const std::string& text) {
+    PartyStash s;
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object()) return s;
+    if (j.contains("coins") && j["coins"].is_array() && j["coins"].size() == 5)
+        for (std::size_t i = 0; i < 5; ++i)
+            if (j["coins"][i].is_number_integer()) s.coins[i] = std::clamp(j["coins"][i].get<int>(), 0, 99999999);
+    if (j.contains("items") && j["items"].is_array()) {
+        const json c{{"format", "dnd-toolbox-character"}, {"name", "Party stash"}, {"items", j["items"]}};
+        if (const auto tmp = characterFromJson(c.dump())) s.items = tmp->items;
+    }
+    for (auto& it : s.items) { // nothing in the stash is worn
+        it.equipped = it.attuned = false;
+        it.container.clear();
+    }
+    return s;
+}
+
+double partyStashWeight(const PartyStash& stash) {
+    double w = 0;
+    for (const auto& it : stash.items) w += it.weight * it.quantity;
+    return std::round(w * 100) / 100;
+}
+
+std::string partyStashPageJson(const PartyStash& stash) {
+    json items = json::array();
+    for (const auto& it : stash.items)
+        items.push_back({{"name", it.name},
+                         {"quantity", it.quantity},
+                         {"weight", it.weight},
+                         {"type", it.type},
+                         {"rarity", it.rarity},
+                         {"cost", it.cost},
+                         {"needsAttunement", it.needsAttunement},
+                         {"attunementNote", it.attunementNote},
+                         {"description", it.description},
+                         {"charges", it.charges},
+                         {"chargesUsed", it.chargesUsed}});
+    return json{{"coins", stash.coins}, {"weight", partyStashWeight(stash)}, {"items", items}}.dump();
+}
+
+bool isStashAction(const std::string& body) {
+    const json j = json::parse(body, nullptr, false);
+    if (!j.is_object() || !j.contains("op") || !j["op"].is_string()) return false;
+    const std::string op = j["op"].get<std::string>();
+    return op == "stashTake" || op == "stashPut" || op == "stashCoins";
+}
+
+PlayerActionResult applyStashAction(Character& c, PartyStash& stash, const std::string& body) {
+    const json j = json::parse(body, nullptr, false);
+    if (!j.is_object() || !j.contains("op") || !j["op"].is_string()) return {};
+    const std::string op = j["op"].get<std::string>();
+    PlayerActionResult r;
+    r.valid = true;
+    r.changed = true;
+    if (op == "stashTake") {
+        const int i = number(j, "index", -1);
+        if (i < 0 || static_cast<std::size_t>(i) >= stash.items.size()) return refuse("that item isn't in the stash");
+        CharacterItem& from = stash.items[static_cast<std::size_t>(i)];
+        if (j.contains("name") && j["name"].is_string() && j["name"].get<std::string>() != from.name)
+            return refuse("the stash changed: that item isn't there any more");
+        if (c.items.size() >= 1000) return refuse("your inventory is full");
+        const int n = std::clamp(number(j, "quantity", from.quantity), 1, from.quantity);
+        CharacterItem item = from;
+        item.quantity = n;
+        r.summary = "took " + some(n, from.name) + " from the party stash";
+        if (n >= from.quantity)
+            stash.items.erase(stash.items.begin() + i);
+        else
+            from.quantity -= n;
+        addTo(c.items, std::move(item));
+    } else if (op == "stashPut") {
+        const int i = number(j, "index", -1);
+        if (i < 0 || static_cast<std::size_t>(i) >= c.items.size()) return refuse("that item isn't in your inventory");
+        CharacterItem& from = c.items[static_cast<std::size_t>(i)];
+        if (j.contains("name") && j["name"].is_string() && j["name"].get<std::string>() != from.name)
+            return refuse("your inventory changed: that item isn't there any more");
+        if (std::any_of(c.items.begin(), c.items.end(), [&](const auto& x) { return x.container == from.name; }) &&
+            (containerRule(from) || from.capacity > 0))
+            return refuse("empty the " + from.name + " first");
+        if (stash.items.size() >= 1000) return refuse("the party stash is full");
+        const int n = std::clamp(number(j, "quantity", from.quantity), 1, from.quantity);
+        CharacterItem item = from;
+        item.quantity = n;
+        item.equipped = item.attuned = false;
+        item.container.clear();
+        item.spent = 0;
+        r.summary = "put " + some(n, from.name) + " in the party stash";
+        if (n >= from.quantity) {
+            for (auto& inf : c.infusions) // its infusion ends
+                if (inf.item == from.name) inf.item.clear();
+            c.items.erase(c.items.begin() + i);
+        } else {
+            from.quantity -= n;
+        }
+        addTo(stash.items, std::move(item));
+    } else if (op == "stashCoins") {
+        const int coin = number(j, "coin", -1), amount = std::clamp(number(j, "amount", 0), -99999999, 99999999);
+        if (coin < 0 || coin > 4 || amount == 0) return {};
+        const auto k = static_cast<std::size_t>(coin);
+        if (amount < 0) {
+            if (stash.coins[k] < -amount) return refuse("the party purse doesn't have that many");
+            stash.coins[k] += amount;
+            c.coins[k] = std::min(99999999, c.coins[k] - amount);
+            r.summary = "took " + std::to_string(-amount) + " " + kCoinNames[k] + " from the party purse";
+        } else {
+            std::string note;
+            if (!changeCoins(c.coins, coin, -amount, &note)) return refuse("you don't have enough coins");
+            stash.coins[k] = std::min(99999999, stash.coins[k] + amount);
+            r.summary = "put " + std::to_string(amount) + " " + kCoinNames[k] + " in the party purse" +
+                        (note.empty() ? "" : " (" + note + ")");
+        }
+    } else {
+        return {};
+    }
+    return r;
+}
+
+} // namespace dnd

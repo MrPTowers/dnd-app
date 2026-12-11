@@ -1,0 +1,42 @@
+#pragma once
+
+// The party stash (#223): the campaign's shared items and party purse, like D&D Beyond's Party Inventory.
+// Anyone in the party takes or puts items and coins (no DM approval); each move is a line in the party feed
+// and the DM's log. Its weight counts against no one.
+
+#include "core/character.h"
+#include "core/player_sheet.h"
+
+#include <array>
+#include <string>
+#include <vector>
+
+namespace dnd {
+
+struct PartyStash {
+    std::vector<CharacterItem> items;
+    std::array<int, 5> coins{}; // cp, sp, ep, gp, pp
+    bool operator==(const PartyStash& o) const;
+};
+
+// Stored as DnD Toolbox/Party stash.json: {"version":1,"coins":[cp,sp,ep,gp,pp],"items":[...]}, the items as a
+// character file has them.
+std::string partyStashToJson(const PartyStash& stash);
+PartyStash partyStashFromJson(const std::string& json);
+
+// The total weight (lb) of what's in it.
+double partyStashWeight(const PartyStash& stash);
+
+// For the player pages: {"coins":[...],"weight":12.5,"items":[{"name","quantity","weight","type","rarity",
+// "cost","needsAttunement","attunementNote","description","charges","chargesUsed"}]}.
+std::string partyStashPageJson(const PartyStash& stash);
+
+// A player's stash action (the "stash..." ops), on their character and the stash:
+//   {"op":"stashTake","index":2,"name":"Potion of Healing","quantity":1}  an item (some of a stack) to the character
+//   {"op":"stashPut","index":5,"quantity":1}                                one of the character's items into the stash
+//   {"op":"stashCoins","coin":3,"amount":-10}                               take (negative) or put (positive) coins
+// The item's name must match (the list may have changed since the page drew it). changed: both changed.
+bool isStashAction(const std::string& body);
+PlayerActionResult applyStashAction(Character& c, PartyStash& stash, const std::string& body);
+
+} // namespace dnd
