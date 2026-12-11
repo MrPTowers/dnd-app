@@ -486,17 +486,21 @@ void DrawCampaignHeader() {
         ScopedFont font(fonts().heading, 1.5f);
         ImGui::TextColored(p.accent, ICON_FA_BOOK_ATLAS);
         ImGui::SameLine();
-        ImGui::TextUnformatted(store.campaign->name().c_str());
+        ui::FitText(store.campaign->name());
     }
-    ImGui::TextColored(p.textMuted, "%s/DnD Toolbox", store.campaign->folder().c_str());
-    ImGui::SameLine();
+    // The folder, then Reload and Switch campaign, which go to the next line when the row is full; a folder path
+    // wider than the card ends in "...".
+    const std::string folder = store.campaign->folder() + "/DnD Toolbox";
+    ui::FitTextColored(p.textMuted, folder,
+                       std::min(ImGui::CalcTextSize(folder.c_str()).x, ImGui::GetContentRegionAvail().x));
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ROTATE "  Reload"));
     if (ImGui::SmallButton(ICON_FA_ROTATE "  Reload")) {
         store.reload();
         store.refreshVault();
         Toast("Reloaded from the vault", ToastKind::Info);
     }
     ui::Tooltip("Pick up changes made in Obsidian");
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFontSize() * 16);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
     if (ImGui::BeginCombo("##switch", ICON_FA_SHUFFLE "  Switch campaign")) {
         for (const auto& folder : store.campaignFolders)
