@@ -108,3 +108,33 @@ TEST(give_item_to_another_character) {
     r = dnd::applyGiveAction(leif, tenzin, R"({"op":"giveItem","index":0,"name":"Shield","to":"Tenzin"})");
     CHECK(!r.valid && !r.refusal.empty());
 }
+
+TEST(who_meets_an_attunement_requirement) {
+    dnd::Character wiz, pal;
+    wiz.classes.push_back({"Wizard", "", 5, 6, 0});
+    wiz.species = "High Elf";
+    wiz.alignment = "Chaotic Good";
+    wiz.spellcastingAbility = "int";
+    pal.classes.push_back({"Fighter", "Champion", 5, 10, 0});
+    pal.species = "Mountain Dwarf";
+    pal.alignment = "Lawful Evil";
+    CHECK(dnd::meetsAttunementNote(wiz, "by a wizard") && !dnd::meetsAttunementNote(pal, "by a wizard"));
+    CHECK(dnd::meetsAttunementNote(wiz, "by a sorcerer, warlock, or wizard"));
+    CHECK(dnd::meetsAttunementNote(wiz, "by a spellcaster") && !dnd::meetsAttunementNote(pal, "by a spellcaster"));
+    CHECK(dnd::meetsAttunementNote(pal, "by a dwarf") && !dnd::meetsAttunementNote(wiz, "by a dwarf"));
+    CHECK(dnd::meetsAttunementNote(wiz, "by an elf") && !dnd::meetsAttunementNote(pal, "by an elf"));
+    CHECK(dnd::meetsAttunementNote(wiz, "by a creature of non-evil alignment"));
+    CHECK(!dnd::meetsAttunementNote(pal, "by a creature of non-evil alignment"));
+    CHECK(!dnd::meetsAttunementNote(wiz, "by a cleric or paladin of good alignment"));
+    CHECK(dnd::meetsAttunementNote(pal, "") && dnd::meetsAttunementNote(pal, "by a creature with a Strength of 13"));
+    dnd::PartyStash st;
+    auto cloak = item("Robe of the Archmagi", 1, 4);
+    cloak.needsAttunement = true;
+    cloak.attunementNote = "by a sorcerer, warlock, or wizard";
+    st.items.push_back(cloak);
+    wiz.name = "Ilse";
+    pal.name = "Brom";
+    const auto j = nlohmann::json::parse(dnd::partyStashPageJson(st, {wiz, pal}));
+    CHECK(j["items"][0]["attuners"].size() == 1 && j["items"][0]["attuners"][0]["name"] == "Ilse" &&
+          j["items"][0]["attuners"][0]["free"] == 3);
+}

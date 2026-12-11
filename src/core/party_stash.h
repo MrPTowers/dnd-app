@@ -29,7 +29,15 @@ double partyStashWeight(const PartyStash& stash);
 
 // For the player pages: {"coins":[...],"weight":12.5,"items":[{"name","quantity","weight","type","rarity",
 // "cost","needsAttunement","attunementNote","description","charges","chargesUsed"}]}.
+// With the party (#386): each item that needs attunement also gets "attuners":[{"name":"Leif","free":2}], the members
+// who meet its requirement and their free attunement slots (of 3). Information only: nobody attunes in the stash.
 std::string partyStashPageJson(const PartyStash& stash);
+std::string partyStashPageJson(const PartyStash& stash, const std::vector<Character>& party);
+
+// Whether a character meets an attunement requirement ("by a wizard", "by a cleric or paladin of good alignment",
+// "by a spellcaster", "by a dwarf", "by a creature of non-evil alignment"): every kind named (class, species,
+// alignment, spellcaster) must match, any one of each kind. A requirement it can't read counts as met.
+bool meetsAttunementNote(const Character& c, const std::string& note);
 
 // A player's stash action (the "stash..." ops), on their character and the stash:
 //   {"op":"stashTake","index":2,"name":"Potion of Healing","quantity":1}  an item (some of a stack) to the character

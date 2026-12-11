@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 namespace dnd {
@@ -142,7 +143,65 @@ double partyStashWeight(const PartyStash& stash) {
     return std::round(w * 100) / 100;
 }
 
-std::string partyStashPageJson(const PartyStash& stash) {
+std::string partyStashPageJson(const PartyStash& stash) { return partyStashPageJson(stash, {}); }
+
+bool meetsAttunementNote(const Character& c, const std::string& note) {
+    std::string n = note;
+    for (auto& ch : n) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    const auto has = [](const std::string& text, const std::string& word) {
+        for (std::size_t at = text.find(word); at != std::string::npos; at = text.find(word, at + 1)) {
+            const bool startOk = at == 0 || !std::isalpha(static_cast<unsigned char>(text[at - 1]));
+            const std::size_t end = at + word.size();
+            // a plural ("elves" aside) still matches: "wizards"
+            const bool endOk = end >= text.size() || !std::isalpha(static_cast<unsigned char>(text[end])) ||
+                               (text[end] == 's' &&
+                                (end + 1 >= text.size() || !std::isalpha(static_cast<unsigned char>(text[end + 1]))));
+            if (startOk && endOk) return true;
+        }
+        return false;
+    };
+    std::string classes, species = c.species, align = c.alignment;
+    for (const auto& k : c.classes) classes += k.name + " " + k.subclass + " ";
+    for (auto* s : {&classes, &species, &align})
+        for (auto& ch : *s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    // Each kind the requirement names: does the character match any of it?
+    static const char* kClasses[] = {"artificer", "barbarian", "bard",  "cleric",   "druid",   "fighter", "monk",
+                                     "paladin",   "ranger",    "rogue", "sorcerer", "warlock", "wizard"};
+    static const char* kSpecies[] = {"aasimar", "dragonborn", "dwarf",    "elf",    "gnome",   "goliath", "halfling",
+                                     "human",   "orc",        "tiefling", "genasi", "firbolg", "tabaxi"};
+    bool named = false, ok = false;
+    for (const char* k : kClasses)
+        if (has(n, k)) {
+            named = true;
+            ok = ok || has(classes, k);
+        }
+    if (named && !ok) return false;
+    named = ok = false;
+    for (const char* k : kSpecies)
+        if (has(n, k)) {
+            named = true;
+            ok = ok || has(species, k) || (std::string(k) == "elf" && has(species, "elven"));
+        }
+    if (named && !ok) return false;
+    if (has(n, "spellcaster")) {
+        static const char* kCasters[] = {"artificer",       "bard",     "cleric",  "druid",  "paladin",
+                                         "ranger",          "sorcerer", "warlock", "wizard", "eldritch knight",
+                                         "arcane trickster"};
+        bool caster = !c.spellcastingAbility.empty();
+        for (const char* k : kCasters) caster = caster || has(classes, k);
+        if (!caster) return false;
+    }
+    for (const char* a : {"good", "evil", "lawful", "chaotic", "neutral"}) {
+        if (has(n, std::string("non-") + a)) {
+            if (has(align, a)) return false;
+        } else if (has(n, a) && !has(align, a)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string partyStashPageJson(const PartyStash& stash, const std::vector<Character>& party) {
     json items = json::array();
     for (const auto& it : stash.items)
         items.push_back({{"name", it.name},
@@ -156,6 +215,16 @@ std::string partyStashPageJson(const PartyStash& stash) {
                          {"description", it.description},
                          {"charges", it.charges},
                          {"chargesUsed", it.chargesUsed}});
+    for (std::size_t i = 0; i < stash.items.size() && !party.empty(); ++i) {
+        if (!stash.items[i].needsAttunement) continue;
+        json who = json::array();
+        for (const auto& c : party) {
+            if (!meetsAttunementNote(c, stash.items[i].attunementNote)) continue;
+            const auto attuned = std::count_if(c.items.begin(), c.items.end(), [](const auto& x) { return x.attuned; });
+            who.push_back({{"name", c.name}, {"free", std::max<long>(0, 3 - static_cast<long>(attuned))}});
+        }
+        items[i]["attuners"] = who;
+    }
     return json{{"coins", stash.coins}, {"weight", partyStashWeight(stash)}, {"items", items}}.dump();
 }
 

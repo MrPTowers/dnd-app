@@ -201,6 +201,12 @@ function stashCoins(sign) {
   const n = Math.floor(+document.getElementById('stashAmt').value || 0), k = +document.getElementById('stashCoin').value;
   if (n > 0) send({op:'stashCoins', coin:k, amount:sign * n});
 }
+// Who in the party could attune to a stash item (#386): those who meet its requirement, with free slots.
+function attunersLine(it) {
+  if (!Array.isArray(it.attuners)) return '';
+  if (!it.attuners.length) return '<br><span class="small" style="color:var(--warn)">No one in the party meets the requirement</span>';
+  return '<br><span class="small">Could attune: ' + it.attuners.map(a => esc(a.name) + ' <span class="muted">(' + (a.free ? a.free + ' free' : 'no free slot') + ')</span>').join(', ') + '</span>';
+}
 function partyInventory() {
   const st = sheet.stash;
   if (!st) return '';
@@ -218,7 +224,7 @@ function partyInventory() {
     const line = [it.type, it.rarity].filter(Boolean).join(', ');
     h += '<tr><td><button class="nm" onclick=\'showDetails("item", ' + esc(JSON.stringify(it.name)) + ')\'>' + esc(it.name) + '</button>' +
          (line ? '<br><span class="muted small">' + esc(line) + '</span>' : '') +
-         (it.needsAttunement ? '<br><span class="muted small" title="Nobody attunes to an item in the party stash">Requires attunement' + (it.attunementNote ? ' ' + esc(it.attunementNote) : '') + ': take it first</span>' : '') +
+         (it.needsAttunement ? '<br><span class="muted small" title="Nobody attunes to an item in the party stash">Requires attunement' + (it.attunementNote ? ' ' + esc(it.attunementNote) : '') + ': take it first</span>' + attunersLine(it) : '') +
          '</td><td>' + it.quantity + '</td><td>' + (it.weight ? (it.weight * it.quantity).toFixed(1).replace(/\.0$/, '') + ' lb' : '-') + '</td>' +
          '<td><button onclick="stashTake(' + i + ')">Take</button></td></tr>';
   });

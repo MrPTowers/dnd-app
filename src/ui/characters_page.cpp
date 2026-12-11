@@ -1005,8 +1005,8 @@ void CharactersTick() {
         if (!sheet.ownerJson.empty()) {
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "handouts", HandoutsPageJson(c.name));
             if (campaigns().active()) // the party stash (#223), shown in the Inventory tab
-                sheet.ownerJson =
-                    dnd::withJsonField(sheet.ownerJson, "stash", dnd::partyStashPageJson(campaigns().stash));
+                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "stash",
+                                                     dnd::partyStashPageJson(campaigns().stash, s.characters));
             // Reference collections shared with this character (everyone's come with the Player View).
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "collections", CollectionsPageJson(c.name));
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "suggestedDetails", suggestedDetailsFor(s, c).dump());
