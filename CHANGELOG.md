@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.0 - 2026-12-11
+
+Release: **Text size and accessibility** (#404).
+- Ctrl + / Ctrl - zoom the whole app from 80% to 150%, and Ctrl 0 resets it; the zoom replaces Text size (#406).
+- The player page has an Aa panel with four text sizes, saved per device (#407).
+- Reduce motion in the app and on the page; the page follows the device's setting (#408).
+- Nothing relies on color alone anymore: HP stripes, dice marks, link icons and token shapes (#409).
+- A colorblind-safe palette in the app and on the page (#410).
+
 ## 0.51.5 - 2026-12-11
 
 - **Colorblind-safe colors.** A new switch in Settings (under the theme) and in the player page's Aa panel turns good, warning and bad into blue, yellow and vermillion instead of green, amber and red, on top of any theme. That covers HP bars, dice highlights, relationship kinds, health rings, and success and error messages. As decided, it's one palette for everyone, the Okabe-Ito colors made for the common red-green kinds of colorblindness, with deeper shades on the light theme. The blue used for "info" (temporary HP, campaign events) becomes reddish purple so it doesn't clash with the new blue for good. On the page it's saved per device. (#410)
