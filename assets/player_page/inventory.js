@@ -154,13 +154,62 @@ function inventory(c) {
          ' <button onclick="send({op:\'item\', index:' + i + ', quantity:' + (it.quantity + 1) + '})">+</button></td>' +
          (c.trackAmmo && it.spent > 1 ? ' <button title="' + it.spent + ' used since the last recovery" onclick="send({op:\'recoverAmmo\', index:' + i + '})">Recover ' + Math.floor(it.spent / 2) + '</button>' : '') + '</td>' +
          '<td><input type="checkbox" ' + (it.equipped ? 'checked' : '') + ' onchange="send({op:\'item\', index:' + i + ', equipped:this.checked})"></td>' +
-         '<td><button class="link muted" title="Remove" onclick=\'if (confirm("Remove " + ' + esc(JSON.stringify(it.name)) + ' + "?")) send({op:"removeItem", index:' + i + '})\'>×</button></td></tr>';
+         '<td style="white-space:nowrap">' + (sheet.stash ? '<button class="link muted" title="Put it in the party stash" onclick="stashPut(' + i + ')">' + ICON_STASH + '</button> ' : '') +
+         '<button class="link muted" title="Remove" onclick=\'if (confirm("Remove " + ' + esc(JSON.stringify(it.name)) + ' + "?")) send({op:"removeItem", index:' + i + '})\'>×</button></td></tr>';
   });
   h += '</table>';
   }
   h += '<div class="row" style="margin-top:8px"><input id="newItem" class="grow" placeholder="Add an item"><button onclick="addItem()">Add</button></div>';
   h += '<label class="muted small"><input type="checkbox" ' + (c.trackAmmo ? 'checked' : '') + ' onchange="send({op:\'trackAmmo\', on:this.checked})"> Track ammunition (attack rolls use arrows, bolts and bullets)</label>';
-  return h;
+  return h + partyInventory();
+}
+
+// ---- The party stash (#384), like D&D Beyond's Party Inventory: under your own items, the party purse with Take /
+// Put, and the shared items with Take. Its weight counts against no one. Nobody attunes to an item in the stash:
+// take it first.
+const ICON_STASH = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" style="vertical-align:-2px"><path fill="currentColor" d="M9 3h6l-1.5 3h-3zM7 8h10c2 2 4 5 4 8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5c0-3 2-6 4-8z"/></svg>';
+// How many of a stack: all of one, else asked (all by default).
+function howMany(it, verb) {
+  if (it.quantity <= 1) return 1;
+  const v = prompt(verb + ' how many ' + it.name + '? (1 to ' + it.quantity + ')', String(it.quantity));
+  if (v === null) return 0;
+  const n = Math.floor(+v);
+  return n >= 1 && n <= it.quantity ? n : 0;
+}
+function stashPut(i) {
+  const it = sheet.character.items[i]; if (!it) return;
+  const n = howMany(it, 'Put'); if (n) send({op:'stashPut', index:i, name:it.name, quantity:n});
+}
+function stashTake(i) {
+  const it = (sheet.stash.items || [])[i]; if (!it) return;
+  const n = howMany(it, 'Take'); if (n) send({op:'stashTake', index:i, name:it.name, quantity:n});
+}
+function stashCoins(sign) {
+  const n = Math.floor(+document.getElementById('stashAmt').value || 0), k = +document.getElementById('stashCoin').value;
+  if (n > 0) send({op:'stashCoins', coin:k, amount:sign * n});
+}
+function partyInventory() {
+  const st = sheet.stash;
+  if (!st) return '';
+  const names = ['CP','SP','EP','GP','PP'];
+  const purse = names.map((n, i) => st.coins[i] ? st.coins[i] + ' ' + n.toLowerCase() : '').filter(Boolean).reverse().join(', ');
+  let h = '<h2 style="margin-top:18px">Party Inventory <span class="muted small">' + (+st.weight || 0).toFixed(1).replace(/\.0$/, '') + ' lb, counts against no one</span></h2>';
+  h += '<p class="small"><b>Party purse:</b> ' + (purse || '<span class="muted">empty</span>') + '</p>' +
+       '<div class="row small"><input id="stashAmt" type="number" min="1" value="1" style="width:5em" inputmode="numeric"><select id="stashCoin">' +
+       names.map((n, i) => '<option value="' + i + '"' + (i === 3 ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>' +
+       '<button onclick="stashCoins(-1)" title="From the party purse to you">Take</button><button onclick="stashCoins(1)" title="From you to the party purse (breaks larger coins when needed)">Put</button></div>';
+  const items = st.items || [];
+  if (!items.length) return h + '<p class="muted small">No items. Put one in with the ' + ICON_STASH + ' button on your items.</p>';
+  h += '<table><tr><th>Item</th><th>Qty</th><th>Weight</th><th></th></tr>';
+  items.forEach((it, i) => {
+    const line = [it.type, it.rarity].filter(Boolean).join(', ');
+    h += '<tr><td><button class="nm" onclick=\'showDetails("item", ' + esc(JSON.stringify(it.name)) + ')\'>' + esc(it.name) + '</button>' +
+         (line ? '<br><span class="muted small">' + esc(line) + '</span>' : '') +
+         (it.needsAttunement ? '<br><span class="muted small" title="Nobody attunes to an item in the party stash">Requires attunement' + (it.attunementNote ? ' ' + esc(it.attunementNote) : '') + ': take it first</span>' : '') +
+         '</td><td>' + it.quantity + '</td><td>' + (it.weight ? (it.weight * it.quantity).toFixed(1).replace(/\.0$/, '') + ' lb' : '-') + '</td>' +
+         '<td><button onclick="stashTake(' + i + ')">Take</button></td></tr>';
+  });
+  return h + '</table>';
 }
 // Carried weight (core carriedWeight): everything except what's inside a weightless container, at any depth.
 function carriedWeight(c) {
