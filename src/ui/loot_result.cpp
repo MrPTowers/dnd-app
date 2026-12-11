@@ -333,6 +333,10 @@ void DrawMagicItems(ToolContext& ctx, LootPageState& s, dnd::LootResult& r) {
             if (ui::IconButton(ICON_FA_SHUFFLE, ("Another " + item.variant + " (different base item)").c_str()))
                 dnd::rerollVariant(item, *ctx.data.data.items, ctx.rng);
         }
+        if (campaigns().active()) { // to a character or the party stash (#383)
+            ImGui::SameLine();
+            DrawGiveMenu("give", item.name, 1, item.edition());
+        }
         ImGui::PopID();
     }
 }
@@ -408,6 +412,22 @@ void DrawReceipt(ToolContext& ctx, LootPageState& s) {
             ui::Tooltip(s.splitDone ? "These coins were already given out"
                                     : "Give each character an even share of the coins");
             DrawSplitCoins(s, r);
+            // Or all of them to the party purse (#383).
+            ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_SACK_DOLLAR "  To party purse").x +
+                             ImGui::GetStyle().FramePadding.x * 2);
+            ImGui::BeginDisabled(s.splitDone);
+            if (ui::Button(ICON_FA_SACK_DOLLAR "  To party purse")) {
+                static const char* kKeys[] = {"cp", "sp", "ep", "gp", "pp"};
+                std::array<int, 5> coins{};
+                for (std::size_t k = 0; k < 5; ++k)
+                    if (const auto it = r.coins.find(kKeys[k]); it != r.coins.end()) coins[k] = it->second;
+                if (AddToPartyPurse(coins)) {
+                    s.splitDone = true;
+                    Toast("The coins went to the party purse", ToastKind::Success);
+                }
+            }
+            ImGui::EndDisabled();
+            ui::Tooltip("Put all of these coins in the party stash's purse");
         }
         ImGui::SameLine();
         if (ui::Button(ICON_FA_BOOK_ATLAS "  Add to loot log")) {
