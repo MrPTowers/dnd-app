@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.6 - 2026-12-11
+
+- The Loot page's preset row wraps to a new line when it is full, so "Reset to DMG defaults" no longer runs off the edge at 150%. (#419)
+
 ## 0.52.5 - 2026-12-11
 
 - The Homebrew page's source row (name, short form, Rename, Import..., Export...) wraps to a new line when it is full. At 150% in a small window, Import and Export used to run off the edge. (#418)
