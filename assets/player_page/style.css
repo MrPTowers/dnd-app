@@ -135,7 +135,8 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
 @media (max-width:560px) {
   main { padding:8px 10px 7em; }
   .abil { grid-template-columns:repeat(3, 1fr); }
-  .tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  /* Sideways only (#373): overflow-x alone lets the bar scroll a few pixels up and down too. */
+  .tabs { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
   .tabs button { flex:none; }
   .sheethead .tools { margin-left:0; }
   .mini { display:flex; position:sticky; top:0; z-index:3; gap:10px; align-items:center; background:var(--bg); padding:6px 0;
@@ -209,8 +210,9 @@ table.spells button { padding:6px 9px; }
 @media (max-width:560px) {
   table { display:block; overflow-x:auto; }
   button, select, input:not([type=checkbox]):not([type=radio]) { min-height:34px; }
-  .shown { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
+  .shown { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
   .shown button { flex:none; }
+  .shown::-webkit-scrollbar, .tabs::-webkit-scrollbar { display:none; }
   .row { flex-wrap:wrap; }
   .card { padding:10px; }
   h1 { font-size:1.4em; }

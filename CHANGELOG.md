@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.17 - 2026-12-10
+
+- Player page on phones: the top bar (Dice, Table, the characters, Rolls) and the sheet's tab bar now scroll only sideways. Before, they could also be nudged up and down a little. Swiping along a bar no longer drags the page sideways either, and the scrollbar stays hidden in Safari too. (#373)
+
 ## 0.47.16 - 2026-12-10
 
 - Feats now change the numbers on the sheet, in the DM app and on the player page (#372):
