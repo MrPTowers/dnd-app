@@ -60,9 +60,16 @@ void DrawChangelog(const std::vector<dnd::ChangelogEntry>& entries); // version 
 void ShowWhatsNew();                                                 // open it for the current version (screenshots)
 void DrawCampaignPage(ToolContext& ctx);
 void DrawCharactersPage(ToolContext& ctx);
-void OpenCharacterSheet(const std::string& name);           // shown the next time the Characters page draws
-void AskForPcNote(const std::string& name);                 // a new character: offer to create or link its PC note
-std::vector<std::string> CampaignCharacterNames();          // the active campaign's characters
+void OpenCharacterSheet(const std::string& name);  // shown the next time the Characters page draws
+void AskForPcNote(const std::string& name);        // a new character: offer to create or link its PC note
+std::vector<std::string> CampaignCharacterNames(); // the active campaign's characters
+std::vector<std::string> CampaignPlayerNames();    // those with a player link
+void RepublishPlayerPages();                       // send the player pages again soon
+// Whispers (#391): the DM's inbox, a floating window opened from the top bar's envelope.
+bool& WhispersOpen();
+void DrawWhispersWindow();
+void WhisperArrived(const std::string& character, const std::string& text); // a toast, and the badge
+void OpenWhisperThread(const std::string& character);
 std::string CharacterPortraitPath(const std::string& name); // "" when the character has none
 // What the encounter needs from a character's sheet: AC with effects, the Wild Shape form ("" = none)
 // and its companions. nullopt when there's no such character.

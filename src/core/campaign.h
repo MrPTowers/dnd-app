@@ -16,6 +16,7 @@
 #include "core/macros.h"
 #include "core/party_stash.h"
 #include "core/storage.h"
+#include "core/whispers.h"
 
 #include <array>
 #include <optional>
@@ -193,6 +194,8 @@ public:
     // The party stash ("Party stash.json", core/party_stash.h)
     PartyStash loadPartyStash() const;
     bool savePartyStash(const PartyStash& stash, std::string* error = nullptr) const;
+    Whispers loadWhispers() const; // "Whispers.json" (#391)
+    bool saveWhispers(const Whispers& whispers, std::string* error = nullptr) const;
 
 private:
     void migratePartyNotes() const;

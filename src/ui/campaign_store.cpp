@@ -77,6 +77,7 @@ void CampaignStore::close() {
     lootLog.clear();
     handouts.clear();
     stash = {};
+    whispers = {};
     ++generation;
 }
 
@@ -89,6 +90,7 @@ void CampaignStore::reload() {
     lootLog = campaign->loadLootLog();
     handouts = campaign->loadHandouts();
     stash = campaign->loadPartyStash();
+    whispers = campaign->loadWhispers();
     ++generation;
 }
 
@@ -199,6 +201,45 @@ bool SavePartyStash() {
     std::string error;
     if (c.campaign->savePartyStash(c.stash, &error)) return true;
     Toast("Couldn't save the party stash: " + error, ToastKind::Error);
+    return false;
+}
+
+bool SaveWhispers() {
+    auto& c = campaigns();
+    if (!c.active()) return false;
+    // Today's session note, when there is one: the whispers not written yet go under "### Whispers".
+    std::vector<std::size_t> fresh;
+    for (std::size_t i = 0; i < c.whispers.list.size(); ++i)
+        if (!c.whispers.list[i].inNote) fresh.push_back(i);
+    if (!fresh.empty() && !c.sessionGroup.empty() && vaultStore().ready()) {
+        for (const auto& s : CampaignSessions()) {
+            if (s.date != dnd::todayDate() && s.title != dnd::todayDate()) continue;
+            const std::string path = vaultStore().index().absolutePath(s.path);
+            const auto text = dnd::readFile(path);
+            if (!text) break;
+            const std::time_t now = std::time(nullptr);
+            std::tm local{}, utc{};
+#ifdef _WIN32
+            localtime_s(&local, &now);
+            gmtime_s(&utc, &now);
+#else
+            localtime_r(&now, &local);
+            gmtime_r(&now, &utc);
+#endif
+            utc.tm_isdst = local.tm_isdst;
+            const int offset = static_cast<int>(std::difftime(std::mktime(&local), std::mktime(&utc)) / 60);
+            std::vector<std::string> lines;
+            for (std::size_t i : fresh) lines.push_back(dnd::whisperNoteLine(c.whispers.list[i], offset));
+            if (dnd::writeFileAtomic(path, dnd::addWhisperLines(*text, lines), nullptr)) {
+                for (std::size_t i : fresh) c.whispers.list[i].inNote = true;
+                vaultStore().refreshSoon();
+            }
+            break;
+        }
+    }
+    std::string error;
+    if (c.campaign->saveWhispers(c.whispers, &error)) return true;
+    Toast("Couldn't save the whispers: " + error, ToastKind::Error);
     return false;
 }
 

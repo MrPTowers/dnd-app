@@ -17,6 +17,7 @@ struct CampaignStore {
     std::vector<dnd::LootLogEntry> lootLog;
     std::vector<dnd::Handout> handouts; // revealed to players (handouts.cpp)
     dnd::PartyStash stash;              // the party's shared items and purse (#223)
+    dnd::Whispers whispers;             // private DM <-> player chats (#391)
 
     // Vault-level information (refreshed with refreshVault()).
     std::vector<std::string> campaignFolders;
@@ -65,6 +66,9 @@ std::string LayoutFolder(const std::string& kind);
 bool AddLootToLog(const std::string& title, const std::vector<std::string>& lines);
 // Saves the party stash (campaigns().stash); false + toast on failure.
 bool SavePartyStash();
+// Saves the whispers, and writes the ones not in a note yet to today's session note (hidden, under "### Whispers")
+// when there is one; quietly, without a toast.
+bool SaveWhispers();
 
 // ---- Session notes (need the vault index) ----
 std::vector<dnd::SessionNote> CampaignSessions(); // oldest first

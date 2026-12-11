@@ -730,6 +730,15 @@ bool Campaign::savePartyStash(const PartyStash& stash, std::string* error) const
     return writeFileAtomic(join(dataDir(), "Party stash.json"), partyStashToJson(stash), error);
 }
 
+Whispers Campaign::loadWhispers() const {
+    const auto text = readFile(join(dataDir(), "Whispers.json"));
+    return text ? whispersFromJson(*text) : Whispers{};
+}
+
+bool Campaign::saveWhispers(const Whispers& whispers, std::string* error) const {
+    return writeFileAtomic(join(dataDir(), "Whispers.json"), whispersToJson(whispers), error);
+}
+
 bool Campaign::appendLoot(const std::string& date, const std::string& title, const std::vector<std::string>& lines,
                           std::string* error) const {
     const std::string path = join(dataDir(), "Loot Log.md");

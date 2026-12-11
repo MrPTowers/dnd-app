@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.48.3 LANGUAGES CXX)
+project(DND-App VERSION 0.48.4 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -85,6 +85,7 @@ add_library(dnd_core STATIC
     src/core/shortcuts.cpp
     src/core/handout.cpp
     src/core/party_stash.cpp
+    src/core/whispers.cpp
     src/core/cr_calc.cpp
     src/core/symbiote_link.cpp
     src/core/talespire_follow.cpp
@@ -283,6 +284,7 @@ if(DND_BUILD_APP)
     src/ui/characters_roll_feed.cpp
     src/ui/characters_spells.cpp
     src/ui/characters_stash.cpp
+    src/ui/whispers_window.cpp
         src/ui/reference_books.cpp
         src/ui/reference_collections.cpp
         src/ui/reference_view.cpp
@@ -409,6 +411,7 @@ if(DND_BUILD_TESTS)
         tests/test_shortcuts.cpp
         tests/test_handout.cpp
         tests/test_party_stash.cpp
+        tests/test_whispers.cpp
         tests/test_cr_calc.cpp
     tests/test_symbiote_link.cpp
     tests/test_talespire_follow.cpp
