@@ -851,6 +851,10 @@ PlayerActionResult applyAction(Character& c, const std::string& body) {
         if (n == c.exhaustion) return unchanged();
         c.exhaustion = n;
         r.summary = n == 0 ? "is no longer exhausted" : "has exhaustion " + std::to_string(n);
+    } else if (op == "dismissConcentrationSave") { // the page's notice closed (#390)
+        if (c.concentrationSaveDc == 0) return unchanged();
+        c.concentrationSaveDc = 0;
+        r.changed = true;
     } else if (op == "concentrate") { // "" ends it
         const std::string name = text(j, "name", 120);
         if (name == c.concentration) return unchanged();

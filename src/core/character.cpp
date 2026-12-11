@@ -461,6 +461,7 @@ std::vector<std::string> passTime(Character& c, int rounds) {
 void endConcentration(Character& c) {
     const std::string spell = c.concentration;
     c.concentration.clear();
+    c.concentrationSaveDc = 0;
     if (spell.empty()) return;
     c.effects.erase(std::remove_if(c.effects.begin(), c.effects.end(),
                                    [&spell](const CharacterEffect& e) { return e.concentration && e.name == spell; }),
@@ -469,6 +470,8 @@ void endConcentration(Character& c) {
 
 int damageCharacter(Character& c, int amount) {
     amount = std::max(0, amount);
+    // Concentrating: a CON save, DC max(10, half the damage) up to 30 (#390). A new hit replaces the old DC.
+    if (amount > 0 && !c.concentration.empty()) c.concentrationSaveDc = std::clamp(amount / 2, 10, 30);
     const int absorbed = std::min(c.tempHp, amount);
     c.tempHp -= absorbed;
     amount -= absorbed;

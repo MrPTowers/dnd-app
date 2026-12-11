@@ -258,6 +258,7 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"maxHp", c.maxHp},
         {"maxHpChange", c.maxHpChange},
         {"concentration", c.concentration},
+        {"concentrationSaveDc", c.concentrationSaveDc},
         {"exhaustion", c.exhaustion},
         {"trackAmmo", c.trackAmmo},
         {"hp", c.hp},

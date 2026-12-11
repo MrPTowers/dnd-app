@@ -286,6 +286,7 @@ std::string characterToJson(const Character& c) {
     j["maxHp"] = c.maxHp;
     if (c.maxHpChange != 0) j["maxHpChange"] = c.maxHpChange;
     if (!c.concentration.empty()) j["concentration"] = c.concentration;
+    if (c.concentrationSaveDc > 0) j["concentrationSaveDc"] = c.concentrationSaveDc;
     if (c.exhaustion > 0) j["exhaustion"] = c.exhaustion;
     if (c.trackAmmo) j["trackAmmo"] = true;
     if (!c.diceColor.empty()) j["diceColor"] = c.diceColor;
@@ -485,6 +486,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
 
     read(j, "maxHpChange", c.maxHpChange);
     read(j, "concentration", c.concentration);
+    read(j, "concentrationSaveDc", c.concentrationSaveDc);
     read(j, "exhaustion", c.exhaustion);
     read(j, "trackAmmo", c.trackAmmo);
     read(j, "diceColor", c.diceColor);

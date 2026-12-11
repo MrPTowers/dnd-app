@@ -268,7 +268,16 @@ function turnAlert(names) {
 function soundButton() {
   return '<button class="link" title="' + (turnSound ? 'Mute the your-turn chime' : 'Turn the your-turn chime on') + '" onclick="setTurnSound(' + !turnSound + ')">' + (turnSound ? '🔔' : '🔕') + '</button>';
 }
-function turnBanner() {
+// The concentration save notice (#390): after a hit while concentrating, the DC to keep it. Only a notice; the player
+// rolls however they like. It stays until dismissed or concentration ends; a new hit replaces the DC.
+function concentrationBanner() {
+  return mine().map(m => m.sheet.character).filter(c => c.concentrationSaveDc > 0 && c.concentration).map(c =>
+    '<div class="card yourturn row conc"><span class="grow">' + (mine().length > 1 ? esc(c.name) + ': ' : '') +
+    'Make a <b>DC ' + c.concentrationSaveDc + ' Constitution save</b> to keep concentrating on ' + esc(c.concentration) + '</span>' +
+    '<button class="link" title="Dismiss" onclick="send({op:\'dismissConcentrationSave\'})">×</button></div>').join('');
+}
+function turnBanner() { return concentrationBanner() + combatBanner(); }
+function combatBanner() {
   if (!view || !view.entries) return '';
   const names = mine().map(m => m.sheet.character.name);
   turnAlert(names);
