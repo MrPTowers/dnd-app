@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.48.1 - 2026-12-11
+
+- **Quick Tools fit their space:**
+  - **Shops:** the controls row (shop kind, settlement, edition, Stock the shop, Clear) wraps to a new line when it runs out of room, instead of pushing Clear past the edge.
+  - **Shopkeeper line:** it is now one sentence that wraps (name, ancestry and gender, then trait, voice and quirk), all in the muted color, instead of three pieces on one line that ran off the edge.
+  - **Stock table:** an item's source tag ("2014 DMG") ends in "..." with the full text on hover when the name leaves no room.
+- The overflow check no longer counts a floating window's close button as sticking out when the window has a scrollbar (it flagged the Loot tab's Item card, whose content fits). (#388)
+
 ## 0.48.0 - 2026-12-11
 
 Release: **Shared party inventory** (#223). The campaign gets a party stash, like D&D Beyond's Party Inventory: shared items and a party purse, kept with the campaign (#381). In the DM app it's a card on the Characters page's Party overview, with Split to share out the purse (#382). Loot and shop items go to a character or to the stash, and loot coins go to the purse (#383). On the player page it's the end of the Inventory tab, with Take and Put (#384), and it works on the cloud pages too, even while the app is closed (#385). Stash items show who could attune to them, but nobody attunes in the stash (#386). Players and the DM can give an item straight to another party member (#387).
