@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.4 - 2026-12-11
+
+- On the Encounter page, the add bar switches to two rows when the window is too narrow (or zoomed in) for one: the name, NPC/PC and Add first, then Init mod, HP, AC and Quantity. Before, the name box was squeezed to nothing and Add ran off the edge. The buttons under it, and Roll initiative / Start combat, wrap to a new line when the row is full. (#417)
+
 ## 0.52.3 - 2026-12-11
 
 - The character sheet fits a narrow window or a high zoom. When the sheet would get narrower than 30 em, the character list on the left gives way (down to 10 em), and its buttons end in "..." with the full text on hover. In the sheet's header, when even the icon-only tools don't fit, they wrap to a second row and the header grows to hold it. HP bars with -5/-1/+1/+5 buttons shrink to leave room for the buttons, which go under the bar when there's still no room. Before, at 150% in a small window, the tools and the HP buttons ran off the right edge. (#416)
