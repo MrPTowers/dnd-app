@@ -61,6 +61,7 @@ struct MusicUsage {
     int playCount(const std::string& name) const;
     void recordPlay(const std::string& name);
     bool togglePin(const std::string& name); // true if now pinned, false if unpinned
+    void forget(const std::string& name);    // out of Frequently used: unpinned, plays back to 0 (#370)
 };
 
 // Reads and writes one vault's entry inside a JSON map of vault path -> usage.

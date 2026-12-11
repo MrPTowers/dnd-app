@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.14 - 2026-12-10
+
+- Music: right-click a track in **Frequently used** and choose **Remove from Frequently used** to take it out of that section. This unpins it and resets its play count, so it doesn't come straight back. It stays in your Music note and in its mood below. Plain Remove still takes it out of the note. (#370)
+
 ## 0.47.13 - 2026-12-10
 
 - Fixed: in Reference, after opening an entry from Quick reference, the other Reference tabs couldn't be clicked. The page kept steering back to Quick reference until something else reset it. Now the other tabs work right away. Opening a Quick reference topic from a link or with Back also opens its section and scrolls to it. (#369)
