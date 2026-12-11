@@ -157,6 +157,9 @@ body.diceopen #diceBtn, body:not(.canroll) #dice, body:not(.canroll) #diceBtn { 
 .seg button.on { background:var(--accent); color:var(--onaccent); }
 .order .card.current { outline:2px solid var(--accent); }
 .yourturn { border:2px solid var(--accent); font-weight:600; text-align:center; }
+h2 .monster { font:inherit; text-transform:inherit; letter-spacing:inherit; color:inherit; }
+.forms { max-height:360px; overflow:auto; margin-top:6px; }
+.forms .form { border-top:1px solid var(--line); padding:4px 0; }
 .offline-banner { border:2px solid var(--warn); color:var(--warn); font-weight:600; text-align:center; }
 .shown .install { margin-left:auto; }
 .install-help p { margin:4px 0 8px; }

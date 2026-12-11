@@ -734,4 +734,54 @@ std::vector<TextSegment> monsterTextSegments(const std::string& text) {
     return out;
 }
 
+std::string monsterStatBlockMarkdown(const Monster& m) {
+    const auto mod = [](int score) {
+        const int v = static_cast<int>(std::floor((score - 10) / 2.0));
+        return (v >= 0 ? "+" : "") + std::to_string(v);
+    };
+    std::string out = "*" + m.sizeType + (m.alignment.empty() ? "" : ", " + m.alignment) + "*\n\n";
+    std::vector<std::string> lines;
+    lines.push_back("**Armor Class** " + std::to_string(m.armorClass) +
+                    (m.armorNote.empty() ? "" : " (" + monsterPlainText(m.armorNote) + ")"));
+    lines.push_back("**Hit Points** " + std::to_string(m.hitPoints) +
+                    (m.hitDice.empty() ? "" : " (" + m.hitDice + ")"));
+    lines.push_back("**Speed** " + m.speed);
+    for (const auto& l : lines) out += l + "\n";
+    out += "\n| STR | DEX | CON | INT | WIS | CHA |\n|---|---|---|---|---|---|\n|";
+    for (int score : m.stats) out += " " + std::to_string(score) + " (" + mod(score) + ") |";
+    out += "\n\n";
+    lines.clear();
+    const auto add = [&lines](const std::string& name, const std::string& text) {
+        if (!text.empty()) lines.push_back("**" + name + "** " + monsterPlainText(text));
+    };
+    add("Saving Throws", m.saves);
+    add("Skills", m.skills);
+    add("Damage Vulnerabilities", m.vulnerableText);
+    add("Damage Resistances", m.resistText);
+    add("Damage Immunities", m.immuneText);
+    add("Condition Immunities", m.conditionImmune);
+    add("Senses",
+        (m.senses.empty() ? "" : m.senses + ", ") + "passive Perception " + std::to_string(m.passivePerception));
+    add("Languages", m.languages.empty() ? "-" : m.languages);
+    add("Challenge", m.challenge + (m.xp > 0 ? " (" + std::to_string(m.xp) + " XP)" : ""));
+    for (const auto& l : lines) out += l + "\n";
+    const auto section = [&out](const char* title, const std::vector<MonsterFeature>& features) {
+        if (features.empty()) return;
+        if (title) out += std::string("\n### ") + title + "\n";
+        for (const auto& f : features) {
+            out += "\n";
+            for (std::size_t i = 0; i < f.text.size(); ++i)
+                out += (i == 0 ? "**" + monsterPlainText(f.name) + ".** " : std::string()) +
+                       monsterPlainText(f.text[i]) + "\n\n";
+            if (f.text.empty()) out += "**" + monsterPlainText(f.name) + ".**\n\n";
+        }
+    };
+    section(nullptr, m.traits);
+    section("Actions", m.actions);
+    section("Bonus Actions", m.bonusActions);
+    section("Reactions", m.reactions);
+    section("Legendary Actions", m.legendary);
+    return out;
+}
+
 } // namespace dnd

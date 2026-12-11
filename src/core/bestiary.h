@@ -86,5 +86,8 @@ struct TextSegment {
 std::vector<TextSegment> monsterTextSegments(const std::string& text);
 // The segments' text joined: "Fire Breath {@recharge 5}" -> "Fire Breath (Recharge 5-6)".
 std::string monsterPlainText(const std::string& text);
+// The full stat block as markdown (the player page's details panel, #360): type, AC, HP, speed, the ability table,
+// saves to challenge, then traits, actions, bonus actions, reactions and legendary actions.
+std::string monsterStatBlockMarkdown(const Monster& m);
 
 } // namespace dnd

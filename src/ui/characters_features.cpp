@@ -178,8 +178,42 @@ void DrawAddCompanion(SheetState& s, dnd::Character& c) {
     ImGui::EndPopup();
 }
 
+// A monster's stat block in a popup (#360), opened with OpenStatBlock(id) from a name or an info button.
+void StatBlockPopup(ToolContext& ctx, const char* id, const std::string& key, const std::string& who) {
+    const dnd::Monster* m = key.empty() ? nullptr : FindMonster(key);
+    if (!m) return;
+    const float em = ImGui::GetFontSize();
+    ImGui::SetNextWindowSizeConstraints(ImVec2(em * 22, 0), ImVec2(em * 30, em * 34));
+    if (ImGui::BeginPopup(id)) {
+        ImGui::PushFont(nullptr, em * 1.15f);
+        ui::FitText(m->name.c_str());
+        ImGui::PopFont();
+        DrawMonsterCard(ctx, *m, who);
+        ImGui::EndPopup();
+    }
+}
+
+// A name that opens its monster's stat block (accent text, hand cursor); plain text without a stat block.
+void MonsterName(ToolContext& ctx, const std::string& name, const std::string& key, const std::string& who,
+                 const char* id, float fontScale = 1.0f) {
+    const Palette& p = palette();
+    const bool known = !key.empty() && FindMonster(key);
+    if (fontScale != 1.0f) ImGui::PushFont(nullptr, ImGui::GetFontSize() * fontScale);
+    if (known) ImGui::PushStyleColor(ImGuiCol_Text, p.accent);
+    ImGui::TextUnformatted(name.c_str());
+    if (known) ImGui::PopStyleColor();
+    if (fontScale != 1.0f) ImGui::PopFont();
+    if (!known) return;
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        ui::Tooltip("See its stat block");
+    }
+    if (ImGui::IsItemClicked()) ImGui::OpenPopup(id);
+    StatBlockPopup(ctx, id, key, who);
+}
+
 // Wild Shape (Druids): the beasts allowed now, searched; the form shows on the HP card with Revert.
-void DrawWildShape(SheetState& s, dnd::Character& c) {
+void DrawWildShape(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     const Palette& p = palette();
     bool druid = false;
     for (const auto& k : c.classes) druid = druid || dnd::toLower(k.name) == "druid";
@@ -187,8 +221,12 @@ void DrawWildShape(SheetState& s, dnd::Character& c) {
     ui::SectionLabel("Wild Shape");
     if (c.wildShape) {
         const auto& w = *c.wildShape;
-        ImGui::Text(ICON_FA_PAW " %s   " ICON_FA_SHIELD_HALVED " %d   %s   STR %d DEX %d CON %d", w.name.c_str(),
-                    w.armorClass, w.speed.c_str(), w.physical[0], w.physical[1], w.physical[2]);
+        ImGui::TextUnformatted(ICON_FA_PAW);
+        ImGui::SameLine();
+        MonsterName(ctx, w.name, w.monster, c.name + " (" + w.name + ")", "ws_statblock");
+        ImGui::SameLine();
+        ImGui::Text("  " ICON_FA_SHIELD_HALVED " %d   %s   STR %d DEX %d CON %d", w.armorClass, w.speed.c_str(),
+                    w.physical[0], w.physical[1], w.physical[2]);
         if (w.ownHp) ImGui::TextColored(p.textMuted, "Form HP %d / %d (damage past 0 carries over)", w.hp, w.maxHp);
         if (ui::Button("Revert")) {
             dnd::endWildShape(c);
@@ -206,8 +244,16 @@ void DrawWildShape(SheetState& s, dnd::Character& c) {
     for (const dnd::Monster* m : MonstersForEdition()) {
         if (dnd::toLower(m->name).find(q) == std::string::npos) continue;
         std::string why;
-        if (!dnd::canWildShapeInto(c, *m, &why)) {
-            if (dnd::toLower(m->sizeType).find("beast") == std::string::npos) continue;
+        const bool allowed = dnd::canWildShapeInto(c, *m, &why);
+        if (!allowed && dnd::toLower(m->sizeType).find("beast") == std::string::npos) continue;
+        // The beast's stat block before choosing (#360).
+        ImGui::PushID(m->key().c_str());
+        if (ui::SmallIconButton(ICON_FA_CIRCLE_INFO, "##wsinfo")) ImGui::OpenPopup("ws_form_statblock");
+        ui::Tooltip("See its stat block");
+        StatBlockPopup(ctx, "ws_form_statblock", m->key(), m->name);
+        ImGui::PopID();
+        ImGui::SameLine();
+        if (!allowed) {
             ImGui::TextDisabled("%s (CR %s): %s", m->name.c_str(), m->challenge.c_str(), why.c_str());
         } else if (ui::Selectable((ICON_FA_PAW " " + m->name + "  (CR " + m->challenge + ", AC " +
                                    std::to_string(m->armorClass) + ", " + std::to_string(m->hitPoints) + " HP, " +
@@ -230,7 +276,7 @@ void DrawWildShape(SheetState& s, dnd::Character& c) {
 void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
-    DrawWildShape(s, c);
+    DrawWildShape(s, c, ctx);
     if (c.companions.empty())
         ui::WrapText(p.textMuted, "No companions. Familiars, beast companions, summons and mounts go here.");
     int remove = -1;
@@ -242,9 +288,7 @@ void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
             RollToHistory(formula, kPage, RollTarget::Default, std::string(who).append(": ").append(what));
         };
         ImGui::Spacing();
-        ImGui::PushFont(nullptr, em * 1.15f);
-        ImGui::TextUnformatted(m.name.c_str());
-        ImGui::PopFont();
+        MonsterName(ctx, m.name, m.monster, who, "companion_statblock", 1.15f);
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "%s   " ICON_FA_SHIELD_HALVED " %d   %s", m.kind.c_str(), m.armorClass,
                            m.speed.c_str());

@@ -152,3 +152,18 @@ TEST(bestiary_edition_field) {
     CHECK(n && n->edition == "one" && !dnd::monsterInEdition(*n, 2014) && dnd::monsterInEdition(*n, 2024));
     CHECK(o && dnd::monsterInEdition(*o, 2014));
 }
+
+TEST(bestiary_stat_block_markdown) {
+    const auto monsters = dnd::parseBestiary({kMM});
+    const std::string md = dnd::monsterStatBlockMarkdown(*find(monsters, "Goblin"));
+    CHECK(md.rfind("*Small humanoid (goblinoid), neutral evil*", 0) == 0);
+    CHECK(md.find("**Armor Class** 15 (leather armor, shield)") != std::string::npos);
+    CHECK(md.find("**Hit Points** 7 (2d6)") != std::string::npos &&
+          md.find("| 8 (-1) | 14 (+2) |") != std::string::npos);
+    CHECK(md.find("**Senses** darkvision 60 ft., passive Perception 9") != std::string::npos);
+    CHECK(md.find("**Challenge** 1/4 (50 XP)") != std::string::npos);
+    CHECK(md.find("**Nimble Escape.** The goblin can take the Disengage action.") != std::string::npos);
+    CHECK(md.find("### Actions") != std::string::npos &&
+          md.find("**Scimitar.** Melee Weapon Attack: +4 to hit") != std::string::npos);
+    CHECK(md.find("### Reactions") == std::string::npos);
+}
