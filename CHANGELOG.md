@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.12 - 2026-12-10
+
+- On the player page, the Actions tab's All filter now lists every limited-use resource, like D&D Beyond. Resources that no action card shows (a Soulknife's Psychic Whispers and Recovery, for example) appear under **More limited uses**, with their pips, after Other. Saved rolls get their own section at the end, as in the DM app (#367). The Other filter still lists the saved rolls in its own section, and Limited use is unchanged. (#368)
+
 ## 0.47.11 - 2026-12-10
 
 - In the DM app's character view, the Actions tab now lists the limited-use resources ("More limited uses") above the Saved rolls, which come last. With the Other filter, Saved rolls still show. (#367)

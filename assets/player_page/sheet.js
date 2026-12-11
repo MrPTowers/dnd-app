@@ -561,23 +561,30 @@ function actions(c) {
     }
     if (kind === 3) h += '<div class="item small"><b>Opportunity Attack</b> <span class="muted">When a creature you can see leaves your reach, make one melee attack against it.</span></div>';
   }
-  // Other: limited-use features with no action of their own, custom actions, and the saved rolls.
+  // A resource no feature card showed: its name, rest and pips.
+  const resourceRow = (r, i) => '<div class="row item"><span class="grow"><b>' + esc(r.name) + '</b> <span class="muted small">' + (r.shortRest ? 'short rest' : 'long rest') + '</span></span>' +
+                                pips(r.max, r.used, {op:'resource', index:i}) + '</div>';
+  const rolls = () => c.customRolls.map(r => '<div class="row item"><span class="grow">' + esc(r.name) + '</span>' + rollBox(r.formula, r.name, r.formula) + '</div>').join('');
+  // Other: limited-use features with no action of their own and custom actions (Other alone: the saved rolls too).
   if (f === 0 || f === 5) {
     const others = c.features.map((x, i) => [x, i]).filter(([x]) => !x.activation && (featureResource(c, x) >= 0 || x.source === 'Custom'));
-    if (others.length || c.customRolls.length) {
+    if (others.length || (f === 5 && c.customRolls.length)) {
       h += '<h2>Other</h2>';
       for (const [x, i] of others) h += card(x, i);
-      for (const r of c.customRolls) h += '<div class="row item"><span class="grow">' + esc(r.name) + '</span>' + rollBox(r.formula, r.name, r.formula) + '</div>';
+      if (f === 5) h += rolls();
     } else if (f === 5) h += '<p class="muted">Nothing else. Save rolls in the Dice sidebar.</p>';
+  }
+  // All lists every limited-use resource, like D&D Beyond (#368): the ones no feature above showed, then the
+  // saved rolls last (as in the DM app, #367).
+  if (f === 0) {
+    const more = c.resources.map((r, i) => [r, i]).filter(([, i]) => !used.has(i));
+    if (more.length) h += '<h2>More limited uses</h2>' + more.map(([r, i]) => resourceRow(r, i)).join('');
+    if (c.customRolls.length) h += '<h2>Saved rolls</h2>' + rolls();
   }
   if (f === 6) {
     const feats = c.features.map((x, i) => [x, i]).filter(([x]) => featureResource(c, x) >= 0);
     for (const [x, i] of feats) h += card(x, i);
-    c.resources.forEach((r, i) => {
-      if (used.has(i)) return;
-      h += '<div class="row item"><span class="grow"><b>' + esc(r.name) + '</b> <span class="muted small">' + (r.shortRest ? 'short rest' : 'long rest') + '</span></span>' +
-           pips(r.max, r.used, {op:'resource', index:i}) + '</div>';
-    });
+    c.resources.forEach((r, i) => { if (!used.has(i)) h += resourceRow(r, i); });
     if (!c.resources.length) h += '<p class="muted">No limited-use features.</p>';
   }
   return h;
