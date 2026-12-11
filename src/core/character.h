@@ -355,10 +355,11 @@ struct Character {
     int skillLevel(const std::string& skill) const; // 0, 1 or 2
     int skillHalf(const std::string& skill) const;  // without proficiency: 0, 1 half (down) or 2 half (up)
     int skillBonus(const std::string& skill) const;
-    int initiative() const;
-    int passivePerception() const;
-    int spellAttackBonus() const; // proficiency + spellcasting ability modifier
-    int spellSaveDc() const;      // 8 + spellAttackBonus()
+    int initiative() const;           // with Alert (#372) unless an override (an import) already has it
+    int passivePerception() const;    // with Observant (2014) unless an override already has it
+    int passiveInvestigation() const; // 10 + Investigation, with Observant (2014)
+    int spellAttackBonus() const;     // proficiency + spellcasting ability modifier
+    int spellSaveDc() const;          // 8 + spellAttackBonus()
 };
 
 // Active effects. The armor class and speed with them; a roll's formula with their terms and
@@ -430,6 +431,16 @@ std::string spellCasterKind(const Character& c, const CharacterSpell& spell);
 // How many spells a 2014 prepared caster prepares: ability mod + level (Paladin half, rounded down;
 // Artificer half, rounded up), at least 1.
 int preparedSpellCount(const std::string& className, int classLevel, int abilityModifier);
+
+// Feats that change numbers on the sheet (#372). The character has a feature named `feat` ("Spell Sniper").
+bool hasFeat(const Character& c, const std::string& feat);
+// Alert: +5 initiative (2014) or + proficiency bonus (2024).
+int featInitiativeBonus(const Character& c);
+// Observant (2014): +5 passive Perception and Investigation.
+int featPassiveBonus(const Character& c);
+// A spell's range with Spell Sniper, for spells with a spell attack and a range in feet: doubled (2014) or
+// 60 ft more (2024, ranges of 10 ft or more). "120 feet" -> "240 feet"; anything else unchanged.
+std::string spellRangeWithFeats(const Character& c, const std::string& range, bool attack);
 // Artificer infusions: {known, infused items at once} by Artificer level (2: 4/2 ... 18: 12/6); {0, 0} without.
 std::pair<int, int> infusionLimits(const Character& c);
 // The weight the character carries: every item except what's inside a weightless container (at any depth),

@@ -1463,6 +1463,7 @@ function builderCharacter(c) {
   out.alignment = det.alignment; out.notes = det.notes; out.portrait = det.portrait;
   if (k && (k.start || {}).spellcastingAbility) out.spellcastingAbility = k.start.spellcastingAbility;
   else if (si.spellAbility) out.spellcastingAbility = si.spellAbility;
+  featNumbers(null, out); // Tough, Mobile / Speedy (#372)
   return out;
 }
 function builderStepBody(c, step) {
@@ -1638,7 +1639,9 @@ async function finishLevelUp() {
   for (const r of newResources(info)) c.resources.push(r);
   for (const [n, l] of levelUpChoices(info)) if (lvl.spells.has(n)) c.spells.push({name:n, level:l, prepared:true, alwaysPrepared:false, source:info.name, notes:''});
   c.slotsMax = lvl.slots.slice(); c.pactSlots = lvl.pactSlots; c.pactLevel = lvl.pactLevel;
-  const gain = lvl.hp + Math.max(0, conGain);
+  const hpBefore = c.maxHp;
+  featNumbers(info.c, c); // Tough: 2 more per level (and 2 per level when it's the new feat), Mobile / Speedy (#372)
+  const gain = lvl.hp + Math.max(0, conGain) + Math.max(0, c.maxHp - hpBefore);
   const e = JSON.parse(editedPart(c));
   for (const k of Object.keys(e.skills)) if (!e.skills[k]) delete e.skills[k];
   lvl = null; render(); window.scrollTo(0, 0);

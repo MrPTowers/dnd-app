@@ -749,7 +749,7 @@ void DrawSenses(SheetState& s, const dnd::Character& c, float width) {
     const Palette& p = palette();
     ui::BeginCard("senses", nullptr, nullptr, 0.0f, width);
     const std::pair<const char*, int> rows[] = {{"PASSIVE PERCEPTION", c.passivePerception()},
-                                                {"PASSIVE INVESTIGATION", 10 + c.skillBonus("Investigation")},
+                                                {"PASSIVE INVESTIGATION", c.passiveInvestigation()},
                                                 {"PASSIVE INSIGHT", 10 + c.skillBonus("Insight")}};
     const float em = ImGui::GetFontSize(), rowHeight = em * 1.8f, box = em * 2.4f;
     for (const auto& [name, value] : rows) {

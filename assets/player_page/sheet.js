@@ -608,7 +608,7 @@ function features(c) {
 // Senses, like D&D Beyond: the three passive scores in boxes, then darkvision and the like.
 function sensesCard(c, d) {
   const rows = [['Passive Perception', d.passivePerception, 'Passive Perception'], ['Passive Insight', 10 + d.skills[6].bonus, 'Skill:Insight'],
-                ['Passive Investigation', 10 + d.skills[8].bonus, 'Skill:Investigation']];
+                ['Passive Investigation', d.passiveInvestigation, 'Skill:Investigation']];
   return '<div class="card senses"><h2 style="margin-top:0">Senses</h2>' +
     rows.map(([label, v, rule]) => '<button class="sense" onclick="showDetails(\'rule\', \'' + rule + '\')"><b class="box">' + v + '</b><span class="fit">' + label.toUpperCase() + '</span></button>').join('') +
     '<div class="small' + (c.senses && c.senses.length ? '' : ' muted') + '" style="margin-top:6px">' +

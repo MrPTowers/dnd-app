@@ -276,6 +276,10 @@ TEST(player_sheet_json_spell_and_feature_details) {
     CHECK(s["attack"] == true && s["save"].get<std::string>().empty() && s["dice"] == "1d10" && s["activation"] == 1);
     const auto& f = j["character"]["features"][0];
     CHECK(f["activation"] == 1 && f["group"] == 0);
+    // Spell Sniper doubles an attack spell's range on the page (#372).
+    c.features.push_back({"Spell Sniper", "Feat", ""});
+    const auto sniper = nlohmann::json::parse(dnd::playerSheetJson(c, {{"Fire Bolt", text}}, {}));
+    CHECK(sniper["character"]["spells"][0]["range"] == "240 feet");
 }
 
 TEST(player_sheet_portraits_json) {

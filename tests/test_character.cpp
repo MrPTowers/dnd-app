@@ -724,3 +724,33 @@ TEST(feature_for_attack) {
     CHECK(dnd::featureForAttack(c, "Fist of Unbroken Air") == &c.features[2]);
     CHECK(dnd::featureForAttack(c, "Longsword") == nullptr);
 }
+
+// Feats that change numbers on the sheet (#372).
+TEST(feats_change_sheet_numbers) {
+    dnd::Character c;
+    c.edition = 2014;
+    c.abilities = {10, 14, 10, 10, 12, 10};
+    c.classes.push_back({"Wizard", "", 5, 6, 0});
+    CHECK(c.initiative() == 2 && c.passivePerception() == 11 && c.passiveInvestigation() == 10);
+    CHECK(dnd::spellRangeWithFeats(c, "120 feet", true) == "120 feet");
+    c.features.push_back({"Spell Sniper", "Feat", ""});
+    c.features.push_back({"Alert", "Feat", ""});
+    c.features.push_back({"Observant", "Feat", ""});
+    // 2014: range doubled for attack spells only, initiative +5, passives +5.
+    CHECK(dnd::spellRangeWithFeats(c, "120 feet", true) == "240 feet");
+    CHECK(dnd::spellRangeWithFeats(c, "120 feet", false) == "120 feet");
+    CHECK(dnd::spellRangeWithFeats(c, "Touch", true) == "Touch");
+    CHECK(dnd::spellRangeWithFeats(c, "Self (15-foot cone)", true) == "Self (15-foot cone)");
+    CHECK(c.initiative() == 7 && c.passivePerception() == 16 && c.passiveInvestigation() == 15);
+    // An import's override already has them.
+    c.initiativeOverride = 7;
+    c.passivePerceptionOverride = 16;
+    CHECK(c.initiative() == 7 && c.passivePerception() == 16);
+    c.initiativeOverride.reset();
+    c.passivePerceptionOverride.reset();
+    // 2024: 60 ft more (10 ft or more), initiative + proficiency, no passive bonus.
+    c.edition = 2024;
+    CHECK(dnd::spellRangeWithFeats(c, "120 feet", true) == "180 feet");
+    CHECK(dnd::spellRangeWithFeats(c, "5 feet", true) == "5 feet");
+    CHECK(c.initiative() == 2 + 3 && c.passivePerception() == 11);
+}
