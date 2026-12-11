@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.48.6 - 2026-12-11
+
+- Whispers work on the cloud player pages too. While the DM's app is open, a player's whisper goes through the cloud to the app's inbox, and the DM's answers come back on the next update, the same as on LAN. As you chose, there's no queueing while the app is closed: the page's box is disabled with a note saying so, the thread stays readable, and the cloud refuses a whisper sent anyway with the same explanation. Whispers never appear in the party feed. The app updates the cloud worker to version 32 by itself. (#393)
+
 ## 0.48.5 - 2026-12-11
 
 - Players get their side of **whispers**. Their player page has a **Whispers** tab at the top, showing "(1 new)" when the DM has written and they haven't looked yet. Opening it shows the private thread with the DM, styled like a chat: the DM's lines on the left with a gold edge, theirs on the right with "seen" once the DM has read them. A box at the bottom sends a new one (Enter works, up to 500 characters). A draft being typed survives the page's live updates. As decided, there's no player-to-player whispering, and nobody else's page gets the thread. It works on LAN pages and in the player Symbiote, which shows the same page. When the DM's app is closed the box is disabled, as you chose for the cloud pages (next, #393). (#392)

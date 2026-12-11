@@ -538,6 +538,23 @@ test('join by invite: short link, join page, requests for the app', async () => 
   assert.equal((await top('/j/XYZ789')).status, 404);
 });
 
+test('whispers reach the app while it is online, and are off while it is away (#393)', async () => {
+  const party = objects.get('campaign1234');
+  party.appSeen = 0; // away
+  let r = await (await post('/c/tok1/action', { op: 'whisper', text: 'psst' })).json();
+  assert.equal(r.ok, false);
+  assert.match(r.error, /whispers are off/);
+  const before = (await (await post('/api/pull', { ack: 0 }, 'key123')).json()).actions.length;
+  party.appSeen = Date.now(); // back
+  r = await (await post('/c/tok1/action', { op: 'whisper', text: 'psst' })).json();
+  assert.equal(r.ok, true);
+  const pulled = (await (await post('/api/pull', { ack: 0 }, 'key123')).json()).actions;
+  assert.equal(pulled.length, before + 1);
+  assert.equal(JSON.parse(pulled[pulled.length - 1].body).text, 'psst');
+  assert.ok(!pulled[pulled.length - 1].offline);
+  assert.ok(!(await (await call('/c/tok1/live.json')).json()).feed.some(x => /psst/.test(x.text))); // private
+});
+
 // The player actions shared with the app's tests (tests/fixtures/player_actions.json, run by dnd_tests too): the
 // worker's applyAction must do what core applyPlayerAction does (#324).
 test('player actions match the app (shared fixture)', async () => {

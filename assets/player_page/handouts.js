@@ -88,7 +88,7 @@ function sendOwn(a) { const keep = own; own = mine().length > 0; send(a); own = 
 let whisperReadAt = -1;
 function whispersPage() {
   const w = myWhispers() || [];
-  if (unreadWhispers() && whisperReadAt !== w.length) { whisperReadAt = w.length; sendOwn({op:'whisperRead'}); }
+  if (unreadWhispers() && appOnline && whisperReadAt !== w.length) { whisperReadAt = w.length; sendOwn({op:'whisperRead'}); }
   let h = '<h2>Whispers with the DM</h2><p class="muted small">Only you and the DM see these.</p><div class="whispers" id="whisperList">';
   if (!w.length) h += '<p class="muted small">Nothing yet. Ask the DM something privately.</p>';
   w.forEach(x => h += '<div class="wh ' + (x.fromDm ? 'dm' : 'me') + '"><span class="small muted">' + (x.fromDm ? 'DM' : 'You') + ' · ' + whisperTime(x.time) +
