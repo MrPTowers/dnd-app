@@ -102,7 +102,7 @@ void DrawInviteButton(SheetState& s) {
     const std::string label = std::string(ICON_FA_ENVELOPE_OPEN_TEXT "  Invite players") +
                               (pending > 0 ? " (" + std::to_string(pending) + ")" : "") + "###invite_players";
     if (pending > 0) ImGui::PushStyleColor(ImGuiCol_Text, palette().warning);
-    if (ui::Button(label.c_str(), ImVec2(-1, 0))) s.inviteOpen = true;
+    if (ui::FitButton(label.c_str())) s.inviteOpen = true;
     if (pending > 0) ImGui::PopStyleColor();
     ui::Tooltip(pending > 0 ? "Players are waiting for you to let them in"
                             : "One code or link for the whole campaign: players join and pick or build a character");

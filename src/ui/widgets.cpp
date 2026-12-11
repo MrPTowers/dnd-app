@@ -726,6 +726,11 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons, 
         std::snprintf(label, sizeof(label), "%d / %d +%d", hp, maxHp, tempHp);
     else
         std::snprintf(label, sizeof(label), "%d / %d", hp, maxHp);
+    // The quick buttons' row: a gap after the bar, four buttons 2 em wide, 2 px apart. Short of room the bar gives way
+    // (down to 6 em), then the buttons go under it.
+    const float em = ImGui::GetFontSize();
+    const float buttonsWidth = em * 0.6f + em * 2.0f * 4 + 2.0f * 3;
+    if (quickButtons) barWidth = std::max(std::min(barWidth, ImGui::GetContentRegionAvail().x - buttonsWidth), em * 6);
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, WithAlpha(p.background, 0.8f));
     ImGui::ProgressBar(fraction, ImVec2(barWidth, ImGui::GetFrameHeight()), "");
@@ -771,7 +776,10 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons, 
     const int steps[] = {-5, -1, 1, 5};
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 0));
     for (int step : steps) {
-        ImGui::SameLine(0, step == steps[0] ? ImGui::GetFontSize() * 0.6f : 2.0f); // a gap after the bar
+        if (step == steps[0])
+            FlowSameLine(buttonsWidth - em * 0.6f, em * 0.6f); // a gap after the bar
+        else
+            ImGui::SameLine(0, 2.0f);
         char text[8];
         std::snprintf(text, sizeof(text), "%+d", step);
         ImGui::PushStyleColor(ImGuiCol_Text, step < 0 ? p.danger : p.success);
