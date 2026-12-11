@@ -1,7 +1,30 @@
 #include "core/pdf.h"
 
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <sstream>
+
+// stb's zlib compressor for pictures (static: the app has its own copy of stb_image_write).
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wshadow"
+#pragma GCC diagnostic ignored "-Wcast-qual"
+#pragma GCC diagnostic ignored "-Wold-style-cast"
+#pragma GCC diagnostic ignored "-Wuseless-cast"
+#pragma GCC diagnostic ignored "-Wdouble-promotion"
+#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+#endif
+#include <stb_image_write.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 namespace dnd {
 
@@ -117,23 +140,46 @@ std::string& PdfDocument::page() {
 
 void PdfDocument::text(double x, double y, const std::string& utf8, double size, bool bold, double gray) {
     page() += number(gray) + " g BT /" + std::string(bold ? "F2 " : "F1 ") + number(size) + " Tf " + number(x) + " " +
-              number(kHeight - y) + " Td (" + escapePdf(toWinAnsi(utf8)) + ") Tj ET\n";
+              number(height_ - y) + " Td (" + escapePdf(toWinAnsi(utf8)) + ") Tj ET\n";
 }
 
 void PdfDocument::line(double x1, double y1, double x2, double y2, double width, double gray) {
-    page() += number(gray) + " G " + number(width) + " w " + number(x1) + " " + number(kHeight - y1) + " m " +
-              number(x2) + " " + number(kHeight - y2) + " l S\n";
+    page() += number(gray) + " G " + number(width) + " w " + number(x1) + " " + number(height_ - y1) + " m " +
+              number(x2) + " " + number(height_ - y2) + " l S\n";
 }
 
 void PdfDocument::box(double x, double y, double w, double h, double width, double gray) {
-    page() += number(gray) + " G " + number(width) + " w " + number(x) + " " + number(kHeight - y - h) + " " +
+    page() += number(gray) + " G " + number(width) + " w " + number(x) + " " + number(height_ - y - h) + " " +
               number(w) + " " + number(h) + " re S\n";
 }
 
 void PdfDocument::fill(double x, double y, double w, double h, double gray) {
-    page() += number(gray) + " g " + number(x) + " " + number(kHeight - y - h) + " " + number(w) + " " + number(h) +
+    page() += number(gray) + " g " + number(x) + " " + number(height_ - y - h) + " " + number(w) + " " + number(h) +
               " re f\n";
 }
+
+int PdfDocument::addImage(int width, int height, const std::string& rgb) {
+    if (width <= 0 || height <= 0 || rgb.size() != static_cast<std::size_t>(width) * height * 3) return -1;
+    int length = 0;
+    unsigned char* z = stbi_zlib_compress(reinterpret_cast<unsigned char*>(const_cast<char*>(rgb.data())),
+                                          static_cast<int>(rgb.size()), &length, 6);
+    if (!z) return -1;
+    images_.push_back({width, height, std::string(reinterpret_cast<char*>(z), static_cast<std::size_t>(length))});
+    STBIW_FREE(z);
+    return static_cast<int>(images_.size()) - 1;
+}
+
+void PdfDocument::drawImage(int image, double x, double y, double w, double h) {
+    if (image < 0 || image >= static_cast<int>(images_.size())) return;
+    page() += "q " + number(w) + " 0 0 " + number(h) + " " + number(x) + " " + number(height_ - y - h) + " cm /Im" +
+              std::to_string(image) + " Do Q\n";
+}
+
+void PdfDocument::clipBegin(double x, double y, double w, double h) {
+    page() += "q " + number(x) + " " + number(height_ - y - h) + " " + number(w) + " " + number(h) + " re W n\n";
+}
+
+void PdfDocument::clipEnd() { page() += "Q\n"; }
 
 std::string PdfDocument::bytes() const {
     std::vector<std::string> objects;
@@ -144,13 +190,23 @@ std::string PdfDocument::bytes() const {
     objects.push_back("<< /Type /Pages /Kids [" + kids + "] /Count " + std::to_string(n) + " >>");
     objects.push_back("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
     objects.push_back("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+    // Pictures come after the pages: object 5 + 2n + k.
+    std::string xobjects;
+    for (std::size_t k = 0; k < images_.size(); ++k)
+        xobjects += "/Im" + std::to_string(k) + " " + std::to_string(5 + 2 * n + k) + " 0 R ";
+    const std::string resources = "<< /Font << /F1 3 0 R /F2 4 0 R >>" +
+                                  (xobjects.empty() ? std::string() : " /XObject << " + xobjects + ">>") + " >>";
     for (std::size_t i = 0; i < n; ++i) {
         const std::string content = pages_.empty() ? std::string() : pages_[i];
-        objects.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R "
-                          "/F2 4 0 R >> >> /Contents " +
-                          std::to_string(6 + 2 * i) + " 0 R >>");
+        objects.push_back("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + number(width_) + " " + number(height_) +
+                          "] /Resources " + resources + " /Contents " + std::to_string(6 + 2 * i) + " 0 R >>");
         objects.push_back("<< /Length " + std::to_string(content.size()) + " >>\nstream\n" + content + "endstream");
     }
+    for (const auto& im : images_)
+        objects.push_back("<< /Type /XObject /Subtype /Image /Width " + std::to_string(im.width) + " /Height " +
+                          std::to_string(im.height) +
+                          " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length " +
+                          std::to_string(im.data.size()) + " >>\nstream\n" + im.data + "\nendstream");
     std::string out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
     std::vector<std::size_t> offsets;
     for (std::size_t i = 0; i < objects.size(); ++i) {

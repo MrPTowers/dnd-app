@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.3 - 2026-12-10
+
+- The Encounter battle map prints at **1-inch squares** for the table: **Print...** on the map's toolbar makes a PDF tiled across Letter or A4 pages, with the margin you pick (a quarter inch to an inch) and crop marks if you want them. The panel says how many pages it takes before you save. (#336)
+- Each page holds whole squares centred on the paper, so you cut on grid lines. The map, its grid lines and a page label (rows by letter, columns by number: A1, A2 ... B1) print; tokens and fog don't. (#336)
+- The first sheet shows how the pages fit together over a small copy of the map, with a 1-inch square to check that the printer didn't scale it (print at 100%, "Actual size"). (#336)
+- The picture is stored once in the PDF and scaled down to at most 150 pixels an inch, which keeps big Dungeondraft maps manageable. (#336)
+
 ## 0.47.2 - 2026-12-06
 
 - The Encounter battle map imports **Universal VTT** files (`.dd2vtt` from Dungeondraft, `.uvtt` and `.df2vtt` from other map makers). The map's picture is saved with the campaign in `DnD Toolbox/Maps/<name>.png` (or `.webp` / `.jpg`, whatever the file holds), and the grid comes from the file (its cell size and offset), so there's nothing to fit by hand. Walls, doors and lights in the file are ignored until the battle map has dynamic lighting. (#335)

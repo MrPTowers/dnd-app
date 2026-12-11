@@ -15,5 +15,7 @@ struct Texture {
 // Loads an image file (PNG, JPEG, GIF, BMP...) into an OpenGL texture, cached by path and
 // reloaded if the file changes. Returns an invalid texture if it can't be decoded.
 Texture LoadTexture(const std::string& path);
+// Decodes an image file (the same formats, WebP included) to RGBA pixels, 4 bytes each, rows top to bottom.
+bool LoadImagePixels(const std::string& path, int& width, int& height, std::string& rgba);
 
 } // namespace MyApp
