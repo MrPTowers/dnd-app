@@ -69,6 +69,9 @@ void BeginPanel(const char* id, const ImVec2& size, ImGuiChildFlags flags = 0, I
 void EndPanel(bool highlight = false);
 // The app's panel frame: an octagon (corners cut by `cut`) filled and outlined.
 void DrawFrame(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 fill, ImU32 line, float cut);
+// The frame style DrawFrame uses (#426; core/themes.h frames(), "" = chamfered). Set by PushLook for a sheet.
+void SetFrameStyle(const std::string& id);
+const std::string& FrameStyle();
 // The frame colors for a panel on the current theme.
 ImU32 FrameFill();
 ImU32 FrameLine();
@@ -120,6 +123,8 @@ float SegmentedControlWidth(const char* const labels[], int count); // its natur
 // The theme library (#424) as tiles, each drawn in its own colors; they wrap to new rows. `noneLabel` adds a first
 // tile meaning "no theme" (an empty id). Returns true when `id` changed.
 bool ThemeSwatches(const char* strId, std::string& id, const char* noneLabel = nullptr);
+// The frame styles (#426) as tiles, each drawn in its frame. Returns true when `id` changed.
+bool FrameSwatches(const char* strId, std::string& id);
 
 // ---- Display ---------------------------------------------------------------------------
 // Large number that animates (counts up) when it changes. scale multiplies the base font size.

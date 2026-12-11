@@ -1176,6 +1176,41 @@
     }
    ],
    "expect": null
+  },
+  {
+   "name": "look keeps the frame when a step leaves it out",
+   "steps": [
+    {
+     "op": "look",
+     "theme": "",
+     "accent": "",
+     "background": "",
+     "frame": "gilded"
+    },
+    {
+     "op": "look",
+     "theme": "forest",
+     "accent": "",
+     "background": ""
+    }
+   ],
+   "expect": {
+    "look.frame": "gilded",
+    "look.theme": "forest"
+   }
+  },
+  {
+   "name": "look refuses a frame that isn't an id",
+   "steps": [
+    {
+     "op": "look",
+     "theme": "",
+     "accent": "",
+     "background": "",
+     "frame": "Gold!"
+    }
+   ],
+   "expect": null
   }
  ]
 }

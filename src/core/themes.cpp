@@ -73,6 +73,27 @@ const ThemeDef& themeOrDefault(const std::string& id) {
     return t ? *t : themes().front();
 }
 
+const std::vector<FrameDef>& frames() {
+    static const std::vector<FrameDef> list = {
+        {"", "Chamfered"},    {"rounded", "Rounded"}, {"square", "Square"},   {"double", "Double line"},
+        {"gilded", "Gilded"}, {"ornate", "Ornate"},   {"notched", "Notched"}, {"bracket", "Corner brackets"},
+        {"stone", "Stone"},   {"scroll", "Scroll"},   {"runic", "Runic"},     {"minimal", "Minimal"},
+    };
+    return list;
+}
+
+const FrameDef* findFrame(const std::string& id) {
+    for (const auto& f : frames())
+        if (id == f.id) return &f;
+    return nullptr;
+}
+
+std::string framesJson() {
+    nlohmann::json list = nlohmann::json::array();
+    for (const auto& f : frames()) list.push_back({{"id", f.id}, {"name", f.name}});
+    return list.dump();
+}
+
 std::uint32_t mixColor(std::uint32_t a, std::uint32_t b, double t) {
     std::uint32_t out = 0;
     for (int shift = 16; shift >= 0; shift -= 8) {

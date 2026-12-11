@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.53.3 - 2026-12-11
+
+- **Frame styles.** A character's look can now give the sheet's boxes one of 12 frames:
+  - **Chamfered** (today's cut corners, still the default), Rounded, Square and Minimal (no outline).
+  - Double line, **Gilded** (a thick accent edge) and Ornate (accent dots in the corners).
+  - Notched, Corner brackets, Stone, Scroll (accent rods along the top and bottom) and Runic (a dashed inner line).
+
+  Pick one in the **Look** card on the player page, or in the sheet header's palette button for the DM. Each tile is drawn in its own frame. The frames are drawn with code, with no images, both on the page and in the app. The frame shows wherever the character's look does: their page, the Symbiote, and the DM's sheet for that character. The shield-shaped AC box keeps its shape. (#426)
+
 ## 0.53.2 - 2026-12-11
 
 - **A look for each character.** Players can give their sheet its own theme and colors, saved with the character, so it follows them to any device and the TaleSpire Symbiote:

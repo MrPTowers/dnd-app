@@ -231,12 +231,102 @@ void HelpMarker(const char* text) {
     Tooltip(text);
 }
 
+namespace {
+std::string g_frameStyle; // the frame style (#426) for what's drawn now: "" = chamfered
+void chamfer(ImVec2 (&pts)[8], ImVec2 a, ImVec2 b, float cut) {
+    const ImVec2 out[8] = {{a.x + cut, a.y}, {b.x - cut, a.y}, {b.x, a.y + cut}, {b.x, b.y - cut},
+                           {b.x - cut, b.y}, {a.x + cut, b.y}, {a.x, b.y - cut}, {a.x, a.y + cut}};
+    std::copy(std::begin(out), std::end(out), std::begin(pts));
+}
+} // namespace
+
+void SetFrameStyle(const std::string& id) { g_frameStyle = id; }
+const std::string& FrameStyle() { return g_frameStyle; }
+
 void DrawFrame(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 line, float cut) {
     cut = std::min({cut, (b.x - a.x) / 3, (b.y - a.y) / 3});
-    const ImVec2 pts[8] = {{a.x + cut, a.y}, {b.x - cut, a.y}, {b.x, a.y + cut}, {b.x, b.y - cut},
-                           {b.x - cut, b.y}, {a.x + cut, b.y}, {a.x, b.y - cut}, {a.x, a.y + cut}};
-    if (fill & IM_COL32_A_MASK) draw->AddConvexPolyFilled(pts, 8, fill);
-    if (line & IM_COL32_A_MASK) draw->AddPolyline(pts, 8, line, ImDrawFlags_Closed, 1.0f);
+    const std::string& f = g_frameStyle;
+    const bool hasFill = (fill & IM_COL32_A_MASK) != 0, hasLine = (line & IM_COL32_A_MASK) != 0;
+    const ImU32 accent = ImGui::GetColorU32(palette().accent);
+    const float one = Px(1.0f);
+    if (f == "rounded" || f == "square" || f == "stone" || f == "bracket" || f == "scroll" || f == "minimal") {
+        const float r = f == "rounded" ? Px(ds::kRadiusLg) : f == "scroll" ? Px(ds::kRadiusMd) : 0.0f;
+        if (hasFill) draw->AddRectFilled(a, b, fill, r);
+        if (!hasLine) return; // a shadow copy: the shape only
+        if (f == "stone") {
+            draw->AddRect(a, b, line, 0, 0, Px(3.0f));
+        } else if (f != "minimal") {
+            draw->AddRect(a, b, line, r, 0, one);
+        }
+        if (f == "scroll") { // rods along the top and the bottom
+            const float h = Px(4.0f);
+            draw->AddRectFilled(a, ImVec2(b.x, a.y + h), accent, r, ImDrawFlags_RoundCornersTop);
+            draw->AddRectFilled(ImVec2(a.x, b.y - h), b, accent, r, ImDrawFlags_RoundCornersBottom);
+        }
+        if (f == "bracket") { // thick L brackets at the corners
+            const float len = std::min(Px(14.0f), std::min(b.x - a.x, b.y - a.y) / 3), t = Px(3.0f);
+            const ImVec2 corners[4] = {a, ImVec2(b.x, a.y), b, ImVec2(a.x, b.y)};
+            for (const ImVec2& c : corners) {
+                const float sx = c.x == a.x ? 1.0f : -1.0f, sy = c.y == a.y ? 1.0f : -1.0f;
+                draw->AddRectFilled(ImVec2(std::min(c.x, c.x + sx * len), std::min(c.y, c.y + sy * t)),
+                                    ImVec2(std::max(c.x, c.x + sx * len), std::max(c.y, c.y + sy * t)), accent);
+                draw->AddRectFilled(ImVec2(std::min(c.x, c.x + sx * t), std::min(c.y, c.y + sy * len)),
+                                    ImVec2(std::max(c.x, c.x + sx * t), std::max(c.y, c.y + sy * len)), accent);
+            }
+        }
+        return;
+    }
+    if (f == "notched") { // square notches cut out of the corners
+        if (hasFill) {
+            draw->AddRectFilled(ImVec2(a.x, a.y + cut), ImVec2(b.x, b.y - cut), fill);
+            draw->AddRectFilled(ImVec2(a.x + cut, a.y), ImVec2(b.x - cut, a.y + cut), fill);
+            draw->AddRectFilled(ImVec2(a.x + cut, b.y - cut), ImVec2(b.x - cut, b.y), fill);
+        }
+        if (hasLine) {
+            const ImVec2 pts[12] = {{a.x + cut, a.y}, {b.x - cut, a.y}, {b.x - cut, a.y + cut},
+                                    {b.x, a.y + cut}, {b.x, b.y - cut}, {b.x - cut, b.y - cut},
+                                    {b.x - cut, b.y}, {a.x + cut, b.y}, {a.x + cut, b.y - cut},
+                                    {a.x, b.y - cut}, {a.x, a.y + cut}, {a.x + cut, a.y + cut}};
+            draw->AddPolyline(pts, 12, line, ImDrawFlags_Closed, one);
+        }
+        return;
+    }
+    // The chamfered shapes: the default, and the ones that decorate it.
+    ImVec2 pts[8];
+    chamfer(pts, a, b, cut);
+    if (hasFill) draw->AddConvexPolyFilled(pts, 8, fill);
+    if (!hasLine) return;
+    draw->AddPolyline(pts, 8, f == "gilded" ? accent : line, ImDrawFlags_Closed, f == "gilded" ? Px(2.0f) : one);
+    const float in = Px(4.0f);
+    const ImVec2 ia(a.x + in, a.y + in), ib(b.x - in, b.y - in);
+    if (f == "double" && ib.x > ia.x && ib.y > ia.y) {
+        ImVec2 inner[8];
+        chamfer(inner, ia, ib, std::max(0.0f, cut - in * 0.6f));
+        draw->AddPolyline(inner, 8, line, ImDrawFlags_Closed, one);
+    } else if (f == "ornate") { // small dots inside each corner
+        const float d = cut + Px(1.5f), rad = Px(2.5f);
+        for (const ImVec2& c :
+             {ImVec2(a.x + d, a.y + d), ImVec2(b.x - d, a.y + d), ImVec2(b.x - d, b.y - d), ImVec2(a.x + d, b.y - d)})
+            draw->AddCircleFilled(c, rad, accent);
+    } else if (f == "runic" && ib.x > ia.x && ib.y > ia.y) { // a dashed inner line
+        const float dash = Px(4.0f), gap = Px(3.0f);
+        const auto dashed = [&](ImVec2 p0, ImVec2 p1) {
+            const float len = std::hypot(p1.x - p0.x, p1.y - p0.y);
+            if (len <= 0) return;
+            const ImVec2 dir((p1.x - p0.x) / len, (p1.y - p0.y) / len);
+            for (float t = 0; t < len; t += dash + gap) {
+                const float e = std::min(len, t + dash);
+                draw->AddLine(ImVec2(p0.x + dir.x * t, p0.y + dir.y * t), ImVec2(p0.x + dir.x * e, p0.y + dir.y * e),
+                              line, one);
+            }
+        };
+        const float ri = in + Px(1.0f);
+        const ImVec2 ra(a.x + ri, a.y + ri), rb(b.x - ri, b.y - ri);
+        dashed(ra, ImVec2(rb.x, ra.y));
+        dashed(ImVec2(rb.x, ra.y), rb);
+        dashed(rb, ImVec2(ra.x, rb.y));
+        dashed(ImVec2(ra.x, rb.y), ra);
+    }
 }
 
 ImU32 FrameFill() { return ImGui::GetColorU32(palette().surfaceRaised); }
@@ -597,6 +687,39 @@ bool ThemeSwatches(const char* strId, std::string& id, const char* noneLabel) {
         if (hovered) Tooltip(name);
         if (clicked && !selected) {
             id = tid;
+            changed = true;
+        }
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+bool FrameSwatches(const char* strId, std::string& id) {
+    const float w = ImGui::GetFontSize() * 8.5f, h = ImGui::GetFontSize() * 2.4f;
+    bool changed = false;
+    ImGui::PushID(strId);
+    const std::string keep = g_frameStyle;
+    int i = 0;
+    for (const auto& f : dnd::frames()) {
+        if (i) FlowSameLine(w);
+        ImGui::PushID(i++);
+        const bool clicked = ImGui::InvisibleButton("##frame", ImVec2(w, h));
+        ImGui::PopID();
+        const bool hovered = ImGui::IsItemHovered(), selected = id == f.id;
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        const Palette& p = palette();
+        g_frameStyle = f.id;
+        DrawFrame(draw, a, b, ImGui::GetColorU32(hovered ? p.surfaceHover : p.surfaceRaised),
+                  ImGui::GetColorU32(p.borderStrong), frameCut());
+        g_frameStyle = keep;
+        const std::string label = selected ? std::string(ICON_FA_CHECK " ") + f.name : std::string(f.name);
+        const float tw = std::min(ImGui::CalcTextSize(label.c_str()).x, w - Px(16.0f));
+        DrawFittedText(draw, ImVec2(a.x + (w - tw) * 0.5f, a.y + (h - ImGui::GetFontSize()) * 0.5f), b.x - Px(8.0f),
+                       ImGui::GetColorU32(selected ? p.accent : p.text), label.c_str());
+        if (hovered) Tooltip(f.name);
+        if (clicked && !selected) {
+            id = f.id;
             changed = true;
         }
     }

@@ -554,6 +554,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "setups") OpenEncounterSetups();
     if (options.show == "toasts") demoToastsFrame() = 30; // the style guide's toasts, for screenshots
     if (options.show.rfind("tab:", 0) == 0) OpenSheetTab(options.show.substr(4));
+    if (options.show == "sheet-look") SheetLookToOpen() = true;
     if (options.show.rfind("handout:", 0) == 0) ShowHandout(options.show.substr(8));
     if (options.show.rfind("ref:", 0) == 0) OpenReferenceLink(options.show.substr(4));
     if (options.show.rfind("homebrew", 0) == 0)

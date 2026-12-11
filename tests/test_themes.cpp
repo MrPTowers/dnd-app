@@ -46,6 +46,13 @@ TEST(themes_colors) {
     CHECK(!dnd::parseHexColor("#12345g", c));
 }
 
+TEST(themes_frames) {
+    CHECK(dnd::frames().size() >= 10);
+    CHECK(std::string(dnd::frames().front().id).empty()); // the default first
+    CHECK(dnd::findFrame("gilded") != nullptr && dnd::findFrame("nope") == nullptr);
+    CHECK(dnd::framesJson().find("\"name\":\"Corner brackets\"") != std::string::npos);
+}
+
 TEST(themes_page) {
     const std::string css = dnd::themesCss();
     CHECK(css.find("html[data-theme=\"forest\"] { --bg:#0c120e;") != std::string::npos);

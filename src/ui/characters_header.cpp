@@ -1085,6 +1085,9 @@ void DrawLookEditor(SheetState& s, dnd::Character& c) {
     ImGui::Spacing();
     if (ui::ThemeSwatches("look_theme", c.lookTheme, "The app's theme")) markDirty(s);
     ImGui::Spacing();
+    ui::SectionLabel("Frame");
+    if (ui::FrameSwatches("look_frame", c.lookFrame)) markDirty(s);
+    ImGui::Spacing();
     const dnd::ThemeDef& base = dnd::themeOrDefault(c.lookTheme.empty() ? settings().theme : c.lookTheme);
     const auto colorRow = [&](const char* label, std::string& value, std::uint32_t themeColor) {
         ImGui::PushID(label);
@@ -1372,6 +1375,12 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     next(icon);
     if (ui::IconButton(ICON_FA_PALETTE, "Look: this sheet's theme and colors (the player can change them too)"))
         ImGui::OpenPopup("sheet_look");
+    static int lookRequest = 0; // a few frames: the tool row's measuring pass doesn't show the popup
+    if (SheetLookToOpen()) {
+        SheetLookToOpen() = false;
+        lookRequest = 10;
+    }
+    if (lookRequest > 0 && --lookRequest >= 0) ImGui::OpenPopup("sheet_look", ImGuiPopupFlags_NoReopen);
     ImGui::SetNextWindowSize(ImVec2(std::min(em * 47, ImGui::GetMainViewport()->WorkSize.x * 0.9f), 0));
     if (ImGui::BeginPopup("sheet_look")) {
         DrawLookEditor(s, c);

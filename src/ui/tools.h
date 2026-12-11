@@ -111,6 +111,7 @@ bool AddToPartyPurse(const std::array<int, 5>& coins);
 // A "Give to..." icon button: a menu of the campaign's characters and the party stash (GiveItem).
 void DrawGiveMenu(const char* id, const std::string& name, int quantity = 1, int edition = 0);
 void OpenSheetTab(const std::string& id); // a character sheet tab: "actions", "spells", ..., "dm"
+bool& SheetLookToOpen();                  // opens the selected sheet's Look editor (#425; screenshots)
 void StartNewCharacter();                 // the Characters page makes a new character and opens it for editing
 void DrawNotesPage(ToolContext& ctx);
 void DrawDicePage(ToolContext& ctx);

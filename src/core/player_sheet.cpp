@@ -106,6 +106,7 @@ const char* playerPageHtml() {
         };
         fill("/*@themes-css*/", themesCss());
         fill("[/*@themes-json*/]", themesJson());
+        fill("[/*@frames-json*/]", framesJson()); // the frame styles (#426)
         return out;
     }();
     return page.c_str();
@@ -355,8 +356,10 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                         {"level", k.level},
                                         {"hitDie", k.hitDie},
                                         {"hitDiceUsed", k.hitDiceUsed}});
-    if (!c.lookTheme.empty() || !c.lookAccent.empty() || !c.lookBackground.empty()) // as the file has it (#425)
-        character["look"] = {{"theme", c.lookTheme}, {"accent", c.lookAccent}, {"background", c.lookBackground}};
+    if (!c.lookTheme.empty() || !c.lookAccent.empty() || !c.lookBackground.empty() ||
+        !c.lookFrame.empty()) // as the file has it (#425)
+        character["look"] = {
+            {"theme", c.lookTheme}, {"accent", c.lookAccent}, {"background", c.lookBackground}, {"frame", c.lookFrame}};
     character["effects"] = effectsJson(c.effects);
     character["companions"] = companionsJson(c.companions);
     character["wildShape"] = c.wildShape ? wildShapeJson(*c.wildShape) : json();

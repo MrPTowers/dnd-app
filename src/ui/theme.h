@@ -58,7 +58,8 @@ void ApplyTheme(const std::string& theme, float dpiScale); // a theme id from co
 const Palette& palette();
 // A character's look (#425) for what's drawn until PopLook: its theme ("" = the app's) and custom accent and
 // background ("#rrggbb" or ""). Colors only; sizes stay.
-void PushLook(const std::string& theme, const std::string& accent, const std::string& background);
+void PushLook(const std::string& theme, const std::string& accent, const std::string& background,
+              const std::string& frame = ""); // the boxes' frame style (#426)
 void PopLook();
 
 } // namespace MyApp
