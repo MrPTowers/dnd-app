@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.9 - 2026-12-11
+
+- The Campaign page header's Reload and Switch campaign go to a new line when the row is full. A long campaign name or folder ends in "...", with the whole thing on hover. At 150%, Switch campaign used to run off the edge. (#422)
+
 ## 0.52.8 - 2026-12-11
 
 - Button switches like the Ability scores tool's Method (Bounded total, 4d6 drop lowest, Point buy, Standard array) continue on a new line when the row is full, instead of running off the edge at 150%. (#421)
