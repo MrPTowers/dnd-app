@@ -204,6 +204,7 @@ h2 .monster { font:inherit; text-transform:inherit; letter-spacing:inherit; colo
 .shown .install { margin-left:auto; }
 .shown .aa { font-weight:700; margin-left:auto; } .shown .install ~ .aa { margin-left:0; }
 .aapanel .seg { display:flex; flex-wrap:wrap; gap:var(--space-1); } .aapanel .seg button { border-radius:999px; }
+html.calm *, html.calm *::before, html.calm *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
 .aapanel .seg button.on { background:var(--accent); color:var(--onaccent); border-color:var(--accent); }
 .install-help p { margin:4px 0 8px; }
 body.offline #diceSide button { pointer-events:none; opacity:.5; }
