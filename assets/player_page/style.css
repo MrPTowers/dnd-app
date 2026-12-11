@@ -13,6 +13,11 @@
 html.light { --bg:#e4e7ec; --surface:#f2f4f7; --raised:#ffffff; --text:#1c2026; --muted:#5c646f; --accent:#966a12;
         --ok:#228050; --warn:#a86608; --bad:#be382c; --line:#ced3db; --frame:#c3c9d2; --gold:#b08a3e; --head:#ffffff;
         --onaccent:#fffcf4; --bar:rgba(228,231,236,.97); color-scheme:light; }
+/* The colorblind-safe palette (#410): Okabe-Ito blue, yellow and vermillion for good, warning and bad; deeper on light. */
+html.cb { --ok:#56b4e9; --warn:#f0e442; --bad:#d55e00; --info:#cc79a7; }
+@media (prefers-color-scheme: light) { html.cb:not(.dark) { --ok:#0072b2; --warn:#8a7a00; --bad:#b34700; --info:#a1517e; } }
+html.light.cb { --ok:#0072b2; --warn:#8a7a00; --bad:#b34700; --info:#a1517e; }
+html.cb .hpbar div.temp { background:var(--info); }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:calc(15px * var(--text-scale, 1))/1.5 Inter, system-ui, sans-serif; }
 main { max-width:60em; margin:0 auto; padding:var(--space-4) 22px 7em; }

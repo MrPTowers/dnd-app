@@ -35,6 +35,7 @@ void Settings::readFrom(const Config& cfg) {
     theme = static_cast<ThemeId>(toInt(cfg.get("theme"), static_cast<int>(theme)));
     fontScale = toFloat(cfg.get("font_scale"), fontScale);
     animations = toBool(cfg.get("animations"), animations);
+    colorblind = toBool(cfg.get("colorblind"), colorblind);
     viewports = toBool(cfg.get("viewports"), viewports);
     sidebarCollapsed = toBool(cfg.get("sidebar_collapsed"), sidebarCollapsed);
     windowX = toInt(cfg.get("window_x"), windowX);
@@ -82,6 +83,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("theme", std::to_string(static_cast<int>(theme)));
     cfg.set("font_scale", std::to_string(fontScale));
     cfg.set("animations", animations ? "1" : "0");
+    cfg.set("colorblind", colorblind ? "1" : "0");
     cfg.set("viewports", viewports ? "1" : "0");
     cfg.set("sidebar_collapsed", sidebarCollapsed ? "1" : "0");
     cfg.set("window_x", std::to_string(windowX));

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.51.5 - 2026-12-11
+
+- **Colorblind-safe colors.** A new switch in Settings (under the theme) and in the player page's Aa panel turns good, warning and bad into blue, yellow and vermillion instead of green, amber and red, on top of any theme. That covers HP bars, dice highlights, relationship kinds, health rings, and success and error messages. As decided, it's one palette for everyone, the Okabe-Ito colors made for the common red-green kinds of colorblindness, with deeper shades on the light theme. The blue used for "info" (temporary HP, campaign events) becomes reddish purple so it doesn't clash with the new blue for good. On the page it's saved per device. (#410)
+
 ## 0.51.4 - 2026-12-11
 
 - **Never color alone.** Everything that used to say something only by its color now also has a shape, an icon or words:

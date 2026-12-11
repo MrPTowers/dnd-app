@@ -76,3 +76,14 @@ TEST(settings_zoom_steps) {
     CHECK(dnd::zoomStep(1.15f, 1) == 1.25f); // an old text size between steps
     CHECK(dnd::zoomStep(1.15f, -1) == 1.1f);
 }
+
+TEST(settings_colorblind_round_trip) {
+    dnd::Settings s;
+    CHECK(!s.colorblind);
+    s.colorblind = true;
+    dnd::Config cfg;
+    s.writeTo(cfg);
+    dnd::Settings back;
+    back.readFrom(cfg);
+    CHECK(back.colorblind);
+}

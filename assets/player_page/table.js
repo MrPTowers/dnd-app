@@ -156,7 +156,7 @@ function battleMap(m) {
       }
     if (fog) g += '<path d="' + fog + '" class="fogc"/>';
   }
-  const ring = ['var(--ok)', '#a8b053', 'var(--warn)', 'var(--bad)', 'var(--muted)'];
+  const ring = ['var(--ok)', 'color-mix(in srgb, var(--ok), var(--warn))', 'var(--warn)', 'var(--bad)', 'var(--muted)'];
   for (const t of m.tokens) {
     const x = m.offsetX + (t.col + .5) * c, y = m.offsetY + (t.row + .5) * c, r = c * .42, own = t.player && names.includes(t.name);
     g += '<g class="tok' + (own ? ' mine' : '') + '" data-name="' + esc(t.name) + '" data-x="' + x + '" data-y="' + y + '"' + (t.down ? ' opacity=".4"' : '') + '>' +
@@ -246,8 +246,12 @@ function topTabs() {
 // The display menu (#407): text size in four steps, saved on this device. Reduced motion and the colorblind palette
 // join it (#408, #410).
 const textSizes = [['Small', 0.9], ['Normal', 1], ['Large', 1.15], ['Extra large', 1.3]];
-let aaOpen = false, textSize = 1, calmSetting = null; // calmSetting: '1' / '0' once chosen here, else the system's
-try { const t = parseInt(localStorage.getItem('textSize'), 10); if (t >= 0 && t < textSizes.length) textSize = t; calmSetting = localStorage.getItem('reduceMotion'); } catch (e) {}
+let aaOpen = false, textSize = 1, calmSetting = null, colorblind = false; // calmSetting: '1' / '0' once chosen here
+try {
+  const t = parseInt(localStorage.getItem('textSize'), 10); if (t >= 0 && t < textSizes.length) textSize = t;
+  calmSetting = localStorage.getItem('reduceMotion'); colorblind = localStorage.getItem('colorblind') === '1';
+} catch (e) {}
+function setColorblind(on) { colorblind = on; try { localStorage.setItem('colorblind', on ? '1' : '0'); } catch (e) {} applyDisplay(); render(); }
 // Reduced motion (#408): no transitions, sliding panels or rolling 3D dice. Follows the system until chosen here.
 function reduceMotion() {
   if (calmSetting === '1' || calmSetting === '0') return calmSetting === '1';
@@ -257,6 +261,7 @@ function setReduceMotion(on) { calmSetting = on ? '1' : '0'; try { localStorage.
 function applyDisplay() {
   document.documentElement.style.setProperty('--text-scale', textSizes[textSize][1]);
   document.documentElement.classList.toggle('calm', reduceMotion());
+  document.documentElement.classList.toggle('cb', colorblind);
 }
 try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { applyDisplay(); }); } catch (e) {}
 applyDisplay();
@@ -267,7 +272,9 @@ function aaPanel() {
     textSizes.map((t, i) => '<button class="' + (i === textSize ? 'on' : '') + '" style="font-size:' + t[1] + 'em" onclick="setTextSize(' + i + ')">' + t[0] + '</button>').join('') +
     '</span></div>' +
     '<label class="row"><input type="checkbox"' + (reduceMotion() ? ' checked' : '') + ' onchange="setReduceMotion(this.checked)"> Reduce motion' +
-    '<span class="muted small">no rolling dice, sliding panels or fades' + (calmSetting === null ? ' (following your device)' : '') + '</span></label></div>';
+    '<span class="muted small">no rolling dice, sliding panels or fades' + (calmSetting === null ? ' (following your device)' : '') + '</span></label>' +
+    '<label class="row"><input type="checkbox"' + (colorblind ? ' checked' : '') + ' onchange="setColorblind(this.checked)"> Colorblind-safe colors' +
+    '<span class="muted small">blue, yellow and vermillion instead of green, amber and red</span></label></div>';
 }
 // Today's in-game date (#403): the date alone, as the DM's calendar has it.
 function gameDateLine() {
