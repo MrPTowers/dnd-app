@@ -186,3 +186,12 @@ TEST(calendar_month_grid_helpers) {
     CHECK(dnd::eventsOn(events, 3, 4, 14).size() == 2);
     CHECK(dnd::eventsOn(events, 3, 5, 14).empty());
 }
+
+TEST(calendar_game_day_for_players) {
+    auto c = dnd::parseCalendarNote(kCelecian);
+    CHECK(dnd::formatGameDay({357, 2, 14, 600}, c) == "14 Arcanus, Year 357"); // unnamed weekdays are left out
+    c.weekdays = {"Sol", "Lun", "", "", "", "", ""};
+    CHECK(dnd::formatGameDay({1, 0, 2, 0}, c) == "Lun, 2 Mutal, Year 1");
+    CHECK(dnd::formatGameDay({1, 0, 3, 0}, c) == "3 Mutal, Year 1");
+    CHECK(dnd::formatGameDay({1, 0, 3, 0}, dnd::Calendar{}).empty());
+}

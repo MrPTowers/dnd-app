@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.50.6 - 2026-12-11
+
+- Players see today's in-game date on their page, under the tabs at the top, on every tab ("📅 14 Arcanus, Year 357"). As you decided, it's the date alone: no time of day, holidays or events. The weekday is shown only when your calendar names it (Sagar's weekdays are unnamed, so it's left out). It follows the campaign's date as you advance the clock, over the LAN and through the cloud pages alike. There's no date line when there's no calendar or campaign. (#403)
+
 ## 0.50.5 - 2026-12-11
 
 - The Calendar and clock card has a **month grid** below the upcoming events. It's laid out in weeks, one column per weekday (the weekday's name, or its number when it has none), with today ringed. A colored dot beside a day's number marks what falls on it: gold for holidays and world events, blue for the campaign's schedule, amber for quest deadlines. Hover a day for its weekday and the list. The arrows page through months and years, and **Today** comes back. It shows the campaign's current month unless you've paged away. (#402)

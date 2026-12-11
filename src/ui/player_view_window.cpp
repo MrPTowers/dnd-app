@@ -530,16 +530,21 @@ void DrawPlayerViewWindow() {
             const std::string collections = CollectionsPageJson(""); // shared with everyone
             CampaignStore& store = campaigns();
             const std::string appName = nlohmann::json(store.active() ? store.campaign->name() : "").dump();
+            // Today's in-game date, the date alone (#403); "" without a calendar or a campaign.
+            const std::string gameDate =
+                nlohmann::json(store.active() ? dnd::formatGameDay(CampaignGameTime(), WorldCalendar()) : "").dump();
             const auto table = [&](const std::string& json) {
                 return dnd::withJsonField(
                     dnd::withJsonField(
                         dnd::withJsonField(
                             dnd::withJsonField(
-                                dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts), "quests", quests),
-                                "campaign", PlayerCampaignJson()),
-                            "stats", CampaignStatsPageJson()),
-                        "collections", collections),
-                    "appName", appName); // the installed page's name (#334)
+                                dnd::withJsonField(dnd::withJsonField(dnd::withJsonField(json, "handouts", handouts),
+                                                                      "quests", quests),
+                                                   "campaign", PlayerCampaignJson()),
+                                "stats", CampaignStatsPageJson()),
+                            "collections", collections),
+                        "appName", appName), // the installed page's name (#334)
+                    "gameDate", gameDate);
             };
             if (lan().running()) {
                 auto images = HandoutImages();

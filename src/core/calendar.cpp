@@ -461,6 +461,17 @@ std::string formatGameTime(const GameTime& t, const Calendar& c) {
     return s;
 }
 
+std::string formatGameDay(const GameTime& t, const Calendar& c) {
+    if (!c.valid()) return "";
+    std::string s;
+    const int weekday = weekdayIndex(t, c);
+    if (weekday < static_cast<int>(c.weekdays.size()) && !trim(c.weekdays[static_cast<std::size_t>(weekday)]).empty())
+        s = trim(c.weekdays[static_cast<std::size_t>(weekday)]) + ", ";
+    return s + std::to_string(t.day) + " " +
+           c.months[static_cast<std::size_t>(std::clamp(t.month, 0, static_cast<int>(c.months.size()) - 1))].name +
+           ", Year " + std::to_string(t.year);
+}
+
 std::string gameTimeToString(const GameTime& t) {
     char buffer[48];
     std::snprintf(buffer, sizeof(buffer), "%d-%02d-%02d %02d:%02d", t.year, t.month + 1, t.day, t.minute / 60,
