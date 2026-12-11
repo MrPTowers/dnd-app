@@ -449,10 +449,12 @@ void DrawActions(SheetState& s, dnd::Character& c) {
             ImGui::PopID();
         }
     }
-    if (filter == kAll || filter == kOther) {
+    // Saved rolls come last, below the limited-use resources (#367).
+    const auto savedRolls = [&] {
         ImGui::Spacing();
         DrawCustomRolls(s, c);
-    }
+    };
+    if (filter == kOther) savedRolls();
     if (filter != kAll && filter != kLimited) return;
     // The resources no feature above showed (or all of them while editing).
     bool header = false;
@@ -496,6 +498,7 @@ void DrawActions(SheetState& s, dnd::Character& c) {
         c.resources.push_back({"New feature", 1, 0, false});
         markDirty(s);
     }
+    if (filter == kAll) savedRolls();
 }
 
 } // namespace MyApp::chars
