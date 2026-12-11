@@ -236,8 +236,23 @@ function topTabs() {
     (any ? '<button class="' + (shown === '#handouts' ? 'on' : '') + '" onclick="setTop(\'#handouts\')">Handouts' + (fresh ? ' (' + fresh + ' new)' : '') + '</button>' : '') +
     (myWhispers() ? '<button class="' + (shown === '#whispers' ? 'on' : '') + '" onclick="setTop(\'#whispers\')">Whispers' + (unreadWhispers() && shown !== '#whispers' ? ' (' + unreadWhispers() + ' new)' : '') + '</button>' : '') +
     (myCollections().length ? '<button class="' + (shown === '#collections' ? 'on' : '') + '" onclick="setTop(\'#collections\')">Collections</button>' : '') +
-    party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + installButton() + '</div>' +
-    gameDateLine();
+    party.map(m => m.sheet.character.name).map(n => '<button class="' + (shown === n ? 'on' : '') + '" onclick=\'setTop(' + esc(JSON.stringify(n)) + ')\'>' + esc(n) + '</button>').join('') + installButton() +
+    '<button class="aa' + (aaOpen ? ' on' : '') + '" title="Text size and display" aria-label="Text size and display" aria-expanded="' + aaOpen + '" onclick="aaOpen = !aaOpen; render()">Aa</button></div>' +
+    aaPanel() + gameDateLine();
+}
+// The display menu (#407): text size in four steps, saved on this device. Reduced motion and the colorblind palette
+// join it (#408, #410).
+const textSizes = [['Small', 0.9], ['Normal', 1], ['Large', 1.15], ['Extra large', 1.3]];
+let aaOpen = false, textSize = 1;
+try { const t = parseInt(localStorage.getItem('textSize'), 10); if (t >= 0 && t < textSizes.length) textSize = t; } catch (e) {}
+function applyDisplay() { document.documentElement.style.setProperty('--text-scale', textSizes[textSize][1]); }
+applyDisplay();
+function setTextSize(i) { textSize = i; try { localStorage.setItem('textSize', String(i)); } catch (e) {} applyDisplay(); render(); }
+function aaPanel() {
+  if (!aaOpen) return '';
+  return '<div class="card aapanel"><div class="row"><span class="muted small">Text size</span><span class="seg">' +
+    textSizes.map((t, i) => '<button class="' + (i === textSize ? 'on' : '') + '" style="font-size:' + t[1] + 'em" onclick="setTextSize(' + i + ')">' + t[0] + '</button>').join('') +
+    '</span></div></div>';
 }
 // Today's in-game date (#403): the date alone, as the DM's calendar has it.
 function gameDateLine() {
