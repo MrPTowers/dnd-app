@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.50.0 - 2026-12-11
+
+Release: **Factions and relationships** (#225). Relationship lines take details in brackets, like (secret), (broken), (one-way), (weak) or (strong), and each gets a kind from its words (#394). The NPC graph draws them: colored by kind, dashed when secret, faint with an x when broken, arrows for one-way links, thickness for strength, with a legend (#395). Factions are banner nodes with their own relationships, and a filter shows NPCs, factions or both (#396). A side panel adds, changes and removes relationships right in the notes (#397).
+
 ## 0.49.4 - 2026-12-11
 
 - You can edit relationships right from the NPC graph, as you chose. Clicking an NPC or faction opens a side panel listing its relationships, colored by kind, with their details, plus a pencil to change one and a bin to remove it. **Add a relationship** opens a small form: the type (Rival, Lover, Serves...), who (pick an NPC or faction, or type any note's name), Secret / Broken / One-way, Weak / Normal / Strong, and any other notes for the brackets. Saving rewrites only that line of the note's Relationships section, creating the section if the note has none, and leaves the rest of the note alone. The note is edited where it lives, so shared world notes stay in the world folder. Removing one link from a line with several keeps the others. The panel also lists who mentions this note (click to go to them), and has a button to open the note. A click on an empty part of the graph closes the panel. Clicking a node used to open its note; that's the panel's open button now. With NPCs or factions but no relationships yet, the graph shows them so you can add the first one. (#397)
