@@ -179,6 +179,9 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb
         if (id == ImGui::GetWindowResizeBorderID(const_cast<ImGuiWindow*>(w), static_cast<ImGuiDir>(n)) ||
             id == ImGui::GetWindowResizeCornerID(const_cast<ImGuiWindow*>(w), n))
             return;
+    // The title bar's collapse and close buttons sit outside the content area (with a scrollbar the content
+    // area narrows and the close button looked like it stuck out of floating windows like the loot Item card).
+    if (!(w->Flags & ImGuiWindowFlags_NoTitleBar) && bb.Max.y <= w->TitleBarRect().Max.y) return;
 
     if (w->ClipRect.GetWidth() < 1.0f || w->ClipRect.GetHeight() < 1.0f) return;
     if (bb.Max.y <= w->ClipRect.Min.y || bb.Min.y >= w->ClipRect.Max.y) return; // scrolled out of view vertically

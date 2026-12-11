@@ -195,17 +195,20 @@ void DrawMoreOptions(ShopPageState& s) {
 void DrawControls(ToolContext& ctx, ShopPageState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11);
     ImGui::Combo("##kind", &s.kind, dnd::kShopKindNames.data(), static_cast<int>(dnd::kShopKindNames.size()));
-    ImGui::SameLine();
+    // The row wraps when it runs out of room (the Clear button stuck out at 1100 px).
+    ui::FlowSameLine(ui::SegmentedControlWidth(dnd::kSettlementNames.data(), 4));
     ui::SegmentedControl("settlement", dnd::kSettlementNames.data(), 4, &s.settlement);
     ui::Tooltip("Bigger settlements have more stock and rarer magic items (village: common ... metropolis: very rare)");
-    ImGui::SameLine();
     const char* editions[] = {"2014", "2024", "Both"};
+    ui::FlowSameLine(ui::SegmentedControlWidth(editions, 3));
     ui::SegmentedControl("edition", editions, 3, &s.edition);
-    ImGui::SameLine(0, 16);
-    if (ui::PrimaryButton(ICON_FA_STORE "  Stock the shop")) generate(ctx, s);
+    const char* stock = ICON_FA_STORE "  Stock the shop";
+    ui::FlowSameLine(ui::ButtonWidth(stock), 16);
+    if (ui::PrimaryButton(stock)) generate(ctx, s);
     if (s.shop) {
-        ImGui::SameLine();
-        if (ui::Button(ICON_FA_XMARK "  Clear")) {
+        const char* clear = ICON_FA_XMARK "  Clear";
+        ui::FlowSameLine(ui::ButtonWidth(clear));
+        if (ui::Button(clear)) {
             s.shop.reset();
             s.owner.reset();
         }
@@ -235,15 +238,13 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
                        dnd::toLower(dnd::kAttitudeNames[static_cast<std::size_t>(shop.options.attitude)]).c_str());
     if (s.owner) {
         const dnd::Npc& o = *s.owner;
-        ImGui::TextColored(p.textMuted, ICON_FA_USER "  Shopkeeper:");
-        ImGui::SameLine();
-        ImGui::Text("%s, %s %s", o.get(dnd::NpcField::Name).c_str(),
-                    dnd::toLower(o.get(dnd::NpcField::Ancestry)).c_str(),
-                    dnd::toLower(o.get(dnd::NpcField::Gender)).c_str());
-        ImGui::SameLine();
-        ImGui::TextColored(p.textMuted, "- %s; %s voice; %s", dnd::toLower(o.get(dnd::NpcField::Trait)).c_str(),
-                           dnd::toLower(o.get(dnd::NpcField::Voice)).c_str(),
-                           dnd::toLower(o.get(dnd::NpcField::Quirk)).c_str());
+        // One sentence that wraps at the edge (three SameLine texts ran past it).
+        ui::WrapText(p.textMuted, ICON_FA_USER "  Shopkeeper: " + o.get(dnd::NpcField::Name) + ", " +
+                                      dnd::toLower(o.get(dnd::NpcField::Ancestry)) + " " +
+                                      dnd::toLower(o.get(dnd::NpcField::Gender)) + " - " +
+                                      dnd::toLower(o.get(dnd::NpcField::Trait)) + "; " +
+                                      dnd::toLower(o.get(dnd::NpcField::Voice)) + " voice; " +
+                                      dnd::toLower(o.get(dnd::NpcField::Quirk)));
     }
     ImGui::Spacing();
     // Prices: markup slider and haggling.
@@ -296,7 +297,7 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
             if (ImGui::IsItemClicked()) OpenReferenceLink("item:" + item.name + "|" + item.source);
             ImGui::SameLine();
             const bool modern = dnd::is2024Source(item.source);
-            ImGui::TextColored(modern ? p.info : p.textMuted, "%s %s", modern ? "2024" : "2014", item.source.c_str());
+            ui::FitTextColored(modern ? p.info : p.textMuted, (modern ? "2024 " : "2014 ") + item.source);
             ImGui::TableNextColumn();
             if (item.magic)
                 ui::Chip(item.rarity.c_str(), color);
