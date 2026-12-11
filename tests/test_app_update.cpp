@@ -56,3 +56,16 @@ TEST(app_update_install_files) {
     CHECK(!dnd::installUpdateFiles((root / "missing").string(), install.string(), list).empty());
     fs::remove_all(root, ec);
 }
+
+TEST(app_update_installed_copy) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "dnd_installed_copy_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    CHECK(!dnd::isInstalledCopy(dir.u8string())); // a portable folder
+    dnd::writeFileAtomic((dir / "unins000.exe").u8string(), "x");
+    CHECK(dnd::isInstalledCopy(dir.u8string())); // the setup's uninstaller beside the program
+    CHECK(!dnd::isInstalledCopy(""));
+    CHECK(std::string(dnd::kUninstallKey).find("{6C1B9E52-3F0A-4C7E-9B7D-2A4F5E8D1C33}_is1") != std::string::npos);
+    fs::remove_all(dir);
+}

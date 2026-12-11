@@ -55,6 +55,11 @@ std::optional<AppRelease> parseLatestRelease(const std::string& json, const std:
     return r;
 }
 
+bool isInstalledCopy(const std::string& programDir) {
+    std::error_code ec;
+    return !programDir.empty() && std::filesystem::exists(std::filesystem::u8path(programDir) / "unins000.exe", ec);
+}
+
 bool updateCheckDue(long long lastCheck, long long now) { return lastCheck <= 0 || now - lastCheck >= 24 * 60 * 60; }
 
 std::string extractZip(const std::string& zipPath, const std::string& dir) {

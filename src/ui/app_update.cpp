@@ -18,6 +18,10 @@
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 
@@ -89,6 +93,28 @@ std::string appImagePath() {
     return p != nullptr ? p : "";
 }
 #endif
+
+// An installed copy (#412) updates itself like the portable folder; afterwards Windows' Installed apps list should
+// show the version that runs now, so the setup's uninstall entry is brought up to date on start.
+void syncInstalledVersion() {
+#ifdef _WIN32
+    const fs::path exe = fs::u8path(dnd::executablePath());
+    if (!dnd::isInstalledCopy(exe.parent_path().u8string())) return;
+    HKEY key = nullptr;
+    if (RegOpenKeyExA(HKEY_CURRENT_USER, dnd::kUninstallKey, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &key) != ERROR_SUCCESS)
+        return;
+    char current[64] = {};
+    DWORD size = sizeof(current) - 1, type = 0;
+    const bool read = RegQueryValueExA(key, "DisplayVersion", nullptr, &type, reinterpret_cast<BYTE*>(current),
+                                       &size) == ERROR_SUCCESS;
+    const std::string version = DND_APP_VERSION;
+    if (!read || version != current) {
+        RegSetValueExA(key, "DisplayVersion", 0, REG_SZ, reinterpret_cast<const BYTE*>(version.c_str()),
+                       static_cast<DWORD>(version.size() + 1));
+    }
+    RegCloseKey(key);
+#endif
+}
 
 bool canInstall(const dnd::AppRelease& r) {
     if (!kReleaseBuild || r.assetUrl.empty()) return false;
@@ -308,7 +334,10 @@ void AppUpdateTick(ToolContext& ctx) {
     static bool started = false;
     if (!started) {
         started = true;
-        if (kReleaseBuild && !IsScreenshotMode()) dnd::removeOldUpdateFiles(updateDir() + "/old-files.txt");
+        if (kReleaseBuild && !IsScreenshotMode()) {
+            dnd::removeOldUpdateFiles(updateDir() + "/old-files.txt");
+            syncInstalledVersion();
+        }
     }
     // The daily check runs only in release builds, so development builds stay offline.
     if (kReleaseBuild && !IsScreenshotMode() && s.stage == Stage::Idle && ctx.settings.autoUpdateCheck &&
