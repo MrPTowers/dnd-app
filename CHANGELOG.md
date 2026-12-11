@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.49.0 - 2026-12-11
+
+Release: **Turn alerts and whispers** (#224). Player pages chime and vibrate when your turn comes, mutable per device (#389). After a hit, a concentrating character's page shows the Constitution save DC until it's dismissed or concentration ends (#390). The DM and each player get a private whisper thread: the DM's inbox in the top bar, saved hidden in the session note (#391); a Whispers tab on the player page and in the Symbiote (#392); and the cloud pages while the DM's app is open (#393).
+
 ## 0.48.6 - 2026-12-11
 
 - Whispers work on the cloud player pages too. While the DM's app is open, a player's whisper goes through the cloud to the app's inbox, and the DM's answers come back on the next update, the same as on LAN. As you chose, there's no queueing while the app is closed: the page's box is disabled with a note saying so, the thread stays readable, and the cloud refuses a whisper sent anyway with the same explanation. Whispers never appear in the party feed. The app updates the cloud worker to version 32 by itself. (#393)
