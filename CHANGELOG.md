@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.20 - 2026-12-10
+
+- Fixed: on the player page, Manage character couldn't save what an unrecorded ability score improvement level had been. Picking the feat (Leif's level 4: Spell Sniper) left Change greyed out, because it waited for a new pick. As you suggested, the DM now records it in their app. The DM app's Features tab lists each class's improvement levels and what they gave. An unrecorded level has **Record...**, where you choose a feat (one on the sheet, or type its name) with its ability increase, +2 to one score, or +1 to two. A feat that isn't on the sheet yet is added, with its 5etools text and its increase to the scores; add any spells it gives in Manage spells. For something already on the sheet, a checkbox can add the increase to the scores; it's off by default, because imports already include it. On the player page, an unrecorded level now says to ask the DM to record it, and Change stays off until then. After that, the player can change the level as usual. (#376)
+
 ## 0.47.19 - 2026-12-10
 
 - Inspiration is now a tile beside AC, Initiative, Speed and Proficiency, like D&D Beyond's, instead of a checkbox, in both the DM app and the player page. It shows a d20 that is dim without inspiration and gold, in a gold frame, with it. A click turns it on or off (the party feed still says when it's used); click its name for the rule. On 2024 sheets it's called Heroic Inspiration. Other players see it on your sheet but can't change it. (#375)

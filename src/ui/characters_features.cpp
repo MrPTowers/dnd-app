@@ -52,6 +52,168 @@ void EditList(SheetState& s, const char* label, std::vector<std::string>& list) 
     }
 }
 
+namespace {
+
+// "Record..." on an improvement level the sheet doesn't explain (#376).
+struct AsiRecordForm {
+    std::string character, className;
+    int level = 0;
+    int mode = 0;     // 0 a feat, 1 +2 to one score, 2 +1 to two
+    std::string feat; // a feat on the sheet, or typed
+    int featAbility = -1, featAmount = 1;
+    int first = 5, second = -1;
+    bool apply = false;
+};
+AsiRecordForm& asiForm() {
+    static AsiRecordForm f;
+    return f;
+}
+const char* const kAbilityAbbr[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+
+bool abilityCombo(const char* id, int& index, bool allowNone) {
+    bool changed = false;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5);
+    if (ImGui::BeginCombo(id, index < 0 ? "none" : kAbilityAbbr[index])) {
+        if (allowNone && ui::Selectable("none", index < 0)) {
+            index = -1;
+            changed = true;
+        }
+        for (int i = 0; i < 6; ++i)
+            if (ui::Selectable(kAbilityAbbr[i], index == i)) {
+                index = i;
+                changed = true;
+            }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+bool featOnSheet(const dnd::Character& c, const std::string& name) {
+    return std::any_of(c.features.begin(), c.features.end(), [&](const dnd::CharacterFeature& f) {
+        return dnd::equalsIgnoreCase(dnd::trim(f.name), dnd::trim(name)) &&
+               dnd::toLower(f.source).rfind("feat, ", 0) != 0;
+    });
+}
+
+// Each class's improvement levels and what they were; the DM records the ones the sheet doesn't say, so the
+// player's Manage character can change them.
+void DrawAsiLevels(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    bool header = false;
+    for (const auto& k : c.classes) {
+        for (const int level : dnd::asiLevels(k.name, c.edition)) {
+            if (level > k.level) continue;
+            if (!header) {
+                ImGui::Spacing();
+                ui::SectionLabel("Ability score improvements");
+                ui::WrapText(p.textMuted, "What each level gave. Record the ones the sheet doesn't say (an import or a "
+                                          "sheet made by hand), so the player can change them in Manage character.");
+                header = true;
+            }
+            const dnd::AsiRecord r = dnd::asiRecord(c, k.name, level);
+            const std::string id = k.name + " " + std::to_string(level);
+            ImGui::PushID(id.c_str());
+            const std::string inc = dnd::increaseText(r.increase);
+            const std::string what = !r.known         ? "not recorded"
+                                     : r.feat.empty() ? inc
+                                                      : r.feat + (inc.empty() ? "" : " (" + inc + ")");
+            ImGui::AlignTextToFramePadding();
+            ui::FitTextColored(r.known ? p.text : p.warning, (id + ": " + what).c_str(),
+                               ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 6);
+            if (!r.known) {
+                ui::FlowSameLine(ImGui::GetFontSize() * 5);
+                if (ui::Button("Record...")) {
+                    AsiRecordForm& f = asiForm();
+                    f = {};
+                    f.character = c.name;
+                    f.className = k.name;
+                    f.level = level;
+                    for (const auto& x : c.features) // the first feat no level claims yet
+                        if (dnd::toLower(x.source) == "feat") {
+                            f.feat = x.name;
+                            break;
+                        }
+                    f.mode = f.feat.empty() ? 1 : 0;
+                    ImGui::OpenPopup("record_asi");
+                }
+            }
+            if (ImGui::BeginPopup("record_asi")) {
+                AsiRecordForm& f = asiForm();
+                ImGui::TextUnformatted(("What " + id + " gave").c_str());
+                static const char* const kModes[] = {"A feat", "+2 to one", "+1 to two"};
+                ui::SegmentedControl("##mode", kModes, 3, &f.mode);
+                std::array<int, 6> increase{};
+                bool ready = true, missing = false;
+                if (f.mode == 0) {
+                    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+                    if (ImGui::BeginCombo("##feat", f.feat.empty() ? "Choose a feat" : f.feat.c_str())) {
+                        for (const auto& x : c.features)
+                            if (dnd::toLower(x.source).rfind("feat", 0) == 0 &&
+                                dnd::toLower(x.source).rfind("feat, ", 0) != 0 &&
+                                ui::Selectable(x.name.c_str(), f.feat == x.name))
+                                f.feat = x.name;
+                        ImGui::EndCombo();
+                    }
+                    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+                    ImGui::InputTextWithHint("##typed", "Or type a feat's name", &f.feat);
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted("Its increase");
+                    ImGui::SameLine();
+                    abilityCombo("##fa", f.featAbility, true);
+                    if (f.featAbility >= 0) {
+                        ImGui::SameLine();
+                        static const char* const kAmounts[] = {"+1", "+2"};
+                        int amount = f.featAmount - 1;
+                        if (ui::SegmentedControl("##amount", kAmounts, 2, &amount)) f.featAmount = amount + 1;
+                        increase[static_cast<std::size_t>(f.featAbility)] = f.featAmount;
+                    }
+                    ready = !dnd::trim(f.feat).empty();
+                    missing = ready && !featOnSheet(c, f.feat);
+                } else {
+                    abilityCombo("##first", f.first, false);
+                    if (f.mode == 2) {
+                        ImGui::SameLine();
+                        abilityCombo("##second", f.second, false);
+                    }
+                    if (f.mode == 1)
+                        increase[static_cast<std::size_t>(f.first)] = 2;
+                    else if (f.second >= 0 && f.second != f.first) {
+                        increase[static_cast<std::size_t>(f.first)] = 1;
+                        increase[static_cast<std::size_t>(f.second)] = 1;
+                    } else {
+                        ready = false;
+                    }
+                }
+                // A feat that isn't on the sheet yet is added, with its increase; otherwise the scores already have it.
+                if (missing) {
+                    ui::WrapText(p.textMuted, f.feat + " isn't on the sheet: it's added (with its increase to the "
+                                                       "scores). Add any spells it gives in Manage spells.");
+                } else {
+                    ImGui::Checkbox("Also add the increase to the scores", &f.apply);
+                    ui::Tooltip("Leave it off when the scores already include it (imports do)");
+                }
+                ImGui::BeginDisabled(!ready);
+                if (ui::PrimaryButton("Record")) {
+                    std::string text;
+                    if (missing)
+                        if (const dnd::RefEntry* e =
+                                FindReferenceEntry(dnd::RefKind::Feat, dnd::trim(f.feat), c.edition))
+                            text = dnd::nodesMarkdown(e->body);
+                    dnd::recordAsi(c, f.className, f.level, f.mode == 0 ? dnd::trim(f.feat) : "", increase,
+                                   missing || f.apply, text);
+                    markDirty(s);
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::EndDisabled();
+                ImGui::EndPopup();
+            }
+            ImGui::PopID();
+        }
+    }
+}
+
+} // namespace
+
 void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
     (void)ctx;
     const Palette& p = palette();
@@ -103,6 +265,7 @@ void DrawFeatures(SheetState& s, dnd::Character& c, ToolContext& ctx) {
             }
         }
         if (c.features.empty()) ImGui::TextColored(p.textMuted, "No features.");
+        if (s.featureSearch.empty()) DrawAsiLevels(s, c);
         return;
     }
     ui::SectionLabel("Features and traits");

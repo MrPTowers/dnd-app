@@ -754,3 +754,28 @@ TEST(feats_change_sheet_numbers) {
     CHECK(dnd::spellRangeWithFeats(c, "5 feet", true) == "5 feet");
     CHECK(c.initiative() == 2 + 3 && c.passivePerception() == 11);
 }
+
+// The DM records what an unrecorded improvement level was (#376), as Manage character reads it.
+TEST(record_asi_levels) {
+    CHECK((dnd::asiLevels("Fighter", 2014) == std::vector<int>{4, 6, 8, 12, 14, 16, 19}));
+    CHECK((dnd::asiLevels("Rogue", 2024) == std::vector<int>{4, 8, 10, 12, 16, 19}));
+    dnd::Character c;
+    c.classes.push_back({"Sorcerer", "", 5, 6, 0});
+    c.abilities = {8, 14, 14, 10, 12, 17};
+    c.features.push_back({"Ability Score Improvement", "Sorcerer 4", "Raise your scores."}); // an import's, unlabelled
+    c.features.push_back({"Spell Sniper", "Feat", "Your range doubles."});
+    CHECK(!dnd::asiRecord(c, "Sorcerer", 4).known);
+    // A feat on the sheet: labelled for the level, nothing added to the scores.
+    dnd::recordAsi(c, "Sorcerer", 4, "Spell Sniper", {0, 0, 0, 0, 0, 1}, false);
+    const auto r = dnd::asiRecord(c, "Sorcerer", 4);
+    CHECK(r.known && r.feat == "Spell Sniper" && r.increase[5] == 1 && c.abilities[5] == 17);
+    CHECK(c.features.size() == 1 && c.features[0].source == "Feat, Sorcerer 4" &&
+          c.features[0].text == "Your range doubles.\n\nChosen: CHA +1");
+    // An increase, applied to the scores.
+    dnd::recordAsi(c, "Sorcerer", 8, "", {0, 1, 1, 0, 0, 0}, true);
+    const auto r8 = dnd::asiRecord(c, "Sorcerer", 8);
+    CHECK(r8.known && r8.feat.empty() && r8.increase[1] == 1 && r8.increase[2] == 1 && c.abilities[1] == 15);
+    // A missing feat is added with its text.
+    dnd::recordAsi(c, "Sorcerer", 12, "Alert", {}, false, "Always on the lookout.");
+    CHECK(dnd::asiRecord(c, "Sorcerer", 12).feat == "Alert" && c.features.back().text == "Always on the lookout.");
+}

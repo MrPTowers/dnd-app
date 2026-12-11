@@ -837,6 +837,93 @@ std::string spellCasterKind(const Character& c, const CharacterSpell& spell) {
     return c.classes.size() == 1 ? casterKind(c.classes.front().name) : "";
 }
 
+std::vector<int> asiLevels(const std::string& className, int /*edition*/) {
+    const std::string n = toLower(trim(className));
+    std::vector<int> out{4, 8, 12, 16, 19};
+    if (n == "fighter") out.insert(out.end(), {6, 14});
+    if (n == "rogue") out.push_back(10);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+namespace {
+
+bool isAsiFeature(const CharacterFeature& f) {
+    const std::string n = toLower(trim(f.name));
+    return n == "ability score improvement" || n == "epic boon";
+}
+
+std::array<int, 6> increaseIn(const std::string& text) {
+    static const char* abbr[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+    static const std::regex part(R"(\b(STR|DEX|CON|INT|WIS|CHA) \+(\d+))");
+    std::array<int, 6> d{};
+    for (auto it = std::sregex_iterator(text.begin(), text.end(), part); it != std::sregex_iterator(); ++it)
+        for (int i = 0; i < 6; ++i)
+            if ((*it)[1].str() == abbr[i]) d[static_cast<std::size_t>(i)] += std::stoi((*it)[2].str());
+    return d;
+}
+
+} // namespace
+
+std::string increaseText(const std::array<int, 6>& increase) {
+    static const char* abbr[] = {"STR", "DEX", "CON", "INT", "WIS", "CHA"};
+    std::string out;
+    for (std::size_t i = 0; i < 6; ++i)
+        if (increase[i]) out += (out.empty() ? "" : ", ") + std::string(abbr[i]) + " +" + std::to_string(increase[i]);
+    return out;
+}
+
+AsiRecord asiRecord(const Character& c, const std::string& className, int level) {
+    const std::string src = toLower(trim(className)) + " " + std::to_string(level);
+    AsiRecord r;
+    for (const auto& f : c.features) {
+        const std::string fs = toLower(trim(f.source));
+        if (isAsiFeature(f) && fs == src) {
+            r.increase = increaseIn(f.text.substr(0, f.text.find("\n\n")));
+            r.known = std::any_of(r.increase.begin(), r.increase.end(), [](int v) { return v != 0; });
+            if (r.known) return r;
+        } else if (fs == "feat, " + src) {
+            r.known = true;
+            r.feat = f.name;
+            const auto chosen = f.text.find("Chosen: ");
+            r.increase = chosen == std::string::npos
+                             ? std::array<int, 6>{}
+                             : increaseIn(f.text.substr(chosen, f.text.find('\n', chosen) - chosen));
+            return r;
+        }
+    }
+    return r;
+}
+
+void recordAsi(Character& c, const std::string& className, int level, const std::string& feat,
+               const std::array<int, 6>& increase, bool apply, const std::string& featText) {
+    const std::string source = trim(className) + " " + std::to_string(level), src = toLower(source);
+    const std::string inc = increaseText(increase);
+    auto asi = std::find_if(c.features.begin(), c.features.end(), [&](const CharacterFeature& f) {
+        return isAsiFeature(f) && toLower(trim(f.source)) == src;
+    });
+    if (feat.empty()) {
+        if (asi == c.features.end())
+            c.features.push_back({"Ability Score Improvement", source, inc});
+        else
+            asi->text = inc + (asi->text.empty() ? "" : "\n\n" + asi->text);
+    } else {
+        if (asi != c.features.end()) c.features.erase(asi); // the feat takes the level's place
+        const std::string chosen = inc.empty() ? "" : "\n\nChosen: " + inc;
+        auto it = std::find_if(c.features.begin(), c.features.end(), [&](const CharacterFeature& f) {
+            return equalsIgnoreCase(trim(f.name), trim(feat)) && toLower(f.source).rfind("feat, ", 0) != 0;
+        });
+        if (it != c.features.end()) {
+            it->source = "Feat, " + source;
+            if (it->text.find("Chosen: ") == std::string::npos) it->text += chosen;
+        } else {
+            c.features.push_back({trim(feat), "Feat, " + source, featText + chosen});
+        }
+    }
+    if (apply)
+        for (std::size_t i = 0; i < 6; ++i) c.abilities[i] = std::min(30, c.abilities[i] + increase[i]);
+}
+
 bool hasFeat(const Character& c, const std::string& feat) {
     return std::any_of(c.features.begin(), c.features.end(),
                        [&](const CharacterFeature& f) { return equalsIgnoreCase(trim(f.name), feat); });
