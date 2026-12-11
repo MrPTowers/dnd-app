@@ -9,6 +9,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace MyApp {
 
@@ -24,6 +25,9 @@ struct MarkdownContext {
     std::function<bool(const std::string& language, const std::string& code)> customBlock;
 
     int depth = 0; // embed nesting
+    // When set, each top-level heading's y (window cursor position, before its spacing) is appended, in order:
+    // a table of contents scrolls to them (#362).
+    std::vector<float>* headingY = nullptr;
 };
 
 void RenderMarkdown(const std::string& markdown, MarkdownContext& ctx);

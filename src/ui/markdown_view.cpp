@@ -614,6 +614,7 @@ void RenderMarkdown(const std::string& markdown, MarkdownContext& ctx) {
                    t[t.find_first_not_of('#')] == ' ' && t.find_first_not_of('#') <= 6) { // heading
             const std::size_t level = t.find_first_not_of('#');
             static const float sizes[] = {1.7f, 1.4f, 1.22f, 1.1f, 1.0f, 0.95f};
+            if (ctx.headingY && ctx.depth == 0) ctx.headingY->push_back(ImGui::GetCursorPosY());
             if (i > 0) ImGui::Dummy(ImVec2(0, em * 0.3f));
             renderInline(trim(t.substr(level)), ctx, ImGui::GetColorU32(level <= 2 ? p.accent : p.text),
                          sizes[level - 1], fonts().heading);

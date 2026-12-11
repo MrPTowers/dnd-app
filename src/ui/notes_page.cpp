@@ -3,6 +3,7 @@
 #include "core/campaign.h"
 #include "core/clock.h"
 #include "core/handout.h"
+#include "core/markdown_table.h"
 #include "core/note.h"
 #include "core/statblock.h"
 #include "core/text.h"
@@ -54,6 +55,11 @@ struct NotesPageState {
     // Text just saved, shown until the background index catches up.
     std::string savedPath, savedText;
     dnd::FileStamp savedStamp;
+    // Table of contents (#362): where the note's headings were drawn last frame, the note's scroll, a jump.
+    std::vector<float> headingY;
+    float bodyScroll = 0;
+    float scrollTo = -1;
+    std::string tocPath; // the note the positions belong to
 };
 
 NotesPageState& state() {
@@ -459,8 +465,24 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
         return;
     }
 
-    ImGui::BeginChild("##note_body");
+    // "On this page" beside the note when it has 2+ headings and there's room (#362).
+    const auto headings = dnd::markdownHeadings(parsed.body);
+    const float em = ImGui::GetFontSize();
+    const float tocWidth = std::clamp(ImGui::GetContentRegionAvail().x * 0.24f, em * 10, em * 15);
+    const bool toc = headings.size() >= 2 && ImGui::GetContentRegionAvail().x > em * 38;
+    if (s.tocPath != path) {
+        s.tocPath = path;
+        s.headingY.clear();
+        s.scrollTo = -1;
+    }
+    ImGui::BeginChild("##note_body", ImVec2(toc ? ImGui::GetContentRegionAvail().x - tocWidth - em * 0.75f : 0, 0));
+    if (s.scrollTo >= 0) {
+        ImGui::SetScrollY(s.scrollTo);
+        s.scrollTo = -1;
+    }
+    std::vector<float> headingY;
     MarkdownContext md;
+    md.headingY = &headingY;
     md.vault = &vault;
     md.notePath = note->path;
     md.rng = &ctx.rng;
@@ -486,6 +508,28 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
         ImGui::Separator();
         ui::SectionLabel(("Linked from (" + std::to_string(back.size()) + ")").c_str());
         for (const auto* b : back) DrawNoteRow(*b, ICON_FA_LINK);
+    }
+    s.headingY = std::move(headingY);
+    s.bodyScroll = ImGui::GetScrollY();
+    ImGui::EndChild();
+    if (!toc) return;
+    ImGui::SameLine(0, em * 0.75f);
+    ImGui::BeginChild("##toc", ImVec2(tocWidth, 0));
+    ui::SectionLabel("On this page");
+    int top = 6;
+    for (const auto& h : headings) top = std::min(top, h.level);
+    // The current heading: the last one at or above the top of the view.
+    int current = 0;
+    for (std::size_t i = 0; i < headings.size() && i < s.headingY.size(); ++i)
+        if (s.headingY[i] <= s.bodyScroll + em * 2) current = static_cast<int>(i);
+    for (std::size_t i = 0; i < headings.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        const float indent = (headings[i].level - top) * em * 0.8f;
+        if (indent > 0) ImGui::Indent(indent);
+        if (ui::FitSelectable(headings[i].text, static_cast<int>(i) == current) && i < s.headingY.size())
+            s.scrollTo = std::max(0.0f, s.headingY[i]);
+        if (indent > 0) ImGui::Unindent(indent);
+        ImGui::PopID();
     }
     ImGui::EndChild();
 }
