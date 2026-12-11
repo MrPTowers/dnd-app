@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.51.3 - 2026-12-11
+
+- **Reduce motion.** In the app, Settings' Animations checkbox is now **Reduce motion**. It's the same setting, said the way accessibility settings usually say it, and it turns off the counting-up dice results, eased hover fades, sliding toasts and the sliding history drawer. On the player page, the Aa panel has its own **Reduce motion** switch: no rolling 3D dice, sliding side panels or button fades. As decided, it follows the device's own reduced-motion setting until you change it on the page, and then your choice is saved on that device. The panel says when it's following your device. (#408)
+
 ## 0.51.2 - 2026-12-11
 
 - The player page has an **Aa** button at the end of the top tabs. It opens a display panel with the text size: Small, Normal, Large and Extra large (90, 100, 115 and 130%), each button shown in its own size. As decided, it's saved on each device, so a phone can read larger than the laptop. Everything on the page grows with it, and text boxes never drop below the size that stops phones from zooming in when you tap them. The panel will also hold the reduced-motion and colorblind switches. (#407)

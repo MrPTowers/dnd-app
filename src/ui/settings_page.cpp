@@ -85,8 +85,12 @@ void DrawAppearance(ToolContext& ctx) {
     ui::WrapText(palette().textMuted, "Ctrl + and Ctrl - zoom in and out, Ctrl 0 goes back to 100%.");
 
     ImGui::Spacing();
-    if (ImGui::Checkbox("Animations", &s.animations)) saveSettings();
-    ui::Tooltip("Counting-up results and the sliding history drawer");
+    bool calm = !s.animations; // reduced motion (#408): the same setting, said the other way round
+    if (ImGui::Checkbox("Reduce motion", &calm)) {
+        s.animations = !calm;
+        saveSettings();
+    }
+    ui::Tooltip("No counting-up dice results, eased hover fades, sliding toasts or sliding history drawer");
     if (ImGui::Checkbox("Collapse the sidebar to icons", &s.sidebarCollapsed)) saveSettings();
     if (ImGui::Checkbox("Always start maximized", &s.startMaximized)) saveSettings();
 

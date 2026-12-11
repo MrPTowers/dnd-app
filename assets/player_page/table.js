@@ -243,16 +243,28 @@ function topTabs() {
 // The display menu (#407): text size in four steps, saved on this device. Reduced motion and the colorblind palette
 // join it (#408, #410).
 const textSizes = [['Small', 0.9], ['Normal', 1], ['Large', 1.15], ['Extra large', 1.3]];
-let aaOpen = false, textSize = 1;
-try { const t = parseInt(localStorage.getItem('textSize'), 10); if (t >= 0 && t < textSizes.length) textSize = t; } catch (e) {}
-function applyDisplay() { document.documentElement.style.setProperty('--text-scale', textSizes[textSize][1]); }
+let aaOpen = false, textSize = 1, calmSetting = null; // calmSetting: '1' / '0' once chosen here, else the system's
+try { const t = parseInt(localStorage.getItem('textSize'), 10); if (t >= 0 && t < textSizes.length) textSize = t; calmSetting = localStorage.getItem('reduceMotion'); } catch (e) {}
+// Reduced motion (#408): no transitions, sliding panels or rolling 3D dice. Follows the system until chosen here.
+function reduceMotion() {
+  if (calmSetting === '1' || calmSetting === '0') return calmSetting === '1';
+  return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+function setReduceMotion(on) { calmSetting = on ? '1' : '0'; try { localStorage.setItem('reduceMotion', calmSetting); } catch (e) {} applyDisplay(); render(); }
+function applyDisplay() {
+  document.documentElement.style.setProperty('--text-scale', textSizes[textSize][1]);
+  document.documentElement.classList.toggle('calm', reduceMotion());
+}
+try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { applyDisplay(); }); } catch (e) {}
 applyDisplay();
 function setTextSize(i) { textSize = i; try { localStorage.setItem('textSize', String(i)); } catch (e) {} applyDisplay(); render(); }
 function aaPanel() {
   if (!aaOpen) return '';
   return '<div class="card aapanel"><div class="row"><span class="muted small">Text size</span><span class="seg">' +
     textSizes.map((t, i) => '<button class="' + (i === textSize ? 'on' : '') + '" style="font-size:' + t[1] + 'em" onclick="setTextSize(' + i + ')">' + t[0] + '</button>').join('') +
-    '</span></div></div>';
+    '</span></div>' +
+    '<label class="row"><input type="checkbox"' + (reduceMotion() ? ' checked' : '') + ' onchange="setReduceMotion(this.checked)"> Reduce motion' +
+    '<span class="muted small">no rolling dice, sliding panels or fades' + (calmSetting === null ? ' (following your device)' : '') + '</span></label></div>';
 }
 // Today's in-game date (#403): the date alone, as the DM's calendar has it.
 function gameDateLine() {
@@ -433,7 +445,7 @@ function rollDice(text) {
 }
 let diceAnim = null;
 function throwDice(x) {
-  if (!dice3d || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+  if (!dice3d || reduceMotion()) return;
   const list = rollDice(x.text);
   if (!list.length) return;
   const who = rollParts(x).who, m = party.find(p => p.sheet.character.name === who);
