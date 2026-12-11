@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.10 - 2026-12-11
+
+- Fixed the release and CI builds. Every release since 0.48.0 had failed: the build started unlimited compiles at once and GitHub's build machines killed it, so 0.48.0 to 0.52.0 never reached the Releases page or the in-app updater. Builds now run four compiles at a time. The Windows (MSVC) CI build also stopped on a Reference page lambda that used a constant it hadn't captured; that's fixed too. The release workflow can now be run by hand with a tag, to build that version's code with the fixed workflow and publish it. As you approved, 0.48.0 to 0.52.0 are published that way, with 0.52.0 marked latest. (#413)
+
 ## 0.52.9 - 2026-12-11
 
 - The Campaign page header's Reload and Switch campaign go to a new line when the row is full. A long campaign name or folder ends in "...", with the whole thing on hover. At 150%, Switch campaign used to run off the edge. (#422)
