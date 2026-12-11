@@ -123,19 +123,19 @@ void DrawControls(ToolContext& ctx, NpcPageState& s) {
     if (ui::SearchCombo("##ancestry", s.races, &s.race, "Any ancestry", comboW)) s.variant = -1;
     ui::Tooltip("Every race from the published books. Type to search.");
     if (const auto variants = variantNames(s); !variants.empty()) {
-        ImGui::SameLine();
+        ui::FlowSameLine(comboW);
         const std::string any = "Any " + s.races[static_cast<std::size_t>(s.race)];
         ui::SearchCombo("##variant", variants, &s.variant, any.c_str(), comboW);
         ui::Tooltip("Subrace, lineage or legacy");
     }
-    ImGui::SameLine();
     const char* genders[] = {"Any", ICON_FA_MARS "  Male", ICON_FA_VENUS "  Female"};
+    ui::FlowSameLine(ui::SegmentedControlWidth(genders, 3));
     ui::SegmentedControl("gender", genders, 3, &s.gender);
-    ImGui::SameLine(0, 24);
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_USER_SECRET "  Generate NPC"), 24);
     if (ui::PrimaryButton(ICON_FA_USER_SECRET "  Generate NPC")) generate(ctx, s);
     ui::Tooltip("Locked fields are kept");
     if (s.npc) {
-        ImGui::SameLine();
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_XMARK "  Clear"));
         if (ui::Button(ICON_FA_XMARK "  Clear")) s.npc.reset();
     }
 
@@ -144,9 +144,11 @@ void DrawControls(ToolContext& ctx, NpcPageState& s) {
         p.textMuted, "Tables: built-in%s",
         s.vaultEntries > 0 ? (" + " + std::to_string(s.vaultEntries) + " entries from " + kTablesNote).c_str() : "");
     if (campaigns().active()) {
-        ImGui::SameLine();
         const std::string path = tablesNotePath();
-        if (!dnd::fileStamp(path).exists) {
+        const bool exists = dnd::fileStamp(path).exists;
+        ui::FlowSameLine(ui::ButtonWidth(exists ? ICON_FA_ROTATE "  Reload tables"
+                                                : ICON_FA_FILE_CIRCLE_PLUS "  Create NPC Tables note"));
+        if (!exists) {
             if (ImGui::SmallButton(ICON_FA_FILE_CIRCLE_PLUS "  Create NPC Tables note")) {
                 std::string error;
                 if (dnd::writeFileAtomic(path, dnd::npcNoteTemplate(), &error)) {
