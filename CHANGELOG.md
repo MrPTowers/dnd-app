@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.1 - 2026-12-11
+
+- When a tab bar falls back to icons only (the Quick Tools tabs at 150% in a small window, for example), the icon tabs are more compact and may shrink down to the icon itself. All of them now fit, where before they scrolled past both edges. (#414)
+
 ## 0.52.0 - 2026-12-11
 
 Release: **Text size and accessibility** (#404).

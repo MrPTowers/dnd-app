@@ -156,7 +156,17 @@ bool TabNamesFit(const std::vector<std::string>& labels) {
 
 bool TabItem(const char* icon, const std::string& name, const char* id, bool iconsOnly, ImGuiTabItemFlags flags) {
     const std::string label = std::string(icon) + (iconsOnly ? "" : "  " + name) + "###" + id;
+    if (!iconsOnly) return ImGui::BeginTabItem(label.c_str(), nullptr, flags);
+    // Icon tabs are compact: half the side padding, and the bar may shrink them down to the icon (ImGui's floor of
+    // 80 px, more when zoomed, made ten of them scroll on a narrow window). The bar lays itself out in its first
+    // TabItem, so these only need to hold for the call; the bar draws its tabs with the padding it kept at BeginTabBar.
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float padX = std::round(style.FramePadding.x * 0.5f);
+    if (ImGuiTabBar* bar = ImGui::GetCurrentTabBar()) bar->FramePadding.x = padX;
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(padX, style.FramePadding.y));
+    ImGui::PushStyleVar(ImGuiStyleVar_TabMinWidthShrink, ImGui::CalcTextSize(icon).x + padX * 2);
     const bool open = ImGui::BeginTabItem(label.c_str(), nullptr, flags);
+    ImGui::PopStyleVar(2);
     if (iconsOnly) Tooltip(name.c_str());
     return open;
 }
