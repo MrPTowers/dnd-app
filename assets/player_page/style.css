@@ -62,6 +62,9 @@ input[type=number] { width:5.5em; }
 .hpbar { display:flex; }
 .hpbar div { height:100%; background:var(--ok); }
 .hpbar div.low { background:var(--warn); } .hpbar div.critical { background:var(--bad); } /* below half, a quarter or less */
+/* Not by color alone (#409): stripes below half HP, denser at a quarter or less. */
+.hpbar div.low { background-image:repeating-linear-gradient(-45deg, rgba(0,0,0,.28) 0 2px, transparent 2px 9px); }
+.hpbar div.critical { background-image:repeating-linear-gradient(-45deg, rgba(0,0,0,.32) 0 2px, transparent 2px 5px); }
 .hpbar div.temp { background:#5b9bd5; }
 .dets { margin:4px 0 2px; } .dets .die { display:inline-block; min-width:1.6em; text-align:center; border:1px solid var(--line); border-radius:4px; margin:1px; padding:0 3px; }
 .dets .die.drop { opacity:.5; text-decoration:line-through; } .dets .die.crit { border-color:var(--accent); color:var(--accent); } .dets .die.fail { border-color:var(--bad); color:var(--bad); }

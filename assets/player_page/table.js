@@ -161,7 +161,10 @@ function battleMap(m) {
     const x = m.offsetX + (t.col + .5) * c, y = m.offsetY + (t.row + .5) * c, r = c * .42, own = t.player && names.includes(t.name);
     g += '<g class="tok' + (own ? ' mine' : '') + '" data-name="' + esc(t.name) + '" data-x="' + x + '" data-y="' + y + '"' + (t.down ? ' opacity=".4"' : '') + '>' +
       '<title>' + esc(t.name + (t.health ? ': ' + t.health : '') + (own ? ' (drag to move)' : '')) + '</title>' +
-      '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + (t.player ? '#4080e6' : '#bf3333') + '" stroke="' + (t.current ? 'var(--accent)' : t.health ? ring[t.level] || ring[0] : '#141414') + '" stroke-width="' + (r * (t.current ? .2 : .13)) + '"/>' +
+      // Players round, the rest rounded squares, the downed crossed out: not by color alone (#409).
+      (t.player ? '<circle cx="' + x + '" cy="' + y + '" r="' + r + '"' : '<rect x="' + (x - r) + '" y="' + (y - r) + '" width="' + 2 * r + '" height="' + 2 * r + '" rx="' + r * .3 + '"') +
+      ' fill="' + (t.player ? '#4080e6' : '#bf3333') + '" stroke="' + (t.current ? 'var(--accent)' : t.health ? ring[t.level] || ring[0] : '#141414') + '" stroke-width="' + (r * (t.current ? .2 : .13)) + '"/>' +
+      (t.down ? '<path d="M' + (x - r * .6) + ' ' + (y - r * .6) + 'L' + (x + r * .6) + ' ' + (y + r * .6) + 'M' + (x - r * .6) + ' ' + (y + r * .6) + 'L' + (x + r * .6) + ' ' + (y - r * .6) + '" stroke="#e6e6e6" stroke-width="' + r * .12 + '"/>' : '') +
       '<text x="' + x + '" y="' + y + '" font-size="' + (r * .85) + '" text-anchor="middle" dominant-baseline="central">' + esc(tokenLabel(t.name)) + '</text></g>';
   }
   return '<h2>' + esc(m.name || 'Battle map') + '</h2><div class="jwrap bwrap" id="jwrap" style="max-width:' + W + 'px"><div class="jmap" id="jmap" style="' + mapStyle() + '">' +
@@ -504,7 +507,8 @@ function renderFeed() {
   let r = '';
   checkFlash();
   const flash = Date.now() < flashUntil ? (flashNat === 20 ? ' nat20' : ' nat1') : '';
-  if (feed.length) r = '<div class="last' + flash + '">' + esc(feedLine(feed[0])) + ' <span class="muted small">' + esc(feed[0].time) + '</span></div>' +
+  const natMark = flash ? (flashNat === 20 ? '★ Natural 20! ' : '☠ Natural 1. ') : ''; // not by color alone (#409)
+  if (feed.length) r = '<div class="last' + flash + '">' + natMark + esc(feedLine(feed[0])) + ' <span class="muted small">' + esc(feed[0].time) + '</span></div>' +
     feed.slice(1, 3).map(x => '<div class="muted small">' + esc(feedLine(x)) + '</div>').join('');
   else r = '<span class="muted small">' + (party.some(m => m.own) ? 'Tap a score, save, skill or attack on your sheet to roll. The whole party sees the rolls.' : 'The party\'s rolls show here.') + '</span>';
   if (!appOnline) r = '<div class="small" style="color:var(--warn)">The DM\'s app is closed: your changes are saved and reach the DM when it opens.</div>' + r;

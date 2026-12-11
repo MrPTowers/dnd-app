@@ -176,6 +176,18 @@ ImVec4 kindColor(dnd::RelationKind kind) {
     }
     return ImVec4(p.text.x * 0.75f, p.text.y * 0.75f, p.text.z * 0.75f, 1.0f);
 }
+// Each kind's icon, so a link never says its kind by color alone (#409): on the line and in the legend.
+const char* kindIcon(dnd::RelationKind kind) {
+    switch (kind) {
+    case dnd::RelationKind::Ally: return ICON_FA_HANDSHAKE;
+    case dnd::RelationKind::Rival: return ICON_FA_BOLT;
+    case dnd::RelationKind::Family: return ICON_FA_HOUSE;
+    case dnd::RelationKind::Romance: return ICON_FA_HEART;
+    case dnd::RelationKind::Work: return ICON_FA_BRIEFCASE;
+    case dnd::RelationKind::Other: break;
+    }
+    return "";
+}
 const ImVec4 kFactionColor(0.64f, 0.52f, 0.92f, 1.0f);
 // A faction's node: a banner (pennant) the size of an NPC's circle, notched at the bottom.
 void drawBanner(ImDrawList* dl, ImVec2 c, float r, ImU32 color) {
@@ -261,9 +273,11 @@ void drawLegend(const RelationsState& s) {
     };
     for (int k = 0; k < 6; ++k) {
         if (!kinds[k]) continue;
-        const char* name = dnd::relationKindName(static_cast<dnd::RelationKind>(k));
-        next(ImGui::CalcTextSize(name).x + em * 1.2f);
-        ui::Chip(name, kindColor(static_cast<dnd::RelationKind>(k)));
+        const auto kind = static_cast<dnd::RelationKind>(k);
+        const std::string name =
+            std::string(kindIcon(kind)) + (*kindIcon(kind) ? " " : "") + dnd::relationKindName(kind);
+        next(ImGui::CalcTextSize(name.c_str()).x + em * 1.2f);
+        ui::Chip(name.c_str(), kindColor(kind));
     }
     const auto sample = [&](const char* label, bool dashed, bool brk, bool arrow, float thick, float thick2) {
         const float w = em * 2.2f, width = w + em * 0.4f + ImGui::CalcTextSize(label).x;
@@ -600,6 +614,20 @@ void DrawRelationsPage(ToolContext& ctx) {
         drawTie(dl, toScreen(s.pos[static_cast<std::size_t>(e.a)]), toScreen(s.pos[static_cast<std::size_t>(e.b)]),
                 edgeColor(e, alpha), tieThickness(e, on), e.rel.secret, e.rel.broken, e.rel.oneWay,
                 e.b == lit ? radius * 1.35f : radius);
+        // The kind's icon in a small disc at the middle, when the line is long enough to hold it (#409).
+        const char* icon = kindIcon(e.kind);
+        const ImVec2 a = toScreen(s.pos[static_cast<std::size_t>(e.a)]),
+                     b = toScreen(s.pos[static_cast<std::size_t>(e.b)]);
+        const float length = std::hypot(b.x - a.x, b.y - a.y);
+        if (*icon && !on && length > radius * 4) {
+            const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+            const float r = ImGui::GetFontSize() * 0.55f;
+            dl->AddCircleFilled(mid, r, ImGui::GetColorU32(ImVec4(p.surface.x, p.surface.y, p.surface.z, alpha)));
+            const float size = ImGui::GetFontSize() * 0.7f;
+            const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, icon);
+            dl->AddText(ImGui::GetFont(), size, ImVec2(mid.x - ts.x * 0.5f, mid.y - ts.y * 0.5f), edgeColor(e, alpha),
+                        icon);
+        }
     }
     // Nodes.
     for (std::size_t i = 0; i < s.notes.size(); ++i) {
@@ -625,7 +653,7 @@ void DrawRelationsPage(ToolContext& ctx) {
             const ImVec2 a = toScreen(s.pos[static_cast<std::size_t>(e.a)]),
                          b = toScreen(s.pos[static_cast<std::size_t>(e.b)]);
             const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-            const std::string label = tieLabel(e);
+            const std::string label = std::string(kindIcon(e.kind)) + (*kindIcon(e.kind) ? " " : "") + tieLabel(e);
             const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
             dl->AddRectFilled(ImVec2(mid.x - ts.x * 0.5f - 4, mid.y - ts.y * 0.5f - 1),
                               ImVec2(mid.x + ts.x * 0.5f + 4, mid.y + ts.y * 0.5f + 1), ImGui::GetColorU32(p.surface),

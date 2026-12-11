@@ -176,6 +176,20 @@ void DieTile(const dnd::DieRoll& d, float size) {
     if (d.exploded)
         dl->AddText(ImVec2(pos.x + size - ImGui::GetFontSize() * 0.75f, pos.y + 1), ImGui::GetColorU32(p.accent),
                     ICON_FA_FIRE);
+    // Never color alone (#409): a star on a die's highest face, a skull on a 1, a check on a success.
+    const char* mark = faded || d.sides <= 1 ? (d.success ? ICON_FA_CHECK : nullptr)
+                       : d.natMax            ? ICON_FA_STAR
+                       : d.natMin            ? ICON_FA_SKULL
+                       : d.success           ? ICON_FA_CHECK
+                                             : nullptr;
+    if (mark) {
+        const float markSize = ImGui::GetFontSize() * 0.7f;
+        dl->AddText(ImGui::GetFont(), markSize, ImVec2(pos.x + 3, pos.y + 2),
+                    ImGui::GetColorU32(d.natMin && !d.success ? p.danger
+                                       : d.success            ? p.success
+                                                              : color),
+                    mark);
+    }
     if (ImGui::IsItemHovered()) {
         std::string tip = d.sides == 0 ? "Fudge die" : "d" + std::to_string(d.sides);
         if (d.discarded)
@@ -489,7 +503,11 @@ void DrawLog(DicePageState& s) {
             ImGui::SameLine();
         }
         const ImVec4 color = e.critical ? p.success : e.fumble ? p.danger : p.accent;
-        ImGui::TextColored(color, "%d", e.total);
+        ImGui::TextColored(color, "%d%s", e.total,
+                           e.critical ? " " ICON_FA_STAR
+                           : e.fumble ? " " ICON_FA_SKULL
+                                      : ""); // not by color alone (#409)
+        if (e.critical || e.fumble) ui::Tooltip(e.critical ? "Natural 20" : "Natural 1");
         ImGui::SameLine();
         ImGui::TextUnformatted(e.label.c_str());
         ui::Tooltip(e.text.c_str());
