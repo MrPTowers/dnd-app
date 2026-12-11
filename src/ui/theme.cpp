@@ -90,7 +90,8 @@ Palette highContrast() {
 
 const Palette& palette() { return g_palette; }
 
-float Px(float size) { return size * ImGui::GetStyle().FontScaleDpi; }
+// DPI scale times the zoom (#406), which lives in FontScaleMain (ImGui overwrites FontScaleDpi on DPI changes).
+float Px(float size) { return size * ImGui::GetStyle().FontScaleDpi * ImGui::GetStyle().FontScaleMain; }
 
 void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     switch (theme) {
@@ -193,7 +194,7 @@ void ApplyTheme(dnd::ThemeId theme, float dpiScale) {
     c[ImGuiCol_NavWindowingDimBg] = withAlpha(p.background, 0.6f);
     c[ImGuiCol_ModalWindowDimBg] = withAlpha(p.background, 0.6f);
 
-    style.ScaleAllSizes(dpiScale);
+    style.ScaleAllSizes(dpiScale * fontScaleMain); // the zoom scales every size along with the text (#406)
     style.FontScaleDpi = dpiScale;
 }
 

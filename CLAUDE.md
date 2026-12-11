@@ -65,7 +65,7 @@ Nothing may run past its container (#313). D&D Beyond is the model.
 - Player page: class `fit` (ellipsis; `fitTitles()` adds the tooltip); prose wraps between words; table column
   widths must leave room for every column.
 - Check before committing UI changes: `scripts/check_overflow.sh <vault copy> <campaign>` (every page at two
-  sizes; `--screenshot` prints the same report for one page, `DND_OVERFLOW_DEBUG=1` adds rectangles) and
+  sizes; `ZOOM=0.8` / `ZOOM=1.5` checks a zoom step, `--zoom` on one screenshot; `--screenshot` prints the same report for one page, `DND_OVERFLOW_DEBUG=1` adds rectangles) and
   `scripts/check_player_page.sh <characters folder>` (needs `cmake --build build --target player_page_preview`).
   Text cut exactly between two glyphs, or text not drawn at all past an edge, can slip through: still look.
 

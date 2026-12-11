@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.51.1 - 2026-12-11
+
+- **Zoom.** Ctrl + and Ctrl - zoom the whole app in and out, text and every size together (buttons, spacing, cards), and Ctrl 0 goes back to 100%. The keypad's + and - work too. As you decided, the steps are 80, 90, 100, 110, 125 and 150%, and the zoom is saved. In Settings it replaces the old Text size slider with a row of the same steps, and your old text size carries over as your starting zoom. A short note shows the new zoom each time. Ctrl 0 used to open the tenth sidebar page (Quick Tools); that page now has no key by default, and you can give it one in Settings → Shortcuts. Every page was checked at 80% and 150%. The fixes:
+  - the page title and its description end in "..." instead of running under the top-right buttons or off the window;
+  - the World page's encounter difficulty and the Loot page's sliders wrap to a new line when the row is full;
+  - the Homebrew tabs shrink to fit.
+  At 150% in a small window (about 1100 px wide), a few pages still have spots that don't fit, the same ones that don't fit a window narrower than 800 px at 100%. (#406)
+
 ## 0.51.0 - 2026-12-11
 
 Release: **World calendar and timeline** (#226).

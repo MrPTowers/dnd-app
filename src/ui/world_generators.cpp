@@ -122,12 +122,12 @@ void DrawEncounters(ToolContext& ctx, WorldPageState& s) {
         ImGui::EndCombo();
     }
     if (s.region > 0) ui::Tooltip("The biome used for this region (remembered)");
-    ImGui::SameLine();
     const auto names = dnd::difficultyNames(settings().rulesEdition);
     std::vector<const char*> labels;
     labels.reserve(names.size());
     for (const auto& n : names) labels.push_back(n.c_str());
     s.difficulty = std::clamp(s.difficulty, 0, static_cast<int>(labels.size()) - 1);
+    ui::FlowSameLine(ui::SegmentedControlWidth(labels.data(), static_cast<int>(labels.size())));
     ui::SegmentedControl("enc_diff", labels.data(), static_cast<int>(labels.size()), &s.difficulty);
     if (!campaigns().active() || campaigns().party.empty()) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);

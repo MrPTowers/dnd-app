@@ -45,7 +45,7 @@ inline constexpr float kMotionFast = 0.10f, kMotionNormal = 0.18f;
 } // namespace ds
 
 // A token size scaled for the monitor (ds::kSpace4 -> 16 px at 100%, 24 px at 150%).
-float Px(float size);
+float Px(float size); // DPI scale and zoom
 
 // Applies colours and sizes for the theme. dpiScale is the monitor content scale.
 void ApplyTheme(dnd::ThemeId theme, float dpiScale);

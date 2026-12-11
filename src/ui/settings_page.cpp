@@ -66,32 +66,23 @@ void DrawAppearance(ToolContext& ctx) {
     int theme = static_cast<int>(s.theme);
     if (ui::SegmentedControl("theme", themes, 3, &theme)) {
         s.theme = static_cast<dnd::ThemeId>(theme);
-        ApplyTheme(s.theme, ctx.dpiScale);
+        ReapplyTheme();
         saveSettings();
     }
 
     ImGui::Spacing();
-    ui::SectionLabel("Text size");
-    // The new size applies when the drag ends: resizing the text while dragging moves the slider
-    // under the mouse (its width follows the text size), which made it jump back and forth.
-    static float dragging = -1.0f; // the percent being dragged (-1 = not dragging)
-    ImGui::SetNextItemWidth(260.0f * ImGui::GetStyle().FontScaleDpi);
-    float percent = dragging >= 0 ? dragging : s.fontScale * 100.0f;
-    if (ImGui::SliderFloat("##text_size", &percent, 90.0f, 150.0f, "%.0f%%"))
-        dragging = std::round(percent / 5.0f) * 5.0f;
-    if (ImGui::IsItemDeactivated() && dragging >= 0) {
-        s.fontScale = dragging / 100.0f;
-        ImGui::GetStyle().FontScaleMain = s.fontScale;
-        dragging = -1.0f;
-        saveSettings();
+    ui::SectionLabel("Zoom");
+    // Text and every size together (#406), in the steps Ctrl + / Ctrl - go through.
+    static const float zooms[] = {0.8f, 0.9f, 1.0f, 1.1f, 1.25f, 1.5f};
+    for (int i = 0; i < 6; ++i) {
+        const std::string label = std::to_string(static_cast<int>(std::lround(zooms[i] * 100))) + "%";
+        if (i) ui::FlowSameLine(ui::ButtonWidth(label.c_str()));
+        const bool on = std::fabs(s.fontScale - zooms[i]) < 0.001f;
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, palette().accentMuted);
+        if (ui::Button(label.c_str())) RequestZoom(zooms[i]);
+        if (on) ImGui::PopStyleColor();
     }
-    ui::Tooltip("Applies when you let go");
-    ImGui::SameLine();
-    if (ui::Button("Reset")) {
-        s.fontScale = 1.0f;
-        ImGui::GetStyle().FontScaleMain = 1.0f;
-        saveSettings();
-    }
+    ui::WrapText(palette().textMuted, "Ctrl + and Ctrl - zoom in and out, Ctrl 0 goes back to 100%.");
 
     ImGui::Spacing();
     if (ImGui::Checkbox("Animations", &s.animations)) saveSettings();
@@ -125,7 +116,7 @@ void DrawLayout(ToolContext& ctx) {
     ImGui::SameLine();
     if (ui::DangerButton(ICON_FA_ROTATE_LEFT "  Reset all settings")) {
         ui::RequestConfirm("Reset all settings?",
-                           "Theme, text size and other preferences go back to their defaults. "
+                           "Theme, zoom and other preferences go back to their defaults. "
                            "Spell lists and favourites are kept.",
                            "Reset", [&ctx] {
                                dnd::Settings& s = ctx.settings;
@@ -135,7 +126,7 @@ void DrawLayout(ToolContext& ctx) {
                                s.fivetoolsDir = dataDir;
                                s.currentSpellList = list;
                                ImGui::GetStyle().FontScaleMain = s.fontScale;
-                               ApplyTheme(s.theme, ctx.dpiScale);
+                               ReapplyTheme();
                                saveSettings();
                                Toast("Settings reset", ToastKind::Success);
                            });

@@ -23,7 +23,8 @@ TEST(shortcuts_overrides) {
     CHECK(dnd::shortcutFor("palette", o) == dnd::parseChord("Ctrl+P"));
     CHECK(!dnd::shortcutFor("history", o).bound());
     CHECK(dnd::shortcutFor("sidebar", o) == dnd::parseChord("Ctrl+B")); // default
-    CHECK(dnd::shortcutFor("page10", o) == dnd::parseChord("Ctrl+0"));
+    CHECK(!dnd::shortcutFor("page10", o).bound());                      // Ctrl+0 is the zoom reset (#406)
+    CHECK(dnd::shortcutFor("zoomReset", o) == dnd::parseChord("Ctrl+0"));
     CHECK(dnd::parseShortcutOverrides(dnd::serializeShortcutOverrides(o)) == o);
     CHECK(dnd::conflictingShortcuts({}).empty()); // defaults don't clash
     o["sidebar"] = "Ctrl+P";

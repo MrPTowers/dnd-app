@@ -123,7 +123,7 @@ void Settings::writeTo(Config& cfg) const {
 void Settings::clamp() {
     const int t = static_cast<int>(theme);
     if (t < 0 || t > static_cast<int>(ThemeId::HighContrast)) theme = ThemeId::DarkFantasy;
-    fontScale = std::clamp(fontScale, 0.9f, 1.5f);
+    fontScale = std::clamp(fontScale, 0.8f, 1.5f);
     frameStyle = std::clamp(frameStyle, 0, 2);
     if (rulesEdition != 2024) rulesEdition = 2014;
     windowWidth = std::clamp(windowWidth, 800, 10000);
@@ -151,5 +151,20 @@ bool saveSettings(const Settings& settings, const std::string& userPath) {
 Settings loadSettings() { return loadSettings(configPath(), userFile("settings.conf")); }
 
 bool saveSettings(const Settings& settings) { return saveSettings(settings, userFile("settings.conf")); }
+
+float zoomStep(float zoom, int direction) {
+    static const float steps[] = {0.8f, 0.9f, 1.0f, 1.1f, 1.25f, 1.5f};
+    if (direction > 0) {
+        for (float s : steps)
+            if (s > zoom + 0.001f) return s;
+        return steps[5];
+    }
+    if (direction < 0) {
+        for (int i = 5; i >= 0; --i)
+            if (steps[i] < zoom - 0.001f) return steps[i];
+        return steps[0];
+    }
+    return zoom;
+}
 
 } // namespace dnd

@@ -71,10 +71,13 @@ const std::vector<ShortcutAction>& shortcutActions() {
             {"workspace", "Toggle workspace mode", "App", "Ctrl+Shift+W"},
             {"fullscreen", "Fullscreen", "App", "F11"},
             {"shortcuts", "List of shortcuts", "App", "F1"},
+            {"zoomIn", "Zoom in", "App", "Ctrl+Equal"},
+            {"zoomOut", "Zoom out", "App", "Ctrl+Minus"},
+            {"zoomReset", "Zoom to 100%", "App", "Ctrl+0"},
         };
         for (int i = 1; i <= 10; ++i)
             a.push_back({"page" + std::to_string(i), "Sidebar page " + std::to_string(i), "Pages",
-                         "Ctrl+" + std::to_string(i % 10)});
+                         i < 10 ? "Ctrl+" + std::to_string(i) : ""}); // Ctrl+0 is the zoom reset (#406)
         a.push_back({"encounter.next", "Next turn", "Encounter", "Space"});
         a.push_back({"encounter.previous", "Previous turn", "Encounter", "Shift+Space"});
         static const char* const dcs[] = {"Easy", "Average", "Moderate", "Hard", "Very Hard", "Impossible"};
