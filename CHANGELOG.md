@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.12 - 2026-12-11
+
+- Installed copies update themselves like the portable folder: **Download and install** in the app replaces the files in place, with no admin prompt. When the new version starts, it updates the version shown in Windows' Installed apps list, so the list never shows an old number after a self-update. The README has a new Download section (the setup, the portable zip, the AppImage). It also now says Ctrl+1 to Ctrl+9 for the sidebar pages, since Ctrl+0 became the zoom reset. (#412)
+
 ## 0.52.11 - 2026-12-11
 
 - **Windows installer.** Each release now has a `windows-setup.exe` next to the portable zip, which stays, as decided. Setup installs DnD Toolbox for your user only, in `%LOCALAPPDATA%\Programs\DnD Toolbox`, so it never asks for admin rights and the app can keep updating itself there. It always adds a Start menu entry. Two boxes start ticked and can be unticked: a desktop shortcut, and launching the app at the end. Uninstall it from Windows' Installed apps. It removes the whole program folder, including files later updates added, and then asks whether to also delete your settings and app data; "No" (keep them) is the default, and your vault is never touched. The builds aren't code-signed, so Windows may warn about an unknown publisher the first time (More info → Run anyway). It's built with Inno Setup on GitHub's Windows machines from the same build as the portable zip. (#411)

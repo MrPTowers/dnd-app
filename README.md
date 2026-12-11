@@ -12,9 +12,20 @@ A desktop toolbox for Dungeon Masters built with C++17 and [Dear ImGui](https://
 | :---: | :---: |
 | ![Reference browser](docs/screenshots/reference.png) | ![Dice roller](docs/screenshots/dice.png) |
 
+## Download
+
+From the [latest release](https://github.com/MrPTowers/dnd-app/releases/latest):
+- **Windows:** `DnD-Toolbox-<version>-windows-setup.exe` installs for your user (no admin) with a Start menu entry
+  and an optional desktop shortcut; uninstall from Windows' Installed apps. Or take the
+  `windows-portable.zip`, unzip it anywhere and run `DND-App.exe`. Windows may warn about an unknown publisher the first
+  time (the builds aren't code-signed): **More info → Run anyway**.
+- **Linux:** the `x86_64.AppImage` (make it executable and run it).
+
+Either way the app keeps itself up to date (see [Updates](#updates)).
+
 ## Tools
 
-Pick a page from the sidebar (`Ctrl+1`–`Ctrl+0`), press **Ctrl+K** for the command palette, or **F1** for all keyboard shortcuts. Tools can be popped out into their own windows, or docked side by side in **Workspace** mode (`Ctrl+Shift+W`).
+Pick a page from the sidebar (`Ctrl+1`–`Ctrl+9`), press **Ctrl+K** for the command palette, or **F1** for all keyboard shortcuts. Tools can be popped out into their own windows, or docked side by side in **Workspace** mode (`Ctrl+Shift+W`).
 
 ### Play
 - **Home** – dashboard with tonight's session note, session timer, active scene, party status, and quick actions.
@@ -87,8 +98,9 @@ Developer flags: `--page <id>` (home, dc, abilities, spells, names, encounter, l
 
 ### Releases
 
-Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds a Windows portable zip (unzip and run
-`DND-App.exe`) and a Linux AppImage and attaches them to a GitHub Release.
+Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml`, which builds a Windows setup (Inno Setup, from
+`packaging/windows/dnd-toolbox.iss`, on a Windows runner), a Windows portable zip (unzip and run `DND-App.exe`) and a
+Linux AppImage and attaches them to a GitHub Release.
 Running the workflow manually builds the same packages as downloadable artifacts without publishing anything.
 `cmake --install` produces the same layouts locally.
 
@@ -198,8 +210,9 @@ tool into its settings folder; the link stops working as soon as you stop sharin
 
 Release builds look for a new version on GitHub once a day (switch it off, or check now, in
 Settings > About). When one is out, **Update available** shows in the status bar; click it to
-read the changes and **Download and install**. The Windows portable folder or the AppImage is
-replaced in place, and the new version starts when you restart the app.
+read the changes and **Download and install**. The installed copy, the Windows portable folder or the AppImage is
+replaced in place (an installed copy lives in your user folder, so no admin prompt), and the new version starts when
+you restart the app. Windows' Installed apps list shows the new version too.
 
 ## Layout
 

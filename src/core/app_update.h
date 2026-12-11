@@ -26,6 +26,13 @@ std::string releaseAssetSuffix();
 // The newest release from GitHub's JSON, picking the asset whose name ends with `assetSuffix`.
 std::optional<AppRelease> parseLatestRelease(const std::string& json, const std::string& assetSuffix);
 
+// The Windows setup (#411/#412): its uninstall key under HKEY_CURRENT_USER (Inno Setup's "<AppId>_is1"), where
+// Windows' Installed apps list reads the version.
+inline constexpr const char* kUninstallKey =
+    "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{6C1B9E52-3F0A-4C7E-9B7D-2A4F5E8D1C33}_is1";
+// True when the program folder is a copy installed by the setup (it holds the setup's uninstaller).
+bool isInstalledCopy(const std::string& programDir);
+
 // True once a day has passed since the last check (or there was none).
 bool updateCheckDue(long long lastCheck, long long now);
 
