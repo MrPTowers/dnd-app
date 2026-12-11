@@ -210,6 +210,8 @@ table.spells button { padding:6px 9px; }
 @media (max-width:560px) {
   table { display:block; overflow-x:auto; }
   button, select, input:not([type=checkbox]):not([type=radio]) { min-height:34px; }
+  /* Use circles stay round (#374): the taller buttons above made them ovals; a little bigger to tap instead. */
+  .pip { min-height:0; width:1.9em; height:1.9em; flex:none; aspect-ratio:1; }
   .shown { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
   .shown button { flex:none; }
   .shown::-webkit-scrollbar, .tabs::-webkit-scrollbar { display:none; }

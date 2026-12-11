@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.18 - 2026-12-10
+
+- Player page on phones: the circles for limited-use resources, hit dice and spell slots stay round. They had been stretched into ovals by the phone layout's taller buttons. On phones they are a little bigger than on a computer, so they're easier to tap. (#374)
+
 ## 0.47.17 - 2026-12-10
 
 - Player page on phones: the top bar (Dice, Table, the characters, Rolls) and the sheet's tab bar now scroll only sideways. Before, they could also be nudged up and down a little. Swiping along a bar no longer drags the page sideways either, and the scrollbar stays hidden in Safari too. (#373)
