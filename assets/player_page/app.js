@@ -235,7 +235,7 @@ async function fetchPortraits() {
 }
 function take(p) {
   const online = p.appOnline !== false;
-  if (online !== appOnline) { appOnline = online; renderFeed(); }
+  if (online !== appOnline) { appOnline = online; renderFeed(); if (shown === '#whispers') render(); }
   if (p.v === liveVersion) return;
   liveVersion = p.v;
   party = p.party; view = p.view; pending = true;
@@ -369,6 +369,17 @@ function render() {
     if (!myCollections().length) { shown = ''; return render(); }
     sheet = null; own = false; document.title = 'Collections';
     document.getElementById('app').innerHTML = topTabs() + offlineBanner() + installSteps() + turnBanner() + '<div class="card">' + collectionsPage() + '</div>';
+    renderFeed(); renderDice();
+    return;
+  }
+  if (shown === '#whispers') {
+    if (!myWhispers()) { shown = ''; return render(); }
+    sheet = null; own = false; document.title = 'Whispers';
+    const el = document.getElementById('whisperText'), draft = el ? el.value : '', focused = document.activeElement === el;
+    document.getElementById('app').innerHTML = topTabs() + offlineBanner() + installSteps() + turnBanner() + '<div class="card">' + whispersPage() + '</div>';
+    const box = document.getElementById('whisperText'), list = document.getElementById('whisperList');
+    if (box) { box.value = draft; if (focused) { box.focus(); box.setSelectionRange(draft.length, draft.length); } }
+    if (list) list.scrollTop = list.scrollHeight;
     renderFeed(); renderDice();
     return;
   }

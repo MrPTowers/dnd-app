@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.48.5 - 2026-12-11
+
+- Players get their side of **whispers**. Their player page has a **Whispers** tab at the top, showing "(1 new)" when the DM has written and they haven't looked yet. Opening it shows the private thread with the DM, styled like a chat: the DM's lines on the left with a gold edge, theirs on the right with "seen" once the DM has read them. A box at the bottom sends a new one (Enter works, up to 500 characters). A draft being typed survives the page's live updates. As decided, there's no player-to-player whispering, and nobody else's page gets the thread. It works on LAN pages and in the player Symbiote, which shows the same page. When the DM's app is closed the box is disabled, as you chose for the cloud pages (next, #393). (#392)
+
 ## 0.48.4 - 2026-12-11
 
 - **Whispers**, a private text chat between the DM and each player, start with the DM's inbox. As you chose, it's an envelope button in the top bar (shown while a campaign is open), with a red dot when a player has whispered and you haven't read it yet. It opens a small floating window: the players with a player link on the left (with unread counts), the thread on the right, and a box to answer (Enter sends). A new whisper also shows as a toast with an **Answer** button. When you read a thread, the player's lines count as seen, and your own lines say "seen" once the player has read them. Whispers never go in the party feed, and no other player gets them. They're kept with the campaign (Whispers.json). Each line is also written to today's session note, under "### Whispers" in the DnD Toolbox section, wrapped in %% %% so shared copies hide it, like DM comments. If there's no session note for today, the lines wait and go into the next one created that day. Players get their side of the chat next (#392). (#391)
