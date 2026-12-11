@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.23 - 2026-12-11
+
+- On the player page, Manage character's Abilities tab now looks more like D&D Beyond's abilities page. The compact scores table stays, as you asked.
+  - **Method:** the method is a dropdown (point buy, standard array, rolled 4d6, manual). Each ability gets a field (a score menu, or a number for manual) with its total and modifier under it. Point buy shows the points remaining and greys out scores you can't afford.
+  - **Rolled scores:** each roll is listed with its dice, kept from new rolls on.
+  - **Applying:** as you chose, nothing changes until **Use these scores**, which applies them with a snapshot.
+  - **Ability Score Increases:** a card lists each ability's bonuses with their sources (species, background, ability score improvements, feats, and anything else on the sheet).
+  - **Score Calculations:** each ability has a card with its total, modifier, base, bonus with sources, set score and stacking bonus from items and effects, then two new fields.
+- New per-ability fields: **Other Modifier** (added to the score) and **Override Score** (the score, whatever else applies). They apply at once from the page cards, with a snapshot. In the DM app, Edit sheet has both under each score, and the score tiles now show the score with everything applied. Both apps and the Cloudflare Worker use them. A Druid's Wild Shape keeps the beast's physical scores. (#379)
+
 ## 0.47.22 - 2026-12-10
 
 - On the player page, Manage character's Background tab now looks like D&D Beyond's, like the Species tab. It has the same picture tile, the name, a short description and the background's facts. Below are **Background Traits** cards: the proficiency choices, with their counts, picks filled in from your sheet and changes applied at once with a snapshot first, then the background's feature. For a data background, a **Suggested Characteristics** card shows the d8 personality, ideal, bond and flaw tables as text, as you chose. A background your DM's data doesn't have (a custom one, like Tenzin's Tempestarii) gets D&D Beyond's custom picks: any two skills and any two tools or languages, filled in from what it recorded, and its feature from the sheet. **Characteristics** then has Character Details (alignment, faith, lifestyle), Physical Characteristics (hair, skin, eyes, height, weight, age, gender, size, appearance), Personal Characteristics (traits, ideals, bonds, flaws) and Notes (organizations, allies, enemies, backstory). These are the sheet's Background tab fields and save as you type; alignment stays read-only, as on the sheet. **Change Background** opens the list, with Back to return. (#378)

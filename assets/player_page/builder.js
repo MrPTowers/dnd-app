@@ -1,7 +1,7 @@
 // Player page: editing the sheet, levelling up and the character builder.
 // Edit mode: a copy of the sheet that the form changes; Save sends the parts a player may edit.
 let editing = null;
-const EDIT_KEYS = ['player','species','background','alignment','experience','classes','abilities','saveProficient','skills','jackOfAllTrades',
+const EDIT_KEYS = ['player','species','background','alignment','experience','classes','abilities','abilityOther','abilityOverride','saveProficient','skills','jackOfAllTrades',
   'armorProficiencies','weaponProficiencies','toolProficiencies','languages','senses','resistances','immunities','vulnerabilities','saveNotes','masteries','armorClass','maxHp','speed','initiativeOverride',
   'passivePerceptionOverride','spellcastingAbility','slotsMax','pactSlots','pactLevel','resources','attacks','spells','features','origin'];
 function startEdit() { editing = JSON.parse(JSON.stringify(sheet.character)); render(); window.scrollTo(0, 0); }

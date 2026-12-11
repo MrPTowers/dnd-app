@@ -844,7 +844,7 @@ void DrawScores(SheetState& s, dnd::Character& c) {
         ImGui::PushID(static_cast<int>(i));
         ImGui::BeginGroup();
         const std::string mod = signedText(c.modifier(a));
-        ui::StatTile("score", names[i], mod.c_str(), std::to_string(c.abilities[i]).c_str(), tile);
+        ui::StatTile("score", names[i], mod.c_str(), std::to_string(c.score(a)).c_str(), tile);
         if (ClickedTop())
             OpenDetails(s, "rule", std::string("Ability:") + names[i]);
         else if (ImGui::IsItemClicked())
@@ -857,6 +857,20 @@ void DrawScores(SheetState& s, dnd::Character& c) {
                 c.abilities[i] = std::clamp(c.abilities[i], 1, 30);
                 markDirty(s);
             }
+            ui::Tooltip("The score (base plus species, background and improvements)");
+            // D&D Beyond's Other modifier and Override score (#379).
+            ImGui::SetNextItemWidth(tile.x);
+            if (ui::InputInt("##other", &c.abilityOther[i], 0)) {
+                c.abilityOther[i] = std::clamp(c.abilityOther[i], -20, 20);
+                markDirty(s);
+            }
+            ui::Tooltip("Other modifier: added to the score (0 = none)");
+            ImGui::SetNextItemWidth(tile.x);
+            if (ui::InputInt("##override", &c.abilityOverride[i], 0)) {
+                c.abilityOverride[i] = std::clamp(c.abilityOverride[i], 0, 30);
+                markDirty(s);
+            }
+            ui::Tooltip("Override score: the score, whatever else applies (0 = none)");
         }
         ImGui::EndGroup();
         ImGui::PopID();

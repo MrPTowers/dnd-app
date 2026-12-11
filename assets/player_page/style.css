@@ -94,6 +94,14 @@ input[type=number] { width:5.5em; }
 .tcard .opt { margin:3px 4px 0 0; }
 .tcard label.f { display:block; margin-top:8px; }
 .tcard label.f textarea { width:100%; box-sizing:border-box; }
+.abgrid { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:8px; margin:8px 0; }
+.abcell { border:1px solid var(--line); border-radius:6px; padding:6px; text-align:center; background:var(--surface); min-width:0; }
+.abcell select, .abcell input { width:100%; box-sizing:border-box; margin:4px 0; }
+.rollgroups { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.rollgroup { display:flex; gap:6px; align-items:baseline; border:1px solid var(--line); border-radius:6px; padding:4px 8px; }
+.abcalc td:first-child { width:9em; }
+.abx { width:5em; }
+@media (max-width:600px) { .abgrid { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
 .tsel { display:block; width:100%; max-width:420px; margin-top:6px; }
 .tcard .chip { color:var(--muted); border-color:var(--line); white-space:nowrap; flex:none; }
 .tcard .chip.todo { border-color:var(--accent); color:var(--accent); }

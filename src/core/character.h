@@ -282,6 +282,10 @@ struct Character {
 
     // Scores and proficiencies
     std::array<int, 6> abilities{10, 10, 10, 10, 10, 10};
+    // D&D Beyond's per-ability "Other Modifier" (added to the score) and "Override Score" (the score, whatever
+    // else applies; 0 = none) (#379).
+    std::array<int, 6> abilityOther{};
+    std::array<int, 6> abilityOverride{};
     std::array<bool, 6> saveProficient{};
     std::vector<std::pair<std::string, int>> skills; // skill name -> 1 proficient, 2 expertise
     bool jackOfAllTrades = false;                    // half proficiency on other ability checks

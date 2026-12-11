@@ -252,6 +252,8 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         {"portrait", !portraitPath(c).empty()},
         {"abilities", c.abilities},
         {"saveProficient", c.saveProficient},
+        {"abilityOther", c.abilityOther},
+        {"abilityOverride", c.abilityOverride},
         {"armorClass", c.armorClass},
         {"maxHp", c.maxHp},
         {"maxHpChange", c.maxHpChange},
