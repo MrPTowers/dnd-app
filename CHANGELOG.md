@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.48.0 - 2026-12-11
+
+Release: **Shared party inventory** (#223). The campaign gets a party stash, like D&D Beyond's Party Inventory: shared items and a party purse, kept with the campaign (#381). In the DM app it's a card on the Characters page's Party overview, with Split to share out the purse (#382). Loot and shop items go to a character or to the stash, and loot coins go to the purse (#383). On the player page it's the end of the Inventory tab, with Take and Put (#384), and it works on the cloud pages too, even while the app is closed (#385). Stash items show who could attune to them, but nobody attunes in the stash (#386). Players and the DM can give an item straight to another party member (#387).
+
 ## 0.47.30 - 2026-12-11
 
 - Party stash items that need attunement now show who in the party could attune to them, and how many free attunement slots each of them has (of 3), as a hint for who should take the item. This is information only: as you asked, nobody attunes to an item while it's in the stash. On the player page it's a "Could attune" line under the item; in the DM app it's in the item name's tooltip. When nobody meets the requirement, the page says so. The requirement is read from the item's note: a class ("by a cleric or paladin"), a species ("by a dwarf"), being a spellcaster, or an alignment ("of good alignment", "non-evil"). Each kind named must match. A requirement the app can't read (say, one about a Strength score) counts as met, so nobody is left out by mistake. (#386)
