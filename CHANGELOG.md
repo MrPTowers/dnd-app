@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.52.7 - 2026-12-11
+
+- The NPC generator's controls (ancestry, gender, Generate NPC, Clear) and the Create NPC Tables note button wrap to a new line when the row is full. At 150%, Generate NPC used to run off the edge. (#420)
+
 ## 0.52.6 - 2026-12-11
 
 - The Loot page's preset row wraps to a new line when it is full, so "Reset to DMG defaults" no longer runs off the edge at 150%. (#419)
