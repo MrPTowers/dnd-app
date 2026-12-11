@@ -519,6 +519,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (!options.note.empty()) SelectNoteForBrowser(options.note);
     app.runDemo = options.demo;
     if (options.show == "history") HistoryDrawerOpen() = true;
+    if (options.show == "whispers") WhispersOpen() = true;
     if (options.show == "palette") OpenCommandPalette();
     if (options.show == "shortcuts") OpenShortcutSheet();
     if (options.show == "whatsnew") ShowWhatsNew();
@@ -603,6 +604,7 @@ void RenderUI() {
     DrawCommandPalette(commands);
     DrawShortcutSheet();
     DrawSessionAppendDialog();
+    DrawWhispersWindow();
     DrawReorganizeWindow(ctx);
     DrawWhatsNewDialog(ctx);
     DataUpdateTick();

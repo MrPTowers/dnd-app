@@ -321,7 +321,8 @@ void DrawTopBar(AppState& app, Page* page) {
     static float measuredWidth = 0.0f;
     static std::string measuredFor;
     float rightWidth = measuredWidth;
-    const std::string layoutKey = combat.empty() ? std::string(app.workspace ? "ws" : "page") : combat;
+    const std::string layoutKey = (combat.empty() ? std::string(app.workspace ? "ws" : "page") : combat) +
+                                  (campaigns().active() ? "|w" : ""); // the whispers button shows with a campaign
     if (rightWidth <= 0.0f || measuredFor != layoutKey) {
         const float buttonWidth = ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x;
         rightWidth = buttonWidth * 6;
@@ -370,6 +371,19 @@ void DrawTopBar(AppState& app, Page* page) {
         ImGui::EndPopup();
     }
     ImGui::SameLine();
+    if (campaigns().active()) { // whispers with the players (#391), with an unread badge
+        const int unread = dnd::unreadWhispers(campaigns().whispers, "", true);
+        const std::string tip =
+            unread ? "Whispers: " + std::to_string(unread) + " unread" : "Whispers with the players";
+        if (TopBarButton(ICON_FA_ENVELOPE, tip.c_str(), WhispersOpen())) WhispersOpen() = !WhispersOpen();
+        if (unread) {
+            const ImVec2 max = ImGui::GetItemRectMax(), min = ImGui::GetItemRectMin();
+            const float r = ImGui::GetFontSize() * 0.32f;
+            ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(max.x - r * 0.9f, min.y + r * 0.9f), r,
+                                                        ImGui::GetColorU32(p.danger));
+        }
+        ImGui::SameLine();
+    }
     if (TopBarButton(ICON_FA_CLOCK_ROTATE_LEFT, "Roll history (Ctrl+H)", HistoryDrawerOpen()))
         HistoryDrawerOpen() = !HistoryDrawerOpen();
     ImGui::SameLine();

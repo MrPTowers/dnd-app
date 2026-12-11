@@ -657,6 +657,17 @@ std::vector<std::string> CampaignCharacterNames() {
     return names;
 }
 
+std::vector<std::string> CampaignPlayerNames() {
+    SheetState& s = state();
+    if (!campaigns().active()) return {};
+    std::vector<std::string> names;
+    for (const auto& c : s.characters)
+        if (!c.playerToken.empty()) names.push_back(c.name);
+    return names;
+}
+
+void RepublishPlayerPages() { state().publishedAt = -1; }
+
 std::optional<SheetCombatInfo> SheetCombatInfoFor(const std::string& name) {
     SheetState& s = state();
     if (!campaigns().active()) return std::nullopt;
@@ -823,6 +834,21 @@ void CharactersTick() {
         if (it == s.characters.end()) continue;
         dnd::Character& c = *it;
         const auto index = static_cast<std::size_t>(it - s.characters.begin());
+        // Whispers (#391): private, so never in the party feed; the DM gets a toast and the inbox's badge.
+        if (dnd::isWhisperAction(action.body)) {
+            if (!campaigns().active()) continue;
+            std::string refusal;
+            const bool read = nlohmann::json::parse(action.body).value("op", std::string()) == "whisperRead";
+            if (dnd::applyWhisperAction(campaigns().whispers, c.name, action.body, wallClockMs(), &refusal)) {
+                SaveWhispers();
+                if (!read) WhisperArrived(c.name, campaigns().whispers.list.back().text);
+                s.publishedAt = -1;
+            } else if (!refusal.empty()) {
+                dnd::notePlayerRefusal(s.playerRefusals[token], "whisper", refusal, wallClockMs());
+                s.publishedAt = -1;
+            }
+            continue;
+        }
         // The party stash (#223): the character and the campaign's stash change together.
         const bool stashAction = dnd::isStashAction(action.body);
         if (stashAction && !campaigns().active()) continue;
@@ -1020,6 +1046,9 @@ void CharactersTick() {
             if (campaigns().active()) // the party stash (#223), shown in the Inventory tab
                 sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "stash",
                                                      dnd::partyStashPageJson(campaigns().stash, s.characters));
+            if (campaigns().active()) // their whisper thread with the DM (#391)
+                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "whispers",
+                                                     dnd::whisperThreadJson(campaigns().whispers, c.name));
             // Reference collections shared with this character (everyone's come with the Player View).
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "collections", CollectionsPageJson(c.name));
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "suggestedDetails", suggestedDetailsFor(s, c).dump());

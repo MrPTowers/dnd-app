@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.48.4 - 2026-12-11
+
+- **Whispers**, a private text chat between the DM and each player, start with the DM's inbox. As you chose, it's an envelope button in the top bar (shown while a campaign is open), with a red dot when a player has whispered and you haven't read it yet. It opens a small floating window: the players with a player link on the left (with unread counts), the thread on the right, and a box to answer (Enter sends). A new whisper also shows as a toast with an **Answer** button. When you read a thread, the player's lines count as seen, and your own lines say "seen" once the player has read them. Whispers never go in the party feed, and no other player gets them. They're kept with the campaign (Whispers.json). Each line is also written to today's session note, under "### Whispers" in the DnD Toolbox section, wrapped in %% %% so shared copies hide it, like DM comments. If there's no session note for today, the lines wait and go into the next one created that day. Players get their side of the chat next (#392). (#391)
+
 ## 0.48.3 - 2026-12-11
 
 - When a concentrating character takes damage, their player page now shows a notice at the top: "Make a DC 12 Constitution save to keep concentrating on Bless". The DC is half the damage, at least 10 and at most 30, and damage absorbed by temporary HP counts. As you asked, it's only a notice: it doesn't start or force a roll, so the player rolls however they like. It stays until they dismiss it (×) or concentration ends, and a new hit replaces it with the new DC. It comes from every place damage happens: the player's own Damage button, the DM's sheet, and the encounter tracker (for a player combatant who is concentrating there). It works on LAN and cloud pages and in the player Symbiote. The app updates the cloud worker to version 31 by itself. (#390)
