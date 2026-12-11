@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.47.8 - 2026-12-10
+
+- Spells: when a character already has as many spells prepared as their class allows, the Prepare buttons for that class are greyed out in Manage spells, in the DM app and on the player page (a Wizard's spellbook too), with "You have N of N spells prepared: unprepare one first" on hover. Unprepare stays available, and always-prepared spells don't count. The DM app's sheet edit mode keeps its plain prepared checkboxes as the DM's override. (#363)
+
 ## 0.47.7 - 2026-12-10
 
 - When the DM's app refuses something a player did on their page, the page now says so and why: "Your DM's app couldn't apply that: no Wild Shape uses left." Before, the change just didn't happen. It works on the network page and through the cloud. Reasons are specific where a rule says no (no Wild Shape uses left, no spell slot of that level, no uses of a spell left, not enough coins, an item that isn't in the inventory any more, the infusion and weapon mastery limits); anything else reads "it doesn't match your sheet any more". The app keeps a player's last 5 refusals for a minute and the page shows each one once, even after a reload. Since the page's error line sits in the Dice panel, which is usually closed, these errors (and others when that panel isn't on screen) now show in a notice over the page for 6 seconds; tap it to dismiss. The DM gets a line in the app log, no toast. (#380)

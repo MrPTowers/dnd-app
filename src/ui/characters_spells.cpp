@@ -671,6 +671,18 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
             }
         const int count = kind == "known" ? leveled : prepared;
         const int limit = dnd::classSpellLimit(*data, c, k);
+        // At the prepared limit, Prepare is off until one is unprepared (#363).
+        const bool full = kind != "known" && limit >= 0 && count >= limit;
+        const std::string fullWhy = "You have " + std::to_string(count) + " of " + std::to_string(limit) +
+                                    " spells prepared: unprepare one first";
+        const auto prepareButton = [&](const char* label) {
+            ImGui::BeginDisabled(full);
+            const bool clicked = ImGui::SmallButton(label);
+            ImGui::EndDisabled();
+            if (full && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", fullWhy.c_str());
+            return clicked;
+        };
         ImGui::PushID(k.name.c_str());
         ImGui::Spacing();
         ui::SectionLabel(k.name.c_str());
@@ -705,7 +717,7 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
                 } else if (sp.level == 0 || kind == "known" || kind.empty()) {
                     if (ImGui::SmallButton("Delete")) removeAt = static_cast<int>(i);
                 } else if (kind == "spellbook") {
-                    if (ImGui::SmallButton(sp.prepared ? "Unprepare" : "Prepare")) {
+                    if (sp.prepared ? ImGui::SmallButton("Unprepare") : prepareButton("Prepare")) {
                         sp.prepared = !sp.prepared;
                         changed = true;
                     }
@@ -750,7 +762,7 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
                     ImGui::TextColored(p.textMuted, "Always");
                 } else if (it != c.spells.end()) {
                     if (kind == "spellbook" && x.level > 0) {
-                        if (ImGui::SmallButton(it->prepared ? "Unprepare" : "Prepare")) {
+                        if (it->prepared ? ImGui::SmallButton("Unprepare") : prepareButton("Prepare")) {
                             it->prepared = !it->prepared;
                             changed = true;
                         }
@@ -765,7 +777,7 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
                 } else if (kind == "spellbook") {
                     if (ImGui::SmallButton("+ Book")) add(false);
                     ui::Tooltip("Copy it into the spellbook");
-                } else if (ImGui::SmallButton("Prepare")) {
+                } else if (prepareButton("Prepare")) {
                     add(true);
                 }
                 ImGui::PopID();
