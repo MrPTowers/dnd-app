@@ -5,6 +5,7 @@
 #include "core/loot_custom.h"
 #include "core/names.h"
 #include "core/npc.h"
+#include "core/settlements.h"
 #include "core/shop.h"
 #include "core/storage.h"
 #include "core/text.h"
@@ -42,6 +43,9 @@ struct ShopPageState {
     int persuasion = 0;
     std::optional<dnd::Shop> shop;
     std::optional<dnd::Npc> owner;
+    std::string place; // a settlement note picked from the vault (#452)
+    std::vector<dnd::SettlementInfo> settlements;
+    int settlementsFor = -1;
 };
 
 ShopPageState& state() {
@@ -100,6 +104,7 @@ void generate(ToolContext& ctx, ShopPageState& s) {
     const auto kind = static_cast<dnd::ShopKind>(s.kind);
     s.shop = dnd::generateShop(*store.data.items, kind, static_cast<dnd::Settlement>(s.settlement),
                                sourcesFor(s.edition), ctx.rng, s.options);
+    s.shop->place = s.place;
     s.owner = makeOwner(kind, ctx.rng);
     s.markup = dnd::startingMarkup(s.options);
     if (s.shop->stock.empty()) Toast("Nothing in the data matches these shop options", ToastKind::Warning);
@@ -195,6 +200,40 @@ void DrawMoreOptions(ShopPageState& s) {
 void DrawControls(ToolContext& ctx, ShopPageState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11);
     ImGui::Combo("##kind", &s.kind, dnd::kShopKindNames.data(), static_cast<int>(dnd::kShopKindNames.size()));
+    // A settlement from the vault sets the size from its type or population (#452).
+    if (vaultStore().ready()) {
+        if (s.settlementsFor != vaultStore().index().generation()) {
+            s.settlements = dnd::vaultSettlements(vaultStore().index());
+            s.settlementsFor = vaultStore().index().generation();
+        }
+        if (!s.settlements.empty()) {
+            std::vector<std::string> labels;
+            int pick = -1;
+            for (std::size_t i = 0; i < s.settlements.size(); ++i) {
+                labels.push_back(s.settlements[i].title);
+                if (s.settlements[i].title == s.place) pick = static_cast<int>(i);
+            }
+            const float w = ImGui::GetFontSize() * 11;
+            ui::FlowSameLine(w);
+            if (ui::SearchCombo("##place", labels, &pick, "Any settlement", w)) {
+                if (pick >= 0) {
+                    const auto& where = s.settlements[static_cast<std::size_t>(pick)];
+                    s.place = where.title;
+                    s.settlement = static_cast<int>(dnd::settlementSize(where));
+                } else {
+                    s.place.clear();
+                }
+            }
+            if (const auto* where = dnd::findSettlement(s.settlements, s.place)) {
+                const std::string summary = dnd::settlementSummary(*where);
+                ui::Tooltip((where->title + ": " + (summary.empty() ? "no type or population set" : summary) +
+                             ". Sets the size; the shop's note links it.")
+                                .c_str());
+            } else
+                ui::Tooltip("A settlement from your vault: its type (or population) sets the size, and the shop's "
+                            "note links it");
+        }
+    }
     // The row wraps when it runs out of room (the Clear button stuck out at 1100 px).
     ui::FlowSameLine(ui::SegmentedControlWidth(dnd::kSettlementNames.data(), 4));
     ui::SegmentedControl("settlement", dnd::kSettlementNames.data(), 4, &s.settlement);
@@ -234,8 +273,9 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
     if (shop.options.theme != dnd::ShopTheme::Any)
         kind =
             std::string(dnd::kShopThemeNames[static_cast<std::size_t>(shop.options.theme)]) + " " + dnd::toLower(kind);
-    ImGui::TextColored(p.textMuted, "%s in a %s; %s shopkeeper", kind.c_str(), where.c_str(),
-                       dnd::toLower(dnd::kAttitudeNames[static_cast<std::size_t>(shop.options.attitude)]).c_str());
+    ui::WrapText(p.textMuted, kind + " in a " + where + (shop.place.empty() ? "" : " (" + shop.place + ")") + "; " +
+                                  dnd::toLower(dnd::kAttitudeNames[static_cast<std::size_t>(shop.options.attitude)]) +
+                                  " shopkeeper");
     if (s.owner) {
         const dnd::Npc& o = *s.owner;
         // One sentence that wraps at the edge (three SameLine texts ran past it).

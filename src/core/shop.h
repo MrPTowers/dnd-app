@@ -78,6 +78,7 @@ struct Shop {
     std::string name; // "The Gilded Anvil"
     ShopKind kind = ShopKind::GeneralStore;
     Settlement settlement = Settlement::Town;
+    std::string place; // the settlement note it's in ("Arcas"), "" for none (#452)
     ShopOptions options;
     std::vector<ShopItem> stock;
 };

@@ -393,6 +393,7 @@ std::string shopNoteText(const Shop& shop, int markupPercent, const std::string&
     note.setList("tags", {"shop", "dnd-toolbox/shop"});
     note.set("type", kShopKindNames[static_cast<std::size_t>(shop.kind)]);
     note.set("settlement", kSettlementNames[static_cast<std::size_t>(shop.settlement)]);
+    if (!shop.place.empty()) note.set("location", "[[" + shop.place + "]]");
     if (!owner.empty()) note.set("owner", "[[" + owner + "]]");
     if (shop.options.wealth != Wealth::Modest)
         note.set("wealth", kWealthNames[static_cast<std::size_t>(shop.options.wealth)]);
@@ -400,7 +401,8 @@ std::string shopNoteText(const Shop& shop, int markupPercent, const std::string&
         note.set("theme", kShopThemeNames[static_cast<std::size_t>(shop.options.theme)]);
     std::string body = "# " + shop.name + "\n\n";
     body += "*" + std::string(kShopKindNames[static_cast<std::size_t>(shop.kind)]) + ", " +
-            toLower(kSettlementNames[static_cast<std::size_t>(shop.settlement)]) + "*\n\n";
+            toLower(kSettlementNames[static_cast<std::size_t>(shop.settlement)]) + "*" +
+            (shop.place.empty() ? std::string() : " in [[" + shop.place + "]]") + "\n\n";
     if (!owner.empty()) {
         body += "## Shopkeeper\n\n**[[" + owner + "]]**\n";
         for (const auto& l : ownerLines) body += l + "\n";

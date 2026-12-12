@@ -5,6 +5,7 @@
 #include "core/handout.h"
 #include "core/markdown_table.h"
 #include "core/note.h"
+#include "core/settlements.h"
 #include "core/statblock.h"
 #include "core/text.h"
 #include "ui/app_state.h"
@@ -540,6 +541,25 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
         s.tagFilter = tag;
     };
     RenderMarkdown(parsed.body, md);
+
+    // A settlement's people (#452): the NPCs whose location links it.
+    if (std::any_of(note->tags.begin(), note->tags.end(),
+                    [](const std::string& t) { return dnd::equalsIgnoreCase(t, "settlement"); })) {
+        static std::string peopleFor;
+        static int peopleGen = -1;
+        static std::vector<const dnd::VaultNote*> people;
+        if (peopleFor != note->path || peopleGen != vault.generation()) {
+            people = dnd::settlementPeople(vault, note->path);
+            peopleFor = note->path;
+            peopleGen = vault.generation();
+        }
+        if (!people.empty()) {
+            ImGui::Spacing();
+            ImGui::Separator();
+            ui::SectionLabel(("People here (" + std::to_string(people.size()) + ")").c_str());
+            for (const auto* n : people) DrawNoteRow(*n, ICON_FA_USER);
+        }
+    }
 
     const auto back = vault.backlinks(note->path);
     if (!back.empty()) {
