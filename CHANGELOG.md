@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.3 - 2026-12-12
+
+- **No more duplicate notes in Obsidian's graph.** The app's backup copies of notes now go in the vault's hidden `.dnd-toolbox/backups` folder. Obsidian skips folders starting with a dot, so its graph, search and quick switcher no longer show them as second copies, and the backups still move with the vault. This covers the template backups made when improving a template, and old party notes archived when they become character sheets.
+  - Copies made before this (in `DnD Toolbox Backups/` and each campaign's `DnD Toolbox/Archive/`) move there by themselves the next time the app opens the vault. A copy that is already there is dropped; a different one with the same name is kept as "(2)". (#442)
+
 ## 0.55.2 - 2026-12-12
 
 - **New campaign in the same world.** **New campaign...** at the end of the Campaign page's *Switch campaign* list (and a **New campaign** button under *Choose a campaign*) makes a campaign next to your others, e.g. in `Sagar/Campaigns`, then opens it.

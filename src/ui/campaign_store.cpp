@@ -95,6 +95,14 @@ void CampaignStore::reload() {
 }
 
 void CampaignStore::refreshVault() {
+    // Backup copies made in the open (by older versions) move to the hidden backups folder, once per vault.
+    static std::string tidied;
+    if (tidied != settings().vaultPath) {
+        tidied = settings().vaultPath;
+        if (const int moved = dnd::moveBackupsOutOfGraph(tidied))
+            dnd::log::info("Moved " + std::to_string(moved) + " backup copies to " + dnd::kVaultBackupFolder +
+                           " (out of Obsidian's graph)");
+    }
     campaignFolders = dnd::findCampaignFolders(settings().vaultPath);
     pcNotes = dnd::findNotesWithTag(settings().vaultPath, "pc");
 }

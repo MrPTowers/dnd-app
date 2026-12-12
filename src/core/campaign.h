@@ -41,6 +41,14 @@ std::string windowsPathToWsl(const std::string& path);
 // Parses an obsidian.json document and returns the vault paths it lists.
 std::vector<std::string> parseObsidianConfig(const std::string& json);
 
+// Backups and archived copies of notes go in a hidden folder of the vault, so Obsidian's graph, search and quick
+// switcher don't show them as duplicates (Obsidian skips folders whose names start with a dot).
+inline constexpr const char* kVaultBackupFolder = ".dnd-toolbox/backups";
+// Moves copies made before that into it: "DnD Toolbox Backups/<x>" -> "<backups>/<x>", and each campaign's
+// "<campaign>/DnD Toolbox/Archive/<x>" -> "<backups>/<campaign>/Archive/<x>". A file already there with the same
+// content is dropped; a different one gets " (2)". Returns how many files moved.
+int moveBackupsOutOfGraph(const std::string& vaultRoot);
+
 // Candidate campaign folders (relative to the vault, with '/' separators): folders that
 // already contain "DnD Toolbox/Campaign.md", plus every folder directly inside a folder
 // named "Campaigns". Sorted, no duplicates.

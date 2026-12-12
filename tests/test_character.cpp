@@ -122,7 +122,10 @@ TEST(character_campaign_migration_and_pc_note) {
     const auto party = campaign->loadParty();
     CHECK(party.size() == 1 && party[0].className == "Ranger" && party[0].level == 3 && party[0].maxHp == 25);
     CHECK(fs::exists(campaign->dataDir() + "/Characters/Elm.json"));
-    CHECK(fs::exists(campaign->dataDir() + "/Archive/Party/Elm.md") && !fs::exists(campaign->dataDir() + "/Party"));
+    // The old note is kept in the vault's hidden backups folder (out of Obsidian's graph).
+    CHECK(fs::exists(fs::u8path(campaign->vaultRoot()) / dnd::kVaultBackupFolder / campaign->folder() /
+                     "Archive/Party/Elm.md"));
+    CHECK(!fs::exists(campaign->dataDir() + "/Archive") && !fs::exists(campaign->dataDir() + "/Party"));
 
     // A character with a sheet writes its summary into the PC note.
     dnd::Character leif = sampleCharacter();
