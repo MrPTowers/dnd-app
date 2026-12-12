@@ -9,6 +9,7 @@
 #include "core/party_sync.h"
 #include "core/player_sheet.h"
 #include "core/storage.h"
+#include "ui/textures.h"
 #include "ui/tools.h"
 
 #include "ui/file_picker.h"
@@ -248,5 +249,9 @@ void DrawRollFeed(SheetState& s, const dnd::Character& c, float width);
 
 // characters_details.cpp
 void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width);
+
+// The picture behind a character's sheet (#427): a bundled one, or the player's own upload (#428) saved next to the
+// characters. Invalid when there is none.
+Texture SheetPicture(const dnd::Character& c);
 
 } // namespace MyApp::chars

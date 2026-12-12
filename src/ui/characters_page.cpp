@@ -9,6 +9,7 @@
 #include "core/campaign_stats.h"
 #include "core/ddb_import.h"
 #include "core/log.h"
+#include "core/own_background.h"
 #include "core/process.h"
 #include "core/statblock.h"
 #include "core/text.h"
@@ -781,6 +782,40 @@ static long long wallClockMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
         .count();
 }
+Texture chars::SheetPicture(const dnd::Character& c) {
+    if (!dnd::isOwnBackgroundId(c.lookImage)) return BackgroundTexture(c.lookImage);
+    if (c.file.empty()) return {};
+    const auto file =
+        std::filesystem::u8path(c.file).parent_path() / std::filesystem::u8path(dnd::ownBackgroundFile(c.lookImage));
+    return LoadTexture(file.u8string());
+}
+
+// A player's own background picture (#428): saved next to the characters as backgrounds/<id>.jpg, and the
+// character's look shows it.
+dnd::PlayerActionResult saveLookUpload(dnd::Character& c, const std::string& body) {
+    dnd::PlayerActionResult r;
+    const auto jpeg = dnd::lookUploadJpeg(body);
+    if (!jpeg || c.file.empty()) {
+        r.refusal = "that picture couldn't be read (a JPEG of 2 MB at most)";
+        return r;
+    }
+    const std::string id = dnd::ownBackgroundId(*jpeg);
+    const std::filesystem::path file =
+        std::filesystem::u8path(c.file).parent_path() / std::filesystem::u8path(dnd::ownBackgroundFile(id));
+    std::error_code ec;
+    std::filesystem::create_directories(file.parent_path(), ec);
+    std::string error;
+    if (!dnd::writeFileAtomic(file.u8string(), *jpeg, &error)) {
+        r.refusal = "the DM's app couldn't save the picture";
+        dnd::log::warning("Background picture for " + c.name + ": " + error);
+        return r;
+    }
+    r.valid = true;
+    r.changed = c.lookImage != id;
+    c.lookImage = id;
+    r.summary = r.changed ? "set their own background picture" : "";
+    return r;
+}
 
 void CharactersTick() {
     SheetState& s = state();
@@ -876,6 +911,8 @@ void CharactersTick() {
             result = dnd::applyStashAction(c, campaigns().stash, action.body);
         else if (dnd::isGiveAction(action.body))
             result = receiver ? dnd::applyGiveAction(c, *receiver, action.body) : dnd::PlayerActionResult{};
+        else if (dnd::isLookUploadAction(action.body))
+            result = saveLookUpload(c, action.body);
         else
             result = dnd::applyPlayerAction(c, action.body);
         if (dnd::isGiveAction(action.body) && !receiver) result.refusal = "that character isn't in the party";
@@ -1119,8 +1156,9 @@ void CharactersTick() {
         std::error_code ec;
         const auto time = path.empty() ? std::filesystem::file_time_type{}
                                        : std::filesystem::last_write_time(std::filesystem::u8path(path), ec);
-        portraits +=
-            c.name + "|" + path + "|" + std::to_string(static_cast<long long>(time.time_since_epoch().count())) + ";";
+        portraits += c.name + "|" + path + "|" +
+                     std::to_string(static_cast<long long>(time.time_since_epoch().count())) + "|" + c.lookImage +
+                     ";"; // a player's own background picture rides along (#428)
     }
     if (portraits != s.portraitSignature) {
         s.portraitSignature = portraits;
@@ -1217,7 +1255,7 @@ void DrawCharactersPage(ToolContext& ctx) {
     if (look && !selected->lookImage.empty()) {
         // The background picture (#427), as the page has it: fixed behind the sheet (it fills the panel and doesn't
         // scroll), dimmed by the look's background color.
-        const Texture pic = BackgroundTexture(selected->lookImage);
+        const Texture pic = chars::SheetPicture(*selected);
         if (pic.valid()) {
             const ImVec2 a = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
             const ImVec2 b(a.x + size.x, a.y + size.y);

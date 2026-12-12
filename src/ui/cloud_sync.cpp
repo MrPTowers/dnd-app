@@ -8,6 +8,7 @@
 #include "core/http_client.h"
 #include "core/invite.h"
 #include "core/log.h"
+#include "core/own_background.h"
 #include "core/player_sheet.h"
 #include "core/storage.h"
 #include "ui/app_state.h"
@@ -213,7 +214,19 @@ void pullLoop(const std::shared_ptr<Sync>& s) {
         }
         const auto r = post(*s, "api/pull", json{{"ack", ack}, {"after", after}, {"wait", true}}.dump(), 35);
         note(*s, r);
-        const auto actions = r.status == 200 ? dnd::parseCloudPull(r.body) : std::nullopt;
+        auto actions = r.status == 200 ? dnd::parseCloudPull(r.body) : std::nullopt;
+        // A player's own background picture (#428) waits in the Worker by its upload id: fetch it into the action.
+        if (actions)
+            for (auto& a : *actions) {
+                if (a.seq <= after || !dnd::isLookUploadAction(a.body)) continue;
+                json body = json::parse(a.body, nullptr, false);
+                if (!body.is_object() || !body.contains("upload")) continue;
+                const auto u = post(*s, "api/upload", json{{"upload", body["upload"]}}.dump(), 60);
+                const json got = u.status == 200 ? json::parse(u.body, nullptr, false) : json();
+                if (got.is_object() && got.contains("data") && got["data"].is_string())
+                    body["data"] = "data:image/jpeg;base64," + got["data"].get<std::string>();
+                a.body = body.dump();
+            }
         if (!actions) {
             std::unique_lock<std::mutex> lock(s->mutex);
             s->wake.wait_for(lock, std::chrono::seconds(5), [&s] { return !s->running; });

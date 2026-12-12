@@ -564,6 +564,29 @@ test('whispers reach the app while it is online, and are off while it is away (#
   assert.ok(!(await (await call('/c/tok1/live.json')).json()).feed.some(x => /psst/.test(x.text))); // private
 });
 
+test("a player's own background picture goes to the app in pieces and is served back (#428)", async () => {
+  const big = new Uint8Array(250 * 1024).map((_, i) => i % 251); big[0] = 0xff; big[1] = 0xd8;
+  let b64 = ''; for (let i = 0; i < big.length; i += 0x8000) b64 += String.fromCharCode(...big.subarray(i, i + 0x8000));
+  b64 = btoa(b64);
+  const party = objects.get('campaign1234');
+  party.appSeen = 0; // away: uploads are off
+  assert.match((await (await post('/c/tok1/action', { op: 'lookUpload', data: 'data:image/jpeg;base64,/9j/' })).json()).error, /off until/);
+  party.appSeen = Date.now(); // back
+  const r = await (await post('/c/tok1/action', { op: 'lookUpload', data: 'data:image/jpeg;base64,' + b64 })).json();
+  assert.equal(r.ok, true);
+  const pulled = await (await post('/api/pull', { ack: 0 }, 'key123')).json();
+  const entry = pulled.actions.find(x => JSON.parse(x.body).op === 'lookUpload');
+  const upload = JSON.parse(entry.body).upload;
+  assert.ok(/^u\d+$/.test(upload) && !entry.body.includes(b64.slice(0, 50))); // only the id is in the log
+  assert.equal((await (await post('/api/upload', { upload }, 'key123')).json()).data, b64);
+  assert.equal((await (await post('/api/upload', { upload }, 'key123')).json()).data, null); // gone after
+  await post('/api/push', { portraits: { Icarus: 'data:image/png;base64,AA', '#bg:own-0011aabb': b64 } }, 'key123');
+  const served = await call('/c/tok1/bg-own-0011aabb.jpg');
+  assert.equal(served.headers.get('Content-Type'), 'image/jpeg');
+  assert.equal(served.body.length, big.length);
+  assert.ok(!(await (await call('/c/tok1/portraits.json')).text()).includes('#bg:'));
+});
+
 // The player actions shared with the app's tests (tests/fixtures/player_actions.json, run by dnd_tests too): the
 // worker's applyAction must do what core applyPlayerAction does (#324).
 test('player actions match the app (shared fixture)', async () => {

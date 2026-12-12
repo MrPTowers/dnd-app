@@ -5,6 +5,7 @@
 
 #include "core/character_pdf.h"
 #include "core/effect_table.h"
+#include "core/own_background.h"
 #include "core/text.h"
 #include "core/themes.h"
 #include "ui/app_state.h"
@@ -1101,7 +1102,9 @@ void DrawLookEditor(SheetState& s, dnd::Character& c) {
             const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
             ImDrawList* draw = ImGui::GetWindowDrawList();
             const float r = Px(ds::kRadiusMd);
-            const Texture pic = id.empty() ? Texture{} : BackgroundTexture(id);
+            const Texture pic = id.empty()                   ? Texture{}
+                                : dnd::isOwnBackgroundId(id) ? SheetPicture(c)
+                                                             : BackgroundTexture(id);
             if (pic.valid()) {
                 const float scale = std::max(w / static_cast<float>(pic.width), h / static_cast<float>(pic.height));
                 const float u = w / (static_cast<float>(pic.width) * scale),
@@ -1126,6 +1129,7 @@ void DrawLookEditor(SheetState& s, dnd::Character& c) {
         };
         tile("", "None");
         for (const auto& bg : dnd::backgrounds()) tile(bg.id, bg.name);
+        if (dnd::isOwnBackgroundId(c.lookImage)) tile(c.lookImage, "Their own picture"); // uploaded on the page (#428)
     }
     ImGui::Spacing();
     const dnd::ThemeDef& base = dnd::themeOrDefault(c.lookTheme.empty() ? settings().theme : c.lookTheme);

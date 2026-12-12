@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.53.5 - 2026-12-12
+
+- **Your own sheet background.** Under Background picture in the Look card, **+ My own picture** lets players upload any picture.
+  - The browser shrinks it first (at most 1920 px on a side, saved as a JPEG under 2 MB), so even big phone photos upload fast.
+  - The DM's app keeps it next to the characters, in a `backgrounds` folder, so it travels with the campaign. It shows like the bundled pictures, on the player's page, on the cloud page and on the DM's sheet, where the Look editor gets a "Their own picture" tile.
+  - Uploading needs the DM's app to be open, like whispers. Through the cloud, the picture is held in small pieces only until the app collects it. Picking None or another picture switches it off. (#428)
+
 ## 0.53.4 - 2026-12-12
 
 - **Sheet backgrounds.** A character's look can now put a picture behind the whole sheet, like D&D Beyond's backdrops. It's fixed in place and dimmed by the theme's background color so everything stays readable.

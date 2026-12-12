@@ -265,6 +265,8 @@ html.has-bg body::after { content:''; position:fixed; inset:0; z-index:-1; backg
 .pictiles .pictile { position:relative; height:4.2em; min-width:0; padding:0; border:1px solid var(--line); border-radius:var(--radius-md);
   background:var(--raised) center / cover no-repeat; display:flex; align-items:flex-end; overflow:hidden; color:var(--text); }
 .pictiles .pictile span { width:100%; padding:3px 8px; background:color-mix(in srgb, var(--bg) 78%, transparent); text-align:left; font-size:.85em; }
+.pictiles .pictile.upload { display:flex; align-items:center; justify-content:center; cursor:pointer; border-style:dashed; background:var(--surface); }
+.pictiles .pictile.upload span { background:none; text-align:center; color:var(--accent); }
 .pictiles .pictile.on { outline:2.5px solid var(--accent); outline-offset:1px; }
 .look .row { display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; margin:6px 0; }
 .look input[type=color] { width:3em; height:2em; padding:0 2px; }

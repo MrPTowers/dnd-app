@@ -149,6 +149,16 @@ TEST(player_sheet_requests) {
     CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/secret/bg-nope.jpg"), "abcd2345", site, actions).status !=
           200);
     CHECK(nlohmann::json::parse(dnd::playerPageBackgroundsJson()).contains("tavern"));
+    // A player's own picture (#428) rides in the portraits under "#bg:<id>": served as bg-<id>.jpg, not as a portrait.
+    site.portraitsJson =
+        std::make_shared<const std::string>(R"({"Icarus":"data:image/png;base64,AA","#bg:own-0011aabb":"/9j/4A=="})");
+    const auto ownBg =
+        dnd::handlePlayerSiteRequest(request("GET", "/c/secret/bg-own-0011aabb.jpg"), "abcd2345", site, actions);
+    CHECK(ownBg.status == 200 && ownBg.body == std::string("\xff\xd8\xff\xe0", 4));
+    const auto portraits =
+        dnd::handlePlayerSiteRequest(request("GET", "/c/secret/portraits.json"), "abcd2345", site, actions);
+    CHECK(portraits.body.find("#bg:") == std::string::npos && portraits.body.find("Icarus") != std::string::npos);
+    site.portraitsJson = nullptr;
     const std::string own =
         dnd::handlePlayerSiteRequest(request("GET", "/c/secret/live.json"), "abcd2345", site, actions).body;
     CHECK(
@@ -302,6 +312,11 @@ TEST(player_sheet_portraits_json) {
     const auto j = nlohmann::json::parse(dnd::portraitsJson({ash, web}));
     CHECK(j.size() == 1 && j["Ash"] == "data:image/png;base64,YWJjZA==");
     CHECK(nlohmann::json::parse(dnd::playerSheetJson(ash, {}, {}))["character"]["portrait"] == true);
+    // A player's own background picture (#428) comes along, by its id.
+    std::filesystem::create_directories(root / "backgrounds");
+    { std::ofstream(root / "backgrounds" / "own-0011aabb.jpg", std::ios::binary) << "jpeg"; }
+    ash.lookImage = "own-0011aabb";
+    CHECK(nlohmann::json::parse(dnd::portraitsJson({ash, web}))["#bg:own-0011aabb"] == "anBlZw==");
     std::filesystem::remove_all(root);
 }
 
