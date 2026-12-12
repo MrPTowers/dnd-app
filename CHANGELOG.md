@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.14 - 2026-12-12
+
+- **Notes tree: long names fit.** In the Notes page's folder tree, long folder and note names now end in "..." with the full name on hover, instead of being cut at the panel's edge. (#459)
+
 ## 0.55.13 - 2026-12-12
 
 - **Notes start from your templates.**
