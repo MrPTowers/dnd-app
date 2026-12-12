@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.54.2 LANGUAGES CXX)
+project(DND-App VERSION 0.54.3 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -323,7 +323,10 @@ if(DND_BUILD_APP)
         GIT_TAG v1.5.0
         GIT_SHALLOW TRUE
     )
+    # libwebp asks for CMake 3.7, which newer CMake warns about on every configure: build it with 3.10's rules.
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
     FetchContent_MakeAvailable(libwebp)
+    unset(CMAKE_POLICY_VERSION_MINIMUM)
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui qrcodegen nlohmann_json::nlohmann_json webpdecoder)
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE ${libwebp_SOURCE_DIR}/src)
     target_compile_definitions(${PROJECT_NAME} PRIVATE DND_APP_VERSION="${PROJECT_VERSION}")
