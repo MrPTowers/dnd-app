@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.0 - 2026-12-12
+
+Release: **World timeline** (#439).
+- The timeline has its own Timeline tab on the World page: a full-height rail with a list of eras and dates beside it. The Campaign page keeps a compact strip that links to it (#435).
+- Filter by party and era, search entries and dates, and go to a date (#436).
+- `[[Note links]]` in entries open the note, and a Today marker follows the World calendar (#437).
+- Add, change, move and delete dates and entries in the app, written to the Timeline note in its own shape (#438).
+
 ## 0.54.10 - 2026-12-12
 
 - **Edit the timeline in the app.** **Edit** on the Timeline tab turns on editing; **Done** turns it off. Every change is written to the Timeline note straight away, in the note's own shape: bullet dates stay bullets, `###` headings stay headings, and the lines around are left as they were.
