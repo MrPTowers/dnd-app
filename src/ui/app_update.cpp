@@ -125,13 +125,14 @@ bool canInstall(const dnd::AppRelease& r) {
 #endif
 }
 
-void runCheck(const std::shared_ptr<Job>& job) {
-    const std::string jsonPath = updateDir() + "/latest.json";
-    std::string error = dnd::downloadFile(dnd::latestReleaseApiUrl(), jsonPath);
+void runCheck(const std::shared_ptr<Job>& job, bool testBuilds) {
+    // The list of recent releases: pre-releases are taken only with Test builds on (#460).
+    const std::string jsonPath = updateDir() + "/releases.json";
+    std::string error = dnd::downloadFile(dnd::releasesApiUrl(), jsonPath);
     std::optional<dnd::AppRelease> release;
     std::vector<dnd::ChangelogEntry> changes;
     if (error.empty()) {
-        release = dnd::parseLatestRelease(dnd::readFile(jsonPath).value_or(""), dnd::releaseAssetSuffix());
+        release = dnd::parseNewestRelease(dnd::readFile(jsonPath).value_or(""), dnd::releaseAssetSuffix(), testBuilds);
         if (!release) error = "GitHub didn't list a release";
     }
     if (release && dnd::compareVersions(release->version, DND_APP_VERSION) > 0) {
@@ -206,7 +207,7 @@ void startCheck(bool manual) {
     s.manual = manual;
     s.stage = Stage::Checking;
     s.job = std::make_shared<Job>();
-    std::thread(runCheck, s.job).detach();
+    std::thread(runCheck, s.job, settings().testBuilds).detach();
 }
 
 void startInstall() {
@@ -371,6 +372,17 @@ void DrawUpdateStatus() {
 void DrawUpdateSettings(ToolContext& ctx) {
     UpdateState& s = self();
     const Palette& p = palette();
+    // Test builds (#460): release candidates before 1.0 (and later), offered only to those who ask.
+    if (ImGui::Checkbox("Test builds", &ctx.settings.testBuilds)) {
+        saveSettings();
+        if (s.stage == Stage::UpToDate || s.stage == Stage::Available || s.stage == Stage::Failed)
+            s.stage = Stage::Idle;
+    }
+    ui::Tooltip("Also offer release candidates (like 1.0.0-rc.1) to try new versions before they're released. They "
+                "may have bugs: Report a problem helps. Turning it off waits for the next full release.");
+    if (dnd::isTestBuild(DND_APP_VERSION))
+        ui::WrapText(p.warning, std::string(ICON_FA_FLASK "  This is a test build (") + DND_APP_VERSION +
+                                    "). Thanks for trying it!");
     if (ImGui::Checkbox("Check for updates once a day", &ctx.settings.autoUpdateCheck)) saveSettings();
     if (!kReleaseBuild) ui::Tooltip("Only release builds check automatically.");
     ImGui::SameLine();

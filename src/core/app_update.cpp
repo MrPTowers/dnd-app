@@ -1,5 +1,7 @@
 #include "core/app_update.h"
 
+#include "core/changelog.h"
+
 #include "core/process.h"
 #include "core/storage.h"
 
@@ -30,10 +32,10 @@ std::string releaseAssetSuffix() {
 #endif
 }
 
-std::optional<AppRelease> parseLatestRelease(const std::string& json, const std::string& assetSuffix) {
-    const auto doc = nlohmann::json::parse(json, nullptr, false);
+namespace {
+std::optional<AppRelease> releaseFrom(const nlohmann::json& doc, const std::string& assetSuffix, bool testBuilds) {
     if (!doc.is_object() || !doc.contains("tag_name") || !doc["tag_name"].is_string()) return std::nullopt;
-    if (doc.value("draft", false) || doc.value("prerelease", false)) return std::nullopt;
+    if (doc.value("draft", false) || (doc.value("prerelease", false) && !testBuilds)) return std::nullopt;
     AppRelease r;
     r.version = doc["tag_name"].get<std::string>();
     if (!r.version.empty() && (r.version[0] == 'v' || r.version[0] == 'V')) r.version.erase(0, 1);
@@ -52,7 +54,30 @@ std::optional<AppRelease> parseLatestRelease(const std::string& json, const std:
             break;
         }
     }
+    if (isTestBuild(r.version) && !testBuilds) return std::nullopt;
     return r;
+}
+} // namespace
+
+std::optional<AppRelease> parseLatestRelease(const std::string& json, const std::string& assetSuffix) {
+    return releaseFrom(nlohmann::json::parse(json, nullptr, false), assetSuffix, false);
+}
+
+std::string releasesApiUrl() {
+    return std::string("https://api.github.com/repos/") + kAppRepo + "/releases?per_page=30";
+}
+
+bool isTestBuild(const std::string& version) { return version.find('-') != std::string::npos; }
+
+std::optional<AppRelease> parseNewestRelease(const std::string& json, const std::string& assetSuffix, bool testBuilds) {
+    const auto doc = nlohmann::json::parse(json, nullptr, false);
+    if (!doc.is_array()) return std::nullopt;
+    std::optional<AppRelease> best;
+    for (const auto& item : doc)
+        if (auto r = releaseFrom(item, assetSuffix, testBuilds);
+            r && (!best || compareVersions(r->version, best->version) > 0))
+            best = std::move(r);
+    return best;
 }
 
 bool isInstalledCopy(const std::string& programDir) {

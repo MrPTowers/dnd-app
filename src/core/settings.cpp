@@ -64,6 +64,7 @@ void Settings::readFrom(const Config& cfg) {
     cloudCampaigns = cfg.get("cloud_campaigns", cloudCampaigns);
     cloudPaused = toBool(cfg.get("cloud_paused"), cloudPaused);
     autoUpdateCheck = toBool(cfg.get("auto_update_check"), autoUpdateCheck);
+    testBuilds = toBool(cfg.get("test_builds"), testBuilds);
     shareDmRolls = toBool(cfg.get("share_dm_rolls"), shareDmRolls);
     try {
         lastUpdateCheck = std::stoll(cfg.get("last_update_check", "0"));
@@ -112,6 +113,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("cloud_campaigns", cloudCampaigns);
     cfg.set("cloud_paused", cloudPaused ? "true" : "false");
     cfg.set("auto_update_check", autoUpdateCheck ? "true" : "false");
+    cfg.set("test_builds", testBuilds ? "true" : "false");
     cfg.set("share_dm_rolls", shareDmRolls ? "true" : "false");
     cfg.set("last_update_check", std::to_string(lastUpdateCheck));
     cfg.set("quick_tools_tab", quickToolsTab);

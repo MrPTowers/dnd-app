@@ -25,6 +25,13 @@ std::string releaseChangelogUrl(const std::string& version);
 std::string releaseAssetSuffix();
 // The newest release from GitHub's JSON, picking the asset whose name ends with `assetSuffix`.
 std::optional<AppRelease> parseLatestRelease(const std::string& json, const std::string& assetSuffix);
+// GitHub's API address for the recent releases, pre-releases included (#460).
+std::string releasesApiUrl();
+// The newest release in GitHub's list (by version, drafts left out), and pre-releases (release candidates) only
+// when `testBuilds` is on (Settings > About > Test builds).
+std::optional<AppRelease> parseNewestRelease(const std::string& json, const std::string& assetSuffix, bool testBuilds);
+// True for a pre-release version ("1.0.0-rc.1").
+bool isTestBuild(const std::string& version);
 
 // The Windows setup (#411/#412): its uninstall key under HKEY_CURRENT_USER (Inno Setup's "<AppId>_is1"), where
 // Windows' Installed apps list reads the version.

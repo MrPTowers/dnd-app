@@ -150,6 +150,7 @@ jobs:
         with:
           name: DnD Toolbox ${{ needs.version.outputs.version }}
           tag_name: v${{ needs.version.outputs.version }}
-          make_latest: ${{ inputs.tag == '' || inputs.latest }}
+          make_latest: ${{ !contains(needs.version.outputs.version, '-') && (inputs.tag == '' || inputs.latest) }}
+          prerelease: ${{ contains(needs.version.outputs.version, '-') }} # v1.0.0-rc.1: a test build (#460)
           generate_release_notes: true
           files: dist/*
