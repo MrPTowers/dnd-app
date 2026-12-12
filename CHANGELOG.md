@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.0 - 2026-12-12
+
+Release: **Customizable character sheets** (#188).
+- 19 themes, shared by the app and the player page (#424).
+- Each character has a look: a theme and custom colors, used on the player's page and on the DM's sheet (#425).
+- 12 frame styles for the sheet's boxes (#426).
+- Ten bundled public-domain paintings to put behind a sheet (#427), and players' own uploaded pictures (#428).
+
 ## 0.53.5 - 2026-12-12
 
 - **Your own sheet background.** Under Background picture in the Look card, **+ My own picture** lets players upload any picture.
