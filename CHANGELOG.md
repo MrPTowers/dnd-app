@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.15 - 2026-12-12
+
+- **Vault health check.** Settings has a new *Vault health* card. *Check vault* looks through every note, leaving out the Templates folder and the app's own *DnD Toolbox* folders. It lists what it finds by kind, and each row opens the note:
+  - **Notes that don't match their template:** typed notes (by their tag: NPC, PC, Settlement, Group...) missing properties or `##` sections that their `Template, X` has.
+  - **Notes missing their folder's tag:** notes in a folder where three in four notes are one type, without that type's tag. A folder's own index note (named like the folder) is left out.
+  - **Broken links:** links to notes or files that don't exist yet.
+  - **Notes with the same name:** links to that name may go to the wrong one. Each campaign's own *Campaign*, *Session Prep*, *Future Plans* and *Quests* notes, and session notes, don't count.
+  - **Template text left in a note**, e.g. `{{date}}` from a note made with the template plugin off.
+- **Fixing:** *Fix* on a row, or *Fix all*, does only the safe fixes: it adds the missing properties (empty), the missing sections (empty, at the end, in the template's order) and the missing tag. Nothing else in the note changes, and each note is backed up first in `.dnd-toolbox/backups/Health`. Broken links, same-name notes and leftover template text are only listed.
+- It runs only when you press the button. (#450)
+
 ## 0.55.14 - 2026-12-12
 
 - **Notes tree: long names fit.** In the Notes page's folder tree, long folder and note names now end in "..." with the full name on hover, instead of being cut at the panel's edge. (#459)

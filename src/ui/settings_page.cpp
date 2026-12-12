@@ -247,6 +247,11 @@ void DrawSettingsCards(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
 
+    ui::BeginCard("vault_health", "Vault health", ICON_FA_STETHOSCOPE);
+    DrawVaultHealth(ctx);
+    ui::EndCard();
+    ImGui::Spacing();
+
     ui::BeginCard("shortcuts", "Keyboard shortcuts", ICON_FA_KEYBOARD);
     DrawShortcutSettings();
     ui::EndCard();
