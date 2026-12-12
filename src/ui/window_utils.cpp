@@ -44,7 +44,9 @@
 namespace MyApp {
 
 // True when running inside WSL (WSLg draws a plain white frame around X11/Wayland windows).
-static bool RunningUnderWsl();
+#if !defined(_WIN32)
+static bool RunningUnderWsl(); // only OpenExternal uses it, off Windows
+#endif
 
 namespace {
 constexpr float kPi = 3.14159265f;
@@ -176,6 +178,7 @@ void Fullscreen::toggle(GLFWwindow* window) {
     }
 }
 
+#if !defined(_WIN32)
 bool RunningUnderWsl() {
 #if defined(__linux__)
     static const bool wsl = [] {
@@ -190,6 +193,7 @@ bool RunningUnderWsl() {
     return false;
 #endif
 }
+#endif
 
 namespace {
 void screenCursor(GLFWwindow* window, double& x, double& y) {

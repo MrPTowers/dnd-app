@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.3 - 2026-12-12
+
+- **The Windows build is quieter.** Building the Windows app no longer prints a warning about an unused function, or CMake's deprecation notice about the WebP library's old settings. The "Performing Test WEBP_HAVE_FLAG_... - Failed" lines are still printed when the build reconfigures: they're the WebP library checking for features of other kinds of processors, and are normal. (#431)
+
 ## 0.54.2 - 2026-12-12
 
 - **Settings fit narrow windows and large zoom.** A few Settings rows ran past the edge of their card.
