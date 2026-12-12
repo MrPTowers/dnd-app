@@ -31,6 +31,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -368,7 +369,7 @@ void removeWithUndo(EncounterPageState& s, int id) {
     if (index < 0) return;
     const dnd::Combatant copy = s.encounter.combatants()[static_cast<std::size_t>(index)];
     s.encounter.remove(id);
-    Toast("Removed " + copy.name, ToastKind::Info, [&s, copy, index] {
+    OfferUndo("Removed " + copy.name, [&s, copy, index] {
         const int newId = s.encounter.add(copy);
         const int last = static_cast<int>(s.encounter.combatants().size()) - 1;
         s.encounter.move(s.encounter.indexOf(newId), std::min(index, last));

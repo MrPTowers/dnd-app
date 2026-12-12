@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.17 - 2026-12-12
+
+- **Undo for deletes.** After a delete, the toast has *Undo*, and **Ctrl+Z** undoes the last delete for two minutes. Text fields keep Ctrl+Z for their own typing, and the route window keeps its own undo while it has focus.
+  - **What it covers:** timeline entries and dates, calendar reminders, tracked factions, downtime projects, relationships, scenes, dice macros, map markers, party members, saved encounters, homebrew entries (and their stat block notes), encounter setups and collections. Combatants, spells and favourite names, which already had Undo on their toast, now work with Ctrl+Z too.
+  - **How it works:** Undo puts back the notes and files exactly as they were before the delete, including files the delete removed. A file changed since (in Obsidian, say) is left alone, with a warning.
+  - Deletes that asked for confirmation still ask. Ctrl+Z is listed and can be rebound in Settings > Keyboard shortcuts. (#455)
+
 ## 0.55.16 - 2026-12-12
 
 - **Settlements in the app.** The app now reads the vault's settlement notes (tagged `settlement`: type, nation, region, population).

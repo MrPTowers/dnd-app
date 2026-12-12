@@ -283,8 +283,7 @@ void writeMonsterNote(const json& entry, const std::string& oldName) {
 
 void removeMonsterNote(const std::string& name) {
     const std::string path = monsterNotePath(name);
-    std::error_code ec;
-    if (ourNote(path)) fs::remove(fs::u8path(path), ec);
+    if (ourNote(path)) dnd::removeFile(path); // captured for Undo (#455)
     vaultStore().refreshSoon();
 }
 

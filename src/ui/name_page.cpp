@@ -14,6 +14,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -72,7 +73,7 @@ void toggleFavorite(NamePageState& s, const std::string& name) {
     } else {
         const auto index = it - s.favorites.begin();
         s.favorites.erase(it);
-        Toast("Removed \"" + name + "\" from favourites", ToastKind::Info, [&s, name, index] {
+        OfferUndo("Removed \"" + name + "\" from favourites", [&s, name, index] {
             s.favorites.insert(s.favorites.begin() +
                                    std::min<std::ptrdiff_t>(index, static_cast<std::ptrdiff_t>(s.favorites.size())),
                                name);

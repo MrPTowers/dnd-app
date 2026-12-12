@@ -9,6 +9,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include <misc/cpp/imgui_stdlib.h>
@@ -506,6 +507,8 @@ void drawPanel(ToolContext& ctx, RelationsState& s, int node) {
         }
         if (own.empty()) ui::WrapText(p.textMuted, "None yet.");
         if (removeAt >= 0 && text) {
+            UndoableDelete undo("Removed " + own[static_cast<std::size_t>(removeAt)].type + ": " +
+                                own[static_cast<std::size_t>(removeAt)].target); // #455
             writeNote(note->path, dnd::removeRelation(*text, own[static_cast<std::size_t>(removeAt)].line,
                                                       own[static_cast<std::size_t>(removeAt)].target));
             s.editing = false;

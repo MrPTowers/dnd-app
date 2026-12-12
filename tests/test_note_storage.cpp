@@ -132,3 +132,33 @@ TEST(storage_write_observer_and_vault_text) {
     CHECK(!vault.setText("Missing.md", "x"));
     fs::remove_all(root);
 }
+
+TEST(storage_write_capture_and_restore) {
+    namespace fs = std::filesystem;
+    const std::string root = "test_storage_capture";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    CHECK(dnd::writeFileAtomic(root + "/Timeline.md", "a\nb\n"));
+    dnd::beginWriteCapture();
+    CHECK(dnd::writeFileAtomic(root + "/Timeline.md", "a\n"));    // a delete
+    CHECK(dnd::writeFileAtomic(root + "/Timeline.md", "a\nc\n")); // a second write to the same file
+    CHECK(dnd::writeFileAtomic(root + "/New.md", "made"));        // a file that wasn't there
+    const auto writes = dnd::endWriteCapture();
+    CHECK(writes.size() == 2);
+    CHECK(writes[0].before && *writes[0].before == "a\nb\n" && writes[0].after == "a\nc\n");
+    CHECK(!writes[1].before && writes[1].after == "made");
+    CHECK(dnd::endWriteCapture().empty());                // nothing open
+    CHECK(dnd::writeFileAtomic(root + "/Other.md", "x")); // not captured
+    // Undo: both put back; the new file goes.
+    CHECK(dnd::restoreCapturedWrites(writes) == 2);
+    CHECK(*dnd::readFile(root + "/Timeline.md") == "a\nb\n" && !fs::exists(root + "/New.md"));
+    // A file changed since is left alone.
+    dnd::beginWriteCapture();
+    CHECK(dnd::writeFileAtomic(root + "/Timeline.md", "a\n"));
+    const auto again = dnd::endWriteCapture();
+    CHECK(dnd::writeFileAtomic(root + "/Timeline.md", "edited in Obsidian"));
+    std::vector<std::string> skipped;
+    CHECK(dnd::restoreCapturedWrites(again, &skipped) == 0 && skipped.size() == 1);
+    CHECK(*dnd::readFile(root + "/Timeline.md") == "edited in Obsidian");
+    fs::remove_all(root);
+}

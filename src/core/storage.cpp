@@ -72,6 +72,53 @@ std::function<void(const std::string&, const std::string&)>& observerFn() {
 }
 } // namespace
 
+namespace {
+thread_local int g_captureDepth = 0;
+thread_local std::vector<CapturedWrite> g_captured;
+} // namespace
+
+void beginWriteCapture() {
+    if (g_captureDepth++ == 0) g_captured.clear();
+}
+
+std::vector<CapturedWrite> endWriteCapture() {
+    if (g_captureDepth == 0) return {};
+    if (--g_captureDepth > 0) return {};
+    return std::move(g_captured);
+}
+
+bool removeFile(const std::string& path) {
+    std::optional<std::string> before;
+    bool capturedAlready = false;
+    if (g_captureDepth > 0) {
+        for (const auto& w : g_captured) capturedAlready = capturedAlready || w.path == path;
+        if (!capturedAlready) before = readFile(path);
+    }
+    std::error_code ec;
+    if (!fs::remove(fs::u8path(path), ec) || ec) return false;
+    if (g_captureDepth > 0) {
+        if (!capturedAlready) g_captured.push_back({path, std::move(before), "", true});
+        for (auto& w : g_captured)
+            if (w.path == path) w.after.clear(), w.removed = true;
+    }
+    return true;
+}
+
+int restoreCapturedWrites(const std::vector<CapturedWrite>& writes, std::vector<std::string>* skipped) {
+    int restored = 0;
+    for (auto it = writes.rbegin(); it != writes.rend(); ++it) {
+        const auto now = readFile(it->path);
+        if (it->removed ? now.has_value() : (!now || *now != it->after)) {
+            if (skipped) skipped->push_back(it->path);
+            continue;
+        }
+        std::error_code ec;
+        const bool ok = it->before ? writeFileAtomic(it->path, *it->before) : fs::remove(fs::u8path(it->path), ec);
+        restored += ok ? 1 : 0;
+    }
+    return restored;
+}
+
 void setFileWriteObserver(std::function<void(const std::string& path, const std::string& content)> observer) {
     std::lock_guard<std::mutex> lock(observerMutex());
     observerFn() = std::move(observer);
@@ -80,6 +127,13 @@ void setFileWriteObserver(std::function<void(const std::string& path, const std:
 bool writeFileAtomic(const std::string& path, const std::string& content, std::string* error) {
     const fs::path target = fs::u8path(path);
     std::error_code ec;
+    // Undo capture (#455): the text from before the first write, kept once the write has worked.
+    bool capturedAlready = false;
+    std::optional<std::string> before;
+    if (g_captureDepth > 0) {
+        for (const auto& w : g_captured) capturedAlready = capturedAlready || w.path == path;
+        if (!capturedAlready) before = readFile(path);
+    }
     if (target.has_parent_path()) fs::create_directories(target.parent_path(), ec);
     // Hidden temp file in the same directory (same volume, so the rename is atomic);
     // Obsidian ignores dot-files, so it never shows up as a note.
@@ -102,6 +156,11 @@ bool writeFileAtomic(const std::string& path, const std::string& content, std::s
     if (!replaceFile(temp, target, error)) {
         fs::remove(temp, ec);
         return false;
+    }
+    if (g_captureDepth > 0) {
+        if (!capturedAlready) g_captured.push_back({path, std::move(before), ""});
+        for (auto& w : g_captured)
+            if (w.path == path) w.after = content;
     }
     std::function<void(const std::string&, const std::string&)> observer;
     {

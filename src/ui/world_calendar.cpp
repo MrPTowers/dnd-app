@@ -24,6 +24,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -723,7 +724,15 @@ void DrawReminders(WorldPageState& s) {
         if (ui::SmallIconButton(ICON_FA_XMARK, "##remove")) remove = static_cast<int>(i);
         ImGui::PopID();
     }
-    if (remove >= 0) s.reminders.erase(s.reminders.begin() + remove);
+    if (remove >= 0) {
+        const auto removed = s.reminders[static_cast<std::size_t>(remove)];
+        s.reminders.erase(s.reminders.begin() + remove);
+        OfferUndo("Removed the reminder " + removed.label, [&s, removed, remove] { // #455
+            s.reminders.insert(s.reminders.begin() +
+                                   std::min<std::ptrdiff_t>(remove, static_cast<std::ptrdiff_t>(s.reminders.size())),
+                               removed);
+        });
+    }
 }
 
 // The Tools tab's compact clock (#449): the date, the advance buttons and the session timer. The month, events and

@@ -10,6 +10,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -164,7 +166,9 @@ void DrawFactions(ToolContext& ctx, QuestState& s) {
         ui::Tooltip("Stop tracking this faction");
         ImGui::PopID();
     }
+    std::string removed; // #455: the save below gets an Undo
     if (remove >= 0) {
+        removed = s.log.factions[static_cast<std::size_t>(remove)].name;
         s.log.factions.erase(s.log.factions.begin() + remove);
         changed = true;
     }
@@ -191,6 +195,8 @@ void DrawFactions(ToolContext& ctx, QuestState& s) {
             changed = true;
         }
     }
+    std::optional<UndoableDelete> undo;
+    if (!removed.empty()) undo.emplace("Stopped tracking " + removed);
     if (changed) save(s);
 }
 
