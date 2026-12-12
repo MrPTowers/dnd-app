@@ -86,3 +86,53 @@ TEST(relations_editing_the_section) {
     const auto back = dnd::parseRelations(dnd::replaceRelation(note, 3, "Medire", enemy));
     CHECK(back[0].type == "Enemy" && back[0].secret);
 }
+
+#include "core/storage.h"
+#include "core/vault.h"
+
+#include <filesystem>
+
+TEST(relations_continents_and_parties) {
+    namespace fs = std::filesystem;
+    const std::string root = "test_relations_continents";
+    fs::remove_all(root);
+    auto put = [&](const std::string& rel, const std::string& text) { dnd::writeFileAtomic(root + "/" + rel, text); };
+    fs::create_directories(root + "/.obsidian");
+    put("Places/Tegenmar/Tegenmar.md", "---\ntags:\n  - landmass\n---\n");
+    put("Places/Vishnar/Vishnar.md", "---\ntags:\n  - landmass\n---\n");
+    put("Places/Tegenmar/Resdayn/Annabar.md", "---\ntags:\n  - settlement\n---\n");
+    put("Places/Tegenmar/Groups/Thieves Guild.md", "---\ntags:\n  - group\n---\n");
+    put("NPCs/Tengenmar/Bram.md", "---\ntags:\n  - npc\nlocation: \"[[Annabar]]\"\n---\n");
+    put("NPCs/Misc/Nobody.md", "---\ntags:\n  - npc\n---\n");
+    put("PCs/Leif.md", "---\ntags:\n  - pc\n---\n");
+    put("Parties/Wayseekers.md", "---\ntags:\n  - group\n---\n## Members\n- [[Leif]]\n");
+    put("Parties/Tombseekers.md", "---\ntags:\n  - group\n---\n## Members\n- [[Bram]]\n## Allies\n- [[Leif]]\n");
+    put("Places/Tegenmar/Groups/Circle.md", "---\ntags:\n  - group\n---\n## Members\n- [[Bram]]\n- [[Nobody]]\n"
+                                            "- [[Leif]]\n");
+    dnd::VaultIndex vault;
+    CHECK(vault.open(root));
+    const auto continents = dnd::landmassNames(vault);
+    CHECK(continents.size() == 2 && continents[0] == "Tegenmar");
+    auto note = [&](const std::string& path) { return vault.find(path); };
+    CHECK(dnd::continentOf(vault, *note("Places/Tegenmar/Groups/Thieves Guild.md"), continents) == "Tegenmar");
+    CHECK(dnd::continentOf(vault, *note("NPCs/Tengenmar/Bram.md"), continents) == "Tegenmar"); // via its location
+    CHECK(dnd::continentOf(vault, *note("NPCs/Misc/Nobody.md"), continents).empty());
+    CHECK(dnd::isPlayerParty(vault, *note("Parties/Wayseekers.md")));
+    CHECK(!dnd::isPlayerParty(vault, *note("Parties/Tombseekers.md")));           // its PC is outside Members
+    CHECK(!dnd::isPlayerParty(vault, *note("Places/Tegenmar/Groups/Circle.md"))); // one PC among NPCs
+    fs::remove_all(root);
+}
+
+TEST(relations_cluster_layout) {
+    std::vector<dnd::ClusterBox> boxes;
+    const auto pos = dnd::layoutClusters(5, {{0, 1}, {2, 3}, {1, 2}}, {0, 0, 1, 1, 2}, 3, &boxes);
+    CHECK(pos.size() == 5 && boxes.size() == 3);
+    for (std::size_t i = 0; i < pos.size(); ++i) {
+        const int c = std::vector<int>{0, 0, 1, 1, 2}[i];
+        const auto& b = boxes[static_cast<std::size_t>(c)];
+        CHECK(pos[i].first >= b.x0 && pos[i].first <= b.x1 && pos[i].second >= b.y0 && pos[i].second <= b.y1);
+    }
+    CHECK(boxes[0].x1 <= boxes[1].x0 + 1e-4f || boxes[0].y1 <= boxes[1].y0 + 1e-4f); // not overlapping
+    const auto wide = dnd::layoutClusters(5, {}, {0, 0, 1, 1, 2}, 3, &boxes, 2.0f);
+    for (const auto& [x, y] : wide) CHECK(x >= 0 && x <= 2.0f && y >= 0 && y <= 1.0f);
+}
