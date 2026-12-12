@@ -60,7 +60,17 @@ struct NotesPageState {
     float bodyScroll = 0;
     float scrollTo = -1;
     std::string tocPath; // the note the positions belong to
+    // Open at a heading (#445): scrolls there once the note has been drawn and its headings measured.
+    std::string jumpPath, jumpHeading;
 };
+
+// A heading compared by its letters and digits only, so "Session 21 *" finds "Session 21" (#445).
+std::string headingKey(const std::string& text) {
+    std::string key;
+    for (unsigned char c : text)
+        if (std::isalnum(c) || c >= 0x80) key += static_cast<char>(std::tolower(c));
+    return key;
+}
 
 NotesPageState& state() {
     static NotesPageState s;
@@ -476,6 +486,15 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
         s.scrollTo = -1;
     }
     ImGui::BeginChild("##note_body", ImVec2(toc ? ImGui::GetContentRegionAvail().x - tocWidth - em * 0.75f : 0, 0));
+    if (s.jumpPath == path && !s.headingY.empty()) {
+        const std::string want = headingKey(s.jumpHeading);
+        for (std::size_t i = 0; i < headings.size() && i < s.headingY.size(); ++i)
+            if (headingKey(headings[i].text) == want) {
+                s.scrollTo = std::max(0.0f, s.headingY[i]);
+                break;
+            }
+        s.jumpPath.clear();
+    }
     if (s.scrollTo >= 0) {
         ImGui::SetScrollY(s.scrollTo);
         s.scrollTo = -1;
@@ -536,10 +555,18 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
 
 } // namespace
 
-void SelectNoteForBrowser(const std::string& path) { openPath(path); }
-
-void OpenNoteInBrowser(ToolContext& ctx, const std::string& path) {
+void SelectNoteForBrowser(const std::string& path, const std::string& heading) {
+    NotesPageState& s = state();
+    if (!heading.empty()) {
+        if (path == currentPath()) s.headingY.clear(); // measure again before jumping
+        s.jumpPath = path;
+        s.jumpHeading = heading;
+    }
     openPath(path);
+}
+
+void OpenNoteInBrowser(ToolContext& ctx, const std::string& path, const std::string& heading) {
+    SelectNoteForBrowser(path, heading);
     ctx.navigate("notes");
 }
 

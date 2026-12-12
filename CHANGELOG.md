@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.6 - 2026-12-12
+
+- **Session page: jump to your prep and your notes.** The *Tonight* card has a **Session Prep** button that opens the Session Prep note in the Notes page, scrolled to tonight's section (e.g. *Session 21*). The pen icon on the *Prep* card does the same.
+  - **Open today's session note** and **Last session** (and the Home page's *Today's note*) now open the note at its notes section: the first heading with "notes" in it, like *Live Notes*. A note without one opens at the top.
+  - Headings are matched by their letters and digits, so "Session 21 *" finds "Session 21". (#445)
+
 ## 0.55.5 - 2026-12-12
 
 - **The party's link icon opens the PC note.** On the Campaign page's party table, the link icon beside a character linked to a PC note is now a button: click it to read that note in the Notes page. It's drawn in the accent color when the note is found. If the linked note isn't in the vault, it stays grey and its tooltip says so. (#447)
