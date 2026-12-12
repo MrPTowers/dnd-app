@@ -147,7 +147,7 @@ void DrawNoteRow(const dnd::VaultNote& note, const char* icon = ICON_FA_FILE_LIN
     ImGui::TextUnformatted(icon);
     ImGui::PopStyleColor();
     ImGui::SameLine();
-    if (ui::Selectable(note.title.c_str(), selected)) openPath(note.path);
+    if (ui::FitSelectable(note.title, selected)) openPath(note.path);
     ImGui::PopID();
 }
 
@@ -155,8 +155,10 @@ void DrawFolder(const dnd::VaultIndex& vault, const std::string& folder,
                 const std::map<std::string, std::vector<std::string>>& children, const std::string& label,
                 bool defaultOpen) {
     ImGui::SetNextItemOpen(defaultOpen, ImGuiCond_Once);
-    const bool open =
-        ImGui::TreeNodeEx(folder.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth, ICON_FA_FOLDER "  %s", label.c_str());
+    // The name is drawn after the arrow so a long one ends in "..." (full name on hover).
+    const bool open = ImGui::TreeNodeEx(folder.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth, "%s", "");
+    ImGui::SameLine(0, 0);
+    ui::FitText(std::string(ICON_FA_FOLDER "  ") + label);
     if (!open) return;
     if (const auto it = children.find(folder); it != children.end())
         for (const auto& child : it->second) {
