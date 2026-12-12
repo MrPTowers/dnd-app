@@ -6,6 +6,7 @@
 // Downtime tab.
 
 #include "core/calendar.h"
+#include "core/calendar_agenda.h"
 #include "core/downtime.h"
 #include "core/quests.h"
 #include "core/shop.h"
@@ -79,6 +80,15 @@ struct WorldPageState {
         long long ends; // minutes since year 1
     };
     std::vector<Reminder> reminders;
+    // The Calendar tab (#449): sessions on their in-game days, the day picked, the sub-tab, a request to show it.
+    std::vector<dnd::PlayedSession> played;
+    std::string playedKey;
+    bool showCalendarTab = false;
+    int calendarSub = -1; // a sub-tab to open (0 Month, 1 Year, 2 Agenda, 3 Timeline)
+    bool picked = false;  // a day picked in the month (else today)
+    dnd::GameTime pick;
+    int yearView = 0; // the Year sub-tab's year (0: this year)
+    bool agendaKinds[4] = {true, true, true, true};
     std::string reminderLabel;
     int reminderMinutes = 60;
     int setYear = 1, setMonth = 0, setDay = 1, setHour = 8;
@@ -126,6 +136,15 @@ std::string finishProject(const dnd::DowntimeProject& p);
 void advanceClock(ToolContext& ctx, WorldPageState& s, long long minutes);
 void DrawTimer(WorldPageState& s);
 void DrawClock(ToolContext& ctx, WorldPageState& s);
+void loadPlayed(WorldPageState& s);
+void loadSchedule(WorldPageState& s);
+void syncSeason(WorldPageState& s);
+void DrawDateControls(WorldPageState& s);
+void DrawAdvanceButtons(ToolContext& ctx, WorldPageState& s);
+void DrawReminders(WorldPageState& s);
+void DrawEventEditor(WorldPageState& s);
+void DrawCalendarEditor(WorldPageState& s);
+void DrawCalendarTab(ToolContext& ctx, WorldPageState& s); // world_calendar_tab.cpp (#449)
 void GenerateEncounter(ToolContext& ctx, WorldPageState& s, const std::vector<std::string>& regionList);
 void DrawEncounters(ToolContext& ctx, WorldPageState& s);
 void DrawWeather(ToolContext& ctx, WorldPageState& s);

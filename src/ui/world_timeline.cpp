@@ -40,7 +40,7 @@ struct TimelineViewState {
     std::vector<float> dateY;   // each date's y in the rail (last frame), in order
     int jumpTo = -1;            // a date to scroll the rail to
     int atTop = -1;             // the date at the top of the rail (last frame), for the side list
-    bool openRequested = false; // the World page should show its Timeline tab (from the Campaign strip)
+    bool openRequested = false; // the World page should show Calendar > Timeline (from the Campaign strip)
     dnd::TimelineFilter filter; // what the tab shows (#436)
     std::string goTo;           // the "Go to date" field
     int jumpToday = 0;          // frames left to keep the rail on the Today marker (#437; the layout may still grow)
@@ -887,7 +887,7 @@ void drawTidyPopup(TimelineViewState& s) {
 
 // ---- Add to timeline (#400) ----------------------------------------------------------------------
 
-void DrawAddToTimeline() {
+void DrawAddToTimeline(const dnd::GameTime* when, const std::string& prefill) {
     static std::string text, party;
     static bool asked = false;
     const Palette& p = palette();
@@ -895,15 +895,17 @@ void DrawAddToTimeline() {
     if (!vaultStore().ready() || !cal.valid() || !campaigns().active()) return;
     if (ui::Button(ICON_FA_TIMELINE "  Add to timeline")) {
         ImGui::OpenPopup("add_to_timeline");
+        if (!prefill.empty()) text = prefill;
         // The party's name in the timeline: the one used last in this campaign, else "Party 1" style from its name.
         party = campaigns().campaign->property("timeline-party");
         if (party.empty()) party = campaigns().campaign->name();
         asked = true;
     }
-    ui::Tooltip("Write what happened under today's in-game date in the world's Timeline note");
+    ui::Tooltip(when ? "Write what happened under this in-game date in the world's Timeline note"
+                     : "Write what happened under today's in-game date in the world's Timeline note");
     if (!ImGui::BeginPopup("add_to_timeline")) return;
     const float em = ImGui::GetFontSize();
-    const dnd::GameTime now = CampaignGameTime();
+    const dnd::GameTime now = when ? *when : CampaignGameTime();
     dnd::TimelineDate today;
     today.kind = dnd::TimelineDate::Kind::Day;
     today.year = now.year;
