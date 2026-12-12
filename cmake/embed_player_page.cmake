@@ -44,5 +44,17 @@ math(EXPR DND_ICON_LENGTH "${DND_ICON_LENGTH} / 2")
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," DND_ICON "${DND_ICON}")
 string(APPEND DND_OUT "extern const unsigned char kPlayerPageIcon[];\nextern const unsigned long kPlayerPageIconSize;\n"
        "const unsigned char kPlayerPageIcon[] = {${DND_ICON}};\nconst unsigned long kPlayerPageIconSize = ${DND_ICON_LENGTH};\n")
+# The bundled sheet backgrounds (#427), as bytes: kBackgroundImages = {id, data, size}..., {nullptr}.
+set(DND_BG_TABLE "")
+foreach(bg tavern forest dungeon sea mountains city peaks inferno ruins desert)
+    file(READ ${SRC}/../backgrounds/${bg}.jpg DND_BG HEX)
+    string(LENGTH "${DND_BG}" DND_BG_LENGTH)
+    math(EXPR DND_BG_LENGTH "${DND_BG_LENGTH} / 2")
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," DND_BG "${DND_BG}")
+    string(APPEND DND_OUT "static const unsigned char kBackground_${bg}[] = {${DND_BG}};\n")
+    string(APPEND DND_BG_TABLE "{\"${bg}\", kBackground_${bg}, ${DND_BG_LENGTH}},\n")
+endforeach()
+string(APPEND DND_OUT "struct EmbeddedImage {\n    const char* id;\n    const unsigned char* data;\n    unsigned long size;\n};\n"
+       "extern const EmbeddedImage kBackgroundImages[];\nconst EmbeddedImage kBackgroundImages[] = {\n${DND_BG_TABLE}{nullptr, nullptr, 0}};\n")
 string(APPEND DND_OUT "} // namespace dnd\n")
 file(WRITE ${OUT} "${DND_OUT}")

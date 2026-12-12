@@ -70,6 +70,16 @@ std::string base64(const std::string& data) {
 
 std::string playerPageIconBase64() { return base64(playerPageIcon()); }
 
+std::string playerPageBackgroundsJson() {
+    json out = json::object();
+    for (const auto& b : backgrounds()) {
+        unsigned long size = 0;
+        if (const unsigned char* data = backgroundImage(b.id, size))
+            out[b.id] = base64(std::string(reinterpret_cast<const char*>(data), size));
+    }
+    return out.dump();
+}
+
 std::string playerPageIcon() {
     return std::string(reinterpret_cast<const char*>(kPlayerPageIcon), kPlayerPageIconSize);
 }
@@ -106,7 +116,8 @@ const char* playerPageHtml() {
         };
         fill("/*@themes-css*/", themesCss());
         fill("[/*@themes-json*/]", themesJson());
-        fill("[/*@frames-json*/]", framesJson()); // the frame styles (#426)
+        fill("[/*@frames-json*/]", framesJson());           // the frame styles (#426)
+        fill("[/*@backgrounds-json*/]", backgroundsJson()); // the bundled backgrounds (#427)
         return out;
     }();
     return page.c_str();
@@ -356,10 +367,13 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
                                         {"level", k.level},
                                         {"hitDie", k.hitDie},
                                         {"hitDiceUsed", k.hitDiceUsed}});
-    if (!c.lookTheme.empty() || !c.lookAccent.empty() || !c.lookBackground.empty() ||
-        !c.lookFrame.empty()) // as the file has it (#425)
-        character["look"] = {
-            {"theme", c.lookTheme}, {"accent", c.lookAccent}, {"background", c.lookBackground}, {"frame", c.lookFrame}};
+    if (!c.lookTheme.empty() || !c.lookAccent.empty() || !c.lookBackground.empty() || !c.lookFrame.empty() ||
+        !c.lookImage.empty()) // as the file has it (#425)
+        character["look"] = {{"theme", c.lookTheme},
+                             {"accent", c.lookAccent},
+                             {"background", c.lookBackground},
+                             {"frame", c.lookFrame},
+                             {"image", c.lookImage}};
     character["effects"] = effectsJson(c.effects);
     character["companions"] = companionsJson(c.companions);
     character["wildShape"] = c.wildShape ? wildShapeJson(*c.wildShape) : json();
@@ -615,6 +629,15 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
         r.status = 200;
         r.contentType = "image/png";
         r.body = playerPageIcon();
+    } else if (file.size() > 7 && file.rfind("bg-", 0) == 0 && file.compare(file.size() - 4, 4, ".jpg") == 0) {
+        // A bundled sheet background (#427): bg-<id>.jpg.
+        unsigned long size = 0;
+        const unsigned char* data = backgroundImage(file.substr(3, file.size() - 7), size);
+        if (data) {
+            r.status = 200;
+            r.contentType = "image/jpeg";
+            r.body.assign(reinterpret_cast<const char*>(data), size);
+        }
     } else if (file == "live.json") {
         r = jsonResponse(liveJson(site, token));
     } else if (file == "portraits.json") {

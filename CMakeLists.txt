@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.53.3 LANGUAGES CXX)
+project(DND-App VERSION 0.53.4 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -131,6 +131,10 @@ add_library(dnd_core STATIC
 # The player page is plain files in assets/player_page/, compiled in as one generated source, so editing it
 # rebuilds only that file.
 set(DND_PLAYER_PAGE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/assets/player_page)
+set(DND_BACKGROUND_FILES) # the bundled sheet backgrounds (#427), embedded with the page
+foreach(bg tavern forest dungeon sea mountains city peaks inferno ruins desert)
+    list(APPEND DND_BACKGROUND_FILES ${CMAKE_CURRENT_SOURCE_DIR}/assets/backgrounds/${bg}.jpg)
+endforeach()
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
     COMMAND ${CMAKE_COMMAND} -DSRC=${DND_PLAYER_PAGE_DIR}
@@ -139,7 +143,7 @@ add_custom_command(
     DEPENDS ${DND_PLAYER_PAGE_DIR}/index.html ${DND_PLAYER_PAGE_DIR}/style.css ${DND_PLAYER_PAGE_DIR}/fonts.css ${DND_PLAYER_PAGE_DIR}/app.js
             ${DND_PLAYER_PAGE_DIR}/sheet.js ${DND_PLAYER_PAGE_DIR}/spells.js ${DND_PLAYER_PAGE_DIR}/inventory.js
             ${DND_PLAYER_PAGE_DIR}/handouts.js ${DND_PLAYER_PAGE_DIR}/table.js ${DND_PLAYER_PAGE_DIR}/builder.js ${DND_PLAYER_PAGE_DIR}/manage.js
-            ${DND_PLAYER_PAGE_DIR}/join.html ${DND_PLAYER_PAGE_DIR}/icon.png
+            ${DND_PLAYER_PAGE_DIR}/join.html ${DND_PLAYER_PAGE_DIR}/icon.png ${DND_BACKGROUND_FILES}
             ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_player_page.cmake
     COMMENT "Embedding the player page"
     VERBATIM)

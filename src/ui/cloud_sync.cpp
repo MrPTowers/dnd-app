@@ -409,6 +409,8 @@ void CloudPublishParty(const std::vector<dnd::PartySheet>& party, const std::str
         push.page = dnd::playerPageHtml();
         push.joinPage = dnd::joinPageHtml();
         push.icon = dnd::playerPageIconBase64();
+        static const std::string backgrounds = dnd::playerPageBackgroundsJson(); // about 1.3 MB, made once
+        push.backgroundsJson = backgrounds;
         push.code = c.code;
     }
     if (withLevelUp) push.levelUpJson = *c.levelUp;

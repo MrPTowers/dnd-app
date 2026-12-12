@@ -61,6 +61,7 @@ std::string cloudPushJson(const CloudPush& push) {
     if (push.inviteJson) out += ",\"invite\":" + (push.inviteJson->empty() ? std::string("null") : *push.inviteJson);
     if (push.joinPage) out += ",\"joinPage\":" + json(*push.joinPage).dump();
     if (push.icon) out += ",\"icon\":" + json(*push.icon).dump();
+    if (push.backgroundsJson) out += ",\"backgrounds\":" + *push.backgroundsJson;
     return out + "}";
 }
 

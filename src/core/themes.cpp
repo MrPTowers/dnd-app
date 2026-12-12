@@ -94,6 +94,45 @@ std::string framesJson() {
     return list.dump();
 }
 
+const std::vector<BackgroundDef>& backgrounds() {
+    // The same ids as cmake/embed_player_page.cmake's list.
+    static const std::vector<BackgroundDef> list = {
+        {"tavern", "Tavern"},       {"forest", "Forest"}, {"dungeon", "Dungeon"},  {"sea", "Stormy sea"},
+        {"mountains", "Mountains"}, {"city", "City"},     {"peaks", "Sea of fog"}, {"inferno", "Inferno"},
+        {"ruins", "Ruins"},         {"desert", "Desert"},
+    };
+    return list;
+}
+
+const BackgroundDef* findBackground(const std::string& id) {
+    for (const auto& b : backgrounds())
+        if (id == b.id) return &b;
+    return nullptr;
+}
+
+std::string backgroundsJson() {
+    nlohmann::json list = nlohmann::json::array();
+    for (const auto& b : backgrounds()) list.push_back({{"id", b.id}, {"name", b.name}});
+    return list.dump();
+}
+
+struct EmbeddedImage {
+    const char* id;
+    const unsigned char* data;
+    unsigned long size;
+};
+extern const EmbeddedImage kBackgroundImages[]; // generated (cmake/embed_player_page.cmake), ends with a null id
+
+const unsigned char* backgroundImage(const std::string& id, unsigned long& size) {
+    for (const EmbeddedImage* i = kBackgroundImages; i->id; ++i)
+        if (id == i->id) {
+            size = i->size;
+            return i->data;
+        }
+    size = 0;
+    return nullptr;
+}
+
 std::uint32_t mixColor(std::uint32_t a, std::uint32_t b, double t) {
     std::uint32_t out = 0;
     for (int shift = 16; shift >= 0; shift -= 8) {

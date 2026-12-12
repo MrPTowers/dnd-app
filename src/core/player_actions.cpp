@@ -862,9 +862,14 @@ PlayerActionResult applyAction(Character& c, const std::string& body) {
         std::string frame = c.lookFrame;
         if (j.contains("frame") && (!field("frame", frame) || !std::regex_match(frame, themeId)))
             return PlayerActionResult{};
-        if (c.lookTheme == theme && c.lookAccent == accent && c.lookBackground == background && c.lookFrame == frame)
+        std::string image = c.lookImage; // the background picture (#427): optional too
+        if (j.contains("image") && (!field("image", image) || !std::regex_match(image, themeId)))
+            return PlayerActionResult{};
+        if (c.lookTheme == theme && c.lookAccent == accent && c.lookBackground == background && c.lookFrame == frame &&
+            c.lookImage == image)
             return unchanged();
         c.lookFrame = frame;
+        c.lookImage = image;
         c.lookTheme = theme;
         c.lookAccent = accent;
         c.lookBackground = background;

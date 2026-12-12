@@ -1088,6 +1088,46 @@ void DrawLookEditor(SheetState& s, dnd::Character& c) {
     ui::SectionLabel("Frame");
     if (ui::FrameSwatches("look_frame", c.lookFrame)) markDirty(s);
     ImGui::Spacing();
+    // The background picture (#427): None, then each bundled picture as a small preview.
+    ui::SectionLabel("Background picture");
+    {
+        const float w = ImGui::GetFontSize() * 8.5f, h = ImGui::GetFontSize() * 3.6f;
+        int i = 0;
+        const auto tile = [&](const std::string& id, const char* name) {
+            if (i) ui::FlowSameLine(w);
+            ImGui::PushID(i++);
+            const bool clicked = ImGui::InvisibleButton("##pic", ImVec2(w, h));
+            ImGui::PopID();
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            const float r = Px(ds::kRadiusMd);
+            const Texture pic = id.empty() ? Texture{} : BackgroundTexture(id);
+            if (pic.valid()) {
+                const float scale = std::max(w / static_cast<float>(pic.width), h / static_cast<float>(pic.height));
+                const float u = w / (static_cast<float>(pic.width) * scale),
+                            v = h / (static_cast<float>(pic.height) * scale);
+                draw->AddImageRounded(pic.id, a, b, ImVec2((1 - u) * 0.5f, (1 - v) * 0.5f),
+                                      ImVec2((1 + u) * 0.5f, (1 + v) * 0.5f), IM_COL32_WHITE, r);
+            } else {
+                draw->AddRectFilled(a, b, ImGui::GetColorU32(p.surfaceRaised), r);
+            }
+            const float band = ImGui::GetFontSize() * 1.4f;
+            draw->AddRectFilled(ImVec2(a.x, b.y - band), b, ImGui::GetColorU32(ui::WithAlpha(p.background, 0.78f)), r,
+                                ImDrawFlags_RoundCornersBottom);
+            ui::DrawFittedText(draw, ImVec2(a.x + Px(6.0f), b.y - band + (band - ImGui::GetFontSize()) * 0.5f),
+                               b.x - Px(6.0f), ImGui::GetColorU32(p.text), name);
+            const bool selected = c.lookImage == id;
+            draw->AddRect(a, b, ImGui::GetColorU32(selected ? p.accent : p.border), r, 0, Px(selected ? 2.5f : 1.0f));
+            if (ImGui::IsItemHovered()) ui::Tooltip(name);
+            if (clicked && !selected) {
+                c.lookImage = id;
+                markDirty(s);
+            }
+        };
+        tile("", "None");
+        for (const auto& bg : dnd::backgrounds()) tile(bg.id, bg.name);
+    }
+    ImGui::Spacing();
     const dnd::ThemeDef& base = dnd::themeOrDefault(c.lookTheme.empty() ? settings().theme : c.lookTheme);
     const auto colorRow = [&](const char* label, std::string& value, std::uint32_t themeColor) {
         ImGui::PushID(label);

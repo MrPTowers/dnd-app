@@ -309,6 +309,7 @@ struct Character {
     // viewer's own theme) and custom accent and background colors on top ("#rrggbb"; "" = the theme's).
     std::string lookTheme, lookAccent, lookBackground;
     std::string lookFrame;       // the boxes' frame style (#426; core/themes.h frames(); "" = chamfered)
+    std::string lookImage;       // the background picture behind the sheet (#427): a bundled id ("" = none)
     std::string concentration;   // the spell being concentrated on ("" = none)
     int concentrationSaveDc = 0; // a hit while concentrating: the CON save the page asks for (#390); 0 = none
     int maxHpChange = 0;         // temporary: Aid (+5) or a reduction (-8); a long rest clears it

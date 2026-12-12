@@ -53,6 +53,19 @@ TEST(themes_frames) {
     CHECK(dnd::framesJson().find("\"name\":\"Corner brackets\"") != std::string::npos);
 }
 
+TEST(themes_backgrounds) {
+    CHECK(dnd::backgrounds().size() >= 8);
+    for (const auto& b : dnd::backgrounds()) {
+        unsigned long size = 0;
+        const unsigned char* data = dnd::backgroundImage(b.id, size);
+        CHECK(data != nullptr && size > 1000 && size <= 100 * 1024); // one worker storage value each
+        CHECK(data && data[0] == 0xff && data[1] == 0xd8);           // a JPEG
+    }
+    unsigned long size = 1;
+    CHECK(dnd::backgroundImage("nope", size) == nullptr && size == 0);
+    CHECK(dnd::backgroundsJson().find("\"id\":\"tavern\"") != std::string::npos);
+}
+
 TEST(themes_page) {
     const std::string css = dnd::themesCss();
     CHECK(css.find("html[data-theme=\"forest\"] { --bg:#0c120e;") != std::string::npos);

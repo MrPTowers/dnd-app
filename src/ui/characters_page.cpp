@@ -19,6 +19,7 @@
 #include "ui/fonts.h"
 #include "ui/markdown_view.h"
 #include "ui/monsters.h"
+#include "ui/textures.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/vault_store.h"
@@ -1202,9 +1203,10 @@ void DrawCharactersPage(ToolContext& ctx) {
         (managing || detailing) && ImGui::GetContentRegionAvail().x - feedWidth - ImGui::GetStyle().ItemSpacing.x <
                                        ImGui::GetFontSize() * kMinSheetEm;
     // The character's own look (#425): its theme and colors for the sheet, as on its player page.
-    const bool look = !s.partyView && selected != s.characters.end() &&
-                      (!selected->lookTheme.empty() || !selected->lookAccent.empty() ||
-                       !selected->lookBackground.empty() || !selected->lookFrame.empty());
+    const bool look =
+        !s.partyView && selected != s.characters.end() &&
+        (!selected->lookTheme.empty() || !selected->lookAccent.empty() || !selected->lookBackground.empty() ||
+         !selected->lookFrame.empty() || !selected->lookImage.empty());
     if (look) {
         PushLook(selected->lookTheme, selected->lookAccent, selected->lookBackground, selected->lookFrame);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, p.background);
@@ -1212,6 +1214,23 @@ void DrawCharactersPage(ToolContext& ctx) {
     ImGui::BeginChild("sheet", ImVec2(showFeed && !overlay ? -(feedWidth + ImGui::GetStyle().ItemSpacing.x) : 0, 0),
                       look ? ImGuiChildFlags_AlwaysUseWindowPadding : 0);
     if (look) ImGui::PopStyleColor();
+    if (look && !selected->lookImage.empty()) {
+        // The background picture (#427), as the page has it: fixed behind the sheet (it fills the panel and doesn't
+        // scroll), dimmed by the look's background color.
+        const Texture pic = BackgroundTexture(selected->lookImage);
+        if (pic.valid()) {
+            const ImVec2 a = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+            const ImVec2 b(a.x + size.x, a.y + size.y);
+            const float scale =
+                std::max(size.x / static_cast<float>(pic.width), size.y / static_cast<float>(pic.height));
+            const float u = size.x / (static_cast<float>(pic.width) * scale),
+                        v = size.y / (static_cast<float>(pic.height) * scale);
+            ImDrawList* draw = ImGui::GetWindowDrawList();
+            draw->AddImage(pic.id, a, b, ImVec2((1 - u) * 0.5f, (1 - v) * 0.5f),
+                           ImVec2((1 + u) * 0.5f, (1 + v) * 0.5f));
+            draw->AddRectFilled(a, b, ImGui::GetColorU32(ui::WithAlpha(p.background, 0.72f)));
+        }
+    }
     if (s.partyView) {
         DrawPartyCards(s, ctx, false);
         ImGui::EndChild();

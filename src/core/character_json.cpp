@@ -290,9 +290,13 @@ std::string characterToJson(const Character& c) {
     if (c.exhaustion > 0) j["exhaustion"] = c.exhaustion;
     if (c.trackAmmo) j["trackAmmo"] = true;
     if (!c.diceColor.empty()) j["diceColor"] = c.diceColor;
-    if (!c.lookTheme.empty() || !c.lookAccent.empty() || !c.lookBackground.empty() || !c.lookFrame.empty())
-        j["look"] = {
-            {"theme", c.lookTheme}, {"accent", c.lookAccent}, {"background", c.lookBackground}, {"frame", c.lookFrame}};
+    if (!c.lookTheme.empty() || !c.lookAccent.empty() || !c.lookBackground.empty() || !c.lookFrame.empty() ||
+        !c.lookImage.empty())
+        j["look"] = {{"theme", c.lookTheme},
+                     {"accent", c.lookAccent},
+                     {"background", c.lookBackground},
+                     {"frame", c.lookFrame},
+                     {"image", c.lookImage}};
     j["speed"] = c.speed;
     j["initiative"] =
         c.initiativeOverride ? nlohmann::ordered_json(*c.initiativeOverride) : nlohmann::ordered_json(nullptr);
@@ -498,6 +502,7 @@ std::optional<Character> characterFromJson(const std::string& text) {
         read(*look, "accent", c.lookAccent);
         read(*look, "background", c.lookBackground);
         read(*look, "frame", c.lookFrame);
+        read(*look, "image", c.lookImage);
     }
     c.exhaustion = std::clamp(c.exhaustion, 0, 6);
     c.maxHpChange = std::clamp(c.maxHpChange, -9999, 9999);
