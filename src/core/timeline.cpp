@@ -257,6 +257,7 @@ WorldTimeline parseTimeline(const std::string& markdown, const Calendar& calenda
             if (hashes <= 2) { // an era
                 if (!tl.eras.back().title.empty() || !tl.eras.back().dates.empty()) tl.eras.push_back({});
                 tl.eras.back().title = title;
+                tl.eras.back().line = line;
                 date = nullptr;
                 last = nullptr;
             } else {
@@ -281,6 +282,7 @@ WorldTimeline parseTimeline(const std::string& markdown, const Calendar& calenda
         const int rel = level - base;
         if (!bullet && rel <= 0 && last) { // a plain line: carries on the entry before
             last->text += " " + text;
+            last->endLine = line + 1;
             continue;
         }
         std::string name;
@@ -293,14 +295,15 @@ WorldTimeline parseTimeline(const std::string& markdown, const Calendar& calenda
             }
             party.clear();
             partyLevel = -1;
-            date->entries.push_back({text, partyPrefix(text), {}});
+            date->entries.push_back({text, partyPrefix(text), {}, line, line + 1});
             last = &date->entries.back();
             lastLevel = level;
         } else if (last && (party.empty() || level != partyLevel + 1)) { // deeper: a detail of the entry above
             last->details.push_back(std::string(static_cast<std::size_t>(std::max(0, level - lastLevel - 1) * 2), ' ') +
                                     text);
+            last->endLine = line + 1;
         } else { // an entry in the party's group (or the first under a date)
-            date->entries.push_back({text, party, {}});
+            date->entries.push_back({text, party, {}, line, line + 1});
             last = &date->entries.back();
             lastLevel = level;
         }
@@ -533,6 +536,274 @@ int nearestTimelineDate(const WorldTimeline& timeline, const TimelineDate& targe
             ++index;
         }
     return best;
+}
+
+// ---- Editing (#438) -----------------------------------------------------------------------------
+
+namespace {
+struct NoteLines {
+    std::vector<std::string> lines;
+    bool finalNewline = true;
+    explicit NoteLines(const std::string& md) : finalNewline(md.empty() || md.back() == '\n') {
+        std::istringstream in(md);
+        for (std::string l; std::getline(in, l);) lines.push_back(l);
+    }
+    std::string text() const {
+        std::string out;
+        for (std::size_t i = 0; i < lines.size(); ++i)
+            out += lines[i] + (i + 1 < lines.size() || finalNewline ? "\n" : "");
+        return out;
+    }
+    int size() const { return static_cast<int>(lines.size()); }
+    const std::string& at(int i) const { return lines[static_cast<std::size_t>(i)]; }
+    void erase(int a, int b) { lines.erase(lines.begin() + a, lines.begin() + b); }
+    void insert(int at, const std::vector<std::string>& add) {
+        lines.insert(lines.begin() + std::clamp(at, 0, size()), add.begin(), add.end());
+    }
+};
+
+const TimelineDate* dateAt(const WorldTimeline& tl, int line, int* era = nullptr) {
+    for (std::size_t e = 0; e < tl.eras.size(); ++e)
+        for (const auto& d : tl.eras[e].dates)
+            if (d.line == line && line >= 0) {
+                if (era) *era = static_cast<int>(e);
+                return &d;
+            }
+    return nullptr;
+}
+const TimelineEntry* entryAt(const WorldTimeline& tl, int line, const TimelineDate** date = nullptr) {
+    for (const auto& e : tl.eras)
+        for (const auto& d : e.dates)
+            for (const auto& entry : d.entries)
+                if (entry.line == line && line >= 0) {
+                    if (date) *date = &d;
+                    return &entry;
+                }
+    return nullptr;
+}
+std::string leading(const std::string& l) { return l.substr(0, l.find_first_not_of(" \t")); }
+// One indentation step in the note's style: a tab when it indents with tabs, else two spaces.
+std::string step(const NoteLines& n) {
+    for (const auto& l : n.lines)
+        if (!l.empty() && l[0] == '\t') return "\t";
+    return "  ";
+}
+// A detail's bullet: its leading "  " pairs (deeper levels) become steps.
+std::string detailLine(const std::string& base, const std::string& unit, const std::string& detail) {
+    std::size_t sp = 0;
+    while (sp + 1 < detail.size() && detail[sp] == ' ' && detail[sp + 1] == ' ') sp += 2;
+    std::string in = base + unit;
+    for (std::size_t k = 0; k < sp / 2; ++k) in += unit;
+    return in + "- " + trim(detail);
+}
+bool anyBulletDates(const WorldTimeline& tl) {
+    for (const auto& e : tl.eras)
+        for (const auto& d : e.dates)
+            if (d.bullet) return true;
+    return false;
+}
+int flatIndex(const WorldTimeline& tl, int line) {
+    int i = 0;
+    for (const auto& e : tl.eras)
+        for (const auto& d : e.dates) {
+            if (d.line == line) return i;
+            ++i;
+        }
+    return -1;
+}
+int lineOfIndex(const WorldTimeline& tl, int index) {
+    int i = 0;
+    for (const auto& e : tl.eras)
+        for (const auto& d : e.dates) {
+            if (i == index) return d.line;
+            ++i;
+        }
+    return -1;
+}
+} // namespace
+
+std::string addEntryToDate(const std::string& markdown, const Calendar& calendar, int dateLine,
+                           const std::string& party, const std::string& text, const std::vector<std::string>& details) {
+    const WorldTimeline tl = parseTimeline(markdown, calendar);
+    const TimelineDate* d = dateAt(tl, dateLine);
+    const std::string entry = trim(text);
+    if (!d || entry.empty()) return markdown;
+    NoteLines n(markdown);
+    const std::string unit = step(n);
+    const std::string in = d->bullet ? unit : "";
+    std::vector<std::string> add;
+    int at = d->endLine;
+    std::string base = in;
+    if (!trim(party).empty()) {
+        int groupLine = -1;
+        for (int i = d->line + 1; i < d->endLine; ++i) {
+            const std::string t = trim(n.at(i));
+            std::string name;
+            if (isBullet(t) && partyHeader(t.substr(2), name) && toLower(name) == toLower(trim(party))) {
+                groupLine = i;
+                break;
+            }
+        }
+        if (groupLine >= 0) {
+            const int groupLevel = indentLevel(n.at(groupLine), 2);
+            base = leading(n.at(groupLine)) + unit;
+            at = groupLine + 1;
+            while (at < d->endLine && (trim(n.at(at)).empty() || indentLevel(n.at(at), 2) > groupLevel)) ++at;
+            while (at > groupLine + 1 && trim(n.at(at - 1)).empty()) --at;
+        } else {
+            add.push_back(in + "- " + (d->bullet ? trim(party) : "**" + trim(party) + "**"));
+            base = in + unit;
+        }
+    }
+    add.push_back(base + "- " + entry);
+    for (const auto& det : details)
+        if (!trim(det).empty()) add.push_back(detailLine(base, unit, det));
+    n.insert(at, add);
+    return n.text();
+}
+
+std::string editTimelineEntry(const std::string& markdown, const Calendar& calendar, int entryLine,
+                              const std::string& text, const std::vector<std::string>& details) {
+    const WorldTimeline tl = parseTimeline(markdown, calendar);
+    const TimelineEntry* e = entryAt(tl, entryLine);
+    if (!e || trim(text).empty()) return markdown;
+    NoteLines n(markdown);
+    const std::string base = leading(n.at(e->line)), unit = step(n);
+    std::vector<std::string> add{base + "- " + trim(text)};
+    for (const auto& det : details)
+        if (!trim(det).empty()) add.push_back(detailLine(base, unit, det));
+    n.erase(e->line, e->endLine);
+    n.insert(e->line, add);
+    return n.text();
+}
+
+std::string deleteTimelineEntry(const std::string& markdown, const Calendar& calendar, int entryLine) {
+    const WorldTimeline tl = parseTimeline(markdown, calendar);
+    const TimelineDate* d = nullptr;
+    const TimelineEntry* e = entryAt(tl, entryLine, &d);
+    if (!e) return markdown;
+    NoteLines n(markdown);
+    int from = e->line, to = e->endLine;
+    // Its party's group line goes too when the entry was the only one in it.
+    if (!e->party.empty()) {
+        for (int i = e->line - 1; i > d->line; --i) {
+            const std::string t = trim(n.at(i));
+            if (t.empty()) continue;
+            std::string name;
+            if (indentLevel(n.at(i), 2) < indentLevel(n.at(e->line), 2)) {
+                if (isBullet(t) && partyHeader(t.substr(2), name)) {
+                    bool others = false;
+                    for (const auto& other : d->entries)
+                        others =
+                            others || (&other != e && other.line > i && other.party == e->party &&
+                                       (other.line < e->line || other.line >= e->endLine) && other.line < d->endLine);
+                    if (!others && i == e->line - 1) from = i;
+                }
+                break;
+            }
+        }
+    }
+    n.erase(from, to);
+    return n.text();
+}
+
+std::string moveTimelineEntry(const std::string& markdown, const Calendar& calendar, int entryLine, int toDateLine,
+                              const std::string& party, const std::optional<std::string>& newText,
+                              const std::optional<std::vector<std::string>>& newDetails) {
+    const WorldTimeline tl = parseTimeline(markdown, calendar);
+    const TimelineEntry* e = entryAt(tl, entryLine);
+    const int target = flatIndex(tl, toDateLine);
+    if (!e || target < 0) return markdown;
+    const std::string text = newText ? *newText : e->text;
+    const std::vector<std::string> details = newDetails ? *newDetails : e->details;
+    const std::string removed = deleteTimelineEntry(markdown, calendar, entryLine);
+    const int line = lineOfIndex(parseTimeline(removed, calendar), target);
+    const std::string out = addEntryToDate(removed, calendar, line, party, text, details);
+    return out == removed ? markdown : out;
+}
+
+std::string addTimelineDate(const std::string& markdown, const Calendar& calendar, int eraIndex,
+                            const std::string& label, int currentYear) {
+    const WorldTimeline tl = parseTimeline(markdown, calendar);
+    const std::string title = trim(label);
+    if (title.empty() || eraIndex < 0 || eraIndex >= static_cast<int>(tl.eras.size())) return markdown;
+    const TimelineEra& era = tl.eras[static_cast<std::size_t>(eraIndex)];
+    const bool bullets = anyBulletDates(tl);
+    int carryYear = 0;
+    std::string carryEra;
+    for (const auto& d : era.dates)
+        if (d.year) carryYear = d.year, carryEra = d.era;
+    const TimelineDate parsed = parseTimelineDate(title, calendar, carryYear, carryEra);
+    if (bullets && parsed.kind == TimelineDate::Kind::Undated) return markdown; // it would read as an entry
+    NoteLines n(markdown);
+    // After the last date that comes before it (in time), else before the era's first date.
+    int at = era.line >= 0 ? era.line + 1 : (era.dates.empty() ? n.size() : std::max(0, era.dates.front().line));
+    const auto key = timelineDateKey(parsed, currentYear ? currentYear : carryYear);
+    bool placed = false;
+    for (const auto& d : era.dates) {
+        if (d.line < 0) continue;
+        const auto k = timelineDateKey(d, currentYear ? currentYear : carryYear);
+        if (!key || !k || *k <= *key) {
+            at = d.endLine;
+            placed = true;
+        } else if (!placed) {
+            at = d.line;
+            break;
+        } else {
+            break;
+        }
+    }
+    if (!placed && !era.dates.empty() && era.dates.front().line >= 0 && key) {
+        const auto k = timelineDateKey(era.dates.front(), currentYear ? currentYear : carryYear);
+        if (k && *k > *key) at = era.dates.front().line;
+    }
+    std::vector<std::string> add;
+    if (bullets) {
+        add.push_back("- " + title);
+    } else {
+        if (at > 0 && !trim(n.at(at - 1)).empty()) add.emplace_back("");
+        add.push_back("### " + title);
+        if (at < n.size() && !trim(n.at(at)).empty()) add.emplace_back("");
+    }
+    n.insert(at, add);
+    return n.text();
+}
+
+std::string renameTimelineDate(const std::string& markdown, const Calendar& calendar, int dateLine,
+                               const std::string& label) {
+    const WorldTimeline tl = parseTimeline(markdown, calendar);
+    const TimelineDate* d = dateAt(tl, dateLine);
+    const std::string title = trim(label);
+    if (!d || title.empty()) return markdown;
+    NoteLines n(markdown);
+    const std::string& old = n.at(d->line);
+    const std::string t = trim(old);
+    std::string out;
+    if (t[0] == '#') {
+        out = leading(old) + t.substr(0, t.find_first_not_of('#')) + " " + title;
+    } else {
+        if (parseTimelineDate(title, calendar, d->year, d->era).kind == TimelineDate::Kind::Undated) return markdown;
+        out = leading(old) + (isBullet(t) ? "- " : "") + title;
+    }
+    n.lines[static_cast<std::size_t>(d->line)] = out;
+    return n.text();
+}
+
+std::string deleteTimelineDate(const std::string& markdown, const Calendar& calendar, int dateLine) {
+    const WorldTimeline tl = parseTimeline(markdown, calendar);
+    const TimelineDate* d = dateAt(tl, dateLine);
+    if (!d) return markdown;
+    NoteLines n(markdown);
+    n.erase(d->line, d->endLine);
+    return n.text();
+}
+
+std::string addTimelineEra(const std::string& markdown, const std::string& title) {
+    if (trim(title).empty()) return markdown;
+    std::string out = markdown;
+    if (!out.empty() && out.back() != '\n') out += "\n";
+    if (!out.empty() && out.size() > 1 && out[out.size() - 2] != '\n') out += "\n";
+    return out + "## " + trim(title) + "\n";
 }
 
 } // namespace dnd
