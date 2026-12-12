@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.55.1 LANGUAGES CXX)
+project(DND-App VERSION 0.55.2 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
 if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
@@ -80,6 +80,7 @@ add_library(dnd_core STATIC
     src/core/worldgen.cpp
     src/core/calendar.cpp
     src/core/own_background.cpp
+    src/core/new_campaign.cpp
     src/core/themes.cpp
     src/core/timeline.cpp
     src/core/session_prep.cpp
@@ -229,6 +230,7 @@ if(DND_BUILD_APP)
         src/ui/world_generators.cpp
         src/ui/world_calendar.cpp
         src/ui/world_timeline.cpp
+        src/ui/campaign_new.cpp
         src/ui/world_downtime.cpp
         src/ui/loot_controls.cpp
         src/ui/loot_result.cpp
@@ -417,6 +419,7 @@ if(DND_BUILD_TESTS)
         tests/test_worldgen.cpp
         tests/test_calendar.cpp
         tests/test_own_background.cpp
+        tests/test_new_campaign.cpp
         tests/test_themes.cpp
         tests/test_timeline.cpp
         tests/test_session_prep.cpp

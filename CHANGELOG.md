@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.2 - 2026-12-12
+
+- **New campaign in the same world.** **New campaign...** at the end of the Campaign page's *Switch campaign* list (and a **New campaign** button under *Choose a campaign*) makes a campaign next to your others, e.g. in `Sagar/Campaigns`, then opens it.
+  - It starts with your usual layout: `PCs`, `Sessions` and `Misc Docs` folders, empty `Session Prep` and `Future Plans` notes, and the app's own `DnD Toolbox/Campaign.md`. Its game date carries on from the world's date.
+  - From the campaign you're in, it can bring along:
+    - **Campaign settings:** crit rule, leveling, encumbrance, downtime, weather, note folders (moved to the new campaign's folder), dice macros, and the player page's house rules and links. The page's description and schedule stay with the old campaign.
+    - **Characters** you tick, with their portraits. Each gets a new player link, and the old campaign keeps its own. They still link to the same PC note.
+  - The world's calendar, timeline, factions, homebrew and shared notes need no copying: every campaign in the world shares them.
+  - The name has to work as a folder name, and an existing folder is never overwritten. (#440)
+
 ## 0.55.1 - 2026-12-12
 
 - **Named parties in the timeline.** A party with its own name (like "Wayseekers") is written in bold when the app adds its group to the Timeline note, so it reads back as that party. Before, only names like "Party 1" did, and a new name came back as a plain entry. "Party 1"-style names stay as the note writes them.
