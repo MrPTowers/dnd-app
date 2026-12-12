@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.4 - 2026-12-12
+
+- **Counts, not file names, in the 5etools status.** Every row of the Settings status table now says how many it found, like "25 classes, 110 species" or "69 books, 104 adventures". There are no file paths any more: a missing file shows "not found". Names are counted once, so the 2014 and 2024 versions of a class count as one class. The counting happens in the background along with the rest of the data. (#432)
+
 ## 0.54.3 - 2026-12-12
 
 - **The Windows build is quieter.** Building the Windows app no longer prints a warning about an unused function, or CMake's deprecation notice about the WebP library's old settings. The "Performing Test WEBP_HAVE_FLAG_... - Failed" lines are still printed when the build reconfigures: they're the WebP library checking for features of other kinds of processors, and are normal. (#431)

@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <memory>
 #include <thread>
+#include <tuple>
 
 namespace MyApp {
 
@@ -55,6 +56,7 @@ void FiveToolsStore::load(bool announceResult) {
             const std::lock_guard<std::mutex> lock(running->mutex);
             running->step = step;
         });
+        running->data.counts = dnd::countFiveToolsData(dir);
         running->done = true;
     }).detach();
     // Screenshots render too fast for a background load: wait for it.
@@ -284,31 +286,39 @@ void DrawDataSettings(ToolContext&) {
     if (ImGui::BeginTable("##data_status", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_PadOuterX)) {
         ImGui::TableSetupColumn("kind", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("detail", ImGuiTableColumnFlags_WidthStretch);
-        statusRow("Loot tables", store.hasLoot(), store.hasLoot() ? "loot.json" : "loot.json missing");
-        statusRow("Items", store.hasItems(),
-                  store.hasItems() ? std::to_string(store.data.items->items.size()) + " items" : "items.json missing");
-        statusRow("Spells", store.hasSpells(),
-                  store.hasSpells() ? std::to_string(store.data.spells.size()) + " spells" : "spells/ missing");
-        statusRow("Monsters", !store.data.monsters.empty(),
-                  store.data.monsters.empty() ? "bestiary/ missing"
-                                              : std::to_string(store.data.monsters.size()) + " monsters");
-        // The rest is read when a page needs it (the Reference, the character builder, Tables): is its file there?
-        const auto files = [&store](const char* label, std::initializer_list<const char*> names) {
-            std::string missing;
-            for (const char* n : names) {
-                std::error_code ec;
-                if (!std::filesystem::exists(std::filesystem::u8path(store.path()) / n, ec))
-                    missing += (missing.empty() ? "" : ", ") + std::string(n);
-            }
-            std::string all;
-            for (const char* n : names) all += (all.empty() ? "" : ", ") + std::string(n);
-            statusRow(label, missing.empty(), missing.empty() ? all : missing + " missing");
+        // A count for each kind (#432); "not found" when its file is missing.
+        const auto n = [](std::size_t count, const char* one, const char* many) {
+            return std::to_string(count) + " " + (count == 1 ? one : many);
         };
-        files("Classes and species", {"class/index.json", "races.json"});
-        files("Backgrounds and feats", {"backgrounds.json", "feats.json"});
-        files("Conditions and rules", {"conditionsdiseases.json", "actions.json", "variantrules.json"});
-        files("Random tables", {"generated/gendata-tables.json"});
-        files("Books and adventures", {"books.json", "adventures.json"});
+        const auto& c = store.data.counts;
+        const auto row = [&n](const char* label,
+                              std::initializer_list<std::tuple<std::optional<int>, const char*, const char*>> parts) {
+            std::string text;
+            bool all = true;
+            for (const auto& [count, one, many] : parts) {
+                all = all && count.has_value();
+                if (count) text += (text.empty() ? "" : ", ") + n(static_cast<std::size_t>(*count), one, many);
+            }
+            if (!all) text += text.empty() ? "not found" : ", the rest not found";
+            statusRow(label, all, text);
+        };
+        const dnd::LootData* loot = store.hasLoot() ? &*store.data.loot : nullptr;
+        statusRow("Loot tables", loot != nullptr,
+                  loot ? n(loot->individual.size() + loot->hoard.size() + loot->gems.size() + loot->artObjects.size() +
+                               loot->magicItems.size(),
+                           "table", "tables")
+                       : "not found");
+        statusRow("Items", store.hasItems(),
+                  store.hasItems() ? n(store.data.items->items.size(), "item", "items") : "not found");
+        statusRow("Spells", store.hasSpells(),
+                  store.hasSpells() ? n(store.data.spells.size(), "spell", "spells") : "not found");
+        statusRow("Monsters", !store.data.monsters.empty(),
+                  store.data.monsters.empty() ? "not found" : n(store.data.monsters.size(), "monster", "monsters"));
+        row("Classes and species", {{c.classes, "class", "classes"}, {c.species, "species", "species"}});
+        row("Backgrounds and feats", {{c.backgrounds, "background", "backgrounds"}, {c.feats, "feat", "feats"}});
+        row("Conditions and rules", {{c.conditions, "condition", "conditions"}, {c.rules, "rule", "rules"}});
+        row("Random tables", {{c.randomTables, "table", "tables"}});
+        row("Books and adventures", {{c.books, "book", "books"}, {c.adventures, "adventure", "adventures"}});
         ImGui::EndTable();
     }
     if (!store.data.warnings.empty() &&
