@@ -6,11 +6,14 @@
 #include "core/calendar.h"
 #include "core/calendar_agenda.h"
 #include "core/recap.h"
+#include "core/storage.h"
 #include "core/text.h"
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/theme.h"
+#include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -50,9 +53,12 @@ std::vector<dnd::AgendaItem> itemsOn(const WorldPageState& s, int year, int mont
     auto items = dnd::agendaBetween(s.events, s.schedule, s.deadlines, {}, d, d, s.calendar);
     for (const auto& p : s.played)
         if (dnd::sessionOnDay(p, year, month, day, s.calendar))
-            items.push_back({dnd::AgendaKind::Session, d,
+            items.push_back({dnd::AgendaKind::Session,
+                             d,
                              "Session " + (p.number > 0 ? std::to_string(p.number) + " " : "") + "(" + p.title + ")",
-                             p.path, false});
+                             p.path,
+                             false,
+                             {p.end.year, p.end.month, p.end.day, 0}});
     return items;
 }
 
@@ -60,11 +66,6 @@ std::string dayTitle(const WorldPageState& s, const dnd::GameTime& d) {
     const dnd::Calendar& c = s.calendar;
     return c.weekdayName(dnd::weekdayOf(d, c)) + ", " + c.months[static_cast<std::size_t>(d.month)].name + " " +
            std::to_string(d.day) + ", year " + std::to_string(d.year);
-}
-
-std::string shortDate(const WorldPageState& s, const dnd::GameTime& d) {
-    return s.calendar.months[static_cast<std::size_t>(d.month)].name + " " + std::to_string(d.day) + ", " +
-           std::to_string(d.year);
 }
 
 bool sameDay(const dnd::GameTime& a, const dnd::GameTime& b) {
@@ -254,6 +255,31 @@ void drawDayPanel(ToolContext& ctx, WorldPageState& s) {
         }
         ui::Tooltip("Set the campaign's date to this day (the time of day stays)");
     }
+    // Sessions played before the clock stamped them (#454): put one on this day by hand.
+    if (campaigns().active()) {
+        const auto sessions = CampaignSessions();
+        std::vector<std::string> labels;
+        for (auto it = sessions.rbegin(); it != sessions.rend(); ++it)
+            labels.push_back((it->number > 0 ? "Session " + std::to_string(it->number) + " - " : "") + it->title);
+        if (!labels.empty()) {
+            int pick = -1;
+            ImGui::Spacing();
+            if (ui::SearchCombo("##session_day", labels, &pick, "Played this day...",
+                                ImGui::GetContentRegionAvail().x) &&
+                pick >= 0) {
+                const auto& sn = sessions[sessions.size() - 1 - static_cast<std::size_t>(pick)];
+                const std::string full = vaultStore().index().absolutePath(sn.path);
+                if (const auto text = dnd::readFile(full)) {
+                    if (SaveOrToast(full, dnd::sessionNoteWithGameDay(*text, day, s.calendar), "the session note")) {
+                        vaultStore().refreshSoon();
+                        Toast(labels[static_cast<std::size_t>(pick)] + " is now on " + dayTitle(s, day),
+                              ToastKind::Success);
+                    }
+                }
+            }
+            ui::Tooltip("Put a session on this day (sessions already dated stretch to include it)");
+        }
+    }
     if (today) {
         ImGui::Spacing();
         ImGui::Separator();
@@ -366,8 +392,8 @@ void drawAgendaTab(ToolContext& ctx, WorldPageState& s) {
     auto row = [&](const dnd::AgendaItem& item, int index) {
         const KindLook look = kindLook(item.kind);
         ImGui::PushID(index);
-        const std::string date = shortDate(s, item.day);
-        if (ui::Selectable(date.c_str(), false, 0, ImVec2(ImGui::GetFontSize() * 9, 0))) showDay(s, item.day);
+        const std::string date = dnd::formatDaySpan(item.day, item.last, s.calendar, true);
+        if (ui::FitSelectable(date, false, 0, ImVec2(ImGui::GetFontSize() * 11, 0))) showDay(s, item.day);
         ui::Tooltip("Show this day in the month");
         ImGui::SameLine();
         ImGui::TextColored(look.color, "%s", look.icon);

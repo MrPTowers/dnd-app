@@ -37,6 +37,49 @@ std::vector<PlayedSession> playedSessions(const VaultIndex& vault, const std::ve
     return out;
 }
 
+std::string sessionNoteWithGameDate(const std::string& text, const GameTime& now, const Calendar& c,
+                                    const GameTime* start) {
+    Note note = Note::parse(text);
+    const auto oldStart = note.get("game-date-start");
+    const auto oldEnd = note.get("game-date-end");
+    GameTime first = oldStart ? gameTimeFromString(*oldStart, c) : (start ? *start : now);
+    if (toMinutes(now, c) < toMinutes(first, c)) first = now;
+    const std::string firstText = gameTimeToString(first), nowText = gameTimeToString(now);
+    if (oldStart && *oldStart == firstText && oldEnd && *oldEnd == nowText) return text;
+    note.set("game-date-start", firstText);
+    note.set("game-date-end", nowText);
+    return note.serialize();
+}
+
+std::string sessionNoteWithGameDay(const std::string& text, const GameTime& day, const Calendar& c) {
+    Note note = Note::parse(text);
+    const auto oldStart = note.get("game-date-start");
+    const auto oldEnd = note.get("game-date-end");
+    GameTime first{day.year, day.month, day.day, 8 * 60}, last{day.year, day.month, day.day, 20 * 60};
+    if (oldStart || oldEnd) {
+        const GameTime a = gameTimeFromString(oldStart ? *oldStart : *oldEnd, c);
+        const GameTime b = gameTimeFromString(oldEnd ? *oldEnd : *oldStart, c);
+        if (toMinutes(a, c) < toMinutes(first, c)) first = a;
+        if (toMinutes(b, c) > toMinutes(last, c)) last = b;
+    }
+    note.set("game-date-start", gameTimeToString(first));
+    note.set("game-date-end", gameTimeToString(last));
+    return note.serialize();
+}
+
+std::string formatDaySpan(const GameTime& first, const GameTime& last, const Calendar& c, bool withYear) {
+    if (!c.valid()) return "";
+    auto month = [&](const GameTime& t) { return c.months[static_cast<std::size_t>(t.month)].name; };
+    std::string out = month(first) + " " + std::to_string(first.day);
+    if (dayIndex(first, c) != dayIndex(last, c)) {
+        out += " - ";
+        if (last.month != first.month || last.year != first.year) out += month(last) + " ";
+        out += std::to_string(last.day);
+    }
+    if (withYear) out += ", " + std::to_string(last.year);
+    return out;
+}
+
 bool sessionOnDay(const PlayedSession& s, int year, int month, int day, const Calendar& c) {
     const long long d = dayIndex({year, month, day, 0}, c);
     return d >= dayIndex(s.start, c) && d <= dayIndex(s.end, c);
@@ -82,13 +125,16 @@ std::vector<AgendaItem> agendaBetween(const std::vector<WorldEvent>& world, cons
             {&world, AgendaKind::World}, {&campaign, AgendaKind::Campaign}, {&deadlines, AgendaKind::Deadline}};
         for (const auto& l : lists)
             for (const auto& e : eventsOn(*l.list, d.year, d.month, d.day))
-                out.push_back({l.kind, d, e.text, "", e.year == 0});
+                out.push_back({l.kind, d, e.text, "", e.year == 0, d});
         for (; next < byDay.size() && dayIndex(byDay[next]->start, c) <= dayIndex(d, c); ++next)
             if (dayIndex(byDay[next]->start, c) == dayIndex(d, c))
-                out.push_back({AgendaKind::Session, d,
+                out.push_back({AgendaKind::Session,
+                               d,
                                "Session " + (byDay[next]->number > 0 ? std::to_string(byDay[next]->number) + " " : "") +
                                    "(" + byDay[next]->title + ")",
-                               byDay[next]->path, false});
+                               byDay[next]->path,
+                               false,
+                               {byDay[next]->end.year, byDay[next]->end.month, byDay[next]->end.day, 0}});
     }
     return out;
 }

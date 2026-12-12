@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.12 - 2026-12-12
+
+- **Sessions date themselves.** Today's session note now keeps its in-game span by itself, so the Calendar tab shows every session without pressing *Write to session note*. A session can span several in-game days.
+  - **Start:** stamped when the session starts, whichever comes first: today's session note is made, or the session timer is started. It's the campaign's date at that moment (`game-date-start`).
+  - **End:** follows the clock while today's note exists. Advance buttons, rests, travel, journeys and *Set the date* all move `game-date-end` to the latest in-game moment. Setting the date back before the start moves the start back too.
+  - The Calendar shows the session on every day of its span, and the Agenda gives the span ("Kholm 9 - 10, 357").
+  - **Older sessions:** the Calendar's day panel has *Played this day...*, which puts a session on that day by hand. A session that already has dates stretches to include the day. (#454)
+
 ## 0.55.11 - 2026-12-12
 
 - **Quick clicks are safe everywhere.** The fix for faction standing (#446) now covers the whole app. When the app writes a note, the vault index remembers the new text at once, and a vault refresh that read the folder before that write can't bring the older text back. This covers everything kept in notes: quests and their status, faction standing, timeline edits, relationships, map markers, calendar events, scenes and session notes.

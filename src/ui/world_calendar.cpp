@@ -96,9 +96,26 @@ void loadDate(WorldPageState& s) {
     }
 }
 
+// Today's session note follows the clock (#454): its in-game span starts when the session does (the note is made or
+// the timer started, whichever comes first) and ends at the latest time the clock reached. `path` "" = today's note.
+void stampSessionDate(const WorldPageState& s, std::string path) {
+    if (!campaigns().active() || !vaultStore().ready() || !s.calendar.valid()) return;
+    if (path.empty())
+        for (const auto& sn : CampaignSessions())
+            if (sn.date == dnd::todayDate()) path = sn.path;
+    if (path.empty()) return;
+    const std::string full = vaultStore().index().absolutePath(path);
+    const auto text = dnd::readFile(full);
+    if (!text) return;
+    const std::string updated =
+        dnd::sessionNoteWithGameDate(*text, s.now, s.calendar, s.sessionStarted ? &s.sessionStart : nullptr);
+    if (updated != *text && dnd::writeFileAtomic(full, updated)) vaultStore().refreshSoon();
+}
+
 void saveDate(const WorldPageState& s) {
     if (!campaigns().active()) return;
     campaigns().campaign->setProperty("game-date", dnd::gameTimeToString(s.now));
+    stampSessionDate(s, "");
     // Today's weather and climate come back with the date.
     if (!s.days.empty())
         campaigns().campaign->setProperty("weather",
@@ -574,6 +591,7 @@ void DrawTimer(WorldPageState& s) {
             if (!s.sessionStarted) {
                 s.sessionStart = s.now;
                 s.sessionStarted = true;
+                stampSessionDate(s, ""); // the session starts now, if today's note is there (#454)
             }
         }
         s.timerRunning = !s.timerRunning;

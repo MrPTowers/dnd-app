@@ -63,3 +63,32 @@ TEST(calendar_agenda_played_sessions) {
     }
     fs::remove_all(root);
 }
+
+TEST(calendar_agenda_session_dates) {
+    const auto c = dnd::parseCalendarNote(kCalendar);
+    const std::string note = "---\ndate: 2026-07-26\nsession: 20\n---\n## Live Notes\n";
+    // First stamp: the start given (the timer's), the end now.
+    const dnd::GameTime start{5, 0, 2, 600}, later{5, 0, 3, 120};
+    std::string t = dnd::sessionNoteWithGameDate(note, later, c, &start);
+    CHECK(t.find("game-date-start: 5-01-02 10:00") != std::string::npos);
+    CHECK(t.find("game-date-end: 5-01-03 02:00") != std::string::npos);
+    CHECK(t.find("## Live Notes") != std::string::npos);
+    // The clock moves on: only the end follows; the same time again changes nothing.
+    t = dnd::sessionNoteWithGameDate(t, {5, 0, 4, 0}, c);
+    CHECK(t.find("game-date-start: 5-01-02 10:00") != std::string::npos &&
+          t.find("game-date-end: 5-01-04 00:00") != std::string::npos);
+    CHECK(dnd::sessionNoteWithGameDate(t, {5, 0, 4, 0}, c) == t);
+    // Set back before the start: the start follows.
+    t = dnd::sessionNoteWithGameDate(t, {5, 0, 1, 60}, c);
+    CHECK(t.find("game-date-start: 5-01-01 01:00") != std::string::npos);
+    // A day set by hand: a note without dates gets that day; one with dates stretches to it.
+    const std::string byHand = dnd::sessionNoteWithGameDay(note, {5, 1, 7, 0}, c);
+    CHECK(byHand.find("game-date-start: 5-02-07 08:00") != std::string::npos &&
+          byHand.find("game-date-end: 5-02-07 20:00") != std::string::npos);
+    const std::string stretched = dnd::sessionNoteWithGameDay(byHand, {5, 1, 9, 0}, c);
+    CHECK(stretched.find("game-date-start: 5-02-07 08:00") != std::string::npos &&
+          stretched.find("game-date-end: 5-02-09 20:00") != std::string::npos);
+    CHECK(dnd::formatDaySpan({5, 0, 9, 0}, {5, 0, 10, 0}, c, false) == "Mutal 9 - 10");
+    CHECK(dnd::formatDaySpan({5, 0, 30, 0}, {5, 1, 2, 0}, c, true) == "Mutal 30 - Shilmere 2, 5");
+    CHECK(dnd::formatDaySpan({5, 0, 9, 0}, {5, 0, 9, 600}, c, true) == "Mutal 9, 5");
+}
