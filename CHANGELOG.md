@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.1 - 2026-12-12
+
+- **The 5etools data is described in full.** Home and Settings said the 5etools data gave only loot tables, items and spells. They now list everything it provides: monsters, spells, items, character options (classes, species, backgrounds, feats), conditions and rules, loot and random tables, and the books and adventures in the Reference.
+  - The Settings status table has a row for each of these, showing the files it found or the ones that are missing.
+  - Home and the "Loaded..." message also count monsters. (#429)
+
 ## 0.54.0 - 2026-12-12
 
 Release: **Customizable character sheets** (#188).

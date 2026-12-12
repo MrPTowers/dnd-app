@@ -50,8 +50,12 @@ void DrawDataStatus(ToolContext& ctx) {
     if (data.hasSpells() || data.hasLoot()) {
         ImGui::TextColored(p.success, ICON_FA_CIRCLE_CHECK);
         ImGui::SameLine();
-        ImGui::Text("%zu spells and %zu items loaded", data.data.spells.size(),
-                    data.hasItems() ? data.data.items->items.size() : 0);
+        ui::FitText((std::to_string(data.data.spells.size()) + " spells, " +
+                     std::to_string(data.hasItems() ? data.data.items->items.size() : 0) + " items and " +
+                     std::to_string(data.data.monsters.size()) + " monsters loaded")
+                        .c_str());
+        ui::Tooltip("Also classes, species, backgrounds, feats, conditions, rules, random tables, and books and "
+                    "adventures, from the same 5etools data.");
         return;
     }
     if (data.loading()) {
@@ -60,8 +64,11 @@ void DrawDataStatus(ToolContext& ctx) {
         return;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
-    ImGui::TextWrapped(data.attempted ? "The 5etools data folder wasn't found. Loot tables and spell import need it."
-                                      : "Loot tables and spell import use 5etools data.");
+    ImGui::TextWrapped("%s", data.attempted
+                                 ? "The 5etools data wasn't found. Monsters, spells, items, character options "
+                                   "(classes, species, feats...), the Reference, loot and random tables need it."
+                                 : "Monsters, spells, items, character options (classes, species, feats...), the "
+                                   "Reference, loot and random tables use 5etools data.");
     ImGui::PopStyleColor();
     if (!data.attempted) {
         if (ui::Button(ICON_FA_DOWNLOAD "  Load data")) data.load();

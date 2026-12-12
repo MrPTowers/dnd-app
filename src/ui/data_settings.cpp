@@ -94,7 +94,8 @@ void FiveToolsStore::apply() {
     AppendVaultMonsters(data.monsters);
     ReloadReference();
     status = "Loaded " + std::to_string(data.spells.size()) + " spells, " +
-             std::to_string(hasItems() ? data.items->items.size() : 0) + " items" +
+             std::to_string(hasItems() ? data.items->items.size() : 0) + " items, " +
+             std::to_string(data.monsters.size()) + " monsters" +
              (hasLoot() ? " and the loot tables." : ", no loot tables.");
 
     dnd::log::info("5etools data from " + path() + ": " + status);
@@ -200,7 +201,7 @@ void statusRow(const char* label, bool ok, const std::string& detail) {
     ImGui::SameLine();
     ImGui::TextUnformatted(label);
     ImGui::TableNextColumn();
-    ImGui::TextColored(p.textMuted, "%s", detail.c_str());
+    ui::FitTextColored(p.textMuted, detail); // ends in "..." when the card is narrow
 }
 } // namespace
 
@@ -210,7 +211,9 @@ void DrawDataSettings(ToolContext&) {
     const ImGuiStyle& style = ImGui::GetStyle();
 
     ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
-    ImGui::TextWrapped("Monsters, spells, items, loot, the Reference and the random tables use data from 5etools. "
+    ImGui::TextWrapped("Monsters, spells, items, character options (classes, species, backgrounds, feats), "
+                       "conditions and rules, loot and random tables, and the books and adventures in the Reference "
+                       "use data from 5etools. "
                        "It isn't bundled with the app: download it here (about 26 MB from the 5etools mirror on "
                        "GitHub; checked for updates once a week), or choose the \"data\" folder of a 5etools copy.");
     ImGui::PopStyleColor();
@@ -279,11 +282,33 @@ void DrawDataSettings(ToolContext&) {
     if (!store.attempted) return;
     ImGui::Spacing();
     if (ImGui::BeginTable("##data_status", 2, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_PadOuterX)) {
+        ImGui::TableSetupColumn("kind", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("detail", ImGuiTableColumnFlags_WidthStretch);
         statusRow("Loot tables", store.hasLoot(), store.hasLoot() ? "loot.json" : "loot.json missing");
         statusRow("Items", store.hasItems(),
                   store.hasItems() ? std::to_string(store.data.items->items.size()) + " items" : "items.json missing");
         statusRow("Spells", store.hasSpells(),
                   store.hasSpells() ? std::to_string(store.data.spells.size()) + " spells" : "spells/ missing");
+        statusRow("Monsters", !store.data.monsters.empty(),
+                  store.data.monsters.empty() ? "bestiary/ missing"
+                                              : std::to_string(store.data.monsters.size()) + " monsters");
+        // The rest is read when a page needs it (the Reference, the character builder, Tables): is its file there?
+        const auto files = [&store](const char* label, std::initializer_list<const char*> names) {
+            std::string missing;
+            for (const char* n : names) {
+                std::error_code ec;
+                if (!std::filesystem::exists(std::filesystem::u8path(store.path()) / n, ec))
+                    missing += (missing.empty() ? "" : ", ") + std::string(n);
+            }
+            std::string all;
+            for (const char* n : names) all += (all.empty() ? "" : ", ") + std::string(n);
+            statusRow(label, missing.empty(), missing.empty() ? all : missing + " missing");
+        };
+        files("Classes and species", {"class/index.json", "races.json"});
+        files("Backgrounds and feats", {"backgrounds.json", "feats.json"});
+        files("Conditions and rules", {"conditionsdiseases.json", "actions.json", "variantrules.json"});
+        files("Random tables", {"generated/gendata-tables.json"});
+        files("Books and adventures", {"books.json", "adventures.json"});
         ImGui::EndTable();
     }
     if (!store.data.warnings.empty() &&
