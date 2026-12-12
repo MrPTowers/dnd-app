@@ -14,6 +14,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
@@ -295,8 +296,9 @@ void DrawCollectionView(ToolContext& ctx) {
         ui::RequestConfirm("Delete " + name + "?",
                            "The collection goes away for every campaign in the world, and from players' pages. The "
                            "entries themselves stay in the Reference.",
-                           "Delete", [id] {
+                           "Delete", [id, name] {
                                CollectionsState& st = state();
+                               UndoableDelete undo("Deleted the collection " + name); // #455
                                st.list.erase(std::remove_if(st.list.begin(), st.list.end(),
                                                             [&id](const dnd::Collection& x) { return x.id == id; }),
                                              st.list.end());

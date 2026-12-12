@@ -742,8 +742,7 @@ SaveResult Campaign::saveMember(PartyMember& member, bool overwrite, std::string
 }
 
 bool Campaign::removeMember(const PartyMember& member) const {
-    std::error_code ec;
-    return !member.file.empty() && fs::remove(fs::u8path(member.file), ec);
+    return !member.file.empty() && removeFile(member.file); // captured for Undo (#455)
 }
 
 std::vector<SavedEncounter> Campaign::loadEncounters() const {
@@ -767,8 +766,7 @@ SaveResult Campaign::saveEncounter(SavedEncounter& encounter, bool overwrite, st
 }
 
 bool Campaign::removeEncounter(const SavedEncounter& encounter) const {
-    std::error_code ec;
-    return !encounter.file.empty() && fs::remove(fs::u8path(encounter.file), ec);
+    return !encounter.file.empty() && removeFile(encounter.file); // captured for Undo (#455)
 }
 
 std::vector<DiceMacro> Campaign::loadMacros() const {

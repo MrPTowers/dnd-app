@@ -16,6 +16,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -290,6 +291,7 @@ void DrawParty(ToolContext& ctx) {
                                "Deletes the party member note from the campaign's DnD Toolbox folder. The linked PC "
                                "note is not touched.",
                                "Remove", [member] {
+                                   UndoableDelete undo("Removed " + member.name + " from the party"); // #455
                                    campaigns().campaign->removeMember(member);
                                    campaigns().reload();
                                });
@@ -380,6 +382,7 @@ void DrawEncounters(ToolContext& ctx) {
             const dnd::SavedEncounter copy = e;
             ui::RequestConfirm("Delete \"" + e.name + "\"?", "The encounter note is deleted from the vault.", "Delete",
                                [copy] {
+                                   UndoableDelete undo("Deleted the encounter " + copy.name); // #455
                                    campaigns().campaign->removeEncounter(copy);
                                    campaigns().reload();
                                });

@@ -11,6 +11,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
@@ -391,6 +392,8 @@ void DrawSessionScenes(ToolContext& ctx, const std::string& prepPath) {
                            [prepPath, remove] {
                                auto list = dnd::parseScenes(vaultStore().index().text(prepPath).value_or(""));
                                if (remove < static_cast<int>(list.size())) {
+                                   UndoableDelete undo("Deleted the scene " +
+                                                       list[static_cast<std::size_t>(remove)].title);
                                    list.erase(list.begin() + remove);
                                    saveScenes(prepPath, list);
                                }

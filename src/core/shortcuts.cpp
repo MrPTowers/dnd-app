@@ -85,6 +85,8 @@ const std::vector<ShortcutAction>& shortcutActions() {
             a.push_back(
                 {"dc" + std::to_string(i + 1), std::string("Roll ") + dcs[i], "DC page", std::to_string(i + 1)});
         a.push_back({"notes.save", "Save the note being edited", "Notes", "Ctrl+S"});
+        // Its own group: a window with its own Ctrl+Z (the route window) gets it while focused (#455).
+        a.push_back({"undo", "Undo the last delete", "Deletes", "Ctrl+Z"});
         a.push_back({"route.undo", "Undo", "Route window", "Ctrl+Z"});
         a.push_back({"route.redo", "Redo", "Route window", "Ctrl+Y"});
         a.push_back({"route.fit", "Fit the route", "Route window", "F"});

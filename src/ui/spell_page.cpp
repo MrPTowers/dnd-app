@@ -9,6 +9,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -284,7 +285,7 @@ void DrawKnownSpells(SpellPageState& s, FiveToolsStore& store) {
         const std::string removed = s.spells[static_cast<std::size_t>(toRemove)];
         s.spells.erase(s.spells.begin() + toRemove);
         save(s);
-        Toast("Removed " + removed, ToastKind::Info, [&s, removed, toRemove] {
+        OfferUndo("Removed " + removed, [&s, removed, toRemove] {
             s.spells.insert(s.spells.begin() + std::min<int>(toRemove, static_cast<int>(s.spells.size())), removed);
             save(s);
         });

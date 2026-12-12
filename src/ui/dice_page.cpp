@@ -14,6 +14,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -428,6 +429,7 @@ void DrawMacroList(ToolContext& ctx, DicePageState& s, std::vector<dnd::DiceMacr
         ImGui::PopID();
     }
     if (remove >= 0) {
+        UndoableDelete undo("Deleted the macro " + macros[static_cast<std::size_t>(remove)].name); // #455
         macros.erase(macros.begin() + remove);
         if (campaign)
             campaigns().campaign->saveMacros(macros);

@@ -19,6 +19,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
@@ -514,9 +515,9 @@ void DrawEditor(ToolContext& ctx, PageState& s, WorldBrew& b) {
                            "Delete", [name] {
                                PageState& st = page();
                                WorldBrew& w = brew();
+                               UndoableDelete undo("Deleted " + name); // #455
                                if (w.file.remove(st.editor.prop, st.editor.index) && saveFile(w)) {
                                    if (st.editor.prop == "monster") removeMonsterNote(name);
-                                   Toast("Deleted " + name, ToastKind::Success);
                                }
                                st.editor = Editor{};
                            });

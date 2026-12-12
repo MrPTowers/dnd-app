@@ -23,6 +23,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
@@ -417,6 +418,9 @@ void HandleShortcuts(AppState& app) {
     if (ShortcutPressed("settings")) goTo(app, "settings");
     if (ShortcutPressed("workspace")) app.workspace = !app.workspace;
     if (ShortcutPressed("shortcuts")) OpenShortcutSheet();
+    // Undo the last delete (#455); text fields keep Ctrl+Z for their own undo.
+    if (!ImGui::GetIO().WantTextInput && ShortcutPressed("undo") && !UndoLastDelete())
+        Toast("Nothing to undo", ToastKind::Info);
     // Zoom (#406); the keypad's + and - work too.
     const ImGuiIO& zio = ImGui::GetIO();
     const bool ctrlOnly = zio.KeyCtrl && !zio.KeyAlt;

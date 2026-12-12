@@ -10,6 +10,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
@@ -290,6 +291,7 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
         ImGui::SameLine();
         if (ui::DangerButton(ICON_FA_TRASH "  Delete")) {
             std::vector<MapPin> pins = m.pins;
+            UndoableDelete undo("Deleted the marker " + pins[static_cast<std::size_t>(s.editPin)].name); // #455
             pins.erase(pins.begin() + s.editPin);
             saveMarkers(m, pins, imageW, imageH);
             ImGui::CloseCurrentPopup();

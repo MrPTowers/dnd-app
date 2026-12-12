@@ -12,6 +12,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
@@ -361,8 +362,10 @@ void drawEditor(ToolContext& ctx, SetupsState& s) {
     } else if (deleteIt) {
         const int file = s.selectedFile;
         const std::string id = e->id;
-        ui::RequestConfirm("Delete setup", "Delete \"" + e->name + "\"? This can't be undone.", "Delete", [file, id]() {
+        const std::string name = e->name;
+        ui::RequestConfirm("Delete setup", "Delete \"" + name + "\"?", "Delete", [file, id, name]() {
             SetupsState& st = state();
+            UndoableDelete undo("Deleted the setup " + name); // #455
             auto& list = st.files[file].list;
             list.erase(
                 std::remove_if(list.begin(), list.end(), [&id](const dnd::EncounterSetup& x) { return x.id == id; }),

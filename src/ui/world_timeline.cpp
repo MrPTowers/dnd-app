@@ -11,6 +11,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -22,6 +23,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <functional>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -109,11 +111,14 @@ std::string shortDate(const dnd::TimelineDate& d, const dnd::Calendar& c) {
 }
 
 // Writes the note's new text (#438), and reads it back at once so the next edit's lines are right.
-bool commitTimeline(TimelineViewState& s, const std::string& text, const std::string& done) {
+// `undoable`: a delete, whose toast offers Undo (#455).
+bool commitTimeline(TimelineViewState& s, const std::string& text, const std::string& done, bool undoable = false) {
     if (text == s.text) {
         Toast("Nothing changed in the Timeline note", ToastKind::Warning);
         return false;
     }
+    std::optional<UndoableDelete> undo;
+    if (undoable) undo.emplace(done);
     std::string error;
     if (!dnd::writeFileAtomic(vaultStore().index().absolutePath(s.path), text, &error)) {
         Toast("Couldn't write " + s.path + ": " + error, ToastKind::Error);
@@ -122,7 +127,7 @@ bool commitTimeline(TimelineViewState& s, const std::string& text, const std::st
     s.text = text;
     s.timeline = dnd::parseTimeline(s.text, WorldCalendar());
     vaultStore().refreshSoon();
-    Toast(done, ToastKind::Success);
+    if (!undoable) Toast(done, ToastKind::Success);
     return true;
 }
 void openEdit(TimelineViewState& s, TimelineViewState::Edit kind, int line) {
@@ -755,7 +760,7 @@ void drawEditPopup(TimelineViewState& s, const dnd::Calendar& cal) {
             if (!s.confirmDelete) {
                 if (ui::Button(ICON_FA_TRASH "  Delete")) s.confirmDelete = true;
             } else if (ui::DangerButton("Delete it")) {
-                close = commitTimeline(s, dnd::deleteTimelineEntry(s.text, cal, s.editLine), "Deleted the entry");
+                close = commitTimeline(s, dnd::deleteTimelineEntry(s.text, cal, s.editLine), "Deleted the entry", true);
             }
         }
         break;
@@ -822,7 +827,7 @@ void drawEditPopup(TimelineViewState& s, const dnd::Calendar& cal) {
                                                          (s.editCount == 1 ? " entry?" : " entries?")));
         ImGui::Spacing();
         if (ui::DangerButton("Delete")) {
-            close = commitTimeline(s, dnd::deleteTimelineDate(s.text, cal, s.editLine), "Deleted " + s.editLabel);
+            close = commitTimeline(s, dnd::deleteTimelineDate(s.text, cal, s.editLine), "Deleted " + s.editLabel, true);
         }
         break;
     case Edit::AddEra:

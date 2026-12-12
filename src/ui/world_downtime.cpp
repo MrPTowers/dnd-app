@@ -23,6 +23,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -205,9 +206,10 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
         ui::Tooltip(d.done() ? "Clear this finished project" : "Drop this project");
         ImGui::PopID();
     }
+    bool removed = false; // #455: the save below gets an Undo
     if (remove >= 0) {
         s.downtime.erase(s.downtime.begin() + remove);
-        changed = true;
+        changed = removed = true;
     }
 
     // A new project.
@@ -299,6 +301,8 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
             changed = true;
         }
     }
+    std::optional<UndoableDelete> undo;
+    if (removed) undo.emplace("Removed the downtime project");
     if (changed) saveDowntime(s);
 }
 
