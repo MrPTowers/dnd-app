@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.9 - 2026-12-12
+
+- **Note links and "today" in the timeline.** `[[Links]]` in timeline entries and their details are now links: click one to open that note on the Notes page.
+  - Today's date in the World calendar is marked on the rail with an accent line ("Today, 4 Celis 357") and on the strip.
+  - The marker sits after the last date before it, so you can see what's past and what's ahead. Undated lines don't move it.
+  - **Today** in the filter bar scrolls the rail to it. (#437)
+
 ## 0.54.8 - 2026-12-12
 
 - **Filter, search and jump in the timeline.** The Timeline tab has a bar above the timeline:

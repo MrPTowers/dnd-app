@@ -7,6 +7,7 @@
 #include "core/text.h"
 #include "core/timeline.h"
 #include "ui/campaign_store.h"
+#include "ui/markdown_view.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -40,6 +41,8 @@ struct TimelineViewState {
     bool openRequested = false; // the World page should show its Timeline tab (from the Campaign strip)
     dnd::TimelineFilter filter; // what the tab shows (#436)
     std::string goTo;           // the "Go to date" field
+    int jumpToday = 0;          // frames left to keep the rail on the Today marker (#437; the layout may still grow)
+    float todayY = -1;          // the marker's y in the rail (last frame)
     bool tidyOpen = false;
     std::string tidyText;
 };
@@ -93,6 +96,50 @@ std::string shortDate(const dnd::TimelineDate& d, const dnd::Calendar& c) {
     return dnd::trim(d.label).empty() ? "..." : d.label;
 }
 
+// Today in the World calendar, as a timeline date.
+dnd::TimelineDate todayDate() {
+    const dnd::GameTime now = CampaignGameTime();
+    dnd::TimelineDate today;
+    today.kind = dnd::TimelineDate::Kind::Day;
+    today.year = now.year;
+    today.month = now.month;
+    today.day = now.day;
+    return today;
+}
+std::string todayLabel(const dnd::Calendar& cal) { return "Today, " + dnd::formatTimelineDate(todayDate(), cal); }
+
+// Where today falls (#437): the index of the first date after it, over every era's dates in order (the note's order
+// is the timeline's); the number of dates when it's after them all; -1 without a calendar.
+int todaySlot(const dnd::WorldTimeline& tl, const dnd::Calendar& cal) {
+    if (!cal.valid()) return -1;
+    const int year = CampaignGameTime().year;
+    const auto key = dnd::timelineDateKey(todayDate(), year);
+    int index = 0;
+    for (const auto& era : tl.eras)
+        for (const auto& d : era.dates) {
+            if (const auto k = dnd::timelineDateKey(d, year); k && *k > *key) return index;
+            ++index;
+        }
+    return index;
+}
+
+// An entry's text: [[links]] open the note on the Notes page (#437); plain text otherwise.
+void entryText(ToolContext& ctx, const std::string& text, const ImVec4* color) {
+    if (text.find("[[") == std::string::npos) {
+        if (color)
+            ImGui::TextColored(*color, "%s", text.c_str());
+        else
+            ImGui::TextUnformatted(text.c_str());
+        return;
+    }
+    MarkdownContext md;
+    md.vault = &vaultStore().index();
+    md.openNote = [&ctx](const std::string& path) { OpenNoteInBrowser(ctx, path); };
+    if (color) ImGui::PushStyleColor(ImGuiCol_Text, *color);
+    RenderMarkdown(text, md);
+    if (color) ImGui::PopStyleColor();
+}
+
 void drawStrip(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Calendar& cal) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
@@ -144,6 +191,12 @@ void drawStrip(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Ca
             }
         }
     }
+    // Today (#437): a line between the dates before and after it.
+    if (const int slot = todaySlot(tl, cal); slot >= 0) {
+        const float x = std::clamp(left + step * (static_cast<float>(slot) - 0.5f), left, right);
+        dl->AddLine(ImVec2(x, origin.y + em * 1.35f), ImVec2(x, origin.y + height - em * 0.2f),
+                    ImGui::GetColorU32(p.accent), 2.0f);
+    }
     ImGui::InvisibleButton("##strip", ImVec2(width, height));
     if (hover >= 0) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -152,13 +205,18 @@ void drawStrip(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Ca
     }
 }
 
-void drawRail(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Calendar& cal, float height) {
+void drawRail(ToolContext& ctx, TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Calendar& cal,
+              float height) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
     ImGui::BeginChild("##rail", ImVec2(0, height), ImGuiChildFlags_Borders);
     if (s.jumpTo >= 0 && s.jumpTo < static_cast<int>(s.dateY.size())) {
         ImGui::SetScrollY(s.dateY[static_cast<std::size_t>(s.jumpTo)]);
         s.jumpTo = -1;
+    }
+    if (s.jumpToday > 0 && s.todayY >= 0) {
+        ImGui::SetScrollY(std::max(0.0f, s.todayY - ImGui::GetFontSize() * 2));
+        --s.jumpToday;
     }
     s.atTop = -1;
     for (std::size_t i = 0; i < s.dateY.size(); ++i)
@@ -167,6 +225,27 @@ void drawRail(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Cal
     dl->ChannelsSplit(2); // 0: rail, bands and card backgrounds; 1: text
     dl->ChannelsSetCurrent(1);
     const float railX = ImGui::GetCursorScreenPos().x + em * 0.6f;
+    const int today = todaySlot(tl, cal);
+    int dateIndex = 0;
+    // The Today marker (#437): an accent line across the rail with the date on it.
+    const auto drawToday = [&]() {
+        s.todayY = ImGui::GetCursorPosY();
+        const ImVec2 a = ImGui::GetCursorScreenPos();
+        const float w = ImGui::GetContentRegionAvail().x;
+        const float y = a.y + ImGui::GetTextLineHeight() * 0.5f;
+        dl->ChannelsSetCurrent(0);
+        dl->AddLine(ImVec2(a.x, y), ImVec2(a.x + w, y), ImGui::GetColorU32(p.accent), 1.5f);
+        const std::string label = todayLabel(cal);
+        const ImVec2 size = ImGui::CalcTextSize(label.c_str());
+        const float lx = a.x + em * 1.6f;
+        dl->AddRectFilled(ImVec2(lx - em * 0.3f, a.y - 1), ImVec2(lx + size.x + em * 0.3f, a.y + size.y + 1),
+                          ImGui::GetColorU32(p.surface), em * 0.25f);
+        dl->ChannelsSetCurrent(1);
+        dl->AddText(ImVec2(lx, a.y), ImGui::GetColorU32(p.accent), label.c_str());
+        ImGui::Dummy(ImVec2(w, ImGui::GetTextLineHeight()));
+        ImGui::Spacing();
+    };
+    s.todayY = -1;
     const float indent = em * 1.6f;
     std::vector<float> dots;
     s.dateY.clear();
@@ -188,6 +267,7 @@ void drawRail(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Cal
             ImGui::Spacing();
         }
         for (const auto& d : era.dates) {
+            if (dateIndex++ == today) drawToday();
             s.dateY.push_back(ImGui::GetCursorPosY());
             const bool dated = d.kind != dnd::TimelineDate::Kind::Undated || !dnd::trim(d.label).empty();
             if (dated) {
@@ -207,10 +287,9 @@ void drawRail(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Cal
                 ImGui::Indent(pad);
                 ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w - pad * 2);
                 if (!entry.party.empty()) ImGui::TextColored(partyColor(entry.party), "%s", entry.party.c_str());
-                ImGui::TextUnformatted(entry.text.c_str());
+                entryText(ctx, entry.text, nullptr);
                 for (const auto& det : entry.details) {
-                    const std::string line = "\xe2\x80\xa2 " + dnd::trim(det);
-                    ImGui::TextColored(p.textMuted, "%s", line.c_str());
+                    entryText(ctx, "\xe2\x80\xa2 " + dnd::trim(det), &p.textMuted);
                 }
                 ImGui::PopTextWrapPos();
                 ImGui::Unindent(pad);
@@ -228,6 +307,7 @@ void drawRail(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Cal
             ImGui::Spacing();
         }
     }
+    if (today >= 0 && today >= dateIndex) drawToday(); // after every date
     // The rail through the dots.
     dl->ChannelsSetCurrent(0);
     if (dots.size() > 1)
@@ -333,6 +413,11 @@ void drawFilters(TimelineViewState& s, const dnd::WorldTimeline& shown, const dn
         else
             Toast("\"" + s.goTo + "\" isn't a date the timeline can place", ToastKind::Warning);
     }
+    if (cal.valid()) {
+        ui::FlowSameLine(em * 6);
+        if (ui::Button(ICON_FA_CALENDAR_DAY "  Today")) s.jumpToday = 10;
+        ui::Tooltip((todayLabel(cal) + ": where it falls in the timeline").c_str());
+    }
     if (f.active()) {
         ui::FlowSameLine(em * 6);
         if (ui::Button(ICON_FA_XMARK "  Clear")) f = {};
@@ -361,8 +446,9 @@ bool ready(TimelineViewState& s) {
 } // namespace
 
 bool TakeWorldTimelineRequest() { return std::exchange(tv().openRequested, false); }
-void RequestWorldTimeline(const std::string& search) {
+void RequestWorldTimeline(const std::string& search, bool today) {
     tv().openRequested = true;
+    tv().jumpToday = today ? 10 : 0;
     tv().filter.query = search;
 }
 
@@ -413,7 +499,7 @@ void DrawWorldTimeline(ToolContext& ctx) {
             drawSideList(s, shown, cal, listWidth, height);
             ImGui::SameLine();
         }
-        drawRail(s, shown, cal, height);
+        drawRail(ctx, s, shown, cal, height);
     }
     drawTidyPopup(s);
 }
