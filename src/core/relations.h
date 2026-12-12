@@ -53,4 +53,27 @@ struct GraphEdge {
 // Positions in [0, 1] x [0, 1] for `nodes` nodes (Fruchterman-Reingold, deterministic).
 std::vector<std::pair<float, float>> layoutGraph(int nodes, const std::vector<GraphEdge>& edges, int iterations = 300);
 
+// Clusters (#443): one box per cluster; each cluster's nodes are laid out on their own inside its box (edges between
+// clusters are left out of the layout). `clusterOf[i]` is in [0, clusters).
+struct ClusterBox {
+    float x0 = 0, y0 = 0, x1 = 1, y1 = 1;
+};
+// The boxes fill [0, aspect] x [0, 1] (aspect = width / height of the canvas), each with room in proportion to its
+// node count, the biggest first.
+std::vector<std::pair<float, float>> layoutClusters(int nodes, const std::vector<GraphEdge>& edges,
+                                                    const std::vector<int>& clusterOf, int clusters,
+                                                    std::vector<ClusterBox>* boxes = nullptr, float aspect = 1.0f);
+
+class VaultIndex;
+struct VaultNote;
+
+// The continents (#443): the titles of the notes tagged #landmass, sorted.
+std::vector<std::string> landmassNames(const VaultIndex& index);
+// The continent a note belongs to: a folder on its path named like a continent ("Places/Tegenmar/Groups"), else the
+// continent of the note its `location` property links to ("[[Annabar]]"). "" when neither says.
+std::string continentOf(const VaultIndex& index, const VaultNote& note, const std::vector<std::string>& continents);
+// A player party (#443): a group note whose Members section lists player characters (notes tagged #pc) for at least
+// half of its member links.
+bool isPlayerParty(const VaultIndex& index, const VaultNote& note);
+
 } // namespace dnd

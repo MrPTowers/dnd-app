@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.7 - 2026-12-12
+
+- **NPC graph: player parties and continents.**
+  - **Player parties** have their own teal banner with a star, and their own entry in the legend. A party is a group note whose *Members* section is at least half player characters (notes tagged `#pc`), so Wayseekers and Party 2 count but a group with one PC among its NPC members doesn't. New parties are picked up by themselves.
+  - **Continent filter:** a dropdown beside *Both / NPCs / Factions* (shown when the vault has `#landmass` notes). Pick one and the graph keeps that continent's factions and NPCs, plus the NPCs and parties tied to its factions.
+  - **Group by continent:** lays the graph out in one labelled area per continent, sized by how many notes it holds and filling the canvas's shape. Lines between continents stay drawn.
+  - A note's continent comes from its folder (`Places/Tegenmar/Groups/...`), else from the place its `location` property links to (an NPC in `[[Annabar]]` is in Tegenmar). An NPC with neither goes with the continent of the factions it's tied to, else in *Elsewhere*. (#443)
+
 ## 0.55.6 - 2026-12-12
 
 - **Session page: jump to your prep and your notes.** The *Tonight* card has a **Session Prep** button that opens the Session Prep note in the Notes page, scrolled to tonight's section (e.g. *Session 21*). The pen icon on the *Prep* card does the same.

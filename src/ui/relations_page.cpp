@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <map>
 #include <set>
 #include <string>
@@ -36,13 +37,22 @@ struct Edge {
 struct RelationsState {
     int generation = -1;
     std::vector<const dnd::VaultNote*> notes; // node -> note
-    std::vector<int> kindOf;                  // node: 0 another note, 1 NPC, 2 faction (#396)
+    std::vector<int> kindOf;                  // node: 0 another note, 1 NPC, 2 faction (#396), 3 player party (#443)
+    std::vector<std::string> continentOf;     // node: its continent, "" when the vault doesn't say (#443)
+    std::vector<std::string> continents;      // the vault's #landmass notes
     std::vector<Edge> edges;
     std::vector<std::string> types; // distinct relation types
     std::vector<std::pair<float, float>> pos;
     bool showUntyped = true, showLonely = false;
     int show = 0; // 0 NPCs and factions, 1 NPCs, 2 factions (#396)
     int layoutShow = 0;
+    int continent = 0;    // 0 every continent, else continents[continent - 1] (#443)
+    bool grouped = false; // one labelled cluster per continent (#443)
+    int layoutContinent = 0;
+    bool layoutGrouped = false;
+    float aspect = 1.0f, layoutAspect = 1.0f; // the canvas's width / height; the layout's (grouped only)
+    std::vector<dnd::ClusterBox> boxes;       // the clusters' boxes and names, when grouped
+    std::vector<std::string> boxNames;
     // The side panel (#397): the clicked note, kept by path across reloads, and the relationship being edited.
     std::string selected;
     bool editing = false;
@@ -59,15 +69,39 @@ struct RelationsState {
 };
 
 RelationsState& state() {
-    static RelationsState s;
+    static RelationsState s = [] {
+        RelationsState r;
+        if (const char* grouped = std::getenv("DND_GRAPH_GROUPED")) r.grouped = *grouped == '1'; // screenshots
+        if (const char* pick = std::getenv("DND_GRAPH_CONTINENT")) r.continent = std::atoi(pick);
+        return r;
+    }();
     return s;
 }
 
 // The filter (#396): NPCs only hides factions, factions only hides NPCs.
-bool nodeShown(const RelationsState& s, int i) {
+bool nodeShownByKind(const RelationsState& s, int i) {
     const int k = s.kindOf[static_cast<std::size_t>(i)];
-    return !((s.show == 1 && k == 2) || (s.show == 2 && k == 1));
+    return !((s.show == 1 && k >= 2) || (s.show == 2 && k == 1));
 }
+std::string pickedContinent(const RelationsState& s) {
+    return s.continent > 0 && s.continent <= static_cast<int>(s.continents.size())
+               ? s.continents[static_cast<std::size_t>(s.continent - 1)]
+               : "";
+}
+// The continent filter (#443): that continent's factions and NPCs, and the NPCs and parties tied to its factions.
+bool nodeOnContinent(const RelationsState& s, int i) {
+    const std::string want = pickedContinent(s);
+    if (want.empty() || s.continentOf[static_cast<std::size_t>(i)] == want) return true;
+    if (s.kindOf[static_cast<std::size_t>(i)] == 2) return false;
+    for (const auto& e : s.edges) {
+        const int other = e.a == i ? e.b : e.b == i ? e.a : -1;
+        if (other >= 0 && s.kindOf[static_cast<std::size_t>(other)] == 2 &&
+            s.continentOf[static_cast<std::size_t>(other)] == want)
+            return true;
+    }
+    return false;
+}
+bool nodeShown(const RelationsState& s, int i) { return nodeShownByKind(s, i) && nodeOnContinent(s, i); }
 bool edgeShown(const RelationsState& s, const Edge& e) {
     return (s.showUntyped || !e.type.empty()) && nodeShown(s, e.a) && nodeShown(s, e.b);
 }
@@ -85,7 +119,7 @@ bool isFactionNote(const dnd::VaultNote& n) {
     return f.find("faction") != std::string::npos || f.find("organi") != std::string::npos;
 }
 int nodeKindOf(const dnd::VaultNote& n) {
-    if (isFactionNote(n)) return 2;
+    if (isFactionNote(n)) return dnd::isPlayerParty(vaultStore().index(), n) ? 3 : 2;
     return dnd::noteCategory(n.folder, n.tags) == "NPC" ? 1 : 0;
 }
 
@@ -103,13 +137,51 @@ void relayout(RelationsState& s) {
     for (const auto& e : s.edges)
         if (edgeShown(s, e))
             edges.push_back({index[static_cast<std::size_t>(e.a)], index[static_cast<std::size_t>(e.b)]});
-    const auto laid = dnd::layoutGraph(count, edges);
+    s.boxes.clear();
+    s.boxNames.clear();
+    std::vector<std::pair<float, float>> laid;
+    if (s.grouped) {
+        // A node's cluster: its continent, else the continent of the factions it's tied to most, else "Elsewhere".
+        std::vector<std::string> cluster(s.notes.size());
+        for (std::size_t i = 0; i < s.notes.size(); ++i) {
+            if (index[i] < 0) continue;
+            cluster[i] = s.continentOf[i];
+            if (!cluster[i].empty() || s.kindOf[i] == 2) continue;
+            std::map<std::string, int> votes;
+            for (const auto& e : s.edges) {
+                const int other = e.a == static_cast<int>(i) ? e.b : e.b == static_cast<int>(i) ? e.a : -1;
+                if (other >= 0 && edgeShown(s, e) && !s.continentOf[static_cast<std::size_t>(other)].empty())
+                    ++votes[s.continentOf[static_cast<std::size_t>(other)]];
+            }
+            int best = 0;
+            for (const auto& [name, n] : votes)
+                if (n > best) best = n, cluster[i] = name;
+        }
+        for (std::size_t i = 0; i < s.notes.size(); ++i)
+            if (index[i] >= 0 && cluster[i].empty()) cluster[i] = "Elsewhere";
+        for (const auto& c : s.continents)
+            if (std::find(cluster.begin(), cluster.end(), c) != cluster.end()) s.boxNames.push_back(c);
+        if (std::find(cluster.begin(), cluster.end(), "Elsewhere") != cluster.end()) s.boxNames.push_back("Elsewhere");
+        std::vector<int> clusterOf(static_cast<std::size_t>(count), 0);
+        for (std::size_t i = 0; i < s.notes.size(); ++i)
+            if (index[i] >= 0)
+                clusterOf[static_cast<std::size_t>(index[i])] =
+                    static_cast<int>(std::find(s.boxNames.begin(), s.boxNames.end(), cluster[i]) - s.boxNames.begin());
+        s.layoutAspect = std::clamp(s.aspect, 0.5f, 4.0f);
+        laid =
+            dnd::layoutClusters(count, edges, clusterOf, static_cast<int>(s.boxNames.size()), &s.boxes, s.layoutAspect);
+    } else {
+        s.layoutAspect = 1.0f;
+        laid = dnd::layoutGraph(count, edges);
+    }
     s.pos.assign(s.notes.size(), {-1.0f, -1.0f});
     for (std::size_t i = 0; i < s.notes.size(); ++i)
         if (index[i] >= 0) s.pos[i] = laid[static_cast<std::size_t>(index[i])];
     s.layoutFor[0] = s.showUntyped;
     s.layoutFor[1] = s.showLonely;
     s.layoutShow = s.show;
+    s.layoutContinent = s.continent;
+    s.layoutGrouped = s.grouped;
 }
 
 void load(RelationsState& s) {
@@ -118,6 +190,8 @@ void load(RelationsState& s) {
     s.generation = index.generation();
     s.notes.clear();
     s.kindOf.clear();
+    s.continentOf.clear();
+    s.continents = dnd::landmassNames(index);
     s.edges.clear();
     s.types.clear();
     std::map<std::string, int> node; // path -> node
@@ -127,6 +201,7 @@ void load(RelationsState& s) {
         node[n->path] = static_cast<int>(s.notes.size());
         s.notes.push_back(n);
         s.kindOf.push_back(nodeKindOf(*n));
+        s.continentOf.push_back(dnd::continentOf(index, *n, s.continents));
         return static_cast<int>(s.notes.size()) - 1;
     };
     // NPCs and factions have their own Relationships sections (#396).
@@ -160,6 +235,7 @@ void load(RelationsState& s) {
     }
     s.types.assign(types.begin(), types.end());
     s.focus = -1;
+    s.continent = std::clamp(s.continent, 0, static_cast<int>(s.continents.size()));
     relayout(s);
 }
 
@@ -189,12 +265,20 @@ const char* kindIcon(dnd::RelationKind kind) {
     return "";
 }
 const ImVec4 kFactionColor(0.64f, 0.52f, 0.92f, 1.0f);
+const ImVec4 kPartyColor(0.27f, 0.76f, 0.70f, 1.0f); // the players' own parties (#443)
 // A faction's node: a banner (pennant) the size of an NPC's circle, notched at the bottom.
-void drawBanner(ImDrawList* dl, ImVec2 c, float r, ImU32 color) {
+void drawBanner(ImDrawList* dl, ImVec2 c, float r, ImU32 color, bool star = false) {
     const float w = r * 1.05f, top = c.y - r * 1.15f, bottom = c.y + r * 1.15f, notch = c.y + r * 0.45f;
     dl->AddRectFilled(ImVec2(c.x - w, top), ImVec2(c.x + w, notch), color, r * 0.2f, ImDrawFlags_RoundCornersTop);
     dl->AddTriangleFilled(ImVec2(c.x - w, notch - 0.5f), ImVec2(c.x, notch - 0.5f), ImVec2(c.x - w, bottom), color);
     dl->AddTriangleFilled(ImVec2(c.x, notch - 0.5f), ImVec2(c.x + w, notch - 0.5f), ImVec2(c.x + w, bottom), color);
+    if (star) { // a player party: a star on the banner, so it isn't told apart by color alone (#409)
+        const float size = r * 1.3f;
+        const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, ICON_FA_STAR);
+        dl->AddText(ImGui::GetFont(), size, ImVec2(c.x - ts.x * 0.5f, (top + notch) * 0.5f - ts.y * 0.5f),
+                    ImGui::GetColorU32(ImVec4(0.08f, 0.09f, 0.1f, ((color >> IM_COL32_A_SHIFT) & 0xFF) / 255.0f)),
+                    ICON_FA_STAR);
+    }
 }
 ImU32 edgeColor(const Edge& e, float alpha) {
     const Palette& p = palette();
@@ -302,16 +386,18 @@ void drawLegend(const RelationsState& s) {
     if (oneWay) sample("one-way", false, false, true, 2.2f, 0);
     if (strength) sample("weak / strong", false, false, false, 1.2f, 3.8f);
     // The node shapes, when the graph has factions (#396).
-    if (std::find(s.kindOf.begin(), s.kindOf.end(), 2) != s.kindOf.end())
-        for (int k = 1; k <= 2; ++k) {
-            const char* label = k == 1 ? "NPC" : "Faction";
+    const bool parties = std::find(s.kindOf.begin(), s.kindOf.end(), 3) != s.kindOf.end();
+    if (parties || std::find(s.kindOf.begin(), s.kindOf.end(), 2) != s.kindOf.end())
+        for (int k = 1; k <= (parties ? 3 : 2); ++k) {
+            const char* label = k == 1 ? "NPC" : k == 2 ? "Faction" : "Player party";
             next(em * 1.4f + ImGui::CalcTextSize(label).x);
             const ImVec2 at = ImGui::GetCursorScreenPos();
             const ImVec2 c(at.x + em * 0.45f, at.y + ImGui::GetFrameHeight() * 0.5f);
             if (k == 1)
                 ImGui::GetWindowDrawList()->AddCircleFilled(c, em * 0.4f, ImGui::GetColorU32(p.accent));
             else
-                drawBanner(ImGui::GetWindowDrawList(), c, em * 0.4f, ImGui::GetColorU32(kFactionColor));
+                drawBanner(ImGui::GetWindowDrawList(), c, em * 0.4f,
+                           ImGui::GetColorU32(k == 3 ? kPartyColor : kFactionColor), k == 3);
             ImGui::Dummy(ImVec2(em * 1.25f, ImGui::GetFrameHeight()));
             ImGui::SameLine(0, 0);
             ImGui::AlignTextToFramePadding();
@@ -336,7 +422,11 @@ void drawPanel(ToolContext& ctx, RelationsState& s, int node) {
     const dnd::VaultNote* note = s.notes[static_cast<std::size_t>(node)];
     const int kind = s.kindOf[static_cast<std::size_t>(node)];
     ui::FitTextColored(p.text, note->title);
-    ImGui::TextColored(p.textMuted, "%s", kind == 1 ? "NPC" : kind == 2 ? "Faction" : "Note");
+    ImGui::TextColored(p.textMuted, "%s",
+                       kind == 1   ? "NPC"
+                       : kind == 2 ? "Faction"
+                       : kind == 3 ? "Player party"
+                                   : "Note");
     ImGui::SameLine();
     ui::BeginRightAligned("panel_buttons");
     if (ui::SmallIconButton(ICON_FA_UP_RIGHT_FROM_SQUARE, "##open")) OpenNoteInBrowser(ctx, note->path);
@@ -515,14 +605,28 @@ void DrawRelationsPage(ToolContext& ctx) {
     ImGui::Checkbox("Notes without links", &s.showLonely);
     ui::Tooltip("Also show NPCs and factions with no relationships yet");
     // NPCs, factions or both (#396), when there are factions.
-    if (std::find(s.kindOf.begin(), s.kindOf.end(), 2) != s.kindOf.end()) {
+    if (std::find_if(s.kindOf.begin(), s.kindOf.end(), [](int k) { return k >= 2; }) != s.kindOf.end()) {
         static const char* const kShow[] = {"Both", "NPCs", "Factions"};
         ui::FlowSameLine(ui::SegmentedControlWidth(kShow, 3));
         ui::SegmentedControl("##show", kShow, 3, &s.show);
     } else {
         s.show = 0;
     }
-    if (s.layoutFor[0] != s.showUntyped || s.layoutFor[1] != s.showLonely || s.layoutShow != s.show) relayout(s);
+    // Factions per continent (#443): a filter, and one cluster per continent.
+    if (!s.continents.empty()) {
+        std::vector<std::string> names = {"Every continent"};
+        names.insert(names.end(), s.continents.begin(), s.continents.end());
+        const float width = ImGui::GetFontSize() * 11;
+        ui::FlowSameLine(width);
+        ui::SearchCombo("##continent", names, &s.continent, nullptr, width);
+        ui::Tooltip("Only this continent's factions and NPCs, and the NPCs and parties tied to its factions");
+        ui::FlowSameLine(ui::CheckboxWidth("Group by continent"));
+        ImGui::Checkbox("Group by continent", &s.grouped);
+        ui::Tooltip("Lay the graph out in one labelled area per continent");
+    }
+    if (s.layoutFor[0] != s.showUntyped || s.layoutFor[1] != s.showLonely || s.layoutShow != s.show ||
+        s.layoutContinent != s.continent || s.layoutGrouped != s.grouped)
+        relayout(s);
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_EXPAND "  Fit"));
     if (ui::Button(ICON_FA_EXPAND "  Fit")) {
         s.pan = {0, 0};
@@ -571,10 +675,13 @@ void DrawRelationsPage(ToolContext& ctx) {
     dl->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), ImGui::GetColorU32(p.surfaceRaised), 6.0f);
     dl->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
     const float margin = ImGui::GetFontSize() * 3;
-    const float scale = std::min(size.x, size.y) - margin * 2;
+    // Grouped by continent, the layout fills the canvas's shape (#443); otherwise a square.
+    s.aspect = std::max(1.0f, size.x - margin * 2) / std::max(1.0f, size.y - margin * 2);
+    if (s.grouped && std::abs(std::clamp(s.aspect, 0.5f, 4.0f) - s.layoutAspect) > 0.1f) relayout(s);
+    const float scale = std::min((size.x - margin * 2) / s.layoutAspect, size.y - margin * 2);
     const ImVec2 centre(origin.x + size.x * 0.5f, origin.y + size.y * 0.5f);
     auto toScreen = [&](const std::pair<float, float>& q) {
-        return ImVec2(centre.x + ((q.first - 0.5f) * scale * s.zoom) + s.pan.x,
+        return ImVec2(centre.x + ((q.first - s.layoutAspect * 0.5f) * scale * s.zoom) + s.pan.x,
                       centre.y + ((q.second - 0.5f) * scale * s.zoom) + s.pan.y);
     };
     if (hovered && ImGui::GetIO().MouseWheel != 0) {
@@ -606,6 +713,14 @@ void DrawRelationsPage(ToolContext& ctx) {
             if (edgeShown(s, e) && (e.a == lit || e.b == lit)) neighbours.insert(e.a == lit ? e.b : e.a);
     auto dimmed = [&](int i) { return lit >= 0 && i != lit && !neighbours.count(i); };
 
+    // The continents' areas, when grouped (#443).
+    for (std::size_t c = 0; c < s.boxes.size() && c < s.boxNames.size(); ++c) {
+        const ImVec2 a = toScreen({s.boxes[c].x0, s.boxes[c].y0}), b = toScreen({s.boxes[c].x1, s.boxes[c].y1});
+        dl->AddRectFilled(a, b, ImGui::GetColorU32(ui::WithAlpha(p.surface, 0.55f)), ImGui::GetFontSize() * 0.5f);
+        dl->AddRect(a, b, ImGui::GetColorU32(ui::WithAlpha(p.border, 0.8f)), ImGui::GetFontSize() * 0.5f);
+        ui::DrawFittedText(dl, ImVec2(a.x + ImGui::GetFontSize() * 0.5f, a.y + ImGui::GetFontSize() * 0.3f),
+                           b.x - ImGui::GetFontSize() * 0.5f, ImGui::GetColorU32(p.textMuted), s.boxNames[c].c_str());
+    }
     // Edges, then labels of the lit node's edges.
     for (const auto& e : s.edges) {
         if (!edgeShown(s, e)) continue;
@@ -636,10 +751,10 @@ void DrawRelationsPage(ToolContext& ctx) {
         const ImVec2 c = toScreen(s.pos[i]);
         const float alpha = dimmed(id) ? 0.25f : 1.0f;
         const int kind = s.kindOf[i];
-        const ImVec4 fill = kind == 1 ? p.accent : kind == 2 ? kFactionColor : p.info;
+        const ImVec4 fill = kind == 1 ? p.accent : kind == 2 ? kFactionColor : kind == 3 ? kPartyColor : p.info;
         const float r = id == lit ? radius * 1.35f : radius;
-        if (kind == 2) // a faction: a banner, notched at the bottom (#396)
-            drawBanner(dl, c, r, ImGui::GetColorU32(ImVec4(fill.x, fill.y, fill.z, alpha)));
+        if (kind >= 2) // a faction: a banner, notched at the bottom (#396); a player party's has a star (#443)
+            drawBanner(dl, c, r, ImGui::GetColorU32(ImVec4(fill.x, fill.y, fill.z, alpha)), kind == 3);
         else
             dl->AddCircleFilled(c, r, ImGui::GetColorU32(ImVec4(fill.x, fill.y, fill.z, alpha)));
         const char* name = s.notes[i]->title.c_str();

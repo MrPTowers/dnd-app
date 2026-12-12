@@ -1,5 +1,6 @@
 #include "core/relations.h"
 
+#include "core/note.h"
 #include "core/text.h"
 #include "core/vault.h"
 
@@ -323,6 +324,153 @@ std::vector<std::pair<float, float>> layoutGraph(int nodes, const std::vector<Gr
         y = (y - minY) / span + (1.0f - (maxY - minY) / span) * 0.5f;
     }
     return pos;
+}
+
+namespace {
+// Splits `box` among the clusters in `order[from, to)` by weight, cutting across its longer side (a simple treemap).
+void splitBoxes(const std::vector<int>& order, std::size_t from, std::size_t to, const std::vector<float>& weight,
+                ClusterBox box, std::vector<ClusterBox>& out) {
+    if (to <= from) return;
+    if (to - from == 1) {
+        out[static_cast<std::size_t>(order[from])] = box;
+        return;
+    }
+    float total = 0;
+    for (std::size_t i = from; i < to; ++i) total += weight[static_cast<std::size_t>(order[i])];
+    float half = 0;
+    std::size_t mid = from;
+    while (mid < to - 1 && (half + weight[static_cast<std::size_t>(order[mid])] * 0.5f) < total * 0.5f)
+        half += weight[static_cast<std::size_t>(order[mid++])];
+    if (mid == from) half += weight[static_cast<std::size_t>(order[mid++])];
+    const float share = half / total;
+    ClusterBox first = box, second = box;
+    if (box.x1 - box.x0 >= box.y1 - box.y0)
+        first.x1 = second.x0 = box.x0 + (box.x1 - box.x0) * share;
+    else
+        first.y1 = second.y0 = box.y0 + (box.y1 - box.y0) * share;
+    splitBoxes(order, from, mid, weight, first, out);
+    splitBoxes(order, mid, to, weight, second, out);
+}
+} // namespace
+
+std::vector<std::pair<float, float>> layoutClusters(int nodes, const std::vector<GraphEdge>& edges,
+                                                    const std::vector<int>& clusterOf, int clusters,
+                                                    std::vector<ClusterBox>* boxes, float aspect) {
+    std::vector<std::pair<float, float>> pos(static_cast<std::size_t>(std::max(nodes, 0)), {aspect * 0.5f, 0.5f});
+    if (boxes) boxes->assign(static_cast<std::size_t>(std::max(clusters, 0)), {});
+    if (nodes <= 0 || clusters <= 0) return pos;
+    std::vector<std::vector<int>> members(static_cast<std::size_t>(clusters));
+    for (int i = 0; i < nodes; ++i) {
+        const int c = std::clamp(clusterOf[static_cast<std::size_t>(i)], 0, clusters - 1);
+        members[static_cast<std::size_t>(c)].push_back(i);
+    }
+    std::vector<float> weight(static_cast<std::size_t>(clusters));
+    std::vector<int> order(static_cast<std::size_t>(clusters));
+    for (int c = 0; c < clusters; ++c) {
+        weight[static_cast<std::size_t>(c)] = static_cast<float>(members[static_cast<std::size_t>(c)].size()) + 2.0f;
+        order[static_cast<std::size_t>(c)] = c;
+    }
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        return weight[static_cast<std::size_t>(a)] > weight[static_cast<std::size_t>(b)];
+    });
+    std::vector<ClusterBox> cells(static_cast<std::size_t>(clusters));
+    splitBoxes(order, 0, order.size(), weight, {0, 0, std::max(aspect, 0.1f), 1}, cells);
+    for (int c = 0; c < clusters; ++c) {
+        const auto& m = members[static_cast<std::size_t>(c)];
+        ClusterBox cell = cells[static_cast<std::size_t>(c)];
+        // A gap between the boxes, and room inside for the name on top and the labels under the nodes.
+        const float gap = 0.012f;
+        cell = {cell.x0 + gap, cell.y0 + gap, cell.x1 - gap, cell.y1 - gap};
+        if (boxes) (*boxes)[static_cast<std::size_t>(c)] = cell;
+        std::vector<int> local(static_cast<std::size_t>(nodes), -1);
+        for (std::size_t j = 0; j < m.size(); ++j) local[static_cast<std::size_t>(m[j])] = static_cast<int>(j);
+        std::vector<GraphEdge> inside;
+        for (const auto& e : edges)
+            if (e.a >= 0 && e.b >= 0 && e.a < nodes && e.b < nodes && local[static_cast<std::size_t>(e.a)] >= 0 &&
+                local[static_cast<std::size_t>(e.b)] >= 0)
+                inside.push_back({local[static_cast<std::size_t>(e.a)], local[static_cast<std::size_t>(e.b)]});
+        const auto laid = layoutGraph(static_cast<int>(m.size()), inside);
+        const float w = cell.x1 - cell.x0, h = cell.y1 - cell.y0;
+        const float x0 = cell.x0 + w * 0.1f, y0 = cell.y0 + h * 0.14f, iw = w * 0.8f, ih = h * 0.74f;
+        for (std::size_t j = 0; j < m.size(); ++j)
+            pos[static_cast<std::size_t>(m[j])] = {x0 + laid[j].first * iw, y0 + laid[j].second * ih};
+    }
+    return pos;
+}
+
+std::vector<std::string> landmassNames(const VaultIndex& index) {
+    std::vector<std::string> out;
+    for (const VaultNote* n : index.withTag("landmass"))
+        if (n->folder.rfind("Templates", 0) != 0 && std::find(out.begin(), out.end(), n->title) == out.end())
+            out.push_back(n->title);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+namespace {
+std::string continentFromFolder(const std::string& folder, const std::vector<std::string>& continents) {
+    std::size_t start = 0;
+    while (start <= folder.size()) {
+        std::size_t end = folder.find('/', start);
+        if (end == std::string::npos) end = folder.size();
+        const std::string part = toLower(folder.substr(start, end - start));
+        for (const auto& c : continents)
+            if (toLower(c) == part) return c;
+        start = end + 1;
+    }
+    return "";
+}
+} // namespace
+
+std::string continentOf(const VaultIndex& index, const VaultNote& note, const std::vector<std::string>& continents) {
+    if (std::string c = continentFromFolder(note.folder, continents); !c.empty()) return c;
+    const auto text = index.text(note.path);
+    if (!text) return "";
+    const auto location = Note::parse(*text).get("location");
+    if (!location) return "";
+    const auto links = parseWikiLinks(*location);
+    const VaultNote* place = index.resolve(links.empty() ? *location : links.front().target, note.path);
+    if (!place || place == &note) return "";
+    for (const auto& c : continents)
+        if (toLower(c) == toLower(place->title)) return c;
+    return continentFromFolder(place->folder, continents);
+}
+
+bool isPlayerParty(const VaultIndex& index, const VaultNote& note) {
+    const auto text = index.text(note.path);
+    if (!text) return false;
+    // The Members section: from a heading with "member" in it to the next heading at its level or above.
+    std::string members;
+    int level = 0;
+    std::size_t start = 0;
+    while (start < text->size()) {
+        std::size_t end = text->find('\n', start);
+        if (end == std::string::npos) end = text->size();
+        const std::string line = trim(text->substr(start, end - start));
+        start = end + 1;
+        const std::size_t hashes = line.find_first_not_of('#');
+        const bool heading = !line.empty() && line[0] == '#' && hashes != std::string::npos && line[hashes] == ' ';
+        if (heading) {
+            const int l = static_cast<int>(hashes);
+            if (level > 0 && l <= level) break;
+            if (level == 0 && containsIgnoreCase(line, "member")) level = l;
+            continue;
+        }
+        if (level > 0) members += line + "\n";
+    }
+    int pcs = 0, all = 0;
+    for (const auto& link : parseWikiLinks(members)) {
+        const VaultNote* target = index.resolve(link.target, note.path);
+        if (target == &note) continue;
+        ++all; // a member without a note yet still counts, as someone who isn't a PC
+        if (!target) continue;
+        for (const auto& t : target->tags)
+            if (toLower(t) == "pc") {
+                ++pcs;
+                break;
+            }
+    }
+    return pcs > 0 && pcs * 2 >= all;
 }
 
 } // namespace dnd
