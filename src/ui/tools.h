@@ -282,16 +282,17 @@ std::string WorldTimelinePath();
 void DrawWorldTimeline(ToolContext& ctx);
 // The Campaign page's timeline card: the overview strip; a date or "Open timeline" goes to the World tab (#435).
 void DrawCampaignTimelineStrip(ToolContext& ctx);
-// True once after the Campaign strip asked for the World page's Timeline tab.
+// True once after the Campaign strip asked for the World page's Calendar > Timeline (#449).
 bool TakeWorldTimelineRequest();
-// Shows the World page's Timeline tab next time it's drawn, searching for `search` ("" = everything).
+// Shows the World page's Calendar > Timeline next time it's drawn, searching for `search` ("" = everything).
 // "New campaign" (#440): opens the dialog; draw it where it was opened from.
 void OpenNewCampaignDialog();
 void DrawNewCampaignDialog();
 void RequestWorldTimeline(const std::string& search = "", bool today = false); // today: scroll to the Today marker
 // "Add to timeline" (#400): a button and its popup, writing what happened under today's in-game date in the
 // Timeline note (in the party's group), Session page.
-void DrawAddToTimeline();
+// `when`: the in-game day to write under (default: today's); `prefill`: the text it starts with (#449).
+void DrawAddToTimeline(const dnd::GameTime* when = nullptr, const std::string& prefill = "");
 void ShareTextHandout(const std::string& title, const std::string& markdown, const std::string& key, bool showNow);
 // The players' pages: everyone's handouts for the view, one character's for their sheet, images by id.
 std::string HandoutsPageJson(const std::string& character);

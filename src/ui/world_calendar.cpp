@@ -3,6 +3,7 @@
 #include "ui/world_page_internal.h"
 
 #include "core/calendar.h"
+#include "core/calendar_agenda.h"
 #include "core/clock.h"
 #include "core/config.h"
 #include "core/downtime.h"
@@ -590,114 +591,22 @@ void DrawTimer(WorldPageState& s) {
     }
 }
 
-// The month at a glance (#402): weeks by weekdays, today ringed, and a mark per holiday or world event, campaign
-// event and quest deadline; hover a day for its list. The arrows page through months; Today comes back.
-void DrawMonthGrid(WorldPageState& s) {
-    const Palette& p = palette();
-    const dnd::Calendar& c = s.calendar;
-    if (!c.valid()) return;
-    const float em = ImGui::GetFontSize();
-    if (s.gridMonth < 0 || s.gridMonth >= static_cast<int>(c.months.size())) {
-        s.gridYear = s.now.year;
-        s.gridMonth = s.now.month;
-    }
-    ImGui::Spacing();
-    ui::SectionLabel("Month");
-    const auto step = [&](int by) {
-        const int count = static_cast<int>(c.months.size());
-        int m = s.gridMonth + by, y = s.gridYear;
-        if (m < 0) m += count, --y;
-        if (m >= count) m -= count, ++y;
-        if (y >= 1) s.gridYear = y, s.gridMonth = m;
-    };
-    if (ui::SmallIconButton(ICON_FA_CHEVRON_LEFT, "##prev_month")) step(-1);
-    ui::Tooltip("Previous month");
-    ImGui::SameLine();
-    const bool atToday = s.gridYear == s.now.year && s.gridMonth == s.now.month;
-    const std::string title = c.months[static_cast<std::size_t>(s.gridMonth)].name + " " + std::to_string(s.gridYear);
-    const float todayWidth = atToday ? 0.0f : ui::ButtonWidth("Today") + ImGui::GetStyle().ItemSpacing.x;
-    ui::FitText(title, ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - todayWidth -
-                           ImGui::GetStyle().ItemSpacing.x * 2);
-    ImGui::SameLine();
-    if (ui::SmallIconButton(ICON_FA_CHEVRON_RIGHT, "##next_month")) step(1);
-    ui::Tooltip("Next month");
-    if (!atToday) {
-        ImGui::SameLine();
-        if (ui::Button("Today")) s.gridMonth = -1;
-    }
-    const int cols = std::max(1, static_cast<int>(c.weekdays.size()));
-    const int days = c.months[static_cast<std::size_t>(s.gridMonth)].days;
-    const int first = dnd::weekdayOf({s.gridYear, s.gridMonth, 1, 0}, c);
-    const int rows = (first + days + cols - 1) / cols;
-    const float width = ImGui::GetContentRegionAvail().x;
-    const float cellW = width / static_cast<float>(cols),
-                cellH = std::max(em * 2.4f, std::min(cellW * 0.8f, em * 3.2f));
-    const float headH = ImGui::GetTextLineHeightWithSpacing();
-    const ImVec2 origin = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton("##month_grid", ImVec2(width, headH + cellH * static_cast<float>(rows)));
-    const bool hovered = ImGui::IsItemHovered();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    // Weekday headings: the name (or its number when unnamed), fitted to the column.
-    for (int d = 0; d < cols; ++d) {
-        const std::string name = c.weekdays.empty() || dnd::trim(c.weekdays[static_cast<std::size_t>(d)]).empty()
-                                     ? std::to_string(d + 1)
-                                     : c.weekdays[static_cast<std::size_t>(d)];
-        const float x = origin.x + cellW * static_cast<float>(d);
-        const float tw = std::min(ImGui::CalcTextSize(name.c_str()).x, cellW - em * 0.4f);
-        ui::DrawFittedText(dl, ImVec2(x + (cellW - tw) * 0.5f, origin.y), x + cellW - em * 0.2f,
-                           ImGui::GetColorU32(p.textMuted), name.c_str());
-    }
-    struct Mark {
-        const std::vector<dnd::WorldEvent>* list;
-        ImVec4 color;
-        const char* kind;
-    };
-    const Mark marks[] = {
-        {&s.events, p.accent, "World"}, {&s.schedule, p.info, "Campaign"}, {&s.deadlines, p.warning, "Deadline"}};
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    for (int day = 1; day <= days; ++day) {
-        const int cell = first + day - 1;
-        const int row = cell / cols, col = cell % cols; // whole rows
-        const ImVec2 a(origin.x + cellW * static_cast<float>(col) + 1,
-                       origin.y + headH + cellH * static_cast<float>(row) + 1);
-        const ImVec2 b(a.x + cellW - 2, a.y + cellH - 2);
-        const bool today = atToday && day == s.now.day;
-        const bool hot = hovered && mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y;
-        dl->AddRectFilled(a, b, ImGui::GetColorU32(hot ? p.border : p.surfaceHover), em * 0.2f);
-        if (today) dl->AddRect(a, b, ImGui::GetColorU32(p.accent), em * 0.2f, 0, 2.0f);
-        const std::string number = std::to_string(day);
-        dl->AddText(ImVec2(a.x + em * 0.3f, a.y + em * 0.15f), ImGui::GetColorU32(today ? p.accent : p.text),
-                    number.c_str());
-        // A dot per kind of event that day.
-        std::string tip;
-        float dotX = a.x + em * 0.5f + ImGui::CalcTextSize(number.c_str()).x + em * 0.25f;
-        for (const auto& m : marks) {
-            const auto on = dnd::eventsOn(*m.list, s.gridYear, s.gridMonth, day);
-            if (on.empty()) continue;
-            if (dotX < b.x - em * 0.3f)
-                dl->AddCircleFilled(ImVec2(dotX, a.y + em * 0.15f + ImGui::GetTextLineHeight() * 0.5f), em * 0.2f,
-                                    ImGui::GetColorU32(m.color));
-            dotX += em * 0.55f;
-            for (const auto& e : on) tip += std::string(tip.empty() ? "" : "\n") + m.kind + ": " + e.text;
-        }
-        if (hot) {
-            const std::string date =
-                c.weekdayName(cell % cols) + ", " + c.months[static_cast<std::size_t>(s.gridMonth)].name + " " + number;
-            ui::ShowTooltip((tip.empty() ? date : std::string(date).append("\n").append(tip)).c_str());
-        }
-    }
-}
-
-void DrawClock(ToolContext& ctx, WorldPageState& s) {
-    const Palette& p = palette();
-    loadCalendar(s);
-    loadDate(s);
-    if (!s.calendar.valid()) {
-        ImGui::TextWrapped(
-            "No calendar note found. Add a note called \"Calendar\" with \"## Months\" (a numbered list) to "
-            "your vault, like Sagar's Celecian Calendar.");
+// The campaign's sessions placed on their in-game days (#449), read again when the vault or campaign changes.
+void loadPlayed(WorldPageState& s) {
+    if (!campaigns().active() || !vaultStore().ready() || !s.calendar.valid()) {
+        s.played.clear();
         return;
     }
+    const std::string key = campaigns().campaign->folder() + "|" + std::to_string(vaultStore().index().generation()) +
+                            "|" + std::to_string(s.calendarFor);
+    if (key == s.playedKey) return;
+    s.playedKey = key;
+    s.played = dnd::playedSessions(vaultStore().index(), CampaignSessions(), s.calendar);
+}
+
+// The date, the calendar's name and season, and the buttons to edit the calendar and set the date.
+void DrawDateControls(WorldPageState& s) {
+    const Palette& p = palette();
     if (!campaigns().active()) ui::WrapText(p.warning, "Open a campaign to keep its date (each campaign has its own).");
     {
         ScopedFont font(fonts().heading, 1.2f);
@@ -738,7 +647,10 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
         }
         ImGui::EndPopup();
     }
-    // Advance.
+}
+
+// +10 min, +1 h, short and long rest, +1 day.
+void DrawAdvanceButtons(ToolContext& ctx, WorldPageState& s) {
     struct Step {
         const char* label;
         long long minutes;
@@ -750,27 +662,26 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
                                  {ICON_FA_BED " Long rest", 8 * 60, "Long rest: 8 hours"},
                                  {"+1 day", 1440, "1 day"}};
     for (std::size_t i = 0; i < std::size(steps); ++i) {
-        if (i) ImGui::SameLine();
+        if (i) ui::FlowSameLine(ui::ButtonWidth(steps[i].label));
         if (ui::Button(steps[i].label)) advanceClock(ctx, s, steps[i].minutes);
         ui::Tooltip(steps[i].tip);
     }
-    ImGui::Checkbox("Weather follows the season", &s.autoSeason);
+}
 
-    DrawTimer(s);
-
-    // Reminders.
-    ImGui::Spacing();
+// Reminders in in-game time: torches, spells, rests.
+void DrawReminders(WorldPageState& s) {
+    const Palette& p = palette();
     ui::SectionLabel("Reminders (in-game time)");
     static const std::pair<const char*, int> presets[] = {
         {"Torch", 60}, {"Light spell", 60}, {"Short rest", 60}, {"Long rest", 480}, {"Rations", 1440}};
     for (std::size_t i = 0; i < std::size(presets); ++i) {
-        if (i) ImGui::SameLine();
-        if (ImGui::SmallButton(presets[i].first))
+        if (i) ui::FlowSameLine(ui::ButtonWidth(presets[i].first));
+        if (ui::Button(presets[i].first))
             s.reminders.push_back({presets[i].first, dnd::toMinutes(s.now, s.calendar) + presets[i].second});
     }
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
     ImGui::InputTextWithHint("##rem", "Custom, e.g. Bless", &s.reminderLabel);
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFontSize() * 7 + ImGui::GetFrameHeight() * 2);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
     ui::InputInt("min", &s.reminderMinutes);
     s.reminderMinutes = std::clamp(s.reminderMinutes, 1, 60 * 24 * 30);
@@ -787,7 +698,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
         const auto& r = s.reminders[i];
         ImGui::PushID(static_cast<int>(i));
         const long long left = r.ends - nowMin;
-        ImGui::Text("%s", r.label.c_str());
+        ui::FitText(r.label, ImGui::GetContentRegionAvail().x * 0.5f);
         ImGui::SameLine();
         ImGui::TextColored(left <= 10 ? p.warning : p.textMuted, "%lld h %02lld min left", left / 60, left % 60);
         ImGui::SameLine();
@@ -795,52 +706,30 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
         ImGui::PopID();
     }
     if (remove >= 0) s.reminders.erase(s.reminders.begin() + remove);
+}
 
-    // Timeline.
-    ImGui::Spacing();
-    ui::SectionLabel("Upcoming events (next 30 days)");
-    ImGui::SameLine();
-    if (ui::SmallIconButton(ICON_FA_PLUS, "##addevent")) {
-        s.eventDraft = {0, s.now.month, s.now.day, ""};
-        s.eventYearly = true;
-        s.askEvent = true;
+// The Tools tab's compact clock (#449): the date, the advance buttons and the session timer. The month, events and
+// reminders are on the Calendar tab.
+void DrawClock(ToolContext& ctx, WorldPageState& s) {
+    loadCalendar(s);
+    loadDate(s);
+    if (!s.calendar.valid()) {
+        ImGui::TextWrapped(
+            "No calendar note found. Add a note called \"Calendar\" with \"## Months\" (a numbered list) to "
+            "your vault, like Sagar's Celecian Calendar.");
+        return;
     }
-    ui::Tooltip("Add an event: to the campaign's schedule (faction moves, plot events) or the world calendar "
-                "(festivals). Quest deadlines come from a \"Deadline: Celis 20, 3\" line in a quest.");
-    loadSchedule(s);
-    struct Upcoming {
-        int days;
-        dnd::WorldEvent event;
-        const char* icon;
-        const char* tip;
-    };
-    std::vector<Upcoming> upcoming;
-    const auto add = [&](const std::vector<dnd::WorldEvent>& list, const char* icon, const char* tip) {
-        for (const auto& [days, e] : dnd::upcomingEvents(list, s.now, 30, s.calendar))
-            upcoming.push_back({days, e, icon, tip});
-    };
-    add(s.events, ICON_FA_FLAG, "World calendar");
-    add(s.schedule, ICON_FA_CHESS_KNIGHT, "Campaign schedule");
-    add(s.deadlines, ICON_FA_HOURGLASS_END, "Quest deadline");
-    std::stable_sort(upcoming.begin(), upcoming.end(),
-                     [](const Upcoming& a, const Upcoming& b) { return a.days < b.days; });
-    if (upcoming.empty())
-        ImGui::TextColored(p.textMuted, s.events.empty() && s.schedule.empty() && s.deadlines.empty()
-                                            ? "No events yet: add faction moves, festivals or plot events with +."
-                                            : "Nothing in the next 30 days.");
-    for (const auto& u : upcoming) {
-        ImGui::PushID(&u);
-        ImGui::TextColored(u.icon == std::string(ICON_FA_HOURGLASS_END) ? p.warning : p.textMuted, "%s", u.icon);
-        ui::Tooltip(u.tip);
-        ImGui::SameLine();
-        ImGui::TextColored(
-            u.days == 0 ? p.accent : p.textMuted, "%s",
-            u.days == 0 ? "Today" : (u.days == 1 ? "Tomorrow" : ("In " + std::to_string(u.days) + " days")).c_str());
-        ImGui::SameLine();
-        ImGui::Text("%s: %s", dnd::formatEventDate(u.event, s.calendar).c_str(), u.event.text.c_str());
-        ImGui::PopID();
+    DrawDateControls(s);
+    DrawAdvanceButtons(ctx, s);
+    ImGui::Checkbox("Weather follows the season", &s.autoSeason);
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_CALENDAR "  Open calendar"));
+    if (ui::Button(ICON_FA_CALENDAR "  Open calendar")) s.showCalendarTab = true;
+    ui::Tooltip("The Calendar tab: the month, the year, everything coming up, reminders and the timeline");
+    DrawTimer(s);
+    if (!s.reminders.empty()) { // running reminders stay in sight while the clock is used
+        ImGui::Spacing();
+        DrawReminders(s);
     }
-    DrawMonthGrid(s);
     DrawEventEditor(s);
     DrawCalendarEditor(s);
 }

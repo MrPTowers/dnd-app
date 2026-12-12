@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.10 - 2026-12-12
+
+- **World page: a Calendar tab.** The World page's tabs are now **Tools**, **Calendar** and **Maps**. Calendar has the date and the advance buttons at the top, then four sub-tabs:
+  - **Month:** a big month grid. Each day shows a dot per kind, with its own icon in the tooltip and lists, plus the names of what's on it as far as they fit: world events and holidays, campaign events, quest deadlines and sessions played. Today is ringed. Arrows page through the months, and **Today** comes back.
+  - **Day panel:** click a day to see everything on it beside the grid. It has **+ Event** for that day and **Make this today**, which sets the campaign's date and keeps the time of day. Each session played that day opens its note and has **Add to timeline**, which writes under that day and starts from the session's recap. Today's panel also has the in-game **reminders** (torches, spells, rests).
+  - **Year:** every month of the year small, with a dot on days that have something. Click a day or a month to open it in Month.
+  - **Agenda:** *Coming up* (the next year) and *Happened* (sessions and one-off events before today, newest first), with a filter per kind. Click a date to see it in the month.
+  - **Timeline:** the world timeline, moved here from its own tab. The Campaign page's timeline strip opens it.
+- **Sessions on the calendar** come from the in-game dates the session timer's **Write to session note** puts on each session note. A session that spans days shows on each of them. Journeys aren't dated yet, so they don't appear.
+- **The Tools tab** keeps a compact *Calendar and clock* card: the date, the advance buttons, *Weather follows the season*, the session timer and an **Open calendar** button. Running reminders stay visible there too. Its buttons now wrap instead of running past the card's edge. (#449)
+
 ## 0.55.9 - 2026-12-12
 
 - **Edit map.** The World page's *Maps* tab has an **Edit map** button. While it's on (it turns into **Done**):

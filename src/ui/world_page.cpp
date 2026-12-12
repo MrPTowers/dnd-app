@@ -333,21 +333,28 @@ void DrawWorldPage(ToolContext& ctx) {
     DrawRouteWindow(ctx, s);
     if (!ImGui::BeginTabBar("##world_tabs")) return;
     const bool iconsOnly =
-        !ui::TabNamesFit({ICON_FA_DICE "  Tools", ICON_FA_MAP "  Maps", ICON_FA_TIMELINE "  Timeline"});
-    const bool showTimeline = TakeWorldTimelineRequest(); // from the Campaign page's strip
+        !ui::TabNamesFit({ICON_FA_DICE "  Tools", ICON_FA_CALENDAR_DAYS "  Calendar", ICON_FA_MAP "  Maps"});
+    // The Campaign page's timeline strip opens Calendar > Timeline (#449); the clock card's button, Calendar.
+    if (TakeWorldTimelineRequest()) {
+        s.showCalendarTab = true;
+        s.calendarSub = 3;
+    }
+    static bool screenshotCalendar = std::getenv("DND_CALENDAR_SUB") != nullptr;
+    const bool showCalendar = s.showCalendarTab || screenshotCalendar;
+    s.showCalendarTab = screenshotCalendar = false;
     if (ui::TabItem(ICON_FA_DICE, "Tools", "tools", iconsOnly)) {
         DrawWorldTools(ctx, s);
+        ImGui::EndTabItem();
+    }
+    if (ui::TabItem(ICON_FA_CALENDAR_DAYS, "Calendar", "calendar", iconsOnly,
+                    showCalendar ? ImGuiTabItemFlags_SetSelected : 0)) {
+        DrawCalendarTab(ctx, s); // the month, the year, the agenda and the world timeline (#449)
         ImGui::EndTabItem();
     }
     static bool showMaps = std::getenv("DND_MAP_EDIT") != nullptr; // screenshots of the Maps tab (#448)
     if (ui::TabItem(ICON_FA_MAP, "Maps", "maps", iconsOnly, showMaps ? ImGuiTabItemFlags_SetSelected : 0)) {
         showMaps = false;
         DrawWorldMaps(ctx);
-        ImGui::EndTabItem();
-    }
-    if (ui::TabItem(ICON_FA_TIMELINE, "Timeline", "timeline", iconsOnly,
-                    showTimeline ? ImGuiTabItemFlags_SetSelected : 0)) {
-        DrawWorldTimeline(ctx); // the world's history (#399), its own tab (#435)
         ImGui::EndTabItem();
     }
     ImGui::EndTabBar();
