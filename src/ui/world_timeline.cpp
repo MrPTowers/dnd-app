@@ -38,6 +38,8 @@ struct TimelineViewState {
     int jumpTo = -1;            // a date to scroll the rail to
     int atTop = -1;             // the date at the top of the rail (last frame), for the side list
     bool openRequested = false; // the World page should show its Timeline tab (from the Campaign strip)
+    dnd::TimelineFilter filter; // what the tab shows (#436)
+    std::string goTo;           // the "Go to date" field
     bool tidyOpen = false;
     std::string tidyText;
 };
@@ -91,11 +93,11 @@ std::string shortDate(const dnd::TimelineDate& d, const dnd::Calendar& c) {
     return dnd::trim(d.label).empty() ? "..." : d.label;
 }
 
-void drawStrip(TimelineViewState& s, const dnd::Calendar& cal) {
+void drawStrip(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Calendar& cal) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
     int count = 0;
-    for (const auto& e : s.timeline.eras) count += static_cast<int>(e.dates.size());
+    for (const auto& e : tl.eras) count += static_cast<int>(e.dates.size());
     if (count == 0) return;
     // Fits the width: markers spread evenly; a label wherever there's room for one (hover shows every date).
     const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -112,8 +114,8 @@ void drawStrip(TimelineViewState& s, const dnd::Calendar& cal) {
     int index = 0, hover = -1;
     float labelsEnd = origin.x - em; // where the last label drawn ends: the next must start after it
     std::string hoverText;
-    for (std::size_t e = 0; e < s.timeline.eras.size(); ++e) {
-        const auto& era = s.timeline.eras[e];
+    for (std::size_t e = 0; e < tl.eras.size(); ++e) {
+        const auto& era = tl.eras[e];
         if (era.dates.empty()) continue;
         const float x0 = left + step * static_cast<float>(index) - (index ? step * 0.5f : em * 0.4f);
         const float x1 = std::min(right + em * 0.4f,
@@ -150,7 +152,7 @@ void drawStrip(TimelineViewState& s, const dnd::Calendar& cal) {
     }
 }
 
-void drawRail(TimelineViewState& s, const dnd::Calendar& cal, float height) {
+void drawRail(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Calendar& cal, float height) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
     ImGui::BeginChild("##rail", ImVec2(0, height), ImGuiChildFlags_Borders);
@@ -168,9 +170,10 @@ void drawRail(TimelineViewState& s, const dnd::Calendar& cal, float height) {
     const float indent = em * 1.6f;
     std::vector<float> dots;
     s.dateY.clear();
-    for (std::size_t e = 0; e < s.timeline.eras.size(); ++e) {
-        const auto& era = s.timeline.eras[e];
-        if (!era.title.empty()) { // the era's band
+    for (std::size_t e = 0; e < tl.eras.size(); ++e) {
+        const auto& era = tl.eras[e];
+        if (era.dates.empty()) continue; // filtered out (or a heading with nothing under it)
+        if (!era.title.empty()) {        // the era's band
             ImGui::Spacing();
             const ImVec2 a = ImGui::GetCursorScreenPos();
             const float w = ImGui::GetContentRegionAvail().x;
@@ -235,12 +238,13 @@ void drawRail(TimelineViewState& s, const dnd::Calendar& cal, float height) {
 }
 
 // Beside the rail on wide windows: every era and its dates, the one at the top of the rail marked; click to jump.
-void drawSideList(TimelineViewState& s, const dnd::Calendar& cal, float width, float height) {
+void drawSideList(TimelineViewState& s, const dnd::WorldTimeline& tl, const dnd::Calendar& cal, float width,
+                  float height) {
     const Palette& p = palette();
     ImGui::BeginChild("##timeline_list", ImVec2(width, height), ImGuiChildFlags_Borders);
     int index = 0;
-    for (std::size_t e = 0; e < s.timeline.eras.size(); ++e) {
-        const auto& era = s.timeline.eras[e];
+    for (std::size_t e = 0; e < tl.eras.size(); ++e) {
+        const auto& era = tl.eras[e];
         if (era.dates.empty()) continue;
         ImGui::PushID(static_cast<int>(e));
         ui::FitTextColored(eraColor(e), era.title.empty() ? "History" : era.title);
@@ -283,6 +287,58 @@ void drawToolbar(ToolContext& ctx, TimelineViewState& s, const dnd::Calendar& ca
     ui::EndRightAligned();
 }
 
+// The filter bar (#436): party, era, search, and "Go to date" (the closest date in what's shown).
+void drawFilters(TimelineViewState& s, const dnd::WorldTimeline& shown, const dnd::Calendar& cal) {
+    const float em = ImGui::GetFontSize();
+    dnd::TimelineFilter& f = s.filter;
+    const std::vector<std::string> parties = dnd::timelineParties(s.timeline);
+    const std::string partyLabel = f.worldOnly ? "World events only" : f.party.empty() ? "Everyone" : f.party;
+    ImGui::SetNextItemWidth(em * 11);
+    if (ImGui::BeginCombo("##tl_party", partyLabel.c_str())) {
+        if (ui::Selectable("Everyone", f.party.empty() && !f.worldOnly)) f.party.clear(), f.worldOnly = false;
+        if (ui::Selectable("World events only", f.worldOnly)) f.party.clear(), f.worldOnly = true;
+        for (const auto& party : parties)
+            if (ui::FitSelectable(party, f.party == party)) f.party = party, f.worldOnly = false;
+        ImGui::EndCombo();
+    }
+    ui::Tooltip("A party's entries, with the world's events (the ones with no party)");
+    ui::FlowSameLine(em * 11);
+    const bool eraValid = f.era >= 0 && f.era < static_cast<int>(s.timeline.eras.size());
+    if (!eraValid) f.era = -1;
+    const std::string eraTitle = eraValid ? s.timeline.eras[static_cast<std::size_t>(f.era)].title : "";
+    ImGui::SetNextItemWidth(em * 11);
+    if (ImGui::BeginCombo("##tl_era", eraValid ? (eraTitle.empty() ? "History" : eraTitle.c_str()) : "All eras")) {
+        if (ui::Selectable("All eras", f.era < 0)) f.era = -1;
+        for (std::size_t e = 0; e < s.timeline.eras.size(); ++e) {
+            ImGui::PushID(static_cast<int>(e));
+            const std::string& t = s.timeline.eras[e].title;
+            if (ui::FitSelectable(t.empty() ? "History" : t, f.era == static_cast<int>(e))) f.era = static_cast<int>(e);
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    ui::FlowSameLine(em * 12);
+    ImGui::SetNextItemWidth(em * 12);
+    ImGui::InputTextWithHint("##tl_search", ICON_FA_MAGNIFYING_GLASS "  Search", &f.query);
+    ui::Tooltip("Entries (and dates) containing this text");
+    ui::FlowSameLine(em * 12);
+    ImGui::SetNextItemWidth(em * 12);
+    const bool go = ImGui::InputTextWithHint("##tl_goto", ICON_FA_LOCATION_CROSSHAIRS "  Go to date", &s.goTo,
+                                             ImGuiInputTextFlags_EnterReturnsTrue);
+    ui::Tooltip("A date like \"16 Arcanus 357\", \"Year 48\" or \"400 years ago\", then Enter: the closest date shown");
+    if (go) {
+        const int index = dnd::nearestTimelineDate(shown, dnd::parseTimelineDate(s.goTo, cal), CampaignGameTime().year);
+        if (index >= 0)
+            s.jumpTo = index;
+        else
+            Toast("\"" + s.goTo + "\" isn't a date the timeline can place", ToastKind::Warning);
+    }
+    if (f.active()) {
+        ui::FlowSameLine(em * 6);
+        if (ui::Button(ICON_FA_XMARK "  Clear")) f = {};
+    }
+}
+
 void drawTidyPopup(TimelineViewState& s);
 
 // Before anything is drawn: connected, a Timeline note. False (with a hint shown) when there's nothing to draw.
@@ -305,7 +361,10 @@ bool ready(TimelineViewState& s) {
 } // namespace
 
 bool TakeWorldTimelineRequest() { return std::exchange(tv().openRequested, false); }
-void RequestWorldTimeline() { tv().openRequested = true; }
+void RequestWorldTimeline(const std::string& search) {
+    tv().openRequested = true;
+    tv().filter.query = search;
+}
 
 // The Campaign page's card: the strip only; a date (or "Open timeline") opens the World page's tab there.
 void DrawCampaignTimelineStrip(ToolContext& ctx) {
@@ -316,13 +375,15 @@ void DrawCampaignTimelineStrip(ToolContext& ctx) {
         ui::WrapText(p.textMuted, "The Timeline note has no dates yet.");
     } else {
         const int before = s.jumpTo;
-        drawStrip(s, WorldCalendar());
-        if (s.jumpTo != before && s.jumpTo >= 0) { // a date clicked: show it in the World tab
+        drawStrip(s, s.timeline, WorldCalendar());
+        if (s.jumpTo != before && s.jumpTo >= 0) { // a date clicked: show it in the World tab, unfiltered
+            s.filter = {};
             s.openRequested = true;
             ctx.navigate("world");
         }
     }
     if (ui::Button(ICON_FA_TIMELINE "  Open timeline")) {
+        s.filter = {};
         s.openRequested = true;
         ctx.navigate("world");
     }
@@ -339,16 +400,20 @@ void DrawWorldTimeline(ToolContext& ctx) {
         ui::WrapText(p.textMuted, "The Timeline note has no dates yet. Write one per line or bullet, like \"14th of "
                                   "Arcanus YEAR 357 PC\", with what happened as bullets under it.");
     } else {
-        if (s.strip) drawStrip(s, cal);
+        const dnd::WorldTimeline shown = dnd::filterTimeline(s.timeline, s.filter, cal);
+        drawFilters(s, shown, cal);
+        if (s.filter.active() && shown.empty())
+            ui::WrapText(p.textMuted, "Nothing in the timeline matches. Clear the filters to see everything.");
+        if (s.strip) drawStrip(s, shown, cal);
         // The rail takes the tab's full height; on wide windows the list of eras and dates sits beside it.
         const float em = ImGui::GetFontSize();
         const float height = std::max(em * 14, ImGui::GetContentRegionAvail().y);
         const float listWidth = em * 15;
         if (ImGui::GetContentRegionAvail().x > em * 48) {
-            drawSideList(s, cal, listWidth, height);
+            drawSideList(s, shown, cal, listWidth, height);
             ImGui::SameLine();
         }
-        drawRail(s, cal, height);
+        drawRail(s, shown, cal, height);
     }
     drawTidyPopup(s);
 }
