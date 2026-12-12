@@ -1,20 +1,27 @@
 // Homebrew: the installed list and the browser on the Settings page, loading enabled homebrew
 // into the 5etools data, vault statblocks as monsters, and the weekly update.
 
+#include "core/bestiary.h"
 #include "core/data_update.h"
 #include "core/homebrew.h"
 #include "core/log.h"
 #include "core/process.h"
+#include "core/reference.h"
 #include "core/statblock.h"
 #include "core/storage.h"
+#include "core/text.h"
 #include "core/user_paths.h"
 #include "ui/application.h"
 #include "ui/fivetools_store.h"
+#include "ui/fonts.h"
+#include "ui/monsters.h"
+#include "ui/reference_view.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/window_utils.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -181,6 +188,187 @@ std::string& browserQuery() {
     return query;
 }
 
+// ---- Preview (#444): what a file holds, read like the Reference page, before downloading it ----
+
+struct PreviewItem {
+    std::string group; // "Monsters", "Spells", ...
+    std::string name;
+    int monster = -1; // index into monsters, else an entry
+    int entry = -1;   // index into data.entries
+};
+
+struct HomebrewPreview {
+    bool open = false;
+    dnd::HomebrewListing listing;
+    dnd::BackgroundJob job;
+    std::mutex mutex;
+    // Filled by the job, then moved to the fields below.
+    std::string fetchedPath;
+    dnd::ReferenceData fetchedData;
+    std::vector<dnd::Monster> fetchedMonsters;
+    std::string loadedPath; // the listing the shown contents belong to
+    dnd::ReferenceData data;
+    std::vector<dnd::Monster> monsters;
+    std::vector<PreviewItem> items;
+    std::string error;
+    std::string query;
+    int pick = -1;
+};
+
+HomebrewPreview& preview() {
+    static HomebrewPreview p;
+    return p;
+}
+
+void startFetch(const std::string& path) {
+    HomebrewPreview& v = preview();
+    v.job.start([&v, path] {
+        const fs::path file = homebrewDir() / "preview.json";
+        std::error_code ec;
+        fs::create_directories(file.parent_path(), ec);
+        std::string error = dnd::downloadFile(dnd::homebrewUrl(path), file.u8string());
+        const auto text = error.empty() ? dnd::readFile(file.u8string()) : std::nullopt;
+        fs::remove(file, ec);
+        if (error.empty() && !text) error = "the file couldn't be read";
+        dnd::ReferenceData data;
+        std::vector<dnd::Monster> monsters;
+        if (text) {
+            dnd::addReferenceDocument(data, *text);
+            monsters = dnd::parseBestiary({*text});
+        }
+        std::lock_guard<std::mutex> lock(v.mutex);
+        v.fetchedPath = path;
+        v.fetchedData = std::move(data);
+        v.fetchedMonsters = std::move(monsters);
+        return error;
+    });
+}
+
+void startPreview(const dnd::HomebrewListing& l) {
+    HomebrewPreview& v = preview();
+    v.open = true;
+    v.query.clear();
+    if (v.loadedPath == l.path && v.listing.path == l.path) return; // already loaded
+    v.listing = l;
+    v.pick = -1;
+    v.items.clear();
+    v.error.clear();
+    v.loadedPath.clear();
+    if (!v.job.running()) startFetch(l.path); // else takePreview fetches it when the running one ends
+}
+
+// Takes the fetched file once the job is done, and lists it by kind.
+void takePreview() {
+    HomebrewPreview& v = preview();
+    std::string error;
+    if (!v.job.finished(error)) return;
+    std::lock_guard<std::mutex> lock(v.mutex);
+    if (v.fetchedPath != v.listing.path) { // the file of an earlier click: fetch the one wanted now
+        if (!v.listing.path.empty()) startFetch(v.listing.path);
+        return;
+    }
+    if (!error.empty()) {
+        v.error = error;
+        return;
+    }
+    v.data = std::move(v.fetchedData);
+    v.monsters = std::move(v.fetchedMonsters);
+    v.loadedPath = v.fetchedPath;
+    v.items.clear();
+    for (std::size_t i = 0; i < v.monsters.size(); ++i)
+        v.items.push_back({"Monsters", v.monsters[i].name, static_cast<int>(i), -1});
+    for (std::size_t i = 0; i < v.data.entries.size(); ++i) {
+        const dnd::RefEntry& e = v.data.entries[i];
+        if (e.kind == dnd::RefKind::Monster) continue;
+        v.items.push_back({dnd::refKindName(e.kind), e.name, -1, static_cast<int>(i)});
+    }
+    std::stable_sort(v.items.begin(), v.items.end(), [](const PreviewItem& a, const PreviewItem& b) {
+        return a.group != b.group ? a.group < b.group : dnd::toLower(a.name) < dnd::toLower(b.name);
+    });
+    if (!v.items.empty()) v.pick = 0;
+}
+
+void DrawPreview(ToolContext& ctx) {
+    HomebrewState& s = state();
+    HomebrewPreview& v = preview();
+    const Palette& p = palette();
+    takePreview();
+    const dnd::HomebrewListing& l = v.listing;
+    if (ui::Button(ICON_FA_ARROW_LEFT "  Back")) v.open = false;
+    ImGui::SameLine();
+    {
+        ScopedFont font(fonts().heading, 1.2f);
+        ImGui::AlignTextToFramePadding();
+        ui::FitText(l.title, ImGui::GetContentRegionAvail().x * 0.5f);
+    }
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ui::FitTextColored(p.textMuted, l.author,
+                       std::max(0.0f, ImGui::GetContentRegionAvail().x - ui::RightAlignedWidth("##preview_actions") -
+                                          ImGui::GetStyle().ItemSpacing.x * 2));
+    ImGui::SameLine();
+    ui::BeginRightAligned("##preview_actions", ImGui::GetCursorPosX());
+    if (ui::Button(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  GitHub")) OpenExternal(dnd::homebrewPageUrl(l.path));
+    ui::Tooltip("Open the file on GitHub in your web browser");
+    ImGui::SameLine();
+    const dnd::InstalledHomebrew* have = s.manifest.find(l.path);
+    if (have != nullptr && have->modified >= l.modified) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(p.success, ICON_FA_CHECK "  Installed");
+    } else {
+        ImGui::BeginDisabled(s.downloadJob.running());
+        if (ui::PrimaryButton(have != nullptr ? ICON_FA_ROTATE "  Update" : ICON_FA_DOWNLOAD "  Download"))
+            startDownload({l});
+        ImGui::EndDisabled();
+    }
+    ui::EndRightAligned();
+    ImGui::Separator();
+    if (!v.error.empty()) {
+        ui::WrapText(p.warning, "The file couldn't be loaded: " + v.error);
+        if (ui::Button(ICON_FA_ROTATE "  Try again")) startPreview(l);
+        return;
+    }
+    if (v.loadedPath != l.path) {
+        ImGui::TextColored(p.textMuted, ICON_FA_SPINNER "  Loading %s...", l.title.c_str());
+        return;
+    }
+    if (v.items.empty()) {
+        ui::WrapText(p.textMuted, "Nothing in this file shows in the app's lists (it may only change other books' "
+                                  "entries). Open it on GitHub to read it.");
+        return;
+    }
+    const float em = ImGui::GetFontSize();
+    const float listWidth = std::clamp(ImGui::GetContentRegionAvail().x * 0.3f, em * 12, em * 20);
+    ImGui::BeginChild("##preview_list", ImVec2(listWidth, 0), ImGuiChildFlags_Borders);
+    ui::SearchBox("##preview_search", v.query, "Search this file", -FLT_MIN);
+    std::string group;
+    for (std::size_t i = 0; i < v.items.size(); ++i) {
+        const PreviewItem& item = v.items[i];
+        if (!v.query.empty() && !dnd::containsIgnoreCase(item.name, dnd::trim(v.query))) continue;
+        if (item.group != group) {
+            group = item.group;
+            const auto count =
+                std::count_if(v.items.begin(), v.items.end(), [&](const PreviewItem& x) { return x.group == group; });
+            ImGui::Spacing();
+            ui::SectionLabel((group + " (" + std::to_string(count) + ")").c_str());
+        }
+        ImGui::PushID(static_cast<int>(i));
+        if (ui::FitSelectable(item.name, v.pick == static_cast<int>(i))) v.pick = static_cast<int>(i);
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginChild("##preview_entry", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    if (v.pick >= 0 && v.pick < static_cast<int>(v.items.size())) {
+        const PreviewItem& item = v.items[static_cast<std::size_t>(v.pick)];
+        if (item.monster >= 0)
+            DrawMonsterCard(ctx, v.monsters[static_cast<std::size_t>(item.monster)], item.name);
+        else
+            DrawReferenceEntry(ctx, v.data.entries[static_cast<std::size_t>(item.entry)]);
+    }
+    ImGui::EndChild();
+}
+
 void DrawBrowser(ToolContext& ctx) {
     HomebrewState& s = state();
     const Palette& p = palette();
@@ -192,6 +380,11 @@ void DrawBrowser(ToolContext& ctx) {
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(vp->Size.x * 0.75f, vp->Size.y * 0.8f), ImGuiCond_Appearing);
     if (!ImGui::BeginPopupModal("Browse homebrew", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+    if (preview().open) {
+        DrawPreview(ctx);
+        ImGui::EndPopup();
+        return;
+    }
 
     std::string& query = browserQuery();
     static int kind = 0;
@@ -225,6 +418,11 @@ void DrawBrowser(ToolContext& ctx) {
     }
 
     const auto results = dnd::searchHomebrew(s.catalog, query, kind == 0 ? "" : kinds[static_cast<std::size_t>(kind)]);
+    static bool previewFirst = std::getenv("DND_HOMEBREW_PREVIEW") != nullptr; // screenshots: preview the first result
+    if (previewFirst && !results.empty()) {
+        previewFirst = false;
+        startPreview(*results.front());
+    }
     ImGui::TextColored(p.textMuted, "%zu results", results.size());
     const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp |
                                   ImGuiTableFlags_BordersInnerH;
@@ -244,6 +442,12 @@ void DrawBrowser(ToolContext& ctx) {
                 ImGui::PushID(l.path.c_str());
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
+                // The whole row opens the preview (#444); the Download button on it still works.
+                if (ui::Selectable("##row", false,
+                                   ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap))
+                    startPreview(l);
+                ui::Tooltip("See what's inside");
+                ImGui::SameLine(0, 0);
                 ImGui::TextUnformatted(l.title.c_str());
                 if (l.edition2024) {
                     ImGui::SameLine();

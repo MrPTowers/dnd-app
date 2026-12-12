@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.8 - 2026-12-12
+
+- **See inside homebrew before downloading it.** In *Browse homebrew*, click any row to open a preview of that file. It lists everything it holds by kind, with counts (Monsters (411), Spells, Items, Feats, Diseases...), with a search box. Click one to read it the way the Reference page shows it: the stat block for a monster, the full text for everything else.
+  - The preview has a **GitHub** button that opens the file on GitHub in your web browser, and the **Download** (or *Update*) button.
+  - **Back** returns to the list with your search kept. The file is fetched just for the preview and isn't installed. If it only changes other books' entries, the preview says so and points to GitHub. (#444)
+
 ## 0.55.7 - 2026-12-12
 
 - **NPC graph: player parties and continents.**

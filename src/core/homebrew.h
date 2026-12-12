@@ -45,6 +45,8 @@ std::vector<const HomebrewListing*> searchHomebrew(const std::vector<HomebrewLis
 
 // raw.githubusercontent.com URL for a repository path (spaces, ';' and the like escaped).
 std::string homebrewUrl(const std::string& path);
+// The file's page on GitHub, for reading it in the web browser (#444).
+std::string homebrewPageUrl(const std::string& path);
 
 struct HomebrewSource {
     std::string id; // "json" id used in the content's "source" fields
