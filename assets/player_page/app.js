@@ -22,9 +22,44 @@ function fitTitles() {
 new MutationObserver(() => requestAnimationFrame(fitTitles)).observe(document.body, {childList:true, subtree:true});
 window.addEventListener('resize', () => requestAnimationFrame(fitTitles));
 
+// Changes made while the DM's app can't be reached wait on this device and go out in order once it's back (#457).
+// Rolls (and the other live actions) need the app there, so they stay off.
+const LIVE_OPS = new Set(['roll', 'initiative', 'hitDice', 'moveToken', 'whisper', 'lookUpload', 'buildDraft', 'buildSubmit']);
+const QUEUE_KEY = 'queue:' + location.pathname;
+let queued = [];
+try { queued = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]') || []; } catch (e) {}
+function saveQueue() { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(queued)); } catch (e) {} }
+function queueAction(action) {
+  if (LIVE_OPS.has(action.op)) { showError('You\'re offline: rolls are off until the connection is back.'); return; }
+  if (queued.length >= 100) { showError('You\'re offline and 100 changes are waiting: the rest wait until the connection is back.'); return; }
+  queued.push(action);
+  saveQueue();
+  render();
+  showError('Saved on this device: sent when the connection is back.');
+}
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !queued.length || !own) return;
+  flushing = true;
+  let sent = 0;
+  while (queued.length) {
+    let reply;
+    try {
+      const r = await fetch('action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(queued[0])});
+      reply = await r.json();
+    } catch (e) { break; } // still away: try again on the next look
+    queued.shift();
+    saveQueue();
+    sent++;
+    if (reply && reply.error) showError(reply.error, true);
+  }
+  flushing = false;
+  if (sent) { showError('Sent ' + sent + ' change' + (sent === 1 ? '' : 's') + ' made while offline.', true); setTimeout(load, 250); }
+  render();
+}
 async function send(action) {
   if (!own) return;
-  if (offlineNow) { showError('You\'re offline: changes and rolls are off until the connection is back.'); return; }
+  if (offlineNow) { queueAction(action); return; }
   offerFor(action);
   try {
     const r = await fetch('action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(action)});
@@ -32,7 +67,10 @@ async function send(action) {
     if (reply.error) showError(reply.error);
     if (reply.dice && inSymbiote) window.parent.postMessage({type:'dnd-toolbox-roll', name:reply.name, dice:reply.dice, note:reply.note}, '*');
     else if (reply.talespire) window.location.href = reply.talespire;
-  } catch (e) {}
+  } catch (e) {
+    // The request didn't get there (a network error, not a refusal): keep it for later.
+    if (e instanceof TypeError) { setOffline(true); queueAction(action); return; }
+  }
   setTimeout(load, 250);
 }
 let errorTimer = 0;
@@ -282,9 +320,14 @@ function setOffline(off) {
   render();
 }
 // The banner on every view while offline.
+let lastSeen = ''; // the time of the last update from the app (#457)
 function offlineBanner() {
-  return offlineNow ? '<div class="card offline-banner">Offline' + (offlineAt ? ': your sheet as of ' + esc(offlineAt) : '') +
-    '. Changes and rolls are off until the connection is back.</div>' : '';
+  const waiting = queued.length ? ' <b>' + queued.length + ' change' + (queued.length === 1 ? '' : 's') +
+    ' waiting to send.</b>' : '';
+  if (!offlineNow) return queued.length ? '<div class="card offline-banner">Sending changes made while offline...</div>' : '';
+  return '<div class="card offline-banner">Can\'t reach the DM\'s app. Retrying...' +
+    (lastSeen ? ' Last update ' + esc(lastSeen) + '.' : offlineAt ? ' Your sheet as of ' + esc(offlineAt) + '.' : '') +
+    ' Changes are kept on this device and sent when it\'s back; rolls are off.' + waiting + '</div>';
 }
 // Installing the page as an app (#334): the browser's prompt where it has one (Chrome, Edge, Android),
 // the Share steps on iPhone and iPad; nothing once it runs as the app or inside TaleSpire.
@@ -334,9 +377,11 @@ async function poll() {
     inFlight = false;
     if (!p) return;
     offlineAt = '';
+    lastSeen = new Date().toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
     setOffline(false);
     take(p);
     saveOffline(p);
+    flushQueue();
     wait = lastWait = p.wait;
   } catch (e) {
     inFlight = false;

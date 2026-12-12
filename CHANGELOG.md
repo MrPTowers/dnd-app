@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.19 - 2026-12-12
+
+- **Player page: changes wait while offline.** When the player page (or the player Symbiote, which shows it) can't reach the DM's app, the banner now says so plainly: "Can't reach the DM's app. Retrying...". It gives the time of the last update and how many changes are waiting, and it goes away by itself once the connection is back.
+  - **Changes made while offline** (HP, spell slots, coins, resources, notes, the stash...) are kept on the device, even through a reload, and sent in the order they were made as soon as the app answers again. A toast says how many went out, and any the app refuses say why.
+  - **Rolls** and the other live actions (initiative, hit dice, moving a token, whispers, uploads, the builder) stay off while offline, since the app has to be there to roll them.
+  - A change that fails on the way (the network drops mid-send) is kept for later too, instead of being lost. Up to 100 changes can wait. (#457)
+
 ## 0.55.18 - 2026-12-12
 
 - **The command palette finds things.** **Ctrl+K**, its key as before, now searches your notes, the campaign's characters and the Reference too, not only commands.
