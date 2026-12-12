@@ -16,6 +16,8 @@
 //   --theme <name>           "dark", "parchment" or "contrast"
 //   --size <W>x<H>           window size (e.g. 1280x1400 for tall screenshots)
 //   --seed-config <dir>      screenshots: copy this folder into the temporary settings folder first
+//   --keep-settings          screenshots: keep the seeded settings.conf (otherwise the defaults are used)
+//   --switch-campaign <dir>  screenshots: switch to this campaign folder; repeat for more, one every 40 frames
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -40,6 +42,7 @@
 #include "ui/app_update.h"
 #include "ui/application.h"
 #include "ui/autosave.h"
+#include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/overflow_check.h"
 #include "ui/theme.h"
@@ -58,6 +61,9 @@ struct CommandLine {
     int width = 0, height = 0;   // window size override (screenshots)
     std::string vault, campaign; // Obsidian vault / campaign folder overrides
     std::string seedConfig;      // screenshots: starting contents of the settings folder
+    bool keepSettings = false;   // screenshots: --keep-settings uses the seeded settings.conf (replaying a setup)
+    std::vector<std::string>
+        switchTo; // screenshots: --switch-campaign <folder>, one every 40 frames (campaign switches)
     MyApp::LaunchOptions launch;
 };
 
@@ -88,6 +94,10 @@ CommandLine parseCommandLine(int argc, char** argv) {
             cl.vault = argv[++i];
         else if (arg == "--campaign" && hasValue)
             cl.campaign = argv[++i];
+        else if (arg == "--keep-settings")
+            cl.keepSettings = true;
+        else if (arg == "--switch-campaign" && hasValue)
+            cl.switchTo.push_back(argv[++i]);
         else if (arg == "--seed-config" && hasValue)
             cl.seedConfig = argv[++i];
         else if (arg == "--note" && hasValue)
@@ -170,7 +180,7 @@ int main(int argc, char** argv) {
 #endif
 
     dnd::Settings& settings = MyApp::settings();
-    if (screenshot) settings = dnd::Settings(); // deterministic screenshots
+    if (screenshot && !cl.keepSettings) settings = dnd::Settings(); // deterministic screenshots
     if (!cl.vault.empty()) settings.vaultPath = cl.vault;
     if (!cl.campaign.empty()) settings.campaignFolder = cl.campaign;
     if (cl.width > 0 && cl.height > 0) {
@@ -311,6 +321,8 @@ int main(int argc, char** argv) {
             glfwMakeContextCurrent(backup_current_context);
         }
 
+        if (screenshot && frame > 0 && frame % 40 == 0 && static_cast<std::size_t>(frame / 40) <= cl.switchTo.size())
+            MyApp::campaigns().open(cl.switchTo[static_cast<std::size_t>(frame / 40) - 1], true);
         if (screenshot && ++frame >= cl.frames) {
             MyApp::PrintOverflowReport(ImGui::GetDrawData(), stdout);
             const bool ok = MyApp::SaveFramebufferPng(window, cl.screenshotPath);

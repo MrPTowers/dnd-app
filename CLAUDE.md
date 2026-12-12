@@ -33,7 +33,8 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
 - Page JS syntax check: `for f in assets/player_page/*.js; do node --check $f; done`
 - Screenshot: `./build/DND-App --vault <test vault> --campaign "Campaigns/Test Run" --page <id> --size WxH
   --frames 60 --screenshot out.png` (`--seed-config <dir>` copies e.g. a `session.json` with an encounter
-  into the throwaway settings folder). Keep sizes small, crop to what changed, one or two per issue.
+  into the throwaway settings folder); `--keep-settings` keeps its `settings.conf` instead of the defaults; `--switch-campaign <folder>`, repeatable,
+  switches campaigns every 40 frames). Keep sizes small, crop to what changed, one or two per issue.
 - HTML to PNG: headless Edge,
   `"/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --headless --disable-gpu
   --screenshot=<windows path> --window-size=W,H file:///<windows path>`
