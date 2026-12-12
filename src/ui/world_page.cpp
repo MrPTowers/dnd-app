@@ -280,6 +280,13 @@ std::string WorldTimelinePath() {
     return anywhere;
 }
 
+void StampNewSessionNote(const std::string& path) {
+    WorldPageState& s = state();
+    loadCalendar(s);
+    loadDate(s);
+    stampSessionDate(s, path);
+}
+
 void DrawSessionTimer() {
     WorldPageState& s = state();
     loadCalendar(s);

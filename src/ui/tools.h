@@ -276,6 +276,8 @@ void OpenCalendarEditor(int tab = 0); // tab 2 = Holidays; the calendar editor (
                                       // World page's Calendar tab
 std::string WorldCalendarPath();
 dnd::GameTime CampaignGameTime();
+// A session note was just made (#454): its in-game span starts at the campaign's date (or the timer's start).
+void StampNewSessionNote(const std::string& path);
 // The world's Timeline note: a note called "Timeline" beside the calendar note, else anywhere ("" = none).
 std::string WorldTimelinePath();
 // The world timeline (#399): an overview strip and a vertical rail, from the Timeline note (World page tab, #435).

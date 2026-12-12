@@ -137,6 +137,7 @@ void advanceClock(ToolContext& ctx, WorldPageState& s, long long minutes);
 void DrawTimer(WorldPageState& s);
 void DrawClock(ToolContext& ctx, WorldPageState& s);
 void loadPlayed(WorldPageState& s);
+void stampSessionDate(const WorldPageState& s, std::string path);
 void loadSchedule(WorldPageState& s);
 void syncSeason(WorldPageState& s);
 void DrawDateControls(WorldPageState& s);

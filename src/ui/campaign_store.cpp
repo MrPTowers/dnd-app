@@ -377,6 +377,7 @@ std::string CreateTodaySession() {
         Toast("Couldn't create the session note: " + error, ToastKind::Error);
         return "";
     }
+    StampNewSessionNote(created->note.path);
     vaultStore().refreshSoon();
     Toast("Created session " + std::to_string(created->note.number) + " (" + created->note.path + ")",
           ToastKind::Success);
