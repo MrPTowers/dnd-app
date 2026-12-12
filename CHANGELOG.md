@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.1 - 2026-12-12
+
+- **Named parties in the timeline.** A party with its own name (like "Wayseekers") is written in bold when the app adds its group to the Timeline note, so it reads back as that party. Before, only names like "Party 1" did, and a new name came back as a plain entry. "Party 1"-style names stay as the note writes them.
+
 ## 0.55.0 - 2026-12-12
 
 Release: **World timeline** (#439).
