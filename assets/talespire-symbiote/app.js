@@ -55,6 +55,44 @@ async function sendToApp(event) {
   }
 }
 
+// This Symbiote's version (the manifest's "version"; tests/talespire/symbiote_test.mjs checks they match). The app
+// sends the version it ships, and an older Symbiote says how to update (#458).
+const SYMBIOTE_VERSION = '1.1';
+function olderVersion(mine, theirs) {
+  const a = String(mine).split('.').map(Number), b = String(theirs).split('.').map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
+  }
+  return false;
+}
+
+// The header's in-game date and turn clock (#458): the turn is timed here, from when the active combatant changes.
+const turn = { id: null, since: 0 };
+function showClock(state) {
+  const box = document.getElementById('clock');
+  const enc = state.encounter;
+  const active = enc && Array.isArray(enc.entries) ? enc.entries.find(e => e.active) : null;
+  if (!active) turn.id = null;
+  else if (active.id !== turn.id) { turn.id = active.id; turn.since = Date.now(); }
+  document.getElementById('gameDate').textContent = state.gameDate || '';
+  const clock = document.getElementById('turnClock');
+  if (active) {
+    const s = Math.floor((Date.now() - turn.since) / 1000);
+    clock.textContent = 'Round ' + (enc.round || 1) + ' \u00b7 ' + active.name + ' \u00b7 ' +
+                        Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    clock.className = s >= 120 ? 'long' : '';
+    clock.title = 'How long this turn has run (counted here, from when it started)';
+  } else {
+    clock.textContent = '';
+  }
+  box.classList.toggle('hidden', !state.gameDate && !active);
+  const update = document.getElementById('update');
+  const old = state.symbioteVersion && olderVersion(SYMBIOTE_VERSION, state.symbioteVersion);
+  update.classList.toggle('hidden', !old);
+  if (old) update.textContent = 'This Symbiote (' + SYMBIOTE_VERSION + ') is older than the one the app ships (' +
+    state.symbioteVersion + '). In the app: Settings, TaleSpire Symbiote, Install in TaleSpire; then reload it here.';
+}
+
 // Other parts register here to get the app's state as it changes.
 function onAppState(handler) { (toolbox.handlers.state = toolbox.handlers.state || []).push(handler); }
 
@@ -80,6 +118,7 @@ async function poll() {
     toolbox.connected = true;
     toolbox.state = state;
     show('app');
+    showClock(state);
     for (const h of toolbox.handlers.state || []) h(state);
   } else {
     toolbox.connected = false;

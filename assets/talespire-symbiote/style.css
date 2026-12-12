@@ -8,6 +8,12 @@ header h1 { font-size: 15px; margin: 0; color: var(--accent); flex: 1; }
 .dot.ok { background: var(--ok); }
 .dot.bad { background: var(--bad); }
 #status { color: var(--muted); font-size: 12px; }
+/* The in-game date and the current turn's clock (#458), and the old-Symbiote warning. */
+.clock { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; padding: 6px 12px;
+         border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+#turnClock { color: var(--text); font-variant-numeric: tabular-nums; }
+#turnClock.long { color: var(--accent); }
+.update { padding: 8px 12px; background: #3a311c; border-bottom: 1px solid var(--accent); font-size: 12px; }
 nav { display: flex; border-bottom: 1px solid var(--border); }
 nav button { flex: 1; padding: 8px; background: none; border: 0; border-bottom: 2px solid transparent;
              color: var(--muted); font: inherit; cursor: pointer; }
