@@ -27,6 +27,8 @@ TEST(homebrew_catalog_and_search) {
     CHECK(dnd::homebrewUrl("creature/Kobold Press; Tome of Beasts.json") ==
           "https://raw.githubusercontent.com/TheGiddyLimit/homebrew/master/creature/"
           "Kobold%20Press%3B%20Tome%20of%20Beasts.json");
+    CHECK(dnd::homebrewPageUrl("creature/Kobold Press; Tome of Beasts.json") ==
+          "https://github.com/TheGiddyLimit/homebrew/blob/master/creature/Kobold%20Press%3B%20Tome%20of%20Beasts.json");
 
     dnd::HomebrewManifest m;
     m.files.push_back({"creature/Kobold Press; Tome of Beasts.json",

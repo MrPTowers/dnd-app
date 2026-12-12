@@ -85,8 +85,8 @@ std::vector<const HomebrewListing*> searchHomebrew(const std::vector<HomebrewLis
     return out;
 }
 
-std::string homebrewUrl(const std::string& path) {
-    std::string out = std::string("https://raw.githubusercontent.com/") + kHomebrewRepo + "/" + kHomebrewBranch + "/";
+namespace {
+std::string encodedPath(std::string out, const std::string& path) {
     for (const unsigned char c : path) {
         if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || c == '/') {
             out.push_back(static_cast<char>(c));
@@ -97,6 +97,16 @@ std::string homebrewUrl(const std::string& path) {
         }
     }
     return out;
+}
+} // namespace
+
+std::string homebrewUrl(const std::string& path) {
+    return encodedPath(std::string("https://raw.githubusercontent.com/") + kHomebrewRepo + "/" + kHomebrewBranch + "/",
+                       path);
+}
+
+std::string homebrewPageUrl(const std::string& path) {
+    return encodedPath(std::string("https://github.com/") + kHomebrewRepo + "/blob/" + kHomebrewBranch + "/", path);
 }
 
 std::vector<HomebrewSource> homebrewSources(const std::string& jsonText) {
