@@ -556,6 +556,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show.rfind("tab:", 0) == 0) OpenSheetTab(options.show.substr(4));
     if (options.show == "sheet-look") SheetLookToOpen() = true;
     if (options.show == "timeline") RequestWorldTimeline();
+    if (options.show == "new-campaign") OpenNewCampaignDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);
     if (options.show.rfind("timeline:", 0) == 0) RequestWorldTimeline(options.show.substr(9));
     if (options.show.rfind("handout:", 0) == 0) ShowHandout(options.show.substr(8));

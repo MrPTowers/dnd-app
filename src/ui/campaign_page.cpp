@@ -138,6 +138,10 @@ void DrawCampaignChooser() {
     }
     if (!chosen.empty() && store.open(chosen, true)) Toast("Opened " + store.campaign->name(), ToastKind::Success);
     ImGui::Spacing();
+    if (ui::Button(ICON_FA_PLUS "  New campaign")) OpenNewCampaignDialog();
+    ui::Tooltip("Make a new campaign folder in the world, with the usual folders and notes");
+    DrawNewCampaignDialog();
+    ImGui::Spacing();
     ui::SectionLabel("Link another folder");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
     ImGui::InputTextWithHint("##link", "Folder inside the vault, e.g. Sagar/Campaigns/New Arc", &s.linkFolder);
@@ -513,6 +517,7 @@ void DrawCampaignHeader() {
             if (ui::Selectable(folder.c_str(), folder == store.campaign->folder())) chosen = folder;
         if (!chosen.empty()) store.open(chosen, true);
         ImGui::Separator();
+        if (ui::Selectable(ICON_FA_PLUS "  New campaign...")) OpenNewCampaignDialog();
         if (ui::Selectable("Close campaign")) {
             store.close();
             settings().campaignFolder.clear();
@@ -520,6 +525,7 @@ void DrawCampaignHeader() {
         }
         ImGui::EndCombo();
     }
+    DrawNewCampaignDialog();
 }
 
 } // namespace
