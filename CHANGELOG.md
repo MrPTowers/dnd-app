@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.23 - 2026-12-12
+
+- **Session notes stay in their campaign.** With a campaign open, new session notes now go to the campaign's own `Sessions` folder, or to whichever folder inside the campaign already holds its session notes. Before, a campaign with no `Sessions` folder yet, in a vault with no session notes, sent them to a `Session notes` folder at the vault root. Without a campaign open, they still go where most session notes are. An empty root `Session notes` folder left from before can be deleted. (#466)
+
 ## 0.55.22 - 2026-12-12
 
 - **Report a problem.** Players and the DM can now send a problem report. Reports are kept in a new **Problem reports** card in Settings until deleted. Each one can open a GitHub issue with its text filled in, copy its text, or show its picture. Players don't need a GitHub account.

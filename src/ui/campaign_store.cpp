@@ -336,15 +336,8 @@ std::string LayoutFolder(const std::string& kind) {
         }
     if (!vaultStore().ready()) return "";
     const dnd::VaultIndex& vault = vaultStore().index();
-    const auto folders = vault.folders();
-    auto exists = [&folders](const std::string& f) {
-        return std::find(folders.begin(), folders.end(), f) != folders.end();
-    };
-    if (kind == "session") {
-        if (store.active() && exists(store.campaign->folder() + "/Sessions"))
-            return store.campaign->folder() + "/Sessions";
-        return dnd::sessionFolder(vault);
-    }
+    if (kind == "session") // the campaign's own Sessions folder, never a root one (#466)
+        return dnd::sessionFolderFor(vault, store.active() ? store.campaign->folder() : std::string());
     // Player characters belong to the campaign: its "PCs" folder.
     if (kind == "pc") return store.active() ? store.campaign->folder() + "/PCs" : "PCs";
     // NPCs, shops, items and monsters are shared world material: never a campaign folder.

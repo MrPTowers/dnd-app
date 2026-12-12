@@ -76,6 +76,19 @@ std::string sessionFolder(const VaultIndex& vault) {
     return best;
 }
 
+std::string sessionFolderFor(const VaultIndex& vault, const std::string& campaignFolder) {
+    if (campaignFolder.empty()) return sessionFolder(vault);
+    const std::string prefix = campaignFolder + "/";
+    std::map<std::string, int> counts;
+    for (const auto& n : vault.notes())
+        if (isSession(n) && (n.folder == campaignFolder || n.folder.rfind(prefix, 0) == 0)) ++counts[n.folder];
+    std::string best = prefix + "Sessions";
+    int bestCount = 0;
+    for (const auto& [folder, count] : counts)
+        if (count > bestCount) best = folder, bestCount = count;
+    return best;
+}
+
 std::string newSessionNoteText(const std::string& date, const std::string& group, int number,
                                const std::string& previousTitle) {
     std::string text = "---\n";
