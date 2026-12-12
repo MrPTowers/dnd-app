@@ -120,12 +120,11 @@ void DrawCampaignChooser() {
     if (store.campaignFolders.empty()) {
         ui::WrapText(p.textMuted, "No campaign folders found yet. Link any folder of the vault below.");
     }
+    std::string chosen; // opened after the loop: opening replaces campaignFolders (#433)
     for (const std::string& folder : store.campaignFolders) {
         ImGui::PushID(folder.c_str());
         const bool linked = dnd::fileStamp(settings().vaultPath + "/" + folder + "/DnD Toolbox/Campaign.md").exists;
-        if (ui::PrimaryButton(linked ? ICON_FA_FOLDER_OPEN "  Open" : ICON_FA_LINK "  Link")) {
-            if (store.open(folder, true)) Toast("Opened " + store.campaign->name(), ToastKind::Success);
-        }
+        if (ui::PrimaryButton(linked ? ICON_FA_FOLDER_OPEN "  Open" : ICON_FA_LINK "  Link")) chosen = folder;
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         {
@@ -137,6 +136,7 @@ void DrawCampaignChooser() {
         ImGui::TextColored(p.textMuted, "%s%s", folder.c_str(), linked ? "  - linked" : "");
         ImGui::PopID();
     }
+    if (!chosen.empty() && store.open(chosen, true)) Toast("Opened " + store.campaign->name(), ToastKind::Success);
     ImGui::Spacing();
     ui::SectionLabel("Link another folder");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
@@ -507,8 +507,11 @@ void DrawCampaignHeader() {
     ui::FlowSameLine(ImGui::GetFontSize() * 16);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
     if (ImGui::BeginCombo("##switch", ICON_FA_SHUFFLE "  Switch campaign")) {
+        // Opened after the loop: opening rescans the vault, which replaces campaignFolders under it (#433).
+        std::string chosen;
         for (const auto& folder : store.campaignFolders)
-            if (ui::Selectable(folder.c_str(), folder == store.campaign->folder())) store.open(folder, true);
+            if (ui::Selectable(folder.c_str(), folder == store.campaign->folder())) chosen = folder;
+        if (!chosen.empty()) store.open(chosen, true);
         ImGui::Separator();
         if (ui::Selectable("Close campaign")) {
             store.close();

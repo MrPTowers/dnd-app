@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.5 - 2026-12-12
+
+- **Fixed a crash when switching campaigns.** Picking a campaign from the **Switch campaign** list could crash the app with "std::bad_alloc", usually when switching back to the first campaign in the list. The list kept going after the campaign opened, but opening one refreshes the list itself, so it read memory that was already freed. Campaigns now open once the list is done. The **Choose a campaign** list, shown when no campaign is open, had the same problem and is fixed too. (#433)
+
 ## 0.54.4 - 2026-12-12
 
 - **Counts, not file names, in the 5etools status.** Every row of the Settings status table now says how many it found, like "25 classes, 110 species" or "69 books, 104 adventures". There are no file paths any more: a missing file shows "not found". Names are counted once, so the 2014 and 2024 versions of a class count as one class. The counting happens in the background along with the rest of the data. (#432)
