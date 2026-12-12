@@ -46,6 +46,7 @@ struct NotesPageState {
     // "Create note" dialog
     bool openCreate = false;
     std::string createName, createFolder, createTemplate;
+    bool folderChosen = false, templateChosen = false; // picked by hand: the other no longer follows it (#451)
     // Editing
     bool editing = false;
     std::string editPath;
@@ -285,6 +286,8 @@ void DrawCreateDialog(VaultStore& store) {
     if (s.openCreate) {
         ImGui::OpenPopup("Create note");
         s.openCreate = false;
+        s.folderChosen = s.templateChosen = false;
+        if (s.createTemplate.empty()) s.createTemplate = dnd::templateForFolder(vault, s.createFolder);
     }
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -297,16 +300,31 @@ void DrawCreateDialog(VaultStore& store) {
     ImGui::SetNextItemWidth(w);
     if (ImGui::BeginCombo("Folder", s.createFolder.empty() ? "(vault root)" : s.createFolder.c_str(),
                           ImGuiComboFlags_HeightLarge)) {
-        if (ui::Selectable("(vault root)", s.createFolder.empty())) s.createFolder.clear();
+        // A folder brings the template its notes use, until a template is picked by hand (#451).
+        const auto pickFolder = [&s, &vault](const std::string& f) {
+            s.createFolder = f;
+            s.folderChosen = true;
+            if (!s.templateChosen) s.createTemplate = dnd::templateForFolder(vault, f);
+        };
+        if (ui::Selectable("(vault root)", s.createFolder.empty())) pickFolder("");
         for (const auto& f : vault.folders())
-            if (ui::Selectable(f.c_str(), f == s.createFolder)) s.createFolder = f;
+            if (ui::Selectable(f.c_str(), f == s.createFolder)) pickFolder(f);
         ImGui::EndCombo();
     }
     ImGui::SetNextItemWidth(w);
-    if (ImGui::BeginCombo("Template", s.createTemplate.empty() ? "Blank note" : s.createTemplate.c_str())) {
-        if (ui::Selectable("Blank note", s.createTemplate.empty())) s.createTemplate.clear();
+    const std::string tplLabel =
+        s.createTemplate.empty() ? "Blank note" : std::filesystem::u8path(s.createTemplate).stem().u8string();
+    if (ImGui::BeginCombo("Template", tplLabel.c_str())) {
+        // A template brings the folder where its kind of note lives, until a folder is picked by hand.
+        const auto pickTemplate = [&s, &vault](const std::string& t) {
+            s.createTemplate = t;
+            s.templateChosen = true;
+            if (!s.folderChosen && !t.empty())
+                if (const std::string f = dnd::folderForTemplate(vault, t); !f.empty()) s.createFolder = f;
+        };
+        if (ui::Selectable("Blank note", s.createTemplate.empty())) pickTemplate("");
         for (const auto* t : templates(vault))
-            if (ui::Selectable(t->title.c_str(), t->path == s.createTemplate)) s.createTemplate = t->path;
+            if (ui::Selectable(t->title.c_str(), t->path == s.createTemplate)) pickTemplate(t->path);
         ImGui::EndCombo();
     }
     const std::string name = dnd::safeNoteName(s.createName);

@@ -3,6 +3,7 @@
 #include "core/campaign.h"
 #include "core/note.h"
 #include "core/sessions.h"
+#include "core/storage.h"
 
 #include <filesystem>
 
@@ -86,5 +87,31 @@ TEST(sessions_next_link_and_campaign_group) {
     if (!campaign) return;
     CHECK(campaign->setSessionGroup("TT"));
     CHECK(campaign->sessionGroup() == "TT");
+    fs::remove_all(root);
+}
+
+TEST(sessions_from_vault_template) {
+    const std::string tpl = "---\ndate: <% tp.date.now(\"YYYY-MM-DD\") %>\ngroup:\nsession:\ngame-date-start:\n"
+                            "tags:\n  - dnd/session\n---\n\n> [!abstract] Navigation\n> **Previous:** \n"
+                            "> **Next:** N/A\n\n## Recap\n\n## Live Notes\n";
+    const std::string text = dnd::sessionNoteFromTemplate(tpl, "2026-05-10", "TT", 3, "2026-05-03");
+    const auto note = dnd::Note::parse(text);
+    CHECK(note.get("date", "") == "2026-05-10" && note.get("group", "") == "TT" && note.getInt("session", 0) == 3);
+    CHECK(note.has("game-date-start") && note.getList("tags").size() == 1);
+    CHECK(text.find("> **Previous:** [[2026-05-03]]") != std::string::npos);
+    CHECK(text.find("## Recap") != std::string::npos && text.find("<%") == std::string::npos);
+    // No navigation in the template: one is added; the session tag too.
+    const std::string bare = dnd::sessionNoteFromTemplate("# Session\n", "2026-05-10", "TT", 1, "");
+    CHECK(bare.find("> **Previous:** N/A") != std::string::npos && bare.find("dnd/session") != std::string::npos);
+    // createSessionNote picks up "Template, Session" from the vault's Templates folder.
+    const std::string root = copyVault("template");
+    fs::create_directories(root + "/Templates");
+    CHECK(dnd::writeFileAtomic(root + "/Templates/Template, Session.md", tpl));
+    dnd::VaultIndex vault;
+    vault.open(root);
+    CHECK(dnd::vaultTemplate(vault, "Session").has_value() && !dnd::vaultTemplate(vault, "Nope"));
+    const auto created = dnd::createSessionNote(vault, "2026-05-10", "TT");
+    CHECK(created && dnd::readFile(root + "/" + created->note.path)->find("## Recap") != std::string::npos);
+    CHECK(dnd::listSessions(vault, "TT").size() == 2); // the template itself isn't a session
     fs::remove_all(root);
 }

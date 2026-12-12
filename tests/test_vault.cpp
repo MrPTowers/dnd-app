@@ -107,3 +107,31 @@ TEST(vault_refresh_picks_up_changes) {
     CHECK(vault.withTag("npc").size() == 2);
     fs::remove_all(root);
 }
+
+TEST(vault_template_and_folder_match) {
+    namespace fs = std::filesystem;
+    const std::string root = "test_vault_templates";
+    fs::remove_all(root);
+    auto write = [&](const std::string& rel, const std::string& text) {
+        fs::create_directories(fs::path(root + "/" + rel).parent_path());
+        std::ofstream(root + "/" + rel) << text;
+    };
+    write("Templates/Template, Settlement.md", "---\ntags:\n  - settlement\n---\n# x\n");
+    write("Templates/Template, NPC.md", "---\ntags:\n  - npc\n---\n# x\n");
+    write("World/Cities/Annabar.md", "---\ntags:\n  - settlement\n---\n");
+    write("World/Cities/Eastbridge.md", "---\ntags:\n  - settlement\n---\n");
+    write("World/Cities/Readme.md", "# about\n");
+    write("World/People/Medire.md", "---\ntags:\n  - npc\n---\n");
+    write("World/Mixed/A.md", "---\ntags:\n  - npc\n---\n");
+    write("World/Mixed/B.md", "# b\n");
+    write("World/Mixed/C.md", "# c\n");
+    dnd::VaultIndex vault;
+    CHECK(vault.open(root));
+    CHECK(dnd::templateForFolder(vault, "World/Cities") == "Templates/Template, Settlement.md");
+    CHECK(dnd::templateForFolder(vault, "World/People") == "Templates/Template, NPC.md");
+    CHECK(dnd::templateForFolder(vault, "World/Mixed").empty()); // under half
+    CHECK(dnd::templateForFolder(vault, "Templates").empty());
+    CHECK(dnd::folderForTemplate(vault, "Templates/Template, Settlement.md") == "World/Cities");
+    CHECK(dnd::folderForTemplate(vault, "Templates/Template, NPC.md") == "World/Mixed"); // ties: first folder
+    fs::remove_all(root);
+}

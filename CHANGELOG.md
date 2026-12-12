@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.13 - 2026-12-12
+
+- **Notes start from your templates.**
+  - **Session notes:** new ones (Start session, Session page, Campaign page) use the vault's `Templates/Template, Session.md` when it exists. The date, group, session number and session tag are filled in, the navigation's *Previous* links the last session, and any other sections the template has are kept. Without the template they're written as before.
+  - **Your vault:** now has `Template, Session` (date, group, session, the in-game date span from #454, navigation, Live Notes), matching your session notes.
+- **New note** on the Notes page matches folders and templates:
+  - Picking a folder picks the template its notes use: a settlement folder gets *Template, Settlement*, a groups folder *Template, Group*. A template is matched when its tag is on at least half the folder's notes.
+  - Picking a template moves to the folder where that kind of note lives.
+  - Whatever you pick by hand stays. This is how to make settlements and groups from the app.
+- NPC notes (Names and NPC pages) and PC notes already started from *Template, NPC* and *Template, PC*. That's unchanged. (#451)
+
 ## 0.55.12 - 2026-12-12
 
 - **Sessions date themselves.** Today's session note now keeps its in-game span by itself, so the Calendar tab shows every session without pressing *Write to session note*. A session can span several in-game days.
