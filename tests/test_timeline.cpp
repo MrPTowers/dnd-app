@@ -144,3 +144,47 @@ TEST(timeline_filter_and_find) {
     CHECK(dnd::nearestTimelineDate(tl, dnd::parseTimelineDate("400 years ago", c), 357) == 1); // 380 years ago
     CHECK(dnd::nearestTimelineDate(tl, dnd::parseTimelineDate("Nonsense", c), 357) == -1);
 }
+
+TEST(timeline_edit) {
+    const auto c = calendar();
+    const auto tl = dnd::parseTimeline(kLoose, c);
+    const auto& camp = tl.eras[1].dates;
+    CHECK(tl.eras[1].line == 16 && camp[0].entries[0].line == 19 && camp[0].entries[0].endLine == 21);
+    const auto has = [](const std::string& s, const std::string& part) { return s.find(part) != std::string::npos; };
+    // Add under a date: in the party's group, a new group, or the world's; with details.
+    std::string out = dnd::addEntryToDate(kLoose, c, camp[1].line, "Party 1", "Buys a map", {"Cheap", "  Torn"});
+    CHECK(has(out, "\t\t- Shopping\n\t\t- Buys a map\n\t\t\t- Cheap\n\t\t\t\t- Torn\n- 18th"));
+    out = dnd::addEntryToDate(kLoose, c, camp[1].line, "Party 2", "Sails");
+    CHECK(has(out, "\t\t- Shopping\n\t- Party 2\n\t\t- Sails\n- 18th"));
+    out = dnd::addEntryToDate(kLoose, c, camp[3].line, "", "A wake");
+    CHECK(has(out, "\t- A funeral\n\t- A wake\n"));
+    // Edit where it is, keeping its indentation; details rewritten.
+    out = dnd::editTimelineEntry(kLoose, c, camp[0].entries[0].line, "Leif arrives late", {"Meets the lady"});
+    CHECK(has(out, "\t- Party 1\n\t\t- Leif arrives late\n\t\t\t- Meets the lady\n\t- Party 2"));
+    // Delete: the group line goes with its only entry.
+    out = dnd::deleteTimelineEntry(kLoose, c, camp[0].entries[1].line);
+    CHECK(has(out, "\t\t\t- Meets the lord\n- 15th of Arcanus") && !has(out, "Party 2"));
+    out = dnd::deleteTimelineEntry(kLoose, c, tl.eras[0].dates[1].entries[0].line);
+    CHECK(has(out, "- 380 YEARS AGO\n\t- A city froze.\n"));
+    // Move to another date and party.
+    out = dnd::moveTimelineEntry(kLoose, c, camp[0].entries[1].line, camp[3].line, "Party 2");
+    CHECK(!has(out, "Shipwrecked\n- 15th") && has(out, "\t- A funeral\n\t- Party 2\n\t\t- Shipwrecked\n"));
+    CHECK(dnd::parseTimeline(out, c).eras[1].dates[3].entries.size() == 2);
+    // Dates: added in time order in the note's shape; renamed; deleted with what's under them.
+    out = dnd::addTimelineDate(kLoose, c, 1, "16th of Arcanus", 357);
+    CHECK(has(out, "\t\t- Shopping\n- 16th of Arcanus\n- 18th"));
+    CHECK(dnd::addTimelineDate(kLoose, c, 1, "The day after", 357) == kLoose); // would read as an entry
+    out = dnd::addTimelineDate(kLoose, c, 0, "400 years ago", 357);
+    CHECK(has(out, "- Heroes stopped her.\n- 400 years ago\n- 380 YEARS AGO"));
+    out = dnd::renameTimelineDate(kLoose, c, camp[1].line, "16th of Arcanus");
+    CHECK(has(out, "\t\t\t- Meets the lord\n\t- Party 2 \n\t\t- Shipwrecked\n- 16th of Arcanus\n\t- Party 1"));
+    out = dnd::deleteTimelineDate(kLoose, c, camp[2].line);
+    CHECK(has(out, "\t\t- Shopping\n- 2nd of Kholm") && !has(out, "Bandits"));
+    // Heading-style notes take any title as a "###" date.
+    const std::string tidy = dnd::timelineTidyText(tl, c);
+    out = dnd::addTimelineDate(tidy, c, 1, "16 Arcanus 357 PC", 357);
+    CHECK(has(out, "\t- Shopping\n\n### 16 Arcanus 357 PC\n\n### 18 Arcanus"));
+    out = dnd::addTimelineDate(tidy, c, 1, "The long night", 357);
+    CHECK(has(out, "### The long night"));
+    CHECK(dnd::addTimelineEra("A\n", "Age of Ash") == "A\n\n## Age of Ash\n");
+}

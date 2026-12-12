@@ -20,7 +20,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -43,6 +45,16 @@ struct TimelineViewState {
     std::string goTo;           // the "Go to date" field
     int jumpToday = 0;          // frames left to keep the rail on the Today marker (#437; the layout may still grow)
     float todayY = -1;          // the marker's y in the rail (last frame)
+    // Editing (#438): the rail shows controls; one popup at a time.
+    bool editing = false;
+    enum class Edit { None, AddEntry, EditEntry, AddDate, RenameDate, DeleteDate, AddEra } edit = Edit::None;
+    bool editOpen = false; // open the popup next frame
+    int editLine = -1;     // the date's or entry's line in the note
+    int editEra = 0;       // AddDate: which era
+    int editDate = -1;     // EditEntry: the date it goes under (its line)
+    std::string editText, editParty, editDetails, editLabel;
+    int editCount = 0;          // DeleteDate: its entries
+    bool confirmDelete = false; // EditEntry: Delete clicked once
     bool tidyOpen = false;
     std::string tidyText;
 };
@@ -94,6 +106,30 @@ std::string shortDate(const dnd::TimelineDate& d, const dnd::Calendar& c) {
     case K::Undated: break;
     }
     return dnd::trim(d.label).empty() ? "..." : d.label;
+}
+
+// Writes the note's new text (#438), and reads it back at once so the next edit's lines are right.
+bool commitTimeline(TimelineViewState& s, const std::string& text, const std::string& done) {
+    if (text == s.text) {
+        Toast("Nothing changed in the Timeline note", ToastKind::Warning);
+        return false;
+    }
+    std::string error;
+    if (!dnd::writeFileAtomic(vaultStore().index().absolutePath(s.path), text, &error)) {
+        Toast("Couldn't write " + s.path + ": " + error, ToastKind::Error);
+        return false;
+    }
+    s.text = text;
+    s.timeline = dnd::parseTimeline(s.text, WorldCalendar());
+    vaultStore().refreshSoon();
+    Toast(done, ToastKind::Success);
+    return true;
+}
+void openEdit(TimelineViewState& s, TimelineViewState::Edit kind, int line) {
+    s.edit = kind;
+    s.editOpen = true;
+    s.editLine = line;
+    s.confirmDelete = false;
 }
 
 // Today in the World calendar, as a timeline date.
@@ -274,7 +310,46 @@ void drawRail(ToolContext& ctx, TimelineViewState& s, const dnd::WorldTimeline& 
                 const ImVec2 at = ImGui::GetCursorScreenPos();
                 dots.push_back(at.y + ImGui::GetTextLineHeight() * 0.5f);
                 ImGui::SetCursorScreenPos(ImVec2(at.x + indent, at.y));
-                ui::FitTextColored(p.accent, dnd::formatTimelineDate(d, cal));
+                const std::string label = dnd::formatTimelineDate(d, cal);
+                if (s.editing && d.line >= 0) { // + entry, rename, delete beside the date
+                    ImGui::PushID(d.line);
+                    const float tools = (ImGui::CalcTextSize(ICON_FA_TRASH).x + ImGui::GetStyle().FramePadding.x * 2 +
+                                         ImGui::GetStyle().ItemSpacing.x) *
+                                        3;
+                    ui::FitTextColored(p.accent, label, std::max(em * 4, ImGui::GetContentRegionAvail().x - tools));
+                    ImGui::SameLine();
+                    if (ui::SmallIconButton(ICON_FA_PLUS, "##add_entry")) {
+                        openEdit(s, TimelineViewState::Edit::AddEntry, d.line);
+                        s.editText.clear();
+                        s.editDetails.clear();
+                        s.editParty = s.filter.party;
+                        s.editLabel = label;
+                    }
+                    ui::Tooltip("Add an entry on this date");
+                    ImGui::SameLine();
+                    if (ui::SmallIconButton(ICON_FA_PEN, "##rename_date")) {
+                        openEdit(s, TimelineViewState::Edit::RenameDate, d.line);
+                        s.editLabel = d.label.empty() ? label : d.label;
+                    }
+                    ui::Tooltip("Change this date");
+                    ImGui::SameLine();
+                    if (ui::SmallIconButton(ICON_FA_TRASH, "##delete_date")) {
+                        openEdit(s, TimelineViewState::Edit::DeleteDate, d.line);
+                        s.editLabel = label;
+                        s.editCount = 0;
+                        if (const auto* full = [&]() -> const dnd::TimelineDate* {
+                                for (const auto& fe : s.timeline.eras)
+                                    for (const auto& fd : fe.dates)
+                                        if (fd.line == d.line) return &fd;
+                                return nullptr;
+                            }())
+                            s.editCount = static_cast<int>(full->entries.size());
+                    }
+                    ui::Tooltip("Delete this date and everything under it");
+                    ImGui::PopID();
+                } else {
+                    ui::FitTextColored(p.accent, label);
+                }
             }
             for (const auto& entry : d.entries) {
                 // A card per entry; a party's carries its coloured edge and name.
@@ -297,8 +372,22 @@ void drawRail(ToolContext& ctx, TimelineViewState& s, const dnd::WorldTimeline& 
                 ImGui::EndGroup();
                 ImGui::Unindent(indent);
                 const float bottom = ImGui::GetItemRectMax().y;
+                const bool hovered = s.editing && entry.line >= 0 && ImGui::IsItemHovered();
+                if (hovered) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    ui::ShowTooltip("Click to edit, move or delete");
+                    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                        openEdit(s, TimelineViewState::Edit::EditEntry, entry.line);
+                        s.editText = entry.text;
+                        s.editParty = entry.party;
+                        s.editDetails.clear();
+                        for (const auto& det : entry.details) s.editDetails += det + "\n";
+                        s.editDate = d.line;
+                    }
+                }
                 dl->ChannelsSetCurrent(0);
                 dl->AddRectFilled(a, ImVec2(a.x + w, bottom), ImGui::GetColorU32(p.surfaceHover), em * 0.3f);
+                if (hovered) dl->AddRect(a, ImVec2(a.x + w, bottom), ImGui::GetColorU32(p.accent), em * 0.3f, 0, 1.5f);
                 if (!entry.party.empty())
                     dl->AddRectFilled(a, ImVec2(a.x + em * 0.2f, bottom), ImGui::GetColorU32(partyColor(entry.party)),
                                       em * 0.1f);
@@ -350,6 +439,30 @@ void drawToolbar(ToolContext& ctx, TimelineViewState& s, const dnd::Calendar& ca
         ImGui::SameLine();
     }
     ui::BeginRightAligned("timeline_tools");
+    if (!stripToggle) {
+        // (the Campaign page's strip has no editing)
+    } else if (s.editing) {
+        if (ui::Button(ICON_FA_PLUS "  Date")) {
+            openEdit(s, TimelineViewState::Edit::AddDate, -1);
+            s.editLabel.clear();
+            s.editEra = std::max(0, static_cast<int>(s.timeline.eras.size()) - 1);
+        }
+        ui::Tooltip("Add a date to an era");
+        ImGui::SameLine();
+        if (ui::Button(ICON_FA_PLUS "  Era")) {
+            openEdit(s, TimelineViewState::Edit::AddEra, -1);
+            s.editLabel.clear();
+        }
+        ui::Tooltip("Add an era heading at the end of the note");
+        ImGui::SameLine();
+        if (ui::Button(ICON_FA_CHECK "  Done")) s.editing = false;
+        ui::Tooltip("Stop editing");
+        ImGui::SameLine();
+    } else {
+        if (ui::Button(ICON_FA_PEN "  Edit")) s.editing = true;
+        ui::Tooltip("Add, change, move and delete dates and entries (written to the Timeline note)");
+        ImGui::SameLine();
+    }
     if (ui::SmallIconButton(ICON_FA_UP_RIGHT_FROM_SQUARE, "##open_timeline")) OpenNoteInBrowser(ctx, s.path);
     ui::Tooltip("Open the Timeline note");
     ImGui::SameLine();
@@ -425,6 +538,7 @@ void drawFilters(TimelineViewState& s, const dnd::WorldTimeline& shown, const dn
 }
 
 void drawTidyPopup(TimelineViewState& s);
+void drawEditPopup(TimelineViewState& s, const dnd::Calendar& cal);
 
 // Before anything is drawn: connected, a Timeline note. False (with a hint shown) when there's nothing to draw.
 bool ready(TimelineViewState& s) {
@@ -481,10 +595,35 @@ void DrawWorldTimeline(ToolContext& ctx) {
     const Palette& p = palette();
     if (!ready(s)) return;
     const dnd::Calendar& cal = WorldCalendar();
+    // Screenshots (#438): DND_TIMELINE_EDIT=1 starts in edit mode; "entry" / "date" also opens an editor.
+    static bool envChecked = false;
+    if (!envChecked && !s.timeline.empty()) {
+        envChecked = true;
+        if (const char* e = std::getenv("DND_TIMELINE_EDIT")) {
+            s.editing = true;
+            const std::string what = e;
+            for (const auto& era : s.timeline.eras)
+                for (const auto& d : era.dates)
+                    for (const auto& en : d.entries)
+                        if (what == "entry" && s.edit == TimelineViewState::Edit::None && !en.party.empty()) {
+                            openEdit(s, TimelineViewState::Edit::EditEntry, en.line);
+                            s.editText = en.text;
+                            s.editParty = en.party;
+                            for (const auto& det : en.details) s.editDetails += det + "\n";
+                            s.editDate = d.line;
+                        }
+            if (what == "date") {
+                openEdit(s, TimelineViewState::Edit::AddDate, -1);
+                s.editLabel = "16th of Kholm";
+                s.editEra = static_cast<int>(s.timeline.eras.size()) - 1;
+            }
+        }
+    }
     drawToolbar(ctx, s, cal, true);
     if (s.timeline.empty()) {
-        ui::WrapText(p.textMuted, "The Timeline note has no dates yet. Write one per line or bullet, like \"14th of "
-                                  "Arcanus YEAR 357 PC\", with what happened as bullets under it.");
+        ui::WrapText(p.textMuted, "The Timeline note has no dates yet. Click Edit, then + Date, or write one per line "
+                                  "or bullet in the note, like \"14th of Arcanus YEAR 357 PC\", with what happened as "
+                                  "bullets under it.");
     } else {
         const dnd::WorldTimeline shown = dnd::filterTimeline(s.timeline, s.filter, cal);
         drawFilters(s, shown, cal);
@@ -502,9 +641,213 @@ void DrawWorldTimeline(ToolContext& ctx) {
         drawRail(ctx, s, shown, cal, height);
     }
     drawTidyPopup(s);
+    drawEditPopup(s, cal);
 }
 
 namespace {
+// The parties to pick from: the timeline's, plus the campaign's own.
+void partyField(TimelineViewState& s) {
+    const float em = ImGui::GetFontSize();
+    ImGui::SetNextItemWidth(
+        std::max(em * 8, ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x));
+    ImGui::InputTextWithHint("##party", "World event (no party)", &s.editParty);
+    ImGui::SameLine();
+    if (ImGui::BeginCombo("##party_pick", nullptr, ImGuiComboFlags_NoPreview | ImGuiComboFlags_PopupAlignLeft)) {
+        if (ui::Selectable("World event (no party)", s.editParty.empty())) s.editParty.clear();
+        for (const auto& party : dnd::timelineParties(s.timeline))
+            if (ui::FitSelectable(party, s.editParty == party)) s.editParty = party;
+        ImGui::EndCombo();
+    }
+}
+std::vector<std::string> detailLines(const std::string& text) {
+    std::vector<std::string> out;
+    std::istringstream in(text);
+    for (std::string l; std::getline(in, l);) {
+        std::size_t tabs = 0;
+        while (tabs < l.size() && l[tabs] == '\t') ++tabs;
+        l = std::string(tabs * 2, ' ') + l.substr(tabs);
+        if (!dnd::trim(l).empty()) out.push_back(l);
+    }
+    return out;
+}
+
+void drawEditPopup(TimelineViewState& s, const dnd::Calendar& cal) {
+    using Edit = TimelineViewState::Edit;
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    static const char* kId = "Edit the timeline";
+    if (s.editOpen) {
+        ImGui::OpenPopup(kId);
+        s.editOpen = false;
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(vp->WorkSize.x * 0.9f, em * 32), 0), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal(kId, nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    bool close = false;
+    const auto label = [&](const char* text) { ui::FitTextColored(p.textMuted, text); };
+    // Every date, to move an entry to.
+    const auto dateCombo = [&]() {
+        std::string current = "?";
+        for (const auto& e : s.timeline.eras)
+            for (const auto& d : e.dates)
+                if (d.line == s.editDate) current = dnd::formatTimelineDate(d, cal);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::BeginCombo("##move_to", current.c_str(), ImGuiComboFlags_HeightLarge)) {
+            for (const auto& e : s.timeline.eras) {
+                if (!e.title.empty()) ui::FitTextColored(p.textMuted, e.title);
+                for (const auto& d : e.dates) {
+                    if (d.line < 0) continue;
+                    ImGui::PushID(d.line);
+                    if (ui::FitSelectable(dnd::formatTimelineDate(d, cal), d.line == s.editDate)) s.editDate = d.line;
+                    ImGui::PopID();
+                }
+            }
+            ImGui::EndCombo();
+        }
+    };
+    const auto detailsField = [&]() {
+        label("Details (one per line; a tab or two spaces at the start goes a level deeper)");
+        ImGui::InputTextMultiline("##details", &s.editDetails, ImVec2(-FLT_MIN, em * 5),
+                                  ImGuiInputTextFlags_AllowTabInput);
+    };
+    switch (s.edit) {
+    case Edit::AddEntry:
+    case Edit::EditEntry: {
+        const bool adding = s.edit == Edit::AddEntry;
+        ui::FitText(adding ? "New entry on " + s.editLabel : "Edit the entry");
+        label("What happened");
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::InputText("##text", &s.editText);
+        label("Party");
+        partyField(s);
+        detailsField();
+        if (!adding) {
+            label("Date");
+            dateCombo();
+        }
+        ImGui::Spacing();
+        ImGui::BeginDisabled(dnd::trim(s.editText).empty());
+        if (ui::PrimaryButton(adding ? "Add" : "Save")) {
+            const auto details = detailLines(s.editDetails);
+            std::string out;
+            if (adding) {
+                out = dnd::addEntryToDate(s.text, cal, s.editLine, dnd::trim(s.editParty), s.editText, details);
+            } else {
+                const dnd::TimelineEntry* old = nullptr;
+                int oldDate = -1;
+                for (const auto& e : s.timeline.eras)
+                    for (const auto& d : e.dates)
+                        for (const auto& en : d.entries)
+                            if (en.line == s.editLine) old = &en, oldDate = d.line;
+                const bool moved = old && (oldDate != s.editDate || dnd::trim(s.editParty) != old->party);
+                out = moved ? dnd::moveTimelineEntry(s.text, cal, s.editLine, s.editDate, dnd::trim(s.editParty),
+                                                     dnd::trim(s.editText), details)
+                            : dnd::editTimelineEntry(s.text, cal, s.editLine, s.editText, details);
+            }
+            close = commitTimeline(s, out, adding ? "Added to the timeline" : "Saved the entry");
+        }
+        ImGui::EndDisabled();
+        if (!adding) {
+            ImGui::SameLine();
+            if (!s.confirmDelete) {
+                if (ui::Button(ICON_FA_TRASH "  Delete")) s.confirmDelete = true;
+            } else if (ui::DangerButton("Delete it")) {
+                close = commitTimeline(s, dnd::deleteTimelineEntry(s.text, cal, s.editLine), "Deleted the entry");
+            }
+        }
+        break;
+    }
+    case Edit::AddDate:
+    case Edit::RenameDate: {
+        const bool adding = s.edit == Edit::AddDate;
+        ui::FitText(adding ? "New date" : "Change the date");
+        if (adding && s.timeline.eras.size() > 1) {
+            label("Era");
+            const auto eraName = [&](int i) {
+                const std::string& t = s.timeline.eras[static_cast<std::size_t>(i)].title;
+                return t.empty() ? std::string("(before the first era)") : t;
+            };
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::BeginCombo("##era", eraName(s.editEra).c_str())) {
+                for (int i = 0; i < static_cast<int>(s.timeline.eras.size()); ++i) {
+                    ImGui::PushID(i);
+                    if (ui::FitSelectable(eraName(i), i == s.editEra)) s.editEra = i;
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+        }
+        label("Date");
+        ImGui::SetNextItemWidth(std::max(em * 8, ImGui::GetContentRegionAvail().x - em * 6));
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::InputTextWithHint("##label", "14th of Arcanus YEAR 357 PC, 380 years ago, Year 48", &s.editLabel);
+        ImGui::SameLine();
+        if (cal.valid() && ui::Button(ICON_FA_CALENDAR_DAY "  Today")) s.editLabel = todayLabel(cal).substr(7);
+        ui::Tooltip("Today's date in the World calendar");
+        // The year (and its era) carry on from the dates before, as in the note.
+        int carryYear = 0;
+        std::string carryEra;
+        for (std::size_t e = 0; e < s.timeline.eras.size(); ++e)
+            for (const auto& d : s.timeline.eras[e].dates) {
+                if (adding ? static_cast<int>(e) > s.editEra : d.line >= s.editLine) break;
+                if (d.year) carryYear = d.year, carryEra = d.era;
+            }
+        const dnd::TimelineDate parsed = dnd::parseTimelineDate(s.editLabel, cal, carryYear, carryEra);
+        if (!dnd::trim(s.editLabel).empty())
+            ui::WrapText(p.textMuted, parsed.kind == dnd::TimelineDate::Kind::Undated
+                                          ? "Not a date the timeline can place: it's kept as written (in a note "
+                                            "of bullet dates it has to be a date)."
+                                          : "Reads as " + dnd::formatTimelineDate(parsed, cal) + ".");
+        ImGui::Spacing();
+        ImGui::BeginDisabled(dnd::trim(s.editLabel).empty());
+        if (ui::PrimaryButton(adding ? "Add" : "Save")) {
+            const int year = CampaignGameTime().year;
+            const std::string out = adding ? dnd::addTimelineDate(s.text, cal, s.editEra, s.editLabel, year)
+                                           : dnd::renameTimelineDate(s.text, cal, s.editLine, s.editLabel);
+            if (out == s.text)
+                Toast("\"" + s.editLabel + "\" isn't a date the note can take", ToastKind::Warning);
+            else
+                close = commitTimeline(s, out, adding ? "Added the date" : "Changed the date");
+        }
+        ImGui::EndDisabled();
+        break;
+    }
+    case Edit::DeleteDate:
+        ui::WrapText(p.text, "Delete " + s.editLabel +
+                                 (s.editCount == 0 ? "?"
+                                                   : " and its " + std::to_string(s.editCount) +
+                                                         (s.editCount == 1 ? " entry?" : " entries?")));
+        ImGui::Spacing();
+        if (ui::DangerButton("Delete")) {
+            close = commitTimeline(s, dnd::deleteTimelineDate(s.text, cal, s.editLine), "Deleted " + s.editLabel);
+        }
+        break;
+    case Edit::AddEra:
+        ui::FitText("New era");
+        label("Its heading, added at the end of the note");
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::InputTextWithHint("##era_title", "The Age of Ash", &s.editLabel);
+        ImGui::Spacing();
+        ImGui::BeginDisabled(dnd::trim(s.editLabel).empty());
+        if (ui::PrimaryButton("Add"))
+            close = commitTimeline(s, dnd::addTimelineEra(s.text, s.editLabel), "Added the era");
+        ImGui::EndDisabled();
+        break;
+    case Edit::None: close = true; break;
+    }
+    ImGui::SameLine();
+    if (ui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
+    if (close) {
+        s.edit = Edit::None;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
 void drawTidyPopup(TimelineViewState& s) {
     const Palette& p = palette();
     // Tidy: the rewritten note, to look over before it's written.

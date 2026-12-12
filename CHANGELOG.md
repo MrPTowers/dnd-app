@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.10 - 2026-12-12
+
+- **Edit the timeline in the app.** **Edit** on the Timeline tab turns on editing; **Done** turns it off. Every change is written to the Timeline note straight away, in the note's own shape: bullet dates stay bullets, `###` headings stay headings, and the lines around are left as they were.
+  - **Entries.** **+** beside a date adds an entry, with its party (pick one or type a new one; empty is a world event) and details (one per line, a tab goes a level deeper). Click an entry to change its text, party or details, move it to another date, or delete it (Delete, then **Delete it**). A party's name line goes with its last entry.
+  - **Dates.** **+ Date** adds one to an era, in time order. Write it as "14th of Arcanus", "380 years ago" or "Year 48", or press **Today** to use the World calendar's date. A preview shows how it reads, with the year carried on from the dates before it.
+    - In a note of bullet dates, a new date has to be a date the timeline can read (anything else would become an entry). A note of `###` headings takes any title.
+  - The pen beside a date changes its wording, and the bin deletes it with everything under it (you confirm first).
+  - **+ Era** adds an era heading at the end of the note. (#438)
+
 ## 0.54.9 - 2026-12-12
 
 - **Note links and "today" in the timeline.** `[[Links]]` in timeline entries and their details are now links: click one to open that note on the Notes page.

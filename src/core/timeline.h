@@ -30,6 +30,8 @@ struct TimelineEntry {
     std::string text;
     std::string party;                // "Party 1" for a party's entry ("" = everyone's)
     std::vector<std::string> details; // deeper bullets, as text (one level each: "  " per level beyond)
+    int line = -1;                    // its first line in the note, and one past its last (details included)
+    int endLine = -1;
 };
 
 struct TimelineDate {
@@ -49,6 +51,7 @@ struct TimelineDate {
 
 struct TimelineEra {
     std::string title; // "PRE CAMPAIGNS TIMELINE" (no trailing ':'; "" before the first heading)
+    int line = -1;     // its heading's line (-1 = none)
     std::vector<TimelineDate> dates;
 };
 
@@ -86,6 +89,37 @@ std::vector<std::string> timelineParties(const WorldTimeline& timeline);
 std::optional<long long> timelineDateKey(const TimelineDate& d, int currentYear);
 // The date (index over every era's dates, in order) closest to `target`; -1 when none has a place in time.
 int nearestTimelineDate(const WorldTimeline& timeline, const TimelineDate& target, int currentYear);
+
+// ---- Editing (#438) ----
+// Each edit returns the note's new text, written in the note's own shape (bullets under "- date" lines, or "###"
+// headings), and the text unchanged when it can't be done. Dates and entries are found by their line
+// (TimelineDate::line, TimelineEntry::line) in parseTimeline() of the same text.
+
+// Adds an entry under a date (in `party`'s group when given, made as needed), with its details as deeper bullets.
+std::string addEntryToDate(const std::string& markdown, const Calendar& calendar, int dateLine,
+                           const std::string& party, const std::string& text,
+                           const std::vector<std::string>& details = {});
+// Rewrites an entry's text and details where it is (its party stays).
+std::string editTimelineEntry(const std::string& markdown, const Calendar& calendar, int entryLine,
+                              const std::string& text, const std::vector<std::string>& details);
+// Removes an entry (and its party's group line when nothing is left under it).
+std::string deleteTimelineEntry(const std::string& markdown, const Calendar& calendar, int entryLine);
+// Moves an entry under another date (or the same one) in `party`'s group ("" = the world's).
+// `text` / `details`, when given, replace the entry's own on the way.
+std::string moveTimelineEntry(const std::string& markdown, const Calendar& calendar, int entryLine, int toDateLine,
+                              const std::string& party, const std::optional<std::string>& text = std::nullopt,
+                              const std::optional<std::vector<std::string>>& details = std::nullopt);
+// Adds a date to an era (index into parseTimeline's eras), placed in time order among its dates. Bullet-style notes
+// need a real date ("14th of Arcanus", "380 years ago"); heading-style ones take any title.
+std::string addTimelineDate(const std::string& markdown, const Calendar& calendar, int era, const std::string& label,
+                            int currentYear);
+// Changes a date's wording where it is (same rule for bullet-style notes).
+std::string renameTimelineDate(const std::string& markdown, const Calendar& calendar, int dateLine,
+                               const std::string& label);
+// Removes a date with everything under it.
+std::string deleteTimelineDate(const std::string& markdown, const Calendar& calendar, int dateLine);
+// Adds an era heading at the end of the note.
+std::string addTimelineEra(const std::string& markdown, const std::string& title);
 
 // The note in the tidy shape: "## Era", "### date", entries as bullets, a party's under "- **Party 1**". The
 // frontmatter is kept; nothing is dropped.
