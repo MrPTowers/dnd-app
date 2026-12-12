@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.8 - 2026-12-12
+
+- **Filter, search and jump in the timeline.** The Timeline tab has a bar above the timeline:
+  - Pick a party to see its entries along with the world's events (the ones with no party), or **World events only**.
+  - Pick one era, or search the entries' text, details and dates.
+  - The strip, the list of dates and the rail all follow the filters, and dates with nothing left are hidden. **Clear** shows everything again.
+  - **Go to date** takes a date like "16 Arcanus 357", "Year 48" or "400 years ago" and jumps to the closest date shown. (#436)
+
 ## 0.54.7 - 2026-12-12
 
 - **The world timeline has its own tab.** It moved to a new **Timeline** tab on the World page, next to Tools and Maps.

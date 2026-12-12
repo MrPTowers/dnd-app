@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <climits>
+#include <limits>
 #include <regex>
 #include <sstream>
 
@@ -459,6 +460,79 @@ std::string addTimelineEntry(const std::string& markdown, const Calendar& calend
     std::string out;
     for (std::size_t i = 0; i < lines.size(); ++i) out += lines[i] + (i + 1 < lines.size() || finalNewline ? "\n" : "");
     return out;
+}
+
+// ---- Filtering and finding (#436) --------------------------------------------------------------
+
+WorldTimeline filterTimeline(const WorldTimeline& timeline, const TimelineFilter& filter, const Calendar& calendar) {
+    if (!filter.active()) return timeline;
+    WorldTimeline out;
+    out.frontmatter = timeline.frontmatter;
+    const std::string query = trim(filter.query);
+    for (std::size_t e = 0; e < timeline.eras.size(); ++e) {
+        TimelineEra era;
+        era.title = timeline.eras[e].title;
+        if (filter.era < 0 || static_cast<std::size_t>(filter.era) == e) {
+            for (const auto& d : timeline.eras[e].dates) {
+                const bool dateMatches = !query.empty() && (containsIgnoreCase(d.label, query) ||
+                                                            containsIgnoreCase(formatTimelineDate(d, calendar), query));
+                TimelineDate kept = d;
+                kept.entries.clear();
+                for (const auto& entry : d.entries) {
+                    if (filter.worldOnly && !entry.party.empty()) continue;
+                    if (!filter.party.empty() && !entry.party.empty() && entry.party != filter.party) continue;
+                    bool matches = query.empty() || dateMatches || containsIgnoreCase(entry.text, query) ||
+                                   containsIgnoreCase(entry.party, query);
+                    for (const auto& det : entry.details) matches = matches || containsIgnoreCase(det, query);
+                    if (matches) kept.entries.push_back(entry);
+                }
+                if (!kept.entries.empty()) era.dates.push_back(std::move(kept));
+            }
+        }
+        out.eras.push_back(std::move(era)); // kept even when empty: the era picker's indexes stay the same
+    }
+    return out;
+}
+
+std::vector<std::string> timelineParties(const WorldTimeline& timeline) {
+    std::vector<std::string> out;
+    for (const auto& era : timeline.eras)
+        for (const auto& d : era.dates)
+            for (const auto& entry : d.entries)
+                if (!entry.party.empty() && std::find(out.begin(), out.end(), entry.party) == out.end())
+                    out.push_back(entry.party);
+    return out;
+}
+
+std::optional<long long> timelineDateKey(const TimelineDate& d, int currentYear) {
+    using K = TimelineDate::Kind;
+    const auto at = [](long long year, int month, int day) { return year * 10000 + (month + 1) * 100 + day; };
+    const int year = d.year ? d.year : currentYear;
+    switch (d.kind) {
+    case K::LongAgo: return std::numeric_limits<long long>::min() / 2;
+    case K::YearsAgo: return at(static_cast<long long>(currentYear) - d.yearsAgo, -1, 0);
+    case K::Year: return at(year, -1, 0);
+    case K::Month: return at(year, d.month, 0);
+    case K::Day: return at(year, d.month, d.day);
+    case K::Undated: break;
+    }
+    return std::nullopt;
+}
+
+int nearestTimelineDate(const WorldTimeline& timeline, const TimelineDate& target, int currentYear) {
+    const auto want = timelineDateKey(target, currentYear);
+    if (!want) return -1;
+    int best = -1, index = 0;
+    long long bestGap = 0;
+    for (const auto& era : timeline.eras)
+        for (const auto& d : era.dates) {
+            if (const auto key = timelineDateKey(d, currentYear)) {
+                const long long gap = *key > *want ? *key - *want : *want - *key;
+                if (best < 0 || gap < bestGap) best = index, bestGap = gap;
+            }
+            ++index;
+        }
+    return best;
 }
 
 } // namespace dnd

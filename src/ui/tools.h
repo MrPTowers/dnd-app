@@ -283,7 +283,8 @@ void DrawWorldTimeline(ToolContext& ctx);
 void DrawCampaignTimelineStrip(ToolContext& ctx);
 // True once after the Campaign strip asked for the World page's Timeline tab.
 bool TakeWorldTimelineRequest();
-void RequestWorldTimeline(); // shows the World page's Timeline tab next time it's drawn
+// Shows the World page's Timeline tab next time it's drawn, searching for `search` ("" = everything).
+void RequestWorldTimeline(const std::string& search = "");
 // "Add to timeline" (#400): a button and its popup, writing what happened under today's in-game date in the
 // Timeline note (in the party's group), Session page.
 void DrawAddToTimeline();

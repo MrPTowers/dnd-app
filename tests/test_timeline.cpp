@@ -106,3 +106,41 @@ TEST(timeline_add_entries) {
     CHECK(out.find("\t- Shopping\n\n### 16 Arcanus 357 PC\n- **Party 1**\n\t- Rests\n\n### 18 Arcanus") !=
           std::string::npos);
 }
+
+TEST(timeline_filter_and_find) {
+    const auto c = calendar();
+    const auto tl = dnd::parseTimeline(kLoose, c);
+    CHECK((dnd::timelineParties(tl) == std::vector<std::string>{"Party 1", "Party 2"}));
+    const auto count = [](const dnd::WorldTimeline& t) {
+        int n = 0;
+        for (const auto& e : t.eras)
+            for (const auto& d : e.dates) n += static_cast<int>(d.entries.size());
+        return n;
+    };
+    CHECK(count(dnd::filterTimeline(tl, {}, c)) == count(tl)); // no filter: everything
+    dnd::TimelineFilter f;
+    f.party = "Party 2"; // its entries and the world's, not Party 1's
+    auto shown = dnd::filterTimeline(tl, f, c);
+    CHECK(shown.eras.size() == 2 && shown.eras[1].dates.size() == 2); // 14 Arcanus (Party 2) and the funeral
+    CHECK(shown.eras[1].dates[0].entries.size() == 1 && shown.eras[1].dates[0].entries[0].text == "Shipwrecked");
+    f = {};
+    f.worldOnly = true;
+    shown = dnd::filterTimeline(tl, f, c);
+    CHECK(shown.eras[1].dates.size() == 1 && shown.eras[1].dates[0].entries[0].text == "A funeral");
+    f = {};
+    f.era = 0;
+    shown = dnd::filterTimeline(tl, f, c);
+    CHECK(shown.eras[0].dates.size() == 4 && shown.eras[1].dates.empty());
+    f = {};
+    f.query = "NATIONS"; // in a detail, case ignored
+    shown = dnd::filterTimeline(tl, f, c);
+    CHECK(count(shown) == 1 && shown.eras[0].dates[0].year == 48);
+    f.query = "380 years"; // the date itself: all its entries
+    CHECK(count(dnd::filterTimeline(tl, f, c)) == 2);
+    // Finding the closest date: 16 Arcanus 357 sits between the 15th and the 18th (the 15th is closer).
+    const auto target = dnd::parseTimelineDate("16 Arcanus 357", c);
+    CHECK(dnd::nearestTimelineDate(tl, target, 357) == 5);
+    CHECK(dnd::nearestTimelineDate(tl, dnd::parseTimelineDate("Year 40", c), 357) == 2);       // Year 48
+    CHECK(dnd::nearestTimelineDate(tl, dnd::parseTimelineDate("400 years ago", c), 357) == 1); // 380 years ago
+    CHECK(dnd::nearestTimelineDate(tl, dnd::parseTimelineDate("Nonsense", c), 357) == -1);
+}

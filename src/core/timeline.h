@@ -20,6 +20,7 @@
 
 #include "core/calendar.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -65,6 +66,26 @@ TimelineDate parseTimelineDate(const std::string& text, const Calendar& calendar
                                const std::string& era = "");
 // "14 Arcanus 357 PC", "380 years ago", "Year 48 PC", "Mutal 357 PC", "Long time ago".
 std::string formatTimelineDate(const TimelineDate& d, const Calendar& calendar);
+
+// ---- Filtering and finding (#436) ----
+
+// What the timeline shows: one party's entries (with the world's, which have no party), only the world's, one era,
+// and entries (or dates) containing a text. Dates left with no entries are dropped while any filter is on.
+struct TimelineFilter {
+    std::string party;      // "" = everyone
+    bool worldOnly = false; // only the entries without a party
+    int era = -1;           // index into the eras (-1 = all)
+    std::string query;      // in an entry's text, details or party, or the date (case ignored)
+    bool active() const { return !party.empty() || worldOnly || era >= 0 || !query.empty(); }
+};
+WorldTimeline filterTimeline(const WorldTimeline& timeline, const TimelineFilter& filter, const Calendar& calendar);
+// The parties named in the timeline, in the order they first appear.
+std::vector<std::string> timelineParties(const WorldTimeline& timeline);
+// A date's place in time, to compare dates: "N years ago" counts back from `currentYear`; a date without a year is
+// in `currentYear`. "Long ago" comes before everything; nullopt for a date that isn't one.
+std::optional<long long> timelineDateKey(const TimelineDate& d, int currentYear);
+// The date (index over every era's dates, in order) closest to `target`; -1 when none has a place in time.
+int nearestTimelineDate(const WorldTimeline& timeline, const TimelineDate& target, int currentYear);
 
 // The note in the tidy shape: "## Era", "### date", entries as bullets, a party's under "- **Party 1**". The
 // frontmatter is kept; nothing is dropped.
