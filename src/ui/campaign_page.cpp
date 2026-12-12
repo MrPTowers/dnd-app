@@ -548,9 +548,11 @@ void ReplaceTemplate(const TemplatePreview& t) {
     const dnd::VaultIndex& vault = store.index();
     const auto original = vault.text(t.path);
     if (!original) return;
-    // Back up outside Templates/ so Templater's template list stays clean.
+    // Back up outside Templates/ so Templater's template list stays clean, in the hidden backups folder so the graph
+    // doesn't show the copy.
     const std::string title = std::filesystem::u8path(t.path).stem().u8string();
-    const std::string backup = "DnD Toolbox Backups/Templates/" + title + " (" + dnd::todayDate() + ").md";
+    const std::string backup =
+        std::string(dnd::kVaultBackupFolder) + "/Templates/" + title + " (" + dnd::todayDate() + ").md";
     std::string error;
     if (!dnd::writeFileAtomic(vault.absolutePath(backup), *original, &error) ||
         !dnd::writeFileAtomic(vault.absolutePath(t.path), t.improved, &error)) {
@@ -606,7 +608,7 @@ void DrawTemplates(ToolContext& ctx) {
         ImGui::TextWrapped("Adds properties you can filter on in Obsidian (race, location, faction, status, campaign, "
                            "first and last seen) and a quick-reference callout. Your sections are kept; the empty "
                            "Race/Age/Gender lines move into the properties. The original is backed up to "
-                           "\"DnD Toolbox Backups/Templates/\".");
+                           "the vault's hidden \".dnd-toolbox/backups/Templates/\" folder.");
         ImGui::PopStyleColor();
         const float footer = ImGui::GetFrameHeightWithSpacing() + 8.0f;
         if (ImGui::BeginTabBar("##tpl_tabs")) {

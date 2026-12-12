@@ -257,3 +257,30 @@ TEST(campaign_player_page_sections) {
     CHECK(dnd::parsePlayerPage("# Title\n## House Rules\nNo crits\n## Other\nx").rules == "No crits");
     CHECK(dnd::parsePlayerPage("").empty());
 }
+
+TEST(campaign_backups_out_of_graph) {
+    const std::string vault = copyVault("backups");
+    const fs::path root(vault);
+    const auto write = [&](const std::string& rel, const std::string& text) {
+        fs::create_directories((root / rel).parent_path());
+        dnd::writeFileAtomic((root / rel).string(), text);
+    };
+    write("DnD Toolbox Backups/Templates/Template, NPC (2026-12-01).md", "old npc");
+    write("World/Campaigns/The Test/DnD Toolbox/Archive/Party/Leif.md", "old leif");
+    write("World/Campaigns/The Test/DnD Toolbox/Campaign.md", "---\ndnd-toolbox: campaign\n---\n");
+    // Already moved once with the same text (dropped), and a different copy (kept as " (2)").
+    write(".dnd-toolbox/backups/World/Campaigns/The Test/Archive/Party/Leif.md", "old leif");
+    write("World/Campaigns/The Test/DnD Toolbox/Archive/Party/Oddvar.md", "new oddvar");
+    write(".dnd-toolbox/backups/World/Campaigns/The Test/Archive/Party/Oddvar.md", "older oddvar");
+    CHECK(dnd::moveBackupsOutOfGraph(vault) == 2);
+    const fs::path b = root / ".dnd-toolbox/backups";
+    CHECK(dnd::readFile((b / "Templates/Template, NPC (2026-12-01).md").string()).value_or("") == "old npc");
+    CHECK(dnd::readFile((b / "World/Campaigns/The Test/Archive/Party/Leif.md").string()).value_or("") == "old leif");
+    CHECK(dnd::readFile((b / "World/Campaigns/The Test/Archive/Party/Oddvar (2).md").string()).value_or("") ==
+          "new oddvar");
+    CHECK(!fs::exists(root / "DnD Toolbox Backups") &&
+          !fs::exists(root / "World/Campaigns/The Test/DnD Toolbox/Archive"));
+    CHECK(fs::exists(root / "World/Campaigns/The Test/DnD Toolbox/Campaign.md")); // the rest stays
+    CHECK(dnd::moveBackupsOutOfGraph(vault) == 0);                                // nothing left to move
+    fs::remove_all(vault);
+}

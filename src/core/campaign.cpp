@@ -563,6 +563,74 @@ bool Campaign::setSessionGroup(const std::string& group, std::string* error) con
     return writeFileAtomic(path, note.serialize(), error);
 }
 
+namespace {
+// Moves every file under `from` to the same place under `to`, then removes the emptied folders.
+int moveTree(const fs::path& from, const fs::path& to) {
+    std::error_code ec;
+    if (!fs::is_directory(from, ec)) return 0;
+    std::vector<fs::path> files;
+    for (auto it = fs::recursive_directory_iterator(from, ec); !ec && it != fs::recursive_directory_iterator();
+         it.increment(ec))
+        if (it->is_regular_file(ec)) files.push_back(it->path());
+    int moved = 0;
+    for (const fs::path& file : files) {
+        fs::path target = to / fs::relative(file, from, ec);
+        if (fs::exists(target, ec)) {
+            if (readFile(target.u8string()) == readFile(file.u8string())) {
+                fs::remove(file, ec); // the same copy is there already
+                continue;
+            }
+            const fs::path stem = target.parent_path() / target.stem();
+            for (int n = 2; fs::exists(target, ec); ++n)
+                target = fs::path(stem.u8string() + " (" + std::to_string(n) + ")" + file.extension().u8string());
+        }
+        fs::create_directories(target.parent_path(), ec);
+        fs::rename(file, target, ec);
+        if (ec) { // across drives: copy, then remove
+            ec.clear();
+            fs::copy_file(file, target, ec);
+            if (!ec) fs::remove(file, ec);
+        }
+        if (!ec) ++moved;
+    }
+    // Emptied folders, deepest first.
+    std::vector<fs::path> dirs{from};
+    for (auto it = fs::recursive_directory_iterator(from, ec); !ec && it != fs::recursive_directory_iterator();
+         it.increment(ec))
+        if (it->is_directory(ec)) dirs.push_back(it->path());
+    std::sort(dirs.begin(), dirs.end(),
+              [](const fs::path& a, const fs::path& b) { return a.native().size() > b.native().size(); });
+    for (const auto& d : dirs)
+        if (fs::is_empty(d, ec)) fs::remove(d, ec);
+    return moved;
+}
+} // namespace
+
+int moveBackupsOutOfGraph(const std::string& vaultRoot) {
+    if (vaultRoot.empty()) return 0;
+    const fs::path root = fs::u8path(vaultRoot);
+    const fs::path backups = root / kVaultBackupFolder;
+    int moved = moveTree(root / "DnD Toolbox Backups", backups);
+    // Campaign archives: any "DnD Toolbox/Archive" folder (dot folders skipped).
+    std::vector<fs::path> archives;
+    std::error_code ec;
+    for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator();
+         it.increment(ec)) {
+        if (!it->is_directory(ec)) continue;
+        const std::string name = it->path().filename().u8string();
+        if (!name.empty() && name[0] == '.') {
+            it.disable_recursion_pending();
+            continue;
+        }
+        if (name == "Archive" && it->path().parent_path().filename() == kDataFolder) archives.push_back(it->path());
+    }
+    for (const auto& a : archives) {
+        const fs::path campaign = fs::relative(a.parent_path().parent_path(), root, ec);
+        moved += moveTree(a, backups / campaign / "Archive");
+    }
+    return moved;
+}
+
 // Old campaigns kept party members as notes in "Party/"; they become characters and the notes
 // move to "Archive/Party/" (kept, not deleted).
 void Campaign::migratePartyNotes() const {
@@ -576,7 +644,8 @@ void Campaign::migratePartyNotes() const {
         if (!fs::exists(fs::u8path(target), ec) &&
             !writeFileAtomic(target, characterToJson(characterFromPartyMember(m))))
             continue; // try again next time
-        const fs::path archive = fs::u8path(join(dataDir(), "Archive/Party"));
+        const fs::path archive =
+            fs::u8path(vaultRoot_) / kVaultBackupFolder / fs::u8path(folder_) / "Archive" / "Party";
         fs::create_directories(archive, ec);
         fs::rename(file, archive / file.filename(), ec);
     }
