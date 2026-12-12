@@ -156,6 +156,9 @@ TEST(timeline_edit) {
     CHECK(has(out, "\t\t- Shopping\n\t\t- Buys a map\n\t\t\t- Cheap\n\t\t\t\t- Torn\n- 18th"));
     out = dnd::addEntryToDate(kLoose, c, camp[1].line, "Party 2", "Sails");
     CHECK(has(out, "\t\t- Shopping\n\t- Party 2\n\t\t- Sails\n- 18th"));
+    out = dnd::addEntryToDate(kLoose, c, camp[1].line, "Wayseekers", "Sails"); // any name: bold, so it reads back
+    CHECK(has(out, "\t\t- Shopping\n\t- **Wayseekers**\n\t\t- Sails\n- 18th"));
+    CHECK(dnd::parseTimeline(out, c).eras[1].dates[1].entries[1].party == "Wayseekers");
     out = dnd::addEntryToDate(kLoose, c, camp[3].line, "", "A wake");
     CHECK(has(out, "\t- A funeral\n\t- A wake\n"));
     // Edit where it is, keeping its indentation; details rewritten.

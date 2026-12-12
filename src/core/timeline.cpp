@@ -81,6 +81,13 @@ bool partyHeader(const std::string& text, std::string& name) {
 }
 
 // "Party 1 heads to the bridge": the party a plain entry names first ("" = none).
+// A party's group line: bold, which reads back as a party whatever the name; a bullet-style note's "Party 1" stays
+// plain, as the note writes it.
+std::string partyLine(const std::string& name, bool bulletStyle) {
+    std::string plain;
+    if (bulletStyle && partyHeader(name, plain)) return name;
+    return "**" + name + "**";
+}
 std::string partyPrefix(const std::string& text) {
     static const std::regex party(R"(^(party\s+[0-9A-Za-z]+)\b.*)", std::regex::icase);
     std::smatch m;
@@ -415,7 +422,7 @@ std::string addTimelineEntry(const std::string& markdown, const Calendar& calend
                 while (at > groupLine + 1 && trim(lines[static_cast<std::size_t>(at - 1)]).empty()) --at;
                 add.push_back(in + "\t- " + entry);
             } else {
-                add.push_back(in + "- " + (bulletStyle ? party : "**" + party + "**"));
+                add.push_back(in + "- " + partyLine(party, bulletStyle));
                 add.push_back(in + "\t- " + entry);
             }
         } else {
@@ -453,7 +460,7 @@ std::string addTimelineEntry(const std::string& markdown, const Calendar& calend
                           (eraText.empty() ? "" : " " + eraText));
         }
         if (!party.empty()) {
-            add.push_back(in + "- " + (bulletStyle ? party : "**" + party + "**"));
+            add.push_back(in + "- " + partyLine(party, bulletStyle));
             add.push_back(in + "\t- " + entry);
         } else {
             add.push_back(in + "- " + entry);
@@ -651,7 +658,7 @@ std::string addEntryToDate(const std::string& markdown, const Calendar& calendar
             while (at < d->endLine && (trim(n.at(at)).empty() || indentLevel(n.at(at), 2) > groupLevel)) ++at;
             while (at > groupLine + 1 && trim(n.at(at - 1)).empty()) --at;
         } else {
-            add.push_back(in + "- " + (d->bullet ? trim(party) : "**" + trim(party) + "**"));
+            add.push_back(in + "- " + partyLine(trim(party), d->bullet));
             base = in + unit;
         }
     }
