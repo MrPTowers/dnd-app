@@ -949,7 +949,11 @@ std::vector<std::pair<std::string, std::string>> ReferenceLookups(const std::str
     std::optional<dnd::RefKind> only;
     bool explicitRef = false;
     if (const auto colon = query.find(':'); colon != std::string::npos) {
-        const std::string prefix = dnd::toLower(dnd::trim(query.substr(0, colon)));
+        std::string prefix = dnd::toLower(dnd::trim(query.substr(0, colon)));
+        // Short prefixes in the command palette (#456): s: spells, i: items, m: monsters.
+        if (prefix == "s") prefix = "spell";
+        if (prefix == "i") prefix = "item";
+        if (prefix == "m") prefix = "monster";
         if (prefix == "ref" || prefix == "reference") {
             explicitRef = true;
         } else {
