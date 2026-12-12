@@ -393,7 +393,30 @@ function sendLook(part) { const c = sheet.character; send(Object.assign({op:'loo
 function pictureTiles(current) {
   const tile = (id, name) => '<button class="pictile' + (current === id ? ' on' : '') + '" title="' + esc(name) + '" onclick="sendLook({image:\'' + id + '\'})"' +
     (id ? ' style="background-image:url(\'bg-' + id + '.jpg\')"' : '') + '><span class="fit">' + esc(name) + '</span></button>';
-  return '<div class="pictiles">' + tile('', 'None') + BACKGROUNDS.map(b => tile(b.id, b.name)).join('') + '</div>';
+  const own = /^own-[0-9a-f]{8}$/.test(current) ? tile(current, 'My own picture') : '';
+  return '<div class="pictiles">' + tile('', 'None') + BACKGROUNDS.map(b => tile(b.id, b.name)).join('') + own +
+    '<label class="pictile upload" title="Upload a picture of your own"><span class="fit">' + (uploading ? 'Uploading...' : '+ My own picture') + '</span>' +
+    '<input type="file" accept="image/*" hidden onchange="uploadPicture(this.files[0])"' + (uploading ? ' disabled' : '') + '></label></div>';
+}
+// A player's own background picture (#428): shrunk here to at most 1920 px wide as a JPEG (under 2 MB), then sent
+// to the DM's app, which keeps it next to the characters.
+let uploading = false;
+async function uploadPicture(file) {
+  if (!file || uploading) return;
+  uploading = true; render();
+  try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = URL.createObjectURL(file); });
+    const scale = Math.min(1, 1920 / img.naturalWidth, 1920 / img.naturalHeight);
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.naturalWidth * scale)); cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    URL.revokeObjectURL(img.src);
+    let data = '';
+    for (const q of [0.82, 0.7, 0.55, 0.4]) { data = cv.toDataURL('image/jpeg', q); if (data.length < 2700000) break; }
+    if (data.length >= 2700000) showError('That picture is too big, even shrunk: try a smaller one.');
+    else await send({op:'lookUpload', data});
+  } catch (e) { showError('That file couldn\'t be read as a picture.'); }
+  uploading = false; render();
 }
 // The frame tiles: each a small box drawn in that frame.
 function frameTiles(current) {

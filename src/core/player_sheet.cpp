@@ -1,5 +1,6 @@
 #include "core/player_sheet.h"
 #include "core/clock.h"
+#include "core/own_background.h"
 #include "core/themes.h"
 
 #include "core/campaign.h"
@@ -247,6 +248,15 @@ std::string portraitsJson(const std::vector<Character>& party) {
                                  : ext == "bmp" ? "image/bmp"
                                                 : "image/jpeg";
         out[c.name] = "data:" + type + ";base64," + base64(*data);
+    }
+    // Players' own background pictures (#428) ride along under "#bg:<id>" (no character name starts with "#"): the
+    // LAN server serves them as bg-<id>.jpg and leaves them out of portraits.json; the Worker stores them apart.
+    for (const auto& c : party) {
+        if (!isOwnBackgroundId(c.lookImage) || c.file.empty()) continue;
+        const auto file =
+            std::filesystem::u8path(c.file).parent_path() / std::filesystem::u8path(ownBackgroundFile(c.lookImage));
+        const auto data = readFile(file.u8string());
+        if (data && !data->empty() && data->size() <= kMaxOwnBackgroundBytes) out["#bg:" + c.lookImage] = base64(*data);
     }
     return out.dump();
 }
@@ -631,17 +641,35 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
         r.body = playerPageIcon();
     } else if (file.size() > 7 && file.rfind("bg-", 0) == 0 && file.compare(file.size() - 4, 4, ".jpg") == 0) {
         // A bundled sheet background (#427): bg-<id>.jpg.
+        const std::string id = file.substr(3, file.size() - 7);
         unsigned long size = 0;
-        const unsigned char* data = backgroundImage(file.substr(3, file.size() - 7), size);
+        const unsigned char* data = backgroundImage(id, size);
         if (data) {
             r.status = 200;
             r.contentType = "image/jpeg";
             r.body.assign(reinterpret_cast<const char*>(data), size);
+        } else if (isOwnBackgroundId(id) && site.portraitsJson) { // a player's own picture (#428)
+            const json j = json::parse(*site.portraitsJson, nullptr, false);
+            const auto it = j.is_object() ? j.find("#bg:" + id) : j.end();
+            if (it != j.end() && it->is_string())
+                if (const auto bytes = base64Decode(it->get<std::string>())) {
+                    r.status = 200;
+                    r.contentType = "image/jpeg";
+                    r.body = *bytes;
+                }
         }
     } else if (file == "live.json") {
         r = jsonResponse(liveJson(site, token));
     } else if (file == "portraits.json") {
-        r = jsonResponse(site.portraitsJson ? *site.portraitsJson : std::string("{}"));
+        std::string portraits = site.portraitsJson ? *site.portraitsJson : std::string("{}");
+        if (portraits.find("\"#bg:") != std::string::npos) { // players' own backgrounds (#428) are served apart
+            json j = json::parse(portraits, nullptr, false);
+            if (j.is_object())
+                for (auto it = j.begin(); it != j.end();)
+                    it = it.key().rfind("#bg:", 0) == 0 ? j.erase(it) : std::next(it);
+            portraits = j.is_object() ? j.dump() : "{}";
+        }
+        r = jsonResponse(portraits);
     } else if (file == "spells.json" && !token.empty()) {
         r = jsonResponse(site.spellsJson ? *site.spellsJson : std::string("{}"));
     } else if (file == "builder.json" && !token.empty()) {

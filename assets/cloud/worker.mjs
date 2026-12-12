@@ -10,6 +10,7 @@
 //   POST /p/<key>/c/<token>/action
 //   POST /p/<key>/api/push       the app: sheets, feed, Player View and the page itself
 //   POST /p/<key>/api/pull       the app: players' actions it doesn't have yet (waits up to 20 s for one)
+//   POST /p/<key>/api/upload     the app: a player's uploaded background picture (#428), by its upload id
 //   /j/<code>                    the campaign invite: redirects to /p/<key>/j/<code>/, the join page (core
 //                                invite.h; join requests go to the app like actions, with no token)
 // The app's requests carry the sync key (a Worker secret) in X-Sync-Key.
@@ -18,7 +19,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 35; // 35: bundled sheet backgrounds (bg-<id>.jpg) and look.image; 34: frame styles in the sheet look; 33: the sheet look (theme and custom colors); 32: whispers are refused while the app is away; 31: 31: concentrationSaveDc after a hit, dismissConcentrationSave; 30: 30: party stash and giving items while the app is away (stashTake, stashPut, stashCoins, giveItem); 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 36; // 36: players' own background pictures (lookUpload, api/upload, stored in pieces); 35: bundled sheet backgrounds (bg-<id>.jpg) and look.image; 34: frame styles in the sheet look; 33: the sheet look (theme and custom colors); 32: whispers are refused while the app is away; 31: 31: concentrationSaveDc after a hit, dismissConcentrationSave; 30: 30: party stash and giving items while the app is away (stashTake, stashPut, stashCoins, giveItem); 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -243,6 +244,39 @@ export class Party {
   }
   async save() { await this.storage.put('data', this.data); }
 
+  // Bytes too big for one stored value, kept in 100 KB pieces: <prefix>:n (the count) and <prefix>:0, :1...
+  async putPieces(prefix, bytes) {
+    const size = 100 * 1024, count = Math.ceil(bytes.length / size);
+    for (let i = 0; i < count; ++i) await this.storage.put(prefix + ':' + i, bytes.slice(i * size, (i + 1) * size));
+    await this.storage.put(prefix + ':n', count);
+  }
+  async getPieces(prefix) {
+    const count = await this.storage.get(prefix + ':n');
+    if (!count) return null;
+    const parts = [];
+    for (let i = 0; i < count; ++i) parts.push(await this.storage.get(prefix + ':' + i));
+    if (parts.some(p => !p)) return null;
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+  }
+  async deletePieces(prefix) {
+    const count = (await this.storage.get(prefix + ':n')) || 0;
+    for (let i = 0; i < count; ++i) await this.storage.delete(prefix + ':' + i);
+    await this.storage.delete(prefix + ':n');
+  }
+  // The app takes a player's upload (#428): {upload} -> {data: base64}; then it's gone from here.
+  async takeUpload(body) {
+    const id = String((body && body.upload) || '');
+    if (!/^u[0-9]+$/.test(id)) return json({ data: null });
+    const bytes = await this.getPieces('up:' + id);
+    await this.deletePieces('up:' + id);
+    let text = '';
+    if (bytes) for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return json({ data: bytes ? btoa(text) : null });
+  }
+
   appOnline() { return this.pulling > 0 || Date.now() - this.appSeen < APP_AWAY_MS; }
 
   changed() {
@@ -264,6 +298,7 @@ export class Party {
       try { body = await request.json(); } catch (e) { return text('Bad request', 400); }
       if (path === '/api/push') return this.push(body, key);
       if (path === '/api/pull') return this.pull(body);
+      if (path === '/api/upload') return this.takeUpload(body);
       return text('Not found', 404);
     }
     const jm = /^\/j\/([A-Za-z0-9-]+)(\/.*)?$/.exec(path);
@@ -299,7 +334,7 @@ export class Party {
     if (file === 'portraits.json') return text(this.portraits || '{}', 200, 'application/json');
     const bg = /^bg-([a-z0-9-]{1,32})\.jpg$/.exec(file); // a bundled sheet background (#427), from the app
     if (bg) {
-      const bytes = await this.storage.get('bg:' + bg[1]);
+      const bytes = /^own-/.test(bg[1]) ? await this.getPieces('obgp:' + bg[1]) : await this.storage.get('bg:' + bg[1]);
       if (!bytes) return text('Not found', 404);
       return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=86400' } });
     }
@@ -356,6 +391,18 @@ export class Party {
         if ((await this.storage.get('bgsum:' + id)) === b64.length + ':' + b64.slice(-64)) continue;
         await this.storage.put('bg:' + id, Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)));
         await this.storage.put('bgsum:' + id, b64.length + ':' + b64.slice(-64));
+      }
+    }
+    // Players' own background pictures (#428) come with the portraits as "#bg:<id>" (base64): stored apart, in pieces
+    // (a stored value holds about 128 KB), and left out of portraits.json.
+    if (body.portraits && typeof body.portraits === 'object') {
+      for (const key of Object.keys(body.portraits)) {
+        if (!key.startsWith('#bg:')) continue;
+        const id = key.slice(4), b64 = body.portraits[key];
+        delete body.portraits[key];
+        if (!/^own-[0-9a-f]{8}$/.test(id) || typeof b64 !== 'string' || (await this.storage.get('obg:' + id))) continue;
+        await this.putPieces('obgp:' + id, Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)));
+        await this.storage.put('obg:' + id, true);
       }
     }
     if (body.portraits && typeof body.portraits === 'object') {
@@ -521,6 +568,16 @@ export class Party {
     // Whispers (#393) go to the DM's app; while it's away they're off (no queueing, as decided).
     if (away && (a.op === 'whisper' || a.op === 'whisperRead'))
       return json({ ok: false, error: 'The DM\'s app is closed: whispers are off until it\'s back.' });
+    // A player's own background picture (#428): kept here in pieces for the app, which saves it; the log only gets
+    // its upload id. While the app is away it's off, like whispers.
+    if (a.op === 'lookUpload') {
+      if (away) return json({ ok: false, error: "The DM's app is closed: uploading a picture is off until it's back." });
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(a.data || ''));
+      if (!m || m[1].length > 2800000) return json({ ok: false, error: "That picture couldn't be read (a JPEG of 2 MB at most)." });
+      const upload = 'u' + (d.seq + 1);
+      await this.putPieces('up:' + upload, Uint8Array.from(atob(m[1]), ch => ch.charCodeAt(0)));
+      a = { op: 'lookUpload', upload };
+    }
     if (away && (a.op === 'roll' || a.op === 'addRoll')) { // with the app here, its own roller decides
       const error = rollError(String(a.formula || ''));
       if (error) return json({ ok: false, error: 'Can\'t roll that: ' + error });

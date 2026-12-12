@@ -228,7 +228,7 @@ void HttpServer::serve() {
 
 void HttpServer::answer(long long handle) {
     const auto client = static_cast<SocketHandle>(handle);
-    constexpr std::size_t kMaxRequest = 512 * 1024;
+    constexpr std::size_t kMaxRequest = 4 * 1024 * 1024; // a background picture upload (#428): up to 2 MB, base64
     std::string request;
     char buffer[4096];
     auto complete = [&request] {
