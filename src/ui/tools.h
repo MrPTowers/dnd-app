@@ -213,6 +213,8 @@ void DemoNpc(ToolContext& ctx);  // sample NPC for --demo
 // Settings sections.
 void DrawDataSettings(ToolContext& ctx);
 void DrawVaultSettings(ToolContext& ctx);
+// Settings > Vault health (#450).
+void DrawVaultHealth(ToolContext& ctx);
 void DrawHomebrewSettings(ToolContext& ctx);
 
 // The world's own homebrew file (homebrew_page.cpp).
