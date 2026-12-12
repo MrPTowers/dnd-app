@@ -115,8 +115,9 @@ bool& SheetLookToOpen();                  // opens the selected sheet's Look edi
 void StartNewCharacter();                 // the Characters page makes a new character and opens it for editing
 void DrawNotesPage(ToolContext& ctx);
 void DrawDicePage(ToolContext& ctx);
-// Shows a vault note (path relative to the vault) on the Notes page.
-void OpenNoteInBrowser(ToolContext& ctx, const std::string& path);
+// Shows a vault note (path relative to the vault) on the Notes page, scrolled to `heading` when it has one by that
+// name (case ignored, #445).
+void OpenNoteInBrowser(ToolContext& ctx, const std::string& path, const std::string& heading = "");
 void SelectRelationsNote(const std::string& title); // the NPC graph's side panel on that note (#397)
 // Back / forward navigation: the note open on the Notes page ("" = none) and showing one
 // without switching pages.
@@ -126,8 +127,8 @@ void ShowNotePath(const std::string& path);
 std::string CurrentReferenceKey();
 void ShowReferenceKey(const std::string& key);
 std::string ReferenceKeyName(const std::string& key);
-void SelectNoteForBrowser(const std::string& path); // select without navigating
-void DrawGalleryPage(ToolContext& ctx);             // hidden developer page
+void SelectNoteForBrowser(const std::string& path, const std::string& heading = ""); // select without navigating
+void DrawGalleryPage(ToolContext& ctx);                                              // hidden developer page
 
 // Quick actions used by the Home dashboard (results go to each tool and the roll history).
 void QuickRollDC(ToolContext& ctx, int difficulty); // dnd::Difficulty as int

@@ -3,6 +3,7 @@
 // Reference pages, planned encounters, open to-dos as hooks, and the session timer.
 
 #include "core/clock.h"
+#include "core/markdown_table.h"
 #include "core/recap.h"
 #include "core/session_prep.h"
 #include "core/storage.h"
@@ -202,6 +203,17 @@ void ToggleSessionPin(const std::string& kind, const std::string& value) {
     savePins(pins);
 }
 
+// Where a session note's notes start (#445): its first heading with "notes" in it ("## Live Notes"), else "".
+std::string notesHeading(const std::string& path) {
+    const auto text = vaultStore().index().text(path);
+    if (!text) return "";
+    for (const auto& h : dnd::markdownHeadings(*text))
+        if (dnd::containsIgnoreCase(h.text, "notes")) return h.text;
+    return "";
+}
+
+void openSessionNote(ToolContext& ctx, const std::string& path) { OpenNoteInBrowser(ctx, path, notesHeading(path)); }
+
 void DrawHomeTonight(ToolContext& ctx) {
     const Palette& p = palette();
     CampaignStore& store = campaigns();
@@ -220,7 +232,7 @@ void DrawHomeTonight(ToolContext& ctx) {
     for (const auto& sn : sessions)
         if (sn.date == dnd::todayDate()) todayNote = &sn;
     if (todayNote) {
-        if (ui::Button(ICON_FA_BOOK_OPEN "  Today's note")) OpenNoteInBrowser(ctx, todayNote->path);
+        if (ui::Button(ICON_FA_BOOK_OPEN "  Today's note")) openSessionNote(ctx, todayNote->path);
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "Session %d", todayNote->number);
     } else if (ui::Button(ICON_FA_PLUS "  New session note")) {
@@ -335,18 +347,27 @@ void DrawSessionPage(ToolContext& ctx) {
     for (const auto& sn : sessions)
         if (sn.date == dnd::todayDate()) todayNote = &sn;
     if (todayNote) {
-        if (ui::PrimaryButton(ICON_FA_BOOK_OPEN "  Open today's session note")) OpenNoteInBrowser(ctx, todayNote->path);
+        if (ui::PrimaryButton(ICON_FA_BOOK_OPEN "  Open today's session note")) openSessionNote(ctx, todayNote->path);
+        ui::Tooltip("Opens it in Notes, at its notes section");
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "Session %d", todayNote->number);
     } else {
         if (ui::PrimaryButton(ICON_FA_PLUS "  New session note")) {
             const std::string path = CreateTodaySession();
-            if (!path.empty()) OpenNoteInBrowser(ctx, path);
+            if (!path.empty()) openSessionNote(ctx, path);
         }
         if (!sessions.empty()) {
-            ImGui::SameLine();
-            if (ui::Button(ICON_FA_CLOCK_ROTATE_LEFT "  Last session")) OpenNoteInBrowser(ctx, sessions.back().path);
+            ui::FlowSameLine(ui::ButtonWidth(ICON_FA_CLOCK_ROTATE_LEFT "  Last session"));
+            if (ui::Button(ICON_FA_CLOCK_ROTATE_LEFT "  Last session")) openSessionNote(ctx, sessions.back().path);
+            ui::Tooltip("Opens the last session note in Notes, at its notes section");
         }
+    }
+    // Session Prep at tonight's section (#445).
+    if (prep) {
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_SCROLL "  Session Prep"));
+        if (ui::Button(ICON_FA_SCROLL "  Session Prep")) OpenNoteInBrowser(ctx, prep->path, section.heading);
+        ui::Tooltip(section.heading.empty() ? "Opens Session Prep in Notes"
+                                            : ("Opens Session Prep in Notes, at " + section.heading).c_str());
     }
     if (!CampaignCharacterNames().empty()) {
         if (ui::Button(ICON_FA_USERS "  Add party recap")) AppendToSession("Party recap", PartyRecapLines());
@@ -374,7 +395,7 @@ void DrawSessionPage(ToolContext& ctx) {
                                   "\"# Session N\" heading for each session. The last one is tonight.");
         ImGui::PopTextWrapPos();
     } else {
-        if (ui::SmallIconButton(ICON_FA_PEN, "##openprep")) OpenNoteInBrowser(ctx, prep->path);
+        if (ui::SmallIconButton(ICON_FA_PEN, "##openprep")) OpenNoteInBrowser(ctx, prep->path, section.heading);
         ui::Tooltip(("Open " + prep->path).c_str());
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "%s", prep->path.c_str());

@@ -559,6 +559,11 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "new-campaign") OpenNewCampaignDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);
     if (options.show.rfind("timeline:", 0) == 0) RequestWorldTimeline(options.show.substr(9));
+    if (options.show.rfind("note:", 0) == 0) { // note:<path>#<heading>
+        const std::string target = options.show.substr(5);
+        const auto hash = target.find('#');
+        SelectNoteForBrowser(target.substr(0, hash), hash == std::string::npos ? "" : target.substr(hash + 1));
+    }
     if (options.show.rfind("handout:", 0) == 0) ShowHandout(options.show.substr(8));
     if (options.show.rfind("ref:", 0) == 0) OpenReferenceLink(options.show.substr(4));
     if (options.show.rfind("homebrew", 0) == 0)
