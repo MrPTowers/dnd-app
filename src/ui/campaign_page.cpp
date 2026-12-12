@@ -88,13 +88,17 @@ void DrawVaultPicker(bool compact) {
     }
 
     if (compact && store.vaultConnected()) return;
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 11);
+    // The input takes what the two buttons leave, but never less than about 12 em: then the buttons wrap below.
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const float browseW = ui::ButtonWidth(ICON_FA_FOLDER_OPEN "  Browse"), connectW = ui::ButtonWidth("Connect");
+    ImGui::SetNextItemWidth(
+        std::max(ImGui::GetFontSize() * 12, ImGui::GetContentRegionAvail().x - browseW - connectW - spacing * 2));
     ImGui::InputTextWithHint("##vault", "Path to your Obsidian vault folder", &s.vaultInput);
-    ImGui::SameLine();
+    ui::FlowSameLine(browseW);
     ImGui::BeginDisabled(s.folderDialog.busy() || !FilePicker::available());
     if (ui::Button(ICON_FA_FOLDER_OPEN "  Browse")) s.folderDialog.selectFolder("Choose your Obsidian vault");
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    ui::FlowSameLine(connectW);
     ImGui::BeginDisabled(dnd::trim(s.vaultInput).empty());
     if (ui::Button("Connect")) {
         if (store.setVault(dnd::trim(s.vaultInput))) {

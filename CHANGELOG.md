@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.2 - 2026-12-12
+
+- **Settings fit narrow windows and large zoom.** A few Settings rows ran past the edge of their card.
+  - Obsidian vault: the path box makes room for Browse and Connect instead of keeping a fixed space beside it. On a narrow card the buttons move to the next line.
+  - Player pages anywhere: the Cloudflare API token box is still up to 22 em wide, but shrinks on a narrow card, and Set up moves below it when there's no room. The Pause / Update the pages / Disconnect row also wraps.
+  - TaleSpire Symbiote: "Show the Symbiote folder" and "Show the player Symbiote folder" move to the next line instead of being cut off.
+  - The "Let tool windows be dragged outside the main window" checkbox wraps its label onto two lines, with its help icon beside it. Clicking the label still toggles it. (#430)
+
 ## 0.54.1 - 2026-12-12
 
 - **The 5etools data is described in full.** Home and Settings said the 5etools data gave only loot tables, items and spells. They now list everything it provides: monsters, spells, items, character options (classes, species, backgrounds, feats), conditions and rules, loot and random tables, and the books and adventures in the Reference.

@@ -204,7 +204,7 @@ void DrawSymbioteSettings() {
         ui::Tooltip("TaleSpire wasn't found on this computer: copy the Symbiote folder by hand");
     else
         ui::Tooltip(("Copies the Symbiote to " + (target / "DnD Toolbox").u8string()).c_str());
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FOLDER_OPEN "  Show the Symbiote folder"));
     if (ui::Button(ICON_FA_FOLDER_OPEN "  Show the Symbiote folder")) OpenExternal(bundledSymbiote().u8string());
     ui::Tooltip("To install by hand, copy this folder into TaleSpire's Symbiotes folder");
     ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
@@ -224,7 +224,7 @@ void DrawSymbioteSettings() {
         Toast("Download link copied: players want the DnD-Toolbox-Player-Symbiote zip", ToastKind::Success);
     }
     ui::Tooltip("The latest release page; the Player Symbiote is the zip named DnD-Toolbox-Player-Symbiote");
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FOLDER_OPEN "  Show the player Symbiote folder"));
     if (ui::Button(ICON_FA_FOLDER_OPEN "  Show the player Symbiote folder"))
         OpenExternal(bundledPlayerSymbiote().u8string());
     ui::Tooltip("To send it yourself, zip this folder");

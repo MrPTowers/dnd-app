@@ -111,7 +111,8 @@ void DrawAppearance(ToolContext& ctx) {
                    "supports Snap. Themed draws the app's own title bar instead; under WSL this can make clicks land "
                    "slightly below the mouse when the window isn't maximized.");
     ui::Tooltip("Off: reopen at the size and position you left it");
-    if (ImGui::Checkbox("Let tool windows be dragged outside the main window", &s.viewports)) saveSettings();
+    const float help = ImGui::CalcTextSize(ICON_FA_CIRCLE_QUESTION).x + ImGui::GetStyle().ItemSpacing.x;
+    if (ui::CheckboxWrapped("Let tool windows be dragged outside the main window", &s.viewports, help)) saveSettings();
     ImGui::SameLine();
     ui::HelpMarker("Popped-out tools and workspace tabs can become separate OS windows. Takes effect after a restart. "
                    "Not available when running as a Wayland window.");
