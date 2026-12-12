@@ -3,6 +3,7 @@
 #include "core/vault.h"
 
 #include <atomic>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -27,8 +28,21 @@ public:
     // Refresh as soon as possible (e.g. right after the app wrote a note).
     void refreshSoon() { refreshDue_ = 0.0; }
 
+    // The app wrote a file (from writeFileAtomic's observer, any thread): kept so a refresh that read the vault
+    // before the write can't bring the older text back (#453).
+    void noteWritten(const std::string& absolutePath, const std::string& content);
+
 private:
     void startWorker(bool fullOpen);
+    struct PendingWrite {
+        std::string text;
+        unsigned long long serial = 0;
+        bool applied = false; // put into index_ already
+    };
+    std::map<std::string, PendingWrite> pending_; // by vault-relative path, under mutex_
+    unsigned long long writeSerial_ = 0;          // under mutex_
+    unsigned long long workerSerial_ = 0;         // writeSerial_ when the running scan started
+    std::string watchedRoot_;                     // root_ as the observer sees it, under mutex_
 
     dnd::VaultIndex index_;
     std::string root_;

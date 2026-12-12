@@ -214,6 +214,23 @@ const VaultNote* VaultIndex::find(const std::string& path) const {
     return nullptr;
 }
 
+bool VaultIndex::setText(const std::string& path, const std::string& text) {
+    const auto it = texts_.find(path);
+    if (it == texts_.end()) return false;
+    it->second = text;
+    return true;
+}
+
+std::string VaultIndex::relativePath(const std::string& absolute) const {
+    if (root_.empty()) return "";
+    std::string a = absolute, r = root_;
+    std::replace(a.begin(), a.end(), '\\', '/');
+    std::replace(r.begin(), r.end(), '\\', '/');
+    while (!r.empty() && r.back() == '/') r.pop_back();
+    if (a.size() <= r.size() + 1 || a.compare(0, r.size(), r) != 0 || a[r.size()] != '/') return "";
+    return a.substr(r.size() + 1);
+}
+
 std::optional<std::string> VaultIndex::text(const std::string& path) const {
     const auto it = texts_.find(path);
     if (it == texts_.end()) return std::nullopt;

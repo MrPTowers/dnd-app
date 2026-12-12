@@ -4,6 +4,7 @@
 // including notes inside an Obsidian vault that Obsidian Sync may update at any time.
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -28,6 +29,9 @@ std::optional<std::string> readFile(const std::string& path);
 // see a half-written file, and a crash leaves either the old or the new version.
 // Creates missing parent directories.
 bool writeFileAtomic(const std::string& path, const std::string& content, std::string* error = nullptr);
+// Called after every successful writeFileAtomic with the path and the new content (from whichever thread wrote it),
+// so the vault index can keep the app's own writes (#453). nullptr to stop.
+void setFileWriteObserver(std::function<void(const std::string& path, const std::string& content)> observer);
 
 enum class SaveResult { Saved, Conflict, Error };
 
