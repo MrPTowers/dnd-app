@@ -33,6 +33,18 @@ const std::vector<FrameDef>& frames();
 const FrameDef* findFrame(const std::string& id);
 std::string framesJson(); // [{"id":..,"name":..}] for the page's picker
 
+// Bundled sheet backgrounds (#427): assets/backgrounds/<id>.jpg (sources and licenses in SOURCES.md), compiled in and
+// served to the page as bg-<id>.jpg.
+struct BackgroundDef {
+    const char* id;   // "tavern"
+    const char* name; // "Tavern"
+};
+const std::vector<BackgroundDef>& backgrounds();
+const BackgroundDef* findBackground(const std::string& id);
+std::string backgroundsJson(); // [{"id":..,"name":..}] for the page's picker
+// The JPEG bytes of a bundled background (nullptr when unknown).
+const unsigned char* backgroundImage(const std::string& id, unsigned long& size);
+
 // Colors as numbers.
 std::uint32_t mixColor(std::uint32_t a, std::uint32_t b, double t); // t = 0 -> a, 1 -> b
 double contrastRatio(std::uint32_t a, std::uint32_t b);             // WCAG: 1 .. 21

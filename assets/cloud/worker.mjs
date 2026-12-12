@@ -18,7 +18,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 34; // 34: frame styles in the sheet look; 33: the sheet look (theme and custom colors); 32: whispers are refused while the app is away; 31: 31: concentrationSaveDc after a hit, dismissConcentrationSave; 30: 30: party stash and giving items while the app is away (stashTake, stashPut, stashCoins, giveItem); 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 35; // 35: bundled sheet backgrounds (bg-<id>.jpg) and look.image; 34: frame styles in the sheet look; 33: the sheet look (theme and custom colors); 32: whispers are refused while the app is away; 31: 31: concentrationSaveDc after a hit, dismissConcentrationSave; 30: 30: party stash and giving items while the app is away (stashTake, stashPut, stashCoins, giveItem); 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -297,6 +297,12 @@ export class Party {
                           { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' } });
     }
     if (file === 'portraits.json') return text(this.portraits || '{}', 200, 'application/json');
+    const bg = /^bg-([a-z0-9-]{1,32})\.jpg$/.exec(file); // a bundled sheet background (#427), from the app
+    if (bg) {
+      const bytes = await this.storage.get('bg:' + bg[1]);
+      if (!bytes) return text('Not found', 404);
+      return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=86400' } });
+    }
     return text('Not found', 404);
   }
 
@@ -341,6 +347,16 @@ export class Party {
       else await this.storage.delete('builder');
       if (this.spellInfo) await this.storage.put('spellInfo', this.spellInfo);
       else await this.storage.delete('spellInfo');
+    }
+    // The bundled sheet backgrounds (#427), sent with the page: each stored as bytes under its own key (under the
+    // 128 KB a stored value may hold), and only when it changed.
+    if (body.backgrounds && typeof body.backgrounds === 'object') {
+      for (const [id, b64] of Object.entries(body.backgrounds)) {
+        if (!/^[a-z0-9-]{1,32}$/.test(id) || typeof b64 !== 'string' || b64.length > 140000) continue;
+        if ((await this.storage.get('bgsum:' + id)) === b64.length + ':' + b64.slice(-64)) continue;
+        await this.storage.put('bg:' + id, Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)));
+        await this.storage.put('bgsum:' + id, b64.length + ':' + b64.slice(-64));
+      }
     }
     if (body.portraits && typeof body.portraits === 'object') {
       this.portraits = JSON.stringify(body.portraits);
@@ -687,8 +703,10 @@ export function applyAction(c, a) {
       const color = x => typeof x === 'string' && (x === '' || /^#[0-9a-fA-F]{6}$/.test(x));
       if (typeof a.theme !== 'string' || !/^[a-z0-9-]{0,32}$/.test(a.theme) || !color(a.accent) || !color(a.background)) return false;
       if (a.frame !== undefined && (typeof a.frame !== 'string' || !/^[a-z0-9-]{0,32}$/.test(a.frame))) return false;
+      if (a.image !== undefined && (typeof a.image !== 'string' || !/^[a-z0-9-]{0,32}$/.test(a.image))) return false;
       const frame = a.frame !== undefined ? a.frame : (c.look && c.look.frame) || ''; // optional: the frame style (#426)
-      if (a.theme || a.accent || a.background || frame) c.look = { theme: a.theme, accent: a.accent, background: a.background, frame };
+      const image = a.image !== undefined ? a.image : (c.look && c.look.image) || ''; // optional: the background (#427)
+      if (a.theme || a.accent || a.background || frame || image) c.look = { theme: a.theme, accent: a.accent, background: a.background, frame, image };
       else delete c.look;
       return true;
     }

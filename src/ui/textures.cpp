@@ -1,6 +1,7 @@
 #include "ui/textures.h"
 
 #include "core/storage.h"
+#include "core/themes.h"
 
 #define GL_SILENCE_DEPRECATION
 #include <GLFW/glfw3.h> // OpenGL headers
@@ -29,10 +30,16 @@ std::unordered_map<std::string, CachedTexture>& cache() {
     return textures;
 }
 
+Texture uploadPixels(int w, int h, const std::string& rgba);
+
 Texture upload(const std::string& path) {
     int w = 0, h = 0;
     std::string rgba;
     if (!LoadImagePixels(path, w, h, rgba)) return {};
+    return uploadPixels(w, h, rgba);
+}
+
+Texture uploadPixels(int w, int h, const std::string& rgba) {
     const auto* pixels = reinterpret_cast<const unsigned char*>(rgba.data());
     GLuint id = 0;
     glGenTextures(1, &id);
@@ -63,6 +70,23 @@ bool LoadImagePixels(const std::string& path, int& width, int& height, std::stri
     else
         stbi_image_free(pixels);
     return true;
+}
+
+Texture BackgroundTexture(const std::string& id) {
+    static std::unordered_map<std::string, Texture> loaded; // the bundled pictures never change: decoded once
+    if (const auto it = loaded.find(id); it != loaded.end()) return it->second;
+    unsigned long size = 0;
+    const unsigned char* data = dnd::backgroundImage(id, size);
+    Texture t;
+    int w = 0, h = 0, channels = 0;
+    if (data) {
+        if (unsigned char* px = stbi_load_from_memory(data, static_cast<int>(size), &w, &h, &channels, 4)) {
+            t = uploadPixels(w, h, std::string(reinterpret_cast<const char*>(px), static_cast<std::size_t>(w) * h * 4));
+            stbi_image_free(px);
+        }
+    }
+    loaded[id] = t;
+    return t;
 }
 
 Texture LoadTexture(const std::string& path) {

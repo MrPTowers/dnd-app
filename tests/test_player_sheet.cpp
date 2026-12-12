@@ -142,6 +142,13 @@ TEST(player_sheet_requests) {
     CHECK(icon.status == 200 && icon.contentType == "image/png" && icon.body.compare(1, 3, "PNG") == 0 &&
           icon.body.size() > 1000);
     CHECK(dnd::playerPageIconBase64().compare(0, 4, "iVBO") == 0);
+    // The bundled sheet backgrounds (#427): bg-<id>.jpg, and the Worker's copy (base64 by id).
+    const auto bg = dnd::handlePlayerSiteRequest(request("GET", "/c/secret/bg-tavern.jpg"), "abcd2345", site, actions);
+    CHECK(bg.status == 200 && bg.contentType == "image/jpeg" && bg.body.size() > 1000 &&
+          static_cast<unsigned char>(bg.body[0]) == 0xff);
+    CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/secret/bg-nope.jpg"), "abcd2345", site, actions).status !=
+          200);
+    CHECK(nlohmann::json::parse(dnd::playerPageBackgroundsJson()).contains("tavern"));
     const std::string own =
         dnd::handlePlayerSiteRequest(request("GET", "/c/secret/live.json"), "abcd2345", site, actions).body;
     CHECK(

@@ -331,6 +331,7 @@ function numbers(c, d) {
 // and the html[data-theme] rules in style.css from its theme table when it serves the page.
 const THEMES = [/*@themes-json*/];
 const FRAMES = [/*@frames-json*/]; // the frame styles (#426): html.fr-<id> in style.css
+const BACKGROUNDS = [/*@backgrounds-json*/]; // the bundled backgrounds (#427): bg-<id>.jpg from the app or the worker
 let theme = '';
 try { theme = localStorage.getItem('theme') || ''; if (theme === 'dark') theme = 'charcoal'; } catch (e) {}
 function themeDef(id) { return THEMES.find(t => t.id === id) || (id === 'charcoal' ? { id, light: false } : id === 'light' ? { id, light: true } : null); }
@@ -364,6 +365,10 @@ function applyTheme() {
   root.classList.toggle('light', light); root.classList.toggle('dark', dark);
   [...root.classList].filter(k => k.startsWith('fr-')).forEach(k => root.classList.remove(k));
   if (look.frame && /^[a-z0-9-]+$/.test(look.frame)) root.classList.add('fr-' + look.frame);
+  // The background picture (#427): fixed behind the whole page, dimmed by the theme's background color.
+  const pic = look.image && /^[a-z0-9-]+$/.test(look.image) ? look.image : '';
+  root.classList.toggle('has-bg', !!pic);
+  if (pic) root.style.setProperty('--bgimg', 'url("bg-' + pic + '.jpg")'); else root.style.removeProperty('--bgimg');
 }
 function setTheme(t) { theme = t; try { localStorage.setItem('theme', t); } catch (e) {} applyTheme(); render(); }
 applyTheme();
@@ -384,6 +389,12 @@ function themeSwatches(current = theme, pick = 'setTheme', none = 'Auto') {
 // device (and show on the DM's sheet). Each change sends all three.
 let lookOpen = false;
 function sendLook(part) { const c = sheet.character; send(Object.assign({op:'look', theme:'', accent:'', background:'', frame:''}, c.look || {}, part)); }
+// The background picture tiles (#427): None, then each bundled picture as a small preview.
+function pictureTiles(current) {
+  const tile = (id, name) => '<button class="pictile' + (current === id ? ' on' : '') + '" title="' + esc(name) + '" onclick="sendLook({image:\'' + id + '\'})"' +
+    (id ? ' style="background-image:url(\'bg-' + id + '.jpg\')"' : '') + '><span class="fit">' + esc(name) + '</span></button>';
+  return '<div class="pictiles">' + tile('', 'None') + BACKGROUNDS.map(b => tile(b.id, b.name)).join('') + '</div>';
+}
 // The frame tiles: each a small box drawn in that frame.
 function frameTiles(current) {
   return '<div class="frametiles">' + FRAMES.map(f => '<button class="frametile card' + (f.id ? ' fr-' + f.id : '') + (current === f.id ? ' on' : '') + '" title="' + esc(f.name) + '" onclick="sendLook({frame:\'' + f.id + '\'})"><span class="fit">' + esc(f.name) + '</span></button>').join('') + '</div>';
@@ -397,6 +408,7 @@ function lookCard(c) {
   return '<div class="card look"><h2>Look</h2><p class="muted small">How ' + esc(c.name) + '\'s sheet looks, on any device and on the DM\'s screen.</p>' +
     (THEMES.length ? '<div class="muted small">Theme</div>' + themeSwatches(look.theme || '', 'pickLookTheme', 'My device\'s theme') : '') +
     (FRAMES.length ? '<div class="muted small">Frame</div>' + frameTiles(look.frame || '') : '') +
+    (BACKGROUNDS.length ? '<div class="muted small">Background picture</div>' + pictureTiles(look.image || '') : '') +
     color('accent', 'Accent', accent, !!look.accent) + color('background', 'Background', bg, !!look.background) +
     (low ? '<p class="warnline">The accent is hard to see on this background: pick a lighter or darker one.</p>' : '') + '</div>';
 }

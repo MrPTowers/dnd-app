@@ -1211,6 +1211,41 @@
     }
    ],
    "expect": null
+  },
+  {
+   "name": "look sets a background picture and keeps it",
+   "steps": [
+    {
+     "op": "look",
+     "theme": "",
+     "accent": "",
+     "background": "",
+     "image": "tavern"
+    },
+    {
+     "op": "look",
+     "theme": "forest",
+     "accent": "",
+     "background": ""
+    }
+   ],
+   "expect": {
+    "look.image": "tavern",
+    "look.theme": "forest"
+   }
+  },
+  {
+   "name": "look refuses a background that isn't an id",
+   "steps": [
+    {
+     "op": "look",
+     "theme": "",
+     "accent": "",
+     "background": "",
+     "image": "../x.jpg"
+    }
+   ],
+   "expect": null
   }
  ]
 }

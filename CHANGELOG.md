@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.53.4 - 2026-12-12
+
+- **Sheet backgrounds.** A character's look can now put a picture behind the whole sheet, like D&D Beyond's backdrops. It's fixed in place and dimmed by the theme's background color so everything stays readable.
+  - Ten pictures come with the app, all public-domain paintings and prints: Tavern (van Ostade), Forest (Shishkin), Dungeon (Piranesi), Stormy sea (Aivazovsky), Mountains (Bierstadt), City (Thomas Cole), Sea of fog (Caspar David Friedrich), Inferno (John Martin), Ruins (Friedrich) and Desert (Gérôme).
+  - Each was cropped to a landscape and saved small (100 KB at most). The source and license of each are in `assets/backgrounds/SOURCES.md`.
+  - Pick one under **Background picture** in the Look card (player page) or the sheet's palette button (DM); each tile is a preview. **None** takes it away.
+
+  The picture shows on that character's page, in the Symbiote, and on the DM's sheet for that character. The app serves the pictures to players itself, and sends them to the cloud page along with the page. Players' own uploads come next. (#427)
+
 ## 0.53.3 - 2026-12-11
 
 - **Frame styles.** A character's look can now give the sheet's boxes one of 12 frames:

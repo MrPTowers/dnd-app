@@ -29,6 +29,8 @@ const char* playerPageHtml();
 // view's "appName" (the campaign; "DnD Toolbox" without one). The Worker builds the same manifest.
 std::string playerPageIcon();
 std::string playerPageIconBase64(); // for the Worker, which serves it from storage
+// The bundled sheet backgrounds (#427) for the Worker: {"tavern": "<JPEG, base64>", ...}, sent with the page.
+std::string playerPageBackgroundsJson();
 std::string playerPageManifest(const std::string& viewJson);
 
 // A new secret for a player link: 16 letters and digits.

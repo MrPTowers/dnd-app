@@ -388,6 +388,15 @@ test('installable page: manifest named after the campaign, icon from the app (#3
   assert.deepEqual([...icon.body], [0x89, 0x50, 0x4e, 0x47]); // the test's Response keeps the body as given
 });
 
+test('bundled sheet backgrounds are stored and served (#427)', async () => {
+  assert.equal((await call('/c/tok1/bg-tavern.jpg')).status, 404);
+  await post('/api/push', { backgrounds: { tavern: btoa('\xff\xd8\xff'), '../x': btoa('no') } }, 'key123');
+  const bg = await call('/c/tok1/bg-tavern.jpg');
+  assert.equal(bg.headers.get('Content-Type'), 'image/jpeg');
+  assert.deepEqual([...bg.body], [0xff, 0xd8, 0xff]);
+  assert.equal((await call('/c/tok1/bg-x.jpg')).status, 404);
+});
+
 test('level-up data is kept for players', async () => {
   assert.deepEqual(await (await call('/c/tok1/levelup.json')).json(), { classes: [], spells: {} });
   await post('/api/push', { levelUp: { classes: [{ name: 'Mage', hitDie: 6 }], spells: {} } }, 'key123');
