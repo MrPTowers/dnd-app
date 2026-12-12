@@ -102,3 +102,36 @@ TEST(map_route_places_and_markers) {
     const auto mid = dnd::leafletMarkerPixel(*bounded, bounded->markers[0], 400, 200);
     CHECK(mid.x == 100 && mid.y == 100);
 }
+
+TEST(map_route_edit_leaflet_markers) {
+    const std::string note = "# Map\n```leaflet\nid: m\nimage: [[Sagar.png]]\nmarker: default, 100, 50, [[Ravenmoor]]\n"
+                             "bounds: [[0, 0], [1000, 2000]]\n```\nText after\n";
+    const auto map = dnd::findLeafletMaps(note).at(0);
+    // Round trip: pixel -> marker -> pixel.
+    const auto m = dnd::leafletMarkerAt(map, {400, 250}, 2000, 1000);
+    const auto back = dnd::leafletMarkerPixel(map, m, 2000, 1000);
+    CHECK(std::abs(back.x - 400) < 1e-6 && std::abs(back.y - 250) < 1e-6);
+    CHECK(m.lat == 750 && m.lng == 400);
+    dnd::LeafletMap::Marker named = m;
+    named.link = "Annabar";
+    const std::string edited = dnd::setLeafletMarkers(note, "Sagar.png", {map.markers[0], named});
+    CHECK(edited == "# Map\n```leaflet\nid: m\nimage: [[Sagar.png]]\nmarker: default, 100, 50, [[Ravenmoor]]\n"
+                    "marker: default, 750, 400, [[Annabar]]\nbounds: [[0, 0], [1000, 2000]]\n```\nText after\n");
+    const std::string none = dnd::setLeafletMarkers(note, "Sagar.png", {});
+    CHECK(none.find("marker:") == std::string::npos && none.find("bounds:") != std::string::npos);
+    CHECK(dnd::setLeafletMarkers(note, "Other.png", {}) == note);
+    CHECK(dnd::leafletMarkerLine({"default", 12.5, 3, ""}) == "marker: default, 12.5, 3");
+}
+
+TEST(map_route_set_map_block) {
+    const std::string note = "# My map\nMy own words.\n```dnd-map\nmap: Maps/S.png\nplace: A | 1.0,2.0\n```\nMore.\n";
+    auto places = dnd::findMapBlock(note);
+    CHECK(places.has_value());
+    if (!places) return;
+    places->places.push_back({"B", {5, 6}, "Bree"});
+    const std::string out = dnd::setMapBlock(note, *places);
+    CHECK(out ==
+          "# My map\nMy own words.\n```dnd-map\nmap: Maps/S.png\nplace: A | 1.0,2.0\nplace: B | 5.0,6.0 | Bree\n```\n"
+          "More.\n");
+    CHECK(dnd::setMapBlock("no block\n", *places) == "no block\n");
+}

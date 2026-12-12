@@ -63,6 +63,15 @@ MapPoint leafletMarkerPixel(const LeafletMap& map, const LeafletMap::Marker& mar
 std::optional<LeafletMap> parseLeafletBlock(const std::string& code);
 // Every leaflet block with an image in a note's markdown.
 std::vector<LeafletMap> findLeafletMaps(const std::string& markdown);
+// The marker (latitude and longitude) at an image pixel: the reverse of leafletMarkerPixel (#448).
+LeafletMap::Marker leafletMarkerAt(const LeafletMap& map, MapPoint pixel, double imageW, double imageH);
+// "marker: default, 120.5, 300, [[Ravenmoor]]"
+std::string leafletMarkerLine(const LeafletMap::Marker& marker);
+// The note with the marker lines of the leaflet block showing `image` replaced by `markers` (#448): the new lines go
+// where the first marker line was, else at the end of the block. Other lines and blocks are kept as written.
+// Unchanged when the note has no such block.
+std::string setLeafletMarkers(const std::string& markdown, const std::string& image,
+                              const std::vector<LeafletMap::Marker>& markers);
 
 // A route saved in a vault note, inside a ```dnd-route block:
 //   name: Pass to Ravenmoor
@@ -114,6 +123,8 @@ struct MapPlaces {
 std::string serializeMapBlock(const MapPlaces& places);
 std::optional<MapPlaces> parseMapBlock(const std::string& code);
 std::optional<MapPlaces> findMapBlock(const std::string& markdown);
+// The note with its ```dnd-map block's content replaced (#448); everything else kept. Unchanged without a block.
+std::string setMapBlock(const std::string& markdown, const MapPlaces& places);
 // The map note: frontmatter (tags), the map embedded, a list of its places and the block.
 std::string mapNoteText(const MapPlaces& places);
 

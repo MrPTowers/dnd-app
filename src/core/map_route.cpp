@@ -166,6 +166,81 @@ std::vector<LeafletMap> findLeafletMaps(const std::string& markdown) {
     return maps;
 }
 
+LeafletMap::Marker leafletMarkerAt(const LeafletMap& map, MapPoint pixel, double imageW, double imageH) {
+    const double lat0 = map.hasBounds ? map.bounds[0] : 0, lng0 = map.hasBounds ? map.bounds[1] : 0;
+    const double lat1 = map.hasBounds ? map.bounds[2] : imageH, lng1 = map.hasBounds ? map.bounds[3] : imageW;
+    LeafletMap::Marker m;
+    m.type = "default";
+    const double fx = imageW > 0 ? pixel.x / imageW : 0, fy = imageH > 0 ? 1.0 - pixel.y / imageH : 0;
+    m.lng = lng0 + fx * (lng1 - lng0);
+    m.lat = lat0 + fy * (lat1 - lat0);
+    return m;
+}
+
+std::string leafletMarkerLine(const LeafletMap::Marker& marker) {
+    auto number = [](double v) {
+        char buffer[32];
+        std::snprintf(buffer, sizeof(buffer), "%.2f", v);
+        std::string text = buffer;
+        while (text.find('.') != std::string::npos && (text.back() == '0' || text.back() == '.')) {
+            const bool dot = text.back() == '.';
+            text.pop_back();
+            if (dot) break;
+        }
+        return text;
+    };
+    return "marker: " + (marker.type.empty() ? std::string("default") : marker.type) + ", " + number(marker.lat) +
+           ", " + number(marker.lng) + (marker.link.empty() ? "" : ", [[" + marker.link + "]]");
+}
+
+std::string setLeafletMarkers(const std::string& markdown, const std::string& image,
+                              const std::vector<LeafletMap::Marker>& markers) {
+    std::vector<std::string> lines;
+    {
+        std::size_t start = 0;
+        while (start <= markdown.size()) {
+            std::size_t end = markdown.find('\n', start);
+            if (end == std::string::npos) end = markdown.size();
+            lines.push_back(markdown.substr(start, end - start));
+            start = end + 1;
+        }
+    }
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const std::string t = trim(lines[i]);
+        if (t.rfind("```leaflet", 0) != 0 && t.rfind("~~~leaflet", 0) != 0) continue;
+        std::size_t close = i + 1;
+        std::string block;
+        while (close < lines.size() && trim(lines[close]).rfind("```", 0) != 0 &&
+               trim(lines[close]).rfind("~~~", 0) != 0)
+            block += lines[close++] + "\n";
+        const auto map = parseLeafletBlock(block);
+        if (!map || map->image != image || close >= lines.size()) {
+            i = close;
+            continue;
+        }
+        std::vector<std::string> out(lines.begin(), lines.begin() + static_cast<std::ptrdiff_t>(i) + 1);
+        bool placed = false;
+        auto place = [&] {
+            for (const auto& m : markers) out.push_back(leafletMarkerLine(m));
+            placed = true;
+        };
+        for (std::size_t j = i + 1; j < close; ++j) {
+            const std::string key = toLower(trim(lines[j].substr(0, lines[j].find(':'))));
+            if (key == "marker") {
+                if (!placed) place();
+                continue;
+            }
+            out.push_back(lines[j]);
+        }
+        if (!placed) place();
+        out.insert(out.end(), lines.begin() + static_cast<std::ptrdiff_t>(close), lines.end());
+        std::string text;
+        for (std::size_t j = 0; j < out.size(); ++j) text += out[j] + (j + 1 < out.size() ? "\n" : "");
+        return text;
+    }
+    return markdown;
+}
+
 std::map<std::string, MapScale> parseMapScales(std::istream& in) {
     std::map<std::string, MapScale> scales;
     std::string line;
@@ -431,6 +506,31 @@ std::optional<MapPlaces> findMapBlock(const std::string& markdown) {
     if (body == std::string::npos) return std::nullopt;
     const auto end = markdown.find("```", body);
     return parseMapBlock(markdown.substr(body + 1, end == std::string::npos ? std::string::npos : end - body - 1));
+}
+
+std::string setMapBlock(const std::string& markdown, const MapPlaces& places) {
+    std::size_t at = 0;
+    while (at < markdown.size()) {
+        const std::size_t end = markdown.find('\n', at);
+        const std::string line = trim(markdown.substr(at, end == std::string::npos ? std::string::npos : end - at));
+        if (end == std::string::npos) break;
+        if (line.rfind("```dnd-map", 0) == 0) {
+            const std::size_t bodyStart = end + 1;
+            std::size_t close = bodyStart;
+            while (close < markdown.size()) {
+                const std::size_t e = markdown.find('\n', close);
+                const std::string l =
+                    trim(markdown.substr(close, e == std::string::npos ? std::string::npos : e - close));
+                if (l.rfind("```", 0) == 0) break;
+                if (e == std::string::npos) return markdown; // never closed
+                close = e + 1;
+            }
+            if (close >= markdown.size()) return markdown;
+            return markdown.substr(0, bodyStart) + serializeMapBlock(places) + markdown.substr(close);
+        }
+        at = end + 1;
+    }
+    return markdown;
 }
 
 std::string mapNoteText(const MapPlaces& places) {
