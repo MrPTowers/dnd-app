@@ -11,6 +11,7 @@
 #include "core/log.h"
 #include "core/own_background.h"
 #include "core/process.h"
+#include "core/reports.h"
 #include "core/statblock.h"
 #include "core/text.h"
 #include "ui/app_state.h"
@@ -881,6 +882,11 @@ void CharactersTick() {
         if (it == s.characters.end()) continue;
         dnd::Character& c = *it;
         const auto index = static_cast<std::size_t>(it - s.characters.begin());
+        // A problem report (#461): filed for the DM, the sheet stays as it is.
+        if (dnd::isReportAction(action.body)) {
+            SavePlayerReport(c.name, action.body);
+            continue;
+        }
         // Whispers (#391): private, so never in the party feed; the DM gets a toast and the inbox's badge.
         if (dnd::isWhisperAction(action.body)) {
             if (!campaigns().active()) continue;

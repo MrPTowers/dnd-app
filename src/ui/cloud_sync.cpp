@@ -10,6 +10,7 @@
 #include "core/log.h"
 #include "core/own_background.h"
 #include "core/player_sheet.h"
+#include "core/reports.h"
 #include "core/storage.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
@@ -218,13 +219,14 @@ void pullLoop(const std::shared_ptr<Sync>& s) {
         // A player's own background picture (#428) waits in the Worker by its upload id: fetch it into the action.
         if (actions)
             for (auto& a : *actions) {
-                if (a.seq <= after || !dnd::isLookUploadAction(a.body)) continue;
+                if (a.seq <= after || !(dnd::isLookUploadAction(a.body) || dnd::isReportAction(a.body))) continue;
                 json body = json::parse(a.body, nullptr, false);
                 if (!body.is_object() || !body.contains("upload")) continue;
                 const auto u = post(*s, "api/upload", json{{"upload", body["upload"]}}.dump(), 60);
                 const json got = u.status == 200 ? json::parse(u.body, nullptr, false) : json();
                 if (got.is_object() && got.contains("data") && got["data"].is_string())
-                    body["data"] = "data:image/jpeg;base64," + got["data"].get<std::string>();
+                    body[dnd::isReportAction(a.body) ? "picture" : "data"] =
+                        "data:image/jpeg;base64," + got["data"].get<std::string>(); // a report's picture (#461)
                 a.body = body.dump();
             }
         if (!actions) {

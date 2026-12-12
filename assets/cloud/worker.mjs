@@ -19,7 +19,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 36; // 36: players' own background pictures (lookUpload, api/upload, stored in pieces); 35: bundled sheet backgrounds (bg-<id>.jpg) and look.image; 34: frame styles in the sheet look; 33: the sheet look (theme and custom colors); 32: whispers are refused while the app is away; 31: 31: concentrationSaveDc after a hit, dismissConcentrationSave; 30: 30: party stash and giving items while the app is away (stashTake, stashPut, stashCoins, giveItem); 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 37; // 37: problem reports (op report, kept for the app, its picture in pieces like lookUpload); 36: players' own background pictures (lookUpload, api/upload, stored in pieces); 35: bundled sheet backgrounds (bg-<id>.jpg) and look.image; 34: frame styles in the sheet look; 33: the sheet look (theme and custom colors); 32: whispers are refused while the app is away; 31: 31: concentrationSaveDc after a hit, dismissConcentrationSave; 30: 30: party stash and giving items while the app is away (stashTake, stashPut, stashCoins, giveItem); 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -514,7 +514,7 @@ export class Party {
     if (this.appOnline()) return;
     let any = false;
     for (const e of this.data.log)
-      if (!e.offline && !e.fetched && e.token) { // join requests (no token) just wait for the DM
+      if (!e.offline && !e.fetched && e.token && !e.body.startsWith('{"op":"report"')) { // join requests (no token) and reports just wait for the DM
         const member = this.data.members.find(x => x.token === e.token && x.owner);
         if (member) this.applyOffline(e, JSON.parse(e.body), member);
         e.offline = true;
@@ -577,6 +577,25 @@ export class Party {
       const upload = 'u' + (d.seq + 1);
       await this.putPieces('up:' + upload, Uint8Array.from(atob(m[1]), ch => ch.charCodeAt(0)));
       a = { op: 'lookUpload', upload };
+    }
+    // A problem report (#461): only kept for the app (also while it's away), never applied to the sheet; its
+    // picture waits in pieces like a background picture.
+    if (a.op === 'report') {
+      const note = String(a.note || '').slice(0, 2000);
+      if (!note.trim()) return json({ ok: false, error: 'Say what happened first.' });
+      const report = { op: 'report', note, view: String(a.view || '').slice(0, 100), device: String(a.device || '').slice(0, 300) };
+      const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(a.picture || ''));
+      if (m && m[1].length <= 2800000) {
+        report.upload = 'u' + (d.seq + 1);
+        await this.putPieces('up:' + report.upload, Uint8Array.from(atob(m[1]), ch => ch.charCodeAt(0)));
+      }
+      const entry = { seq: d.seq + 1, token, body: JSON.stringify(report), offline: false, rolled: '', fetched: false };
+      d.seq = entry.seq;
+      d.log.push(entry);
+      if (d.log.length > 2000) d.log.splice(0, d.log.length - 2000);
+      await this.save();
+      for (const wake of this.appWaiters.splice(0)) wake();
+      return json(reply);
     }
     if (away && (a.op === 'roll' || a.op === 'addRoll')) { // with the app here, its own roller decides
       const error = rollError(String(a.formula || ''));

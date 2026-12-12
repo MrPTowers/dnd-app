@@ -400,3 +400,13 @@ label.c { display:inline-flex; gap:4px; align-items:center; margin:4px 8px 4px 0
    tooltip (fitTitles() sets it); prose wraps between words; flex and grid children may shrink. */
 .fit { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 body { overflow-wrap:break-word; }
+
+/* Report a problem (#461) */
+#reportFoot { text-align:center; margin:16px 0 72px; }
+.linkish { background:none; border:none; color:var(--muted); text-decoration:underline; cursor:pointer; font:inherit; font-size:.85em; }
+#reportBox { max-width:min(480px, 92vw); width:100%; background:var(--surface); color:var(--text); border:1px solid var(--frame); border-radius:8px; }
+#reportBox::backdrop { background:rgba(0,0,0,.55); }
+#reportBox textarea { width:100%; box-sizing:border-box; }
+#reportBox label { display:block; margin:8px 0; overflow-wrap:anywhere; }
+#reportBox input[type=file] { max-width:100%; }
+.report-buttons { text-align:right; }

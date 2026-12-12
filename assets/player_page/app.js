@@ -424,6 +424,7 @@ setInterval(() => { if (pending && !busy()) { pending = false; render(); } }, 30
 poll();
 function render() {
   applyTheme(); // the shown character's look (#425)
+  showReportFoot();
   if (shown === '#campaign') {
     if (!(view && view.campaign && view.campaign.name)) { shown = ''; return render(); }
     sheet = null; own = false; document.title = view.campaign.name;
@@ -505,3 +506,41 @@ function render() {
   renderFeed(); renderDice();
 }
 function setTab(id) { tab = id; try { localStorage.setItem('tab', id); } catch (e) {} render(); }
+
+// Report a problem (#461): a note (with an optional picture, the tab and the device) for the DM's app, which keeps it
+// in Settings > Problem reports. Not a live action: while the DM's app can't be reached, it waits in the queue.
+function reportDevice() {
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const system = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+  return browser + (system ? ' on ' + system : '') + (inSymbiote ? ' (TaleSpire)' : '') + ', ' + innerWidth + 'x' + innerHeight + ' @' + (devicePixelRatio || 1) + 'x';
+}
+function reportView() { return (shown || '#sheet').replace('#', '') + (shown && shown !== '#sheet' ? '' : ' / ' + tab); }
+function openReport() {
+  const box = document.getElementById('reportBox');
+  document.getElementById('reportDevice').textContent = reportView() + ' · ' + reportDevice();
+  box.showModal();
+}
+async function sendReport(e) {
+  e.preventDefault();
+  const box = document.getElementById('reportBox'), note = document.getElementById('reportNote').value.trim();
+  if (!note) return false;
+  const action = {op:'report', note, view: reportView(), device: reportDevice()};
+  const file = document.getElementById('reportPicture').files[0];
+  if (file) try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = URL.createObjectURL(file); });
+    const scale = Math.min(1, 1600 / img.naturalWidth, 1600 / img.naturalHeight);
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.naturalWidth * scale)); cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    URL.revokeObjectURL(img.src);
+    for (const q of [0.8, 0.6, 0.45]) { action.picture = cv.toDataURL('image/jpeg', q); if (action.picture.length < 2700000) break; }
+    if (action.picture.length >= 2700000) delete action.picture;
+  } catch (err) { /* sent without the picture */ }
+  await send(action);
+  box.close();
+  document.getElementById('reportNote').value = ''; document.getElementById('reportPicture').value = '';
+  showError('Thanks! Your report went to the DM.');
+  return false;
+}
+function showReportFoot() { const f = document.getElementById('reportFoot'); if (f) f.hidden = !own; }

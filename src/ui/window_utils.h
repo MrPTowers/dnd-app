@@ -86,5 +86,7 @@ std::string WindowSystemName();
 
 // Writes the current framebuffer to a PNG file. Returns false on failure.
 bool SaveFramebufferPng(GLFWwindow* window, const std::string& path);
+// After a frame is drawn: takes the picture for a problem report when one was asked for (#461).
+void CaptureProblemReportPicture(GLFWwindow* window);
 
 } // namespace MyApp

@@ -525,6 +525,7 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
              [&app, id] { goTo(app, id); }});
     }
     commands.push_back({"Open settings", ShortcutLabel("settings"), [&app] { goTo(app, "settings"); }});
+    commands.push_back({"Report a problem", "", [&app] { OpenProblemReport(app.current); }});
     const char* difficulties[] = {"Easy", "Average", "Moderate", "Hard", "Very Hard", "Impossible"};
     for (int i = 0; i < 6; ++i)
         commands.push_back({std::string("Roll ") + difficulties[i] + " DC", "", [&ctx, &app, i] {
@@ -728,6 +729,7 @@ void RenderUI() {
         Toast("Removed Goblin 2", ToastKind::Info, [] {});
         Toast("Couldn't open data/list.txt", ToastKind::Error);
     }
+    DrawProblemReportWindow();
     DrawToasts();
     AutosaveTick();
     recordPlace(app);

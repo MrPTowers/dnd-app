@@ -1246,6 +1246,17 @@
     }
    ],
    "expect": null
+  },
+  {
+   "name": "a problem report (#461) is filed by the app, never applied to the sheet",
+   "steps": [
+    {
+     "op": "report",
+     "note": "The HP bar went blank",
+     "view": "Actions"
+    }
+   ],
+   "expect": null
   }
  ]
 }

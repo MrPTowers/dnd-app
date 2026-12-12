@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.22 - 2026-12-12
+
+- **Report a problem.** Players and the DM can now send a problem report. Reports are kept in a new **Problem reports** card in Settings until deleted. Each one can open a GitHub issue with its text filled in, copy its text, or show its picture. Players don't need a GitHub account.
+  - **On the player page** (and so in the player Symbiote), a "Report a problem" link at the foot of the page opens a short form: what happened, an optional picture, plus the tab and the device and browser, added by themselves. A report goes through the network or the internet link like any action. It reaches the app even if the app was closed when it was sent: it's kept until the app is back, and its picture waits in pieces like a background picture. The app shows a toast when one arrives.
+  - **In the app**, "Report a problem" is in the command palette (Ctrl+K) and in the new card. It saves a picture of the window and the app's last 200 log lines (both can be left out), with the page and the version.
+  - Reports never change a sheet. The worker (version 37) and the shared action rules know them. (#461)
+
 ## 0.55.21 - 2026-12-12
 
 - **Test builds.** Settings > About has a new **Test builds** switch, off by default. With it on, the updater also offers release candidates (`1.0.0-rc.1`, `rc.2`...), published as GitHub pre-releases. With it off, they're skipped, and the next update is the next full release. A test build says so in About.

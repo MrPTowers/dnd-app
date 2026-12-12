@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.55.21 LANGUAGES CXX)
+project(DND-App VERSION 0.55.22 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3, or 1.0.0-rc.1 for a release
 # candidate (#460: a GitHub pre-release, offered only with Settings > About > Test builds).
@@ -85,6 +85,7 @@ add_library(dnd_core STATIC
     src/core/calendar_agenda.cpp
     src/core/vault_health.cpp
     src/core/settlements.cpp
+    src/core/reports.cpp
     src/core/own_background.cpp
     src/core/new_campaign.cpp
     src/core/themes.cpp
@@ -253,6 +254,7 @@ if(DND_BUILD_APP)
         src/ui/home_page.cpp
         src/ui/settings_page.cpp
     src/ui/settings_health.cpp
+    src/ui/reports_ui.cpp
     src/ui/undo.cpp
         src/ui/widgets.cpp
         src/ui/toast.cpp
@@ -430,6 +432,7 @@ if(DND_BUILD_TESTS)
         tests/test_calendar_agenda.cpp
     tests/test_vault_health.cpp
     tests/test_settlements.cpp
+    tests/test_reports.cpp
         tests/test_own_background.cpp
         tests/test_new_campaign.cpp
         tests/test_themes.cpp
