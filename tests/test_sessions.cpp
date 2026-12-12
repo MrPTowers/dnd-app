@@ -32,6 +32,14 @@ TEST(sessions_list_guess_folder) {
     CHECK(dnd::listSessions(vault, "").size() == 3);
     CHECK(dnd::guessSessionGroup(vault) == "TT");
     CHECK(dnd::sessionFolder(vault) == "Session notes");
+    // A campaign's new session notes stay inside it (#466).
+    CHECK(dnd::sessionFolderFor(vault, "Campaigns/New") == "Campaigns/New/Sessions");
+    CHECK(dnd::sessionFolderFor(vault, "") == "Session notes");
+    fs::create_directories(root + "/Campaigns/Old/Log");
+    dnd::writeFileAtomic(root + "/Campaigns/Old/Log/s1.md", "---\nsession: 1\ntags:\n  - dnd/session\n---\n");
+    vault.refresh();
+    CHECK(dnd::sessionFolderFor(vault, "Campaigns/Old") == "Campaigns/Old/Log");
+    CHECK(dnd::sessionFolderFor(vault, "Campaigns/Ol") == "Campaigns/Ol/Sessions"); // not a prefix match
     fs::remove_all(root);
 }
 

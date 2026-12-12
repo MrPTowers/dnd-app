@@ -46,6 +46,9 @@ std::string guessSessionGroup(const VaultIndex& vault);
 
 // Folder holding most session notes, or "Session notes" if there are none yet.
 std::string sessionFolder(const VaultIndex& vault);
+// Where a campaign's new session notes go (#466): the folder inside `campaignFolder` holding most of its session
+// notes, else "<campaignFolder>/Sessions" (never a folder outside the campaign). sessionFolder() when no campaign.
+std::string sessionFolderFor(const VaultIndex& vault, const std::string& campaignFolder);
 
 // Replaces the "**Next:** ..." navigation line with a link to `nextTitle`. Unchanged text if
 // there is no such line.
