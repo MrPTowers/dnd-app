@@ -331,12 +331,20 @@ void DrawWorldPage(ToolContext& ctx) {
     WorldPageState& s = state();
     DrawRouteWindow(ctx, s);
     if (!ImGui::BeginTabBar("##world_tabs")) return;
-    if (ImGui::BeginTabItem(ICON_FA_DICE "  Tools")) {
+    const bool iconsOnly =
+        !ui::TabNamesFit({ICON_FA_DICE "  Tools", ICON_FA_MAP "  Maps", ICON_FA_TIMELINE "  Timeline"});
+    const bool showTimeline = TakeWorldTimelineRequest(); // from the Campaign page's strip
+    if (ui::TabItem(ICON_FA_DICE, "Tools", "tools", iconsOnly)) {
         DrawWorldTools(ctx, s);
         ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem(ICON_FA_MAP "  Maps")) {
+    if (ui::TabItem(ICON_FA_MAP, "Maps", "maps", iconsOnly)) {
         DrawWorldMaps(ctx);
+        ImGui::EndTabItem();
+    }
+    if (ui::TabItem(ICON_FA_TIMELINE, "Timeline", "timeline", iconsOnly,
+                    showTimeline ? ImGuiTabItemFlags_SetSelected : 0)) {
+        DrawWorldTimeline(ctx); // the world's history (#399), its own tab (#435)
         ImGui::EndTabItem();
     }
     ImGui::EndTabBar();

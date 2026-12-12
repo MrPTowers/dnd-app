@@ -277,8 +277,13 @@ std::string WorldCalendarPath();
 dnd::GameTime CampaignGameTime();
 // The world's Timeline note: a note called "Timeline" beside the calendar note, else anywhere ("" = none).
 std::string WorldTimelinePath();
-// The world timeline (#399): an overview strip and a vertical rail, from the Timeline note (Campaign page).
+// The world timeline (#399): an overview strip and a vertical rail, from the Timeline note (World page tab, #435).
 void DrawWorldTimeline(ToolContext& ctx);
+// The Campaign page's timeline card: the overview strip; a date or "Open timeline" goes to the World tab (#435).
+void DrawCampaignTimelineStrip(ToolContext& ctx);
+// True once after the Campaign strip asked for the World page's Timeline tab.
+bool TakeWorldTimelineRequest();
+void RequestWorldTimeline(); // shows the World page's Timeline tab next time it's drawn
 // "Add to timeline" (#400): a button and its popup, writing what happened under today's in-game date in the
 // Timeline note (in the party's group), Session page.
 void DrawAddToTimeline();

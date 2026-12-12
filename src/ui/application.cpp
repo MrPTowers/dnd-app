@@ -63,8 +63,8 @@ AppState& state() {
              "Tonight: session note, prep, planned NPCs and places, encounters, hooks and the timer", DrawSessionPage,
              true},
             {"notes", ICON_FA_NOTE_STICKY, "Notes", "Browse, search and read your Obsidian vault", DrawNotesPage, true},
-            {"world", ICON_FA_EARTH_AMERICAS, "World", "Random encounters, weather, names, hooks, travel and calendar",
-             DrawWorldPage},
+            {"world", ICON_FA_EARTH_AMERICAS, "World",
+             "Random encounters, weather, travel, calendar, maps and the world timeline", DrawWorldPage},
             {"tables", ICON_FA_TABLE_LIST, "Tables", "Roll on your vault tables, 5etools tables and tables you make",
              DrawTablesPage},
             {"reference", ICON_FA_BOOK, "Reference", "Spells, items, monsters, rules and character options",
@@ -555,6 +555,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "toasts") demoToastsFrame() = 30; // the style guide's toasts, for screenshots
     if (options.show.rfind("tab:", 0) == 0) OpenSheetTab(options.show.substr(4));
     if (options.show == "sheet-look") SheetLookToOpen() = true;
+    if (options.show == "timeline") RequestWorldTimeline();
     if (options.show.rfind("handout:", 0) == 0) ShowHandout(options.show.substr(8));
     if (options.show.rfind("ref:", 0) == 0) OpenReferenceLink(options.show.substr(4));
     if (options.show.rfind("homebrew", 0) == 0)
