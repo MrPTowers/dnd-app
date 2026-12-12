@@ -252,6 +252,13 @@ void DrawSettingsCards(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
 
+    const int reports = ProblemReportCount();
+    const std::string reportsTitle = reports ? "Problem reports (" + std::to_string(reports) + ")" : "Problem reports";
+    ui::BeginCard("reports", reportsTitle.c_str(), ICON_FA_BUG);
+    DrawProblemReports();
+    ui::EndCard();
+    ImGui::Spacing();
+
     ui::BeginCard("shortcuts", "Keyboard shortcuts", ICON_FA_KEYBOARD);
     DrawShortcutSettings();
     ui::EndCard();

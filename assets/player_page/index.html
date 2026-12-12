@@ -9,6 +9,15 @@
 /*@include style.css*/
 </style></head>
 <body><main id="app"><p class="muted">Loading...</p></main>
+<p id="reportFoot" hidden><button class="linkish" onclick="openReport()">Report a problem</button></p>
+<dialog id="reportBox"><form method="dialog" onsubmit="return sendReport(event)">
+<h3>Report a problem</h3>
+<p class="muted small">What happened, and what did you expect? It goes to the DM's app.</p>
+<textarea id="reportNote" rows="5" maxlength="2000" required></textarea>
+<label class="small">A picture (optional) <input type="file" id="reportPicture" accept="image/*"></label>
+<p class="muted small fit" id="reportDevice"></p>
+<p class="report-buttons"><button type="button" onclick="this.closest('dialog').close()">Cancel</button> <button type="submit" class="primary">Send</button></p>
+</form></dialog>
 <div id="rolls" onclick="toggleFeed(true)"></div>
 <div id="notice" role="alert" title="Dismiss" onclick="this.textContent=''"></div>
 <button id="feedBtn" onclick="toggleFeed(true)">Rolls</button>

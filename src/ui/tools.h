@@ -215,6 +215,12 @@ void DrawDataSettings(ToolContext& ctx);
 void DrawVaultSettings(ToolContext& ctx);
 // Settings > Vault health (#450).
 void DrawVaultHealth(ToolContext& ctx);
+// Problem reports (#461, ui/reports_ui.cpp).
+void SavePlayerReport(const std::string& character, const std::string& actionJson);
+void OpenProblemReport(const std::string& view); // captures the window, then opens "Report a problem"
+void DrawProblemReportWindow();                  // once a frame, by the shell
+int ProblemReportCount();
+void DrawProblemReports(); // the Settings card
 void DrawHomebrewSettings(ToolContext& ctx);
 
 // The world's own homebrew file (homebrew_page.cpp).

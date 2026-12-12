@@ -321,6 +321,7 @@ int main(int argc, char** argv) {
             glfwMakeContextCurrent(backup_current_context);
         }
 
+        MyApp::CaptureProblemReportPicture(window);
         if (screenshot && frame > 0 && frame % 40 == 0 && static_cast<std::size_t>(frame / 40) <= cl.switchTo.size())
             MyApp::campaigns().open(cl.switchTo[static_cast<std::size_t>(frame / 40) - 1], true);
         if (screenshot && ++frame >= cl.frames) {

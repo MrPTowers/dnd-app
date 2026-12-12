@@ -587,6 +587,24 @@ test("a player's own background picture goes to the app in pieces and is served 
   assert.ok(!(await (await call('/c/tok1/portraits.json')).text()).includes('#bg:'));
 });
 
+test('a problem report is kept for the app, also while it is away, with its picture in pieces (#461)', async () => {
+  const party = objects.get('campaign1234');
+  party.appSeen = 0; // away: reports still go through
+  assert.match((await (await post('/c/tok1/action', { op: 'report', note: '  ' })).json()).error, /Say what happened/);
+  const sheetBefore = JSON.stringify((await (await call('/c/tok1/live.json')).json()).sheets);
+  const r = await (await post('/c/tok1/action', { op: 'report', note: 'Blank HP', view: 'Actions', device: 'Safari',
+    picture: 'data:image/jpeg;base64,/9j/AAEC' })).json();
+  assert.equal(r.ok, true);
+  assert.equal(JSON.stringify((await (await call('/c/tok1/live.json')).json()).sheets), sheetBefore); // untouched
+  party.appSeen = Date.now();
+  const pulled = await (await post('/api/pull', { ack: 0 }, 'key123')).json();
+  const entry = pulled.actions.find(x => JSON.parse(x.body).op === 'report');
+  const body = JSON.parse(entry.body);
+  assert.equal(body.note, 'Blank HP');
+  assert.ok(!entry.offline && /^u\d+$/.test(body.upload) && !('picture' in body));
+  assert.equal((await (await post('/api/upload', { upload: body.upload }, 'key123')).json()).data, '/9j/AAEC');
+});
+
 // The player actions shared with the app's tests (tests/fixtures/player_actions.json, run by dnd_tests too): the
 // worker's applyAction must do what core applyPlayerAction does (#324).
 test('player actions match the app (shared fixture)', async () => {
