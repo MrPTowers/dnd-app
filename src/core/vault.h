@@ -100,4 +100,10 @@ private:
     int generation_ = 0;
 };
 
+// Templates and folders that go together (#451), matched by the template's first tag ("Template, Settlement" is
+// tagged settlement): the template for notes in a folder (the tag most of its notes carry) and the folder that
+// holds the most notes with a template's tag. "" when nothing fits.
+std::string templateForFolder(const VaultIndex& vault, const std::string& folder);
+std::string folderForTemplate(const VaultIndex& vault, const std::string& templatePath);
+
 } // namespace dnd

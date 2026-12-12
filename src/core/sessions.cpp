@@ -1,6 +1,7 @@
 #include "core/sessions.h"
 
 #include "core/note.h"
+#include "core/statblock.h"
 #include "core/storage.h"
 #include "core/text.h"
 
@@ -90,6 +91,41 @@ std::string newSessionNoteText(const std::string& date, const std::string& group
     return text;
 }
 
+std::optional<std::string> vaultTemplate(const VaultIndex& vault, const std::string& type) {
+    const std::string name = "Template, " + type;
+    for (const auto& n : vault.notes())
+        if (inTemplates(n) && equalsIgnoreCase(n.title, name))
+            if (auto text = vault.text(n.path)) return text;
+    return std::nullopt;
+}
+
+std::string sessionNoteFromTemplate(const std::string& templateText, const std::string& date, const std::string& group,
+                                    int number, const std::string& previousTitle) {
+    Note note = Note::parse(applyTemplate(templateText, date, date));
+    note.set("date", date);
+    note.set("group", group);
+    note.set("session", std::to_string(number));
+    auto tags = note.getList("tags");
+    if (std::none_of(tags.begin(), tags.end(), [](const std::string& t) { return equalsIgnoreCase(t, kSessionTag); }))
+        tags.push_back(kSessionTag);
+    note.setList("tags", tags);
+    const std::string previous = previousTitle.empty() ? "N/A" : "[[" + previousTitle + "]]";
+    std::vector<std::string> lines = splitLines(note.body);
+    bool found = false;
+    for (auto& line : lines) {
+        const auto pos = line.find("**Previous:**");
+        if (pos == std::string::npos) continue;
+        line = line.substr(0, pos) + "**Previous:** " + previous;
+        found = true;
+        break;
+    }
+    std::string body;
+    if (!found) body = "\n> [!abstract] Navigation\n> **Previous:** " + previous + "\n> **Next:** N/A\n";
+    for (const auto& l : lines) body += l + "\n";
+    note.body = body;
+    return note.serialize();
+}
+
 std::string setNextLink(const std::string& noteText, const std::string& nextTitle) {
     std::vector<std::string> lines = splitLines(noteText);
     bool changed = false;
@@ -159,8 +195,12 @@ std::optional<CreatedSession> createSessionNote(const VaultIndex& vault, const s
     const int number = previous ? previous->number + 1 : 1;
     CreatedSession created;
     created.note = {rel, date, date, group, number};
+    const std::string previousTitle = previous ? previous->title : "";
+    const auto tpl = vaultTemplate(vault, "Session");
     if (!writeFileAtomic(vault.absolutePath(rel),
-                         newSessionNoteText(date, group, number, previous ? previous->title : ""), error))
+                         tpl ? sessionNoteFromTemplate(*tpl, date, group, number, previousTitle)
+                             : newSessionNoteText(date, group, number, previousTitle),
+                         error))
         return std::nullopt;
     if (previous) {
         const std::string prevPath = vault.absolutePath(previous->path);

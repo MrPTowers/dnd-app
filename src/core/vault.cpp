@@ -6,6 +6,7 @@
 #include <cctype>
 #include <filesystem>
 #include <iterator>
+#include <map>
 #include <set>
 #include <sstream>
 #include <system_error>
@@ -384,6 +385,53 @@ std::vector<std::string> VaultIndex::folders() const {
         }
     }
     return {result.begin(), result.end()};
+}
+
+namespace {
+bool isTemplateNote(const VaultNote& n) { return n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0; }
+std::string lowerTag(std::string t) {
+    std::transform(t.begin(), t.end(), t.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return t;
+}
+} // namespace
+
+std::string templateForFolder(const VaultIndex& vault, const std::string& folder) {
+    if (folder.empty() || folder == "Templates" || folder.rfind("Templates/", 0) == 0) return "";
+    std::map<std::string, int> counts;
+    int notes = 0;
+    for (const auto& n : vault.notes()) {
+        if (n.folder != folder) continue;
+        ++notes;
+        for (const auto& t : n.tags) ++counts[lowerTag(t)];
+    }
+    std::string best;
+    int bestCount = 0;
+    for (const auto& n : vault.notes()) {
+        if (!isTemplateNote(n) || n.tags.empty()) continue;
+        const auto it = counts.find(lowerTag(n.tags.front()));
+        if (it != counts.end() && it->second > bestCount) {
+            best = n.path;
+            bestCount = it->second;
+        }
+    }
+    return bestCount * 2 >= notes ? best : ""; // at least half the folder's notes
+}
+
+std::string folderForTemplate(const VaultIndex& vault, const std::string& templatePath) {
+    const VaultNote* tpl = vault.find(templatePath);
+    if (!tpl || tpl->tags.empty()) return "";
+    const std::string tag = lowerTag(tpl->tags.front());
+    std::map<std::string, int> counts;
+    for (const auto& n : vault.notes()) {
+        if (isTemplateNote(n)) continue;
+        for (const auto& t : n.tags)
+            if (lowerTag(t) == tag) ++counts[n.folder];
+    }
+    std::string best;
+    int bestCount = 0;
+    for (const auto& [folder, count] : counts)
+        if (count > bestCount) best = folder, bestCount = count;
+    return best;
 }
 
 } // namespace dnd
