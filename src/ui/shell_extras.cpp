@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace MyApp {
 
@@ -87,12 +88,14 @@ void DrawShortcutSheet() {
     }
 }
 
-void DrawCommandPalette(const std::vector<Command>& commands) {
+void DrawCommandPalette(const std::vector<Command>& commands,
+                        const std::function<std::vector<Command>(const std::string& query)>& lookup) {
     static std::string query;
     static int selected = 0;
     if (g_openPalette) {
         ImGui::OpenPopup("##command_palette");
-        query.clear();
+        const char* demo = std::getenv("DND_PALETTE_QUERY"); // screenshots
+        query = demo ? demo : "";
         selected = 0;
         g_openPalette = false;
     }
@@ -120,9 +123,15 @@ void DrawCommandPalette(const std::vector<Command>& commands) {
     std::stable_sort(matches.begin(), matches.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     // Reference lookups ("ref: grappled", "spell: fire", or any 3+ letters) after the commands.
     static std::vector<Command> lookups;
-    lookups.clear();
-    for (const auto& [label, link] : ReferenceLookups(query, 8))
-        lookups.push_back({label, "", [link = link] { OpenReferenceLink(link); }});
+    static std::string lookedUp = "\x01";
+    static double lookedAt = -1.0;
+    // The vault and reference searches run when the query changes (and twice a second, for data still loading),
+    // not every frame.
+    if (lookedUp != query || ImGui::GetTime() - lookedAt > 0.5) {
+        lookedUp = query;
+        lookedAt = ImGui::GetTime();
+        lookups = lookup ? lookup(query) : std::vector<Command>{};
+    }
     const bool lookupMode = query.find(':') != std::string::npos && !lookups.empty();
     if (lookupMode) matches.clear();
     // "roll 2d20kh1+5" (or just a formula) rolls right away, on top of everything else.
@@ -138,9 +147,9 @@ void DrawCommandPalette(const std::vector<Command>& commands) {
             matches.insert(matches.begin(), {0, &rollCommand});
         }
     }
-    if (matches.size() > (lookups.empty() ? 10u : 6u)) matches.resize(lookups.empty() ? 10 : 6);
+    if (matches.size() > (lookups.empty() ? 10u : 4u)) matches.resize(lookups.empty() ? 10 : 4);
     for (const Command& c : lookups) {
-        if (matches.size() >= 12) break;
+        if (matches.size() >= 14) break;
         matches.emplace_back(0, &c);
     }
     selected = std::clamp(selected, 0, std::max(0, static_cast<int>(matches.size()) - 1));
@@ -148,7 +157,7 @@ void DrawCommandPalette(const std::vector<Command>& commands) {
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::InputTextWithHint(
-            "##query", ICON_FA_MAGNIFYING_GLASS "  Type a command (e.g. \"hard dc\", \"roll 2d6+3\")", &query))
+            "##query", ICON_FA_MAGNIFYING_GLASS "  Commands, notes, characters, spells... (n: c: s: i: m:)", &query))
         selected = 0;
     if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
         selected = std::min(selected + 1, static_cast<int>(matches.size()) - 1);
@@ -162,14 +171,20 @@ void DrawCommandPalette(const std::vector<Command>& commands) {
         const Command& c = *matches[static_cast<std::size_t>(i)].second;
         ImGui::PushID(i);
         const float rowRight = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-        if (ui::Selectable(c.label.c_str(), i == selected)) run = &c;
+        const float right = c.shortcut.empty() ? 0.0f : ImGui::CalcTextSize(c.shortcut.c_str()).x;
+        // The label fits beside the shortcut or kind ("Note", "Spell") on the right.
+        if (ui::FitSelectable(
+                c.label, i == selected, 0,
+                ImVec2(ImGui::GetContentRegionAvail().x - right - (right > 0 ? ImGui::GetStyle().ItemSpacing.x : 0.0f),
+                       0)))
+            run = &c;
         if (!c.shortcut.empty()) {
-            ImGui::SameLine(rowRight - ImGui::CalcTextSize(c.shortcut.c_str()).x);
+            ImGui::SameLine(rowRight - right);
             ImGui::TextColored(palette().textMuted, "%s", c.shortcut.c_str());
         }
         ImGui::PopID();
     }
-    if (matches.empty()) ImGui::TextColored(palette().textMuted, "No matching commands");
+    if (matches.empty()) ImGui::TextColored(palette().textMuted, "Nothing matches");
 
     if (run || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();

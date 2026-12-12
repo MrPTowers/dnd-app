@@ -10,6 +10,7 @@
 
 #include "core/nav_history.h"
 #include "core/rng.h"
+#include "core/text.h"
 #include "core/themes.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
@@ -448,6 +449,68 @@ void HandleShortcuts(AppState& app) {
     }
 }
 
+// What the command palette finds besides commands (#456): notes ("n:"), characters ("c:") and reference entries
+// ("s:", "i:", "m:", "spell:"...). Without a prefix, 2+ letters look in all of them.
+std::vector<Command> PaletteLookups(ToolContext& ctx, const std::string& rawQuery) {
+    std::vector<Command> out;
+    std::string query = dnd::trim(rawQuery), prefix;
+    if (const auto colon = query.find(':'); colon != std::string::npos && colon <= 10) {
+        prefix = dnd::toLower(dnd::trim(query.substr(0, colon)));
+        if (prefix == "n" || prefix == "note" || prefix == "c" || prefix == "character")
+            query = dnd::trim(query.substr(colon + 1));
+    }
+    const bool notesOnly = prefix == "n" || prefix == "note", charsOnly = prefix == "c" || prefix == "character";
+    const bool any = prefix.empty();
+    if (query.size() < (any ? 2u : 1u)) return out;
+    // Best matches first: exact, starts with, contains, then fuzzy.
+    const auto rank = [&query](const std::string& name) {
+        const std::string n = dnd::toLower(name), q = dnd::toLower(query);
+        if (n == q) return 1000;
+        if (n.rfind(q, 0) == 0) return 900 - static_cast<int>(n.size());
+        if (n.find(q) != std::string::npos) return 800 - static_cast<int>(n.size());
+        const int fuzzy = dnd::fuzzyScore(name, query);
+        return fuzzy >= 0 ? std::min(fuzzy, 700) : -1;
+    };
+    if ((any || charsOnly) && campaigns().active()) {
+        std::vector<std::pair<int, std::string>> hits;
+        for (const auto& name : CampaignCharacterNames())
+            if (const int r = rank(name); r >= (any ? 800 : 0)) hits.emplace_back(r, name);
+        std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (std::size_t i = 0; i < hits.size() && i < (any ? 3u : 12u); ++i)
+            out.push_back({ICON_FA_USER "  " + hits[i].second, "Character", [&ctx, name = hits[i].second] {
+                               OpenCharacterSheet(name);
+                               ctx.navigate("characters");
+                           }});
+    }
+    if ((any || notesOnly) && vaultStore().ready()) {
+        std::vector<std::pair<int, const dnd::VaultNote*>> hits;
+        for (const auto& n : vaultStore().index().notes()) {
+            if (n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0) continue;
+            if (const int r = rank(n.title); r >= (any ? 800 : 0)) hits.emplace_back(r, &n);
+        }
+        std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (std::size_t i = 0; i < hits.size() && i < (any ? 5u : 12u); ++i)
+            out.push_back({ICON_FA_FILE_LINES "  " + hits[i].second->title, "Note",
+                           [&ctx, path = hits[i].second->path] { OpenNoteInBrowser(ctx, path); }});
+    }
+    if (!notesOnly && !charsOnly)
+        for (const auto& [label, link] : ReferenceLookups(rawQuery, any ? 5 : 12)) {
+            // "Look up Fireball  (spell, XPHB)" -> "Fireball  (XPHB)" with the kind on the right.
+            std::string name = label, kind = "Reference";
+            if (name.rfind("Look up ", 0) == 0) name = name.substr(8);
+            if (const auto open = name.rfind("  ("); open != std::string::npos) {
+                const std::string inside = name.substr(open + 3, name.size() - open - 4);
+                const auto comma = inside.find(", ");
+                kind = comma == std::string::npos ? inside : inside.substr(0, comma);
+                if (!kind.empty()) kind[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(kind[0])));
+                name =
+                    name.substr(0, open) + (comma == std::string::npos ? "" : "  (" + inside.substr(comma + 2) + ")");
+            }
+            out.push_back({ICON_FA_BOOK "  " + name, kind, [link = link] { OpenReferenceLink(link); }});
+        }
+    return out;
+}
+
 std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
     std::vector<Command> commands;
     int visible = 0;
@@ -639,7 +702,7 @@ void RenderUI() {
     HandleShortcuts(app);
     static std::vector<Command> commands;
     commands = BuildCommands(app, ctx);
-    DrawCommandPalette(commands);
+    DrawCommandPalette(commands, [&ctx](const std::string& query) { return PaletteLookups(ctx, query); });
     DrawShortcutSheet();
     DrawSessionAppendDialog();
     DrawWhispersWindow();

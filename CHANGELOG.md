@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.18 - 2026-12-12
+
+- **The command palette finds things.** **Ctrl+K**, its key as before, now searches your notes, the campaign's characters and the Reference too, not only commands.
+  - **Results:** matching commands come first, then characters, notes and reference entries, best matches first, each with its kind on the right ("Note", "Spell", "Item"...). Enter opens it: a note in Notes, a character's sheet, an entry in the Reference.
+  - **Prefixes** narrow the search: `n:` notes, `c:` characters, `s:` spells, `i:` items, `m:` monsters. The longer `spell:`, `item:`, `ref:` still work.
+  - Without a prefix, notes and characters need two letters, and the Reference three. (#456)
+
 ## 0.55.17 - 2026-12-12
 
 - **Undo for deletes.** After a delete, the toast has *Undo*, and **Ctrl+Z** undoes the last delete for two minutes. Text fields keep Ctrl+Z for their own typing, and the route window keeps its own undo while it has focus.

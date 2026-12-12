@@ -23,7 +23,10 @@ void OpenShortcutSheet();
 bool& HistoryDrawerOpen();
 
 // Drawing, called by the shell once per frame.
-void DrawCommandPalette(const std::vector<Command>& commands);
+// `lookup` finds things for a query (notes, characters, reference entries; #456), shown after the matching commands;
+// a prefix ("n:", "c:", "s:", ...) shows only those.
+void DrawCommandPalette(const std::vector<Command>& commands,
+                        const std::function<std::vector<Command>(const std::string& query)>& lookup = {});
 void DrawShortcutSheet();
 void DrawHistoryDrawer(ToolContext& ctx, float top, float bottom);
 
