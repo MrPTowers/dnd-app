@@ -64,11 +64,14 @@ Requirements: CMake ≥ 3.15, a C++17 compiler, GLFW 3.3+ and OpenGL development
 git clone --recurse-submodules git@github.com:MrPTowers/dnd-app.git
 cd dnd-app
 cmake -S . -B build
-cmake --build build -j
+cmake --build build -j4
 ./build/DND-App
 ```
 
 (In an existing clone without ImGui, run `git submodule update --init`.)
+
+`-j4` builds four files at a time. A bare `-j` (no number) starts them all at once and can run out of memory: the
+build then stops with "Terminated". With 16 GB or more, `-j8` is fine.
 
 ### Native Windows build (from WSL or Linux)
 
@@ -76,7 +79,7 @@ Install the MinGW-w64 cross-compiler once (`sudo apt install mingw-w64`), then:
 
 ```bash
 cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64.cmake -DCMAKE_BUILD_TYPE=Release -DDND_BUILD_TESTS=OFF
-cmake --build build-win -j
+cmake --build build-win -j4
 ./build-win/DND-App.exe
 ```
 
