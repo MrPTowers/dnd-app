@@ -109,3 +109,26 @@ TEST(storage_atomic_write_and_conflicts) {
     CHECK(dnd::saveIfUnchanged(dir + "/new.md", "y", dnd::FileStamp{}) == dnd::SaveResult::Conflict);
     fs::remove_all(dir);
 }
+
+#include "core/vault.h"
+
+TEST(storage_write_observer_and_vault_text) {
+    namespace fs = std::filesystem;
+    const std::string root = "test_storage_observer";
+    fs::remove_all(root);
+    fs::create_directories(root + "/.obsidian");
+    std::vector<std::pair<std::string, std::string>> seen;
+    dnd::setFileWriteObserver(
+        [&](const std::string& path, const std::string& content) { seen.push_back({path, content}); });
+    CHECK(dnd::writeFileAtomic(root + "/Quests.md", "standing 1"));
+    dnd::setFileWriteObserver(nullptr);
+    CHECK(dnd::writeFileAtomic(root + "/Other.md", "not seen"));
+    CHECK(seen.size() == 1 && seen[0].second == "standing 1");
+    dnd::VaultIndex vault;
+    CHECK(vault.open(root));
+    CHECK(vault.relativePath(vault.absolutePath("Quests.md")) == "Quests.md");
+    CHECK(vault.relativePath("/elsewhere/Quests.md").empty());
+    CHECK(vault.setText("Quests.md", "standing 2") && *vault.text("Quests.md") == "standing 2");
+    CHECK(!vault.setText("Missing.md", "x"));
+    fs::remove_all(root);
+}

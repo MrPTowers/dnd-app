@@ -3,6 +3,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <system_error>
 #include <thread>
@@ -60,6 +61,22 @@ bool replaceFile(const fs::path& from, const fs::path& to, std::string* error) {
 }
 } // namespace
 
+namespace {
+std::mutex& observerMutex() {
+    static std::mutex m;
+    return m;
+}
+std::function<void(const std::string&, const std::string&)>& observerFn() {
+    static std::function<void(const std::string&, const std::string&)> f;
+    return f;
+}
+} // namespace
+
+void setFileWriteObserver(std::function<void(const std::string& path, const std::string& content)> observer) {
+    std::lock_guard<std::mutex> lock(observerMutex());
+    observerFn() = std::move(observer);
+}
+
 bool writeFileAtomic(const std::string& path, const std::string& content, std::string* error) {
     const fs::path target = fs::u8path(path);
     std::error_code ec;
@@ -86,6 +103,12 @@ bool writeFileAtomic(const std::string& path, const std::string& content, std::s
         fs::remove(temp, ec);
         return false;
     }
+    std::function<void(const std::string&, const std::string&)> observer;
+    {
+        std::lock_guard<std::mutex> lock(observerMutex());
+        observer = observerFn();
+    }
+    if (observer) observer(path, content);
     return true;
 }
 

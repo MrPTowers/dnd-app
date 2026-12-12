@@ -58,6 +58,10 @@ public:
 
     // Current text of a note (from the cache, reloaded when the file changes).
     std::optional<std::string> text(const std::string& path) const;
+    // Replaces a known note's cached text (the app just wrote it, #453); false when the note isn't indexed.
+    bool setText(const std::string& path, const std::string& text);
+    // The vault-relative path of an absolute one inside the vault ("" when outside).
+    std::string relativePath(const std::string& absolute) const;
 
     // Resolves a link target like Obsidian: exact relative path first, then a note whose
     // title (or alias) matches, preferring the one closest to `fromPath`. Case-insensitive.

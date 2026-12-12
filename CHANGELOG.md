@@ -2,6 +2,11 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.11 - 2026-12-12
+
+- **Quick clicks are safe everywhere.** The fix for faction standing (#446) now covers the whole app. When the app writes a note, the vault index remembers the new text at once, and a vault refresh that read the folder before that write can't bring the older text back. This covers everything kept in notes: quests and their status, faction standing, timeline edits, relationships, map markers, calendar events, scenes and session notes.
+  - Character sheets (HP, coins, stash, slots) were checked too: they're re-read from their files right after each save, so they already kept every click. (#453)
+
 ## 0.55.10 - 2026-12-12
 
 - **World page: a Calendar tab.** The World page's tabs are now **Tools**, **Calendar** and **Maps**. Calendar has the date and the advance buttons at the top, then four sub-tabs:
