@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.5 - 2026-12-12
+
+- **The party's link icon opens the PC note.** On the Campaign page's party table, the link icon beside a character linked to a PC note is now a button: click it to read that note in the Notes page. It's drawn in the accent color when the note is found. If the linked note isn't in the vault, it stays grey and its tooltip says so. (#447)
+
 ## 0.55.4 - 2026-12-12
 
 - **Faction standing keeps up with quick clicks.** Clicking **+** or **-** several times in a row on the Campaign page's faction standing no longer jumps back or loses clicks: every click counts and the note ends with the value shown. The quest log is now re-read from the file itself, so a vault refresh that started before your last click can't bring back the older value. This fixes quick clicks on quest status chips too. (#446)

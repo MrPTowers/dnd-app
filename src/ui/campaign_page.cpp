@@ -187,9 +187,17 @@ void DrawParty(ToolContext& ctx) {
                 m.pcNote.empty() ? 0.0f : ImGui::CalcTextSize(ICON_FA_LINK).x + ImGui::GetStyle().ItemSpacing.x;
             ui::FitText(m.name, ImGui::GetContentRegionAvail().x - link);
             if (!m.pcNote.empty()) {
+                // Opens the linked PC note in the Notes page (#447).
                 ImGui::SameLine();
-                ImGui::TextColored(p.textMuted, ICON_FA_LINK);
-                ui::Tooltip(("Linked to [[" + m.pcNote + "]]").c_str());
+                const dnd::VaultNote* note =
+                    vaultStore().ready() ? vaultStore().index().resolve(m.pcNote, "") : nullptr;
+                ImGui::PushStyleColor(ImGuiCol_Text, note ? p.accent : p.textMuted);
+                const bool clicked =
+                    ui::Selectable(ICON_FA_LINK, false, 0, ImVec2(ImGui::CalcTextSize(ICON_FA_LINK).x, 0));
+                ImGui::PopStyleColor();
+                if (clicked && note) OpenNoteInBrowser(ctx, note->path);
+                ui::Tooltip(note ? ("Open [[" + m.pcNote + "]]").c_str()
+                                 : ("Linked to [[" + m.pcNote + "]], which isn't in the vault").c_str());
             }
             ImGui::TableNextColumn();
             ui::FitText(m.className + " " + std::to_string(m.level));
