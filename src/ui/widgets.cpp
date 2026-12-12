@@ -180,6 +180,23 @@ float CheckboxWidth(const char* label) {
     return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label, nullptr, true).x;
 }
 
+bool CheckboxWrapped(const char* label, bool* v, float reserve) {
+    if (CheckboxWidth(label) + reserve <= ImGui::GetContentRegionAvail().x) return ImGui::Checkbox(label, v);
+    ImGui::PushID(label);
+    bool changed = ImGui::Checkbox("##box", v);
+    ImGui::PopID();
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - reserve);
+    ImGui::TextUnformatted(label, ImGui::FindRenderedTextEnd(label));
+    ImGui::PopTextWrapPos();
+    if (ImGui::IsItemClicked()) {
+        *v = !*v;
+        changed = true;
+    }
+    return changed;
+}
+
 bool FitButton(const char* label, float width) {
     if (width <= 0.0f) width = ImGui::GetContentRegionAvail().x;
     if (ButtonWidth(label) <= width) return Button(label, ImVec2(width, 0));

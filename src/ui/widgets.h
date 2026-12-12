@@ -40,6 +40,9 @@ bool FitButton(const char* label, float width = 0.0f);
 float ButtonWidth(const char* label);
 // What ImGui::Checkbox(label) is wide (the box, the gap and the label up to "##"), for FlowSameLine.
 float CheckboxWidth(const char* label);
+// ImGui::Checkbox whose label wraps under itself when the line is too narrow for it (clicking the label still toggles).
+// reserve keeps that much room on the right for an item after it on the same line (e.g. SameLine() + HelpMarker).
+bool CheckboxWrapped(const char* label, bool* v, float reserve = 0.0f);
 // A row of items pinned to the right edge (call SameLine() first to stay on the current line), e.g. a header's buttons.
 // It measures what it drew last frame, so nobody keeps a count of the buttons in step by hand. minX keeps it clear of
 // the content on the left (window coordinates; it then runs past the edge rather than over that content).

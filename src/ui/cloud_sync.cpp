@@ -492,10 +492,14 @@ void DrawCloudSettings() {
         if (ui::Button(ICON_FA_UP_RIGHT_FROM_SQUARE "  Open the API tokens page"))
             OpenExternal("https://dash.cloudflare.com/profile/api-tokens");
         ImGui::TextWrapped("3. Paste the token here and press Set up.");
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
+        // At most 22 em; on a narrow card it takes what Set up leaves, and Set up wraps below past 12 em.
+        const float setUpW = ui::ButtonWidth(ICON_FA_CLOUD_ARROW_UP "  Set up");
+        const float em = ImGui::GetFontSize(), avail = ImGui::GetContentRegionAvail().x;
+        ImGui::SetNextItemWidth(
+            std::min(avail, std::clamp(avail - setUpW - ImGui::GetStyle().ItemSpacing.x, em * 12, em * 22)));
         ImGui::InputTextWithHint("##cloud_token", "Cloudflare API token", c.tokenInput, sizeof(c.tokenInput),
                                  ImGuiInputTextFlags_Password);
-        ImGui::SameLine();
+        ui::FlowSameLine(setUpW);
         ImGui::BeginDisabled(running || c.tokenInput[0] == '\0');
         if (ui::PrimaryButton(ICON_FA_CLOUD_ARROW_UP "  Set up")) {
             st.cloudToken = c.tokenInput;
@@ -522,12 +526,12 @@ void DrawCloudSettings() {
             ImGui::TextColored(p.textMuted, "Open a campaign to sync it.");
         if (ImGui::Checkbox("Pause syncing", &st.cloudPaused)) saveSettings();
         ui::Tooltip("Stop sending sheets and taking players' changes (they wait in the cloud)");
-        ImGui::SameLine();
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ROTATE "  Update the pages"));
         ImGui::BeginDisabled(running || st.cloudToken.empty());
         if (ui::Button(ICON_FA_ROTATE "  Update the pages")) startDeploy();
         ImGui::EndDisabled();
         ui::Tooltip("Upload this app's version of the player pages again");
-        ImGui::SameLine();
+        ui::FlowSameLine(ui::ButtonWidth("Disconnect"));
         if (ui::Button("Disconnect"))
             ui::RequestConfirm("Disconnect the player pages?",
                                "This app stops syncing and forgets the token. Player links that point to the cloud "
