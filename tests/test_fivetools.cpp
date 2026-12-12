@@ -124,6 +124,16 @@ TEST(fivetools_load_data_dir) {
     CHECK(!empty.loot && !empty.items && empty.spells.empty() && empty.warnings.size() == 3);
 }
 
+TEST(fivetools_counts) {
+    const auto c = dnd::countFiveToolsData(kDataDir);
+    CHECK(c.classes == 1);                          // the 2014 and 2024 Fighter are one class
+    CHECK(c.species == 2);                          // Elf twice, Dwarf
+    CHECK(c.conditions == 3);                       // conditions and diseases
+    CHECK(!c.feats && !c.books && !c.randomTables); // their files aren't in the fixture
+    const auto none = dnd::countFiveToolsData("does/not/exist");
+    CHECK(!none.classes && !none.species && !none.rules);
+}
+
 TEST(fivetools_filter_spells) {
     const auto data = dnd::loadFiveToolsData(kDataDir);
     CHECK((dnd::spellClassNames(data.spells) == std::vector<std::string>{"Sorcerer", "Wizard"}));

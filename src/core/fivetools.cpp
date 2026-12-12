@@ -538,6 +538,55 @@ std::vector<const Spell*> filterSpells(const std::vector<Spell>& spells, const s
 
 // ---- Data directory --------------------------------------------------------------------
 
+FiveToolsCounts countFiveToolsData(const std::string& dataDir) {
+    // The distinct names in the arrays `keys` of each file; nullopt when none of the files is there.
+    const auto count = [&dataDir](std::initializer_list<const char*> files,
+                                  std::initializer_list<const char*> keys) -> std::optional<int> {
+        std::set<std::string> names;
+        bool found = false;
+        for (const char* file : files) {
+            const auto text = readTextFile(dataDir + "/" + file);
+            if (!text) continue;
+            found = true;
+            const json j = json::parse(*text, nullptr, false);
+            if (!j.is_object()) continue;
+            for (const char* key : keys)
+                if (const auto it = j.find(key); it != j.end() && it->is_array())
+                    for (const auto& e : *it)
+                        if (e.is_object() && e.contains("name") && e["name"].is_string())
+                            names.insert(toLower(e["name"].get<std::string>()));
+        }
+        return found ? std::optional<int>(static_cast<int>(names.size())) : std::nullopt;
+    };
+    FiveToolsCounts c;
+    std::vector<std::string> classFiles;
+    if (const auto index = readTextFile(dataDir + "/class/index.json")) {
+        const json j = json::parse(*index, nullptr, false);
+        if (j.is_object())
+            for (const auto& [source, file] : j.items())
+                if (file.is_string()) classFiles.push_back("class/" + file.get<std::string>());
+        std::set<std::string> names;
+        for (const auto& file : classFiles)
+            if (const auto text = readTextFile(dataDir + "/" + file)) {
+                const json cj = json::parse(*text, nullptr, false);
+                if (cj.is_object() && cj.contains("class") && cj["class"].is_array())
+                    for (const auto& e : cj["class"])
+                        if (e.is_object() && e.contains("name") && e["name"].is_string())
+                            names.insert(toLower(e["name"].get<std::string>()));
+            }
+        c.classes = static_cast<int>(names.size());
+    }
+    c.species = count({"races.json"}, {"race"});
+    c.backgrounds = count({"backgrounds.json"}, {"background"});
+    c.feats = count({"feats.json"}, {"feat"});
+    c.conditions = count({"conditionsdiseases.json"}, {"condition", "disease", "status"});
+    c.rules = count({"actions.json", "variantrules.json"}, {"action", "variantrule"});
+    c.randomTables = count({"generated/gendata-tables.json"}, {"table"});
+    c.books = count({"books.json"}, {"book"});
+    c.adventures = count({"adventures.json"}, {"adventure"});
+    return c;
+}
+
 std::optional<std::string> readTextFile(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return std::nullopt;

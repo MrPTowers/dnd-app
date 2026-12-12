@@ -181,7 +181,15 @@ std::vector<const Spell*> filterSpells(const std::vector<Spell>& spells, const s
 
 // ---- Whole data directory ---------------------------------------------------------------
 
+// How many of each kind the data folder has, for the Settings status (#432). Each is nullopt when its file is missing.
+// Names are counted once (a 2014 and a 2024 version of a class are one class).
+struct FiveToolsCounts {
+    std::optional<int> classes, species, backgrounds, feats, conditions, rules, randomTables, books, adventures;
+};
+FiveToolsCounts countFiveToolsData(const std::string& dataDir);
+
 struct FiveToolsData {
+    FiveToolsCounts counts; // filled by countFiveToolsData() (not by loadFiveToolsData)
     std::optional<LootData> loot;
     std::optional<ItemData> items;
     std::vector<Spell> spells;
