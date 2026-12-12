@@ -1176,9 +1176,10 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     const float labels = ImGui::CalcTextSize("  Short rest").x + ImGui::CalcTextSize("  Long rest").x;
     static bool compact = false;
     static float measured = 0; // the tools' width last frame (kept in the header's own storage, read inside it)
-    // The tools' width with the usual spacing: stacked and compact they draw tighter, and deciding with that
-    // narrower width flipped the header between the two layouts every frame (#346).
+    // The tools' width on the name's row, with the usual spacing: stacked they draw tighter and may wrap, and
+    // deciding with that narrower width flipped the header between the two layouts every frame (#346, #434).
     static float loose = 0;
+    static bool looseWords = false; // whether `loose` was measured with the rests' words (#434)
     float nameWidth = 0;
     {
         ScopedFont heading(fonts().heading, 1.6f);
@@ -1188,7 +1189,12 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     // Back on one row only with an em to spare: right at the edge the estimates from the two layouts differ by a
     // fraction of a pixel, which flipped it every frame too.
     static bool wasStacked = false;
-    const bool stacked = loose > 0 && nameWidth > room - (loose - (compact ? 0.0f : labels)) - (wasStacked ? em : 0.0f);
+    // The room beside the tools, from where the name and the header's right edge were last frame (inside the header,
+    // so its padding counts; the estimate above is for the first frame).
+    static float lastBeside = 0;
+    const float beside = lastBeside > 0 ? lastBeside - em : room;
+    const bool stacked =
+        loose > 0 && nameWidth > beside - (loose - (looseWords ? labels : 0.0f)) - (wasStacked ? em : 0.0f);
     wasStacked = stacked;
     static int toolRows = 1; // the stacked tools' rows last frame
     const float extraRows = (toolRows - 1) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y);
@@ -1223,6 +1229,8 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     // The tools sit on the name's row at the right; the name and class line end in "..." before them.
     const ImGuiStyle& st = ImGui::GetStyle();
     const float right = ImGui::GetWindowWidth() - st.WindowPadding.x;
+    const float nameX = ImGui::GetCursorPosX();
+    lastBeside = right - nameX;
     const float textWidth =
         stacked ? right - ImGui::GetCursorPosX() : std::max(em * 6, right - measured - em - ImGui::GetCursorPosX());
     // The class line is below the tools' row, so it may run the header's full width.
@@ -1247,9 +1255,13 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
     if (s.dirty) ImGui::TextColored(p.textMuted, "Saving...");
     ImGui::EndGroup();
 
-    // Right side: rests, then the tools, measured as drawn. Short of room, the rests show their icons only.
-    if (measured > 0)
-        compact = measured + (compact ? labels : 0.0f) > right - (stacked ? st.WindowPadding.x : d + em * 12);
+    // Right side: rests, then the tools, measured as drawn. The rests show their words when the whole name still
+    // fits beside them, else their icons only (#434): the name comes first, whatever its length. On a row of their
+    // own (stacked) they only need the row's width. Back to words only with an em to spare, so it doesn't flicker.
+    if (measured > 0) {
+        const float withWords = measured + (compact ? labels : 0.0f) + (compact ? em : 0.0f);
+        compact = stacked ? withWords > right - st.WindowPadding.x : withWords > right - nameX - nameWidth - em;
+    }
     const char* shortLabel = compact ? ICON_FA_MUG_HOT "##short" : ICON_FA_MUG_HOT "  Short rest";
     const char* longLabel = compact ? ICON_FA_BED "##long" : ICON_FA_BED "  Long rest";
     // On the name's row, so a long class line below never runs under them.
@@ -1441,7 +1453,12 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
                                          (ImGui::GetItemRectSize().y + ImGui::GetStyle().ItemSpacing.y) / rowStep)))
                        : 1;
     measured = ui::RightAlignedWidth("sheet_tools");
-    if (!tightest || loose <= 0) loose = measured;
+    // Taken on the name's row only: on a row of their own the tools may wrap, and the group's width is then one
+    // line's, which made the header think the name fit beside them and flip back each frame (#434).
+    if (!stacked || loose <= 0) {
+        loose = measured;
+        looseWords = !compact;
+    }
     ImGui::PopStyleVar(2);
     DrawRemoveCharacter(s, c);
     ui::EndHeaderBar();

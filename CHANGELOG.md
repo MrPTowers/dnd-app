@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.6 - 2026-12-12
+
+- **Sheet headers treat every character the same.** Short rest and Long rest showed only their icons on some characters (one extra button was enough) while others kept the words and had their name cut. Now the name comes first: the rests show their words whenever the whole name still fits beside them, and turn into icons only when that's what makes the name fit. If even that isn't enough, the buttons move to their own row under the class line. Also fixed: at some widths the header could jump between two layouts every frame. (#434)
+
 ## 0.54.5 - 2026-12-12
 
 - **Fixed a crash when switching campaigns.** Picking a campaign from the **Switch campaign** list could crash the app with "std::bad_alloc", usually when switching back to the first campaign in the list. The list kept going after the campaign opened, but opening one refreshes the list itself, so it read memory that was already freed. Campaigns now open once the list is done. The **Choose a campaign** list, shown when no campaign is open, had the same problem and is fixed too. (#433)
