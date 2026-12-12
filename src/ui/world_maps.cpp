@@ -3,15 +3,20 @@
 // top, and buttons to plan a route or a journey on the map or show it to the players.
 
 #include "core/map_route.h"
+#include "core/storage.h"
 #include "core/text.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
+#include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/window_utils.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
 #include <cmath>
@@ -31,12 +36,14 @@ struct MapPin {
     dnd::LeafletMap::Marker m; // Leaflet marker (converted to pixels once the image size is known)
     bool leaflet = false;
     dnd::MapPoint at; // place pixel (route window places)
+    int index = -1;   // its marker in the leaflet block, or its place in the dnd-map block
 };
 
 struct WorldMap {
-    std::string rel;      // vault-relative image
-    std::string label;    // "Atlas: Sagar.png"
-    std::string notePath; // note with the leaflet block or the dnd-map block
+    std::string rel;                     // vault-relative image
+    std::string label;                   // "Atlas: Sagar.png"
+    std::string notePath;                // note with the leaflet block or the dnd-map block
+    std::string leafletNote, placesNote; // where each kind of marker is written (#448)
     dnd::LeafletMap leaflet;
     bool hasLeaflet = false;
     std::vector<MapPin> pins;
@@ -51,10 +58,25 @@ struct MapsState {
     bool showPins = true, showRoutes = true;
     float zoom = 1.0f;
     ImVec2 pan{0, 0};
+    // Edit mode (#448): drag markers to move them, click one to change it, click the map to add one.
+    bool editing = false;
+    int drag = -1;        // the marker being dragged
+    dnd::MapPoint dragAt; // where it is now (image pixels)
+    int editPin = -1;     // the marker in the popup (-1: a new one)
+    dnd::MapPoint newAt;  // where a new one goes
+    bool openEditor = false;
+    std::string editName, editNote;
 };
 
 MapsState& state() {
-    static MapsState s;
+    static MapsState s = [] {
+        MapsState m;
+        if (const char* edit = std::getenv("DND_MAP_EDIT")) { // screenshots: edit mode, "pin" with a marker's popup
+            m.editing = true;
+            if (std::string(edit) == "pin") m.editPin = 0, m.openEditor = true;
+        }
+        return m;
+    }();
     return s;
 }
 
@@ -89,10 +111,12 @@ void load(MapsState& s) {
                 if (m.hasLeaflet) continue;
                 m.leaflet = lm;
                 m.hasLeaflet = true;
+                m.leafletNote = note.path;
                 for (const auto& marker : lm.markers) {
                     MapPin pin;
                     pin.leaflet = true;
                     pin.m = marker;
+                    pin.index = static_cast<int>(&marker - lm.markers.data());
                     const dnd::VaultNote* target =
                         marker.link.empty() ? nullptr : index.resolve(marker.link, note.path);
                     pin.name = marker.link.empty() ? marker.type : marker.link;
@@ -103,10 +127,14 @@ void load(MapsState& s) {
         if (text->find("dnd-map") != std::string::npos)
             if (const auto places = dnd::findMapBlock(*text)) {
                 WorldMap& m = mapFor(places->map, note.title + ": " + fileName(places->map), note.path);
+                if (!m.placesNote.empty()) continue;
+                m.placesNote = note.path;
                 for (const auto& place : places->places) {
                     MapPin pin;
                     pin.name = place.name;
                     pin.at = place.at;
+                    pin.index = static_cast<int>(&place - places->places.data());
+                    pin.m.link = place.note;
                     const dnd::VaultNote* target = place.note.empty() ? nullptr : index.resolve(place.note, note.path);
                     pin.notePath = target ? target->path : "";
                     m.pins.push_back(pin);
@@ -139,6 +167,100 @@ ImU32 routeColor(const std::string& hex, float alpha) {
     return IM_COL32((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff, static_cast<int>(alpha * 255));
 }
 
+// Writes the map's markers back to their notes (#448): leaflet markers to the leaflet block, places to the dnd-map
+// block (the note is rewritten the way the route window writes it). `pins` is the whole new list.
+void saveMarkers(const WorldMap& m, const std::vector<MapPin>& pins, int imageW, int imageH) {
+    const dnd::VaultIndex& index = vaultStore().index();
+    if (!m.leafletNote.empty()) {
+        std::vector<dnd::LeafletMap::Marker> markers;
+        for (const auto& pin : pins)
+            if (pin.leaflet) markers.push_back(pin.m);
+        if (const auto text = dnd::readFile(index.absolutePath(m.leafletNote))) {
+            const std::string updated = dnd::setLeafletMarkers(*text, m.leaflet.image, markers);
+            if (updated != *text && !SaveOrToast(index.absolutePath(m.leafletNote), updated, "the map's markers"))
+                return;
+        }
+    }
+    if (!m.placesNote.empty()) {
+        const auto text = dnd::readFile(index.absolutePath(m.placesNote));
+        auto places = text ? dnd::findMapBlock(*text) : std::nullopt;
+        if (places) {
+            places->places.clear();
+            for (const auto& pin : pins)
+                if (!pin.leaflet) places->places.push_back({pin.name, pin.at, pin.m.link});
+            // The app's own map note is rewritten the way the route window writes it (its Places list too); in a note
+            // of yours only the block changes.
+            const dnd::VaultNote* owner = index.find(m.placesNote);
+            const bool ours =
+                owner && std::find(owner->tags.begin(), owner->tags.end(), "dnd-toolbox/map") != owner->tags.end() &&
+                text->find("```leaflet") == std::string::npos;
+            const std::string updated = ours ? dnd::mapNoteText(*places) : dnd::setMapBlock(*text, *places);
+            if (!SaveOrToast(index.absolutePath(m.placesNote), updated, "the map's places")) return;
+        }
+    }
+    (void)imageW, (void)imageH;
+    vaultStore().refreshSoon();
+}
+
+// The popup for one marker: its name (places), the note it opens, Save and Delete.
+void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
+    if (s.openEditor) {
+        ImGui::OpenPopup("Map marker");
+        s.openEditor = false;
+    }
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 20, 0), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopup("Map marker")) return;
+    const Palette& p = palette();
+    const bool isNew = s.editPin < 0 || s.editPin >= static_cast<int>(m.pins.size());
+    const bool leaflet = isNew ? m.placesNote.empty() : m.pins[static_cast<std::size_t>(s.editPin)].leaflet;
+    ui::SectionLabel(isNew ? "New marker" : "Marker");
+    if (!leaflet) {
+        ImGui::TextUnformatted("Name");
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::InputTextWithHint("##name", "Ravenmoor", &s.editName);
+    }
+    ImGui::TextUnformatted("Opens the note");
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (leaflet && ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::InputTextWithHint("##note", leaflet ? "Ravenmoor" : "(none)", &s.editNote);
+    const std::string target = dnd::trim(s.editNote);
+    const dnd::VaultNote* note = target.empty() ? nullptr : vaultStore().index().resolve(target, m.notePath);
+    if (!target.empty())
+        ui::WrapText(note ? p.textMuted : p.warning,
+                     note ? "Opens " + note->path : "No note by that name yet: the marker still links to it.");
+    const bool ok = leaflet ? !target.empty() || !isNew : !dnd::trim(s.editName).empty();
+    ImGui::Spacing();
+    if (ui::DialogButtons(ICON_FA_FLOPPY_DISK "  Save", ok)) {
+        std::vector<MapPin> pins = m.pins;
+        MapPin pin = isNew ? MapPin{} : pins[static_cast<std::size_t>(s.editPin)];
+        if (isNew) {
+            pin.leaflet = leaflet;
+            pin.at = s.newAt;
+            if (leaflet) pin.m = dnd::leafletMarkerAt(m.leaflet, s.newAt, imageW, imageH);
+        }
+        pin.m.link = target;
+        pin.notePath = note ? note->path : "";
+        pin.name = leaflet ? (target.empty() ? pin.m.type : target) : dnd::trim(s.editName);
+        if (isNew)
+            pins.push_back(pin);
+        else
+            pins[static_cast<std::size_t>(s.editPin)] = pin;
+        saveMarkers(m, pins, imageW, imageH);
+        ImGui::CloseCurrentPopup();
+    }
+    if (!isNew) {
+        ImGui::SameLine();
+        if (ui::DangerButton(ICON_FA_TRASH "  Delete")) {
+            std::vector<MapPin> pins = m.pins;
+            pins.erase(pins.begin() + s.editPin);
+            saveMarkers(m, pins, imageW, imageH);
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::EndPopup();
+}
+
 } // namespace
 
 void DrawWorldMaps(ToolContext& ctx) {
@@ -165,7 +287,7 @@ void DrawWorldMaps(ToolContext& ctx) {
         s.zoom = 1.0f;
         s.pan = {0, 0};
     }
-    const WorldMap& m = s.maps[static_cast<std::size_t>(s.choice)];
+    WorldMap& m = s.maps[static_cast<std::size_t>(s.choice)];
     const std::string absolute = vaultStore().index().absolutePath(m.rel);
     ImGui::SameLine();
     if (ui::PrimaryButton(ICON_FA_ROUTE "  Plan a route")) OpenMapRoute(absolute);
@@ -175,8 +297,24 @@ void DrawWorldMaps(ToolContext& ctx) {
     ui::Tooltip("Show the whole map in the Player View");
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_BOOK_OPEN, "Open the map's note")) OpenNoteInBrowser(ctx, m.notePath);
+    // Edit map (#448): markers here, the picture in your image app.
     ImGui::SameLine();
+    if (s.editing ? ui::PrimaryButton(ICON_FA_CHECK "  Done") : ui::Button(ICON_FA_PEN "  Edit map")) {
+        s.editing = !s.editing;
+        s.drag = -1;
+    }
+    ui::Tooltip(s.editing ? "Stop editing the markers"
+                          : "Edit the markers: drag one to move it, click one to rename, relink or delete it, click "
+                            "the map to add one");
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_PAINTBRUSH, "Open the image in your image app, to draw on the map itself") &&
+        !OpenExternal(absolute))
+        Toast("Couldn't open " + m.rel, ToastKind::Error);
+    ImGui::SameLine();
+    if (s.editing) s.showPins = true;
+    ImGui::BeginDisabled(s.editing);
     ImGui::Checkbox("Markers", &s.showPins);
+    ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::Checkbox("Routes", &s.showRoutes);
     ImGui::SameLine();
@@ -217,7 +355,7 @@ void DrawWorldMaps(ToolContext& ctx) {
         s.pan.x = (s.pan.x - (mouse.x - centre.x)) * (s.zoom / old) + (mouse.x - centre.x);
         s.pan.y = (s.pan.y - (mouse.y - centre.y)) * (s.zoom / old) + (mouse.y - centre.y);
     }
-    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f)) {
+    if (ImGui::IsItemActive() && s.drag < 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f)) {
         s.pan.x += ImGui::GetIO().MouseDelta.x;
         s.pan.y += ImGui::GetIO().MouseDelta.y;
     }
@@ -250,8 +388,9 @@ void DrawWorldMaps(ToolContext& ctx) {
         const ImVec2 mouse = ImGui::GetIO().MousePos;
         for (std::size_t i = 0; i < m.pins.size(); ++i) {
             const MapPin& pin = m.pins[i];
-            const dnd::MapPoint at =
-                pin.leaflet ? dnd::leafletMarkerPixel(m.leaflet, pin.m, tex.width, tex.height) : pin.at;
+            const dnd::MapPoint at = s.drag == static_cast<int>(i) ? s.dragAt
+                                     : pin.leaflet ? dnd::leafletMarkerPixel(m.leaflet, pin.m, tex.width, tex.height)
+                                                   : pin.at;
             const ImVec2 c = toScreen(at);
             const bool over = hovered && (c.x - mouse.x) * (c.x - mouse.x) + (c.y - mouse.y) * (c.y - mouse.y) <=
                                              radius * radius * 3.0f;
@@ -267,6 +406,55 @@ void DrawWorldMaps(ToolContext& ctx) {
         }
     }
     dl->PopClipRect();
+    if (s.editing) {
+        // Edit mode (#448): press on a marker and drag to move it; a click opens it; a click on the map adds one.
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        const dnd::MapPoint under{(mouse.x - imageMin.x) / k, (mouse.y - imageMin.y) / k};
+        const bool onImage = under.x >= 0 && under.y >= 0 && under.x <= tex.width && under.y <= tex.height;
+        if (hover >= 0) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        if (hover >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            s.drag = hover;
+            const MapPin& pin = m.pins[static_cast<std::size_t>(hover)];
+            s.dragAt = pin.leaflet ? dnd::leafletMarkerPixel(m.leaflet, pin.m, tex.width, tex.height) : pin.at;
+        }
+        if (s.drag >= 0 && s.drag < static_cast<int>(m.pins.size())) {
+            if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f) && onImage) s.dragAt = under;
+            if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+                const ImVec2 moved = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f);
+                if (std::abs(moved.x) + std::abs(moved.y) > 3.0f) {
+                    std::vector<MapPin> pins = m.pins;
+                    MapPin& pin = pins[static_cast<std::size_t>(s.drag)];
+                    if (pin.leaflet) {
+                        const auto at = dnd::leafletMarkerAt(m.leaflet, s.dragAt, tex.width, tex.height);
+                        pin.m.lat = at.lat;
+                        pin.m.lng = at.lng;
+                    } else {
+                        pin.at = s.dragAt;
+                    }
+                    m.pins = pins; // shown at once; the vault catches up
+                    saveMarkers(m, pins, tex.width, tex.height);
+                } else {
+                    const MapPin& pin = m.pins[static_cast<std::size_t>(s.drag)];
+                    s.editPin = s.drag;
+                    s.editName = pin.name;
+                    s.editNote = pin.m.link;
+                    s.openEditor = true;
+                }
+                s.drag = -1;
+            }
+        } else if (hovered && hover < 0 && onImage && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+                   std::abs(ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).x) +
+                           std::abs(ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).y) <=
+                       3.0f) {
+            s.editPin = -1;
+            s.newAt = under;
+            s.editName.clear();
+            s.editNote.clear();
+            s.openEditor = true;
+        }
+        drawMarkerEditor(s, m, tex.width, tex.height);
+        return;
+    }
     if (hover >= 0) {
         const MapPin& pin = m.pins[static_cast<std::size_t>(hover)];
         ImGui::SetMouseCursor(pin.notePath.empty() ? ImGuiMouseCursor_Arrow : ImGuiMouseCursor_Hand);

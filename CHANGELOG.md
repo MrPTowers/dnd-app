@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.9 - 2026-12-12
+
+- **Edit map.** The World page's *Maps* tab has an **Edit map** button. While it's on (it turns into **Done**):
+  - **drag** a marker to move it;
+  - **click** a marker to rename it, change the note it opens, or delete it;
+  - **click the map** to add a marker there, with a name and, if you like, the note it opens.
+  - Every change is saved at once, to wherever the map keeps its markers. Places marked in the route window go to the note's `dnd-map` block: the app's own map note is rewritten the way the route window writes it, Places list included, and in a note of yours only the block changes. Markers of an Obsidian Leaflet map go to its ```` ```leaflet ```` block as `marker:` lines, with every other line kept. New markers go with the route window's places when the map has them, otherwise into the Leaflet block.
+- **The paintbrush button** opens the map image in your computer's default app for that file type, to draw on the map itself. The full map maker is still planned after 1.0. (#448)
+
 ## 0.55.8 - 2026-12-12
 
 - **See inside homebrew before downloading it.** In *Browse homebrew*, click any row to open a preview of that file. It lists everything it holds by kind, with counts (Monsters (411), Spells, Items, Feats, Diseases...), with a search box. Click one to read it the way the Reference page shows it: the stat block for a monster, the full text for everything else.

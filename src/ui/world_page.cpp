@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <fstream>
 #include <map>
@@ -338,7 +339,9 @@ void DrawWorldPage(ToolContext& ctx) {
         DrawWorldTools(ctx, s);
         ImGui::EndTabItem();
     }
-    if (ui::TabItem(ICON_FA_MAP, "Maps", "maps", iconsOnly)) {
+    static bool showMaps = std::getenv("DND_MAP_EDIT") != nullptr; // screenshots of the Maps tab (#448)
+    if (ui::TabItem(ICON_FA_MAP, "Maps", "maps", iconsOnly, showMaps ? ImGuiTabItemFlags_SetSelected : 0)) {
+        showMaps = false;
         DrawWorldMaps(ctx);
         ImGui::EndTabItem();
     }
