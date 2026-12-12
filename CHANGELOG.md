@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.54.7 - 2026-12-12
+
+- **The world timeline has its own tab.** It moved to a new **Timeline** tab on the World page, next to Tools and Maps.
+  - The rail now uses the tab's full height, with the overview strip on top.
+  - On wide windows, a list of every era and date sits beside the rail: click one to jump there, and the date at the top of the rail is highlighted as you scroll.
+  - The Campaign page keeps the overview strip. Clicking a date on it, or **Open timeline**, opens the World tab at that date. (#435)
+
 ## 0.54.6 - 2026-12-12
 
 - **Sheet headers treat every character the same.** Short rest and Long rest showed only their icons on some characters (one extra button was enough) while others kept the words and had their name cut. Now the name comes first: the rests show their words whenever the whole name still fits beside them, and turn into icons only when that's what makes the name fit. If even that isn't enough, the buttons move to their own row under the class line. Also fixed: at some widths the header could jump between two layouts every frame. (#434)

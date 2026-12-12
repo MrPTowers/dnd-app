@@ -765,7 +765,7 @@ void DrawCampaignPage(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
     ui::BeginCard("timeline", "Timeline", ICON_FA_CLOCK_ROTATE_LEFT);
-    DrawWorldTimeline(ctx); // the world's history (#399), not the list of sessions
+    DrawCampaignTimelineStrip(ctx); // the world's history (#399); the whole of it is a World tab (#435)
     ui::EndCard();
     ImGui::Spacing();
     ui::BeginCard("stats", "Party stats", ICON_FA_CHART_BAR);

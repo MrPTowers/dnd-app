@@ -1,7 +1,8 @@
 // The world timeline (#399), from the world's Timeline note: an overview strip across the top (eras as coloured
 // spans, a marker per date; click one to jump there) and a vertical rail below (era bands, a dot per date, its
 // entries as cards, a party's with a coloured tag). "Tidy the note" rewrites the note in the tidy shape after a
-// preview. Replaces the Campaign page's session-based timeline.
+// preview. Its own tab on the World page (#435), with a list of eras and dates beside the rail; the Campaign page
+// keeps the strip, whose dates open the tab there.
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/timeline.h"
@@ -20,6 +21,7 @@
 #include <cmath>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace MyApp {
@@ -31,9 +33,11 @@ struct TimelineViewState {
     std::string path;
     std::string text;
     dnd::WorldTimeline timeline;
-    bool strip = true;        // the overview strip shows
-    std::vector<float> dateY; // each date's y in the rail (last frame), in order
-    int jumpTo = -1;          // a date to scroll the rail to
+    bool strip = true;          // the overview strip shows
+    std::vector<float> dateY;   // each date's y in the rail (last frame), in order
+    int jumpTo = -1;            // a date to scroll the rail to
+    int atTop = -1;             // the date at the top of the rail (last frame), for the side list
+    bool openRequested = false; // the World page should show its Timeline tab (from the Campaign strip)
     bool tidyOpen = false;
     std::string tidyText;
 };
@@ -154,6 +158,9 @@ void drawRail(TimelineViewState& s, const dnd::Calendar& cal, float height) {
         ImGui::SetScrollY(s.dateY[static_cast<std::size_t>(s.jumpTo)]);
         s.jumpTo = -1;
     }
+    s.atTop = -1;
+    for (std::size_t i = 0; i < s.dateY.size(); ++i)
+        if (s.dateY[i] <= ImGui::GetScrollY() + ImGui::GetFontSize()) s.atTop = static_cast<int>(i);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->ChannelsSplit(2); // 0: rail, bands and card backgrounds; 1: text
     dl->ChannelsSetCurrent(1);
@@ -227,27 +234,37 @@ void drawRail(TimelineViewState& s, const dnd::Calendar& cal, float height) {
     ImGui::EndChild();
 }
 
-} // namespace
-
-void DrawWorldTimeline(ToolContext& ctx) {
-    TimelineViewState& s = tv();
+// Beside the rail on wide windows: every era and its dates, the one at the top of the rail marked; click to jump.
+void drawSideList(TimelineViewState& s, const dnd::Calendar& cal, float width, float height) {
     const Palette& p = palette();
-    if (!vaultStore().ready()) {
-        ui::WrapText(p.textMuted, "Connect your vault to see the world's timeline.");
-        return;
+    ImGui::BeginChild("##timeline_list", ImVec2(width, height), ImGuiChildFlags_Borders);
+    int index = 0;
+    for (std::size_t e = 0; e < s.timeline.eras.size(); ++e) {
+        const auto& era = s.timeline.eras[e];
+        if (era.dates.empty()) continue;
+        ImGui::PushID(static_cast<int>(e));
+        ui::FitTextColored(eraColor(e), era.title.empty() ? "History" : era.title);
+        for (std::size_t d = 0; d < era.dates.size(); ++d, ++index) {
+            ImGui::PushID(static_cast<int>(d));
+            ImGui::Indent(ImGui::GetFontSize() * 0.6f);
+            if (ui::FitSelectable(dnd::formatTimelineDate(era.dates[d], cal), index == s.atTop)) s.jumpTo = index;
+            ImGui::Unindent(ImGui::GetFontSize() * 0.6f);
+            ImGui::PopID();
+        }
+        ImGui::Spacing();
+        ImGui::PopID();
     }
-    load(s);
-    const dnd::Calendar& cal = WorldCalendar();
-    if (s.path.empty()) {
-        ui::WrapText(p.textMuted,
-                     "The world timeline comes from a note called \"Timeline\" (next to the calendar note): "
-                     "era headings, dates, and what happened as bullets under each date.");
-        return;
+    (void)p;
+    ImGui::EndChild();
+}
+
+// The toolbar: open the note, tidy it (with the strip toggle when `stripToggle`).
+void drawToolbar(ToolContext& ctx, TimelineViewState& s, const dnd::Calendar& cal, bool stripToggle) {
+    if (stripToggle) {
+        ImGui::Checkbox("Overview strip", &s.strip);
+        ui::Tooltip("Eras and dates across the top; click a date to jump to it");
+        ImGui::SameLine();
     }
-    // Toolbar: the strip on or off, open the note, tidy it.
-    ImGui::Checkbox("Overview strip", &s.strip);
-    ui::Tooltip("Eras and dates across the top; click a date to jump to it");
-    ImGui::SameLine();
     ui::BeginRightAligned("timeline_tools");
     if (ui::SmallIconButton(ICON_FA_UP_RIGHT_FROM_SQUARE, "##open_timeline")) OpenNoteInBrowser(ctx, s.path);
     ui::Tooltip("Open the Timeline note");
@@ -264,16 +281,81 @@ void DrawWorldTimeline(ToolContext& ctx) {
                     : "Tidy the note: \"## Era\", \"### 14 Arcanus 357 PC\" headings and bullets (you see it "
                       "first)");
     ui::EndRightAligned();
+}
+
+void drawTidyPopup(TimelineViewState& s);
+
+// Before anything is drawn: connected, a Timeline note. False (with a hint shown) when there's nothing to draw.
+bool ready(TimelineViewState& s) {
+    const Palette& p = palette();
+    if (!vaultStore().ready()) {
+        ui::WrapText(p.textMuted, "Connect your vault to see the world's timeline.");
+        return false;
+    }
+    load(s);
+    if (s.path.empty()) {
+        ui::WrapText(p.textMuted,
+                     "The world timeline comes from a note called \"Timeline\" (next to the calendar note): "
+                     "era headings, dates, and what happened as bullets under each date.");
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool TakeWorldTimelineRequest() { return std::exchange(tv().openRequested, false); }
+void RequestWorldTimeline() { tv().openRequested = true; }
+
+// The Campaign page's card: the strip only; a date (or "Open timeline") opens the World page's tab there.
+void DrawCampaignTimelineStrip(ToolContext& ctx) {
+    TimelineViewState& s = tv();
+    if (!ready(s)) return;
+    const Palette& p = palette();
+    if (s.timeline.empty()) {
+        ui::WrapText(p.textMuted, "The Timeline note has no dates yet.");
+    } else {
+        const int before = s.jumpTo;
+        drawStrip(s, WorldCalendar());
+        if (s.jumpTo != before && s.jumpTo >= 0) { // a date clicked: show it in the World tab
+            s.openRequested = true;
+            ctx.navigate("world");
+        }
+    }
+    if (ui::Button(ICON_FA_TIMELINE "  Open timeline")) {
+        s.openRequested = true;
+        ctx.navigate("world");
+    }
+    ui::Tooltip("The whole timeline, on the World page");
+}
+
+void DrawWorldTimeline(ToolContext& ctx) {
+    TimelineViewState& s = tv();
+    const Palette& p = palette();
+    if (!ready(s)) return;
+    const dnd::Calendar& cal = WorldCalendar();
+    drawToolbar(ctx, s, cal, true);
     if (s.timeline.empty()) {
         ui::WrapText(p.textMuted, "The Timeline note has no dates yet. Write one per line or bullet, like \"14th of "
                                   "Arcanus YEAR 357 PC\", with what happened as bullets under it.");
     } else {
         if (s.strip) drawStrip(s, cal);
-        drawRail(
-            s, cal,
-            std::max(ImGui::GetFontSize() * 14, std::min(ImGui::GetContentRegionAvail().y, ImGui::GetFontSize() * 30)));
+        // The rail takes the tab's full height; on wide windows the list of eras and dates sits beside it.
+        const float em = ImGui::GetFontSize();
+        const float height = std::max(em * 14, ImGui::GetContentRegionAvail().y);
+        const float listWidth = em * 15;
+        if (ImGui::GetContentRegionAvail().x > em * 48) {
+            drawSideList(s, cal, listWidth, height);
+            ImGui::SameLine();
+        }
+        drawRail(s, cal, height);
     }
+    drawTidyPopup(s);
+}
 
+namespace {
+void drawTidyPopup(TimelineViewState& s) {
+    const Palette& p = palette();
     // Tidy: the rewritten note, to look over before it's written.
     if (s.tidyOpen) {
         ImGui::OpenPopup("Tidy the Timeline note");
@@ -306,6 +388,8 @@ void DrawWorldTimeline(ToolContext& ctx) {
         ImGui::EndPopup();
     }
 }
+
+} // namespace
 
 // ---- Add to timeline (#400) ----------------------------------------------------------------------
 
