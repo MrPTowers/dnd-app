@@ -5,6 +5,9 @@
 'use strict';
 
 const player = { link: '', origin: '' };
+// This Symbiote's version (the manifest's "version"; tests/talespire/symbiote_test.mjs checks they match). The page
+// gets it and says when a newer one is out (#458).
+const SYMBIOTE_VERSION = '1.2';
 
 async function loadLink() {
   try {
@@ -38,7 +41,7 @@ function show(section) {
 function open(link) {
   player.link = link;
   player.origin = new URL(link).origin;
-  document.getElementById('page').src = link + '?symbiote=1';
+  document.getElementById('page').src = link + '?symbiote=1&sv=' + SYMBIOTE_VERSION;
   show('sheet');
 }
 

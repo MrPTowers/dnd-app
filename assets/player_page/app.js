@@ -321,7 +321,27 @@ function setOffline(off) {
 }
 // The banner on every view while offline.
 let lastSeen = ''; // the time of the last update from the app (#457)
+// The player Symbiote this page goes with (#458): one older than this (or from before it said its version) is told
+// to update. Matches assets/talespire-player-symbiote/manifest.json (tests/talespire/symbiote_test.mjs).
+const PLAYER_SYMBIOTE_VERSION = '1.2';
+function symbioteOutdated() {
+  if (!inSymbiote) return false;
+  const m = /[?&]sv=([0-9.]+)/.exec(location.search);
+  const a = (m ? m[1] : '0').split('.').map(Number), b = PLAYER_SYMBIOTE_VERSION.split('.').map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
+  return false;
+}
+let symbioteNoticeClosed = false;
+function symbioteNotice() {
+  return symbioteOutdated() && !symbioteNoticeClosed ? '<div class="card install-help"><b>A newer TaleSpire Symbiote is out</b>' +
+    '<p class="small">Some things on this page may not work in this one. Ask your DM for the new DnD Toolbox Player ' +
+    'Symbiote (the DnD-Toolbox-Player-Symbiote zip on the app\'s latest release) and put it in TaleSpire\'s Symbiotes ' +
+    'folder in place of this one.</p><button onclick="symbioteNoticeClosed = true; render()">Close</button></div>' : '';
+}
 function offlineBanner() {
+  return symbioteNotice() + connectionBanner();
+}
+function connectionBanner() {
   const waiting = queued.length ? ' <b>' + queued.length + ' change' + (queued.length === 1 ? '' : 's') +
     ' waiting to send.</b>' : '';
   if (!offlineNow) return queued.length ? '<div class="card offline-banner">Sending changes made while offline...</div>' : '';

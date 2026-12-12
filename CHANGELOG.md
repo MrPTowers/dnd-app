@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.20 - 2026-12-12
+
+- **Symbiote updates.**
+  - **The DM Symbiote's header** now shows the campaign's in-game date and time, and during combat the round, whose turn it is and how long that turn has run. The clock turns gold after two minutes. The turn is timed in the Symbiote, from when the active combatant changes, so it needs nothing new in the app.
+  - **Version warnings:**
+    - The app tells the DM Symbiote which version it ships. An older Symbiote installed in TaleSpire says so, and says where to update: Settings, TaleSpire Symbiote, *Install in TaleSpire*.
+    - The player Symbiote tells the player page its version. When it's older than the page expects (or from before it said), the page shows a card asking the player to get the new *DnD-Toolbox-Player-Symbiote* from their DM. The card can be closed.
+  - The DM Symbiote is now version 1.1 and the player Symbiote 1.2. Reinstall the DM one from Settings, and hand players the new zip. (#458)
+
 ## 0.55.19 - 2026-12-12
 
 - **Player page: changes wait while offline.** When the player page (or the player Symbiote, which shows it) can't reach the DM's app, the banner now says so plainly: "Can't reach the DM's app. Retrying...". It gives the time of the last update and how many changes are waiting, and it goes away by itself once the connection is back.

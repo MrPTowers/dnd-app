@@ -3,12 +3,16 @@
 
 #include "ui/symbiote.h"
 
+#include "core/calendar.h"
 #include "core/config.h"
 #include "core/log.h"
+#include "core/storage.h"
 #include "core/symbiote_link.h"
 #include "ui/app_state.h"
+#include "ui/campaign_store.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
+#include "ui/tools.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
 
@@ -131,6 +135,17 @@ void SymbioteTick() {
     if (now < s.nextState) return;
     s.nextState = now + 0.5;
     nlohmann::json state = {{"app", "DnD Toolbox"}, {"version", DND_APP_VERSION}};
+    // The Symbiote the app ships (#458): an older one installed in TaleSpire says so.
+    static const std::string shipped = [] {
+        const auto text = dnd::readFile((bundledSymbiote() / "manifest.json").u8string());
+        if (!text) return std::string();
+        const auto j = nlohmann::json::parse(*text, nullptr, false);
+        return j.is_object() ? j.value("version", std::string()) : std::string();
+    }();
+    if (!shipped.empty()) state["symbioteVersion"] = shipped;
+    // The campaign's in-game date and time for the Symbiote's header (#458).
+    if (WorldCalendar().valid() && campaigns().active())
+        state["gameDate"] = dnd::formatGameTime(CampaignGameTime(), WorldCalendar());
     for (const auto& [key, build] : s.state) state[key] = build();
     s.link.setState(state.dump());
 }

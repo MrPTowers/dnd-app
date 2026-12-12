@@ -41,4 +41,16 @@ for (const bad of [
   '',
 ]) assert.equal(normalize(bad), '', bad);
 
+// Each Symbiote's SYMBIOTE_VERSION matches its manifest, and the player page expects the player Symbiote's (#458).
+const versionIn = (file, name) => {
+  const m = new RegExp(name + " = '([0-9.]+)'").exec(readFileSync(new URL(file, import.meta.url), 'utf8'));
+  return m ? m[1] : '';
+};
+const manifestVersion = dir => JSON.parse(readFileSync(new URL(`../../assets/${dir}/manifest.json`, import.meta.url), 'utf8')).version;
+assert.equal(versionIn('../../assets/talespire-symbiote/app.js', 'SYMBIOTE_VERSION'), manifestVersion('talespire-symbiote'));
+assert.equal(versionIn('../../assets/talespire-player-symbiote/app.js', 'SYMBIOTE_VERSION'),
+             manifestVersion('talespire-player-symbiote'));
+assert.equal(versionIn('../../assets/player_page/app.js', 'PLAYER_SYMBIOTE_VERSION'),
+             manifestVersion('talespire-player-symbiote'));
+
 console.log('symbiote link tests passed');
