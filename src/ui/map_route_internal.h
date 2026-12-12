@@ -125,6 +125,7 @@ void saveRoute(MapRouteState& s, bool quiet = false);
 void withMapInVault(MapRouteState& s, const std::string& why, const std::function<void(MapRouteState&)>& action);
 void DrawCanvas(MapRouteState& s, const ImVec2& size);
 void DrawJourneyControls(MapRouteState& s);
+void DrawTravelTo(MapRouteState& s);
 void DrawSavedRoutes(MapRouteState& s);
 void DrawPlacePopup(MapRouteState& s);
 void DrawLegsPopup(MapRouteState& s);

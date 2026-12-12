@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.16 - 2026-12-12
+
+- **Settlements in the app.** The app now reads the vault's settlement notes (tagged `settlement`: type, nation, region, population).
+  - **Shops:** a settlement picker next to the shop kind lists them. Picking one sets the size from its type (hamlet/village, town, city, metropolis/capital). Without a type, the population sets it: under 1,000 a village, under 6,000 a town, under 25,000 a city, more a metropolis. With neither, it's a town. Population can be written as "9,000", "9k" or "1.2 million". The size can still be changed by hand. A saved shop note links the settlement (`location`), and the shop's heading names it.
+  - **Maps:** the marker editor has a settlement picker, with the ones not yet on the map first, so a city can be marked in two clicks. Hovering a settlement's marker shows its type, population, nation and how many people live there.
+  - **Route window:** a *Travel to...* picker adds the next stop at a settlement or marked place on the map, settlements first.
+  - **People:** a settlement note in Notes lists *People here* (the NPCs whose `location` links it). The NPC graph has a settlement filter showing the people who live there and what they're tied to.
+  - The Maps toolbar and the route window's top row now wrap instead of running past the window's edge at narrower sizes. (#452)
+
 ## 0.55.15 - 2026-12-12
 
 - **Vault health check.** Settings has a new *Vault health* card. *Check vault* looks through every note, leaving out the Templates folder and the app's own *DnD Toolbox* folders. It lists what it finds by kind, and each row opens the note:

@@ -3,6 +3,7 @@
 // top, and buttons to plan a route or a journey on the map or show it to the players.
 
 #include "core/map_route.h"
+#include "core/settlements.h"
 #include "core/storage.h"
 #include "core/text.h"
 #include "ui/textures.h"
@@ -66,7 +67,20 @@ struct MapsState {
     dnd::MapPoint newAt;  // where a new one goes
     bool openEditor = false;
     std::string editName, editNote;
+    std::vector<dnd::SettlementInfo> settlements; // the vault's settlement notes (#452)
+    std::map<std::string, int> peopleCount;       // by settlement path
+    int settlementsFor = -1;
 };
+
+void loadSettlements(MapsState& s) {
+    const dnd::VaultIndex& vault = vaultStore().index();
+    if (s.settlementsFor == vault.generation()) return;
+    s.settlementsFor = vault.generation();
+    s.settlements = dnd::vaultSettlements(vault);
+    s.peopleCount.clear();
+    for (const auto& st : s.settlements)
+        s.peopleCount[st.path] = static_cast<int>(dnd::settlementPeople(vault, st.path).size());
+}
 
 MapsState& state() {
     static MapsState s = [] {
@@ -220,6 +234,29 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         ImGui::InputTextWithHint("##name", "Ravenmoor", &s.editName);
     }
+    // A settlement from the vault (#452): the ones not on this map yet come first.
+    loadSettlements(s);
+    if (!s.settlements.empty()) {
+        std::vector<std::string> labels;
+        std::vector<const dnd::SettlementInfo*> order;
+        for (const bool placed : {false, true})
+            for (const auto& st : s.settlements) {
+                const bool onMap = std::any_of(m.pins.begin(), m.pins.end(),
+                                               [&st](const MapPin& pin) { return pin.notePath == st.path; });
+                if (onMap != placed) continue;
+                order.push_back(&st);
+                labels.push_back(st.title + (onMap ? "  (on the map)" : ""));
+            }
+        int pick = -1;
+        ImGui::TextUnformatted("Settlement");
+        if (ui::SearchCombo("##settlement", labels, &pick, "Pick one from the vault...",
+                            ImGui::GetContentRegionAvail().x) &&
+            pick >= 0) {
+            const auto* st = order[static_cast<std::size_t>(pick)];
+            s.editNote = st->title;
+            s.editName = st->title;
+        }
+    }
     ImGui::TextUnformatted("Opens the note");
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (leaflet && ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
@@ -289,16 +326,17 @@ void DrawWorldMaps(ToolContext& ctx) {
     }
     WorldMap& m = s.maps[static_cast<std::size_t>(s.choice)];
     const std::string absolute = vaultStore().index().absolutePath(m.rel);
-    ImGui::SameLine();
+    // The row wraps when it runs out of room (#452: Routes and Fit stuck out at 1100 px).
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ROUTE "  Plan a route"));
     if (ui::PrimaryButton(ICON_FA_ROUTE "  Plan a route")) OpenMapRoute(absolute);
     ui::Tooltip("Open this map in the route window: measure, save routes and run journeys day by day");
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_TV "  Show players"));
     if (ui::Button(ICON_FA_TV "  Show players")) ShowHandout(absolute);
     ui::Tooltip("Show the whole map in the Player View");
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     if (ui::IconButton(ICON_FA_BOOK_OPEN, "Open the map's note")) OpenNoteInBrowser(ctx, m.notePath);
     // Edit map (#448): markers here, the picture in your image app.
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_PEN "  Edit map"));
     if (s.editing ? ui::PrimaryButton(ICON_FA_CHECK "  Done") : ui::Button(ICON_FA_PEN "  Edit map")) {
         s.editing = !s.editing;
         s.drag = -1;
@@ -306,18 +344,18 @@ void DrawWorldMaps(ToolContext& ctx) {
     ui::Tooltip(s.editing ? "Stop editing the markers"
                           : "Edit the markers: drag one to move it, click one to rename, relink or delete it, click "
                             "the map to add one");
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     if (ui::IconButton(ICON_FA_PAINTBRUSH, "Open the image in your image app, to draw on the map itself") &&
         !OpenExternal(absolute))
         Toast("Couldn't open " + m.rel, ToastKind::Error);
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::CheckboxWidth("Markers"));
     if (s.editing) s.showPins = true;
     ImGui::BeginDisabled(s.editing);
     ImGui::Checkbox("Markers", &s.showPins);
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::CheckboxWidth("Routes"));
     ImGui::Checkbox("Routes", &s.showRoutes);
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     if (ui::IconButton(ICON_FA_EXPAND, "Fit the map")) {
         s.zoom = 1.0f;
         s.pan = {0, 0};
@@ -458,7 +496,15 @@ void DrawWorldMaps(ToolContext& ctx) {
     if (hover >= 0) {
         const MapPin& pin = m.pins[static_cast<std::size_t>(hover)];
         ImGui::SetMouseCursor(pin.notePath.empty() ? ImGuiMouseCursor_Arrow : ImGuiMouseCursor_Hand);
-        ui::ShowTooltip(pin.notePath.empty() ? pin.name.c_str() : (pin.name + "\nClick to open the note").c_str());
+        std::string tip = pin.name;
+        loadSettlements(s);
+        if (const auto* st = pin.notePath.empty() ? nullptr : dnd::findSettlement(s.settlements, pin.notePath)) {
+            if (const std::string summary = dnd::settlementSummary(*st); !summary.empty()) tip += "\n" + summary;
+            if (const int people = s.peopleCount[st->path]; people > 0)
+                tip += "\n" + std::to_string(people) + (people == 1 ? " person lives here" : " people live here");
+        }
+        if (!pin.notePath.empty()) tip += "\nClick to open the note";
+        ui::ShowTooltip(tip.c_str());
         if (!pin.notePath.empty() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
             ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).x == 0 &&
             ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).y == 0)

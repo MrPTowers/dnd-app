@@ -8,6 +8,7 @@
 #include "core/map_route.h"
 #include "core/note.h"
 #include "core/rng.h"
+#include "core/settlements.h"
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/user_paths.h"
@@ -33,6 +34,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -233,6 +235,53 @@ void DrawJourneyControls(MapRouteState& s) {
         for (auto it = s.trip.log.rbegin(); it != s.trip.log.rend(); ++it) ImGui::BulletText("%s", it->c_str());
         ImGui::EndPopup();
     }
+}
+
+// "Travel to" (#452): adds a stop at a named place or marker on this map, settlements first.
+void DrawTravelTo(MapRouteState& s) {
+    const auto points = snapPoints(s, false);
+    struct Stop {
+        std::string label;
+        dnd::MapPoint at;
+        bool settlement;
+    };
+    std::vector<Stop> stops;
+    std::vector<dnd::SettlementInfo> settlements;
+    if (vaultStore().ready()) {
+        static std::vector<dnd::SettlementInfo> cache;
+        static int cacheFor = -1;
+        if (cacheFor != vaultStore().index().generation()) {
+            cache = dnd::vaultSettlements(vaultStore().index());
+            cacheFor = vaultStore().index().generation();
+        }
+        settlements = cache;
+    }
+    std::set<std::string> seen;
+    for (const auto& pt : points) {
+        if (dnd::trim(pt.name).empty() || !seen.insert(dnd::toLower(pt.name)).second) continue;
+        const dnd::VaultNote* note = vaultStore().ready() ? vaultStore().index().resolve(pt.name) : nullptr;
+        const dnd::SettlementInfo* st = note ? dnd::findSettlement(settlements, note->path) : nullptr;
+        std::string label = pt.name;
+        if (st && !st->type.empty()) label += " (" + dnd::toLower(st->type) + ")";
+        stops.push_back({label, pt.at, st != nullptr});
+    }
+    if (stops.empty()) return;
+    std::stable_sort(stops.begin(), stops.end(), [](const Stop& a, const Stop& b) {
+        return a.settlement != b.settlement ? a.settlement : dnd::toLower(a.label) < dnd::toLower(b.label);
+    });
+    std::vector<std::string> labels;
+    for (const auto& st : stops)
+        labels.push_back((st.settlement ? ICON_FA_CITY "  " : ICON_FA_LOCATION_DOT "  ") + st.label);
+    int pick = -1;
+    const float w = ImGui::GetFontSize() * 10;
+    if (ui::SearchCombo("##travel_to", labels, &pick, ICON_FA_ROUTE "  Travel to...", w) && pick >= 0) {
+        beginEdit(s);
+        s.route.push_back(stops[static_cast<std::size_t>(pick)].at);
+        fitLegs(s);
+        if (!s.legs.empty()) legTerrainFromMap(s, s.legs.size() - 1);
+    }
+    ui::Tooltip("Add a stop at a settlement or marked place on this map (the route's next point)");
+    ImGui::SameLine();
 }
 
 // Save button, the map's saved routes (show / edit / open) and the save popup.

@@ -3,6 +3,7 @@
 
 #include "core/relations.h"
 #include "core/session_prep.h" // noteCategory
+#include "core/settlements.h"
 #include "core/storage.h"
 #include "core/text.h"
 #include "ui/theme.h"
@@ -50,6 +51,10 @@ struct RelationsState {
     bool grouped = false; // one labelled cluster per continent (#443)
     int layoutContinent = 0;
     bool layoutGrouped = false;
+    // The settlement filter (#452): the NPCs who live there and what they're tied to.
+    std::vector<dnd::SettlementInfo> settlements;
+    int settlement = 0, layoutSettlement = 0; // 0 everywhere, else settlements[settlement - 1]
+    std::set<std::string> livesThere;         // paths of the picked settlement's people
     float aspect = 1.0f, layoutAspect = 1.0f; // the canvas's width / height; the layout's (grouped only)
     std::vector<dnd::ClusterBox> boxes;       // the clusters' boxes and names, when grouped
     std::vector<std::string> boxNames;
@@ -101,7 +106,20 @@ bool nodeOnContinent(const RelationsState& s, int i) {
     }
     return false;
 }
-bool nodeShown(const RelationsState& s, int i) { return nodeShownByKind(s, i) && nodeOnContinent(s, i); }
+// The settlement filter (#452): its people, and the notes tied to them.
+bool nodeInSettlement(const RelationsState& s, int i) {
+    if (s.settlement <= 0) return true;
+    const auto lives = [&s](int n) { return s.livesThere.count(s.notes[static_cast<std::size_t>(n)]->path) > 0; };
+    if (lives(i)) return true;
+    for (const auto& e : s.edges) {
+        const int other = e.a == i ? e.b : e.b == i ? e.a : -1;
+        if (other >= 0 && lives(other)) return true;
+    }
+    return false;
+}
+bool nodeShown(const RelationsState& s, int i) {
+    return nodeShownByKind(s, i) && nodeOnContinent(s, i) && nodeInSettlement(s, i);
+}
 bool edgeShown(const RelationsState& s, const Edge& e) {
     return (s.showUntyped || !e.type.empty()) && nodeShown(s, e.a) && nodeShown(s, e.b);
 }
@@ -181,6 +199,7 @@ void relayout(RelationsState& s) {
     s.layoutFor[1] = s.showLonely;
     s.layoutShow = s.show;
     s.layoutContinent = s.continent;
+    s.layoutSettlement = s.settlement;
     s.layoutGrouped = s.grouped;
 }
 
@@ -192,6 +211,13 @@ void load(RelationsState& s) {
     s.kindOf.clear();
     s.continentOf.clear();
     s.continents = dnd::landmassNames(index);
+    s.settlements = dnd::vaultSettlements(index);
+    if (s.settlement > static_cast<int>(s.settlements.size())) s.settlement = 0;
+    s.livesThere.clear();
+    if (s.settlement > 0)
+        for (const auto* n :
+             dnd::settlementPeople(index, s.settlements[static_cast<std::size_t>(s.settlement - 1)].path))
+            s.livesThere.insert(n->path);
     s.edges.clear();
     s.types.clear();
     std::map<std::string, int> node; // path -> node
@@ -624,8 +650,22 @@ void DrawRelationsPage(ToolContext& ctx) {
         ImGui::Checkbox("Group by continent", &s.grouped);
         ui::Tooltip("Lay the graph out in one labelled area per continent");
     }
+    if (!s.settlements.empty()) {
+        std::vector<std::string> names = {"Every settlement"};
+        for (const auto& st : s.settlements) names.push_back(st.title);
+        const float width = ImGui::GetFontSize() * 11;
+        ui::FlowSameLine(width);
+        if (ui::SearchCombo("##settlement", names, &s.settlement, nullptr, width)) {
+            s.livesThere.clear();
+            if (s.settlement > 0)
+                for (const auto* n : dnd::settlementPeople(
+                         vaultStore().index(), s.settlements[static_cast<std::size_t>(s.settlement - 1)].path))
+                    s.livesThere.insert(n->path);
+        }
+        ui::Tooltip("Only the NPCs who live there (their location links it), and the notes tied to them");
+    }
     if (s.layoutFor[0] != s.showUntyped || s.layoutFor[1] != s.showLonely || s.layoutShow != s.show ||
-        s.layoutContinent != s.continent || s.layoutGrouped != s.grouped)
+        s.layoutContinent != s.continent || s.layoutGrouped != s.grouped || s.layoutSettlement != s.settlement)
         relayout(s);
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_EXPAND "  Fit"));
     if (ui::Button(ICON_FA_EXPAND "  Fit")) {

@@ -500,15 +500,15 @@ bool DrawMapRouteWindow(float* miles) {
         s.calibration.clear();
         s.ruler.clear();
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     ImGui::BeginDisabled(s.undo.empty());
     if (ui::IconButton(ICON_FA_ROTATE_LEFT, "Undo (Ctrl+Z)")) undoEdit(s);
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     ImGui::BeginDisabled(s.redo.empty());
     if (ui::IconButton(ICON_FA_ROTATE_RIGHT, "Redo (Ctrl+Y)")) redoEdit(s);
     ImGui::EndDisabled();
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     ImGui::BeginDisabled(s.route.empty());
     if (ui::IconButton(ICON_FA_TRASH, "Clear the route")) {
         beginEdit(s);
@@ -520,14 +520,15 @@ bool DrawMapRouteWindow(float* miles) {
     if (ShortcutPressed("route.redo", ImGuiInputFlags_None) ||
         ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
         redoEdit(s);
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     if (ui::IconButton(ICON_FA_EXPAND, "Fit the map to the window")) s.zoom = 0.0f;
-    ImGui::SameLine();
+    ui::FlowSameLine(ImGui::GetFrameHeight());
     ImGui::BeginDisabled(s.route.size() < 2);
     if (ui::IconButton(ICON_FA_MAGNIFYING_GLASS_LOCATION, "Fit the route (F)")) s.fitRoute = true;
     ImGui::EndDisabled();
 
     loadRoutes(s);
+    DrawTravelTo(s);
     DrawSavedRoutes(s);
     ImGui::SameLine(0, 16);
     const dnd::MapScale scale = currentScale(s);
