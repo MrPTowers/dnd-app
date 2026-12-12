@@ -54,7 +54,10 @@ void load(QuestState& s) {
     if (s.generation == index.generation() && s.campaignFolder == folder) return;
     s.generation = index.generation();
     s.campaignFolder = folder;
-    const auto text = index.text(questPath());
+    // From the file itself, not the index's copy: a refresh started before our last save can finish after it and
+    // hand back the older text, which undid quick clicks on the standing buttons (#446).
+    auto text = dnd::readFile(index.absolutePath(questPath()));
+    if (!text) text = index.text(questPath());
     s.log = text ? dnd::parseQuestLog(*text) : dnd::QuestLog{};
 }
 

@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.4 - 2026-12-12
+
+- **Faction standing keeps up with quick clicks.** Clicking **+** or **-** several times in a row on the Campaign page's faction standing no longer jumps back or loses clicks: every click counts and the note ends with the value shown. The quest log is now re-read from the file itself, so a vault refresh that started before your last click can't bring back the older value. This fixes quick clicks on quest status chips too. (#446)
+
 ## 0.55.3 - 2026-12-12
 
 - **No more duplicate notes in Obsidian's graph.** The app's backup copies of notes now go in the vault's hidden `.dnd-toolbox/backups` folder. Obsidian skips folders starting with a dot, so its graph, search and quick switcher no longer show them as second copies, and the backups still move with the vault. This covers the template backups made when improving a template, and old party notes archived when they become character sheets.
