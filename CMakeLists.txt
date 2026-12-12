@@ -1,12 +1,15 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.55.20 LANGUAGES CXX)
+project(DND-App VERSION 0.55.21 LANGUAGES CXX)
 
-# Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3
-if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
-    set(PROJECT_VERSION ${DND_RELEASE_VERSION})
+# Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3, or 1.0.0-rc.1 for a release
+# candidate (#460: a GitHub pre-release, offered only with Settings > About > Test builds).
+set(DND_APP_VERSION_TEXT ${PROJECT_VERSION})
+if(DND_RELEASE_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)(-rc\\.[0-9]+)?$")
+    set(PROJECT_VERSION ${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3})
     set(PROJECT_VERSION_MAJOR ${CMAKE_MATCH_1})
     set(PROJECT_VERSION_MINOR ${CMAKE_MATCH_2})
     set(PROJECT_VERSION_PATCH ${CMAKE_MATCH_3})
+    set(DND_APP_VERSION_TEXT ${DND_RELEASE_VERSION})
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
@@ -337,8 +340,8 @@ if(DND_BUILD_APP)
     unset(CMAKE_POLICY_VERSION_MINIMUM)
     target_link_libraries(${PROJECT_NAME} PRIVATE dnd_core imgui qrcodegen nlohmann_json::nlohmann_json webpdecoder)
     target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE ${libwebp_SOURCE_DIR}/src)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE DND_APP_VERSION="${PROJECT_VERSION}")
-    if(DND_RELEASE_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    target_compile_definitions(${PROJECT_NAME} PRIVATE DND_APP_VERSION="${DND_APP_VERSION_TEXT}")
+    if(DND_RELEASE_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?$")
         target_compile_definitions(${PROJECT_NAME} PRIVATE DND_RELEASE_BUILD=1) # updates itself
     endif()
     # CHANGELOG.md is compiled in (Settings > About, "What's new"), in chunks MSVC accepts.

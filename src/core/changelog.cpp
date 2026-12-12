@@ -30,7 +30,10 @@ std::vector<ChangelogEntry> parseChangelog(const std::string& markdown) {
     return out;
 }
 
-int compareVersions(const std::string& a, const std::string& b) {
+int compareVersions(const std::string& fullA, const std::string& fullB) {
+    // "1.0.0-rc.2": the numbers first; then a release candidate comes before its release, rc.1 before rc.2 (#460).
+    const auto dash = [](const std::string& v) { return v.find('-'); };
+    const std::string a = fullA.substr(0, dash(fullA)), b = fullB.substr(0, dash(fullB));
     std::istringstream sa(a), sb(b);
     std::string pa, pb;
     for (int i = 0; i < 4; ++i) {
@@ -40,7 +43,15 @@ int compareVersions(const std::string& a, const std::string& b) {
         const long nb = std::strtol(pb.c_str(), nullptr, 10);
         if (na != nb) return na < nb ? -1 : 1;
     }
-    return 0;
+    const bool preA = dash(fullA) != std::string::npos, preB = dash(fullB) != std::string::npos;
+    if (preA != preB) return preA ? -1 : 1;
+    if (!preA) return 0;
+    const auto number = [](const std::string& v) {
+        const auto dot = v.find_last_of('.');
+        return dot == std::string::npos ? 0L : std::strtol(v.c_str() + dot + 1, nullptr, 10);
+    };
+    const long ra = number(fullA.substr(dash(fullA))), rb = number(fullB.substr(dash(fullB)));
+    return ra == rb ? 0 : ra < rb ? -1 : 1;
 }
 
 std::vector<ChangelogEntry> changesSince(const std::vector<ChangelogEntry>& entries, const std::string& lastSeen,

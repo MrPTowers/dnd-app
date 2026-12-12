@@ -69,3 +69,23 @@ TEST(app_update_installed_copy) {
     CHECK(std::string(dnd::kUninstallKey).find("{6C1B9E52-3F0A-4C7E-9B7D-2A4F5E8D1C33}_is1") != std::string::npos);
     fs::remove_all(dir);
 }
+
+TEST(app_update_newest_release_with_test_builds) {
+    const std::string json = R"([
+      {"tag_name": "v1.0.0-rc.2", "prerelease": true, "html_url": "rc2",
+       "assets": [{"name": "DnD-Toolbox-1.0.0-rc.2-windows-portable.zip", "browser_download_url": "u2", "size": 5}]},
+      {"tag_name": "v0.56.0", "html_url": "stable",
+       "assets": [{"name": "DnD-Toolbox-0.56.0-windows-portable.zip", "browser_download_url": "u1", "size": 4}]},
+      {"tag_name": "v1.0.0-rc.1", "prerelease": true, "html_url": "rc1"},
+      {"tag_name": "v2.0.0", "draft": true},
+      {"tag_name": "v0.55.20", "html_url": "older"}
+    ])";
+    const auto stable = dnd::parseNewestRelease(json, "-windows-portable.zip", false);
+    CHECK(stable && stable->version == "0.56.0" && stable->assetUrl == "u1");
+    const auto test = dnd::parseNewestRelease(json, "-windows-portable.zip", true);
+    CHECK(test && test->version == "1.0.0-rc.2" && test->assetUrl == "u2" && test->pageUrl == "rc2");
+    CHECK(!dnd::parseNewestRelease("{}", "-windows-portable.zip", true));
+    CHECK(dnd::isTestBuild("1.0.0-rc.1") && !dnd::isTestBuild("1.0.0"));
+    // The single latest-release reply still skips pre-releases.
+    CHECK(!dnd::parseLatestRelease(R"({"tag_name": "v1.0.0-rc.1", "prerelease": true})", ".zip"));
+}

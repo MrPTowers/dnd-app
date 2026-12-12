@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.21 - 2026-12-12
+
+- **Test builds.** Settings > About has a new **Test builds** switch, off by default. With it on, the updater also offers release candidates (`1.0.0-rc.1`, `rc.2`...), published as GitHub pre-releases. With it off, they're skipped, and the next update is the next full release. A test build says so in About.
+  - Versions understand release candidates: `1.0.0-rc.1` comes before `rc.2`, which comes before `1.0.0`. Someone on a release candidate is offered 1.0.0 when it's out, whatever the switch says.
+  - The updater now reads GitHub's list of recent releases instead of only the latest one. Release tags like `v1.0.0-rc.1` build and publish as pre-releases. (#460)
+
 ## 0.55.20 - 2026-12-12
 
 - **Symbiote updates.**

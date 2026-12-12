@@ -15,3 +15,12 @@ TEST(changelog_parse_and_compare) {
     CHECK(dnd::changesSince(entries, "", "0.11.0").size() == 1);
     CHECK(dnd::changesSince(entries, "0.11.1", "0.11.1").empty());
 }
+
+TEST(changelog_compare_release_candidates) {
+    CHECK(dnd::compareVersions("1.0.0-rc.1", "1.0.0-rc.2") == -1);
+    CHECK(dnd::compareVersions("1.0.0-rc.2", "1.0.0") == -1);
+    CHECK(dnd::compareVersions("1.0.0-rc.10", "1.0.0-rc.9") == 1);
+    CHECK(dnd::compareVersions("1.0.0-rc.1", "0.55.20") == 1);
+    CHECK(dnd::compareVersions("1.0.0-rc.1", "1.0.0-rc.1") == 0);
+    CHECK(dnd::compareVersions("1.0.1", "1.0.0-rc.3") == 1);
+}
