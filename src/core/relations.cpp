@@ -1,5 +1,7 @@
 #include "core/relations.h"
 
+#include "core/timeline.h"
+
 #include "core/note.h"
 #include "core/text.h"
 #include "core/vault.h"
@@ -545,6 +547,98 @@ bool isPlayerParty(const VaultNote& note) {
         if (tag == "party" || tag.rfind("party/", 0) == 0) return true;
     }
     return false;
+}
+
+PartyContinents partyContinents(const VaultIndex& index, const VaultNote& party,
+                                const std::vector<std::string>& continents, const WorldTimeline* timeline) {
+    PartyContinents out;
+    const auto add = [&](const std::string& c) {
+        if (!c.empty() && std::find(out.all.begin(), out.all.end(), c) == out.all.end()) out.all.push_back(c);
+    };
+    // A link or name: a continent itself, else the continent of the note it names.
+    const auto continentNamed = [&](const std::string& ref) -> std::string {
+        const std::string name = trim(ref);
+        for (const auto& c : continents)
+            if (toLower(c) == toLower(name)) return c;
+        const VaultNote* place = index.resolve(name, party.path);
+        if (!place || place == &party) return "";
+        for (const auto& c : continents)
+            if (toLower(c) == toLower(place->title)) return c;
+        return continentOf(index, *place, continents);
+    };
+    if (const auto text = index.text(party.path)) {
+        const Note note = Note::parse(*text);
+        for (const std::string& value : note.getList("continents")) {
+            const auto links = parseWikiLinks(value);
+            if (links.empty()) add(continentNamed(value));
+            for (const auto& link : links) add(continentNamed(link.target));
+        }
+    }
+    const std::string fromProperty = out.all.empty() ? "" : out.all.front();
+    if (timeline) {
+        // Places named in plain text count too (timelines are often written without links): the titles of notes kept
+        // under a continent's folder or tagged as places, matched as whole words, longest first.
+        std::vector<std::pair<std::string, std::string>> places; // lower-case title, continent
+        for (const auto& c : continents) places.emplace_back(toLower(c), c);
+        for (const auto& n : index.notes()) {
+            if (n.title.size() < 4 || &n == &party) continue;
+            bool place = false;
+            for (const auto& t : n.tags) {
+                const std::string tag = toLower(t);
+                place = place || tag == "settlement" || tag == "city" || tag == "town" || tag == "village" ||
+                        tag == "region" || tag == "nation" || tag == "location" || tag == "place" || tag == "landmark";
+            }
+            if (!place) continue;
+            if (std::string c = continentFromFolder(n.folder, continents); !c.empty())
+                places.emplace_back(toLower(n.title), c);
+        }
+        std::stable_sort(places.begin(), places.end(),
+                         [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+        const auto isWordChar = [](char ch) { return std::isalnum(static_cast<unsigned char>(ch)) != 0; };
+        const auto named = [&](const std::string& text) { // continents of the places named, in text order
+            const std::string lower = toLower(text);
+            std::vector<std::pair<std::size_t, std::string>> hits;
+            std::vector<bool> used(lower.size(), false);
+            for (const auto& [name, c] : places)
+                for (std::size_t at = lower.find(name); at != std::string::npos; at = lower.find(name, at + 1)) {
+                    const std::size_t end = at + name.size();
+                    if ((at > 0 && isWordChar(lower[at - 1])) || (end < lower.size() && isWordChar(lower[end])) ||
+                        used[at])
+                        continue;
+                    std::fill(used.begin() + static_cast<std::ptrdiff_t>(at),
+                              used.begin() + static_cast<std::ptrdiff_t>(end), true);
+                    hits.emplace_back(at, c);
+                }
+            std::sort(hits.begin(), hits.end());
+            std::vector<std::string> out;
+            for (auto& h : hits) out.push_back(std::move(h.second));
+            return out;
+        };
+        std::vector<std::string> names{toLower(party.title)};
+        for (const auto& a : party.aliases) names.push_back(toLower(a));
+        for (const auto& era : timeline->eras)
+            for (const auto& date : era.dates)
+                for (const auto& entry : date.entries) {
+                    if (entry.party.empty() ||
+                        std::find(names.begin(), names.end(), toLower(trim(entry.party))) == names.end())
+                        continue;
+                    std::string text = entry.text;
+                    for (const auto& d : entry.details) text += "\n" + d;
+                    const auto links = parseWikiLinks(text);
+                    for (const auto& link : links)
+                        if (std::string c = continentNamed(link.target); !c.empty()) {
+                            add(c);
+                            out.latest = c;
+                        }
+                    if (links.empty())
+                        for (const auto& c : named(text)) {
+                            add(c);
+                            out.latest = c;
+                        }
+                }
+    }
+    if (out.latest.empty()) out.latest = fromProperty;
+    return out;
 }
 
 } // namespace dnd

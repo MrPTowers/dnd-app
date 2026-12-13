@@ -91,6 +91,7 @@ TEST(relations_editing_the_section) {
 }
 
 #include "core/storage.h"
+#include "core/timeline.h"
 #include "core/vault.h"
 
 #include <filesystem>
@@ -125,6 +126,32 @@ TEST(relations_continents_and_parties) {
     CHECK(dnd::isPlayerParty(*note("Parties/Party 2.md")));
     CHECK(!dnd::isPlayerParty(*note("Parties/Tombseekers.md")));           // no #party tag
     CHECK(!dnd::isPlayerParty(*note("Places/Tegenmar/Groups/Circle.md"))); // a PC among its members isn't enough (#482)
+
+    // #483: a party's continents, from its note and the timeline.
+    put("Parties/Wayseekers.md", "---\ntags:\n  - party\ncontinents:\n  - \"[[Vishnar]]\"\n---\n");
+    put("Parties/Party 2.md", "---\ntags:\n  - party\naliases:\n  - Party Two\n---\n");
+    CHECK(vault.open(root));
+    dnd::Calendar cal;
+    cal.months.emplace_back();
+    cal.months.back().name = "Arcanus";
+    const auto timeline = dnd::parseTimeline("## Campaign\n- 14th of Arcanus year 357 PC\n\t- **Wayseekers**\n"
+                                             "\t\t- Reach [[Annabar]]\n\t- Party Two\n\t\t- Sail on\n"
+                                             "\t\t\t- Land at [[Annabar]]\n",
+                                             cal);
+    const auto way = dnd::partyContinents(vault, *note("Parties/Wayseekers.md"), continents, &timeline);
+    CHECK(way.all == (std::vector<std::string>{"Vishnar", "Tegenmar"}) && way.latest == "Tegenmar");
+    CHECK(dnd::partyContinents(vault, *note("Parties/Wayseekers.md"), continents, nullptr).latest == "Vishnar");
+    const auto two = dnd::partyContinents(vault, *note("Parties/Party 2.md"), continents, &timeline); // by alias
+    CHECK(two.all == std::vector<std::string>{"Tegenmar"} && two.latest == "Tegenmar");
+    CHECK(dnd::partyContinents(vault, *note("Parties/Tombseekers.md"), continents, &timeline).all.empty());
+    // Places named without links: whole words only, the longest name first, in the order written.
+    put("Parties/Tombseekers.md", "---\ntags:\n  - party\n---\n");
+    CHECK(vault.open(root));
+    const auto plain = dnd::parseTimeline("- 2nd of Arcanus year 357 PC\n\t- **Tombseekers**\n\t\t- Leave Annabarton\n"
+                                          "\t\t- Sail from annabar to the vishnar isles\n",
+                                          cal);
+    const auto tomb = dnd::partyContinents(vault, *note("Parties/Tombseekers.md"), continents, &plain);
+    CHECK(tomb.all == (std::vector<std::string>{"Tegenmar", "Vishnar"}) && tomb.latest == "Vishnar");
     fs::remove_all(root);
 }
 
