@@ -145,7 +145,7 @@ void DrawCampaignChooser() {
     ImGui::Spacing();
     ui::SectionLabel("Link another folder");
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
-    ImGui::InputTextWithHint("##link", "Folder inside the vault, e.g. Sagar/Campaigns/New Arc", &s.linkFolder);
+    ImGui::InputTextWithHint("##link", "Folder inside the vault, e.g. My World/Campaigns/New Arc", &s.linkFolder);
     ImGui::SameLine();
     ImGui::BeginDisabled(dnd::trim(s.linkFolder).empty());
     if (ui::Button(ICON_FA_LINK "  Link folder")) {

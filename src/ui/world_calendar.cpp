@@ -747,7 +747,7 @@ void DrawClock(ToolContext& ctx, WorldPageState& s) {
     if (!s.calendar.valid()) {
         ImGui::TextWrapped(
             "No calendar note found. Add a note called \"Calendar\" with \"## Months\" (a numbered list) to "
-            "your vault, like Sagar's Celecian Calendar.");
+            "your vault.");
         return;
     }
     DrawDateControls(s);
