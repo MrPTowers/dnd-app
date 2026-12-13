@@ -207,6 +207,11 @@ void DrawSettingsCards(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
 
+    ui::BeginCard("player_links", "Player links", ICON_FA_LINK);
+    DrawPlayerLinksSettings();
+    ui::EndCard();
+    ImGui::Spacing();
+
     ui::BeginCard("talespire_symbiote", "TaleSpire Symbiote", ICON_FA_PLUG);
     DrawSymbioteSettings();
     ui::EndCard();

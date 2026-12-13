@@ -564,7 +564,16 @@ HttpResponse playerAction(const std::string& request, const std::string& token, 
 
 // {"v":"<version>","wait":1500,"party":[{"own":true,"sheet":{...}}, ...],"feed":[...],"view":{...}}, your
 // own character first.
+// The campaign a player link belongs to ("" = the open one, also for the shared read-only page).
+std::string groupOf(const PlayerSheetSite& site, const std::string& token) {
+    for (const auto& m : site.party)
+        if (!token.empty() && m.token == token) return m.group;
+    return "";
+}
+
 std::string liveJson(const PlayerSheetSite& site, const std::string& token) {
+    // Only the player's own campaign (#469): a campaign that isn't open has its own party and feed, and no table.
+    const std::string group = groupOf(site, token);
     std::string list = "[";
     const auto add = [&list](bool own, const std::string& sheet) {
         if (list.size() > 1) list += ',';
@@ -573,9 +582,14 @@ std::string liveJson(const PlayerSheetSite& site, const std::string& token) {
     for (const auto& m : site.party)
         if (!token.empty() && m.token == token) add(true, m.ownerJson);
     for (const auto& m : site.party)
-        if (token.empty() || m.token != token) add(false, m.publicJson);
+        if ((token.empty() || m.token != token) && m.group == group) add(false, m.publicJson);
     list += ']';
-    const std::string rest = ",\"party\":" + list + ",\"feed\":" + site.feedJson + ",\"view\":" + site.viewJson + "}";
+    const auto feed = site.groupFeeds.find(group);
+    const std::string rest = ",\"party\":" + list + ",\"feed\":" +
+                             (group.empty()                   ? site.feedJson
+                              : feed != site.groupFeeds.end() ? feed->second
+                                                              : "[]") +
+                             ",\"view\":" + (group.empty() ? site.viewJson : "{}") + "}";
     const std::string version = std::to_string(std::hash<std::string>{}(rest));
     return "{\"v\":\"" + version + "\",\"wait\":1500,\"appOnline\":true" + rest;
 }
@@ -679,13 +693,13 @@ HttpResponse handlePlayerSiteRequest(const std::string& request, const std::stri
     } else if (file == "state.json" && token.empty()) {
         r = jsonResponse(site.viewJson);
         r.allowAnyOrigin = true;
-    } else if (file == "handout" && !site.handoutPath.empty()) {
+    } else if (file == "handout" && !site.handoutPath.empty() && groupOf(site, token).empty()) {
         if (auto data = readFile(site.handoutPath)) {
             r.status = 200;
             r.contentType = imageContentType(site.handoutPath);
             r.body = std::move(*data);
         }
-    } else if (file.rfind("handout-", 0) == 0) {
+    } else if (file.rfind("handout-", 0) == 0 && groupOf(site, token).empty()) { // the open campaign's only
         const auto image = site.handoutImages.find(file.substr(8));
         if (image != site.handoutImages.end())
             if (auto data = readFile(image->second)) {

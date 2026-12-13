@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "core/campaign.h"
 #include "core/character.h"
 #include "core/dice_roller.h"
 #include "core/invite.h"
@@ -48,7 +49,8 @@ struct SheetState {
     std::string newSpell;
     std::string openSpell; // spell whose details are shown
     // Player pages
-    std::map<std::string, std::vector<std::string>> playerRolls;           // token -> latest rolls, newest first
+    std::map<std::string, std::vector<std::string>> playerRolls; // token -> latest rolls, newest first
+    bool linksOn = true;                                         // Campaign.md "player-links" isn't "off" (#469)
     std::map<std::string, std::vector<dnd::PlayerRefusal>> playerRefusals; // token -> actions refused lately (#380)
     std::map<std::string, std::string> spellText;                          // "name|edition" -> details (markdown)
     std::map<std::string, std::optional<std::pair<dnd::CharacterEffect, bool>>> itemData; // "name|edition" -> effect
@@ -157,6 +159,21 @@ std::string signedText(int v);
 void reload(SheetState& s);
 void markDirty(SheetState& s);
 void saveNow(SheetState& s, dnd::Character& c, std::size_t index, bool select = true);
+// A campaign's rules for its pages (Campaign.md: leveling, encumbrance, crit).
+struct PartyRules {
+    bool xpLeveling = false, encumbrance = false, critDouble = false;
+};
+std::vector<dnd::PartySheet> buildPartySheets(SheetState& s, const std::vector<dnd::Character>& characters,
+                                              const PartyRules& rules, bool open);
+// A player's own background picture (#428), saved next to the character.
+dnd::PlayerActionResult saveLookUpload(dnd::Character& c, const std::string& body);
+
+// Player links of the campaigns that aren't open (#469, characters_links.cpp): they stay live.
+bool LinksOn(const dnd::Campaign& campaign); // Campaign.md "player-links" isn't "off"
+void QueueOtherCampaignAction(const std::string& token, const std::string& body); // a network action, not ours
+void OtherCampaignsTick(SheetState& s, bool lanSharing);                          // apply their actions, publish
+void AddOtherCampaignsTo(std::vector<dnd::PartySheet>& party);                    // for the network site
+std::vector<dnd::Character> OtherCampaignCharacters();                            // for level-up data, portraits
 std::optional<dnd::DiceRollResult> roll(const dnd::Character& c, const std::string& what, const std::string& rawFormula,
                                         std::vector<std::string>* playerRolls = nullptr, bool effects = true);
 std::string upper(std::string text);

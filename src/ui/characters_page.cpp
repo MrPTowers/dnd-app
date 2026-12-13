@@ -62,6 +62,7 @@ void reload(SheetState& s) {
     s.xpLeveling = store.active() && dnd::toLower(dnd::trim(store.campaign->property("leveling"))) == "xp";
     s.encumbrance = store.active() && dnd::toLower(dnd::trim(store.campaign->property("encumbrance"))) == "on";
     s.critDouble = store.active() && dnd::toLower(dnd::trim(store.campaign->property("crit"))) == "double";
+    s.linksOn = !store.active() || LinksOn(*store.campaign);
     s.stamps.clear();
     for (const auto& c : s.characters) {
         s.stamps.push_back(dnd::fileStamp(c.file));
@@ -793,7 +794,7 @@ Texture chars::SheetPicture(const dnd::Character& c) {
 
 // A player's own background picture (#428): saved next to the characters as backgrounds/<id>.jpg, and the
 // character's look shows it.
-dnd::PlayerActionResult saveLookUpload(dnd::Character& c, const std::string& body) {
+dnd::PlayerActionResult chars::saveLookUpload(dnd::Character& c, const std::string& body) {
     dnd::PlayerActionResult r;
     const auto jpeg = dnd::lookUploadJpeg(body);
     if (!jpeg || c.file.empty()) {
@@ -816,6 +817,109 @@ dnd::PlayerActionResult saveLookUpload(dnd::Character& c, const std::string& bod
     c.lookImage = id;
     r.summary = r.changed ? "set their own background picture" : "";
     return r;
+}
+
+// The pages' copy of each character (#469: also for a campaign that isn't open, `open` false: no stash, whispers or
+// handouts, which belong to the open campaign's table).
+std::vector<dnd::PartySheet> chars::buildPartySheets(SheetState& s, const std::vector<dnd::Character>& characters,
+                                                     const PartyRules& rules, bool open) {
+    std::vector<dnd::PartySheet> party;
+    for (const auto& c : characters) {
+        std::map<std::string, std::string> spellText;
+        for (const auto& spell : c.spells) {
+            const std::string key = spell.name + "|" + std::to_string(dnd::spellEdition(c, spell));
+            auto cached = s.spellText.find(key);
+            if (cached == s.spellText.end()) {
+                const dnd::RefEntry* entry =
+                    FindReferenceEntry(dnd::RefKind::Spell, spell.name, dnd::spellEdition(c, spell));
+                cached = s.spellText.emplace(key, entry ? dnd::referenceNoteText(*entry) : "").first;
+            }
+            if (!cached->second.empty()) spellText[spell.name] = cached->second;
+        }
+        std::map<std::string, std::string> conditionText;
+        for (const auto& name : c.conditions)
+            if (const std::string& text = conditionRules(s, name, c.edition); !text.empty()) conditionText[name] = text;
+        std::map<std::string, std::pair<dnd::CharacterEffect, bool>> itemData; // offered as "Apply its bonuses"
+        for (const auto& item : c.items)
+            if (!item.effect)
+                if (const auto& data = itemDataFor(s, item.name, c.edition)) itemData[item.name] = *data;
+        dnd::PartySheet sheet{c.playerToken, "",
+                              dnd::playerSheetJson(c, spellText, {}, false, rules.xpLeveling, conditionText,
+                                                   rules.encumbrance, rules.critDouble)};
+        // Stat blocks for the details panel (#360): companions and the Wild Shape form for everyone, the forms the
+        // Druid can take on the owner's page too. Markdown, cached by monster.
+        const auto statBlocks = [&](bool owner) {
+            nlohmann::json out = nlohmann::json::object();
+            const auto add = [&](const std::string& key) {
+                if (key.empty() || out.contains(key)) return;
+                auto cached = s.spellText.find("monster|" + key);
+                if (cached == s.spellText.end()) {
+                    const dnd::Monster* m = FindMonster(key);
+                    cached = s.spellText.emplace("monster|" + key, m ? dnd::monsterStatBlockMarkdown(*m) : "").first;
+                }
+                if (!cached->second.empty()) out[key] = cached->second;
+            };
+            for (const auto& m : c.companions) add(m.monster);
+            if (c.wildShape) add(c.wildShape->monster);
+            if (owner)
+                for (const auto& w : wildShapesFor(s, c)) add(w.monster);
+            return out.dump();
+        };
+        sheet.publicJson = dnd::withJsonField(sheet.publicJson, "statBlocks", statBlocks(false));
+        if (!c.playerToken.empty())
+            sheet.ownerJson = dnd::withJsonField(
+                dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true, rules.xpLeveling, conditionText,
+                                     rules.encumbrance, rules.critDouble, itemData, wildShapesFor(s, c)),
+                "statBlocks", statBlocks(true));
+        if (!sheet.ownerJson.empty()) {
+            sheet.ownerJson = dnd::withJsonField(
+                sheet.ownerJson, "refused", dnd::playerRefusalsJson(s.playerRefusals[c.playerToken], wallClockMs()));
+        }
+        if (!sheet.ownerJson.empty()) {
+            if (open) // handouts are the open campaign's (#469)
+                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "handouts", HandoutsPageJson(c.name));
+            if (open) // the party stash (#223), shown in the Inventory tab
+                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "stash",
+                                                     dnd::partyStashPageJson(campaigns().stash, characters));
+            if (open) // their whisper thread with the DM (#391)
+                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "whispers",
+                                                     dnd::whisperThreadJson(campaigns().whispers, c.name));
+            // Reference collections shared with this character (everyone's come with the Player View).
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "collections", CollectionsPageJson(c.name));
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "suggestedDetails", suggestedDetailsFor(s, c).dump());
+            // Item and weapon descriptions for the details panel (5etools text, by name).
+            nlohmann::json itemText = nlohmann::json::object();
+            const auto addText = [&](const std::string& name) {
+                const std::string key = "item|" + name + "|" + std::to_string(c.edition);
+                auto cached = s.spellText.find(key);
+                if (cached == s.spellText.end()) {
+                    const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Item, name, c.edition);
+                    cached = s.spellText.emplace(key, entry ? dnd::referenceNoteText(*entry) : "").first;
+                }
+                if (!cached->second.empty()) itemText[name] = cached->second;
+            };
+            for (const auto& item : c.items) addText(item.name);
+            for (const auto& attack : c.attacks) addText(attack.name);
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "itemText", itemText.dump());
+            nlohmann::json rarities = nlohmann::json::object(); // name colors on the page
+            for (const auto& item : c.items)
+                if (const std::string r = rarityOf(s, item, c.edition); !r.empty()) rarities[item.name] = r;
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "itemRarity", rarities.dump());
+            if (dnd::infusionLimits(c).first > 0) { // the Infusions view's list (5etools)
+                nlohmann::json infusions = nlohmann::json::array();
+                for (const auto& info : infusionList())
+                    infusions.push_back(
+                        {{"name", info.name}, {"level", info.level}, {"item", info.item}, {"text", info.text}});
+                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "infusionList", infusions.dump());
+            }
+            nlohmann::json attunableItems = nlohmann::json::array(); // the 5etools data says these need attunement
+            for (const auto& item : c.items)
+                if (!item.needsAttunement && attunable(s, item, c.edition)) attunableItems.push_back(item.name);
+            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "attunable", attunableItems.dump());
+        }
+        party.push_back(std::move(sheet));
+    }
+    return party;
 }
 
 void CharactersTick() {
@@ -879,7 +983,10 @@ void CharactersTick() {
         if (token.empty() && takeJoinRequest(s, action.body)) continue; // the invite's join page
         const auto it = std::find_if(s.characters.begin(), s.characters.end(),
                                      [&t = token](const auto& c) { return !t.empty() && c.playerToken == t; });
-        if (it == s.characters.end()) continue;
+        if (it == s.characters.end()) { // another campaign's link (#469), on the network
+            if (action.seq == 0) QueueOtherCampaignAction(token, action.body);
+            continue;
+        }
         dnd::Character& c = *it;
         const auto index = static_cast<std::size_t>(it - s.characters.begin());
         // A problem report (#461): filed for the DM, the sheet stays as it is.
@@ -1031,6 +1138,8 @@ void CharactersTick() {
         s.offlineChanges = 0;
     }
 
+    OtherCampaignsTick(s, lanSharing); // the other campaigns' links stay live (#469)
+
     // Keep the pages current (a couple of times a second; the DM's edits show too).
     const double now = ImGui::GetTime();
     if (now - s.publishedAt < 0.5) return;
@@ -1042,104 +1151,19 @@ void CharactersTick() {
         s.conditionText.clear();
         s.spellTextAt = now;
     }
-    std::vector<dnd::PartySheet> party;
-    for (const auto& c : s.characters) {
-        std::map<std::string, std::string> spellText;
-        for (const auto& spell : c.spells) {
-            const std::string key = spell.name + "|" + std::to_string(dnd::spellEdition(c, spell));
-            auto cached = s.spellText.find(key);
-            if (cached == s.spellText.end()) {
-                const dnd::RefEntry* entry =
-                    FindReferenceEntry(dnd::RefKind::Spell, spell.name, dnd::spellEdition(c, spell));
-                cached = s.spellText.emplace(key, entry ? dnd::referenceNoteText(*entry) : "").first;
-            }
-            if (!cached->second.empty()) spellText[spell.name] = cached->second;
+    std::vector<dnd::PartySheet> party =
+        buildPartySheets(s, s.characters, {s.xpLeveling, s.encumbrance, s.critDouble}, true);
+    if (!s.linksOn) // Player links off for this campaign (#469): its sheets show, its links don't work
+        for (auto& m : party) {
+            m.token.clear();
+            m.ownerJson.clear();
         }
-        std::map<std::string, std::string> conditionText;
-        for (const auto& name : c.conditions)
-            if (const std::string& text = conditionRules(s, name, c.edition); !text.empty()) conditionText[name] = text;
-        std::map<std::string, std::pair<dnd::CharacterEffect, bool>> itemData; // offered as "Apply its bonuses"
-        for (const auto& item : c.items)
-            if (!item.effect)
-                if (const auto& data = itemDataFor(s, item.name, c.edition)) itemData[item.name] = *data;
-        dnd::PartySheet sheet{
-            c.playerToken, "",
-            dnd::playerSheetJson(c, spellText, {}, false, s.xpLeveling, conditionText, s.encumbrance, s.critDouble)};
-        // Stat blocks for the details panel (#360): companions and the Wild Shape form for everyone, the forms the
-        // Druid can take on the owner's page too. Markdown, cached by monster.
-        const auto statBlocks = [&](bool owner) {
-            nlohmann::json out = nlohmann::json::object();
-            const auto add = [&](const std::string& key) {
-                if (key.empty() || out.contains(key)) return;
-                auto cached = s.spellText.find("monster|" + key);
-                if (cached == s.spellText.end()) {
-                    const dnd::Monster* m = FindMonster(key);
-                    cached = s.spellText.emplace("monster|" + key, m ? dnd::monsterStatBlockMarkdown(*m) : "").first;
-                }
-                if (!cached->second.empty()) out[key] = cached->second;
-            };
-            for (const auto& m : c.companions) add(m.monster);
-            if (c.wildShape) add(c.wildShape->monster);
-            if (owner)
-                for (const auto& w : wildShapesFor(s, c)) add(w.monster);
-            return out.dump();
-        };
-        sheet.publicJson = dnd::withJsonField(sheet.publicJson, "statBlocks", statBlocks(false));
-        if (!c.playerToken.empty())
-            sheet.ownerJson = dnd::withJsonField(dnd::playerSheetJson(c, spellText, s.playerRolls[c.playerToken], true,
-                                                                      s.xpLeveling, conditionText, s.encumbrance,
-                                                                      s.critDouble, itemData, wildShapesFor(s, c)),
-                                                 "statBlocks", statBlocks(true));
-        if (!sheet.ownerJson.empty()) {
-            sheet.ownerJson = dnd::withJsonField(
-                sheet.ownerJson, "refused", dnd::playerRefusalsJson(s.playerRefusals[c.playerToken], wallClockMs()));
-        }
-        if (!sheet.ownerJson.empty()) {
-            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "handouts", HandoutsPageJson(c.name));
-            if (campaigns().active()) // the party stash (#223), shown in the Inventory tab
-                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "stash",
-                                                     dnd::partyStashPageJson(campaigns().stash, s.characters));
-            if (campaigns().active()) // their whisper thread with the DM (#391)
-                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "whispers",
-                                                     dnd::whisperThreadJson(campaigns().whispers, c.name));
-            // Reference collections shared with this character (everyone's come with the Player View).
-            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "collections", CollectionsPageJson(c.name));
-            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "suggestedDetails", suggestedDetailsFor(s, c).dump());
-            // Item and weapon descriptions for the details panel (5etools text, by name).
-            nlohmann::json itemText = nlohmann::json::object();
-            const auto addText = [&](const std::string& name) {
-                const std::string key = "item|" + name + "|" + std::to_string(c.edition);
-                auto cached = s.spellText.find(key);
-                if (cached == s.spellText.end()) {
-                    const dnd::RefEntry* entry = FindReferenceEntry(dnd::RefKind::Item, name, c.edition);
-                    cached = s.spellText.emplace(key, entry ? dnd::referenceNoteText(*entry) : "").first;
-                }
-                if (!cached->second.empty()) itemText[name] = cached->second;
-            };
-            for (const auto& item : c.items) addText(item.name);
-            for (const auto& attack : c.attacks) addText(attack.name);
-            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "itemText", itemText.dump());
-            nlohmann::json rarities = nlohmann::json::object(); // name colors on the page
-            for (const auto& item : c.items)
-                if (const std::string r = rarityOf(s, item, c.edition); !r.empty()) rarities[item.name] = r;
-            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "itemRarity", rarities.dump());
-            if (dnd::infusionLimits(c).first > 0) { // the Infusions view's list (5etools)
-                nlohmann::json infusions = nlohmann::json::array();
-                for (const auto& info : infusionList())
-                    infusions.push_back(
-                        {{"name", info.name}, {"level", info.level}, {"item", info.item}, {"text", info.text}});
-                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "infusionList", infusions.dump());
-            }
-            nlohmann::json attunableItems = nlohmann::json::array(); // the 5etools data says these need attunement
-            for (const auto& item : c.items)
-                if (!item.needsAttunement && attunable(s, item, c.edition)) attunableItems.push_back(item.name);
-            sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "attunable", attunableItems.dump());
-        }
-        party.push_back(std::move(sheet));
-    }
+    // Every campaign's characters: the other campaigns' pages use the same level-up data and portraits.
+    std::vector<dnd::Character> everyone = s.characters;
+    for (auto& c : OtherCampaignCharacters()) everyone.push_back(std::move(c));
     // What Level up on the player pages needs (rebuilt when the party's classes change).
     if (const dnd::ReferenceData* data = LoadedReference()) {
-        const std::string signature = dnd::levelUpSignature(s.characters) + "@" + std::to_string(data->entries.size()) +
+        const std::string signature = dnd::levelUpSignature(everyone) + "@" + std::to_string(data->entries.size()) +
                                       "@" + std::to_string(WorldHomebrewVersion());
         if (signature != s.levelUpSignature) {
             s.levelUpSignature = signature;
@@ -1150,14 +1174,14 @@ void CharactersTick() {
                 for (const auto& src : world["_meta"].value("sources", nlohmann::json::array()))
                     if (src.is_object() && src.contains("json") && src["json"].is_string())
                         worldSources.push_back(src["json"].get<std::string>());
-            auto json = std::make_shared<const std::string>(dnd::levelUpDataJson(*data, s.characters, worldSources));
+            auto json = std::make_shared<const std::string>(dnd::levelUpDataJson(*data, everyone, worldSources));
             SetLevelUpData(json);
             CloudPublishLevelUp(json);
         }
     }
     // The portraits (sent again when one changes).
     std::string portraits;
-    for (const auto& c : s.characters) {
+    for (const auto& c : everyone) {
         const std::string path = dnd::portraitPath(c);
         std::error_code ec;
         const auto time = path.empty() ? std::filesystem::file_time_type{}
@@ -1168,7 +1192,7 @@ void CharactersTick() {
     }
     if (portraits != s.portraitSignature) {
         s.portraitSignature = portraits;
-        auto json = std::make_shared<const std::string>(dnd::portraitsJson(s.characters));
+        auto json = std::make_shared<const std::string>(dnd::portraitsJson(everyone));
         SetPortraitData(json);
         CloudPublishPortraits(json);
     }
@@ -1177,6 +1201,7 @@ void CharactersTick() {
     CloudPublishInvite(invite);
     const std::string feed = dnd::rollFeedJson(rollFeed());
     CloudPublishParty(party, feed);
+    AddOtherCampaignsTo(party); // the network site serves every campaign's links (#469)
     SetPlayerParty(std::move(party));
     SetRollFeed(feed);
 }

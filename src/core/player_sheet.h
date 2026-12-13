@@ -142,6 +142,7 @@ struct PlayerSheetSite {
     std::shared_ptr<const std::string> portraitsJson; // portraitsJson() (null = none)
     std::map<std::string, std::string> handoutImages; // revealed image handouts: id -> file
     std::string inviteJson;                           // core/invite.h invitePageJson() ("" = invites off)
+    std::map<std::string, std::string> groupFeeds;    // the roll feed of each campaign that isn't open (#469)
 };
 
 // Answers one request. Under /<code>/ (read-only) and /c/<token>/ (a player's own link): the page,

@@ -330,6 +330,8 @@ void SetPlayerParty(std::vector<dnd::PartySheet> party);
 void SetLevelUpData(std::shared_ptr<const std::string> json);  // core/level_up.h, for the player pages' Level up
 void SetPortraitData(std::shared_ptr<const std::string> json); // dnd::portraitsJson(), for the player pages
 void SetRollFeed(std::string json);
+void SetGroupFeeds(std::map<std::string, std::string> feeds); // campaigns that aren't open (#469)
+void DrawPlayerLinksSettings();                               // Settings > Player links (#469)
 void SetInviteData(std::string json); // core/invite.h invitePageJson() for the join page ("" = invites off)
 std::vector<std::pair<std::string, std::string>> TakePlayerActions(); // token, JSON body
 void DrawQrCode(const std::string& text, float size);                 // a QR code (white square)

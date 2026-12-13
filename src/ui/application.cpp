@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <string>
@@ -716,6 +717,10 @@ void RenderUI() {
     SymbioteTick();
     InternetSharingTick();
     CloudSyncTick();
+    if (static bool shareAtStart = std::getenv("DND_SHARE_AT_START") != nullptr; shareAtStart) { // tests: share at once
+        shareAtStart = false;
+        StartPlayerViewSharing();
+    }
     CharactersTick();
     PrintCardsTick();
     DrawPartyWindow(ctx);

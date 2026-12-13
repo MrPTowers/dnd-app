@@ -267,6 +267,7 @@ bool LanServer::start(int port, std::string& error) {
                 site.handoutPath = handout_;
                 site.party = party_;
                 site.feedJson = feed_;
+                site.groupFeeds = groupFeeds_;
                 site.levelUpJson = levelUp_;
                 site.builderJson = builder_;
                 site.spellsJson = spells_;
@@ -328,6 +329,11 @@ void LanServer::setLevelUpData(std::shared_ptr<const std::string> json) {
 void LanServer::setRollFeed(std::string json) {
     const std::lock_guard<std::mutex> lock(mutex_);
     feed_ = std::move(json);
+}
+
+void LanServer::setGroupFeeds(std::map<std::string, std::string> feeds) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    groupFeeds_ = std::move(feeds);
 }
 
 void LanServer::setInvite(std::string json) {

@@ -28,6 +28,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -558,6 +559,132 @@ void DrawCloudSettings() {
         ImGui::TextWrapped("%s", warning.c_str());
         ImGui::PopStyleColor();
     }
+}
+
+// ---- the campaigns that aren't open (#469) ----------------------------------------------------------------
+
+namespace {
+struct OtherSync {
+    std::shared_ptr<Sync> sync;
+    std::string key, code;
+    std::size_t partyHash = 0;
+};
+std::map<std::string, OtherSync>& otherSyncs() {
+    static std::map<std::string, OtherSync> m;
+    return m;
+}
+void stopOther(OtherSync& o) {
+    if (!o.sync) return;
+    o.sync->running = false;
+    o.sync->wake.notify_all();
+    o.sync.reset();
+}
+} // namespace
+
+void CloudSyncCampaigns(const std::vector<std::string>& folders) {
+    const dnd::Settings& st = settings();
+    const bool wanted = !st.cloudUrl.empty() && !st.cloudPaused && !st.cloudSyncKey.empty();
+    auto& m = otherSyncs();
+    for (auto it = m.begin(); it != m.end();) {
+        const bool keep = wanted && std::find(folders.begin(), folders.end(), it->first) != folders.end() &&
+                          it->second.sync && it->second.sync->base.rfind(st.cloudUrl, 0) == 0;
+        if (keep) {
+            ++it;
+            continue;
+        }
+        stopOther(it->second);
+        it = m.erase(it);
+    }
+    if (!wanted) return;
+    for (const auto& folder : folders) {
+        if (m.count(folder)) continue;
+        OtherSync o;
+        campaignKeys(folder, o.key, o.code);
+        o.sync = std::make_shared<Sync>();
+        o.sync->base = st.cloudUrl + "p/" + o.key + "/";
+        o.sync->syncKey = st.cloudSyncKey;
+        std::thread(pullLoop, o.sync).detach();
+        std::thread(pushLoop, o.sync).detach();
+        m.emplace(folder, std::move(o));
+    }
+}
+
+void CloudPublishCampaign(const std::string& folder, const std::vector<dnd::PartySheet>& party,
+                          const std::string& feedJson) {
+    auto it = otherSyncs().find(folder);
+    if (it == otherSyncs().end() || !it->second.sync) return;
+    OtherSync& o = it->second;
+    const CloudState& c = cloud();
+    std::size_t hash = std::hash<std::string>{}(feedJson);
+    for (const auto& m : party) hash = hash * 31 + std::hash<std::string>{}(m.token + m.ownerJson + m.publicJson);
+    const bool withPage = !o.sync->pageDelivered;
+    const bool withLevelUp = c.levelUp && c.levelUpHash != o.sync->levelUpDelivered;
+    const bool withPortraits = c.portraits && c.portraitsHash != o.sync->portraitsDelivered;
+    if (hash == o.partyHash && !withPage && !withLevelUp && !withPortraits) return;
+    o.partyHash = hash;
+    dnd::CloudPush push;
+    {
+        const std::lock_guard<std::mutex> lock(o.sync->mutex);
+        push.applied = o.sync->applied;
+    }
+    push.party = party;
+    push.feedJson = feedJson;
+    push.viewJson = "{}"; // no table: that's the open campaign's
+    if (withPage) {
+        push.page = dnd::playerPageHtml();
+        push.joinPage = dnd::joinPageHtml();
+        push.icon = dnd::playerPageIconBase64();
+        static const std::string backgrounds = dnd::playerPageBackgroundsJson();
+        push.backgroundsJson = backgrounds;
+        push.code = o.code;
+    }
+    if (withLevelUp) push.levelUpJson = *c.levelUp;
+    if (withPortraits) push.portraitsJson = *c.portraits;
+    const std::lock_guard<std::mutex> lock(o.sync->mutex);
+    o.sync->pending = dnd::cloudPushJson(push);
+    o.sync->pendingHasPage = withPage;
+    o.sync->pendingLevelUp = withLevelUp ? c.levelUpHash : 0;
+    o.sync->pendingPortraits = withPortraits ? c.portraitsHash : 0;
+    o.sync->hasPending = true;
+    o.sync->wake.notify_all();
+}
+
+std::vector<dnd::CloudAction> TakeCloudCampaignActions(const std::string& folder) {
+    auto it = otherSyncs().find(folder);
+    if (it == otherSyncs().end() || !it->second.sync) return {};
+    const std::lock_guard<std::mutex> lock(it->second.sync->mutex);
+    return std::exchange(it->second.sync->actions, {});
+}
+
+void CloudCampaignActionsApplied(const std::string& folder, long long seq) {
+    auto it = otherSyncs().find(folder);
+    if (it == otherSyncs().end() || !it->second.sync) return;
+    const std::lock_guard<std::mutex> lock(it->second.sync->mutex);
+    it->second.sync->applied = std::max(it->second.sync->applied, seq);
+}
+
+void CloudShutCampaign(const std::string& folder) {
+    auto& m = otherSyncs();
+    if (auto it = m.find(folder); it != m.end()) {
+        stopOther(it->second);
+        m.erase(it);
+    }
+    const dnd::Settings& st = settings();
+    if (st.cloudUrl.empty() || st.cloudSyncKey.empty()) return;
+    std::string key, code;
+    campaignKeys(folder, key, code);
+    // An empty party: every player link of the campaign stops working (the page says so). Sent once, off the UI.
+    dnd::CloudPush push;
+    push.party = std::vector<dnd::PartySheet>{};
+    push.feedJson = "[]";
+    push.viewJson = "{}";
+    auto s = std::make_shared<Sync>();
+    s->base = st.cloudUrl + "p/" + key + "/";
+    s->syncKey = st.cloudSyncKey;
+    std::thread([s, body = dnd::cloudPushJson(push)] {
+        const auto r = post(*s, "api/push", body, 30);
+        if (r.status != 200) dnd::log::warning("Couldn't turn off the campaign's player links online: " + r.error);
+    }).detach();
 }
 
 } // namespace MyApp
