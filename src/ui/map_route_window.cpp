@@ -256,7 +256,7 @@ void loadRoutes(MapRouteState& s) {
     if (s.routesGeneration == index.generation() && s.routesKey == s.key) return;
     if (s.terrainDirty && s.routesKey == s.key) return; // mid-stroke: reload once the paint is saved
     std::vector<LoadedRoute> found;
-    s.places = {s.key, {}, {}};
+    s.places = {s.key, {}, {}, false};
     s.placesNote.clear();
     for (const auto& note : index.notes()) {
         const auto text = index.text(note.path);

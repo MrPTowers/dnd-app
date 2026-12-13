@@ -88,6 +88,9 @@ TEST(map_route_places_and_markers) {
     const std::string text = dnd::mapNoteText(m);
     CHECK(text.find("- [[Ravenmoor]]") != std::string::npos && text.find("- Old Mill") != std::string::npos);
     CHECK(dnd::findMapBlock(text) && dnd::findMapBlock(text)->places.size() == 2);
+    CHECK(!back->hideNames && dnd::serializeMapBlock(m).find("names:") == std::string::npos);
+    m.hideNames = true; // #484: the map has its names printed on it
+    CHECK(dnd::parseMapBlock(dnd::serializeMapBlock(m))->hideNames);
 
     const auto leaflet = dnd::parseLeafletBlock("image: [[Sagar.png]]\nmarker: default, 100, 50, [[Ravenmoor]]\n"
                                                 "marker: city, 0, 0\n");
