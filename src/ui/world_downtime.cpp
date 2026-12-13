@@ -154,6 +154,8 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
     int remove = -1;
     bool changed = false;
     if (s.downtime.empty()) ImGui::TextColored(p.textMuted, "No projects yet: add one below.");
+    // The bar leaves room for each row's buttons: the widest row of them drawn (#312).
+    const ImGuiID rowButtons = ui::MeasureKey("##downtime_buttons");
     for (std::size_t i = 0; i < s.downtime.size(); ++i) {
         auto& d = s.downtime[i];
         ImGui::PushID(static_cast<int>(i));
@@ -161,11 +163,14 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
         ImGui::SameLine();
         ImGui::TextUnformatted((d.activity + (d.detail.empty() ? "" : ": " + d.detail)).c_str());
         const float buttons =
-            ImGui::GetFrameHeight() * 3 + ImGui::CalcTextSize("Pay 100000 gp").x + ImGui::GetStyle().ItemSpacing.x * 4;
+            ui::MeasuredWidth(rowButtons, ImGui::GetFrameHeight() * 3 + ImGui::CalcTextSize("Pay 1000 gp").x +
+                                              ImGui::GetStyle().ItemSpacing.x * 3) +
+            ImGui::GetStyle().ItemSpacing.x;
         ImGui::ProgressBar(static_cast<float>(d.daysDone) / static_cast<float>(std::max(1, d.daysNeeded)),
                            ImVec2(ImGui::GetContentRegionAvail().x - buttons, 0),
                            (std::to_string(d.daysDone) + " / " + std::to_string(d.daysNeeded) + " days").c_str());
         ImGui::SameLine();
+        ui::BeginMeasured();
         if (d.cost > 0 && !d.paid) {
             if (ImGui::SmallButton(("Pay " + std::to_string(d.cost) + " gp").c_str())) {
                 std::string note;
@@ -204,6 +209,7 @@ void DrawDowntime(ToolContext& ctx, WorldPageState& s) {
         ImGui::SameLine();
         if (ui::SmallIconButton(ICON_FA_XMARK, "##remove")) remove = static_cast<int>(i);
         ui::Tooltip(d.done() ? "Clear this finished project" : "Drop this project");
+        ui::EndMeasured(rowButtons);
         ImGui::PopID();
     }
     bool removed = false; // #455: the save below gets an Undo

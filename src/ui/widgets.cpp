@@ -238,6 +238,42 @@ void EndRightAligned() {
     ImGui::PopID();
 }
 
+namespace {
+struct Measured {
+    float last = 0.0f, current = 0.0f; // the widest group last frame, and so far this frame
+    int frame = -1;
+};
+std::unordered_map<ImGuiID, Measured>& measuredGroups() {
+    static std::unordered_map<ImGuiID, Measured> groups;
+    return groups;
+}
+} // namespace
+
+ImGuiID MeasureKey(const char* id) { return ImGui::GetID(id); }
+
+float MeasuredWidth(ImGuiID key, float fallback) {
+    const auto it = measuredGroups().find(key);
+    if (it == measuredGroups().end() || it->second.frame < 0) return fallback;
+    const Measured& m = it->second;
+    // Asked before this frame's rows: last frame's widest is in `current`; asked between them, keep the larger.
+    return m.frame == ImGui::GetFrameCount() ? std::max(m.last, m.current) : m.current;
+}
+
+void BeginMeasured() { ImGui::BeginGroup(); }
+
+void EndMeasured(ImGuiID key) {
+    ImGui::EndGroup();
+    if (ImGui::GetCurrentWindowRead()->SkipItems) return; // not drawn: the size is not real (#340)
+    Measured& m = measuredGroups()[key];
+    const int now = ImGui::GetFrameCount();
+    if (m.frame != now) {
+        m.last = m.current;
+        m.current = 0.0f;
+        m.frame = now;
+    }
+    m.current = std::max(m.current, ImGui::GetItemRectSize().x);
+}
+
 void FlowSameLine(float nextWidth, float spacing) {
     ImGui::SameLine(0.0f, spacing);
     if (ImGui::GetContentRegionAvail().x < nextWidth) ImGui::NewLine();
@@ -1274,14 +1310,17 @@ void DrawConfirmDialog() {
         ImGui::TextWrapped("%s", r.message.c_str());
         ImGui::Spacing();
         ImGui::Spacing();
-        const float bw = ImGui::GetFontSize() * 7;
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - bw * 2 - ImGui::GetStyle().ItemSpacing.x - 20.0f);
+        // Both buttons as wide as the wider label (at least 7 em), on the right (#312).
+        const float bw =
+            std::max({ImGui::GetFontSize() * 7, ButtonWidth("Cancel"), ButtonWidth(r.confirmLabel.c_str())});
+        BeginRightAligned("confirm_buttons");
         if (Button("Cancel", ImVec2(bw, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
         ImGui::SameLine();
         if (DangerButton(r.confirmLabel.c_str(), ImVec2(bw, 0))) {
             if (r.onConfirm) r.onConfirm();
             ImGui::CloseCurrentPopup();
         }
+        EndRightAligned();
         ImGui::EndPopup();
     }
     ImGui::PopStyleVar();

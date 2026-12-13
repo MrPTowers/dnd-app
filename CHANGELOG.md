@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.31 - 2026-12-12
+
+- **Rows of buttons make room for what they actually hold.** Layout code that set aside space for a fixed number of buttons now measures the buttons it draws. Before, a label that grew or an extra button could push a button past the edge or cover text.
+  - **Measured columns:** the buttons beside party-stash items, calendar months, party members on the Campaign page and NPC fields; the Cast column in spell tables; the buttons on name cards and downtime projects.
+  - **Measured from their labels:** the homebrew list's Installed / Update / Download column. That list scrolls, so it can't wait for every row to be drawn.
+  - **Manage spells:** the buttons get the room they need (Unprepare plus Remove used to run past 5.6 em). Spells from features show their source cut with "..." to the room left.
+  - **Right-aligned groups** that measure themselves: the note header (its title now ends in "..." before the buttons, and so does a long path), the roll history window and its entries, quest log entries, session scenes and the roll feed's Clear button.
+  - **Confirm dialogs** make both buttons as wide as the longer label, at least 7 em, so a long confirm label fits.
+  - For developers: `ui::MeasureKey` / `MeasuredWidth` / `BeginMeasured` / `EndMeasured` size a column or a space from the widest group drawn last frame, alongside `BeginRightAligned` for single rows. (#312)
+
 ## 0.55.30 - 2026-12-12
 
 - **Two gradient themes: Multi-elemental and Rainbow.** Their accents sweep through several colors instead of one. Multi-elemental is dark, running from fire through earth to water and air. Rainbow is light, running through the spectrum in shades deep enough to read on a light page. Both are in Settings and in the player page's theme picker, where their tiles show the gradient.

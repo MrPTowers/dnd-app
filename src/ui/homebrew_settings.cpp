@@ -432,7 +432,12 @@ void DrawBrowser(ToolContext& ctx) {
         ImGui::TableSetupColumn("Author", ImGuiTableColumnFlags_WidthStretch, 1.6f);
         ImGui::TableSetupColumn("Contents", ImGuiTableColumnFlags_WidthStretch, 2.2f);
         ImGui::TableSetupColumn("Updated", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 5.5f);
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 7.5f);
+        // The last column holds Installed, Update or Download: as wide as the widest of them (#312).
+        const float buttonPad = ImGui::GetStyle().FramePadding.x * 2;
+        const float actionWidth = std::max({ImGui::CalcTextSize(ICON_FA_CHECK "  Installed").x,
+                                            ImGui::CalcTextSize(ICON_FA_ROTATE "  Update").x + buttonPad,
+                                            ImGui::CalcTextSize(ICON_FA_DOWNLOAD "  Download").x + buttonPad});
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, actionWidth);
         ImGui::TableHeadersRow();
         ImGuiListClipper clipper;
         clipper.Begin(static_cast<int>(results.size()));

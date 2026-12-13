@@ -49,6 +49,14 @@ bool CheckboxWrapped(const char* label, bool* v, float reserve = 0.0f);
 void BeginRightAligned(const char* id, float minX = 0.0f);
 void EndRightAligned();
 float RightAlignedWidth(const char* id); // what that row measured last frame (0 before it was drawn)
+// Room for a group repeated in every row of a list or table, such as each row's buttons (#312): the widest group drawn
+// last frame, so nobody counts the buttons by hand. Take the key once, outside the rows (their IDs change it); size
+// the column or the space with MeasuredWidth (fallback before the first frame); wrap each row's group in
+// BeginMeasured / EndMeasured(key).
+ImGuiID MeasureKey(const char* id);
+float MeasuredWidth(ImGuiID key, float fallback);
+void BeginMeasured();
+void EndMeasured(ImGuiID key);
 // Between items laid out in a row (tiles, chips, buttons): stays on the line when the next item (nextWidth
 // wide) still fits, else starts a new line. Call it before every item except the first.
 void FlowSameLine(float nextWidth, float spacing = -1.0f);

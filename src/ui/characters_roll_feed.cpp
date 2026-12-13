@@ -33,8 +33,11 @@ void DrawRollFeed(SheetState& s, const dnd::Character& c, float width) {
     ui::BeginPanel("roll_feed", ImVec2(width, 0));
     ui::SectionLabel(ICON_FA_DICE "  Rolls");
     const std::string prefix = c.name + ": ";
-    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() * 2 - 4.0f);
-    if (ui::IconButton(ICON_FA_BROOM, "Clear the roll log")) ImGui::OpenPopup("clear_rolls");
+    ImGui::SameLine();
+    ui::BeginRightAligned("feed_tools");
+    const bool clear = ui::IconButton(ICON_FA_BROOM, "Clear the roll log");
+    ui::EndRightAligned();
+    if (clear) ImGui::OpenPopup("clear_rolls");
     if (ImGui::BeginPopup("clear_rolls")) {
         if (ImGui::MenuItem(("Clear " + c.name + "'s rolls").c_str())) {
             const std::string name = c.name, token = c.playerToken;

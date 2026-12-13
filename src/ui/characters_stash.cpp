@@ -145,7 +145,8 @@ void DrawPartyStash(SheetState& s) {
         ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Qty", ImGuiTableColumnFlags_WidthFixed, em * 5);
         ImGui::TableSetupColumn("Weight", ImGuiTableColumnFlags_WidthFixed, em * 4.5f);
-        ImGui::TableSetupColumn("##actions", ImGuiTableColumnFlags_WidthFixed, em * 3.6f);
+        const ImGuiID actions = ui::MeasureKey("##stash_actions"); // sized to the buttons (#312)
+        ImGui::TableSetupColumn("##actions", ImGuiTableColumnFlags_WidthFixed, ui::MeasuredWidth(actions, em * 3.6f));
         ImGui::TableHeadersRow();
         for (std::size_t i = 0; i < stash.items.size(); ++i) {
             auto& it = stash.items[i];
@@ -179,6 +180,7 @@ void DrawPartyStash(SheetState& s) {
             ImGui::SetNextItemWidth(-1);
             changed |= ImGui::InputDouble("##w", &it.weight, 0, 0, "%.2g");
             ImGui::TableNextColumn();
+            ui::BeginMeasured();
             if (ui::SmallIconButton(ICON_FA_HAND_HOLDING, "##give")) ImGui::OpenPopup("give");
             ui::Tooltip("Give to a character");
             if (ImGui::BeginPopup("give")) {
@@ -189,6 +191,7 @@ void DrawPartyStash(SheetState& s) {
             ImGui::SameLine(0, 2);
             if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
             ui::Tooltip("Remove from the stash");
+            ui::EndMeasured(actions);
             ImGui::PopID();
         }
         ImGui::EndTable();

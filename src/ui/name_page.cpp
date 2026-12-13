@@ -288,7 +288,11 @@ void DrawResults(NamePageState& s) {
     const Palette& p = palette();
     // Room for the name left of the buttons; long names wrap to two lines (taller cards).
     const bool vaultReady = vaultStore().ready();
-    const float buttonsW = ImGui::GetFrameHeight() * (vaultReady ? 3 : 2) + spacing * (vaultReady ? 2 : 1) + 10.0f;
+    // Each card's buttons: as wide as the widest group of them drawn (#312).
+    const ImGuiID cardButtons = ui::MeasureKey("##name_buttons");
+    const float buttonsW = ui::MeasuredWidth(cardButtons, ImGui::GetFrameHeight() * (vaultReady ? 3 : 2) +
+                                                              spacing * (vaultReady ? 2 : 1)) +
+                           10.0f;
     const float nameW = std::max(ImGui::GetFontSize() * 4, cardW - buttonsW - ImGui::GetStyle().WindowPadding.x * 2);
     bool wrap = false;
     {
@@ -313,9 +317,9 @@ void DrawResults(NamePageState& s) {
         }
         const bool vault = vaultReady;
         const dnd::VaultNote* existing = vault ? vaultStore().index().resolve(name) : nullptr;
-        const float buttons = ImGui::GetFrameHeight() * (vault ? 3 : 2) + spacing * (vault ? 2 : 1);
-        ImGui::SameLine(ImGui::GetWindowWidth() - buttons - 10.0f);
+        ImGui::SameLine(ImGui::GetWindowWidth() - buttonsW);
         ImGui::SetCursorPosY((ImGui::GetWindowHeight() - ImGui::GetFrameHeight()) * 0.5f);
+        ui::BeginMeasured();
         if (existing) {
             ImGui::PushStyleColor(ImGuiCol_Text, palette().warning);
             if (ui::IconButton(ICON_FA_TRIANGLE_EXCLAMATION,
@@ -332,6 +336,7 @@ void DrawResults(NamePageState& s) {
             toggleFavorite(s, name);
         ImGui::SameLine();
         ui::CopyButton("copy", name);
+        ui::EndMeasured(cardButtons);
         ui::EndPanel();
         ImGui::PopID();
     }

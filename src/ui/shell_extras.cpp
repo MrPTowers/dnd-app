@@ -221,7 +221,8 @@ void DrawHistoryDrawer(ToolContext& ctx, float top, float bottom) {
         ImGui::SameLine();
         ImGui::TextUnformatted("Roll history");
     }
-    ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetFrameHeight() * 2 - 24.0f);
+    ImGui::SameLine();
+    ui::BeginRightAligned("history_tools");
     ImGui::BeginDisabled(History().empty());
     if (ui::IconButton(ICON_FA_BROOM, "Clear history")) {
         // A real copy: the history is cleared next and the undo restores from it.
@@ -235,6 +236,7 @@ void DrawHistoryDrawer(ToolContext& ctx, float top, float bottom) {
     ImGui::EndDisabled();
     ImGui::SameLine();
     if (ui::IconButton(ICON_FA_XMARK, "Close (Ctrl+H)")) g_historyOpen = false;
+    ui::EndRightAligned();
     ImGui::Separator();
 
     const auto& history = History();
@@ -246,10 +248,12 @@ void DrawHistoryDrawer(ToolContext& ctx, float top, float bottom) {
         ImGui::SameLine();
         ImGui::TextColored(p.textMuted, "%s  %s%s", e.time.c_str(), e.tool.c_str(),
                            e.hidden ? "  " ICON_FA_EYE_SLASH " GM" : "");
-        ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetFrameHeight() * 2 - 24.0f);
+        ImGui::SameLine();
+        ui::BeginRightAligned("entry_tools");
         if (ui::IconButton(ICON_FA_ARROW_RIGHT, ("Open " + e.tool).c_str())) ctx.navigate(e.pageId.c_str());
         ImGui::SameLine();
         ui::CopyButton("copy", e.text);
+        ui::EndRightAligned();
         ImGui::TextWrapped("%s", e.text.c_str());
         ImGui::Separator();
         ImGui::PopID();

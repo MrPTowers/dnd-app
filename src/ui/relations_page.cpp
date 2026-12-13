@@ -479,7 +479,9 @@ void drawPanel(ToolContext& ctx, RelationsState& s, int node) {
         for (std::size_t i = 0; i < own.size(); ++i) {
             const auto& r = own[i];
             ImGui::PushID(static_cast<int>(i));
-            const float buttons = ImGui::GetFrameHeight() * 2 + ImGui::GetStyle().ItemSpacing.x;
+            const float measured = ui::RightAlignedWidth("row"); // the buttons drawn last frame (#312)
+            const float buttons =
+                (measured > 0 ? measured : ImGui::GetFrameHeight() * 2) + ImGui::GetStyle().ItemSpacing.x;
             ImGui::BeginGroup();
             const ImVec4 c = kindColor(dnd::relationKind(r.type));
             ui::FitTextColored(c, r.type + ": " + r.target, ImGui::GetContentRegionAvail().x - buttons);
