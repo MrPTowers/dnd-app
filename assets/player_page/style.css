@@ -293,7 +293,8 @@ img.handout { max-width:100%; border-radius:8px; display:block; margin:8px auto;
 .shown button { border-radius:999px; }
 .gamedate { color:var(--muted); font-size:.9em; margin:calc(-1 * var(--space-1)) 0 var(--space-3); }
 /* The page's top row clears the floating Dice (left) and Rolls (right) buttons when they'd sit over it. */
-@media (max-width:72em) { .shown.top { padding-right:4.6em; } body.canroll .shown.top { padding-left:4.2em; } }
+/* Room for the fixed Rolls and Dice buttons while they show (#487): the one-screen sheet reaches the window's edges. */
+body:not(.feedopen) .shown.top { padding-right:4.6em; } body.canroll:not(.diceopen) .shown.top { padding-left:4.2em; }
 .shown button.on { background:var(--accent); color:var(--onaccent); border-color:var(--accent); font-weight:600; }
 .last.nat20 { color:var(--accent); font-weight:700; text-shadow:0 0 8px rgba(212,165,72,.6); }
 .last.nat1 { color:var(--bad); font-weight:700; }
@@ -416,8 +417,12 @@ body { overflow-wrap:break-word; }
 .report-buttons { text-align:right; }
 
 /* The sheet's layout (#467): one screen on wide windows, one section at a time on phones. */
-body.onescreen main, body.onescreen.feedopen main, body.onescreen.diceopen.canroll main,
-body.onescreen.feedopen.diceopen.canroll main { max-width:none; padding-bottom:0; }
+/* At most 1600px wide, centered (#487; D&D Beyond stops near 1200px), plus the pinned side panels. */
+body.onescreen main { max-width:1600px; padding-bottom:0; }
+@media (min-width:1200px) {
+  body.onescreen.feedopen main, body.onescreen.diceopen.canroll main { max-width:calc(1600px + 19em + 16px); }
+  body.onescreen.feedopen.diceopen.canroll main { max-width:calc(1600px + 38em + 32px); }
+}
 body.onescreen .sheet-grid { display:grid; gap:10px 14px; grid-template-columns:minmax(15em, 18em) minmax(15em, 17em) minmax(0, 1fr);
   grid-template-rows:auto auto minmax(0, 1fr); grid-template-areas:"name name hp" "tiles tiles abil" "col1 skills main"; }
 body.onescreen .g-name { grid-area:name; min-width:0; } body.onescreen .g-hp { grid-area:hp; margin:0; min-width:0; }
@@ -426,6 +431,11 @@ body.onescreen .g-col1 { grid-area:col1; } body.onescreen .g-skills { grid-area:
 body.onescreen .g-main { grid-area:main; display:flex; flex-direction:column; min-height:0; min-width:0; }
 body.onescreen .g-col1, body.onescreen .g-skills { min-height:0; overflow:auto; overscroll-behavior:contain; }
 body.onescreen .g-main > .tabcard { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; margin-bottom:0; }
+/* A card that scrolls: its surface is a background that stays put, not the ::before layer, which scrolled away with
+   the content and left the frame's color showing below it (#487). */
+body.onescreen .g-main > .tabcard { border:1px solid transparent;
+  background:linear-gradient(var(--surface), var(--surface)) padding-box, var(--frame-grad, var(--frame)) border-box; }
+body.onescreen .g-main > .tabcard::before { display:none; }
 body.onescreen .g-abil h2 { margin:0 0 4px; }
 body.onescreen .g-skills h2, body.onescreen .g-tiles .tiles { margin-top:0; }
 body.onescreen .skills { columns:1; }
