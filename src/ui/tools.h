@@ -156,6 +156,11 @@ void RecordMusicPlay(const std::string& trackName); // records a play for the cu
 // Settings), or opened on this PC (Spotify app, browser). Both count as a play.
 void CopyMusicTrack(const std::string& name, const std::string& url);
 void PlayMusicTrack(const std::string& name, const std::string& url);
+// The status bar's Now playing (#472): the last track sent and its mood, with Next, Shuffle and Clear (which repeat
+// the way it was sent: copied or played). Draws nothing before a track is sent; NowPlayingActive says whether it will.
+bool NowPlayingActive();
+void ShowNowPlayingForScreenshot(const std::string& trackName); // --now-playing: as if copied, without the clipboard
+void DrawNowPlaying(float maxWidth);
 // The slab of a note: the note itself, or a slab note it links to (nullptr if none).
 const dnd::Slab* FindSlabForNote(const std::string& notePath);
 void DrawReferencePage(ToolContext& ctx);

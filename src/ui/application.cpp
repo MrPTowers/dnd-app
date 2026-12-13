@@ -323,9 +323,19 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
     }
     DrawUpdateStatus();
 
-    const std::string right = std::string("Settings: ") + dnd::userConfigDir() + "    v" DND_APP_VERSION;
-    ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize(right.c_str()).x - 12.0f);
-    ImGui::TextColored(p.textMuted, "%s", right.c_str());
+    // Now playing (#472) takes the room up to the version; the settings folder steps aside while it shows.
+    const std::string right = NowPlayingActive()
+                                  ? std::string("v" DND_APP_VERSION)
+                                  : std::string("Settings: ") + dnd::userConfigDir() + "    v" DND_APP_VERSION;
+    const float rightX = ImGui::GetWindowWidth() - ImGui::CalcTextSize(right.c_str()).x - 12.0f;
+    const float lineY = ImGui::GetCursorStartPos().y; // the buttons shouldn't push the version down
+    if (NowPlayingActive() && rightX - ImGui::GetCursorPosX() > ImGui::GetFontSize() * 9) {
+        ImGui::SameLine(0, 24);
+        DrawNowPlaying(rightX - ImGui::GetCursorPosX() - 24.0f);
+    }
+    // Drawn at the line's top: text after framed buttons on a line is moved down to their label.
+    const ImVec2 win = ImGui::GetWindowPos();
+    ImGui::GetWindowDrawList()->AddText(ImVec2(win.x + rightX, win.y + lineY), col(p.textMuted), right.c_str());
 
     ImGui::End();
     ImGui::PopStyleVar(3);
