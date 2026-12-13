@@ -44,7 +44,7 @@ std::string reportsDir() { return dnd::userFile("reports"); }
 std::string pendingPicture() { return reportsDir() + "/pending.png"; }
 
 std::string logTail(std::size_t lines) {
-    const std::string text = dnd::readFile(dnd::log::path()).value_or("");
+    std::string text = dnd::readFile(dnd::log::path()).value_or("");
     std::size_t pos = text.size(), found = 0;
     while (pos > 0 && found <= lines) {
         pos = text.rfind('\n', pos - 1);
@@ -77,7 +77,10 @@ void OpenProblemReport(const std::string& view) {
 void CaptureProblemReportPicture(GLFWwindow* window) {
     ReportState& s = self();
     if (s.captureFrames < 0) return;
-    if (s.captureFrames > 0 && --s.captureFrames > 0) return;
+    if (s.captureFrames > 0) {
+        --s.captureFrames;
+        if (s.captureFrames > 0) return;
+    }
     std::error_code ec;
     fs::create_directories(fs::u8path(reportsDir()), ec);
     SaveFramebufferPng(window, pendingPicture());

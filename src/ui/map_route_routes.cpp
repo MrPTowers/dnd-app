@@ -270,6 +270,7 @@ void DrawTravelTo(MapRouteState& s) {
         return a.settlement != b.settlement ? a.settlement : dnd::toLower(a.label) < dnd::toLower(b.label);
     });
     std::vector<std::string> labels;
+    labels.reserve(stops.size());
     for (const auto& st : stops)
         labels.push_back((st.settlement ? ICON_FA_CITY "  " : ICON_FA_LOCATION_DOT "  ") + st.label);
     int pick = -1;

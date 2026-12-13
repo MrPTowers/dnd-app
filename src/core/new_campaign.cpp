@@ -64,7 +64,7 @@ bool validCampaignName(const std::string& name, std::string* why) {
 std::string createCampaign(const std::string& vaultRoot, const NewCampaign& spec, std::string* error) {
     std::string why;
     if (!validCampaignName(spec.name, &why)) return fail(error, why), "";
-    const std::string folder = spec.parent.empty() ? spec.name : spec.parent + "/" + spec.name;
+    std::string folder = spec.parent.empty() ? spec.name : spec.parent + "/" + spec.name;
     const fs::path dir = pathOf(vaultRoot, folder);
     std::error_code ec;
     if (fs::exists(dir, ec)) return fail(error, "There's already a folder called \"" + spec.name + "\" there"), "";
@@ -90,7 +90,7 @@ std::string createCampaign(const std::string& vaultRoot, const NewCampaign& spec
             for (const auto& prop : old.properties()) {
                 if (prop.key.rfind("folder-", 0) != 0 || prop.value.empty()) continue;
                 std::string v = prop.value;
-                if (v == spec.from || v.rfind(spec.from + "/", 0) == 0) v = folder + v.substr(spec.from.size());
+                if (v == spec.from || v.rfind(spec.from + "/", 0) == 0) v.replace(0, spec.from.size(), folder);
                 if (!campaign->setProperty(prop.key, v, error)) return "";
             }
         }

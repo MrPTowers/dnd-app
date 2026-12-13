@@ -346,8 +346,9 @@ void drawYearTab(WorldPageState& s) {
         const bool clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
         for (int day = 1; day <= days; ++day) {
             const int at = first + day - 1;
-            const ImVec2 a(origin.x + em * 0.5f + cell * static_cast<float>(at % cols),
-                           origin.y + cell * static_cast<float>(at / cols));
+            const int row = at / cols, column = at % cols;
+            const ImVec2 a(origin.x + em * 0.5f + cell * static_cast<float>(column),
+                           origin.y + cell * static_cast<float>(row));
             const ImVec2 b(a.x + cell - 2, a.y + cell - 2);
             const bool today = current && day == s.now.day;
             const bool hot = hovered && mouse.x >= a.x && mouse.x < b.x && mouse.y >= a.y && mouse.y < b.y;

@@ -304,6 +304,7 @@ bool g_accentFill = false; // the next ui::Button fills with the accent (primary
 std::vector<ImU32> GradientStops(float towardSurface) {
     const Palette& p = palette();
     std::vector<ImU32> out;
+    out.reserve(p.gradient.size());
     for (const ImVec4& c : p.gradient) out.push_back(ImGui::GetColorU32(Mix(c, p.surface, towardSurface)));
     return out;
 }
@@ -862,6 +863,7 @@ bool ThemeSwatches(const char* strId, std::string& id, const char* noneLabel) {
                 draw->AddCircleFilled(dot, rad, u32(t->accent));
             } else { // gradient themes (#471): the dot sweeps through the stops
                 std::vector<ImU32> stops;
+                stops.reserve(t->gradient.size());
                 for (const std::uint32_t c : t->gradient) stops.push_back(u32(c));
                 const int first = draw->VtxBuffer.Size;
                 draw->AddCircleFilled(dot, rad, IM_COL32_WHITE, 32);

@@ -5,6 +5,7 @@
 #include <miniaudio.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <map>
@@ -73,7 +74,7 @@ bool headingLine(const std::string& line, std::string* title) {
     *title = trim(line.substr(level + 1));
     return !title->empty();
 }
-std::string volumeText(float volume) { return std::to_string(static_cast<int>(volume * 100.0f + 0.5f)) + "%"; }
+std::string volumeText(float volume) { return std::to_string(std::lround(volume * 100.0f)) + "%"; }
 } // namespace
 
 std::vector<AmbiencePreset> parseAmbiencePresets(const std::string& markdown) {

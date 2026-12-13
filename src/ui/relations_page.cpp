@@ -184,7 +184,8 @@ void relayout(RelationsState& s) {
             if (index[i] >= 0 && cluster[i].empty()) cluster[i] = "Elsewhere";
         for (const auto& c : s.continents)
             if (std::find(cluster.begin(), cluster.end(), c) != cluster.end()) s.boxNames.push_back(c);
-        if (std::find(cluster.begin(), cluster.end(), "Elsewhere") != cluster.end()) s.boxNames.push_back("Elsewhere");
+        if (std::find(cluster.begin(), cluster.end(), "Elsewhere") != cluster.end())
+            s.boxNames.emplace_back("Elsewhere");
         std::vector<int> clusterOf(static_cast<std::size_t>(count), 0);
         for (std::size_t i = 0; i < s.notes.size(); ++i)
             if (index[i] >= 0)
