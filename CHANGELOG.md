@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.0-rc.1 - 2026-12-13
+
+Release candidate 1 for **DnD Toolbox 1.0** (#465). The features are frozen: from here until 1.0.0 only fixes go in.
+- It's a GitHub pre-release. Installs with **Settings → About → Test builds** turned on are offered it; everyone else stays on 0.56 until 1.0.0.
+- Since 0.55.0: the 1.0 groundwork (Test builds, Report a problem, the security review, big-vault performance, the layout audit), the Music epic (0.56.0), and the new README, DM guide and player guide.
+- Play a session or two with it and use **Report a problem** (in the app, and at the foot of every player page). Each round of fixes becomes rc.2, rc.3 and so on; 1.0.0 comes once a session goes clean.
+
 ## 0.56.5 - 2026-12-13
 
 - Fixed the Windows test run, broken since 0.55.37: the ambience crossfade test deleted its sound files while its mixer still had them open, which Windows doesn't allow, so the test program stopped there. The mixer now closes them first. The app itself was never affected.
