@@ -127,14 +127,14 @@ function header(c, d) {
          '<button class="edit" onclick="roll(\'1d20\', \'Death save\')">Roll death save</button></div>';
   }
   if (c.classes.length) { // hit dice: tap a pip to mark it used or back; Reset brings them all back
-    h += '<div class="row" style="margin-top:6px"><span class="muted small">HIT DICE</span>';
+    h += '<div class="row hd" style="margin-top:6px"><span class="muted small">HIT DICE</span>';
     c.classes.forEach((k, i) => {
       h += '<span>' + (c.classes.length > 1 ? esc(k.name) + ' ' : '') + 'd' + k.hitDie + '</span> ' + pips(k.level, k.hitDiceUsed, {op:'hitDice', index:i});
     });
     if (own && c.classes.some(k => k.hitDiceUsed > 0)) h += '<button class="edit" onclick="resetHitDice()" title="Bring back every hit die (without resting)">Reset</button>';
     h += '</div>';
   }
-  h += '<div class="row" style="margin-top:6px">';
+  h += '<div class="row conds" style="margin-top:6px">';
   h += '<span class="chip"' + (c.exhaustion ? ' style="color:var(--warn)" title="' + esc(exhaustionText(c)) + ' A long rest removes one level."' : '') + '><button class="link" style="color:inherit" title="What each level does" onclick="showDetails(\'exhaustion\', \'Exhaustion\')">Exhaustion ' + (c.exhaustion || 0) + '</button>' +
     '<button class="edit" ' + (c.exhaustion ? '' : 'disabled ') + 'onclick="send({op:\'exhaustion\', level:' + ((c.exhaustion || 0) - 1) + '})">−</button>' +
     '<button class="edit" ' + ((c.exhaustion || 0) >= 6 ? 'disabled ' : '') + 'onclick="send({op:\'exhaustion\', level:' + ((c.exhaustion || 0) + 1) + '})">+</button></span>';
@@ -165,6 +165,9 @@ function header(c, d) {
   h += offerHtml();
   if (ruleOpen && c.conditions.includes(ruleOpen) && rules[ruleOpen])
     h += '<div class="card small"><b>' + esc(ruleOpen) + '</b> <button class="link muted" onclick="toggleRule(\'\')">×</button><div class="pre">' + esc(rules[ruleOpen]) + '</div></div>';
+  // AC, Initiative, Speed, Proficiency and Inspiration along the card's foot on wide windows (#488); the CSS shows
+  // this copy or the row of their own (phones), never both.
+  h += '<div class="hptiles">' + numberTiles(c, d) + '</div>';
   h += '</div>';
   h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + max + '</span><div class="hpbar"><div' + hpClass(c.hp, max) + ' style="width:' + pct + '%;--w:' + pct + '"></div></div>' +
        '<span class="muted small">AC</span> <b>' + acNow(c) + '</b></div>';
@@ -303,14 +306,18 @@ function inspirationTile(c) {
          ' title="' + (on ? 'You have ' + name.toLowerCase() + (own ? ': click when you use it' : '') : 'No ' + name.toLowerCase() + (own ? ': click when your DM gives it' : '')) + '">' +
          '<div class="k info" onclick="event.stopPropagation(); showDetails(\'rule\', \'Inspiration\')">' + name + '</div><div class="v">' + D20 + '</div></div>';
 }
-function numbers(c, d) {
-  // Named sections (#467): one screen on wide windows, one at a time on phones (the section menu).
-  let h = '<section class="g-tiles"><div class="tiles">' +
+// The five number tiles (AC, Initiative, Speed, Proficiency, Inspiration).
+function numberTiles(c, d) {
+  return '<div class="tiles">' +
     '<div class="tile static shield" onclick="showDetails(\'rule\', \'Armor Class\')"' + (acNow(c) !== c.armorClass ? ' title="AC ' + c.armorClass + ' without effects"' : '') + '><div class="k">AC</div><div class="v">' + acNow(c) + '</div></div>' +
     '<div class="tile" onclick="check(' + d.initiative + ', \'Initiative\')"><div class="k info" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Initiative\')">Initiative</div><div class="v">' + sign(d.initiative) + '</div></div>' +
     '<div class="tile static" onclick="showDetails(\'rule\', \'Speed\')"><div class="k">Speed</div><div class="v">' + speedNow(c) + '</div><div class="s"' + (speedNow(c) !== c.speed ? ' title="Exhaustion and effects: ' + c.speed + ' ft. normally">ft. *' : '>ft.') + '</div></div>' +
     '<div class="tile static" onclick="showDetails(\'rule\', \'Proficiency Bonus\')"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
-    inspirationTile(c) + '</div></section>';
+    inspirationTile(c) + '</div>';
+}
+function numbers(c, d) {
+  // Named sections (#467): one screen on wide windows, one at a time on phones (the section menu).
+  let h = '<section class="g-tiles">' + numberTiles(c, d) + '</section>';
   // While advantage or disadvantage is on (set in the Dice sidebar), a reminder that clears it.
   h += '<section class="g-abil" data-sec="abilities"><h2>Abilities' + (mode ? ' <button class="badge" title="d20 rolls from the sheet use this. Click for normal rolls." onclick="setMode(0)">' +
        (mode === 1 ? 'Advantage' : 'Disadvantage') + ' ×</button>' : '') + '</h2><div class="tiles abil">';

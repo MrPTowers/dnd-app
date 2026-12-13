@@ -19,6 +19,7 @@ Fixes from the first rc.1 play reports.
   - The sheet stops at **1600 px** wide, centered (D&D Beyond stops near 1200, so there's more room than there, as asked). With the dice or roll panels pinned open, they get their room on top of that.
   - The **Dice** and **Rolls** buttons no longer cover the first tab (*Table*) and the *Aa* button: the row of tabs leaves room for them whenever they show, at any width.
   - The **Actions** tab (and every tab) keeps one background when scrolled. The card's dark surface was a layer that scrolled away with the list, so below it the card's lighter frame color showed through, which made the rows past the first screenful (the spells, the Actions section) look like a separate block.
+- **Player page: the number tiles in the Hit Points card (#488).** On wide screens, AC, Initiative, Speed, Proficiency and Inspiration sit along the foot of the Hit Points card, where there was empty room, and the hit dice share a line with exhaustion and the conditions when there's space. The saving throws and skills move up to start right under the name. Phones keep their order.
 
 
 ## 1.0.0-rc.1 - 2026-12-13

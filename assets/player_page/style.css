@@ -424,7 +424,15 @@ body.onescreen main { max-width:1600px; padding-bottom:0; }
   body.onescreen.feedopen.diceopen.canroll main { max-width:calc(1600px + 38em + 32px); }
 }
 body.onescreen .sheet-grid { display:grid; gap:10px 14px; grid-template-columns:minmax(15em, 18em) minmax(15em, 17em) minmax(0, 1fr);
-  grid-template-rows:auto auto minmax(0, 1fr); grid-template-areas:"name name hp" "tiles tiles abil" "col1 skills main"; }
+  grid-template-rows:auto auto minmax(0, 1fr); grid-template-areas:"name name hp" "col1 skills abil" "col1 skills main"; }
+/* The number tiles sit along the Hit Points card's foot here (#488), so saves and skills start right under the name. */
+.hptiles { display:none; }
+body.onescreen .hptiles { display:block; margin-top:10px; }
+body.onescreen .hptiles .tiles { grid-template-columns:repeat(5, minmax(0, 9em)); gap:8px; }
+/* Hit dice and the conditions share a line when there's room. */
+body.onescreen .g-hp > .row.hd, body.onescreen .g-hp > .row.conds { display:inline-flex; vertical-align:middle; margin-right:16px; }
+body.onescreen .hptiles .tile { padding:6px 8px; }
+body.onescreen .g-tiles { display:none; }
 body.onescreen .g-name { grid-area:name; min-width:0; } body.onescreen .g-hp { grid-area:hp; margin:0; min-width:0; }
 body.onescreen .g-tiles { grid-area:tiles; align-self:end; } body.onescreen .g-abil { grid-area:abil; }
 body.onescreen .g-col1 { grid-area:col1; } body.onescreen .g-skills { grid-area:skills; }
