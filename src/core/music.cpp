@@ -373,6 +373,43 @@ void MusicUsage::forget(const std::string& name) {
     pinned.erase(std::remove(pinned.begin(), pinned.end(), name), pinned.end());
 }
 
+std::vector<std::size_t> searchMusicTracks(const std::vector<MusicTrack>& tracks, const std::string& query) {
+    std::vector<std::string> words;
+    {
+        std::string word;
+        for (const char ch : toLower(query) + " ") {
+            if (ch == ' ' || ch == '\t') {
+                if (!word.empty()) words.push_back(word);
+                word.clear();
+            } else {
+                word += ch;
+            }
+        }
+    }
+    if (words.empty()) return {};
+    const std::string whole = toLower(trim(query));
+    std::vector<std::pair<int, std::size_t>> found; // rank, index
+    for (std::size_t i = 0; i < tracks.size(); ++i) {
+        const MusicTrack& t = tracks[i];
+        const std::string name = toLower(t.name);
+        std::string all = name + "\n" + toLower(t.description) + "\n" + toLower(t.group) + "\n" + toLower(t.mood);
+        for (const auto& tag : t.tags) all += "\n" + toLower(tag);
+        if (!std::all_of(words.begin(), words.end(),
+                         [&](const std::string& w) { return all.find(w) != std::string::npos; }))
+            continue;
+        const int rank = name.rfind(whole, 0) == 0 ? 0 : name.find(whole) != std::string::npos ? 1 : 2;
+        found.emplace_back(rank, i);
+    }
+    std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<std::size_t> out;
+    for (const auto& f : found) out.push_back(f.second);
+    return out;
+}
+
+std::string musicMoodKey(const MusicMood& mood) {
+    return mood.group.empty() ? mood.name : mood.group + " / " + mood.name;
+}
+
 MusicUsage parseMusicUsage(const std::string& json, const std::string& vaultKey) {
     MusicUsage out;
     const std::string key = normalizeVaultKey(vaultKey);
@@ -388,6 +425,8 @@ MusicUsage parseMusicUsage(const std::string& json, const std::string& vaultKey)
             }
         }
     }
+    if (entry.contains("lastMood") && entry["lastMood"].is_string())
+        out.lastMood = entry["lastMood"].get<std::string>();
     if (entry.contains("pinned") && entry["pinned"].is_array()) {
         for (const auto& item : entry["pinned"]) {
             if (item.is_string()) {
@@ -413,12 +452,13 @@ std::string serializeMusicUsage(const std::string& existingJson, const std::stri
         nlohmann::json pinned = nlohmann::json::array();
         for (const auto& name : usage.pinned)
             if (!name.empty()) pinned.push_back(name);
-        if (plays.empty() && pinned.empty()) {
+        if (plays.empty() && pinned.empty() && usage.lastMood.empty()) {
             root.erase(key);
         } else {
             nlohmann::json entry = nlohmann::json::object();
             if (!plays.empty()) entry["plays"] = std::move(plays);
             if (!pinned.empty()) entry["pinned"] = std::move(pinned);
+            if (!usage.lastMood.empty()) entry["lastMood"] = usage.lastMood;
             root[key] = std::move(entry);
         }
     }

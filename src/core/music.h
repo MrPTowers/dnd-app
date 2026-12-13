@@ -56,6 +56,7 @@ std::string musicNoteWithout(const std::string& note, const MusicTrack& track);
 struct MusicUsage {
     std::map<std::string, int> plays;
     std::vector<std::string> pinned;
+    std::string lastMood; // "Group / Mood" last opened on the Music page (#474)
 
     bool isPinned(const std::string& name) const;
     int playCount(const std::string& name) const;
@@ -71,6 +72,12 @@ std::string serializeMusicUsage(const std::string& existingJson, const std::stri
 // Indices into `tracks` for the "Frequently used" section: pinned tracks first (in pin order),
 // then the most played unpinned tracks (highest count first, note order on ties), capped at
 // `maxCount` total unless more than `maxCount` tracks are pinned.
+// Search (#474): tracks whose name, description, mood or tags hold every word of `query` (any case), best first: name
+// starts with the query, then the name holds it, then the rest; note order within each. Empty query: none.
+std::vector<std::size_t> searchMusicTracks(const std::vector<MusicTrack>& tracks, const std::string& query);
+// A mood's key for MusicUsage::lastMood ("Group / Mood", or the mood alone).
+std::string musicMoodKey(const MusicMood& mood);
+
 std::vector<std::size_t> frequentMusicTracks(const std::vector<MusicTrack>& tracks, const MusicUsage& usage,
                                              std::size_t maxCount = 8);
 

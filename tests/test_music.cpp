@@ -147,3 +147,28 @@ TEST(music_usage_and_frequent) {
     CHECK(loadedB.playCount("Other Song") == 1 && loadedB.isPinned("Other Song"));
     CHECK(dnd::parseMusicUsage("not json", "/vaults/a").plays.empty());
 }
+
+// Search and the remembered mood (#474).
+TEST(music_search) {
+    const auto tracks = dnd::parseMusicNote(kNote); // Two Cents Party (City, #tavern), Warm up (Battle), Clash (Fast)
+    CHECK(dnd::searchMusicTracks(tracks, "").empty());
+    CHECK(dnd::searchMusicTracks(tracks, "   ").empty());
+    auto r = dnd::searchMusicTracks(tracks, "CLASH");
+    CHECK(r.size() == 1 && tracks[r[0]].name == "Clash");
+    r = dnd::searchMusicTracks(tracks, "tavern"); // a tag
+    CHECK(r.size() == 1 && tracks[r[0]].name == "Two Cents Party");
+    r = dnd::searchMusicTracks(tracks, "battle fights"); // every word, across group and description
+    CHECK(r.size() == 1 && tracks[r[0]].name == "Clash");
+    r = dnd::searchMusicTracks(tracks, "fight"); // "Before a fight" and "Big fights": note order, both rank 2
+    CHECK(r.size() == 2 && tracks[r[0]].name == "Warm up" && tracks[r[1]].name == "Clash");
+    r = dnd::searchMusicTracks(tracks, "cl"); // a name starting with it comes before names holding it elsewhere
+    CHECK(!r.empty() && tracks[r[0]].name == "Clash");
+    CHECK(dnd::searchMusicTracks(tracks, "nothing like this").empty());
+
+    const auto moods = dnd::musicMoods(tracks);
+    CHECK(!moods.empty() && dnd::musicMoodKey(moods[0]) == "Ambient / City");
+    dnd::MusicUsage u;
+    u.lastMood = "Battle / Fast";
+    const std::string json = dnd::serializeMusicUsage("", "/vault", u);
+    CHECK(dnd::parseMusicUsage(json, "/vault").lastMood == "Battle / Fast");
+}
