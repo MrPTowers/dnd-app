@@ -769,6 +769,8 @@ void DrawMusicPage(ToolContext& /*ctx*/) {
         });
     }
 
+    DrawAmbienceSection(ImGui::GetContentRegionAvail().x); // local sound files (#338), above the tracks
+
     if (s.tracks.empty()) {
         ImGui::Spacing();
         ui::EmptyState(ICON_FA_MUSIC, "No tracks yet. Add one, or write a note called \"Music\" with headings for "

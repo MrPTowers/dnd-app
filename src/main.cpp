@@ -19,6 +19,7 @@
 //   --keep-settings          screenshots: keep the seeded settings.conf (otherwise the defaults are used)
 //   --switch-campaign <dir>  screenshots: switch to this campaign folder; repeat for more, one every 40 frames
 //   --now-playing <track>    screenshots: show this Music note track in the status bar's Now playing (#472)
+//   --ambience <name>        screenshots: start this sound from the vault's Audio folder (#338); repeatable
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -67,6 +68,7 @@ struct CommandLine {
     std::vector<std::string>
         switchTo;           // screenshots: --switch-campaign <folder>, one every 40 frames (campaign switches)
     std::string nowPlaying; // screenshots: --now-playing <track>
+    std::vector<std::string> ambience; // screenshots: --ambience <sound name>
     MyApp::LaunchOptions launch;
 };
 
@@ -103,6 +105,8 @@ CommandLine parseCommandLine(int argc, char** argv) {
             cl.switchTo.push_back(argv[++i]);
         else if (arg == "--now-playing" && hasValue)
             cl.nowPlaying = argv[++i];
+        else if (arg == "--ambience" && hasValue)
+            cl.ambience.push_back(argv[++i]);
         else if (arg == "--seed-config" && hasValue)
             cl.seedConfig = argv[++i];
         else if (arg == "--note" && hasValue)
@@ -343,6 +347,8 @@ int main(int argc, char** argv) {
 
         MyApp::CaptureProblemReportPicture(window);
         if (screenshot && frame == 30 && !cl.nowPlaying.empty()) MyApp::ShowNowPlayingForScreenshot(cl.nowPlaying);
+        if (screenshot && frame == 30)
+            for (const auto& name : cl.ambience) MyApp::StartAmbienceForScreenshot(name);
         if (screenshot && frame > 0 && frame % 40 == 0 && static_cast<std::size_t>(frame / 40) <= cl.switchTo.size())
             MyApp::campaigns().open(cl.switchTo[static_cast<std::size_t>(frame / 40) - 1], true);
         if (screenshot && ++frame >= cl.frames) {

@@ -38,6 +38,7 @@ void Settings::readFrom(const Config& cfg) {
     else if (const std::string old = cfg.get("theme"); !old.empty()) // before #424: 0 dark, 1 light, 2 high contrast
         theme = old == "1" ? "light" : old == "2" ? kHighContrastTheme : kDefaultTheme;
     fontScale = toFloat(cfg.get("font_scale"), fontScale);
+    ambienceVolume = toFloat(cfg.get("ambience_volume"), ambienceVolume);
     animations = toBool(cfg.get("animations"), animations);
     colorblind = toBool(cfg.get("colorblind"), colorblind);
     viewports = toBool(cfg.get("viewports"), viewports);
@@ -88,6 +89,7 @@ void Settings::readFrom(const Config& cfg) {
 void Settings::writeTo(Config& cfg) const {
     cfg.set("theme_id", theme);
     cfg.set("font_scale", std::to_string(fontScale));
+    cfg.set("ambience_volume", std::to_string(ambienceVolume));
     cfg.set("animations", animations ? "1" : "0");
     cfg.set("colorblind", colorblind ? "1" : "0");
     cfg.set("viewports", viewports ? "1" : "0");
@@ -133,6 +135,7 @@ void Settings::writeTo(Config& cfg) const {
 void Settings::clamp() {
     if (!findTheme(theme)) theme = kDefaultTheme;
     fontScale = std::clamp(fontScale, 0.8f, 1.5f);
+    ambienceVolume = std::clamp(ambienceVolume, 0.0f, 1.0f);
     frameStyle = std::clamp(frameStyle, 0, 2);
     if (rulesEdition != 2024) rulesEdition = 2014;
     windowWidth = std::clamp(windowWidth, 800, 10000);

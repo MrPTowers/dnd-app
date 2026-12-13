@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 0.55.35 LANGUAGES CXX)
+project(DND-App VERSION 0.55.36 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3, or 1.0.0-rc.1 for a release
 # candidate (#460: a GitHub pre-release, offered only with Settings > About > Test builds).
@@ -133,6 +133,7 @@ add_library(dnd_core STATIC
     src/core/travel_legs.cpp
     src/core/talespire.cpp
     src/core/music.cpp
+    src/core/ambience.cpp
     src/core/nav_history.cpp
     src/core/process.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
@@ -168,6 +169,22 @@ if(WIN32)
     target_compile_definitions(dnd_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 dnd_set_warnings(dnd_core)
+# Local ambience (#338): miniaudio (public domain / MIT-0) with stb_vorbis for .ogg, in their own library built
+# without our warnings. On Linux it finds PulseAudio or ALSA at run time (dlopen).
+add_library(miniaudio STATIC external/miniaudio/miniaudio_impl.cpp)
+target_include_directories(miniaudio SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/external/miniaudio)
+target_include_directories(miniaudio SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/external/stb)
+if(MSVC)
+    target_compile_options(miniaudio PRIVATE /w)
+else()
+    target_compile_options(miniaudio PRIVATE -w)
+endif()
+if(APPLE)
+    target_link_libraries(miniaudio PUBLIC "-framework CoreFoundation" "-framework CoreAudio" "-framework AudioToolbox")
+elseif(UNIX)
+    target_link_libraries(miniaudio PUBLIC ${CMAKE_DL_LIBS} m Threads::Threads)
+endif()
+target_link_libraries(dnd_core PRIVATE miniaudio)
 
 # 2. GUI APPLICATION
 if(DND_BUILD_APP)
@@ -281,6 +298,7 @@ if(DND_BUILD_APP)
         src/ui/shop_page.cpp
         src/ui/slabs_page.cpp
         src/ui/music_page.cpp
+        src/ui/music_ambience.cpp
         src/ui/session_page.cpp
         src/ui/quest_log.cpp
         src/ui/relations_page.cpp
@@ -473,6 +491,7 @@ if(DND_BUILD_TESTS)
         tests/test_travel_legs.cpp
         tests/test_talespire.cpp
         tests/test_music.cpp
+        tests/test_ambience.cpp
         tests/test_nav_history.cpp
     )
     target_link_libraries(dnd_tests PRIVATE dnd_core nlohmann_json::nlohmann_json)

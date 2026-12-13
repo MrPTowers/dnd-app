@@ -101,3 +101,17 @@ TEST(settings_music_bot_command_round_trip) { // #473
     back.readFrom(cfg);
     CHECK(back.musicBotCommand == "/play");
 }
+
+TEST(settings_ambience_volume) { // #338
+    dnd::Settings s;
+    CHECK(s.ambienceVolume > 0.79f && s.ambienceVolume < 0.81f);
+    s.ambienceVolume = 0.25f;
+    dnd::Config cfg;
+    s.writeTo(cfg);
+    dnd::Settings back;
+    back.readFrom(cfg);
+    CHECK(back.ambienceVolume > 0.24f && back.ambienceVolume < 0.26f);
+    back.ambienceVolume = 3.0f;
+    back.clamp();
+    CHECK(back.ambienceVolume == 1.0f);
+}

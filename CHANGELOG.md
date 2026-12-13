@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.36 - 2026-12-13
+
+- **Music: an ambience mixer for sound files in your vault.** Put sound files (wav, mp3, flac or ogg) in an `Audio` folder in your vault, and the Music tab shows them in an Ambience section above the tracks. Subfolders become groups (`Audio/Weather/rain.ogg` is "rain" under Weather). Files right in `Audio` are under "Ambience", and `Audio/Stingers` is kept for the one-shot sounds still to come.
+  - **Several loops at once:** click a sound to fade it in over 2 seconds; it loops until you click it again, and then it fades out. Each sound has its own volume slider, starting at 60%.
+  - **Master volume** over all of them (saved with your settings), **Stop all** to fade everything out, and a refresh button to look in the folder again. The app also looks again on its own every few seconds while the Music tab is open.
+  - **On the status bar:** the sounds playing show next to Now playing with a stop button. When there isn't room for both, the track wins.
+  - Sound plays on this PC's speakers through [miniaudio](https://miniaud.io), with no extra install. The sound card opens the first time you play something; if it can't, a notice says why. Sounds are streamed from the files, so long loops don't fill memory. (#338)
+
 ## 0.55.35 - 2026-12-13
 
 - **Music: cues offer the right mood in one click.** A notice with one button offers music when the moment calls for it. Nothing plays until you click:
