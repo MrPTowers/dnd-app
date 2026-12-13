@@ -54,6 +54,7 @@ void Settings::readFrom(const Config& cfg) {
     currentSpellList = cfg.get("current_spell_list", currentSpellList);
     fivetoolsDir = cfg.get("fivetools_data_dir", fivetoolsDir);
     vaultPath = cfg.get("vault_path", vaultPath);
+    musicBotCommand = cfg.get("music_bot_command", musicBotCommand);
     campaignFolder = cfg.get("campaign_folder", campaignFolder);
     lastSeenVersion = cfg.get("last_seen_version", lastSeenVersion);
     symbioteToken = cfg.get("symbiote_token", symbioteToken);
@@ -103,6 +104,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("current_spell_list", currentSpellList);
     cfg.set("fivetools_data_dir", fivetoolsDir);
     cfg.set("vault_path", vaultPath);
+    cfg.set("music_bot_command", musicBotCommand);
     cfg.set("campaign_folder", campaignFolder);
     cfg.set("last_seen_version", lastSeenVersion);
     cfg.set("symbiote_token", symbioteToken);

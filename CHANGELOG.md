@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.33 - 2026-12-13
+
+- **Music: copy the bot command, and play tracks on this PC.**
+  - **Bot command:** Settings has a new Music card with a **Music bot command** field (for example `/play`). With it set, clicking a track copies the command, a space and the link, ready to paste in Discord. Empty copies the link alone, as before. The same text is copied from a scene's music button on the Session page.
+  - **Play here:** each track card has a ▶ beside its star that opens the track on this PC (the Spotify app or the browser for YouTube). Both ways count as a play for Frequently used.
+  - Clicking a card always copies; playing is the separate button, since the group plays music both ways. (#473)
+
 ## 0.55.32 - 2026-12-13
 
 - **Music: search, and tracks shown right away.** The Music tab has a search box beside Add track. It looks in every track's name, description, mood and tags; with several words, a track must hold them all. While you search, the moods give way to the matches: names that start with what you typed come first, then names that contain it, then the rest. Each card shows its mood.

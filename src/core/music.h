@@ -35,6 +35,10 @@ struct MusicMood {
 // name (ignoring case) add the track to that mood.
 std::vector<MusicMood> musicMoods(const std::vector<MusicTrack>& tracks);
 
+// What clicking a track copies (#473): the music bot's command, a space and the link ("/play https://..."), or the
+// link alone when no command is set.
+std::string musicCopyText(const std::string& botCommand, const std::string& url);
+
 // "spotify" / "youtube" / "" from a link.
 std::string musicService(const std::string& url);
 // The oEmbed address that gives a link's title ("" for other sites).

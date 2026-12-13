@@ -162,11 +162,7 @@ bool suggested(const dnd::MusicMood& mood) {
     return false;
 }
 
-void copyTrack(const dnd::MusicTrack& t) {
-    ImGui::SetClipboardText(t.url.c_str());
-    RecordMusicPlay(t.name);
-    Toast(ICON_FA_LINK "  Copied the link for " + t.name, ToastKind::Success);
-}
+void copyTrack(const dnd::MusicTrack& t) { CopyMusicTrack(t.name, t.url); }
 
 int shuffle(MusicState& s, const dnd::MusicMood& mood) {
     if (mood.tracks.empty()) return -1;
@@ -424,6 +420,8 @@ void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth
     const ImVec2 max(min.x + cardWidth, min.y + h);
     const ImVec2 starMin(max.x - starSize - pad * 0.6f, min.y + pad * 0.55f);
     const ImVec2 starMax(starMin.x + starSize, starMin.y + starSize);
+    // ▶ beside the star: open the track on this PC (#473).
+    const ImVec2 playMin(starMin.x - starSize - pad * 0.3f, starMin.y), playMax(playMin.x + starSize, starMax.y);
     const bool pinned = s.usage.isPinned(t.name);
     const int plays = s.usage.playCount(t.name);
 
@@ -435,7 +433,7 @@ void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth
     const char* icon = service == "youtube" ? ICON_FA_CIRCLE_PLAY : ICON_FA_MUSIC;
     dl->AddText(ImVec2(min.x + pad, min.y + pad), ImGui::GetColorU32(p.accent), icon);
     const float textX = min.x + pad * 1.7f + ImGui::CalcTextSize(icon).x;
-    const float nameMaxX = std::max(textX, starMin.x - pad * 0.5f);
+    const float nameMaxX = std::max(textX, playMin.x - pad * 0.5f);
     const float lineMaxX = std::max(textX, max.x - pad);
     ui::DrawFittedText(dl, ImVec2(textX, min.y + pad), nameMaxX, ImGui::GetColorU32(p.text), t.name.c_str());
     if (!t.description.empty()) {
@@ -462,7 +460,9 @@ void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth
         ui::ShowTooltip((t.name + (moodLine.empty() ? "" : " (" + moodLine + ")") +
                          (t.description.empty() ? "" : "\n" + t.description) +
                          (plays > 0 ? "\nPlayed " + std::to_string(plays) + (plays == 1 ? " time" : " times") : "") +
-                         "\nClick: copy the link (for the Discord bot)\nRight-click: open, pin, edit, remove" +
+                         "\nClick: copy for the Discord bot\n" ICON_FA_PLAY
+                         ": play it on this PC\nRight-click: pin, edit, "
+                         "remove" +
                          std::string(showMood ? " (from Frequently used or the note)" : ""))
                             .c_str());
     }
@@ -470,12 +470,9 @@ void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth
         if (ImGui::MenuItem(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Open", service == "youtube"   ? "YouTube"
                                                                          : service == "spotify" ? "Spotify"
                                                                                                 : nullptr)) {
-            if (OpenExternal(t.url))
-                RecordMusicPlay(t.name);
-            else
-                Toast("Couldn't open the link", ToastKind::Error);
+            PlayMusicTrack(t.name, t.url);
         }
-        if (ImGui::MenuItem(ICON_FA_LINK "  Copy link")) copyTrack(t);
+        if (ImGui::MenuItem(ICON_FA_LINK "  Copy for the bot")) copyTrack(t);
         if (ImGui::MenuItem(pinned ? ICON_FA_STAR "  Unpin" : ICON_FA_STAR "  Pin")) togglePin(s, t.name);
         if (showMood && ImGui::MenuItem(ICON_FA_XMARK "  Remove from Frequently used")) forgetTrack(s, t.name);
         ImGui::Separator();
@@ -483,6 +480,23 @@ void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth
         if (ImGui::MenuItem(ICON_FA_TRASH "  Remove")) s.removeIndex = static_cast<int>(index);
         ImGui::EndPopup();
     }
+
+    ImGui::SetCursorScreenPos(playMin);
+    if (ImGui::InvisibleButton("##play", ImVec2(starSize, starSize))) {
+        s.highlighted = static_cast<int>(index);
+        PlayMusicTrack(t.name, t.url);
+    }
+    const bool playHovered = ImGui::IsItemHovered();
+    const float playEase = ui::Ease(ImGui::GetItemID(), playHovered ? 1.0f : 0.0f);
+    ui::DrawCenteredIcon(ICON_FA_PLAY, playMin, playMax,
+                         ImGui::GetColorU32(ui::Mix(ui::WithAlpha(p.textMuted, 0.6f), p.accent, playEase)));
+    if (playHovered)
+        ui::ShowTooltip(("Play on this PC (opens " +
+                         std::string(service == "youtube"   ? "YouTube"
+                                     : service == "spotify" ? "Spotify"
+                                                            : "the link") +
+                         ")")
+                            .c_str());
 
     ImGui::SetCursorScreenPos(starMin);
     if (ImGui::InvisibleButton("##star", ImVec2(starSize, starSize))) togglePin(s, t.name);
@@ -497,6 +511,22 @@ void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth
 }
 
 } // namespace
+
+void CopyMusicTrack(const std::string& name, const std::string& url) {
+    const std::string command = dnd::trim(settings().musicBotCommand);
+    ImGui::SetClipboardText(dnd::musicCopyText(command, url).c_str());
+    RecordMusicPlay(name);
+    Toast(command.empty() ? ICON_FA_LINK "  Copied the link for " + name
+                          : ICON_FA_LINK "  Copied " + command + " " + name + ": paste it in Discord",
+          ToastKind::Success);
+}
+
+void PlayMusicTrack(const std::string& name, const std::string& url) {
+    if (OpenExternal(url))
+        RecordMusicPlay(name);
+    else
+        Toast("Couldn't open the link", ToastKind::Error);
+}
 
 void RecordMusicPlay(const std::string& trackName) {
     MusicState& s = state();
@@ -521,7 +551,11 @@ void DrawMusicPage(ToolContext& /*ctx*/) {
         ui::FlowSameLine(searchWidth);
         ui::SearchBox("##music_search", s.query, "Search tracks, moods, tags...", searchWidth);
     }
-    ui::WrapText(p.textMuted, "Click a track to copy its link; right-click to open or edit it.");
+    ui::WrapText(p.textMuted, settings().musicBotCommand.empty()
+                                  ? "Click a track to copy its link for the music bot (set the bot's command in "
+                                    "Settings to copy it ready to paste); " ICON_FA_PLAY " plays it on this PC."
+                                  : "Click a track to copy \"" + dnd::trim(settings().musicBotCommand) +
+                                        " <link>\" for the music bot; " ICON_FA_PLAY " plays it on this PC.");
     DrawTrackDialog(s);
     if (s.removeIndex >= 0 && s.removeIndex < static_cast<int>(s.tracks.size())) {
         const dnd::MusicTrack t = s.tracks[static_cast<std::size_t>(s.removeIndex)];
