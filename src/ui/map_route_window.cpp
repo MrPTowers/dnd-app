@@ -212,26 +212,43 @@ std::string formatDays(double hours, int days) {
 
 // Call before changing the route, so the change can be undone.
 void beginEdit(MapRouteState& s) {
-    s.undo.push_back({s.route, s.legs});
+    s.undo.push_back({s.route, s.legs, std::nullopt});
     if (s.undo.size() > 200) s.undo.erase(s.undo.begin());
     s.redo.clear();
 }
 
-void undoEdit(MapRouteState& s) {
-    if (s.undo.empty()) return;
-    s.redo.push_back({s.route, s.legs});
-    s.route = s.undo.back().points;
-    s.legs = s.undo.back().legs;
-    s.undo.pop_back();
+void beginTerrainEdit(MapRouteState& s) {
+    s.undo.push_back({s.route, s.legs, s.places.terrain});
+    // Terrain copies can be big: only the last 30 terrain steps are kept.
+    int terrainSteps = 0;
+    for (auto it = s.undo.rbegin(); it != s.undo.rend(); ++it)
+        if (it->terrain && ++terrainSteps > 30) {
+            s.undo.erase(std::next(it).base());
+            break;
+        }
+    if (s.undo.size() > 200) s.undo.erase(s.undo.begin());
+    s.redo.clear();
 }
 
-void redoEdit(MapRouteState& s) {
-    if (s.redo.empty()) return;
-    s.undo.push_back({s.route, s.legs});
-    s.route = s.redo.back().points;
-    s.legs = s.redo.back().legs;
-    s.redo.pop_back();
+namespace {
+// Undo or redo one step: what's there now goes to the other list, the step comes back.
+void stepBack(MapRouteState& s, std::vector<MapRouteState::Snapshot>& from, std::vector<MapRouteState::Snapshot>& to) {
+    if (from.empty()) return;
+    MapRouteState::Snapshot step = std::move(from.back());
+    from.pop_back();
+    to.push_back({s.route, s.legs, step.terrain ? std::optional<dnd::TerrainGrid>(s.places.terrain) : std::nullopt});
+    s.route = std::move(step.points);
+    s.legs = std::move(step.legs);
+    if (step.terrain) {
+        s.places.terrain = std::move(*step.terrain);
+        withMapInVault(s, "Painted terrain is kept in the map's note", [](MapRouteState& st) { savePlaces(st); });
+    }
 }
+} // namespace
+
+void undoEdit(MapRouteState& s) { stepBack(s, s.undo, s.redo); }
+
+void redoEdit(MapRouteState& s) { stepBack(s, s.redo, s.undo); }
 
 constexpr const char* kRouteColors[] = {"#d4a24c", "#5fa8d3", "#e07a5f", "#81b29a", "#b388eb", "#f2cc8f"};
 
