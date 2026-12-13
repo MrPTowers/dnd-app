@@ -5,14 +5,16 @@
 #include <imgui.h>
 
 #include <string>
+#include <vector>
 
 namespace MyApp {
 
 // Named colour tokens shared by the theme and custom widgets.
 struct Palette {
-    ImVec4 background;    // app background behind everything
-    ImVec4 surface;       // windows / pages
-    ImVec4 surfaceRaised; // cards, inputs
+    std::vector<ImVec4> gradient; // gradient-accent themes (#471): the stops, left to right; empty otherwise
+    ImVec4 background;            // app background behind everything
+    ImVec4 surface;               // windows / pages
+    ImVec4 surfaceRaised;         // cards, inputs
     ImVec4 surfaceHover;
     ImVec4 border;
     ImVec4 accent; // primary buttons, highlights

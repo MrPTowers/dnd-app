@@ -16,7 +16,13 @@ struct ThemeDef {
     std::uint32_t line, frame;         // hairlines, and stronger edges
     std::uint32_t text, muted, accent;
     std::uint32_t ok, warn, bad, info; // status colors
+    // Gradient accents (#471): when set, accent fills (primary and selected buttons, bars, the healthy HP bar) and
+    // frame edges sweep through these colors; text stays in one color. Empty for single-accent themes.
+    std::vector<std::uint32_t> gradient = {};
 };
+// A theme's gradient as a CSS linear-gradient(...) at `angle` degrees; `towardBg` mixes each stop toward the
+// background (0 = the stops as they are). "" when the theme has no gradient.
+std::string themeGradientCss(const ThemeDef& t, int angle, double towardBg = 0.0);
 
 const std::vector<ThemeDef>& themes();            // Charcoal first (the default)
 const ThemeDef* findTheme(const std::string& id); // nullptr when unknown

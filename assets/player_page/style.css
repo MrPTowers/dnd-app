@@ -26,7 +26,7 @@ main { max-width:60em; margin:0 auto; padding:var(--space-4) 22px 7em; }
 h1 { font-family:var(--title); color:var(--accent); margin:.1em 0 0; font-size:1.9em; }
 h2 { font-size:.8em; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:1.6em 0 .6em; }
 .muted { color:var(--muted); } .small { font-size:.85em; }
-.card, .sheethead, .tile { --cut:8px; position:relative; isolation:isolate; padding:14px 18px; margin:14px 0; background:var(--frame);
+.card, .sheethead, .tile { --cut:8px; position:relative; isolation:isolate; padding:14px 18px; margin:14px 0; background:var(--frame-grad, var(--frame));
   clip-path:polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
 .card::before, .sheethead::before, .tile::before { content:''; position:absolute; inset:1px; z-index:-1; background:var(--surface);
   clip-path:polygon(calc(var(--cut) - .5px) 0, calc(100% - var(--cut) + .5px) 0, 100% calc(var(--cut) - .5px), 100% calc(100% - var(--cut) + .5px), calc(100% - var(--cut) + .5px) 100%, calc(var(--cut) - .5px) 100%, 0 calc(100% - var(--cut) + .5px), 0 calc(var(--cut) - .5px)); }
@@ -137,6 +137,10 @@ input[type=checkbox], input[type=radio] { accent-color:var(--accent); width:1.1e
 .tabs { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid var(--line); margin-top:16px; }
 .tabs button { border:none; border-radius:8px 8px 0 0; background:none; color:var(--muted); }
 .tabs button.on { background:var(--surface); color:var(--accent); }
+/* Gradient themes (#471): a strip of the sweep along the top of the open tab; the healthy HP bar sweeps through the
+   stops spread over the whole bar (--w is its percentage), so the colors reached say how full it is. */
+.tabs button.on { background:var(--accent-grad, linear-gradient(transparent, transparent)) top / 100% 3px no-repeat, var(--surface); }
+.hpbar div:not([class]) { background:var(--hp-grad, var(--ok)); background-size:calc(100% * 100 / var(--w, 100)) 100%; }
 table { width:100%; border-collapse:collapse; }
 table.mdt { margin:6px 0; } table.mdt th, table.mdt td { border-bottom:1px solid var(--line, #444); padding:3px 6px; text-align:left; vertical-align:top; }
 td, th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:middle; }
@@ -234,7 +238,7 @@ html.calm *, html.calm *::before, html.calm *::after { transition:none !importan
   background:linear-gradient(var(--accent), var(--accent)) top / 100% 4px no-repeat, linear-gradient(var(--accent), var(--accent)) bottom / 100% 4px no-repeat, var(--surface); }
 html.fr-scroll .sheethead::before { background:linear-gradient(var(--accent), var(--accent)) top / 100% 4px no-repeat, linear-gradient(var(--accent), var(--accent)) bottom / 100% 4px no-repeat, var(--head); }
 :is(html.fr-double :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-double.card)::before { box-shadow:inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--frame); }
-:is(html.fr-gilded :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-gilded.card) { background:var(--accent); }
+:is(html.fr-gilded :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-gilded.card) { background:var(--accent-grad, var(--accent)); }
 :is(html.fr-gilded :is(.card:not(.frametile), .sheethead, .tile:not(.shield)), .fr-gilded.card)::before { inset:2px; }
 :is(html.fr-ornate :is(.card:not(.frametile), .tile:not(.shield)), .fr-ornate.card)::before {
   background:radial-gradient(circle at 9px 9px, var(--accent) 2.5px, transparent 3px), radial-gradient(circle at calc(100% - 9px) 9px, var(--accent) 2.5px, transparent 3px),

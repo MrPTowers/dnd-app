@@ -260,7 +260,119 @@ void chamfer(ImVec2 (&pts)[8], ImVec2 a, ImVec2 b, float cut) {
 void SetFrameStyle(const std::string& id) { g_frameStyle = id; }
 const std::string& FrameStyle() { return g_frameStyle; }
 
+namespace {
+void drawFrameSolid(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 line, float cut);
+bool g_accentFill = false; // the next ui::Button fills with the accent (primary, selected segment)
+} // namespace
+
+std::vector<ImU32> GradientStops(float towardSurface) {
+    const Palette& p = palette();
+    std::vector<ImU32> out;
+    for (const ImVec4& c : p.gradient) out.push_back(ImGui::GetColorU32(Mix(c, p.surface, towardSurface)));
+    return out;
+}
+
+namespace {
+ImU32 gradientAt(const std::vector<ImU32>& stops, float t) {
+    const float at = std::clamp(t, 0.0f, 1.0f) * static_cast<float>(stops.size() - 1);
+    const int i = std::min(static_cast<int>(at), static_cast<int>(stops.size()) - 2);
+    const ImVec4 c0 = ImGui::ColorConvertU32ToFloat4(stops[i]), c1 = ImGui::ColorConvertU32ToFloat4(stops[i + 1]);
+    return ImGui::ColorConvertFloat4ToU32(Mix(c0, c1, at - static_cast<float>(i)));
+}
+
+// A filled rectangle as slices a few pixels wide, so a gradient across it has vertices to sweep through. The end
+// slices are at least as wide as the rounding and carry the rounded corners.
+void fillRectSliced(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 col, float rounding, ImDrawFlags flags) {
+    const float w = b.x - a.x;
+    if (w <= 0) return;
+    rounding = std::min(rounding, std::min(w, b.y - a.y) * 0.5f);
+    const float edge = std::max(rounding, Px(6.0f));
+    if (w <= edge * 2) {
+        draw->AddRectFilled(a, b, col, rounding, flags);
+        return;
+    }
+    const auto corners = [&](ImDrawFlags side) {
+        const ImDrawFlags wanted = (flags & ImDrawFlags_RoundCornersMask_) ? (flags & ImDrawFlags_RoundCornersMask_)
+                                                                           : ImDrawFlags_RoundCornersAll;
+        const ImDrawFlags f = wanted & side;
+        return f ? f : ImDrawFlags_RoundCornersNone;
+    };
+    draw->AddRectFilled(a, ImVec2(a.x + edge, b.y), col, rounding,
+                        corners(ImDrawFlags_RoundCornersTopLeft | ImDrawFlags_RoundCornersBottomLeft));
+    const int slices = std::max(1, static_cast<int>((w - edge * 2) / Px(6.0f)));
+    const float step = (w - edge * 2) / static_cast<float>(slices);
+    for (int i = 0; i < slices; ++i)
+        draw->AddRectFilled(ImVec2(a.x + edge + step * i, a.y), ImVec2(a.x + edge + step * (i + 1), b.y), col);
+    draw->AddRectFilled(ImVec2(b.x - edge, a.y), b, col, rounding,
+                        corners(ImDrawFlags_RoundCornersTopRight | ImDrawFlags_RoundCornersBottomRight));
+}
+
+// An outline through `pts`, its long edges cut into short pieces (for a smooth gradient).
+void strokeFine(ImDrawList* draw, const ImVec2* pts, int count, bool closed, ImU32 col, float thickness) {
+    std::vector<ImVec2> out;
+    const float step = Px(6.0f);
+    const int edges = closed ? count : count - 1;
+    for (int i = 0; i < edges; ++i) {
+        const ImVec2 p0 = pts[i], p1 = pts[(i + 1) % count];
+        const int n = std::max(1, static_cast<int>(std::hypot(p1.x - p0.x, p1.y - p0.y) / step));
+        for (int k = 0; k < n; ++k) {
+            const float t = static_cast<float>(k) / n;
+            out.emplace_back(p0.x + (p1.x - p0.x) * t, p0.y + (p1.y - p0.y) * t);
+        }
+    }
+    if (!closed) out.push_back(pts[count - 1]);
+    draw->AddPolyline(out.data(), static_cast<int>(out.size()), col, closed ? ImDrawFlags_Closed : 0, thickness);
+}
+bool g_fineFrame = false; // DrawFrame is drawing a gradient outline: subdivide edges and slice fills
+} // namespace
+
+void ShadeGradient(ImDrawList* draw, int firstVertex, float x0, float x1, const std::vector<ImU32>& stops) {
+    if (stops.size() < 2 || x1 <= x0) return;
+    for (int i = firstVertex; i < draw->VtxBuffer.Size; ++i) {
+        ImDrawVert& v = draw->VtxBuffer[i];
+        const ImU32 c = gradientAt(stops, (v.pos.x - x0) / (x1 - x0));
+        v.col = (c & ~IM_COL32_A_MASK) | (v.col & IM_COL32_A_MASK);
+    }
+}
+
+void FillAccent(ImDrawList* draw, ImVec2 a, ImVec2 b, float rounding, float tint, float press, ImDrawFlags flags) {
+    const Palette& p = palette();
+    const float alpha = ImGui::GetStyle().Alpha;
+    if (p.gradient.size() < 2) {
+        const ImVec4 c = Mix(Mix(p.accent, p.accentHover, tint), p.accentActive, press);
+        draw->AddRectFilled(a, b, ImGui::GetColorU32(c), rounding, flags);
+        return;
+    }
+    const int first = draw->VtxBuffer.Size;
+    fillRectSliced(draw, a, b, IM_COL32(255, 255, 255, static_cast<int>(255 * alpha)), rounding, flags);
+    ShadeGradient(draw, first, a.x, b.x, GradientStops());
+    // Hover and press shades over the stops, as the plain accent's hover and pressed colors.
+    const float lift = tint * 0.15f;
+    if (lift > 0)
+        draw->AddRectFilled(a, b, ImGui::GetColorU32(p.light ? ImVec4(0, 0, 0, lift) : ImVec4(1, 1, 1, lift)), rounding,
+                            flags);
+    if (press > 0) draw->AddRectFilled(a, b, ImGui::GetColorU32(ImVec4(0, 0, 0, press * 0.13f)), rounding, flags);
+}
+
 void DrawFrame(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 line, float cut) {
+    const Palette& p = palette();
+    if (p.gradient.size() < 2 || (line & IM_COL32_A_MASK) == 0) {
+        drawFrameSolid(draw, a, b, fill, line, cut);
+        return;
+    }
+    // Gradient themes (#471): the edges sweep through the stops; the full stops where the frame is highlighted (an
+    // accent outline), softened toward the surface on ordinary cards. The fill stays one color.
+    drawFrameSolid(draw, a, b, fill, 0, cut);
+    const bool highlighted = (line | IM_COL32_A_MASK) == (ImGui::GetColorU32(p.accent) | IM_COL32_A_MASK);
+    const int first = draw->VtxBuffer.Size;
+    g_fineFrame = true;
+    drawFrameSolid(draw, a, b, 0, line, cut);
+    g_fineFrame = false;
+    ShadeGradient(draw, first, a.x, b.x, GradientStops(highlighted ? 0.0f : 0.45f));
+}
+
+namespace {
+void drawFrameSolid(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 line, float cut) {
     cut = std::min({cut, (b.x - a.x) / 3, (b.y - a.y) / 3});
     const std::string& f = g_frameStyle;
     const bool hasFill = (fill & IM_COL32_A_MASK) != 0, hasLine = (line & IM_COL32_A_MASK) != 0;
@@ -270,15 +382,19 @@ void DrawFrame(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 line, flo
         const float r = f == "rounded" ? Px(ds::kRadiusLg) : f == "scroll" ? Px(ds::kRadiusMd) : 0.0f;
         if (hasFill) draw->AddRectFilled(a, b, fill, r);
         if (!hasLine) return; // a shadow copy: the shape only
-        if (f == "stone") {
-            draw->AddRect(a, b, line, 0, 0, Px(3.0f));
+        const float thick = f == "stone" ? Px(3.0f) : one;
+        if (f != "minimal" && g_fineFrame) { // the outline as short pieces, for a gradient (#471)
+            draw->PathRect(ImVec2(a.x + 0.5f, a.y + 0.5f), ImVec2(b.x - 0.5f, b.y - 0.5f), f == "stone" ? 0.0f : r);
+            const std::vector<ImVec2> path(draw->_Path.begin(), draw->_Path.end());
+            draw->PathClear();
+            strokeFine(draw, path.data(), static_cast<int>(path.size()), true, line, thick);
         } else if (f != "minimal") {
-            draw->AddRect(a, b, line, r, 0, one);
+            draw->AddRect(a, b, line, f == "stone" ? 0.0f : r, 0, thick);
         }
         if (f == "scroll") { // rods along the top and the bottom
             const float h = Px(4.0f);
-            draw->AddRectFilled(a, ImVec2(b.x, a.y + h), accent, r, ImDrawFlags_RoundCornersTop);
-            draw->AddRectFilled(ImVec2(a.x, b.y - h), b, accent, r, ImDrawFlags_RoundCornersBottom);
+            fillRectSliced(draw, a, ImVec2(b.x, a.y + h), accent, r, ImDrawFlags_RoundCornersTop);
+            fillRectSliced(draw, ImVec2(a.x, b.y - h), b, accent, r, ImDrawFlags_RoundCornersBottom);
         }
         if (f == "bracket") { // thick L brackets at the corners
             const float len = std::min(Px(14.0f), std::min(b.x - a.x, b.y - a.y) / 3), t = Px(3.0f);
@@ -304,7 +420,10 @@ void DrawFrame(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 line, flo
                                     {b.x, a.y + cut}, {b.x, b.y - cut}, {b.x - cut, b.y - cut},
                                     {b.x - cut, b.y}, {a.x + cut, b.y}, {a.x + cut, b.y - cut},
                                     {a.x, b.y - cut}, {a.x, a.y + cut}, {a.x + cut, a.y + cut}};
-            draw->AddPolyline(pts, 12, line, ImDrawFlags_Closed, one);
+            if (g_fineFrame)
+                strokeFine(draw, pts, 12, true, line, one);
+            else
+                draw->AddPolyline(pts, 12, line, ImDrawFlags_Closed, one);
         }
         return;
     }
@@ -313,13 +432,19 @@ void DrawFrame(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 line, flo
     chamfer(pts, a, b, cut);
     if (hasFill) draw->AddConvexPolyFilled(pts, 8, fill);
     if (!hasLine) return;
-    draw->AddPolyline(pts, 8, f == "gilded" ? accent : line, ImDrawFlags_Closed, f == "gilded" ? Px(2.0f) : one);
+    const auto stroke = [&](const ImVec2* p, ImU32 c, float t) {
+        if (g_fineFrame)
+            strokeFine(draw, p, 8, true, c, t);
+        else
+            draw->AddPolyline(p, 8, c, ImDrawFlags_Closed, t);
+    };
+    stroke(pts, f == "gilded" ? accent : line, f == "gilded" ? Px(2.0f) : one);
     const float in = Px(4.0f);
     const ImVec2 ia(a.x + in, a.y + in), ib(b.x - in, b.y - in);
     if (f == "double" && ib.x > ia.x && ib.y > ia.y) {
         ImVec2 inner[8];
         chamfer(inner, ia, ib, std::max(0.0f, cut - in * 0.6f));
-        draw->AddPolyline(inner, 8, line, ImDrawFlags_Closed, one);
+        stroke(inner, line, one);
     } else if (f == "ornate") { // small dots inside each corner
         const float d = cut + Px(1.5f), rad = Px(2.5f);
         for (const ImVec2& c :
@@ -345,6 +470,7 @@ void DrawFrame(ImDrawList* draw, ImVec2 a, ImVec2 b, ImU32 fill, ImU32 line, flo
         dashed(ImVec2(ra.x, rb.y), ra);
     }
 }
+} // namespace
 
 ImU32 FrameFill() { return ImGui::GetColorU32(palette().surfaceRaised); }
 ImU32 FrameLine() {
@@ -496,8 +622,11 @@ bool Button(const char* label, const ImVec2& size) {
     const float a = Ease(ImHashStr("press", 0, id), active ? 1.0f : 0.0f);
     const ImVec4 color = Mix(Mix(rest, hover, h), press, a);
     splitter.SetCurrentChannel(draw, 0);
-    draw->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(color),
-                        style.FrameRounding);
+    if (g_accentFill && palette().gradient.size() >= 2)
+        FillAccent(draw, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), style.FrameRounding, h, a);
+    else
+        draw->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(color),
+                            style.FrameRounding);
     splitter.Merge(draw);
     return clicked;
 }
@@ -576,7 +705,9 @@ bool PrimaryButton(const char* label, const ImVec2& size) {
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, p.accentHover);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, p.accentActive);
     ImGui::PushStyleColor(ImGuiCol_Text, p.onAccent);
+    g_accentFill = true;
     const bool clicked = Button(label, size);
+    g_accentFill = false;
     ImGui::PopStyleColor(4);
     return clicked;
 }
@@ -689,7 +820,17 @@ bool ThemeSwatches(const char* strId, std::string& id, const char* noneLabel) {
             // A panel strip and the accent, as the theme draws them.
             draw->AddRectFilled(ImVec2(a.x + h * 0.25f, a.y + h * 0.25f), ImVec2(a.x + h * 0.75f, b.y - h * 0.25f),
                                 u32(t->surface), Px(ds::kRadiusSm));
-            draw->AddCircleFilled(ImVec2(a.x + h * 0.5f, a.y + h * 0.5f), h * 0.14f, u32(t->accent));
+            const ImVec2 dot(a.x + h * 0.5f, a.y + h * 0.5f);
+            const float rad = h * (t->gradient.empty() ? 0.14f : 0.18f);
+            if (t->gradient.empty()) {
+                draw->AddCircleFilled(dot, rad, u32(t->accent));
+            } else { // gradient themes (#471): the dot sweeps through the stops
+                std::vector<ImU32> stops;
+                for (const std::uint32_t c : t->gradient) stops.push_back(u32(c));
+                const int first = draw->VtxBuffer.Size;
+                draw->AddCircleFilled(dot, rad, IM_COL32_WHITE, 32);
+                ShadeGradient(draw, first, dot.x - rad, dot.x + rad, stops);
+            }
         } else {
             draw->AddRectFilled(a, b, ImGui::GetColorU32(p.surfaceRaised), r);
         }
@@ -771,7 +912,10 @@ bool SegmentedControl(const char* id, const char* const labels[], int count, int
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, selected ? p.accentActive : hover);
         ImGui::PushStyleColor(ImGuiCol_Text, selected ? p.onAccent : p.text);
         ImGui::PushID(i);
-        if (Button(labels[i], ImVec2(segment, 0)) && !selected) {
+        g_accentFill = selected;
+        const bool pressed = Button(labels[i], ImVec2(segment, 0));
+        g_accentFill = false;
+        if (pressed && !selected) {
             *index = i;
             changed = true;
         }
@@ -931,7 +1075,24 @@ int HpBar(const char* id, int hp, int maxHp, float barWidth, bool quickButtons, 
     if (quickButtons) barWidth = std::max(std::min(barWidth, ImGui::GetContentRegionAvail().x - buttonsWidth), em * 6);
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, WithAlpha(p.background, 0.8f));
+    // Gradient themes (#471): a healthy bar sweeps through the stops (spread over the whole bar, so the colors
+    // reached say how full it is); low and critical keep their warning colors.
+    const bool gradient = health > 0.5f && p.gradient.size() >= 2;
+    if (gradient) ImGui::PushStyleColor(ImGuiCol_PlotHistogram, ImVec4(0, 0, 0, 0));
     ImGui::ProgressBar(fraction, ImVec2(barWidth, ImGui::GetFrameHeight()), "");
+    if (gradient) {
+        ImGui::PopStyleColor();
+        const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+        const float inset = ImGui::GetStyle().FrameBorderSize;
+        const ImVec2 fa(lo.x + inset, lo.y + inset), fb(hi.x - inset, hi.y - inset);
+        const float end = fa.x + (fb.x - fa.x) * fraction;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (end > fa.x) {
+            dl->PushClipRect(fa, ImVec2(end, fb.y), true);
+            FillAccent(dl, fa, fb, ImGui::GetStyle().FrameRounding);
+            dl->PopClipRect();
+        }
+    }
     ImGui::PopStyleColor(2);
     if (tempHp > 0) ui::Tooltip((std::to_string(tempHp) + " temporary hit points (damage takes them first)").c_str());
     // The label, centred: dark where it sits on the bright fill, light over the empty part.

@@ -113,7 +113,7 @@ function header(c, d) {
        '<span class="row edit"><input id="amount" type="number" min="0" value="1" inputmode="numeric">' +
        '<button class="bad" onclick="hp(\'damage\')">Damage</button><button class="ok" onclick="hp(\'heal\')">Heal</button>' +
        '<button onclick="hp(\'temp\')">Temp</button><button onclick="maxHpChange()" title="A temporary change to max HP, like Aid or a reduction">Max HP</button></span></div>' +
-       '<div class="hpbar"><div' + hpClass(c.hp, max) + ' style="width:' + pct + '%"></div>' + (temp ? '<div class="temp" style="width:' + tempPct + '%" title="' + temp + ' temporary hit points"></div>' : '') + '</div>';
+       '<div class="hpbar"><div' + hpClass(c.hp, max) + ' style="width:' + pct + '%;--w:' + pct + '"></div>' + (temp ? '<div class="temp" style="width:' + tempPct + '%" title="' + temp + ' temporary hit points"></div>' : '') + '</div>';
   if (c.wildShape) {
     const w = c.wildShape;
     h += '<div class="row small">🐾 <b>' + esc(w.name) + '</b>' + (w.ownHp ? ' <span title="The form\'s own hit points: damage takes them first and carries over at 0">' + w.hp + ' / ' + w.maxHp + ' HP</span>' : '') +
@@ -166,7 +166,7 @@ function header(c, d) {
   if (ruleOpen && c.conditions.includes(ruleOpen) && rules[ruleOpen])
     h += '<div class="card small"><b>' + esc(ruleOpen) + '</b> <button class="link muted" onclick="toggleRule(\'\')">×</button><div class="pre">' + esc(rules[ruleOpen]) + '</div></div>';
   h += '</div>';
-  h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + max + '</span><div class="hpbar"><div' + hpClass(c.hp, max) + ' style="width:' + pct + '%"></div></div>' +
+  h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + max + '</span><div class="hpbar"><div' + hpClass(c.hp, max) + ' style="width:' + pct + '%;--w:' + pct + '"></div></div>' +
        '<span class="muted small">AC</span> <b>' + acNow(c) + '</b></div>';
   return h;
 }
@@ -341,7 +341,8 @@ function activeLook() {
   const m = party.find(p => p.sheet.character.name === shown) || party.find(p => p.own);
   return (m && m.sheet.character.look) || null;
 }
-const LOOK_VARS = ['--bg', '--surface', '--raised', '--line', '--frame', '--text', '--muted', '--head', '--bar', '--accent', '--onaccent', '--gold'];
+const LOOK_VARS = ['--bg', '--surface', '--raised', '--line', '--frame', '--text', '--muted', '--head', '--bar', '--accent', '--onaccent', '--gold',
+  '--accent-grad', '--hp-grad', '--frame-grad'];
 function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
 function mixHex(a, b, t) { const x = hexRgb(a), y = hexRgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
 function luminance(h) { return hexRgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0); }
@@ -360,8 +361,13 @@ function applyTheme() {
     set('--bg', bg); set('--surface', mixHex(bg, text, 0.05)); set('--raised', mixHex(bg, text, 0.1));
     set('--line', mixHex(bg, text, 0.16)); set('--frame', mixHex(bg, text, 0.26)); set('--text', text);
     set('--muted', mixHex(text, bg, 0.36)); set('--head', mixHex(bg, text, 0.03)); set('--bar', bg);
+    set('--frame-grad', 'linear-gradient(var(--frame), var(--frame))'); // a gradient theme's edges were mixed for its own background
   }
-  if (look.accent) { set('--accent', look.accent); set('--onaccent', textOn(look.accent)); set('--gold', mixHex(look.accent, '#000000', 0.35)); }
+  if (look.accent) { // a custom accent replaces a gradient theme's sweep (#471) with the one color
+    set('--accent', look.accent); set('--onaccent', textOn(look.accent)); set('--gold', mixHex(look.accent, '#000000', 0.35));
+    set('--accent-grad', 'linear-gradient(' + look.accent + ', ' + look.accent + ')');
+    set('--hp-grad', 'linear-gradient(var(--ok), var(--ok))'); set('--frame-grad', 'linear-gradient(var(--frame), var(--frame))');
+  }
   root.classList.toggle('light', light); root.classList.toggle('dark', dark);
   [...root.classList].filter(k => k.startsWith('fr-')).forEach(k => root.classList.remove(k));
   if (look.frame && /^[a-z0-9-]+$/.test(look.frame)) root.classList.add('fr-' + look.frame);
@@ -383,7 +389,7 @@ function themeSwatches(current = theme, pick = 'setTheme', none = 'Auto') {
   const tile = (id, name, bg, fg, accent) => '<button class="swatch' + (current === id ? ' on' : '') + '" title="' + esc(name) + '" onclick="' + pick + '(\'' + id + '\')" style="background:' + bg + ';color:' + fg + '">' +
     (accent ? '<i style="background:' + accent + '"></i>' : '') + '<span class="fit">' + esc(name) + '</span></button>';
   return '<div class="swatches">' + tile('', none, 'var(--raised)', 'var(--text)', '') +
-    THEMES.map(t => tile(t.id, t.name, t.bg, t.text, t.accent)).join('') + '</div>';
+    THEMES.map(t => tile(t.id, t.name, t.bg, t.text, t.gradient || t.accent)).join('') + '</div>';
 }
 // The Look card (#425): the character's theme and custom colors, saved on the sheet so they follow the player to any
 // device (and show on the DM's sheet). Each change sends all three.
