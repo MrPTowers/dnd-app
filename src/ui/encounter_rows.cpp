@@ -69,7 +69,7 @@ constexpr const char* kRowPayload = "DND_COMBATANT_ROW";
 
 // Small status widgets after a combatant's name: concentration, reaction, legendary actions
 // and resistances.
-void DrawCombatStatus(EncounterPageState& s, dnd::Combatant& c) {
+void DrawCombatStatus(EncounterPageState& s, dnd::Combatant& c, bool slotPips) {
     const Palette& p = palette();
     (void)s;
     if (c.concentrating) {
@@ -88,7 +88,7 @@ void DrawCombatStatus(EncounterPageState& s, dnd::Combatant& c) {
     ImGui::PopStyleColor();
     ui::Tooltip(c.reactionUsed ? "Reaction used (resets at the start of its turn). Click to undo."
                                : "Reaction available. Click when it's used.");
-    if (c.isPlayer)
+    if (c.isPlayer && slotPips) // not in narrow tables (#479): they're on the character sheet
         if (dnd::PartyMember* member = campaigns().active() ? FindPartyMember(c.name) : nullptr;
             member && member->hasSpellSlots()) {
             ImGui::SameLine(0, 10);
@@ -613,10 +613,13 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
     const bool compact = ImGui::GetContentRegionAvail().x < fs * 54;
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, fs * 1.2f);
     ImGui::TableSetupColumn("Init", ImGuiTableColumnFlags_WidthFixed, fs * 3.2f);
-    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 1.4f);
     ImGui::TableSetupColumn("AC", ImGuiTableColumnFlags_WidthFixed, fs * 3.2f);
-    ImGui::TableSetupColumn("HP", ImGuiTableColumnFlags_WidthFixed, fs * (compact ? 7.0f : 16.5f));
-    ImGui::TableSetupColumn("Conditions", ImGuiTableColumnFlags_WidthStretch, compact ? 0.8f : 1.4f);
+    // The HP cell (bar, quick buttons, the exact-amount button) as wide as it measured last frame (#479).
+    const ImGuiID hpKey = ui::MeasureKey(compact ? "enc_hp_compact" : "enc_hp");
+    ImGui::TableSetupColumn("HP", ImGuiTableColumnFlags_WidthFixed,
+                            ui::MeasuredWidth(hpKey, fs * (compact ? 7.0f : 16.5f)));
+    ImGui::TableSetupColumn("Conditions", ImGuiTableColumnFlags_WidthStretch, compact ? 0.8f : 1.0f);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, fs * 2.0f);
     if (!defeatedOnly) {
         ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, ImVec4(0, 0, 0, 0));
@@ -695,14 +698,24 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
                 ImGui::TextColored(c.isPlayer ? p.info : p.textMuted, "%s", c.isPlayer ? ICON_FA_USER : ICON_FA_DRAGON);
             }
             ImGui::SameLine();
-            // The name ends in "..." to leave room for the badges after it (their width as drawn last frame).
+            // The name ends in "..." to leave room for the badges after it (their width as drawn last frame); when
+            // even a short name and the badges don't fit, the badges go on a second line under the name (#479).
             const ImGuiID trailId = ImGui::GetID("##trail");
             const float trail = ImGui::GetStateStorage()->GetFloat(trailId, 0.0f);
+            const float nameX = ImGui::GetCursorPosX();
+            const bool wrapBadges = ImGui::GetContentRegionAvail().x - trail < ImGui::GetFontSize() * 5;
             {
                 ScopedFont font(fonts().heading, 1.05f);
-                ui::FitText(c.name, std::max(ImGui::GetFontSize() * 3, ImGui::GetContentRegionAvail().x - trail));
+                ui::FitText(c.name, wrapBadges
+                                        ? ImGui::GetContentRegionAvail().x
+                                        : std::max(ImGui::GetFontSize() * 3, ImGui::GetContentRegionAvail().x - trail));
             }
-            const float afterName = ImGui::GetItemRectMax().x;
+            float afterName = ImGui::GetItemRectMax().x;
+            if (wrapBadges) { // a line of its own, lined up under the name
+                ImGui::SetCursorPosX(nameX);
+                ImGui::Dummy(ImVec2(0.0f, ImGui::GetFrameHeight()));
+                afterName = ImGui::GetItemRectMax().x;
+            }
             if (!c.playerName.empty()) {
                 ImGui::SameLine();
                 ImGui::TextColored(p.textMuted, ICON_FA_MASK);
@@ -736,7 +749,7 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
                                    s.cardId == c.id))
                     s.cardId = s.cardId == c.id ? 0 : c.id;
             }
-            DrawCombatStatus(s, c);
+            DrawCombatStatus(s, c, !compact);
             ImGui::GetStateStorage()->SetFloat(trailId, std::max(0.0f, ImGui::GetItemRectMax().x - afterName));
         }
         if (!defeatedOnly && ImGui::BeginDragDropTarget()) {
@@ -768,7 +781,9 @@ void DrawCombatantRows(EncounterPageState& s, bool defeatedOnly, const char* tab
             }
 
             ImGui::TableNextColumn();
+            ui::BeginMeasured();
             DrawHpCell(s, c, compact);
+            ui::EndMeasured(hpKey);
 
             ImGui::TableNextColumn();
             DrawConditionsCell(s, c, compact);

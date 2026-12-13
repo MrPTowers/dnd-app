@@ -3,6 +3,8 @@
 # narrow size with --screenshot and prints what doesn't fit its container. Use a copy of the vault.
 # Usage: scripts/check_overflow.sh <vault copy> <campaign path in the vault> [out dir]
 # ZOOM=0.8 or ZOOM=1.5 checks at that zoom (#406); the sizes are the window's, so a zoomed check is a smaller screen.
+# SEED=<folder> seeds the settings folder (--seed-config), e.g. the demo vault's .seed with a fight in the tracker
+# (#479): an empty tracker hides the combatant rows.
 set -u
 vault=$1 campaign=$2 out=${3:-$(mktemp -d)}
 mkdir -p "$out"
@@ -14,7 +16,7 @@ for size in 1400x900 1100x760; do
     for id in $ids settings; do
         while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n; done
         (timeout 120 ./build/DND-App --vault "$vault" --campaign "$campaign" --page "$id" --size "$size" --frames 90 \
-            ${ZOOM:+--zoom $ZOOM} --screenshot "$out/${id}_$size.png" >"$out/${id}_$size.txt" 2>&1 ||
+            ${ZOOM:+--zoom $ZOOM} ${SEED:+--seed-config "$SEED"} --screenshot "$out/${id}_$size.png" >"$out/${id}_$size.txt" 2>&1 ||
             echo "  stuck or failed (exit $?)" >>"$out/${id}_$size.txt") &
     done
     wait

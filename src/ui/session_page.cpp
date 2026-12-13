@@ -398,7 +398,7 @@ void DrawSessionPage(ToolContext& ctx) {
         if (ui::SmallIconButton(ICON_FA_PEN, "##openprep")) OpenNoteInBrowser(ctx, prep->path, section.heading);
         ui::Tooltip(("Open " + prep->path).c_str());
         ImGui::SameLine();
-        ImGui::TextColored(p.textMuted, "%s", prep->path.c_str());
+        ui::FitTextColored(p.textMuted, prep->path, ImGui::GetContentRegionAvail().x);
         ImGui::BeginChild("##prep_text", ImVec2(0, ImGui::GetTextLineHeightWithSpacing() * 14), ImGuiChildFlags_None);
         MarkdownContext md;
         md.vault = &index;

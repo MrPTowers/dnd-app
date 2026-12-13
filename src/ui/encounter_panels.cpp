@@ -329,15 +329,17 @@ void DrawDifficulty(EncounterPageState& s) {
     }
     ImGui::SameLine(0, 16);
     ImGui::TextColored(p.textMuted, "%s rules", edition == 2024 ? "2024" : "2014");
-    ImGui::SameLine(0, 16);
     std::string party;
     if (campaignParty) {
         party = std::to_string(levels.size()) + " PCs from " + camp.campaign->name();
     } else {
         party = std::to_string(s.manualPartySize) + " PCs at level " + std::to_string(s.manualPartyLevel);
     }
-    if (ImGui::SmallButton((std::string(ICON_FA_USERS "  ") + party + "###party").c_str()))
-        ImGui::OpenPopup("party_popup");
+    const std::string partyLabel = std::string(ICON_FA_USERS "  ") + party + "###party";
+    // On the same line when it fits, else under the rest (#479).
+    ui::FlowSameLine(ImGui::CalcTextSize(partyLabel.c_str(), nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2 +
+                     16.0f);
+    if (ImGui::SmallButton(partyLabel.c_str())) ImGui::OpenPopup("party_popup");
     if (ImGui::BeginPopup("party_popup")) {
         if (campaignParty) {
             for (const auto& m : camp.party) ImGui::Text("%s - level %d", m.name.c_str(), m.level);
