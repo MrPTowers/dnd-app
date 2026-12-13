@@ -120,7 +120,7 @@ std::string sessionNoteFromTemplate(const std::string& templateText, const std::
     note.set("session", std::to_string(number));
     auto tags = note.getList("tags");
     if (std::none_of(tags.begin(), tags.end(), [](const std::string& t) { return equalsIgnoreCase(t, kSessionTag); }))
-        tags.push_back(kSessionTag);
+        tags.emplace_back(kSessionTag);
     note.setList("tags", tags);
     const std::string previous = previousTitle.empty() ? "N/A" : "[[" + previousTitle + "]]";
     std::vector<std::string> lines = splitLines(note.body);
@@ -128,7 +128,8 @@ std::string sessionNoteFromTemplate(const std::string& templateText, const std::
     for (auto& line : lines) {
         const auto pos = line.find("**Previous:**");
         if (pos == std::string::npos) continue;
-        line = line.substr(0, pos) + "**Previous:** " + previous;
+        line.erase(pos);
+        line.append("**Previous:** ").append(previous);
         found = true;
         break;
     }

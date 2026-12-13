@@ -479,7 +479,7 @@ void HandleShortcuts(AppState& app) {
 std::vector<Command> PaletteLookups(ToolContext& ctx, const std::string& rawQuery) {
     std::vector<Command> out;
     std::string query = dnd::trim(rawQuery), prefix;
-    if (const auto colon = query.find(':'); colon != std::string::npos && colon <= 10) {
+    if (const auto colon = query.find(':'); colon <= 10) { // npos is never <= 10
         prefix = dnd::toLower(dnd::trim(query.substr(0, colon)));
         if (prefix == "n" || prefix == "note" || prefix == "c" || prefix == "character")
             query = dnd::trim(query.substr(colon + 1));

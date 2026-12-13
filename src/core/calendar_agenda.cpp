@@ -116,6 +116,7 @@ std::vector<AgendaItem> agendaBetween(const std::vector<WorldEvent>& world, cons
     // Sessions by their first day.
     std::size_t next = 0;
     std::vector<const PlayedSession*> byDay;
+    byDay.reserve(sessions.size());
     for (const auto& s : sessions) byDay.push_back(&s);
     for (GameTime d{from.year, from.month, from.day, 0}; dayIndex(d, c) <= last; d = nextDay(d, c)) {
         const struct {

@@ -402,6 +402,7 @@ std::vector<std::size_t> searchMusicTracks(const std::vector<MusicTrack>& tracks
     }
     std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     std::vector<std::size_t> out;
+    out.reserve(found.size());
     for (const auto& f : found) out.push_back(f.second);
     return out;
 }

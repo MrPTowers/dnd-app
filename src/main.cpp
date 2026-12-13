@@ -103,11 +103,11 @@ CommandLine parseCommandLine(int argc, char** argv) {
         else if (arg == "--keep-settings")
             cl.keepSettings = true;
         else if (arg == "--switch-campaign" && hasValue)
-            cl.switchTo.push_back(argv[++i]);
+            cl.switchTo.emplace_back(argv[++i]);
         else if (arg == "--now-playing" && hasValue)
             cl.nowPlaying = argv[++i];
         else if (arg == "--ambience" && hasValue)
-            cl.ambience.push_back(argv[++i]);
+            cl.ambience.emplace_back(argv[++i]);
         else if (arg == "--seed-config" && hasValue)
             cl.seedConfig = argv[++i];
         else if (arg == "--note" && hasValue)

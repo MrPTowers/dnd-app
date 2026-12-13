@@ -545,7 +545,7 @@ FiveToolsCounts countFiveToolsData(const std::string& dataDir) {
         std::set<std::string> names;
         bool found = false;
         for (const char* file : files) {
-            const auto text = readTextFile(dataDir + "/" + file);
+            const auto text = readTextFile(std::string(dataDir).append("/").append(file));
             if (!text) continue;
             found = true;
             const json j = json::parse(*text, nullptr, false);
@@ -567,7 +567,7 @@ FiveToolsCounts countFiveToolsData(const std::string& dataDir) {
                 if (file.is_string()) classFiles.push_back("class/" + file.get<std::string>());
         std::set<std::string> names;
         for (const auto& file : classFiles)
-            if (const auto text = readTextFile(dataDir + "/" + file)) {
+            if (const auto text = readTextFile(std::string(dataDir).append("/").append(file))) {
                 const json cj = json::parse(*text, nullptr, false);
                 if (cj.is_object() && cj.contains("class") && cj["class"].is_array())
                     for (const auto& e : cj["class"])

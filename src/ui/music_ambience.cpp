@@ -196,7 +196,7 @@ void drawLayer(const dnd::AmbientSound& sound, float width) {
     if (ui::FitButton(label.c_str(), width)) toggle(sound);
     ImGui::PopStyleColor(3);
     ui::Tooltip((sound.relative + (on ? "\nClick to fade it out" : "\nClick to fade it in (it loops)")).c_str());
-    int percent = static_cast<int>(layerVolume(sound.path) * 100.0f + 0.5f);
+    int percent = static_cast<int>(std::lround(layerVolume(sound.path) * 100.0f));
     ImGui::SetNextItemWidth(width);
     if (ImGui::SliderInt("##vol", &percent, 0, 100, "%d%%")) {
         state().volumes[sound.path] = static_cast<float>(percent) / 100.0f;
@@ -315,7 +315,7 @@ void DrawAmbienceSection(float width) {
     if (!ImGui::CollapsingHeader(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) return;
 
     // Master volume, stop all, look again.
-    int master = static_cast<int>(settings().ambienceVolume * 100.0f + 0.5f);
+    int master = static_cast<int>(std::lround(settings().ambienceVolume * 100.0f));
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(p.textMuted, "Master");
     ImGui::SameLine();
@@ -353,7 +353,7 @@ void DrawAmbienceSection(float width) {
         if (current) ImGui::PopStyleColor(2);
         std::string layers;
         for (const auto& l : preset.layers)
-            layers += "\n" + l.sound + ": " + std::to_string(static_cast<int>(l.volume * 100 + 0.5f)) + "%";
+            layers += "\n" + l.sound + ": " + std::to_string(std::lround(l.volume * 100.0f)) + "%";
         ui::Tooltip((preset.name + layers + "\n\nClick to fade to it; right-click to update or delete").c_str());
         if (ImGui::BeginPopupContextItem()) {
             const std::vector<dnd::AmbienceLayer> mix = currentMix();
@@ -422,7 +422,7 @@ void DrawAmbienceSection(float width) {
         ImGui::TextColored(p.textMuted, "Stingers");
         const float slider = ImGui::GetFontSize() * 9;
         ui::FlowSameLine(slider);
-        int volume = static_cast<int>(settings().stingerVolume * 100.0f + 0.5f);
+        int volume = static_cast<int>(std::lround(settings().stingerVolume * 100.0f));
         ImGui::SetNextItemWidth(slider);
         if (ImGui::SliderInt("##stinger_volume", &volume, 0, 100, ICON_FA_VOLUME_HIGH "  %d%%"))
             settings().stingerVolume = static_cast<float>(volume) / 100.0f;
