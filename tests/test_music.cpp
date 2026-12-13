@@ -172,3 +172,11 @@ TEST(music_search) {
     const std::string json = dnd::serializeMusicUsage("", "/vault", u);
     CHECK(dnd::parseMusicUsage(json, "/vault").lastMood == "Battle / Fast");
 }
+
+// The bot command (#473).
+TEST(music_copy_text) {
+    CHECK(dnd::musicCopyText("", "https://youtu.be/x") == "https://youtu.be/x");
+    CHECK(dnd::musicCopyText("  ", "https://youtu.be/x") == "https://youtu.be/x");
+    CHECK(dnd::musicCopyText(" /play ", "https://youtu.be/x") == "/play https://youtu.be/x");
+    CHECK(dnd::musicCopyText("!p", "https://open.spotify.com/track/a") == "!p https://open.spotify.com/track/a");
+}

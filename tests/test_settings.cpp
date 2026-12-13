@@ -90,3 +90,14 @@ TEST(settings_colorblind_round_trip) {
     back.readFrom(cfg);
     CHECK(back.colorblind);
 }
+
+TEST(settings_music_bot_command_round_trip) { // #473
+    dnd::Settings s;
+    CHECK(s.musicBotCommand.empty());
+    s.musicBotCommand = "/play";
+    dnd::Config cfg;
+    s.writeTo(cfg);
+    dnd::Settings back;
+    back.readFrom(cfg);
+    CHECK(back.musicBotCommand == "/play");
+}

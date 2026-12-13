@@ -152,6 +152,10 @@ void DrawSlabsPage(ToolContext& ctx);               // TaleSpire slab library (s
 void DrawRelationsPage(ToolContext& ctx);           // NPC relationship graph (relations_page.cpp)
 void DrawMusicPage(ToolContext& ctx);               // tracks from the vault's Music note (music_page.cpp)
 void RecordMusicPlay(const std::string& trackName); // records a play for the current vault's Frequent list
+// A track from the Music note, sent the two ways (#473): copied for the Discord bot (with the bot command from
+// Settings), or opened on this PC (Spotify app, browser). Both count as a play.
+void CopyMusicTrack(const std::string& name, const std::string& url);
+void PlayMusicTrack(const std::string& name, const std::string& url);
 // The slab of a note: the note itself, or a slab note it links to (nullptr if none).
 const dnd::Slab* FindSlabForNote(const std::string& notePath);
 void DrawReferencePage(ToolContext& ctx);

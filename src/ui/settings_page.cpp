@@ -17,6 +17,7 @@
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include <cmath>
 
@@ -198,6 +199,19 @@ void DrawSettingsCards(ToolContext& ctx) {
         if (ImGui::Checkbox("Show my rolls in the players' roll feed", &settings().shareDmRolls)) saveSettings();
         ui::Tooltip("The players' pages show the party's rolls. With this on, your rolls show there too (as \"DM\"), "
                     "except GM rolls (the eye toggle on the Dice page), which never do.");
+    }
+    ui::EndCard();
+    ImGui::Spacing();
+
+    ui::BeginCard("music_settings", "Music", ICON_FA_MUSIC);
+    { // the Discord music bot's command, copied before a track's link (#473)
+        ui::SectionLabel("Music bot command");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+        ImGui::InputTextWithHint("##music_bot_command", "e.g. /play", &settings().musicBotCommand);
+        if (ImGui::IsItemDeactivatedAfterEdit()) saveSettings();
+        ui::WrapText(palette().textMuted,
+                     "Clicking a track on the Music tab copies this command, a space and the link, so you paste "
+                     "it in Discord and press Enter. Leave it empty to copy the link alone.");
     }
     ui::EndCard();
     ImGui::Spacing();

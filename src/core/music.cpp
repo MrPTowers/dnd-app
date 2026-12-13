@@ -406,6 +406,11 @@ std::vector<std::size_t> searchMusicTracks(const std::vector<MusicTrack>& tracks
     return out;
 }
 
+std::string musicCopyText(const std::string& botCommand, const std::string& url) {
+    const std::string command = trim(botCommand);
+    return command.empty() ? url : command + " " + url;
+}
+
 std::string musicMoodKey(const MusicMood& mood) {
     return mood.group.empty() ? mood.name : mood.group + " / " + mood.name;
 }
