@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.56.1 - 2026-12-13
+
+- **The Encounter tracker fits during a fight.** With combatants in the tracker, the rows no longer run out of room at common window sizes:
+  - The HP column is as wide as its bar and buttons need, so the ± button isn't cut off. Names get more of the row than Conditions, so they show in full at 1280 pixels wide.
+  - When a name and its badges (reaction, spell slots, legendary actions) don't fit on one line, the badges go on a second line under the name.
+  - In narrow tables the spell-slot dots are left out; they're still on the character sheet.
+  - The combat button in the top bar shortens on narrow windows, to "Round 2" and then just the icon; its tooltip has the whole line.
+  - The party button in the Difficulty card moves under the rest when it doesn't fit beside it.
+  - The Session page's prep note path ends in "..." instead of running past its card.
+  - For developers: `scripts/check_overflow.sh` takes `SEED=<folder>` to check every page with a fight loaded, and `scripts/make_demo_vault.py` makes a made-up vault with one. (#479)
+
 ## 0.56.0 - 2026-12-13
 
 Release: **Music** (#478).

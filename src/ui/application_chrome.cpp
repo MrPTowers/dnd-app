@@ -307,7 +307,20 @@ void DrawTopBar(AppState& app, Page* page) {
     ImGui::SetCursorPos(ImVec2(navEnd + ImGui::GetFontSize() * 0.8f, start.y));
     // Right-aligned controls.
     // Their width is measured each frame (the buttons vary by mode), with an estimate for the first.
-    const std::string combat = EncounterStatusLine();
+    std::string combat = EncounterStatusLine();
+    const std::string combatFull = combat;
+    if (!combat.empty()) { // narrow windows: "Round 2", then the icon alone (the whole line is in the tooltip, #479)
+        const float buttons = (ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x) * 7;
+        const float room = ImGui::GetWindowWidth() - navEnd - buttons - ImGui::GetFontSize() * 12;
+        const auto chip = [](const std::string& text) {
+            return ImGui::CalcTextSize((std::string(ICON_FA_KHANDA "  ") + text).c_str()).x +
+                   ImGui::GetStyle().FramePadding.x * 2;
+        };
+        if (chip(combat) > room) {
+            const std::string round = combat.substr(0, combat.find(" - "));
+            combat = chip(round) <= room ? round : " ";
+        }
+    }
     static float measuredWidth = 0.0f;
     static std::string measuredFor;
     float rightWidth = measuredWidth;
@@ -343,13 +356,14 @@ void DrawTopBar(AppState& app, Page* page) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(p.danger.x, p.danger.y, p.danger.z, 0.18f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(p.danger.x, p.danger.y, p.danger.z, 0.30f));
         ImGui::PushStyleColor(ImGuiCol_Text, p.text);
-        const std::string label = std::string(ICON_FA_KHANDA "  ") + combat;
+        const std::string label =
+            combat == " " ? std::string(ICON_FA_KHANDA "##combat") : std::string(ICON_FA_KHANDA "  ") + combat;
         if (ui::Button(label.c_str())) {
             app.workspace = false;
             app.current = "encounter";
         }
         ImGui::PopStyleColor(3);
-        ui::Tooltip("Go to the encounter");
+        ui::Tooltip(combat == combatFull ? "Go to the encounter" : (combatFull + "\nGo to the encounter").c_str());
         ImGui::SameLine();
     }
 
