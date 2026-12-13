@@ -29,6 +29,17 @@ void CloudPublishPortraits(std::shared_ptr<const std::string> json); // dnd::por
 std::vector<dnd::CloudAction> TakeCloudActions();
 void CloudActionsApplied(long long seq);
 
+// The campaigns that aren't open keep their player links live too (#469): one sync each, with their own party and
+// roll feed (no Player View or invite; the level-up data and portraits are the open campaign's, which hold every
+// campaign's characters). CloudSyncCampaigns starts and stops them; CloudShutCampaign empties a campaign's cloud
+// copy, so its links stop working (Player links off).
+void CloudSyncCampaigns(const std::vector<std::string>& folders);
+void CloudPublishCampaign(const std::string& folder, const std::vector<dnd::PartySheet>& party,
+                          const std::string& feedJson);
+std::vector<dnd::CloudAction> TakeCloudCampaignActions(const std::string& folder);
+void CloudCampaignActionsApplied(const std::string& folder, long long seq);
+void CloudShutCampaign(const std::string& folder);
+
 void DrawCloudSettings(); // the Settings card body
 
 } // namespace MyApp

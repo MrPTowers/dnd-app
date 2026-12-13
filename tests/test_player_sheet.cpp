@@ -919,3 +919,36 @@ TEST(player_action_refusals) {
     for (int i = 0; i < 6; ++i) dnd::notePlayerRefusal(list, "op", "reason " + std::to_string(i), t + 2000 + i);
     CHECK(list.size() == 5 && list.back().reason == "reason 5" && list.front().reason == "reason 1");
 }
+
+TEST(player_sheet_requests_other_campaigns) {
+    // A campaign that isn't open (#469): its players see their own party and feed, and no table or handout.
+    dnd::PlayerSheetSite site;
+    site.party.push_back({"open1", R"({"character":{"name":"Icarus"}})", R"({"character":{"name":"Icarus","p":1}})"});
+    site.party.push_back({"", "", R"({"character":{"name":"Aurel"}})"});
+    site.party.push_back({"old1", R"({"character":{"name":"Leif"}})", R"({"character":{"name":"Leif","p":1}})", "Old"});
+    site.party.push_back(
+        {"old2", R"({"character":{"name":"Oddvar"}})", R"({"character":{"name":"Oddvar","p":1}})", "Old"});
+    site.viewJson = R"({"combat":true})";
+    site.feedJson = R"([{"text":"open roll"}])";
+    site.groupFeeds["Old"] = R"([{"text":"old roll"}])";
+    site.handoutPath = "missing.png";
+    std::vector<dnd::PlayerAction> actions;
+    const std::string old =
+        dnd::handlePlayerSiteRequest(request("GET", "/c/old1/live.json"), "abcd2345", site, actions).body;
+    CHECK(old.find("Leif") != std::string::npos && old.find("Oddvar") != std::string::npos);
+    CHECK(old.find("Icarus") == std::string::npos && old.find("Aurel") == std::string::npos);
+    CHECK(old.find("old roll") != std::string::npos && old.find("open roll") == std::string::npos);
+    CHECK(old.find("\"view\":{}") != std::string::npos);
+    const std::string open =
+        dnd::handlePlayerSiteRequest(request("GET", "/c/open1/live.json"), "abcd2345", site, actions).body;
+    CHECK(open.find("Aurel") != std::string::npos && open.find("Leif") == std::string::npos);
+    CHECK(open.find("open roll") != std::string::npos && open.find("\"combat\":true") != std::string::npos);
+    const std::string shared =
+        dnd::handlePlayerSiteRequest(request("GET", "/abcd2345/live.json"), "abcd2345", site, actions).body;
+    CHECK(shared.find("Icarus") != std::string::npos && shared.find("Leif") == std::string::npos);
+    CHECK(dnd::handlePlayerSiteRequest(request("GET", "/c/old1/handout"), "abcd2345", site, actions).status == 404);
+    // Actions from another campaign's link still reach the app.
+    dnd::handlePlayerSiteRequest(request("POST", "/c/old2/action", R"({"op":"damage","amount":1})"), "abcd2345", site,
+                                 actions);
+    CHECK(actions.size() == 1 && actions[0].token == "old2");
+}

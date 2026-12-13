@@ -34,6 +34,7 @@ struct PartySheet {
     std::string token;      // their player link ("" = none)
     std::string ownerJson;  // the whole sheet, for their own link
     std::string publicJson; // what the rest of the party sees
+    std::string group = ""; // the campaign it's from: "" = the open one (#469); others see only their own campaign
 };
 
 std::string httpResponseText(const HttpResponse& response); // status line, headers and body
@@ -88,6 +89,7 @@ public:
     // the last call.
     void setParty(std::vector<PartySheet> party);
     void setRollFeed(std::string json); // the party's roll feed (JSON array) for every sheet page
+    void setGroupFeeds(std::map<std::string, std::string> feeds); // other campaigns' feeds (#469), by group
     void setLevelUpData(std::shared_ptr<const std::string> json); // core/level_up.h, for Level up
     void setPortraits(std::shared_ptr<const std::string> json);   // portraitsJson()
     // Revealed image handouts by id (served at handout-<id>).
@@ -101,6 +103,7 @@ private:
     std::string json_ = "{}", handout_;
     std::vector<PartySheet> party_;
     std::string feed_ = "[]";
+    std::map<std::string, std::string> groupFeeds_;
     std::shared_ptr<const std::string> levelUp_;
     std::shared_ptr<const std::string> spells_;  // the level-up data's "spellInfo" part (spells.json)
     std::shared_ptr<const std::string> builder_; // the level-up data's "builder" part, served apart

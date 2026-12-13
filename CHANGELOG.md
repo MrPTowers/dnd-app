@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.26 - 2026-12-12
+
+- **Player links work for every campaign.** A player's link keeps working whichever campaign is open, on the network and online. Before, a link from a campaign that wasn't open didn't load on the network, and online it worked as if the app were closed.
+  - The campaigns that aren't open stay live in the background. Their players' changes are applied and saved at once, and their pages show their own campaign's party and roll feed, never the open campaign's.
+  - The open campaign's table stays its own. Combat, the Player View and handouts show only for the open campaign. Whispers and the party stash are refused with a note ("work while your campaign is open in the DM's app") until that campaign is opened.
+  - **Settings > Player links** lists every campaign with a switch, for campaigns that ended or paused. Off, none of the campaign's links open, and its online copy is emptied. Turning it back on brings the same links back. One character's link can still be removed or reset from the party list. (#469)
+
 ## 0.55.25 - 2026-12-12
 
 - **The player sheet fits on one screen**, like D&D Beyond.
