@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.29 - 2026-12-12
+
+- **Big vaults stay smooth.** Tested with a 5,000-note vault (3,000 NPCs, 500 settlements, groups, sessions and lore, all linked) on the Windows drive from WSL, the slowest case:
+  - **Opening the vault** takes about 3 seconds instead of 30. Notes are read several at a time. Each file is checked with one call instead of several, and finding a note's place in the vault no longer asks the disk.
+  - **Starting the app and saving characters** no longer read the whole vault to find PC notes. The list comes from the vault index. Before, a big vault held the window for many seconds at start, and again on every save of a character linked to a PC note.
+  - **The NPC graph** lays out thousands of people in a fraction of a second (it took about 7 seconds per layout). Large graphs use a faster approximation; graphs of up to 400 people look exactly as before. Resizing the window lays it out once when you let go, not on every step.
+  - **Notes:** search runs when the query changes, not on every frame, and keeps a lower-case copy of the notes ready. Backlinks are worked out once after the vault changes, and links are resolved by title instead of comparing against every note.
+  - **Pages no longer check files on every frame** (the Campaign page, the player page settings, the Notes editor, NPC tables, other campaigns' characters). They look at most once a second, and right away after the app saves. On a network or WSL drive this was most of each frame's time.
+  - **Checking for changes** made in Obsidian: a slow scan waits three times its length before the next one (still every 3 seconds on a normal disk), so a big vault on a slow drive isn't read constantly.
+  - For developers: `scripts/make_perf_vault.py` makes the test vault, and `DND_PERF=1` prints frames over 50 ms and how long vault scans take. (#463)
+
 ## 0.55.28 - 2026-12-12
 
 - **Six themes for the classic elements**, in the app (Settings > Appearance and the command palette) and on the player page (the Aa panel and each character's Look):

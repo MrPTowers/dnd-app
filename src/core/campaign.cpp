@@ -195,12 +195,21 @@ std::vector<std::string> findCampaignFolders(const std::string& vaultRoot) {
             it.disable_recursion_pending();
             continue;
         }
-        const fs::path rel = fs::relative(it->path(), root, ec);
+        const fs::path rel = it->path().lexically_relative(root); // no file system calls (#463)
         if (it->path().parent_path().filename() == "Campaigns") found.insert(rel.generic_u8string());
         if (fs::exists(it->path() / kDataFolder / "Campaign.md", ec)) found.insert(rel.generic_u8string());
     }
     return {found.begin(), found.end()};
 }
+
+namespace {
+std::function<std::vector<VaultNoteRef>()>& pcNoteSource() {
+    static std::function<std::vector<VaultNoteRef>()> source;
+    return source;
+}
+} // namespace
+
+void setPcNoteSource(std::function<std::vector<VaultNoteRef>()> source) { pcNoteSource() = std::move(source); }
 
 std::vector<VaultNoteRef> findNotesWithTag(const std::string& vaultRoot, const std::string& tag) {
     std::vector<VaultNoteRef> notes;
@@ -714,7 +723,7 @@ void Campaign::updatePcNote(const Character& c, const Character* before) const {
     if (before && before->pcNote == c.pcNote && characterHasSheet(*before) &&
         pcNoteWithSummary("", *before) == pcNoteWithSummary("", c))
         return; // the summary didn't change (HP, slots and the like aren't in it)
-    for (const auto& ref : findNotesWithTag(vaultRoot_, "pc")) {
+    for (const auto& ref : pcNoteSource() ? pcNoteSource()() : findNotesWithTag(vaultRoot_, "pc")) {
         if (ref.title != c.pcNote) continue;
         const std::string path = join(vaultRoot_, ref.relativePath);
         const auto text = readFile(path);

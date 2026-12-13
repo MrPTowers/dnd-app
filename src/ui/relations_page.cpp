@@ -162,16 +162,20 @@ void relayout(RelationsState& s) {
     if (s.grouped) {
         // A node's cluster: its continent, else the continent of the factions it's tied to most, else "Elsewhere".
         std::vector<std::string> cluster(s.notes.size());
+        std::vector<std::vector<int>> neighbours(s.notes.size()); // shown edges by node, once (#463)
+        for (const auto& e : s.edges)
+            if (edgeShown(s, e) && e.a != e.b) {
+                neighbours[static_cast<std::size_t>(e.a)].push_back(e.b);
+                neighbours[static_cast<std::size_t>(e.b)].push_back(e.a);
+            }
         for (std::size_t i = 0; i < s.notes.size(); ++i) {
             if (index[i] < 0) continue;
             cluster[i] = s.continentOf[i];
             if (!cluster[i].empty() || s.kindOf[i] == 2) continue;
             std::map<std::string, int> votes;
-            for (const auto& e : s.edges) {
-                const int other = e.a == static_cast<int>(i) ? e.b : e.b == static_cast<int>(i) ? e.a : -1;
-                if (other >= 0 && edgeShown(s, e) && !s.continentOf[static_cast<std::size_t>(other)].empty())
+            for (const int other : neighbours[i])
+                if (!s.continentOf[static_cast<std::size_t>(other)].empty())
                     ++votes[s.continentOf[static_cast<std::size_t>(other)]];
-            }
             int best = 0;
             for (const auto& [name, n] : votes)
                 if (n > best) best = n, cluster[i] = name;
@@ -720,7 +724,10 @@ void DrawRelationsPage(ToolContext& ctx) {
     const float margin = ImGui::GetFontSize() * 3;
     // Grouped by continent, the layout fills the canvas's shape (#443); otherwise a square.
     s.aspect = std::max(1.0f, size.x - margin * 2) / std::max(1.0f, size.y - margin * 2);
-    if (s.grouped && std::abs(std::clamp(s.aspect, 0.5f, 4.0f) - s.layoutAspect) > 0.1f) relayout(s);
+    // Not while a window edge is being dragged: once, when it's let go (#463).
+    if (s.grouped && std::abs(std::clamp(s.aspect, 0.5f, 4.0f) - s.layoutAspect) > 0.1f &&
+        !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        relayout(s);
     const float scale = std::min((size.x - margin * 2) / s.layoutAspect, size.y - margin * 2);
     const ImVec2 centre(origin.x + size.x * 0.5f, origin.y + size.y * 0.5f);
     auto toScreen = [&](const std::pair<float, float>& q) {

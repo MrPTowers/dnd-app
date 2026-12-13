@@ -51,8 +51,15 @@ private:
     std::mutex mutex_;
     std::optional<dnd::VaultIndex> result_;
     double refreshDue_ = 0.0;
+    std::atomic<double> scanSeconds_{0.0}; // how long the last scan took (#463)
 };
 
 VaultStore& vaultStore();
+
+// A file's stamp, checked at most once a second (#463): for code that runs every frame, since each check is a round
+// trip on a network drive or WSL's /mnt/c. Code that saves still uses dnd::fileStamp.
+dnd::FileStamp RecentFileStamp(const std::string& path);
+// dnd::isObsidianVault, likewise.
+bool RecentIsObsidianVault(const std::string& path);
 
 } // namespace MyApp

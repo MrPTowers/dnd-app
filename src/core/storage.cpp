@@ -1,5 +1,18 @@
 #include "core/storage.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#include <sys/types.h>
+#endif
+
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -17,14 +30,27 @@ namespace dnd {
 namespace fs = std::filesystem;
 
 FileStamp fileStamp(const std::string& path) {
+    // One stat call (#463): over a network drive or WSL's /mnt/c each call is a round trip, and a vault scan stamps
+    // every note.
     FileStamp stamp;
-    std::error_code ec;
-    const fs::path p = fs::u8path(path);
-    if (!fs::is_regular_file(p, ec)) return stamp;
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(fs::u8path(path).wstring().c_str(), GetFileExInfoStandard, &data) ||
+        (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        return stamp;
     stamp.exists = true;
-    stamp.size = fs::file_size(p, ec);
-    stamp.modified = static_cast<std::int64_t>(fs::last_write_time(p, ec).time_since_epoch().count());
+    stamp.size = (static_cast<std::uintmax_t>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
+    stamp.modified = static_cast<std::int64_t>((static_cast<std::uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32) |
+                                               data.ftLastWriteTime.dwLowDateTime);
     return stamp;
+#else
+    struct stat st {};
+    if (::stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return stamp;
+    stamp.modified = static_cast<std::int64_t>(st.st_mtim.tv_sec) * 1000000000LL + st.st_mtim.tv_nsec;
+    stamp.exists = true;
+    stamp.size = static_cast<std::uintmax_t>(st.st_size);
+    return stamp;
+#endif
 }
 
 std::optional<std::string> readFile(const std::string& path) {

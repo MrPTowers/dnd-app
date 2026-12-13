@@ -21,7 +21,9 @@ struct CampaignStore {
 
     // Vault-level information (refreshed with refreshVault()).
     std::vector<std::string> campaignFolders;
-    std::vector<dnd::VaultNoteRef> pcNotes;
+    std::vector<dnd::VaultNoteRef> pcNotes; // from the vault index (tickVault)
+    int pcNotesGeneration = -1;
+    std::string pcNotesRoot;
 
     std::string sessionGroup; // session notes "group" code for this campaign (e.g. "HP")
 
@@ -37,7 +39,8 @@ struct CampaignStore {
     bool open(const std::string& folder, bool link);
     void close();
     void reload();       // re-read party, encounters and loot log from the vault
-    void refreshVault(); // re-scan campaign folders and PC notes
+    void refreshVault(); // re-scan campaign folders (and PC notes, on the next tickVault)
+    void tickVault();    // every frame: PC notes from the vault index when it changed
 
 private:
     bool attempted_ = false;

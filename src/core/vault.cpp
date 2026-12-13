@@ -3,6 +3,7 @@
 #include "core/text.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <filesystem>
 #include <iterator>
@@ -10,6 +11,7 @@
 #include <set>
 #include <sstream>
 #include <system_error>
+#include <thread>
 
 namespace dnd {
 
@@ -130,6 +132,7 @@ void VaultIndex::close() {
     notes_.clear();
     texts_.clear();
     attachments_.clear();
+    reindex();
     ++generation_;
 }
 
@@ -137,16 +140,18 @@ std::string VaultIndex::absolutePath(const std::string& relativePath) const {
     return (fs::u8path(root_) / fs::u8path(relativePath)).u8string();
 }
 
-void VaultIndex::indexFile(const std::string& relativePath) {
-    const std::string full = absolutePath(relativePath);
-    const auto text = readFile(full);
-    if (!text) return;
-    VaultNote note;
+namespace {
+// Reads and parses one note (on a scan thread); false when it can't be read.
+bool scanNote(const fs::path& full, const std::string& relativePath, const FileStamp& stamp, VaultNote& note,
+              std::string& text) {
+    auto read = readFile(full.u8string());
+    if (!read) return false;
+    text = std::move(*read);
     note.path = relativePath;
     const fs::path p = fs::u8path(relativePath);
     note.title = p.stem().u8string();
     note.folder = p.parent_path().generic_u8string();
-    const Note parsed = Note::parse(*text);
+    const Note parsed = Note::parse(text);
     note.tags = parsed.tags();
     collectInlineTags(parsed.body, note.tags);
     note.aliases = parsed.getList("aliases");
@@ -156,23 +161,58 @@ void VaultIndex::indexFile(const std::string& relativePath) {
         for (const auto& value :
              prop.kind == NoteProperty::Kind::List ? prop.items : std::vector<std::string>{prop.value})
             for (auto& l : parseWikiLinks(value)) note.links.push_back(l);
-    note.stamp = fileStamp(full);
-    texts_[relativePath] = *text;
+    note.stamp = stamp;
+    return true;
+}
 
-    const auto it =
-        std::find_if(notes_.begin(), notes_.end(), [&](const VaultNote& n) { return n.path == relativePath; });
-    if (it != notes_.end())
-        *it = std::move(note);
-    else
-        notes_.push_back(std::move(note));
+// Runs work(i) for i in [0, count) on a few threads: over a network drive or WSL's /mnt/c each file costs a round
+// trip, and several at once hide most of the wait (#463).
+template <typename Work>
+void parallelFor(std::size_t count, Work work) {
+    const std::size_t threads =
+        std::min<std::size_t>(count / 16 + 1, std::max(2u, std::min(8u, std::thread::hardware_concurrency())));
+    if (threads <= 1) {
+        for (std::size_t i = 0; i < count; ++i) work(i);
+        return;
+    }
+    std::atomic<std::size_t> next{0};
+    std::vector<std::thread> pool;
+    for (std::size_t t = 0; t < threads; ++t)
+        pool.emplace_back([&] {
+            for (std::size_t i = next++; i < count; i = next++) work(i);
+        });
+    for (auto& t : pool) t.join();
+}
+} // namespace
+
+void VaultIndex::reindex() {
+    backlinks_.clear();
+    backlinksBuilt_ = false;
+    byPath_.clear();
+    byTitle_.clear();
+    byAlias_.clear();
+    lowerPaths_.assign(notes_.size(), {});
+    lowerTitles_.assign(notes_.size(), {});
+    for (std::size_t i = 0; i < notes_.size(); ++i) {
+        const VaultNote& n = notes_[i];
+        byPath_[n.path] = i;
+        lowerPaths_[i] = toLower(stripMd(n.path));
+        lowerTitles_[i] = toLower(n.title);
+        byTitle_[lowerTitles_[i]].push_back(i);
+        for (const auto& a : n.aliases) {
+            auto& list = byAlias_[toLower(a)];
+            if (list.empty() || list.back() != i) list.push_back(i);
+        }
+    }
 }
 
 bool VaultIndex::refresh() {
     if (root_.empty()) return false;
-    const fs::path root = fs::u8path(root_);
-    std::set<std::string> seen;
+    fs::path root = fs::u8path(root_);
+    if (!root.has_filename() && root.has_parent_path() && root != root.root_path())
+        root = root.parent_path();                       // "vault/"
+    std::vector<std::pair<fs::path, std::string>> files; // markdown notes: full path, relative path
     std::vector<std::string> attachments;
-    bool changed = false;
     std::error_code ec;
     fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
     for (; it != end; it.increment(ec)) {
@@ -181,44 +221,72 @@ bool VaultIndex::refresh() {
             if (hiddenDirectory(it->path())) it.disable_recursion_pending();
             continue;
         }
-        const std::string rel = fs::relative(it->path(), root, ec).generic_u8string();
+        const std::string rel = it->path().lexically_relative(root).generic_u8string(); // no file system calls (#463)
         if (isAttachment(it->path())) {
             attachments.push_back(rel);
             continue;
         }
         if (it->path().extension() != ".md") continue;
-        seen.insert(rel);
+        files.emplace_back(it->path(), rel);
+    }
+    // Stamp every note and read the new or changed ones, a few at a time.
+    struct Scanned {
+        bool fresh = false; // new or changed, and read
+        bool gone = false;  // couldn't be read
+        VaultNote note;
+        std::string text, lowered;
+    };
+    std::vector<Scanned> scanned(files.size());
+    parallelFor(files.size(), [&](std::size_t i) {
+        const auto& [full, rel] = files[i];
+        const FileStamp stamp = fileStamp(full.u8string());
         const VaultNote* existing = find(rel);
-        if (!existing || existing->stamp != fileStamp(it->path().u8string())) {
-            indexFile(rel);
+        if (existing && existing->stamp == stamp) return;
+        if (scanNote(full, rel, stamp, scanned[i].note, scanned[i].text)) {
+            scanned[i].fresh = true;
+            scanned[i].lowered = toLower(scanned[i].text);
+        } else
+            scanned[i].gone = !existing;
+    });
+    bool changed = false;
+    std::vector<VaultNote> notes;
+    notes.reserve(files.size());
+    std::map<std::string, std::shared_ptr<const NoteText>> texts;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        const std::string& rel = files[i].second;
+        if (scanned[i].fresh) {
             changed = true;
+            notes.push_back(std::move(scanned[i].note));
+            texts[rel] =
+                std::make_shared<const NoteText>(NoteText{std::move(scanned[i].text), std::move(scanned[i].lowered)});
+        } else if (!scanned[i].gone) {
+            const auto at = byPath_.find(rel);
+            if (at == byPath_.end()) continue;
+            notes.push_back(std::move(notes_[at->second]));
+            if (auto t = texts_.find(rel); t != texts_.end()) texts[rel] = std::move(t->second);
         }
     }
-    const auto before = notes_.size();
-    notes_.erase(std::remove_if(notes_.begin(), notes_.end(), [&](const VaultNote& n) { return !seen.count(n.path); }),
-                 notes_.end());
-    for (auto t = texts_.begin(); t != texts_.end();) t = seen.count(t->first) ? std::next(t) : texts_.erase(t);
-    changed |= notes_.size() != before;
+    changed |= notes.size() != notes_.size();
     std::sort(attachments.begin(), attachments.end());
     changed |= attachments != attachments_;
     attachments_ = std::move(attachments);
-    if (changed) {
-        std::sort(notes_.begin(), notes_.end(), [](const VaultNote& a, const VaultNote& b) { return a.path < b.path; });
-        ++generation_;
-    }
+    std::sort(notes.begin(), notes.end(), [](const VaultNote& a, const VaultNote& b) { return a.path < b.path; });
+    notes_ = std::move(notes);
+    texts_ = std::move(texts);
+    reindex();
+    if (changed) ++generation_;
     return changed;
 }
 
 const VaultNote* VaultIndex::find(const std::string& path) const {
-    for (const auto& n : notes_)
-        if (n.path == path) return &n;
-    return nullptr;
+    const auto it = byPath_.find(path);
+    return it == byPath_.end() ? nullptr : &notes_[it->second];
 }
 
 bool VaultIndex::setText(const std::string& path, const std::string& text) {
     const auto it = texts_.find(path);
     if (it == texts_.end()) return false;
-    it->second = text;
+    it->second = std::make_shared<const NoteText>(NoteText{text, toLower(text)});
     return true;
 }
 
@@ -234,18 +302,32 @@ std::string VaultIndex::relativePath(const std::string& absolute) const {
 
 std::optional<std::string> VaultIndex::text(const std::string& path) const {
     const auto it = texts_.find(path);
-    if (it == texts_.end()) return std::nullopt;
-    return it->second;
+    if (it == texts_.end() || !it->second) return std::nullopt;
+    return it->second->text;
 }
 
 const VaultNote* VaultIndex::resolve(const std::string& rawTarget, const std::string& fromPath) const {
     const std::string target = toLower(stripMd(trim(rawTarget)));
     if (target.empty()) return nullptr;
+    // Every match has the target's last part as its title (a path or a title), or the whole target as an alias:
+    // only those notes are scored (#463), in notes_ order as before.
+    const auto slash = target.rfind('/');
+    std::vector<std::size_t> candidates;
+    if (const auto t = byTitle_.find(slash == std::string::npos ? target : target.substr(slash + 1));
+        t != byTitle_.end())
+        candidates = t->second;
+    if (const auto a = byAlias_.find(target); a != byAlias_.end()) {
+        candidates.insert(candidates.end(), a->second.begin(), a->second.end());
+        std::sort(candidates.begin(), candidates.end());
+        candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+    }
+    if (candidates.empty()) return nullptr;
     const std::string fromFolder = fs::u8path(fromPath).parent_path().generic_u8string();
     const VaultNote* best = nullptr;
     int bestScore = -1;
-    for (const auto& n : notes_) {
-        const std::string pathNoExt = toLower(stripMd(n.path));
+    for (const std::size_t i : candidates) {
+        const VaultNote& n = notes_[i];
+        const std::string& pathNoExt = lowerPaths_[i];
         int score = -1;
         if (pathNoExt == target)
             score = 1000; // full relative path
@@ -253,7 +335,7 @@ const VaultNote* VaultIndex::resolve(const std::string& rawTarget, const std::st
                  pathNoExt.compare(pathNoExt.size() - target.size(), target.size(), target) == 0 &&
                  pathNoExt[pathNoExt.size() - target.size() - 1] == '/')
             score = 900; // partial path "Characters/Medire"
-        else if (toLower(n.title) == target)
+        else if (lowerTitles_[i] == target)
             score = 500;
         else if (std::any_of(n.aliases.begin(), n.aliases.end(),
                              [&](const std::string& a) { return toLower(a) == target; }))
@@ -298,17 +380,21 @@ std::string VaultIndex::resolveAttachment(const std::string& rawTarget, const st
 }
 
 std::vector<const VaultNote*> VaultIndex::backlinks(const std::string& path) const {
-    std::vector<const VaultNote*> result;
-    for (const auto& n : notes_) {
-        if (n.path == path) continue;
-        for (const auto& link : n.links) {
-            const VaultNote* target = resolve(link.target, n.path);
-            if (target && target->path == path) {
-                result.push_back(&n);
-                break;
+    if (!backlinksBuilt_) { // every link resolved once, not on every call (#463)
+        backlinks_.assign(notes_.size(), {});
+        for (std::size_t i = 0; i < notes_.size(); ++i)
+            for (const auto& link : notes_[i].links) {
+                const VaultNote* target = resolve(link.target, notes_[i].path);
+                if (!target) continue;
+                auto& list = backlinks_[static_cast<std::size_t>(target - notes_.data())];
+                if (target != &notes_[i] && (list.empty() || list.back() != i)) list.push_back(i);
             }
-        }
+        backlinksBuilt_ = true;
     }
+    std::vector<const VaultNote*> result;
+    const auto it = byPath_.find(path);
+    if (it == byPath_.end()) return result;
+    for (const std::size_t i : backlinks_[it->second]) result.push_back(&notes_[i]);
     return result;
 }
 
@@ -344,17 +430,18 @@ std::vector<VaultIndex::SearchHit> VaultIndex::search(const std::string& rawQuer
             if (toLower(a).find(query) != std::string::npos) score = std::max(score, 80);
         for (const auto& t : n.tags)
             if (toLower(t) == query) score += 60;
-        if (const auto it = texts_.find(n.path); it != texts_.end()) {
-            const std::string body = toLower(it->second);
+        if (const auto found = texts_.find(n.path); found != texts_.end() && found->second) {
+            const std::string& body = found->second->lowered;
+            const std::string& text = found->second->text;
             std::size_t pos = body.find(query);
             int count = 0;
             while (pos != std::string::npos && count < 20) {
                 if (snippet.empty()) {
-                    const std::size_t lineStart = it->second.rfind('\n', pos);
+                    const std::size_t lineStart = text.rfind('\n', pos);
                     const std::size_t from = lineStart == std::string::npos ? 0 : lineStart + 1;
-                    std::size_t to = it->second.find('\n', pos);
-                    if (to == std::string::npos) to = it->second.size();
-                    snippet = trim(it->second.substr(from, to - from));
+                    std::size_t to = text.find('\n', pos);
+                    if (to == std::string::npos) to = text.size();
+                    snippet = trim(text.substr(from, to - from));
                     if (snippet.size() > 140) {
                         const std::size_t centre = pos - from;
                         const std::size_t start = centre > 60 ? centre - 60 : 0;

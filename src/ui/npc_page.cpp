@@ -145,7 +145,7 @@ void DrawControls(ToolContext& ctx, NpcPageState& s) {
         s.vaultEntries > 0 ? (" + " + std::to_string(s.vaultEntries) + " entries from " + kTablesNote).c_str() : "");
     if (campaigns().active()) {
         const std::string path = tablesNotePath();
-        const bool exists = dnd::fileStamp(path).exists;
+        const bool exists = RecentFileStamp(path).exists;
         ui::FlowSameLine(ui::ButtonWidth(exists ? ICON_FA_ROTATE "  Reload tables"
                                                 : ICON_FA_FILE_CIRCLE_PLUS "  Create NPC Tables note"));
         if (!exists) {

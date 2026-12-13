@@ -27,7 +27,7 @@ CampaignStore& campaigns() {
     return store;
 }
 
-bool CampaignStore::vaultConnected() const { return dnd::isObsidianVault(settings().vaultPath); }
+bool CampaignStore::vaultConnected() const { return RecentIsObsidianVault(settings().vaultPath); } // every frame
 
 void CampaignStore::ensureOpened() {
     if (attempted_) return;
@@ -104,7 +104,30 @@ void CampaignStore::refreshVault() {
                            " (out of Obsidian's graph)");
     }
     campaignFolders = dnd::findCampaignFolders(settings().vaultPath);
-    pcNotes = dnd::findNotesWithTag(settings().vaultPath, "pc");
+    pcNotesGeneration = -1; // from the vault index on the next tick (#463)
+}
+
+void CampaignStore::tickVault() {
+    static const bool hooked = [] {
+        dnd::setPcNoteSource([] { return campaigns().pcNotes; });
+        return true;
+    }();
+    (void)hooked;
+    const VaultStore& vs = vaultStore();
+    if (!vs.ready()) return;
+    const dnd::VaultIndex& index = vs.index();
+    if (index.generation() == pcNotesGeneration && index.root() == pcNotesRoot) return;
+    pcNotesGeneration = index.generation();
+    pcNotesRoot = index.root();
+    // Notes tagged pc in their properties, as findNotesWithTag finds them, from the index instead of the disk.
+    pcNotes.clear();
+    for (const auto& n : index.notes()) {
+        if (("/" + n.path).find("/DnD Toolbox/") != std::string::npos) continue; // the app's own files
+        if (std::find(n.tags.begin(), n.tags.end(), "pc") == n.tags.end()) continue;
+        pcNotes.push_back({n.title, n.path});
+    }
+    std::sort(pcNotes.begin(), pcNotes.end(),
+              [](const dnd::VaultNoteRef& a, const dnd::VaultNoteRef& b) { return a.title < b.title; });
 }
 
 bool AddPartyToEncounter() {

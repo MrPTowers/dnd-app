@@ -19,6 +19,7 @@
 #include "core/whispers.h"
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -62,6 +63,9 @@ struct VaultNoteRef {
 // Notes whose "tags" property contains `tag` (e.g. "pc"), skipping .obsidian and the
 // app's own "DnD Toolbox" folders.
 std::vector<VaultNoteRef> findNotesWithTag(const std::string& vaultRoot, const std::string& tag);
+// The app's list of PC notes (from its vault index, #463), so saving a character doesn't read the whole vault to find
+// its note. Unset (tests), findNotesWithTag is used.
+void setPcNoteSource(std::function<std::vector<VaultNoteRef>()> source);
 
 // Makes a string safe as a note file name (no path separators or characters Obsidian or
 // Windows reject). Never empty.
