@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.27 - 2026-12-12
+
+- **Security review of player links, network sharing and the online copy** before 1.0. The findings and what was done about each are listed on the issue. What changed:
+  - **Network sharing (and internet sharing, which uses it):** a malformed upload can no longer make the app use up its memory, and a device that sends a request very slowly is cut off after 15 seconds instead of holding a connection.
+  - **Size limits on player changes:** a change from a player link may be at most 300 KB (a whole character builder draft fits), except a background picture or a problem report's screenshot, which keep their 2 MB limit. The same limit online and on the network.
+  - **Online copy:** a player link may send 60 changes in 10 seconds (far more than tapping by hand), then is told to wait a moment; changes made offline are sent in batches. An invite takes at most 10 join requests a minute. At most 10 uploaded pictures wait for the DM's app; past that, an upload is refused with a note and a problem report goes without its screenshot. Pictures the app never took are removed with their log entry, so they can't fill the Cloudflare account.
+  - **Links stay private:** pages tell the browser never to send a player's link (its secret) to another site as the referrer, and the app's sync key is checked in constant time.
+  - A test opens every tab of every character with HTML and script typed into every text field, and clicks every button: nothing a player types can run as code on another player's page. (#462)
+
 ## 0.55.26 - 2026-12-12
 
 - **Player links work for every campaign.** A player's link keeps working whichever campaign is open, on the network and online. Before, a link from a campaign that wasn't open didn't load on the network, and online it worked as if the app were closed.

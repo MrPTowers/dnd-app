@@ -19,7 +19,7 @@
 // network. While it's away, the Worker applies them itself (the same rules as the app), rolls dice
 // for the player, and keeps the actions for the app, which applies them again when it's back.
 
-export const VERSION = 37; // 37: problem reports (op report, kept for the app, its picture in pieces like lookUpload); 36: players' own background pictures (lookUpload, api/upload, stored in pieces); 35: bundled sheet backgrounds (bg-<id>.jpg) and look.image; 34: frame styles in the sheet look; 33: the sheet look (theme and custom colors); 32: whispers are refused while the app is away; 31: 31: concentrationSaveDc after a hit, dismissConcentrationSave; 30: 30: party stash and giving items while the app is away (stashTake, stashPut, stashCoins, giveItem); 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
+export const VERSION = 38; // 38: security review (#462): size caps on actions, a rate limit per link and for joins, at most 10 pictures waiting, dropped log entries take their pictures along, constant-time sync key, no-referrer and nosniff headers; 37: problem reports (op report, kept for the app, its picture in pieces like lookUpload); 36: players' own background pictures (lookUpload, api/upload, stored in pieces); 35: bundled sheet backgrounds (bg-<id>.jpg) and look.image; 34: frame styles in the sheet look; 33: the sheet look (theme and custom colors); 32: whispers are refused while the app is away; 31: 31: concentrationSaveDc after a hit, dismissConcentrationSave; 30: 30: party stash and giving items while the app is away (stashTake, stashPut, stashCoins, giveItem); 29: per-ability Other modifier and Override score in sheet edits; 28: cantrips and known casters' spells are added or removed only on a level-up; 27: the owner sheet's "refused" list (actions the app refused) is kept off the public copy; 26: installable page (manifest.json from the view's appName, icon.png from the app); 25: origin record (what the species and background gave) in sheet edits; 24: item charges (spend, back on rests), lifestyle detail; 23: join by invite (/j/<code>); 22: players move their battle map token; 21: background details; 20: dice colors; 19: service worker for offline pages; 18: snapshots; 17: manage custom; 16: containers; 15: weapon masteries; 14: Artificer infusions; 13: 13: typed damage with defenses; 12: 12: money (add or spend coins with change); 11: spells.json, spell editions and spellbook copies
 // The page's service worker (core kServiceWorker): network first, the last copy when offline.
 const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -201,11 +201,25 @@ function randomId(n) {
   return Array.from(bytes, b => chars[b % chars.length]).join('');
 }
 
+// Every reply (#462): no Referer (a player's link, its secret token, never goes to another site), no type sniffing.
+const SAFE_HEADERS = { 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' };
 function json(value, status = 200) {
   return new Response(JSON.stringify(value), {
-    status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...SAFE_HEADERS },
   });
 }
+// The sync key, compared in constant time (#462).
+function sameKey(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !b) return false;
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) diff |= (a.charCodeAt(i % (a.length || 1)) || 0) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+// Limits (#462). The biggest action a player link may send (a builder draft fits), but for pictures (core
+// kMaxPlayerActionBytes); the most a picture action may be; actions a link may send in RATE_WINDOW_MS; pictures
+// waiting for the app; join requests in a minute.
+const MAX_ACTION_BYTES = 300 * 1024, MAX_PICTURE_ACTION_BYTES = 3 * 1024 * 1024;
+const RATE_ACTIONS = 60, RATE_WINDOW_MS = 10000, MAX_WAITING_PICTURES = 10, MAX_JOINS_PER_MINUTE = 10;
 // Installing the page as an app (core playerPageManifest): named after the campaign (the view's appName).
 // Relative URLs resolve against the manifest's address, so each link installs as itself.
 export function pageManifest(view) {
@@ -214,7 +228,7 @@ export function pageManifest(view) {
            theme_color: '#101215', icons: [{ src: 'icon.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] };
 }
 function text(body, status = 200, type = 'text/plain; charset=utf-8') {
-  return new Response(body, { status, headers: { 'Content-Type': type, 'Cache-Control': 'no-store' } });
+  return new Response(body, { status, headers: { 'Content-Type': type, 'Cache-Control': 'no-store', ...SAFE_HEADERS } });
 }
 
 export class Party {
@@ -228,6 +242,8 @@ export class Party {
     this.pulling = 0;     // the app's waiting pulls
     this.pageWaiters = [];
     this.appWaiters = [];
+    this.rate = new Map(); // player link -> {start, n}: actions in the current window (#462)
+    this.joins = [];       // when the last join requests came (ms)
   }
 
   async load() {
@@ -243,6 +259,28 @@ export class Party {
     this.joinPage = (await this.storage.get('joinPage')) || null;
   }
   async save() { await this.storage.put('data', this.data); }
+  // Adds to the log for the app, keeping the last 2000; a dropped entry's waiting picture goes too (#462).
+  async addToLog(entry) {
+    const d = this.data;
+    d.seq = entry.seq;
+    d.log.push(entry);
+    if (d.log.length > 2000) await this.dropUploads(d.log.splice(0, d.log.length - 2000));
+    await this.save();
+    for (const wake of this.appWaiters.splice(0)) wake();
+  }
+  async dropUploads(entries) {
+    for (const e of entries) {
+      const m = /"upload":"(u[0-9]+)"/.exec(e.body || '');
+      if (m) await this.deletePieces('up:' + m[1]);
+    }
+  }
+  waitingPictures() { return this.data.log.filter(e => /"upload":"u[0-9]+"/.test(e.body || '')).length; }
+  // True while a player link stays under RATE_ACTIONS in RATE_WINDOW_MS.
+  allow(token) {
+    const now = Date.now(), r = this.rate.get(token);
+    if (!r || now - r.start > RATE_WINDOW_MS) { this.rate.set(token, { start: now, n: 1 }); return true; }
+    return ++r.n <= RATE_ACTIONS;
+  }
 
   // Bytes too big for one stored value, kept in 100 KB pieces: <prefix>:n (the count) and <prefix>:0, :1...
   async putPieces(prefix, bytes) {
@@ -291,7 +329,7 @@ export class Party {
     const key = (/^\/p\/([A-Za-z0-9]+)/.exec(url.pathname) || [])[1] || '';
     const path = url.pathname.replace(/^\/p\/[A-Za-z0-9]+/, '');
     if (path.startsWith('/api/')) {
-      if (!this.env.SYNC_KEY || request.headers.get('X-Sync-Key') !== this.env.SYNC_KEY) return text('Forbidden', 403);
+      if (!sameKey(request.headers.get('X-Sync-Key'), this.env.SYNC_KEY)) return text('Forbidden', 403);
       if (request.method !== 'POST') return text('Method not allowed', 405);
       this.appSeen = Date.now();
       let body;
@@ -329,14 +367,14 @@ export class Party {
     if (file === 'icon.png') {
       if (!this.icon) return text('Not found', 404);
       return new Response(Uint8Array.from(atob(this.icon), ch => ch.charCodeAt(0)),
-                          { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' } });
+                          { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400', ...SAFE_HEADERS } });
     }
     if (file === 'portraits.json') return text(this.portraits || '{}', 200, 'application/json');
     const bg = /^bg-([a-z0-9-]{1,32})\.jpg$/.exec(file); // a bundled sheet background (#427), from the app
     if (bg) {
       const bytes = /^own-/.test(bg[1]) ? await this.getPieces('obgp:' + bg[1]) : await this.storage.get('bg:' + bg[1]);
       if (!bytes) return text('Not found', 404);
-      return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=86400' } });
+      return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=86400', ...SAFE_HEADERS } });
     }
     return text('Not found', 404);
   }
@@ -432,6 +470,7 @@ export class Party {
     // `ack`: the app applied everything up to it (forget those); `after`: it already has those.
     const ack = Number(body.ack) || 0, after = Math.max(ack, Number(body.after) || 0);
     const before = d.log.length;
+    await this.dropUploads(d.log.filter(e => e.seq <= ack)); // the app took its pictures already, or never will
     d.log = d.log.filter(e => e.seq > ack);
     if (d.log.length !== before) await this.save();
     if (!d.log.some(e => e.seq > after) && body.wait) {
@@ -474,11 +513,16 @@ export class Party {
       if (known && !open) reply.reason = 'expired';
       if (open) reply.characters = inv.characters || [];
       const id = url.searchParams.get('r');
-      if (id && known) reply.request = (inv.requests || {})[id] || { status: 'pending' };
+      const requests = (inv && inv.requests) || {};
+      if (id && known) reply.request = Object.prototype.hasOwnProperty.call(requests, id) ? requests[id] : { status: 'pending' };
       return json(reply);
     }
     if (request.method === 'POST' && file === 'join') {
       if (!open) return json({ ok: false, error: 'This invite doesn\'t work any more. Ask your DM.' });
+      const now = Date.now();
+      this.joins = this.joins.filter(t => now - t < 60000);
+      if (this.joins.length >= MAX_JOINS_PER_MINUTE) return json({ ok: false, error: 'Too many people are joining right now: try again in a minute.' });
+      this.joins.push(now);
       let a;
       try { a = await request.json(); } catch (e) { return text('Bad request', 400); }
       const player = String((a && a.player) || '').trim().slice(0, 40);
@@ -487,13 +531,8 @@ export class Party {
       if (character && !(inv.characters || []).some(c => c.name === character))
         return json({ ok: false, error: 'That character was taken. Pick another.' });
       const d = this.data, id = randomId(16);
-      const entry = { seq: d.seq + 1, token: '', body: JSON.stringify({ op: 'join', id, player, character }),
-                      offline: false, rolled: '', fetched: false };
-      d.seq = entry.seq;
-      d.log.push(entry);
-      if (d.log.length > 2000) d.log.splice(0, d.log.length - 2000);
-      await this.save();
-      for (const wake of this.appWaiters.splice(0)) wake();
+      await this.addToLog({ seq: d.seq + 1, token: '', body: JSON.stringify({ op: 'join', id, player, character: character.slice(0, 200) }),
+                            offline: false, rolled: '', fetched: false });
       return json({ ok: true, id });
     }
     return text(request.method === 'GET' ? 'Not found' : 'Method not allowed', request.method === 'GET' ? 404 : 405);
@@ -557,9 +596,14 @@ export class Party {
   }
 
   async action(request, token) {
+    if (!this.allow(token)) return json({ ok: false, error: 'Too many changes at once: wait a moment.' }, 429);
+    const raw = await request.text();
+    if (raw.length > MAX_PICTURE_ACTION_BYTES) return json({ ok: false, error: 'That change is too big.' });
     let a;
-    try { a = await request.json(); } catch (e) { return text('Bad request', 400); }
+    try { a = JSON.parse(raw); } catch (e) { return text('Bad request', 400); }
     if (!a || typeof a !== 'object') return text('Bad request', 400);
+    if (raw.length > MAX_ACTION_BYTES && a.op !== 'lookUpload' && a.op !== 'report')
+      return json({ ok: false, error: 'That change is too big.' });
     const d = this.data;
     const member = d.members.find(x => x.token === token && x.owner);
     const reply = { ok: true };
@@ -574,6 +618,8 @@ export class Party {
       if (away) return json({ ok: false, error: "The DM's app is closed: uploading a picture is off until it's back." });
       const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(a.data || ''));
       if (!m || m[1].length > 2800000) return json({ ok: false, error: "That picture couldn't be read (a JPEG of 2 MB at most)." });
+      if (this.waitingPictures() >= MAX_WAITING_PICTURES)
+        return json({ ok: false, error: "Too many pictures are waiting for the DM's app: try again in a minute." });
       const upload = 'u' + (d.seq + 1);
       await this.putPieces('up:' + upload, Uint8Array.from(atob(m[1]), ch => ch.charCodeAt(0)));
       a = { op: 'lookUpload', upload };
@@ -585,16 +631,11 @@ export class Party {
       if (!note.trim()) return json({ ok: false, error: 'Say what happened first.' });
       const report = { op: 'report', note, view: String(a.view || '').slice(0, 100), device: String(a.device || '').slice(0, 300) };
       const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(a.picture || ''));
-      if (m && m[1].length <= 2800000) {
+      if (m && m[1].length <= 2800000 && this.waitingPictures() < MAX_WAITING_PICTURES) { // past that, the note alone
         report.upload = 'u' + (d.seq + 1);
         await this.putPieces('up:' + report.upload, Uint8Array.from(atob(m[1]), ch => ch.charCodeAt(0)));
       }
-      const entry = { seq: d.seq + 1, token, body: JSON.stringify(report), offline: false, rolled: '', fetched: false };
-      d.seq = entry.seq;
-      d.log.push(entry);
-      if (d.log.length > 2000) d.log.splice(0, d.log.length - 2000);
-      await this.save();
-      for (const wake of this.appWaiters.splice(0)) wake();
+      await this.addToLog({ seq: d.seq + 1, token, body: JSON.stringify(report), offline: false, rolled: '', fetched: false });
       return json(reply);
     }
     if (away && (a.op === 'roll' || a.op === 'addRoll')) { // with the app here, its own roller decides
@@ -608,11 +649,7 @@ export class Party {
     }
     const entry = { seq: d.seq + 1, token, body: JSON.stringify(a), offline: away, rolled: '', fetched: false };
     if (entry.offline && !this.applyOffline(entry, a, member)) return json({ ok: false, error: 'That change didn\'t work.' });
-    d.seq = entry.seq;
-    d.log.push(entry);
-    if (d.log.length > 2000) d.log.splice(0, d.log.length - 2000);
-    await this.save();
-    for (const wake of this.appWaiters.splice(0)) wake();
+    await this.addToLog(entry);
     if (entry.offline) this.changed();
     return json(reply);
   }

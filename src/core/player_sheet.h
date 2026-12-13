@@ -33,6 +33,10 @@ std::string playerPageIconBase64(); // for the Worker, which serves it from stor
 std::string playerPageBackgroundsJson();
 std::string playerPageManifest(const std::string& viewJson);
 
+// The biggest action a player link may send (a builder draft fits), but for pictures (lookUpload, report). The
+// Worker's MAX_ACTION_BYTES is the same (#462).
+inline constexpr std::size_t kMaxPlayerActionBytes = 300 * 1024;
+
 // A new secret for a player link: 16 letters and digits.
 std::string newPlayerToken();
 

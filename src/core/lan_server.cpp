@@ -60,7 +60,9 @@ std::string httpResponseText(const HttpResponse& response) {
     if (response.allowAnyOrigin)
         head += "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST\r\n"
                 "Access-Control-Allow-Private-Network: true\r\n";
-    head += "Cache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n\r\n";
+    // No Referer: a player's link (its secret token) never goes to another site (#462).
+    head += "Cache-Control: no-store\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n"
+            "Referrer-Policy: no-referrer\r\n\r\n";
     return head + response.body;
 }
 
@@ -123,7 +125,8 @@ std::optional<std::string> dechunk(const std::string& body) {
         const auto size = static_cast<std::size_t>(std::strtoul(body.c_str() + at, nullptr, 16));
         at = line + 2;
         if (size == 0) return out;
-        if (body.size() < at + size + 2) return std::nullopt;
+        // A size past the end (incomplete, or a bogus huge one) waits: never appended beyond the body (#462).
+        if (size > body.size() || body.size() - at < size + 2) return std::nullopt;
         out.append(body, at, size);
         at += size + 2;
     }
@@ -237,7 +240,9 @@ void HttpServer::answer(long long handle) {
         if (isChunked(request.substr(0, end + 2))) return dechunk(request.substr(end + 4)).has_value();
         return request.size() >= end + 4 + contentLength(request.substr(0, end + 2));
     };
-    while (!complete() && request.size() < kMaxRequest) {
+    // A whole request within 15 s: a client sending a byte now and then can't hold a connection (#462).
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    while (!complete() && request.size() < kMaxRequest && std::chrono::steady_clock::now() < deadline) {
         const auto n = recv(client, buffer, sizeof(buffer), 0);
         if (n <= 0) break;
         request.append(buffer, static_cast<std::size_t>(n));
