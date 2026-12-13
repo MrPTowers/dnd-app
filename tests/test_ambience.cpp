@@ -104,7 +104,8 @@ TEST(ambience_mixer) {
     CHECK(mixer.master() == 0.5f);
     mixer.stopAll(0); // at once
     CHECK(mixer.loadedCount() == 0 && mixer.playingPaths().empty());
-    fs::remove_all(dir);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
 }
 
 TEST(ambience_presets) { // #476
@@ -152,15 +153,18 @@ TEST(ambience_crossfade) { // #476
     fs::remove_all(dir);
     for (const char* n : {"rain", "waves", "fire"}) writeWav(dir / (std::string(n) + ".wav"), 0.3);
     const auto p = [&](const char* n) { return (dir / (std::string(n) + ".wav")).u8string(); };
-    dnd::AudioMixer mixer(false);
-    CHECK(mixer.start(p("rain"), 0.6f, 0) && mixer.start(p("fire"), 0.5f, 0));
-    const auto failed = mixer.crossfadeTo({{p("rain"), 0.2f}, {p("waves"), 0.4f}, {p("missing"), 0.4f}}, 1.0f);
-    CHECK(failed.size() == 1 && failed[0] == p("missing"));
-    CHECK(mixer.playing(p("rain")) && mixer.playing(p("waves")) && !mixer.playing(p("fire")));
-    CHECK(mixer.volume(p("rain")) > 0.19f && mixer.volume(p("rain")) < 0.21f); // the target
-    mixer.render(1.2f);
-    mixer.update();
-    CHECK(mixer.loadedCount() == 2); // the fire faded out and was let go
-    CHECK(mixer.playingPaths().size() == 2);
-    fs::remove_all(dir);
+    { // the mixer lets go of its files before the folder goes (Windows won't delete an open file)
+        dnd::AudioMixer mixer(false);
+        CHECK(mixer.start(p("rain"), 0.6f, 0) && mixer.start(p("fire"), 0.5f, 0));
+        const auto failed = mixer.crossfadeTo({{p("rain"), 0.2f}, {p("waves"), 0.4f}, {p("missing"), 0.4f}}, 1.0f);
+        CHECK(failed.size() == 1 && failed[0] == p("missing"));
+        CHECK(mixer.playing(p("rain")) && mixer.playing(p("waves")) && !mixer.playing(p("fire")));
+        CHECK(mixer.volume(p("rain")) > 0.19f && mixer.volume(p("rain")) < 0.21f); // the target
+        mixer.render(1.2f);
+        mixer.update();
+        CHECK(mixer.loadedCount() == 2); // the fire faded out and was let go
+        CHECK(mixer.playingPaths().size() == 2);
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
 }
