@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.56.5 - 2026-12-13
+
+- Fixed the Windows test run, broken since 0.55.37: the ambience crossfade test deleted its sound files while its mixer still had them open, which Windows doesn't allow, so the test program stopped there. The mixer now closes them first. The app itself was never affected.
+
 ## 0.56.4 - 2026-12-13
 
 - **Static analysis runs again (#480).** The clang-tidy check in CI looks at files in parallel now. Checking them one at a time had grown past the job's 25-minute limit, so since 0.55.30 the check was either cut off or cancelled and never finished. The 23 warnings that built up in that time are fixed. None of the fixes changes anything you see.
