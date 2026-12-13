@@ -68,7 +68,8 @@ Nothing may run past its container (#313). D&D Beyond is the model.
   `ImGui::TextColored` literal.
 - Rows of buttons or tiles: `ui::FlowSameLine(nextWidth)` between items (wraps to a new line), never a bare
   `SameLine` that assumes room. Right-aligned groups: `ui::BeginRightAligned`/`EndRightAligned` (measures
-  itself; never keep a hand count of buttons). Tab bars: `ui::TabNamesFit` + `ui::TabItem` (icons only with
+  itself; never keep a hand count of buttons). The same buttons repeated in every row of a list or table: `ui::MeasureKey` +
+  `MeasuredWidth` + `BeginMeasured`/`EndMeasured` (#312). Tab bars: `ui::TabNamesFit` + `ui::TabItem` (icons only with
   tooltips when the names don't fit).
 - Player page: class `fit` (ellipsis; `fitTitles()` adds the tooltip); prose wraps between words; table column
   widths must leave room for every column.

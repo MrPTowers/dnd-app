@@ -341,8 +341,8 @@ void DrawSessionScenes(ToolContext& ctx, const std::string& prepPath) {
         ImGui::TextColored(sc.done ? p.success : p.textMuted, sc.done ? ICON_FA_CIRCLE_CHECK : ICON_FA_CIRCLE);
         ImGui::SameLine();
         const bool open = ImGui::TreeNodeEx(sc.title.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
-        const float w = ImGui::GetFrameHeight();
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - w * 4 - 12.0f);
+        ImGui::SameLine();
+        ui::BeginRightAligned("scene_tools");
         ImGui::BeginDisabled(i == 0);
         if (ui::SmallIconButton(ICON_FA_ARROW_UP, "##up")) {
             move = static_cast<int>(i);
@@ -364,6 +364,7 @@ void DrawSessionScenes(ToolContext& ctx, const std::string& prepPath) {
         }
         ImGui::SameLine(0, 2);
         if (ui::SmallIconButton(ICON_FA_TRASH, "##remove")) remove = static_cast<int>(i);
+        ui::EndRightAligned();
         if (open) {
             if (!sc.encounter.empty()) ImGui::TextColored(p.accent, ICON_FA_KHANDA "  %s", sc.encounter.c_str());
             if (!sc.music.empty()) ImGui::TextColored(p.accent, ICON_FA_MUSIC "  %s", sc.music.c_str());

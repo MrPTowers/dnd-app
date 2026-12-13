@@ -314,7 +314,9 @@ void DrawCalendarEditor(WorldPageState& s) {
                 ImGui::TableSetupColumn("Season", ImGuiTableColumnFlags_WidthFixed,
                                         seasonWidth + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2 +
                                             2);
-                ImGui::TableSetupColumn("##tools", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() * 2 + 4);
+                const ImGuiID tools = ui::MeasureKey("##month_tools"); // sized to the buttons (#312)
+                ImGui::TableSetupColumn("##tools", ImGuiTableColumnFlags_WidthFixed,
+                                        ui::MeasuredWidth(tools, ImGui::GetFrameHeight() * 2 + 4));
                 ImGui::TableHeadersRow();
                 for (std::size_t m = 0; m < c.months.size(); ++m) {
                     auto& month = c.months[m];
@@ -338,6 +340,7 @@ void DrawCalendarEditor(WorldPageState& s) {
                     if (ImGui::Combo("##season", &season, seasons.data(), static_cast<int>(seasons.size())))
                         month.season = season == 0 ? "" : c.seasons[static_cast<std::size_t>(season - 1)];
                     ImGui::TableNextColumn();
+                    ui::BeginMeasured();
                     ImGui::BeginDisabled(m == 0);
                     if (ui::SmallIconButton(ICON_FA_ARROW_UP, "##up")) up = static_cast<int>(m);
                     ImGui::EndDisabled();
@@ -347,6 +350,7 @@ void DrawCalendarEditor(WorldPageState& s) {
                     if (ui::SmallIconButton(ICON_FA_TRASH, "##remove")) remove = static_cast<int>(m);
                     ImGui::EndDisabled();
                     ui::Tooltip("Remove this month");
+                    ui::EndMeasured(tools);
                     ImGui::PopID();
                 }
                 ImGui::EndTable();

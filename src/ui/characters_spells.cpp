@@ -259,6 +259,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
     const Palette& p = palette();
     const float em = ImGui::GetFontSize();
     const int attack = c.spellAttackBonus();
+    const ImGuiID castKey = ui::MeasureKey("##cast_column"); // the Cast column, sized to what it holds (#312)
     if (!c.spellcastingAbility.empty()) {
         ImGui::TextColored(p.textMuted, "Spell attack");
         ImGui::SameLine();
@@ -361,7 +362,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
             ImGui::TableSetupColumn("Hit / DC", ImGuiTableColumnFlags_WidthStretch, 0.9f);
             ImGui::TableSetupColumn("Effect", ImGuiTableColumnFlags_WidthStretch, 1.2f);
             ImGui::TableSetupColumn("Notes", ImGuiTableColumnFlags_WidthStretch, 1.4f);
-            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em * 3.2f);
+            ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ui::MeasuredWidth(castKey, em * 3.2f));
             ImGui::TableHeadersRow();
             for (std::size_t idx = 0; idx < c.spells.size(); ++idx) {
                 auto& spell = c.spells[idx];
@@ -416,7 +417,9 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                     ui::FitTextColored(p.textMuted, notes); // one line; the full notes on hover
                 }
                 ImGui::TableNextColumn();
+                ui::BeginMeasured();
                 drawCastControl(s, c, idx);
+                ui::EndMeasured(castKey);
                 ImGui::PopID();
             }
             ImGui::EndTable();
@@ -603,13 +606,18 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
         return s.manageQuery.empty() || dnd::containsIgnoreCase(name, s.manageQuery);
     };
     bool changed = false;
-    // One row: name (opens the details), level, Legacy; then the buttons the caller draws.
-    const auto row = [&](const std::string& id, const std::string& name, int level, int ed) {
+    // One row: name (opens the details), level, Legacy; then the buttons the caller draws, in a group the caller ends
+    // with ui::EndMeasured(manageButtons) (the room for them is the widest group drawn, #312). measure false: the
+    // caller draws text there instead and fits it to the room left.
+    const ImGuiID manageButtons = ui::MeasureKey("##manage_buttons");
+    const auto row = [&](const std::string& id, const std::string& name, int level, int ed, bool measure = true) {
         const std::string key = std::to_string(ed) + "|" + name;
         const bool open = s.manageDetails == key;
         ImGui::PushID(id.c_str());
         // The whole row up to the buttons opens the details; name, then level and Legacy, muted.
-        const float x0 = ImGui::GetCursorPosX(), buttons = ImGui::GetContentRegionMax().x - em * 5.6f;
+        const float x0 = ImGui::GetCursorPosX();
+        const float buttons =
+            std::max(x0 + em * 6, ImGui::GetContentRegionMax().x - ui::MeasuredWidth(manageButtons, em * 5.6f));
         const ImVec2 start = ImGui::GetCursorScreenPos();
         if (ui::Selectable("##n", open, ImGuiSelectableFlags_AllowOverlap, ImVec2(buttons - x0 - em * 0.4f, 0)))
             s.manageDetails = open ? "" : key;
@@ -620,6 +628,7 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
         ImGui::TextColored(p.textMuted, "%s%s", level == 0 ? "(Cantrip)" : ("(" + std::to_string(level) + ")").c_str(),
                            ed == 2014 ? " Legacy" : "");
         ImGui::SameLine(buttons);
+        if (measure) ui::BeginMeasured();
         return open;
     };
     const auto details = [&](const std::string& name, int ed) {
@@ -730,6 +739,7 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
                 } else if (ImGui::SmallButton("Unprepare")) {
                     removeAt = static_cast<int>(i);
                 }
+                ui::EndMeasured(manageButtons);
                 ImGui::PopID();
                 if (open) details(sp.name, ed);
             }
@@ -784,6 +794,7 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
                 } else if (prepareButton("Prepare")) {
                     add(true);
                 }
+                ui::EndMeasured(manageButtons);
                 ImGui::PopID();
                 if (open) details(x.name, x.edition);
             }
@@ -804,8 +815,8 @@ void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float 
             otherHeader = true;
         }
         const int ed = dnd::spellEdition(c, sp);
-        const bool open = row("o" + std::to_string(i), sp.name, sp.level, ed);
-        ImGui::TextColored(p.textMuted, "%s", sp.alwaysPrepared ? "Always" : sp.source.c_str());
+        const bool open = row("o" + std::to_string(i), sp.name, sp.level, ed, false);
+        ui::FitTextColored(p.textMuted, sp.alwaysPrepared ? "Always" : sp.source);
         ImGui::PopID();
         if (open) details(sp.name, ed);
     }

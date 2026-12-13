@@ -279,19 +279,21 @@ void DrawQuestLog(ToolContext& ctx) {
         ui::Tooltip("Click to change the status");
         ImGui::SameLine();
         const bool open = ImGui::TreeNodeEx(q.title.c_str(), ImGuiTreeNodeFlags_SpanAvailWidth);
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight() * 2 - 4.0f);
+        ImGui::SameLine();
+        ui::BeginRightAligned("quest_tools");
         if (ui::SmallIconButton(q.players ? ICON_FA_EYE : ICON_FA_EYE_SLASH, "##players")) {
             q.players = !q.players;
             save(s);
         }
         ui::Tooltip(q.players ? "On the players' quest board: click to hide it"
                               : "Hidden from players: click to put it on their quest board");
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::GetFrameHeight());
+        ImGui::SameLine(0, 4);
         if (ui::SmallIconButton(ICON_FA_PEN, "##edit")) {
             s.editIndex = static_cast<int>(i);
             s.draft = q;
             s.askEdit = true;
         }
+        ui::EndRightAligned();
         if (open) {
             if (q.notes.empty()) {
                 ImGui::TextColored(p.textMuted, "No notes.");

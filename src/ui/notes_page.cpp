@@ -459,11 +459,15 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
     if (ui::IconButton(ICON_FA_ARROW_RIGHT, "Forward")) leaveEditor([] { ++state().historyIndex; });
     ImGui::EndDisabled();
     ImGui::SameLine();
-    {
+    { // the title, cut with "..." before the buttons (as wide as they measured, #312)
+        const float tools = ui::RightAlignedWidth("note_tools");
         ScopedFont font(fonts().heading, 1.5f);
-        ImGui::TextUnformatted(note->title.c_str());
+        ui::FitText(note->title, ImGui::GetContentRegionAvail().x -
+                                     (tools > 0 ? tools : ImGui::GetFrameHeight() * 5 + 8.0f) -
+                                     ImGui::GetStyle().ItemSpacing.x);
     }
-    ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - ImGui::GetFrameHeight() * 5 - 16.0f);
+    ImGui::SameLine();
+    ui::BeginRightAligned("note_tools");
     if (ui::IconButton(ICON_FA_USERS, "Player handout: this note without the %% DM comments %%"))
         ImGui::OpenPopup("Player handout");
     DrawHandoutPopup(note->path, note->title, text);
@@ -497,7 +501,8 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
         if (!OpenExternal("obsidian://open?vault=" + urlEncode(vaultName) + "&file=" + urlEncode(file)))
             Toast("Couldn't start Obsidian", ToastKind::Error);
     }
-    ImGui::TextColored(p.textMuted, "%s", note->path.c_str());
+    ui::EndRightAligned();
+    ui::FitTextColored(p.textMuted, note->path);
     DrawProperties(parsed);
     ImGui::Separator();
 

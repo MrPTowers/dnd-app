@@ -166,7 +166,7 @@ void DrawControls(ToolContext& ctx, NpcPageState& s) {
     }
 }
 
-void DrawFieldRow(ToolContext& ctx, NpcPageState& s, dnd::NpcField field) {
+void DrawFieldRow(ToolContext& ctx, NpcPageState& s, dnd::NpcField field, ImGuiID tools) {
     const Palette& p = palette();
     dnd::Npc& npc = *s.npc;
     const auto i = static_cast<std::size_t>(field);
@@ -186,6 +186,7 @@ void DrawFieldRow(ToolContext& ctx, NpcPageState& s, dnd::NpcField field) {
         ImGui::PopTextWrapPos();
     }
     ImGui::TableNextColumn();
+    ui::BeginMeasured();
     bool& locked = s.locked[i];
     if (ui::IconButton(locked ? ICON_FA_LOCK : ICON_FA_LOCK_OPEN, locked ? "Locked: kept when generating" : "Lock",
                        locked))
@@ -200,6 +201,7 @@ void DrawFieldRow(ToolContext& ctx, NpcPageState& s, dnd::NpcField field) {
             dnd::rerollNpcField(npc, dnd::NpcField::Name, s.tables, s.names, options(s), ctx.rng);
     }
     ImGui::EndDisabled();
+    ui::EndMeasured(tools);
     ImGui::PopID();
 }
 
@@ -256,8 +258,11 @@ void DrawNpc(ToolContext& ctx, NpcPageState& s) {
     if (ImGui::BeginTable("##npc_fields", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
         ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 7);
         ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("tools", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() * 2.4f);
-        for (std::size_t i = 0; i < dnd::kNpcFieldCount; ++i) DrawFieldRow(ctx, s, static_cast<dnd::NpcField>(i));
+        const ImGuiID tools = ui::MeasureKey("##field_tools"); // sized to the buttons (#312)
+        ImGui::TableSetupColumn("tools", ImGuiTableColumnFlags_WidthFixed,
+                                ui::MeasuredWidth(tools, ImGui::GetFrameHeight() * 2.4f));
+        for (std::size_t i = 0; i < dnd::kNpcFieldCount; ++i)
+            DrawFieldRow(ctx, s, static_cast<dnd::NpcField>(i), tools);
         ImGui::EndTable();
     }
     ImGui::Spacing();

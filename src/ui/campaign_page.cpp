@@ -174,7 +174,9 @@ void DrawParty(ToolContext& ctx) {
         ImGui::TableSetupColumn("HP");
         ImGui::TableSetupColumn("Init");
         ImGui::TableSetupColumn("PP");
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFrameHeight() * 2.2f);
+        const ImGuiID tools = ui::MeasureKey("##party_tools"); // sized to the buttons (#312)
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed,
+                                ui::MeasuredWidth(tools, ImGui::GetFrameHeight() * 2.2f));
         ImGui::TableHeadersRow();
         const dnd::PartyMember* toRemove = nullptr;
         for (auto& m : store.party) {
@@ -211,12 +213,14 @@ void DrawParty(ToolContext& ctx) {
             ImGui::TableNextColumn();
             ImGui::Text("%d", m.passivePerception);
             ImGui::TableNextColumn();
+            ui::BeginMeasured();
             if (ui::IconButton(ICON_FA_PEN, "Open the character sheet")) {
                 OpenCharacterSheet(m.name);
                 ctx.navigate("characters");
             }
             ImGui::SameLine(0, 2);
             if (ui::IconButton(ICON_FA_TRASH, "Remove from the party")) toRemove = &m;
+            ui::EndMeasured(tools);
             ImGui::PopID();
         }
         ImGui::EndTable();

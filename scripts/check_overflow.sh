@@ -7,10 +7,15 @@ set -u
 vault=$1 campaign=$2 out=${3:-$(mktemp -d)}
 mkdir -p "$out"
 ids=$(grep -oE '^\s*\{"[a-z_]+", ICON_' src/ui/application.cpp | grep -oE '"[a-z_]+"' | tr -d '"')
+# JOBS windows at a time (default 4): opening twenty at once can hang WSLg's display (#312). A page that takes over
+# two minutes is reported as stuck.
+jobs=${JOBS:-4}
 for size in 1400x900 1100x760; do
     for id in $ids settings; do
-        ./build/DND-App --vault "$vault" --campaign "$campaign" --page "$id" --size "$size" --frames 90 ${ZOOM:+--zoom $ZOOM} \
-            --screenshot "$out/${id}_$size.png" >"$out/${id}_$size.txt" 2>&1 &
+        while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n; done
+        (timeout 120 ./build/DND-App --vault "$vault" --campaign "$campaign" --page "$id" --size "$size" --frames 90 \
+            ${ZOOM:+--zoom $ZOOM} --screenshot "$out/${id}_$size.png" >"$out/${id}_$size.txt" 2>&1 ||
+            echo "  stuck or failed (exit $?)" >>"$out/${id}_$size.txt") &
     done
     wait
 done
