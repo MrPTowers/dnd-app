@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.56.2 - 2026-12-13
+
+- **New docs for 1.0.**
+  - **A shorter README:** what the app is, download, first steps, screenshots and links to the guides.
+  - **A DM guide** (`docs/dm-guide.md`), one page by task: the first run, the vault and campaigns, the party, sessions and scenes, combat, the world, music and ambience, player pages (network, internet link, Player pages anywhere), TaleSpire, backups and undo, updates and shortcuts.
+  - **A player guide** (`docs/player-guide.md`) to send to players: the link or invite, the sheet, rolling, combat, installing the page as an app, offline changes, the TaleSpire Symbiote.
+  - **Building notes** (`docs/building.md`): building, tests and checks, the demo vault, releases.
+  - New screenshots come from an invented demo vault ("The Drowned Bell"), never from a real campaign.
+- Two of the app's hints used a real campaign's world as their example. The calendar hint no longer names one, and the folder hint on the Campaign page now says "My World/Campaigns/New Arc". (#464)
+
 ## 0.56.1 - 2026-12-13
 
 - **The Encounter tracker fits during a fight.** With combatants in the tracker, the rows no longer run out of room at common window sizes:

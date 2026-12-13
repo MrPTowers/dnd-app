@@ -447,7 +447,7 @@ void DrawCalendarTab(ToolContext& ctx, WorldPageState& s) {
     if (!s.calendar.valid()) {
         ui::EmptyState(ICON_FA_CALENDAR_DAYS,
                        "No calendar note found. Add a note called \"Calendar\" with \"## Months\" "
-                       "(a numbered list) to your vault, like Sagar's Celecian Calendar.");
+                       "(a numbered list) to your vault.");
         ImGui::Spacing();
         DrawWorldTimeline(ctx);
         return;
