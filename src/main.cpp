@@ -18,6 +18,7 @@
 //   --seed-config <dir>      screenshots: copy this folder into the temporary settings folder first
 //   --keep-settings          screenshots: keep the seeded settings.conf (otherwise the defaults are used)
 //   --switch-campaign <dir>  screenshots: switch to this campaign folder; repeat for more, one every 40 frames
+//   --now-playing <track>    screenshots: show this Music note track in the status bar's Now playing (#472)
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -64,7 +65,8 @@ struct CommandLine {
     std::string seedConfig;      // screenshots: starting contents of the settings folder
     bool keepSettings = false;   // screenshots: --keep-settings uses the seeded settings.conf (replaying a setup)
     std::vector<std::string>
-        switchTo; // screenshots: --switch-campaign <folder>, one every 40 frames (campaign switches)
+        switchTo;           // screenshots: --switch-campaign <folder>, one every 40 frames (campaign switches)
+    std::string nowPlaying; // screenshots: --now-playing <track>
     MyApp::LaunchOptions launch;
 };
 
@@ -99,6 +101,8 @@ CommandLine parseCommandLine(int argc, char** argv) {
             cl.keepSettings = true;
         else if (arg == "--switch-campaign" && hasValue)
             cl.switchTo.push_back(argv[++i]);
+        else if (arg == "--now-playing" && hasValue)
+            cl.nowPlaying = argv[++i];
         else if (arg == "--seed-config" && hasValue)
             cl.seedConfig = argv[++i];
         else if (arg == "--note" && hasValue)
@@ -338,6 +342,7 @@ int main(int argc, char** argv) {
         }
 
         MyApp::CaptureProblemReportPicture(window);
+        if (screenshot && frame == 30 && !cl.nowPlaying.empty()) MyApp::ShowNowPlayingForScreenshot(cl.nowPlaying);
         if (screenshot && frame > 0 && frame % 40 == 0 && static_cast<std::size_t>(frame / 40) <= cl.switchTo.size())
             MyApp::campaigns().open(cl.switchTo[static_cast<std::size_t>(frame / 40) - 1], true);
         if (screenshot && ++frame >= cl.frames) {

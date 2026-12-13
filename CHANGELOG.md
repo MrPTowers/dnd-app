@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.34 - 2026-12-13
+
+- **Music: Now playing in the status bar.** After you copy or play a track (from the Music tab, a scene, or Frequently used), the status bar at the bottom shows it and its mood on every page, with three buttons:
+  - **Next** sends the mood's next track, in the order of your Music note.
+  - **Shuffle** sends a random other track from the mood.
+  - **Clear** hides the line. It doesn't stop the music, which plays in Discord or the player.
+  - Next and Shuffle repeat how the last track went out: copied for the bot (with the bot command), or opened on this PC.
+  - The mood is the one the track came from (the open mood on the Music tab), else the first mood that lists it. While a track shows, the settings folder on the right steps aside and only the version stays. In a narrow window the track name ends in "..." with the full name on hover. (#472)
+
 ## 0.55.33 - 2026-12-13
 
 - **Music: copy the bot command, and play tracks on this PC.**

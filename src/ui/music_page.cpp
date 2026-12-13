@@ -164,6 +164,37 @@ bool suggested(const dnd::MusicMood& mood) {
 
 void copyTrack(const dnd::MusicTrack& t) { CopyMusicTrack(t.name, t.url); }
 
+// What's playing, for the status bar (#472): the last track sent, the mood it came from, and how it was sent.
+struct NowPlaying {
+    std::string name, url;
+    std::string moodKey; // musicMoodKey of the mood it came from ("" = unknown)
+    bool played = false; // opened on this PC (else copied for the bot)
+};
+NowPlaying& nowPlaying() {
+    static NowPlaying now;
+    return now;
+}
+
+// The mood a track was sent from: the open mood when it holds the track, else the first mood that does.
+std::string moodOf(const MusicState& s, const std::string& name) {
+    const auto holds = [&](const dnd::MusicMood& m) {
+        return std::any_of(m.tracks.begin(), m.tracks.end(), [&](std::size_t i) { return s.tracks[i].name == name; });
+    };
+    if (s.mood >= 0 && s.mood < static_cast<int>(s.moods.size()) && holds(s.moods[static_cast<std::size_t>(s.mood)]))
+        return dnd::musicMoodKey(s.moods[static_cast<std::size_t>(s.mood)]);
+    for (const auto& m : s.moods)
+        if (holds(m)) return dnd::musicMoodKey(m);
+    return "";
+}
+
+void setNowPlaying(const std::string& name, const std::string& url, bool played) {
+    NowPlaying& now = nowPlaying();
+    now.name = name;
+    now.url = url;
+    now.played = played;
+    now.moodKey = moodOf(state(), name);
+}
+
 int shuffle(MusicState& s, const dnd::MusicMood& mood) {
     if (mood.tracks.empty()) return -1;
     static std::mt19937 rng{std::random_device{}()};
@@ -513,6 +544,7 @@ void DrawTrackCard(MusicState& s, std::size_t index, Flow& flow, float cardWidth
 } // namespace
 
 void CopyMusicTrack(const std::string& name, const std::string& url) {
+    setNowPlaying(name, url, false);
     const std::string command = dnd::trim(settings().musicBotCommand);
     ImGui::SetClipboardText(dnd::musicCopyText(command, url).c_str());
     RecordMusicPlay(name);
@@ -522,10 +554,79 @@ void CopyMusicTrack(const std::string& name, const std::string& url) {
 }
 
 void PlayMusicTrack(const std::string& name, const std::string& url) {
-    if (OpenExternal(url))
+    if (OpenExternal(url)) {
+        setNowPlaying(name, url, true);
         RecordMusicPlay(name);
-    else
+    } else
         Toast("Couldn't open the link", ToastKind::Error);
+}
+
+bool NowPlayingActive() { return !nowPlaying().name.empty(); }
+
+void ShowNowPlayingForScreenshot(const std::string& trackName) {
+    MusicState& s = state();
+    load(s);
+    for (const auto& t : s.tracks)
+        if (t.name == trackName) setNowPlaying(t.name, t.url, false);
+}
+
+void DrawNowPlaying(float maxWidth) {
+    NowPlaying& now = nowPlaying();
+    if (now.name.empty()) return;
+    MusicState& s = state();
+    load(s); // the tracks, even when the Music tab hasn't been open (a scene sent the track)
+    const Palette& p = palette();
+    const dnd::MusicMood* mood = nullptr;
+    for (const auto& m : s.moods)
+        if (!now.moodKey.empty() && dnd::musicMoodKey(m) == now.moodKey) mood = &m;
+    // Another track of the mood, sent the same way as this one; Next goes in note order, Shuffle at random.
+    const auto send = [&](std::size_t index) {
+        const dnd::MusicTrack& t = s.tracks[index];
+        const std::string key = now.moodKey;
+        if (now.played)
+            PlayMusicTrack(t.name, t.url);
+        else
+            CopyMusicTrack(t.name, t.url);
+        now.moodKey = key; // stay in the mood it was moving through
+        s.highlighted = static_cast<int>(index);
+    };
+    ImGui::PushID("now_playing");
+    ImGui::BeginGroup();
+    const ImGuiID buttonsKey = ui::MeasureKey("np_buttons");
+    const float buttons = ui::MeasuredWidth(buttonsKey, ImGui::GetFontSize() * 4);
+    const std::string label = std::string(now.played ? ICON_FA_PLAY : ICON_FA_MUSIC) + "  " + now.name +
+                              (now.moodKey.empty() ? "" : "  \xc2\xb7  " + now.moodKey);
+    ui::FitTextColored(p.accent, label, std::max(ImGui::GetFontSize() * 4, maxWidth - buttons - 6.0f));
+    ui::Tooltip((std::string(now.played ? "Playing on this PC: " : "Sent to the music bot: ") + now.name +
+                 (now.moodKey.empty() ? "" : " (" + now.moodKey + ")"))
+                    .c_str());
+    ImGui::SameLine(0, 6);
+    ui::BeginMeasured();
+    if (mood && mood->tracks.size() > 1) {
+        if (ui::SmallIconButton(ICON_FA_FORWARD_STEP, "##next")) {
+            std::size_t at = 0;
+            for (std::size_t k = 0; k < mood->tracks.size(); ++k)
+                if (s.tracks[mood->tracks[k]].name == now.name) at = k;
+            send(mood->tracks[(at + 1) % mood->tracks.size()]);
+        }
+        ui::Tooltip(("Next " + mood->name + " track (" + (now.played ? "plays it here" : "copies it for the bot") + ")")
+                        .c_str());
+        ImGui::SameLine(0, 2);
+        if (ui::SmallIconButton(ICON_FA_SHUFFLE, "##shuffle")) {
+            std::vector<std::size_t> pool;
+            for (const std::size_t i : mood->tracks)
+                if (s.tracks[i].name != now.name) pool.push_back(i);
+            static std::mt19937 rng{std::random_device{}()};
+            if (!pool.empty()) send(pool[std::uniform_int_distribution<std::size_t>(0, pool.size() - 1)(rng)]);
+        }
+        ui::Tooltip(("A random " + mood->name + " track").c_str());
+        ImGui::SameLine(0, 2);
+    }
+    if (ui::SmallIconButton(ICON_FA_XMARK, "##clear")) now = NowPlaying{};
+    ui::Tooltip("Clear Now playing (the music itself plays on in Discord or the player)");
+    ui::EndMeasured(buttonsKey);
+    ImGui::EndGroup();
+    ImGui::PopID();
 }
 
 void RecordMusicPlay(const std::string& trackName) {
