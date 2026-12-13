@@ -6,6 +6,7 @@
 #include "core/settlements.h"
 #include "core/storage.h"
 #include "core/text.h"
+#include "core/timeline.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -41,7 +43,8 @@ struct RelationsState {
     std::vector<const dnd::VaultNote*> notes; // node -> note
     std::vector<int> kindOf;                  // node: 0 another note, 1 NPC, 2 faction (#396), 3 player party (#443)
     std::vector<std::string> continentOf;     // node: its continent, "" when the vault doesn't say (#443)
-    std::vector<std::string> continents;      // the vault's #landmass notes
+    std::vector<std::vector<std::string>> visited; // node: a party's continents, its latest one in continentOf (#483)
+    std::vector<std::string> continents;           // the vault's #landmass notes
     std::vector<Edge> edges;
     std::vector<std::string> types; // distinct relation types
     std::vector<std::pair<float, float>> pos;
@@ -98,6 +101,8 @@ std::string pickedContinent(const RelationsState& s) {
 bool nodeOnContinent(const RelationsState& s, int i) {
     const std::string want = pickedContinent(s);
     if (want.empty() || s.continentOf[static_cast<std::size_t>(i)] == want) return true;
+    const auto& been = s.visited[static_cast<std::size_t>(i)];
+    if (std::find(been.begin(), been.end(), want) != been.end()) return true;
     if (s.kindOf[static_cast<std::size_t>(i)] == 2) return false;
     for (const auto& e : s.edges) {
         const int other = e.a == i ? e.b : e.b == i ? e.a : -1;
@@ -216,7 +221,18 @@ void load(RelationsState& s) {
     s.notes.clear();
     s.kindOf.clear();
     s.continentOf.clear();
+    s.visited.clear();
     s.continents = dnd::landmassNames(index);
+    // Parties' continents also come from the world timeline (#483); read once, when a party shows up.
+    std::optional<dnd::WorldTimeline> timeline;
+    const auto worldTimeline = [&]() -> const dnd::WorldTimeline* {
+        if (!timeline) {
+            const std::string path = WorldTimelinePath();
+            const auto text = path.empty() ? std::nullopt : index.text(path);
+            timeline = dnd::parseTimeline(text ? *text : "", WorldCalendar());
+        }
+        return &*timeline;
+    };
     s.settlements = dnd::vaultSettlements(index);
     if (s.settlement > static_cast<int>(s.settlements.size())) s.settlement = 0;
     s.livesThere.clear();
@@ -234,6 +250,12 @@ void load(RelationsState& s) {
         s.notes.push_back(n);
         s.kindOf.push_back(nodeKindOf(*n));
         s.continentOf.push_back(dnd::continentOf(index, *n, s.continents));
+        s.visited.emplace_back();
+        if (s.kindOf.back() == 3 && !s.continents.empty()) {
+            auto been = dnd::partyContinents(index, *n, s.continents, worldTimeline());
+            if (!been.latest.empty()) s.continentOf.back() = been.latest;
+            s.visited.back() = std::move(been.all);
+        }
         return static_cast<int>(s.notes.size()) - 1;
     };
     // NPCs and factions have their own Relationships sections (#396).
@@ -460,6 +482,14 @@ void drawPanel(ToolContext& ctx, RelationsState& s, int node) {
                        : kind == 2 ? "Faction"
                        : kind == 3 ? "Player party"
                                    : "Note");
+    if (const auto& been = s.visited[static_cast<std::size_t>(node)]; !been.empty()) {
+        std::string list;
+        for (const auto& c : been) list += (list.empty() ? "" : ", ") + c;
+        ui::Tooltip(("Has been to " + list +
+                     "\n(its note's continents property, and the places its timeline entries "
+                     "link to)")
+                        .c_str());
+    }
     ImGui::SameLine();
     ui::BeginRightAligned("panel_buttons");
     if (ui::SmallIconButton(ICON_FA_UP_RIGHT_FROM_SQUARE, "##open")) OpenNoteInBrowser(ctx, note->path);
@@ -656,7 +686,9 @@ void DrawRelationsPage(ToolContext& ctx) {
         const float width = ImGui::GetFontSize() * 11;
         ui::FlowSameLine(width);
         ui::SearchCombo("##continent", names, &s.continent, nullptr, width);
-        ui::Tooltip("Only this continent's factions and NPCs, and the NPCs and parties tied to its factions");
+        ui::Tooltip(
+            "Only this continent's factions and NPCs, the parties that have been there, and the NPCs and parties "
+            "tied to its factions");
         ui::FlowSameLine(ui::CheckboxWidth("Group by continent"));
         ImGui::Checkbox("Group by continent", &s.grouped);
         ui::Tooltip("Lay the graph out in one labelled area per continent");

@@ -76,4 +76,17 @@ std::string continentOf(const VaultIndex& index, const VaultNote& note, const st
 // with one PC among two members a party.
 bool isPlayerParty(const VaultNote& note);
 
+struct WorldTimeline;
+// The continents a party has been to (#483): those its note's `continents` property names (links or plain names, a
+// list or one value), then those of the places linked from its timeline entries (entries under a party bullet named
+// like the note's title or an alias, details included; places linked, else place notes named in plain text).
+// Each once, property first. `latest` is the continent of the
+// last place the timeline puts it in, else the property's first, else "".
+struct PartyContinents {
+    std::vector<std::string> all;
+    std::string latest;
+};
+PartyContinents partyContinents(const VaultIndex& index, const VaultNote& party,
+                                const std::vector<std::string>& continents, const WorldTimeline* timeline);
+
 } // namespace dnd
