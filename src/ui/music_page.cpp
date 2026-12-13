@@ -291,19 +291,30 @@ void startTitleFetch(TrackDraft& d) {
     }).detach();
 }
 
-// An input with a dropdown of existing values.
-void suggestInput(const char* label, std::string* value, const std::vector<std::string>& options) {
+// An input with a dropdown of existing values (shown as `labels` when given). Returns the option picked, or -1.
+int suggestInput(const char* label, std::string* value, const std::vector<std::string>& options,
+                 const std::vector<std::string>& labels = {}) {
+    int picked = -1;
     const float arrow = ImGui::GetFrameHeight();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16 - arrow - ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::InputText((std::string("##") + label).c_str(), value);
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     if (ImGui::BeginCombo((std::string("##pick_") + label).c_str(), nullptr, ImGuiComboFlags_NoPreview)) {
-        for (const auto& option : options)
-            if (ui::Selectable(option.c_str(), option == *value)) *value = option;
+        if (options.empty()) ImGui::TextDisabled("None yet: type one");
+        for (std::size_t i = 0; i < options.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            const std::string& shown = i < labels.size() ? labels[i] : options[i];
+            if (ui::Selectable(shown.c_str(), options[i] == *value)) {
+                *value = options[i];
+                picked = static_cast<int>(i);
+            }
+            ImGui::PopID();
+        }
         ImGui::EndCombo();
     }
     ImGui::SameLine();
     ImGui::TextUnformatted(label);
+    return picked;
 }
 
 void DrawTrackDialog(MusicState& s) {
@@ -339,14 +350,24 @@ void DrawTrackDialog(MusicState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
     ImGui::InputTextWithHint("Description", "When to play it", &t.description);
 
-    std::vector<std::string> groups, moods;
+    // Moods of the group typed; with none (no group yet, or a new one) every mood, as "Group > Mood" (#481).
+    std::vector<std::string> groups, moods, moodLabels, moodGroups;
     for (const auto& m : s.moods) {
         if (m.group == "Other") continue;
         if (std::find(groups.begin(), groups.end(), m.group) == groups.end()) groups.push_back(m.group);
         if (m.group == t.group) moods.push_back(m.name);
     }
+    if (moods.empty())
+        for (const auto& m : s.moods) {
+            if (m.group == "Other") continue;
+            moods.push_back(m.name);
+            moodGroups.push_back(m.group);
+            moodLabels.push_back(m.group + "  " ICON_FA_ANGLE_RIGHT "  " + m.name);
+        }
     suggestInput("Group", &t.group, groups);
-    suggestInput("Mood", &t.mood, moods);
+    if (const int pick = suggestInput("Mood", &t.mood, moods, moodLabels);
+        pick >= 0 && static_cast<std::size_t>(pick) < moodGroups.size())
+        t.group = moodGroups[static_cast<std::size_t>(pick)];
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
     ImGui::InputTextWithHint("Tags", "Other moods it fits: tavern, night", &d.tags);
     ImGui::SameLine();
