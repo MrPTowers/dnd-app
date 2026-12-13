@@ -11,6 +11,7 @@ globalThis.Request = class {
     this.url = url; this.method = init.method || 'GET'; this.headers = new Headers(init.headers); this.body = init.body || '';
   }
   async json() { return JSON.parse(this.body); }
+  async text() { return this.body; }
 };
 globalThis.Response = class {
   constructor(body, init = {}) { this.body = body; this.status = init.status || 200; this.headers = new Headers(init.headers); }
@@ -603,6 +604,56 @@ test('a problem report is kept for the app, also while it is away, with its pict
   assert.equal(body.note, 'Blank HP');
   assert.ok(!entry.offline && /^u\d+$/.test(body.upload) && !('picture' in body));
   assert.equal((await (await post('/api/upload', { upload: body.upload }, 'key123')).json()).data, '/9j/AAEC');
+});
+
+test('security review: limits, headers and the sync key (#462)', async () => {
+  const party = objects.get('campaign1234');
+  party.appSeen = Date.now();
+  party.rate.clear();
+  // The sync key must match exactly.
+  assert.equal((await post('/api/pull', { ack: 0 }, 'key12')).status, 403);
+  assert.equal((await post('/api/pull', { ack: 0 }, 'key1234')).status, 403);
+  assert.equal((await post('/api/pull', { ack: 0 })).status, 403);
+  // Every reply: no Referer, no sniffing.
+  const page = await call('/c/tok1/live.json');
+  assert.equal(page.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.equal(page.headers.get('X-Content-Type-Options'), 'nosniff');
+  // Big actions are refused, but for pictures.
+  const big = 'a'.repeat(310 * 1024);
+  assert.match((await (await post('/c/tok1/action', { op: 'notes', text: big })).json()).error, /too big/);
+  assert.equal((await (await post('/c/tok1/action', { op: 'report', note: 'x', view: big })).json()).ok, true);
+  // At most 10 pictures wait for the app; past that a report goes without its picture.
+  const before = (await (await post('/api/pull', { ack: 0 }, 'key123')).json()).seq;
+  await post('/api/pull', { ack: before }, 'key123'); // everything taken: no pictures waiting
+  for (let i = 0; i < 10; i++)
+    assert.equal((await (await post('/c/tok1/action', { op: 'lookUpload', data: 'data:image/jpeg;base64,/9j/' })).json()).ok, true);
+  assert.match((await (await post('/c/tok1/action', { op: 'lookUpload', data: 'data:image/jpeg;base64,/9j/' })).json()).error, /Too many pictures/);
+  assert.equal((await (await post('/c/tok1/action', { op: 'report', note: 'n', picture: 'data:image/jpeg;base64,/9j/' })).json()).ok, true);
+  let pulled = await (await post('/api/pull', { ack: before }, 'key123')).json();
+  assert.ok(!('upload' in JSON.parse(pulled.actions.at(-1).body)));
+  // Acknowledged entries take their waiting pictures along.
+  const first = JSON.parse(pulled.actions[0].body).upload;
+  assert.ok(await party.storage.get('up:' + first + ':n'));
+  await post('/api/pull', { ack: pulled.seq }, 'key123');
+  assert.equal(await party.storage.get('up:' + first + ':n'), undefined);
+  assert.equal(party.waitingPictures(), 0);
+  // A link may send RATE_ACTIONS actions in a window, then waits.
+  party.rate.clear();
+  let refused = 0;
+  for (let i = 0; i < 70; i++) if ((await post('/c/tok1/action', { op: 'inspiration', value: true })).status === 429) ++refused;
+  assert.equal(refused, 10);
+  party.rate.clear();
+  // Join requests: 10 a minute.
+  party.data.invite = { code: 'ABC234', expires: 0, characters: [], requests: { abc: { status: 'accepted' } } };
+  party.joins = [];
+  let joined = 0;
+  for (let i = 0; i < 12; i++) if ((await (await post('/j/ABC234/join', { player: 'P' + i })).json()).ok) ++joined;
+  assert.equal(joined, 10);
+  // Request lookups only find real requests.
+  const info = await (await call('/j/ABC234/info.json?r=__proto__')).json();
+  assert.deepEqual(info.request, { status: 'pending' });
+  party.joins = [];
+  await post('/api/pull', { ack: (await (await post('/api/pull', { ack: 0 }, 'key123')).json()).seq }, 'key123');
 });
 
 // The player actions shared with the app's tests (tests/fixtures/player_actions.json, run by dnd_tests too): the

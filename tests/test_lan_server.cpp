@@ -67,3 +67,26 @@ TEST(lan_server_handout_images) {
     CHECK(r.status == 404);
     std::remove(path.c_str());
 }
+
+TEST(lan_server_security) { // #462
+    // A bogus huge chunk size is never read past the body (it used to copy the rest over and over).
+    std::string chunked = "POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n";
+    for (int i = 0; i < 2000; ++i) chunked += "ffffffffffffffff\r\n";
+    CHECK(dnd::httpRequestBody(chunked).empty());
+    // No Referer leaves a page with a player's secret link in its address.
+    CHECK(dnd::httpResponseText({200, "text/html", "x"}).find("Referrer-Policy: no-referrer\r\n") != std::string::npos);
+    // Big actions are refused, but for pictures.
+    dnd::PlayerSheetSite site;
+    site.party.push_back({"secret", "{}", "{}"});
+    std::vector<dnd::PlayerAction> actions;
+    const auto post = [&](const std::string& body) {
+        return dnd::handlePlayerSiteRequest(
+            "POST /c/secret/action HTTP/1.1\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body,
+            "abcd2345", site, actions);
+    };
+    const std::string big(dnd::kMaxPlayerActionBytes, 'a');
+    CHECK(post("{\"op\":\"notes\",\"text\":\"" + big + "\"}").body.find("too big") != std::string::npos);
+    CHECK(actions.empty());
+    CHECK(post("{\"op\":\"report\",\"note\":\"x\",\"picture\":\"" + big + "\"}").body == "{\"ok\":true}");
+    CHECK(actions.size() == 1);
+}

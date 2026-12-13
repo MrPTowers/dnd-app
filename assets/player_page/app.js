@@ -46,6 +46,7 @@ async function flushQueue() {
     let reply;
     try {
       const r = await fetch('action', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(queued[0])});
+      if (r.status === 429) break; // too many at once (#462): the rest go on the next look
       reply = await r.json();
     } catch (e) { break; } // still away: try again on the next look
     queued.shift();

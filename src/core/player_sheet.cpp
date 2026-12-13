@@ -534,6 +534,9 @@ HttpResponse playerAction(const std::string& request, const std::string& token, 
     try {
         json j = json::parse(body);
         const std::string op = j.is_object() ? j.value("op", std::string()) : "";
+        // Only a picture (a background or a problem report's screenshot) is big (#462).
+        if (body.size() > kMaxPlayerActionBytes && op != "lookUpload" && op != "report")
+            return jsonResponse(json{{"ok", false}, {"error", "That change is too big."}}.dump());
         if (op == "roll" || op == "addRoll") {
             std::string error;
             if (!DiceExpression::parse(j.value("formula", std::string()), &error))

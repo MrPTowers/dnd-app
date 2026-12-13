@@ -31,6 +31,8 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
 - Format: `CLANG_FORMAT=<scratchpad>/venv/bin/clang-format scripts/format.sh` (clang-format 18; run before
   every commit)
 - Page JS syntax check: `for f in assets/player_page/*.js; do node --check $f; done`
+- Page script-injection check (#462): `scripts/check_player_page_xss.sh <characters folder>` (every tab, every button,
+  HTML and script in every text field; needs `player_page_preview`). Page text from players goes through `esc()`.
 - Screenshot: `./build/DND-App --vault <test vault> --campaign "Campaigns/Test Run" --page <id> --size WxH
   --frames 60 --screenshot out.png` (`--seed-config <dir>` copies e.g. a `session.json` with an encounter
   into the throwaway settings folder); `--keep-settings` keeps its `settings.conf` instead of the defaults; `--switch-campaign <folder>`, repeatable,
