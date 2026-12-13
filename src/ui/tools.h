@@ -163,6 +163,14 @@ void PlayMusicTrack(const std::string& name, const std::string& url);
 void TickMusicCues();
 void CueSceneMusic(const std::string& sceneTitle, const std::string& music);
 bool NowPlayingActive();
+// Local ambience (#338, music_ambience.cpp): the Music tab's mixer over the vault's Audio/ folder.
+void DrawAmbienceSection(float width);
+void TickAmbience();                     // each frame: lets go of sounds that faded out
+int AmbienceLayersPlaying();             // loops playing now
+std::string AmbienceSummary();           // their names, "rain, crowd"
+void StopAmbience();                     // fades them all out
+void DrawAmbienceStatus(float maxWidth); // status bar: the loops playing, with Stop (nothing when none)
+void StartAmbienceForScreenshot(const std::string& name);       // --ambience: start the sound with this name
 void ShowNowPlayingForScreenshot(const std::string& trackName); // --now-playing: as if copied, without the clipboard
 void DrawNowPlaying(float maxWidth);
 // The slab of a note: the note itself, or a slab note it links to (nullptr if none).

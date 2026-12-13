@@ -228,7 +228,8 @@ you restart the app. Windows' Installed apps list shows the new version too.
 
 - Fonts: [Inter](https://rsms.me/inter/) (regular, bold, italic, bold italic) and [Cinzel](https://fonts.google.com/specimen/Cinzel) (SIL Open Font License),
   [Font Awesome Free](https://fontawesome.com) solid icons (SIL OFL); licences in `assets/fonts/licenses/`.
-- `external/IconFontCppHeaders` (zlib), `external/stb/stb_image.h` and `stb_image_write.h` (public domain / MIT),
+- `external/IconFontCppHeaders` (zlib), `external/stb/stb_image.h`, `stb_image_write.h` and `stb_vorbis.c` (public domain / MIT),
+  `external/miniaudio` ([miniaudio](https://miniaud.io) 0.11.21, public domain / MIT-0) for the ambience mixer,
   `external/portable-file-dialogs` (WTFPL), `external/qrcodegen` (Nayuki QR Code generator, MIT), and
   [libwebp](https://chromium.googlesource.com/webm/libwebp) (BSD 3-clause, fetched at build time) for WebP pictures.
 

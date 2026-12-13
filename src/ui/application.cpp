@@ -323,15 +323,29 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
     }
     DrawUpdateStatus();
 
-    // Now playing (#472) takes the room up to the version; the settings folder steps aside while it shows.
-    const std::string right = NowPlayingActive()
-                                  ? std::string("v" DND_APP_VERSION)
-                                  : std::string("Settings: ") + dnd::userConfigDir() + "    v" DND_APP_VERSION;
+    // Now playing (#472) and the ambience (#338) take the room up to the version; the settings folder steps aside
+    // while they show.
+    const bool music = NowPlayingActive() || AmbienceLayersPlaying() > 0;
+    constexpr float kNowPlayingEm = 12.0f; // the least room for a track: a few letters of its name and its buttons
+    const std::string right = music ? std::string("v" DND_APP_VERSION)
+                                    : std::string("Settings: ") + dnd::userConfigDir() + "    v" DND_APP_VERSION;
     const float rightX = ImGui::GetWindowWidth() - ImGui::CalcTextSize(right.c_str()).x - 12.0f;
     const float lineY = ImGui::GetCursorStartPos().y; // the buttons shouldn't push the version down
-    if (NowPlayingActive() && rightX - ImGui::GetCursorPosX() > ImGui::GetFontSize() * 9) {
+    if (AmbienceLayersPlaying() > 0) {
+        // The ambience gets up to a third of the room when a track shows too, never squeezing the track's buttons;
+        // with too little room the track wins (the Music tab still shows the ambience).
+        ImGui::SameLine(0, 24); // measured from here (a new line's cursor starts at its left)
+        const float em = ImGui::GetFontSize(), room = rightX - ImGui::GetCursorPosX();
+        const float width = NowPlayingActive() ? std::min(room / 3, room - 24.0f - em * kNowPlayingEm) : room;
+        if (width > em * 4) {
+            DrawAmbienceStatus(width);
+            ImGui::GetCurrentWindow()->DC.PrevLineTextBaseOffset = 0; // keep the track's text on the bar's line
+        }
+    }
+    if (NowPlayingActive()) {
         ImGui::SameLine(0, 24);
-        DrawNowPlaying(rightX - ImGui::GetCursorPosX() - 24.0f);
+        if (const float room = rightX - ImGui::GetCursorPosX(); room > ImGui::GetFontSize() * kNowPlayingEm)
+            DrawNowPlaying(room);
     }
     // Drawn at the line's top: text after framed buttons on a line is moved down to their label.
     const ImVec2 win = ImGui::GetWindowPos();
@@ -680,6 +694,7 @@ void RenderUI() {
     vaultStore().tick();
     campaigns().tickVault();
     TickMusicCues();
+    TickAmbience();
 
     if (app.runDemo) {
         app.runDemo = false;
