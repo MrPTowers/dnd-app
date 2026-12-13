@@ -46,7 +46,12 @@ FileStamp fileStamp(const std::string& path) {
 #else
     struct stat st {};
     if (::stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) return stamp;
-    stamp.modified = static_cast<std::int64_t>(st.st_mtim.tv_sec) * 1000000000LL + st.st_mtim.tv_nsec;
+#ifdef __APPLE__
+    const struct timespec& mtime = st.st_mtimespec; // macOS names it differently
+#else
+    const struct timespec& mtime = st.st_mtim;
+#endif
+    stamp.modified = static_cast<std::int64_t>(mtime.tv_sec) * 1000000000LL + mtime.tv_nsec;
     stamp.exists = true;
     stamp.size = static_cast<std::uintmax_t>(st.st_size);
     return stamp;

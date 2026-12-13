@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.56.3 - 2026-12-13
+
+- Fixed the macOS build, broken since 0.55.29: the quick file check used the Linux name for a file's modified time. macOS calls it `st_mtimespec`.
+
 ## 0.56.2 - 2026-12-13
 
 - **New docs for 1.0.**
