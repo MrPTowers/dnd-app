@@ -15,6 +15,10 @@ Fixes from the first rc.1 play reports.
 - **Map: a *Place names* switch (#484).** For maps with the names already printed on them: turn it off and the place dots (and a Leaflet map's markers) stay, at the same size, without their labels. Hovering a dot shows its name. The switch is kept per map, in the map's note (`names: hidden`).
 - **Map: Ctrl+Z undoes terrain painting (#485).** It used to skip the paint and undo the last route change. Now each paint stroke (press to release) and each change of cell size is one step in the same undo history as the route, so Ctrl+Z goes back through them in the order you made them, and Ctrl+Y redoes. Undoing paint saves the map's note again. The last 30 paint steps can be undone.
 - **Characters: View note (#486).** The sheet header has a book button that opens the character's PC note in Notes. It shows when the character is linked to a PC note, beside the PDF button, as an icon like the header's other tools (its tooltip says *View note*).
+- **Player page on big screens (#487).**
+  - The sheet stops at **1600 px** wide, centered (D&D Beyond stops near 1200, so there's more room than there, as asked). With the dice or roll panels pinned open, they get their room on top of that.
+  - The **Dice** and **Rolls** buttons no longer cover the first tab (*Table*) and the *Aa* button: the row of tabs leaves room for them whenever they show, at any width.
+  - The **Actions** tab (and every tab) keeps one background when scrolled. The card's dark surface was a layer that scrolled away with the list, so below it the card's lighter frame color showed through, which made the rows past the first screenful (the spells, the Actions section) look like a separate block.
 
 
 ## 1.0.0-rc.1 - 2026-12-13
