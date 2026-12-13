@@ -201,6 +201,10 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         }
     } else if (s.mode == 4) { // paint terrain while the left button is down; save when it's let go
         if (canvasActive && ImGui::IsMouseDown(ImGuiMouseButton_Left) && onImage) {
+            if (!s.stroke) { // the stroke's undo step, before its first dab
+                beginTerrainEdit(s);
+                s.stroke = true;
+            }
             if (s.places.terrain.cell <= 0) s.places.terrain.cell = currentTerrainCell(s);
             // A brush narrower than a cell: make the grid finer to match (keeps the paint).
             if (s.brushPixels > 0 && s.brushPixels < s.places.terrain.cell)
@@ -211,6 +215,7 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
                                                : std::optional<dnd::Terrain>(static_cast<dnd::Terrain>(s.brush)));
             s.terrainDirty = true;
         }
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) s.stroke = false;
         if (s.terrainDirty && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             s.terrainDirty = false;
             withMapInVault(s, "Painted terrain is kept in the map's note", [](MapRouteState& st) { savePlaces(st); });

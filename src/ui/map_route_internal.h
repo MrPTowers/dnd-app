@@ -14,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -63,8 +64,10 @@ struct MapRouteState {
     struct Snapshot {
         std::vector<dnd::MapPoint> points;
         std::vector<dnd::RouteLeg> legs;
+        std::optional<dnd::TerrainGrid> terrain; // a terrain step (#485): the paint before it
     };
-    std::vector<Snapshot> undo, redo; // route edits
+    std::vector<Snapshot> undo, redo; // route edits and terrain strokes, in one history
+    bool stroke = false;              // a terrain stroke is under way (its undo step is pushed)
     int dragPoint = -1;               // waypoint being dragged
     bool panning = false;             // left-drag on empty map
     bool minimapDrag = false;         // dragging the view rectangle on the minimap
@@ -115,6 +118,8 @@ dnd::JourneyResult planCurrentJourney(MapRouteState& s);
 dnd::JourneyPosition partyPosition(MapRouteState& s, dnd::MapPoint* at);
 std::string formatDays(double hours, int days);
 void beginEdit(MapRouteState& s);
+// Call before changing the painted terrain (a stroke, a new cell size): one undo step (#485).
+void beginTerrainEdit(MapRouteState& s);
 ImVec4 colorFromHex(const std::string& hex, const ImVec4& fallback);
 std::string freeColor(const MapRouteState& s);
 std::vector<SnapPoint> snapPoints(const MapRouteState& s, bool withRoutes);

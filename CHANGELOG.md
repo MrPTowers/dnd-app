@@ -13,6 +13,7 @@ Fixes from the first rc.1 play reports.
   - The world Timeline: the entries under the party's bullet (`**Wayseekers**`, or a name matching one of the note's aliases, so a note called *Group 2* with the alias *Party 2* picks up the *Party 2* entries). Linked places count, and so do place notes (settlements, regions, nations, continents) named in plain text, like *Head to Resdayn*.
   - The continent filter keeps a party on every continent it has been to. *Group by continent* puts it in the last one the timeline mentions (else the first listed), and hovering *Player party* in its panel lists them all.
 - **Map: a *Place names* switch (#484).** For maps with the names already printed on them: turn it off and the place dots (and a Leaflet map's markers) stay, at the same size, without their labels. Hovering a dot shows its name. The switch is kept per map, in the map's note (`names: hidden`).
+- **Map: Ctrl+Z undoes terrain painting (#485).** It used to skip the paint and undo the last route change. Now each paint stroke (press to release) and each change of cell size is one step in the same undo history as the route, so Ctrl+Z goes back through them in the order you made them, and Ctrl+Y redoes. Undoing paint saves the map's note again. The last 30 paint steps can be undone.
 
 
 ## 1.0.0-rc.1 - 2026-12-13

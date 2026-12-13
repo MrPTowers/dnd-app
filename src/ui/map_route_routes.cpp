@@ -348,6 +348,7 @@ void DrawSavedRoutes(MapRouteState& s) {
         if (ImGui::IsItemDeactivatedAfterEdit() && cellEdit != shown) {
             s.brushPixels = std::max(s.brushPixels, cellEdit); // else the next stroke refines the cells again
             if (s.places.terrain.cell > 0) {
+                beginTerrainEdit(s);
                 s.places.terrain.resample(cellEdit);
                 s.terrainDirty = true; // saved on the next frame (the mouse is up)
             } else {
