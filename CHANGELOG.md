@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.25 - 2026-12-12
+
+- **The player sheet fits on one screen**, like D&D Beyond.
+  - **Wide windows:** the name and hit points are on top, then the AC, initiative, speed, proficiency and inspiration tiles beside the abilities. Below are three columns: saving throws, senses and proficiencies; skills; and the tabs (Actions, Spells, Inventory...). Each column scrolls inside itself, so the page doesn't, and each keeps its place when the sheet updates. The layout is used when there's room for it, beside the dice tray and the roll feed when they're pinned open: about 1,000 pixels wide and 600 high. Narrower windows scroll as before.
+  - **Phones:** a round menu button at the bottom right opens a grid of sections, as in D&D Beyond's app: Abilities, saves and senses; Skills; each tab; and Proficiencies and training. Only the chosen section shows under the name and hit points, and the choice is remembered. The name card is more compact there, with its buttons in one row that scrolls sideways.
+  - Printing and the Print / PDF sheet are unchanged. (#467)
+
 ## 0.55.24 - 2026-12-12
 
 - **Snapshots.** Deleting a character snapshot in the app no longer asks to confirm: the toast offers Undo (or Ctrl+Z) instead, like other deletes. The player page no longer has a Snapshots button or section. Snapshots are still taken by themselves before Manage changes and level-ups (level down uses them), and the DM still lists and restores them from the app. (#468)

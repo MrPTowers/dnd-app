@@ -476,14 +476,15 @@ function render() {
   const tabs = (own ? [['actions','Actions'], ['spells','Spells'], ['inventory','Inventory'], ['features','Features'], ['background','Background'], ['notes','Notes']]
                     : [['actions','Actions'], ['spells','Spells'], ['features','Features'], ['background','Background']]).concat(pets ? [['companions','Companions']] : []);
   const t = tabs.some(x => x[0] === tab) ? tab : 'actions';
-  h += '<div class="' + (own && !offlineNow ? '' : 'ro') + '">' + header(c, d) + numbers(c, d) + '<div class="tabs">' +
-    tabs.map(([id, label]) => '<button class="' + (t === id ? 'on' : '') + '" onclick="setTab(\'' + id + '\')">' + label + '</button>').join('') + '</div><div class="card">';
+  h += '<div class="sheet-grid ' + (own && !offlineNow ? '' : 'ro') + '" data-show="' + section + '">' + header(c, d) + numbers(c, d) + '<section class="g-main" data-sec="tab"><div class="tabs">' +
+    tabs.map(([id, label]) => '<button class="' + (t === id ? 'on' : '') + '" onclick="setTab(\'' + id + '\')">' + label + '</button>').join('') + '</div><div class="card tabcard">';
   h += t === 'actions' ? actions(c) : t === 'spells' ? spells(c, d) : t === 'inventory' ? inventory(c) :
        t === 'features' ? features(c) : t === 'companions' ? companions(c) : t === 'background' ? backgroundTab(c) : notes(c);
   if (details && !manage) h += detailsDrawer(c, d);
   const drawer = document.getElementById('drawer'), drawerTop = drawer ? drawer.scrollTop : 0;
   const app = document.getElementById('app');
-  app.innerHTML = h + '</div></div>';
+  const kept = keptScrolls(app);
+  app.innerHTML = h + '</div></section></div>' + sectionMenu(tabs, t);
   // Side panels (details, Manage spells) are drawn inside the tab's card, which is its own stacking layer: moved
   // out to the page so they cover the sheet (#344). On someone else's sheet they stay read-only ("ro").
   for (const panel of app.querySelectorAll('.card .drawer')) {
@@ -492,9 +493,11 @@ function render() {
   }
   const again = document.getElementById('drawer');
   if (again) again.scrollTop = drawerTop;
+  fitSheet();
+  restoreScrolls(app, kept);
   renderFeed(); renderDice();
 }
-function setTab(id) { tab = id; try { localStorage.setItem('tab', id); } catch (e) {} render(); }
+function setTab(id) { tab = id; tabScrollReset = true; try { localStorage.setItem('tab', id); } catch (e) {} render(); }
 
 // Report a problem (#461): a note (with an optional picture, the tab and the device) for the DM's app, which keeps it
 // in Settings > Problem reports. Not a live action: while the DM's app can't be reached, it waits in the queue.
@@ -533,3 +536,49 @@ async function sendReport(e) {
   return false;
 }
 function showReportFoot() { const f = document.getElementById('reportFoot'); if (f) f.hidden = !own; }
+
+// The sheet's layout (#467), like D&D Beyond's. Wide windows ("onescreen"): everything on one screen, the name and
+// hit points on top, then the stat tiles and abilities, then columns (saves and senses with proficiencies under
+// them, skills, the tabs) that scroll inside themselves, so the page never does. Phones ("sections"): one section
+// at a time, picked from the section menu (the button at the bottom right). Anything in between scrolls as before.
+let section = 'tab', sectionsOpen = false, tabScrollReset = false;
+try { section = localStorage.getItem('section') || section; } catch (e) {}
+const SCROLLERS = '.g-col1, .g-skills, .g-main > .tabcard';
+function keptScrolls(app) { return [...app.querySelectorAll(SCROLLERS)].map(e => e.scrollTop); }
+function restoreScrolls(app, kept) {
+  [...app.querySelectorAll(SCROLLERS)].forEach((e, i) => { if (kept[i] && !(tabScrollReset && e.classList.contains('tabcard'))) e.scrollTop = kept[i]; });
+  tabScrollReset = false;
+}
+function fitSheet() {
+  const grid = document.querySelector('.sheet-grid'), b = document.body;
+  if (!grid) { b.classList.remove('onescreen', 'sections'); return; }
+  // The room beside the dice tray and the roll feed when they're pinned open (wide windows).
+  const pinned = id => { const el = document.getElementById(id); return innerWidth >= 1200 && el ? el.offsetWidth + 16 : 0; };
+  const room = innerWidth - 44 - (b.classList.contains('feedopen') ? pinned('feed') : 0) -
+               (b.classList.contains('diceopen') && b.classList.contains('canroll') ? pinned('dice') : 0);
+  const one = room >= 980 && innerHeight >= 600;
+  b.classList.toggle('onescreen', one);
+  b.classList.toggle('sections', !one && innerWidth <= 720);
+  grid.style.height = '';
+  if (one) {
+    const rolls = document.getElementById('rolls');
+    const bar = rolls && getComputedStyle(rolls).display !== 'none' ? rolls.offsetHeight : 0;
+    grid.style.height = Math.max(420, innerHeight - (grid.getBoundingClientRect().top + scrollY) - bar - 12) + 'px';
+  }
+}
+window.addEventListener('resize', () => requestAnimationFrame(fitSheet));
+function sectionMenu(tabs, t) {
+  const items = [['abilities', '', 'Abilities, saves, senses'], ['skills', '', 'Skills']]
+    .concat(tabs.map(([id, label]) => ['tab', id, label]), [['proficiencies', '', 'Proficiencies & training']]);
+  const on = ([sec, id]) => sec === section && (sec !== 'tab' || id === t);
+  return '<button id="sectionsBtn" title="Sections" onclick="sectionsOpen = !sectionsOpen; render()">' + (sectionsOpen ? '×' : '☰') + '</button>' +
+    (sectionsOpen ? '<div id="sectionsMenu" onclick="if (event.target === this) { sectionsOpen = false; render(); }"><div class="grid">' +
+      items.map(x => '<button class="' + (on(x) ? 'on' : '') + (x[0] === 'abilities' ? ' span' : '') + '" onclick="pickSection(\'' + x[0] + '\', \'' + x[1] + '\')">' + esc(x[2]) + '</button>').join('') +
+      '</div></div>' : '');
+}
+function pickSection(sec, id) {
+  section = sec; sectionsOpen = false;
+  try { localStorage.setItem('section', sec); } catch (e) {}
+  if (id) setTab(id); else render();
+  scrollTo(0, 0);
+}

@@ -90,7 +90,7 @@ function deathSaves(ok, bad) {
 function header(c, d) {
   const initials = c.name.split(/\s+/).filter(w => /^[A-Za-z]/.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
   const pic = portraits[c.name];
-  let h = '<div class="sheethead">' + (pic ? '<img class="portrait" alt="" src="' + esc(pic) + '">' : '<div class="portrait">' + esc(initials) + '</div>') + '<div><h1>'  + esc(c.name) + '</h1>' +
+  let h = '<div class="g-name"><div class="sheethead">' + (pic ? '<img class="portrait" alt="" src="' + esc(pic) + '">' : '<div class="portrait">' + esc(initials) + '</div>') + '<div><h1>'  + esc(c.name) + '</h1>' +
     ((c.descriptions || []).length ? '<button class="nm muted" style="text-align:left" title="About the species and class" onclick="showDetails(\'about\', \'Species and class\')">' : '<div class="muted">') +
     esc([(c.classes.length > 1 ? 'Level ' + d.level + ' ' : '') + d.classLine, c.species, c.background].filter(x => x).join(' · ')) + ((c.descriptions || []).length ? '</button>' : '</div>') + '</div>' +
     (own ? '' : '<div class="tools">' + themeButton() + '</div>') +
@@ -101,11 +101,12 @@ function header(c, d) {
   if (sheet.xpLeveling) h += xpLine(c, d);
   if (own && rest) h += restPanel(c);
   if (own && lookOpen) h += lookCard(c);
+  h += '</div>'; // .g-name (#467)
   const change = c.maxHpChange || 0, max = Math.max(1, c.maxHp + change);
   // Temp HP: its own segment after the fill (the bar holds HP + temp when that's more than the max).
   const temp = Math.max(0, c.tempHp || 0), scale = Math.max(max, Math.max(0, c.hp) + temp);
   const pct = Math.max(0, Math.min(100, c.hp * 100 / scale)), tempPct = Math.min(100 - pct, temp * 100 / scale);
-  h += '<div class="card"><div class="row"><div class="grow"><span class="muted small">HIT POINTS</span><br><span style="font-size:1.6em;font-family:Georgia,serif">' +
+  h += '<div class="card g-hp"><div class="row"><div class="grow"><span class="muted small">HIT POINTS</span><br><span style="font-size:1.6em;font-family:Georgia,serif">' +
        c.hp + ' / ' + max + '</span>' +
        (change ? ' <span style="color:var(' + (change > 0 ? '--accent' : '--bad') + ')" title="A temporary change to max HP (a long rest ends it)">(' + sign(change) + ' max)</span>' : '') +
        (c.tempHp ? ' <span class="muted">+' + c.tempHp + ' temp</span>' : '') + '</div>' +
@@ -303,27 +304,28 @@ function inspirationTile(c) {
          '<div class="k info" onclick="event.stopPropagation(); showDetails(\'rule\', \'Inspiration\')">' + name + '</div><div class="v">' + D20 + '</div></div>';
 }
 function numbers(c, d) {
-  let h = '<div class="tiles">' +
+  // Named sections (#467): one screen on wide windows, one at a time on phones (the section menu).
+  let h = '<section class="g-tiles"><div class="tiles">' +
     '<div class="tile static shield" onclick="showDetails(\'rule\', \'Armor Class\')"' + (acNow(c) !== c.armorClass ? ' title="AC ' + c.armorClass + ' without effects"' : '') + '><div class="k">AC</div><div class="v">' + acNow(c) + '</div></div>' +
     '<div class="tile" onclick="check(' + d.initiative + ', \'Initiative\')"><div class="k info" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Initiative\')">Initiative</div><div class="v">' + sign(d.initiative) + '</div></div>' +
     '<div class="tile static" onclick="showDetails(\'rule\', \'Speed\')"><div class="k">Speed</div><div class="v">' + speedNow(c) + '</div><div class="s"' + (speedNow(c) !== c.speed ? ' title="Exhaustion and effects: ' + c.speed + ' ft. normally">ft. *' : '>ft.') + '</div></div>' +
     '<div class="tile static" onclick="showDetails(\'rule\', \'Proficiency Bonus\')"><div class="k">Proficiency</div><div class="v">' + sign(d.proficiency) + '</div></div>' +
-    inspirationTile(c) + '</div>';
+    inspirationTile(c) + '</div></section>';
   // While advantage or disadvantage is on (set in the Dice sidebar), a reminder that clears it.
-  h += '<h2>Abilities' + (mode ? ' <button class="badge" title="d20 rolls from the sheet use this. Click for normal rolls." onclick="setMode(0)">' +
+  h += '<section class="g-abil" data-sec="abilities"><h2>Abilities' + (mode ? ' <button class="badge" title="d20 rolls from the sheet use this. Click for normal rolls." onclick="setMode(0)">' +
        (mode === 1 ? 'Advantage' : 'Disadvantage') + ' ×</button>' : '') + '</h2><div class="tiles abil">';
   for (let i = 0; i < 6; i++)
     h += '<div class="tile" onclick="check(' + d.modifiers[i] + ', \'' + ABIL[i] + ' check\')"><div class="k info" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Ability:' + ABIL[i] + '\')">' + ABIL[i] + '</div><div class="v">' +
          sign(d.modifiers[i]) + '</div><div class="s"' + (scoresNow(c)[i] !== c.abilities[i] ? ' title="' + c.abilities[i] + ' without items and effects"' : '') + '>' + scoresNow(c)[i] + '</div></div>';
-  h += '</div><div class="card saves"><h2 style="margin-top:0">Saving throws</h2><div class="savegrid">';
+  h += '</div></section><div class="g-col1"><section class="g-saves" data-sec="abilities"><div class="card saves"><h2 style="margin-top:0">Saving throws</h2><div class="savegrid">';
   for (let i = 0; i < 6; i++)
     h += '<button class="save' + (c.saveProficient[i] ? ' p' : '') + '" onclick="saveThrow(' + i + ', ' + d.saves[i] + ')"><span class="dot"></span><span class="lbl" title="Details" onclick="event.stopPropagation(); showDetails(\'rule\', \'Save:' + ABIL[i] + '\')">' +
          ABIL[i] + '</span> <b>' + sign(d.saves[i]) + '</b></button>';
-  h += '</div>' + (c.saveNotes || []).map(n => '<div class="small" style="margin-top:4px">🛡 ' + esc(n) + '</div>').join('') + '</div>' + sensesCard(c, d) + '<h2>Skills</h2><div class="skills">';
+  h += '</div>' + (c.saveNotes || []).map(n => '<div class="small" style="margin-top:4px">🛡 ' + esc(n) + '</div>').join('') + '</div>' + sensesCard(c, d) + '</section><section class="g-profs" data-sec="proficiencies">' + proficiencies(c) + '</section></div><section class="g-skills" data-sec="skills"><h2>Skills</h2><div class="skills">';
   for (const s of d.skills)
     h += '<div class="skill' + (s.level || s.half ? ' p' : '') + '"><span><span class="mark' + (s.level === 2 ? ' e' : s.level === 1 ? ' p' : s.half ? ' h' : '') + '" title="' + (s.level === 2 ? 'Expertise' : s.level === 1 ? 'Proficient' : s.half ? 'Half proficiency' : 'Not proficient') + '"></span><span class="nm" title="Details" onclick=\'showDetails("rule", ' + esc(JSON.stringify('Skill:' + s.name)) + ')\'>' + esc(s.name) +
          '</span></span><button class="bonus" onclick=\'check(' + s.bonus + ', ' + esc(JSON.stringify(s.name)) + ')\'>' + sign(s.bonus) + '</button></div>';
-  return h + '</div>' + proficiencies(c);
+  return h + '</div></section>';
 }
 // Theme (#424): '' follows the device (Charcoal or Light), else an id from the theme library. The app fills THEMES
 // and the html[data-theme] rules in style.css from its theme table when it serves the page.
