@@ -106,6 +106,10 @@ void DrawEditor(const std::string& prepPath, std::vector<dnd::Scene>& scenes) {
     ImGui::SameLine(ImGui::GetFontSize() * 7);
     pickOrType("music", s.draft.music, musicChoices(), "a mood or track");
     ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(ICON_FA_CLOUD_RAIN "  Ambience");
+    ImGui::SameLine(ImGui::GetFontSize() * 7);
+    pickOrType("ambience", s.draft.ambience, AmbiencePresetNames(), "an ambience preset");
+    ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(ICON_FA_COINS "  Loot");
     ImGui::SameLine(ImGui::GetFontSize() * 7);
     pickOrType("loot", s.draft.loot, {"Individual CR 0-4", "Individual CR 5-10", "Hoard CR 0-4", "Hoard CR 5-10"},
@@ -158,7 +162,7 @@ void DrawRun(ToolContext& ctx, const std::string& prepPath, std::vector<dnd::Sce
     // A scene with music coming up offers it (#475), once each time it becomes the current one.
     if (const std::string key = prepPath + "#" + sc.title; s.cuedScene != key) {
         s.cuedScene = key;
-        if (!sc.done) CueSceneMusic(sc.title, sc.music);
+        if (!sc.done) CueSceneMusic(sc.title, sc.music, sc.ambience);
     }
     ImGui::BeginDisabled(s.current == 0);
     if (ui::IconButton(ICON_FA_ARROW_LEFT, "Previous scene")) --s.current;
@@ -219,6 +223,20 @@ void DrawRun(ToolContext& ctx, const std::string& prepPath, std::vector<dnd::Sce
         ImGui::SameLine();
         ImGui::TextUnformatted(
             (ICON_FA_MUSIC "  " + sc.music + (track && track->name != sc.music ? ": " + track->name : "")).c_str());
+        ImGui::PopID();
+    }
+    if (!sc.ambience.empty()) { // #476
+        ImGui::PushID("ambience");
+        const auto names = AmbiencePresetNames();
+        const bool found = std::any_of(names.begin(), names.end(), [&](const std::string& n) {
+            return dnd::toLower(n) == dnd::toLower(sc.ambience);
+        });
+        ImGui::BeginDisabled(!found);
+        if (ui::SmallIconButton(ICON_FA_PLAY, "##play")) StartAmbiencePreset(sc.ambience);
+        ImGui::EndDisabled();
+        ui::Tooltip(found ? "Fade this ambience in on this PC" : "No ambience preset has this name (Music tab)");
+        ImGui::SameLine();
+        ImGui::TextUnformatted((ICON_FA_CLOUD_RAIN "  " + sc.ambience).c_str());
         ImGui::PopID();
     }
     if (!sc.loot.empty()) {
@@ -293,12 +311,13 @@ void DrawCurrentScene(const std::string& prepPath) {
     ImGui::TextColored(p.accent, "%s", scenes[at].title.c_str());
     std::string line;
     if (!scenes[at].encounter.empty()) line += ICON_FA_KHANDA " " + scenes[at].encounter + "   ";
-    if (!scenes[at].music.empty()) line += ICON_FA_MUSIC " " + scenes[at].music;
+    if (!scenes[at].music.empty()) line += ICON_FA_MUSIC " " + scenes[at].music + "   ";
+    if (!scenes[at].ambience.empty()) line += ICON_FA_CLOUD_RAIN " " + scenes[at].ambience;
     if (!line.empty()) ImGui::TextColored(p.textMuted, "%s", line.c_str());
     if (ui::Button(at + 1 < scenes.size() ? ICON_FA_CHECK "  Done, next scene" : ICON_FA_CHECK "  Done")) {
         scenes[at].done = true;
         if (saveScenes(prepPath, scenes) && at + 1 < scenes.size())
-            CueSceneMusic(scenes[at + 1].title, scenes[at + 1].music); // the next scene's music (#475)
+            CueSceneMusic(scenes[at + 1].title, scenes[at + 1].music, scenes[at + 1].ambience); // (#475, #476)
     }
     ui::Tooltip("Marks it played (Status: done in the Session Prep note)");
 }
@@ -366,6 +385,7 @@ void DrawSessionScenes(ToolContext& ctx, const std::string& prepPath) {
         if (open) {
             if (!sc.encounter.empty()) ImGui::TextColored(p.accent, ICON_FA_KHANDA "  %s", sc.encounter.c_str());
             if (!sc.music.empty()) ImGui::TextColored(p.accent, ICON_FA_MUSIC "  %s", sc.music.c_str());
+            if (!sc.ambience.empty()) ImGui::TextColored(p.accent, ICON_FA_CLOUD_RAIN "  %s", sc.ambience.c_str());
             if (!sc.loot.empty()) ImGui::TextColored(p.accent, ICON_FA_COINS "  %s", sc.loot.c_str());
             if (!sc.notes.empty()) {
                 MarkdownContext md;

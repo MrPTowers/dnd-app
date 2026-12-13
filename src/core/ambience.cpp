@@ -5,6 +5,7 @@
 #include <miniaudio.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <map>
 #include <system_error>
@@ -49,6 +50,130 @@ std::vector<AmbientSound> listAmbientSounds(const std::string& vaultRoot) {
     return out;
 }
 
+// ---- Presets ---------------------------------------------------------------------------------------------------
+
+namespace {
+std::vector<std::string> splitLines(const std::string& text) {
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        std::size_t end = text.find('\n', start);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(start, end - start);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        lines.push_back(std::move(line));
+        start = end + 1;
+    }
+    return lines;
+}
+bool headingLine(const std::string& line, std::string* title) {
+    std::size_t level = 0;
+    while (level < line.size() && line[level] == '#') ++level;
+    if (level == 0 || level > 6 || level >= line.size() || line[level] != ' ') return false;
+    *title = trim(line.substr(level + 1));
+    return !title->empty();
+}
+std::string volumeText(float volume) { return std::to_string(static_cast<int>(volume * 100.0f + 0.5f)) + "%"; }
+} // namespace
+
+std::vector<AmbiencePreset> parseAmbiencePresets(const std::string& markdown) {
+    std::vector<AmbiencePreset> out;
+    AmbiencePreset* current = nullptr;
+    bool inFrontMatter = false;
+    int lineNo = 0;
+    for (const std::string& raw : splitLines(markdown)) {
+        const std::string line = trim(raw);
+        if (lineNo++ == 0 && line == "---") {
+            inFrontMatter = true;
+            continue;
+        }
+        if (inFrontMatter) {
+            if (line == "---") inFrontMatter = false;
+            continue;
+        }
+        std::string title;
+        if (headingLine(line, &title)) {
+            out.push_back({title, {}});
+            current = &out.back();
+            continue;
+        }
+        if (!current || line.size() < 2 || (line[0] != '-' && line[0] != '*') || line[1] != ' ') continue;
+        std::string item = trim(line.substr(2));
+        AmbienceLayer layer;
+        if (const auto colon = item.rfind(':'); colon != std::string::npos) {
+            std::string v = trim(item.substr(colon + 1));
+            if (!v.empty() && v.back() == '%') v.pop_back();
+            char* end = nullptr;
+            const double percent = std::strtod(v.c_str(), &end);
+            if (!v.empty() && end && *end == '\0') {
+                layer.volume = std::clamp(static_cast<float>(percent) / 100.0f, 0.0f, 1.0f);
+                item = trim(item.substr(0, colon));
+            }
+        }
+        if (item.empty()) continue;
+        layer.sound = item;
+        current->layers.push_back(std::move(layer));
+    }
+    out.erase(std::remove_if(out.begin(), out.end(), [](const AmbiencePreset& p) { return p.layers.empty(); }),
+              out.end());
+    return out;
+}
+
+std::string withAmbiencePresets(const std::string& markdown, const std::vector<AmbiencePreset>& presets) {
+    // Keep everything before the first heading (past the front matter).
+    std::string head;
+    bool inFrontMatter = false;
+    int lineNo = 0;
+    for (const std::string& raw : splitLines(markdown)) {
+        const std::string line = trim(raw);
+        std::string title;
+        if (lineNo++ == 0 && line == "---")
+            inFrontMatter = true;
+        else if (inFrontMatter && line == "---")
+            inFrontMatter = false;
+        else if (!inFrontMatter && headingLine(line, &title))
+            break;
+        head.append(raw).append("\n");
+    }
+    if (trim(head).empty())
+        head = "Ambience presets for the Music tab: a heading per preset, a line per sound from the Audio folder with "
+               "its volume.\n";
+    while (head.size() >= 2 && head.compare(head.size() - 2, 2, "\n\n") == 0) head.pop_back();
+    std::string out = head;
+    for (const auto& p : presets) {
+        out.append("\n# ").append(p.name).append("\n");
+        for (const auto& l : p.layers)
+            out.append("- ").append(l.sound).append(": ").append(volumeText(l.volume)).append("\n");
+    }
+    return out;
+}
+
+std::string ambienceSoundKey(const AmbientSound& sound) {
+    const auto dot = sound.relative.rfind('.');
+    return dot == std::string::npos ? sound.relative : sound.relative.substr(0, dot);
+}
+
+int findAmbientSound(const std::vector<AmbientSound>& sounds, const std::string& ref) {
+    const std::string want = toLower(trim(ref));
+    int byName = -1, nameCount = 0;
+    for (std::size_t i = 0; i < sounds.size(); ++i) {
+        if (toLower(ambienceSoundKey(sounds[i])) == want || toLower(sounds[i].relative) == want)
+            return static_cast<int>(i);
+        if (toLower(sounds[i].name) == want) {
+            byName = static_cast<int>(i);
+            ++nameCount;
+        }
+    }
+    return nameCount == 1 ? byName : -1;
+}
+
+const AmbiencePreset* findAmbiencePreset(const std::vector<AmbiencePreset>& presets, const std::string& name) {
+    const std::string want = toLower(trim(name));
+    for (const auto& p : presets)
+        if (toLower(p.name) == want) return &p;
+    return nullptr;
+}
+
 // ---- The mixer -------------------------------------------------------------------------------------------------
 
 namespace {
@@ -57,6 +182,8 @@ struct Voice {
     float volume = 1.0f;
     bool loop = true;
     bool stopping = false;
+    float glideFrom = 0.0f; // a volume glide (#476): from this to `volume`
+    ma_uint64 glideStart = 0, glideEnd = 0;
     ma_uint64 stopAt = 0; // engine time (frames) when a fade-out is over
 };
 } // namespace
@@ -188,11 +315,31 @@ std::vector<std::string> AudioMixer::playingPaths() const {
     return out;
 }
 
-void AudioMixer::setVolume(const std::string& path, float volume) {
+void AudioMixer::setVolume(const std::string& path, float volume) { glideVolume(path, volume, 0.0f); }
+
+void AudioMixer::glideVolume(const std::string& path, float volume, float seconds) {
     const auto it = impl_->loops.find(path);
     if (it == impl_->loops.end() || !it->second.sound) return;
-    it->second.volume = std::clamp(volume, 0.0f, 1.0f);
-    ma_sound_set_volume(it->second.sound.get(), it->second.volume);
+    Voice& v = it->second;
+    v.glideFrom = ma_sound_get_volume(v.sound.get());
+    v.volume = std::clamp(volume, 0.0f, 1.0f);
+    v.glideStart = impl_->now();
+    v.glideEnd = v.glideStart + impl_->frames(seconds);
+    if (v.glideEnd == v.glideStart) ma_sound_set_volume(v.sound.get(), v.volume);
+}
+
+std::vector<std::string> AudioMixer::crossfadeTo(const std::vector<std::pair<std::string, float>>& mix, float seconds) {
+    std::vector<std::string> failed;
+    for (const auto& path : playingPaths())
+        if (std::none_of(mix.begin(), mix.end(), [&](const auto& m) { return m.first == path; })) stop(path, seconds);
+    for (const auto& [path, volume] : mix) {
+        if (playing(path)) {
+            glideVolume(path, volume, seconds);
+        } else if (!start(path, volume, seconds)) {
+            failed.push_back(path);
+        }
+    }
+    return failed;
 }
 
 float AudioMixer::volume(const std::string& path) const {
@@ -225,6 +372,14 @@ bool AudioMixer::playOnce(const std::string& path, float volume) {
 void AudioMixer::update() {
     if (!impl_->ok) return;
     const ma_uint64 now = impl_->now();
+    for (auto& [path, v] : impl_->loops) { // volume glides
+        if (!v.sound || v.glideEnd <= v.glideStart) continue;
+        const float t = now >= v.glideEnd
+                            ? 1.0f
+                            : static_cast<float>(now - v.glideStart) / static_cast<float>(v.glideEnd - v.glideStart);
+        ma_sound_set_volume(v.sound.get(), v.glideFrom + (v.volume - v.glideFrom) * t);
+        if (t >= 1.0f) v.glideEnd = v.glideStart;
+    }
     for (auto it = impl_->loops.begin(); it != impl_->loops.end();) {
         if (it->second.stopping && now >= it->second.stopAt) Impl::release(it->second);
         it = it->second.sound ? std::next(it) : impl_->loops.erase(it);

@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.37 - 2026-12-13
+
+- **Music: ambience presets, linked to scenes.** Save the sounds playing, with their volumes, as a named preset ("Stormy harbor" = rain 60% + wind 35%), and bring the whole mix back in one click.
+  - **On the Music tab:** a Presets row sits under the master volume. Click a preset to crossfade to it: sounds not in it fade out, its sounds fade in, and sounds in both glide to the new volume over 2 seconds. The preset matching what's playing is highlighted. **Save mix...** saves what's playing (an existing name replaces that preset); right-click a preset to update it with what's playing, or to delete it (with Undo).
+  - **Kept in the vault:** presets live in an "Ambience Presets" note beside the Music note, so they sync with Obsidian and can be edited there. Each preset is a heading with one line per sound and its volume (`- Weather/rain: 60%`). Sounds are named by their path under the Audio folder without the extension, or by the file name alone when only one file has it. Writing the note keeps whatever comes before the first heading.
+  - **In scenes:** a Session Prep scene can name a preset on its own `Ambience:` line, next to `Music:`, so a scene can have both. The scene editor offers the presets, and Run mode shows the preset with a play button. When a scene starts, its notice offers the music and the ambience in one click ("Copy one + ambience", or "Fade it in" when there's only ambience). Home shows the current scene's preset too. A preset sound missing from the Audio folder is named in a notice; the rest still play. (#476)
+
 ## 0.55.36 - 2026-12-13
 
 - **Music: an ambience mixer for sound files in your vault.** Put sound files (wav, mp3, flac or ogg) in an `Audio` folder in your vault, and the Music tab shows them in an Ambience section above the tracks. Subfolders become groups (`Audio/Weather/rain.ogg` is "rain" under Weather). Files right in `Audio` are under "Ambience", and `Audio/Stingers` is kept for the one-shot sounds still to come.

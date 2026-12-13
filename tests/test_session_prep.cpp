@@ -40,12 +40,13 @@ TEST(session_prep_pins_in_properties) {
 TEST(session_scenes_parse_and_write) {
     const std::string note =
         "---\ntags:\n  - prep\n---\n# Session 3\nOld stuff.\n\n# Session 4\nTonight: the bridge.\n\n"
-        "## Scene: The bridge\nStatus: done\nEncounter: [[Bridge trolls]]\nMusic: Tense\n"
+        "## Scene: The bridge\nStatus: done\nEncounter: [[Bridge trolls]]\nMusic: Tense\nAmbience: Stormy harbor\n"
         "The trolls want a toll. [[Alfonse]] watches.\n\n## Scene: Arcas\n- **Loot:** Hoard CR 5-10\n"
         "Market day.\n\n## Hooks\n- [ ] Ask about the cult\n";
     const auto scenes = dnd::parseScenes(note);
     CHECK(scenes.size() == 2);
     CHECK(scenes[0].title == "The bridge" && scenes[0].done && scenes[0].encounter == "Bridge trolls");
+    CHECK(scenes[0].ambience == "Stormy harbor" && scenes[1].ambience.empty()); // #476
     CHECK(scenes[0].music == "Tense" && scenes[0].notes == "The trolls want a toll. [[Alfonse]] watches.");
     CHECK(scenes[1].title == "Arcas" && !scenes[1].done && scenes[1].loot == "Hoard CR 5-10");
     CHECK(scenes[1].notes == "Market day.");

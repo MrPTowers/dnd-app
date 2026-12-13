@@ -594,7 +594,7 @@ void sendFromMood(const std::string& moodKey) {
     Toast("That mood isn't in the Music note any more", ToastKind::Warning);
 }
 
-const char* sendLabel(bool oneTrack) {
+std::string sendLabel(bool oneTrack) {
     if (nowPlaying().played) return oneTrack ? "Play it" : "Play one";
     return oneTrack ? "Copy it" : "Copy one";
 }
@@ -639,26 +639,47 @@ void TickMusicCues() {
             offerMood("Combat started", s.moods[static_cast<std::size_t>(battle)]);
 }
 
-void CueSceneMusic(const std::string& sceneTitle, const std::string& music) {
-    if (dnd::trim(music).empty() || !vaultStore().ready()) return;
+void CueSceneMusic(const std::string& sceneTitle, const std::string& music, const std::string& ambience) {
+    if (!vaultStore().ready()) return;
     MusicState& s = state();
     load(s);
-    const dnd::MusicCue cue = dnd::findMusicCue(s.tracks, s.moods, music);
+    // What the scene names: a track or a mood from the Music note, and an ambience preset (#476). One toast, one
+    // click for both.
+    const dnd::MusicCue cue = dnd::trim(music).empty() ? dnd::MusicCue{} : dnd::findMusicCue(s.tracks, s.moods, music);
+    std::string preset;
+    for (const auto& name : AmbiencePresetNames())
+        if (dnd::toLower(name) == dnd::toLower(dnd::trim(ambience))) preset = name;
+    std::string what, label;
+    std::function<void()> sendMusic;
     if (cue.track >= 0) {
-        const dnd::MusicTrack& t = s.tracks[static_cast<std::size_t>(cue.track)];
-        const std::string name = t.name;
-        Toast(
-            ICON_FA_MUSIC "  " + sceneTitle + ": " + name + "?", ToastKind::Info,
-            [name] {
-                MusicState& st = state();
-                load(st);
-                for (std::size_t i = 0; i < st.tracks.size(); ++i)
-                    if (st.tracks[i].name == name) return sendTrack(st, i, moodOf(st, name));
-            },
-            sendLabel(true));
+        const std::string name = s.tracks[static_cast<std::size_t>(cue.track)].name;
+        what = name;
+        label = sendLabel(true);
+        sendMusic = [name] {
+            MusicState& st = state();
+            load(st);
+            for (std::size_t i = 0; i < st.tracks.size(); ++i)
+                if (st.tracks[i].name == name) return sendTrack(st, i, moodOf(st, name));
+        };
     } else if (cue.mood >= 0) {
-        offerMood(sceneTitle, s.moods[static_cast<std::size_t>(cue.mood)]);
+        const std::string key = dnd::musicMoodKey(s.moods[static_cast<std::size_t>(cue.mood)]);
+        what = key;
+        label = sendLabel(false);
+        sendMusic = [key] { sendFromMood(key); };
     }
+    if (!sendMusic && preset.empty()) return;
+    if (!preset.empty()) {
+        what += (what.empty() ? "" : " + ") + preset + " ambience";
+        label = sendMusic ? label + " + ambience" : "Fade it in";
+    }
+    Toast(
+        std::string(sendMusic ? ICON_FA_MUSIC "  " : ICON_FA_CLOUD_RAIN "  ") + sceneTitle + ": " + what + "?",
+        ToastKind::Info,
+        [sendMusic, preset] {
+            if (sendMusic) sendMusic();
+            if (!preset.empty()) StartAmbiencePreset(preset);
+        },
+        label);
 }
 
 void ShowNowPlayingForScreenshot(const std::string& trackName) {

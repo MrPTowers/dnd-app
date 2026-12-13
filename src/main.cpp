@@ -19,7 +19,8 @@
 //   --keep-settings          screenshots: keep the seeded settings.conf (otherwise the defaults are used)
 //   --switch-campaign <dir>  screenshots: switch to this campaign folder; repeat for more, one every 40 frames
 //   --now-playing <track>    screenshots: show this Music note track in the status bar's Now playing (#472)
-//   --ambience <name>        screenshots: start this sound from the vault's Audio folder (#338); repeatable
+//   --ambience <name>        screenshots: start this sound from the vault's Audio folder (#338), or this ambience
+//                            preset (#476); repeatable
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
