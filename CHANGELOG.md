@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.0-rc.2 - 2026-12-13
+
+Fixes from the first rc.1 play reports.
+
+- **Music: the Mood picker in Add track is never empty (#481).** It used to list only the moods of the group already typed, so with Group blank it showed nothing. Now, with no group (or a new one), it lists every mood as *Group › Mood*, and picking one fills in both.
+
 ## 1.0.0-rc.1 - 2026-12-13
 
 Release candidate 1 for **DnD Toolbox 1.0** (#465). The features are frozen: from here until 1.0.0 only fixes go in.
