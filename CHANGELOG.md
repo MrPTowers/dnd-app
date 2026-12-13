@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.56.0 - 2026-12-13
+
+Release: **Music** (#478).
+- Search every track, list all tracks when no mood is open, and reopen the last mood (#474).
+- Click a track to copy the bot command with its link (the command is set in Settings); ▶ plays it on this PC (#473).
+- Now playing in the status bar, with Next, Shuffle and Clear (#472).
+- Combat, a legendary foe and a scene starting each offer the right mood in one click; nothing plays on its own (#475).
+- An ambience mixer for the vault's Audio folder: several loops with their own volumes, fades and a master volume (#338).
+- Ambience presets in a vault note, crossfaded in one click and named by Session Prep scenes on an `Ambience:` line (#476).
+- Stingers from Audio/Stingers play once over the ambience, with their own volume (#477).
+
 ## 0.55.38 - 2026-12-13
 
 - **Music: stingers, one-shot sounds over the ambience.** Sound files in the vault's `Audio/Stingers` folder (thunder, a door slam, a dragon roar) show as a row of buttons in the Ambience section, under the presets. Each plays once, on top of whatever loops are playing, and its button lights up for a moment. Several can overlap.
