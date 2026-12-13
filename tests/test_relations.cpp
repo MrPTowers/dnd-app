@@ -108,7 +108,8 @@ TEST(relations_continents_and_parties) {
     put("NPCs/Tengenmar/Bram.md", "---\ntags:\n  - npc\nlocation: \"[[Annabar]]\"\n---\n");
     put("NPCs/Misc/Nobody.md", "---\ntags:\n  - npc\n---\n");
     put("PCs/Leif.md", "---\ntags:\n  - pc\n---\n");
-    put("Parties/Wayseekers.md", "---\ntags:\n  - group\n---\n## Members\n- [[Leif]]\n");
+    put("Parties/Wayseekers.md", "---\ntags:\n  - group\n  - party\n---\n## Members\n- [[Leif]]\n");
+    put("Parties/Party 2.md", "---\ntags:\n  - Party\n---\n## Members\n- [[Bram]]\n"); // said outright: counts
     put("Parties/Tombseekers.md", "---\ntags:\n  - group\n---\n## Members\n- [[Bram]]\n## Allies\n- [[Leif]]\n");
     put("Places/Tegenmar/Groups/Circle.md", "---\ntags:\n  - group\n---\n## Members\n- [[Bram]]\n- [[Nobody]]\n"
                                             "- [[Leif]]\n");
@@ -120,9 +121,10 @@ TEST(relations_continents_and_parties) {
     CHECK(dnd::continentOf(vault, *note("Places/Tegenmar/Groups/Thieves Guild.md"), continents) == "Tegenmar");
     CHECK(dnd::continentOf(vault, *note("NPCs/Tengenmar/Bram.md"), continents) == "Tegenmar"); // via its location
     CHECK(dnd::continentOf(vault, *note("NPCs/Misc/Nobody.md"), continents).empty());
-    CHECK(dnd::isPlayerParty(vault, *note("Parties/Wayseekers.md")));
-    CHECK(!dnd::isPlayerParty(vault, *note("Parties/Tombseekers.md")));           // its PC is outside Members
-    CHECK(!dnd::isPlayerParty(vault, *note("Places/Tegenmar/Groups/Circle.md"))); // one PC among NPCs
+    CHECK(dnd::isPlayerParty(*note("Parties/Wayseekers.md")));
+    CHECK(dnd::isPlayerParty(*note("Parties/Party 2.md")));
+    CHECK(!dnd::isPlayerParty(*note("Parties/Tombseekers.md")));           // no #party tag
+    CHECK(!dnd::isPlayerParty(*note("Places/Tegenmar/Groups/Circle.md"))); // a PC among its members isn't enough (#482)
     fs::remove_all(root);
 }
 

@@ -72,8 +72,8 @@ std::vector<std::string> landmassNames(const VaultIndex& index);
 // The continent a note belongs to: a folder on its path named like a continent ("Places/Tegenmar/Groups"), else the
 // continent of the note its `location` property links to ("[[Annabar]]"). "" when neither says.
 std::string continentOf(const VaultIndex& index, const VaultNote& note, const std::vector<std::string>& continents);
-// A player party (#443): a group note whose Members section lists player characters (notes tagged #pc) for at least
-// half of its member links.
-bool isPlayerParty(const VaultIndex& index, const VaultNote& note);
+// A player party (#482): a note tagged #party (or #party/...). Said outright: guessing from the members made a group
+// with one PC among two members a party.
+bool isPlayerParty(const VaultNote& note);
 
 } // namespace dnd

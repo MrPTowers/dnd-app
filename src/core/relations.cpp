@@ -539,41 +539,12 @@ std::string continentOf(const VaultIndex& index, const VaultNote& note, const st
     return continentFromFolder(place->folder, continents);
 }
 
-bool isPlayerParty(const VaultIndex& index, const VaultNote& note) {
-    const auto text = index.text(note.path);
-    if (!text) return false;
-    // The Members section: from a heading with "member" in it to the next heading at its level or above.
-    std::string members;
-    int level = 0;
-    std::size_t start = 0;
-    while (start < text->size()) {
-        std::size_t end = text->find('\n', start);
-        if (end == std::string::npos) end = text->size();
-        const std::string line = trim(text->substr(start, end - start));
-        start = end + 1;
-        const std::size_t hashes = line.find_first_not_of('#');
-        const bool heading = !line.empty() && line[0] == '#' && hashes != std::string::npos && line[hashes] == ' ';
-        if (heading) {
-            const int l = static_cast<int>(hashes);
-            if (level > 0 && l <= level) break;
-            if (level == 0 && containsIgnoreCase(line, "member")) level = l;
-            continue;
-        }
-        if (level > 0) members += line + "\n";
+bool isPlayerParty(const VaultNote& note) {
+    for (const auto& t : note.tags) {
+        const std::string tag = toLower(t);
+        if (tag == "party" || tag.rfind("party/", 0) == 0) return true;
     }
-    int pcs = 0, all = 0;
-    for (const auto& link : parseWikiLinks(members)) {
-        const VaultNote* target = index.resolve(link.target, note.path);
-        if (target == &note) continue;
-        ++all; // a member without a note yet still counts, as someone who isn't a PC
-        if (!target) continue;
-        for (const auto& t : target->tags)
-            if (toLower(t) == "pc") {
-                ++pcs;
-                break;
-            }
-    }
-    return pcs > 0 && pcs * 2 >= all;
+    return false;
 }
 
 } // namespace dnd
