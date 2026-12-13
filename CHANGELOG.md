@@ -2,6 +2,17 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.28 - 2026-12-12
+
+- **Six themes for the classic elements**, in the app (Settings > Appearance and the command palette) and on the player page (the Aa panel and each character's Look):
+  - **Fire:** ember-black with a bright red-orange accent (redder and hotter than Ember).
+  - **Water:** deep ocean blue with a bright water-blue accent.
+  - **Earth:** dark loam with a moss-green accent. Gold on brown was too close to Warm dark and Dark fantasy.
+  - **Air:** a light sky theme, pale blue-white with a cornflower accent.
+  - **Holy light:** a light theme in warm white and gold.
+  - **Deep shadow:** near-black violet with a pale, wan blue accent (Shadow stays the neutral gray one).
+  - "Light" and "Shadow" were already theme names, so the light and shadow elements are called Holy light and Deep shadow. Every theme passes the same contrast checks as the others. (#470)
+
 ## 0.55.27 - 2026-12-12
 
 - **Security review of player links, network sharing and the online copy** before 1.0. The findings and what was done about each are listed on the issue. What changed:
