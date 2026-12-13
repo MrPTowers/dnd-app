@@ -579,6 +579,7 @@ PartyContinents partyContinents(const VaultIndex& index, const VaultNote& party,
         // Places named in plain text count too (timelines are often written without links): the titles of notes kept
         // under a continent's folder or tagged as places, matched as whole words, longest first.
         std::vector<std::pair<std::string, std::string>> places; // lower-case title, continent
+        places.reserve(continents.size());
         for (const auto& c : continents) places.emplace_back(toLower(c), c);
         for (const auto& n : index.notes()) {
             if (n.title.size() < 4 || &n == &party) continue;
@@ -611,6 +612,7 @@ PartyContinents partyContinents(const VaultIndex& index, const VaultNote& party,
                 }
             std::sort(hits.begin(), hits.end());
             std::vector<std::string> out;
+            out.reserve(hits.size());
             for (auto& h : hits) out.push_back(std::move(h.second));
             return out;
         };
