@@ -106,3 +106,61 @@ TEST(ambience_mixer) {
     CHECK(mixer.loadedCount() == 0 && mixer.playingPaths().empty());
     fs::remove_all(dir);
 }
+
+TEST(ambience_presets) { // #476
+    const std::string note =
+        "---\ntags:\n  - utility\n---\nMy mixes.\n\n# Stormy harbor\n- Weather/rain: 60%\n"
+        "- Sea/waves: 40\n* gulls\nSome words.\n\n## Empty one\n\n### Crypt\n- Dungeon/drips: 150%\n";
+    const auto presets = dnd::parseAmbiencePresets(note);
+    CHECK(presets.size() == 2);
+    CHECK(presets.size() == 2 && presets[0].name == "Stormy harbor" && presets[0].layers.size() == 3);
+    CHECK(presets.size() == 2 && presets[0].layers[0].sound == "Weather/rain" && presets[0].layers[0].volume > 0.59f &&
+          presets[0].layers[0].volume < 0.61f);
+    CHECK(presets.size() == 2 && presets[0].layers[1].volume > 0.39f && presets[0].layers[1].volume < 0.41f);
+    CHECK(presets.size() == 2 && presets[0].layers[2].sound == "gulls" && presets[0].layers[2].volume > 0.59f);
+    CHECK(presets.size() == 2 && presets[1].name == "Crypt" && presets[1].layers[0].volume == 1.0f);
+
+    // Writing keeps what's before the first heading and reads back the same.
+    const std::string out = dnd::withAmbiencePresets(note, presets);
+    CHECK(out.rfind("---\ntags:\n  - utility\n---\nMy mixes.\n\n# Stormy harbor\n- Weather/rain: 60%\n", 0) == 0);
+    CHECK(out.find("- gulls: 60%") != std::string::npos && out.find("Some words.") == std::string::npos);
+    CHECK(dnd::parseAmbiencePresets(out) == presets);
+    CHECK(dnd::withAmbiencePresets(out, presets) == out); // stable
+    const std::string fresh = dnd::withAmbiencePresets("", {{"Camp", {{"fire", 0.5f}}}});
+    CHECK(fresh.find("Ambience presets") == 0 && fresh.find("\n# Camp\n- fire: 50%\n") != std::string::npos);
+    CHECK(dnd::findAmbiencePreset(presets, " stormy HARBOR") == &presets[0]);
+    CHECK(dnd::findAmbiencePreset(presets, "Storm") == nullptr);
+
+    std::vector<dnd::AmbientSound> sounds(3);
+    sounds[0].relative = "Weather/rain.ogg";
+    sounds[0].name = "rain";
+    sounds[1].relative = "Tavern/fire.wav";
+    sounds[1].name = "fire";
+    sounds[2].relative = "Camp/fire.mp3";
+    sounds[2].name = "fire";
+    CHECK(dnd::ambienceSoundKey(sounds[0]) == "Weather/rain");
+    CHECK(dnd::findAmbientSound(sounds, "weather/RAIN") == 0);
+    CHECK(dnd::findAmbientSound(sounds, "rain") == 0);  // the only "rain"
+    CHECK(dnd::findAmbientSound(sounds, "fire") == -1); // two of them: needs the folder
+    CHECK(dnd::findAmbientSound(sounds, "Camp/fire") == 2);
+    CHECK(dnd::findAmbientSound(sounds, "Camp/fire.mp3") == 2);
+    CHECK(dnd::findAmbientSound(sounds, "thunder") == -1);
+}
+
+TEST(ambience_crossfade) { // #476
+    const fs::path dir = fs::temp_directory_path() / "dnd_ambience_crossfade";
+    fs::remove_all(dir);
+    for (const char* n : {"rain", "waves", "fire"}) writeWav(dir / (std::string(n) + ".wav"), 0.3);
+    const auto p = [&](const char* n) { return (dir / (std::string(n) + ".wav")).u8string(); };
+    dnd::AudioMixer mixer(false);
+    CHECK(mixer.start(p("rain"), 0.6f, 0) && mixer.start(p("fire"), 0.5f, 0));
+    const auto failed = mixer.crossfadeTo({{p("rain"), 0.2f}, {p("waves"), 0.4f}, {p("missing"), 0.4f}}, 1.0f);
+    CHECK(failed.size() == 1 && failed[0] == p("missing"));
+    CHECK(mixer.playing(p("rain")) && mixer.playing(p("waves")) && !mixer.playing(p("fire")));
+    CHECK(mixer.volume(p("rain")) > 0.19f && mixer.volume(p("rain")) < 0.21f); // the target
+    mixer.render(1.2f);
+    mixer.update();
+    CHECK(mixer.loadedCount() == 2); // the fire faded out and was let go
+    CHECK(mixer.playingPaths().size() == 2);
+    fs::remove_all(dir);
+}

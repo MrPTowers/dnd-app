@@ -40,16 +40,17 @@ std::string serializePins(const std::vector<SessionPin>& pins);
 //   Status: done            (played)
 //   Encounter: Bridge trolls (a saved encounter)
 //   Music: Tense            (a music playlist or track)
+//   Ambience: Stormy harbor (a local ambience preset, #476)
 //   Loot: Hoard CR 5-10     (free text: what to roll or hand out)
 //   The trolls want a toll. [[Alfonse Vesper]] watches from the bank.
 struct Scene {
     std::string title;
-    std::string encounter, music, loot;
+    std::string encounter, music, ambience, loot;
     std::string notes; // the rest, as written ([[links]] are its NPCs, places and handouts)
     bool done = false;
     bool operator==(const Scene& o) const {
-        return title == o.title && encounter == o.encounter && music == o.music && loot == o.loot && notes == o.notes &&
-               done == o.done;
+        return title == o.title && encounter == o.encounter && music == o.music && ambience == o.ambience &&
+               loot == o.loot && notes == o.notes && done == o.done;
     }
 };
 

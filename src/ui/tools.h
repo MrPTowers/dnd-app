@@ -159,16 +159,20 @@ void PlayMusicTrack(const std::string& name, const std::string& url);
 // The status bar's Now playing (#472): the last track sent and its mood, with Next, Shuffle and Clear (which repeat
 // the way it was sent: copied or played). Draws nothing before a track is sent; NowPlayingActive says whether it will.
 // Music cues (#475): a toast offers the right mood in one click (never plays on its own). TickMusicCues runs each
-// frame (combat started, a legendary creature in the fight); CueSceneMusic when a scene with music starts.
+// frame (combat started, a legendary creature in the fight); CueSceneMusic when a scene with music or an ambience
+// preset (#476) starts.
 void TickMusicCues();
-void CueSceneMusic(const std::string& sceneTitle, const std::string& music);
+void CueSceneMusic(const std::string& sceneTitle, const std::string& music, const std::string& ambience = "");
 bool NowPlayingActive();
 // Local ambience (#338, music_ambience.cpp): the Music tab's mixer over the vault's Audio/ folder.
 void DrawAmbienceSection(float width);
-void TickAmbience();                     // each frame: lets go of sounds that faded out
-int AmbienceLayersPlaying();             // loops playing now
-std::string AmbienceSummary();           // their names, "rain, crowd"
-void StopAmbience();                     // fades them all out
+void TickAmbience();           // each frame: lets go of sounds that faded out
+int AmbienceLayersPlaying();   // loops playing now
+std::string AmbienceSummary(); // their names, "rain, crowd"
+void StopAmbience();           // fades them all out
+// Ambience presets (#476), from the vault's "Ambience Presets" note. Starting one crossfades to it.
+std::vector<std::string> AmbiencePresetNames();
+bool StartAmbiencePreset(const std::string& name);
 void DrawAmbienceStatus(float maxWidth); // status bar: the loops playing, with Stop (nothing when none)
 void StartAmbienceForScreenshot(const std::string& name);       // --ambience: start the sound with this name
 void ShowNowPlayingForScreenshot(const std::string& trackName); // --now-playing: as if copied, without the clipboard

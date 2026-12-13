@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dnd {
@@ -24,6 +25,40 @@ struct AmbientSound {
 // skipped. Empty when there's no such folder.
 std::vector<AmbientSound> listAmbientSounds(const std::string& vaultRoot);
 bool isAudioFile(const std::string& path);
+
+// ---- Presets (#476) ----------------------------------------------------------------------------------------------
+// Named mixes, kept in their own note beside the Music note ("Ambience Presets.md"): a heading per preset, a bullet
+// per sound with its volume. Sounds are named by their path under Audio/ without the extension:
+//
+//   # Stormy harbor
+//   - Weather/rain: 60%
+//   - Sea/waves: 40%
+
+inline constexpr const char* kAmbiencePresetsNote = "Ambience Presets";
+
+struct AmbienceLayer {
+    std::string sound; // "Weather/rain"
+    float volume = 0.6f;
+    bool operator==(const AmbienceLayer& o) const { return sound == o.sound && volume == o.volume; }
+};
+struct AmbiencePreset {
+    std::string name;
+    std::vector<AmbienceLayer> layers;
+    bool operator==(const AmbiencePreset& o) const { return name == o.name && layers == o.layers; }
+};
+
+// Presets in note order. Any heading level names one; bullets "sound: N%" (or "sound" alone: 60%) are its layers;
+// other lines are ignored. Presets without layers are skipped.
+std::vector<AmbiencePreset> parseAmbiencePresets(const std::string& markdown);
+// The note with its presets replaced by `presets`; what comes before the first heading (front matter, an
+// explanation) is kept. An empty note gets a short explanation first.
+std::string withAmbiencePresets(const std::string& markdown, const std::vector<AmbiencePreset>& presets);
+// A sound's name in a preset: its path under Audio/ without the extension ("Weather/rain").
+std::string ambienceSoundKey(const AmbientSound& sound);
+// The sound a preset layer names: its key (case ignored), else a sound with that file name when only one has it.
+// -1 when none.
+int findAmbientSound(const std::vector<AmbientSound>& sounds, const std::string& ref);
+const AmbiencePreset* findAmbiencePreset(const std::vector<AmbiencePreset>& presets, const std::string& name);
 
 // Plays loops (several at once, each with its own volume, fading in and out) and one-shot sounds over them, through
 // miniaudio. The sound card opens on first use. `withDevice` false renders nothing to speakers (tests, screenshots):
@@ -46,6 +81,11 @@ public:
     bool playing(const std::string& path) const; // started and not fading out
     std::vector<std::string> playingPaths() const;
     void setVolume(const std::string& path, float volume);
+    // Moves a loop's volume there over `seconds` (as update() is called); 0 seconds: at once.
+    void glideVolume(const std::string& path, float volume, float seconds);
+    // A preset (#476): the loops in `mix` (path, volume) fade in or glide to their volumes, every other loop fades
+    // out. Returns the paths that couldn't be opened.
+    std::vector<std::string> crossfadeTo(const std::vector<std::pair<std::string, float>>& mix, float seconds = 2.0f);
     float volume(const std::string& path) const; // 0 when not playing
 
     void setMaster(float volume); // 0..1, over everything

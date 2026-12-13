@@ -208,6 +208,8 @@ std::vector<Scene> parseScenes(const std::string& noteText) {
                 scene.encounter = wikilinkTarget(*e);
             else if (auto m = keyLine(line, "music"))
                 scene.music = *m;
+            else if (auto a = keyLine(line, "ambience"))
+                scene.ambience = *a;
             else if (auto o = keyLine(line, "loot"))
                 scene.loot = *o;
             else
@@ -225,6 +227,7 @@ std::string sceneText(const Scene& scene, int level) {
     if (scene.done) out += "Status: done\n";
     if (!scene.encounter.empty()) out.append("Encounter: ").append(scene.encounter).append("\n");
     if (!scene.music.empty()) out.append("Music: ").append(scene.music).append("\n");
+    if (!scene.ambience.empty()) out.append("Ambience: ").append(scene.ambience).append("\n");
     if (!scene.loot.empty()) out.append("Loot: ").append(scene.loot).append("\n");
     if (!scene.notes.empty()) out.append(scene.notes).append("\n");
     return out;
