@@ -410,3 +410,45 @@ body { overflow-wrap:break-word; }
 #reportBox label { display:block; margin:8px 0; overflow-wrap:anywhere; }
 #reportBox input[type=file] { max-width:100%; }
 .report-buttons { text-align:right; }
+
+/* The sheet's layout (#467): one screen on wide windows, one section at a time on phones. */
+body.onescreen main, body.onescreen.feedopen main, body.onescreen.diceopen.canroll main,
+body.onescreen.feedopen.diceopen.canroll main { max-width:none; padding-bottom:0; }
+body.onescreen .sheet-grid { display:grid; gap:10px 14px; grid-template-columns:minmax(15em, 18em) minmax(15em, 17em) minmax(0, 1fr);
+  grid-template-rows:auto auto minmax(0, 1fr); grid-template-areas:"name name hp" "tiles tiles abil" "col1 skills main"; }
+body.onescreen .g-name { grid-area:name; min-width:0; } body.onescreen .g-hp { grid-area:hp; margin:0; min-width:0; }
+body.onescreen .g-tiles { grid-area:tiles; align-self:end; } body.onescreen .g-abil { grid-area:abil; }
+body.onescreen .g-col1 { grid-area:col1; } body.onescreen .g-skills { grid-area:skills; }
+body.onescreen .g-main { grid-area:main; display:flex; flex-direction:column; min-height:0; min-width:0; }
+body.onescreen .g-col1, body.onescreen .g-skills { min-height:0; overflow:auto; overscroll-behavior:contain; }
+body.onescreen .g-main > .tabcard { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; margin-bottom:0; }
+body.onescreen .g-abil h2 { margin:0 0 4px; }
+body.onescreen .g-skills h2, body.onescreen .g-tiles .tiles { margin-top:0; }
+body.onescreen .skills { columns:1; }
+body.onescreen .savegrid { grid-template-columns:repeat(2, 1fr); }
+body.onescreen .mini { display:none; }
+body.onescreen .sheethead { padding:10px 14px; gap:12px; }
+body.onescreen .sheethead .portrait { width:3.4em; height:3.4em; font-size:.9em; }
+body.onescreen .sheethead h1 { font-size:1.35em; }
+body.onescreen .sheethead .tools { margin-left:0; }
+body.onescreen .sheethead .tools button { padding:4px 10px; font-size:.9em; }
+#sectionsBtn { display:none; }
+body.sections #sectionsBtn { display:block; position:fixed; right:12px; bottom:6.5em; z-index:4; border-radius:999px;
+  width:3em; height:3em; font-size:1.1em; background:var(--accent); color:var(--onaccent); border:none; }
+body.sections .sheet-grid:not([data-show="abilities"]) [data-sec="abilities"],
+body.sections .sheet-grid:not([data-show="skills"]) [data-sec="skills"],
+body.sections .sheet-grid:not([data-show="proficiencies"]) [data-sec="proficiencies"],
+body.sections .sheet-grid:not([data-show="tab"]) [data-sec="tab"] { display:none; }
+#sectionsMenu { position:fixed; inset:0; z-index:6; background:rgba(0,0,0,.55); display:flex; align-items:flex-end; padding:12px 12px 10em; }
+#sectionsMenu .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; }
+#sectionsMenu .grid button { padding:14px 8px; border:1px solid var(--frame); background:var(--surface); min-width:0; overflow-wrap:anywhere; }
+#sectionsMenu .grid button.span { grid-column:1 / -1; }
+#sectionsMenu .grid button.on { border-color:var(--accent); color:var(--accent); }
+body.sections #sectionsBtn { z-index:7; }
+body.sections .sheethead { padding:8px 12px; gap:8px 12px; }
+body.sections .sheethead .portrait { width:2.6em; height:2.6em; font-size:.8em; }
+body.sections .sheethead h1 { font-size:1.2em; }
+body.sections .sheethead .tools { margin-left:0; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; max-width:100%; }
+body.sections .sheethead .tools button { flex:none; padding:4px 10px; font-size:.88em; }
+body.sections .g-hp { padding:10px 12px; }
+@media print { body.onescreen .sheet-grid { display:block; height:auto !important; } body.onescreen .g-col1, body.onescreen .g-skills, body.onescreen .g-main > .tabcard { overflow:visible; } }
