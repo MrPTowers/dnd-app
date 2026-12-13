@@ -1,6 +1,7 @@
 // Characters page: edit mode (identity, snapshots, sheet settings).
 
 #include "ui/characters_page_internal.h"
+#include "ui/undo.h"
 
 #include "core/player_sheet.h"
 #include "core/text.h"
@@ -152,12 +153,13 @@ void DrawSnapshots(SheetState& s, dnd::Character& c, std::size_t index) {
         }
     }
     if (remove) {
-        const std::string file = c.snapshots[*remove].file, what = c.snapshots[*remove].label;
-        ImGui::CloseCurrentPopup(); // the list is read again when it opens
-        ui::RequestConfirm("Delete the snapshot " + what + "?", "It can't be brought back.", "Delete", [file] {
-            std::error_code ec;
-            std::filesystem::remove(std::filesystem::u8path(file), ec);
-        });
+        // No confirm (#468): the toast's Undo (or Ctrl+Z) brings it back.
+        const auto& snap = c.snapshots[*remove];
+        {
+            UndoableDelete undo("Deleted the snapshot " + (snap.label.empty() ? snap.time : snap.label));
+            dnd::removeFile(snap.file);
+        }
+        c.snapshots.erase(c.snapshots.begin() + static_cast<std::ptrdiff_t>(*remove));
     }
 }
 

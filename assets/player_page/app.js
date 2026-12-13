@@ -162,17 +162,6 @@ function scoresNow(c) {
   return base.map((s, i) => !beast(i) && over[i] > 0 ? Math.min(30, over[i]) : Math.max(1, Math.min(30, Math.max(s + (beast(i) ? 0 : other[i] || 0) + bonus[i], set[i]))));
 }
 // Print / PDF: the sheet laid out for paper in a hidden frame, then the browser's print dialog (Save as PDF).
-// Snapshots: save the character as it is (the DM's app keeps it), and what changed since each one. The DM
-// restores one from the app.
-let snapOpen = false;
-function snapshotsCard(c) {
-  const list = c.snapshots || [];
-  let h = '<div class="card"><h2 style="margin-top:0">Snapshots</h2><div class="row"><input id="snapLabel" class="grow" maxlength="80" placeholder="Label (Before the dragon)">' +
-    '<button class="primary" onclick="const el = document.getElementById(\'snapLabel\'); send({op:\'snapshot\', label:el.value.trim()}); el.value = \'\'">Save a snapshot</button></div>';
-  if (!list.length) h += '<p class="muted small">No snapshots yet. Level up saves one first, too.</p>';
-  for (const s of list) h += '<div class="item small"><b>' + esc(s.label || 'Snapshot') + '</b> <span class="muted">' + esc(s.time) + '</span><div class="muted">Since then: ' + esc(s.changes || 'no changes') + '</div></div>';
-  return h + '<p class="muted small">Your DM can restore a snapshot from the app.</p></div>';
-}
 function printSheet() {
   const c = sheet.character, d = derive(c), e = s => esc(String(s == null ? '' : s));
   const box = (l, v, s) => '<div class="b"><div class="l">' + l + '</div><div class="v">' + e(v) + '</div>' + (s ? '<div class="l">' + e(s) + '</div>' : '') + '</div>';

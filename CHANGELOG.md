@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.24 - 2026-12-12
+
+- **Snapshots.** Deleting a character snapshot in the app no longer asks to confirm: the toast offers Undo (or Ctrl+Z) instead, like other deletes. The player page no longer has a Snapshots button or section. Snapshots are still taken by themselves before Manage changes and level-ups (level down uses them), and the DM still lists and restores them from the app. (#468)
+
 ## 0.55.23 - 2026-12-12
 
 - **Session notes stay in their campaign.** With a campaign open, new session notes now go to the campaign's own `Sessions` folder, or to whichever folder inside the campaign already holds its session notes. Before, a campaign with no `Sessions` folder yet, in a vault with no session notes, sent them to a `Session notes` folder at the vault root. Without a campaign open, they still go where most session notes are. An empty root `Session notes` folder left from before can be deleted. (#466)
