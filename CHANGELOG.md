@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.38 - 2026-12-13
+
+- **Music: stingers, one-shot sounds over the ambience.** Sound files in the vault's `Audio/Stingers` folder (thunder, a door slam, a dragon roar) show as a row of buttons in the Ambience section, under the presets. Each plays once, on top of whatever loops are playing, and its button lights up for a moment. Several can overlap.
+  - The stingers have one volume slider of their own, next to the row, saved with your settings. The master volume applies to them too.
+  - They're buttons only, with no hotkeys. Stingers never go into presets.
+  - The section now also appears when the Audio folder holds only stingers. (#477)
+
 ## 0.55.37 - 2026-12-13
 
 - **Music: ambience presets, linked to scenes.** Save the sounds playing, with their volumes, as a named preset ("Stormy harbor" = rain 60% + wind 35%), and bring the whole mix back in one click.
