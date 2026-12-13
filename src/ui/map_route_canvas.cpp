@@ -149,6 +149,10 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
     placeSpots.reserve(s.places.places.size());
     for (const auto& pl : s.places.places) placeSpots.push_back(pl.at);
     const int hoverPlace = s.mode == 3 && hovered ? dnd::nearestPoint(placeSpots, at, pinGrab) : -1;
+    // Names hidden (#484): the dot under the mouse tells its name, in any mode.
+    if (s.places.hideNames && hovered && s.dragPoint < 0)
+        if (const int near = dnd::nearestPoint(placeSpots, at, pinGrab); near >= 0)
+            ImGui::SetTooltip("%s", s.places.places[static_cast<std::size_t>(near)].name.c_str());
 
     if (routing) {
         // Press on a waypoint starts dragging it; press elsewhere may become a pan.
@@ -317,10 +321,13 @@ void DrawCanvas(MapRouteState& s, const ImVec2& size) {
         dl->AddText(at, ImGui::GetColorU32(p.text), name.c_str());
     };
     for (std::size_t i = 0; i < s.places.places.size(); ++i)
-        drawPin(s.places.places[i].at, s.places.places[i].name, p.warning, static_cast<int>(i) == hoverPlace);
+        drawPin(s.places.places[i].at, s.places.hideNames ? std::string() : s.places.places[i].name, p.warning,
+                static_cast<int>(i) == hoverPlace);
     if (s.choice >= 0 && s.choice < static_cast<int>(s.choices.size())) {
         const dnd::LeafletMap& map = s.choices[static_cast<std::size_t>(s.choice)].map;
-        for (const auto& m : map.markers) drawPin(dnd::leafletMarkerPixel(map, m, texW, texH), m.link, p.info, false);
+        for (const auto& m : map.markers)
+            drawPin(dnd::leafletMarkerPixel(map, m, texW, texH), s.places.hideNames ? std::string() : m.link, p.info,
+                    false);
     }
     if (snap) dl->AddCircle(screen(snap->at), 11.0f, ImGui::GetColorU32(p.success), 0, 2.0f);
     const ImU32 highlight = ImGui::GetColorU32(p.text);

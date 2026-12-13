@@ -452,6 +452,7 @@ std::string serializeMapBlock(const MapPlaces& places) {
         std::snprintf(at, sizeof(at), "%.1f,%.1f", p.at.x, p.at.y);
         out += "place: " + p.name + " | " + at + (p.note.empty() ? "" : " | " + p.note) + "\n";
     }
+    if (places.hideNames) out += "names: hidden\n";
     if (!places.terrain.empty()) {
         out += "terrain-cell: " + std::to_string(places.terrain.cell) + "\n";
         for (std::size_t y = 0; y < places.terrain.rows.size(); ++y)
@@ -471,6 +472,7 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
         const std::string key = toLower(trim(line.substr(0, colon)));
         const std::string value = trim(line.substr(colon + 1));
         if (key == "map") result.map = value;
+        if (key == "names") result.hideNames = toLower(value) == "hidden";
         if (key == "terrain-cell")
             result.terrain.cell = std::max(0, static_cast<int>(std::strtol(value.c_str(), nullptr, 10)));
         if (key == "terrain") {

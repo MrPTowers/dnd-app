@@ -119,6 +119,7 @@ struct MapPlaces {
     std::string map; // vault-relative image path
     std::vector<MapPlace> places;
     TerrainGrid terrain;
+    bool hideNames = false; // the map has names printed on it: dots only, the name on hover (#484). "names: hidden"
 };
 std::string serializeMapBlock(const MapPlaces& places);
 std::optional<MapPlaces> parseMapBlock(const std::string& code);

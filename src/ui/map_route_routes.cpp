@@ -307,6 +307,20 @@ void DrawSavedRoutes(MapRouteState& s) {
     ImGui::EndDisabled();
     ui::Tooltip("Terrain and travel mode of each leg, and travel speeds");
     DrawLegsPopup(s);
+    // Maps with names printed on them: hide the places' names, keep the dots (#484). Kept in the map's note.
+    const bool markers = s.choice >= 0 && s.choice < static_cast<int>(s.choices.size()) &&
+                         !s.choices[static_cast<std::size_t>(s.choice)].map.markers.empty();
+    if (!s.places.places.empty() || markers) {
+        ImGui::SameLine();
+        bool names = !s.places.hideNames;
+        if (ImGui::Checkbox("Place names", &names))
+            withMapInVault(s, "Whether names show is kept in the map's note", [names](MapRouteState& st) {
+                st.places.hideNames = !names;
+                savePlaces(st);
+            });
+        ui::Tooltip("Show the names beside the place dots. Turn it off for maps with the names printed on "
+                    "them: hover a dot to see its name.");
+    }
     if (s.mode == 4) {
         ImGui::SameLine(0, 16);
         ImGui::AlignTextToFramePadding();
