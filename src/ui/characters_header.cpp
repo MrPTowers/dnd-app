@@ -1361,6 +1361,18 @@ void DrawSheetHeader(SheetState& s, dnd::Character& c, std::size_t index) {
         ImGui::EndDisabled();
         next(icon);
     }
+    // The character's PC note in the vault (#486).
+    const dnd::VaultNoteRef* pcNote = nullptr;
+    if (!c.pcNote.empty())
+        for (const auto& ref : campaigns().pcNotes)
+            if (ref.title == c.pcNote) pcNote = &ref;
+    if (pcNote) {
+        if (ui::IconButton(ICON_FA_BOOK_OPEN, ("View note: open " + pcNote->title + " in Notes").c_str())) {
+            SelectNoteForBrowser(pcNote->relativePath);
+            RequestPage("notes");
+        }
+        next(icon);
+    }
     ImGui::BeginDisabled(s.pdfPicker.busy() || !FilePicker::available());
     if (ui::IconButton(ICON_FA_FILE_PDF, "Export PDF: the sheet as a printable PDF (the DM's notes stay out)")) {
         s.pdfCharacter = c.name;
