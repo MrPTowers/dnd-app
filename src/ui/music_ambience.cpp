@@ -49,6 +49,8 @@ struct AmbienceState {
     int presetsGeneration = -1;
     std::string newPresetName; // the Save mix popup
     bool openSave = false;
+    std::string lastStinger; // flashed on its button for a moment (#477)
+    double lastStingerAt = -1e9;
 };
 
 AmbienceState& state() {
@@ -297,15 +299,14 @@ void DrawAmbienceSection(float width) {
     AmbienceState& s = state();
     const Palette& p = palette();
     rescan(false);
-    std::vector<const dnd::AmbientSound*> loops;
-    for (const auto& sound : s.sounds)
-        if (!sound.stinger) loops.push_back(&sound);
-    if (loops.empty()) {
+    std::vector<const dnd::AmbientSound*> loops, stingers;
+    for (const auto& sound : s.sounds) (sound.stinger ? stingers : loops).push_back(&sound);
+    if (loops.empty() && stingers.empty()) {
         ImGui::Spacing();
         ui::WrapText(p.textMuted, ICON_FA_CLOUD_RAIN
                      "  Ambience: put sound files (wav, mp3, flac or ogg) in an \"Audio\" "
                      "folder in your vault to mix rain, a tavern crowd or dungeon drips here. Subfolders "
-                     "become groups.");
+                     "become groups; sounds in Audio/Stingers play once, over the rest (thunder, a door slam).");
         return;
     }
     const int playing = AmbienceLayersPlaying();
@@ -412,6 +413,45 @@ void DrawAmbienceSection(float width) {
             savePresets(updated, "Saved the " + preset.name + " preset");
         }
         ImGui::EndPopup();
+    }
+
+    // Stingers (#477): one-shots from Audio/Stingers, played once over the loops at their own volume.
+    if (!stingers.empty()) {
+        ImGui::Spacing();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(p.textMuted, "Stingers");
+        const float slider = ImGui::GetFontSize() * 9;
+        ui::FlowSameLine(slider);
+        int volume = static_cast<int>(settings().stingerVolume * 100.0f + 0.5f);
+        ImGui::SetNextItemWidth(slider);
+        if (ImGui::SliderInt("##stinger_volume", &volume, 0, 100, ICON_FA_VOLUME_HIGH "  %d%%"))
+            settings().stingerVolume = static_cast<float>(volume) / 100.0f;
+        if (ImGui::IsItemDeactivatedAfterEdit()) saveSettings();
+        ui::Tooltip("The stingers' volume (the master volume applies too)");
+        const double now = ImGui::GetTime();
+        for (const dnd::AmbientSound* sound : stingers) {
+            const std::string label = std::string(ICON_FA_BOLT "  ") + sound->name + "##" + sound->relative;
+            const float w = std::min(ui::ButtonWidth(label.c_str()), ImGui::GetFontSize() * 12);
+            ui::FlowSameLine(w);
+            const bool flash = s.lastStinger == sound->path && now - s.lastStingerAt < 0.6;
+            if (flash) {
+                ImGui::PushStyleColor(ImGuiCol_Button, p.accent);
+                ImGui::PushStyleColor(ImGuiCol_Text, p.onAccent);
+            }
+            if (ui::FitButton(label.c_str(), w)) {
+                if (dnd::AudioMixer* m = mixer(true)) {
+                    if (m->playOnce(sound->path, settings().stingerVolume)) {
+                        s.lastStinger = sound->path;
+                        s.lastStingerAt = now;
+                    } else {
+                        Toast("Couldn't play " + sound->relative + " (a wav, mp3, flac or ogg file?)",
+                              ToastKind::Error);
+                    }
+                }
+            }
+            if (flash) ImGui::PopStyleColor(2);
+            ui::Tooltip((sound->relative + "\nPlays once, over the ambience").c_str());
+        }
     }
 
     // The loops by group (subfolder), as tiles.

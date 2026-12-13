@@ -38,6 +38,7 @@ struct Settings {
     std::string shopOptions;                               // Shops "More options" (serializeShopOptions)
     std::string shortcuts;                                 // rebound keyboard shortcuts (serializeShortcutOverrides)
     float ambienceVolume = 0.8f;                           // local ambience master volume, 0..1 (#338)
+    float stingerVolume = 0.8f;    // the stingers' volume (one-shots from Audio/Stingers), 0..1 (#477)
     std::string musicBotCommand;   // Discord music bot command copied before a track's link, e.g. "/play" (#473)
     int rollTarget = 0;            // where dice rolls go: 0 the app, 1 TaleSpire (dice links)
     std::string travelSpeeds;      // map route mph per travel mode (serializeTravelSpeeds; "" = rules)
