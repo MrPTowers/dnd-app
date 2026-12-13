@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.35 - 2026-12-13
+
+- **Music: cues offer the right mood in one click.** A notice with one button offers music when the moment calls for it. Nothing plays until you click:
+  - **Combat starts:** the first battle mood in your Music note (a mood or group named battle, combat or fight), for example "Combat started: Battle / Chill?". If a legendary creature is in the fight, it offers a Boss mood instead. A fight still running when the app opens is offered once the vault is in.
+  - **A legendary creature joins:** a Boss mood, once per fight.
+  - **A scene with music starts:** when Run mode on the Session page reaches a scene that isn't played yet, or Done, next scene on Home moves on, it offers that scene's track or mood. A scene's music can name a track, a mood ("Fast", "Battle / Fast") or a tag.
+  - The button sends the music the way you sent the last track: copied for the bot (Copy one / Copy it) or opened here (Play one / Play it). From a mood it picks a random track, not the one already playing, and it shows up in Now playing. The battle moods are still highlighted on the Music tab. (#475)
+
 ## 0.55.34 - 2026-12-13
 
 - **Music: Now playing in the status bar.** After you copy or play a track (from the Music tab, a scene, or Frequently used), the status bar at the bottom shows it and its mood on every page, with three buttons:

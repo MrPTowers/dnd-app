@@ -29,8 +29,9 @@ namespace MyApp {
 namespace {
 
 struct ScenesState {
-    bool running = false; // run mode: one scene at a time
-    int current = -1;     // the scene being played (-1 = the first one not played)
+    bool running = false;  // run mode: one scene at a time
+    int current = -1;      // the scene being played (-1 = the first one not played)
+    std::string cuedScene; // the scene whose music was last offered (#475)
     bool askEdit = false;
     int editIndex = -1; // -1 = new scene
     dnd::Scene draft;
@@ -154,6 +155,11 @@ void DrawRun(ToolContext& ctx, const std::string& prepPath, std::vector<dnd::Sce
     }
     const auto at = static_cast<std::size_t>(s.current);
     dnd::Scene& sc = scenes[at];
+    // A scene with music coming up offers it (#475), once each time it becomes the current one.
+    if (const std::string key = prepPath + "#" + sc.title; s.cuedScene != key) {
+        s.cuedScene = key;
+        if (!sc.done) CueSceneMusic(sc.title, sc.music);
+    }
     ImGui::BeginDisabled(s.current == 0);
     if (ui::IconButton(ICON_FA_ARROW_LEFT, "Previous scene")) --s.current;
     ImGui::EndDisabled();
@@ -291,7 +297,8 @@ void DrawCurrentScene(const std::string& prepPath) {
     if (!line.empty()) ImGui::TextColored(p.textMuted, "%s", line.c_str());
     if (ui::Button(at + 1 < scenes.size() ? ICON_FA_CHECK "  Done, next scene" : ICON_FA_CHECK "  Done")) {
         scenes[at].done = true;
-        saveScenes(prepPath, scenes);
+        if (saveScenes(prepPath, scenes) && at + 1 < scenes.size())
+            CueSceneMusic(scenes[at + 1].title, scenes[at + 1].music); // the next scene's music (#475)
     }
     ui::Tooltip("Marks it played (Status: done in the Session Prep note)");
 }

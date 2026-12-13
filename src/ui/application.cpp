@@ -679,6 +679,7 @@ void RenderUI() {
 
     vaultStore().tick();
     campaigns().tickVault();
+    TickMusicCues();
 
     if (app.runDemo) {
         app.runDemo = false;
