@@ -411,6 +411,36 @@ std::string musicCopyText(const std::string& botCommand, const std::string& url)
     return command.empty() ? url : command + " " + url;
 }
 
+int combatMusicMood(const std::vector<MusicMood>& moods, bool boss) {
+    for (std::size_t i = 0; i < moods.size(); ++i) {
+        const std::string name = toLower(moods[i].name), group = toLower(moods[i].group);
+        if (moods[i].tracks.empty()) continue;
+        const bool isBoss = name.find("boss") != std::string::npos;
+        if (boss) {
+            if (isBoss) return static_cast<int>(i);
+            continue;
+        }
+        if (isBoss) continue;
+        for (const char* word : {"battle", "combat", "fight"})
+            if (group.find(word) != std::string::npos || name.find(word) != std::string::npos)
+                return static_cast<int>(i);
+    }
+    return -1;
+}
+
+MusicCue findMusicCue(const std::vector<MusicTrack>& tracks, const std::vector<MusicMood>& moods,
+                      const std::string& text) {
+    MusicCue cue;
+    const std::string want = toLower(trim(text));
+    if (want.empty()) return cue;
+    for (std::size_t i = 0; i < tracks.size() && cue.track < 0; ++i)
+        if (toLower(tracks[i].name) == want) cue.track = static_cast<int>(i);
+    if (cue.track >= 0) return cue;
+    for (std::size_t i = 0; i < moods.size() && cue.mood < 0; ++i)
+        if (toLower(moods[i].name) == want || toLower(musicMoodKey(moods[i])) == want) cue.mood = static_cast<int>(i);
+    return cue;
+}
+
 std::string musicMoodKey(const MusicMood& mood) {
     return mood.group.empty() ? mood.name : mood.group + " / " + mood.name;
 }

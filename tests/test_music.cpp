@@ -180,3 +180,32 @@ TEST(music_copy_text) {
     CHECK(dnd::musicCopyText(" /play ", "https://youtu.be/x") == "/play https://youtu.be/x");
     CHECK(dnd::musicCopyText("!p", "https://open.spotify.com/track/a") == "!p https://open.spotify.com/track/a");
 }
+
+// Music cues (#475).
+TEST(music_cues) {
+    const auto tracks = dnd::parseMusicNote(kNote);
+    const auto moods = dnd::musicMoods(tracks);
+    const int battle = dnd::combatMusicMood(moods, false);
+    CHECK(battle >= 0 && moods[static_cast<std::size_t>(battle)].group == "Battle");
+    CHECK(dnd::combatMusicMood(moods, true) == -1); // no boss mood in this note
+
+    std::vector<dnd::MusicMood> custom(3);
+    custom[0] = {"Ambient", "Fight club bar", {0}}; // "fight" in an ambient name still counts as battle
+    custom[1] = {"Battle", "Boss", {1}};
+    custom[2] = {"Battle", "Fast", {2}};
+    CHECK(dnd::combatMusicMood(custom, true) == 1);
+    CHECK(dnd::combatMusicMood(custom, false) == 0);
+    custom[0].tracks.clear(); // empty moods are skipped
+    CHECK(dnd::combatMusicMood(custom, false) == 2);
+
+    auto cue = dnd::findMusicCue(tracks, moods, "clash"); // a track, any case
+    CHECK(cue.track >= 0 && tracks[static_cast<std::size_t>(cue.track)].name == "Clash" && cue.mood == -1);
+    cue = dnd::findMusicCue(tracks, moods, " Fast ");
+    CHECK(cue.track == -1 && cue.mood >= 0 && moods[static_cast<std::size_t>(cue.mood)].name == "Fast");
+    cue = dnd::findMusicCue(tracks, moods, "Battle / Fast"); // the full mood key
+    CHECK(cue.mood >= 0 && moods[static_cast<std::size_t>(cue.mood)].name == "Fast");
+    cue = dnd::findMusicCue(tracks, moods, "tavern"); // a tag mood
+    CHECK(cue.mood >= 0);
+    cue = dnd::findMusicCue(tracks, moods, "silence");
+    CHECK(cue.track == -1 && cue.mood == -1);
+}

@@ -158,6 +158,10 @@ void CopyMusicTrack(const std::string& name, const std::string& url);
 void PlayMusicTrack(const std::string& name, const std::string& url);
 // The status bar's Now playing (#472): the last track sent and its mood, with Next, Shuffle and Clear (which repeat
 // the way it was sent: copied or played). Draws nothing before a track is sent; NowPlayingActive says whether it will.
+// Music cues (#475): a toast offers the right mood in one click (never plays on its own). TickMusicCues runs each
+// frame (combat started, a legendary creature in the fight); CueSceneMusic when a scene with music starts.
+void TickMusicCues();
+void CueSceneMusic(const std::string& sceneTitle, const std::string& music);
 bool NowPlayingActive();
 void ShowNowPlayingForScreenshot(const std::string& trackName); // --now-playing: as if copied, without the clipboard
 void DrawNowPlaying(float maxWidth);

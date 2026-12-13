@@ -563,6 +563,104 @@ void PlayMusicTrack(const std::string& name, const std::string& url) {
 
 bool NowPlayingActive() { return !nowPlaying().name.empty(); }
 
+namespace {
+// Sends a track the way the last one went (copied for the bot, or played here), keeping the mood it came from.
+void sendTrack(MusicState& s, std::size_t index, const std::string& moodKey) {
+    const dnd::MusicTrack& t = s.tracks[index];
+    if (nowPlaying().played)
+        PlayMusicTrack(t.name, t.url);
+    else
+        CopyMusicTrack(t.name, t.url);
+    if (!moodKey.empty()) nowPlaying().moodKey = moodKey;
+    s.highlighted = static_cast<int>(index);
+}
+
+// A random track of the mood with this key (not the one playing now). Looked up at click time: the note may have
+// changed since the toast went up.
+void sendFromMood(const std::string& moodKey) {
+    MusicState& s = state();
+    load(s);
+    for (const auto& m : s.moods) {
+        if (dnd::musicMoodKey(m) != moodKey) continue;
+        std::vector<std::size_t> pool;
+        for (const std::size_t i : m.tracks)
+            if (s.tracks[i].name != nowPlaying().name) pool.push_back(i);
+        if (pool.empty()) pool = m.tracks;
+        if (pool.empty()) return;
+        static std::mt19937 rng{std::random_device{}()};
+        sendTrack(s, pool[std::uniform_int_distribution<std::size_t>(0, pool.size() - 1)(rng)], moodKey);
+        return;
+    }
+    Toast("That mood isn't in the Music note any more", ToastKind::Warning);
+}
+
+const char* sendLabel(bool oneTrack) {
+    if (nowPlaying().played) return oneTrack ? "Play it" : "Play one";
+    return oneTrack ? "Copy it" : "Copy one";
+}
+
+void offerMood(const std::string& why, const dnd::MusicMood& mood) {
+    const std::string key = dnd::musicMoodKey(mood);
+    Toast(
+        std::string(ICON_FA_MUSIC "  ") + why + ": " + key + "?", ToastKind::Info, [key] { sendFromMood(key); },
+        sendLabel(false));
+}
+} // namespace
+
+void TickMusicCues() {
+    // Combat: battle music when it starts (boss music if a legendary creature is in it); boss music once per fight
+    // when a legendary creature joins later.
+    static bool inCombat = false, bossOffered = false;
+    const dnd::Encounter& e = CurrentEncounter();
+    const bool active = e.activeIndex() >= 0;
+    if (!active) {
+        inCombat = bossOffered = false;
+        return;
+    }
+    if (!vaultStore().ready()) return; // wait for the Music note (a fight restored at start is offered once it's in)
+    const bool legendary = std::any_of(e.combatants().begin(), e.combatants().end(), [](const dnd::Combatant& c) {
+        return !c.isDefeated() && (c.legendaryActions > 0 || c.legendaryResistances > 0);
+    });
+    const bool starting = !inCombat;
+    inCombat = true;
+    if (!starting && (bossOffered || !legendary)) return;
+    MusicState& s = state();
+    load(s);
+    if (legendary && !bossOffered) {
+        bossOffered = true;
+        if (const int boss = dnd::combatMusicMood(s.moods, true); boss >= 0) {
+            offerMood(starting ? "Combat with a legendary foe" : "A legendary foe joined",
+                      s.moods[static_cast<std::size_t>(boss)]);
+            return;
+        }
+    }
+    if (starting)
+        if (const int battle = dnd::combatMusicMood(s.moods, false); battle >= 0)
+            offerMood("Combat started", s.moods[static_cast<std::size_t>(battle)]);
+}
+
+void CueSceneMusic(const std::string& sceneTitle, const std::string& music) {
+    if (dnd::trim(music).empty() || !vaultStore().ready()) return;
+    MusicState& s = state();
+    load(s);
+    const dnd::MusicCue cue = dnd::findMusicCue(s.tracks, s.moods, music);
+    if (cue.track >= 0) {
+        const dnd::MusicTrack& t = s.tracks[static_cast<std::size_t>(cue.track)];
+        const std::string name = t.name;
+        Toast(
+            ICON_FA_MUSIC "  " + sceneTitle + ": " + name + "?", ToastKind::Info,
+            [name] {
+                MusicState& st = state();
+                load(st);
+                for (std::size_t i = 0; i < st.tracks.size(); ++i)
+                    if (st.tracks[i].name == name) return sendTrack(st, i, moodOf(st, name));
+            },
+            sendLabel(true));
+    } else if (cue.mood >= 0) {
+        offerMood(sceneTitle, s.moods[static_cast<std::size_t>(cue.mood)]);
+    }
+}
+
 void ShowNowPlayingForScreenshot(const std::string& trackName) {
     MusicState& s = state();
     load(s);

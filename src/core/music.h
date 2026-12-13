@@ -79,6 +79,16 @@ std::string serializeMusicUsage(const std::string& existingJson, const std::stri
 // Search (#474): tracks whose name, description, mood or tags hold every word of `query` (any case), best first: name
 // starts with the query, then the name holds it, then the rest; note order within each. Empty query: none.
 std::vector<std::size_t> searchMusicTracks(const std::vector<MusicTrack>& tracks, const std::string& query);
+// Music cues (#475). The mood to offer in combat: with `boss`, the first mood named like "Boss"; else the first battle
+// mood (its group or name holds battle, combat or fight) that isn't a boss mood. -1 when the note has none.
+int combatMusicMood(const std::vector<MusicMood>& moods, bool boss);
+// What a scene's music field names: a track (by name) or else a mood (by name, which covers tags). -1 = not found.
+struct MusicCue {
+    int track = -1, mood = -1;
+};
+MusicCue findMusicCue(const std::vector<MusicTrack>& tracks, const std::vector<MusicMood>& moods,
+                      const std::string& text);
+
 // A mood's key for MusicUsage::lastMood ("Group / Mood", or the mood alone).
 std::string musicMoodKey(const MusicMood& mood);
 
