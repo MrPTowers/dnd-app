@@ -49,6 +49,9 @@ TEST(vault_index_notes_tags_links) {
     CHECK(annabar->links.size() == 2); // code block link ignored
     CHECK(vault.withTag("pc").size() == 2);
     CHECK(vault.text("World/Places/Annabar.md")->find("Seat of") != std::string::npos);
+    // A path typed with a trailing slash indexes the same notes (#463).
+    dnd::VaultIndex slashed;
+    CHECK(slashed.open(root + "/") && slashed.notes().size() == 11 && slashed.find("World/Places/Annabar.md"));
     fs::remove_all(root);
 }
 
@@ -104,6 +107,15 @@ TEST(vault_refresh_picks_up_changes) {
     CHECK(vault.find("World/Characters/NPCs/Hugo.md") != nullptr);
     CHECK(vault.find("World/Characters/Notes.md") == nullptr);
     CHECK(vault.backlinks("World/Characters/NPCs/Hugo.md").size() == 1);
+    // Lookups and backlinks follow the change (#463), and a copy keeps working on its own.
+    const dnd::VaultIndex copy = vault;
+    CHECK(vault.resolve("hugo") && vault.resolve("hugo")->path == "World/Characters/NPCs/Hugo.md");
+    CHECK(vault.resolve("Characters/NPCs/Hugo") == vault.resolve("Hugo"));
+    CHECK(vault.resolve("Elm") && !vault.backlinks(vault.resolve("Elm")->path).empty()); // Hugo knows Elm
+    CHECK(vault.setText("World/Characters/NPCs/Hugo.md", "Changed text"));
+    CHECK(vault.text("World/Characters/NPCs/Hugo.md") == std::string("Changed text"));
+    CHECK(copy.text("World/Characters/NPCs/Hugo.md")->find("Knows") != std::string::npos); // shared text untouched
+    CHECK(!vault.search("changed").empty());
     CHECK(vault.withTag("npc").size() == 2);
     fs::remove_all(root);
 }

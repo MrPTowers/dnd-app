@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <sstream>
+#include <unordered_map>
 
 namespace dnd {
 
@@ -266,6 +268,70 @@ std::string replaceRelation(const std::string& markdown, int line, const std::st
     return joinLines(lines, finalNewline);
 }
 
+namespace {
+constexpr int kExactLayoutNodes = 400; // up to this many nodes every pair repels (as before #463)
+
+// Barnes-Hut quadtree for big layouts: a square with its nodes' count and centre; a leaf holds one node (body).
+struct QuadNode {
+    double x = 0, y = 0, size = 0; // top-left corner and side
+    double cx = 0, cy = 0;         // centre of mass
+    int mass = 0;
+    int body = -1;
+    int child[4] = {-1, -1, -1, -1};
+};
+
+void buildQuadTree(const std::vector<std::pair<float, float>>& pos, std::vector<QuadNode>& tree) {
+    double minX = pos[0].first, maxX = minX, minY = pos[0].second, maxY = minY;
+    for (const auto& [x, y] : pos) {
+        minX = std::min(minX, static_cast<double>(x)), maxX = std::max(maxX, static_cast<double>(x));
+        minY = std::min(minY, static_cast<double>(y)), maxY = std::max(maxY, static_cast<double>(y));
+    }
+    tree.assign(1, QuadNode{});
+    tree[0].x = minX, tree[0].y = minY, tree[0].size = std::max({maxX - minX, maxY - minY, 1e-6}) * 1.0001;
+    const auto quadrant = [&tree](int n, double x, double y) {
+        const QuadNode& q = tree[static_cast<std::size_t>(n)];
+        const double h = q.size / 2;
+        return (x >= q.x + h ? 1 : 0) + (y >= q.y + h ? 2 : 0);
+    };
+    const auto childOf = [&tree](int n, int quad) {
+        if (tree[static_cast<std::size_t>(n)].child[quad] < 0) {
+            QuadNode c;
+            const QuadNode& q = tree[static_cast<std::size_t>(n)];
+            c.size = q.size / 2;
+            c.x = q.x + (quad & 1 ? c.size : 0);
+            c.y = q.y + (quad & 2 ? c.size : 0);
+            tree.push_back(c);
+            tree[static_cast<std::size_t>(n)].child[quad] = static_cast<int>(tree.size() - 1);
+        }
+        return tree[static_cast<std::size_t>(n)].child[quad];
+    };
+    for (std::size_t b = 0; b < pos.size(); ++b) {
+        const double x = pos[b].first, y = pos[b].second;
+        int n = 0;
+        for (int depth = 0;; ++depth) {
+            QuadNode& q = tree[static_cast<std::size_t>(n)];
+            q.cx = (q.cx * q.mass + x) / (q.mass + 1);
+            q.cy = (q.cy * q.mass + y) / (q.mass + 1);
+            ++q.mass;
+            if (q.mass == 1) { // was empty: a leaf now
+                q.body = static_cast<int>(b);
+                break;
+            }
+            if (depth > 40) break; // nodes on the same spot: they stay together in this square
+            if (q.body >= 0) {     // a leaf with one node: push that node down a level
+                const int old = q.body;
+                tree[static_cast<std::size_t>(n)].body = -1;
+                const auto& op = pos[static_cast<std::size_t>(old)];
+                const int c = childOf(n, quadrant(n, op.first, op.second));
+                QuadNode& cq = tree[static_cast<std::size_t>(c)];
+                cq.cx = op.first, cq.cy = op.second, cq.mass = 1, cq.body = old;
+            }
+            n = childOf(n, quadrant(n, x, y));
+        }
+    }
+}
+} // namespace
+
 std::vector<std::pair<float, float>> layoutGraph(int nodes, const std::vector<GraphEdge>& edges, int iterations) {
     std::vector<std::pair<float, float>> pos(static_cast<std::size_t>(std::max(nodes, 0)));
     if (nodes <= 0) return pos;
@@ -278,22 +344,59 @@ std::vector<std::pair<float, float>> layoutGraph(int nodes, const std::vector<Gr
     if (nodes == 1) return {{0.5f, 0.5f}};
     const double k = std::sqrt(1.0 / nodes); // ideal distance
     std::vector<double> dx(pos.size()), dy(pos.size());
+    std::vector<QuadNode> tree; // big graphs
+    std::vector<int> stack;
     double temperature = 0.1;
+    // Big graphs take fewer, bigger steps, cooling to the same final temperature.
+    if (nodes > kExactLayoutNodes) iterations = std::max(60, iterations * kExactLayoutNodes / nodes);
+    const double cooling = nodes > kExactLayoutNodes ? std::pow(0.002 / 0.1, 1.0 / iterations) : 0.985;
     for (int it = 0; it < iterations; ++it) {
         std::fill(dx.begin(), dx.end(), 0.0);
         std::fill(dy.begin(), dy.end(), 0.0);
-        for (std::size_t i = 0; i < pos.size(); ++i)
-            for (std::size_t j = i + 1; j < pos.size(); ++j) {
-                double ex = pos[i].first - pos[j].first, ey = pos[i].second - pos[j].second;
-                double d2 = ex * ex + ey * ey;
-                if (d2 < 1e-9) {
-                    ex = 1e-3 * std::cos(static_cast<double>(i + j));
-                    ey = 1e-3 * std::sin(static_cast<double>(i + j));
-                    d2 = ex * ex + ey * ey;
-                }
-                const double f = k * k / d2; // repulsion k^2/d, along the unit vector (e/d)
-                dx[i] += ex * f, dy[i] += ey * f, dx[j] -= ex * f, dy[j] -= ey * f;
+        const auto repel = [&](std::size_t i, std::size_t j) {
+            double ex = pos[i].first - pos[j].first, ey = pos[i].second - pos[j].second;
+            double d2 = ex * ex + ey * ey;
+            if (d2 < 1e-9) {
+                ex = 1e-3 * std::cos(static_cast<double>(i + j));
+                ey = 1e-3 * std::sin(static_cast<double>(i + j));
+                d2 = ex * ex + ey * ey;
             }
+            const double f = k * k / d2; // repulsion k^2/d, along the unit vector (e/d)
+            dx[i] += ex * f, dy[i] += ey * f, dx[j] -= ex * f, dy[j] -= ey * f;
+        };
+        if (nodes <= kExactLayoutNodes) {
+            for (std::size_t i = 0; i < pos.size(); ++i)
+                for (std::size_t j = i + 1; j < pos.size(); ++j) repel(i, j);
+        } else {
+            // A big graph (#463): Barnes-Hut. A quadtree of the nodes; a far-off square pushes as one mass at its
+            // centre, so each node meets a few dozen squares instead of every other node.
+            buildQuadTree(pos, tree);
+            for (std::size_t i = 0; i < pos.size(); ++i) {
+                stack.assign(1, 0);
+                while (!stack.empty()) {
+                    const QuadNode& q = tree[static_cast<std::size_t>(stack.back())];
+                    stack.pop_back();
+                    if (q.mass == 0) continue;
+                    double ex = pos[i].first - q.cx, ey = pos[i].second - q.cy;
+                    double d2 = ex * ex + ey * ey;
+                    if (q.body >= 0) { // one node
+                        if (static_cast<std::size_t>(q.body) == i) continue;
+                        if (d2 < 1e-9) {
+                            const auto j = static_cast<std::size_t>(q.body);
+                            ex = 1e-3 * std::cos(static_cast<double>(i + j));
+                            ey = 1e-3 * std::sin(static_cast<double>(i + j));
+                            d2 = ex * ex + ey * ey;
+                        }
+                    } else if (q.size * q.size >= 0.81 * d2) { // too close to stand in for its nodes: open it
+                        for (const int c : q.child)
+                            if (c >= 0) stack.push_back(c);
+                        continue;
+                    }
+                    const double f = k * k * q.mass / std::max(d2, 1e-9);
+                    dx[i] += ex * f, dy[i] += ey * f;
+                }
+            }
+        }
         for (const auto& e : edges) {
             if (e.a == e.b || e.a < 0 || e.b < 0 || e.a >= nodes || e.b >= nodes) continue;
             const auto a = static_cast<std::size_t>(e.a), b = static_cast<std::size_t>(e.b);
@@ -311,7 +414,7 @@ std::vector<std::pair<float, float>> layoutGraph(int nodes, const std::vector<Gr
             pos[i].first += static_cast<float>(dx[i] / len * step);
             pos[i].second += static_cast<float>(dy[i] / len * step);
         }
-        temperature = std::max(0.002, temperature * 0.985);
+        temperature = std::max(0.002, temperature * cooling);
     }
     // Normalise into [0, 1] keeping the aspect ratio.
     float minX = pos[0].first, maxX = minX, minY = pos[0].second, maxY = minY;

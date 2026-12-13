@@ -21,6 +21,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_store.h"
 #include "ui/widgets.h"
 
 #include <imgui.h>
@@ -89,7 +90,7 @@ void load(OtherCampaign& o) {
 void refresh(OtherCampaign& o) {
     bool changed = ImGui::GetTime() - o.loadedAt > 30;
     for (std::size_t i = 0; !changed && i < o.characters.size(); ++i)
-        changed = !(dnd::fileStamp(o.characters[i].file) == o.stamps[i]);
+        changed = !(RecentFileStamp(o.characters[i].file) == o.stamps[i]);
     if (changed) load(o);
 }
 

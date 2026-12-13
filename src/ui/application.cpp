@@ -668,6 +668,7 @@ void RenderUI() {
     }
 
     vaultStore().tick();
+    campaigns().tickVault();
 
     if (app.runDemo) {
         app.runDemo = false;

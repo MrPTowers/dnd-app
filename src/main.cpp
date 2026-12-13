@@ -23,6 +23,7 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -274,6 +275,9 @@ int main(int argc, char** argv) {
 
     MyApp::Fullscreen fullscreen;
     int frame = 0;
+    const bool perf = std::getenv("DND_PERF") != nullptr;
+    int perfFrames = 0, perfSlow = 0;
+    double perfMax = 0, perfTotal = 0;
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
         dragger.update(window);
@@ -294,6 +298,7 @@ int main(int argc, char** argv) {
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 
+        const auto frameStart = std::chrono::steady_clock::now();
         try {
             MyApp::RenderUI();
         } catch (const std::exception& e) {
@@ -305,6 +310,17 @@ int main(int argc, char** argv) {
             break;
         }
 
+        if (perf) { // DND_PERF=1 (#463): frames whose UI work took over 50 ms, and a summary at the end
+            const double ms =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frameStart).count();
+            perfMax = std::max(perfMax, ms);
+            perfTotal += ms;
+            ++perfFrames;
+            if (ms > 50.0) {
+                ++perfSlow;
+                std::fprintf(stderr, "perf: frame %d took %.1f ms\n", perfFrames, ms);
+            }
+        }
         ImGui::Render();
         int display_w = 0, display_h = 0;
         glfwGetFramebufferSize(window, &display_w, &display_h);
@@ -334,6 +350,9 @@ int main(int argc, char** argv) {
         glfwSwapBuffers(window);
     }
 
+    if (perf && perfFrames > 0)
+        std::fprintf(stderr, "perf: %d frames, %.1f ms average, %.1f ms slowest, %d over 50 ms\n", perfFrames,
+                     perfTotal / perfFrames, perfMax, perfSlow);
     if (fullscreen.active()) fullscreen.toggle(window); // remember the windowed size, not fullscreen
     if (!screenshot) {
         rememberWindowGeometry(window);

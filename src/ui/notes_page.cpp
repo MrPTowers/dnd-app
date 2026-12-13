@@ -177,7 +177,17 @@ void DrawNavigator(const dnd::VaultIndex& vault) {
     ui::SearchBox("##notes_search", s.query, "Search notes");
 
     if (!dnd::trim(s.query).empty()) {
-        const auto hits = vault.search(s.query, 60);
+        // Searched again only when the query or the vault changes, not every frame (#463).
+        static std::string lastQuery;
+        static int lastGeneration = -1;
+        static const void* lastNotes = nullptr;
+        static std::vector<dnd::VaultIndex::SearchHit> hits;
+        if (s.query != lastQuery || vault.generation() != lastGeneration || vault.notes().data() != lastNotes) {
+            hits = vault.search(s.query, 60);
+            lastQuery = s.query;
+            lastGeneration = vault.generation();
+            lastNotes = vault.notes().data();
+        }
         ImGui::TextColored(p.textMuted, "%zu results", hits.size());
         ImGui::BeginChild("##results");
         for (const auto& hit : hits) {
@@ -378,7 +388,7 @@ void DrawEditor(VaultStore& store, const std::string& path) {
     const Palette& p = palette();
     const dnd::VaultNote* note = store.index().find(path);
     // Someone changed the file while we were editing (the index re-read it).
-    if (note && dnd::fileStamp(store.index().absolutePath(path)) != s.editStamp) {
+    if (note && RecentFileStamp(store.index().absolutePath(path)) != s.editStamp) {
         ui::WrapText(p.warning,
                      ICON_FA_TRIANGLE_EXCLAMATION "  This note was changed in Obsidian while you were editing.");
         ImGui::SameLine();

@@ -9,8 +9,10 @@
 #include "core/storage.h"
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace dnd {
@@ -91,12 +93,24 @@ public:
     const std::vector<std::string>& attachments() const { return attachments_; }
 
 private:
-    void indexFile(const std::string& relativePath);
+    void reindex(); // rebuilds the lookups below after notes_ changed
 
     std::string root_;
     std::vector<VaultNote> notes_;
-    std::map<std::string, std::string> texts_; // path -> text cache
-    std::vector<std::string> attachments_;     // relative paths of non-markdown files
+    // Lookups into notes_ (#463): by path, and by lower-case title and alias (indices in notes_ order).
+    std::unordered_map<std::string, std::size_t> byPath_;
+    std::unordered_map<std::string, std::vector<std::size_t>> byTitle_, byAlias_;
+    // Who links to each note (indices in notes_), built on first use after a change (#463).
+    mutable std::vector<std::vector<std::size_t>> backlinks_;
+    mutable bool backlinksBuilt_ = false;
+    // path -> text and its lower-case copy (for search). Shared and never changed in place (#463): copying the
+    // index for a refresh scan copies pointers, not the vault's text.
+    struct NoteText {
+        std::string text, lowered;
+    };
+    std::map<std::string, std::shared_ptr<const NoteText>> texts_;
+    std::vector<std::string> lowerPaths_, lowerTitles_; // by notes_ index, for resolve()
+    std::vector<std::string> attachments_;              // relative paths of non-markdown files
     int generation_ = 0;
 };
 

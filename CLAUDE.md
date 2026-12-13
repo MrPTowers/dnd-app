@@ -31,6 +31,10 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
 - Format: `CLANG_FORMAT=<scratchpad>/venv/bin/clang-format scripts/format.sh` (clang-format 18; run before
   every commit)
 - Page JS syntax check: `for f in assets/player_page/*.js; do node --check $f; done`
+- Big-vault performance (#463): `scripts/make_perf_vault.py <test vault> <out> [notes]` makes a 5,000-note vault;
+  `DND_PERF=1` with `--screenshot` prints frames over 50 ms and vault scan times (in screenshot mode the 5etools
+  reload after the vault arrives is waited for, so one ~1.5 s frame there is expected). Per-frame UI code uses
+  `RecentFileStamp` / `RecentIsObsidianVault` (ui/vault_store.h), never `dnd::fileStamp` or a vault walk.
 - Page script-injection check (#462): `scripts/check_player_page_xss.sh <characters folder>` (every tab, every button,
   HTML and script in every text field; needs `player_page_preview`). Page text from players goes through `esc()`.
 - Screenshot: `./build/DND-App --vault <test vault> --campaign "Campaigns/Test Run" --page <id> --size WxH

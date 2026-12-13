@@ -1,5 +1,8 @@
 #include "core/relations.h"
 #include "test_framework.h"
+#include <algorithm>
+#include <chrono>
+#include <set>
 
 #include <cmath>
 
@@ -135,4 +138,23 @@ TEST(relations_cluster_layout) {
     CHECK(boxes[0].x1 <= boxes[1].x0 + 1e-4f || boxes[0].y1 <= boxes[1].y0 + 1e-4f); // not overlapping
     const auto wide = dnd::layoutClusters(5, {}, {0, 0, 1, 1, 2}, 3, &boxes, 2.0f);
     for (const auto& [x, y] : wide) CHECK(x >= 0 && x <= 2.0f && y >= 0 && y <= 1.0f);
+}
+
+TEST(relations_big_layout) { // #463: a few thousand nodes lay out quickly and spread out
+    const int n = 3000;
+    std::vector<dnd::GraphEdge> edges;
+    for (int i = 1; i < n; ++i) edges.push_back({i, (i * 7) % i}); // a tree: each node tied to an earlier one
+    const auto start = std::chrono::steady_clock::now();
+    const auto pos = dnd::layoutGraph(n, edges);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    CHECK(pos.size() == static_cast<std::size_t>(n));
+    CHECK(seconds < 2.0); // every pair took minutes before
+    // Spread over the square, not piled in one spot: most cells of a 10x10 grid have nodes.
+    std::set<int> cells;
+    for (const auto& [x, y] : pos) {
+        CHECK(x >= -0.01f && x <= 1.01f && y >= -0.01f && y <= 1.01f);
+        cells.insert(static_cast<int>(std::clamp(x, 0.0f, 0.999f) * 10) * 10 +
+                     static_cast<int>(std::clamp(y, 0.0f, 0.999f) * 10));
+    }
+    CHECK(cells.size() > 40);
 }

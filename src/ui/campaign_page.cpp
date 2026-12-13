@@ -124,7 +124,7 @@ void DrawCampaignChooser() {
     std::string chosen; // opened after the loop: opening replaces campaignFolders (#433)
     for (const std::string& folder : store.campaignFolders) {
         ImGui::PushID(folder.c_str());
-        const bool linked = dnd::fileStamp(settings().vaultPath + "/" + folder + "/DnD Toolbox/Campaign.md").exists;
+        const bool linked = RecentFileStamp(settings().vaultPath + "/" + folder + "/DnD Toolbox/Campaign.md").exists;
         if (ui::PrimaryButton(linked ? ICON_FA_FOLDER_OPEN "  Open" : ICON_FA_LINK "  Link")) chosen = folder;
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
@@ -682,7 +682,7 @@ const PlayerPageCache& currentPlayerPage() {
     PlayerPageCache& c = playerPageCache();
     CampaignStore& store = campaigns();
     const std::string path = store.active() ? store.campaign->dataDir() + "/Player page.md" : "";
-    const dnd::FileStamp stamp = path.empty() ? dnd::FileStamp{} : dnd::fileStamp(path);
+    const dnd::FileStamp stamp = path.empty() ? dnd::FileStamp{} : RecentFileStamp(path);
     if (path != c.path || stamp != c.stamp) {
         c.path = path;
         c.stamp = stamp;
