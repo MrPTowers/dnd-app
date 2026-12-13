@@ -48,6 +48,7 @@ Palette fromTheme(const dnd::ThemeDef& t) {
     p.info = col(t.info);
     p.accentMuted = col(t.accent, contrast ? 0.25f : t.light ? 0.12f : 0.16f);
     p.focus = contrast ? col(t.accent) : withAlpha(p.accentHover, 0.85f);
+    for (const std::uint32_t stop : t.gradient) p.gradient.push_back(col(stop));
     p.shadow = t.light ? rgb(30, 36, 48, 0.18f) : rgb(0, 0, 0, contrast ? 0.6f : 0.45f);
     return p;
 }

@@ -72,6 +72,16 @@ void BeginPanel(const char* id, const ImVec2& size, ImGuiChildFlags flags = 0, I
 void EndPanel(bool highlight = false);
 // The app's panel frame: an octagon (corners cut by `cut`) filled and outlined.
 void DrawFrame(ImDrawList* draw, ImVec2 min, ImVec2 max, ImU32 fill, ImU32 line, float cut);
+// Gradient accents (#471): recolors the vertices drawn since `firstVertex` by their x position, sweeping through
+// `stops` from x0 to x1 (each vertex keeps its alpha). Shapes need vertices close together for a smooth sweep: small
+// shapes, or fills cut into slices (FillAccent) and subdivided outlines (DrawFrame do it themselves).
+void ShadeGradient(ImDrawList* draw, int firstVertex, float x0, float x1, const std::vector<ImU32>& stops);
+// An accent fill: the theme's gradient when it has one, else the plain accent. `tint` (0..1) lightens a dark
+// theme's fill and darkens a light one's (hover), `press` darkens it.
+void FillAccent(ImDrawList* draw, ImVec2 min, ImVec2 max, float rounding, float tint = 0.0f, float press = 0.0f,
+                ImDrawFlags flags = 0);
+// The theme's gradient stops, mixed `towardSurface` toward the card surface (0 = as they are). Empty without one.
+std::vector<ImU32> GradientStops(float towardSurface = 0.0f);
 // The frame style DrawFrame uses (#426; core/themes.h frames(), "" = chamfered). Set by PushLook for a sheet.
 void SetFrameStyle(const std::string& id);
 const std::string& FrameStyle();

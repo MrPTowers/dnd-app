@@ -22,6 +22,11 @@ ThemeDef light(const char* id, const char* name, std::uint32_t bg, std::uint32_t
             text, muted, accent, 0x228050, 0xa86608, 0xbe382c, 0x2c6cb0};
 }
 
+ThemeDef withGradient(ThemeDef t, std::vector<std::uint32_t> stops) {
+    t.gradient = std::move(stops);
+    return t;
+}
+
 double channel(std::uint32_t color, int shift) {
     const double c = static_cast<double>((color >> shift) & 0xff) / 255.0;
     return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
@@ -68,6 +73,13 @@ const std::vector<ThemeDef>& themes() {
               0x8a6400),
         dark("deep-shadow", "Deep shadow", 0x0b0910, 0x14111c, 0x1d1928, 0x272235, 0x3a334e, 0xebe6f2, 0xa29bb4,
              0x9aa6e0),
+        // Gradient accents (#471): the four elements on a dark slate, and the spectrum on a light page.
+        withGradient(dark("multi-elemental", "Multi-elemental", 0x0e0d10, 0x18161b, 0x221f26, 0x2d2932, 0x433d4a,
+                          0xefeaf2, 0xa9a2b0, 0xe9a23b),
+                     {0xff6b2c, 0xe9a23b, 0x9fc24a, 0x4aa8ff, 0xc9d8ff}),
+        withGradient(
+            light("rainbow", "Rainbow", 0xeceaf0, 0xf6f4f8, 0xffffff, 0xd9d4e0, 0xbdb5c9, 0x1e1a26, 0x585066, 0x6c3fc4),
+            {0xc0392b, 0xb35400, 0x8a6d00, 0x2e7d32, 0x1565c0, 0x5e35b1, 0xad1457}),
     };
     return list;
 }
@@ -196,9 +208,26 @@ std::string themesCss() {
                "; --info:" + hexColor(t.info) + "; --line:" + hexColor(t.line) + "; --frame:" + hexColor(t.frame) +
                "; --gold:" + hexColor(gold) + "; --head:" + hexColor(head) +
                "; --onaccent:" + hexColor(textOn(t.accent)) + "; --bar:" + bar +
+               // Gradient themes (#471): accent fills, frame edges and the healthy HP bar sweep through the stops.
+               (t.gradient.empty() ? std::string()
+                                   : "; --accent-grad:" + themeGradientCss(t, 90) +
+                                         "; --frame-grad:" + themeGradientCss(t, 135, t.light ? 0.45 : 0.5) +
+                                         "; --hp-grad:" + themeGradientCss(t, 90)) +
                "; color-scheme:" + (t.light ? "light" : "dark") + "; }\n";
+        // ...and its accent fills: primary and selected buttons sweep through the stops, the text in one color.
+        if (!t.gradient.empty())
+            css += std::string("html[data-theme=\"") + t.id +
+                   "\"] :is(button.primary, .seg button.on, .shown button.on, .mrow button.on, #sectionsBtn) "
+                   "{ background:var(--accent-grad); border-color:transparent; }\n";
     }
     return css;
+}
+
+std::string themeGradientCss(const ThemeDef& t, int angle, double towardBg) {
+    if (t.gradient.empty()) return "";
+    std::string css = "linear-gradient(" + std::to_string(angle) + "deg";
+    for (const std::uint32_t c : t.gradient) css += "," + hexColor(towardBg > 0 ? mixColor(c, t.bg, towardBg) : c);
+    return css + ")";
 }
 
 std::string themesJson() {
@@ -210,7 +239,8 @@ std::string themesJson() {
                         {"bg", hexColor(t.bg)},
                         {"surface", hexColor(t.surface)},
                         {"accent", hexColor(t.accent)},
-                        {"text", hexColor(t.text)}});
+                        {"text", hexColor(t.text)},
+                        {"gradient", themeGradientCss(t, 90)}});
     return list.dump();
 }
 

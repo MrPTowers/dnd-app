@@ -74,3 +74,31 @@ TEST(themes_page) {
     CHECK(json.find("\"id\":\"charcoal\"") != std::string::npos);
     CHECK(json.find("\"name\":\"High contrast\"") != std::string::npos);
 }
+
+// Gradient accents (#471): text on an accent fill keeps one color, so it must read on every stop, and the page
+// gets the gradients as CSS variables.
+TEST(themes_gradients) {
+    int gradients = 0;
+    for (const auto& t : dnd::themes()) {
+        if (t.gradient.empty()) {
+            CHECK(dnd::themeGradientCss(t, 90).empty());
+            continue;
+        }
+        ++gradients;
+        CHECK(t.gradient.size() >= 3);
+        const std::uint32_t text = dnd::textOn(t.accent);
+        for (const std::uint32_t stop : t.gradient)
+            if (dnd::contrastRatio(text, stop) < 4.5)
+                FAIL(std::string(t.id) + ": text on gradient stop " + dnd::hexColor(stop));
+    }
+    CHECK(gradients == 2);
+    const dnd::ThemeDef* rainbow = nullptr;
+    for (const auto& t : dnd::themes())
+        if (std::string(t.id) == "rainbow") rainbow = &t;
+    CHECK(rainbow && rainbow->light);
+    CHECK(rainbow && dnd::themeGradientCss(*rainbow, 90).rfind("linear-gradient(90deg,#", 0) == 0);
+    const std::string css = dnd::themesCss();
+    CHECK(css.find("html[data-theme=\"multi-elemental\"]") != std::string::npos);
+    CHECK(css.find("--accent-grad:linear-gradient(90deg,") != std::string::npos);
+    CHECK(dnd::themesJson().find("\"gradient\":\"linear-gradient(") != std::string::npos);
+}

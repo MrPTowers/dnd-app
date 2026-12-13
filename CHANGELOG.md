@@ -2,6 +2,14 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.30 - 2026-12-12
+
+- **Two gradient themes: Multi-elemental and Rainbow.** Their accents sweep through several colors instead of one. Multi-elemental is dark, running from fire through earth to water and air. Rainbow is light, running through the spectrum in shades deep enough to read on a light page. Both are in Settings and in the player page's theme picker, where their tiles show the gradient.
+  - **What sweeps:** primary buttons, the selected option in a row of choices, the selected character on the player page, the strip on the open tab, the healthy HP bar, and the edges of cards and stat tiles. Card edges use softer shades of the stops; outlines that mark something highlighted use the full colors.
+  - **Text stays one color.** Text on a gradient fill uses the single color that reads on every stop, and a test checks it for every stop.
+  - **HP bar:** the gradient spans the whole bar, so the colors reached show how full it is. A bar at half or below keeps its warning colors.
+  - **Custom colors:** a character's custom accent in Look replaces the sweep with that one color, and a custom background keeps plain edges. (#471)
+
 ## 0.55.29 - 2026-12-12
 
 - **Big vaults stay smooth.** Tested with a 5,000-note vault (3,000 NPCs, 500 settlements, groups, sessions and lore, all linked) on the Windows drive from WSL, the slowest case:
