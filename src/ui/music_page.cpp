@@ -63,6 +63,8 @@ struct MusicState {
     std::string usageVault;
     bool usageLoaded = false;
     dnd::MusicUsage usage;
+    std::string query;         // the search box (#474)
+    bool moodRestored = false; // the mood opened last time was picked again
 };
 
 MusicState& state() {
@@ -110,10 +112,12 @@ void load(MusicState& s) {
     const dnd::VaultIndex& index = vaultStore().index();
     if (s.generation == index.generation()) return;
     s.generation = index.generation();
-    const std::string selected =
-        s.mood >= 0 && s.mood < static_cast<int>(s.moods.size())
-            ? s.moods[static_cast<std::size_t>(s.mood)].group + "/" + s.moods[static_cast<std::size_t>(s.mood)].name
-            : "";
+    // Keep the open mood across reloads; on the first load, open the one used last time (#474).
+    const std::string selected = s.mood >= 0 && s.mood < static_cast<int>(s.moods.size())
+                                     ? dnd::musicMoodKey(s.moods[static_cast<std::size_t>(s.mood)])
+                                 : s.moodRestored ? ""
+                                                  : s.usage.lastMood;
+    s.moodRestored = true;
     s.tracks.clear();
     const dnd::VaultNote* note = index.resolve("Music");
     s.notePath = note ? note->path : "";
@@ -122,8 +126,19 @@ void load(MusicState& s) {
     s.moods = dnd::musicMoods(s.tracks);
     s.mood = -1;
     for (std::size_t i = 0; i < s.moods.size(); ++i)
-        if (s.moods[i].group + "/" + s.moods[i].name == selected) s.mood = static_cast<int>(i);
+        if (dnd::musicMoodKey(s.moods[i]) == selected) s.mood = static_cast<int>(i);
     s.highlighted = -1;
+}
+
+// Opens a mood (-1: none, all tracks) and remembers it for next time (#474).
+void selectMood(MusicState& s, int mood) {
+    s.mood = mood;
+    const std::string key = mood >= 0 && mood < static_cast<int>(s.moods.size())
+                                ? dnd::musicMoodKey(s.moods[static_cast<std::size_t>(mood)])
+                                : "";
+    if (key == s.usage.lastMood) return;
+    s.usage.lastMood = key;
+    saveUsage(s);
 }
 
 std::string lowerText(std::string text) {
@@ -376,7 +391,7 @@ void DrawMoodButton(MusicState& s, std::size_t i, Flow& flow) {
     if (hint) ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, p.accent);
     if (ui::Button(label.c_str(), ImVec2(w - shuffleWidth - ImGui::GetStyle().ItemInnerSpacing.x, h))) {
-        s.mood = selected ? -1 : static_cast<int>(i);
+        selectMood(s, selected ? -1 : static_cast<int>(i));
         s.highlighted = -1;
     }
     ImGui::PopStyleColor();
@@ -385,7 +400,7 @@ void DrawMoodButton(MusicState& s, std::size_t i, Flow& flow) {
     if (hint) ui::Tooltip("Suggested: an encounter is running");
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     if (ui::Button(ICON_FA_SHUFFLE, ImVec2(shuffleWidth, h))) {
-        s.mood = static_cast<int>(i);
+        selectMood(s, static_cast<int>(i));
         shuffle(s, m);
     }
     ui::Tooltip(("Copy a random " + m.name + " track").c_str());
@@ -501,7 +516,11 @@ void DrawMusicPage(ToolContext& /*ctx*/) {
     load(s);
 
     if (ui::PrimaryButton(ICON_FA_PLUS "  Add track")) openDraft(s, -1);
-    ImGui::SameLine();
+    if (!s.tracks.empty()) { // search every track (#474)
+        const float searchWidth = ImGui::GetFontSize() * 16;
+        ui::FlowSameLine(searchWidth);
+        ui::SearchBox("##music_search", s.query, "Search tracks, moods, tags...", searchWidth);
+    }
     ui::WrapText(p.textMuted, "Click a track to copy its link; right-click to open or edit it.");
     DrawTrackDialog(s);
     if (s.removeIndex >= 0 && s.removeIndex < static_cast<int>(s.tracks.size())) {
@@ -528,6 +547,20 @@ void DrawMusicPage(ToolContext& /*ctx*/) {
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     const int columns = std::max(1, static_cast<int>((width + spacing) / (ImGui::GetFontSize() * 17.0f + spacing)));
     const float cardWidth = (width - spacing * static_cast<float>(columns - 1)) / static_cast<float>(columns) - 1.0f;
+
+    // Searching: the matches, best first, in place of the moods.
+    if (!dnd::trim(s.query).empty()) {
+        const std::vector<std::size_t> found = dnd::searchMusicTracks(s.tracks, s.query);
+        ImGui::Spacing();
+        ui::SectionLabel((std::to_string(found.size()) + (found.size() == 1 ? " track" : " tracks")).c_str());
+        if (found.empty())
+            ui::WrapText(p.textMuted, "No track matches. Search looks in names, descriptions, moods and tags.");
+        ImGui::PushID("search");
+        Flow searchFlow{width};
+        for (const std::size_t index : found) DrawTrackCard(s, index, searchFlow, cardWidth, true);
+        ImGui::PopID();
+        return;
+    }
 
     // Frequently used tracks (pinned first, then most played).
     const std::vector<std::size_t> frequent = dnd::frequentMusicTracks(s.tracks, s.usage, 8);
@@ -558,8 +591,12 @@ void DrawMusicPage(ToolContext& /*ctx*/) {
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::Spacing();
-    if (s.mood < 0 || s.mood >= static_cast<int>(s.moods.size())) {
-        ui::WrapText(p.textMuted, "Pick a mood to see its tracks, or shuffle one straight away.");
+    if (s.mood < 0 || s.mood >= static_cast<int>(s.moods.size())) { // no mood open: every track, with its mood
+        ui::SectionLabel(("All tracks (" + std::to_string(s.tracks.size()) + ")").c_str());
+        ImGui::PushID("all_tracks");
+        Flow allFlow{width};
+        for (std::size_t index = 0; index < s.tracks.size(); ++index) DrawTrackCard(s, index, allFlow, cardWidth, true);
+        ImGui::PopID();
         return;
     }
     const dnd::MusicMood& mood = s.moods[static_cast<std::size_t>(s.mood)];

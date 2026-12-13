@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 0.55.32 - 2026-12-13
+
+- **Music: search, and tracks shown right away.** The Music tab has a search box beside Add track. It looks in every track's name, description, mood and tags; with several words, a track must hold them all. While you search, the moods give way to the matches: names that start with what you typed come first, then names that contain it, then the rest. Each card shows its mood.
+  - **No more empty area:** with no mood open, the tab lists every track with its mood (Frequently used stays at the top).
+  - **The last mood stays open:** the tab reopens on the mood you used last, per vault, even after a restart. Click the open mood again to go back to all tracks. (#474)
+
 ## 0.55.31 - 2026-12-12
 
 - **Rows of buttons make room for what they actually hold.** Layout code that set aside space for a fixed number of buttons now measures the buttons it draws. Before, a label that grew or an extra button could push a button past the edge or cover text.
