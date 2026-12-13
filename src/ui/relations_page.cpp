@@ -129,8 +129,8 @@ bool edgeShown(const RelationsState& s, const Edge& e) {
 bool isFactionNote(const dnd::VaultNote& n) {
     for (const auto& t : n.tags) {
         const std::string tag = dnd::toLower(t);
-        if (tag == "faction" || tag == "group" || tag == "organization" || tag == "organisation" ||
-            tag.rfind("faction/", 0) == 0)
+        if (tag == "faction" || tag == "group" || tag == "organization" || tag == "organisation" || tag == "party" ||
+            tag.rfind("faction/", 0) == 0 || tag.rfind("party/", 0) == 0)
             return true;
     }
     if (dnd::noteCategory(n.folder, n.tags) == "NPC") return false;
@@ -138,7 +138,7 @@ bool isFactionNote(const dnd::VaultNote& n) {
     return f.find("faction") != std::string::npos || f.find("organi") != std::string::npos;
 }
 int nodeKindOf(const dnd::VaultNote& n) {
-    if (isFactionNote(n)) return dnd::isPlayerParty(vaultStore().index(), n) ? 3 : 2;
+    if (isFactionNote(n)) return dnd::isPlayerParty(n) ? 3 : 2;
     return dnd::noteCategory(n.folder, n.tags) == "NPC" ? 1 : 0;
 }
 
@@ -434,6 +434,7 @@ void drawLegend(const RelationsState& s) {
             ImGui::SameLine(0, 0);
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(p.textMuted, "%s", label);
+            if (k >= 2) ui::Tooltip("Tag a group's note #party to show it as a player party");
         }
 }
 // Writes a note after an edit of its Relationships section; the graph reloads when the vault sees the change.

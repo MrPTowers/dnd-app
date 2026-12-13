@@ -7,6 +7,8 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 Fixes from the first rc.1 play reports.
 
 - **Music: the Mood picker in Add track is never empty (#481).** It used to list only the moods of the group already typed, so with Group blank it showed nothing. Now, with no group (or a new one), it lists every mood as *Group › Mood*, and picking one fills in both.
+- **NPC graph: player parties are the notes tagged `#party` (#482).** The graph used to guess: a group counted as a player party when at least half its members were PCs, so a group with one PC among two members (an order with a PC apprentice) showed as a party. Now only notes tagged `#party` (or `#party/...`) get the party banner, and such a note is shown even without a `#group` tag. **Add `party` to the tags of each of your party notes.** The legend's tooltip says how.
+
 
 ## 1.0.0-rc.1 - 2026-12-13
 
