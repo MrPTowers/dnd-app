@@ -286,7 +286,7 @@ void DrawActions(SheetState& s, dnd::Character& c) {
             if (filter == kReaction && a != dnd::Activation::Reaction) continue;
             attackSpells.push_back(i);
         }
-    if ((weapons || !attackSpells.empty()) && (s.editing || !c.attacks.empty() || !attackSpells.empty()) &&
+    if ((weapons || !attackSpells.empty()) && (s.editing || weapons || !attackSpells.empty()) &&
         ImGui::BeginTable("attacks", s.editing ? 6 : 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("Attack", ImGuiTableColumnFlags_WidthStretch, 2.0f);
         ImGui::TableSetupColumn("Range", ImGuiTableColumnFlags_WidthStretch, 1.0f);
@@ -296,11 +296,15 @@ void DrawActions(SheetState& s, dnd::Character& c) {
         if (s.editing) ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 1.6f);
         ImGui::TableHeadersRow();
         int remove = -1;
-        for (std::size_t i = 0; weapons && i < c.attacks.size(); ++i) {
-            auto& a = c.attacks[i];
+        // The worked-out attacks (Unarmed Strike...) follow the stored ones, read-only (#490).
+        const std::vector<dnd::CharacterAttack> derived =
+            s.editing ? std::vector<dnd::CharacterAttack>{} : dnd::derivedAttacks(c);
+        for (std::size_t i = 0; weapons && i < c.attacks.size() + derived.size(); ++i) {
+            const bool stored = i < c.attacks.size();
             ImGui::PushID(static_cast<int>(i));
             ImGui::TableNextRow();
-            if (s.editing) {
+            if (s.editing && stored) {
+                auto& a = c.attacks[i];
                 bool changed = false;
                 ImGui::TableNextColumn();
                 ImGui::SetNextItemWidth(-1);
@@ -321,6 +325,7 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
                 if (changed) markDirty(s);
             } else {
+                const dnd::CharacterAttack& a = stored ? c.attacks[i] : derived[i - c.attacks.size()];
                 ImGui::TableNextColumn();
                 if (ui::FitSelectable(
                         a.name, s.detailKind == "attack" && s.detailName == a.name, 0,

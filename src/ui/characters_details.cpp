@@ -148,9 +148,10 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
         }
     } else if (kind == "item" || kind == "attack") {
         if (kind == "attack") {
-            const auto it = std::find_if(c.attacks.begin(), c.attacks.end(),
+            const std::vector<dnd::CharacterAttack> attacks = dnd::sheetAttacks(c);
+            const auto it = std::find_if(attacks.begin(), attacks.end(),
                                          [&](const dnd::CharacterAttack& a) { return a.name == s.detailName; });
-            if (it != c.attacks.end()) {
+            if (it != attacks.end()) {
                 ImGui::Text("To hit %s  \xc2\xb7  Damage %s", it->toHit.c_str(), it->damage.c_str());
                 if (!it->range.empty()) ImGui::TextColored(p.textMuted, "Range %s", it->range.c_str());
                 if (!it->notes.empty()) ImGui::TextWrapped("%s", it->notes.c_str());

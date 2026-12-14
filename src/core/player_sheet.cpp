@@ -396,6 +396,11 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     for (const auto& a : c.attacks)
         character["attacks"].push_back(
             {{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}});
+    // Worked out from the character (Unarmed Strike...), shown after the attacks, never edited (#490).
+    character["derivedAttacks"] = json::array();
+    for (const auto& a : derivedAttacks(c))
+        character["derivedAttacks"].push_back(
+            {{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}});
     character["customRolls"] = json::array();
     for (const auto& r : c.customRolls) character["customRolls"].push_back({{"name", r.name}, {"formula", r.formula}});
     character["spells"] = json::array();

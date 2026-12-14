@@ -398,7 +398,7 @@ std::string withEffects(const Character& c, const std::string& label, const std:
     else if (d20 && l.find("initiative") == std::string::npos)
         kind = "checks"; // an ability or skill check
     else if (!d20)
-        for (const auto& a : c.attacks)
+        for (const auto& a : sheetAttacks(c))
             if (!a.name.empty() && l.rfind(toLower(a.name), 0) == 0) kind = "damage";
     if (kind.empty()) return formula;
     for (int i = 0; i < 6; ++i)

@@ -97,8 +97,8 @@ function detailsDrawer(c, d) {
       h += md(f.text);
     }
   } else if (k === 'attack') {
-    const a = c.attacks.find(x => x.name === n);
-    if (a) h += '<p>To hit <b>' + esc(a.toHit) + '</b> · Damage <b>' + esc(a.damage) + '</b>' + (a.range ? '<br><span class="muted">Range ' + esc(a.range) + '</span>' : '') + '</p>' +
+    const a = allAttacks(c).find(x => x.name === n);
+    if (a) h += '<p>' + 'To hit <b>' + esc(a.toHit) + '</b> · Damage <b>' + esc(a.damage) + '</b>' + (a.range ? '<br><span class="muted">Range ' + esc(a.range) + '</span>' : '') + '</p>' +
                 (a.notes ? '<p>' + esc(a.notes) + '</p>' : '') +
                 (attackMastery(c, a) ? '<p><b>Mastery: ' + attackMastery(c, a) + '.</b> ' + esc(MASTERY_RULES[attackMastery(c, a)]) + '</p>' : '');
     const t = strip((sheet.itemText || {})[n]), f = t ? null : featureForAttack(c, n);
