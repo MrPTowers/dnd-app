@@ -196,6 +196,51 @@ std::string attackMastery(const Character& c, const CharacterAttack& attack) {
     return "";
 }
 
+int martialArtsDie(const Character& c) {
+    int monk = 0;
+    for (const auto& k : c.classes)
+        if (toLower(trim(k.name)) == "monk") monk = k.level;
+    if (monk <= 0) return 0;
+    const int step = monk >= 17 ? 3 : monk >= 11 ? 2 : monk >= 5 ? 1 : 0;
+    return (c.edition == 2024 ? 6 : 4) + 2 * step;
+}
+
+std::vector<CharacterAttack> derivedAttacks(const Character& c) {
+    const auto listed = [&c](const std::string& name) {
+        return std::any_of(c.attacks.begin(), c.attacks.end(),
+                           [&name](const CharacterAttack& a) { return toLower(trim(a.name)) == toLower(name); });
+    };
+    const auto withMod = [](const std::string& dice, int mod) {
+        return dice + (mod > 0 ? "+" + std::to_string(mod) : mod < 0 ? std::to_string(mod) : "");
+    };
+    const auto signedNum = [](int v) { return (v >= 0 ? "+" : "") + std::to_string(v); };
+    const int die = martialArtsDie(c);
+    const int prof = c.proficiencyBonus(), str = c.modifier(Str), dex = c.modifier(Dex);
+    std::vector<CharacterAttack> out;
+    if (!listed("Unarmed Strike")) {
+        // Everyone is proficient with unarmed strikes: 1 + STR bludgeoning; Martial Arts uses the better of STR
+        // and DEX and the Martial Arts die.
+        CharacterAttack a{"Unarmed Strike", "", "", "5 ft.", ""};
+        if (die > 0) {
+            const int m = std::max(str, dex);
+            a.toHit = signedNum(m + prof);
+            a.damage = withMod("1d" + std::to_string(die), m) + " bludgeoning";
+            a.notes = "Martial Arts";
+        } else {
+            a.toHit = signedNum(str + prof);
+            a.damage = std::to_string(std::max(0, 1 + str)) + " bludgeoning";
+        }
+        out.push_back(a);
+    }
+    return out;
+}
+
+std::vector<CharacterAttack> sheetAttacks(const Character& c) {
+    std::vector<CharacterAttack> all = c.attacks;
+    for (auto& a : derivedAttacks(c)) all.push_back(std::move(a));
+    return all;
+}
+
 std::optional<ContainerRule> containerRule(const CharacterItem& item) {
     if (item.capacity > 0 || item.weightless) return ContainerRule{item.capacity, item.weightless};
     static const std::vector<std::pair<const char*, ContainerRule>> table = {{"backpack", {30, false}},

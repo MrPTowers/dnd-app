@@ -97,6 +97,8 @@ function roll(formula, label) { send(Object.assign({op:'roll', formula, label, t
 // checked against its AC by the DM's app; weapon damage goes to the DM to apply.
 let target = 0;
 const DAMAGE_TYPES = /\b(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\b/i;
+// The sheet's attacks with the ones the app works out (Unarmed Strike) after them (#490).
+function allAttacks(c) { return c.attacks.concat(c.derivedAttacks || []); }
 function targets() { return view && view.combat ? (view.entries || []).filter(e => !e.player && !e.lair && !e.down) : []; }
 function targetFor(label) {
   if (!target || !own || taleSpire || !targets().some(e => e.id === target)) return {};
@@ -105,7 +107,7 @@ function targetFor(label) {
   const m = / damage( \(critical\))?$/.exec(l);
   if (!m) return {};
   const ch = sheet && sheet.character;
-  const a = (ch ? ch.attacks.concat(ch.wildShape ? ch.wildShape.attacks : []) : []).find(x => l === x.name.toLowerCase() + m[0]);
+  const a = (ch ? allAttacks(ch).concat(ch.wildShape ? ch.wildShape.attacks : []) : []).find(x => l === x.name.toLowerCase() + m[0]);
   if (!a) return {};
   const type = DAMAGE_TYPES.exec(a.damage || '');
   return {target, damage:true, damageType:type ? type[1].toLowerCase() : ''};
@@ -175,7 +177,7 @@ function printSheet() {
   ['STRENGTH', 'DEXTERITY', 'CONSTITUTION', 'INTELLIGENCE', 'WISDOM', 'CHARISMA'].forEach((n, i) =>
     h += '<div class="ab"><b>' + n + '</b><span class="big">' + sign(d.modifiers[i]) + '</span> <span class="mu">' + scoresNow(c)[i] + '</span><span class="sv">' + (c.saveProficient[i] ? '• ' : '') + 'Save ' + sign(d.saves[i]) + '</span></div>');
   h += '<h3>SKILLS</h3>' + d.skills.map(s => '<div class="sk">' + (s.level === 2 ? '••' : s.level ? '•' : '') + ' <b>' + sign(s.bonus) + '</b> ' + e(s.name) + '</div>').join('') + '</div><div class="right"><h3>ATTACKS</h3><table>' +
-       '<tr><th>Name</th><th>Hit / DC</th><th>Damage</th><th>Range</th></tr>' + c.attacks.map(a => '<tr><td><b>' + e(a.name) + '</b>' + (a.notes || attackMastery(c, a) ? '<div class="mu">' + e([a.notes, attackMastery(c, a) ? 'Mastery: ' + attackMastery(c, a) : ''].filter(Boolean).join('; ')) + '</div>' : '') + '</td><td>' + e(a.toHit) + '</td><td>' + e(a.damage) + '</td><td>' + e(a.range) + '</td></tr>').join('') + '</table>';
+       '<tr><th>Name</th><th>Hit / DC</th><th>Damage</th><th>Range</th></tr>' + allAttacks(c).map(a => '<tr><td><b>' + e(a.name) + '</b>' + (a.notes || attackMastery(c, a) ? '<div class="mu">' + e([a.notes, attackMastery(c, a) ? 'Mastery: ' + attackMastery(c, a) : ''].filter(Boolean).join('; ')) + '</div>' : '') + '</td><td>' + e(a.toHit) + '</td><td>' + e(a.damage) + '</td><td>' + e(a.range) + '</td></tr>').join('') + '</table>';
   h += '<h3>PROFICIENCIES &amp; TRAINING</h3><p><b>Armor:</b> ' + list(c.armorProficiencies) + '<br><b>Weapons:</b> ' + list(c.weaponProficiencies) + '<br><b>Tools:</b> ' + list(c.toolProficiencies) +
        '<br><b>Languages:</b> ' + list(c.languages) + (c.senses && c.senses.length ? '<br><b>Senses:</b> ' + list(c.senses) : '') + ((c.masteries || []).length ? '<br><b>Weapon Mastery:</b> ' + list(c.masteries) : '') +
        ((c.resistances || []).length ? '<br><b>Resistances:</b> ' + list(c.resistances) : '') + '</p></div></div>';

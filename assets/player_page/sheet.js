@@ -627,7 +627,7 @@ function actions(c) {
   const want = f === 0 || f === 1 ? null : f >= 2 && f <= 4 ? f - 1 : -1;
   const attackSpells = c.spells.map((x, i) => [x, i]).filter(([x]) => spellReady(c, x) && (x.attack || x.save) && x.dice &&
                                                               (want === null || x.activation === want));
-  const weapons = want === null || want === 1 ? c.attacks : [];
+  const weapons = want === null || want === 1 ? allAttacks(c) : [];
   if (want !== -1 && (weapons.length || attackSpells.length)) {
     if (!c.wildShape) h += targetPicker();
     h += '<table class="attacks"><tr><th>Attack</th><th class="wide">Range</th><th>Hit / DC</th><th>Damage</th><th class="wide">Notes</th></tr>';

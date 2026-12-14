@@ -2,6 +2,12 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.0-rc.3 - 2026-12-14
+
+Fixes from the rc.2 play reports.
+
+- **Characters: every sheet has an Unarmed Strike (#490).** D&D Beyond always lists it, but leaves it out of the character file it exports, so imported characters never had one. It's now worked out from the character, in the app, on the player page and in the PDF, and kept up to date as scores and levels change: proficiency + STR to hit, 1 + STR bludgeoning (never below 0). A Monk gets Martial Arts: the better of STR and DEX, and the Martial Arts die (2014: d4 to d10, 2024: d6 to d12). A character that already lists an Unarmed Strike by name keeps its own. It can't be edited or removed; its damage roll takes damage effects like a weapon's.
+
 ## 1.0.0-rc.2 - 2026-12-13
 
 Fixes from the first rc.1 play reports.

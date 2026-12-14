@@ -170,7 +170,8 @@ std::string characterSheetPdf(const Character& c) {
     pdf.text(rx + rw * 0.56, ry, "Damage", 7, true, 0.4);
     pdf.text(rx + rw * 0.82, ry, "Range", 7, true, 0.4);
     ry += 4;
-    for (const auto& a : c.attacks) {
+    const std::vector<CharacterAttack> attacks = sheetAttacks(c); // with Unarmed Strike (#490)
+    for (const auto& a : attacks) {
         if (ry > 520) break;
         pdf.line(rx, ry, kRight, ry, 0.3, 0.8);
         ry += 10;
@@ -189,7 +190,7 @@ std::string characterSheetPdf(const Character& c) {
             }
         ry += 4;
     }
-    if (c.attacks.empty()) {
+    if (attacks.empty()) {
         ry += 10;
         pdf.text(rx, ry, "None", 8, false, 0.4);
     }

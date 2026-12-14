@@ -803,3 +803,35 @@ TEST(ability_other_modifier_and_override) {
     const auto back2 = dnd::characterFromJson(dnd::characterToJson(c));
     CHECK(back2 && back2->abilityOverride[5] == 19 && back2->score(dnd::Cha) == 19);
 }
+
+TEST(character_unarmed_strike) {
+    // Every sheet has an Unarmed Strike, like D&D Beyond's (#490): 1 + STR, proficient.
+    dnd::Character c;
+    c.classes = {{"Fighter", "", 4, 10, 0}};
+    c.abilities = {16, 12, 10, 10, 10, 10};
+    auto d = dnd::derivedAttacks(c);
+    CHECK(d.size() == 1 && d[0].name == "Unarmed Strike" && d[0].toHit == "+5" && d[0].damage == "4 bludgeoning");
+    c.abilities[0] = 6; // never below 0 damage
+    CHECK(dnd::derivedAttacks(c)[0].damage == "0 bludgeoning");
+    // A Monk: Martial Arts, the better of STR and DEX and the Martial Arts die (2014 d6 at 5, 2024 d8 at 5).
+    c.classes = {{"Monk", "", 5, 8, 0}};
+    c.abilities = {10, 18, 10, 10, 16, 10};
+    d = dnd::derivedAttacks(c);
+    CHECK(dnd::martialArtsDie(c) == 6 && d[0].toHit == "+7" && d[0].damage == "1d6+4 bludgeoning");
+    c.edition = 2024;
+    CHECK(dnd::martialArtsDie(c) == 8 && dnd::derivedAttacks(c)[0].damage == "1d8+4 bludgeoning");
+    c.classes[0].level = 17;
+    CHECK(dnd::martialArtsDie(c) == 12);
+    c.classes[0].level = 1;
+    c.edition = 2014;
+    CHECK(dnd::martialArtsDie(c) == 4);
+    // One the character lists already (by hand, or from an import) isn't added twice.
+    c.attacks.push_back({"Unarmed strike", "+9", "1d10+4 bludgeoning", "5 ft.", ""});
+    CHECK(dnd::derivedAttacks(c).empty() && dnd::sheetAttacks(c).size() == 1);
+    // Its damage roll takes damage effects, like a weapon's.
+    c.attacks.clear();
+    c.effects.push_back({"Rage", "Feature", 0, 0, 100, "", "+2", "", "", "", "", "", "", 0, "", false, {}, {}});
+    CHECK(dnd::withEffects(c, "Unarmed Strike damage", "1d4+4") == "1d4+4+2");
+    CHECK(dnd::playerSheetJson(c, {}, {}).find(R"("derivedAttacks":[{"damage":"1d4+4 bludgeoning")") !=
+          std::string::npos);
+}
