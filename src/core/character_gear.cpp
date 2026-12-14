@@ -210,6 +210,10 @@ std::vector<CharacterAttack> derivedAttacks(const Character& c) {
         return std::any_of(c.attacks.begin(), c.attacks.end(),
                            [&name](const CharacterAttack& a) { return toLower(trim(a.name)) == toLower(name); });
     };
+    const auto hasFeature = [&c](const std::string& name) {
+        return std::any_of(c.features.begin(), c.features.end(),
+                           [&name](const CharacterFeature& f) { return toLower(trim(f.name)) == toLower(name); });
+    };
     const auto withMod = [](const std::string& dice, int mod) {
         return dice + (mod > 0 ? "+" + std::to_string(mod) : mod < 0 ? std::to_string(mod) : "");
     };
@@ -232,6 +236,16 @@ std::vector<CharacterAttack> derivedAttacks(const Character& c) {
         }
         out.push_back(a);
     }
+    if (die > 0 && c.edition != 2024 && hasFeature("Deflect Missiles") && !listed("Deflect Missiles: throw back"))
+        // A missile caught (its damage reduced to 0): 1 ki throws it back, proficient, as a monk weapon, 20/60 ft.
+        out.push_back({"Deflect Missiles: throw back", signedNum(std::max(str, dex) + prof),
+                       withMod("1d" + std::to_string(die), std::max(str, dex)), "20/60 ft.",
+                       "Reaction, 1 ki, after a catch; the missile's damage type"});
+    if (die > 0 && c.edition == 2024 && hasFeature("Deflect Attacks") && !listed("Deflect Attacks: redirect"))
+        // An attack's damage reduced to 0: 1 Focus Point redirects it, a DEX save, two Martial Arts dice + DEX.
+        out.push_back({"Deflect Attacks: redirect", "DC " + std::to_string(8 + dex + prof) + " DEX",
+                       withMod("2d" + std::to_string(die), dex), "60 ft.",
+                       "Reaction, 1 Focus Point, after a deflect; the attack's damage type"});
     return out;
 }
 
@@ -239,6 +253,14 @@ std::vector<CharacterAttack> sheetAttacks(const Character& c) {
     std::vector<CharacterAttack> all = c.attacks;
     for (auto& a : derivedAttacks(c)) all.push_back(std::move(a));
     return all;
+}
+
+bool reducesDamage(const Character& c, const CharacterAttack& attack) {
+    if (!attack.toHit.empty() || attack.damage.empty()) return false;
+    static const std::regex reduce(R"(damage[^.]*\b(is )?reduced by|reduce the damage)", std::regex::icase);
+    if (std::regex_search(attack.notes, reduce)) return true;
+    const CharacterFeature* f = featureForAttack(c, attack.name);
+    return f && toLower(trim(f->name)) == toLower(trim(attack.name)) && std::regex_search(f->text, reduce);
 }
 
 std::optional<ContainerRule> containerRule(const CharacterItem& item) {

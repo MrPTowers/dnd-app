@@ -393,9 +393,11 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
         character["resources"].push_back(
             {{"name", r.name}, {"max", r.max}, {"used", r.used}, {"shortRest", r.shortRest}});
     character["attacks"] = json::array();
-    for (const auto& a : c.attacks)
-        character["attacks"].push_back(
-            {{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}});
+    for (const auto& a : c.attacks) {
+        json attack{{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}};
+        if (reducesDamage(c, a)) attack["reduction"] = true; // Deflect Missiles: rolled as a reduction (#489)
+        character["attacks"].push_back(attack);
+    }
     // Worked out from the character (Unarmed Strike...), shown after the attacks, never edited (#490).
     character["derivedAttacks"] = json::array();
     for (const auto& a : derivedAttacks(c))

@@ -97,7 +97,7 @@ function roll(formula, label) { send(Object.assign({op:'roll', formula, label, t
 // checked against its AC by the DM's app; weapon damage goes to the DM to apply.
 let target = 0;
 const DAMAGE_TYPES = /\b(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)\b/i;
-// The sheet's attacks with the ones the app works out (Unarmed Strike) after them (#490).
+// The sheet's attacks with the ones the app works out (Unarmed Strike, Deflect Missiles' throw back) after them (#490).
 function allAttacks(c) { return c.attacks.concat(c.derivedAttacks || []); }
 function targets() { return view && view.combat ? (view.entries || []).filter(e => !e.player && !e.lair && !e.down) : []; }
 function targetFor(label) {

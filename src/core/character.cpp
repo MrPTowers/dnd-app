@@ -399,7 +399,7 @@ std::string withEffects(const Character& c, const std::string& label, const std:
         kind = "checks"; // an ability or skill check
     else if (!d20)
         for (const auto& a : sheetAttacks(c))
-            if (!a.name.empty() && l.rfind(toLower(a.name), 0) == 0) kind = "damage";
+            if (!a.name.empty() && l.rfind(toLower(a.name), 0) == 0 && !reducesDamage(c, a)) kind = "damage";
     if (kind.empty()) return formula;
     for (int i = 0; i < 6; ++i)
         if (l.rfind(kFull[i], 0) == 0 || l.rfind(std::string(kShort[i]) + " ", 0) == 0) ability = kShort[i];

@@ -645,8 +645,9 @@ function actions(c) {
       const hitBox = hit === null ? esc(a.toHit) : ammo !== null && ammo >= 0
         ? '<button class="box" onclick=\'check(' + hit + ', ' + esc(JSON.stringify(a.name + ' attack')) + '); send({op:"ammo", index:' + ammo + ', delta:-1})\'>' + sign(hit) + '</button>'
         : checkBox(hit, a.name + ' attack');
-      h += '<tr><td><button class="nm" onclick=\'showDetails("attack", ' + esc(JSON.stringify(a.name)) + ')\'>' + esc(a.name) + '</button>' + (/^DC/.test(a.toHit || '') ? '' : '<div class="muted small">Weapon' + (attackMastery(c, a) ? ' · <span title="' + esc(MASTERY_RULES[attackMastery(c, a)]) + '">Mastery: ' + attackMastery(c, a) + '</span>' : '') + '</div>') + ammoLine + '</td><td class="muted small wide">' + esc(a.range) + '</td><td>' +
-           hitBox + '</td><td>' + (dmg ? rollBox(dmg, a.name + ' damage', a.damage) + critButton(a.name, dmg) : esc(a.damage)) +
+      const what = a.name + (a.reduction ? ' reduction' : ' damage');
+      h += '<tr><td><button class="nm" onclick=\'showDetails("attack", ' + esc(JSON.stringify(a.name)) + ')\'>' + esc(a.name) + '</button>' + (a.reduction ? '<div class="muted small">Damage reduction</div>' : /^DC/.test(a.toHit || '') ? '' : '<div class="muted small">Weapon' + (attackMastery(c, a) ? ' · <span title="' + esc(MASTERY_RULES[attackMastery(c, a)]) + '">Mastery: ' + attackMastery(c, a) + '</span>' : '') + '</div>') + ammoLine + '</td><td class="muted small wide">' + esc(a.range) + '</td><td>' +
+           hitBox + '</td><td>' + (dmg ? rollBox(dmg, what, a.damage) + (a.reduction ? '' : critButton(a.name, dmg)) : esc(a.damage)) +
            '</td><td class="muted small wide">' + esc(a.notes || '') + '</td></tr>';
     }
     for (const [x, i] of attackSpells) {
