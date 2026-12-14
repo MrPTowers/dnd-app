@@ -213,6 +213,15 @@
   ],
   "deathSaveFailures": 0,
   "deathSaveSuccesses": 0,
+  "derivedAttacks": [
+   {
+    "damage": "2 bludgeoning",
+    "name": "Unarmed Strike",
+    "notes": "",
+    "range": "5 ft.",
+    "toHit": "+4"
+   }
+  ],
   "details": {
    "age": "",
    "allies": "",
