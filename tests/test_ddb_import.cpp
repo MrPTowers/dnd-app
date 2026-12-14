@@ -364,3 +364,29 @@ TEST(ddb_action_attacks_to_hit_and_damage) {
     CHECK(bonus.toHit == sign(dex + 3) && bonus.damage == "1d4 psychic");
     CHECK(launcher.toHit == sign(intel + 3) && launcher.damage == "1d6 lightning");
 }
+
+TEST(ddb_ki_features_without_dice) {
+    // Water Whip's damage is in its words, "your Martial Arts die + your ... modifier", with D&D Beyond's dice empty;
+    // Fist of Unbroken Air has none (#489).
+    std::string json = kDdbCharacter;
+    json.replace(json.find(R"("name":"Fighter")"), 16, R"("name":"Monk")");
+    const std::string actions = R"j("actions":{"class":[)j";
+    json.insert(
+        json.find(actions) + actions.size(),
+        R"j({"name":"Water Whip","saveStatId":2,"damageTypeId":1,"activation":{"activationType":3},"description":)j"
+        R"j("<p>The creature takes bludgeoning damage equal to your Martial Arts die + your Dexterity modifier, plus )j"
+        R"j(an extra 1d10 bludgeoning damage for each additional ki point you spend.</p>"},)j"
+        R"j({"name":"Fist of Unbroken Air","saveStatId":1,"damageTypeId":1,"description":"<p>Pushed 10 feet.</p>"},)j");
+    const auto c = dnd::characterFromDdb(json);
+    CHECK(c.has_value());
+    if (!c) return;
+    const auto find = [&](const std::string& name) {
+        for (const auto& a : c->attacks)
+            if (a.name == name) return a;
+        return dnd::CharacterAttack{};
+    };
+    const auto whip = find("Water Whip"), fist = find("Fist of Unbroken Air");
+    CHECK(whip.damage == "1d4+2 bludgeoning");
+    CHECK(whip.notes == "Bonus action; +1d10 per extra ki point");
+    CHECK(fist.toHit.rfind("DC ", 0) == 0 && fist.damage.empty());
+}

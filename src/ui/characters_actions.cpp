@@ -11,6 +11,8 @@
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 
+#include <regex>
+
 namespace MyApp::chars {
 
 // ---- Tabs ------------------------------------------------------------------------------------
@@ -326,12 +328,15 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 if (changed) markDirty(s);
             } else {
                 const dnd::CharacterAttack& a = stored ? c.attacks[i] : derived[i - c.attacks.size()];
+                const bool reduction = dnd::reducesDamage(c, a);
                 ImGui::TableNextColumn();
                 if (ui::FitSelectable(
                         a.name, s.detailKind == "attack" && s.detailName == a.name, 0,
                         ImVec2(std::min(ImGui::CalcTextSize(a.name.c_str()).x, ImGui::GetContentRegionAvail().x), 0)))
                     OpenDetails(s, "attack", a.name);
-                if (a.toHit.rfind("DC", 0) != 0) {
+                if (reduction) {
+                    ui::FitTextColored(p.textMuted, "Damage reduction");
+                } else if (a.toHit.rfind("DC", 0) != 0) {
                     const std::string mastery = dnd::attackMastery(c, a);
                     ui::FitTextColored(p.textMuted, mastery.empty() ? "Weapon" : "Weapon \xc2\xb7 Mastery: " + mastery);
                     if (!mastery.empty()) ui::Tooltip((mastery + ": " + dnd::masteryRule(mastery)).c_str());
@@ -353,10 +358,12 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 }
                 ImGui::TableNextColumn();
                 const std::string formula = damageFormula(a.damage);
-                if (!formula.empty() && formula.find('d') != std::string::npos) {
-                    if (ui::FramedButton(a.damage.c_str(), "##dmg")) roll(c, a.name + " damage", formula);
-                    ui::Tooltip(("Roll " + a.name + " damage").c_str());
-                    if (dnd::critDue(characterRolls(c), a.name)) {
+                static const std::regex hasDice(R"(\d+d\d+)"); // "bludgeoning" alone has a d, no dice
+                if (std::regex_search(formula, hasDice)) {
+                    const std::string what = a.name + (reduction ? " reduction" : " damage");
+                    if (ui::FramedButton(a.damage.c_str(), "##dmg")) roll(c, what, formula);
+                    ui::Tooltip(("Roll " + what).c_str());
+                    if (!reduction && dnd::critDue(characterRolls(c), a.name)) {
                         const std::string crit = dnd::critFormula(formula, s.critDouble);
                         ImGui::SameLine();
                         ImGui::PushStyleColor(ImGuiCol_Text, p.accent);

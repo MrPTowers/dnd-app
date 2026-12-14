@@ -152,7 +152,10 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
             const auto it = std::find_if(attacks.begin(), attacks.end(),
                                          [&](const dnd::CharacterAttack& a) { return a.name == s.detailName; });
             if (it != attacks.end()) {
-                ImGui::Text("To hit %s  \xc2\xb7  Damage %s", it->toHit.c_str(), it->damage.c_str());
+                if (dnd::reducesDamage(c, *it))
+                    ImGui::Text("Reduces the damage taken by %s", it->damage.c_str());
+                else
+                    ImGui::Text("To hit %s  \xc2\xb7  Damage %s", it->toHit.c_str(), it->damage.c_str());
                 if (!it->range.empty()) ImGui::TextColored(p.textMuted, "Range %s", it->range.c_str());
                 if (!it->notes.empty()) ImGui::TextWrapped("%s", it->notes.c_str());
                 if (const std::string mastery = dnd::attackMastery(c, *it); !mastery.empty())

@@ -846,12 +846,32 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         if (!list.is_array()) continue;
         for (const json& a : list) {
             const std::string name = jsonString(a, "name");
-            const std::string dice = jsonString(field(a, "dice"), "diceString");
+            std::string dice = jsonString(field(a, "dice"), "diceString");
             const int saveStat = jsonInt(a, "saveStatId");
+            // A ki feature's damage in words (Water Whip: "your Martial Arts die + your Wisdom modifier, plus an
+            // extra 1d10 ... for each additional ki point"): D&D Beyond leaves its dice empty (#489).
+            const std::string actionText = ddbHtmlToText(jsonString(a, "description"));
+            int textAbility = 0;
+            std::string perPoint;
+            if (dice.empty() && martialArtsDie(c) > 0 &&
+                std::regex_search(actionText, std::regex(R"(your martial arts die)", std::regex::icase))) {
+                dice = "1d" + std::to_string(martialArtsDie(c));
+                std::smatch m;
+                if (std::regex_search(
+                        actionText, m,
+                        std::regex(R"(martial arts die\s*(\+|plus)\s*your (\w+) modifier)", std::regex::icase)))
+                    for (int k = 0; k < 6; ++k)
+                        if (toLower(m[2].str()) == kAbilityNames[k]) textAbility = k + 1;
+                if (std::regex_search(
+                        actionText, m,
+                        std::regex(R"(extra (\d+d\d+)[^.]*?for each additional (ki|focus) point)", std::regex::icase)))
+                    perPoint = "+" + m[1].str() + " per extra " + toLower(m[2].str()) + " point";
+            }
             if (!dice.empty() || saveStat > 0) {
                 CharacterAttack attack;
                 attack.name = name;
-                const int abilityId = jsonInt(a, "abilityModifierStatId");
+                const int abilityId =
+                    jsonInt(a, "abilityModifierStatId") > 0 ? jsonInt(a, "abilityModifierStatId") : textAbility;
                 if (saveStat > 0 && saveStat <= 6) {
                     const int dc = field(a, "fixedSaveDc").is_number()
                                        ? jsonInt(a, "fixedSaveDc")
@@ -873,15 +893,18 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                 std::string damageDice = dice;
                 if (abilityId > 0 && abilityId <= 6 && !dice.empty() && dice.find('+') == std::string::npos &&
                     !(jsonInt(a, "attackTypeRange") > 0 && jsonInt(field(a, "activation"), "activationType") == 3) &&
-                    damageAddsModifier(ddbHtmlToText(jsonString(a, "description")))) {
+                    damageAddsModifier(actionText)) {
                     if (const int m = mod(static_cast<std::size_t>(abilityId - 1)); m != 0) damageDice += signedText(m);
                 }
                 static const char* const damageTypes[] = {"",       "bludgeoning", "piercing", "slashing",  "necrotic",
                                                           "acid",   "cold",        "fire",     "lightning", "thunder",
                                                           "poison", "psychic",     "radiant",  "force"};
                 const int damageType = jsonInt(a, "damageTypeId");
-                attack.damage =
-                    damageDice + (damageType > 0 && damageType < 14 ? std::string(" ") + damageTypes[damageType] : "");
+                // No dice (Fist of Unbroken Air only pushes): no damage, not a damage type alone (#489).
+                attack.damage = damageDice.empty() ? ""
+                                                   : damageDice + (damageType > 0 && damageType < 14
+                                                                       ? std::string(" ") + damageTypes[damageType]
+                                                                       : "");
                 const json& range = field(a, "range");
                 if (jsonInt(range, "aoeSize") > 0)
                     attack.range = std::to_string(jsonInt(range, "aoeSize")) + " ft.";
@@ -897,6 +920,7 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                 case 7: attack.notes = std::to_string(actTime) + (actTime == 1 ? " hour" : " hours"); break;
                 default: break;
                 }
+                if (!perPoint.empty()) attack.notes += (attack.notes.empty() ? "" : "; ") + perPoint;
                 c.attacks.push_back(attack);
                 if (const std::string text = ddbHtmlToText(jsonString(a, "description")); !text.empty())
                     attackTexts.push_back({name,

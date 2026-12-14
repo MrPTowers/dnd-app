@@ -505,12 +505,14 @@ std::string attackWeapon(const std::string& attackName);
 std::string attackMastery(const Character& c, const CharacterAttack& attack);
 // The Martial Arts die's size by Monk level (2014: d4 to d10, 2024: d6 to d12); 0 without Monk levels.
 int martialArtsDie(const Character& c);
-// Attacks every sheet shows, worked out from the character like D&D Beyond's (#490): Unarmed Strike (with
-// Martial Arts for a Monk). One the character already lists by name is left out. Never stored: they follow the
-// scores and levels.
+// Attacks every sheet shows, worked out from the character like D&D Beyond's (#489, #490): Unarmed Strike (with
+// Martial Arts for a Monk), Deflect Missiles' throw back (2014) or Deflect Attacks' redirect (2024). One the
+// character already lists by name is left out. Never stored: they follow the scores and levels.
 std::vector<CharacterAttack> derivedAttacks(const Character& c);
 // The attacks with the derived ones after them, as the sheets list them.
 std::vector<CharacterAttack> sheetAttacks(const Character& c);
+// A reaction that reduces the damage taken (Deflect Missiles): its dice roll as a reduction, not damage (#489).
+bool reducesDamage(const Character& c, const CharacterAttack& attack);
 bool spendSpellSlot(Character& c, int level);
 // The resource a spell's slotless casts spend from (by name), or nullptr.
 const CharacterResource* spellResource(const Character& c, const CharacterSpell& spell);

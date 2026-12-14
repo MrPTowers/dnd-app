@@ -835,3 +835,31 @@ TEST(character_unarmed_strike) {
     CHECK(dnd::playerSheetJson(c, {}, {}).find(R"("derivedAttacks":[{"damage":"1d4+4 bludgeoning")") !=
           std::string::npos);
 }
+
+TEST(character_deflect_missiles) {
+    // Deflect Missiles: its stored row (from D&D Beyond) is a damage reduction; the throw back is worked out (#489).
+    dnd::Character c;
+    c.classes = {{"Monk", "", 5, 8, 0}};
+    c.abilities = {10, 18, 10, 10, 16, 10};
+    c.features = {{"Deflect Missiles", "Monk 3",
+                   "When you do so, the damage you take from the attack is reduced by 1d10 + your Dexterity modifier "
+                   "+ your monk level. If you catch a missile, you can spend 1 ki point to make a ranged attack."}};
+    c.attacks = {{"Deflect Missiles", "", "1d10 + 9", "", "Reaction"}};
+    CHECK(dnd::reducesDamage(c, c.attacks[0]));
+    CHECK(!dnd::reducesDamage(c, {"Dart", "+7", "1d4+4 piercing", "20/60 ft.", ""}));
+    const auto d = dnd::derivedAttacks(c);
+    CHECK(d.size() == 2 && d[1].name == "Deflect Missiles: throw back" && d[1].toHit == "+7" &&
+          d[1].damage == "1d6+4" && d[1].range == "20/60 ft.");
+    // A reduction takes no damage effects; the throw back does.
+    c.effects.push_back({"Bless?", "Custom", 0, 0, 100, "", "+2", "", "", "", "", "", "", 0, "", false, {}, {}});
+    CHECK(dnd::withEffects(c, "Deflect Missiles reduction", "1d10+9") == "1d10+9");
+    CHECK(dnd::withEffects(c, "Deflect Missiles: throw back damage", "1d6+4") == "1d6+4+2");
+    const std::string j = dnd::playerSheetJson(c, {}, {});
+    CHECK(j.find(R"("name":"Deflect Missiles","notes":"Reaction","range":"","reduction":true)") != std::string::npos);
+    // 2024: Deflect Attacks' redirect, a DEX save against two Martial Arts dice.
+    c.edition = 2024;
+    c.features = {{"Deflect Attacks", "Monk 3", "Reduce the damage..."}};
+    const auto r = dnd::derivedAttacks(c);
+    CHECK(r.size() == 2 && r[1].name == "Deflect Attacks: redirect" && r[1].toHit == "DC 15 DEX" &&
+          r[1].damage == "2d8+4");
+}
