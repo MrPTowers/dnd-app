@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -28,8 +29,12 @@ std::string field(const json& j, const char* key, std::size_t limit) {
 }
 
 json toJson(const ProblemReport& r) {
-    return {{"id", r.id},         {"from", r.from}, {"note", r.note},       {"view", r.view},  {"version", r.version},
-            {"device", r.device}, {"time", r.time}, {"picture", r.picture}, {"log", r.logTail}};
+    json j = {{"id", r.id},         {"from", r.from}, {"note", r.note},       {"view", r.view},  {"version", r.version},
+              {"device", r.device}, {"time", r.time}, {"picture", r.picture}, {"log", r.logTail}};
+    if (!r.status.empty()) j["status"] = r.status;
+    if (r.issue > 0) j["issue"] = r.issue;
+    if (r.seen) j["seen"] = true;
+    return j;
 }
 
 std::string encode(const std::string& s) {
@@ -105,13 +110,30 @@ std::vector<ProblemReport> listReports(const std::string& dir) {
         const auto j = json::parse(readFile(entry.path().u8string()).value_or(""), nullptr, false);
         if (!j.is_object()) continue;
         const auto s = [&j](const char* k) { return j.value(k, std::string()); };
-        out.push_back(
-            {s("id"), s("from"), s("note"), s("view"), s("version"), s("device"), s("time"), s("picture"), s("log")});
+        ProblemReport r{s("id"),      s("from"), s("note"),   s("view"), s("version"), s("device"), s("time"),
+                        s("picture"), s("log"),  s("status"), 0,         false};
+        if (r.status != "filed" && r.status != "fixed") r.status.clear();
+        if (j.contains("issue") && j["issue"].is_number_integer()) r.issue = std::max(0, j["issue"].get<int>());
+        r.seen = j.value("seen", false);
+        out.push_back(r);
     }
     std::sort(out.begin(), out.end(), [](const ProblemReport& a, const ProblemReport& b) {
         return a.time != b.time ? a.time > b.time : a.id > b.id;
     });
     return out;
+}
+
+bool updateReport(const std::string& dir, const ProblemReport& r) {
+    if (r.id.empty() || r.id.find_first_of("/\\.") != std::string::npos) return false;
+    const std::string file = (fs::u8path(dir) / (r.id + ".json")).u8string();
+    auto j = json::parse(readFile(file).value_or(""), nullptr, false);
+    if (!j.is_object()) return false;
+    const json fresh = toJson(r);
+    for (const char* key : {"status", "issue", "seen"}) {
+        j.erase(key);
+        if (fresh.contains(key)) j[key] = fresh[key];
+    }
+    return writeFileAtomic(file, j.dump(2));
 }
 
 void deleteReport(const std::string& dir, const ProblemReport& r) {
@@ -149,6 +171,21 @@ std::string githubIssueUrl(const ProblemReport& r) {
     while (encode(body).size() > 6000) body.resize(body.size() * 9 / 10);
     return std::string("https://github.com/") + kAppRepo + "/issues/new?title=" + encode(title) +
            "&body=" + encode(body);
+}
+
+std::string githubIssueLink(int number) {
+    return std::string("https://github.com/") + kAppRepo + "/issues/" + std::to_string(number);
+}
+
+int issueNumberFrom(const std::string& text) {
+    // The last run of digits: "#489", "489", ".../issues/489" (or ".../issues/489#issuecomment-1" is cut there).
+    std::string t = text.substr(0, text.find("#issuecomment"));
+    const auto end = t.find_last_of("0123456789");
+    if (end == std::string::npos) return 0;
+    auto start = end;
+    while (start > 0 && std::isdigit(static_cast<unsigned char>(t[start - 1]))) --start;
+    if (end - start >= 7) return 0;
+    return std::stoi(t.substr(start, end - start + 1));
 }
 
 } // namespace dnd

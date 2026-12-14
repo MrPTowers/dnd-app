@@ -245,7 +245,9 @@ void SavePlayerReport(const std::string& character, const std::string& actionJso
 void OpenProblemReport(const std::string& view); // captures the window, then opens "Report a problem"
 void DrawProblemReportWindow();                  // once a frame, by the shell
 int ProblemReportCount();
-void DrawProblemReports(); // the Settings card
+int NewProblemReportCount(); // not seen on the Reports page yet (the sidebar's badge)
+void DrawProblemReports();   // the Settings card: a count and a way to the Reports page
+void DrawReportsPage(ToolContext& ctx);
 void DrawHomebrewSettings(ToolContext& ctx);
 
 // The world's own homebrew file (homebrew_page.cpp).

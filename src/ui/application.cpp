@@ -100,6 +100,8 @@ AppState& state() {
             {"relations", ICON_FA_DIAGRAM_PROJECT, "NPC graph",
              "Who knows, hates or owes whom, from the links and Relationships sections of your NPC notes",
              DrawRelationsPage},
+            {"reports", ICON_FA_BUG, "Reports",
+             "Problem reports from you and the players, each with its status and GitHub issue", DrawReportsPage},
             {"gallery", ICON_FA_SWATCHBOOK, "Widget gallery", "Every shared widget (developer page)", DrawGalleryPage,
              false, false, false, true},
         };

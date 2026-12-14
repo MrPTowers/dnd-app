@@ -44,7 +44,8 @@
 namespace MyApp::app {
 
 // One full-width navigation row. Returns true when clicked.
-bool NavItem(const char* id, const char* icon, const char* label, bool active, bool collapsed) {
+// `badge` > 0: a count at the row's right end (a dot over the icon when collapsed): new problem reports (#491).
+bool NavItem(const char* id, const char* icon, const char* label, bool active, bool collapsed, int badge = 0) {
     const Palette& p = palette();
     const float height = ImGui::GetFontSize() * 2.2f;
     ImGui::PushID(id);
@@ -74,7 +75,23 @@ bool NavItem(const char* id, const char* icon, const char* label, bool active, b
         dl->AddText(ImVec2(pos.x + Px(ds::kSpace3) + Px(2) + ImGui::GetFontSize() * 1.9f, textY),
                     col(active ? p.text : textColor), label);
     } else if (hovered) {
-        ui::ShowTooltip(label);
+        ui::ShowTooltip(
+            (badge > 0 ? std::string(label) + " (" + std::to_string(badge) + " new)" : std::string(label)).c_str());
+    }
+    if (badge > 0) {
+        if (collapsed) {
+            const float r = ImGui::GetFontSize() * 0.28f;
+            dl->AddCircleFilled(ImVec2(iconX + iconSize.x + r * 0.3f, textY + r * 0.3f), r, col(p.danger));
+        } else {
+            ScopedFont font(fonts().bold, ds::kTextCaption);
+            const std::string n = badge > 99 ? "99+" : std::to_string(badge);
+            const ImVec2 ts = ImGui::CalcTextSize(n.c_str());
+            const float padX = Px(6), h2 = ts.y + Px(4);
+            const ImVec2 bmax(max.x - Px(ds::kSpace2), pos.y + (height + h2) * 0.5f);
+            const ImVec2 bmin(bmax.x - ts.x - padX * 2, bmax.y - h2);
+            dl->AddRectFilled(bmin, bmax, col(p.danger), h2 * 0.5f);
+            dl->AddText(ImVec2(bmin.x + padX, bmin.y + Px(2)), col(ImVec4(1, 1, 1, 1)), n.c_str());
+        }
     }
     ImGui::PopID();
     return clicked;
@@ -140,7 +157,8 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
             ImGui::Dummy(ImVec2(0, Px(ds::kSpace2)));
         }
         const bool active = !app.workspace ? app.current == page.id : page.inWorkspace;
-        if (NavItem(page.id, page.icon, page.label, active, collapsed)) {
+        const int badge = !std::strcmp(page.id, "reports") ? NewProblemReportCount() : 0;
+        if (NavItem(page.id, page.icon, page.label, active, collapsed, badge)) {
             if (app.workspace) {
                 page.inWorkspace = true;
                 page.poppedOut = false;
