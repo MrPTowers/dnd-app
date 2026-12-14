@@ -503,7 +503,7 @@ function render() {
 function setTab(id) { tab = id; tabScrollReset = true; try { localStorage.setItem('tab', id); } catch (e) {} render(); }
 
 // Report a problem (#461): a note (with an optional picture, the tab and the device) for the DM's app, which keeps it
-// in Settings > Problem reports. Not a live action: while the DM's app can't be reached, it waits in the queue.
+// on the Reports page (#491). Not a live action: while the DM's app can't be reached, it waits in the queue.
 function reportDevice() {
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';

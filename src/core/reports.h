@@ -20,6 +20,10 @@ struct ProblemReport {
     std::string time;    // "2026-12-12 21:40"
     std::string picture; // the picture's file name next to the report ("" = none)
     std::string logTail; // the app's last log lines (app reports)
+    // Kept by the Reports page (#491):
+    std::string status; // "" = open, "filed" (a GitHub issue was made for it), "fixed"
+    int issue = 0;      // the GitHub issue's number (0 = none yet)
+    bool seen = false;  // false until the Reports page has been opened with it there: "New"
 };
 
 inline constexpr std::size_t kMaxReportNote = 2000, kMaxReportView = 100, kMaxReportDevice = 300;
@@ -32,6 +36,8 @@ std::optional<ProblemReport> reportFromAction(const std::string& actionJson, con
 
 // Saves the report (and its picture) in `dir`; fills in its id and picture name. False when it couldn't.
 bool saveReport(const std::string& dir, ProblemReport& report, const std::string& jpeg = "");
+// Saves a listed report's status, issue and seen flag (its other fields stay as they were).
+bool updateReport(const std::string& dir, const ProblemReport& report);
 // The reports in `dir`, newest first.
 std::vector<ProblemReport> listReports(const std::string& dir);
 void deleteReport(const std::string& dir, const ProblemReport& report);
@@ -40,5 +46,9 @@ void deleteReport(const std::string& dir, const ProblemReport& report);
 std::string reportMarkdown(const ProblemReport& report);
 // A "new issue" address on GitHub with the title and text filled in (the text cut to keep the address short).
 std::string githubIssueUrl(const ProblemReport& report);
+// The address of the app's GitHub issue `number`.
+std::string githubIssueLink(int number);
+// An issue number from what the DM types or pastes: "489", "#489" or the issue's address; 0 when there's none.
+int issueNumberFrom(const std::string& text);
 
 } // namespace dnd

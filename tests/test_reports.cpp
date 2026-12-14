@@ -33,7 +33,10 @@ TEST(reports_from_action_and_storage) {
                               "Windows",
                               "2099-01-01 10:00",
                               "",
-                              "line 1\nline 2"};
+                              "line 1\nline 2",
+                              "",
+                              0,
+                              false};
     CHECK(dnd::saveReport(dir, second));
     const auto list = dnd::listReports(dir);
     CHECK(list.size() == 2 && list[0].from == "DM" && list[1].from == "Leif" && list[0].logTail == "line 1\nline 2");
@@ -51,7 +54,10 @@ TEST(reports_markdown_and_issue_url) {
                          "Chrome, 1280x800",
                          "2026-12-12 21:40",
                          "r1.jpg",
-                         std::string(20000, 'L')};
+                         std::string(20000, 'L'),
+                         "",
+                         0,
+                         false};
     const std::string md = dnd::reportMarkdown(r);
     CHECK(md.find("- **From:** Leif") != std::string::npos && md.find("r1.jpg") != std::string::npos);
     const std::string url = dnd::githubIssueUrl(r);
@@ -59,4 +65,38 @@ TEST(reports_markdown_and_issue_url) {
     CHECK(url.size() < 7000); // the long log was cut
     r.logTail = "short";
     CHECK(dnd::githubIssueUrl(r).find("short") != std::string::npos);
+}
+
+TEST(reports_status_issue_and_seen) {
+    // The Reports page (#491): a report is New until seen, then open, filed with its issue, or fixed.
+    const std::string dir = "test_reports_status_dir";
+    fs::remove_all(dir);
+    dnd::ProblemReport r{"", "Tenzin", "Missing un-armed strike", "Tenzin", "1.0.0", "Chrome", "", "", "", "",
+                         0,  false};
+    CHECK(dnd::saveReport(dir, r));
+    auto list = dnd::listReports(dir);
+    CHECK(list.size() == 1 && !list[0].seen && list[0].status.empty() && list[0].issue == 0);
+    list[0].seen = true;
+    list[0].status = "filed";
+    list[0].issue = 490;
+    list[0].note = "changed by mistake"; // only the status, issue and seen flag are saved
+    CHECK(dnd::updateReport(dir, list[0]));
+    list = dnd::listReports(dir);
+    CHECK(list[0].seen && list[0].status == "filed" && list[0].issue == 490 &&
+          list[0].note == "Missing un-armed strike");
+    list[0].status = "";
+    list[0].issue = 0;
+    CHECK(dnd::updateReport(dir, list[0]));
+    list = dnd::listReports(dir);
+    CHECK(list[0].status.empty() && list[0].issue == 0 && list[0].seen);
+    dnd::ProblemReport bad = list[0];
+    bad.id = "../x";
+    CHECK(!dnd::updateReport(dir, bad));
+    fs::remove_all(dir);
+
+    CHECK(dnd::githubIssueLink(489) == "https://github.com/MrPTowers/dnd-app/issues/489");
+    CHECK(dnd::issueNumberFrom("489") == 489 && dnd::issueNumberFrom("#490") == 490);
+    CHECK(dnd::issueNumberFrom("https://github.com/MrPTowers/dnd-app/issues/491") == 491);
+    CHECK(dnd::issueNumberFrom("https://github.com/MrPTowers/dnd-app/issues/491#issuecomment-7675200484") == 491);
+    CHECK(dnd::issueNumberFrom("") == 0 && dnd::issueNumberFrom("none") == 0 && dnd::issueNumberFrom("12345678") == 0);
 }

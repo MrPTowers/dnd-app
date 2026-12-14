@@ -271,9 +271,7 @@ void DrawSettingsCards(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
 
-    const int reports = ProblemReportCount();
-    const std::string reportsTitle = reports ? "Problem reports (" + std::to_string(reports) + ")" : "Problem reports";
-    ui::BeginCard("reports", reportsTitle.c_str(), ICON_FA_BUG);
+    ui::BeginCard("reports", "Problem reports", ICON_FA_BUG);
     DrawProblemReports();
     ui::EndCard();
     ImGui::Spacing();
