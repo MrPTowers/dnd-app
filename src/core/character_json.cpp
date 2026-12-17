@@ -153,7 +153,7 @@ std::vector<Companion> companionsFromJson(const json& list) {
                     return a.contains(k) && a[k].is_string() ? a[k].get<std::string>().substr(0, max) : std::string();
                 };
                 m.attacks.push_back({field("name", 80), field("toHit", 30), field("damage", 80), field("range", 40),
-                                     field("notes", 500)});
+                                     field("notes", 500), ""});
             }
         if (j.contains("conditions") && j["conditions"].is_array())
             for (const auto& x : j["conditions"])
@@ -320,10 +320,19 @@ std::string characterToJson(const Character& c) {
     if (c.wildShape) j["wildShape"] = wildShapeJson(*c.wildShape);
 
     nlohmann::ordered_json attacks = nlohmann::ordered_json::array();
-    for (const auto& a : c.attacks)
-        attacks.push_back(
-            {{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}});
+    for (const auto& a : c.attacks) {
+        nlohmann::ordered_json aj{
+            {"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}};
+        if (!a.versatile.empty()) aj["versatile"] = a.versatile;
+        attacks.push_back(aj);
+    }
     j["attacks"] = attacks;
+    if (!c.actions.empty()) {
+        nlohmann::ordered_json actions = nlohmann::ordered_json::array();
+        for (const auto& a : c.actions)
+            actions.push_back({{"name", a.name}, {"source", a.source}, {"text", a.text}, {"activation", a.activation}});
+        j["actions"] = actions;
+    }
     nlohmann::ordered_json rolls = nlohmann::ordered_json::array();
     for (const auto& r : c.customRolls) rolls.push_back({{"name", r.name}, {"formula", r.formula}});
     j["customRolls"] = rolls;
@@ -346,6 +355,7 @@ std::string characterToJson(const Character& c) {
         }
         if (!s.resource.empty()) sj["resource"] = s.resource;
         if (!s.text.empty()) sj["text"] = s.text;
+        if (!s.ability.empty()) sj["ability"] = s.ability;
         spells.push_back(sj);
     }
     j["spells"] = spells;
@@ -546,7 +556,19 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(a, "damage", ca.damage);
             read(a, "range", ca.range);
             read(a, "notes", ca.notes);
+            read(a, "versatile", ca.versatile);
             c.attacks.push_back(ca);
+        }
+    if (j.contains("actions") && j["actions"].is_array())
+        for (const auto& a : j["actions"]) {
+            if (!a.is_object()) continue;
+            CharacterAction ca;
+            read(a, "name", ca.name);
+            read(a, "source", ca.source);
+            read(a, "text", ca.text);
+            read(a, "activation", ca.activation);
+            if (ca.activation < 0 || ca.activation > 3) ca.activation = 0;
+            if (!ca.name.empty()) c.actions.push_back(ca);
         }
     if (j.contains("customRolls") && j["customRolls"].is_array())
         for (const auto& r : j["customRolls"]) {
@@ -581,6 +603,9 @@ std::optional<Character> characterFromJson(const std::string& text) {
             read(s, "resource", cs.resource);
             read(s, "edition", cs.edition);
             read(s, "text", cs.text);
+            read(s, "ability", cs.ability);
+            if (std::find(kAbilityKeys.begin(), kAbilityKeys.end(), cs.ability) == kAbilityKeys.end())
+                cs.ability.clear();
             if (cs.edition != 2014 && cs.edition != 2024) cs.edition = 0;
             cs.uses = std::clamp(cs.uses, 0, 99);
             cs.used = std::clamp(cs.used, 0, cs.uses);

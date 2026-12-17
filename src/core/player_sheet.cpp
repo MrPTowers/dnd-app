@@ -395,9 +395,18 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
     character["attacks"] = json::array();
     for (const auto& a : c.attacks) {
         json attack{{"name", a.name}, {"toHit", a.toHit}, {"damage", a.damage}, {"range", a.range}, {"notes", a.notes}};
-        if (reducesDamage(c, a)) attack["reduction"] = true; // Deflect Missiles: rolled as a reduction (#489)
+        if (reducesDamage(c, a)) attack["reduction"] = true;         // Deflect Missiles: rolled as a reduction (#489)
+        if (!a.versatile.empty()) attack["versatile"] = a.versatile; // two-handed damage (#492)
         character["attacks"].push_back(attack);
     }
+    // D&D Beyond's other actions by activation, and its "Attacks per Action" (#492).
+    if (!c.actions.empty()) {
+        character["actions"] = json::array();
+        for (const auto& a : c.actions)
+            character["actions"].push_back(
+                {{"name", a.name}, {"source", a.source}, {"text", a.text}, {"activation", a.activation}});
+    }
+    if (attacksPerAction(c) > 1) character["attacksPerAction"] = attacksPerAction(c);
     // Worked out from the character (Unarmed Strike...), shown after the attacks, never edited (#490).
     character["derivedAttacks"] = json::array();
     for (const auto& a : derivedAttacks(c))
@@ -418,6 +427,11 @@ std::string playerSheetJson(const Character& c, const std::map<std::string, std:
             spell["range"] = spellRangeWithFeats(c, spell["range"].get<std::string>(), spell["attack"].get<bool>());
         }
         if (!sp.text.empty()) spell["text"] = sp.text; // a homebrew spell's details from D&D Beyond
+        if (!sp.ability.empty()) {                     // cast with its own ability (#492)
+            spell["ability"] = sp.ability;
+            spell["spellAttack"] = spellAttackBonusFor(c, sp);
+            spell["spellDc"] = 8 + spellAttackBonusFor(c, sp);
+        }
         character["spells"].push_back(spell);
     }
     character["items"] = json::array();

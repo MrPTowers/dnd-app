@@ -1,5 +1,6 @@
 // Characters page: the Actions tab.
 
+#include "core/text.h"
 #include "ui/characters_page_internal.h"
 
 #include "ui/monsters.h"
@@ -12,6 +13,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <regex>
+#include <set>
 
 namespace MyApp::chars {
 
@@ -105,101 +107,189 @@ void DrawCustomRolls(SheetState& s, dnd::Character& c) {
     }
 }
 
-// The standard actions anyone can take, in short (2024 adds Influence, Magic, Study and Utilize).
-void DrawStandardActions(const dnd::Character& c) {
+// D&D Beyond's "Actions in Combat" for each section (#492; the 2024 list on every sheet): the names in a row, each
+// rule on hover.
+void DrawCombatActions(int kind) {
     const Palette& p = palette();
-    static const std::pair<const char*, const char*> common[] = {
+    static const std::vector<std::pair<const char*, const char*>> actions = {
         {"Attack", "Make a weapon or unarmed attack."},
         {"Dash", "Move up to your speed again this turn."},
         {"Disengage", "Moving doesn't provoke opportunity attacks this turn."},
         {"Dodge", "Attacks against you have disadvantage and you have advantage on DEX saves until your next turn."},
+        {"Grapple", "Use an Unarmed Strike to grab a creature within reach."},
         {"Help", "Give an ally advantage on their next check or attack."},
         {"Hide", "Make a DEX (Stealth) check to hide."},
-        {"Ready", "Choose an action and a trigger; use your reaction to take it when the trigger happens."},
-        {"Search", "Make a WIS (Perception) or INT (Investigation) check."}};
-    static const std::pair<const char*, const char*> older[] = {
-        {"Use an Object", "Use an object that needs an action."}};
-    static const std::pair<const char*, const char*> newer[] = {
         {"Influence", "Make a CHA or WIS check to sway a creature."},
         {"Magic", "Cast a spell, use a magic item or a magical feature."},
+        {"Ready", "Choose an action and a trigger; use your reaction to take it when the trigger happens."},
+        {"Search", "Make a WIS (Perception) or INT (Investigation) check."},
         {"Study", "Make an INT check to recall or work out something."},
         {"Utilize", "Use an object that needs an action."}};
-    if (!ImGui::TreeNodeEx("Actions in combat", ImGuiTreeNodeFlags_SpanAvailWidth)) return;
-    const auto row = [&p](const std::pair<const char*, const char*>& a) {
-        ImGui::TextUnformatted(a.first);
-        ImGui::SameLine(ImGui::GetFontSize() * 7);
-        ImGui::TextColored(p.textMuted, "%s", a.second);
-    };
-    for (const auto& a : common) row(a);
-    if (c.edition == 2024)
-        for (const auto& a : newer) row(a);
-    else
-        for (const auto& a : older) row(a);
-    ImGui::TreePop();
+    static const std::vector<std::pair<const char*, const char*>> bonus = {
+        {"Two-Weapon Fighting", "When you take the Attack action with a Light weapon, make one extra attack with a "
+                                "different Light weapon as a bonus action."}};
+    static const std::vector<std::pair<const char*, const char*>> reaction = {
+        {"Opportunity Attack", "When a creature you can see leaves your reach, make one melee attack against it."}};
+    static const std::vector<std::pair<const char*, const char*>> other = {
+        {"Interact with an Object", "Interact with one object for free during your move or action."}};
+    const auto& list = kind == 1 ? actions : kind == 2 ? bonus : kind == 3 ? reaction : other;
+    ImGui::TextColored(p.text, "Actions in Combat");
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const std::string label = std::string(list[i].first) + (i + 1 < list.size() ? "," : "");
+        if (i > 0) ui::FlowSameLine(ImGui::CalcTextSize(label.c_str()).x);
+        ImGui::TextColored(p.textMuted, "%s", label.c_str());
+        ui::Tooltip(list[i].second);
+    }
 }
 
-// One feature on the Actions tab: its name, uses as pips (when a limited-use resource goes with it),
-// a one-line summary, and the full text when opened. Marks the resource as shown.
-void DrawActionFeature(SheetState& s, dnd::Character& c, std::size_t index, std::vector<bool>& shownResources) {
+int findFeatureIndex(const dnd::Character& c, const std::string& name) {
+    const std::string want = dnd::toLower(dnd::trim(name));
+    for (std::size_t i = 0; i < c.features.size(); ++i)
+        if (dnd::toLower(dnd::trim(c.features[i].name)) == want) return static_cast<int>(i);
+    return -1;
+}
+
+// The resource whose pips go on an entry: the one named like it, or one no entry is named exactly like (Channel
+// Divinity's pips go on Channel Divinity, not on each of its options) (#492).
+int entryResource(const dnd::Character& c, const std::string& name, const std::string& text) {
+    const int r = dnd::featureResource(c, {name, "", text});
+    if (r < 0) return -1;
+    const std::string resource = dnd::toLower(dnd::trim(c.resources[static_cast<std::size_t>(r)].name));
+    if (resource == dnd::toLower(dnd::trim(name))) return r;
+    for (const auto& a : c.actions)
+        if (dnd::toLower(dnd::trim(a.name)) == resource) return -1;
+    for (const auto& f : c.features)
+        if (dnd::toLower(dnd::trim(f.name)) == resource) return -1;
+    return r;
+}
+
+// D&D Beyond's short texts carry markdown emphasis and [action] tags: plain text for ImGui.
+std::string plainProse(const std::string& text) {
+    static const std::regex tags(R"(\[/?[a-z]+\]|\*)");
+    return std::regex_replace(text, tags, "");
+}
+
+// The pips of a resource under an entry, with its rest; marks it shown.
+void DrawEntryUses(SheetState& s, dnd::Character& c, int r, std::vector<bool>& shownResources) {
     const Palette& p = palette();
-    const auto& f = c.features[index];
-    ImGui::PushID(static_cast<int>(index));
-    const bool open = s.detailKind == "feature" && s.detailName == f.name;
+    if (r < 0) return;
+    auto& res = c.resources[static_cast<std::size_t>(r)];
+    shownResources[static_cast<std::size_t>(r)] = true;
+    const int usedBefore = res.used;
+    DrawResourcePips(s, res.max, res.used, "pips");
+    if (res.used > usedBefore) offerEffects(s, c, res.name);
+    ImGui::SameLine();
+    ImGui::TextColored(p.textMuted, "%s", res.shortRest ? "Short rest" : "Long rest");
+}
+
+// An entry's name: opens its feature (or attack) details when it has one.
+void DrawEntryName(SheetState& s, const dnd::Character& c, const std::string& name, bool special) {
+    const Palette& p = palette();
+    const int feat = findFeatureIndex(c, name);
+    const bool open =
+        feat >= 0 && s.detailKind == "feature" && s.detailName == c.features[static_cast<std::size_t>(feat)].name;
     ImGui::PushStyleColor(ImGuiCol_Text, p.text);
-    if (ui::FitSelectable(f.name, open, ImGuiSelectableFlags_AllowOverlap,
-                          ImVec2(std::min(ImGui::CalcTextSize(f.name.c_str()).x, ImGui::GetContentRegionAvail().x), 0)))
-        OpenDetails(s, "feature", f.name);
-    ImGui::PopStyleColor();
-    ui::Tooltip("Details");
-    if (const int r = dnd::featureResource(c, f); r >= 0) {
-        auto& res = c.resources[static_cast<std::size_t>(r)];
-        shownResources[static_cast<std::size_t>(r)] = true;
-        const int usedBefore = res.used;
-        DrawResourcePips(s, res.max, res.used, "pips");
-        if (res.used > usedBefore) offerEffects(s, c, res.name);
-        ImGui::SameLine();
-        ImGui::TextColored(p.textMuted, "%s", res.shortRest ? "short rest" : "long rest");
+    if (ui::FitSelectable(name, open, ImGuiSelectableFlags_AllowOverlap,
+                          ImVec2(std::min(ImGui::CalcTextSize(name.c_str()).x, ImGui::GetContentRegionAvail().x), 0))) {
+        if (feat >= 0) {
+            OpenDetails(s, "feature", c.features[static_cast<std::size_t>(feat)].name);
+        } else {
+            for (const auto& atk : c.attacks)
+                if (dnd::toLower(dnd::trim(atk.name)) == dnd::toLower(dnd::trim(name))) {
+                    OpenDetails(s, "attack", atk.name);
+                    break;
+                }
+        }
     }
-    if (const std::string line = dnd::featureSummary(f.text); !line.empty()) {
-        ImGui::Indent();
-        ImGui::PushTextWrapPos(0);
-        ImGui::TextColored(p.textMuted, "%s", line.c_str());
-        ImGui::PopTextWrapPos();
-        ImGui::Unindent();
+    ImGui::PopStyleColor();
+    if (feat >= 0) ui::Tooltip("Details");
+    if (special) {
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "(Special)");
+    }
+}
+
+// One imported D&D Beyond action (#492): its name, its short text with the character's numbers filled in, and its
+// uses as pips.
+void DrawActionEntry(SheetState& s, dnd::Character& c, std::size_t index, std::vector<bool>& shownResources,
+                     bool special) {
+    const Palette& p = palette();
+    const auto& a = c.actions[index];
+    ImGui::PushID(static_cast<int>(index) + 4000);
+    DrawEntryName(s, c, a.name, special);
+    if (!a.text.empty()) ui::WrapText(p.text, plainProse(a.text));
+    DrawEntryUses(s, c, entryResource(c, a.name, a.text), shownResources);
+    ImGui::Spacing();
+    ImGui::PopID();
+}
+
+bool isReadySpell(const dnd::Character& c, const dnd::CharacterSpell& sp) {
+    return sp.level == 0 || sp.prepared || sp.alwaysPrepared || dnd::spellCasterKind(c, sp) == "known";
+}
+
+bool isAttackTableSpell(SheetState& s, const dnd::Character& c, const dnd::CharacterSpell& sp) {
+    const auto& row = spellRow(s, c, sp.name, dnd::spellEdition(c, sp));
+    return row.found && !row.dice.empty() && (row.attack || !row.save.empty());
+}
+
+// One spell with uses of its own under Limited use (#492): its name, level and Cast.
+void DrawActionSpell(SheetState& s, dnd::Character& c, std::size_t idx, std::vector<bool>& shownResources) {
+    const Palette& p = palette();
+    const auto& sp = c.spells[idx];
+    const int ed = dnd::spellEdition(c, sp);
+    ImGui::PushID(static_cast<int>(idx) + 5000);
+    const bool open = s.detailKind == "spell" && s.detailName == sp.name && s.detailEdition == ed;
+    if (ui::FitSelectable(
+            sp.name, open, ImGuiSelectableFlags_AllowOverlap,
+            ImVec2(std::min(ImGui::CalcTextSize(sp.name.c_str()).x, ImGui::GetContentRegionAvail().x), 0)))
+        OpenDetails(s, "spell", sp.name, ed);
+    ui::Tooltip("Spell details");
+    ImGui::SameLine();
+    ImGui::TextColored(p.textMuted, "%s", sp.level == 0 ? "Cantrip" : ("Level " + std::to_string(sp.level)).c_str());
+    ImGui::SameLine();
+    drawCastControl(s, c, idx);
+    if (!sp.resource.empty()) {
+        for (std::size_t r = 0; r < c.resources.size(); ++r)
+            if (c.resources[r].name == sp.resource) shownResources[r] = true;
     }
     ImGui::PopID();
 }
 
-// The Actions, Bonus actions and Reactions sections: features only (spells are in the attack table and
-// on the Spells tab), plus the standard actions and Opportunity Attack.
-void DrawActivationGroups(SheetState& s, dnd::Character& c, int filter, std::vector<bool>& shownResources) {
+// D&D Beyond's Spells line in a section: each ready spell cast that way, by name and level, its details on a click.
+void DrawSectionSpells(SheetState& s, const dnd::Character& c, const std::vector<std::size_t>& spells) {
     const Palette& p = palette();
-    static const std::tuple<int, dnd::Activation, const char*> groups[] = {
-        {kAction, dnd::Activation::Action, "Actions"},
-        {kBonus, dnd::Activation::BonusAction, "Bonus actions"},
-        {kReaction, dnd::Activation::Reaction, "Reactions"}};
-    for (const auto& [id, kind, title] : groups) {
-        if (filter != kAll && filter != id) continue;
-        std::vector<std::size_t> features;
-        for (std::size_t i = 0; i < c.features.size(); ++i)
-            if (dnd::activationOf(c.features[i].text) == kind) features.push_back(i);
-        if (features.empty() && kind == dnd::Activation::BonusAction) {
-            if (filter == id) ImGui::TextColored(p.textMuted, "No bonus actions.");
-            continue;
-        }
-        ImGui::Spacing();
-        ui::SectionLabel(title);
-        ImGui::PushID(title);
-        for (const std::size_t i : features) DrawActionFeature(s, c, i, shownResources);
-        if (kind == dnd::Activation::Action) DrawStandardActions(c);
-        if (kind == dnd::Activation::Reaction) {
-            ImGui::Bullet();
-            ImGui::TextUnformatted("Opportunity Attack");
-            ImGui::SameLine();
-            ui::WrapText(p.textMuted, "When a creature you can see leaves your reach, make one melee attack.");
-        }
+    ImGui::TextColored(p.text, "Spells");
+    for (std::size_t k = 0; k < spells.size(); ++k) {
+        const auto& sp = c.spells[spells[k]];
+        const int ed = dnd::spellEdition(c, sp);
+        static const char* const ords[] = {"Cantrip", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"};
+        const std::string level =
+            std::string("(") + ords[std::clamp(sp.level, 0, 9)] + ")" + (k + 1 < spells.size() ? "," : "");
+        const float width = ImGui::CalcTextSize(sp.name.c_str()).x + ImGui::CalcTextSize(level.c_str()).x +
+                            ImGui::GetStyle().ItemSpacing.x;
+        if (k > 0) ui::FlowSameLine(width);
+        ImGui::PushID(static_cast<int>(spells[k]) + 6000);
+        if (ui::FitSelectable(
+                sp.name, s.detailKind == "spell" && s.detailName == sp.name, 0,
+                ImVec2(std::min(ImGui::CalcTextSize(sp.name.c_str()).x, ImGui::GetContentRegionAvail().x), 0)))
+            OpenDetails(s, "spell", sp.name, ed);
+        ImGui::SameLine();
+        ImGui::TextColored(p.textMuted, "%s", level.c_str());
         ImGui::PopID();
     }
+}
+
+// One feature on the Actions tab: its name, a one-line summary (the full text in its details) and its uses.
+void DrawActionFeature(SheetState& s, dnd::Character& c, std::size_t index, std::vector<bool>& shownResources,
+                       bool special) {
+    const Palette& p = palette();
+    const auto& f = c.features[index];
+    ImGui::PushID(static_cast<int>(index));
+    DrawEntryName(s, c, f.name, special);
+    if (const std::string line = dnd::featureSummary(f.text); !line.empty()) ui::WrapText(p.text, plainProse(line));
+    DrawEntryUses(s, c, entryResource(c, f.name, f.text), shownResources);
+    ImGui::Spacing();
+    ImGui::PopID();
 }
 
 // A character's rolls on the sheet and their page, newest first, without the "Name: " prefix.
@@ -238,72 +328,25 @@ void UseAmmunition(SheetState& s, dnd::Character& c, std::size_t index) {
     });
 }
 
-void DrawActions(SheetState& s, dnd::Character& c) {
+// An attack table, D&D Beyond style (#492): the stored attack rows given (editable while editing), the worked-out
+// ones (Unarmed Strike...) and the ready spells that hit or force a save.
+void DrawAttackTable(SheetState& s, dnd::Character& c, const char* id, const std::vector<std::size_t>& visibleStored,
+                     const std::vector<dnd::CharacterAttack>& derived, const std::vector<std::size_t>& visibleDerived,
+                     const std::vector<std::size_t>& attackSpells) {
     const Palette& p = palette();
-    const int filter = s.editing ? kAll : s.actionFilter;
-    if (!s.editing) {
-        static const char* names[] = {"All", "Attack", "Action", "Bonus action", "Reaction", "Other", "Limited use"};
-        for (int i = 0; i < 7; ++i) {
-            if (i > 0) ImGui::SameLine();
-            ImGui::PushID(i);
-            if (ui::Chip(names[i], i == filter ? p.accent : p.textMuted)) s.actionFilter = i;
-            ImGui::PopID();
-        }
-        ImGui::Spacing();
-    }
-    if (c.wildShape && !s.editing && (filter == kAll || filter == kAttack)) { // the beast form's attacks
-        ui::SectionLabel(("Wild Shape: " + c.wildShape->name).c_str());
-        for (std::size_t k = 0; k < c.wildShape->attacks.size(); ++k) {
-            const auto& a = c.wildShape->attacks[k];
-            ImGui::PushID(static_cast<int>(k) + 900);
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(a.name.c_str());
-            ImGui::SameLine();
-            if (!a.toHit.empty() && ImGui::SmallButton(a.toHit.c_str()))
-                roll(c, a.name + " attack", d20(std::atoi(a.toHit.c_str())));
-            ui::Tooltip(("Roll " + a.name + " attack" + kAdvantageTip).c_str());
-            const std::string dice = a.damage.substr(0, a.damage.find(' '));
-            if (!a.damage.empty()) {
-                ImGui::SameLine();
-                if (ImGui::SmallButton((a.damage + "##wsd").c_str()) && !dice.empty())
-                    roll(c, a.name + " damage", dice);
-            }
-            ImGui::PopID();
-        }
-        ImGui::Spacing();
-    }
-    // The attack table, D&D Beyond style: weapons and the ready spells that hit or force a save. The
-    // Action / Bonus action / Reaction filters show the rows that take that action.
-    const bool weapons = filter == kAll || filter == kAttack || filter == kAction;
-    std::vector<std::size_t> attackSpells;
-    if (!s.editing && filter <= kReaction)
-        for (std::size_t i = 0; i < c.spells.size(); ++i) {
-            const auto& sp = c.spells[i];
-            if (sp.level > 0 && !sp.prepared && !sp.alwaysPrepared && dnd::spellCasterKind(c, sp) != "known") continue;
-            const auto& row = spellRow(s, c, sp.name, dnd::spellEdition(c, sp));
-            if (!row.found || row.dice.empty() || (!row.attack && row.save.empty())) continue;
-            const dnd::Activation a = dnd::activationOf(row.time);
-            if (filter == kAction && a != dnd::Activation::Action) continue;
-            if (filter == kBonus && a != dnd::Activation::BonusAction) continue;
-            if (filter == kReaction && a != dnd::Activation::Reaction) continue;
-            attackSpells.push_back(i);
-        }
-    if ((weapons || !attackSpells.empty()) && (s.editing || weapons || !attackSpells.empty()) &&
-        ImGui::BeginTable("attacks", s.editing ? 6 : 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+    if (ImGui::BeginTable(id, s.editing ? 6 : 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("Attack", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-        ImGui::TableSetupColumn("Range", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("Range", ImGuiTableColumnFlags_WidthStretch, 0.9f);
         ImGui::TableSetupColumn("Hit / DC", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("Damage", ImGuiTableColumnFlags_WidthStretch, 1.6f);
-        ImGui::TableSetupColumn("Notes", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+        ImGui::TableSetupColumn("Damage", ImGuiTableColumnFlags_WidthStretch, 2.4f);
+        ImGui::TableSetupColumn("Notes", ImGuiTableColumnFlags_WidthStretch, 1.6f);
         if (s.editing) ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 1.6f);
         ImGui::TableHeadersRow();
         int remove = -1;
-        // The worked-out attacks (Unarmed Strike...) follow the stored ones, read-only (#490).
-        const std::vector<dnd::CharacterAttack> derived =
-            s.editing ? std::vector<dnd::CharacterAttack>{} : dnd::derivedAttacks(c);
-        for (std::size_t i = 0; weapons && i < c.attacks.size() + derived.size(); ++i) {
-            const bool stored = i < c.attacks.size();
-            ImGui::PushID(static_cast<int>(i));
+        for (std::size_t k = 0; k < visibleStored.size() + visibleDerived.size(); ++k) {
+            const bool stored = k < visibleStored.size();
+            const std::size_t i = stored ? visibleStored[k] : visibleDerived[k - visibleStored.size()];
+            ImGui::PushID(stored ? static_cast<int>(i) : static_cast<int>(c.attacks.size() + i));
             ImGui::TableNextRow();
             if (s.editing && stored) {
                 auto& a = c.attacks[i];
@@ -327,7 +370,7 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                 if (ui::SmallIconButton(ICON_FA_XMARK, "##rm")) remove = static_cast<int>(i);
                 if (changed) markDirty(s);
             } else {
-                const dnd::CharacterAttack& a = stored ? c.attacks[i] : derived[i - c.attacks.size()];
+                const dnd::CharacterAttack& a = stored ? c.attacks[i] : derived[i];
                 const bool reduction = dnd::reducesDamage(c, a);
                 ImGui::TableNextColumn();
                 if (ui::FitSelectable(
@@ -338,7 +381,11 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                     ui::FitTextColored(p.textMuted, "Damage reduction");
                 } else if (a.toHit.rfind("DC", 0) != 0) {
                     const std::string mastery = dnd::attackMastery(c, a);
-                    ui::FitTextColored(p.textMuted, mastery.empty() ? "Weapon" : "Weapon \xc2\xb7 Mastery: " + mastery);
+                    const bool unarmed = dnd::toLower(a.notes).find("martial arts") != std::string::npos ||
+                                         dnd::toLower(a.name).find("unarmed") != std::string::npos;
+                    const std::string kindText = unarmed ? "Unarmed" : "Weapon";
+                    ui::FitTextColored(p.textMuted,
+                                       mastery.empty() ? kindText : kindText + " \xc2\xb7 Mastery: " + mastery);
                     if (!mastery.empty()) ui::Tooltip((mastery + ": " + dnd::masteryRule(mastery)).c_str());
                 }
                 ImGui::TableNextColumn();
@@ -354,7 +401,7 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                     }
                     ui::Tooltip(("Roll " + a.name + " attack" + kAdvantageTip).c_str());
                 } else {
-                    ImGui::TextUnformatted(a.toHit.c_str());
+                    ui::FitText(a.toHit);
                 }
                 ImGui::TableNextColumn();
                 const std::string formula = damageFormula(a.damage);
@@ -363,6 +410,16 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                     const std::string what = a.name + (reduction ? " reduction" : " damage");
                     if (ui::FramedButton(a.damage.c_str(), "##dmg")) roll(c, what, formula);
                     ui::Tooltip(("Roll " + what).c_str());
+                    if (!a.versatile.empty()) {
+                        const std::string vFormula = damageFormula(a.versatile);
+                        if (std::regex_search(vFormula, hasDice)) {
+                            ui::FlowSameLine(ImGui::CalcTextSize(a.versatile.c_str()).x +
+                                             ImGui::GetStyle().FramePadding.x * 2);
+                            if (ui::FramedButton(a.versatile.c_str(), "##vdmg"))
+                                roll(c, a.name + " damage (two-handed)", vFormula);
+                            ui::Tooltip(("Two-handed (Versatile): roll " + a.name + " damage").c_str());
+                        }
+                    }
                     if (!reduction && dnd::critDue(characterRolls(c), a.name)) {
                         const std::string crit = dnd::critFormula(formula, s.critDouble);
                         ImGui::SameLine();
@@ -377,7 +434,9 @@ void DrawActions(SheetState& s, dnd::Character& c) {
                     ImGui::TextUnformatted(a.damage.c_str());
                 }
                 ImGui::TableNextColumn();
-                ui::FitTextColored(p.textMuted, a.notes);
+                // The section says when it's used: the notes don't repeat it.
+                static const std::regex when(R"(^(Bonus action|Reaction)(;\s*|,\s*|$))", std::regex::icase);
+                ui::FitTextColored(p.textMuted, std::regex_replace(a.notes, when, ""));
                 if (c.trackAmmo && dnd::usesAmmunition(a)) {
                     if (ammo >= 0) {
                         const auto& item = c.items[static_cast<std::size_t>(ammo)];
@@ -390,10 +449,10 @@ void DrawActions(SheetState& s, dnd::Character& c) {
             }
             ImGui::PopID();
         }
-        const int spellAttack = c.spellAttackBonus();
         for (const std::size_t idx : attackSpells) {
             const auto& sp = c.spells[idx];
             const auto& row = spellRow(s, c, sp.name, dnd::spellEdition(c, sp));
+            const int spellAttack = dnd::spellAttackBonusFor(c, sp);
             const float em = ImGui::GetFontSize();
             ImGui::PushID(static_cast<int>(idx) + 2000);
             ImGui::TableNextRow();
@@ -436,30 +495,130 @@ void DrawActions(SheetState& s, dnd::Character& c) {
             markDirty(s);
         }
     }
-    if (s.editing && ImGui::SmallButton(ICON_FA_PLUS " Add an attack")) {
-        c.attacks.push_back(
-            {"New attack", signedText(c.proficiencyBonus() + c.modifier(dnd::Str)), "1d6", "5 ft.", ""});
-        markDirty(s);
+}
+
+void DrawActions(SheetState& s, dnd::Character& c) {
+    const Palette& p = palette();
+    const int filter = s.editing ? kAll : s.actionFilter;
+    if (!s.editing) {
+        static const char* names[] = {"All", "Attack", "Action", "Bonus action", "Reaction", "Other", "Limited use"};
+        for (int i = 0; i < 7; ++i) {
+            if (i > 0)
+                ui::FlowSameLine(ImGui::CalcTextSize(names[i]).x + ImGui::GetStyle().FramePadding.x * 4); // wraps
+            ImGui::PushID(i);
+            if (ui::Chip(names[i], i == filter ? p.accent : p.textMuted)) s.actionFilter = i;
+            ImGui::PopID();
+        }
+        ImGui::Spacing();
     }
+    if (c.wildShape && !s.editing && (filter == kAll || filter == kAttack)) { // the beast form's attacks
+        ui::SectionLabel(("Wild Shape: " + c.wildShape->name).c_str());
+        for (std::size_t k = 0; k < c.wildShape->attacks.size(); ++k) {
+            const auto& a = c.wildShape->attacks[k];
+            ImGui::PushID(static_cast<int>(k) + 900);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(a.name.c_str());
+            ImGui::SameLine();
+            if (!a.toHit.empty() && ImGui::SmallButton(a.toHit.c_str()))
+                roll(c, a.name + " attack", d20(std::atoi(a.toHit.c_str())));
+            ui::Tooltip(("Roll " + a.name + " attack" + kAdvantageTip).c_str());
+            const std::string dice = a.damage.substr(0, a.damage.find(' '));
+            if (!a.damage.empty()) {
+                ImGui::SameLine();
+                if (ImGui::SmallButton((a.damage + "##wsd").c_str()) && !dice.empty())
+                    roll(c, a.name + " damage", dice);
+            }
+            ImGui::PopID();
+        }
+        ImGui::Spacing();
+    }
+    const std::vector<dnd::CharacterAttack> derived =
+        s.editing ? std::vector<dnd::CharacterAttack>{} : dnd::derivedAttacks(c);
+    if (s.editing) { // one table of every stored attack, to edit
+        std::vector<std::size_t> all(c.attacks.size());
+        for (std::size_t i = 0; i < all.size(); ++i) all[i] = i;
+        DrawAttackTable(s, c, "attacks", all, derived, {}, {});
+        if (ImGui::SmallButton(ICON_FA_PLUS " Add an attack")) {
+            c.attacks.push_back(
+                {"New attack", signedText(c.proficiencyBonus() + c.modifier(dnd::Str)), "1d6", "5 ft.", "", ""});
+            markDirty(s);
+        }
+    }
+    // D&D Beyond's sections (#492): Actions, Bonus Actions, Reactions and Other, each with its attack table, its
+    // Actions in Combat, the ready spells cast that way, then the actions' and features' short texts. Attack shows
+    // the attack tables alone. A D&D Beyond sheet lists its own actions: features aren't guessed from their text then
+    // (custom ones still are).
+    std::set<std::string> actionNames;
+    for (const auto& a : c.actions) actionNames.insert(dnd::toLower(dnd::trim(a.name)));
+    const bool imported = !c.actions.empty();
     std::vector<bool> shownResources(c.resources.size(), false);
-    if (!s.editing) DrawActivationGroups(s, c, filter, shownResources);
-    if (!s.editing && (filter == kAll || filter == kOther || filter == kLimited)) {
-        // Other: limited-use features and custom actions with no action of their own. Limited use: every
-        // feature with uses.
-        bool any = false;
+    bool anyAttack = false;
+    static const std::tuple<int, int, const char*> sections[] = {
+        {kAction, 1, "Actions"}, {kBonus, 2, "Bonus Actions"}, {kReaction, 3, "Reactions"}, {kOther, 0, "Other"}};
+    for (const auto& [id, kind, title] : sections) {
+        if (s.editing || (filter != kAll && filter != kAttack && filter != id)) continue;
+        std::vector<std::size_t> stored, derivedRows, attackSpells, spells;
+        for (std::size_t i = 0; kind && i < c.attacks.size(); ++i)
+            if (dnd::attackActivation(c.attacks[i]) == kind && !dnd::weaponUnequipped(c, c.attacks[i]))
+                stored.push_back(i);
+        for (std::size_t i = 0; kind && i < derived.size(); ++i)
+            if (dnd::attackActivation(derived[i]) == kind) derivedRows.push_back(i);
+        for (std::size_t i = 0; i < c.spells.size(); ++i) {
+            const auto& sp = c.spells[i];
+            if (!isReadySpell(c, sp)) continue;
+            const auto& row = spellRow(s, c, sp.name, dnd::spellEdition(c, sp));
+            if (!row.found || static_cast<int>(dnd::activationOf(row.time)) != kind) continue;
+            spells.push_back(i);
+            if (kind && isAttackTableSpell(s, c, sp)) attackSpells.push_back(i);
+        }
+        const bool rows = !stored.empty() || !derivedRows.empty() || !attackSpells.empty();
+        if (filter == kAttack && !rows) continue;
+        ImGui::Spacing();
+        const int perAction = dnd::attacksPerAction(c);
+        ui::SectionLabel(
+            kind == 1 && perAction > 1
+                ? (std::string(title) + " \xc2\xb7 Attacks per Action: " + std::to_string(perAction)).c_str()
+                : title);
+        ImGui::PushID(title);
+        if (rows) {
+            DrawAttackTable(s, c, "attacks", stored, derived, derivedRows, attackSpells);
+            anyAttack = true;
+        }
+        if (filter != kAttack) {
+            DrawCombatActions(kind);
+            ImGui::Spacing();
+            if (!spells.empty()) {
+                DrawSectionSpells(s, c, spells);
+                ImGui::Spacing();
+            }
+            for (std::size_t i = 0; i < c.actions.size(); ++i)
+                if (c.actions[i].activation == kind) DrawActionEntry(s, c, i, shownResources, kind == 0);
+            for (std::size_t i = 0; i < c.features.size(); ++i) {
+                const auto& f = c.features[i];
+                if (actionNames.count(dnd::toLower(dnd::trim(f.name))) || (imported && f.source != "Custom")) continue;
+                const int act = static_cast<int>(dnd::activationOf(f.text));
+                if (kind ? act != kind : act != 0 || (dnd::featureResource(c, f) < 0 && f.source != "Custom")) continue;
+                DrawActionFeature(s, c, i, shownResources, kind == 0);
+            }
+        }
+        ImGui::PopID();
+    }
+    if (filter == kAttack && !anyAttack && (!c.wildShape || c.wildShape->attacks.empty()))
+        ImGui::TextColored(p.textMuted, "No attacks.");
+    if (!s.editing && filter == kLimited) { // every action, feature and spell with uses
+        ImGui::Spacing();
+        ui::SectionLabel("Limited use");
+        for (std::size_t i = 0; i < c.spells.size(); ++i) {
+            const auto& sp = c.spells[i];
+            if (isReadySpell(c, sp) && (sp.uses > 0 || !sp.resource.empty())) DrawActionSpell(s, c, i, shownResources);
+        }
+        for (std::size_t i = 0; i < c.actions.size(); ++i)
+            if (entryResource(c, c.actions[i].name, c.actions[i].text) >= 0)
+                DrawActionEntry(s, c, i, shownResources, false);
         for (std::size_t i = 0; i < c.features.size(); ++i) {
             const auto& f = c.features[i];
-            const bool limited = dnd::featureResource(c, f) >= 0;
-            if (!limited && (filter == kLimited || f.source != "Custom")) continue;
-            if (filter != kLimited && dnd::activationOf(f.text) != dnd::Activation::None) continue;
-            if (!any) {
-                ImGui::Spacing();
-                ui::SectionLabel(filter == kLimited ? "Limited use" : "Other");
-                any = true;
-            }
-            ImGui::PushID("other");
-            DrawActionFeature(s, c, i, shownResources);
-            ImGui::PopID();
+            if (actionNames.count(dnd::toLower(dnd::trim(f.name))) || (imported && f.source != "Custom")) continue;
+            if (entryResource(c, f.name, f.text) >= 0) DrawActionFeature(s, c, i, shownResources, false);
         }
     }
     // Saved rolls come last, below the limited-use resources (#367).

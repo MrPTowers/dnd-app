@@ -206,9 +206,11 @@ int martialArtsDie(const Character& c) {
 }
 
 std::vector<CharacterAttack> derivedAttacks(const Character& c) {
+    // Listed already as an action (an import's bonus-action Unarmed Strike doesn't count, #492).
     const auto listed = [&c](const std::string& name) {
-        return std::any_of(c.attacks.begin(), c.attacks.end(),
-                           [&name](const CharacterAttack& a) { return toLower(trim(a.name)) == toLower(name); });
+        return std::any_of(c.attacks.begin(), c.attacks.end(), [&name](const CharacterAttack& a) {
+            return toLower(trim(a.name)) == toLower(name) && attackActivation(a) != 2;
+        });
     };
     const auto hasFeature = [&c](const std::string& name) {
         return std::any_of(c.features.begin(), c.features.end(),
@@ -224,7 +226,7 @@ std::vector<CharacterAttack> derivedAttacks(const Character& c) {
     if (!listed("Unarmed Strike")) {
         // Everyone is proficient with unarmed strikes: 1 + STR bludgeoning; Martial Arts uses the better of STR
         // and DEX and the Martial Arts die.
-        CharacterAttack a{"Unarmed Strike", "", "", "5 ft.", ""};
+        CharacterAttack a{"Unarmed Strike", "", "", "5 ft.", "", ""};
         if (die > 0) {
             const int m = std::max(str, dex);
             a.toHit = signedNum(m + prof);
@@ -236,16 +238,17 @@ std::vector<CharacterAttack> derivedAttacks(const Character& c) {
         }
         out.push_back(a);
     }
-    if (die > 0 && c.edition != 2024 && hasFeature("Deflect Missiles") && !listed("Deflect Missiles: throw back"))
+    if (die > 0 && c.edition != 2024 && hasFeature("Deflect Missiles") && !listed("Deflect Missiles: throw back") &&
+        !listed("Deflect Missiles Attack")) // D&D Beyond's own row (#492)
         // A missile caught (its damage reduced to 0): 1 ki throws it back, proficient, as a monk weapon, 20/60 ft.
         out.push_back({"Deflect Missiles: throw back", signedNum(std::max(str, dex) + prof),
                        withMod("1d" + std::to_string(die), std::max(str, dex)), "20/60 ft.",
-                       "Reaction, 1 ki, after a catch; the missile's damage type"});
+                       "Reaction, 1 ki, after a catch; the missile's damage type", ""});
     if (die > 0 && c.edition == 2024 && hasFeature("Deflect Attacks") && !listed("Deflect Attacks: redirect"))
         // An attack's damage reduced to 0: 1 Focus Point redirects it, a DEX save, two Martial Arts dice + DEX.
         out.push_back({"Deflect Attacks: redirect", "DC " + std::to_string(8 + dex + prof) + " DEX",
                        withMod("2d" + std::to_string(die), dex), "60 ft.",
-                       "Reaction, 1 Focus Point, after a deflect; the attack's damage type"});
+                       "Reaction, 1 Focus Point, after a deflect; the attack's damage type", ""});
     return out;
 }
 
@@ -253,6 +256,31 @@ std::vector<CharacterAttack> sheetAttacks(const Character& c) {
     std::vector<CharacterAttack> all = c.attacks;
     for (auto& a : derivedAttacks(c)) all.push_back(std::move(a));
     return all;
+}
+
+int attackActivation(const CharacterAttack& attack) {
+    const std::string n = toLower(trim(attack.notes));
+    if (n.rfind("bonus action", 0) == 0) return 2;
+    if (n.rfind("reaction", 0) == 0) return 3;
+    return 1;
+}
+
+bool weaponUnequipped(const Character& c, const CharacterAttack& attack) {
+    const std::string name = toLower(trim(attack.name));
+    return std::any_of(c.items.begin(), c.items.end(),
+                       [&name](const CharacterItem& i) { return !i.equipped && toLower(trim(i.name)) == name; });
+}
+
+int attacksPerAction(const Character& c) {
+    int fighter = 0;
+    for (const auto& k : c.classes)
+        if (toLower(trim(k.name)) == "fighter") fighter = k.level;
+    if (fighter >= 20) return 4;
+    if (fighter >= 11) return 3;
+    const bool extra = std::any_of(c.features.begin(), c.features.end(), [](const CharacterFeature& f) {
+        return toLower(trim(f.name)).rfind("extra attack", 0) == 0;
+    });
+    return extra || fighter >= 5 ? 2 : 1;
 }
 
 bool reducesDamage(const Character& c, const CharacterAttack& attack) {

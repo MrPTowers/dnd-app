@@ -2,6 +2,21 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.0-rc.4 - 2026-12-17
+
+Fixes from the rc.3 play reports.
+
+- **Characters: the Actions tab is laid out like D&D Beyond's (#492), in the app and on the player page, for every class.** It was checked against two D&D Beyond sheets (a Monk and a Cleric), filter by filter.
+  - **Four sections, each complete:** *Actions*, *Bonus Actions*, *Reactions* and *Other*. Each has its own attack table, then *Actions in Combat*, then a *Spells* line (the ready spells with that casting time, by name and level, details on a click), then the short text of each feature and action, with its uses as pips. *Actions* says *Attacks per Action* (2 with Extra Attack, 3 and 4 for a Fighter at 11 and 20). *Other* marks its entries *(Special)*. *Attack* shows the attack tables alone; *Limited use* lists every spell, action and feature with uses.
+  - **Actions in Combat:** the 2024 list (Attack, Dash, Disengage, Dodge, Grapple, Help, Hide, Influence, Magic, Ready, Search, Study, Utilize) on every sheet, as D&D Beyond shows it even on 2014 characters; *Two-Weapon Fighting* under Bonus Actions, *Opportunity Attack* under Reactions, *Interact with an Object* under Other. Hover a name for its rule.
+  - **What D&D Beyond imports now:** every action on the sheet, not just the ones with dice. Its own choice decides which are attack rows (Channel Divinity forces a save but isn't one), and its short texts come with the numbers filled in ("You have 5 points per short rest and your Ki save DC is 14", "regain 1d6+3 hit points"). A D&D Beyond character's features are no longer sorted into sections by guessing from their text, so Martial Arts and Ki stop showing up as bonus actions; features you add yourself still are.
+  - **Its odd rows, copied as they are:** Unarmed Strike under Actions and again under Bonus Actions, plus *Unarmed Strike (Dex.)*; Martial Arts attacks use the better of STR and DEX for the hit and the damage (Water Whip: DC 14 DEX, 1d6+4); Fist of Unbroken Air is an attack roll (+7); Deflect Missiles reduces by 1d10 + 5 + DEX, with its own *Deflect Missiles Attack* row.
+  - **Weapons:** a versatile weapon shows both damages (Quarterstaff 1d6+4 and 1d8+4, the two-handed one rolled as such), and, like D&D Beyond, a weapon in the inventory that isn't equipped has no attack row until you equip it.
+  - **Spells cast with their own ability:** a species spell cast with another ability (an Air Genasi's Shocking Grasp with WIS) uses it for its attack and DC, and a subclass that casts (Way of the Four Elements: Remastered) sets the character's spellcasting ability. Species spells keep their free uses (Levitate, Feather Fall: 1 per long rest).
+  - A resource's pips go on the entry named like it: Channel Divinity's go on *Channel Divinity*, not on each of its options too.
+  - **Re-import** each D&D Beyond character (*Import from D&D Beyond* on its sheet) to pick all this up.
+- **Screenshots for testing no longer pop up a window (#492).** `--screenshot` draws into a hidden window, so it doesn't appear over (or take the focus from) what you're doing. `DND_SHOW_SCREENSHOT=1` shows it.
+
 ## 1.0.0-rc.3 - 2026-12-14
 
 Fixes from the rc.2 play reports.

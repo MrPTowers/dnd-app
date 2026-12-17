@@ -120,7 +120,7 @@ void WrapText(const ImVec4& color, const std::string& text) { WrapText(color, te
 
 bool DrawFittedText(ImDrawList* draw, const ImVec2& at, float maxX, ImU32 color, const char* text) {
     const ImVec2 size = ImGui::CalcTextSize(text);
-    if (at.x + size.x <= maxX) {
+    if (at.x + size.x <= maxX + 0.5f) { // half a pixel of float rounding: a label that fits exactly isn't cut
         draw->AddText(at, color, text);
         return false;
     }

@@ -390,3 +390,72 @@ TEST(ddb_ki_features_without_dice) {
     CHECK(whip.notes == "Bonus action; +1d10 per extra ki point");
     CHECK(fist.toHit.rfind("DC ", 0) == 0 && fist.damage.empty());
 }
+
+TEST(ddb_actions_versatile_and_snippets) {
+    // Every action is imported with snippet values filled in; displayAsAttack rows without dice are kept;
+    // versatile weapons record two-handed damage; lineage spells keep their own ability and uses (#492).
+    std::string json = kDdbCharacter;
+    // Replace Fighter 3 with Monk 5 (Martial Arts 1d6, +3 prof) and give the subclass a casting ability.
+    json.replace(json.find(R"("id":1,"level":3)"), 16, R"("id":1,"level":5)");
+    json.replace(json.find(R"("name":"Fighter")"), 16, R"("name":"Monk")");
+    json.replace(json.find(R"("subclassDefinition":{"name":"Champion"})"), 40,
+                 R"("subclassDefinition":{"name":"Four Elements","spellCastingAbilityId":5})");
+    json.replace(
+        json.find(R"("classFeatures":[)"), 17,
+        R"("classFeatures":[{"definition":{"id":500,"name":"Martial Arts"},"levelScale":{"dice":{"diceString":"1d6"}}},)");
+    // Give the Longsword Versatile notes ("1d10") and Martial Arts simple-weapon Quarterstaff-style behavior.
+    const std::string vKey = R"("properties":[{"name":"Versatile"}])";
+    const auto vPos = json.find(vKey);
+    CHECK(vPos != std::string::npos);
+    if (vPos == std::string::npos) return;
+    json.replace(vPos, vKey.size(), R"("properties":[{"name":"Versatile","notes":"1d10"}])");
+    // Give the race spell Dancing Lights its own CHA ability and 1/long rest use.
+    const std::string raceSpell = R"("race":[{"definition":{"name":"Dancing Lights","level":0}}])";
+    const auto rPos = json.find(raceSpell);
+    CHECK(rPos != std::string::npos);
+    if (rPos == std::string::npos) return;
+    json.replace(
+        rPos, raceSpell.size(),
+        R"("race":[{"definition":{"name":"Dancing Lights","level":0},"spellCastingAbilityId":6,"limitedUse":{"maxUses":1,"numberUsed":0,"resetType":2}}])");
+    // Add Patient Defense (no dice), Ki Points (activation 8 -> Other), and Unarmed Strike (Dex.) bonus attack.
+    const std::string actions = R"j("actions":{"class":[)j";
+    json.insert(
+        json.find(actions) + actions.size(),
+        R"j({"name":"Patient Defense","componentId":500,"activation":{"activationType":3},"snippet":"Spend 1 ki to Dodge ({{scalevalue}}, DC {{savedc:wis}})."},)j"
+        R"j({"name":"Ki Points","componentId":500,"activation":{"activationType":8},"limitedUse":{"maxUses":5,"numberUsed":1,"resetType":1},"snippet":"You have {{limiteduse}} points and DC {{savedc:wis}} (half {{classlevel*5#unsigned}}, {{(modifier:dex+classlevel)#signed}})."},)j"
+        R"j({"name":"Channel Divinity","saveStatId":5,"displayAsAttack":null,"activation":{"activationType":8},"snippet":"Channel divine energy."},)j"
+        R"j({"name":"Unarmed Strike (Dex.)","displayAsAttack":true,"isMartialArts":true,"isProficient":true,"attackTypeRange":1,"damageTypeId":1,"activation":{"activationType":3},"snippet":"Strike unarmed."},)j");
+    const auto c = dnd::characterFromDdb(json);
+    CHECK(c.has_value());
+    if (!c) return;
+    const auto findAtk = [&](const std::string& name) {
+        for (const auto& a : c->attacks)
+            if (a.name == name) return a;
+        return dnd::CharacterAttack{};
+    };
+    const auto findAct = [&](const std::string& name) {
+        for (const auto& a : c->actions)
+            if (a.name == name) return a;
+        return dnd::CharacterAction{};
+    };
+    // Versatile two-handed damage on Longsword (+2 STR + 1 magic = +3).
+    CHECK(findAtk("Longsword").versatile == "1d10+3 slashing");
+    // Unarmed Strike (Dex.) imported as a bonus-action Martial Arts attack (DEX +2, prof +3 = +5; 1d6+2).
+    const auto unarmedBonus = findAtk("Unarmed Strike (Dex.)");
+    CHECK(unarmedBonus.toHit == "+5" && unarmedBonus.damage == "1d6+2 bludgeoning" &&
+          dnd::attackActivation(unarmedBonus) == 2);
+    // Patient Defense (Bonus action = 2) and Ki Points (Other = 0) with snippets filled in.
+    const auto pd = findAct("Patient Defense"), ki = findAct("Ki Points");
+    CHECK(pd.activation == 2 && pd.text.find("1d6, DC 11") != std::string::npos);
+    CHECK(ki.activation == 0 && ki.text.find("5 points and DC 11 (half 25, +7)") != std::string::npos);
+    // A save D&D Beyond doesn't show as an attack (Channel Divinity): listed under Other, no attack row.
+    CHECK(findAct("Channel Divinity").activation == 0 && findAtk("Channel Divinity").name.empty());
+    // Lineage spell keeps its own ability and limited use.
+    bool foundLights = false;
+    for (const auto& sp : c->spells)
+        if (sp.name == "Dancing Lights") {
+            foundLights = true;
+            CHECK(sp.ability == "cha" && sp.uses == 1 && !sp.shortRest);
+        }
+    CHECK(foundLights);
+}

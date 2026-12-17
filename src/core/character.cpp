@@ -121,6 +121,12 @@ int Character::spellAttackBonus() const {
 
 int Character::spellSaveDc() const { return 8 + spellAttackBonus(); }
 
+int spellAttackBonusFor(const Character& c, const CharacterSpell& spell) {
+    for (std::size_t i = 0; i < kAbilityKeys.size(); ++i)
+        if (spell.ability == kAbilityKeys[i]) return c.proficiencyBonus() + c.modifier(static_cast<Ability>(i));
+    return c.spellAttackBonus();
+}
+
 std::string rollKind(const std::string& label) {
     const std::string l = toLower(label);
     if (l.find("damage") != std::string::npos || l.find("(critical)") != std::string::npos ||

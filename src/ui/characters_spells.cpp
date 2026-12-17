@@ -397,11 +397,12 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                 ImGui::TableNextColumn();
                 ui::FitTextColored(p.textMuted, dnd::spellRangeWithFeats(c, row.range, row.attack));
                 ImGui::TableNextColumn();
+                const int spAttack = dnd::spellAttackBonusFor(c, spell);
                 if (row.attack) {
-                    if (ui::FramedButton(signedText(attack).c_str(), "##hit", em * 2.6f))
-                        roll(c, spell.name + " attack", d20(attack));
+                    if (ui::FramedButton(signedText(spAttack).c_str(), "##hit", em * 2.6f))
+                        roll(c, spell.name + " attack", d20(spAttack));
                 } else if (!row.save.empty()) {
-                    ImGui::Text("%s %d", row.save.c_str(), 8 + attack);
+                    ImGui::Text("%s %d", row.save.c_str(), 8 + spAttack);
                 }
                 ImGui::TableNextColumn();
                 if (!row.dice.empty()) {
