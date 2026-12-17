@@ -587,7 +587,7 @@ void DrawCompanions(SheetState& s, dnd::Character& c, ToolContext& ctx) {
         if (s.editing) {
             bool changed = false;
             if (ImGui::SmallButton(ICON_FA_PLUS " Attack")) {
-                m.attacks.push_back({"Attack", "+0", "1d4 bludgeoning", "5 ft.", ""});
+                m.attacks.push_back({"Attack", "+0", "1d4 bludgeoning", "5 ft.", "", ""});
                 changed = true;
             }
             ImGui::SetNextItemWidth(em * 12);

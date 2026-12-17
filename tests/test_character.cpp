@@ -28,8 +28,8 @@ dnd::Character sampleCharacter() {
     c.maxHp = 38;
     c.hp = 20;
     c.pcNote = "Leif";
-    c.attacks = {{"Eldritch Blast", "+6", "1d10+3 force", "120 ft.", ""}};
-    c.spells = {{"Hex", 1, true, false, "Warlock", "", 0, 0, false, "", 0, ""}};
+    c.attacks = {{"Eldritch Blast", "+6", "1d10+3 force", "120 ft.", "", ""}};
+    c.spells = {{"Hex", 1, true, false, "Warlock", "", 0, 0, false, "", 0, "", ""}};
     c.items = {{"Rope", 1,  10, false, false, "hempen", 0, false, std::nullopt, "", "", "", "", "",
                 "",     "", 0,  false, "",    false,    0, 0,     "",           ""}};
     c.coins = {0, 5, 0, 42, 1};
@@ -245,7 +245,7 @@ TEST(concentration_starts_and_ends) {
     dnd::Character c;
     c.maxHp = c.hp = 20;
     c.slotsMax[0] = 2;
-    c.spells.push_back({"Bless", 1, true, false, "Cleric", "", 0, 0, false, "", 0, ""});
+    c.spells.push_back({"Bless", 1, true, false, "Cleric", "", 0, 0, false, "", 0, "", ""});
     auto r = dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1,"concentration":true})");
     CHECK(c.concentration == "Bless" && c.slotsUsed[0] == 1);
     r = dnd::applyPlayerAction(c, R"({"op":"damage","amount":24})"); // drops to 0: it ends
@@ -290,9 +290,9 @@ TEST(exhaustion_levels_and_rest) {
 
 TEST(ammunition_use_undo_and_recover) {
     dnd::Character c;
-    c.attacks.push_back({"Longbow", "+5", "1d8+3 piercing", "150/600 ft.", "Ammunition, Heavy, Two-Handed"});
-    c.attacks.push_back({"Hand Crossbow", "+5", "1d6+3 piercing", "30/120 ft.", "Ammunition, Light, Loading"});
-    c.attacks.push_back({"Dagger", "+5", "1d4+3 piercing", "20/60 ft.", "Finesse, Light, Thrown"});
+    c.attacks.push_back({"Longbow", "+5", "1d8+3 piercing", "150/600 ft.", "Ammunition, Heavy, Two-Handed", ""});
+    c.attacks.push_back({"Hand Crossbow", "+5", "1d6+3 piercing", "30/120 ft.", "Ammunition, Light, Loading", ""});
+    c.attacks.push_back({"Dagger", "+5", "1d4+3 piercing", "20/60 ft.", "Finesse, Light, Thrown", ""});
     c.items.push_back({"Crossbow Bolts",
                        0,
                        0,
@@ -639,7 +639,7 @@ TEST(character_weapon_mastery) {
     CHECK(c.masteries.size() == 2 && c.masteries[0] == "Longsword");
     CHECK(!ok(R"({"op":"masteries","list":["Torch"]})") && !ok(R"({"op":"masteries","list":["Dagger","dagger"]})"));
     CHECK(!ok(R"({"op":"masteries","list":["Club","Dagger","Mace","Sickle","Spear","Dart","Whip"]})"));
-    const dnd::CharacterAttack sword{"Longsword, +1", "+7", "1d8+5 slashing", "5 ft.", ""};
+    const dnd::CharacterAttack sword{"Longsword, +1", "+7", "1d8+5 slashing", "5 ft.", "", ""};
     CHECK(dnd::attackMastery(c, sword) == "Sap");
     const auto back = dnd::characterFromJson(dnd::characterToJson(c));
     CHECK(back && back->masteries == c.masteries);
@@ -826,7 +826,7 @@ TEST(character_unarmed_strike) {
     c.edition = 2014;
     CHECK(dnd::martialArtsDie(c) == 4);
     // One the character lists already (by hand, or from an import) isn't added twice.
-    c.attacks.push_back({"Unarmed strike", "+9", "1d10+4 bludgeoning", "5 ft.", ""});
+    c.attacks.push_back({"Unarmed strike", "+9", "1d10+4 bludgeoning", "5 ft.", "", ""});
     CHECK(dnd::derivedAttacks(c).empty() && dnd::sheetAttacks(c).size() == 1);
     // Its damage roll takes damage effects, like a weapon's.
     c.attacks.clear();
@@ -844,9 +844,9 @@ TEST(character_deflect_missiles) {
     c.features = {{"Deflect Missiles", "Monk 3",
                    "When you do so, the damage you take from the attack is reduced by 1d10 + your Dexterity modifier "
                    "+ your monk level. If you catch a missile, you can spend 1 ki point to make a ranged attack."}};
-    c.attacks = {{"Deflect Missiles", "", "1d10 + 9", "", "Reaction"}};
+    c.attacks = {{"Deflect Missiles", "", "1d10 + 9", "", "Reaction", ""}};
     CHECK(dnd::reducesDamage(c, c.attacks[0]));
-    CHECK(!dnd::reducesDamage(c, {"Dart", "+7", "1d4+4 piercing", "20/60 ft.", ""}));
+    CHECK(!dnd::reducesDamage(c, {"Dart", "+7", "1d4+4 piercing", "20/60 ft.", "", ""}));
     const auto d = dnd::derivedAttacks(c);
     CHECK(d.size() == 2 && d[1].name == "Deflect Missiles: throw back" && d[1].toHit == "+7" &&
           d[1].damage == "1d6+4" && d[1].range == "20/60 ft.");
@@ -862,4 +862,44 @@ TEST(character_deflect_missiles) {
     const auto r = dnd::derivedAttacks(c);
     CHECK(r.size() == 2 && r[1].name == "Deflect Attacks: redirect" && r[1].toHit == "DC 15 DEX" &&
           r[1].damage == "2d8+4");
+}
+
+TEST(character_actions_per_action_and_json) {
+    dnd::Character c;
+    c.name = "Tenzin";
+    c.classes = {{"Monk", "", 5, 8, 0}};
+    c.abilities = {10, 18, 12, 10, 16, 8};
+    c.spellcastingAbility = "wis";
+    CHECK(dnd::attacksPerAction(c) == 1);
+    c.features.push_back({"Extra Attack", "Monk 5", "Attack twice."});
+    CHECK(dnd::attacksPerAction(c) == 2);
+    c.classes = {{"Fighter", "", 11, 10, 0}};
+    c.features.clear();
+    CHECK(dnd::attacksPerAction(c) == 3);
+    c.classes[0].level = 20;
+    CHECK(dnd::attacksPerAction(c) == 4);
+
+    c.attacks = {{"Quarterstaff", "+7", "1d6+4 bludgeoning", "5 ft.", "Versatile", "1d8+4 bludgeoning"},
+                 {"Flurry of Blows", "+7", "1d6+4 bludgeoning", "5 ft.", "Bonus action", ""}};
+    CHECK(dnd::attackActivation(c.attacks[0]) == 1 && dnd::attackActivation(c.attacks[1]) == 2);
+    // An unequipped weapon in the inventory has no attack row; one not in the inventory keeps it.
+    dnd::CharacterItem staff;
+    staff.name = "Quarterstaff";
+    c.items = {staff};
+    CHECK(dnd::weaponUnequipped(c, c.attacks[0]) && !dnd::weaponUnequipped(c, c.attacks[1]));
+    c.items[0].equipped = true;
+    CHECK(!dnd::weaponUnequipped(c, c.attacks[0]));
+    c.items.clear();
+    c.actions = {{"Patient Defense", "Class", "Spend 1 ki to Dodge.", 2},
+                 {"Ki Points", "Class", "You have 5 points.", 0}};
+    dnd::CharacterSpell sp;
+    sp.name = "Shocking Grasp";
+    sp.ability = "con";
+    c.spells = {sp};
+    // Spell attack uses its own ability (CON +1 + prof +6 at level 20 = +7) rather than WIS (+3 + 6 = +9).
+    CHECK(dnd::spellAttackBonusFor(c, c.spells[0]) == 7);
+
+    const auto back = dnd::characterFromJson(dnd::characterToJson(c));
+    CHECK(back && back->attacks[0].versatile == "1d8+4 bludgeoning" && back->actions.size() == 2 &&
+          back->actions[0].activation == 2 && back->spells[0].ability == "con");
 }

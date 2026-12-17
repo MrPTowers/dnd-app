@@ -497,12 +497,14 @@ const ACT_CHIPS = ['All', 'Attack', 'Action', 'Bonus action', 'Reaction', 'Other
 const STANDARD = [['Attack', 'Make a weapon or unarmed attack.'], ['Dash', 'Move up to your speed again this turn.'],
   ['Disengage', 'Moving doesn\'t provoke opportunity attacks this turn.'],
   ['Dodge', 'Attacks against you have disadvantage and you have advantage on DEX saves until your next turn.'],
+  ['Grapple', 'Use an Unarmed Strike to grab a creature within reach.'],
   ['Help', 'Give an ally advantage on their next check or attack.'], ['Hide', 'Make a DEX (Stealth) check to hide.'],
+  ['Influence', 'Make a CHA or WIS check to sway a creature.'],
+  ['Magic', 'Cast a spell, use a magic item or a magical feature.'],
   ['Ready', 'Choose an action and a trigger; use your reaction to take it when the trigger happens.'],
-  ['Search', 'Make a WIS (Perception) or INT (Investigation) check.']];
-const STANDARD_2014 = [['Use an Object', 'Use an object that needs an action.']];
-const STANDARD_2024 = [['Influence', 'Make a CHA or WIS check to sway a creature.'], ['Magic', 'Cast a spell, use a magic item or a magical feature.'],
-  ['Study', 'Make an INT check to recall or work out something.'], ['Utilize', 'Use an object that needs an action.']];
+  ['Search', 'Make a WIS (Perception) or INT (Investigation) check.'],
+  ['Study', 'Make an INT check to recall or work out something.'],
+  ['Utilize', 'Use an object that needs an action.']];
 function setActFilter(i) { actFilter = i; try { localStorage.setItem('actFilter', i); } catch (e) {} render(); }
 // Companions (and Wild Shape) on the page: HP, conditions, attacks rolled by the DM's app without the
 // character's effects (an attack at the chosen target is still checked against its AC).
@@ -589,10 +591,16 @@ function scaledDice(s, castLevel, charLevel) {
   return extra ? s.dice.slice(0, m.index) + (count + extra) + 'd' + faces + s.dice.slice(m.index + m[0].length) : s.dice;
 }
 function spellBoxes(s, d) {
-  const hit = s.attack ? checkBox(d.spellAttack, s.name + ' attack') : s.save ? '<span class="box static">' + esc(s.save) + ' ' + d.spellDc + '</span>' : '';
+  const atk = s.spellAttack != null ? s.spellAttack : d.spellAttack;
+  const dc = s.spellDc != null ? s.spellDc : d.spellDc;
+  const hit = s.attack ? checkBox(atk, s.name + ' attack') : s.save ? '<span class="box static">' + esc(s.save) + ' ' + dc + '</span>' : '';
   const at = castAt[s.name] || s.level, dice = scaledDice(s, at, d.level);
   const label = s.name + (s.level > 0 && at > s.level ? ' (level ' + at + ')' : '');
   return [hit, dice ? rollBox(dice, label, dice) + (s.level > 0 && at > s.level ? '<div class="muted small">at level ' + at + '</div>' : '') : ''];
+}
+function attackActivation(a) {
+  const n = String((a && a.notes) || '').trim().toLowerCase();
+  return n.startsWith('bonus action') ? 2 : n.startsWith('reaction') ? 3 : 1;
 }
 
 // The resource (limited uses) that goes with a feature, by name: "Channel Divinity" ~ "Channel Divinity: ...".
@@ -622,79 +630,113 @@ function actions(c) {
     }
     h += '</table>';
   }
-  // The attack table, D&D Beyond style: weapons and the ready spells that hit or force a save. The
-  // Action / Bonus action / Reaction filters show the rows that take that action.
-  const want = f === 0 || f === 1 ? null : f >= 2 && f <= 4 ? f - 1 : -1;
-  const attackSpells = c.spells.map((x, i) => [x, i]).filter(([x]) => spellReady(c, x) && (x.attack || x.save) && x.dice &&
-                                                              (want === null || x.activation === want));
-  const weapons = want === null || want === 1 ? allAttacks(c) : [];
-  if (want !== -1 && (weapons.length || attackSpells.length)) {
-    if (!c.wildShape) h += targetPicker();
-    h += '<table class="attacks"><tr><th>Attack</th><th class="wide">Range</th><th>Hit / DC</th><th>Damage</th><th class="wide">Notes</th></tr>';
-    for (const a of weapons) {
-      const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null;
-      const dmg = damageFormula(a.damage);
-      const ammo = c.trackAmmo && usesAmmo(a) ? ammoFor(c, a) : null;
-      let ammoLine = '';
-      if (ammo !== null) {
-        const it = c.items[ammo];
-        ammoLine = ammo < 0 ? '<div class="small" style="color:var(--bad)">No ammunition in the inventory</div>'
-          : '<div class="small' + (it.quantity ? ' muted"' : '" style="color:var(--bad)"') + '>' + esc(it.name) + ': ' + it.quantity + ' left' +
-            (it.spent ? ' <button class="link" onclick="send({op:\'ammo\', index:' + ammo + ', delta:1})">Undo</button>' : '') + '</div>';
-      }
-      const hitBox = hit === null ? esc(a.toHit) : ammo !== null && ammo >= 0
-        ? '<button class="box" onclick=\'check(' + hit + ', ' + esc(JSON.stringify(a.name + ' attack')) + '); send({op:"ammo", index:' + ammo + ', delta:-1})\'>' + sign(hit) + '</button>'
-        : checkBox(hit, a.name + ' attack');
-      const what = a.name + (a.reduction ? ' reduction' : ' damage');
-      h += '<tr><td><button class="nm" onclick=\'showDetails("attack", ' + esc(JSON.stringify(a.name)) + ')\'>' + esc(a.name) + '</button>' + (a.reduction ? '<div class="muted small">Damage reduction</div>' : /^DC/.test(a.toHit || '') ? '' : '<div class="muted small">Weapon' + (attackMastery(c, a) ? ' · <span title="' + esc(MASTERY_RULES[attackMastery(c, a)]) + '">Mastery: ' + attackMastery(c, a) + '</span>' : '') + '</div>') + ammoLine + '</td><td class="muted small wide">' + esc(a.range) + '</td><td>' +
-           hitBox + '</td><td>' + (dmg ? rollBox(dmg, what, a.damage) + (a.reduction ? '' : critButton(a.name, dmg)) : esc(a.damage)) +
-           '</td><td class="muted small wide">' + esc(a.notes || '') + '</td></tr>';
-    }
-    for (const [x, i] of attackSpells) {
-      const [hit, eff] = spellBoxes(x, d);
-      const time = ['', '', 'Bonus action', 'Reaction'][x.activation] || '';
-      h += '<tr><td><button class="nm" onclick=\'showDetails("spell", ' + esc(JSON.stringify(x.name)) + ', ' + spellEd(c, x) + ')\'>' + esc(x.name) + '</button><div class="muted small">' + (x.level ? ORD(x.level) + ' level' : 'Cantrip') + '</div></td><td class="muted small wide">' + esc(x.range || '') +
-           '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide">' + [time, x.concentration ? 'Concentration' : ''].filter(Boolean).join(', ') +
-           ' ' + castControl(c, x, i) + '</td></tr>';
-    }
-    h += '</table>';
-  } else if (f === 1) h += '<p class="muted">No attacks.</p>';
-  // Sections hold features only (spells live in the attack table and the Spells tab): a short line each,
-  // the full text on a click, and the uses as pips when a limited-use resource goes with it.
+  // D&D Beyond's sections (#492): Actions, Bonus Actions, Reactions and Other, each with its own attack table, its
+  // Actions in Combat, the ready spells cast that way, then the features and actions' short texts. Attack shows
+  // the attack tables alone.
   const used = new Set();
-  const card = (x, i) => {
+  const nameKey = x => (x.name || '').toLowerCase().trim();
+  const actionNames = new Set((c.actions || []).map(nameKey));
+  // A D&D Beyond sheet lists its own actions: features aren't guessed from their text then (custom ones still are).
+  const imported = (c.actions || []).length > 0;
+  // Like D&D Beyond, a weapon in the inventory that isn't equipped has no attack row.
+  const carried = a => !(c.items || []).some(it => nameKey(it) === nameKey(a) && !it.equipped);
+  // A resource's pips go on the entry named exactly like it when there is one (Channel Divinity, not each of its
+  // options).
+  const exactNames = new Set([...(c.actions || []), ...(c.features || [])].map(nameKey));
+  const resourceFor = x => {
     const r = featureResource(c, x);
-    if (r >= 0) used.add(r);
-    const res = r >= 0 ? c.resources[r] : null;
-    return '<div class="item act"><button class="nm" style="font-weight:600" onclick=\'showDetails("feature", ' + esc(JSON.stringify(x.name)) + ')\'>' + esc(x.name) + '</button>' +
-           (res ? ' <span class="row" style="display:inline-flex">' + pips(res.max, res.used, {op:'resource', index:r}) + '</span> <span class="muted small">' + (res.shortRest ? 'short rest' : 'long rest') + '</span>' : '') +
-           '<div class="muted small">' + esc(shortText(x.text)) + '</div></div>';
+    return r >= 0 && (nameKey(c.resources[r]) === nameKey(x) || !exactNames.has(nameKey(c.resources[r]))) ? r : -1;
   };
-  for (const [id, kind, title] of [[2, 1, 'Actions'], [3, 2, 'Bonus actions'], [4, 3, 'Reactions']]) {
-    if (f !== 0 && f !== id) continue;
-    const feats = c.features.map((x, i) => [x, i]).filter(([x]) => x.activation === kind);
-    if (!feats.length && kind === 2) { if (f === id) h += '<p class="muted">No bonus actions.</p>'; continue; }
-    h += '<h2>' + title + '</h2>';
-    for (const [x, i] of feats) h += card(x, i);
-    if (kind === 1) {
-      const list = STANDARD.concat(c.edition === 2024 ? STANDARD_2024 : STANDARD_2014);
-      h += '<div class="item small"><b>Actions in combat</b> <span class="muted">' + list.map(([n]) => esc(n)).join(', ') + '</span></div>';
+  const prose = t => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*\n]+)\*/g, '<em>$1</em>').replace(/\[(\/?)[a-z]+\]/g, '');
+  const attackRow = a => {
+    const hit = /^[+-]\d+$/.test((a.toHit || '').trim()) ? parseInt(a.toHit, 10) : null;
+    const dmg = damageFormula(a.damage);
+    const vdmg = a.versatile ? damageFormula(a.versatile) : '';
+    const ammo = c.trackAmmo && usesAmmo(a) ? ammoFor(c, a) : null;
+    let ammoLine = '';
+    if (ammo !== null) {
+      const it = c.items[ammo];
+      ammoLine = ammo < 0 ? '<div class="small" style="color:var(--bad)">No ammunition in the inventory</div>'
+        : '<div class="small' + (it.quantity ? ' muted"' : '" style="color:var(--bad)"') + '>' + esc(it.name) + ': ' + it.quantity + ' left' +
+          (it.spent ? ' <button class="link" onclick="send({op:\'ammo\', index:' + ammo + ', delta:1})">Undo</button>' : '') + '</div>';
     }
-    if (kind === 3) h += '<div class="item small"><b>Opportunity Attack</b> <span class="muted">When a creature you can see leaves your reach, make one melee attack against it.</span></div>';
+    const hitBox = hit === null ? esc(a.toHit) : ammo !== null && ammo >= 0
+      ? '<button class="box" onclick=\'check(' + hit + ', ' + esc(JSON.stringify(a.name + ' attack')) + '); send({op:"ammo", index:' + ammo + ', delta:-1})\'>' + sign(hit) + '</button>'
+      : checkBox(hit, a.name + ' attack');
+    const what = a.name + (a.reduction ? ' reduction' : ' damage');
+    const dmgBoxes = (dmg ? rollBox(dmg, what, a.damage) : esc(a.damage)) +
+      (vdmg ? ' ' + rollBox(vdmg, a.name + ' damage (two-handed)', a.versatile) : '') +
+      (dmg && !a.reduction ? critButton(a.name, dmg) : '');
+    const sub = a.reduction ? 'Damage reduction' : /^DC/.test(a.toHit || '') ? '' :
+      (/martial arts/i.test(a.notes || '') || /unarmed/i.test(a.name) ? 'Unarmed' : 'Weapon') +
+      (attackMastery(c, a) ? ' · <span title="' + esc(MASTERY_RULES[attackMastery(c, a)]) + '">Mastery: ' + attackMastery(c, a) + '</span>' : '');
+    const notes = (a.notes || '').replace(/^(Bonus action|Reaction)(;\s*|,\s*|$)/i, '');
+    return '<tr><td><button class="nm" onclick=\'showDetails("attack", ' + esc(JSON.stringify(a.name)) + ')\'>' + esc(a.name) + '</button>' + (sub ? '<div class="muted small">' + sub + '</div>' : '') + ammoLine +
+           '</td><td class="muted small wide">' + esc(a.range) + '</td><td>' + hitBox + '</td><td>' + dmgBoxes + '</td><td class="muted small wide">' + esc(notes) + '</td></tr>';
+  };
+  const spellAttackRow = (x, i) => {
+    const [hit, eff] = spellBoxes(x, d);
+    return '<tr><td><button class="nm" onclick=\'showDetails("spell", ' + esc(JSON.stringify(x.name)) + ', ' + spellEd(c, x) + ')\'>' + esc(x.name) + '</button><div class="muted small">' + (x.level ? ORD(x.level) + ' level' : 'Cantrip') + (x.source ? ' · ' + esc(x.source) : '') + '</div></td><td class="muted small wide">' + esc(x.range || '') +
+           '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide">' + (x.concentration ? 'Concentration ' : '') + castControl(c, x, i) + '</td></tr>';
+  };
+  const usesLine = (r) => {
+    const res = c.resources[r];
+    used.add(r);
+    return '<div class="row" style="margin-top:4px">' + pips(res.max, res.used, {op:'resource', index:r}) + ' <span class="muted small">' + (res.shortRest ? 'Short rest' : 'Long rest') + '</span></div>';
+  };
+  // A feature or an imported action: its name, its short text (an imported action's numbers already filled in),
+  // and its uses.
+  const snippet = (x, text, special) => {
+    const r = resourceFor(x);
+    const feat = (c.features || []).find(f => nameKey(f) === nameKey(x));
+    const atk = feat ? null : allAttacks(c).find(a => nameKey(a) === nameKey(x));
+    const title = feat || atk ? '<button class="nm" style="font-weight:700" onclick=\'showDetails(' + (feat ? '"feature"' : '"attack"') + ', ' + esc(JSON.stringify((feat || atk).name)) + ')\'>' + esc(x.name) + '</button>'
+                              : '<b>' + esc(x.name) + '</b>';
+    return '<div class="item act">' + title + (special ? ' <span class="muted small">(Special)</span>' : '') +
+           (text ? '<div class="small">' + prose(text) + '</div>' : '') + (r >= 0 ? usesLine(r) : '') + '</div>';
+  };
+  const ORDS = l => l ? ORD(l) : 'Cantrip';
+  const SECTIONS = [[2, 1, 'Actions'], [3, 2, 'Bonus Actions'], [4, 3, 'Reactions'], [5, 0, 'Other']];
+  const COMBAT = {1: STANDARD, 2: [['Two-Weapon Fighting', 'When you take the Attack action with a Light weapon, make one extra attack with a different Light weapon as a bonus action.']],
+                  3: [['Opportunity Attack', 'When a creature you can see leaves your reach, make one melee attack against it.']],
+                  0: [['Interact with an Object', 'Interact with one object for free during your move or action.']]};
+  let anyAttack = false;
+  if (!c.wildShape && f <= 4) h += targetPicker();
+  for (const [id, kind, title] of SECTIONS) {
+    if (f !== 0 && f !== 1 && f !== id) continue;
+    const weapons = kind ? allAttacks(c).filter(a => attackActivation(a) === kind && carried(a)) : [];
+    const ready = c.spells.map((x, i) => [x, i]).filter(([x]) => spellReady(c, x) && x.activation !== undefined && (x.activation || 0) === kind);
+    const atkSpells = ready.filter(([x]) => (x.attack || x.save) && x.dice);
+    const rows = weapons.length + atkSpells.length;
+    if (f === 1 && !rows) continue;
+    h += '<h2>' + title + (kind === 1 && c.attacksPerAction > 1 ? ' <span style="text-transform:none;letter-spacing:0">· Attacks per Action: ' + c.attacksPerAction + '</span>' : '') + '</h2>';
+    if (rows) {
+      anyAttack = true;
+      h += '<table class="attacks"><tr><th>Attack</th><th class="wide">Range</th><th>Hit / DC</th><th>Damage</th><th class="wide">Notes</th></tr>' +
+           weapons.map(attackRow).join('') + atkSpells.map(([x, i]) => spellAttackRow(x, i)).join('') + '</table>';
+    }
+    if (f === 1) continue;
+    h += '<div class="item"><b class="small">Actions in Combat</b><div class="small">' +
+         COMBAT[kind].map(([n, t]) => '<span title="' + esc(t) + '">' + esc(n) + '</span>').join(', ') + '</div></div>';
+    if (ready.length)
+      h += '<div class="item"><b class="small">Spells</b><div class="small">' + ready.map(([x]) =>
+        '<button class="nm" style="font-style:italic" onclick=\'showDetails("spell", ' + esc(JSON.stringify(x.name)) + ', ' + spellEd(c, x) + ')\'>' + esc(x.name) + '</button> <span class="muted">(' + ORDS(x.level) + ')</span>').join(', ') + '</div></div>';
+    for (const a of (c.actions || []).filter(a => (a.activation || 0) === kind)) h += snippet(a, a.text, kind === 0);
+    const feats = c.features.filter(x => !actionNames.has(nameKey(x)) && (!imported || x.source === 'Custom') &&
+      (kind ? x.activation === kind : !x.activation && (featureResource(c, x) >= 0 || x.source === 'Custom')));
+    for (const x of feats) h += snippet(x, shortText(x.text), kind === 0);
+    if (kind === 0 && f === 5) h += rolls();
   }
+  if (f === 1 && !anyAttack) h += '<p class="muted">No attacks.</p>';
   // A resource no feature card showed: its name, rest and pips.
   const resourceRow = (r, i) => '<div class="row item"><span class="grow"><b>' + esc(r.name) + '</b> <span class="muted small">' + (r.shortRest ? 'short rest' : 'long rest') + '</span></span>' +
                                 pips(r.max, r.used, {op:'resource', index:i}) + '</div>';
-  const rolls = () => c.customRolls.map(r => '<div class="row item"><span class="grow">' + esc(r.name) + '</span>' + rollBox(r.formula, r.name, r.formula) + '</div>').join('');
-  // Other: limited-use features with no action of their own and custom actions (Other alone: the saved rolls too).
-  if (f === 0 || f === 5) {
-    const others = c.features.map((x, i) => [x, i]).filter(([x]) => !x.activation && (featureResource(c, x) >= 0 || x.source === 'Custom'));
-    if (others.length || (f === 5 && c.customRolls.length)) {
-      h += '<h2>Other</h2>';
-      for (const [x, i] of others) h += card(x, i);
-      if (f === 5) h += rolls();
-    } else if (f === 5) h += '<p class="muted">Nothing else. Save rolls in the Dice sidebar.</p>';
-  }
+  function rolls() { return c.customRolls.map(r => '<div class="row item"><span class="grow">' + esc(r.name) + '</span>' + rollBox(r.formula, r.name, r.formula) + '</div>').join(''); }
+  const spellCard = (s, i) => {
+    if (s.resource) { const r = c.resources.findIndex(x => x.name === s.resource); if (r >= 0) used.add(r); }
+    const sub = [s.level ? ORD(s.level) + ' level' : 'Cantrip', s.source].filter(Boolean).join(' · ');
+    return '<div class="item act"><div class="row"><span class="grow"><button class="nm" style="font-weight:600" onclick=\'showDetails("spell", ' + esc(JSON.stringify(s.name)) + ', ' + spellEd(c, s) + ')\'>' + esc(s.name) + '</button> <span class="muted small">' + esc(sub) + '</span></span>' + castControl(c, s, i) + '</div></div>';
+  };
   // All lists every limited-use resource, like D&D Beyond (#368): the ones no feature above showed, then the
   // saved rolls last (as in the DM app, #367).
   if (f === 0) {
@@ -703,10 +745,13 @@ function actions(c) {
     if (c.customRolls.length) h += '<h2>Saved rolls</h2>' + rolls();
   }
   if (f === 6) {
-    const feats = c.features.map((x, i) => [x, i]).filter(([x]) => featureResource(c, x) >= 0);
-    for (const [x, i] of feats) h += card(x, i);
+    h += '<h2>Limited use</h2>';
+    const spList = c.spells.map((x, i) => [x, i]).filter(([x]) => spellReady(c, x) && (x.uses > 0 || x.resource));
+    for (const [s, i] of spList) h += spellCard(s, i);
+    for (const a of (c.actions || []).filter(a => resourceFor(a) >= 0)) h += snippet(a, a.text, false);
+    for (const x of c.features.filter(x => !actionNames.has(nameKey(x)) && (!imported || x.source === 'Custom') && resourceFor(x) >= 0)) h += snippet(x, shortText(x.text), false);
     c.resources.forEach((r, i) => { if (!used.has(i)) h += resourceRow(r, i); });
-    if (!c.resources.length) h += '<p class="muted">No limited-use features.</p>';
+    if (!c.resources.length && !spList.length) h += '<p class="muted">No limited-use features.</p>';
   }
   return h;
 }

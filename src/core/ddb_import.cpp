@@ -7,8 +7,10 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <map>
+#include <optional>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -23,8 +25,16 @@ namespace {
 // D&D Beyond can list the same spell twice for one source (an Air Genasi's Feather Fall and
 // Levitate): keep one.
 void addSpellOnce(Character& c, const CharacterSpell& spell) {
-    for (const auto& s : c.spells)
-        if (s.level == spell.level && s.source == spell.source && equalsIgnoreCase(s.name, spell.name)) return;
+    for (auto& s : c.spells)
+        if (s.level == spell.level && s.source == spell.source && equalsIgnoreCase(s.name, spell.name)) {
+            // D&D Beyond lists a species spell twice, once with its uses: keep them (#492).
+            if (s.uses == 0 && spell.uses > 0) {
+                s.uses = spell.uses;
+                s.used = spell.used;
+                s.shortRest = spell.shortRest;
+            }
+            return;
+        }
     c.spells.push_back(spell);
 }
 
@@ -44,6 +54,95 @@ bool damageAddsModifier(const std::string& text) {
         std::regex::icase);
     return std::regex_search(text, says);
 }
+// The numbers D&D Beyond fills into an action's short text (#492).
+struct SnippetValues {
+    std::array<int, 6> mods{};
+    int prof = 0, classLevel = 0, characterLevel = 0, limitedUse = 0;
+    std::string scale; // {{scalevalue}}: the feature's dice at this level ("1d6")
+};
+
+// "{{savedc:wis}}", "{{classlevel*5#unsigned}}", "{{(modifier:dex+classlevel)#signed}}", "{{scalevalue}}": each
+// filled in; one it can't work out is dropped.
+std::string fillSnippet(const std::string& text, const SnippetValues& v) {
+    static const char* const keys[6] = {"str", "dex", "con", "int", "wis", "cha"};
+    const auto abilityOf = [&](const std::string& k) -> std::optional<int> {
+        for (int i = 0; i < 6; ++i)
+            if (k == keys[i]) return v.mods[static_cast<std::size_t>(i)];
+        return std::nullopt;
+    };
+    const auto term = [&](std::string t) -> std::optional<int> {
+        t = trim(t);
+        if (t.empty()) return std::nullopt;
+        if (std::all_of(t.begin(), t.end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)); }))
+            return std::stoi(t.substr(0, 6));
+        if (t == "proficiency") return v.prof;
+        if (t == "classlevel") return v.classLevel;
+        if (t == "characterlevel") return v.characterLevel;
+        if (t == "limiteduse") return v.limitedUse;
+        if (t.rfind("modifier:", 0) == 0) return abilityOf(t.substr(9));
+        if (t.rfind("savedc:", 0) == 0)
+            if (const auto m = abilityOf(t.substr(7))) return 8 + v.prof + *m;
+        if (t.rfind("spellattack:", 0) == 0)
+            if (const auto m = abilityOf(t.substr(12))) return v.prof + *m;
+        return std::nullopt;
+    };
+    std::string out;
+    std::size_t pos = 0;
+    while (true) {
+        const auto open = text.find("{{", pos);
+        if (open == std::string::npos) break;
+        const auto close = text.find("}}", open);
+        if (close == std::string::npos) break;
+        out += text.substr(pos, open - pos);
+        std::string expr = toLower(text.substr(open + 2, close - open - 2)), format;
+        if (const auto hash = expr.find('#'); hash != std::string::npos) {
+            format = expr.substr(hash + 1);
+            expr = expr.substr(0, hash);
+        }
+        expr.erase(
+            std::remove_if(expr.begin(), expr.end(), [](char ch) { return ch == '(' || ch == ')' || ch == ' '; }),
+            expr.end());
+        if (expr == "scalevalue") {
+            out += v.scale;
+        } else {
+            // Terms joined by + and -, each maybe times or over a number ("classlevel*5").
+            std::optional<int> total = 0;
+            std::size_t i = 0;
+            int sign = 1;
+            while (total && i <= expr.size()) {
+                const auto next = expr.find_first_of("+-", i);
+                std::string part = expr.substr(i, next == std::string::npos ? std::string::npos : next - i);
+                int factor = 1, divisor = 1;
+                if (const auto star = part.find('*'); star != std::string::npos) {
+                    factor = term(part.substr(star + 1)).value_or(1);
+                    part = part.substr(0, star);
+                } else if (const auto slash = part.find('/'); slash != std::string::npos) {
+                    divisor = std::max(1, term(part.substr(slash + 1)).value_or(1));
+                    part = part.substr(0, slash);
+                }
+                const auto value = term(part);
+                if (!value)
+                    total.reset();
+                else
+                    *total += sign * (*value * factor / divisor);
+                if (next == std::string::npos) break;
+                sign = expr[next] == '-' ? -1 : 1;
+                i = next + 1;
+            }
+            if (total) {
+                if (format == "signed")
+                    out += signedText(*total);
+                else if (format == "unsigned")
+                    out += std::to_string(std::abs(*total));
+                else
+                    out += std::to_string(*total);
+            }
+        }
+        pos = close + 2;
+    }
+    return out + text.substr(pos);
+}
+
 int abilityMod(int score) { return score >= 10 ? (score - 10) / 2 : -((11 - score) / 2); }
 
 // "Light Armor" style names for DDB slugs without a friendly name.
@@ -347,6 +446,10 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                 c.edition = 2024; // 2024 PHB / free rules
         if (spellAbility < 0 && jsonFlag(def, "canCastSpells") && jsonInt(def, "spellCastingAbilityId") > 0)
             spellAbility = jsonInt(def, "spellCastingAbilityId") - 1;
+        // A subclass that casts (Eldritch Knight, Way of the Four Elements: Remastered) (#492).
+        if (const json& sub = field(k, "subclassDefinition");
+            spellAbility < 0 && jsonInt(sub, "spellCastingAbilityId") > 0)
+            spellAbility = jsonInt(sub, "spellCastingAbilityId") - 1;
         if (jsonFlag(k, "isStartingClass"))
             c.classes.insert(c.classes.begin(), cc);
         else
@@ -689,6 +792,14 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
             spell.alwaysPrepared = true;
             spell.source = titleCase(group);
             spell.text = homebrewSpellText(field(s, "definition"));
+            // Its own ability (an Air Genasi casts with the ability picked for the lineage) and uses (#492).
+            if (const int ability = jsonInt(s, "spellCastingAbilityId"); ability > 0 && ability <= 6)
+                spell.ability = kAbilityKeys[static_cast<std::size_t>(ability - 1)];
+            if (const json& use = field(s, "limitedUse"); jsonInt(use, "maxUses") > 0) {
+                spell.uses = std::min(99, jsonInt(use, "maxUses"));
+                spell.used = std::clamp(jsonInt(use, "numberUsed"), 0, spell.uses);
+                spell.shortRest = jsonInt(use, "resetType") == 1;
+            }
             if (!spell.name.empty()) addSpellOnce(c, spell);
         }
     }
@@ -808,7 +919,22 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
         attack.range = longRange > range ? std::to_string(range) + "/" + std::to_string(longRange) + " ft."
                                          : std::to_string(range) + " ft.";
         std::string props;
-        for (const json& p : field(def, "properties")) props += (props.empty() ? "" : ", ") + jsonString(p, "name");
+        for (const json& p : field(def, "properties")) {
+            props += (props.empty() ? "" : ", ") + jsonString(p, "name");
+            // Versatile: its two-handed damage beside the one-handed, as D&D Beyond shows both (#492); a Martial
+            // Arts die bigger than it wins.
+            std::smatch vm;
+            const std::string versatileDie = jsonString(p, "notes");
+            if (equalsIgnoreCase(jsonString(p, "name"), "Versatile") &&
+                std::regex_match(versatileDie, vm, std::regex(R"((\d+)d(\d+))"))) {
+                std::string two = versatileDie;
+                if (martialArts && std::stoi(vm[1].str()) <= 1 && std::stoi(vm[2].str()) < martialArtsDie(c))
+                    two = "1d" + std::to_string(martialArtsDie(c));
+                attack.versatile =
+                    two + (damageBonus != 0 ? signedText(damageBonus) : "") +
+                    (jsonString(def, "damageType").empty() ? "" : " " + toLower(jsonString(def, "damageType")));
+            }
+        }
         attack.notes = props;
         c.attacks.push_back(attack);
     }
@@ -839,68 +965,124 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
     const char* coinKeys[] = {"cp", "sp", "ep", "gp", "pp"};
     for (std::size_t i = 0; i < 5; ++i) c.coins[i] = jsonInt(coins, coinKeys[i]);
 
-    // Actions: save or damage actions become attacks, limited uses become resources. An attack's description is
-    // kept for its details (a homebrew or picked option has no other text): see the end.
+    // Actions (#492, like D&D Beyond's Actions tab): the ones D&D Beyond shows as attacks (displayAsAttack, or with
+    // dice or a save) become attack rows, and every action with a short text (Patient Defense, Slow Fall, Ki Points)
+    // is listed under its activation with the numbers filled in. Limited uses become resources. An attack's
+    // description is kept for its details (a homebrew or picked option has no other text): see the end.
     std::vector<CharacterFeature> attackTexts;
+    // The class an action comes from (by its feature), for {{classlevel}} and {{scalevalue}}.
+    struct FeatureOf {
+        int classLevel = 0;
+        std::string scale;
+    };
+    std::map<long long, FeatureOf> featureClass;
+    int topClassLevel = 0;
+    for (const json& k : field(d, "classes")) {
+        const int level = jsonInt(k, "level");
+        topClassLevel = std::max(topClassLevel, level);
+        for (const json& f : field(k, "classFeatures")) {
+            const json& def = field(f, "definition");
+            if (!field(def, "id").is_number_integer()) continue;
+            FeatureOf info{level, ""};
+            const json& scale = field(f, "levelScale");
+            info.scale = jsonString(field(scale, "dice"), "diceString");
+            if (info.scale.empty() && jsonInt(scale, "fixedValue") > 0)
+                info.scale = std::to_string(jsonInt(scale, "fixedValue"));
+            featureClass[def["id"].get<long long>()] = info;
+        }
+    }
+    const int maDie = martialArtsDie(c);
+    const int maMod = std::max(mod(Str), mod(Dex));
+    static const char* const damageTypes[] = {"",       "bludgeoning", "piercing", "slashing",  "necrotic",
+                                              "acid",   "cold",        "fire",     "lightning", "thunder",
+                                              "poison", "psychic",     "radiant",  "force"};
+    std::set<std::string> listedActions;
     for (const auto& [group, list] : field(d, "actions").items()) {
         if (!list.is_array()) continue;
         for (const json& a : list) {
             const std::string name = jsonString(a, "name");
-            std::string dice = jsonString(field(a, "dice"), "diceString");
+            if (name.empty()) continue;
+            const json& diceJson = field(a, "dice");
+            std::string dice = jsonString(diceJson, "diceString");
             const int saveStat = jsonInt(a, "saveStatId");
+            const int attackRange = jsonInt(a, "attackTypeRange");
+            const bool martial = jsonFlag(a, "isMartialArts") && maDie > 0;
+            const int damageType = jsonInt(a, "damageTypeId");
+            const json& act = field(a, "activation");
+            const int activationType = jsonInt(act, "activationType");
+            const json& use = field(a, "limitedUse");
+            int uses = jsonInt(use, "maxUses");
+            if (jsonFlag(use, "useProficiencyBonus")) uses += prof;
+            if (const int stat = jsonInt(use, "statModifierUsesId"); stat > 0 && stat <= 6)
+                uses += std::max(1, mod(static_cast<std::size_t>(stat - 1)));
             // A ki feature's damage in words (Water Whip: "your Martial Arts die + your Wisdom modifier, plus an
             // extra 1d10 ... for each additional ki point"): D&D Beyond leaves its dice empty (#489).
             const std::string actionText = ddbHtmlToText(jsonString(a, "description"));
             int textAbility = 0;
             std::string perPoint;
-            if (dice.empty() && martialArtsDie(c) > 0 &&
+            std::smatch m;
+            if (std::regex_search(
+                    actionText, m,
+                    std::regex(R"(extra (\d+d\d+)[^.]*?for each additional (ki|focus) point)", std::regex::icase)))
+                perPoint = "+" + m[1].str() + " per extra " + toLower(m[2].str()) + " point";
+            if (!martial && dice.empty() && maDie > 0 &&
                 std::regex_search(actionText, std::regex(R"(your martial arts die)", std::regex::icase))) {
-                dice = "1d" + std::to_string(martialArtsDie(c));
-                std::smatch m;
+                dice = "1d" + std::to_string(maDie);
                 if (std::regex_search(
                         actionText, m,
                         std::regex(R"(martial arts die\s*(\+|plus)\s*your (\w+) modifier)", std::regex::icase)))
                     for (int k = 0; k < 6; ++k)
                         if (toLower(m[2].str()) == kAbilityNames[k]) textAbility = k + 1;
-                if (std::regex_search(
-                        actionText, m,
-                        std::regex(R"(extra (\d+d\d+)[^.]*?for each additional (ki|focus) point)", std::regex::icase)))
-                    perPoint = "+" + m[1].str() + " per extra " + toLower(m[2].str()) + " point";
             }
-            if (!dice.empty() || saveStat > 0) {
+            // D&D Beyond's own choice when it makes one (Channel Divinity forces a save but isn't an attack row);
+            // older exports without the field: dice or a save.
+            const bool asAttack =
+                a.contains("displayAsAttack") ? jsonFlag(a, "displayAsAttack") : !dice.empty() || saveStat > 0;
+            if (asAttack) {
                 CharacterAttack attack;
                 attack.name = name;
                 const int abilityId =
                     jsonInt(a, "abilityModifierStatId") > 0 ? jsonInt(a, "abilityModifierStatId") : textAbility;
-                if (saveStat > 0 && saveStat <= 6) {
-                    const int dc = field(a, "fixedSaveDc").is_number()
-                                       ? jsonInt(a, "fixedSaveDc")
-                                       : 8 + prof + (abilityId > 0 ? mod(static_cast<std::size_t>(abilityId - 1)) : 0);
+                const int abilityMod =
+                    abilityId > 0 && abilityId <= 6 ? mod(static_cast<std::size_t>(abilityId - 1)) : 0;
+                // An attack roll first (Fist of Unbroken Air is an unarmed strike that also forces a save, and D&D
+                // Beyond shows its +7), then a save, then a fixed to-hit.
+                if (attackRange > 0 && field(a, "fixedToHit").is_number()) {
+                    attack.toHit = signedText(jsonInt(a, "fixedToHit"));
+                } else if (attackRange > 0 && (martial || abilityId > 0)) {
+                    // Martial Arts: the better of STR and DEX; otherwise the action's ability (Psychic Blades,
+                    // Lightning Launcher: D&D Beyond leaves the to-hit to be worked out, #366).
+                    attack.toHit =
+                        signedText((martial ? maMod : abilityMod) + (jsonFlag(a, "isProficient") ? prof : 0));
+                } else if (saveStat > 0 && saveStat <= 6) {
+                    const int dc =
+                        field(a, "fixedSaveDc").is_number() ? jsonInt(a, "fixedSaveDc") : 8 + prof + abilityMod;
                     std::string stat = kAbilityKeys[static_cast<std::size_t>(saveStat - 1)];
                     for (auto& ch : stat) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
                     attack.toHit = "DC " + std::to_string(dc) + " " + stat;
                 } else if (field(a, "fixedToHit").is_number()) {
                     attack.toHit = signedText(jsonInt(a, "fixedToHit"));
-                } else if (abilityId > 0 && abilityId <= 6 && jsonInt(a, "attackTypeRange") > 0) {
-                    // An attack roll with an ability (Psychic Blades, Lightning Launcher): D&D Beyond leaves the
-                    // to-hit to be worked out (#366).
-                    attack.toHit = signedText(mod(static_cast<std::size_t>(abilityId - 1)) +
-                                              (jsonFlag(a, "isProficient") ? prof : 0));
                 }
-                // The ability modifier on the damage: only when the feature says so ("1d6 plus the ability
-                // modifier you used", "+ your Wisdom modifier"), and never on a bonus-action attack (Psychic
-                // Blades' second blade is a plain 1d4). D&D Beyond's fields are the same either way (#366).
-                std::string damageDice = dice;
-                if (abilityId > 0 && abilityId <= 6 && !dice.empty() && dice.find('+') == std::string::npos &&
-                    !(jsonInt(a, "attackTypeRange") > 0 && jsonInt(field(a, "activation"), "activationType") == 3) &&
-                    damageAddsModifier(actionText)) {
-                    if (const int m = mod(static_cast<std::size_t>(abilityId - 1)); m != 0) damageDice += signedText(m);
+                std::string damageDice;
+                if (martial) {
+                    // Martial Arts (D&D Beyond): the Martial Arts die when there are no dice, plus the better of STR
+                    // and DEX on top of any fixed part (Deflect Missiles: 1d10 + 5 + DEX = 1d10+9).
+                    const int count = jsonInt(diceJson, "diceCount"), faces = jsonInt(diceJson, "diceValue");
+                    const std::string base = count > 0 && faces > 0
+                                                 ? std::to_string(count) + "d" + std::to_string(faces)
+                                                 : "1d" + std::to_string(maDie);
+                    const int bonus = jsonInt(diceJson, "fixedValue") + maMod;
+                    damageDice = base + (bonus ? signedText(bonus) : "");
+                } else {
+                    // The ability modifier on the damage: only when the feature says so ("1d6 plus the ability
+                    // modifier you used", "+ your Wisdom modifier"), and never on a bonus-action attack (Psychic
+                    // Blades' second blade is a plain 1d4). D&D Beyond's fields are the same either way (#366).
+                    damageDice = dice;
+                    if (abilityId > 0 && abilityId <= 6 && !dice.empty() && dice.find('+') == std::string::npos &&
+                        !(attackRange > 0 && activationType == 3) && damageAddsModifier(actionText) && abilityMod != 0)
+                        damageDice += signedText(abilityMod);
                 }
-                static const char* const damageTypes[] = {"",       "bludgeoning", "piercing", "slashing",  "necrotic",
-                                                          "acid",   "cold",        "fire",     "lightning", "thunder",
-                                                          "poison", "psychic",     "radiant",  "force"};
-                const int damageType = jsonInt(a, "damageTypeId");
-                // No dice (Fist of Unbroken Air only pushes): no damage, not a damage type alone (#489).
+                // No dice (an action that only pushes): no damage, not a damage type alone (#489).
                 attack.damage = damageDice.empty() ? ""
                                                    : damageDice + (damageType > 0 && damageType < 14
                                                                        ? std::string(" ") + damageTypes[damageType]
@@ -909,40 +1091,67 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                 if (jsonInt(range, "aoeSize") > 0)
                     attack.range = std::to_string(jsonInt(range, "aoeSize")) + " ft.";
                 else if (jsonInt(range, "range") > 0)
-                    attack.range = std::to_string(jsonInt(range, "range")) + " ft.";
+                    attack.range = std::to_string(jsonInt(range, "range")) +
+                                   (jsonInt(range, "longRange") > jsonInt(range, "range")
+                                        ? "/" + std::to_string(jsonInt(range, "longRange"))
+                                        : "") +
+                                   " ft.";
+                else if (attackRange == 1)
+                    attack.range = "5 ft.";
                 // When it's used: D&D Beyond's activation (1 action, 3 bonus action, 4 reaction, 6 minutes, 7 hours).
-                const json& act = field(a, "activation");
                 const int actTime = std::max(1, jsonInt(act, "activationTime", 1));
-                switch (jsonInt(act, "activationType")) {
+                switch (activationType) {
                 case 3: attack.notes = "Bonus action"; break;
                 case 4: attack.notes = "Reaction"; break;
                 case 6: attack.notes = std::to_string(actTime) + (actTime == 1 ? " minute" : " minutes"); break;
                 case 7: attack.notes = std::to_string(actTime) + (actTime == 1 ? " hour" : " hours"); break;
                 default: break;
                 }
+                if (martial) attack.notes += (attack.notes.empty() ? "" : "; ") + std::string("Martial Arts");
                 if (!perPoint.empty()) attack.notes += (attack.notes.empty() ? "" : "; ") + perPoint;
                 c.attacks.push_back(attack);
-                if (const std::string text = ddbHtmlToText(jsonString(a, "description")); !text.empty())
+                if (!actionText.empty())
                     attackTexts.push_back({name,
                                            group == "race"   ? "Species"
                                            : group == "feat" ? "Feat"
                                                              : "Class",
-                                           text});
+                                           actionText});
             }
-            const json& use = field(a, "limitedUse");
-            if (use.is_object()) {
-                int max = jsonInt(use, "maxUses");
-                if (jsonFlag(use, "useProficiencyBonus")) max += prof;
-                if (const int stat = jsonInt(use, "statModifierUsesId"); stat > 0 && stat <= 6)
-                    max += std::max(1, mod(static_cast<std::size_t>(stat - 1)));
-                if (max > 0) {
-                    CharacterResource r;
-                    r.name = name;
-                    r.max = max;
-                    r.used = std::clamp(jsonInt(use, "numberUsed"), 0, max);
-                    r.shortRest = jsonInt(use, "resetType") == 1;
-                    c.resources.push_back(r);
-                }
+            // Its short text under its activation, like D&D Beyond (once per name: "Unarmed Strike (Dex.)" is the
+            // same text as "Unarmed Strike").
+            const std::string base = trim(name.substr(0, name.find(" (")));
+            std::string snippet = jsonString(a, "snippet");
+            if (snippet.empty()) snippet = jsonString(a, "description");
+            if (!snippet.empty() && listedActions.insert(toLower(base)).second) {
+                FeatureOf from{topClassLevel, ""};
+                if (field(a, "componentId").is_number_integer())
+                    if (const auto it = featureClass.find(a["componentId"].get<long long>()); it != featureClass.end())
+                        from = it->second;
+                if (from.scale.empty() && maDie > 0) from.scale = "1d" + std::to_string(maDie);
+                SnippetValues values;
+                for (std::size_t k = 0; k < 6; ++k) values.mods[k] = mod(k);
+                values.prof = prof;
+                values.classLevel = from.classLevel;
+                values.characterLevel = c.level();
+                values.limitedUse = uses;
+                values.scale = from.scale;
+                CharacterAction action;
+                action.name = base;
+                action.source = group == "race"   ? "Species"
+                                : group == "feat" ? "Feat"
+                                : group == "item" ? "Item"
+                                                  : "Class";
+                action.text = ddbHtmlToText(fillSnippet(snippet, values));
+                action.activation = activationType == 1 ? 1 : activationType == 3 ? 2 : activationType == 4 ? 3 : 0;
+                c.actions.push_back(action);
+            }
+            if (uses > 0) {
+                CharacterResource r;
+                r.name = name;
+                r.max = uses;
+                r.used = std::clamp(jsonInt(use, "numberUsed"), 0, uses);
+                r.shortRest = jsonInt(use, "resetType") == 1;
+                c.resources.push_back(r);
             }
         }
     }

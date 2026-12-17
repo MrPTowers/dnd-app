@@ -28,8 +28,8 @@ dnd::Character hero() {
     c.resources = {{"Hex", 1, 0, true}};
     c.items = {{"Rope", 1,  10, false, false, "",    0, false, std::nullopt, "", "", "", "", "",
                 "",     "", 0,  false, "",    false, 0, 0,     "",           ""}};
-    c.spells = {{"Eldritch Blast", 0, true, false, "Warlock", "", 0, 0, false, "", 0, ""},
-                {"Hex", 1, true, false, "Warlock", "", 0, 0, false, "", 0, ""}};
+    c.spells = {{"Eldritch Blast", 0, true, false, "Warlock", "", 0, 0, false, "", 0, "", ""},
+                {"Hex", 1, true, false, "Warlock", "", 0, 0, false, "", 0, "", ""}};
     c.playerToken = "secret";
     c.pcNote = "Leif";
     return c;
@@ -282,7 +282,7 @@ TEST(player_sheet_json_spell_and_feature_details) {
     dnd::Character c;
     c.name = "Ash";
     c.classes = {{"Wizard", "", 3, 6, 0}};
-    c.spells = {{"Fire Bolt", 0, false, false, "", "", 0, 0, false, "", 0, ""}};
+    c.spells = {{"Fire Bolt", 0, false, false, "", "", 0, 0, false, "", 0, "", ""}};
     c.features = {{"Arcane Recovery", "Wizard 1", "Once a day as an action you recover slots."}};
     const std::string text =
         "# Fire Bolt\n\n*Evocation cantrip*\n\n**Casting Time:** 1 action  \n**Range:** 120 feet  \n\n"
@@ -357,7 +357,7 @@ TEST(character_builder_slot) {
 
 TEST(cast_without_a_slot) {
     dnd::Character c;
-    c.spells.push_back({"Feather Fall", 1, true, false, "Fey Touched", "", 0, 0, false, "", 0, ""});
+    c.spells.push_back({"Feather Fall", 1, true, false, "Fey Touched", "", 0, 0, false, "", 0, "", ""});
     CHECK(!dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1})").valid); // no slots
     const auto r = dnd::applyPlayerAction(c, R"({"op":"cast","index":0,"level":1,"free":true})");
     CHECK(r.valid && r.castSpell == "Feather Fall" && r.castLevel == 1 && !r.changed);
@@ -366,9 +366,9 @@ TEST(cast_without_a_slot) {
 TEST(limited_use_spells) {
     dnd::Character c;
     c.resources.push_back({"Fey Touched", 1, 0, false});
-    c.spells.push_back({"Misty Step", 2, true, false, "Fey Touched", "", 0, 0, false, "Fey Touched", 0, ""});
-    c.spells.push_back({"Hex", 1, true, false, "Fey Touched", "", 0, 0, false, "Fey Touched", 0, ""});
-    c.spells.push_back({"Speak with Animals", 1, true, false, "Firbolg", "", 2, 0, true, "", 0, ""});
+    c.spells.push_back({"Misty Step", 2, true, false, "Fey Touched", "", 0, 0, false, "Fey Touched", 0, "", ""});
+    c.spells.push_back({"Hex", 1, true, false, "Fey Touched", "", 0, 0, false, "Fey Touched", 0, "", ""});
+    c.spells.push_back({"Speak with Animals", 1, true, false, "Firbolg", "", 2, 0, true, "", 0, "", ""});
     // Own uses: two, back on a short rest.
     auto r = dnd::applyPlayerAction(c, R"({"op":"cast","index":2,"level":1,"free":true})");
     CHECK(r.valid && r.changed && c.spells[2].used == 1 && dnd::spellUsesLeft(c, c.spells[2]) == 1);
@@ -391,7 +391,7 @@ TEST(limited_use_spells) {
     CHECK(back && back->spells[2].uses == 2 && back->spells[2].used == 1 && back->spells[2].shortRest &&
           back->spells[0].resource == "Fey Touched");
     dnd::Character plain;
-    plain.spells.push_back({"Shield", 1, true, false, "Wizard", "", 0, 0, false, "", 0, ""});
+    plain.spells.push_back({"Shield", 1, true, false, "Wizard", "", 0, 0, false, "", 0, "", ""});
     CHECK(dnd::characterToJson(plain).find("\"uses\"") == std::string::npos);
     // The player's edit mode sets them.
     r = dnd::applyPlayerAction(
@@ -417,7 +417,7 @@ TEST(active_effects) {
     dnd::Character c;
     c.armorClass = 15;
     c.speed = 30;
-    c.attacks.push_back({"Longsword", "+5", "1d8+3 slashing", "", ""});
+    c.attacks.push_back({"Longsword", "+5", "1d8+3 slashing", "", "", ""});
     CHECK(dnd::withEffects(c, "Longsword attack", "1d20+5") == "1d20+5"); // no effects: unchanged
     // Added from the page: Bless (concentration), a Ring of Protection, Haste.
     CHECK(
@@ -799,7 +799,7 @@ TEST(player_sheet_snapshots) {
     CHECK(dnd::saveSnapshot(c, "Before level 5", "2026-12-05 21:40"));
     c.classes[0].level = 5;
     c.maxHp = 31;
-    c.spells.push_back({"Fireball", 3, true, false, "Wizard", "", 0, 0, false, "", 0, ""});
+    c.spells.push_back({"Fireball", 3, true, false, "Wizard", "", 0, 0, false, "", 0, "", ""});
     const auto list = dnd::listSnapshots(c);
     CHECK(list.size() == 1 && list[0].label == "Before level 5" && list[0].time == "2026-12-05 21:40");
     CHECK(list[0].changes.find("Wizard 4 -> 5") != std::string::npos &&
@@ -951,4 +951,27 @@ TEST(player_sheet_requests_other_campaigns) {
     dnd::handlePlayerSiteRequest(request("POST", "/c/old2/action", R"({"op":"damage","amount":1})"), "abcd2345", site,
                                  actions);
     CHECK(actions.size() == 1 && actions[0].token == "old2");
+}
+
+TEST(player_sheet_actions_versatile_and_spell_ability) {
+    dnd::Character c;
+    c.name = "Tenzin";
+    c.classes = {{"Monk", "", 5, 8, 0}};
+    c.abilities = {10, 18, 14, 10, 16, 8};
+    c.spellcastingAbility = "wis";
+    c.features = {{"Extra Attack", "Monk 5", "Attack twice."}};
+    c.attacks = {{"Quarterstaff", "+7", "1d6+4 bludgeoning", "5 ft.", "Versatile", "1d8+4 bludgeoning"}};
+    c.actions = {{"Patient Defense", "Class", "Spend 1 ki.", 2}};
+    dnd::CharacterSpell sp;
+    sp.name = "Feather Fall";
+    sp.level = 1;
+    sp.alwaysPrepared = true;
+    sp.ability = "con";
+    c.spells = {sp};
+    const auto j = nlohmann::json::parse(dnd::playerSheetJson(c, {}, {}))["character"];
+    CHECK(j["attacksPerAction"] == 2);
+    CHECK(j["attacks"][0]["versatile"] == "1d8+4 bludgeoning");
+    CHECK(j["actions"].size() == 1 && j["actions"][0]["name"] == "Patient Defense" &&
+          j["actions"][0]["activation"] == 2);
+    CHECK(j["spells"][0]["ability"] == "con" && j["spells"][0]["spellAttack"] == 5 && j["spells"][0]["spellDc"] == 13);
 }

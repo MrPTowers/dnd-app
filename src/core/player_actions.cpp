@@ -207,8 +207,8 @@ void applySheetEdit(Character& c, const json& e) {
         std::vector<CharacterAttack> list;
         for (const auto& a : e["attacks"]) {
             if (!a.is_object() || list.size() >= 100) continue;
-            CharacterAttack at{text(a, "name", 80), text(a, "toHit", 30), text(a, "damage", 120), text(a, "range", 40),
-                               text(a, "notes", 300)};
+            CharacterAttack at{text(a, "name", 80),  text(a, "toHit", 30),  text(a, "damage", 120),
+                               text(a, "range", 40), text(a, "notes", 300), ""};
             if (!at.name.empty()) list.push_back(at);
         }
         c.attacks = list;
@@ -600,7 +600,7 @@ PlayerActionResult applyAction(Character& c, const std::string& body) {
         } else if (kind == "attack") {
             if (c.attacks.size() >= 200) return PlayerActionResult{};
             c.attacks.push_back(
-                {name, text(j, "toHit", 20), text(j, "damage", 80), text(j, "range", 40), text(j, "notes", 500)});
+                {name, text(j, "toHit", 20), text(j, "damage", 80), text(j, "range", 40), text(j, "notes", 500), ""});
             r.summary = "added a custom attack: " + name;
         } else if (kind == "item") {
             if (c.items.size() >= 1000) return PlayerActionResult{};

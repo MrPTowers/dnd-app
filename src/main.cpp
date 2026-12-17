@@ -208,6 +208,12 @@ int main(int argc, char** argv) {
     const float main_scale = ImGui_ImplGlfw_GetContentScaleForMonitor(glfwGetPrimaryMonitor());
     if (!screenshot)
         glfwWindowHint(GLFW_MAXIMIZED, settings.startMaximized || settings.maximized ? GLFW_TRUE : GLFW_FALSE);
+    // A screenshot run draws into a window that's never shown, so it doesn't pop up over (or take the focus from)
+    // whatever is on the desktop; DND_SHOW_SCREENSHOT=1 shows it.
+    if (screenshot && !std::getenv("DND_SHOW_SCREENSHOT")) {
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
+    }
     const bool customFrame = MyApp::WantsCustomFrame(settings.frameStyle);
     glfwWindowHint(GLFW_DECORATED, customFrame ? GLFW_FALSE : GLFW_TRUE);
     GLFWwindow* window = glfwCreateWindow(static_cast<int>(settings.windowWidth * (screenshot ? main_scale : 1.0f)),

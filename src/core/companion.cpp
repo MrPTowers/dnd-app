@@ -83,7 +83,7 @@ std::optional<Companion> classCompanion(const std::string& name, const Character
     c.scaling = name;
     c.kind = "Companion";
     const auto attack = [&c](const std::string& n, int toHit, const std::string& damage, const std::string& range) {
-        c.attacks.push_back({n, withSign(toHit), damage, range, ""});
+        c.attacks.push_back({n, withSign(toHit), damage, range, "", ""});
     };
     if (name == "Steel Defender") {
         const int level = std::max(1, classLevel(owner, "Artificer"));

@@ -40,6 +40,7 @@ struct CharacterAttack {
     std::string damage; // "1d8+3 slashing"
     std::string range;  // "5 ft." / "80/320 ft."
     std::string notes;
+    std::string versatile; // a versatile weapon's two-handed damage ("1d8+4 bludgeoning"; "" = none) (#492)
 };
 
 // A saved roll ("Sneak Attack", "3d6").
@@ -65,6 +66,8 @@ struct CharacterSpell {
     // D&D Beyond's own details (school, casting time, range, components, duration, description) as markdown, for a
     // spell 5etools has no entry for (homebrew); "" otherwise.
     std::string text;
+    // Its own spellcasting ability ("con": an Air Genasi's Shocking Grasp) when it isn't the character's (#492).
+    std::string ability;
 };
 
 // An active effect on the character (Bless, Rage, a custom one): what it changes and how long it lasts.
@@ -156,6 +159,15 @@ struct CharacterFeature {
     std::string name;
     std::string source; // "Warlock 1", "Aarakocra", "Feat"
     std::string text;
+};
+
+// One of D&D Beyond's actions that isn't an attack row (Patient Defense, Slow Fall, Ki Points), as the Actions tab
+// lists it under its activation (#492): its short text with the numbers filled in ("your Ki save DC is 14").
+struct CharacterAction {
+    std::string name;
+    std::string source; // "Class", "Species", "Feat", "Item"
+    std::string text;
+    int activation = 0; // 1 action, 2 bonus action, 3 reaction, 0 other (the Activation values)
 };
 
 // The Background tab, like D&D Beyond's: characteristics, personality and connections. Lists (traits,
@@ -332,6 +344,7 @@ struct Character {
 
     // Sheet contents
     std::vector<CharacterAttack> attacks;
+    std::vector<CharacterAction> actions;   // D&D Beyond's other actions, by activation (#492)
     std::vector<CharacterRoll> customRolls; // the player's saved dice rolls
     std::vector<CharacterSpell> spells;
     std::string spellcastingAbility; // "cha" ("" = none)
@@ -513,6 +526,14 @@ std::vector<CharacterAttack> derivedAttacks(const Character& c);
 std::vector<CharacterAttack> sheetAttacks(const Character& c);
 // A reaction that reduces the damage taken (Deflect Missiles): its dice roll as a reduction, not damage (#489).
 bool reducesDamage(const Character& c, const CharacterAttack& attack);
+// What an attack row takes, from its notes ("Bonus action", "Reaction, 1 ki"): an action otherwise (#492).
+int attackActivation(const CharacterAttack& attack); // 1 action, 2 bonus action, 3 reaction
+// A weapon in the inventory that isn't equipped: D&D Beyond lists no attack row for it (#492).
+bool weaponUnequipped(const Character& c, const CharacterAttack& attack);
+// D&D Beyond's "Attacks per Action": 2 with Extra Attack, 3 and 4 for a Fighter at 11 and 20 (#492).
+int attacksPerAction(const Character& c);
+// A spell's attack bonus and save DC, with its own ability when it has one (#492).
+int spellAttackBonusFor(const Character& c, const CharacterSpell& spell);
 bool spendSpellSlot(Character& c, int level);
 // The resource a spell's slotless casts spend from (by name), or nullptr.
 const CharacterResource* spellResource(const Character& c, const CharacterSpell& spell);

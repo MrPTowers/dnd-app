@@ -154,6 +154,9 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
             if (it != attacks.end()) {
                 if (dnd::reducesDamage(c, *it))
                     ImGui::Text("Reduces the damage taken by %s", it->damage.c_str());
+                else if (!it->versatile.empty())
+                    ImGui::Text("To hit %s  \xc2\xb7  Damage %s / %s (two-handed)", it->toHit.c_str(),
+                                it->damage.c_str(), it->versatile.c_str());
                 else
                     ImGui::Text("To hit %s  \xc2\xb7  Damage %s", it->toHit.c_str(), it->damage.c_str());
                 if (!it->range.empty()) ImGui::TextColored(p.textMuted, "Range %s", it->range.c_str());
