@@ -165,9 +165,6 @@ function header(c, d) {
   h += offerHtml();
   if (ruleOpen && c.conditions.includes(ruleOpen) && rules[ruleOpen])
     h += '<div class="card small"><b>' + esc(ruleOpen) + '</b> <button class="link muted" onclick="toggleRule(\'\')">×</button><div class="pre">' + esc(rules[ruleOpen]) + '</div></div>';
-  // AC, Initiative, Speed, Proficiency and Inspiration along the card's foot on wide windows (#488); the CSS shows
-  // this copy or the row of their own (phones), never both.
-  h += '<div class="hptiles">' + numberTiles(c, d) + '</div>';
   h += '</div>';
   h += '<div class="mini"><b>' + esc(c.name) + '</b><span>' + c.hp + '/' + max + '</span><div class="hpbar"><div' + hpClass(c.hp, max) + ' style="width:' + pct + '%;--w:' + pct + '"></div></div>' +
        '<span class="muted small">AC</span> <b>' + acNow(c) + '</b></div>';

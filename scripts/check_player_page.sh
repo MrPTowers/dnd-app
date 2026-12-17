@@ -1,6 +1,6 @@
 #!/bin/bash
 # Overflow check over the player page (tools/player_page_preview): each character's own page, every tab, at
-# two widths, rendered by headless Edge (WSL). Prints what doesn't fit. Build first (player_page_preview).
+# two widths and a desktop window (1440x900, the one-screen layout), rendered by headless Edge (WSL). Prints what doesn't fit. Build first (player_page_preview).
 # Usage: scripts/check_player_page.sh <characters folder of a vault copy> [out dir]
 set -u
 chars=$1 out=${2:-$(mktemp -d)}
@@ -16,11 +16,13 @@ for file in "$chars"/*.json; do
     ./build/player_page_preview "$chars" "$out/$page" "$who" tools/player_page_preview/overflow_check.js || continue
     query=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$who")
     for tab in actions spells inventory features background notes collections; do
-        for width in 600 900; do
+        # Two scrolling widths, then a desktop window where the sheet fits the screen (#494).
+        for size in 600,1600 900,1600 1440,900; do
+            width=${size%,*}
             # "collections": the Collections tab (a shared Reference collection), opened on its first entry.
             url="$base/$page?shown=$query&tab=$tab"
             [ "$tab" = collections ] && url="$base/$page?shown=%23collections&open=c1"
-            report=$(timeout 60 "$edge" --headless --disable-gpu --virtual-time-budget=4000 --window-size=$width,1600 \
+            report=$(timeout 60 "$edge" --headless --disable-gpu --virtual-time-budget=4000 --window-size=$size \
                 --dump-dom "$url" 2>/dev/null |
                 python3 -c "import sys,re,html;m=re.findall(r'<pre id=\"overflow-report\"[^>]*>([^<]*)</pre>',sys.stdin.read(),re.S);print(html.unescape(m[-1]) if m else 'no report')")
             if [ "$report" != "OK" ]; then

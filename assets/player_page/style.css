@@ -419,20 +419,31 @@ body { overflow-wrap:break-word; }
 /* The sheet's layout (#467): one screen on wide windows, one section at a time on phones. */
 /* At most 1600px wide, centered (#487; D&D Beyond stops near 1200px), plus the pinned side panels. */
 body.onescreen main { max-width:1600px; padding-bottom:0; }
+/* It fits the window by layout, not by measuring (#494): the page is a column the window's height, the sheet takes
+   the room left and the roll bar sits under it, so neither ever covers the other and the page doesn't scroll. */
+body.onescreen { height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
+body.onescreen main { flex:1 1 auto; min-height:0; width:100%; box-sizing:border-box; align-self:center;
+  display:flex; flex-direction:column; padding-bottom:10px; }
+body.onescreen .sheet-grid { flex:1 1 0; min-height:0; }
+body.onescreen #rolls { position:static; flex:none; }
 @media (min-width:1200px) {
   body.onescreen.feedopen main, body.onescreen.diceopen.canroll main { max-width:calc(1600px + 19em + 16px); }
   body.onescreen.feedopen.diceopen.canroll main { max-width:calc(1600px + 38em + 32px); }
 }
-body.onescreen .sheet-grid { display:grid; gap:10px 14px; grid-template-columns:minmax(15em, 18em) minmax(15em, 17em) minmax(0, 1fr);
-  grid-template-rows:auto auto minmax(0, 1fr); grid-template-areas:"name name hp" "col1 skills abil" "col1 skills main"; }
-/* The number tiles sit along the Hit Points card's foot here (#488), so saves and skills start right under the name. */
-.hptiles { display:none; }
-body.onescreen .hptiles { display:block; margin-top:10px; }
-body.onescreen .hptiles .tiles { grid-template-columns:repeat(5, minmax(0, 9em)); gap:8px; }
+body.onescreen .sheet-grid { display:grid; gap:10px 14px;
+  grid-template-columns:minmax(15em, 18em) minmax(15em, 17em) minmax(0, 1fr) auto;
+  grid-template-rows:auto auto minmax(0, 1fr);
+  grid-template-areas:"name name hp hp" "col1 skills abil tiles" "col1 skills main main"; }
+/* The number tiles (AC, Initiative, Speed, Proficiency, Inspiration) share the abilities' line, like D&D Beyond's, so
+   the top stays short and the tab's panel gets the height (#494; they were along the Hit Points card's foot, #488). */
+body.onescreen .g-tiles .tiles { grid-template-columns:repeat(5, minmax(5.4em, max-content)); gap:8px; }
+body.onescreen .g-tiles .tile .k { white-space:nowrap; } /* "Proficiency" whole, never "Proficienc / y" */
+/* The top band kept short: the name beside the portrait, the condition and effect pickers no wider than their
+   label, so hit dice, conditions and effects share a line. */
+body.onescreen .sheethead > div:not(.tools):not(.portrait) { flex:1 1 0; min-width:12em; }
+body.onescreen .g-hp select { max-width:10em; }
 /* Hit dice and the conditions share a line when there's room. */
 body.onescreen .g-hp > .row.hd, body.onescreen .g-hp > .row.conds { display:inline-flex; vertical-align:middle; margin-right:16px; }
-body.onescreen .hptiles .tile { padding:6px 8px; }
-body.onescreen .g-tiles { display:none; }
 body.onescreen .g-name { grid-area:name; min-width:0; } body.onescreen .g-hp { grid-area:hp; margin:0; min-width:0; }
 body.onescreen .g-tiles { grid-area:tiles; align-self:end; } body.onescreen .g-abil { grid-area:abil; }
 body.onescreen .g-col1 { grid-area:col1; } body.onescreen .g-skills { grid-area:skills; }
@@ -454,6 +465,13 @@ body.onescreen .sheethead .portrait { width:3.4em; height:3.4em; font-size:.9em;
 body.onescreen .sheethead h1 { font-size:1.35em; }
 body.onescreen .sheethead .tools { margin-left:0; }
 body.onescreen .sheethead .tools button { padding:4px 10px; font-size:.9em; }
+/* One screen: the roll bar is one line (the last roll, and the notice when the DM's app is closed); the older rolls
+   are in the Rolls panel (#494). */
+body.onescreen #rolls > div.muted { display:none; }
+body.onescreen #rolls > div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* ...and Report a problem sits at its right end, not below the sheet, where it made the page scroll. */
+body.onescreen #reportFoot { position:fixed; right:16px; bottom:6px; margin:0; z-index:6; }
+body.onescreen #rolls { padding-right:max(11em, calc((100% - 60em) / 2 + 16px)); }
 #sectionsBtn { display:none; }
 body.sections #sectionsBtn { display:block; position:fixed; right:12px; bottom:6.5em; z-index:4; border-radius:999px;
   width:3em; height:3em; font-size:1.1em; background:var(--accent); color:var(--onaccent); border:none; }
@@ -473,4 +491,4 @@ body.sections .sheethead h1 { font-size:1.2em; }
 body.sections .sheethead .tools { margin-left:0; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; max-width:100%; }
 body.sections .sheethead .tools button { flex:none; padding:4px 10px; font-size:.88em; }
 body.sections .g-hp { padding:10px 12px; }
-@media print { body.onescreen .sheet-grid { display:block; height:auto !important; } body.onescreen .g-col1, body.onescreen .g-skills, body.onescreen .g-main > .tabcard { overflow:visible; } }
+@media print { body.onescreen { display:block; height:auto; overflow:visible; } body.onescreen .sheet-grid { display:block; height:auto !important; } body.onescreen .g-col1, body.onescreen .g-skills, body.onescreen .g-main > .tabcard { overflow:visible; } }

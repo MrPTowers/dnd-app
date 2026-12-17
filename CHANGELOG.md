@@ -15,6 +15,12 @@ Fixes from the rc.3 play reports.
   - **Spells cast with their own ability:** a species spell cast with another ability (an Air Genasi's Shocking Grasp with WIS) uses it for its attack and DC, and a subclass that casts (Way of the Four Elements: Remastered) sets the character's spellcasting ability. Species spells keep their free uses (Levitate, Feather Fall: 1 per long rest).
   - A resource's pips go on the entry named like it: Channel Divinity's go on *Channel Divinity*, not on each of its options too.
   - **Re-import** each D&D Beyond character (*Import from D&D Beyond* on its sheet) to pick all this up.
+- **Player page: the sheet fits a desktop window, like D&D Beyond (#494).** At 1916x944 the page had to be scrolled and the roll bar covered the bottom of the panels. The page sized the sheet once, before the roll bar grew to two or three lines (a new roll, "The DM's app is closed"), and *Report a problem* sat below the sheet. Now:
+  - The layout itself fits the sheet to the window, nothing is measured: the header, hit points and abilities stay put, the saves column, the skills and the tab's panel scroll inside themselves, and the page never scrolls. The roll bar sits under the sheet instead of over it.
+  - The roll bar is one line on this layout: the last roll, and the notice when the DM's app is closed. The older rolls are in the Rolls panel. *Report a problem* sits at the bar's right end.
+  - The top is shorter, so the tab's panel is taller (about 290 px at 1916x944, was about 250): AC, Initiative, Speed, Proficiency and Inspiration share the abilities' line, as on D&D Beyond, instead of the Hit Points card's foot. The name sits beside the portrait, and the *+ Condition* and *+ Effect* pickers are no wider than their labels, so hit dice, conditions and effects share a line. "Proficiency" no longer breaks into "Proficienc / y".
+  - A window too short to leave the tab's panel room (under about 800 px tall, a 1366x768 laptop) scrolls as before, as do narrower windows; phones keep their one-section-at-a-time view.
+  - The page check (`scripts/check_player_page.sh`) also checks every tab at 1440x900 now.
 - **Screenshots for testing no longer pop up a window (#492).** `--screenshot` draws into a hidden window, so it doesn't appear over (or take the focus from) what you're doing. `DND_SHOW_SCREENSHOT=1` shows it.
 
 ## 1.0.0-rc.3 - 2026-12-14
