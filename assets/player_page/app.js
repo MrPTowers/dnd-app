@@ -562,11 +562,12 @@ function fitSheet() {
   const one = room >= 980 && innerHeight >= 600;
   b.classList.toggle('onescreen', one);
   b.classList.toggle('sections', !one && innerWidth <= 720);
-  grid.style.height = '';
-  if (one) {
-    const rolls = document.getElementById('rolls');
-    const bar = rolls && getComputedStyle(rolls).display !== 'none' ? rolls.offsetHeight : 0;
-    grid.style.height = Math.max(420, innerHeight - (grid.getBoundingClientRect().top + scrollY) - bar - 12) + 'px';
+  grid.style.height = ''; // the layout fits it to the window (style.css, #494)
+  // A window too short to leave the tab's panel some room (about a dozen lines) scrolls as before instead.
+  const card = one && grid.querySelector('.g-main > .tabcard');
+  if (card && card.getBoundingClientRect().height < 160) {
+    b.classList.remove('onescreen');
+    b.classList.toggle('sections', innerWidth <= 720);
   }
 }
 window.addEventListener('resize', () => requestAnimationFrame(fitSheet));
