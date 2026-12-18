@@ -4,6 +4,10 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 1.0.0-rc.5 - 2026-12-18
 
+- **Player page: the Look panel's themes and the display menu (#499).** Two player reports:
+  - After a custom accent or background color was set, picking a theme in the Look panel seemed to do nothing, because the custom colors covered it. Picking a theme now clears the custom colors, so the theme shows as it is. Custom colors can still be set again on top of it.
+  - The sheet's ◐ button opened the display menu (theme, text size, motion, colors) but couldn't close it. ◐ now toggles the menu. The menu also has a × in its corner, and it closes with Escape or a click anywhere outside it.
+
 - **Player page: the sheet keeps its layout after you look at someone else's (#497).** A player report: with the Rolls and Dice panels open, opening another character and then your own squeezed the tab's panel to a sliver, until you clicked your character again. The page fitted the sheet to the window before the dice tray came back (someone else's sheet has no dice tray). It now fits it after the side panels, so coming back looks the same as opening the page.
 
 - **Concentration advantage only on Constitution saves (#498).** A player report: the sheet offered advantage from War Caster ("Advantage on saving throws made to maintain your concentration...") on every saving throw. A save note that names no ability still counts for every save, except a note about concentration: concentration saves are Constitution saves, so it is offered only on CON. This applies in the app and on the player page.

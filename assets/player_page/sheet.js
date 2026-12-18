@@ -386,7 +386,7 @@ function setMode(m) { mode = m; render(); }
 // The theme icon in the sheet header opens the display menu, where the themes are.
 function themeButton() {
   const t = themeDef(theme), now = t ? (t.name || t.id) : 'Auto (follows your device)';
-  return '<button class="link themebtn" title="Theme: ' + esc(now) + '. Click to change." onclick="aaOpen = true; render(); scrollTo(0, 0)">◐</button>';
+  return '<button class="link themebtn" title="Theme: ' + esc(now) + '. Click to change." onclick="aaOpen = !aaOpen; render(); if (aaOpen) scrollTo(0, 0)">◐</button>';
 }
 // The theme tiles in the display menu, each in its own colors.
 function themeSwatches(current = theme, pick = 'setTheme', none = 'Auto') {
@@ -445,7 +445,8 @@ function lookCard(c) {
     color('accent', 'Accent', accent, !!look.accent) + color('background', 'Background', bg, !!look.background) +
     (low ? '<p class="warnline">The accent is hard to see on this background: pick a lighter or darker one.</p>' : '') + '</div>';
 }
-function pickLookTheme(id) { sendLook({theme:id}); }
+// A theme picked after custom colors replaces them (#499: the custom ones kept covering every theme picked).
+function pickLookTheme(id) { sendLook({theme:id, accent:'', background:''}); }
 function setTaleSpire(on) { taleSpire = on; try { localStorage.setItem(inSymbiote ? 'taleSpireTray' : 'taleSpire', on ? '1' : '0'); } catch (e) {} }
 
 let actFilter = 0;
