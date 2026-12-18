@@ -354,6 +354,7 @@ void OpenDetails(SheetState& s, const std::string& kind, const std::string& name
     s.detailKind = same ? "" : kind;
     s.detailName = same ? "" : name;
     s.detailEdition = edition;
+    s.detailLevel = 0;
     s.detailItem = -1;
     s.detailEditing = false;
     if (!same) s.manageSpells = false;

@@ -229,6 +229,8 @@ void addSpellInfo(json& spell, const std::string& text) {
     const SpellScaling scaling = spellScaling(text); // worked out in the page's Cast rolls
     spell["perSlot"] = scaling.perSlot;
     spell["cantripScale"] = scaling.cantrip;
+    spell["upcast"] = scaling.upcast; // listed again under each higher slot level (#495)
+    spell["higher"] = scaling.higher;
 }
 
 } // namespace

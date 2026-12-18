@@ -142,6 +142,10 @@ bool changeCoins(std::array<int, 5>& coins, int index, int amount, std::string* 
 struct SpellScaling {
     std::string perSlot;
     bool cantrip = false;
+    // It gets stronger with a higher slot ("At Higher Levels", "Using a Higher-Level Spell Slot"): D&D Beyond lists it
+    // again under each higher slot level (#495). `higher` is that rule, as plain text.
+    bool upcast = false;
+    std::string higher;
 };
 SpellScaling spellScaling(const std::string& text);
 // The spell's dice when cast: a cantrip's first dice times its tier (Fire Bolt 1d10 -> 2d10 at level 5);

@@ -317,6 +317,7 @@ table.spells th:nth-child(4), table.spells th:nth-child(5) { width:11%; } table.
 table.spells th:nth-child(7) { width:12%; }
 table.spells select { max-width:100%; }
 table.spells button { padding:6px 9px; }
+table.spells .box { padding:2px 4px; } /* "CON 14" fits the Hit / DC column at 600 px */
 @media (max-width:560px) { .wide { display:none; } }
 /* Phones: wide tables scroll sideways, rows wrap, tap targets are larger. */
 @media (max-width:560px) {

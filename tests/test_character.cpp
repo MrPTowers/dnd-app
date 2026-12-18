@@ -580,9 +580,23 @@ TEST(character_spell_scaling) {
           dnd::scaledSpellDice("1d10", bolt, 0, 0, 5) == "2d10" &&
           dnd::scaledSpellDice("1d10", bolt, 0, 0, 17) == "4d10");
     // A modifier stays; another die is added as its own term.
-    CHECK(dnd::scaledSpellDice("2d8+3", {"2d8", false}, 1, 3, 1) == "6d8+3");
-    CHECK(dnd::scaledSpellDice("1d8", {"1d6", false}, 1, 2, 1) == "1d8+1d6");
+    CHECK(dnd::scaledSpellDice("2d8+3", {"2d8", false, true, ""}, 1, 3, 1) == "6d8+3");
+    CHECK(dnd::scaledSpellDice("1d8", {"1d6", false, true, ""}, 1, 2, 1) == "1d8+1d6");
     CHECK(dnd::scaledSpellDice("", fireball, 3, 5, 5).empty());
+    // Upcasting (#495): the higher-level rule, from both editions' headings or the 2014 sentence, as plain text.
+    CHECK(fireball.upcast && fireball.higher.rfind("When you cast this spell using a spell slot of 4th", 0) == 0);
+    const auto bless = dnd::spellScaling("You bless up to three creatures.\n\n## Using a Higher-Level Spell Slot\n\n"
+                                         "You can target one additional creature for each spell slot level above 1."
+                                         "\n\n*Source: XPHB p. 247*");
+    CHECK(bless.upcast && bless.perSlot.empty() &&
+          bless.higher == "You can target one additional creature for each spell slot level above 1.");
+    const auto missile = dnd::spellScaling("Darts.\n\n**At Higher Levels.** The spell creates one more {@b dart} for "
+                                           "each slot level above 1st.");
+    CHECK(missile.upcast && missile.higher == "The spell creates one more dart for each slot level above 1st.");
+    CHECK(!dnd::spellScaling("An invisible barrier of magical force appears. Until the start of your next turn, "
+                             "you have a +5 bonus to AC.")
+               .upcast);
+    CHECK(!bolt.upcast);
 }
 
 TEST(character_save_notes) {

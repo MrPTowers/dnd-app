@@ -119,7 +119,32 @@ void DrawDetails(SheetState& s, dnd::Character& c, ToolContext& ctx, float width
             if (dnd::spellEdition(c, *it) == 2014 && c.edition == 2024) line += " \xc2\xb7 Legacy";
             if (it->alwaysPrepared) line += " \xc2\xb7 always prepared";
             ImGui::TextColored(p.textMuted, "%s", line.c_str());
-            drawCastControl(s, c, static_cast<std::size_t>(it - c.spells.begin()));
+            // Level buttons (#495): the dice and Cast follow the picked slot level, like D&D Beyond's.
+            const auto& row = spellRow(s, c, it->name, dnd::spellEdition(c, *it));
+            int at = it->level;
+            if (it->level > 0 && row.scaling.upcast) {
+                std::vector<int> levels{it->level};
+                for (int l = it->level + 1; l <= 9; ++l)
+                    if (hasSlotLevel(c, l)) levels.push_back(l);
+                if (std::find(levels.begin(), levels.end(), s.detailLevel) != levels.end()) at = s.detailLevel;
+                if (levels.size() > 1) {
+                    ImGui::TextColored(p.textMuted, "Cast at");
+                    for (const int l : levels) {
+                        static const char* const ord[] = {"1st", "2nd", "3rd", "4th", "5th",
+                                                          "6th", "7th", "8th", "9th"};
+                        const std::string label = std::string(ord[l - 1]) + "##lvl";
+                        ui::FlowSameLine(ui::ButtonWidth(label.c_str()));
+                        if (l == at ? ui::PrimaryButton(label.c_str()) : ui::Button(label.c_str())) s.detailLevel = l;
+                    }
+                }
+            }
+            if (!row.dice.empty()) {
+                const std::string dice = dnd::scaledSpellDice(row.dice, row.scaling, it->level, at, c.level());
+                if (ui::FramedButton(dice.c_str(), "##fx"))
+                    roll(c, it->name + (at > it->level ? " (level " + std::to_string(at) + ")" : ""), dice);
+                ImGui::SameLine();
+            }
+            drawCastControl(s, c, static_cast<std::size_t>(it - c.spells.begin()), at);
             if (!it->notes.empty()) ImGui::TextWrapped("Notes: %s", it->notes.c_str());
             ImGui::Separator();
         }

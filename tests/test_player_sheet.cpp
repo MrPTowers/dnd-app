@@ -291,12 +291,24 @@ TEST(player_sheet_json_spell_and_feature_details) {
     const auto& s = j["character"]["spells"][0];
     CHECK(s["time"] == "1 action" && s["range"] == "120 feet" && s["school"] == "Evocation cantrip");
     CHECK(s["attack"] == true && s["save"].get<std::string>().empty() && s["dice"] == "1d10" && s["activation"] == 1);
+    CHECK(s["upcast"] == false && s["higher"] == ""); // a cantrip: no rows under higher slot levels (#495)
     const auto& f = j["character"]["features"][0];
     CHECK(f["activation"] == 1 && f["group"] == 0);
     // Spell Sniper doubles an attack spell's range on the page (#372).
     c.features.push_back({"Spell Sniper", "Feat", ""});
     const auto sniper = nlohmann::json::parse(dnd::playerSheetJson(c, {{"Fire Bolt", text}}, {}));
     CHECK(sniper["character"]["spells"][0]["range"] == "240 feet");
+    // A spell that gets stronger with a higher slot: the page lists it again under each one (#495).
+    c.spells[0].name = "Magic Missile";
+    c.spells[0].level = 1;
+    const auto missile = nlohmann::json::parse(dnd::playerSheetJson(
+        c,
+        {{"Magic Missile", "# Magic Missile\n\nThree darts, 1d4+1 each.\n\n## At Higher Levels\n\nWhen you cast "
+                           "this spell using a spell slot of 2nd level or higher, the spell creates one more dart "
+                           "for each slot level above 1st.\n"}},
+        {}));
+    CHECK(missile["character"]["spells"][0]["upcast"] == true &&
+          missile["character"]["spells"][0]["higher"].get<std::string>().rfind("When you cast", 0) == 0);
 }
 
 TEST(player_sheet_portraits_json) {

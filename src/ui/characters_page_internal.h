@@ -94,6 +94,7 @@ struct SheetState {
     std::string detailKind,
         detailName;             // the details sidebar: "rule", "spell", "feature", "item", "attack", "condition"
     int detailEdition = 0;      // a spell's edition (0 = the character's)
+    int detailLevel = 0;        // the slot level a spell's details are at (#495; 0 = its own)
     int detailItem = -1;        // the item's index (two can share a name); -1 = by name
     bool detailEditing = false; // the item's details as a form (the pencil)
     bool manageSpells = false;  // the Manage spells sidebar (in place of the rolls)
@@ -231,7 +232,11 @@ void DrawActions(SheetState& s, dnd::Character& c);
 void castRolls(const dnd::Character& c, const dnd::CharacterSpell& spell, int slotLevel,
                std::vector<std::string>* playerRolls = nullptr);
 void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spell, int slotLevel, int freeIndex = -1);
-void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx);
+// The Cast button of a spell's row at slot level `at` (0: its own level), D&D Beyond style (#495): it spends that
+// level's slot; a spell with its own uses or a linked resource also gets Free on its own level.
+void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx, int at = 0);
+// Whether the character has spell slots (its own or the pact's) of this level.
+bool hasSlotLevel(const dnd::Character& c, int level);
 const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, const std::string& name, int edition = 0);
 void DrawSpells(SheetState& s, dnd::Character& c, ToolContext& ctx);
 void DrawManageSpells(SheetState& s, dnd::Character& c, ToolContext& ctx, float width);

@@ -572,8 +572,7 @@ function detailsCard(id, title, sub, body) {
          (sub ? ' <span class="muted small">' + esc(sub) + '</span>' : '') + '</summary>' + body + '</details>';
 }
 // The Hit / DC and Effect boxes of a spell.
-// Upcasting and cantrip scaling (core scaledSpellDice): the last slot level each spell was cast at.
-let castAt = {};
+// Upcasting and cantrip scaling (core scaledSpellDice).
 function scaledDice(s, castLevel, charLevel) {
   const m = /(\d+)d(\d+)/.exec(s.dice || '');
   if (!m) return s.dice || '';
@@ -587,13 +586,14 @@ function scaledDice(s, castLevel, charLevel) {
   }
   return extra ? s.dice.slice(0, m.index) + (count + extra) + 'd' + faces + s.dice.slice(m.index + m[0].length) : s.dice;
 }
-function spellBoxes(s, d) {
+// `at`: the slot level of the row (#495: each higher level has its own row); the spell's own level by default.
+function spellBoxes(s, d, at) {
   const atk = s.spellAttack != null ? s.spellAttack : d.spellAttack;
   const dc = s.spellDc != null ? s.spellDc : d.spellDc;
   const hit = s.attack ? checkBox(atk, s.name + ' attack') : s.save ? '<span class="box static">' + esc(s.save) + ' ' + dc + '</span>' : '';
-  const at = castAt[s.name] || s.level, dice = scaledDice(s, at, d.level);
-  const label = s.name + (s.level > 0 && at > s.level ? ' (level ' + at + ')' : '');
-  return [hit, dice ? rollBox(dice, label, dice) + (s.level > 0 && at > s.level ? '<div class="muted small">at level ' + at + '</div>' : '') : ''];
+  at = Math.max(at || s.level, s.level);
+  const dice = scaledDice(s, at, d.level), label = s.name + (s.level > 0 && at > s.level ? ' (level ' + at + ')' : '');
+  return [hit, dice ? rollBox(dice, label, dice) : ''];
 }
 function attackActivation(a) {
   const n = String((a && a.notes) || '').trim().toLowerCase();
