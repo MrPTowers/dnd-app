@@ -605,6 +605,12 @@ TEST(character_save_notes) {
                    "Advantage on saving throws against being frightened", "Disadvantage on CON saves"};
     CHECK(dnd::saveNotesFor(c, dnd::Dex).size() == 2 && dnd::saveNotesFor(c, dnd::Con).size() == 2 &&
           dnd::saveNotesFor(c, dnd::Wis).size() == 1);
+    // War Caster's note names no ability: it's for concentration saves, which are Constitution saves (#498).
+    c.saveNotes.push_back(
+        "Advantage on saving throws made to maintain your concentration on a spell when you take damage");
+    CHECK(dnd::saveNotesFor(c, dnd::Con).size() == 3 && dnd::saveNotesFor(c, dnd::Wis).size() == 1 &&
+          dnd::saveNotesFor(c, dnd::Dex).size() == 2);
+    c.saveNotes.pop_back();
     const auto back = dnd::characterFromJson(dnd::characterToJson(c));
     CHECK(back && back->saveNotes.size() == 3);
 }

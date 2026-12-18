@@ -124,7 +124,9 @@ function targetPicker() {
 function saveNotesFor(c, i) {
   const full = ['strength','dexterity','constitution','intelligence','wisdom','charisma'], abbr = ['str','dex','con','int','wis','cha'];
   const names = (l, k) => l.includes(full[k]) || new RegExp('(^|[^a-z])' + abbr[k] + '([^a-z]|$)').test(l);
-  return (c.saveNotes || []).filter(n => { const l = n.toLowerCase(); return ![0,1,2,3,4,5].some(k => names(l, k)) || names(l, i); });
+  // A note naming no ability is for every save, except one about concentration: a Constitution save (#498).
+  return (c.saveNotes || []).filter(n => { const l = n.toLowerCase(), any = [0,1,2,3,4,5].some(k => names(l, k));
+    return !any && l.includes('concentrat') ? i === 2 : !any || names(l, i); });
 }
 // A save with a note (Danger Sense...): offer advantage (or disadvantage) for this roll.
 function saveThrow(i, bonus) {

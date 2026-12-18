@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.0-rc.5 - 2026-12-18
+
+- **Concentration advantage only on Constitution saves (#498).** A player report: the sheet offered advantage from War Caster ("Advantage on saving throws made to maintain your concentration...") on every saving throw. A save note that names no ability still counts for every save, except a note about concentration: concentration saves are Constitution saves, so it is offered only on CON. This applies in the app and on the player page.
+
 ## 1.0.0-rc.4 - 2026-12-17
 
 Fixes from the rc.3 play reports.
