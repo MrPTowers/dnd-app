@@ -1046,22 +1046,21 @@ std::optional<Character> characterFromDdb(const std::string& text, std::string* 
                 const int abilityMod =
                     abilityId > 0 && abilityId <= 6 ? mod(static_cast<std::size_t>(abilityId - 1)) : 0;
                 // An attack roll first (Fist of Unbroken Air is an unarmed strike that also forces a save, and D&D
-                // Beyond shows its +7), then a save, then a fixed to-hit.
-                if (attackRange > 0 && field(a, "fixedToHit").is_number()) {
+                // Beyond shows its +7), then a save, then a fixed to-hit (first for an attack roll).
+                const bool validSave = saveStat > 0 && saveStat <= 6;
+                if (field(a, "fixedToHit").is_number() && (attackRange > 0 || !validSave)) {
                     attack.toHit = signedText(jsonInt(a, "fixedToHit"));
                 } else if (attackRange > 0 && (martial || abilityId > 0)) {
                     // Martial Arts: the better of STR and DEX; otherwise the action's ability (Psychic Blades,
                     // Lightning Launcher: D&D Beyond leaves the to-hit to be worked out, #366).
                     attack.toHit =
                         signedText((martial ? maMod : abilityMod) + (jsonFlag(a, "isProficient") ? prof : 0));
-                } else if (saveStat > 0 && saveStat <= 6) {
+                } else if (validSave) {
                     const int dc =
                         field(a, "fixedSaveDc").is_number() ? jsonInt(a, "fixedSaveDc") : 8 + prof + abilityMod;
                     std::string stat = kAbilityKeys[static_cast<std::size_t>(saveStat - 1)];
                     for (auto& ch : stat) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
                     attack.toHit = "DC " + std::to_string(dc) + " " + stat;
-                } else if (field(a, "fixedToHit").is_number()) {
-                    attack.toHit = signedText(jsonInt(a, "fixedToHit"));
                 }
                 std::string damageDice;
                 if (martial) {
