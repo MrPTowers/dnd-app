@@ -536,7 +536,10 @@ std::vector<std::string> saveNotesFor(const Character& c, int ability) {
         const std::string l = toLower(note);
         bool any = false;
         for (int i = 0; i < 6; ++i) any = any || names(l, i);
-        if (!any || names(l, ability)) out.push_back(note);
+        // A note naming no ability is for every save, except one about concentration: those saves are
+        // Constitution saves (War Caster's note names no ability, #498).
+        const bool concentration = !any && l.find("concentrat") != std::string::npos;
+        if (concentration ? ability == Con : !any || names(l, ability)) out.push_back(note);
     }
     return out;
 }
