@@ -498,9 +498,11 @@ function render() {
   }
   const again = document.getElementById('drawer');
   if (again) again.scrollTop = drawerTop;
+  // After the side panels: they set the body's canroll / diceopen classes the fit measures the room with (#497: back
+  // from someone else's sheet, the dice tray came back after the fit and squeezed the tab's panel to a sliver).
+  renderFeed(); renderDice();
   fitSheet();
   restoreScrolls(app, kept);
-  renderFeed(); renderDice();
 }
 function setTab(id) { tab = id; tabScrollReset = true; try { localStorage.setItem('tab', id); } catch (e) {} render(); }
 

@@ -4,6 +4,8 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 1.0.0-rc.5 - 2026-12-18
 
+- **Player page: the sheet keeps its layout after you look at someone else's (#497).** A player report: with the Rolls and Dice panels open, opening another character and then your own squeezed the tab's panel to a sliver, until you clicked your character again. The page fitted the sheet to the window before the dice tray came back (someone else's sheet has no dice tray). It now fits it after the side panels, so coming back looks the same as opening the page.
+
 - **Concentration advantage only on Constitution saves (#498).** A player report: the sheet offered advantage from War Caster ("Advantage on saving throws made to maintain your concentration...") on every saving throw. A save note that names no ability still counts for every save, except a note about concentration: concentration saves are Constitution saves, so it is offered only on CON. This applies in the app and on the player page.
 
 ## 1.0.0-rc.4 - 2026-12-17
