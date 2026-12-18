@@ -524,12 +524,24 @@ function renderFeed() {
   if (feed.length) r = '<div class="last' + flash + '">' + natMark + esc(feedLine(feed[0])) + ' <span class="muted small">' + esc(feed[0].time) + '</span></div>' +
     feed.slice(1, 3).map(x => '<div class="muted small">' + esc(feedLine(x)) + '</div>').join('');
   else r = '<span class="muted small">' + (party.some(m => m.own) ? 'Tap a score, save, skill or attack on your sheet to roll. The whole party sees the rolls.' : 'The party\'s rolls show here.') + '</span>';
+  // Hidden on this device (#500): the bar stays away, new rolls included; only the DM's-app-closed notice shows.
+  if (!rollBar) r = '';
+  else r = '<button class="link muted barclose" title="Hide this bar on this device (the Rolls panel keeps every roll)" aria-label="Hide the roll bar" onclick="event.stopPropagation(); setRollBar(false)">×</button>' + r;
   if (!appOnline) r = '<div class="small" style="color:var(--warn)">The DM\'s app is closed: your changes are saved and reach the DM when it opens.</div>' + r;
+  document.body.classList.toggle('nobar', !rollBar && appOnline);
   document.getElementById('rolls').innerHTML = r;
   const list = document.getElementById('feedList');
   if (list) list.innerHTML = feedList();
   const side = document.getElementById('feedSide');
-  if (side) side.innerHTML = feedSideHtml();
+  if (side) side.innerHTML = (rollBar ? '' : '<p class="small"><button class="link" onclick="setRollBar(true)">Show the roll bar</button> <span class="muted">(hidden on this device)</span></p>') + feedSideHtml();
+}
+let rollBar = true;
+try { rollBar = localStorage.getItem('rollBar') !== '0'; } catch (e) {}
+function setRollBar(on) {
+  rollBar = on;
+  try { localStorage.setItem('rollBar', on ? '1' : '0'); } catch (e) {}
+  renderFeed();
+  fitSheet();
 }
 // The roll feed sidebar, like D&D Beyond's game log: filter by player and kind; tap a roll for its dice.
 let feedWho = '', feedKind = '', feedOpenKey = '';

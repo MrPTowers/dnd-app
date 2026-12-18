@@ -4,6 +4,8 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 1.0.0-rc.5 - 2026-12-18
 
+- **Player page: the roll bar can be hidden (#500).** A player report: the bar at the bottom of the page wasn't optional. It now has a × at its left end, which hides it on that device. The choice is remembered, and new rolls don't bring the bar back. The Rolls panel still has every roll, and its *Show the roll bar* link brings the bar back. While the DM's app is closed, its notice still shows on its own, because it isn't a roll. On the desktop layout, *Report a problem* moves to a small line under the sheet while the bar is hidden. The same report said closing the side panels broke the layout and stopped the page scrolling. That was fixed in rc.4 (#494); checked again at the reporter's window size.
+
 - **Player page: the Look panel's themes and the display menu (#499).** Two player reports:
   - After a custom accent or background color was set, picking a theme in the Look panel seemed to do nothing, because the custom colors covered it. Picking a theme now clears the custom colors, so the theme shows as it is. Custom colors can still be set again on top of it.
   - The sheet's ◐ button opened the display menu (theme, text size, motion, colors) but couldn't close it. ◐ now toggles the menu. The menu also has a × in its corner, and it closes with Escape or a click anywhere outside it.
