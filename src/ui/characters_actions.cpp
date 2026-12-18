@@ -383,9 +383,9 @@ void DrawAttackTable(SheetState& s, dnd::Character& c, const char* id, const std
                     const std::string mastery = dnd::attackMastery(c, a);
                     const bool unarmed = dnd::toLower(a.notes).find("martial arts") != std::string::npos ||
                                          dnd::toLower(a.name).find("unarmed") != std::string::npos;
-                    const std::string kindText = unarmed ? "Unarmed" : "Weapon";
-                    ui::FitTextColored(p.textMuted,
-                                       mastery.empty() ? kindText : kindText + " \xc2\xb7 Mastery: " + mastery);
+                    std::string kindText = unarmed ? "Unarmed" : "Weapon";
+                    if (!mastery.empty()) kindText += " \xc2\xb7 Mastery: " + mastery;
+                    ui::FitTextColored(p.textMuted, kindText);
                     if (!mastery.empty()) ui::Tooltip((mastery + ": " + dnd::masteryRule(mastery)).c_str());
                 }
                 ImGui::TableNextColumn();
