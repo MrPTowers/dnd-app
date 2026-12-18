@@ -217,6 +217,7 @@ h2 .monster { font:inherit; text-transform:inherit; letter-spacing:inherit; colo
 .offline-banner { border:2px solid var(--warn); color:var(--warn); font-weight:600; text-align:center; }
 .shown .install { margin-left:auto; }
 .shown .aa { font-weight:700; margin-left:auto; } .shown .install ~ .aa { margin-left:0; }
+.aapanel { position:relative; } .aapanel .aaclose { position:absolute; top:6px; right:10px; font-size:1.3em; line-height:1; padding:4px 8px; }
 .aapanel .seg { display:flex; flex-wrap:wrap; gap:var(--space-1); } .aapanel .seg button { border-radius:999px; }
 html.calm *, html.calm *::before, html.calm *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; }
 .swatches { display:grid; grid-template-columns:repeat(auto-fill, minmax(8.5em, 1fr)); gap:var(--space-1); margin:4px 0 10px; }

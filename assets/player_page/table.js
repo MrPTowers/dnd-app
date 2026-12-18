@@ -265,10 +265,15 @@ function applyDisplay() {
 }
 try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { applyDisplay(); }); } catch (e) {}
 applyDisplay();
+// The display menu also closes with Escape or a click outside it (#499: opened from the sheet's ◐, it couldn't be).
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && aaOpen) { aaOpen = false; render(); } });
+document.addEventListener('pointerdown', e => {
+  if (aaOpen && !e.target.closest('.aapanel, button.aa, .themebtn')) { aaOpen = false; render(); }
+});
 function setTextSize(i) { textSize = i; try { localStorage.setItem('textSize', String(i)); } catch (e) {} applyDisplay(); render(); }
 function aaPanel() {
   if (!aaOpen) return '';
-  return '<div class="card aapanel">' + (THEMES.length ? '<div class="muted small">Theme</div>' + themeSwatches() : '') +
+  return '<div class="card aapanel"><button class="link muted aaclose" title="Close" aria-label="Close" onclick="aaOpen = false; render()">×</button>' + (THEMES.length ? '<div class="muted small">Theme</div>' + themeSwatches() : '') +
     '<div class="row"><span class="muted small">Text size</span><span class="seg">' +
     textSizes.map((t, i) => '<button class="' + (i === textSize ? 'on' : '') + '" style="font-size:' + t[1] + 'em" onclick="setTextSize(' + i + ')">' + t[0] + '</button>').join('') +
     '</span></div>' +
