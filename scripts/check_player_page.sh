@@ -13,7 +13,9 @@ for file in "$chars"/*.json; do
     who=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('name',''))" "$file")
     [ -z "$who" ] && continue
     page="${who// /_}.html"
-    ./build/player_page_preview "$chars" "$out/$page" "$who" tools/player_page_preview/overflow_check.js || continue
+    # With the 5etools data (scripts/fetch_5etools.sh), the spells get their details and upcast rows (#495).
+    ./build/player_page_preview "$chars" "$out/$page" "$who" tools/player_page_preview/overflow_check.js \
+        $([ -d assets/5etools/data ] && echo assets/5etools/data) || continue
     query=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))" "$who")
     for tab in actions spells inventory features background notes collections; do
         # Two scrolling widths, then a desktop window where the sheet fits the screen (#494).

@@ -85,9 +85,6 @@ void castSpell(SheetState& s, dnd::Character& c, const dnd::CharacterSpell& spel
     castRolls(c, spell, slotLevel);
 }
 
-// The Cast button for spell `idx`: a cantrip casts at once; otherwise a menu of slot levels, plus
-// "Without a slot" when the spell has its own uses or a linked resource (or when there are no
-// slots at all). Its own uses show as pips next to it.
 // Editing a spell's slotless casts: its own uses and rest, or a limited-use feature it spends from.
 void drawSpellUsesPopup(SheetState& s, dnd::Character& c, dnd::CharacterSpell& spell) {
     if (!ImGui::BeginPopup("spell_uses")) return;
@@ -118,14 +115,22 @@ void drawSpellUsesPopup(SheetState& s, dnd::Character& c, dnd::CharacterSpell& s
     ImGui::EndPopup();
 }
 
-void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx) {
+bool hasSlotLevel(const dnd::Character& c, int level) {
+    return level >= 1 && level <= 9 &&
+           (c.slotsMax[static_cast<std::size_t>(level - 1)] > 0 || (c.pactLevel == level && c.pactSlots > 0));
+}
+
+void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx, int at) {
     auto& spell = c.spells[idx];
     if (spell.level == 0) {
         if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, 0);
         return;
     }
-    const int poolLeft = dnd::spellUsesLeft(c, spell);
-    if (spell.uses > 0) {
+    at = std::max(at, spell.level);
+    // Casting without a slot (its own uses or a linked resource) only on the spell's own level's row.
+    const int poolLeft = at == spell.level ? dnd::spellUsesLeft(c, spell) : -1;
+    if (at != spell.level) {
+    } else if (spell.uses > 0) {
         for (int u = 0; u < spell.uses; ++u) {
             ImGui::PushID(u);
             bool on = u >= spell.used;
@@ -144,36 +149,32 @@ void drawCastControl(SheetState& s, dnd::Character& c, std::size_t idx) {
         ui::Tooltip("Casts without a slot spend from this");
         ImGui::SameLine();
     }
-    bool anySlots = false;
-    for (int lv = spell.level; lv <= 9; ++lv)
-        anySlots = anySlots || c.slotsMax[static_cast<std::size_t>(lv - 1)] > 0 || c.pactLevel == lv;
-    if (!anySlots) {
+    const auto freeButton = [&](const char* label) {
         ImGui::BeginDisabled(poolLeft == 0);
-        if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, 0, static_cast<int>(idx));
+        if (ImGui::SmallButton(label)) castSpell(s, c, spell, 0, static_cast<int>(idx));
         ImGui::EndDisabled();
-        ui::Tooltip("Cast without a spell slot");
+        ui::Tooltip(("Cast without a spell slot (" + std::to_string(poolLeft) + " left)").c_str());
+    };
+    if (!hasSlotLevel(c, at)) { // no slot of this level (a spell from a feat or species): without one
+        if (poolLeft >= 0) {
+            freeButton("Cast");
+            return;
+        }
+        ImGui::BeginDisabled();
+        ImGui::SmallButton("Cast");
+        ImGui::EndDisabled();
+        ui::Tooltip(("No level " + std::to_string(at) + " spell slots").c_str());
         return;
     }
-    if (ImGui::SmallButton("Cast")) ImGui::OpenPopup("cast_level");
-    if (ImGui::BeginPopup("cast_level")) {
-        if (poolLeft >= 0 && ui::Selectable(("Without a slot (" + std::to_string(poolLeft) + " left)").c_str(), false,
-                                            poolLeft > 0 ? 0 : ImGuiSelectableFlags_Disabled))
-            castSpell(s, c, spell, 0, static_cast<int>(idx));
-        for (int lv = spell.level; lv <= 9; ++lv) {
-            const auto i = static_cast<std::size_t>(lv - 1);
-            const int left = c.slotsMax[i] - c.slotsUsed[i] + (c.pactLevel == lv ? c.pactSlots - c.pactUsed : 0);
-            if (c.slotsMax[i] == 0 && c.pactLevel != lv) continue;
-            const auto& row = spellRow(s, c, spell.name, dnd::spellEdition(c, spell));
-            const std::string upcast =
-                lv > spell.level && !row.scaling.perSlot.empty()
-                    ? "  \xc2\xb7  " + dnd::scaledSpellDice(row.dice, row.scaling, spell.level, lv, c.level())
-                    : "";
-            if (ui::Selectable(
-                    ("Level " + std::to_string(lv) + " (" + std::to_string(left) + " left)" + upcast).c_str(), false,
-                    left > 0 ? 0 : ImGuiSelectableFlags_Disabled))
-                castSpell(s, c, spell, lv);
-        }
-        ImGui::EndPopup();
+    const auto i = static_cast<std::size_t>(at - 1);
+    const int left = c.slotsMax[i] - c.slotsUsed[i] + (c.pactLevel == at ? c.pactSlots - c.pactUsed : 0);
+    ImGui::BeginDisabled(left <= 0);
+    if (ImGui::SmallButton("Cast")) castSpell(s, c, spell, at);
+    ImGui::EndDisabled();
+    ui::Tooltip(("Spends a level " + std::to_string(at) + " spell slot (" + std::to_string(left) + " left)").c_str());
+    if (poolLeft >= 0) {
+        ImGui::SameLine();
+        freeButton("Free");
     }
 }
 
@@ -195,7 +196,7 @@ const SheetState::SpellRow& spellRow(SheetState& s, const dnd::Character& c, con
             }
             if (k == "Components") row.components = v;
         }
-        row.ritual = e->filters.count("ritual") > 0;
+        if (const auto r = e->filters.find("ritual"); r != e->filters.end()) row.ritual = r->second == "Yes";
         if (const auto school = e->filters.find("school"); school != e->filters.end()) row.school = school->second;
         row.attack = mentions(e->body, "spell attack");
         static const std::pair<const char*, const char*> saves[] = {
@@ -353,8 +354,19 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                 ImGui::TextColored(p.textMuted, "pact");
             }
         }
-        const bool any = std::any_of(c.spells.begin(), c.spells.end(),
-                                     [&](const auto& sp) { return sp.level == level && shown(sp); });
+        // Its own spells, then (#495) each lower-level spell that gets stronger with a higher slot, as D&D Beyond
+        // lists them: the dice scaled to this level, and Cast spends this level's slot.
+        std::vector<std::size_t> rows;
+        for (std::size_t idx = 0; idx < c.spells.size(); ++idx)
+            if (c.spells[idx].level == level && shown(c.spells[idx])) rows.push_back(idx);
+        if (level > 0 && hasSlotLevel(c, level))
+            for (std::size_t idx = 0; idx < c.spells.size(); ++idx) {
+                const auto& sp = c.spells[idx];
+                if (sp.level > 0 && sp.level < level && shown(sp) &&
+                    spellRow(s, c, sp.name, dnd::spellEdition(c, sp)).scaling.upcast)
+                    rows.push_back(idx);
+            }
+        const bool any = !rows.empty();
         if (any && ImGui::BeginTable("spells", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.4f);
             ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthStretch, 1.1f);
@@ -364,20 +376,27 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
             ImGui::TableSetupColumn("Notes", ImGuiTableColumnFlags_WidthStretch, 1.4f);
             ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, ui::MeasuredWidth(castKey, em * 3.2f));
             ImGui::TableHeadersRow();
-            for (std::size_t idx = 0; idx < c.spells.size(); ++idx) {
+            for (const std::size_t idx : rows) {
                 auto& spell = c.spells[idx];
-                if (spell.level != level || !shown(spell)) continue;
+                const bool up = spell.level < level, legacy = dnd::spellEdition(c, spell) == 2014 && c.edition == 2024;
                 const auto& row = spellRow(s, c, spell.name, dnd::spellEdition(c, spell));
                 ImGui::PushID(static_cast<int>(idx));
                 ImGui::TableNextRow();
                 ImGui::TableNextColumn();
                 const int spellEd = dnd::spellEdition(c, spell);
-                const bool open = s.detailKind == "spell" && s.detailName == spell.name && s.detailEdition == spellEd;
-                if (ui::FitSelectable(spell.name + "##name", open, ImGuiSelectableFlags_AllowOverlap))
-                    OpenDetails(s, "spell", spell.name, spellEd);
+                const bool open = s.detailKind == "spell" && s.detailName == spell.name && s.detailEdition == spellEd &&
+                                  std::max(s.detailLevel, spell.level) == level;
+                if (ui::FitSelectable(spell.name + "##name", open, ImGuiSelectableFlags_AllowOverlap)) {
+                    // Another level's row of the open spell switches its level; its own row closes it.
+                    if (s.detailKind != "spell" || s.detailName != spell.name || s.detailEdition != spellEd || open)
+                        OpenDetails(s, "spell", spell.name, spellEd);
+                    s.detailLevel = level;
+                }
                 bool line = false;
-                const bool legacy = dnd::spellEdition(c, spell) == 2014 && c.edition == 2024;
-                if (!spell.source.empty() || !row.school.empty()) {
+                if (up) {
+                    ui::FitTextColored(p.textMuted, "Upcast from level " + std::to_string(spell.level));
+                    if (!row.scaling.higher.empty()) ui::Tooltip(row.scaling.higher.c_str());
+                } else if (!spell.source.empty() || !row.school.empty()) {
                     const float legacyWidth = legacy ? ImGui::CalcTextSize("\xc2\xb7 Legacy").x + em * 0.5f : 0.0f;
                     ui::FitTextColored(p.textMuted,
                                        row.school + (row.school.empty() || spell.source.empty() ? "" : " \xc2\xb7 ") +
@@ -385,13 +404,13 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                                        ImGui::GetContentRegionAvail().x - legacyWidth - spellBadgesWidth(row));
                     line = true;
                 }
-                if (legacy) {
+                if (legacy && !up) {
                     if (line) ImGui::SameLine(0, em * 0.5f);
                     ImGui::TextColored(p.textMuted, "\xc2\xb7 Legacy");
                     ui::Tooltip("A 2014 spell (D&D Beyond calls these Legacy)");
                     line = true;
                 }
-                DrawSpellBadges(row, line);
+                if (!up) DrawSpellBadges(row, line);
                 ImGui::TableNextColumn();
                 ui::FitTextColored(p.textMuted, row.time);
                 ImGui::TableNextColumn();
@@ -407,8 +426,9 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                 ImGui::TableNextColumn();
                 if (!row.dice.empty()) {
                     const std::string dice =
-                        dnd::scaledSpellDice(row.dice, row.scaling, spell.level, spell.level, c.level());
-                    if (ui::FramedButton(dice.c_str(), "##fx")) roll(c, spell.name, dice);
+                        dnd::scaledSpellDice(row.dice, row.scaling, spell.level, std::max(level, 1), c.level());
+                    if (ui::FramedButton(dice.c_str(), "##fx"))
+                        roll(c, spell.name + (up ? " (level " + std::to_string(level) + ")" : ""), dice);
                 }
                 ImGui::TableNextColumn();
                 {
@@ -419,7 +439,7 @@ void DrawSpellTable(SheetState& s, dnd::Character& c, ToolContext& /*ctx*/) {
                 }
                 ImGui::TableNextColumn();
                 ui::BeginMeasured();
-                drawCastControl(s, c, idx);
+                drawCastControl(s, c, idx, level);
                 ui::EndMeasured(castKey);
                 ImGui::PopID();
             }

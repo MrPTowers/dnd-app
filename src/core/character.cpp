@@ -1131,6 +1131,24 @@ SpellScaling spellScaling(const std::string& text) {
     if (std::regex_search(text, m, perSlot)) s.perSlot = m[1].str();
     static const std::regex cantrip(R"(when you reach (?:5th level|levels? 5)|reach 5th level)", std::regex::icase);
     s.cantrip = std::regex_search(text, cantrip);
+    // The higher-level rule: its paragraph, from the heading (or the sentence) that names a higher slot.
+    static const std::regex higher(
+        R"((At Higher Levels|Using a Higher-Level Spell Slot)[.:*_ ]*|(When you cast this spell using a (?:spell slot of \w+ level or higher|level \d+\+? or higher spell slot|higher-level spell slot)))",
+        std::regex::icase);
+    if (std::regex_search(text, m, higher)) {
+        std::size_t from = static_cast<std::size_t>(m.position(0)) + (m[1].matched ? m.length(0) : 0);
+        while (from < text.size() && std::isspace(static_cast<unsigned char>(text[from])))
+            ++from; // past "##" and blank lines
+        std::size_t to = text.find("\n\n", from);
+        std::string rule = text.substr(from, to == std::string::npos ? std::string::npos : to - from);
+        rule = std::regex_replace(rule, std::regex(R"([*_]|\{@\w+ ([^|}]*)[^}]*\})"), "$1");
+        rule = trim(std::regex_replace(rule, std::regex(R"(\s+)"), " "));
+        if (rule.size() > 400) rule = rule.substr(0, 397) + "...";
+        s.upcast = !rule.empty();
+        s.higher = rule;
+    } else if (!s.perSlot.empty()) {
+        s.upcast = true;
+    }
     return s;
 }
 

@@ -5,23 +5,28 @@ function spellPool(c, s) {
   const r = s.resource && c.resources.find(x => x.name === s.resource);
   return r ? {left: r.max - r.used, max: r.max, name: r.name} : null;
 }
-function castControl(c, s, i) {
+// Slot levels the character has (its own slots or the pact's), and how many of one are left.
+function hasSlotLevel(c, l) { return l >= 1 && l <= 9 && (c.slotsMax[l - 1] > 0 || (c.pactLevel === l && c.pactSlots > 0)); }
+function slotsLeft(c, l) { return (c.slotsMax[l - 1] - c.slotsUsed[l - 1]) + (c.pactLevel === l ? c.pactSlots - c.pactUsed : 0); }
+// The Cast button of a spell's row, D&D Beyond style (#495): a row is one slot level (`at`, the spell's own by
+// default; an upcast row is a higher one), so Cast spends that level's slot. No dropdown: the spell is listed
+// again under each higher level instead. A spell with its own uses or a linked resource (a feat's or species'
+// spell) also casts without a slot on its own level's row.
+function castControl(c, s, i, at) {
   if (!own) return '';
+  at = at || s.level;
   const conc = s.concentration ? ', concentration:true' : '';
   if (s.level === 0) return '<button onclick="send({op:\'cast\', index:' + i + ', level:0' + conc + '})">Cast</button>';
-  let options = '';
-  for (let l = s.level; l <= 9; l++) {
-    const left = (c.slotsMax[l - 1] - c.slotsUsed[l - 1]) + (c.pactLevel === l ? c.pactSlots - c.pactUsed : 0);
-    if (c.slotsMax[l - 1] > 0 || c.pactLevel === l) options += '<option value="' + l + '"' + (left > 0 ? '' : ' disabled') + '>Level ' + l + ' (' + left + ' left)</option>';
-  }
-  const pool = spellPool(c, s), free = 'send({op:\'cast\', index:' + i + ', level:' + s.level + ', free:true' + conc + '})';
+  const pool = at === s.level ? spellPool(c, s) : null, free = 'send({op:\'cast\', index:' + i + ', level:' + s.level + ', free:true' + conc + '})';
   let h = '';
-  if (s.uses > 0) h += '<span class="row" title="Uses without a slot, back on a ' + (s.shortRest ? 'short' : 'long') + ' rest">' + pips(s.uses, s.used, {op:'spellUses', index:i}) + '</span> ';
+  if (pool && s.uses > 0) h += '<span class="row" title="Uses without a slot, back on a ' + (s.shortRest ? 'short' : 'long') + ' rest">' + pips(s.uses, s.used, {op:'spellUses', index:i}) + '</span> ';
   else if (pool) h += '<span class="muted small" title="Casts without a slot spend from this">' + esc(pool.name) + ' ' + pool.left + '/' + pool.max + '</span> ';
-  // No slots of its level or higher (a spell from a feat or species): cast it without one.
-  if (!options) return h + '<button ' + (pool && pool.left <= 0 ? 'disabled ' : '') + 'title="Cast without a spell slot" onclick="' + free + '">Cast</button>';
-  if (pool) options = '<option value="free"' + (pool.left > 0 ? '' : ' disabled') + '>Without a slot (' + pool.left + ' left)</option>' + options;
-  return h + '<select onchange=\'if (this.value === "free") { castAt[' + esc(JSON.stringify(s.name)) + '] = 0; ' + free.replace(/'/g, '"') + '; } else if (this.value) { castAt[' + esc(JSON.stringify(s.name)) + '] = +this.value; send({op:"cast", index:' + i + ', level:+this.value' + conc + '}); } this.value=""\'><option value="">Cast</option>' + options + '</select>';
+  const freeBtn = (label) => '<button ' + (pool.left <= 0 ? 'disabled ' : '') + 'title="Cast without a spell slot (' + pool.left + ' left)" onclick="' + free + '">' + label + '</button>';
+  // No slot of this level (a spell from a feat or species): cast it without one.
+  if (!hasSlotLevel(c, at)) return pool ? h + freeBtn('Cast') : h + '<button disabled title="No level ' + at + ' spell slots">Cast</button>';
+  const left = slotsLeft(c, at);
+  h += '<button ' + (left > 0 ? '' : 'disabled ') + 'title="Spends a level ' + at + ' spell slot (' + left + ' left)" onclick="send({op:\'cast\', index:' + i + ', level:' + at + conc + '})">Cast</button>';
+  return pool ? h + ' ' + freeBtn('Free') : h;
 }
 function toggleSpell(id) { if (open.has(id)) open.delete(id); else open.add(id); render(); }
 // Manage spells, D&D Beyond style: a side panel with the slots, then per class the spells on the sheet
@@ -53,9 +58,15 @@ function featureForAttack(c, attack) {
          fs.find(f => low(f.name).startsWith(name + ':')) || fs.find(f => String(f.text || '').toLowerCase().includes(name)) || null;
 }
 function showDetails(kind, name, ed) {
-  details = details && details.kind === kind && details.name === name && details.ed === (ed || 0) ? null : {kind, name, ed:ed || 0};
+  details = details && details.kind === kind && details.name === name && details.ed === (ed || 0) ? null : {kind, name, ed:ed || 0, at:0};
   if (details) manage = null;
   render();
+}
+// A spell's details at a slot level (#495): another level's row of the open spell switches the level, its own closes it.
+function spellDetailsAt(name, ed, at) {
+  if (details && details.kind === 'spell' && details.name === name && details.ed === (ed || 0) && details.at !== at) { details.at = at; render(); return; }
+  showDetails('spell', name, ed);
+  if (details) { details.at = at; render(); }
 }
 function closeDetails() { details = null; render(); }
 function detailsDrawer(c, d) {
@@ -78,8 +89,14 @@ function detailsDrawer(c, d) {
       h += '<div class="muted">' + esc([s.level ? ORD(s.level) + ' level' : 'Cantrip', s.school, s.source, spellEd(c, s) === 2014 && c.edition === 2024 ? 'Legacy' : '',
                                         s.alwaysPrepared ? 'always prepared' : ''].filter(Boolean).join(' · ')) + '</div>' +
            '<div class="muted">' + esc([s.time, s.range, s.components].filter(Boolean).join(' · ')) + '</div>';
-      const [hit, eff] = spellBoxes(s, d);
-      h += '<div class="row" style="margin:6px 0">' + hit + eff + castControl(c, s, i) + '</div>';
+      // Level buttons (#495): the dice and Cast follow the picked slot level, like D&D Beyond's.
+      const lvls = [];
+      if (s.level > 0 && s.upcast) for (let l = s.level; l <= 9; l++) if (l === s.level || hasSlotLevel(c, l)) lvls.push(l);
+      const at = lvls.includes(details.at) ? details.at : s.level;
+      if (lvls.length > 1)
+        h += '<div class="row shown" style="margin-top:8px"><span class="muted small">Cast at</span>' + lvls.map(l => '<button class="' + (l === at ? 'on' : '') + '" onclick="details.at = ' + l + '; render()">' + ORD(l) + '</button>').join('') + '</div>';
+      const [hit, eff] = spellBoxes(s, d, at);
+      h += '<div class="row" style="margin:6px 0">' + hit + eff + castControl(c, s, i, at) + '</div>';
       if (s.notes) h += '<p><b>Notes:</b> ' + esc(s.notes) + '</p>';
     }
     const t = strip(sheet.spellText[n]) || (s && s.text) || ''; // a homebrew spell: D&D Beyond's own details
@@ -310,15 +327,19 @@ function spellList(c, d) {
     if (level > 0 && c.slotsMax[level - 1] > 0) h += '<span class="row">' + pips(c.slotsMax[level - 1], c.slotsUsed[level - 1], {op:'slot', level}) + '</span>';
     if (level > 0 && c.pactLevel === level && c.pactSlots > 0) h += '<span class="row"><span class="muted small">Pact</span> ' + pips(c.pactSlots, c.pactUsed, {op:'pact'}) + '</span>';
     h += '</div>';
+    // Its own spells, then (#495) each lower-level spell that gets stronger with a higher slot, as D&D Beyond lists
+    // them: the dice scaled to this level, and Cast spends this level's slot.
     const rows = sorted.filter(x => x[0].level === level);
+    if (level > 0 && hasSlotLevel(c, level)) rows.push(...sorted.filter(x => x[0].level > 0 && x[0].level < level && x[0].upcast));
     if (!rows.length) continue;
     h += '<table class="spells"><tr><th>Name</th><th class="wide">Time</th><th class="wide">Range</th><th>Hit / DC</th><th>Effect</th><th class="wide">Notes</th><th></th></tr>';
     for (const [s, i] of rows) {
-      const id = 'spell:' + s.name, isOpen = open.has(id), text = (sheet.spellText[s.name] || '').replace(/^---[\s\S]*?\n---\s*/, '');
-      const [hit, eff] = spellBoxes(s, d);
-      h += '<tr><td><button class="link" onclick=\'showDetails("spell", ' + esc(JSON.stringify(s.name)) + ', ' + spellEd(c, s) + ')\'>' +
-           esc(s.name) + '</button><div class="muted small">' + esc(s.school || s.source) + (spellEd(c, s) === 2014 && c.edition === 2024 ? ' · Legacy' : '') + spellBadges(s) + '</div></td>' +
-           '<td class="muted small wide fit">' + esc(s.time || '') + '</td><td class="muted small wide fit">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide fit">' + esc([(s.duration || '').replace(/^Concentration, up to /, 'C, '), s.notes].filter(Boolean).join(' · ')) + '</td><td>' + castControl(c, s, i) + '</td></tr>';
+      const up = s.level < level && s.level > 0, at = up ? level : s.level;
+      const id = 'spell:' + s.name, isOpen = !up && open.has(id), text = (sheet.spellText[s.name] || '').replace(/^---[\s\S]*?\n---\s*/, '');
+      const [hit, eff] = spellBoxes(s, d, at);
+      h += '<tr' + (up ? ' class="upcast"' : '') + '><td><button class="link" onclick=\'spellDetailsAt(' + esc(JSON.stringify(s.name)) + ', ' + spellEd(c, s) + ', ' + at + ')\'>' +
+           esc(s.name) + '</button><div class="muted small">' + (up ? '<span title="' + esc(s.higher || 'Stronger with a higher slot') + '">Upcast from ' + ORD(s.level) + '</span>' : esc(s.school || s.source) + (spellEd(c, s) === 2014 && c.edition === 2024 ? ' · Legacy' : '') + spellBadges(s)) + '</div></td>' +
+           '<td class="muted small wide fit">' + esc(s.time || '') + '</td><td class="muted small wide fit">' + esc(s.range || '') + '</td><td>' + hit + '</td><td>' + eff + '</td><td class="muted small wide fit">' + esc([(s.duration || '').replace(/^Concentration, up to /, 'C, '), s.notes].filter(Boolean).join(' · ')) + '</td><td>' + castControl(c, s, i, at) + '</td></tr>';
       if (isOpen) h += '<tr><td colspan="7">' + (text ? '<div class="pre small">' + esc(text) + '</div>' : '<p class="muted small">No details available.</p>') + '</td></tr>';
     }
     h += '</table>';
