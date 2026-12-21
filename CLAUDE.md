@@ -40,7 +40,7 @@ pages served on the LAN and through a Cloudflare Worker. Work happens directly o
 - Screenshot: `./build/DND-App --vault <test vault> --campaign "Campaigns/Test Run" --page <id> --size WxH
   --frames 60 --screenshot out.png` (`--seed-config <dir>` copies e.g. a `session.json` with an encounter
   into the throwaway settings folder); `--keep-settings` keeps its `settings.conf` instead of the defaults; `--switch-campaign <folder>`, repeatable,
-  switches campaigns every 40 frames; `--now-playing <track>` shows a Music note track in the status bar; `--show battlemap:<name>[:walls]` opens a saved battle map with a tool; `--ambience <sound>`, repeatable, starts a sound from the vault's `Audio` folder). The window stays hidden (it never pops up on the desktop); `DND_SHOW_SCREENSHOT=1` shows it. Keep sizes small, crop to what changed, one or two per issue.
+  switches campaigns every 40 frames; `--now-playing <track>` shows a Music note track in the status bar; `--show battlemap:<name>[:walls]` opens a saved battle map with a tool (`:move@<token>` sees as a token, `+playerview` also opens the Player View); `--ambience <sound>`, repeatable, starts a sound from the vault's `Audio` folder). The window stays hidden (it never pops up on the desktop); `DND_SHOW_SCREENSHOT=1` shows it. Keep sizes small, crop to what changed, one or two per issue.
 - HTML to PNG: headless Edge,
   `"/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --headless --disable-gpu
   --screenshot=<windows path> --window-size=W,H file:///<windows path>`

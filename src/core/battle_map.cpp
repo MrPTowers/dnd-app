@@ -122,6 +122,8 @@ std::string battleMapToJson(const BattleMap& map) {
         if (!t.light.empty()) token["light"] = {t.light, t.lightBright, t.lightDim};
         tokens.push_back(token);
     }
+    json exploredCells = json::array();
+    for (const auto& [col, row] : map.explored) exploredCells.push_back({col, row});
     json walls = json::array(), doors = json::array(), lights = json::array();
     for (const auto& w : map.walls) walls.push_back({w.x1, w.y1, w.x2, w.y2});
     for (const auto& d : map.doors)
@@ -130,11 +132,22 @@ std::string battleMapToJson(const BattleMap& map) {
     for (const auto& l : map.lights)
         lights.push_back(
             {{"x", l.x}, {"y", l.y}, {"kind", l.kind}, {"bright", l.bright}, {"dim", l.dim}, {"on", l.on}});
-    return json{{"version", 1},           {"sight", map.sight},     {"ambient", map.ambient},
-                {"walls", walls},         {"doors", doors},         {"lights", lights},
-                {"name", map.name},       {"image", map.image},     {"cell", map.cell},
-                {"offsetX", map.offsetX}, {"offsetY", map.offsetY}, {"alternateDiagonals", map.alternateDiagonals},
-                {"tokens", tokens},       {"fog", map.fog},         {"revealed", revealedCells}}
+    return json{{"version", 1},
+                {"sight", map.sight},
+                {"ambient", map.ambient},
+                {"walls", walls},
+                {"doors", doors},
+                {"lights", lights},
+                {"name", map.name},
+                {"image", map.image},
+                {"cell", map.cell},
+                {"offsetX", map.offsetX},
+                {"offsetY", map.offsetY},
+                {"alternateDiagonals", map.alternateDiagonals},
+                {"tokens", tokens},
+                {"fog", map.fog},
+                {"revealed", revealedCells},
+                {"explored", exploredCells}}
         .dump(2);
 }
 
@@ -168,6 +181,10 @@ std::optional<BattleMap> battleMapFromJson(const std::string& text) {
         for (const auto& c : j["revealed"])
             if (c.is_array() && c.size() == 2 && c[0].is_number_integer() && c[1].is_number_integer())
                 m.revealed.insert({c[0].get<int>(), c[1].get<int>()});
+    if (j.contains("explored") && j["explored"].is_array())
+        for (const auto& c : j["explored"])
+            if (c.is_array() && c.size() == 2 && c[0].is_number_integer() && c[1].is_number_integer())
+                m.explored.insert({c[0].get<int>(), c[1].get<int>()});
     // Walls, doors and lights (#501): four numbers for a line.
     const auto line = [](const json& v, double& x1, double& y1, double& x2, double& y2) {
         if (!v.is_array() || v.size() != 4) return false;

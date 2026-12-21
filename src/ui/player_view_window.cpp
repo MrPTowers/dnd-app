@@ -318,7 +318,43 @@ void drawBattleMap(const dnd::PlayerView& view, float scale) {
     const double c = std::max(4.0, m.cell);
     for (double x = m.offsetX; x <= m.width; x += c) dl->AddLine(at(x, 0), at(x, m.height), IM_COL32(0, 0, 0, 90));
     for (double y = m.offsetY; y <= m.height; y += c) dl->AddLine(at(0, y), at(m.width, y), IM_COL32(0, 0, 0, 90));
-    if (m.fog) { // solid: players see only the revealed cells
+    if (m.sight) { // line of sight (#504): the explored but out of sight darker, the unknown solid
+        const std::set<std::pair<int, int>> known(m.revealed.begin(), m.revealed.end());
+        dnd::BattleMap grid;
+        grid.cell = c;
+        grid.offsetX = m.offsetX;
+        grid.offsetY = m.offsetY;
+        const auto [c0, r0] = grid.cellAt(0, 0);
+        const auto [c1, r1] = grid.cellAt(m.width - 1, m.height - 1);
+        const ImU32 fog = ImGui::GetColorU32(p.background);
+        for (int col = c0; col <= c1; ++col)
+            for (int row = r0; row <= r1; ++row) {
+                const std::size_t i = static_cast<std::size_t>((row - m.r0) * m.cols + (col - m.c0));
+                const char seen =
+                    col >= m.c0 && col < m.c0 + m.cols && row >= m.r0 && i < m.seen.size() ? m.seen[i] : '0';
+                const ImU32 shade = seen == '0'   ? (known.count({col, row}) ? IM_COL32(0, 0, 0, 175) : fog)
+                                    : seen == '1' ? IM_COL32(40, 40, 50, 150) // darkvision: grey
+                                    : seen == '2' ? IM_COL32(0, 0, 15, 80)    // dim light
+                                                  : 0;
+                if (!shade) continue;
+                const auto [x, y] = grid.cellOrigin(col, row);
+                dl->AddRectFilled(at(std::max(0.0, x), std::max(0.0, y)),
+                                  ImVec2(at(std::min<double>(m.width, x + c), 0).x + 0.5f,
+                                         at(0, std::min<double>(m.height, y + c)).y + 0.5f),
+                                  shade);
+            }
+        for (const auto& d : m.doors) { // drawn doors (the picture may not show them)
+            const ImVec2 a = at(m.offsetX + d.x1 * c, m.offsetY + d.y1 * c),
+                         b = at(m.offsetX + d.x2 * c, m.offsetY + d.y2 * c);
+            if (d.open) {
+                dl->AddCircleFilled(a, static_cast<float>(c * 0.08) * k, IM_COL32(230, 200, 140, 255));
+                dl->AddCircleFilled(b, static_cast<float>(c * 0.08) * k, IM_COL32(230, 200, 140, 255));
+            } else {
+                dl->AddLine(a, b, IM_COL32(30, 22, 14, 255), static_cast<float>(c * 0.16) * k);
+                dl->AddLine(a, b, IM_COL32(230, 200, 140, 255), static_cast<float>(c * 0.06) * k);
+            }
+        }
+    } else if (m.fog) { // solid: players see only the revealed cells
         dnd::BattleMap grid;
         grid.cell = c;
         grid.offsetX = m.offsetX;
@@ -478,7 +514,7 @@ dnd::PlayerView CurrentPlayerView() {
     if (pv().battleMapShown)
         if (const dnd::BattleMap* map = OpenBattleMap(&width, &height)) {
             view.battleMapShown = true;
-            view.battleMap = dnd::buildPlayerBattleMap(*map, CurrentEncounter(), width, height);
+            view.battleMap = dnd::buildPlayerBattleMap(*map, CurrentEncounter(), width, height, BattleMapPartySight());
         }
     return view;
 }

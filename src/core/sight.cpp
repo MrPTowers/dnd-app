@@ -109,6 +109,21 @@ SightGrid computeSight(const BattleMap& map, int c0, int r0, int c1, int r1, con
     return g;
 }
 
+bool addExplored(BattleMap& map, const SightGrid& g) {
+    bool changed = false;
+    for (int row = g.r0; row < g.r0 + g.rows; ++row)
+        for (int col = g.c0; col < g.c0 + g.cols; ++col)
+            if (g.seenAt(col, row) != kUnseen) changed |= map.explored.insert({col, row}).second;
+    return changed;
+}
+
+std::string seenDigits(const SightGrid& g) {
+    std::string out;
+    out.reserve(g.seen.size());
+    for (const std::uint8_t v : g.seen) out += static_cast<char>('0' + v);
+    return out;
+}
+
 int darkvisionFeet(const std::string& senses) {
     static const std::regex re(R"((darkvision|truesight|blindsight)\s*(\d+))", std::regex::icase);
     int best = 0;

@@ -372,6 +372,16 @@ table.spells .box { padding:2px 4px; } /* "CON 14" fits the Hit / DC column at 6
 .board .grid { stroke:rgba(0,0,0,.35); stroke-width:1; vector-effect:non-scaling-stroke; fill:none; }
 .board .plain { fill:#5a5348; }
 .board .fogc { fill:#0c0a08; }
+.board .fogd { fill:#000; opacity:.68; } /* line of sight (#504): explored, out of sight */
+.board .fogdv { fill:#282832; opacity:.6; } /* seen by darkvision only */
+.board .fogdim { fill:#00000f; opacity:.3; }
+.board .wall { stroke:#1a1612; stroke-linecap:round; stroke-width:4; vector-effect:non-scaling-stroke; fill:none; }
+.board .door .hit { stroke:transparent; stroke-width:14; vector-effect:non-scaling-stroke; }
+.board .door .leaf { stroke:#1e160e; stroke-linecap:round; }
+.board .door .core { stroke:#e6c88c; stroke-linecap:round; }
+.board .door circle { fill:#e6c88c; }
+.board .door.near { cursor:pointer; }
+.board .door.near .core, .board .door.near circle { stroke:var(--accent); fill:var(--accent); }
 .board text { fill:#fff; font-weight:600; pointer-events:none; }
 .board .tok.mine { cursor:move; }
 .party { position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; background:var(--ok); border:3px solid #000; transform:scale(calc(1 / var(--z, 1))); }

@@ -79,8 +79,12 @@ struct MapViewState {
     std::string seeAs;
     bool shadeLight = false;
     int version = 0;
-    std::string sightKey;
-    dnd::SightGrid sight;
+    struct CachedSight {
+        std::string key;
+        dnd::SightGrid grid;
+    };
+    std::map<std::string, CachedSight> sights; // by who looks (also each player's page, #504)
+    dnd::SightGrid sight;                      // what `seeAs` sees, this frame
     // Printing at 1-inch squares (#336).
     dnd::MapPrintOptions print;
     FilePicker printPicker;
@@ -452,13 +456,15 @@ int combatantDarkvision(const dnd::Combatant& c) {
     return m ? dnd::darkvisionFeet(m->senses) : 0;
 }
 
-// What `seeAs` sees (a token's name, or "#players" for all of theirs), worked out again only when something changed.
-const dnd::SightGrid& sightFor(MapViewState& s, const dnd::Encounter& e, int width, int height) {
-    std::string key = std::to_string(s.version) + "|" + s.seeAs + "|" + std::to_string(width) + "x" +
-                      std::to_string(height) + "|" + std::to_string(s.map.ambient);
+// What `who` sees (a token's name, or "#players" for all the party's), worked out again only when something changed.
+const dnd::SightGrid& sightFor(MapViewState& s, const dnd::Encounter& e, int width, int height,
+                               const std::string& who) {
+    std::string key = std::to_string(s.version) + "|" + std::to_string(width) + "x" + std::to_string(height) + "|" +
+                      std::to_string(s.map.ambient);
     for (const auto& c : e.combatants()) key += "|" + c.name + (c.isPlayer ? "*" : "");
-    if (key == s.sightKey) return s.sight;
-    s.sightKey = key;
+    MapViewState::CachedSight& cached = s.sights[who];
+    if (key == cached.key) return cached.grid;
+    cached.key = key;
     std::vector<dnd::SightViewer> viewers;
     std::vector<dnd::SightLight> carried;
     for (const auto& t : s.map.tokens) {
@@ -466,13 +472,13 @@ const dnd::SightGrid& sightFor(MapViewState& s, const dnd::Encounter& e, int wid
                                      [&](const dnd::Combatant& k) { return k.name == t.name; });
         if (it == e.combatants().end()) continue;
         if (!t.light.empty()) carried.push_back({t.col + 0.5, t.row + 0.5, t.lightBright, t.lightDim});
-        if (t.name == s.seeAs || (s.seeAs == "#players" && it->isPlayer))
+        if (t.name == who || (who == "#players" && (it->isPlayer || !it->companionOf.empty())))
             viewers.push_back({t.col + 0.5, t.row + 0.5, combatantDarkvision(*it)});
     }
     const auto [c0, r0] = s.map.cellAt(0, 0);
     const auto [c1, r1] = s.map.cellAt(width - 1, height - 1);
-    s.sight = dnd::computeSight(s.map, c0, r0, c1, r1, viewers, carried);
-    return s.sight;
+    cached.grid = dnd::computeSight(s.map, c0, r0, c1, r1, viewers, carried);
+    return cached.grid;
 }
 
 // The Sight popup (#503): line of sight on or off, the ambient light, and who the DM sees as.
@@ -708,6 +714,8 @@ const dnd::BattleMap* OpenBattleMap(int* width, int* height) {
     return open ? &s.map : nullptr;
 }
 
+const std::string kParty = "#players"; // every party token's sight
+
 bool MoveBattleMapToken(const std::string& name, int col, int row) {
     int width = 0, height = 0;
     if (!OpenBattleMap(&width, &height) || width <= 0) return false;
@@ -715,12 +723,48 @@ bool MoveBattleMapToken(const std::string& name, int col, int row) {
     dnd::MapToken* t = s.map.token(name);
     const auto [c0, r0] = s.map.cellAt(0, 0);
     const auto [c1, r1] = s.map.cellAt(width - 1, height - 1);
-    if (!t || col < c0 || col > c1 || row < r0 || row > r1 || !s.map.visible(col, row)) return false;
+    const bool seen = s.map.sight && sightFor(s, CurrentEncounter(), width, height, kParty).seenAt(col, row);
+    if (!t || col < c0 || col > c1 || row < r0 || row > r1 || !(seen || s.map.known(col, row))) return false;
     if (t->col == col && t->row == row) return true;
     t->col = col;
     t->row = row;
     saveMap(s);
     return true;
+}
+
+const dnd::SightGrid* BattleMapPartySight() {
+    int width = 0, height = 0;
+    if (!OpenBattleMap(&width, &height) || width <= 0) return nullptr;
+    MapViewState& s = state();
+    if (!s.map.sight) return nullptr;
+    const dnd::SightGrid& g = sightFor(s, CurrentEncounter(), width, height, kParty);
+    if (dnd::addExplored(s.map, g)) saveMap(s); // what the party sees stays on their maps
+    return &sightFor(s, CurrentEncounter(), width, height, kParty);
+}
+
+std::string BattleMapPlayerSightJson(const std::string& name) {
+    int width = 0, height = 0;
+    if (!BattleMapShown() || !OpenBattleMap(&width, &height) || width <= 0) return "";
+    MapViewState& s = state();
+    if (!s.map.sight || !s.map.token(name)) return "";
+    return dnd::playerMapSightJson(s.map, CurrentEncounter(), sightFor(s, CurrentEncounter(), width, height, name));
+}
+
+std::string ToggleBattleMapDoor(const std::string& name, double x, double y) {
+    if (!BattleMapShown() || !OpenBattleMap()) return "the battle map isn't shown";
+    MapViewState& s = state();
+    const dnd::MapToken* t = s.map.token(name);
+    if (!t) return "your token isn't on the map";
+    for (auto& d : s.map.doors) {
+        if (std::abs((d.x1 + d.x2) / 2 - x) > 0.01 || std::abs((d.y1 + d.y2) / 2 - y) > 0.01 || d.secret) continue;
+        if (dnd::distanceToSegment(t->col + 0.5, t->row + 0.5, d.x1, d.y1, d.x2, d.y2) > 1.01)
+            return "that door is too far from your token";
+        if (d.locked) return "that door is locked";
+        d.open = !d.open;
+        saveMap(s);
+        return "";
+    }
+    return "there's no door there";
 }
 
 void DrawBattleMap(dnd::Encounter& e) {
@@ -867,7 +911,7 @@ void DrawBattleMap(dnd::Encounter& e) {
     }
     // Line of sight (#503): as the picked token sees it, or the light shaded.
     if (s.map.sight && (!s.seeAs.empty() || s.shadeLight)) {
-        const dnd::SightGrid& g = sightFor(s, e, tex.width, tex.height);
+        const dnd::SightGrid& g = s.sight = sightFor(s, e, tex.width, tex.height, s.seeAs);
         for (int row = g.r0; row < g.r0 + g.rows; ++row)
             for (int col = g.c0; col < g.c0 + g.cols; ++col) {
                 ImU32 shade = 0;

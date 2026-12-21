@@ -76,6 +76,8 @@ document.addEventListener('wheel', e => {
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest || !e.target.closest('#jwrap')) return;
   e.preventDefault();
+  const door = e.target.closest('.door.near'); // a door next to your token (#504): open or close it
+  if (door) { mapDoor(+door.dataset.x, +door.dataset.y); return; }
   const tok = e.target.closest('.tok.mine');
   if (tok && !mapPointers.size) tokDrag = {id: e.pointerId, name: tok.dataset.name, el: tok, x: +tok.dataset.x, y: +tok.dataset.y};
   mapPointers.set(e.pointerId, mapLocal(e));
@@ -131,6 +133,23 @@ function dropToken(d, p) {
   send({op:'moveToken', col, row});
   own = keep;
 }
+// Line of sight (#504): your own token's view when the map has it on (sent with your sheet), else the party's.
+function mapSightFor(m) {
+  if (!m.sight) return null;
+  const own = mine().map(x => x.sheet.mapSight).find(s => s && s.map === m.name);
+  return own || m.sight;
+}
+function segDist(px, py, d) {
+  const dx = d[2] - d[0], dy = d[3] - d[1], l = dx * dx + dy * dy;
+  const k = l ? Math.max(0, Math.min(1, ((px - d[0]) * dx + (py - d[1]) * dy) / l)) : 0;
+  return Math.hypot(px - d[0] - k * dx, py - d[1] - k * dy);
+}
+function mapDoor(x, y) {
+  const keep = own;
+  own = true;
+  send({op:'door', x, y});
+  own = keep;
+}
 function tokenLabel(n) {
   const num = /\d+$/.exec(n);
   return n.charAt(0) + (num ? num[0] : n.length > 1 ? n.charAt(1) : '');
@@ -144,7 +163,33 @@ function battleMap(m) {
   for (let x = m.offsetX; x <= W; x += c) lines += 'M' + x + ' 0V' + H;
   for (let y = m.offsetY; y <= H; y += c) lines += 'M0 ' + y + 'H' + W;
   g += '<path d="' + lines + '" class="grid"/>';
-  if (m.fog) {
+  const sight = mapSightFor(m);
+  if (sight) { // explored but out of sight darker, darkvision grey, dim light shaded, the unknown solid
+    const known = new Set(m.revealed.map(p => p[0] + ',' + p[1]));
+    const c0 = Math.floor(-m.offsetX / c), r0 = Math.floor(-m.offsetY / c), c1 = Math.floor((W - 1 - m.offsetX) / c), r1 = Math.floor((H - 1 - m.offsetY) / c);
+    const paths = {fogc: '', fogd: '', fogdv: '', fogdim: ''};
+    for (let col = c0; col <= c1; col++)
+      for (let row = r0; row <= r1; row++) {
+        const inside = col >= sight.c0 && col < sight.c0 + sight.cols && row >= sight.r0;
+        const seen = inside ? sight.seen.charAt((row - sight.r0) * sight.cols + col - sight.c0) || '0' : '0';
+        const cls = seen === '0' ? (known.has(col + ',' + row) ? 'fogd' : 'fogc') : seen === '1' ? 'fogdv' : seen === '2' ? 'fogdim' : '';
+        if (!cls) continue;
+        const x = Math.max(0, m.offsetX + col * c), y = Math.max(0, m.offsetY + row * c);
+        paths[cls] += 'M' + x + ' ' + y + 'H' + Math.min(W, m.offsetX + (col + 1) * c) + 'V' + Math.min(H, m.offsetY + (row + 1) * c) + 'H' + x + 'Z';
+      }
+    for (const k in paths) if (paths[k]) g += '<path d="' + paths[k] + '" class="' + k + '"/>';
+    const P = (gx, gy) => (m.offsetX + gx * c) + ' ' + (m.offsetY + gy * c);
+    for (const w of m.walls || []) g += '<path d="M' + P(w[0], w[1]) + 'L' + P(w[2], w[3]) + '" class="wall"/>';
+    const mineTok = m.tokens.find(t => t.player && names.includes(t.name));
+    for (const d of m.doors || []) {
+      const near = mineTok && segDist(mineTok.col + .5, mineTok.row + .5, d) <= 1.01, mx = (d[0] + d[2]) / 2, my = (d[1] + d[3]) / 2;
+      g += '<g class="door' + (d[4] ? ' open' : '') + (near ? ' near' : '') + '" data-x="' + mx + '" data-y="' + my + '"><title>' +
+        (near ? (d[4] ? 'Close the door' : 'Open the door') : 'A door: stand next to it to open or close it') + '</title>' +
+        '<path d="M' + P(d[0], d[1]) + 'L' + P(d[2], d[3]) + '" class="hit"/>' +
+        (d[4] ? '<circle cx="' + (m.offsetX + d[0] * c) + '" cy="' + (m.offsetY + d[1] * c) + '" r="' + c * .08 + '"/><circle cx="' + (m.offsetX + d[2] * c) + '" cy="' + (m.offsetY + d[3] * c) + '" r="' + c * .08 + '"/>'
+              : '<path d="M' + P(d[0], d[1]) + 'L' + P(d[2], d[3]) + '" class="leaf" stroke-width="' + c * .16 + '"/><path d="M' + P(d[0], d[1]) + 'L' + P(d[2], d[3]) + '" class="core" stroke-width="' + c * .06 + '"/>') + '</g>';
+    }
+  } else if (m.fog) {
     const open = new Set(m.revealed.map(p => p[0] + ',' + p[1]));
     const c0 = Math.floor(-m.offsetX / c), r0 = Math.floor(-m.offsetY / c), c1 = Math.floor((W - 1 - m.offsetX) / c), r1 = Math.floor((H - 1 - m.offsetY) / c);
     let fog = '';
@@ -157,7 +202,8 @@ function battleMap(m) {
     if (fog) g += '<path d="' + fog + '" class="fogc"/>';
   }
   const ring = ['var(--ok)', 'color-mix(in srgb, var(--ok), var(--warn))', 'var(--warn)', 'var(--bad)', 'var(--muted)'];
-  for (const t of m.tokens) {
+  const others = sight && sight.tokens ? sight.tokens : [];
+  for (const t of m.tokens.concat(others)) {
     const x = m.offsetX + (t.col + .5) * c, y = m.offsetY + (t.row + .5) * c, r = c * .42, own = t.player && names.includes(t.name);
     g += '<g class="tok' + (own ? ' mine' : '') + '" data-name="' + esc(t.name) + '" data-x="' + x + '" data-y="' + y + '"' + (t.down ? ' opacity=".4"' : '') + '>' +
       '<title>' + esc(t.name + (t.health ? ': ' + t.health : '') + (own ? ' (drag to move)' : '')) + '</title>' +
@@ -170,7 +216,7 @@ function battleMap(m) {
   return '<h2>' + esc(m.name || 'Battle map') + '</h2><div class="jwrap bwrap" id="jwrap" style="max-width:' + W + 'px"><div class="jmap" id="jmap" style="' + mapStyle() + '">' +
     '<svg id="board" class="board" viewBox="0 0 ' + W + ' ' + H + '">' + g + '</svg></div></div>' +
     '<div class="jtools"><button onclick="mapZoomBy(1.5)" title="Zoom in">+</button><button onclick="mapZoomBy(1/1.5)" title="Zoom out">&minus;</button><button onclick="mapFit()">Fit</button></div>' +
-    (m.tokens.some(t => t.player && names.includes(t.name)) ? '<p class="muted small">Drag your token to move it.</p><div id="error" class="small"></div>' : '');
+    (m.tokens.some(t => t.player && names.includes(t.name)) ? '<p class="muted small">Drag your token to move it.' + (m.doors && m.doors.length ? ' Tap a door next to it to open or close it.' : '') + '</p><div id="error" class="small"></div>' : '');
 }
 
 function table() {

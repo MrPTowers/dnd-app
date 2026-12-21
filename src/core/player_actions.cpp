@@ -17,6 +17,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <ctime>
 #include <filesystem>
 #include <functional>
@@ -908,6 +909,13 @@ PlayerActionResult applyAction(Character& c, const std::string& body) {
         if (!readNumber(j, "row", n) || n < -1000 || n > 100000) return PlayerActionResult{};
         r.changed = false;
         r.moveToken = std::make_pair(col, n);
+    } else if (op == "door" && j.contains("x") && j["x"].is_number() && j.contains("y") && j["y"].is_number()) {
+        // A battle map door next to the character's token (#504): the DM's app checks it; the sheet doesn't change.
+        const double x = j["x"].get<double>(), y = j["y"].get<double>();
+        if (!std::isfinite(x) || !std::isfinite(y) || std::abs(x) > 100000 || std::abs(y) > 100000)
+            return PlayerActionResult{};
+        r.changed = false;
+        r.door = std::make_pair(x, y);
     } else if (op == "companionHp" && validIndex(j, c.companions.size(), i) && readNumber(j, "hp", n)) {
         auto& m = c.companions[i];
         m.hp = std::clamp(n, 0, m.maxHp);

@@ -93,7 +93,8 @@ struct PlayerActionResult {
     bool rollHeals = false;             // hit dice on a short rest: the total heals the character
     std::string snapshotLabel;          // save a snapshot of the character with this label ("" = no)
     bool snapshotManage = false;        // ... taken before a Manage character change (CharacterSnapshot::manage)
-    std::optional<std::pair<int, int>> moveToken; // move the character's battle map token to this cell
+    std::optional<std::pair<int, int>> moveToken;  // move the character's battle map token to this cell
+    std::optional<std::pair<double, double>> door; // open or close the battle map door with its middle here (#504)
 };
 
 // Actions the app refused, kept a while per player link so their page can say so (#380). The id is the time it

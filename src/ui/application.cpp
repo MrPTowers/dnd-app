@@ -652,7 +652,13 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "sheet-look") SheetLookToOpen() = true;
     if (options.show == "timeline") RequestWorldTimeline();
     if (options.show.rfind("battlemap:", 0) == 0) {
-        const std::string rest = options.show.substr(10);
+        std::string rest = options.show.substr(10);
+        // "...+playerview": the map shown to players too, with the Player View open (#504).
+        if (const auto plus = rest.rfind("+playerview"); plus != std::string::npos && plus + 11 == rest.size()) {
+            rest.resize(plus);
+            BattleMapShown() = true;
+            PlayerViewOpen() = true;
+        }
         const auto colon = rest.find(':');
         ShowBattleMap(rest.substr(0, colon), colon == std::string::npos ? "" : rest.substr(colon + 1));
     }

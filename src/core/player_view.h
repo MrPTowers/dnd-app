@@ -5,6 +5,7 @@
 
 #include "core/battle_map.h"
 #include "core/encounter.h"
+#include "core/sight.h"
 
 #include <string>
 #include <vector>
@@ -60,8 +61,22 @@ struct PlayerBattleMap {
     bool fog = false;
     std::vector<std::pair<int, int>> revealed; // with fog: the revealed cells on the image
     std::vector<PlayerMapToken> tokens;
+    // Line of sight (#504): `revealed` is then what the party knows (explored), `seen` what its tokens see now (one
+    // digit per cell from c0, r0, `cols` a row: SeenLevel), and the doors (never secret ones) and walls next to
+    // known cells, so players can open doors and a plain board shows the walls.
+    bool sight = false;
+    int c0 = 0, r0 = 0, cols = 0;
+    std::string seen;
+    std::vector<MapDoor> doors;
+    std::vector<MapWall> walls;
+    bool seenAt(int col, int row) const;
 };
-PlayerBattleMap buildPlayerBattleMap(const BattleMap& map, const Encounter& encounter, int width, int height);
+// `partySight`: what every party token sees, when the map has line of sight on (else null).
+PlayerBattleMap buildPlayerBattleMap(const BattleMap& map, const Encounter& encounter, int width, int height,
+                                     const SightGrid* partySight = nullptr);
+// One player's own view of a map with line of sight (#504), sent with their sheet only:
+// {"map":name,"c0","r0","cols","seen":"0123...","tokens":[the others they see]}.
+std::string playerMapSightJson(const BattleMap& map, const Encounter& encounter, const SightGrid& own);
 
 struct PlayerView {
     bool combat = false; // an encounter is running

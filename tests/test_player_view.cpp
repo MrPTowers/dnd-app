@@ -164,3 +164,50 @@ TEST(player_view_battle_map) {
     view.journeyShown = true; // the journey comes first
     CHECK(dnd::playerViewJson(view, "").find("\"battleMap\":null") != std::string::npos);
 }
+
+TEST(player_view_battle_map_sight) {
+    // A 10 x 4 map split at x = 5 by a wall with a closed door, a secret door and an unlocked one; dark.
+    dnd::Encounter e;
+    dnd::Combatant hero;
+    hero.name = "Elara";
+    hero.isPlayer = true;
+    hero.hp = hero.maxHp = 10;
+    dnd::Combatant orc = hero;
+    orc.name = "Orc";
+    orc.isPlayer = false;
+    dnd::Combatant bat = orc;
+    bat.name = "Bat";
+    for (const auto& c : {hero, orc, bat}) e.add(c);
+    dnd::BattleMap map;
+    map.name = "Keep";
+    map.image = "keep.png";
+    map.cell = 10;
+    map.sight = true;
+    map.walls = {{5, 0, 5, 1}, {5, 2, 5, 4}};
+    map.doors = {{5, 1, 5, 2, false, false, false}, {9, 0, 10, 0, false, false, true}};
+    map.tokens = {{"Elara", 1, 1, "", 0, 0}, {"Orc", 3, 2, "", 0, 0}, {"Bat", 7, 1, "", 0, 0}};
+    const auto [c0, r0] = map.cellAt(0, 0);
+    const auto [c1, r1] = map.cellAt(99, 39);
+    const dnd::SightGrid party = dnd::computeSight(map, c0, r0, c1, r1, {{1.5, 1.5, 0}}, {});
+    CHECK(dnd::addExplored(map, party) && !dnd::addExplored(map, party));
+    const auto m = dnd::buildPlayerBattleMap(map, e, 100, 40, &party);
+    CHECK(m.sight && m.fog && m.cols == 10 && m.seen.size() == 40);
+    CHECK(m.seenAt(3, 2) && !m.seenAt(7, 1));
+    CHECK(m.revealed.size() == 20);                           // the left room, explored
+    CHECK(m.tokens.size() == 2 && m.tokens[1].name == "Orc"); // the bat is behind the door
+    CHECK(m.doors.size() == 1);                               // never the secret one
+    // The shared state carries only the party's tokens; the player's own view brings the orc.
+    dnd::PlayerView view = dnd::buildPlayerView(e);
+    view.battleMapShown = true;
+    view.battleMap = m;
+    const std::string shared = dnd::playerViewJson(view, "", "");
+    CHECK(shared.find("\"col\":3") == std::string::npos && shared.find("\"sight\":{") != std::string::npos);
+    CHECK(shared.find("\"walls\":[[5.0,0.0,5.0,1.0]") != std::string::npos); // a plain board shows walls
+    CHECK(dnd::playerViewJson(view, "", "map.png").find("\"walls\":[]") != std::string::npos);
+    const std::string own = dnd::playerMapSightJson(map, e, party);
+    CHECK(own.find("\"Orc\"") != std::string::npos && own.find("\"Bat\"") == std::string::npos);
+    // Without line of sight, nothing changes.
+    map.sight = false;
+    const auto plain = dnd::buildPlayerBattleMap(map, e, 100, 40, &party);
+    CHECK(!plain.sight && plain.tokens.size() == 3 && plain.revealed.empty());
+}

@@ -24,7 +24,7 @@ window.addEventListener('resize', () => requestAnimationFrame(fitTitles));
 
 // Changes made while the DM's app can't be reached wait on this device and go out in order once it's back (#457).
 // Rolls (and the other live actions) need the app there, so they stay off.
-const LIVE_OPS = new Set(['roll', 'initiative', 'hitDice', 'moveToken', 'whisper', 'lookUpload', 'buildDraft', 'buildSubmit']);
+const LIVE_OPS = new Set(['roll', 'initiative', 'hitDice', 'moveToken', 'door', 'whisper', 'lookUpload', 'buildDraft', 'buildSubmit']);
 const QUEUE_KEY = 'queue:' + location.pathname;
 let queued = [];
 try { queued = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]') || []; } catch (e) {}
