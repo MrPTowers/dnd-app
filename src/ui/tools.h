@@ -302,6 +302,9 @@ bool MoveBattleMapToken(const std::string& name, int col, int row);
 const dnd::SightGrid* BattleMapPartySight();
 std::string BattleMapPlayerSightJson(const std::string& name);
 std::string ToggleBattleMapDoor(const std::string& name, double x, double y);
+// The open generated map as a reference for the DM's Symbiote (#510): {name, v, w, h, rooms: [{n, name, key, x, y}]}
+// (x, y as a fraction of the picture), or null; it also hands the Symbiote link the picture when it changes.
+nlohmann::json BattleMapSymbioteReference();
 // The Encounter page's battle map view with the saved map `name` open, and a tool picked ("walls", "fog"...; for
 // screenshots, --show battlemap:<name>[:<tool>[@<see as>]]).
 void ShowBattleMap(const std::string& name, const std::string& tool = "");

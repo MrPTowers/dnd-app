@@ -531,6 +531,7 @@ void RegisterTaleSpireFollow() {
             s.encounter.setDeathSaves(c->id, event.value("successes", 0), event.value("failures", 0));
     });
     AddSymbioteState("creature", [] { return creatureJson(state()); });
+    AddSymbioteState("mapRef", [] { return BattleMapSymbioteReference(); }); // the open generated map (#510)
     AddSymbioteState("conditionNames", [] { return dnd::kConditionNames; });
     AddSymbioteState("monsterSearch", [] {
         const std::string& query = state().symbioteQuery;

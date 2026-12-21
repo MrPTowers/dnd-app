@@ -124,6 +124,28 @@ std::string battleMapPdf(const BattleMap& map, int imageWidth, int imageHeight, 
             pdf.text(x + (tw - lw) / 2, yy + th / 2 + size * 0.1, label, size, true);
         }
 
+    // The room key (#510), after the assembly sheet.
+    if (options.roomKey && !options.rooms.empty()) {
+        pdf.newPage();
+        pdf.text(m, m + 14, name + ": room key", 16, true);
+        double ky = m + 36;
+        for (const auto& room : options.rooms) {
+            const std::string head = room.number + (room.name.empty() ? "" : ". " + room.name);
+            const auto lines = PdfDocument::wrap(room.key.empty() ? "(empty)" : room.key, 9.5, pw - 2 * m - 24);
+            if (ky + 14 + lines.size() * 12.5 > ph - m) {
+                pdf.newPage();
+                ky = m + 14;
+            }
+            pdf.text(m, ky, head, 10.5, true);
+            ky += 14;
+            for (const auto& line : lines) {
+                pdf.text(m + 12, ky, line, 9.5, false, room.key.empty() ? 0.5 : 0.15);
+                ky += 12.5;
+            }
+            ky += 6;
+        }
+    }
+
     // The pages. Each one centres its squares on the paper.
     const double tw = l.tileCols * kInch, th = l.tileRows * kInch;
     const double x0 = (pw - tw) / 2, y0 = (ph - th) / 2;
@@ -147,6 +169,19 @@ std::string battleMapPdf(const BattleMap& map, int imageWidth, int imageHeight, 
                     if (j >= topIn - 1e-9 && j <= bottom + 1e-9)
                         pdf.line(x0 + left * kInch, y0 + j * kInch, x0 + right * kInch, y0 + j * kInch, 0.5, 0.15);
             }
+            // Room numbers (#510): a white box with the number, where it falls on this page.
+            if (options.roomNumbers)
+                for (const auto& room : options.rooms) {
+                    const double ix = map.offsetX / map.cell + room.x - mapX,
+                                 iy = map.offsetY / map.cell + room.y - mapY;
+                    if (ix < left || ix > right || iy < topIn || iy > bottom) continue;
+                    const double size = 13, lw = PdfDocument::textWidth(room.number, size, true);
+                    const double bw = std::max(lw + 8, 20.0), bh = 18;
+                    const double bx = x0 + ix * kInch - bw / 2, by = y0 + iy * kInch - bh / 2;
+                    pdf.fill(bx, by, bw, bh, 1);
+                    pdf.box(bx, by, bw, bh, 1.2, 0);
+                    pdf.text(bx + (bw - lw) / 2, by + bh / 2 + size * 0.35, room.number, size, true);
+                }
             // Crop marks: short lines in the margin, in line with the page's cut edges.
             if (options.cropMarks) {
                 const double gap = 4, len = std::min(18.0, std::min(x0, y0) - gap - 2);
