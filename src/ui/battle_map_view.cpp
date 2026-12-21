@@ -7,6 +7,7 @@
 #include "core/campaign.h" // safeNoteName
 #include "core/character.h"
 #include "core/encounter.h"
+#include "core/map_generator.h"
 #include "core/sight.h"
 #include "core/storage.h"
 #include "core/text.h"
@@ -29,6 +30,8 @@
 #include <cmath>
 #include <filesystem>
 #include <memory>
+#include <optional>
+#include <random>
 
 namespace MyApp {
 
@@ -85,6 +88,17 @@ struct MapViewState {
     };
     std::map<std::string, CachedSight> sights; // by who looks (also each player's page, #504)
     dnd::SightGrid sight;                      // what `seeAs` sees, this frame
+    // The generator (#505): its dialog's choices and preview, and the open map's generated data (room numbers).
+    bool genAsk = false;
+    bool fitRequest = false; // a map just opened: fit a picture bigger than the canvas (#505)
+    std::uint32_t genSeedRequest = 0;
+    bool genCreate = false;
+    dnd::GenOptions gen;
+    int genSize = 1; // Small, Medium, Large, Custom
+    std::string genKey;
+    dnd::GeneratedMap genPreview;
+    int genParsedVersion = -1;
+    std::optional<dnd::GeneratedMap> genParsed;
     // Printing at 1-inch squares (#336).
     dnd::MapPrintOptions print;
     FilePicker printPicker;
@@ -124,8 +138,10 @@ void openMap(MapViewState& s, const std::string& name) {
     s.map = *map;
     s.map.name = name;
     s.loaded = true;
+    ++s.version;
     s.zoom = 1.0f;
     s.pan = {0, 0};
+    s.fitRequest = true;
 }
 
 // Puts the map away (#371): it stays in the list; players stop seeing it.
@@ -379,6 +395,167 @@ void newMapFromFile(MapViewState& s, const std::string& file) {
     }
 }
 
+// The generator (#505) ------------------------------------------------------------------------------------------
+
+constexpr int kGeneratedPx = 70; // pixels a square in a generated map's picture
+
+std::uint32_t freshSeed() {
+    static std::random_device device;
+    return device() % 999999 + 1;
+}
+
+// A generated map drawn small: floor, walls, doors (locked red, secret violet) and room numbers.
+void drawGeneratedPreview(const dnd::GeneratedMap& m, float width, float height) {
+    const ImVec2 o = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(width, height));
+    if (m.width <= 0 || m.height <= 0) return;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const float k = std::min(width / m.width, height / m.height);
+    const ImVec2 at(o.x + (width - k * m.width) / 2, o.y + (height - k * m.height) / 2);
+    const auto P = [&](double x, double y) {
+        return ImVec2(at.x + static_cast<float>(x) * k, at.y + static_cast<float>(y) * k);
+    };
+    dl->AddRectFilled(P(0, 0), P(m.width, m.height), IM_COL32(43, 38, 32, 255));
+    for (int y = 0; y < m.height; ++y)
+        for (int x = 0; x < m.width; ++x)
+            if (m.tile(x, y) == dnd::kFloor) dl->AddRectFilled(P(x, y), P(x + 1, y + 1), IM_COL32(227, 214, 184, 255));
+    const float t = std::max(1.0f, k * 0.18f);
+    for (const auto& w : m.walls) dl->AddLine(P(w.x1, w.y1), P(w.x2, w.y2), IM_COL32(28, 23, 18, 255), t);
+    for (const auto& d : m.doors)
+        dl->AddLine(P(d.x1, d.y1), P(d.x2, d.y2),
+                    d.secret   ? IM_COL32(170, 110, 230, 255)
+                    : d.locked ? IM_COL32(220, 70, 60, 255)
+                               : IM_COL32(200, 140, 60, 255),
+                    t * 1.6f);
+    if (k >= 5)
+        for (std::size_t i = 0; i < m.rooms.size(); ++i) {
+            const std::string n = std::to_string(i + 1);
+            const ImVec2 size = ImGui::CalcTextSize(n.c_str());
+            const ImVec2 c = P(m.rooms[i].labelX, m.rooms[i].labelY);
+            dl->AddText(ImVec2(c.x - size.x / 2, c.y - size.y / 2), IM_COL32(90, 50, 20, 255), n.c_str());
+        }
+}
+
+// Saves the previewed map: its picture under "DnD Toolbox/Maps", the battle map with its walls, doors and data.
+void createGenerated(MapViewState& s) {
+    const dnd::GeneratedMap& g = s.genPreview;
+    std::string name = dnd::trim(s.newName);
+    if (name.empty()) {
+        std::string type = dnd::mapTypeName(g.options.type);
+        type = type.substr(0, type.find(" /"));
+        name = type + " " + std::to_string(g.options.seed);
+    }
+    name = dnd::safeNoteName(name);
+    const std::string base = name;
+    for (int n = 2; std::find(s.names.begin(), s.names.end(), name) != s.names.end(); ++n)
+        name = base + " " + std::to_string(n);
+    const std::string folder = campaigns().campaign->dataDir() + "/Maps";
+    std::error_code ec;
+    fs::create_directories(fs::u8path(folder), ec);
+    const std::string image = folder + "/" + name + ".png";
+    const std::string png =
+        dnd::encodePng(dnd::renderGeneratedMap(g, kGeneratedPx), g.width * kGeneratedPx, g.height * kGeneratedPx);
+    std::string error;
+    if (png.empty() || !dnd::writeFileAtomic(image, png, &error)) {
+        Toast("Couldn't save the map's picture" + (error.empty() ? std::string() : ": " + error), ToastKind::Error);
+        return;
+    }
+    s.map = {};
+    s.map.name = name;
+    s.map.image = image;
+    s.map.cell = kGeneratedPx;
+    s.map.walls = g.walls;
+    s.map.doors = g.doors;
+    s.map.generated = dnd::generatedMapJson(g);
+    s.map.sight = true; // players see what their tokens see; dungeons are dark
+    s.map.ambient = g.options.type == dnd::MapType::Dungeon ? 2 : 0;
+    s.loaded = true;
+    s.newName.clear();
+    s.tool = Tool::Move;
+    s.zoom = 1.0f;
+    s.pan = {0, 0};
+    s.fitRequest = true;
+    saveMap(s);
+    refreshList(s);
+    Toast("Made " + name + ": " + std::to_string(g.rooms.size()) + " rooms, " + std::to_string(g.doors.size()) +
+              " doors",
+          ToastKind::Success);
+}
+
+// Generate...: a type, a size and a seed, with a preview, then Create.
+void drawGenerateDialog(MapViewState& s) {
+    if (std::exchange(s.genAsk, false)) {
+        ImGui::OpenPopup("Generate a battle map");
+        s.gen.seed = s.genSeedRequest ? std::exchange(s.genSeedRequest, 0u) : freshSeed();
+    }
+    const float em = ImGui::GetFontSize();
+    ImGui::SetNextWindowSize(ImVec2(em * 30, 0), ImGuiCond_Always);
+    if (!ImGui::BeginPopupModal("Generate a battle map", nullptr,
+                                ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    const Palette& p = palette();
+    ImGui::TextColored(p.textMuted, "Type");
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##gentype", dnd::mapTypeName(s.gen.type))) {
+        for (int i = 0; i < dnd::kMapTypeCount; ++i) {
+            const auto type = static_cast<dnd::MapType>(i);
+            if (ui::Selectable(dnd::mapTypeName(type), s.gen.type == type)) s.gen.type = type;
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::TextColored(p.textMuted, "Size");
+    static const char* const kSizes[] = {"Small", "Medium", "Large", "Custom"};
+    if (ui::SegmentedControl("##gensize", kSizes, 4, &s.genSize, -FLT_MIN) && s.genSize < 3) {
+        s.gen.width = dnd::kMapSizes[s.genSize].width;
+        s.gen.height = dnd::kMapSizes[s.genSize].height;
+        s.gen.rooms = dnd::kMapSizes[s.genSize].rooms;
+    }
+    if (s.genSize == 3) {
+        const float field = em * 8;
+        ImGui::SetNextItemWidth(field);
+        if (ui::InputInt("Width", &s.gen.width))
+            s.gen.width = std::clamp(s.gen.width, dnd::kMapMinSide, dnd::kMapMaxSide);
+        ui::FlowSameLine(field + ImGui::CalcTextSize("Height").x + em);
+        ImGui::SetNextItemWidth(field);
+        if (ui::InputInt("Height", &s.gen.height))
+            s.gen.height = std::clamp(s.gen.height, dnd::kMapMinSide, dnd::kMapMaxSide);
+        ui::FlowSameLine(field + ImGui::CalcTextSize("Rooms").x + em);
+        ImGui::SetNextItemWidth(field);
+        if (ui::InputInt("Rooms", &s.gen.rooms)) s.gen.rooms = std::clamp(s.gen.rooms, 1, dnd::kMapMaxRooms);
+    } else {
+        ui::WrapText(p.textMuted, std::to_string(s.gen.width) + " x " + std::to_string(s.gen.height) +
+                                      " squares, about " + std::to_string(s.gen.rooms) + " rooms");
+    }
+    ImGui::TextColored(p.textMuted, "Seed");
+    int seed = static_cast<int>(s.gen.seed);
+    ImGui::SetNextItemWidth(em * 9);
+    if (ui::InputInt("##genseed", &seed)) s.gen.seed = static_cast<std::uint32_t>(std::clamp(seed, 1, 999999));
+    ImGui::SameLine();
+    if (ui::Button(ICON_FA_DICE "  Reroll")) s.gen.seed = freshSeed();
+    ui::Tooltip("A new seed: the same seed, type and size always make the same map");
+    const std::string key = std::to_string(static_cast<int>(s.gen.type)) + "|" + std::to_string(s.gen.seed) + "|" +
+                            std::to_string(s.gen.width) + "x" + std::to_string(s.gen.height) + "|" +
+                            std::to_string(s.gen.rooms);
+    if (key != s.genKey) {
+        s.genKey = key;
+        s.genPreview = dnd::generateMap(s.gen);
+    }
+    ImGui::Spacing();
+    drawGeneratedPreview(s.genPreview, ImGui::GetContentRegionAvail().x, em * 18);
+    ui::WrapText(p.textMuted, std::to_string(s.genPreview.rooms.size()) + " rooms, " +
+                                  std::to_string(s.genPreview.doors.size()) +
+                                  " doors (red locked, violet secret). Room 1 is the way in. It opens with line of "
+                                  "sight on" +
+                                  (s.gen.type == dnd::MapType::Dungeon ? " and in the dark." : "."));
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::InputTextWithHint("##genname", "Name (or the type and seed)", &s.newName);
+    if (ui::DialogButtons("Create") || std::exchange(s.genCreate, false)) {
+        createGenerated(s);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
 // Print at 1-inch squares (#336): paper, margin and crop marks, how many pages that makes, then a PDF.
 void drawPrintPopup(MapViewState& s) {
     const Palette& p = palette();
@@ -581,6 +758,10 @@ void drawToolbar(MapViewState& s) {
                 "Dungeondraft or Ink and Torch, .uvtt), which brings its grid, walls, doors and lights along. Without "
                 "a name, the map takes the file's.");
     if (std::string file; s.picker.done(file) && !file.empty()) newMapFromFile(s, file);
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_WAND_MAGIC_SPARKLES "  Generate..."));
+    if (ui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Generate...")) s.genAsk = true;
+    ui::Tooltip("A new map from a seed: a dungeon and more, with walls, doors and numbered rooms");
+    drawGenerateDialog(s);
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Ink and Torch"));
     if (ui::Button(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Ink and Torch")) OpenExternal("https://inkandtorch.com");
     ui::Tooltip("Opens inkandtorch.com, a free battle map generator. Download a map there as .dd2vtt, then bring it in "
@@ -699,6 +880,14 @@ void drawToolbar(MapViewState& s) {
 } // namespace
 
 void RequestBattleMapOpen(const std::string& name, const std::string& tool) {
+    // "generate[:<seed>]" opens the generator (#505) instead, with that seed for screenshots.
+    if (name == "generate") {
+        state().genAsk = true;
+        state().genSeedRequest = tool.empty() ? 0u : static_cast<std::uint32_t>(std::atoi(tool.c_str()));
+        state().genCreate = tool.find("+create") != std::string::npos; // and press Create
+
+        return;
+    }
     state().openRequest = name;
     state().toolRequest = tool;
 }
@@ -863,6 +1052,10 @@ void DrawBattleMap(dnd::Encounter& e) {
     const ImVec2 size = ImGui::GetContentRegionAvail();
     ImGui::InvisibleButton("##map", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     const bool hovered = ImGui::IsItemHovered();
+    if (std::exchange(s.fitRequest, false) && tex.valid() && size.x > 0 && size.y > 0) {
+        s.zoom = std::clamp(std::min({1.0f, size.x / tex.width, size.y / tex.height}), 0.2f, 1.0f);
+        s.pan = {(size.x - tex.width * s.zoom) / 2, (size.y - tex.height * s.zoom) / 2};
+    }
     // Pan with the right mouse, zoom with the wheel (around the cursor).
     if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Right)) {
         s.pan.x += ImGui::GetIO().MouseDelta.x;
@@ -935,6 +1128,24 @@ void DrawBattleMap(dnd::Encounter& e) {
             }
     }
     drawWallsOverlay(dl, s, toScreen, s.tool == Tool::Walls);
+    // A generated map's room numbers (#505), for the DM only (the picture players see has none).
+    if (!s.map.generated.empty()) {
+        if (s.genParsedVersion != s.version) {
+            s.genParsedVersion = s.version;
+            s.genParsed = dnd::generatedMapFromJson(s.map.generated);
+        }
+        if (s.genParsed)
+            for (std::size_t i = 0; i < s.genParsed->rooms.size(); ++i) {
+                const auto& r = s.genParsed->rooms[i];
+                const auto [px, py] = s.map.toPixels(r.labelX, r.labelY);
+                const ImVec2 at = toScreen(px, py);
+                const std::string n = std::to_string(i + 1);
+                const ImVec2 size = ImGui::CalcTextSize(n.c_str());
+                const float radius = std::max(size.x, size.y) * 0.5f + 4;
+                dl->AddCircleFilled(at, radius, IM_COL32(120, 40, 30, 230));
+                dl->AddText(ImVec2(at.x - size.x / 2, at.y - size.y / 2), IM_COL32(255, 245, 225, 255), n.c_str());
+            }
+    }
     const int activeIndex = e.activeIndex();
     const int activeId = e.started() && activeIndex >= 0 && activeIndex < static_cast<int>(e.combatants().size())
                              ? e.combatants()[static_cast<std::size_t>(activeIndex)].id

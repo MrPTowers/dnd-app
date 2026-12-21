@@ -1,9 +1,11 @@
 #include "core/pdf.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
+#include <vector>
 
 // stb's zlib compressor for pictures (static: the app has its own copy of stb_image_write).
 #define STB_IMAGE_WRITE_STATIC
@@ -224,6 +226,17 @@ std::string PdfDocument::bytes() const {
     }
     out += "trailer\n<< /Size " + std::to_string(objects.size() + 1) + " /Root 1 0 R >>\nstartxref\n" +
            std::to_string(xref) + "\n%%EOF\n";
+    return out;
+}
+
+// For the battle map generator (core/map_generator.h): stb's PNG writer lives here.
+std::string encodePng(const std::vector<std::uint8_t>& rgba, int width, int height) {
+    if (width <= 0 || height <= 0 || rgba.size() < static_cast<std::size_t>(width) * height * 4) return "";
+    int length = 0;
+    unsigned char* png = stbi_write_png_to_mem(rgba.data(), width * 4, width, height, 4, &length);
+    if (!png) return "";
+    std::string out(reinterpret_cast<const char*>(png), static_cast<std::size_t>(length));
+    STBIW_FREE(png);
     return out;
 }
 

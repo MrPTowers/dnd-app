@@ -65,6 +65,8 @@ struct BattleMap {
     int ambient = 0; // 0 bright (daylight), 1 dim, 2 dark
     // What the party has seen (#504): it stays on players' maps, darker when out of sight.
     std::set<std::pair<int, int>> explored;
+    // A generated map's data (#505, core/map_generator.h, as JSON): "" for a picture brought in.
+    std::string generated;
     // Whether players know a cell: with line of sight, explored or revealed by the DM; else not under the fog.
     bool known(int col, int row) const {
         return sight ? explored.count({col, row}) > 0 || revealed.count({col, row}) > 0 : visible(col, row);

@@ -6,6 +6,17 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.
 
+- **Battle map: a seeded map generator, starting with dungeons (#505).** **Generate...** beside *From a file...* opens it:
+  - **Choose** a type, a size (Small 20 x 20 squares with about 6 rooms, Medium 35 x 35 with 12, Large 50 x 50 with 20, or Custom up to 100 x 100 and 60 rooms) and a seed (**Reroll** for a new one). A preview shows the map before you make it.
+  - **The same seed always gives the same map**, on any computer.
+  - **Dungeons** have rectangular rooms joined by corridors, with a few loops. Most ways into a room have a door. Some are open archways, some doors are locked, and a few on the loops are secret. Room 1 is the way in, at the bottom, and the other rooms are numbered outward from it.
+  - **The map is kept as data** (its cells, rooms, doors and openings), so later steps can edit and redraw it. Its picture is saved under *DnD Toolbox/Maps*, with walls and doors ready for line of sight.
+  - **New maps open** with line of sight on, in the dark for a dungeon. Change either from *Sight...*.
+  - **Room numbers** show on your map only, never in the picture players see.
+  - **Doors:** the picture leaves doorways open, so the Player View and player pages now always draw doors, open or shut, even with line of sight off. Secret doors are never drawn and look like wall in the picture.
+  - **Opening a map** whose picture is bigger than the map area now fits it to the area.
+  - The other types follow in #506. For screenshots, `--show battlemap:generate[:<seed>]` opens the generator.
+
 - **Battle map: players see what their tokens see (#504).** When a map has line of sight on and is shown to players:
   - **Each player's page** shows what their own token sees. Monsters out of their sight aren't sent to their page at all. The table screen (Player View) and the shared read-only page show what any party token sees.
   - **Explored areas stay** on players' maps, drawn darker once out of sight. Squares no one has seen are solid black. Grey marks what only darkvision shows, and a light shade marks dim light. Cells the DM reveals with the Fog brush count as explored too.

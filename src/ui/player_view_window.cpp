@@ -343,17 +343,6 @@ void drawBattleMap(const dnd::PlayerView& view, float scale) {
                                          at(0, std::min<double>(m.height, y + c)).y + 0.5f),
                                   shade);
             }
-        for (const auto& d : m.doors) { // drawn doors (the picture may not show them)
-            const ImVec2 a = at(m.offsetX + d.x1 * c, m.offsetY + d.y1 * c),
-                         b = at(m.offsetX + d.x2 * c, m.offsetY + d.y2 * c);
-            if (d.open) {
-                dl->AddCircleFilled(a, static_cast<float>(c * 0.08) * k, IM_COL32(230, 200, 140, 255));
-                dl->AddCircleFilled(b, static_cast<float>(c * 0.08) * k, IM_COL32(230, 200, 140, 255));
-            } else {
-                dl->AddLine(a, b, IM_COL32(30, 22, 14, 255), static_cast<float>(c * 0.16) * k);
-                dl->AddLine(a, b, IM_COL32(230, 200, 140, 255), static_cast<float>(c * 0.06) * k);
-            }
-        }
     } else if (m.fog) { // solid: players see only the revealed cells
         dnd::BattleMap grid;
         grid.cell = c;
@@ -373,6 +362,17 @@ void drawBattleMap(const dnd::PlayerView& view, float scale) {
                                          at(0, std::min<double>(m.height, y + c)).y + 0.5f),
                                   fog);
             }
+    }
+    for (const auto& d : m.doors) { // drawn doors (the picture may not show them)
+        const ImVec2 a = at(m.offsetX + d.x1 * c, m.offsetY + d.y1 * c),
+                     b = at(m.offsetX + d.x2 * c, m.offsetY + d.y2 * c);
+        if (d.open) {
+            dl->AddCircleFilled(a, static_cast<float>(c * 0.08) * k, IM_COL32(230, 200, 140, 255));
+            dl->AddCircleFilled(b, static_cast<float>(c * 0.08) * k, IM_COL32(230, 200, 140, 255));
+        } else {
+            dl->AddLine(a, b, IM_COL32(30, 22, 14, 255), static_cast<float>(c * 0.16) * k);
+            dl->AddLine(a, b, IM_COL32(230, 200, 140, 255), static_cast<float>(c * 0.06) * k);
+        }
     }
     for (const auto& t : m.tokens) {
         const ImVec2 centre = at(m.offsetX + (t.col + 0.5) * c, m.offsetY + (t.row + 0.5) * c);
