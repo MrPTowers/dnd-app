@@ -1635,8 +1635,9 @@ struct CellWalls {
     std::vector<std::uint8_t> bits;
     int w = 0;
     bool has(int x, int y, int side) const {
-        return x >= 0 && y >= 0 && x < w && static_cast<std::size_t>(y * w + x) < bits.size() &&
-               (bits[static_cast<std::size_t>(y * w + x)] >> side & 1);
+        if (x < 0 || y < 0 || x >= w) return false;
+        const std::size_t i = static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x);
+        return i < bits.size() && (bits[i] >> side & 1);
     }
 };
 CellWalls cellWalls(const GeneratedMap& m) {
