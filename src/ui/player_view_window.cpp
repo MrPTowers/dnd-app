@@ -329,7 +329,8 @@ void drawBattleMap(const dnd::PlayerView& view, float scale) {
         const ImU32 fog = ImGui::GetColorU32(p.background);
         for (int col = c0; col <= c1; ++col)
             for (int row = r0; row <= r1; ++row) {
-                const std::size_t i = static_cast<std::size_t>((row - m.r0) * m.cols + (col - m.c0));
+                const std::size_t i = static_cast<std::size_t>(row - m.r0) * static_cast<std::size_t>(m.cols) +
+                                      static_cast<std::size_t>(col - m.c0);
                 const char seen =
                     col >= m.c0 && col < m.c0 + m.cols && row >= m.r0 && i < m.seen.size() ? m.seen[i] : '0';
                 const ImU32 shade = seen == '0'   ? (known.count({col, row}) ? IM_COL32(0, 0, 0, 175) : fog)

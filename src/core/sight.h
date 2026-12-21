@@ -44,7 +44,8 @@ struct SightGrid {
 private:
     std::uint8_t at(const std::vector<std::uint8_t>& v, int col, int row, std::uint8_t outside) const {
         if (col < c0 || row < r0 || col >= c0 + cols || row >= r0 + rows) return outside;
-        return v[static_cast<std::size_t>((row - r0) * cols + (col - c0))];
+        return v[static_cast<std::size_t>(row - r0) * static_cast<std::size_t>(cols) +
+                 static_cast<std::size_t>(col - c0)];
     }
 };
 // The light in each square (the map's ambient light, its lit lights and `carried` ones, each stopped by walls) and

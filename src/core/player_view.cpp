@@ -109,7 +109,8 @@ bool nearKnown(const std::set<std::pair<int, int>>& known, double x1, double y1,
 bool PlayerBattleMap::seenAt(int col, int row) const {
     if (!sight) return true;
     if (cols <= 0 || col < c0 || row < r0 || col >= c0 + cols) return false;
-    const std::size_t i = static_cast<std::size_t>((row - r0) * cols + (col - c0));
+    const std::size_t i =
+        static_cast<std::size_t>(row - r0) * static_cast<std::size_t>(cols) + static_cast<std::size_t>(col - c0);
     return i < seen.size() && seen[i] != '0';
 }
 
