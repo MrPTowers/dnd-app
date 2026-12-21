@@ -14,6 +14,7 @@
 #include "core/text.h"
 #include "ui/campaign_store.h"
 #include "ui/monsters.h"
+#include "ui/symbiote.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -945,6 +946,12 @@ void drawPrintPopup(MapViewState& s) {
         if (ui::InputFloat("Margin (in)", &margin, 0.25f, 0.25f, "%.2f"))
             s.print.margin = std::clamp(static_cast<double>(margin), 0.25, 1.0);
         ImGui::Checkbox("Crop marks", &s.print.cropMarks);
+        if (!s.map.generated.empty()) { // a generated map's rooms (#510)
+            ImGui::Checkbox("Room numbers", &s.print.roomNumbers);
+            ui::Tooltip("On the map: for your copy, or leave them off for the players' table");
+            ImGui::Checkbox("Room key", &s.print.roomKey);
+            ui::Tooltip("Every room's key line, on pages after the sheet showing how the pages fit");
+        }
         const Texture tex = LoadTexture(s.map.image);
         const dnd::MapPrintLayout l = dnd::mapPrintLayout(tex.width, tex.height, s.map, s.print);
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 20);
@@ -969,8 +976,15 @@ void drawPrintPopup(MapViewState& s) {
         if (fs::u8path(target).extension().empty()) target += ".pdf";
         int w = 0, h = 0;
         std::string rgba, error;
+        dnd::MapPrintOptions options = s.print;
+        options.rooms.clear();
+        if (auto g = dnd::generatedMapFromJson(s.map.generated))
+            for (std::size_t i = 0; i < g->rooms.size(); ++i)
+                options.rooms.push_back(
+                    {g->rooms[i].labelX, g->rooms[i].labelY, std::to_string(i + 1), g->rooms[i].name, g->rooms[i].key});
+        if (options.rooms.empty()) options.roomNumbers = options.roomKey = false;
         const std::string pdf =
-            LoadImagePixels(s.map.image, w, h, rgba) ? dnd::battleMapPdf(s.map, w, h, rgba, s.print) : std::string();
+            LoadImagePixels(s.map.image, w, h, rgba) ? dnd::battleMapPdf(s.map, w, h, rgba, options) : std::string();
         if (pdf.empty())
             Toast("Couldn't make the PDF: the map's picture can't be read", ToastKind::Error);
         else if (dnd::writeFileAtomic(target, pdf, &error))
@@ -1298,6 +1312,33 @@ bool MoveBattleMapToken(const std::string& name, int col, int row) {
     t->row = row;
     saveMap(s);
     return true;
+}
+
+nlohmann::json BattleMapSymbioteReference() {
+    MapViewState& s = state();
+    static std::string sentFor; // the picture handed over: map name and version
+    if (!s.loaded || s.map.generated.empty()) {
+        if (!sentFor.empty()) SetSymbioteMapPicture("");
+        sentFor.clear();
+        return nullptr;
+    }
+    const auto g = dnd::generatedMapFromJson(s.map.generated);
+    if (!g) return nullptr;
+    const std::string stamp = s.map.name + "#" + std::to_string(s.version);
+    if (stamp != sentFor) {
+        SetSymbioteMapPicture(dnd::readFile(s.map.image).value_or(""));
+        sentFor = stamp;
+    }
+    nlohmann::json rooms = nlohmann::json::array();
+    for (std::size_t i = 0; i < g->rooms.size(); ++i) {
+        const auto& r = g->rooms[i];
+        rooms.push_back({{"n", i + 1},
+                         {"name", r.name},
+                         {"key", r.key},
+                         {"x", r.labelX / std::max(1, g->width)},
+                         {"y", r.labelY / std::max(1, g->height)}});
+    }
+    return {{"name", s.map.name}, {"v", stamp}, {"w", g->width}, {"h", g->height}, {"rooms", rooms}};
 }
 
 const dnd::SightGrid* BattleMapPartySight() {

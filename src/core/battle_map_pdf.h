@@ -7,6 +7,7 @@
 #include "core/battle_map.h"
 
 #include <string>
+#include <vector>
 
 namespace dnd {
 
@@ -14,6 +15,14 @@ struct MapPrintOptions {
     bool a4 = false;       // else US Letter
     double margin = 0.5;   // inches kept clear at each page edge (0.25 to 1)
     bool cropMarks = true; // short lines in the margin where to cut
+    // A generated map's rooms (#510): where each number goes (in squares from the grid's origin), and its key line.
+    struct Room {
+        double x = 0, y = 0;
+        std::string number, name, key;
+    };
+    std::vector<Room> rooms;
+    bool roomNumbers = false; // the numbers on the map (only the DM's copy, usually)
+    bool roomKey = false;     // the key on its own pages after the assembly sheet
 };
 
 // How the map falls on the pages. Each page holds whole squares, so cuts fall on grid lines.

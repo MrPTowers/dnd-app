@@ -57,7 +57,7 @@ async function sendToApp(event) {
 
 // This Symbiote's version (the manifest's "version"; tests/talespire/symbiote_test.mjs checks they match). The app
 // sends the version it ships, and an older Symbiote says how to update (#458).
-const SYMBIOTE_VERSION = '1.1';
+const SYMBIOTE_VERSION = '1.2';
 function olderVersion(mine, theirs) {
   const a = String(mine).split('.').map(Number), b = String(theirs).split('.').map(Number);
   for (let i = 0; i < Math.max(a.length, b.length); i++) {

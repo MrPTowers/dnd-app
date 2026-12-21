@@ -6,6 +6,11 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.
 
+- **Battle map: printing generated maps, and the map in the TaleSpire Symbiote (#510).**
+  - **Print...** on a generated map adds **Room numbers** (white numbered boxes on the map, for your copy; leave them off for the players' table) and **Room key** (every room's line on pages after the sheet showing how the pages fit). Both are off by default.
+  - **A Map tab** on the DM's TaleSpire Symbiote shows the generated map open in the battle map, with its room numbers and the room key under it, as a reference while you build the map on the board. The app hands the picture straight to the Symbiote over its local connection. The Symbiote is now version 1.2, so an older copy shows its out-of-date warning: reinstall it from Settings.
+  - TaleSpire slabs built from the map's tiles moved to #511, after 1.0: they need tile IDs copied in TaleSpire.
+
 - **Battle map: a room key for generated maps (#509).** Every numbered room gets a key line, written when the map is made or rerolled, and shown in a **Room key** list under the token list (that list is wider on generated maps).
   - **What's in a line:** a feature from the map's type (dripping water in a cave, a card game left mid-hand in a tavern...). Then, in about half the rooms, monsters, a trap or treasure. The first room, the way in, stays quiet.
   - **Monsters:** a medium fight's worth of XP for the campaign's party (its size and average level; 4 at level 3 when there's no party), picked from the bestiary for your rules edition. Monsters from the map's environments come first: the Underdark for dungeons and caves, cities for taverns, the coast for ships...

@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "name": "DnD Toolbox",
   "summary": "Connects TaleSpire to the DnD Toolbox app on this computer.",
-  "version": "1.1",
+  "version": "1.2",
   "entryPoint": "/index.html",
   "about": {
     "website": "https://github.com/MrPTowers/dnd-app"

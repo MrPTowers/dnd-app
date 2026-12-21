@@ -63,3 +63,12 @@ h3 { font-size: 13px; margin: 12px 0 4px; color: var(--accent); text-transform: 
 .attack .main { flex: 1; text-align: left; }
 .rollable { color: var(--accent); cursor: pointer; text-decoration: underline dotted; }
 .warn { color: #e9a640; }
+
+/* Map tab (#510): the generated map with its room numbers, and the key under it. */
+.mapref { position: relative; margin: 8px 0; }
+.mapref img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.roomno { position: absolute; transform: translate(-50%, -50%); min-width: 18px; height: 18px; padding: 0 3px;
+  border-radius: 9px; background: #8b2e22; color: #fff; font: bold 11px/18px sans-serif; text-align: center; }
+.roomkey { padding-left: 24px; margin: 8px 0; }
+.roomkey li { margin: 0 0 6px; overflow-wrap: anywhere; }
+.fit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

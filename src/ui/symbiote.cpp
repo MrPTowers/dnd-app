@@ -105,6 +105,8 @@ void StartSymbioteLink() {
 
 void StopSymbioteLink() { self().link.stop(); }
 
+void SetSymbioteMapPicture(std::string png) { self().link.setMapPicture(std::move(png)); }
+
 void OnSymbioteEvent(const std::string& type, std::function<void(const nlohmann::json&)> handler) {
     self().handlers[type].push_back(std::move(handler));
 }

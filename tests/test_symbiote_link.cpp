@@ -22,6 +22,11 @@ TEST(symbiote_link_routes) {
         dnd::handleSymbioteRequest("POST /symbiote/abcdefgh2345/state HTTP/1.1\r\n\r\n", token, "{}").response.status ==
         405);
     CHECK(dnd::handleSymbioteRequest("GET /symbiote//state HTTP/1.1\r\n\r\n", "", "{}").response.status == 404);
+    // The reference map (#510): its picture, or a 404 when there's none.
+    r = dnd::handleSymbioteRequest("GET /symbiote/abcdefgh2345/map?v=3 HTTP/1.1\r\n\r\n", token, "{}", "PNGDATA");
+    CHECK(r.response.status == 200 && r.response.contentType == "image/png" && r.response.body == "PNGDATA");
+    CHECK(dnd::handleSymbioteRequest("GET /symbiote/abcdefgh2345/map HTTP/1.1\r\n\r\n", token, "{}").response.status ==
+          404);
     CHECK(dnd::httpRequestBody("GET / HTTP/1.1\r\n\r\nbody") == "body");
     const std::string t = dnd::newSymbioteToken();
     CHECK(t.size() == 12 && t != dnd::newSymbioteToken());

@@ -7,8 +7,8 @@
 
 namespace dnd {
 
-SymbioteReply handleSymbioteRequest(const std::string& request, const std::string& token,
-                                    const std::string& stateJson) {
+SymbioteReply handleSymbioteRequest(const std::string& request, const std::string& token, const std::string& stateJson,
+                                    const std::string& mapPng) {
     SymbioteReply reply;
     HttpResponse& r = reply.response;
     r.body = "Not found";
@@ -19,7 +19,8 @@ SymbioteReply handleSymbioteRequest(const std::string& request, const std::strin
     const std::string prefix = "/symbiote/" + token + "/";
     if (token.empty() || target.rfind(prefix, 0) != 0) return reply;
     const std::string rest = target.substr(prefix.size());
-    if (rest != "state" && rest != "event") return reply;
+    if (rest != "state" && rest != "event" && rest != "map") return reply;
+    if (rest == "map" && mapPng.empty()) return reply;
     r.allowAnyOrigin = true; // the token in the path is the secret
     r.body.clear();
     if (method == "OPTIONS") {
@@ -28,6 +29,10 @@ SymbioteReply handleSymbioteRequest(const std::string& request, const std::strin
         r.status = 200;
         r.contentType = "application/json";
         r.body = stateJson;
+    } else if (method == "GET" && rest == "map") {
+        r.status = 200;
+        r.contentType = "image/png";
+        r.body = mapPng;
     } else if (method == "POST" && rest == "event") {
         r.status = 204;
         reply.event = httpRequestBody(request);
@@ -53,12 +58,13 @@ bool SymbioteLink::start(const std::string& token, std::string& error) {
     const bool ok = server_.start(
         kSymbiotePort, true,
         [this](const std::string& request) {
-            std::string state;
+            std::string state, png;
             {
                 const std::lock_guard<std::mutex> lock(mutex_);
                 state = state_;
+                if (request.find("/map") != std::string::npos) png = mapPng_;
             }
-            SymbioteReply reply = handleSymbioteRequest(request, token_, state);
+            SymbioteReply reply = handleSymbioteRequest(request, token_, state, png);
             if (reply.response.allowAnyOrigin && reply.response.status < 300) {
                 lastContact_ = std::chrono::steady_clock::now().time_since_epoch().count();
                 if (reply.event) {
@@ -77,6 +83,11 @@ void SymbioteLink::stop() {
     if (!running()) return;
     server_.stop();
     log::info("TaleSpire Symbiote link stopped");
+}
+
+void SymbioteLink::setMapPicture(std::string png) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    mapPng_ = std::move(png);
 }
 
 void SymbioteLink::setState(std::string json) {

@@ -20,5 +20,7 @@ void DrawSymbioteStatus();   // the status bar item (nothing while off)
 void OnSymbioteEvent(const std::string& type, std::function<void(const nlohmann::json&)> handler);
 // Adds `key` to the state the Symbiote reads; `build` runs about twice a second while connected.
 void AddSymbioteState(const std::string& key, std::function<nlohmann::json()> build);
+// The reference map's picture the Symbiote fetches (#510), a PNG ("" for none).
+void SetSymbioteMapPicture(std::string png);
 
 } // namespace MyApp

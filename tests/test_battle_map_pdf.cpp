@@ -53,6 +53,15 @@ TEST(battle_map_pdf_document) {
     a4.cropMarks = false;
     CHECK(dnd::battleMapPdf(map, 8, 6, rgba, a4).find("/MediaBox [0 0 595.28 841.89]") != std::string::npos);
     CHECK(dnd::battleMapPdf(map, 8, 6, "short", {}).empty());
+    // A generated map's rooms (#510): the numbers on the map and the key on a page of its own, each by choice.
+    dnd::MapPrintOptions rooms;
+    rooms.rooms = {{1.5, 1.5, "7", "Crypt", "Bones everywhere."}};
+    const std::string plain = dnd::battleMapPdf(map, 8, 6, rgba, rooms);
+    CHECK(plain.find("(7)") == std::string::npos && plain.find("/Count 2") != std::string::npos);
+    rooms.roomNumbers = rooms.roomKey = true;
+    const std::string both = dnd::battleMapPdf(map, 8, 6, rgba, rooms);
+    CHECK(both.find("/Count 3") != std::string::npos && both.find("(7)") != std::string::npos);
+    CHECK(both.find("(7. Crypt)") != std::string::npos && both.find("(Bones everywhere.)") != std::string::npos);
     // Pictures in a plain document: wrong sizes are refused.
     dnd::PdfDocument doc;
     CHECK(doc.addImage(2, 1, std::string(6, '\0')) == 0 && doc.addImage(2, 2, std::string(6, '\0')) == -1);
