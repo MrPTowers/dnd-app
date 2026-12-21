@@ -4,6 +4,10 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 1.0.0-rc.7 - 2026-12-21
 
+- **Editing maps on the Maps page (#514).** The Maps page has its own tools: **Look** (pan and zoom), **Measure**, **Grid** (aligning the grid) and **Walls**: walls, doors, lights, selecting, and **Rooms** on generated maps (add, move, delete and reroll rooms).
+  - **The room key** is under the list of maps, to write or reroll ahead of the session. **Add**, which puts a room's monsters in the fight, stays on the Encounter page's map.
+  - **The Encounter page's Grid and Walls tools stay** for fixing a map mid-fight: a forgotten door, a wall the fight broke. Both pages edit the same saved map.
+
 - **A Maps page, apart from the Encounter page (#513).** Battle maps are made and kept on their own sidebar page, **Maps**, next to Encounter. The two can be docked side by side.
   - **On the left:** every saved map, with the one open on the Encounter page marked. Under the list are the ways to make one: a name, **From a file...** (a picture or a Universal VTT file), **Generate...** and **Ink and Torch**.
   - **The open map:** **Send to encounter**, **Rename...**, **Print...**, the Ink/Painted switch and **Reroll map** for generated maps, **Export PNG...**, **Export .dd2vtt...** and **Delete**. Maps shows the map without tokens, fog or line of sight; those are for playing it in Encounter.
