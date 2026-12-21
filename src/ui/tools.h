@@ -27,6 +27,7 @@ struct DifficultyResult;
 struct RandomTable;
 struct TableRollResult;
 struct Monster;
+struct SightGrid;
 } // namespace dnd
 
 namespace MyApp {
@@ -295,6 +296,12 @@ void DrawBattleMap(dnd::Encounter& encounter);
 const dnd::BattleMap* OpenBattleMap(int* width = nullptr, int* height = nullptr);
 // A player moved their character's token: only an existing token, onto a cell of the image that isn't fogged.
 bool MoveBattleMapToken(const std::string& name, int col, int row);
+// Line of sight for players (#504): what the party's tokens see on the open map (null when it's off; it also adds
+// to what they've explored), one player's own view for their page ("" for none), and a player opening or closing an
+// unlocked door next to their token (the refusal, or "").
+const dnd::SightGrid* BattleMapPartySight();
+std::string BattleMapPlayerSightJson(const std::string& name);
+std::string ToggleBattleMapDoor(const std::string& name, double x, double y);
 // The Encounter page's battle map view with the saved map `name` open, and a tool picked ("walls", "fog"...; for
 // screenshots, --show battlemap:<name>[:<tool>[@<see as>]]).
 void ShowBattleMap(const std::string& name, const std::string& tool = "");

@@ -6,6 +6,13 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.
 
+- **Battle map: players see what their tokens see (#504).** When a map has line of sight on and is shown to players:
+  - **Each player's page** shows what their own token sees. Monsters out of their sight aren't sent to their page at all. The table screen (Player View) and the shared read-only page show what any party token sees.
+  - **Explored areas stay** on players' maps, drawn darker once out of sight. Squares no one has seen are solid black. Grey marks what only darkvision shows, and a light shade marks dim light. Cells the DM reveals with the Fog brush count as explored too.
+  - **Doors:** players see the doors next to what they know (never secret ones). A player can tap a door beside their token to open or close it. A locked door, or one too far away, isn't changed, and their page says why. Over the internet the plain board also draws the walls, since there's no picture to show them.
+  - A token can be moved to any square the party has seen or explored.
+  - For screenshots, `--show battlemap:<name>:move+playerview` also opens the Player View with the map shown.
+
 - **Battle map: line of sight and light, with a preview for the DM (#503).** This takes in #337. **Sight...** on the battle map's toolbar opens these settings:
   - **Line of sight** switches it on for the map. Walls, closed doors and secret doors (open or not) block sight. A square counts as seen when its middle, or a point just inside one of its corners, is in a clear line, so the squares along a wall show, as on a VTT.
   - **Light:** daylight (everything in sight is lit), dim or dark.

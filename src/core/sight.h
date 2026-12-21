@@ -53,6 +53,11 @@ private:
 SightGrid computeSight(const BattleMap& map, int c0, int r0, int c1, int r1, const std::vector<SightViewer>& viewers,
                        const std::vector<SightLight>& carried);
 
+// Adds what's seen in `g` to the map's explored cells (#504); true when something was new.
+bool addExplored(BattleMap& map, const SightGrid& g);
+// The seen levels as one digit per cell, row by row ("0" unseen ... "3" bright), for the pages.
+std::string seenDigits(const SightGrid& g);
+
 // The farthest a creature sees in the dark, in feet, from its senses ("Darkvision 60 ft.", "darkvision 120 ft.,
 // passive Perception 10"; truesight and blindsight count too).
 int darkvisionFeet(const std::string& senses);

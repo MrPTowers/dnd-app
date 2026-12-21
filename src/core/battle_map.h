@@ -63,6 +63,12 @@ struct BattleMap {
     // Line of sight (#503): with it on, players see only what their tokens can see; the light everywhere else.
     bool sight = false;
     int ambient = 0; // 0 bright (daylight), 1 dim, 2 dark
+    // What the party has seen (#504): it stays on players' maps, darker when out of sight.
+    std::set<std::pair<int, int>> explored;
+    // Whether players know a cell: with line of sight, explored or revealed by the DM; else not under the fog.
+    bool known(int col, int row) const {
+        return sight ? explored.count({col, row}) > 0 || revealed.count({col, row}) > 0 : visible(col, row);
+    }
     // Reveals (or hides) the cells within `radius` cells of (col, row); true when something changed.
     bool brush(int col, int row, int radius, bool reveal);
 

@@ -895,6 +895,9 @@ std::vector<dnd::PartySheet> chars::buildPartySheets(SheetState& s, const std::v
                                                      dnd::whisperThreadJson(campaigns().whispers, c.name));
             // Reference collections shared with this character (everyone's come with the Player View).
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "collections", CollectionsPageJson(c.name));
+            // What their token sees on a battle map with line of sight (#504): only on their own page.
+            if (const std::string sight = BattleMapPlayerSightJson(c.name); !sight.empty())
+                sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "mapSight", sight);
             sheet.ownerJson = dnd::withJsonField(sheet.ownerJson, "suggestedDetails", suggestedDetailsFor(s, c).dump());
             // Item and weapon descriptions for the details panel (5etools text, by name).
             nlohmann::json itemText = nlohmann::json::object();
@@ -1107,6 +1110,12 @@ void CharactersTick() {
         // A token moved while the app was closed is stale: the map may have changed since.
         if (result.moveToken && !action.offline && BattleMapShown())
             MoveBattleMapToken(c.name, result.moveToken->first, result.moveToken->second);
+        if (result.door && !action.offline) // a door next to their token (#504); the page says why when it can't
+            if (const std::string why = ToggleBattleMapDoor(c.name, result.door->first, result.door->second);
+                !why.empty()) {
+                dnd::notePlayerRefusal(s.playerRefusals[token], "door", why, wallClockMs());
+                s.publishedAt = -1;
+            }
         if (!result.questTitle.empty() && !AddPlayerQuestNote(result.questTitle, c.name, result.questNote))
             result.summary.clear();
         if (!result.snapshotLabel.empty()) {

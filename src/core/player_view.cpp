@@ -3,6 +3,8 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <set>
 
 namespace dnd {
 
@@ -64,7 +66,55 @@ PlayerView buildPlayerView(const Encounter& encounter) {
     return view;
 }
 
-PlayerBattleMap buildPlayerBattleMap(const BattleMap& map, const Encounter& encounter, int width, int height) {
+namespace {
+PlayerMapToken toPlayerToken(const MapToken& t, const Combatant& k, const Encounter& encounter) {
+    const bool party = k.isPlayer || !k.companionOf.empty();
+    PlayerMapToken p;
+    p.name = playerFacingName(k);
+    p.col = t.col;
+    p.row = t.row;
+    p.player = party;
+    p.current = encounter.started() && &k - encounter.combatants().data() == encounter.activeIndex();
+    p.down = k.hp <= 0;
+    if (party || k.visibility == 0) {
+        p.health = healthDescriptor(k.hp, k.maxHp);
+        p.healthLevel = healthLevel(k.hp, k.maxHp);
+    }
+    return p;
+}
+
+const Combatant* combatantFor(const Encounter& encounter, const MapToken& t) {
+    const auto& all = encounter.combatants();
+    const auto it =
+        std::find_if(all.begin(), all.end(), [&](const Combatant& k) { return k.name == t.name && !k.isLair; });
+    return it == all.end() ? nullptr : &*it;
+}
+
+nlohmann::json tokenJson(const PlayerMapToken& t) {
+    return {{"name", t.name},       {"col", t.col},   {"row", t.row},       {"player", t.player},
+            {"current", t.current}, {"down", t.down}, {"health", t.health}, {"level", t.healthLevel}};
+}
+
+// Whether a line (a wall or a door) touches a cell players know: one of the cells around its middle.
+bool nearKnown(const std::set<std::pair<int, int>>& known, double x1, double y1, double x2, double y2) {
+    const double mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    for (const double dx : {-0.25, 0.25})
+        for (const double dy : {-0.25, 0.25})
+            if (known.count({static_cast<int>(std::floor(mx + dx)), static_cast<int>(std::floor(my + dy))}))
+                return true;
+    return false;
+}
+} // namespace
+
+bool PlayerBattleMap::seenAt(int col, int row) const {
+    if (!sight) return true;
+    if (cols <= 0 || col < c0 || row < r0 || col >= c0 + cols) return false;
+    const std::size_t i = static_cast<std::size_t>((row - r0) * cols + (col - c0));
+    return i < seen.size() && seen[i] != '0';
+}
+
+PlayerBattleMap buildPlayerBattleMap(const BattleMap& map, const Encounter& encounter, int width, int height,
+                                     const SightGrid* partySight) {
     PlayerBattleMap out;
     out.name = map.name;
     out.imagePath = map.image;
@@ -76,31 +126,50 @@ PlayerBattleMap buildPlayerBattleMap(const BattleMap& map, const Encounter& enco
     out.fog = map.fog;
     const auto [c0, r0] = map.cellAt(0, 0);
     const auto [c1, r1] = map.cellAt(std::max(0, width - 1), std::max(0, height - 1));
-    if (map.fog)
-        for (const auto& cell : map.revealed)
-            if (cell.first >= c0 && cell.first <= c1 && cell.second >= r0 && cell.second <= r1)
-                out.revealed.push_back(cell);
-    const auto& all = encounter.combatants();
+    const bool sight = map.sight && partySight;
+    if (sight) {
+        out.sight = true;
+        out.fog = true;
+        out.c0 = partySight->c0;
+        out.r0 = partySight->r0;
+        out.cols = partySight->cols;
+        out.seen = seenDigits(*partySight);
+    }
+    std::set<std::pair<int, int>> known;
+    for (int col = c0; col <= c1; ++col)
+        for (int row = r0; row <= r1; ++row)
+            if (sight ? map.known(col, row) || partySight->seenAt(col, row) != kUnseen
+                      : map.fog && map.visible(col, row))
+                known.insert({col, row});
+    if (out.fog) out.revealed.assign(known.begin(), known.end());
+    if (sight) {
+        for (const auto& d : map.doors)
+            if (!d.secret && nearKnown(known, d.x1, d.y1, d.x2, d.y2)) out.doors.push_back(d);
+        for (const auto& w : map.walls)
+            if (nearKnown(known, w.x1, w.y1, w.x2, w.y2)) out.walls.push_back(w);
+    }
     for (const auto& t : map.tokens) {
-        const auto it =
-            std::find_if(all.begin(), all.end(), [&](const Combatant& k) { return k.name == t.name && !k.isLair; });
-        if (it == all.end()) continue;
-        const bool party = it->isPlayer || !it->companionOf.empty();
-        if (!party && (it->visibility == 2 || !map.visible(t.col, t.row))) continue;
-        PlayerMapToken p;
-        p.name = playerFacingName(*it);
-        p.col = t.col;
-        p.row = t.row;
-        p.player = party;
-        p.current = encounter.started() && it - all.begin() == encounter.activeIndex();
-        p.down = it->hp <= 0;
-        if (party || it->visibility == 0) {
-            p.health = healthDescriptor(it->hp, it->maxHp);
-            p.healthLevel = healthLevel(it->hp, it->maxHp);
-        }
-        out.tokens.push_back(std::move(p));
+        const Combatant* k = combatantFor(encounter, t);
+        if (!k) continue;
+        const bool party = k->isPlayer || !k->companionOf.empty();
+        if (!party && k->visibility == 2) continue;
+        if (!party && (sight ? partySight->seenAt(t.col, t.row) == kUnseen : !map.visible(t.col, t.row))) continue;
+        out.tokens.push_back(toPlayerToken(t, *k, encounter));
     }
     return out;
+}
+
+std::string playerMapSightJson(const BattleMap& map, const Encounter& encounter, const SightGrid& own) {
+    nlohmann::json tokens = nlohmann::json::array();
+    for (const auto& t : map.tokens) {
+        const Combatant* k = combatantFor(encounter, t);
+        if (!k || k->isPlayer || !k->companionOf.empty() || k->visibility == 2 || own.seenAt(t.col, t.row) == kUnseen)
+            continue;
+        tokens.push_back(tokenJson(toPlayerToken(t, *k, encounter)));
+    }
+    return nlohmann::json{{"map", map.name},         {"c0", own.c0},    {"r0", own.r0}, {"cols", own.cols},
+                          {"seen", seenDigits(own)}, {"tokens", tokens}}
+        .dump();
 }
 
 std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl, const std::string& battleMapUrl) {
@@ -129,18 +198,23 @@ std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl
         const PlayerBattleMap& m = view.battleMap;
         nlohmann::json revealed = nlohmann::json::array(), tokens = nlohmann::json::array();
         for (const auto& [c, r] : m.revealed) revealed.push_back({c, r});
+        // With line of sight each player's page gets the others they see with their sheet (playerMapSightJson):
+        // the shared state has only the party's tokens.
         for (const auto& t : m.tokens)
-            tokens.push_back({{"name", t.name},
-                              {"col", t.col},
-                              {"row", t.row},
-                              {"player", t.player},
-                              {"current", t.current},
-                              {"down", t.down},
-                              {"health", t.health},
-                              {"level", t.healthLevel}});
+            if (!m.sight || t.player) tokens.push_back(tokenJson(t));
         j["battleMap"] = {{"name", m.name},       {"url", battleMapUrl},  {"width", m.width},     {"height", m.height},
                           {"cell", m.cell},       {"offsetX", m.offsetX}, {"offsetY", m.offsetY}, {"fog", m.fog},
                           {"revealed", revealed}, {"tokens", tokens}};
+        if (m.sight) {
+            nlohmann::json doors = nlohmann::json::array(), walls = nlohmann::json::array();
+            for (const auto& d : m.doors) doors.push_back({d.x1, d.y1, d.x2, d.y2, d.open});
+            // The walls only on a plain board (over the internet): the picture shows them.
+            if (battleMapUrl.empty())
+                for (const auto& w : m.walls) walls.push_back({w.x1, w.y1, w.x2, w.y2});
+            j["battleMap"]["sight"] = {{"c0", m.c0}, {"r0", m.r0}, {"cols", m.cols}, {"seen", m.seen}};
+            j["battleMap"]["doors"] = doors;
+            j["battleMap"]["walls"] = walls;
+        }
     } else {
         j["battleMap"] = nullptr;
     }

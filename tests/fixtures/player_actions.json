@@ -1266,6 +1266,29 @@
     }
    ],
    "expect": null
+  },
+  {
+   "name": "door is for the DM's battle map",
+   "steps": [
+    {
+     "op": "door",
+     "x": 3,
+     "y": 1.5
+    }
+   ],
+   "expect": {
+    "hp": 22
+   }
+  },
+  {
+   "name": "door needs a point",
+   "steps": [
+    {
+     "op": "door",
+     "x": 3
+    }
+   ],
+   "expect": null
   }
  ]
 }
