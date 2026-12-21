@@ -152,3 +152,59 @@ TEST(map_generator_picture) {
     CHECK(png.size() > 100 && png.compare(1, 3, "PNG") == 0);
     CHECK(dnd::encodePng(px, 0, 0).empty());
 }
+
+TEST(map_generator_editing) {
+    dnd::GenOptions o;
+    o.seed = 58;
+    o.width = o.height = 35;
+    dnd::GeneratedMap m = dnd::generateMap(o);
+    const std::size_t rooms = m.rooms.size();
+    // Add a room on rock; not over another.
+    int x = -1, y = -1;
+    for (int yy = 1; yy + 4 < m.height && x < 0; ++yy)
+        for (int xx = 1; xx + 4 < m.width && x < 0; ++xx) {
+            bool rock = true;
+            for (int dy = 0; dy < 4; ++dy)
+                for (int dx = 0; dx < 4; ++dx) rock &= m.tile(xx + dx, yy + dy) == dnd::kRock;
+            if (rock) x = xx, y = yy;
+        }
+    CHECK(x >= 0);
+    const int added = dnd::addGeneratedRoom(m, x, y, 4, 4);
+    CHECK(added == static_cast<int>(rooms) + 1 && m.rooms.size() == rooms + 1);
+    CHECK(dnd::generatedRoomAt(m, x + 1, y + 1) == added && dnd::addGeneratedRoom(m, x, y, 4, 4) == 0);
+    // Walls all round it.
+    std::size_t around = 0;
+    for (const auto& w : m.walls)
+        if ((w.x1 == x || w.x1 == x + 4 || w.y1 == y || w.y1 == y + 4) && w.x1 >= x && w.x2 <= x + 4 && w.y1 >= y &&
+            w.y2 <= y + 4)
+            ++around;
+    CHECK(around == 4);
+    // Move it a square right (when there's rock), then delete it.
+    if (m.tile(x + 4, y) == dnd::kRock && m.tile(x + 4, y + 3) == dnd::kRock && m.tile(x + 5, y + 1) == dnd::kRock) {
+        CHECK(dnd::moveGeneratedRoom(m, added, 1, 0));
+        CHECK(m.tile(x, y) == dnd::kRock && dnd::generatedRoomAt(m, x + 4, y) == added && m.rooms.back().x == x + 1);
+    }
+    CHECK(!dnd::moveGeneratedRoom(m, added, -1000, 0));
+    // Delete room 2: room 3 becomes 2, and the doors on room 2's sides go.
+    const auto third = m.rooms[2];
+    CHECK(dnd::deleteGeneratedRoom(m, 2));
+    CHECK(m.rooms.size() == rooms && m.rooms[1].x == third.x && dnd::generatedRoomAt(m, third.x, third.y) == 2);
+    CHECK(!dnd::deleteGeneratedRoom(m, 999));
+    // A reroll changes what's in a room, not the room.
+    const auto before = m.rooms[0];
+    CHECK(dnd::rerollGeneratedRoom(m, 1, 99) && m.rooms[0].x == before.x && m.rooms[0].w == before.w);
+    // Wall edits: taking a generated wall away opens it; a hand-drawn wall stays; doors follow the list.
+    const dnd::MapWall gone = m.walls[0];
+    std::vector<dnd::MapWall> walls(m.walls.begin() + 1, m.walls.end());
+    walls.push_back({0.5, 0.5, 2.5, 0.5});
+    std::vector<dnd::MapDoor> doors = m.doors;
+    doors.pop_back();
+    const std::size_t doorCount = doors.size();
+    dnd::applyWallEdits(m, walls, doors);
+    CHECK(m.doors.size() == doorCount && m.extraWalls.size() == 1);
+    CHECK(std::none_of(m.walls.begin(), m.walls.end(), [&](const dnd::MapWall& w) {
+        return w.x1 == gone.x1 && w.y1 == gone.y1 && w.x2 == gone.x2 && w.y2 == gone.y2;
+    }));
+    const auto back = dnd::generatedMapFromJson(dnd::generatedMapJson(m));
+    CHECK(back && back->extraWalls.size() == 1 && back->walls.size() == m.walls.size());
+}

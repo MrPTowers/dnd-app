@@ -6,6 +6,16 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.
 
+- **Battle map: editing generated maps (#508).** After a map is generated:
+  - **Reroll map** (on its toolbar, after asking) makes a new map of the same type, size and look from a new seed. It replaces the rooms, doors, room keys and wall edits. Tokens stay where they are.
+  - **Rooms** is a new mode of the Walls tool, on generated maps only:
+    - Drag across rock to add a room.
+    - Click a room's number to pick it, and drag the number to move the room onto rock. Its things and lights go with it; its doors stay behind, so add new ones with Door.
+    - **Reroll room** gives the picked room new things (furniture, pillars, a brazier) and keeps its size, doors and key.
+    - **Delete room** (or Delete, after asking) turns the room back to rock, or ground outdoors, with its doors and things. The rooms after it move down a number.
+  - **Doors and walls** changed with the other Walls modes go into the map's data and picture. New doors cut their wall, and a deleted door's doorway closes. A generated wall you delete becomes an opening, and walls drawn by hand are kept and drawn in the picture. Open doors stay open through edits, and lights placed by hand stay.
+  - `--show battlemap:<name>:rooms` opens Rooms mode for screenshots.
+
 - **Battle map: two looks for generated maps, and PNG export (#507).** Both looks are drawn from the same data, in our own style:
   - **Ink on parchment:** black walls with hatching along them, paper floors with a light grid, and outlined trees, pillars, furniture and rubble. Water gets a pale wash with waves, paths a light wash. It prints well in black and white.
   - **Painted:** flagstone floors with a shade to each stone, rough rock, grass, dirt paths, plank floors, rippled water, colored props with drop shadows, and a soft shadow along the walls.

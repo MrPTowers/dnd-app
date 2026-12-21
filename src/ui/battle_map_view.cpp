@@ -40,7 +40,7 @@ namespace {
 namespace fs = std::filesystem;
 
 enum class Tool { Move, Measure, Align, Fog, Walls };
-enum WallMode { kWall, kDoor, kLight, kSelect }; // the Walls tool's modes (#501)
+enum WallMode { kWall, kDoor, kLight, kSelect, kRoom }; // the Walls tool's modes (#501); rooms on generated maps (#508)
 
 // Walls, doors and lights as they were before a change, for Undo.
 struct WallsSnapshot {
@@ -90,6 +90,10 @@ struct MapViewState {
     dnd::SightGrid sight;                      // what `seeAs` sees, this frame
     // The generator (#505): its dialog's choices and preview, and the open map's generated data (room numbers).
     bool genAsk = false;
+    // Editing a generated map's rooms (#508): the picked room, dragging it or a new room's box, from this cell.
+    int roomSel = 0;
+    bool roomDragging = false, roomBoxing = false, syncing = false;
+    std::pair<int, int> roomFrom;
     bool fitRequest = false; // a map just opened: fit a picture bigger than the canvas (#505)
     std::uint32_t genSeedRequest = 0;
     bool genCreate = false;
@@ -122,9 +126,20 @@ void refreshList(MapViewState& s) {
     std::sort(s.names.begin(), s.names.end());
 }
 
+void storeGenerated(MapViewState& s, const dnd::GeneratedMap& before, const dnd::GeneratedMap& g);
+bool wallsDiffer(const dnd::GeneratedMap& g, const dnd::BattleMap& m);
+
 void saveMap(MapViewState& s) {
     ++s.version; // the sight is worked out again
     if (!s.loaded || s.map.name.empty()) return;
+    // The Walls tool's changes on a generated map go into its data and picture (#508).
+    if (!s.map.generated.empty() && s.tool == Tool::Walls && !s.syncing)
+        if (auto g = dnd::generatedMapFromJson(s.map.generated); g && wallsDiffer(*g, s.map)) {
+            const dnd::GeneratedMap before = *g;
+            dnd::applyWallEdits(*g, s.map.walls, s.map.doors);
+            storeGenerated(s, before, *g);
+            return;
+        }
     std::error_code ec;
     fs::create_directories(fs::u8path(mapsDir()), ec);
     SaveOrToast(mapsDir() + "/" + s.map.name + ".json", dnd::battleMapToJson(s.map), "the map");
@@ -172,11 +187,54 @@ void deleteSelected(MapViewState& s) {
 }
 
 // The Walls tool's row: the mode, the light kind, Undo and Clear, the picked item's settings and a hint (#501).
+void storeGenerated(MapViewState& s, const dnd::GeneratedMap& before, const dnd::GeneratedMap& g);
+std::uint32_t freshSeed();
+
+// Rooms mode (#508): the picked room's reroll and delete, and how to add and move rooms.
+void drawRoomTools(MapViewState& s) {
+    const Palette& p = palette();
+    auto g = dnd::generatedMapFromJson(s.map.generated);
+    if (!g) return;
+    if (s.roomSel > static_cast<int>(g->rooms.size())) s.roomSel = 0;
+    if (s.roomSel > 0) {
+        ui::FlowSameLine(ImGui::CalcTextSize("Room 99").x);
+        ImGui::Text("Room %d", s.roomSel);
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_DICE "  Reroll room"));
+        if (ui::Button(ICON_FA_DICE "  Reroll room")) {
+            const dnd::GeneratedMap before = *g;
+            dnd::rerollGeneratedRoom(*g, s.roomSel, freshSeed());
+            storeGenerated(s, before, *g);
+        }
+        ui::Tooltip("New things in this room: furniture, pillars, a brazier. Its size, doors and key stay.");
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_TRASH "  Delete room"));
+        if (ui::Button(ICON_FA_TRASH "  Delete room") || ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
+            const int n = s.roomSel;
+            ui::RequestConfirm("Delete room " + std::to_string(n) + "?",
+                               "It goes back to rock with its doors and things, and the rooms after it move down a "
+                               "number.",
+                               "Delete", [n] {
+                                   MapViewState& st = state();
+                                   auto gg = dnd::generatedMapFromJson(st.map.generated);
+                                   if (!gg) return;
+                                   const dnd::GeneratedMap before = *gg;
+                                   if (dnd::deleteGeneratedRoom(*gg, n)) storeGenerated(st, before, *gg);
+                                   st.roomSel = 0;
+                               });
+        }
+    }
+    ui::WrapText(p.textMuted, "Drag across rock to add a room. Click a room's number to pick it; drag the number to "
+                              "move the room (its doors stay behind: add new ones with Door). Doors and walls you "
+                              "change with the other modes go into the map's picture too.");
+}
+
 void drawWallsToolbar(MapViewState& s) {
     const Palette& p = palette();
     static const char* const kModes[] = {ICON_FA_DRAW_POLYGON " Wall", ICON_FA_DOOR_CLOSED " Door",
-                                         ICON_FA_FIRE " Light", ICON_FA_ARROW_POINTER " Select"};
-    if (ui::SegmentedControl("##wallmode", kModes, 4, &s.wallMode)) {
+                                         ICON_FA_FIRE " Light", ICON_FA_ARROW_POINTER " Select",
+                                         ICON_FA_VECTOR_SQUARE " Rooms"};
+    const bool generated = !s.map.generated.empty();
+    if (!generated && s.wallMode == kRoom) s.wallMode = kWall;
+    if (ui::SegmentedControl("##wallmode", kModes, generated ? 5 : 4, &s.wallMode)) {
         s.chaining = false;
         s.selKind = s.selIndex = -1;
     }
@@ -195,6 +253,10 @@ void drawWallsToolbar(MapViewState& s) {
             }
             ImGui::EndCombo();
         }
+    }
+    if (s.wallMode == kRoom) {
+        drawRoomTools(s);
+        return;
     }
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ROTATE_LEFT "  Undo"));
     ImGui::BeginDisabled(s.undo.empty());
@@ -458,6 +520,56 @@ bool redrawGenerated(MapViewState& s, const dnd::GeneratedMap& g) {
     return true;
 }
 
+// Whether the map's walls or doors (where, locked, secret) aren't the generated data's.
+bool wallsDiffer(const dnd::GeneratedMap& g, const dnd::BattleMap& m) {
+    const auto wallKey = [](const dnd::MapWall& w) {
+        return std::array<long long, 4>{std::llround(w.x1 * 1000), std::llround(w.y1 * 1000), std::llround(w.x2 * 1000),
+                                        std::llround(w.y2 * 1000)};
+    };
+    const auto doorKey = [](const dnd::MapDoor& d) {
+        return std::array<long long, 6>{std::llround(d.x1 * 1000),
+                                        std::llround(d.y1 * 1000),
+                                        std::llround(d.x2 * 1000),
+                                        std::llround(d.y2 * 1000),
+                                        d.locked,
+                                        d.secret};
+    };
+    std::multiset<std::array<long long, 4>> a, b;
+    for (const auto& w : g.walls) a.insert(wallKey(w));
+    for (const auto& w : m.walls) b.insert(wallKey(w));
+    std::multiset<std::array<long long, 6>> c, d;
+    for (const auto& x : g.doors) c.insert(doorKey(x));
+    for (const auto& x : m.doors) d.insert(doorKey(x));
+    return a != b || c != d;
+}
+
+// Puts an edited generated map back (#508): its data and picture, its walls, its doors (open ones stay open), and
+// its lights (the ones placed by hand stay).
+void storeGenerated(MapViewState& s, const dnd::GeneratedMap& before, const dnd::GeneratedMap& g) {
+    if (!redrawGenerated(s, g)) return;
+    const auto sameLight = [](const dnd::MapLight& a, const dnd::MapLight& b) {
+        return std::abs(a.x - b.x) < 1e-6 && std::abs(a.y - b.y) < 1e-6;
+    };
+    std::vector<dnd::MapLight> lights;
+    for (const auto& l : s.map.lights)
+        if (std::none_of(before.lights.begin(), before.lights.end(),
+                         [&](const dnd::MapLight& o) { return sameLight(l, o); }))
+            lights.push_back(l);
+    for (const auto& l : g.lights) lights.push_back(l);
+    std::vector<dnd::MapDoor> doors = g.doors;
+    for (auto& d : doors)
+        for (const auto& o : s.map.doors)
+            if (o.x1 == d.x1 && o.y1 == d.y1 && o.x2 == d.x2 && o.y2 == d.y2) d.open = o.open;
+    s.map.lights = lights;
+    s.map.doors = doors;
+    s.map.walls = g.walls;
+    s.map.generated = dnd::generatedMapJson(g);
+    s.selKind = s.selIndex = -1;
+    s.syncing = true;
+    saveMap(s);
+    s.syncing = false;
+}
+
 void createGenerated(MapViewState& s) {
     s.genPreview.look = s.genLook == 1 ? "painted" : "ink";
     const dnd::GeneratedMap& g = s.genPreview;
@@ -526,6 +638,22 @@ void drawGeneratedTools(MapViewState& s) {
         }
     }
     ui::Tooltip("How the generated map is drawn: ink on parchment (prints well in black and white) or painted color");
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_DICE "  Reroll map"));
+    if (ui::Button(ICON_FA_DICE "  Reroll map"))
+        ui::RequestConfirm("Reroll the whole map?",
+                           "A new map of the same type, size and look from a new seed. Its rooms, doors, room keys "
+                           "and your wall edits are replaced; tokens stay where they are.",
+                           "Reroll", [] {
+                               MapViewState& st = state();
+                               auto g = dnd::generatedMapFromJson(st.map.generated);
+                               if (!g) return;
+                               dnd::GenOptions o = g->options;
+                               o.seed = freshSeed();
+                               dnd::GeneratedMap fresh = dnd::generateMap(o);
+                               fresh.look = g->look;
+                               storeGenerated(st, *g, fresh);
+                               st.roomSel = 0;
+                           });
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FILE_IMAGE "  Export PNG..."));
     ImGui::BeginDisabled(s.pngPicker.busy() || !FilePicker::available());
     if (ui::Button(ICON_FA_FILE_IMAGE "  Export PNG..."))
@@ -762,6 +890,7 @@ void drawSightPopup(MapViewState& s, const dnd::Encounter& e) {
 // A click with the Walls tool at `grid` (in squares; `snapped` to the grid): the next wall of the line, a door's end,
 // a light, or picking what's under it. True when the map changed.
 bool wallsClick(MapViewState& s, std::pair<double, double> grid, std::pair<double, double> snapped) {
+    if (s.wallMode == kRoom) return false; // handled with the drag (#508)
     if (s.wallMode == kSelect) {
         const double tolerance = std::max(0.15, 8.0 / (s.map.cell * s.zoom));
         s.selKind = s.selIndex = -1;
@@ -1051,6 +1180,11 @@ void DrawBattleMap(dnd::Encounter& e) {
         static const char* const kToolNames[] = {"move", "measure", "grid", "fog", "walls"};
         for (int i = 0; i < 5; ++i)
             if (s.toolRequest == kToolNames[i]) s.tool = static_cast<Tool>(i);
+        if (s.toolRequest == "rooms") { // the Walls tool's Rooms mode (#508), with room 1 picked
+            s.tool = Tool::Walls;
+            s.wallMode = kRoom;
+            s.roomSel = 1;
+        }
     }
     drawToolbar(s);
     if (!s.loaded) {
@@ -1321,6 +1455,67 @@ void DrawBattleMap(dnd::Encounter& e) {
         } else if (s.tool == Tool::Fog) {
             s.painting = true;
             if (!s.map.fog) s.map.fog = true; // painting turns the fog on
+        }
+    }
+    // Rooms mode (#508): pick or drag a room by its number, or drag out a new one.
+    if (s.tool == Tool::Walls && s.wallMode == kRoom && s.genParsed) {
+        const auto [cx, cy] = cell;
+        if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            int hit = 0;
+            for (std::size_t i = 0; i < s.genParsed->rooms.size(); ++i) {
+                const auto [px, py] = s.map.toPixels(s.genParsed->rooms[i].labelX, s.genParsed->rooms[i].labelY);
+                const ImVec2 at = toScreen(px, py);
+                if (std::hypot(mouse.x - at.x, mouse.y - at.y) < 14) hit = static_cast<int>(i) + 1;
+            }
+            s.roomSel = hit;
+            s.roomDragging = hit > 0;
+            s.roomBoxing = hit == 0;
+            s.roomFrom = cell;
+        }
+        if ((s.roomDragging || s.roomBoxing) && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+            auto g = dnd::generatedMapFromJson(s.map.generated);
+            if (g) {
+                const dnd::GeneratedMap before = *g;
+                bool done = false;
+                if (s.roomDragging && (cx != s.roomFrom.first || cy != s.roomFrom.second)) {
+                    done = dnd::moveGeneratedRoom(*g, s.roomSel, cx - s.roomFrom.first, cy - s.roomFrom.second);
+                    if (!done) Toast("A room can only move onto rock", ToastKind::Info);
+                } else if (s.roomBoxing) {
+                    const int x0 = std::min(cx, s.roomFrom.first), y0 = std::min(cy, s.roomFrom.second);
+                    const int w = std::abs(cx - s.roomFrom.first) + 1, h = std::abs(cy - s.roomFrom.second) + 1;
+                    if (w >= 2 && h >= 2) {
+                        const int n = dnd::addGeneratedRoom(*g, x0, y0, w, h);
+                        done = n > 0;
+                        if (done)
+                            s.roomSel = n;
+                        else
+                            Toast("A new room goes on rock, clear of other rooms and corridors", ToastKind::Info);
+                    }
+                }
+                if (done) storeGenerated(s, before, *g);
+            }
+            s.roomDragging = s.roomBoxing = false;
+        }
+        // What the drag would do.
+        if (s.roomBoxing && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            const int x0 = std::min(cx, s.roomFrom.first), y0 = std::min(cy, s.roomFrom.second);
+            const int x1 = std::max(cx, s.roomFrom.first) + 1, y1 = std::max(cy, s.roomFrom.second) + 1;
+            const auto [ax, ay] = s.map.toPixels(x0, y0);
+            const auto [bx, by] = s.map.toPixels(x1, y1);
+            dl->AddRect(toScreen(ax, ay), toScreen(bx, by), ImGui::GetColorU32(p.accent), 0, 0, 2.0f);
+        }
+        if (s.roomDragging && ImGui::IsMouseDown(ImGuiMouseButton_Left) && s.roomSel > 0) {
+            const auto& r = s.genParsed->rooms[static_cast<std::size_t>(s.roomSel - 1)];
+            const int dx = cx - s.roomFrom.first, dy = cy - s.roomFrom.second;
+            const auto [ax, ay] = s.map.toPixels(r.x + dx, r.y + dy);
+            const auto [bx, by] = s.map.toPixels(r.x + r.w + dx, r.y + r.h + dy);
+            dl->AddRect(toScreen(ax, ay), toScreen(bx, by), ImGui::GetColorU32(p.accent), 0, 0, 2.0f);
+        }
+        if (s.roomSel > 0 && s.roomSel <= static_cast<int>(s.genParsed->rooms.size())) {
+            const auto& r = s.genParsed->rooms[static_cast<std::size_t>(s.roomSel - 1)];
+            const auto [ax, ay] = s.map.toPixels(r.x, r.y);
+            const auto [bx, by] = s.map.toPixels(r.x + r.w, r.y + r.h);
+            dl->AddRect(toScreen(ax, ay), toScreen(bx, by), IM_COL32(255, 230, 120, 200), 0, 0, 2.0f);
         }
     }
     if (s.painting) {

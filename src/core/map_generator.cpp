@@ -1181,10 +1181,18 @@ GeneratedMap generateMap(const GenOptions& options) {
 
 void rebuildWalls(GeneratedMap& m) {
     std::set<std::array<int, 4>> through; // doors and openings
-    for (const auto& d : m.doors)
-        through.insert(
-            {static_cast<int>(d.x1), static_cast<int>(d.y1), static_cast<int>(d.x2), static_cast<int>(d.y2)});
-    for (const auto& o : m.openings) through.insert({o.x1, o.y1, o.x2, o.y2});
+    // Doors and openings, a square of edge at a time (a door may span more than one).
+    const auto addThrough = [&](double x1, double y1, double x2, double y2) {
+        if (x1 != std::floor(x1) || y1 != std::floor(y1) || x2 != std::floor(x2) || y2 != std::floor(y2)) return;
+        if (y1 == y2)
+            for (int x = static_cast<int>(std::min(x1, x2)); x < static_cast<int>(std::max(x1, x2)); ++x)
+                through.insert({x, static_cast<int>(y1), x + 1, static_cast<int>(y1)});
+        else if (x1 == x2)
+            for (int y = static_cast<int>(std::min(y1, y2)); y < static_cast<int>(std::max(y1, y2)); ++y)
+                through.insert({static_cast<int>(x1), y, static_cast<int>(x1), y + 1});
+    };
+    for (const auto& d : m.doors) addThrough(d.x1, d.y1, d.x2, d.y2);
+    for (const auto& o : m.openings) addThrough(o.x1, o.y1, o.x2, o.y2);
     const auto blocked = [&](int ax, int ay, int bx, int by) {
         const bool fa = walkable(m, ax, ay), fb = walkable(m, bx, by);
         if (!fa && !fb) return false;
@@ -1233,6 +1241,172 @@ void rebuildWalls(GeneratedMap& m) {
             m.walls.push_back({p.x, p.y + p.h, p.x + p.w, p.y + p.h});
             m.walls.push_back({p.x, p.y, p.x, p.y + p.h});
         }
+    for (const auto& w : m.extraWalls) m.walls.push_back(w);
+}
+
+// Editing (#508) ---------------------------------------------------------------------------------------------------
+
+int generatedRoomAt(const GeneratedMap& m, int x, int y) {
+    const int r = m.regionAt(x, y);
+    return r > 0 && r <= static_cast<int>(m.rooms.size()) ? r : 0;
+}
+
+namespace {
+bool inBox(double x, double y, const GenRoom& r) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+// Whether an edge (door or opening) lies on the side of room `number`'s cells.
+bool onRoomSide(const GeneratedMap& m, int number, double x1, double y1, double x2, double y2) {
+    const double mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const bool vertical = x1 == x2;
+    const int ax = static_cast<int>(std::floor(vertical ? mx - 0.5 : mx)),
+              ay = static_cast<int>(std::floor(vertical ? my : my - 0.5));
+    const int bx = static_cast<int>(std::floor(vertical ? mx + 0.5 : mx)),
+              by = static_cast<int>(std::floor(vertical ? my : my + 0.5));
+    return m.regionAt(ax, ay) == number || m.regionAt(bx, by) == number;
+}
+// Rooms on open ground: what's left when one goes is ground, not rock.
+bool outdoorMap(const GeneratedMap& m) {
+    return m.options.type == MapType::Tavern || m.options.type == MapType::Castle ||
+           m.options.type == MapType::Forest || m.variant == "camp";
+}
+void dropRoomEdges(GeneratedMap& m, int number) {
+    m.doors.erase(std::remove_if(m.doors.begin(), m.doors.end(),
+                                 [&](const MapDoor& d) { return onRoomSide(m, number, d.x1, d.y1, d.x2, d.y2); }),
+                  m.doors.end());
+    m.openings.erase(std::remove_if(m.openings.begin(), m.openings.end(),
+                                    [&](const GenEdge& o) { return onRoomSide(m, number, o.x1, o.y1, o.x2, o.y2); }),
+                     m.openings.end());
+}
+} // namespace
+
+int addGeneratedRoom(GeneratedMap& m, int x, int y, int w, int h) {
+    if (w < 1 || h < 1 || x < 0 || y < 0 || x + w > m.width || y + h > m.height ||
+        static_cast<int>(m.rooms.size()) >= kMapMaxRooms)
+        return 0;
+    for (int yy = y; yy < y + h; ++yy)
+        for (int xx = x; xx < x + w; ++xx)
+            if (walkable(m, xx, yy) && m.tile(xx, yy) != kGround) return 0;
+    const int number = static_cast<int>(m.rooms.size()) + 1;
+    const std::uint8_t tile = m.options.type == MapType::Tavern || m.options.type == MapType::Ship ? kWood : kFloor;
+    fillBox(m, x, y, w, h, tile, number);
+    GenRoom r{x, y, w, h, x + w / 2.0, y + h / 2.0, "", ""};
+    m.rooms.push_back(r);
+    rebuildWalls(m);
+    return number;
+}
+
+bool deleteGeneratedRoom(GeneratedMap& m, int number) {
+    if (number < 1 || number > static_cast<int>(m.rooms.size())) return false;
+    const GenRoom r = m.rooms[static_cast<std::size_t>(number - 1)];
+    dropRoomEdges(m, number);
+    const bool outdoor = outdoorMap(m);
+    for (int y = 0; y < m.height; ++y)
+        for (int x = 0; x < m.width; ++x) {
+            const int reg = m.regionAt(x, y);
+            if (reg == number)
+                setCell(m, x, y, outdoor ? kGround : kRock, 0);
+            else if (reg > number)
+                m.region[at(m, x, y)] = reg - 1;
+        }
+    m.props.erase(std::remove_if(m.props.begin(), m.props.end(),
+                                 [&](const GenProp& p) { return inBox(p.x + p.w / 2, p.y + p.h / 2, r); }),
+                  m.props.end());
+    m.lights.erase(
+        std::remove_if(m.lights.begin(), m.lights.end(), [&](const MapLight& l) { return inBox(l.x, l.y, r); }),
+        m.lights.end());
+    m.rooms.erase(m.rooms.begin() + number - 1);
+    rebuildWalls(m);
+    return true;
+}
+
+bool moveGeneratedRoom(GeneratedMap& m, int number, int dx, int dy) {
+    if (number < 1 || number > static_cast<int>(m.rooms.size()) || (!dx && !dy)) return false;
+    GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
+    std::vector<std::pair<int, int>> cells;
+    for (int y = 0; y < m.height; ++y)
+        for (int x = 0; x < m.width; ++x)
+            if (m.regionAt(x, y) == number) cells.push_back({x, y});
+    for (const auto& [x, y] : cells) {
+        const int nx = x + dx, ny = y + dy;
+        if (!inside(m, nx, ny)) return false;
+        if (m.regionAt(nx, ny) != number && walkable(m, nx, ny) && m.tile(nx, ny) != kGround) return false;
+    }
+    dropRoomEdges(m, number);
+    const std::uint8_t tile = m.tile(cells.empty() ? r.x : cells[0].first, cells.empty() ? r.y : cells[0].second);
+    for (const auto& [x, y] : cells) setCell(m, x, y, outdoorMap(m) ? kGround : kRock, 0);
+    for (const auto& [x, y] : cells) setCell(m, x + dx, y + dy, tile, number);
+    for (auto& p : m.props)
+        if (inBox(p.x + p.w / 2, p.y + p.h / 2, r)) {
+            p.x += dx;
+            p.y += dy;
+        }
+    for (auto& l : m.lights)
+        if (inBox(l.x, l.y, r)) {
+            l.x += dx;
+            l.y += dy;
+        }
+    r.x += dx;
+    r.y += dy;
+    r.labelX += dx;
+    r.labelY += dy;
+    rebuildWalls(m);
+    return true;
+}
+
+bool rerollGeneratedRoom(GeneratedMap& m, int number, std::uint32_t seed) {
+    if (number < 1 || number > static_cast<int>(m.rooms.size())) return false;
+    const GenRoom r = m.rooms[static_cast<std::size_t>(number - 1)];
+    m.props.erase(std::remove_if(m.props.begin(), m.props.end(),
+                                 [&](const GenProp& p) { return inBox(p.x + p.w / 2, p.y + p.h / 2, r); }),
+                  m.props.end());
+    m.lights.erase(
+        std::remove_if(m.lights.begin(), m.lights.end(), [&](const MapLight& l) { return inBox(l.x, l.y, r); }),
+        m.lights.end());
+    Rng rng(seed);
+    const std::vector<GenRoom> all = std::exchange(m.rooms, {r});
+    furnishRooms(m, rng, 0.6);
+    if (rng.chance(0.3) && addProp(m, "brazier", r.x, r.y, false, 0.25))
+        addLight(m, r.x + 0.5, r.y + 0.5, "Brazier", 10, 10);
+    m.rooms = all;
+    rebuildWalls(m);
+    return true;
+}
+
+void applyWallEdits(GeneratedMap& m, const std::vector<MapWall>& walls, const std::vector<MapDoor>& doors) {
+    const auto key = [](const MapWall& w) {
+        const auto r = [](double v) { return static_cast<long long>(std::llround(v * 1000)); };
+        return std::array<long long, 4>{r(std::min(w.x1, w.x2)), r(std::min(w.y1, w.y2)), r(std::max(w.x1, w.x2)),
+                                        r(std::max(w.y1, w.y2))};
+    };
+    std::set<std::array<long long, 4>> before, now;
+    for (const auto& w : m.walls) before.insert(key(w));
+    for (const auto& w : walls) now.insert(key(w));
+    // A generated wall taken away: an opening along it (a square at a time, on the grid).
+    for (const auto& w : m.walls) {
+        if (now.count(key(w)) || w.x1 != std::floor(w.x1) || w.y1 != std::floor(w.y1) || w.x2 != std::floor(w.x2) ||
+            w.y2 != std::floor(w.y2))
+            continue;
+        if (std::any_of(m.extraWalls.begin(), m.extraWalls.end(), [&](const MapWall& e) { return key(e) == key(w); }))
+            continue;
+        if (w.y1 == w.y2)
+            for (int x = static_cast<int>(std::min(w.x1, w.x2)); x < static_cast<int>(std::max(w.x1, w.x2)); ++x)
+                m.openings.push_back({x, static_cast<int>(w.y1), x + 1, static_cast<int>(w.y1)});
+        else
+            for (int y = static_cast<int>(std::min(w.y1, w.y2)); y < static_cast<int>(std::max(w.y1, w.y2)); ++y)
+                m.openings.push_back({static_cast<int>(w.x1), y, static_cast<int>(w.x1), y + 1});
+    }
+    // Walls drawn by hand: the ones that weren't there.
+    std::vector<MapWall> extra;
+    for (const auto& w : walls)
+        if (!before.count(key(w)) ||
+            std::any_of(m.extraWalls.begin(), m.extraWalls.end(), [&](const MapWall& e) { return key(e) == key(w); }))
+            extra.push_back(w);
+    m.extraWalls = extra;
+    m.doors.clear();
+    for (MapDoor d : doors) {
+        d.open = false;
+        m.doors.push_back(d);
+    }
+    rebuildWalls(m);
 }
 
 namespace {
@@ -1265,6 +1439,8 @@ std::string generatedMapJson(const GeneratedMap& m) {
     for (const auto& d : m.doors)
         doors.push_back({{"line", {d.x1, d.y1, d.x2, d.y2}}, {"locked", d.locked}, {"secret", d.secret}});
     for (const auto& o : m.openings) openings.push_back({o.x1, o.y1, o.x2, o.y2});
+    json extra = json::array();
+    for (const auto& w : m.extraWalls) extra.push_back({w.x1, w.y1, w.x2, w.y2});
     for (const auto& p : m.props)
         props.push_back({{"kind", p.kind}, {"box", {p.x, p.y, p.w, p.h}}, {"blocks", p.blocks}});
     for (const auto& l : m.lights)
@@ -1280,7 +1456,8 @@ std::string generatedMapJson(const GeneratedMap& m) {
                 {"doors", doors},
                 {"openings", openings},
                 {"props", props},
-                {"lights", lights}}
+                {"lights", lights},
+                {"extraWalls", extra}}
         .dump();
 }
 
@@ -1360,6 +1537,8 @@ std::optional<GeneratedMap> generatedMapFromJson(const std::string& text) {
         m.props.push_back({p.value("kind", std::string()), num(box, 0), num(box, 1), num(box, 2), num(box, 3),
                            p.value("blocks", false)});
     }
+    for (const auto& w : j.value("extraWalls", json::array()))
+        if (w.is_array() && w.size() == 4) m.extraWalls.push_back({num(w, 0), num(w, 1), num(w, 2), num(w, 3)});
     for (const auto& l : j.value("lights", json::array())) {
         if (!l.is_object()) continue;
         MapLight light;
@@ -1695,7 +1874,7 @@ void drawWalls(Canvas& c, const GeneratedMap& m, int px, bool ink) {
         c.rect(std::min(x1, x2) * px - half, std::min(y1, y2) * px - half, std::max(x1, x2) * px + half,
                std::max(y1, y2) * px + half, col);
     };
-    std::vector<MapWall> all;
+    std::vector<MapWall> all = m.extraWalls;
     for (const auto& wl : m.walls)
         if (wl.x1 == std::floor(wl.x1) && wl.y1 == std::floor(wl.y1) && wl.x2 == std::floor(wl.x2) &&
             wl.y2 == std::floor(wl.y2))

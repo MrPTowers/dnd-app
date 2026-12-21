@@ -70,6 +70,7 @@ struct GeneratedMap {
     std::vector<MapWall> walls;      // worked out by rebuildWalls
     std::vector<GenProp> props;      // #506
     std::vector<MapLight> lights;    // braziers, hearths, campfires (#506)
+    std::vector<MapWall> extraWalls; // drawn by hand on it (#508), kept through edits
     std::string variant;             // "sewer" or "mine", "ship" or "camp"; "" for the other types
     std::string look = "ink";        // how it's drawn (#507)
 
@@ -87,6 +88,21 @@ GeneratedMap generateMap(const GenOptions& options);
 // The walls: every edge between rock and the rest, and between a room and anything else, but for doors and openings,
 // joined into long lines; then the sides of props that block.
 void rebuildWalls(GeneratedMap& map);
+
+// Editing (#508). Rooms are numbered 1...; a change keeps the walls worked out.
+// A new room on rock (its box must be on the map and clear of other rooms and corridors); its number, or 0.
+int addGeneratedRoom(GeneratedMap& map, int x, int y, int w, int h);
+// Takes a room away (back to rock) with its doors and things; the rooms after it move down a number.
+bool deleteGeneratedRoom(GeneratedMap& map, int number);
+// Moves a room by (dx, dy) onto rock, its things and lights along; its doors and openings stay behind (gone).
+bool moveGeneratedRoom(GeneratedMap& map, int number, int dx, int dy);
+// New things in a room (furniture, pillars, a brazier) from `seed`; its name and key stay.
+bool rerollGeneratedRoom(GeneratedMap& map, int number, std::uint32_t seed);
+// The Walls tool's doors and walls on a generated map: doors on cell edges become its doors; a generated wall that
+// was taken away becomes an opening; walls drawn by hand are kept as extra walls.
+void applyWallEdits(GeneratedMap& map, const std::vector<MapWall>& walls, const std::vector<MapDoor>& doors);
+// The room whose cells include (x, y), or 0.
+int generatedRoomAt(const GeneratedMap& map, int x, int y);
 
 std::string generatedMapJson(const GeneratedMap& map);
 std::optional<GeneratedMap> generatedMapFromJson(const std::string& text);
