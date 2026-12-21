@@ -415,12 +415,19 @@ void drawGeneratedPreview(const dnd::GeneratedMap& m, float width, float height)
     const auto P = [&](double x, double y) {
         return ImVec2(at.x + static_cast<float>(x) * k, at.y + static_cast<float>(y) * k);
     };
-    dl->AddRectFilled(P(0, 0), P(m.width, m.height), IM_COL32(43, 38, 32, 255));
+    static const ImU32 kTile[] = {IM_COL32(43, 38, 32, 255),    IM_COL32(227, 214, 184, 255),
+                                  IM_COL32(111, 155, 179, 255), IM_COL32(159, 174, 120, 255),
+                                  IM_COL32(184, 142, 94, 255),  IM_COL32(201, 178, 138, 255)};
     for (int y = 0; y < m.height; ++y)
         for (int x = 0; x < m.width; ++x)
-            if (m.tile(x, y) == dnd::kFloor) dl->AddRectFilled(P(x, y), P(x + 1, y + 1), IM_COL32(227, 214, 184, 255));
+            dl->AddRectFilled(P(x, y), P(x + 1, y + 1), kTile[std::min<int>(m.tile(x, y), 5)]);
     const float t = std::max(1.0f, k * 0.18f);
     for (const auto& w : m.walls) dl->AddLine(P(w.x1, w.y1), P(w.x2, w.y2), IM_COL32(28, 23, 18, 255), t);
+    for (const auto& pr : m.props) // things that block sight, as dots (trees green)
+        if (pr.blocks)
+            dl->AddCircleFilled(P(pr.x + pr.w / 2, pr.y + pr.h / 2),
+                                std::max(1.0f, static_cast<float>(std::min(pr.w, pr.h)) * k / 2),
+                                pr.kind == "tree" ? IM_COL32(47, 74, 38, 255) : IM_COL32(90, 84, 76, 255));
     for (const auto& d : m.doors)
         dl->AddLine(P(d.x1, d.y1), P(d.x2, d.y2),
                     d.secret   ? IM_COL32(170, 110, 230, 255)
@@ -440,9 +447,10 @@ void drawGeneratedPreview(const dnd::GeneratedMap& m, float width, float height)
 void createGenerated(MapViewState& s) {
     const dnd::GeneratedMap& g = s.genPreview;
     std::string name = dnd::trim(s.newName);
-    if (name.empty()) {
-        std::string type = dnd::mapTypeName(g.options.type);
+    if (name.empty()) { // "Dungeon 4242", "Mine 58"
+        std::string type = g.variant.empty() ? dnd::mapTypeName(g.options.type) : g.variant;
         type = type.substr(0, type.find(" /"));
+        type[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(type[0])));
         name = type + " " + std::to_string(g.options.seed);
     }
     name = dnd::safeNoteName(name);
@@ -467,8 +475,9 @@ void createGenerated(MapViewState& s) {
     s.map.walls = g.walls;
     s.map.doors = g.doors;
     s.map.generated = dnd::generatedMapJson(g);
-    s.map.sight = true; // players see what their tokens see; dungeons are dark
-    s.map.ambient = g.options.type == dnd::MapType::Dungeon ? 2 : 0;
+    s.map.lights = g.lights;
+    s.map.sight = true; // players see what their tokens see; underground is dark
+    s.map.ambient = dnd::generatedAmbient(g.options.type);
     s.loaded = true;
     s.newName.clear();
     s.tool = Tool::Move;
@@ -542,11 +551,14 @@ void drawGenerateDialog(MapViewState& s) {
     }
     ImGui::Spacing();
     drawGeneratedPreview(s.genPreview, ImGui::GetContentRegionAvail().x, em * 18);
-    ui::WrapText(p.textMuted, std::to_string(s.genPreview.rooms.size()) + " rooms, " +
+    static const char* const kAmbient[] = {"in daylight", "in dim light", "in the dark"};
+    const std::string variant =
+        s.genPreview.variant.empty() ? std::string() : "A " + s.genPreview.variant + " (by the seed). ";
+    ui::WrapText(p.textMuted, variant + std::to_string(s.genPreview.rooms.size()) + " rooms, " +
                                   std::to_string(s.genPreview.doors.size()) +
                                   " doors (red locked, violet secret). Room 1 is the way in. It opens with line of "
-                                  "sight on" +
-                                  (s.gen.type == dnd::MapType::Dungeon ? " and in the dark." : "."));
+                                  "sight on, " +
+                                  kAmbient[dnd::generatedAmbient(s.gen.type)] + ".");
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##genname", "Name (or the type and seed)", &s.newName);
     if (ui::DialogButtons("Create") || std::exchange(s.genCreate, false)) {
@@ -760,7 +772,8 @@ void drawToolbar(MapViewState& s) {
     if (std::string file; s.picker.done(file) && !file.empty()) newMapFromFile(s, file);
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_WAND_MAGIC_SPARKLES "  Generate..."));
     if (ui::Button(ICON_FA_WAND_MAGIC_SPARKLES "  Generate...")) s.genAsk = true;
-    ui::Tooltip("A new map from a seed: a dungeon and more, with walls, doors and numbered rooms");
+    ui::Tooltip("A new map from a seed: a dungeon, cave, tavern, forest, temple, castle, sewer or mine, ship or camp, "
+                "with walls, doors, lights and numbered rooms");
     drawGenerateDialog(s);
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Ink and Torch"));
     if (ui::Button(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Ink and Torch")) OpenExternal("https://inkandtorch.com");
