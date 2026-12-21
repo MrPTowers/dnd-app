@@ -52,6 +52,10 @@ struct PlayerMapToken {
     bool down = false;
     std::string health; // "" when the DM hides it
     int healthLevel = 0;
+    // A free token (#515): its color and size; its picture only for the Player View window (not sent to pages).
+    bool free = false;
+    std::string color, picture;
+    int size = 1;
 };
 struct PlayerBattleMap {
     std::string name;

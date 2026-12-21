@@ -144,8 +144,8 @@ TEST(player_view_battle_map) {
     map.name = "Cave";
     map.image = "/secret/path/cave.png";
     map.cell = 10;
-    map.tokens = {{"Elara", 0, 0, "", 0, 0},  {"Orc", 1, 0, "", 0, 0},    {"Spy", 2, 0, "", 0, 0},
-                  {"Lurker", 3, 0, "", 0, 0}, {"Fogged", 5, 5, "", 0, 0}, {"Gone", 1, 1, "", 0, 0}};
+    map.tokens = {{"Elara", 0, 0, "", 0, 0, {}},  {"Orc", 1, 0, "", 0, 0, {}},    {"Spy", 2, 0, "", 0, 0, {}},
+                  {"Lurker", 3, 0, "", 0, 0, {}}, {"Fogged", 5, 5, "", 0, 0, {}}, {"Gone", 1, 1, "", 0, 0, {}}};
     map.fog = true;
     map.revealed = {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {50, 50}}; // the last is off the image
     const auto m = dnd::buildPlayerBattleMap(map, e, 100, 80);
@@ -163,6 +163,19 @@ TEST(player_view_battle_map) {
     CHECK(json.find("/secret/path") == std::string::npos && json.find("Lurker") == std::string::npos);
     view.journeyShown = true; // the journey comes first
     CHECK(dnd::playerViewJson(view, "").find("\"battleMap\":null") != std::string::npos);
+    // Free tokens (#515): a shown one where players see any of its squares, never a hidden one; no picture path.
+    map.tokens.push_back({"Statue", 3, 0, "", 0, 0, dnd::MapToken::Free{"#336699", "/vault/statue.png", 2, false}});
+    map.tokens.push_back({"Assassin", 0, 0, "", 0, 0, dnd::MapToken::Free{"#000000", "", 1, true}});
+    map.tokens.push_back({"Ogre", 8, 8, "", 0, 0, dnd::MapToken::Free{"#00aa00", "", 1, false}});
+    const auto withFree = dnd::buildPlayerBattleMap(map, e, 100, 80);
+    CHECK(withFree.tokens.size() == 4 && withFree.tokens[3].name == "Statue" && withFree.tokens[3].free);
+    CHECK(withFree.tokens[3].size == 2 && withFree.tokens[3].color == "#336699");
+    view.journeyShown = false;
+    view.battleMap = withFree;
+    const std::string freeJson = dnd::playerViewJson(view, "");
+    CHECK(freeJson.find("\"color\":\"#336699\"") != std::string::npos &&
+          freeJson.find("statue.png") == std::string::npos);
+    CHECK(freeJson.find("Assassin") == std::string::npos && freeJson.find("Ogre") == std::string::npos);
 }
 
 TEST(player_view_battle_map_sight) {
@@ -185,7 +198,7 @@ TEST(player_view_battle_map_sight) {
     map.sight = true;
     map.walls = {{5, 0, 5, 1}, {5, 2, 5, 4}};
     map.doors = {{5, 1, 5, 2, false, false, false}, {9, 0, 10, 0, false, false, true}};
-    map.tokens = {{"Elara", 1, 1, "", 0, 0}, {"Orc", 3, 2, "", 0, 0}, {"Bat", 7, 1, "", 0, 0}};
+    map.tokens = {{"Elara", 1, 1, "", 0, 0, {}}, {"Orc", 3, 2, "", 0, 0, {}}, {"Bat", 7, 1, "", 0, 0, {}}};
     const auto [c0, r0] = map.cellAt(0, 0);
     const auto [c1, r1] = map.cellAt(99, 39);
     const dnd::SightGrid party = dnd::computeSight(map, c0, r0, c1, r1, {{1.5, 1.5, 0}}, {});
