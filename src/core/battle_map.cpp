@@ -1,5 +1,6 @@
 #include "core/battle_map.h"
 
+#include "core/own_background.h" // base64Encode
 #include "core/storage.h"
 
 #include <nlohmann/json.hpp>
@@ -292,7 +293,82 @@ std::optional<UniversalVttMap> parseUniversalVtt(const std::string& text, std::s
     map.extension = imageExtension(*bytes);
     if (map.extension.empty()) return fail("the map picture isn't a PNG, WebP or JPEG");
     map.image = std::move(*bytes);
+    // Walls, doors and lights (#502). The file's points are in grid units from its origin; the battle map's squares
+    // start at the first grid line inside the picture: g = point - origin - offset / cell.
+    const double ox = number(origin, "x", 0), oy = number(origin, "y", 0);
+    const double sx = -ox - map.offsetX / map.cell, sy = -oy - map.offsetY / map.cell;
+    const auto point = [&](const json& p, double& x, double& y) {
+        if (!p.is_object() || !p.contains("x") || !p.contains("y") || !p["x"].is_number() || !p["y"].is_number())
+            return false;
+        x = p["x"].get<double>() + sx;
+        y = p["y"].get<double>() + sy;
+        return true;
+    };
+    for (const char* key : {"line_of_sight", "objects_line_of_sight"})
+        for (const auto& line : j.value(key, json::array())) {
+            if (!line.is_array()) continue;
+            double px = 0, py = 0;
+            bool have = false;
+            for (const auto& p : line) {
+                double x = 0, y = 0;
+                if (!point(p, x, y)) continue;
+                if (have && (x != px || y != py)) map.walls.push_back({px, py, x, y});
+                px = x, py = y, have = true;
+            }
+        }
+    for (const auto& portal : j.value("portals", json::array())) {
+        const json bounds = portal.is_object() ? portal.value("bounds", json::array()) : json::array();
+        MapDoor door;
+        if (bounds.is_array() && bounds.size() == 2 && point(bounds[0], door.x1, door.y1) &&
+            point(bounds[1], door.x2, door.y2)) {
+            door.open = !portal.value("closed", true);
+            map.doors.push_back(door);
+        }
+    }
+    for (const auto& l : j.value("lights", json::array())) {
+        MapLight light;
+        if (!l.is_object() || !point(l.value("position", json()), light.x, light.y)) continue;
+        // Its range in squares: half bright, half dim (5 ft squares).
+        const int feet = static_cast<int>(std::lround(number(l, "range", 4) * 5));
+        light.kind = "Light";
+        light.bright = std::max(0, feet / 2);
+        light.dim = std::max(0, feet - light.bright);
+        map.lights.push_back(light);
+    }
     return map;
+}
+
+std::string universalVttJson(const BattleMap& map, int width, int height, const std::string& imageBytes) {
+    const double c = std::max(1.0, map.cell);
+    // With the origin at -offset / cell, the file's grid units are the battle map's squares.
+    const auto pt = [](double x, double y) { return json{{"x", x}, {"y", y}}; };
+    json walls = json::array(), portals = json::array(), lights = json::array();
+    for (const auto& w : map.walls) walls.push_back(json::array({pt(w.x1, w.y1), pt(w.x2, w.y2)}));
+    for (const auto& d : map.doors)
+        portals.push_back({{"position", pt((d.x1 + d.x2) / 2, (d.y1 + d.y2) / 2)},
+                           {"bounds", json::array({pt(d.x1, d.y1), pt(d.x2, d.y2)})},
+                           {"rotation", std::atan2(d.y2 - d.y1, d.x2 - d.x1)},
+                           {"closed", !d.open},
+                           {"freestanding", false}});
+    for (const auto& l : map.lights)
+        if (l.on)
+            lights.push_back({{"position", pt(l.x, l.y)},
+                              {"range", (l.bright + l.dim) / 5.0},
+                              {"intensity", 1.0},
+                              {"color", "ffffeccd"},
+                              {"shadows", true}});
+    return json{{"format", 0.3},
+                {"resolution",
+                 {{"map_origin", pt(-map.offsetX / c, -map.offsetY / c)},
+                  {"map_size", pt(width / c, height / c)},
+                  {"pixels_per_grid", c}}},
+                {"line_of_sight", walls},
+                {"objects_line_of_sight", json::array()},
+                {"portals", portals},
+                {"environment", {{"baked_lighting", false}, {"ambient_light", "ffffffff"}}},
+                {"lights", lights},
+                {"image", base64Encode(imageBytes)}}
+        .dump();
 }
 
 std::optional<BattleMap> importUniversalVtt(const std::string& file, const std::string& imagesDir,
@@ -315,6 +391,9 @@ std::optional<BattleMap> importUniversalVtt(const std::string& file, const std::
     map.cell = vtt->cell;
     map.offsetX = vtt->offsetX;
     map.offsetY = vtt->offsetY;
+    map.walls = std::move(vtt->walls);
+    map.doors = std::move(vtt->doors);
+    map.lights = std::move(vtt->lights);
     return map;
 }
 
