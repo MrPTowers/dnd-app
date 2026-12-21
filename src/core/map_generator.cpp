@@ -1375,6 +1375,7 @@ std::optional<GeneratedMap> generatedMapFromJson(const std::string& text) {
 }
 
 namespace {
+// Drawing the picture (#507): two looks from the same data. Colors are 0xRRGGBB.
 struct Canvas {
     int w, h;
     std::vector<std::uint8_t> px;
@@ -1392,6 +1393,7 @@ struct Canvas {
         p[2] = mix(p[2], rgb);
         p[3] = 255;
     }
+    void set(int x, int y, std::uint32_t rgb) { blend(x, y, rgb, 1); }
     void rect(double x0, double y0, double x1, double y1, std::uint32_t rgb, double a = 1) {
         const int ix0 = std::max(0, static_cast<int>(std::floor(x0))),
                   iy0 = std::max(0, static_cast<int>(std::floor(y0)));
@@ -1400,84 +1402,330 @@ struct Canvas {
         for (int y = iy0; y < iy1; ++y)
             for (int x = ix0; x < ix1; ++x) blend(x, y, rgb, a);
     }
-    void disc(double cx, double cy, double r, std::uint32_t rgb, double a = 1) {
+    void frame(double x0, double y0, double x1, double y1, double t, std::uint32_t rgb) {
+        rect(x0, y0, x1, y0 + t, rgb);
+        rect(x0, y1 - t, x1, y1, rgb);
+        rect(x0, y0, x0 + t, y1, rgb);
+        rect(x1 - t, y0, x1, y1, rgb);
+    }
+    // A filled circle, or (width > 0) its outline that wide; soft edges.
+    void disc(double cx, double cy, double r, std::uint32_t rgb, double a = 1, double width = 0) {
         for (int y = static_cast<int>(cy - r) - 1; y <= static_cast<int>(cy + r) + 1; ++y)
             for (int x = static_cast<int>(cx - r) - 1; x <= static_cast<int>(cx + r) + 1; ++x) {
                 const double d = std::hypot(x + 0.5 - cx, y + 0.5 - cy);
-                if (d < r + 0.5) blend(x, y, rgb, a * std::min(1.0, r + 0.5 - d));
+                double cover = std::clamp(r + 0.5 - d, 0.0, 1.0);
+                if (width > 0) cover = std::min(cover, std::clamp(d - (r - width) + 0.5, 0.0, 1.0));
+                if (cover > 0) blend(x, y, rgb, a * cover);
             }
     }
 };
+
+std::uint32_t shade(std::uint32_t rgb, double k) { // k < 1 darker, > 1 lighter
+    const auto c = [&](int shift) {
+        return static_cast<std::uint32_t>(std::clamp(((rgb >> shift) & 255) * k, 0.0, 255.0)) << shift;
+    };
+    return c(16) | c(8) | c(0);
+}
+
+// The unit wall edges round each cell (top, right, bottom, left), not counting props' sides.
+struct CellWalls {
+    std::vector<std::uint8_t> bits;
+    int w = 0;
+    bool has(int x, int y, int side) const {
+        return x >= 0 && y >= 0 && x < w && static_cast<std::size_t>(y * w + x) < bits.size() &&
+               (bits[static_cast<std::size_t>(y * w + x)] >> side & 1);
+    }
+};
+CellWalls cellWalls(const GeneratedMap& m) {
+    CellWalls out;
+    out.w = m.width;
+    out.bits.assign(static_cast<std::size_t>(m.width * m.height), 0);
+    const auto mark = [&](int x, int y, int side) {
+        if (inside(m, x, y)) out.bits[at(m, x, y)] |= static_cast<std::uint8_t>(1 << side);
+    };
+    std::vector<MapWall> all = m.walls;
+    for (const auto& d : m.doors)
+        if (d.secret) all.push_back({d.x1, d.y1, d.x2, d.y2});
+    for (const auto& wl : all) {
+        const bool grid = wl.x1 == std::floor(wl.x1) && wl.y1 == std::floor(wl.y1) && wl.x2 == std::floor(wl.x2) &&
+                          wl.y2 == std::floor(wl.y2);
+        if (!grid) continue; // a prop's side
+        if (wl.y1 == wl.y2) {
+            const int y = static_cast<int>(wl.y1);
+            for (int x = static_cast<int>(std::min(wl.x1, wl.x2)); x < static_cast<int>(std::max(wl.x1, wl.x2)); ++x) {
+                mark(x, y, 0);     // the top of the cell below
+                mark(x, y - 1, 2); // the bottom of the cell above
+            }
+        } else {
+            const int x = static_cast<int>(wl.x1);
+            for (int y = static_cast<int>(std::min(wl.y1, wl.y2)); y < static_cast<int>(std::max(wl.y1, wl.y2)); ++y) {
+                mark(x, y, 3);
+                mark(x - 1, y, 1);
+            }
+        }
+    }
+    return out;
+}
+
+void drawTiles(Canvas& c, const GeneratedMap& m, int px, bool ink) {
+    const std::uint32_t seed = m.options.seed;
+    for (int y = 0; y < c.h; ++y)
+        for (int x = 0; x < c.w; ++x) {
+            const int cx = x / px, cy = y / px;
+            const double fx = static_cast<double>(x) / px, fy = static_cast<double>(y) / px;
+            const std::uint8_t tile = m.tile(cx, cy);
+            const double grain =
+                valueNoise(seed, fx * 1.7, fy * 1.7) * 0.6 + valueNoise(seed + 9, fx * 7, fy * 7) * 0.4;
+            std::uint32_t col = 0;
+            if (ink) {
+                const std::uint32_t paper = shade(0xf2e8d0, 0.95 + 0.07 * grain);
+                col = paper;
+                if (tile == kWater) {
+                    col = shade(0xd5e1e3, 0.97 + 0.05 * grain);
+                    const double wave = std::sin((fx * 6 + std::sin(fy * 3.1) * 0.8) * 3.14159) * std::sin(fy * 12.566);
+                    if (wave > 0.93) col = 0x5b7884;
+                } else if (tile == kGround || tile == kPath) {
+                    if (tile == kPath) col = shade(paper, 0.88);                                        // a light wash
+                    if (hashNoise(seed, x / 3, y / 3) < (tile == kPath ? 0.02 : 0.012)) col = 0x6d6253; // stipple
+                } else if (tile == kWood) {
+                    const double plank = std::fmod(fy * 4, 1.0);
+                    if (plank < 0.04) col = 0x8d7b62;
+                }
+            } else {
+                switch (tile) {
+                case kRock: col = shade(0x3b352f, 0.8 + 0.4 * grain); break;
+                case kFloor: { // flagstones: four to a square, each its own shade
+                    const int sx = static_cast<int>(fx * 2), sy = static_cast<int>(fy * 2);
+                    const double stone = hashNoise(seed + 1, sx, sy);
+                    col = shade(0xb3a993, 0.85 + 0.2 * stone + 0.12 * grain);
+                    const double jx = std::fmod(fx * 2, 1.0), jy = std::fmod(fy * 2, 1.0);
+                    if (jx < 0.035 || jy < 0.035) col = shade(col, 0.72);
+                    break;
+                }
+                case kWater: {
+                    col = shade(0x3f6f8c, 0.85 + 0.3 * grain);
+                    if (valueNoise(seed + 5, fx * 5, fy * 9) > 0.86) col = 0x8fb7cc;
+                    break;
+                }
+                case kGround: col = shade(0x6d8a45, 0.8 + 0.35 * grain); break;
+                case kWood: {
+                    const int plank = static_cast<int>(fy * 4);
+                    const double board =
+                        hashNoise(seed + 2, static_cast<int>(fx + hashNoise(seed, plank, 0) * 3), plank);
+                    col = shade(0x9a6c40, 0.85 + 0.2 * board + 0.1 * grain);
+                    if (std::fmod(fy * 4, 1.0) < 0.06) col = shade(col, 0.6);
+                    break;
+                }
+                case kPath: col = shade(0xa98e66, 0.85 + 0.3 * grain); break;
+                default: col = 0x777777;
+                }
+            }
+            c.set(x, y, col);
+        }
+}
+
+// Ink: hatching on the rock along open cells, fading out a square away.
+void drawHatching(Canvas& c, const GeneratedMap& m, int px) {
+    const double spacing = std::max(3.0, px / 9.0);
+    for (int cy = 0; cy < m.height; ++cy)
+        for (int cx = 0; cx < m.width; ++cx) {
+            if (walkable(m, cx, cy)) continue;
+            bool near = false;
+            for (int dy = -1; dy <= 1 && !near; ++dy)
+                for (int dx = -1; dx <= 1; ++dx) near |= inside(m, cx + dx, cy + dy) && walkable(m, cx + dx, cy + dy);
+            if (!near) continue;
+            const double angle = (hashNoise(m.options.seed + 4, cx, cy) < 0.5 ? 0.785 : -0.785) +
+                                 (hashNoise(m.options.seed + 6, cx, cy) - 0.5) * 0.6;
+            const double ca = std::cos(angle), sa = std::sin(angle);
+            for (int y = cy * px; y < (cy + 1) * px; ++y)
+                for (int x = cx * px; x < (cx + 1) * px; ++x) {
+                    // How far to the nearest open cell, in squares.
+                    double d = 2;
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            if (!inside(m, cx + dx, cy + dy) || !walkable(m, cx + dx, cy + dy)) continue;
+                            const double ox =
+                                std::max({0.0, (cx + dx) * px - (x + 0.5), (x + 0.5) - (cx + dx + 1) * px});
+                            const double oy =
+                                std::max({0.0, (cy + dy) * px - (y + 0.5), (y + 0.5) - (cy + dy + 1) * px});
+                            d = std::min(d, std::hypot(ox, oy) / px);
+                        }
+                    if (d > 0.9) continue;
+                    const double u = std::fmod(std::abs(x * ca + y * sa), spacing);
+                    if (u < 1.2) c.blend(x, y, 0x2a241d, (1 - d / 0.9) * 0.85);
+                }
+        }
+}
+
+// Painted: a soft shadow along the walls, on the open side.
+void drawWallShadows(Canvas& c, const GeneratedMap& m, const CellWalls& walls, int px) {
+    const double reach = px * 0.3;
+    for (int cy = 0; cy < m.height; ++cy)
+        for (int cx = 0; cx < m.width; ++cx) {
+            if (!walkable(m, cx, cy)) continue;
+            const bool top = walls.has(cx, cy, 0), right = walls.has(cx, cy, 1), bottom = walls.has(cx, cy, 2),
+                       left = walls.has(cx, cy, 3);
+            if (!top && !right && !bottom && !left) continue;
+            for (int y = cy * px; y < (cy + 1) * px; ++y)
+                for (int x = cx * px; x < (cx + 1) * px; ++x) {
+                    double d = reach;
+                    if (top) d = std::min(d, y - cy * px + 0.5);
+                    if (bottom) d = std::min(d, (cy + 1) * px - y - 0.5);
+                    if (left) d = std::min(d, x - cx * px + 0.5);
+                    if (right) d = std::min(d, (cx + 1) * px - x - 0.5);
+                    if (d < reach) c.blend(x, y, 0x000000, 0.35 * (1 - d / reach));
+                }
+        }
+}
+
+void drawGrid(Canvas& c, const GeneratedMap& m, int px, bool ink) {
+    const std::uint32_t col = ink ? 0x3a3128 : 0x000000;
+    const double a = ink ? 0.22 : 0.16;
+    for (int y = 0; y < m.height; ++y)
+        for (int x = 0; x < m.width; ++x)
+            if (walkable(m, x, y)) {
+                c.rect(x * px, y * px, (x + 1) * px, y * px + 1, col, a);
+                c.rect(x * px, y * px + 1, x * px + 1, (y + 1) * px, col, a);
+            }
+}
+
+void drawProps(Canvas& c, const GeneratedMap& m, int px, bool ink) {
+    const std::uint32_t pen = 0x1c1712;
+    const double lw = std::max(1.5, px * 0.035);
+    for (const auto& p : m.props) {
+        const double x0 = p.x * px, y0 = p.y * px, x1 = (p.x + p.w) * px, y1 = (p.y + p.h) * px;
+        const double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, r = std::min(x1 - x0, y1 - y0) / 2;
+        if (!ink) c.disc(cx + r * 0.15, cy + r * 0.2, r * (p.kind == "tree" ? 1.2 : 1.0), 0x000000, 0.25); // shadow
+        if (p.kind == "tree") {
+            if (ink) {
+                // A crown of bumps round the edge.
+                for (int k = 0; k < 9; ++k) {
+                    const double a = k * 0.698;
+                    c.disc(cx + std::cos(a) * r * 0.8, cy + std::sin(a) * r * 0.8, r * 0.38, pen, 1, lw);
+                }
+                c.disc(cx, cy, r * 0.85, 0xf2e8d0);
+                c.disc(cx, cy, r * 0.12, pen);
+            } else {
+                c.disc(cx, cy, r * 1.15, 0x2c4422);
+                c.disc(cx - r * 0.15, cy - r * 0.15, r * 0.85, 0x3f5e2f);
+                c.disc(cx - r * 0.35, cy - r * 0.35, r * 0.4, 0x587a40);
+            }
+        } else if (p.kind == "bush") {
+            if (ink)
+                c.disc(cx, cy, r * 0.7, pen, 1, lw);
+            else
+                c.disc(cx, cy, r * 0.8, 0x4f6e38);
+        } else if (p.kind == "pillar" || p.kind == "mast" || p.kind == "boulder") {
+            if (ink) {
+                c.disc(cx, cy, r, p.kind == "pillar" ? pen : 0xf2e8d0);
+                c.disc(cx, cy, r, pen, 1, lw);
+                if (p.kind == "pillar") c.disc(cx, cy, r * 0.45, 0xf2e8d0);
+            } else {
+                const std::uint32_t base = p.kind == "mast" ? 0x6e4a2a : 0x8f897e;
+                c.disc(cx, cy, r, shade(base, 0.7));
+                c.disc(cx - r * 0.1, cy - r * 0.1, r * 0.8, base);
+            }
+        } else if (p.kind == "fire" || p.kind == "brazier" || p.kind == "hearth") {
+            if (ink) {
+                c.disc(cx, cy, r, pen, 1, lw);
+                for (int k = 0; k < 5; ++k) c.rect(cx - lw / 2, cy - r * 0.6, cx + lw / 2, cy + r * 0.2, pen);
+            } else {
+                c.disc(cx, cy, r * 1.6, 0xffb347, 0.18);
+                c.disc(cx, cy, r, 0x3a2a1c);
+                c.disc(cx, cy, r * 0.65, 0xe0782e);
+                c.disc(cx, cy, r * 0.32, 0xfbe08a);
+            }
+        } else if (p.kind == "rubble") {
+            for (int k = 0; k < 6; ++k) {
+                const double rx = x0 + (x1 - x0) * hashNoise(k + 1, static_cast<int>(x0), static_cast<int>(y0));
+                const double ry = y0 + (y1 - y0) * hashNoise(k + 7, static_cast<int>(y0), static_cast<int>(x0));
+                if (ink)
+                    c.disc(rx, ry, r * 0.16, pen, 1, lw * 0.7);
+                else
+                    c.disc(rx, ry, r * 0.2, shade(0x8a8276, 0.8 + 0.4 * hashNoise(k, 3, 3)));
+            }
+        } else if (p.kind == "rail") {
+            const std::uint32_t col = ink ? pen : 0x4a4038;
+            c.rect(x0, y0, x1, y0 + lw, col);
+            c.rect(x0, y1 - lw, x1, y1, col);
+            for (double t = x0 + px * 0.15; t < x1; t += px * 0.33)
+                c.rect(t, y0 - lw, t + lw * 1.5, y1 + lw, ink ? pen : 0x6b5034);
+        } else if (p.kind == "well") {
+            c.disc(cx, cy, r, ink ? pen : 0x6d655a);
+            c.disc(cx, cy, r * 0.7, ink ? 0xd5e1e3 : 0x2c4b5c);
+        } else if (p.kind == "grate") {
+            for (double gx = x0; gx < x1; gx += px / 5.0) c.rect(gx, y0, gx + lw, y1, ink ? pen : 0x2e2a26);
+            c.frame(x0, y0, x1, y1, lw, ink ? pen : 0x2e2a26);
+        } else {
+            static const std::map<std::string, std::uint32_t> kColor = {
+                {"altar", 0xd8d0c0}, {"statue", 0xa29c92}, {"table", 0x8a5f35},      {"bed", 0x8a4b3a},
+                {"bar", 0x6b4325},   {"barrel", 0x7a5232}, {"crate", 0xa07848},      {"wagon", 0x6e4a2a},
+                {"hatch", 0x5e4128}, {"cart", 0x6a5a48},   {"sarcophagus", 0xbab19f}};
+            const auto it = kColor.find(p.kind);
+            const std::uint32_t col = it == kColor.end() ? 0x8a7a66 : it->second;
+            if (p.kind == "barrel") {
+                if (ink)
+                    c.disc(cx, cy, r, pen, 1, lw);
+                else {
+                    c.disc(cx, cy, r, shade(col, 0.7));
+                    c.disc(cx, cy, r * 0.8, col);
+                }
+                continue;
+            }
+            if (ink) {
+                c.frame(x0, y0, x1, y1, lw, pen);
+                if (p.kind == "crate" || p.kind == "hatch") // a cross on boxes and hatches
+                    for (double t = 0; t <= 1; t += 0.01) {
+                        c.rect(x0 + (x1 - x0) * t - lw / 2, y0 + (y1 - y0) * t - lw / 2, x0 + (x1 - x0) * t + lw / 2,
+                               y0 + (y1 - y0) * t + lw / 2, pen);
+                    }
+                if (p.kind == "bed") c.rect(x0, y0, x1, y0 + (y1 - y0) * 0.25, pen, 0.35);
+            } else {
+                c.rect(x0, y0, x1, y1, shade(col, 0.65));
+                c.rect(x0 + lw, y0 + lw, x1 - lw, y1 - lw, col);
+                if (p.kind == "bed") c.rect(x0 + lw, y0 + lw, x1 - lw, y0 + (y1 - y0) * 0.28, 0xe8e0d0);
+            }
+        }
+    }
+}
+
+void drawWalls(Canvas& c, const GeneratedMap& m, int px, bool ink) {
+    const double t = std::max(2.0, px * (ink ? 0.07 : 0.09));
+    const auto line = [&](double x1, double y1, double x2, double y2, double half, std::uint32_t col) {
+        c.rect(std::min(x1, x2) * px - half, std::min(y1, y2) * px - half, std::max(x1, x2) * px + half,
+               std::max(y1, y2) * px + half, col);
+    };
+    std::vector<MapWall> all;
+    for (const auto& wl : m.walls)
+        if (wl.x1 == std::floor(wl.x1) && wl.y1 == std::floor(wl.y1) && wl.x2 == std::floor(wl.x2) &&
+            wl.y2 == std::floor(wl.y2))
+            all.push_back(wl); // not props' sides: they're drawn as themselves
+    for (const auto& d : m.doors)
+        if (d.secret) all.push_back({d.x1, d.y1, d.x2, d.y2}); // looks like wall to players
+    for (const auto& wl : all) line(wl.x1, wl.y1, wl.x2, wl.y2, t, ink ? 0x16120e : 0x2b2724);
+    if (!ink)
+        for (const auto& wl : all) line(wl.x1, wl.y1, wl.x2, wl.y2, t * 0.4, 0x6a645c);
+    // Door posts: a block at each end of a doorway.
+    for (const auto& d : m.doors) {
+        if (d.secret) continue;
+        for (const auto& [x, y] : {std::pair<double, double>{d.x1, d.y1}, {d.x2, d.y2}})
+            c.rect(x * px - t * 1.3, y * px - t * 1.3, x * px + t * 1.3, y * px + t * 1.3, ink ? 0x16120e : 0x2b2724);
+    }
+}
 } // namespace
 
 std::vector<std::uint8_t> renderGeneratedMap(const GeneratedMap& m, int px) {
     px = std::clamp(px, 8, 200);
+    const bool ink = m.look != "painted";
     Canvas c(m.width * px, m.height * px);
-    const std::uint32_t ink = 0x1c1712;
-    static const std::uint32_t kTile[] = {0x2b2620, 0xe3d6b8, 0x6f9bb3, 0x9fae78, 0xb88e5e, 0xc9b28a};
-    for (int y = 0; y < m.height; ++y)
-        for (int x = 0; x < m.width; ++x)
-            c.rect(x * px, y * px, (x + 1) * px, (y + 1) * px, kTile[std::min<int>(m.tile(x, y), 5)]);
-    // The grid on what can be walked.
-    for (int y = 0; y < m.height; ++y)
-        for (int x = 0; x < m.width; ++x)
-            if (walkable(m, x, y)) {
-                c.rect(x * px, y * px, (x + 1) * px, y * px + 1, ink, 0.18);
-                c.rect(x * px, y * px + 1, x * px + 1, (y + 1) * px, ink, 0.18);
-            }
-    for (const auto& p : m.props) {
-        const double x0 = p.x * px, y0 = p.y * px, x1 = (p.x + p.w) * px, y1 = (p.y + p.h) * px;
-        const double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, r = std::min(x1 - x0, y1 - y0) / 2;
-        if (p.kind == "tree") {
-            c.disc(cx, cy, r * 1.15, 0x2f4a26);
-            c.disc(cx - r * 0.2, cy - r * 0.2, r * 0.7, 0x4b6b38);
-        } else if (p.kind == "bush") {
-            c.disc(cx, cy, r * 0.8, 0x56783f);
-        } else if (p.kind == "pillar" || p.kind == "mast" || p.kind == "boulder") {
-            c.disc(cx, cy, r, p.kind == "mast" ? 0x5a3e24 : 0x7d776d);
-            c.disc(cx, cy, r * 0.75, p.kind == "mast" ? 0x7a5634 : 0xa29b8f);
-        } else if (p.kind == "fire" || p.kind == "brazier" || p.kind == "hearth") {
-            c.disc(cx, cy, r, 0x3a2a1c);
-            c.disc(cx, cy, r * 0.6, 0xe08a2e);
-            c.disc(cx, cy, r * 0.3, 0xf7d36a);
-        } else if (p.kind == "rubble") {
-            for (int k = 0; k < 5; ++k)
-                c.disc(x0 + (x1 - x0) * hashNoise(k, static_cast<int>(x0), 1),
-                       y0 + (y1 - y0) * hashNoise(k, static_cast<int>(y0), 2), r * 0.22, 0x8a8276);
-        } else if (p.kind == "rail") {
-            c.rect(x0, y0, x1, y0 + 2, 0x4a4038);
-            c.rect(x0, y1 - 2, x1, y1, 0x4a4038);
-        } else if (p.kind == "well") {
-            c.disc(cx, cy, r, 0x6d655a);
-            c.disc(cx, cy, r * 0.65, 0x2c4b5c);
-        } else if (p.kind == "grate") {
-            for (double gx = x0; gx < x1; gx += px / 5.0) c.rect(gx, y0, gx + 2, y1, 0x3a3530);
-        } else {
-            static const std::map<std::string, std::uint32_t> kColor = {
-                {"altar", 0xcfc6b6}, {"statue", 0x9c968c}, {"table", 0x8a5f35},      {"bed", 0x7d4b3a},
-                {"bar", 0x6b4325},   {"barrel", 0x7a5232}, {"crate", 0x9b7444},      {"wagon", 0x6e4a2a},
-                {"hatch", 0x5e4128}, {"cart", 0x6a5a48},   {"sarcophagus", 0xb3aa98}};
-            const auto it = kColor.find(p.kind);
-            const std::uint32_t col = it == kColor.end() ? 0x8a7a66 : it->second;
-            c.rect(x0, y0, x1, y1, ink);
-            c.rect(x0 + 2, y0 + 2, x1 - 2, y1 - 2, col);
-        }
-    }
-    const double t = std::max(2.0, px * 0.09);
-    const auto line = [&](double x1, double y1, double x2, double y2, double half) {
-        c.rect(std::min(x1, x2) * px - half, std::min(y1, y2) * px - half, std::max(x1, x2) * px + half,
-               std::max(y1, y2) * px + half, ink);
-    };
-    for (const auto& wl : m.walls) {
-        // Props' own sides aren't wall lines: they're drawn as themselves.
-        const bool prop = std::any_of(m.props.begin(), m.props.end(), [&](const GenProp& p) {
-            return p.blocks && std::min(wl.x1, wl.x2) >= p.x - 1e-9 && std::max(wl.x1, wl.x2) <= p.x + p.w + 1e-9 &&
-                   std::min(wl.y1, wl.y2) >= p.y - 1e-9 && std::max(wl.y1, wl.y2) <= p.y + p.h + 1e-9;
-        });
-        if (!prop) line(wl.x1, wl.y1, wl.x2, wl.y2, t);
-    }
-    for (const auto& d : m.doors)
-        if (d.secret) line(d.x1, d.y1, d.x2, d.y2, t); // looks like wall to players
+    drawTiles(c, m, px, ink);
+    if (ink)
+        drawHatching(c, m, px);
+    else
+        drawWallShadows(c, m, cellWalls(m), px);
+    drawGrid(c, m, px, ink);
+    drawProps(c, m, px, ink);
+    drawWalls(c, m, px, ink);
     return c.px;
 }
 
