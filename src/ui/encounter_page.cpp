@@ -647,4 +647,9 @@ bool SetEncounterInitiative(const std::string& name, int value) {
     return false;
 }
 
+void ShowBattleMap(const std::string& name, const std::string& tool) {
+    state().view = 1;
+    RequestBattleMapOpen(name, tool);
+}
+
 } // namespace MyApp

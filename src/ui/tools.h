@@ -293,6 +293,10 @@ void DrawBattleMap(dnd::Encounter& encounter);
 const dnd::BattleMap* OpenBattleMap(int* width = nullptr, int* height = nullptr);
 // A player moved their character's token: only an existing token, onto a cell of the image that isn't fogged.
 bool MoveBattleMapToken(const std::string& name, int col, int row);
+// The Encounter page's battle map view with the saved map `name` open, and a tool picked ("walls", "fog"...; for
+// screenshots, --show battlemap:<name>[:<tool>]).
+void ShowBattleMap(const std::string& name, const std::string& tool = "");
+void RequestBattleMapOpen(const std::string& name, const std::string& tool); // the battle map half of it
 bool& BattleMapShown(); // "Show the battle map" on the Player View (player_view_window.cpp)
 // Campaign stats (campaign_stats.cpp): a roll from the history, a kill, coins received (copper).
 void RecordRollStats(const std::string& text);

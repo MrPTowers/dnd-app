@@ -22,6 +22,78 @@ std::pair<double, double> BattleMap::cellOrigin(int col, int row) const {
     return {offsetX + col * cell, offsetY + row * cell};
 }
 
+const MapLightKind kMapLightKinds[] = {{"Torch", 20, 20},   {"Lantern", 30, 30},  {"Candle", 5, 5},
+                                       {"Brazier", 10, 10}, {"Campfire", 20, 20}, {"Window", 15, 15}};
+const int kMapLightKindCount = static_cast<int>(sizeof(kMapLightKinds) / sizeof(kMapLightKinds[0]));
+
+std::pair<double, double> BattleMap::toGrid(double px, double py) const {
+    const double c = std::max(1.0, cell);
+    return {(px - offsetX) / c, (py - offsetY) / c};
+}
+
+double distanceToSegment(double px, double py, double x1, double y1, double x2, double y2) {
+    const double dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
+    const double t = len2 > 0 ? std::clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0.0, 1.0) : 0.0;
+    return std::hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+namespace {
+template <class List, class Distance>
+int nearest(const List& list, double tolerance, Distance distance) {
+    int best = -1;
+    double bestDistance = tolerance;
+    for (std::size_t i = 0; i < list.size(); ++i)
+        if (const double d = distance(list[i]); d <= bestDistance) {
+            best = static_cast<int>(i);
+            bestDistance = d;
+        }
+    return best;
+}
+} // namespace
+
+int wallAt(const BattleMap& map, double gx, double gy, double tolerance) {
+    return nearest(map.walls, tolerance,
+                   [&](const MapWall& w) { return distanceToSegment(gx, gy, w.x1, w.y1, w.x2, w.y2); });
+}
+int doorAt(const BattleMap& map, double gx, double gy, double tolerance) {
+    return nearest(map.doors, tolerance,
+                   [&](const MapDoor& d) { return distanceToSegment(gx, gy, d.x1, d.y1, d.x2, d.y2); });
+}
+int lightAt(const BattleMap& map, double gx, double gy, double tolerance) {
+    return nearest(map.lights, tolerance, [&](const MapLight& l) { return std::hypot(gx - l.x, gy - l.y); });
+}
+
+bool cutWallsUnder(BattleMap& map, double x1, double y1, double x2, double y2) {
+    bool cut = false;
+    std::vector<MapWall> out;
+    for (const auto& w : map.walls) {
+        const double dx = w.x2 - w.x1, dy = w.y2 - w.y1, len2 = dx * dx + dy * dy, len = std::sqrt(len2);
+        // On the wall's line: both door ends within a hair of it.
+        const auto off = [&](double px, double py) { return std::abs((px - w.x1) * dy - (py - w.y1) * dx) / len; };
+        if (len2 <= 0 || off(x1, y1) > 0.02 || off(x2, y2) > 0.02) {
+            out.push_back(w);
+            continue;
+        }
+        const auto along = [&](double px, double py) { return ((px - w.x1) * dx + (py - w.y1) * dy) / len2; };
+        const double a = along(x1, y1), b = along(x2, y2);
+        const double lo = std::max(0.0, std::min(a, b)), hi = std::min(1.0, std::max(a, b));
+        if ((hi - lo) * len < 0.02) {
+            out.push_back(w);
+            continue;
+        }
+        cut = true;
+        if (lo * len > 0.02) out.push_back({w.x1, w.y1, w.x1 + dx * lo, w.y1 + dy * lo});
+        if ((1 - hi) * len > 0.02) out.push_back({w.x1 + dx * hi, w.y1 + dy * hi, w.x2, w.y2});
+    }
+    map.walls = std::move(out);
+    return cut;
+}
+
+std::pair<double, double> snapToGrid(double gx, double gy, bool half) {
+    const double step = half ? 0.5 : 1.0;
+    return {std::round(gx / step) * step, std::round(gy / step) * step};
+}
+
 MapToken* BattleMap::token(const std::string& tokenName) {
     for (auto& t : tokens)
         if (t.name == tokenName) return &t;
@@ -45,7 +117,18 @@ std::string battleMapToJson(const BattleMap& map) {
     for (const auto& [c, r] : map.revealed) revealedCells.push_back({c, r});
     json tokens = json::array();
     for (const auto& t : map.tokens) tokens.push_back({{"name", t.name}, {"col", t.col}, {"row", t.row}});
+    json walls = json::array(), doors = json::array(), lights = json::array();
+    for (const auto& w : map.walls) walls.push_back({w.x1, w.y1, w.x2, w.y2});
+    for (const auto& d : map.doors)
+        doors.push_back(
+            {{"line", {d.x1, d.y1, d.x2, d.y2}}, {"open", d.open}, {"locked", d.locked}, {"secret", d.secret}});
+    for (const auto& l : map.lights)
+        lights.push_back(
+            {{"x", l.x}, {"y", l.y}, {"kind", l.kind}, {"bright", l.bright}, {"dim", l.dim}, {"on", l.on}});
     return json{{"version", 1},
+                {"walls", walls},
+                {"doors", doors},
+                {"lights", lights},
                 {"name", map.name},
                 {"image", map.image},
                 {"cell", map.cell},
@@ -77,6 +160,34 @@ std::optional<BattleMap> battleMapFromJson(const std::string& text) {
         for (const auto& c : j["revealed"])
             if (c.is_array() && c.size() == 2 && c[0].is_number_integer() && c[1].is_number_integer())
                 m.revealed.insert({c[0].get<int>(), c[1].get<int>()});
+    // Walls, doors and lights (#501): four numbers for a line.
+    const auto line = [](const json& v, double& x1, double& y1, double& x2, double& y2) {
+        if (!v.is_array() || v.size() != 4) return false;
+        for (const auto& n : v)
+            if (!n.is_number()) return false;
+        x1 = v[0].get<double>(), y1 = v[1].get<double>(), x2 = v[2].get<double>(), y2 = v[3].get<double>();
+        return true;
+    };
+    for (const auto& w : j.value("walls", json::array()))
+        if (MapWall wall; line(w, wall.x1, wall.y1, wall.x2, wall.y2)) m.walls.push_back(wall);
+    for (const auto& d : j.value("doors", json::array()))
+        if (MapDoor door; d.is_object() && line(d.value("line", json()), door.x1, door.y1, door.x2, door.y2)) {
+            door.open = d.value("open", false);
+            door.locked = d.value("locked", false);
+            door.secret = d.value("secret", false);
+            m.doors.push_back(door);
+        }
+    for (const auto& l : j.value("lights", json::array()))
+        if (l.is_object() && l.contains("x") && l["x"].is_number() && l.contains("y") && l["y"].is_number()) {
+            MapLight light;
+            light.x = l["x"].get<double>();
+            light.y = l["y"].get<double>();
+            light.kind = l.value("kind", std::string());
+            light.bright = std::clamp(l.value("bright", 20), 0, 1000);
+            light.dim = std::clamp(l.value("dim", 20), 0, 1000);
+            light.on = l.value("on", true);
+            m.lights.push_back(light);
+        }
     return m;
 }
 
