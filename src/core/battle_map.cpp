@@ -117,7 +117,11 @@ std::string battleMapToJson(const BattleMap& map) {
     json revealedCells = json::array();
     for (const auto& [c, r] : map.revealed) revealedCells.push_back({c, r});
     json tokens = json::array();
-    for (const auto& t : map.tokens) tokens.push_back({{"name", t.name}, {"col", t.col}, {"row", t.row}});
+    for (const auto& t : map.tokens) {
+        json token{{"name", t.name}, {"col", t.col}, {"row", t.row}};
+        if (!t.light.empty()) token["light"] = {t.light, t.lightBright, t.lightDim};
+        tokens.push_back(token);
+    }
     json walls = json::array(), doors = json::array(), lights = json::array();
     for (const auto& w : map.walls) walls.push_back({w.x1, w.y1, w.x2, w.y2});
     for (const auto& d : map.doors)
@@ -126,19 +130,11 @@ std::string battleMapToJson(const BattleMap& map) {
     for (const auto& l : map.lights)
         lights.push_back(
             {{"x", l.x}, {"y", l.y}, {"kind", l.kind}, {"bright", l.bright}, {"dim", l.dim}, {"on", l.on}});
-    return json{{"version", 1},
-                {"walls", walls},
-                {"doors", doors},
-                {"lights", lights},
-                {"name", map.name},
-                {"image", map.image},
-                {"cell", map.cell},
-                {"offsetX", map.offsetX},
-                {"offsetY", map.offsetY},
-                {"alternateDiagonals", map.alternateDiagonals},
-                {"tokens", tokens},
-                {"fog", map.fog},
-                {"revealed", revealedCells}}
+    return json{{"version", 1},           {"sight", map.sight},     {"ambient", map.ambient},
+                {"walls", walls},         {"doors", doors},         {"lights", lights},
+                {"name", map.name},       {"image", map.image},     {"cell", map.cell},
+                {"offsetX", map.offsetX}, {"offsetY", map.offsetY}, {"alternateDiagonals", map.alternateDiagonals},
+                {"tokens", tokens},       {"fog", map.fog},         {"revealed", revealedCells}}
         .dump(2);
 }
 
@@ -154,9 +150,20 @@ std::optional<BattleMap> battleMapFromJson(const std::string& text) {
     m.alternateDiagonals = j.value("alternateDiagonals", false);
     if (j.contains("tokens") && j["tokens"].is_array())
         for (const auto& t : j["tokens"])
-            if (t.is_object() && t.contains("name") && t["name"].is_string())
-                m.tokens.push_back({t["name"].get<std::string>(), t.value("col", 0), t.value("row", 0)});
+            if (t.is_object() && t.contains("name") && t["name"].is_string()) {
+                MapToken token{t["name"].get<std::string>(), t.value("col", 0), t.value("row", 0), "", 0, 0};
+                const json light = t.value("light", json());
+                if (light.is_array() && light.size() == 3 && light[0].is_string() && light[1].is_number_integer() &&
+                    light[2].is_number_integer()) {
+                    token.light = light[0].get<std::string>();
+                    token.lightBright = std::clamp(light[1].get<int>(), 0, 1000);
+                    token.lightDim = std::clamp(light[2].get<int>(), 0, 1000);
+                }
+                m.tokens.push_back(token);
+            }
     m.fog = j.value("fog", false);
+    m.sight = j.value("sight", false);
+    m.ambient = std::clamp(j.value("ambient", 0), 0, 2);
     if (j.contains("revealed") && j["revealed"].is_array())
         for (const auto& c : j["revealed"])
             if (c.is_array() && c.size() == 2 && c[0].is_number_integer() && c[1].is_number_integer())

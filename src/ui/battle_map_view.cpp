@@ -5,10 +5,13 @@
 #include "core/battle_map.h"
 #include "core/battle_map_pdf.h"
 #include "core/campaign.h" // safeNoteName
+#include "core/character.h"
 #include "core/encounter.h"
+#include "core/sight.h"
 #include "core/storage.h"
 #include "core/text.h"
 #include "ui/campaign_store.h"
+#include "ui/monsters.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -71,6 +74,13 @@ struct MapViewState {
     int selKind = -1, selIndex = -1;
     std::vector<WallsSnapshot> undo;
     std::string openRequest, toolRequest; // ShowBattleMap, done once the campaign's list is read
+    // Line of sight (#503): see as a token ("" nobody, "#players" every player token), shade the light for the DM,
+    // and the last sight worked out (redone when the map, the picked view or the encounter changes).
+    std::string seeAs;
+    bool shadeLight = false;
+    int version = 0;
+    std::string sightKey;
+    dnd::SightGrid sight;
     // Printing at 1-inch squares (#336).
     dnd::MapPrintOptions print;
     FilePicker printPicker;
@@ -93,6 +103,7 @@ void refreshList(MapViewState& s) {
 }
 
 void saveMap(MapViewState& s) {
+    ++s.version; // the sight is worked out again
     if (!s.loaded || s.map.name.empty()) return;
     std::error_code ec;
     fs::create_directories(fs::u8path(mapsDir()), ec);
@@ -412,6 +423,88 @@ void drawPrintPopup(MapViewState& s) {
     }
 }
 
+// The light kinds a token can carry (#503), in feet; "Light" is the cantrip.
+struct CarriedLight {
+    const char* name;
+    int bright, dim;
+};
+const CarriedLight kCarried[] = {{"Torch", 20, 20}, {"Lantern", 30, 30}, {"Candle", 5, 5}, {"Light (cantrip)", 20, 20}};
+
+// The best light in a character's inventory: a lantern, then a torch, then a candle.
+const CarriedLight* lightFromInventory(const dnd::Character& c) {
+    for (const auto& kind : {kCarried[1], kCarried[0], kCarried[2]})
+        for (const auto& item : c.items)
+            if (item.quantity > 0 && dnd::containsIgnoreCase(item.name, kind.name))
+                for (const auto& k : kCarried)
+                    if (std::string(k.name) == kind.name) return &k;
+    return nullptr;
+}
+
+// How far a combatant sees in the dark: a player's senses from their sheet, a monster's from the bestiary.
+int combatantDarkvision(const dnd::Combatant& c) {
+    if (c.isPlayer) {
+        int best = 0;
+        if (const dnd::Character* ch = FindCampaignCharacter(c.name))
+            for (const auto& sense : ch->senses) best = std::max(best, dnd::darkvisionFeet(sense));
+        return best;
+    }
+    const dnd::Monster* m = c.monster.empty() ? FindMonsterByName(c.name) : FindMonster(c.monster);
+    return m ? dnd::darkvisionFeet(m->senses) : 0;
+}
+
+// What `seeAs` sees (a token's name, or "#players" for all of theirs), worked out again only when something changed.
+const dnd::SightGrid& sightFor(MapViewState& s, const dnd::Encounter& e, int width, int height) {
+    std::string key = std::to_string(s.version) + "|" + s.seeAs + "|" + std::to_string(width) + "x" +
+                      std::to_string(height) + "|" + std::to_string(s.map.ambient);
+    for (const auto& c : e.combatants()) key += "|" + c.name + (c.isPlayer ? "*" : "");
+    if (key == s.sightKey) return s.sight;
+    s.sightKey = key;
+    std::vector<dnd::SightViewer> viewers;
+    std::vector<dnd::SightLight> carried;
+    for (const auto& t : s.map.tokens) {
+        const auto it = std::find_if(e.combatants().begin(), e.combatants().end(),
+                                     [&](const dnd::Combatant& k) { return k.name == t.name; });
+        if (it == e.combatants().end()) continue;
+        if (!t.light.empty()) carried.push_back({t.col + 0.5, t.row + 0.5, t.lightBright, t.lightDim});
+        if (t.name == s.seeAs || (s.seeAs == "#players" && it->isPlayer))
+            viewers.push_back({t.col + 0.5, t.row + 0.5, combatantDarkvision(*it)});
+    }
+    const auto [c0, r0] = s.map.cellAt(0, 0);
+    const auto [c1, r1] = s.map.cellAt(width - 1, height - 1);
+    s.sight = dnd::computeSight(s.map, c0, r0, c1, r1, viewers, carried);
+    return s.sight;
+}
+
+// The Sight popup (#503): line of sight on or off, the ambient light, and who the DM sees as.
+void drawSightPopup(MapViewState& s, const dnd::Encounter& e) {
+    if (!ImGui::BeginPopup("mapsight")) return;
+    bool changed = ImGui::Checkbox("Line of sight", &s.map.sight);
+    ui::Tooltip("Players see only what their tokens can see, through walls and doors, in the light");
+    ImGui::TextColored(palette().textMuted, "Light");
+    static const char* const kAmbient[] = {"Daylight", "Dim", "Dark"};
+    changed |= ui::SegmentedControl("##ambient", kAmbient, 3, &s.map.ambient);
+    ImGui::Checkbox("Shade the light for me", &s.shadeLight);
+    ui::Tooltip("Darkens what's dim or dark on your map; players never see your map");
+    ImGui::TextColored(palette().textMuted, "See as");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+    const char* shown = s.seeAs.empty()         ? "Nobody (all of it)"
+                        : s.seeAs == "#players" ? "All players"
+                                                : s.seeAs.c_str();
+    if (ImGui::BeginCombo("##seeas", shown)) {
+        if (ui::Selectable("Nobody (all of it)", s.seeAs.empty())) s.seeAs.clear();
+        if (ui::Selectable("All players", s.seeAs == "#players")) s.seeAs = "#players";
+        for (const auto& t : s.map.tokens)
+            if (std::any_of(e.combatants().begin(), e.combatants().end(),
+                            [&](const dnd::Combatant& k) { return k.name == t.name; }) &&
+                ui::Selectable(t.name.c_str(), s.seeAs == t.name))
+                s.seeAs = t.name;
+        ImGui::EndCombo();
+    }
+    ui::Tooltip("Shows the map as that token sees it: black where it can't see, grey where only darkvision does");
+    ImGui::EndPopup();
+    if (changed) saveMap(s);
+}
+
 // A click with the Walls tool at `grid` (in squares; `snapped` to the grid): the next wall of the line, a door's end,
 // a light, or picking what's under it. True when the map changed.
 bool wallsClick(MapViewState& s, std::pair<double, double> grid, std::pair<double, double> snapped) {
@@ -506,6 +599,10 @@ void drawToolbar(MapViewState& s) {
     if (ImGui::Checkbox("Show to players", &BattleMapShown()) && BattleMapShown()) PlayerViewOpen() = true;
     ui::Tooltip("The map on the Player View and the players' Table tab, with solid fog; players can drag their "
                 "own token");
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_EYE "  Sight..."));
+    if (ui::Button(ICON_FA_EYE "  Sight...")) ImGui::OpenPopup("mapsight");
+    ui::Tooltip(s.map.sight ? "Line of sight is on: the light, and seeing as a token" : "Line of sight and light");
+    drawSightPopup(s, CurrentEncounter());
     ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_PRINT "  Print...").x + ImGui::GetStyle().FramePadding.x * 2);
     if (ui::Button(ICON_FA_PRINT "  Print...")) ImGui::OpenPopup("mapprint");
     ui::Tooltip("A PDF of the map at 1-inch squares, tiled across pages to cut out and tape together");
@@ -640,6 +737,11 @@ void DrawBattleMap(dnd::Encounter& e) {
     }
     if (!s.openRequest.empty()) {
         openMap(s, std::exchange(s.openRequest, std::string()));
+        // "move@#players": the tool, then who the DM sees as (#503).
+        if (const auto at = s.toolRequest.find('@'); at != std::string::npos) {
+            s.seeAs = s.toolRequest.substr(at + 1);
+            s.toolRequest.resize(at);
+        }
         static const char* const kToolNames[] = {"move", "measure", "grid", "fog", "walls"};
         for (int i = 0; i < 5; ++i)
             if (s.toolRequest == kToolNames[i]) s.tool = static_cast<Tool>(i);
@@ -674,6 +776,27 @@ void DrawBattleMap(dnd::Encounter& e) {
             s.placing = s.placing == c.name ? "" : c.name;
         ImGui::PopStyleColor();
         if (placed && ImGui::BeginPopupContextItem()) {
+            dnd::MapToken* token = s.map.token(c.name);
+            if (ImGui::BeginMenu(ICON_FA_FIRE "  Carries a light")) { // #503
+                if (ImGui::MenuItem("None", nullptr, token->light.empty())) {
+                    token->light.clear();
+                    token->lightBright = token->lightDim = 0;
+                    changed = true;
+                }
+                const dnd::Character* ch = c.isPlayer ? FindCampaignCharacter(c.name) : nullptr;
+                const CarriedLight* own = ch ? lightFromInventory(*ch) : nullptr;
+                for (const auto& k : kCarried) {
+                    const std::string label = std::string(k.name) + " (" + std::to_string(k.bright) + " / " +
+                                              std::to_string(k.dim) + " ft)" + (own == &k ? ", in their pack" : "");
+                    if (ImGui::MenuItem(label.c_str(), nullptr, token->light == k.name)) {
+                        token->light = k.name;
+                        token->lightBright = k.bright;
+                        token->lightDim = k.dim;
+                        changed = true;
+                    }
+                }
+                ImGui::EndMenu();
+            }
             if (ImGui::MenuItem("Take off the map")) {
                 auto& t = s.map.tokens;
                 t.erase(std::remove_if(t.begin(), t.end(), [&](const dnd::MapToken& m) { return m.name == c.name; }),
@@ -742,6 +865,31 @@ void DrawBattleMap(dnd::Encounter& e) {
                                   fogColor);
             }
     }
+    // Line of sight (#503): as the picked token sees it, or the light shaded.
+    if (s.map.sight && (!s.seeAs.empty() || s.shadeLight)) {
+        const dnd::SightGrid& g = sightFor(s, e, tex.width, tex.height);
+        for (int row = g.r0; row < g.r0 + g.rows; ++row)
+            for (int col = g.c0; col < g.c0 + g.cols; ++col) {
+                ImU32 shade = 0;
+                if (!s.seeAs.empty()) {
+                    const std::uint8_t seen = g.seenAt(col, row);
+                    shade = seen == dnd::kUnseen           ? IM_COL32(0, 0, 0, 235)
+                            : seen == dnd::kSeenDarkvision ? IM_COL32(45, 45, 55, 170)
+                            : seen == dnd::kSeenDim        ? IM_COL32(0, 0, 15, 95)
+                                                           : 0;
+                } else {
+                    const std::uint8_t light = g.lightAt(col, row);
+                    shade = light == dnd::kDark  ? IM_COL32(0, 0, 20, 150)
+                            : light == dnd::kDim ? IM_COL32(0, 0, 20, 75)
+                                                 : 0;
+                }
+                if (!shade) continue;
+                const auto [x, y] = s.map.cellOrigin(col, row);
+                dl->AddRectFilled(toScreen(std::max(0.0, x), std::max(0.0, y)),
+                                  toScreen(std::min<double>(tex.width, x + c), std::min<double>(tex.height, y + c)),
+                                  shade);
+            }
+    }
     drawWallsOverlay(dl, s, toScreen, s.tool == Tool::Walls);
     const int activeIndex = e.activeIndex();
     const int activeId = e.started() && activeIndex >= 0 && activeIndex < static_cast<int>(e.combatants().size())
@@ -757,10 +905,17 @@ void DrawBattleMap(dnd::Encounter& e) {
         const ImVec2 center = toScreen(x + c / 2, y + c / 2);
         const float radius = static_cast<float>(c * 0.42) * s.zoom;
         const ImVec4 base = it->isPlayer ? ImVec4(0.25f, 0.5f, 0.9f, 1) : ImVec4(0.75f, 0.2f, 0.2f, 1);
-        const float fade = it->isDefeated() ? 0.35f : 1.0f;
+        // Seeing as a token (#503): the ones it can't see are faint, for the DM only.
+        const bool unseen = s.map.sight && !s.seeAs.empty() && s.sight.seenAt(t.col, t.row) == dnd::kUnseen;
+        const float fade = it->isDefeated() || unseen ? 0.35f : 1.0f;
         dl->AddCircleFilled(center, radius, ImGui::GetColorU32(ImVec4(base.x, base.y, base.z, fade)));
         dl->AddCircle(center, radius, it->id == activeId ? ImGui::GetColorU32(p.accent) : IM_COL32(20, 20, 20, 200), 0,
                       it->id == activeId ? 3.0f : 1.5f);
+        if (!t.light.empty()) { // a carried light (#503)
+            const ImVec2 fs = ImGui::CalcTextSize(ICON_FA_FIRE);
+            dl->AddText(ImVec2(center.x + radius - fs.x * 0.6f, center.y - radius - fs.y * 0.4f),
+                        IM_COL32(255, 200, 70, 255), ICON_FA_FIRE);
+        }
         const std::string label = initials(t.name);
         const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
         dl->AddText(ImVec2(center.x - ts.x / 2, center.y - ts.y / 2), IM_COL32(255, 255, 255, 230), label.c_str());
@@ -817,7 +972,7 @@ void DrawBattleMap(dnd::Encounter& e) {
                 t->col = cell.first;
                 t->row = cell.second;
             } else {
-                s.map.tokens.push_back({s.placing, cell.first, cell.second});
+                s.map.tokens.push_back({s.placing, cell.first, cell.second, "", 0, 0});
             }
             s.placing.clear();
             changed = true;
@@ -858,7 +1013,7 @@ void DrawBattleMap(dnd::Encounter& e) {
             if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
                 t->col = cell.first;
                 t->row = cell.second;
-                changed = true;
+                changed = true; // saveMap redoes the sight
                 s.dragging.clear();
             }
         } else {

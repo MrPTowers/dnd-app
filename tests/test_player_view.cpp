@@ -144,7 +144,8 @@ TEST(player_view_battle_map) {
     map.name = "Cave";
     map.image = "/secret/path/cave.png";
     map.cell = 10;
-    map.tokens = {{"Elara", 0, 0}, {"Orc", 1, 0}, {"Spy", 2, 0}, {"Lurker", 3, 0}, {"Fogged", 5, 5}, {"Gone", 1, 1}};
+    map.tokens = {{"Elara", 0, 0, "", 0, 0},  {"Orc", 1, 0, "", 0, 0},    {"Spy", 2, 0, "", 0, 0},
+                  {"Lurker", 3, 0, "", 0, 0}, {"Fogged", 5, 5, "", 0, 0}, {"Gone", 1, 1, "", 0, 0}};
     map.fog = true;
     map.revealed = {{0, 0}, {1, 0}, {2, 0}, {3, 0}, {50, 50}}; // the last is off the image
     const auto m = dnd::buildPlayerBattleMap(map, e, 100, 80);
