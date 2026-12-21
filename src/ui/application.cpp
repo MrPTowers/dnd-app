@@ -651,6 +651,11 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show.rfind("tab:", 0) == 0) OpenSheetTab(options.show.substr(4));
     if (options.show == "sheet-look") SheetLookToOpen() = true;
     if (options.show == "timeline") RequestWorldTimeline();
+    if (options.show.rfind("battlemap:", 0) == 0) {
+        const std::string rest = options.show.substr(10);
+        const auto colon = rest.find(':');
+        ShowBattleMap(rest.substr(0, colon), colon == std::string::npos ? "" : rest.substr(colon + 1));
+    }
     if (options.show == "new-campaign") OpenNewCampaignDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);
     if (options.show.rfind("timeline:", 0) == 0) RequestWorldTimeline(options.show.substr(9));

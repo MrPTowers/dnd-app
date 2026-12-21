@@ -15,6 +15,33 @@ struct MapToken {
     int col = 0, row = 0;
 };
 
+// Walls, doors and lights (#501), in grid squares from the grid's origin (the corner at offsetX, offsetY): a wall
+// along the top of the first square is (0,0)-(1,0). The same units as Universal VTT files, so they stay put whatever
+// the picture's size.
+struct MapWall {
+    double x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+};
+struct MapDoor {
+    double x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+    bool open = false;
+    bool locked = false; // players can't open it (#504)
+    bool secret = false; // looks like wall to players until revealed (secret false)
+};
+struct MapLight {
+    double x = 0, y = 0; // its center, in squares
+    std::string kind;    // "Torch", "Lantern"... (kMapLightKinds), or the user's own
+    int bright = 20;     // radius of bright light, in feet
+    int dim = 20;        // dim light beyond it, in feet
+    bool on = true;
+};
+// The light kinds the Walls tool offers, with their bright and dim radii in feet (PHB).
+struct MapLightKind {
+    const char* name;
+    int bright, dim;
+};
+extern const MapLightKind kMapLightKinds[];
+extern const int kMapLightKindCount;
+
 struct BattleMap {
     std::string name;
     std::string image;  // absolute path of the picture
@@ -27,6 +54,9 @@ struct BattleMap {
     bool fog = false;
     std::set<std::pair<int, int>> revealed;
     bool visible(int col, int row) const { return !fog || revealed.count({col, row}) > 0; }
+    std::vector<MapWall> walls; // #501
+    std::vector<MapDoor> doors;
+    std::vector<MapLight> lights;
     // Reveals (or hides) the cells within `radius` cells of (col, row); true when something changed.
     bool brush(int col, int row, int radius, bool reveal);
 
@@ -34,7 +64,24 @@ struct BattleMap {
     std::pair<int, int> cellAt(double x, double y) const;
     std::pair<double, double> cellOrigin(int col, int row) const;
     MapToken* token(const std::string& name);
+    // Grid squares <-> image pixels (for walls, doors and lights).
+    std::pair<double, double> toPixels(double gx, double gy) const {
+        return {offsetX + gx * cell, offsetY + gy * cell};
+    }
+    std::pair<double, double> toGrid(double px, double py) const;
 };
+
+// Distance from a point to a segment (any units).
+double distanceToSegment(double px, double py, double x1, double y1, double x2, double y2);
+// What's under a point (in squares) within `tolerance` squares: the nearest wall, door or light's index, or -1.
+int wallAt(const BattleMap& map, double gx, double gy, double tolerance);
+int doorAt(const BattleMap& map, double gx, double gy, double tolerance);
+int lightAt(const BattleMap& map, double gx, double gy, double tolerance);
+// A door laid along a wall cuts that part out of it (so the wall doesn't block sight when the door is open).
+// True when a wall was cut.
+bool cutWallsUnder(BattleMap& map, double x1, double y1, double x2, double y2);
+// A point snapped to the nearest grid corner, or to the nearest half square with `half`.
+std::pair<double, double> snapToGrid(double gx, double gy, bool half = false);
 
 std::string battleMapToJson(const BattleMap& map);
 std::optional<BattleMap> battleMapFromJson(const std::string& json);

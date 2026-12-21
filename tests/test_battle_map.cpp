@@ -35,6 +35,43 @@ TEST(battle_map_round_trip) {
     CHECK(copy.token("Icarus") && copy.token("Icarus")->row == 4 && !copy.token("Nobody"));
 }
 
+TEST(battle_map_walls_doors_lights) {
+    dnd::BattleMap m;
+    m.image = "x.png";
+    m.cell = 50;
+    m.offsetX = 10;
+    m.offsetY = 20;
+    // Grid squares <-> pixels, from the grid's corner.
+    CHECK(m.toPixels(2, 1) == std::make_pair(110.0, 70.0) && m.toGrid(110, 70) == std::make_pair(2.0, 1.0));
+    m.walls = {{0, 0, 4, 0}, {4, 0, 4, 3}};
+    m.doors = {{1, 3, 2, 3, false, true, false}, {3, 3, 4, 3, true, false, true}};
+    m.lights = {{2.5, 1.5, "Torch", 20, 20, true}};
+    // What's under a point, within a tolerance.
+    CHECK(dnd::wallAt(m, 2, 0.1, 0.2) == 0 && dnd::wallAt(m, 3.9, 2, 0.2) == 1 && dnd::wallAt(m, 2, 2, 0.2) == -1);
+    CHECK(dnd::doorAt(m, 3.5, 3.05, 0.2) == 1 && dnd::lightAt(m, 2.6, 1.4, 0.3) == 0 &&
+          dnd::lightAt(m, 0, 3, 0.3) == -1);
+    CHECK(dnd::snapToGrid(2.4, 0.6) == std::make_pair(2.0, 1.0) &&
+          dnd::snapToGrid(2.4, 0.6, true) == std::make_pair(2.5, 0.5));
+    CHECK(dnd::distanceToSegment(0, 1, -1, 0, 1, 0) == 1 && dnd::distanceToSegment(3, 0, 0, 0, 1, 0) == 2);
+    // Saved and read back; a map from before has none.
+    const auto back = dnd::battleMapFromJson(dnd::battleMapToJson(m));
+    CHECK(back && back->walls.size() == 2 && back->walls[1].y2 == 3);
+    CHECK(back->doors.size() == 2 && back->doors[0].locked && !back->doors[0].open && back->doors[1].open &&
+          back->doors[1].secret);
+    CHECK(back->lights.size() == 1 && back->lights[0].kind == "Torch" && back->lights[0].x == 2.5 &&
+          back->lights[0].on);
+    const auto old = dnd::battleMapFromJson(R"({"image":"x.png","walls":[[1,2,3],"x"],"doors":[{"line":"no"}]})");
+    CHECK(old && old->walls.empty() && old->doors.empty() && old->lights.empty());
+    // A door along a wall cuts its stretch out; one elsewhere leaves the walls be.
+    dnd::BattleMap room;
+    room.walls = {{0, 0, 5, 0}, {5, 0, 5, 4}};
+    CHECK(dnd::cutWallsUnder(room, 2, 0, 3, 0) && room.walls.size() == 3);
+    CHECK(room.walls[0].x1 == 0 && room.walls[0].x2 == 2 && room.walls[1].x1 == 3 && room.walls[1].x2 == 5);
+    CHECK(dnd::cutWallsUnder(room, 5, 3, 5, 4) && room.walls.size() == 3 && room.walls.back().y2 == 3);
+    CHECK(!dnd::cutWallsUnder(room, 1, 1, 2, 1) && room.walls.size() == 3);
+    CHECK(dnd::kMapLightKindCount >= 4 && std::string(dnd::kMapLightKinds[0].name) == "Torch");
+}
+
 TEST(battle_map_fog) {
     dnd::BattleMap m;
     m.image = "x.png";

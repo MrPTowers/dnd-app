@@ -2,6 +2,20 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.0-rc.6 - 2026-12-21
+
+Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.
+
+- **Battle map: walls, doors and lights, drawn by hand on any map (#501).** The Encounter page's battle map has a fifth tool, **Walls**, for any map: a picture, an imported one or a generated one. Line of sight (#503) will use what it draws. It has four modes:
+  - **Wall:** click from corner to corner, and each click continues from the last one. Right-click or Esc ends the line. Hold Alt to place a point off the grid.
+  - **Door:** click its two ends. A door laid along a wall cuts that stretch out of it, so the wall won't block sight when the door is open.
+  - **Light:** click to place one in a square's middle. The kinds are torch, lantern, candle, brazier, campfire and window, with their bright and dim radii in feet (shown as rings).
+  - **Select:** pick a wall, door or light to change or delete it (or press Delete). A door can be marked open, locked (players can't open it) or secret (it looks like wall to players until you untick it). A light can be switched on or off, and its radii changed.
+  - **Undo** steps back through the changes, and **Clear all** asks first. The tool's row counts the walls, doors and lights.
+  - Outside the tool, the map shows only the doors and lights, so you can play over it. Clicking a door with the Move tool opens or closes it. Each kind of door has its own look: a dark bar with a wood-colored core, violet for a secret door, a lock on a locked one, and only its ends when open.
+  - Walls, doors and lights are saved with the map, in grid squares (the same units as Universal VTT files), so they stay in place whatever the picture's size.
+  - For screenshots, `--show battlemap:<name>[:<tool>]` opens a saved map with a tool picked.
+
 ## 1.0.0-rc.5 - 2026-12-18
 
 - **Player page: the roll bar can be hidden (#500).** A player report: the bar at the bottom of the page wasn't optional. It now has a × at its left end, which hides it on that device. The choice is remembered, and new rolls don't bring the bar back. The Rolls panel still has every roll, and its *Show the roll bar* link brings the bar back. While the DM's app is closed, its notice still shows on its own, because it isn't a roll. On the desktop layout, *Report a problem* moves to a small line under the sheet while the bar is hidden. The same report said closing the side panels broke the layout and stopped the page scrolling. That was fixed in rc.4 (#494); checked again at the reporter's window size.

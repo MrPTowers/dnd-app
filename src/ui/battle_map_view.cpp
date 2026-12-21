@@ -32,7 +32,15 @@ namespace {
 
 namespace fs = std::filesystem;
 
-enum class Tool { Move, Measure, Align, Fog };
+enum class Tool { Move, Measure, Align, Fog, Walls };
+enum WallMode { kWall, kDoor, kLight, kSelect }; // the Walls tool's modes (#501)
+
+// Walls, doors and lights as they were before a change, for Undo.
+struct WallsSnapshot {
+    std::vector<dnd::MapWall> walls;
+    std::vector<dnd::MapDoor> doors;
+    std::vector<dnd::MapLight> lights;
+};
 
 struct MapViewState {
     std::string folder; // campaign the list belongs to
@@ -53,6 +61,15 @@ struct MapViewState {
     int alignCells = 3;
     int brush = 1;         // fog brush radius in cells
     bool painting = false; // a fog stroke in progress (saved when it ends)
+    // The Walls tool (#501): a chain of walls (or a door) being drawn from `chainFrom`, the light kind to place,
+    // the picked item (0 wall, 1 door, 2 light) and the undo steps.
+    int wallMode = kWall;
+    bool chaining = false;
+    std::pair<double, double> chainFrom{0, 0};
+    int lightKind = 0;
+    int selKind = -1, selIndex = -1;
+    std::vector<WallsSnapshot> undo;
+    std::string openRequest, toolRequest; // ShowBattleMap, done once the campaign's list is read
     // Printing at 1-inch squares (#336).
     dnd::MapPrintOptions print;
     FilePicker printPicker;
@@ -100,7 +117,179 @@ void closeMap(MapViewState& s) {
     s.map = {};
     s.placing.clear();
     s.dragging.clear();
-    s.measuring = s.aligning = s.painting = false;
+    s.measuring = s.aligning = s.painting = s.chaining = false;
+    s.selKind = s.selIndex = -1;
+    s.undo.clear();
+}
+
+void pushUndo(MapViewState& s) {
+    s.undo.push_back({s.map.walls, s.map.doors, s.map.lights});
+    if (s.undo.size() > 100) s.undo.erase(s.undo.begin());
+}
+
+void deleteSelected(MapViewState& s) {
+    const auto i = static_cast<std::size_t>(s.selIndex);
+    pushUndo(s);
+    if (s.selKind == 0 && i < s.map.walls.size()) s.map.walls.erase(s.map.walls.begin() + s.selIndex);
+    if (s.selKind == 1 && i < s.map.doors.size()) s.map.doors.erase(s.map.doors.begin() + s.selIndex);
+    if (s.selKind == 2 && i < s.map.lights.size()) s.map.lights.erase(s.map.lights.begin() + s.selIndex);
+    s.selKind = s.selIndex = -1;
+}
+
+// The Walls tool's row: the mode, the light kind, Undo and Clear, the picked item's settings and a hint (#501).
+void drawWallsToolbar(MapViewState& s) {
+    const Palette& p = palette();
+    static const char* const kModes[] = {ICON_FA_DRAW_POLYGON " Wall", ICON_FA_DOOR_CLOSED " Door",
+                                         ICON_FA_FIRE " Light", ICON_FA_ARROW_POINTER " Select"};
+    if (ui::SegmentedControl("##wallmode", kModes, 4, &s.wallMode)) {
+        s.chaining = false;
+        s.selKind = s.selIndex = -1;
+    }
+    if (s.wallMode == kLight) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+        const dnd::MapLightKind& k = dnd::kMapLightKinds[s.lightKind];
+        const std::string shown =
+            std::string(k.name) + " (" + std::to_string(k.bright) + " / " + std::to_string(k.dim) + " ft)";
+        if (ImGui::BeginCombo("##lightkind", shown.c_str())) {
+            for (int i = 0; i < dnd::kMapLightKindCount; ++i) {
+                const auto& o = dnd::kMapLightKinds[i];
+                const std::string label = std::string(o.name) + "  " + std::to_string(o.bright) + " ft bright, " +
+                                          std::to_string(o.dim) + " ft dim";
+                if (ui::Selectable(label.c_str(), i == s.lightKind)) s.lightKind = i;
+            }
+            ImGui::EndCombo();
+        }
+    }
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ROTATE_LEFT "  Undo"));
+    ImGui::BeginDisabled(s.undo.empty());
+    if (ui::Button(ICON_FA_ROTATE_LEFT "  Undo")) {
+        s.map.walls = s.undo.back().walls;
+        s.map.doors = s.undo.back().doors;
+        s.map.lights = s.undo.back().lights;
+        s.undo.pop_back();
+        s.selKind = s.selIndex = -1;
+        s.chaining = false;
+        saveMap(s);
+    }
+    ImGui::EndDisabled();
+    ui::FlowSameLine(ui::ButtonWidth("Clear all"));
+    ImGui::BeginDisabled(s.map.walls.empty() && s.map.doors.empty() && s.map.lights.empty());
+    if (ui::Button("Clear all"))
+        ui::RequestConfirm("Clear the walls?",
+                           "Every wall, door and light on this map is removed (Undo brings them back).", "Clear", [] {
+                               MapViewState& st = state();
+                               pushUndo(st);
+                               st.map.walls.clear();
+                               st.map.doors.clear();
+                               st.map.lights.clear();
+                               st.selKind = st.selIndex = -1;
+                               saveMap(st);
+                           });
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::TextColored(p.textMuted, "%zu walls, %zu doors, %zu lights", s.map.walls.size(), s.map.doors.size(),
+                       s.map.lights.size());
+    // The picked item.
+    bool changed = false;
+    if (s.selKind == 1 && s.selIndex < static_cast<int>(s.map.doors.size())) {
+        dnd::MapDoor& d = s.map.doors[static_cast<std::size_t>(s.selIndex)];
+        ImGui::TextUnformatted(ICON_FA_DOOR_CLOSED " Door");
+        ImGui::SameLine();
+        changed |= ImGui::Checkbox("Open", &d.open);
+        ImGui::SameLine();
+        changed |= ImGui::Checkbox("Locked", &d.locked);
+        ui::Tooltip("Players can't open it");
+        ImGui::SameLine();
+        changed |= ImGui::Checkbox("Secret", &d.secret);
+        ui::Tooltip("Looks like wall to players; untick to reveal it");
+    } else if (s.selKind == 2 && s.selIndex < static_cast<int>(s.map.lights.size())) {
+        dnd::MapLight& l = s.map.lights[static_cast<std::size_t>(s.selIndex)];
+        ImGui::Text(ICON_FA_FIRE " %s", l.kind.empty() ? "Light" : l.kind.c_str());
+        ImGui::SameLine();
+        changed |= ImGui::Checkbox("Lit", &l.on);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        changed |= ui::InputInt("bright ft", &l.bright, 5, 10);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+        changed |= ui::InputInt("dim ft", &l.dim, 5, 10);
+        l.bright = std::clamp(l.bright, 0, 1000);
+        l.dim = std::clamp(l.dim, 0, 1000);
+    } else if (s.selKind == 0) {
+        ImGui::TextUnformatted(ICON_FA_DRAW_POLYGON " Wall");
+    }
+    if (s.selKind >= 0) {
+        ImGui::SameLine();
+        if (ui::Button(ICON_FA_TRASH "  Delete")) {
+            deleteSelected(s);
+            changed = true;
+        }
+    }
+    if (changed) saveMap(s);
+    static const char* const kHints[] = {
+        "Click corner to corner to draw walls; each click goes on from the last. Right-click or Esc ends the line. "
+        "Hold Alt to place off the grid.",
+        "Click the door's two ends (a door on a wall cuts its stretch out). Click a door with the Move tool to open or "
+        "close it.",
+        "Click to place a light in a square's middle. Lights show and light the map once line of sight is on.",
+        "Click a wall, door or light to change or delete it (Delete key)."};
+    ui::WrapText(p.textMuted, kHints[s.wallMode]);
+}
+
+// Walls, doors and lights over the map, for the DM: all of it in the Walls tool, otherwise the doors and lights (#501).
+template <class ToScreen>
+void drawWallsOverlay(ImDrawList* dl, const MapViewState& s, ToScreen toScreen, bool full) {
+    const dnd::BattleMap& m = s.map;
+    const float z = s.zoom;
+    const auto at = [&](double gx, double gy) {
+        const auto [px, py] = m.toPixels(gx, gy);
+        return toScreen(px, py);
+    };
+    const auto picked = [&](int kind, std::size_t i) { return s.selKind == kind && s.selIndex == static_cast<int>(i); };
+    if (full)
+        for (std::size_t i = 0; i < m.walls.size(); ++i) {
+            const auto& w = m.walls[i];
+            dl->AddLine(at(w.x1, w.y1), at(w.x2, w.y2),
+                        picked(0, i) ? IM_COL32(255, 230, 120, 255) : IM_COL32(235, 110, 40, 230),
+                        std::max(2.0f, 3.0f * z));
+        }
+    for (std::size_t i = 0; i < m.doors.size(); ++i) {
+        const auto& d = m.doors[i];
+        const ImVec2 a = at(d.x1, d.y1), b = at(d.x2, d.y2);
+        // A door: a dark bar with a light core (wood, or violet for a secret one), so it stands out on a wall.
+        const ImU32 color = picked(1, i) ? IM_COL32(255, 230, 120, 255)
+                            : d.secret   ? IM_COL32(200, 140, 255, 245)
+                                         : IM_COL32(240, 200, 140, 245);
+        const float thick = std::max(5.0f, 9.0f * z);
+        const auto bar = [&](ImVec2 from, ImVec2 to) {
+            dl->AddLine(from, to, IM_COL32(25, 15, 5, 240), thick);
+            dl->AddLine(from, to, color, thick * 0.45f);
+        };
+        if (d.open) { // open: the ends only, so the gap shows
+            const ImVec2 dir((b.x - a.x) * 0.2f, (b.y - a.y) * 0.2f);
+            bar(a, ImVec2(a.x + dir.x, a.y + dir.y));
+            bar(b, ImVec2(b.x - dir.x, b.y - dir.y));
+        } else {
+            bar(a, b);
+        }
+        if (d.locked) {
+            const ImVec2 mid((a.x + b.x) / 2, (a.y + b.y) / 2), ts = ImGui::CalcTextSize(ICON_FA_LOCK);
+            dl->AddText(ImVec2(mid.x - ts.x / 2, mid.y - ts.y / 2), IM_COL32(255, 255, 255, 240), ICON_FA_LOCK);
+        }
+    }
+    for (std::size_t i = 0; i < m.lights.size(); ++i) {
+        const auto& l = m.lights[i];
+        const ImVec2 c = at(l.x, l.y);
+        if (full && l.on) { // its reach: bright, then dim (5 ft squares)
+            const float sq = static_cast<float>(m.cell) * z / 5.0f;
+            dl->AddCircle(c, l.bright * sq, IM_COL32(255, 210, 90, 110), 0, 1.5f);
+            dl->AddCircle(c, (l.bright + l.dim) * sq, IM_COL32(255, 210, 90, 60), 0, 1.0f);
+        }
+        const float r = std::max(5.0f, static_cast<float>(m.cell) * z * 0.18f);
+        dl->AddCircleFilled(c, r, l.on ? IM_COL32(255, 200, 70, 240) : IM_COL32(110, 110, 110, 220));
+        dl->AddCircle(c, r, picked(2, i) ? IM_COL32(255, 255, 255, 255) : IM_COL32(40, 30, 10, 220), 0, 1.5f);
+    }
 }
 
 // Deletes a saved map (#371) and the picture the app copied for it under "DnD Toolbox/Maps" (a Universal VTT
@@ -216,6 +405,50 @@ void drawPrintPopup(MapViewState& s) {
     }
 }
 
+// A click with the Walls tool at `grid` (in squares; `snapped` to the grid): the next wall of the line, a door's end,
+// a light, or picking what's under it. True when the map changed.
+bool wallsClick(MapViewState& s, std::pair<double, double> grid, std::pair<double, double> snapped) {
+    if (s.wallMode == kSelect) {
+        const double tolerance = std::max(0.15, 8.0 / (s.map.cell * s.zoom));
+        s.selKind = s.selIndex = -1;
+        if (const int i = dnd::lightAt(s.map, grid.first, grid.second, tolerance * 2); i >= 0) {
+            s.selKind = 2;
+            s.selIndex = i;
+        } else if (const int d = dnd::doorAt(s.map, grid.first, grid.second, tolerance); d >= 0) {
+            s.selKind = 1;
+            s.selIndex = d;
+        } else if (const int w = dnd::wallAt(s.map, grid.first, grid.second, tolerance); w >= 0) {
+            s.selKind = 0;
+            s.selIndex = w;
+        }
+        return false;
+    }
+    if (s.wallMode == kLight) {
+        pushUndo(s);
+        const dnd::MapLightKind& k = dnd::kMapLightKinds[s.lightKind];
+        s.map.lights.push_back({snapped.first, snapped.second, k.name, k.bright, k.dim, true});
+        return true;
+    }
+    if (!s.chaining) {
+        s.chaining = true;
+        s.chainFrom = snapped;
+        return false;
+    }
+    if (snapped == s.chainFrom) return false;
+    pushUndo(s);
+    const auto [x1, y1] = s.chainFrom;
+    const auto [x2, y2] = snapped;
+    if (s.wallMode == kDoor) {
+        dnd::cutWallsUnder(s.map, x1, y1, x2, y2);
+        s.map.doors.push_back({x1, y1, x2, y2, false, false, false});
+        s.chaining = false; // one door at a time
+    } else {
+        s.map.walls.push_back({x1, y1, x2, y2});
+        s.chainFrom = snapped; // the line goes on
+    }
+    return true;
+}
+
 void drawToolbar(MapViewState& s) {
     // Map picker.
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
@@ -244,9 +477,12 @@ void drawToolbar(MapViewState& s) {
     if (!s.loaded) return;
     // Tools.
     static const char* const kTools[] = {ICON_FA_HAND " Move", ICON_FA_RULER " Measure", ICON_FA_BORDER_ALL " Grid",
-                                         ICON_FA_CLOUD " Fog"};
+                                         ICON_FA_CLOUD " Fog", ICON_FA_DUNGEON " Walls"};
     int tool = static_cast<int>(s.tool);
-    if (ui::SegmentedControl("##maptool", kTools, 4, &tool)) s.tool = static_cast<Tool>(tool);
+    if (ui::SegmentedControl("##maptool", kTools, 5, &tool)) {
+        s.tool = static_cast<Tool>(tool);
+        s.chaining = false;
+    }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
     ImGui::SliderFloat("##zoom", &s.zoom, 0.2f, 4.0f, "zoom %.1fx");
@@ -296,6 +532,7 @@ void drawToolbar(MapViewState& s) {
         }
         ImGui::TextColored(palette().textMuted, "Paint to reveal; hold Shift to hide again.");
     }
+    if (s.tool == Tool::Walls) drawWallsToolbar(s);
     if (s.tool == Tool::Align) {
         float cell = static_cast<float>(s.map.cell), ox = static_cast<float>(s.map.offsetX),
               oy = static_cast<float>(s.map.offsetY);
@@ -325,6 +562,11 @@ void drawToolbar(MapViewState& s) {
 }
 
 } // namespace
+
+void RequestBattleMapOpen(const std::string& name, const std::string& tool) {
+    state().openRequest = name;
+    state().toolRequest = tool;
+}
 
 const dnd::BattleMap* OpenBattleMap(int* width, int* height) {
     MapViewState& s = state();
@@ -363,6 +605,12 @@ void DrawBattleMap(dnd::Encounter& e) {
         s.folder = campaigns().campaign->folder();
         s.loaded = false;
         refreshList(s);
+    }
+    if (!s.openRequest.empty()) {
+        openMap(s, std::exchange(s.openRequest, std::string()));
+        static const char* const kToolNames[] = {"move", "measure", "grid", "fog", "walls"};
+        for (int i = 0; i < 5; ++i)
+            if (s.toolRequest == kToolNames[i]) s.tool = static_cast<Tool>(i);
     }
     drawToolbar(s);
     if (!s.loaded) {
@@ -462,6 +710,7 @@ void DrawBattleMap(dnd::Encounter& e) {
                                   fogColor);
             }
     }
+    drawWallsOverlay(dl, s, toScreen, s.tool == Tool::Walls);
     const int activeIndex = e.activeIndex();
     const int activeId = e.started() && activeIndex >= 0 && activeIndex < static_cast<int>(e.combatants().size())
                              ? e.combatants()[static_cast<std::size_t>(activeIndex)].id
@@ -493,6 +742,42 @@ void DrawBattleMap(dnd::Encounter& e) {
                               it->isDefeated() ? " (defeated)" : "");
     }
 
+    // Where the mouse is in squares, snapped to a corner (or with Alt, as it is); a door under it (#501).
+    const auto grid = s.map.toGrid(im.x, im.y);
+    const bool free = ImGui::GetIO().KeyAlt;
+    std::pair<double, double> snapped = free ? grid : dnd::snapToGrid(grid.first, grid.second);
+    if (s.tool == Tool::Walls && s.wallMode == kLight && !free)
+        snapped = {std::floor(grid.first) + 0.5, std::floor(grid.second) + 0.5};
+    const double pick = std::max(0.15, 8.0 / (s.map.cell * s.zoom)); // about 8 screen pixels, in squares
+    const int doorUnder = dnd::doorAt(s.map, grid.first, grid.second, pick);
+    if (hovered && s.tool == Tool::Move && doorUnder >= 0 && hoveredToken.empty()) {
+        const auto& d = s.map.doors[static_cast<std::size_t>(doorUnder)];
+        ImGui::SetTooltip("%s door%s: click to %s",
+                          d.secret   ? "Secret"
+                          : d.locked ? "Locked"
+                                     : "A",
+                          "", d.open ? "close it" : "open it");
+    }
+    if (s.tool == Tool::Walls && hovered) {
+        const auto [sx, sy] = s.map.toPixels(snapped.first, snapped.second);
+        const ImVec2 dot = toScreen(sx, sy);
+        if (s.wallMode != kSelect) dl->AddCircle(dot, 5, ImGui::GetColorU32(p.accent), 0, 2.0f);
+        if (s.chaining) {
+            const auto [fx, fy] = s.map.toPixels(s.chainFrom.first, s.chainFrom.second);
+            dl->AddLine(toScreen(fx, fy), dot,
+                        s.wallMode == kDoor ? IM_COL32(170, 110, 50, 200) : IM_COL32(235, 110, 40, 200),
+                        s.wallMode == kDoor ? 5.0f : 3.0f);
+        }
+        // Right-click (not a pan) or Esc ends the line.
+        const bool rightClick = ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
+                                ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] < 16.0f;
+        if (rightClick || ImGui::IsKeyPressed(ImGuiKey_Escape)) s.chaining = false;
+        if (s.selKind >= 0 && ImGui::IsKeyPressed(ImGuiKey_Delete)) {
+            deleteSelected(s);
+            changed = true;
+        }
+    }
+
     // Left mouse: move, measure or align.
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         if (!s.placing.empty()) {
@@ -506,6 +791,12 @@ void DrawBattleMap(dnd::Encounter& e) {
             changed = true;
         } else if (s.tool == Tool::Move && !hoveredToken.empty()) {
             s.dragging = hoveredToken;
+        } else if (s.tool == Tool::Move && doorUnder >= 0) { // the DM opens and closes doors (#501)
+            dnd::MapDoor& d = s.map.doors[static_cast<std::size_t>(doorUnder)];
+            d.open = !d.open;
+            changed = true;
+        } else if (s.tool == Tool::Walls) {
+            changed |= wallsClick(s, grid, snapped);
         } else if (s.tool == Tool::Measure) {
             s.measuring = true;
             s.measureFrom = cell;
