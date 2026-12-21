@@ -126,8 +126,8 @@ void generateRoomKey(GeneratedMap& m, int number, int partyLevel, int partySize,
         if (!pool.empty()) {
             const KeyCandidate& c = *rng.pick(pool);
             const int count = std::clamp(budget / std::max(1, c.xp), 1, 8);
-            room.monsters.push_back({c.key, count});
-            text += " Monsters: " + (count > 1 ? std::to_string(count) + " \u00d7 " : std::string()) + c.name + ".";
+            room.monsters.emplace_back(c.key, count);
+            text += " Monsters: " + (count > 1 ? std::to_string(count) + " \xc3\x97 " : std::string()) + c.name + ".";
         }
     } else if (!quiet && roll < 0.65) { // a trap
         const int dc = 10 + (level - 1) / 4 * 2 + rng.range(0, 2);

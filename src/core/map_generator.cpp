@@ -63,7 +63,9 @@ double valueNoise(std::uint32_t seed, double x, double y) {
     return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
 }
 
-std::size_t at(const GeneratedMap& m, int x, int y) { return static_cast<std::size_t>(y * m.width + x); }
+std::size_t at(const GeneratedMap& m, int x, int y) {
+    return static_cast<std::size_t>(y) * static_cast<std::size_t>(m.width) + static_cast<std::size_t>(x);
+}
 bool inside(const GeneratedMap& m, int x, int y) { return x >= 0 && y >= 0 && x < m.width && y < m.height; }
 bool walkable(const GeneratedMap& m, int x, int y) { return m.tile(x, y) != kRock; }
 
@@ -147,7 +149,7 @@ Links linkRooms(Rng& rng, const std::vector<GenRoom>& rooms, double loopChance, 
                         to = b;
                     }
         in[to] = true;
-        edges.push_back({from, to});
+        edges.emplace_back(from, to);
     }
     if (treeSize) *treeSize = edges.size();
     for (std::size_t a = 0; a < n && n > 3; ++a) {
@@ -164,7 +166,7 @@ Links linkRooms(Rng& rng, const std::vector<GenRoom>& rooms, double loopChance, 
                 to = b;
             }
         }
-        if (to != a) edges.push_back({a, to});
+        if (to != a) edges.emplace_back(a, to);
     }
     return edges;
 }
@@ -249,17 +251,29 @@ void corridor(GeneratedMap& m, Rng& rng, int ax, int ay, int bx, int by, bool lo
                 else
                     x = std::clamp(x + step, 1, m.width - 2);
             }
-            path.push_back({x, y});
+            path.emplace_back(x, y);
         }
-        while (x != bx) path.push_back({x += bx > x ? 1 : -1, y});
-        while (y != by) path.push_back({x, y += by > y ? 1 : -1});
+        while (x != bx) {
+            x += bx > x ? 1 : -1;
+            path.emplace_back(x, y);
+        }
+        while (y != by) {
+            y += by > y ? 1 : -1;
+            path.emplace_back(x, y);
+        }
     } else {
         const bool horizontalFirst = rng.chance(0.5);
         const auto stepX = [&] {
-            while (x != bx) path.push_back({x += bx > x ? 1 : -1, y});
+            while (x != bx) {
+                x += bx > x ? 1 : -1;
+                path.emplace_back(x, y);
+            }
         };
         const auto stepY = [&] {
-            while (y != by) path.push_back({x, y += by > y ? 1 : -1});
+            while (y != by) {
+                y += by > y ? 1 : -1;
+                path.emplace_back(x, y);
+            }
         };
         if (horizontalFirst) {
             stepX();
@@ -353,7 +367,7 @@ void doorOut(GeneratedMap& m, const GenRoom& r, int dx, int dy, bool opening = f
 }
 
 // Splits a box into about `count` rooms (binary space partition), each at least 3 squares a side; they touch.
-std::vector<GenRoom> splitBox(Rng& rng, GenRoom box, int count) {
+std::vector<GenRoom> splitBox(Rng& rng, const GenRoom& box, int count) {
     std::vector<GenRoom> parts{box};
     for (int guard = 0; static_cast<int>(parts.size()) < count && guard < count * 10; ++guard) {
         std::size_t big = 0;
@@ -390,7 +404,7 @@ Links touching(const std::vector<GenRoom>& rooms) {
                 (p.x + p.w == q.x || q.x + q.w == p.x) && std::min(p.y + p.h, q.y + q.h) - std::max(p.y, q.y) >= 1;
             const bool top =
                 (p.y + p.h == q.y || q.y + q.h == p.y) && std::min(p.x + p.w, q.x + q.w) - std::max(p.x, q.x) >= 1;
-            if (side || top) out.push_back({a, b});
+            if (side || top) out.emplace_back(a, b);
         }
     return out;
 }
@@ -411,7 +425,7 @@ Links doorsThrough(GeneratedMap& m, Rng& rng, const std::vector<GenRoom>& rooms,
         const bool tree = ga != gb;
         if (!tree && !rng.chance(extra)) continue;
         if (tree) group[static_cast<std::size_t>(ga)] = gb;
-        if (doorBetween(m, rooms[a], rooms[b], rng.chance(lockChance))) used.push_back({a, b});
+        if (doorBetween(m, rooms[a], rooms[b], rng.chance(lockChance))) used.emplace_back(a, b);
     }
     return used;
 }
@@ -477,7 +491,7 @@ void keepReached(GeneratedMap& m, int sx, int sy) {
     std::queue<std::pair<int, int>> q;
     if (walkable(m, sx, sy) && inside(m, sx, sy)) {
         reached[at(m, sx, sy)] = true;
-        q.push({sx, sy});
+        q.emplace(sx, sy);
     }
     while (!q.empty()) {
         const auto [x, y] = q.front();
@@ -485,7 +499,7 @@ void keepReached(GeneratedMap& m, int sx, int sy) {
         for (const auto& [dx, dy] : {std::pair<int, int>{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
             if (inside(m, x + dx, y + dy) && walkable(m, x + dx, y + dy) && !reached[at(m, x + dx, y + dy)]) {
                 reached[at(m, x + dx, y + dy)] = true;
-                q.push({x + dx, y + dy});
+                q.emplace(x + dx, y + dy);
             }
     }
     for (int y = 0; y < m.height; ++y)
@@ -559,9 +573,9 @@ void generateTemple(GeneratedMap& m, Rng& rng) {
     for (int y = ny + 1; cw >= 3 && y + ch <= ny + naveL - 1 && static_cast<int>(rooms.size()) + 2 <= m.options.rooms;
          y += ch + 1) {
         rooms.push_back({nx - cw, y, cw, ch, 0, 0, "Chapel", "", {}});
-        edges.push_back({1, rooms.size() - 1});
+        edges.emplace_back(1, rooms.size() - 1);
         rooms.push_back({nx + naveW, y, cw, ch, 0, 0, "Chapel", "", {}});
-        edges.push_back({1, rooms.size() - 1});
+        edges.emplace_back(1, rooms.size() - 1);
     }
     // Crypts: the rest, around it, joined by corridors from the nearest room.
     const int left = m.options.rooms - static_cast<int>(rooms.size());
@@ -584,8 +598,8 @@ void generateTemple(GeneratedMap& m, Rng& rng) {
                 to = j;
             }
         }
-        cryptLinks.push_back({to, i});
-        edges.push_back({to, i});
+        cryptLinks.emplace_back(to, i);
+        edges.emplace_back(to, i);
     }
     number = numberRooms(rooms, edges, 0);
     commitRooms(m, rooms, number, true, kFloor);
@@ -665,8 +679,8 @@ void generateCastle(GeneratedMap& m, Rng& rng) {
              std::abs(centre(rooms[i]).first - m.width / 2) < std::abs(centre(rooms[hall]).first - m.width / 2)))
             hall = i;
     Links edges{{0, 1}, {0, 2}, {0, 3}, {0, 4}};
-    if (!halls.empty()) edges.push_back({0, hall});
-    for (const auto& [a, b] : touching(halls)) edges.push_back({hallBase + a, hallBase + b});
+    if (!halls.empty()) edges.emplace_back(0, hall);
+    for (const auto& [a, b] : touching(halls)) edges.emplace_back(hallBase + a, hallBase + b);
     commitRooms(m, rooms, numberRooms(rooms, edges, 0), true, kFloor);
     // Doors: the gate (out and in), each tower to the courtyard, the keep's front door, through the keep.
     const GenRoom& gate = rooms[0];
@@ -730,8 +744,9 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
     doorsThrough(m, rng, numbered, 0.25, 0.1);
     // The bar along the common room's back wall, its hearth, tables.
     m.props.push_back({"bar", main.x + 1.0, main.y + 0.15, std::max(1.0, main.w - 2.0), 0.7, false});
-    if (addProp(m, "hearth", main.x, main.y + main.h / 2, false, 0.1))
-        addLight(m, main.x + 0.5, main.y + main.h / 2 + 0.5, "Brazier", 10, 10);
+    const int half = main.h / 2; // the hearth's square
+    if (addProp(m, "hearth", main.x, main.y + half, false, 0.1))
+        addLight(m, main.x + 0.5, main.y + half + 0.5, "Brazier", 10, 10);
     for (int y = main.y + 2; y < main.y + main.h - 1; y += 2)
         for (int x = main.x + 1; x < main.x + main.w - 1; x += 2)
             if (rng.chance(0.6)) addProp(m, "table", x, y, false, 0.15);
@@ -843,8 +858,9 @@ void generateForest(GeneratedMap& m, Rng& rng) {
     // A campfire in one clearing.
     if (m.rooms.size() > 1) {
         const GenRoom& c = m.rooms[static_cast<std::size_t>(rng.range(1, static_cast<int>(m.rooms.size()) - 1))];
-        if (addProp(m, "fire", c.x + c.w / 2 + 1, c.y + c.h / 2, false, 0.2))
-            addLight(m, c.x + c.w / 2 + 1.5, c.y + c.h / 2 + 0.5, "Campfire", 20, 20);
+        const int halfW = c.w / 2, halfH = c.h / 2; // the fire's square
+        if (addProp(m, "fire", c.x + halfW + 1, c.y + halfH, false, 0.2))
+            addLight(m, c.x + halfW + 1.5, c.y + halfH + 0.5, "Campfire", 20, 20);
     }
 }
 
@@ -1038,7 +1054,7 @@ void generateShip(GeneratedMap& m, Rng& rng) {
         rooms.push_back(c);
     }
     Links edges;
-    for (std::size_t i = 1; i < rooms.size(); ++i) edges.push_back({0, i});
+    for (std::size_t i = 1; i < rooms.size(); ++i) edges.emplace_back(0, i);
     const std::vector<int> number = numberRooms(rooms, edges, 0);
     m.rooms.assign(rooms.size(), GenRoom{});
     for (std::size_t i = 0; i < rooms.size(); ++i) {
@@ -1093,7 +1109,7 @@ void generateCamp(GeneratedMap& m, Rng& rng) {
         if (boxesClear(t, rooms, 2)) rooms.push_back(t);
     }
     Links edges;
-    for (std::size_t i = 1; i < rooms.size(); ++i) edges.push_back({0, i});
+    for (std::size_t i = 1; i < rooms.size(); ++i) edges.emplace_back(0, i);
     const std::vector<int> number = numberRooms(rooms, edges, 0);
     m.rooms.assign(rooms.size(), GenRoom{});
     for (std::size_t i = 0; i < rooms.size(); ++i) {
@@ -1152,7 +1168,7 @@ GeneratedMap generateMap(const GenOptions& options) {
     m.options.rooms = std::clamp(options.rooms, 1, kMapMaxRooms);
     m.width = m.options.width;
     m.height = m.options.height;
-    m.tiles.assign(static_cast<std::size_t>(m.width * m.height), kRock);
+    m.tiles.assign(static_cast<std::size_t>(m.width) * static_cast<std::size_t>(m.height), kRock);
     m.region.assign(m.tiles.size(), -1);
     Rng rng(options.seed);
     switch (m.options.type) {
@@ -1326,7 +1342,7 @@ bool moveGeneratedRoom(GeneratedMap& m, int number, int dx, int dy) {
     std::vector<std::pair<int, int>> cells;
     for (int y = 0; y < m.height; ++y)
         for (int x = 0; x < m.width; ++x)
-            if (m.regionAt(x, y) == number) cells.push_back({x, y});
+            if (m.regionAt(x, y) == number) cells.emplace_back(x, y);
     for (const auto& [x, y] : cells) {
         const int nx = x + dx, ny = y + dy;
         if (!inside(m, nx, ny)) return false;
@@ -1480,7 +1496,7 @@ std::optional<GeneratedMap> generatedMapFromJson(const std::string& text) {
     if (m.width <= 0 || m.width > 1000 || m.height > 1000) return std::nullopt;
     m.options.width = m.width;
     m.options.height = m.height;
-    m.tiles.assign(static_cast<std::size_t>(m.width * m.height), kRock);
+    m.tiles.assign(static_cast<std::size_t>(m.width) * static_cast<std::size_t>(m.height), kRock);
     m.region.assign(m.tiles.size(), -1);
     const std::string chars = kRoomChars, tileChars = kTileChars;
     const json tiles = j.value("tiles", json::array());
@@ -1521,7 +1537,7 @@ std::optional<GeneratedMap> generatedMapFromJson(const std::string& text) {
         room.key = r.value("key", std::string());
         for (const auto& mon : r.value("monsters", json::array()))
             if (mon.is_array() && mon.size() == 2 && mon[0].is_string() && mon[1].is_number_integer())
-                room.monsters.push_back({mon[0].get<std::string>(), std::clamp(mon[1].get<int>(), 1, 50)});
+                room.monsters.emplace_back(mon[0].get<std::string>(), std::clamp(mon[1].get<int>(), 1, 50));
         m.rooms.push_back(room);
     }
     for (const auto& d : j.value("doors", json::array())) {
@@ -1626,7 +1642,7 @@ struct CellWalls {
 CellWalls cellWalls(const GeneratedMap& m) {
     CellWalls out;
     out.w = m.width;
-    out.bits.assign(static_cast<std::size_t>(m.width * m.height), 0);
+    out.bits.assign(static_cast<std::size_t>(m.width) * static_cast<std::size_t>(m.height), 0);
     const auto mark = [&](int x, int y, int side) {
         if (inside(m, x, y)) out.bits[at(m, x, y)] |= static_cast<std::uint8_t>(1 << side);
     };

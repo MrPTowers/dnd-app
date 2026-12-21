@@ -65,7 +65,10 @@ SightGrid computeSight(const BattleMap& map, int c0, int r0, int c1, int r1, con
     g.light.assign(n, ambient);
     g.seen.assign(n, kUnseen);
     const auto blockers = sightBlockers(map);
-    const auto index = [&](int col, int row) { return static_cast<std::size_t>((row - r0) * g.cols + (col - c0)); };
+    const auto index = [&](int col, int row) {
+        return static_cast<std::size_t>(row - r0) * static_cast<std::size_t>(g.cols) +
+               static_cast<std::size_t>(col - c0);
+    };
     // Light: each source up to its dim radius, in its own line of sight.
     std::vector<SightLight> lights = carried;
     for (const auto& l : map.lights)

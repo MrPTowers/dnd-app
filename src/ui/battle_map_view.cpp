@@ -592,7 +592,7 @@ bool addRoomMonsters(MapViewState& s, dnd::Encounter& e, const dnd::GeneratedMap
             if (std::any_of(s.map.tokens.begin(), s.map.tokens.end(),
                             [&](const dnd::MapToken& t) { return t.col == x && t.row == y; }))
                 continue;
-            free.push_back({x, y});
+            free.emplace_back(x, y);
         }
     // From the middle out.
     std::sort(free.begin(), free.end(), [&](const auto& a, const auto& b) {

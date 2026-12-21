@@ -77,11 +77,15 @@ struct GeneratedMap {
     std::string look = "ink";        // how it's drawn (#507)
 
     std::uint8_t tile(int x, int y) const {
-        return x < 0 || y < 0 || x >= width || y >= height ? static_cast<std::uint8_t>(kRock)
-                                                           : tiles[static_cast<std::size_t>(y * width + x)];
+        return x < 0 || y < 0 || x >= width || y >= height
+                   ? static_cast<std::uint8_t>(kRock)
+                   : tiles[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)];
     }
     int regionAt(int x, int y) const {
-        return x < 0 || y < 0 || x >= width || y >= height ? -1 : region[static_cast<std::size_t>(y * width + x)];
+        return x < 0 || y < 0 || x >= width || y >= height
+                   ? -1
+                   : region[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                            static_cast<std::size_t>(x)];
     }
 };
 
