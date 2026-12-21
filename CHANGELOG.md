@@ -6,6 +6,13 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.
 
+- **Battle map: a room key for generated maps (#509).** Every numbered room gets a key line, written when the map is made or rerolled, and shown in a **Room key** list under the token list (that list is wider on generated maps).
+  - **What's in a line:** a feature from the map's type (dripping water in a cave, a card game left mid-hand in a tavern...). Then, in about half the rooms, monsters, a trap or treasure. The first room, the way in, stays quiet.
+  - **Monsters:** a medium fight's worth of XP for the campaign's party (its size and average level; 4 at level 3 when there's no party), picked from the bestiary for your rules edition. Monsters from the map's environments come first: the Underdark for dungeons and caves, cities for taverns, the coast for ships...
+  - **Traps** have a spot DC, a save DC and damage that grow with the party's level, following the DMG's trap tiers. **Treasure** is gold by tier, sometimes with a potion, a scroll or a minor magic item.
+  - **Editing:** every line can be changed or written by hand. Clearing a line also drops its monsters. The dice button rerolls one room, and **All** (after asking) rerolls every room.
+  - **Add** next to a room with monsters puts them in the encounter, numbered after any already there, with their tokens on free squares from the room's middle out. Players don't see them until one of their tokens has them in line of sight. Room numbers and the key are only shown to the DM.
+
 - **Battle map: editing generated maps (#508).** After a map is generated:
   - **Reroll map** (on its toolbar, after asking) makes a new map of the same type, size and look from a new seed. It replaces the rooms, doors, room keys and wall edits. Tokens stay where they are.
   - **Rooms** is a new mode of the Walls tool, on generated maps only:

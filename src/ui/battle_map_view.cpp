@@ -8,6 +8,7 @@
 #include "core/character.h"
 #include "core/encounter.h"
 #include "core/map_generator.h"
+#include "core/map_key.h"
 #include "core/sight.h"
 #include "core/storage.h"
 #include "core/text.h"
@@ -570,8 +571,183 @@ void storeGenerated(MapViewState& s, const dnd::GeneratedMap& before, const dnd:
     s.syncing = false;
 }
 
+const std::vector<dnd::KeyCandidate>& keyBestiary();
+std::pair<int, int> keyParty();
+void writeKey(dnd::GeneratedMap& g, int room = 0);
+
+// Adds room `number`'s monsters to the encounter and puts their tokens on free squares in it (#509). With line of
+// sight on, players see them only once a token of theirs does.
+bool addRoomMonsters(MapViewState& s, dnd::Encounter& e, const dnd::GeneratedMap& g, int number) {
+    const dnd::GenRoom& r = g.rooms[static_cast<std::size_t>(number - 1)];
+    std::vector<std::pair<int, int>> free;
+    for (int y = r.y; y < r.y + r.h; ++y)
+        for (int x = r.x; x < r.x + r.w; ++x) {
+            if (g.regionAt(x, y) != number) continue;
+            if (std::any_of(g.props.begin(), g.props.end(), [&](const dnd::GenProp& pr) {
+                    return pr.blocks && x + 0.5 > pr.x && x + 0.5 < pr.x + pr.w && y + 0.5 > pr.y &&
+                           y + 0.5 < pr.y + pr.h;
+                }))
+                continue;
+            if (std::any_of(s.map.tokens.begin(), s.map.tokens.end(),
+                            [&](const dnd::MapToken& t) { return t.col == x && t.row == y; }))
+                continue;
+            free.push_back({x, y});
+        }
+    // From the middle out.
+    std::sort(free.begin(), free.end(), [&](const auto& a, const auto& b) {
+        const auto d = [&](const auto& c) { return std::hypot(c.first + 0.5 - r.labelX, c.second + 0.5 - r.labelY); };
+        return d(a) < d(b);
+    });
+    std::size_t next = 0;
+    int added = 0;
+    for (const auto& [key, count] : r.monsters) {
+        const dnd::Monster* m = FindMonster(key);
+        if (!m) continue;
+        for (int i = 0; i < count; ++i) {
+            dnd::Combatant c;
+            std::string name = m->name;
+            for (int n = 1;; ++n) { // "Goblin 1", "Goblin 2"... after the ones already in
+                name = m->name + " " + std::to_string(n);
+                if (std::none_of(e.combatants().begin(), e.combatants().end(),
+                                 [&](const dnd::Combatant& o) { return o.name == name; }))
+                    break;
+            }
+            c.name = name;
+            c.initiativeModifier = m->initiativeBonus;
+            c.maxHp = c.hp = m->hitPoints;
+            c.armorClass = m->armorClass;
+            c.monster = m->key();
+            c.xp = m->xp;
+            c.conSave = MonsterSaveBonus(*m, 2);
+            c.legendaryActions = m->legendaryActions;
+            c.legendaryResistances = m->legendaryResistances;
+            e.add(c);
+            if (next < free.size()) {
+                s.map.tokens.push_back({name, free[next].first, free[next].second, "", 0, 0});
+                ++next;
+            }
+            ++added;
+        }
+    }
+    if (!added) {
+        Toast("None of this room's monsters are in the bestiary", ToastKind::Info);
+        return false;
+    }
+    e.sortByInitiative();
+    Toast("Added " + std::to_string(added) + (added == 1 ? " monster" : " monsters") + " to the encounter, in room " +
+              std::to_string(number),
+          ToastKind::Success);
+    return true;
+}
+
+// The room key (#509): a line per room, editable, rerolled one at a time, its monsters one click from the fight.
+bool drawRoomKey(MapViewState& s, dnd::Encounter& e) {
+    if (s.genParsedVersion != s.version) {
+        s.genParsedVersion = s.version;
+        s.genParsed = dnd::generatedMapFromJson(s.map.generated);
+    }
+    if (!s.genParsed) return false;
+    dnd::GeneratedMap& g = *s.genParsed;
+    ImGui::Separator();
+    ImGui::TextUnformatted(ICON_FA_KEY " Room key");
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_DICE " All"));
+    if (ui::Button(ICON_FA_DICE " All"))
+        ui::RequestConfirm(
+            "Write every room's key again?",
+            "Each room gets a new line and monsters for the party's level. Lines you wrote are replaced.", "Write", [] {
+                MapViewState& st = state();
+                auto gg = dnd::generatedMapFromJson(st.map.generated);
+                if (!gg) return;
+                const auto [level, size] = keyParty();
+                dnd::generateMapKey(*gg, level, size, keyBestiary(), freshSeed());
+                st.map.generated = dnd::generatedMapJson(*gg);
+                saveMap(st);
+            });
+    ui::Tooltip("A new key for every room, for the party's level");
+    bool store = false, changed = false;
+    const float wide = ImGui::GetContentRegionAvail().x;
+    for (std::size_t i = 0; i < g.rooms.size(); ++i) {
+        dnd::GenRoom& r = g.rooms[i];
+        const int number = static_cast<int>(i) + 1;
+        ImGui::PushID(number);
+        const std::string title = std::to_string(number) + (r.name.empty() ? "" : ". " + r.name);
+        const float x0 = ImGui::GetCursorPosX();
+        ui::FitText(title.c_str(), wide - ui::ButtonWidth(ICON_FA_DICE) - ui::ButtonWidth(ICON_FA_USERS " Add") -
+                                       ImGui::GetStyle().ItemSpacing.x * 2);
+        if (!r.monsters.empty()) {
+            ImGui::SameLine(x0 + wide - ui::ButtonWidth(ICON_FA_USERS " Add") - ui::ButtonWidth(ICON_FA_DICE) -
+                            ImGui::GetStyle().ItemSpacing.x);
+            if (ui::Button(ICON_FA_USERS " Add")) changed |= addRoomMonsters(s, e, g, number);
+            std::string who;
+            for (const auto& [key, count] : r.monsters)
+                who += (who.empty() ? "" : ", ") + std::to_string(count) + " " + key.substr(0, key.find('|'));
+            ui::Tooltip(("Add to the encounter and place in the room: " + who).c_str());
+        }
+        ImGui::SameLine(x0 + wide - ui::ButtonWidth(ICON_FA_DICE));
+        if (ui::Button(ICON_FA_DICE)) {
+            writeKey(g, number);
+            store = true;
+        }
+        ui::Tooltip("A new line for this room");
+        ImGui::SetNextItemWidth(wide);
+        const ImVec2 pad = ImGui::GetStyle().FramePadding;
+        const float lines =
+            std::clamp(std::ceil(ImGui::CalcTextSize(r.key.c_str(), nullptr, false, wide - pad.x * 2 - 4).y /
+                                 ImGui::GetTextLineHeight()),
+                       2.0f, 6.0f) +
+            0.4f;
+        ImGui::InputTextMultiline("##key", &r.key, ImVec2(wide, ImGui::GetTextLineHeight() * lines + pad.y * 2),
+                                  ImGuiInputTextFlags_WordWrap);
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            if (dnd::trim(r.key).empty()) r.monsters.clear(); // a blank line: nothing in the room
+            store = true;
+        }
+        ImGui::PopID();
+    }
+    if (store) {
+        s.map.generated = dnd::generatedMapJson(g);
+        saveMap(s);
+    }
+    return changed;
+}
+
+// The room key's monsters (#509): the bestiary for the rules edition in use.
+const std::vector<dnd::KeyCandidate>& keyBestiary() {
+    static std::vector<dnd::KeyCandidate> list;
+    static std::size_t from = 0;
+    const auto& all = MonstersForEdition();
+    if (from != all.size() || list.empty()) {
+        list.clear();
+        for (const dnd::Monster* m : all)
+            if (m) list.push_back({m->key(), m->name, m->xp, m->environments});
+        from = all.size();
+    }
+    return list;
+}
+
+// The party the key is made for: the campaign's (average level), or 4 at level 3.
+std::pair<int, int> keyParty() {
+    int total = 0, count = 0;
+    if (campaigns().active())
+        for (const auto& m : campaigns().party) {
+            total += m.level;
+            ++count;
+        }
+    if (!count) return {3, 4};
+    return {std::clamp((total + count / 2) / count, 1, 20), count};
+}
+
+void writeKey(dnd::GeneratedMap& g, int room) {
+    const auto [level, size] = keyParty();
+    if (room > 0)
+        dnd::generateRoomKey(g, room, level, size, keyBestiary(), freshSeed());
+    else
+        dnd::generateMapKey(g, level, size, keyBestiary(), g.options.seed);
+}
+
 void createGenerated(MapViewState& s) {
     s.genPreview.look = s.genLook == 1 ? "painted" : "ink";
+    writeKey(s.genPreview);
     const dnd::GeneratedMap& g = s.genPreview;
     std::string name = dnd::trim(s.newName);
     if (name.empty()) { // "Dungeon 4242", "Mine 58"
@@ -651,6 +827,7 @@ void drawGeneratedTools(MapViewState& s) {
                                o.seed = freshSeed();
                                dnd::GeneratedMap fresh = dnd::generateMap(o);
                                fresh.look = g->look;
+                               writeKey(fresh);
                                storeGenerated(st, *g, fresh);
                                st.roomSel = 0;
                            });
@@ -1199,7 +1376,7 @@ void DrawBattleMap(dnd::Encounter& e) {
     }
 
     // Side list: the combatants, placed or not.
-    const float side = ImGui::GetFontSize() * 11;
+    const float side = ImGui::GetFontSize() * (s.genParsed && !s.map.generated.empty() ? 17 : 11);
     const float height = std::max(ImGui::GetFontSize() * 20, ImGui::GetContentRegionAvail().y);
     ImGui::BeginChild("##tokens", ImVec2(side, height), ImGuiChildFlags_Borders);
     ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
@@ -1248,6 +1425,7 @@ void DrawBattleMap(dnd::Encounter& e) {
         ImGui::PopID();
     }
     if (e.combatants().empty()) ImGui::TextColored(p.textMuted, "The encounter is empty.");
+    if (!s.map.generated.empty()) changed |= drawRoomKey(s, e);
     ImGui::EndChild();
     ImGui::SameLine();
 

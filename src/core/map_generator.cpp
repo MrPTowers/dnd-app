@@ -517,7 +517,7 @@ void generateDungeon(GeneratedMap& m, Rng& rng) {
     const int maxSide =
         std::clamp(static_cast<int>(std::sqrt(m.width * m.height / std::max(1.0, target * 1.0)) * 0.8), 4, 12);
     std::vector<GenRoom> rooms = placeRooms(rng, target, 3, maxSide, 2, 1, 1, m.width - 1, m.height - 1);
-    if (rooms.empty()) rooms.push_back({1, 1, std::max(1, m.width - 2), std::max(1, m.height - 2), 0, 0, "", ""});
+    if (rooms.empty()) rooms.push_back({1, 1, std::max(1, m.width - 2), std::max(1, m.height - 2), 0, 0, "", "", {}});
     std::size_t tree = 0;
     const Links edges = linkRooms(rng, rooms, 0.25, &tree);
     const std::vector<int> number = numberRooms(rooms, edges, bottomMost(rooms));
@@ -549,18 +549,18 @@ void generateTemple(GeneratedMap& m, Rng& rng) {
     const int naveL = std::clamp(static_cast<int>(m.height * 0.55), 6, m.height - 12);
     const int nx = m.width / 2 - naveW / 2, ny = m.height - 4 - naveL;
     std::vector<GenRoom> rooms;
-    rooms.push_back({nx - 1, ny + naveL, naveW + 2, 3, 0, 0, "Narthex", ""}); // the way in
-    rooms.push_back({nx, ny, naveW, naveL, 0, 0, "Nave", ""});
+    rooms.push_back({nx - 1, ny + naveL, naveW + 2, 3, 0, 0, "Narthex", "", {}}); // the way in
+    rooms.push_back({nx, ny, naveW, naveL, 0, 0, "Nave", "", {}});
     const int sw = std::min(naveW + 6, m.width - 4);
-    rooms.push_back({m.width / 2 - sw / 2, std::max(1, ny - 5), sw, std::min(5, ny - 1), 0, 0, "Sanctum", ""});
+    rooms.push_back({m.width / 2 - sw / 2, std::max(1, ny - 5), sw, std::min(5, ny - 1), 0, 0, "Sanctum", "", {}});
     Links edges{{0, 1}, {1, 2}};
     // Chapels, in pairs down the nave's sides.
     const int ch = 4, cw = std::min(4, nx - 2);
     for (int y = ny + 1; cw >= 3 && y + ch <= ny + naveL - 1 && static_cast<int>(rooms.size()) + 2 <= m.options.rooms;
          y += ch + 1) {
-        rooms.push_back({nx - cw, y, cw, ch, 0, 0, "Chapel", ""});
+        rooms.push_back({nx - cw, y, cw, ch, 0, 0, "Chapel", "", {}});
         edges.push_back({1, rooms.size() - 1});
-        rooms.push_back({nx + naveW, y, cw, ch, 0, 0, "Chapel", ""});
+        rooms.push_back({nx + naveW, y, cw, ch, 0, 0, "Chapel", "", {}});
         edges.push_back({1, rooms.size() - 1});
     }
     // Crypts: the rest, around it, joined by corridors from the nearest room.
@@ -644,12 +644,12 @@ void generateCastle(GeneratedMap& m, Rng& rng) {
     for (int y = y0; y <= y1; ++y) setCell(m, x0, y, kRock, -1), setCell(m, x1, y, kRock, -1);
     std::vector<GenRoom> rooms;
     const int gw = 5;
-    rooms.push_back({m.width / 2 - gw / 2, y1 - 2, gw, 4, 0, 0, "Gatehouse", ""});
+    rooms.push_back({m.width / 2 - gw / 2, y1 - 2, gw, 4, 0, 0, "Gatehouse", "", {}});
     for (const auto& [cx, cy] : {std::pair<int, int>{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}})
-        rooms.push_back({cx - 2, cy - 2, 5, 5, 0, 0, "Tower", ""});
+        rooms.push_back({cx - 2, cy - 2, 5, 5, 0, 0, "Tower", "", {}});
     // The keep: across the top of the courtyard, split into rooms.
     const int kw = std::max(6, (x1 - x0) * 3 / 5), kh = std::max(5, (y1 - y0) * 2 / 5);
-    const GenRoom keep{m.width / 2 - kw / 2, y0 + 4, kw, std::min(kh, y1 - y0 - 10), 0, 0, "", ""};
+    const GenRoom keep{m.width / 2 - kw / 2, y0 + 4, kw, std::min(kh, y1 - y0 - 10), 0, 0, "", "", {}};
     const int keepRooms = std::max(1, m.options.rooms - 5);
     std::vector<GenRoom> halls = keep.h >= 3 ? splitBox(rng, keep, keepRooms) : std::vector<GenRoom>{};
     const std::size_t hallBase = rooms.size();
@@ -708,7 +708,7 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
     const int area = std::max(30, m.options.rooms * 22);
     const int bw = std::clamp(static_cast<int>(std::lround(std::sqrt(area * 1.4))), 8, m.width - 4);
     const int bh = std::clamp(area / bw, 7, m.height - 6);
-    const GenRoom building{m.width / 2 - bw / 2, (m.height - bh) / 2 - 1, bw, bh, 0, 0, "", ""};
+    const GenRoom building{m.width / 2 - bw / 2, (m.height - bh) / 2 - 1, bw, bh, 0, 0, "", "", {}};
     std::vector<GenRoom> rooms = splitBox(rng, building, m.options.rooms);
     // The common room: the biggest along the front (bottom) wall.
     std::size_t common = 0;
@@ -774,11 +774,12 @@ std::vector<GenRoom> clearings(GeneratedMap& m, Rng& rng, int minR, int maxR, in
                   0,
                   0,
                   "",
-                  ""};
+                  "",
+                  {}};
         if (c.x < margin || c.y < margin) continue;
         if (boxesClear(c, out, 2)) out.push_back(c);
     }
-    if (out.empty()) out.push_back({m.width / 2 - 2, m.height / 2 - 2, 5, 5, 0, 0, "", ""});
+    if (out.empty()) out.push_back({m.width / 2 - 2, m.height / 2 - 2, 5, 5, 0, 0, "", "", {}});
     return out;
 }
 
@@ -818,7 +819,7 @@ void generateForest(GeneratedMap& m, Rng& rng) {
         if (c.w >= 7 && rng.chance(0.3))
             for (int y = c.y; y < c.y + 3; ++y)
                 for (int x = c.x + 1; x < c.x + 4; ++x)
-                    if (inBlob(m, {c.x + 1, c.y, 3, 3, 0, 0, "", ""}, x, y, 0.2)) setCell(m, x, y, kWater, 0);
+                    if (inBlob(m, {c.x + 1, c.y, 3, 3, 0, 0, "", "", {}}, x, y, 0.2)) setCell(m, x, y, kWater, 0);
     // Trees: thick where the noise says, never in a clearing or on a path.
     const auto inClearing = [&](int x, int y) {
         return std::any_of(m.rooms.begin(), m.rooms.end(), [&](const GenRoom& c) { return inBlob(m, c, x, y, 0.25); });
@@ -887,7 +888,7 @@ void generateCave(GeneratedMap& m, Rng& rng) {
     for (std::size_t i = 1; i < m.rooms.size(); ++i) {
         const GenRoom& c = m.rooms[i];
         if (rng.chance(0.35)) {
-            const GenRoom pool{c.x + c.w / 2, c.y, std::max(2, c.w / 2), std::max(2, c.h / 2), 0, 0, "", ""};
+            const GenRoom pool{c.x + c.w / 2, c.y, std::max(2, c.w / 2), std::max(2, c.h / 2), 0, 0, "", "", {}};
             for (int y = pool.y; y < pool.y + pool.h; ++y)
                 for (int x = pool.x; x < pool.x + pool.w; ++x)
                     if (m.tile(x, y) == kFloor && inBlob(m, pool, x, y, 0.2) &&
@@ -935,7 +936,7 @@ void generateSewer(GeneratedMap& m, Rng& rng) {
                     if (walkable(m, x, y)) return false;
             return true;
         });
-    if (rooms.empty()) rooms.push_back({1, 1, 3, 3, 0, 0, "", ""});
+    if (rooms.empty()) rooms.push_back({1, 1, 3, 3, 0, 0, "", "", {}});
     // Each room's nearest tunnel cell.
     std::vector<std::pair<int, int>> target(rooms.size());
     for (std::size_t i = 0; i < rooms.size(); ++i) {
@@ -974,7 +975,7 @@ void generateSewer(GeneratedMap& m, Rng& rng) {
 
 void generateMine(GeneratedMap& m, Rng& rng) {
     std::vector<GenRoom> rooms = placeRooms(rng, m.options.rooms, 4, 8, 2, 1, 1, m.width - 1, m.height - 1);
-    if (rooms.empty()) rooms.push_back({1, 1, std::max(3, m.width - 2), std::max(3, m.height - 2), 0, 0, "", ""});
+    if (rooms.empty()) rooms.push_back({1, 1, std::max(3, m.width - 2), std::max(3, m.height - 2), 0, 0, "", "", {}});
     const Links edges = linkRooms(rng, rooms, 0.15);
     const std::vector<int> number = numberRooms(rooms, edges, bottomMost(rooms));
     commitRooms(m, rooms, number, false, kFloor);
@@ -1028,9 +1029,9 @@ void generateShip(GeneratedMap& m, Rng& rng) {
         for (int x = px; x < px + 3; ++x)
             if (m.tile(x, y) == kWater) setCell(m, x, y, kWood, 0);
     // Cabins at the stern.
-    const GenRoom stern{x0 + 1, cy - beam / 2 + 1, std::max(4, L / 5), beam - 2, 0, 0, "", ""};
+    const GenRoom stern{x0 + 1, cy - beam / 2 + 1, std::max(4, L / 5), beam - 2, 0, 0, "", "", {}};
     std::vector<GenRoom> rooms;
-    rooms.push_back({x0 + L / 5 + 2, cy - beam / 2 + 1, L / 2, beam - 2, 0, 0, "Main deck", ""});
+    rooms.push_back({x0 + L / 5 + 2, cy - beam / 2 + 1, L / 2, beam - 2, 0, 0, "Main deck", "", {}});
     std::vector<GenRoom> cabins = splitBox(rng, stern, std::clamp(m.options.rooms - 1, 1, 4));
     for (auto& c : cabins) {
         c.name = "Cabin";
@@ -1073,7 +1074,7 @@ void generateCamp(GeneratedMap& m, Rng& rng) {
     for (int y = cy; y < road; ++y) setCell(m, cx, y, kPath, 0);
     // The fire in the middle, tents around it with their flaps facing it.
     std::vector<GenRoom> rooms;
-    rooms.push_back({cx - 2, cy - 2, 5, 5, 0, 0, "Campfire", ""});
+    rooms.push_back({cx - 2, cy - 2, 5, 5, 0, 0, "Campfire", "", {}});
     const int tents = std::clamp(m.options.rooms - 1, 1, 12);
     const double ring = std::min(m.width, road) * 0.32;
     for (int i = 0; i < tents * 6 && static_cast<int>(rooms.size()) <= tents; ++i) {
@@ -1086,7 +1087,8 @@ void generateCamp(GeneratedMap& m, Rng& rng) {
                   0,
                   0,
                   "Tent",
-                  ""};
+                  "",
+                  {}};
         if (t.x < 1 || t.y < 1 || t.x + t.w > m.width - 1 || t.y + t.h > road - 1) continue;
         if (boxesClear(t, rooms, 2)) rooms.push_back(t);
     }
@@ -1288,7 +1290,7 @@ int addGeneratedRoom(GeneratedMap& m, int x, int y, int w, int h) {
     const int number = static_cast<int>(m.rooms.size()) + 1;
     const std::uint8_t tile = m.options.type == MapType::Tavern || m.options.type == MapType::Ship ? kWood : kFloor;
     fillBox(m, x, y, w, h, tile, number);
-    GenRoom r{x, y, w, h, x + w / 2.0, y + h / 2.0, "", ""};
+    GenRoom r{x, y, w, h, x + w / 2.0, y + h / 2.0, "", "", {}};
     m.rooms.push_back(r);
     rebuildWalls(m);
     return number;
@@ -1434,8 +1436,11 @@ std::string generatedMapJson(const GeneratedMap& m) {
         tiles.push_back(kinds);
     }
     for (const auto& r : m.rooms)
-        rooms.push_back(
-            {{"box", {r.x, r.y, r.w, r.h}}, {"label", {r.labelX, r.labelY}}, {"name", r.name}, {"key", r.key}});
+        rooms.push_back({{"box", {r.x, r.y, r.w, r.h}},
+                         {"label", {r.labelX, r.labelY}},
+                         {"name", r.name},
+                         {"key", r.key},
+                         {"monsters", r.monsters}});
     for (const auto& d : m.doors)
         doors.push_back({{"line", {d.x1, d.y1, d.x2, d.y2}}, {"locked", d.locked}, {"secret", d.secret}});
     for (const auto& o : m.openings) openings.push_back({o.x1, o.y1, o.x2, o.y2});
@@ -1514,6 +1519,9 @@ std::optional<GeneratedMap> generatedMapFromJson(const std::string& text) {
         room.labelY = num(label, 1);
         room.name = r.value("name", std::string());
         room.key = r.value("key", std::string());
+        for (const auto& mon : r.value("monsters", json::array()))
+            if (mon.is_array() && mon.size() == 2 && mon[0].is_string() && mon[1].is_number_integer())
+                room.monsters.push_back({mon[0].get<std::string>(), std::clamp(mon[1].get<int>(), 1, 50)});
         m.rooms.push_back(room);
     }
     for (const auto& d : j.value("doors", json::array())) {

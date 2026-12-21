@@ -51,6 +51,8 @@ struct GenRoom {
     double labelX = 0, labelY = 0;  // where its number goes
     std::string name;               // "" = just the number
     std::string key;                // what's in it (#509): a short note, editable
+    // Its monsters (#509): bestiary keys ("Goblin|XMM") and how many, for Add to encounter.
+    std::vector<std::pair<std::string, int>> monsters;
 };
 
 // A cell edge, in squares from the map's corner: (x, y) to (x + 1, y) or (x, y + 1).
