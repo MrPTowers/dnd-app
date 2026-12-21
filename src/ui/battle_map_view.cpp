@@ -12,6 +12,7 @@
 #include "core/sight.h"
 #include "core/storage.h"
 #include "core/text.h"
+#include "core/themes.h"
 #include "ui/campaign_store.h"
 #include "ui/monsters.h"
 #include "ui/symbiote.h"
@@ -115,6 +116,13 @@ struct MapViewState {
     dnd::MapPrintOptions print;
     FilePicker printPicker;
     FilePicker exportPicker; // .dd2vtt export (#502)
+    // Free tokens (#515): the Add/Edit popup's draft, the token it edits ("" for a new one), and one being placed.
+    std::string tokenName, tokenEditing;
+    dnd::MapToken::Free tokenDraft;
+    bool tokenAsk = false;
+    std::optional<dnd::MapToken::Free> placingFree;
+    std::string tokenMenu; // the free token whose right-click menu is open
+    FilePicker tokenPicker;
 };
 
 MapViewState& state() { // the Encounter page's map: playing it
@@ -672,7 +680,7 @@ bool addRoomMonsters(MapViewState& s, dnd::Encounter& e, const dnd::GeneratedMap
             c.legendaryResistances = m->legendaryResistances;
             e.add(c);
             if (next < free.size()) {
-                s.map.tokens.push_back({name, free[next].first, free[next].second, "", 0, 0});
+                s.map.tokens.push_back({name, free[next].first, free[next].second, "", 0, 0, {}});
                 ++next;
             }
             ++added;
@@ -1295,6 +1303,118 @@ void drawExportTools(MapViewState& s) {
     ui::Tooltip("Delete the saved map");
 }
 
+// A free token's "#rrggbb" color as ImGui's, and back.
+ImVec4 hexToColor(const std::string& hex) {
+    std::uint32_t c = 0xc0392b;
+    dnd::parseHexColor(hex, c);
+    return {((c >> 16) & 0xff) / 255.0f, ((c >> 8) & 0xff) / 255.0f, (c & 0xff) / 255.0f, 1.0f};
+}
+std::string colorToHex(const ImVec4& c) {
+    const auto byte = [](float v) { return static_cast<std::uint32_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); };
+    return dnd::hexColor(byte(c.x) << 16 | byte(c.y) << 8 | byte(c.z));
+}
+
+// Free tokens (#515): the Add/Edit popup, and a token's right-click menu.
+const char* const kTokenSizes[] = {"Medium (1 square)", "Large (2 x 2)", "Huge (3 x 3)", "Gargantuan (4 x 4)"};
+
+void openTokenPopup(MapViewState& s, const dnd::MapToken* editing) {
+    s.tokenEditing = editing ? editing->name : "";
+    s.tokenName = editing ? editing->name : "";
+    s.tokenDraft = editing && editing->free ? *editing->free : dnd::MapToken::Free{};
+    s.tokenAsk = true;
+}
+
+// A name no other token or combatant has: "Statue", "Statue 2"...
+std::string freeTokenName(const MapViewState& s, const std::string& wanted) {
+    std::string base = wanted.empty() ? std::string("Token") : wanted;
+    const auto taken = [&](const std::string& n) {
+        if (n == s.tokenEditing) return false;
+        if (std::any_of(s.map.tokens.begin(), s.map.tokens.end(), [&](const dnd::MapToken& t) { return t.name == n; }))
+            return true;
+        const auto& all = CurrentEncounter().combatants();
+        return std::any_of(all.begin(), all.end(), [&](const dnd::Combatant& c) { return c.name == n; });
+    };
+    if (!taken(base)) return base;
+    for (int i = 2;; ++i)
+        if (!taken(base + " " + std::to_string(i))) return base + " " + std::to_string(i);
+}
+
+bool drawTokenPopup(MapViewState& s) {
+    bool changed = false;
+    if (std::exchange(s.tokenAsk, false)) ImGui::OpenPopup("freetoken");
+    if (std::string file; s.tokenPicker.done(file) && !file.empty()) s.tokenDraft.picture = file;
+    if (!ImGui::BeginPopup("freetoken")) return false;
+    ImGui::TextUnformatted(s.tokenEditing.empty() ? "Add a token" : "Edit the token");
+    ui::WrapText(palette().textMuted, "Not in initiative: an NPC, a statue, a marker.");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::InputTextWithHint("##tokenname", "Name", &s.tokenName);
+    ImVec4 col = hexToColor(s.tokenDraft.color);
+    if (ImGui::ColorEdit3("Color", &col.x, ImGuiColorEditFlags_NoInputs)) s.tokenDraft.color = colorToHex(col);
+    int size = s.tokenDraft.size - 1;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    if (ImGui::Combo("Size", &size, kTokenSizes, 4)) s.tokenDraft.size = size + 1;
+    ImGui::Checkbox("Hidden from players", &s.tokenDraft.hidden);
+    ui::Tooltip("Only you see it until you show it");
+    ImGui::BeginDisabled(s.tokenPicker.busy() || !FilePicker::available());
+    if (ui::Button(ICON_FA_IMAGE "  Picture...")) {
+        const std::string start = vaultStore().ready() ? vaultStore().index().root() : std::string();
+        s.tokenPicker.openFile("Choose the token's picture", start,
+                               std::vector<std::string>{"Images", "*.png *.jpg *.jpeg *.gif *.bmp *.webp"});
+    }
+    ImGui::EndDisabled();
+    ui::Tooltip(
+        "An image drawn in the token's circle for you and on the Player View (the players' pages show its color)");
+    if (!s.tokenDraft.picture.empty()) {
+        ImGui::SameLine();
+        if (ui::Button("No picture")) s.tokenDraft.picture.clear();
+        ui::FitText(fs::u8path(s.tokenDraft.picture).filename().u8string().c_str(), ImGui::GetFontSize() * 14);
+    }
+    const std::string name = freeTokenName(s, dnd::trim(s.tokenName));
+    if (ui::PrimaryButton(s.tokenEditing.empty() ? "Place on the map" : "Save")) {
+        if (s.tokenEditing.empty()) { // then a click on the map puts it there
+            s.tokenName = name;
+            s.placingFree = s.tokenDraft;
+            s.placing.clear();
+        } else if (dnd::MapToken* t = s.map.token(s.tokenEditing)) {
+            t->name = name;
+            t->free = s.tokenDraft;
+            changed = true;
+        }
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::SameLine();
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    return changed;
+}
+
+bool drawFreeTokenMenu(MapViewState& s) {
+    bool changed = false;
+    if (!ImGui::BeginPopup("freetokenmenu")) return false;
+    dnd::MapToken* t = s.map.token(s.tokenMenu);
+    if (!t || !t->free) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return false;
+    }
+    ImGui::TextUnformatted(t->name.c_str());
+    if (ImGui::MenuItem(ICON_FA_PEN "  Edit...")) openTokenPopup(s, t);
+    if (ImGui::MenuItem(t->free->hidden ? ICON_FA_EYE "  Show to players" : ICON_FA_EYE_SLASH "  Hide from players")) {
+        t->free->hidden = !t->free->hidden;
+        changed = true;
+    }
+    if (ImGui::MenuItem(ICON_FA_TRASH "  Delete")) {
+        const std::string gone = t->name;
+        auto& all = s.map.tokens;
+        all.erase(std::remove_if(all.begin(), all.end(), [&](const dnd::MapToken& m) { return m.name == gone; }),
+                  all.end());
+        changed = true;
+    }
+    ImGui::EndPopup();
+    return changed;
+}
+
 // The picked tool's options under the toolbar: fog, walls, grid alignment.
 void drawToolOptions(MapViewState& s) {
     if (s.tool == Tool::Fog) {
@@ -1362,6 +1482,11 @@ void drawToolbar(MapViewState& s) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
         ImGui::SliderFloat("##zoom", &s.zoom, 0.2f, 4.0f, "zoom %.1fx");
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_CIRCLE_PLUS "  Add token..."));
+        if (ui::Button(ICON_FA_CIRCLE_PLUS "  Add token...")) openTokenPopup(s, nullptr);
+        ui::Tooltip("A token that isn't in initiative (an NPC, a statue, a marker), placed ahead: it's there when a "
+                    "fight uses this map");
+        if (drawTokenPopup(s)) saveMap(s);
         drawToolOptions(s);
         return;
     }
@@ -1635,6 +1760,19 @@ void drawMapView(MapViewState& s, dnd::Encounter& e) {
             ImGui::PopID();
         }
         if (e.combatants().empty()) ImGui::TextColored(p.textMuted, "The encounter is empty.");
+        // Free tokens (#515): the ones on the map, and adding one.
+        for (const auto& t : s.map.tokens)
+            if (t.free) {
+                const std::string label =
+                    std::string(t.free->hidden ? ICON_FA_EYE_SLASH " " : ICON_FA_CIRCLE " ") + t.name;
+                ImGui::PushStyleColor(ImGuiCol_Text, hexToColor(t.free->color));
+                ui::FitText(label.c_str(), ImGui::GetContentRegionAvail().x);
+                ImGui::PopStyleColor();
+                ui::Tooltip("Not in initiative. Right-click it on the map to edit, hide or delete it.");
+            }
+        if (ui::Button(ICON_FA_CIRCLE_PLUS "  Add token...")) openTokenPopup(s, nullptr);
+        ui::Tooltip("A token that isn't in initiative: an NPC, a statue, a marker");
+        changed |= drawTokenPopup(s);
         if (!s.map.generated.empty()) changed |= drawRoomKey(s, e);
         ImGui::EndChild();
         ImGui::SameLine();
@@ -1749,6 +1887,37 @@ void drawMapView(MapViewState& s, dnd::Encounter& e) {
     // Tokens.
     std::string hoveredToken;
     for (const auto& t : s.map.tokens) {
+        if (t.free) { // a free token (#515): its color or picture, over its size in squares
+            const int n = t.free->size;
+            const auto [fx, fy] = s.map.cellOrigin(t.col, t.row);
+            const ImVec2 center = toScreen(fx + c * n / 2, fy + c * n / 2);
+            const float radius = static_cast<float>(c * n * 0.45) * s.zoom;
+            const float alpha = t.free->hidden ? 0.45f : 1.0f;
+            const ImVec4 col = hexToColor(t.free->color);
+            const Texture pic = t.free->picture.empty() ? Texture{} : LoadTexture(t.free->picture);
+            if (pic.valid())
+                dl->AddImageRounded(pic.id, ImVec2(center.x - radius, center.y - radius),
+                                    ImVec2(center.x + radius, center.y + radius), ImVec2(0, 0), ImVec2(1, 1),
+                                    ImGui::GetColorU32(ImVec4(1, 1, 1, alpha)), radius);
+            else
+                dl->AddCircleFilled(center, radius, ImGui::GetColorU32(ImVec4(col.x, col.y, col.z, alpha)));
+            dl->AddCircle(center, radius, ImGui::GetColorU32(ImVec4(col.x * 0.6f, col.y * 0.6f, col.z * 0.6f, 1)), 0,
+                          2.0f);
+            if (!pic.valid()) {
+                const std::string label = initials(t.name);
+                const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+                dl->AddText(ImVec2(center.x - ts.x / 2, center.y - ts.y / 2), IM_COL32(255, 255, 255, 230),
+                            label.c_str());
+            }
+            if (t.free->hidden) {
+                const ImVec2 hs = ImGui::CalcTextSize(ICON_FA_EYE_SLASH);
+                dl->AddText(ImVec2(center.x + radius - hs.x * 0.6f, center.y - radius - hs.y * 0.4f),
+                            ImGui::GetColorU32(p.textMuted), ICON_FA_EYE_SLASH);
+            }
+            if (cell.first >= t.col && cell.first < t.col + n && cell.second >= t.row && cell.second < t.row + n)
+                hoveredToken = t.name;
+            continue;
+        }
         const auto it = std::find_if(e.combatants().begin(), e.combatants().end(),
                                      [&](const dnd::Combatant& k) { return k.name == t.name; });
         if (it == e.combatants().end()) continue; // not in this encounter
@@ -1775,10 +1944,22 @@ void drawMapView(MapViewState& s, dnd::Encounter& e) {
     if (hovered && !hoveredToken.empty() && s.dragging.empty()) {
         const auto it = std::find_if(e.combatants().begin(), e.combatants().end(),
                                      [&](const dnd::Combatant& k) { return k.name == hoveredToken; });
-        if (it != e.combatants().end())
+        const dnd::MapToken* ht = s.map.token(hoveredToken);
+        if (ht && ht->free)
+            ImGui::SetTooltip("%s%s\nRight-click to edit, hide or delete", hoveredToken.c_str(),
+                              ht->free->hidden ? " (hidden from players)" : "");
+        else if (it != e.combatants().end())
             ImGui::SetTooltip("%s\n%d / %d HP%s", it->name.c_str(), it->hp, it->maxHp,
                               it->isDefeated() ? " (defeated)" : "");
     }
+    // A free token's menu (#515): right-click it (not a pan).
+    if (hovered && !hoveredToken.empty() && s.tool != Tool::Walls && ImGui::IsMouseReleased(ImGuiMouseButton_Right) &&
+        ImGui::GetIO().MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] < 16.0f)
+        if (const dnd::MapToken* ht = s.map.token(hoveredToken); ht && ht->free) {
+            s.tokenMenu = hoveredToken;
+            ImGui::OpenPopup("freetokenmenu");
+        }
+    changed |= drawFreeTokenMenu(s);
 
     // Where the mouse is in squares, snapped to a corner (or with Alt, as it is); a door under it (#501).
     const auto grid = s.map.toGrid(im.x, im.y);
@@ -1818,12 +1999,16 @@ void drawMapView(MapViewState& s, dnd::Encounter& e) {
 
     // Left mouse: move, measure or align.
     if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        if (!s.placing.empty()) {
+        if (s.placingFree) { // a new free token (#515)
+            s.map.tokens.push_back({s.tokenName, cell.first, cell.second, "", 0, 0, s.placingFree});
+            s.placingFree.reset();
+            changed = true;
+        } else if (!s.placing.empty()) {
             if (dnd::MapToken* t = s.map.token(s.placing)) {
                 t->col = cell.first;
                 t->row = cell.second;
             } else {
-                s.map.tokens.push_back({s.placing, cell.first, cell.second, "", 0, 0});
+                s.map.tokens.push_back({s.placing, cell.first, cell.second, "", 0, 0, {}});
             }
             s.placing.clear();
             changed = true;

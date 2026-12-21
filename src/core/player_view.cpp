@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <set>
 
 namespace dnd {
@@ -91,8 +92,33 @@ const Combatant* combatantFor(const Encounter& encounter, const MapToken& t) {
 }
 
 nlohmann::json tokenJson(const PlayerMapToken& t) {
-    return {{"name", t.name},       {"col", t.col},   {"row", t.row},       {"player", t.player},
-            {"current", t.current}, {"down", t.down}, {"health", t.health}, {"level", t.healthLevel}};
+    nlohmann::json j{{"name", t.name},       {"col", t.col},   {"row", t.row},       {"player", t.player},
+                     {"current", t.current}, {"down", t.down}, {"health", t.health}, {"level", t.healthLevel}};
+    if (t.free) {
+        j["color"] = t.color;
+        j["size"] = t.size;
+    }
+    return j;
+}
+
+PlayerMapToken freePlayerToken(const MapToken& t) {
+    PlayerMapToken p;
+    p.name = t.name;
+    p.col = t.col;
+    p.row = t.row;
+    p.free = true;
+    p.color = t.free->color;
+    p.picture = t.free->picture;
+    p.size = t.free->size;
+    return p;
+}
+
+// Whether players see any square of a free token (#515).
+bool freeSeen(const MapToken& t, const std::function<bool(int, int)>& seen) {
+    for (int dc = 0; dc < t.free->size; ++dc)
+        for (int dr = 0; dr < t.free->size; ++dr)
+            if (seen(t.col + dc, t.row + dr)) return true;
+    return false;
 }
 
 // Whether a line (a wall or a door) touches a cell players know: one of the cells around its middle.
@@ -151,6 +177,13 @@ PlayerBattleMap buildPlayerBattleMap(const BattleMap& map, const Encounter& enco
         for (const auto& w : map.walls)
             if (nearKnown(known, w.x1, w.y1, w.x2, w.y2)) out.walls.push_back(w);
     for (const auto& t : map.tokens) {
+        if (t.free) { // a free token (#515): never when hidden; like a monster, only where players see
+            if (!t.free->hidden && freeSeen(t, [&](int col, int row) {
+                    return sight ? partySight->seenAt(col, row) != kUnseen : map.visible(col, row);
+                }))
+                out.tokens.push_back(freePlayerToken(t));
+            continue;
+        }
         const Combatant* k = combatantFor(encounter, t);
         if (!k) continue;
         const bool party = k->isPlayer || !k->companionOf.empty();
@@ -164,6 +197,11 @@ PlayerBattleMap buildPlayerBattleMap(const BattleMap& map, const Encounter& enco
 std::string playerMapSightJson(const BattleMap& map, const Encounter& encounter, const SightGrid& own) {
     nlohmann::json tokens = nlohmann::json::array();
     for (const auto& t : map.tokens) {
+        if (t.free) {
+            if (!t.free->hidden && freeSeen(t, [&](int col, int row) { return own.seenAt(col, row) != kUnseen; }))
+                tokens.push_back(tokenJson(freePlayerToken(t)));
+            continue;
+        }
         const Combatant* k = combatantFor(encounter, t);
         if (!k || k->isPlayer || !k->companionOf.empty() || k->visibility == 2 || own.seenAt(t.col, t.row) == kUnseen)
             continue;

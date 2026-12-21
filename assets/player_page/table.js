@@ -203,6 +203,14 @@ function battleMap(m) {
   }
   const others = sight && sight.tokens ? sight.tokens : [];
   for (const t of m.tokens.concat(others)) {
+    if (t.color) { // a free token (#515): an octagon in its color over its size, not in initiative
+      const n = t.size || 1, fx = m.offsetX + (t.col + n / 2) * c, fy = m.offsetY + (t.row + n / 2) * c, fr = c * n * .45;
+      const pts = [];
+      for (let i = 0; i < 8; i++) pts.push((fx + fr * Math.cos((i + .5) * Math.PI / 4)).toFixed(1) + ',' + (fy + fr * Math.sin((i + .5) * Math.PI / 4)).toFixed(1));
+      g += '<g class="tok"><title>' + esc(t.name) + '</title><polygon points="' + pts.join(' ') + '" fill="' + (/^#[0-9a-f]{6}$/i.test(t.color) ? t.color : '#c0392b') +
+        '" stroke="#141414" stroke-width="' + (fr * .08) + '"/><text x="' + fx + '" y="' + fy + '" font-size="' + (fr * .8) + '" text-anchor="middle" dominant-baseline="central">' + esc(t.name.slice(0, 1)) + '</text></g>';
+      continue;
+    }
     const x = m.offsetX + (t.col + .5) * c, y = m.offsetY + (t.row + .5) * c, r = c * .42, own = t.player && names.includes(t.name);
     g += '<g class="tok' + (own ? ' mine' : '') + '" data-name="' + esc(t.name) + '" data-x="' + x + '" data-y="' + y + '"' + (t.down ? ' opacity=".4"' : '') + '>' +
       '<title>' + esc(t.name + (t.health ? ': ' + t.health : '') + (own ? ' (drag to move)' : '')) + '</title>' +

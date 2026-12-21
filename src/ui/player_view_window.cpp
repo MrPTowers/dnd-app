@@ -5,6 +5,7 @@
 #include "core/lan_server.h"
 #include "core/player_view.h"
 #include "core/process.h"
+#include "core/themes.h"
 #include "ui/application.h"
 #include "ui/campaign_store.h"
 #include "ui/cloud_sync.h"
@@ -376,6 +377,27 @@ void drawBattleMap(const dnd::PlayerView& view, float scale) {
         }
     }
     for (const auto& t : m.tokens) {
+        if (t.free) { // a free token (#515): an octagon in its color, or its picture, over its size
+            const ImVec2 mid = at(m.offsetX + (t.col + t.size / 2.0) * c, m.offsetY + (t.row + t.size / 2.0) * c);
+            const float r = static_cast<float>(c * t.size * 0.45) * k;
+            std::uint32_t rgb = 0xc0392b;
+            dnd::parseHexColor(t.color, rgb);
+            const ImU32 fill = IM_COL32((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff, 255);
+            const Texture pic = t.picture.empty() ? Texture{} : LoadTexture(t.picture);
+            if (pic.valid())
+                dl->AddImageRounded(pic.id, ImVec2(mid.x - r, mid.y - r), ImVec2(mid.x + r, mid.y + r), ImVec2(0, 0),
+                                    ImVec2(1, 1), IM_COL32_WHITE, r);
+            else
+                dl->AddNgonFilled(mid, r, fill, 8);
+            dl->AddNgon(mid, r, IM_COL32(20, 20, 20, 200), 8, std::max(1.5f, r * 0.08f));
+            if (!pic.valid()) {
+                const std::string label = t.name.substr(0, 1);
+                ScopedFont font(fonts().heading, std::clamp(r / ImGui::GetStyle().FontSizeBase, 0.5f, 3.0f));
+                const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+                dl->AddText(ImVec2(mid.x - ts.x / 2, mid.y - ts.y / 2), IM_COL32(255, 255, 255, 235), label.c_str());
+            }
+            continue;
+        }
         const ImVec2 centre = at(m.offsetX + (t.col + 0.5) * c, m.offsetY + (t.row + 0.5) * c);
         const float radius = static_cast<float>(c * 0.42) * k;
         const float fade = t.down ? 0.35f : 1.0f;

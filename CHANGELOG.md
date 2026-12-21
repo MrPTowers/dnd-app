@@ -4,6 +4,11 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 1.0.0-rc.7 - 2026-12-21
 
+- **Free tokens, outside initiative (#515).** For an NPC, a statue or a marker, use **Add token...**: on the Maps page to place it ahead (it's there when a fight uses the map), or under the Encounter page's token list during play.
+  - **Each one has:** a name, a color, an optional picture from your files, a size (Medium, Large 2x2, Huge 3x3, Gargantuan 4x4) and **Hidden from players**. After **Place on the map**, a click puts it down.
+  - **On the map:** drag it with Move or Look. Right-click it to **Edit...**, **Show to players** or **Hide from players**, or **Delete**. Hidden ones are faded with a slashed eye, for you only. The Encounter page lists them under the combatants.
+  - **What players see:** shown ones follow the same fog and line-of-sight rules as monsters, and appear once players can see any of their squares. They're drawn as octagons in their color, so they aren't told apart by color alone. The Player View window draws the picture; the players' pages use the color, since the picture stays on your computer.
+
 - **Editing maps on the Maps page (#514).** The Maps page has its own tools: **Look** (pan and zoom), **Measure**, **Grid** (aligning the grid) and **Walls**: walls, doors, lights, selecting, and **Rooms** on generated maps (add, move, delete and reroll rooms).
   - **The room key** is under the list of maps, to write or reroll ahead of the session. **Add**, which puts a room's monsters in the fight, stays on the Encounter page's map.
   - **The Encounter page's Grid and Walls tools stay** for fixing a map mid-fight: a forgotten door, a wall the fight broke. Both pages edit the same saved map.

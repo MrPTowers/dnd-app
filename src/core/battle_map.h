@@ -16,6 +16,14 @@ struct MapToken {
     // A light it carries (#503): "Torch", "Lantern"..., or "" for none; its bright and dim radii in feet.
     std::string light;
     int lightBright = 0, lightDim = 0;
+    // A free token (#515): not in initiative (an NPC, a statue, a marker), placed on the Maps or Encounter page.
+    struct Free {
+        std::string color = "#c0392b"; // its circle, "#rrggbb"
+        std::string picture;           // an image from the vault drawn in it, "" for the color and initial
+        int size = 1;                  // squares a side: 1 Medium, 2 Large, 3 Huge, 4 Gargantuan
+        bool hidden = false;           // hidden from players until shown
+    };
+    std::optional<Free> free; // set for a free token
 };
 
 // Walls, doors and lights (#501), in grid squares from the grid's origin (the corner at offsetX, offsetY): a wall

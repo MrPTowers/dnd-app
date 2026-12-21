@@ -26,13 +26,22 @@ TEST(battle_map_round_trip) {
     m.image = "/maps/bridge.png";
     m.cell = 64;
     m.alternateDiagonals = true;
-    m.tokens = {{"Icarus", 3, 4, "Torch", 20, 20}, {"Goblin 1", 7, 2, "", 0, 0}};
+    m.tokens = {{"Icarus", 3, 4, "Torch", 20, 20, {}}, {"Goblin 1", 7, 2, "", 0, 0, {}}};
     const auto back = dnd::battleMapFromJson(dnd::battleMapToJson(m));
     CHECK(back && back->name == "Bridge" && back->cell == 64 && back->alternateDiagonals);
     CHECK(back->tokens.size() == 2 && back->tokens[1].name == "Goblin 1" && back->tokens[1].col == 7);
     CHECK(!dnd::battleMapFromJson("{}") && !dnd::battleMapFromJson("x"));
     dnd::BattleMap copy = *back;
     CHECK(copy.token("Icarus") && copy.token("Icarus")->row == 4 && !copy.token("Nobody"));
+    CHECK(!back->tokens[0].free);
+    // A free token (#515): its color, picture, size and hidden switch; bad values fall back.
+    dnd::MapToken statue{"Statue", 2, 2, "", 0, 0, dnd::MapToken::Free{"#336699", "Art/statue.png", 3, true}};
+    m.tokens = {statue, {"Odd", 0, 0, "", 0, 0, dnd::MapToken::Free{"red", "", 9, false}}};
+    const auto again = dnd::battleMapFromJson(dnd::battleMapToJson(m));
+    CHECK(again && again->tokens.size() == 2 && again->tokens[0].free);
+    const auto& f = *again->tokens[0].free;
+    CHECK(f.color == "#336699" && f.picture == "Art/statue.png" && f.size == 3 && f.hidden);
+    CHECK(again->tokens[1].free->color == dnd::MapToken::Free{}.color && again->tokens[1].free->size == 4);
 }
 
 TEST(battle_map_walls_doors_lights) {

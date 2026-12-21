@@ -120,6 +120,11 @@ std::string battleMapToJson(const BattleMap& map) {
     for (const auto& t : map.tokens) {
         json token{{"name", t.name}, {"col", t.col}, {"row", t.row}};
         if (!t.light.empty()) token["light"] = {t.light, t.lightBright, t.lightDim};
+        if (t.free)
+            token["free"] = {{"color", t.free->color},
+                             {"picture", t.free->picture},
+                             {"size", t.free->size},
+                             {"hidden", t.free->hidden}};
         tokens.push_back(token);
     }
     json exploredCells = json::array();
@@ -166,13 +171,22 @@ std::optional<BattleMap> battleMapFromJson(const std::string& text) {
     if (j.contains("tokens") && j["tokens"].is_array())
         for (const auto& t : j["tokens"])
             if (t.is_object() && t.contains("name") && t["name"].is_string()) {
-                MapToken token{t["name"].get<std::string>(), t.value("col", 0), t.value("row", 0), "", 0, 0};
+                MapToken token{t["name"].get<std::string>(), t.value("col", 0), t.value("row", 0), "", 0, 0, {}};
                 const json light = t.value("light", json());
                 if (light.is_array() && light.size() == 3 && light[0].is_string() && light[1].is_number_integer() &&
                     light[2].is_number_integer()) {
                     token.light = light[0].get<std::string>();
                     token.lightBright = std::clamp(light[1].get<int>(), 0, 1000);
                     token.lightDim = std::clamp(light[2].get<int>(), 0, 1000);
+                }
+                if (const json f = t.value("free", json()); f.is_object()) {
+                    MapToken::Free free;
+                    free.color = f.value("color", free.color);
+                    if (free.color.size() != 7 || free.color[0] != '#') free.color = MapToken::Free{}.color;
+                    free.picture = f.value("picture", std::string());
+                    free.size = std::clamp(f.value("size", 1), 1, 4);
+                    free.hidden = f.value("hidden", false);
+                    token.free = free;
                 }
                 m.tokens.push_back(token);
             }
