@@ -31,8 +31,20 @@ struct GenOptions {
     int width = 35, height = 35, rooms = 12; // squares; clamped by generateMap
 };
 
-// What a cell is.
-enum GenTile : std::uint8_t { kRock = 0, kFloor = 1 };
+// What a cell is: rock is solid; the rest can be walked (water is shallow enough to wade, #506).
+enum GenTile : std::uint8_t { kRock = 0, kFloor = 1, kWater = 2, kGround = 3, kWood = 4, kPath = 5 };
+
+// Something standing on the map (#506): a tree, a pillar, a table... `blocks`: it stops sight and movement (its box
+// gets walls).
+struct GenProp {
+    std::string kind; // tree, bush, pillar, altar, statue, table, bed, bar, hearth, barrel, crate, rubble, rail,
+                      // wagon, mast, hatch, fire, tent, well, boulder
+    double x = 0, y = 0, w = 1, h = 1; // its box, in squares
+    bool blocks = false;
+};
+
+// A type's default light (#506): 2 dark (dungeon, cave, sewer, mine), 1 dim (temple), 0 daylight.
+int generatedAmbient(MapType type);
 
 struct GenRoom {
     int x = 0, y = 0, w = 0, h = 0; // its box, in squares
@@ -56,6 +68,9 @@ struct GeneratedMap {
     std::vector<MapDoor> doors;      // on cell edges
     std::vector<GenEdge> openings;   // ways through with no door (archways)
     std::vector<MapWall> walls;      // worked out by rebuildWalls
+    std::vector<GenProp> props;      // #506
+    std::vector<MapLight> lights;    // braziers, hearths, campfires (#506)
+    std::string variant;             // "sewer" or "mine", "ship" or "camp"; "" for the other types
     std::string look = "ink";        // how it's drawn (#507)
 
     std::uint8_t tile(int x, int y) const {
@@ -69,8 +84,8 @@ struct GeneratedMap {
 
 // A new map from the options: the type's layout, rooms numbered from the way in, walls worked out.
 GeneratedMap generateMap(const GenOptions& options);
-// The walls: every edge between floor and rock, and between a room and anything else, but for doors and openings;
-// joined into long lines.
+// The walls: every edge between rock and the rest, and between a room and anything else, but for doors and openings,
+// joined into long lines; then the sides of props that block.
 void rebuildWalls(GeneratedMap& map);
 
 std::string generatedMapJson(const GeneratedMap& map);

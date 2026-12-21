@@ -3,30 +3,37 @@
 #include "core/map_generator.h"
 #include "core/sight.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <queue>
 #include <set>
 
 namespace {
-// Every floor cell reached from the first room's middle, walking through doors (shut or not) and openings.
-std::size_t reachable(const dnd::GeneratedMap& m) {
+// The cells reached from (sx, sy), walking through doors (shut or not) and openings, never through walls or props
+// that block.
+std::set<std::pair<int, int>> reached(const dnd::GeneratedMap& m, int sx, int sy) {
     std::vector<dnd::SightSegment> walls;
     for (const auto& w : m.walls) walls.push_back({w.x1, w.y1, w.x2, w.y2});
-    const auto& r = m.rooms[0];
-    std::set<std::pair<int, int>> seen{{r.x, r.y}};
+    std::set<std::pair<int, int>> seen{{sx, sy}};
     std::queue<std::pair<int, int>> q;
-    q.push({r.x, r.y});
+    q.push({sx, sy});
     while (!q.empty()) {
         const auto [x, y] = q.front();
         q.pop();
         for (const auto& [dx, dy] : {std::pair<int, int>{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
             const int nx = x + dx, ny = y + dy;
-            if (m.tile(nx, ny) != dnd::kFloor || seen.count({nx, ny})) continue;
+            if (m.tile(nx, ny) == dnd::kRock || seen.count({nx, ny})) continue;
             if (dnd::lineBlocked(walls, x + 0.5, y + 0.5, nx + 0.5, ny + 0.5)) continue;
             seen.insert({nx, ny});
             q.push({nx, ny});
         }
     }
-    return seen.size();
+    return seen;
+}
+
+std::pair<int, int> labelCell(const dnd::GenRoom& r) {
+    return {static_cast<int>(std::floor(r.labelX)), static_cast<int>(std::floor(r.labelY))};
 }
 } // namespace
 
@@ -43,16 +50,59 @@ TEST(map_generator_dungeon) {
             CHECK(!m.rooms.empty() && static_cast<int>(m.rooms.size()) <= size.rooms);
             CHECK(static_cast<int>(m.rooms.size()) >= size.rooms / 2); // most of the rooms asked for fit
             CHECK(!m.walls.empty() && !m.doors.empty());
-            // Every floor cell can be reached from room 1 (the way in), so no room is sealed off.
-            std::size_t floor = 0;
-            for (const auto t : m.tiles) floor += t == dnd::kFloor;
-            CHECK(reachable(m) == floor);
-            // Room 1 is the way in, at the bottom; each room's cells carry its number.
+            // Every open cell not under a pillar can be reached from room 1 (the way in): no room is sealed off.
+            const auto [sx, sy] = labelCell(m.rooms[0]);
+            const auto all = reached(m, sx, sy);
+            std::size_t open = 0;
+            for (int y = 0; y < m.height; ++y)
+                for (int x = 0; x < m.width; ++x) {
+                    const bool under = std::any_of(m.props.begin(), m.props.end(), [&](const dnd::GenProp& p) {
+                        return p.blocks && x + 0.5 > p.x && x + 0.5 < p.x + p.w && y + 0.5 > p.y && y + 0.5 < p.y + p.h;
+                    });
+                    open += m.tile(x, y) != dnd::kRock && !under;
+                }
+            CHECK(all.size() == open);
+            // Each room's cells carry its number.
             for (std::size_t i = 0; i < m.rooms.size(); ++i)
                 CHECK(m.regionAt(m.rooms[i].x, m.rooms[i].y) == static_cast<int>(i) + 1);
-            // Doors sit on a room's side, between floor cells.
             for (const auto& d : m.doors) CHECK(std::abs(d.x2 - d.x1) + std::abs(d.y2 - d.y1) == 1.0);
         }
+}
+
+TEST(map_generator_every_type) {
+    for (int t = 0; t < dnd::kMapTypeCount; ++t)
+        for (const auto& size : dnd::kMapSizes)
+            for (std::uint32_t seed : {3u, 58u, 777u, 4242u, 31337u, 900001u}) {
+                dnd::GenOptions o;
+                o.type = static_cast<dnd::MapType>(t);
+                o.seed = seed;
+                o.width = size.width;
+                o.height = size.height;
+                o.rooms = size.rooms;
+                const dnd::GeneratedMap m = dnd::generateMap(o);
+                const std::string what =
+                    std::string(dnd::mapTypeKey(o.type)) + " " + size.name + " " + std::to_string(seed);
+                CHECK(!m.rooms.empty() && !m.walls.empty());
+                if (m.rooms.empty()) continue;
+                // Every room's number sits on an open cell reached from room 1.
+                const auto [sx, sy] = labelCell(m.rooms[0]);
+                CHECK(m.tile(sx, sy) != dnd::kRock);
+                const auto all = reached(m, sx, sy);
+                for (std::size_t i = 0; i < m.rooms.size(); ++i) {
+                    const bool ok = all.count(labelCell(m.rooms[i])) > 0;
+                    if (!ok) std::printf("  unreached room %zu in %s\n", i + 1, what.c_str());
+                    CHECK(ok);
+                }
+                // The way in reaches the bottom edge (or the deck reaches its pier).
+                bool edge = false;
+                for (int x = 0; x < m.width; ++x) edge |= all.count({x, m.height - 1}) > 0;
+                if (!edge) std::printf("  no way in for %s\n", what.c_str());
+                CHECK(edge);
+                // The same again from its saved form.
+                const auto back = dnd::generatedMapFromJson(dnd::generatedMapJson(m));
+                CHECK(back && dnd::generatedMapJson(*back) == dnd::generatedMapJson(m) &&
+                      back->walls.size() == m.walls.size());
+            }
 }
 
 TEST(map_generator_same_seed_same_map) {

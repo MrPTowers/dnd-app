@@ -6,6 +6,18 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.
 
+- **Battle map: seven more generated map types (#506).** Each type has its own layout and things in it. Things that block sight have walls round them, and lights come with the map:
+  - **Cave:** ragged chambers joined by winding tunnels, with pools, rubble and the odd column of rock.
+  - **Tavern / house:** a building split into rooms on open ground. The common room has a bar, a hearth (lit) and tables, and the other rooms become bedrooms, a kitchen or a storeroom. There are trees around it and a path to the door.
+  - **Forest:** clearings joined by winding paths, thick and thin woods between them (trees block sight), ponds, boulders and a campfire.
+  - **Temple / crypt:** a narthex, a long nave between rows of pillars, chapels with statues down both sides, and a sanctum with an altar between two braziers. Crypts with sarcophagi lie beyond, one behind a secret door.
+  - **Castle / keep:** a curtain wall with four towers, a gatehouse lit by braziers, a courtyard with a well, and a keep split into halls.
+  - **Sewer / mine** (the seed picks which): sewer tunnels with a walkway each side of a water channel, grates, and maintenance rooms behind doors. Or mine chambers joined by wide winding tunnels, with rails, carts and lanterns.
+  - **Ship / road camp** (the seed picks which): a ship at a pier, with cabins at the stern, masts, a hatch and cargo. Or a camp of tents round a campfire beside a road, with wagons.
+  - **Light:** caves, sewers and mines open in the dark, like dungeons. Temples open in dim light, and the rest in daylight.
+  - Water can be waded, so it doesn't block. Room numbers sit in an open square reached from room 1, and every type has a way in from the bottom edge.
+  - Also fixed: a generated picture's colors could come out black.
+
 - **Battle map: a seeded map generator, starting with dungeons (#505).** **Generate...** beside *From a file...* opens it:
   - **Choose** a type, a size (Small 20 x 20 squares with about 6 rooms, Medium 35 x 35 with 12, Large 50 x 50 with 20, or Custom up to 100 x 100 and 60 rooms) and a seed (**Reroll** for a new one). A preview shows the map before you make it.
   - **The same seed always gives the same map**, on any computer.
