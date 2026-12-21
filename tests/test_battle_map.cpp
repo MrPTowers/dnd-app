@@ -26,7 +26,7 @@ TEST(battle_map_round_trip) {
     m.image = "/maps/bridge.png";
     m.cell = 64;
     m.alternateDiagonals = true;
-    m.tokens = {{"Icarus", 3, 4}, {"Goblin 1", 7, 2}};
+    m.tokens = {{"Icarus", 3, 4, "Torch", 20, 20}, {"Goblin 1", 7, 2, "", 0, 0}};
     const auto back = dnd::battleMapFromJson(dnd::battleMapToJson(m));
     CHECK(back && back->name == "Bridge" && back->cell == 64 && back->alternateDiagonals);
     CHECK(back->tokens.size() == 2 && back->tokens[1].name == "Goblin 1" && back->tokens[1].col == 7);

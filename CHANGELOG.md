@@ -6,6 +6,15 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.
 
+- **Battle map: line of sight and light, with a preview for the DM (#503).** This takes in #337. **Sight...** on the battle map's toolbar opens these settings:
+  - **Line of sight** switches it on for the map. Walls, closed doors and secret doors (open or not) block sight. A square counts as seen when its middle, or a point just inside one of its corners, is in a clear line, so the squares along a wall show, as on a VTT.
+  - **Light:** daylight (everything in sight is lit), dim or dark.
+  - **Where light comes from:** the map's lights (from the Walls tool or a .dd2vtt file) and lights that tokens carry. Each is stopped by walls, bright to its bright radius and dim beyond. Right-click a placed token in the side list for **Carries a light**: a torch, lantern, candle or the Light cantrip. For a player character, the menu marks the one in their pack. A token with a light shows a small flame.
+  - **Darkvision:** a player's comes from their sheet's senses, a monster's from the bestiary (darkvision, truesight or blindsight, the longest). Within its range, the dark shows in grey and dim light looks bright. A token always sees its own square.
+  - **See as** shows the map as a token sees it, or as all players do together. Squares out of sight are black, darkvision-only squares grey, dim ones shaded. Tokens it can't see are drawn faint for you.
+  - **Shade the light for me** darkens what's dim or dark on your own map. What players see comes with #504.
+  - For screenshots, `--show battlemap:<name>:move@#players` (or `@<token>`) opens a map seen as someone.
+
 - **Battle map: Universal VTT walls, doors and lights, export, and Ink and Torch (#502).**
   - Importing a Universal VTT file (`.dd2vtt` from Dungeondraft or Ink and Torch, `.uvtt`, `.df2vtt`) now brings its walls, doors and lights too, not just the picture and grid. The toast says how many came. Walls include the outlines of objects such as pillars, and a door's open or closed state comes along. A light's range is split half bright, half dim.
   - **Export .dd2vtt...** (beside Print) saves any battle map as a Universal VTT file for Foundry, Roll20 and other VTTs: the picture, grid, walls, doors and lit lights. The format has no secret doors, so a secret door goes out as a plain closed door. Unlit lights are left out.

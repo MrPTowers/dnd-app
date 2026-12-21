@@ -596,6 +596,15 @@ std::string CharacterPortraitPath(const std::string& name) {
     return "";
 }
 
+const dnd::Character* FindCampaignCharacter(const std::string& name) {
+    SheetState& s = state();
+    if (!campaigns().active()) return nullptr;
+    if (s.generation != campaigns().generation && !s.dirty) reload(s);
+    for (const auto& c : s.characters)
+        if (c.name == name) return &c;
+    return nullptr;
+}
+
 std::vector<std::string> PartyRecapLines() {
     SheetState& s = state();
     if (!campaigns().active()) return {};

@@ -112,6 +112,7 @@ add_library(dnd_core STATIC
     src/core/recap.cpp
     src/core/campaign_stats.cpp
     src/core/battle_map.cpp
+    src/core/sight.cpp
     src/core/battle_map_pdf.cpp
     src/core/pdf.cpp
     src/core/effect_table.cpp
@@ -475,6 +476,7 @@ if(DND_BUILD_TESTS)
     tests/test_recap.cpp
     tests/test_campaign_stats.cpp
     tests/test_battle_map.cpp
+    tests/test_sight.cpp
     tests/test_battle_map_pdf.cpp
     tests/test_companion.cpp
     tests/test_ddb_import.cpp

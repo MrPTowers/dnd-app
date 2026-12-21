@@ -72,6 +72,8 @@ void DrawWhispersWindow();
 void WhisperArrived(const std::string& character, const std::string& text); // a toast, and the badge
 void OpenWhisperThread(const std::string& character);
 std::string CharacterPortraitPath(const std::string& name); // "" when the character has none
+// The open campaign's character sheet with this name, or null (the battle map's darkvision and carried lights, #503).
+const dnd::Character* FindCampaignCharacter(const std::string& name);
 // What the encounter needs from a character's sheet: AC with effects, the Wild Shape form ("" = none)
 // and its companions. nullopt when there's no such character.
 struct SheetCombatInfo {
@@ -294,7 +296,7 @@ const dnd::BattleMap* OpenBattleMap(int* width = nullptr, int* height = nullptr)
 // A player moved their character's token: only an existing token, onto a cell of the image that isn't fogged.
 bool MoveBattleMapToken(const std::string& name, int col, int row);
 // The Encounter page's battle map view with the saved map `name` open, and a tool picked ("walls", "fog"...; for
-// screenshots, --show battlemap:<name>[:<tool>]).
+// screenshots, --show battlemap:<name>[:<tool>[@<see as>]]).
 void ShowBattleMap(const std::string& name, const std::string& tool = "");
 void RequestBattleMapOpen(const std::string& name, const std::string& tool); // the battle map half of it
 bool& BattleMapShown(); // "Show the battle map" on the Player View (player_view_window.cpp)

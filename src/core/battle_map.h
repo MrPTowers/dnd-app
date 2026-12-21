@@ -13,6 +13,9 @@ namespace dnd {
 struct MapToken {
     std::string name; // the combatant's name ("Goblin 2")
     int col = 0, row = 0;
+    // A light it carries (#503): "Torch", "Lantern"..., or "" for none; its bright and dim radii in feet.
+    std::string light;
+    int lightBright = 0, lightDim = 0;
 };
 
 // Walls, doors and lights (#501), in grid squares from the grid's origin (the corner at offsetX, offsetY): a wall
@@ -57,6 +60,9 @@ struct BattleMap {
     std::vector<MapWall> walls; // #501
     std::vector<MapDoor> doors;
     std::vector<MapLight> lights;
+    // Line of sight (#503): with it on, players see only what their tokens can see; the light everywhere else.
+    bool sight = false;
+    int ambient = 0; // 0 bright (daylight), 1 dim, 2 dark
     // Reveals (or hides) the cells within `radius` cells of (col, row); true when something changed.
     bool brush(int col, int row, int radius, bool reveal);
 
