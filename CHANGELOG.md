@@ -6,6 +6,13 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.
 
+- **Battle map: two looks for generated maps, and PNG export (#507).** Both looks are drawn from the same data, in our own style:
+  - **Ink on parchment:** black walls with hatching along them, paper floors with a light grid, and outlined trees, pillars, furniture and rubble. Water gets a pale wash with waves, paths a light wash. It prints well in black and white.
+  - **Painted:** flagstone floors with a shade to each stone, rough rock, grass, dirt paths, plank floors, rippled water, colored props with drop shadows, and a soft shadow along the walls.
+  - **Choosing a look:** pick one in *Generate...* (ink by default), and switch any time with **Ink / Painted** on a generated map's toolbar, which redraws its picture.
+  - **Export PNG...** saves the map in its look at twice the size: 140 pixels a square, less for very big maps so the picture stays under about 6,000 pixels a side. Room numbers aren't included.
+  - Doorways now have posts at each end, so the door the app draws over them sits in a frame.
+
 - **Battle map: seven more generated map types (#506).** Each type has its own layout and things in it. Things that block sight have walls round them, and lights come with the map:
   - **Cave:** ragged chambers joined by winding tunnels, with pools, rubble and the odd column of rock.
   - **Tavern / house:** a building split into rooms on open ground. The common room has a bar, a hearth (lit) and tables, and the other rooms become bedrooms, a kitchen or a storeroom. There are trees around it and a path to the door.

@@ -95,6 +95,8 @@ struct MapViewState {
     bool genCreate = false;
     dnd::GenOptions gen;
     int genSize = 1; // Small, Medium, Large, Custom
+    int genLook = 0; // ink, painted (#507)
+    FilePicker pngPicker;
     std::string genKey;
     dnd::GeneratedMap genPreview;
     int genParsedVersion = -1;
@@ -444,7 +446,20 @@ void drawGeneratedPreview(const dnd::GeneratedMap& m, float width, float height)
 }
 
 // Saves the previewed map: its picture under "DnD Toolbox/Maps", the battle map with its walls, doors and data.
+// Draws a generated map's picture again (after a change of look, #507, or an edit) and saves it beside its map.
+bool redrawGenerated(MapViewState& s, const dnd::GeneratedMap& g) {
+    const std::string png =
+        dnd::encodePng(dnd::renderGeneratedMap(g, kGeneratedPx), g.width * kGeneratedPx, g.height * kGeneratedPx);
+    std::string error;
+    if (png.empty() || !dnd::writeFileAtomic(s.map.image, png, &error)) {
+        Toast("Couldn't save the map's picture" + (error.empty() ? std::string() : ": " + error), ToastKind::Error);
+        return false;
+    }
+    return true;
+}
+
 void createGenerated(MapViewState& s) {
+    s.genPreview.look = s.genLook == 1 ? "painted" : "ink";
     const dnd::GeneratedMap& g = s.genPreview;
     std::string name = dnd::trim(s.newName);
     if (name.empty()) { // "Dungeon 4242", "Mine 58"
@@ -489,6 +504,47 @@ void createGenerated(MapViewState& s) {
     Toast("Made " + name + ": " + std::to_string(g.rooms.size()) + " rooms, " + std::to_string(g.doors.size()) +
               " doors",
           ToastKind::Success);
+}
+
+// A generated map's look (#507) and its PNG export at twice the size.
+void drawGeneratedTools(MapViewState& s) {
+    if (s.genParsedVersion != s.version) {
+        s.genParsedVersion = s.version;
+        s.genParsed = dnd::generatedMapFromJson(s.map.generated);
+    }
+    if (!s.genParsed) return;
+    static const char* const kLooks[] = {"Ink", "Painted"};
+    int look = s.genParsed->look == "painted" ? 1 : 0;
+    const float width = ImGui::CalcTextSize("Painted").x * 2 + ImGui::GetStyle().FramePadding.x * 6;
+    ui::FlowSameLine(width);
+    if (ui::SegmentedControl("##maplook", kLooks, 2, &look, width)) {
+        dnd::GeneratedMap g = *s.genParsed;
+        g.look = look == 1 ? "painted" : "ink";
+        if (redrawGenerated(s, g)) {
+            s.map.generated = dnd::generatedMapJson(g);
+            saveMap(s);
+        }
+    }
+    ui::Tooltip("How the generated map is drawn: ink on parchment (prints well in black and white) or painted color");
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FILE_IMAGE "  Export PNG..."));
+    ImGui::BeginDisabled(s.pngPicker.busy() || !FilePicker::available());
+    if (ui::Button(ICON_FA_FILE_IMAGE "  Export PNG..."))
+        s.pngPicker.saveFile("Export " + s.map.name + " as a picture", s.map.name + ".png",
+                             std::vector<std::string>{"PNG", "*.png"});
+    ImGui::EndDisabled();
+    ui::Tooltip("The map in its look at twice the size (140 pixels a square, smaller for very big maps), without room "
+                "numbers");
+    if (std::string target; s.pngPicker.done(target) && !target.empty()) {
+        if (fs::u8path(target).extension().empty()) target += ".png";
+        const dnd::GeneratedMap& g = *s.genParsed;
+        const int px = std::clamp(6000 / std::max(g.width, g.height), 20, 140);
+        const std::string png = dnd::encodePng(dnd::renderGeneratedMap(g, px), g.width * px, g.height * px);
+        std::string error;
+        if (!png.empty() && dnd::writeFileAtomic(target, png, &error))
+            Toast("Exported " + fs::u8path(target).filename().u8string(), ToastKind::Success);
+        else
+            Toast("Couldn't export the picture" + (error.empty() ? std::string() : ": " + error), ToastKind::Error);
+    }
 }
 
 // Generate...: a type, a size and a seed, with a preview, then Create.
@@ -559,6 +615,9 @@ void drawGenerateDialog(MapViewState& s) {
                                   " doors (red locked, violet secret). Room 1 is the way in. It opens with line of "
                                   "sight on, " +
                                   kAmbient[dnd::generatedAmbient(s.gen.type)] + ".");
+    ImGui::TextColored(p.textMuted, "Look");
+    static const char* const kLooks[] = {"Ink on parchment", "Painted"};
+    ui::SegmentedControl("##genlook", kLooks, 2, &s.genLook, -FLT_MIN);
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##genname", "Name (or the type and seed)", &s.newName);
     if (ui::DialogButtons("Create") || std::exchange(s.genCreate, false)) {
@@ -807,6 +866,7 @@ void drawToolbar(MapViewState& s) {
     if (ui::Button(ICON_FA_PRINT "  Print...")) ImGui::OpenPopup("mapprint");
     ui::Tooltip("A PDF of the map at 1-inch squares, tiled across pages to cut out and tape together");
     drawPrintPopup(s);
+    if (!s.map.generated.empty()) drawGeneratedTools(s);
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FILE_EXPORT "  Export .dd2vtt..."));
     ImGui::BeginDisabled(s.exportPicker.busy() || !FilePicker::available());
     if (ui::Button(ICON_FA_FILE_EXPORT "  Export .dd2vtt..."))
