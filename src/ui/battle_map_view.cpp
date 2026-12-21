@@ -724,7 +724,7 @@ bool drawRoomKey(MapViewState& s, dnd::Encounter& e) {
         const float x0 = ImGui::GetCursorPosX();
         ui::FitText(title.c_str(), wide - ui::ButtonWidth(ICON_FA_DICE) - ui::ButtonWidth(ICON_FA_USERS " Add") -
                                        ImGui::GetStyle().ItemSpacing.x * 2);
-        if (!r.monsters.empty()) {
+        if (!r.monsters.empty() && !s.prep) { // Add is the Encounter page's (#514)
             ImGui::SameLine(x0 + wide - ui::ButtonWidth(ICON_FA_USERS " Add") - ui::ButtonWidth(ICON_FA_DICE) -
                             ImGui::GetStyle().ItemSpacing.x);
             if (ui::Button(ICON_FA_USERS " Add")) changed |= addRoomMonsters(s, e, g, number);
@@ -1295,56 +1295,8 @@ void drawExportTools(MapViewState& s) {
     ui::Tooltip("Delete the saved map");
 }
 
-void drawToolbar(MapViewState& s) {
-    if (s.prep) { // the Maps page (#513): the open map's actions; the list and new maps are beside it
-        if (!s.loaded) return;
-        drawExportTools(s);
-        return;
-    }
-    // Map picker, and the map on the Maps page (#513).
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
-    if (ImGui::BeginCombo("##maps", s.loaded ? s.map.name.c_str() : "Choose a map")) {
-        for (const auto& n : s.names)
-            if (ui::Selectable(n.c_str(), s.loaded && n == s.map.name)) openMap(s, n);
-        if (s.names.empty()) ImGui::TextDisabled("No maps yet: make one on the Maps page");
-        ImGui::EndCombo();
-    }
-    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_MAP "  Open in Maps"));
-    if (ui::Button(ICON_FA_MAP "  Open in Maps")) {
-        if (s.loaded) prepState().openRequest = s.map.name;
-        RequestPage("maps");
-    }
-    ui::Tooltip("The Maps page: new maps, generating, the room layout, exports and deleting");
-    if (!s.loaded) return;
-    // Tools.
-    static const char* const kTools[] = {ICON_FA_HAND " Move", ICON_FA_RULER " Measure", ICON_FA_BORDER_ALL " Grid",
-                                         ICON_FA_CLOUD " Fog", ICON_FA_DUNGEON " Walls"};
-    int tool = static_cast<int>(s.tool);
-    if (ui::SegmentedControl("##maptool", kTools, 5, &tool)) {
-        s.tool = static_cast<Tool>(tool);
-        s.chaining = false;
-    }
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-    ImGui::SliderFloat("##zoom", &s.zoom, 0.2f, 4.0f, "zoom %.1fx");
-    ImGui::SameLine();
-    if (ImGui::Checkbox("5/10/5 diagonals", &s.map.alternateDiagonals)) saveMap(s);
-    ui::Tooltip("The optional rule: every second diagonal counts 10 ft (otherwise each is 5 ft)");
-    ui::FlowSameLine(ImGui::GetFrameHeight() + ImGui::CalcTextSize("Show to players").x +
-                     ImGui::GetStyle().ItemInnerSpacing.x);
-    if (ImGui::Checkbox("Show to players", &BattleMapShown()) && BattleMapShown()) PlayerViewOpen() = true;
-    ui::Tooltip("The map on the Player View and the players' Table tab, with solid fog; players can drag their "
-                "own token");
-    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_EYE "  Sight..."));
-    if (ui::Button(ICON_FA_EYE "  Sight...")) ImGui::OpenPopup("mapsight");
-    ui::Tooltip(s.map.sight ? "Line of sight is on: the light, and seeing as a token" : "Line of sight and light");
-    drawSightPopup(s, CurrentEncounter());
-    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_XMARK "  Close").x + ImGui::GetStyle().FramePadding.x * 2);
-    if (ui::Button(ICON_FA_XMARK "  Close")) {
-        closeMap(s);
-        return;
-    }
-    ui::Tooltip("Put the map away; it stays in the list");
+// The picked tool's options under the toolbar: fog, walls, grid alignment.
+void drawToolOptions(MapViewState& s) {
     if (s.tool == Tool::Fog) {
         if (ImGui::Checkbox("Fog of war", &s.map.fog)) saveMap(s);
         ui::Tooltip("Players see only the revealed squares; you see the fog dimmed");
@@ -1391,6 +1343,73 @@ void drawToolbar(MapViewState& s) {
                            "corner sets the offset. Fine-tune with the numbers.",
                            s.alignCells);
     }
+}
+
+void drawToolbar(MapViewState& s) {
+    if (s.prep) { // the Maps page (#513): the open map's actions and editing tools (#514); the list is beside it
+        if (!s.loaded) return;
+        drawExportTools(s);
+        static const char* const kPrepTools[] = {ICON_FA_HAND " Look", ICON_FA_RULER " Measure",
+                                                 ICON_FA_BORDER_ALL " Grid", ICON_FA_DUNGEON " Walls"};
+        static const Tool kPrepTool[] = {Tool::Move, Tool::Measure, Tool::Align, Tool::Walls};
+        if (s.tool == Tool::Fog) s.tool = Tool::Move;
+        int pick =
+            static_cast<int>(std::find(std::begin(kPrepTool), std::end(kPrepTool), s.tool) - std::begin(kPrepTool));
+        if (ui::SegmentedControl("##preptool", kPrepTools, 4, &pick)) {
+            s.tool = kPrepTool[pick];
+            s.chaining = false;
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+        ImGui::SliderFloat("##zoom", &s.zoom, 0.2f, 4.0f, "zoom %.1fx");
+        drawToolOptions(s);
+        return;
+    }
+    // Map picker, and the map on the Maps page (#513).
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+    if (ImGui::BeginCombo("##maps", s.loaded ? s.map.name.c_str() : "Choose a map")) {
+        for (const auto& n : s.names)
+            if (ui::Selectable(n.c_str(), s.loaded && n == s.map.name)) openMap(s, n);
+        if (s.names.empty()) ImGui::TextDisabled("No maps yet: make one on the Maps page");
+        ImGui::EndCombo();
+    }
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_MAP "  Open in Maps"));
+    if (ui::Button(ICON_FA_MAP "  Open in Maps")) {
+        if (s.loaded) prepState().openRequest = s.map.name;
+        RequestPage("maps");
+    }
+    ui::Tooltip("The Maps page: new maps, generating, the room layout, exports and deleting");
+    if (!s.loaded) return;
+    // Tools.
+    static const char* const kTools[] = {ICON_FA_HAND " Move", ICON_FA_RULER " Measure", ICON_FA_BORDER_ALL " Grid",
+                                         ICON_FA_CLOUD " Fog", ICON_FA_DUNGEON " Walls"};
+    int tool = static_cast<int>(s.tool);
+    if (ui::SegmentedControl("##maptool", kTools, 5, &tool)) {
+        s.tool = static_cast<Tool>(tool);
+        s.chaining = false;
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+    ImGui::SliderFloat("##zoom", &s.zoom, 0.2f, 4.0f, "zoom %.1fx");
+    ImGui::SameLine();
+    if (ImGui::Checkbox("5/10/5 diagonals", &s.map.alternateDiagonals)) saveMap(s);
+    ui::Tooltip("The optional rule: every second diagonal counts 10 ft (otherwise each is 5 ft)");
+    ui::FlowSameLine(ImGui::GetFrameHeight() + ImGui::CalcTextSize("Show to players").x +
+                     ImGui::GetStyle().ItemInnerSpacing.x);
+    if (ImGui::Checkbox("Show to players", &BattleMapShown()) && BattleMapShown()) PlayerViewOpen() = true;
+    ui::Tooltip("The map on the Player View and the players' Table tab, with solid fog; players can drag their "
+                "own token");
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_EYE "  Sight..."));
+    if (ui::Button(ICON_FA_EYE "  Sight...")) ImGui::OpenPopup("mapsight");
+    ui::Tooltip(s.map.sight ? "Line of sight is on: the light, and seeing as a token" : "Line of sight and light");
+    drawSightPopup(s, CurrentEncounter());
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_XMARK "  Close").x + ImGui::GetStyle().FramePadding.x * 2);
+    if (ui::Button(ICON_FA_XMARK "  Close")) {
+        closeMap(s);
+        return;
+    }
+    ui::Tooltip("Put the map away; it stays in the list");
+    drawToolOptions(s);
 }
 
 } // namespace
@@ -1956,6 +1975,10 @@ void drawMapList(MapViewState& s) {
     if (s.names.empty()) ui::WrapText(p.textMuted, "No maps yet.");
     ImGui::Separator();
     drawNewMapTools(s);
+    if (s.loaded && !s.map.generated.empty()) { // the room key, to write ahead (#514)
+        static dnd::Encounter none;
+        drawRoomKey(s, none);
+    }
 }
 } // namespace
 
