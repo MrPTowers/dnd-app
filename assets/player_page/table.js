@@ -163,7 +163,7 @@ function battleMap(m) {
   for (let x = m.offsetX; x <= W; x += c) lines += 'M' + x + ' 0V' + H;
   for (let y = m.offsetY; y <= H; y += c) lines += 'M0 ' + y + 'H' + W;
   g += '<path d="' + lines + '" class="grid"/>';
-  const sight = mapSightFor(m);
+  const sight = mapSightFor(m), P = (gx, gy) => (m.offsetX + gx * c) + ' ' + (m.offsetY + gy * c);
   if (sight) { // explored but out of sight darker, darkvision grey, dim light shaded, the unknown solid
     const known = new Set(m.revealed.map(p => p[0] + ',' + p[1]));
     const c0 = Math.floor(-m.offsetX / c), r0 = Math.floor(-m.offsetY / c), c1 = Math.floor((W - 1 - m.offsetX) / c), r1 = Math.floor((H - 1 - m.offsetY) / c);
@@ -178,17 +178,7 @@ function battleMap(m) {
         paths[cls] += 'M' + x + ' ' + y + 'H' + Math.min(W, m.offsetX + (col + 1) * c) + 'V' + Math.min(H, m.offsetY + (row + 1) * c) + 'H' + x + 'Z';
       }
     for (const k in paths) if (paths[k]) g += '<path d="' + paths[k] + '" class="' + k + '"/>';
-    const P = (gx, gy) => (m.offsetX + gx * c) + ' ' + (m.offsetY + gy * c);
     for (const w of m.walls || []) g += '<path d="M' + P(w[0], w[1]) + 'L' + P(w[2], w[3]) + '" class="wall"/>';
-    const mineTok = m.tokens.find(t => t.player && names.includes(t.name));
-    for (const d of m.doors || []) {
-      const near = mineTok && segDist(mineTok.col + .5, mineTok.row + .5, d) <= 1.01, mx = (d[0] + d[2]) / 2, my = (d[1] + d[3]) / 2;
-      g += '<g class="door' + (d[4] ? ' open' : '') + (near ? ' near' : '') + '" data-x="' + mx + '" data-y="' + my + '"><title>' +
-        (near ? (d[4] ? 'Close the door' : 'Open the door') : 'A door: stand next to it to open or close it') + '</title>' +
-        '<path d="M' + P(d[0], d[1]) + 'L' + P(d[2], d[3]) + '" class="hit"/>' +
-        (d[4] ? '<circle cx="' + (m.offsetX + d[0] * c) + '" cy="' + (m.offsetY + d[1] * c) + '" r="' + c * .08 + '"/><circle cx="' + (m.offsetX + d[2] * c) + '" cy="' + (m.offsetY + d[3] * c) + '" r="' + c * .08 + '"/>'
-              : '<path d="M' + P(d[0], d[1]) + 'L' + P(d[2], d[3]) + '" class="leaf" stroke-width="' + c * .16 + '"/><path d="M' + P(d[0], d[1]) + 'L' + P(d[2], d[3]) + '" class="core" stroke-width="' + c * .06 + '"/>') + '</g>';
-    }
   } else if (m.fog) {
     const open = new Set(m.revealed.map(p => p[0] + ',' + p[1]));
     const c0 = Math.floor(-m.offsetX / c), r0 = Math.floor(-m.offsetY / c), c1 = Math.floor((W - 1 - m.offsetX) / c), r1 = Math.floor((H - 1 - m.offsetY) / c);
@@ -202,6 +192,15 @@ function battleMap(m) {
     if (fog) g += '<path d="' + fog + '" class="fogc"/>';
   }
   const ring = ['var(--ok)', 'color-mix(in srgb, var(--ok), var(--warn))', 'var(--warn)', 'var(--bad)', 'var(--muted)'];
+  const mineTok = m.tokens.find(t => t.player && names.includes(t.name));
+  for (const d of m.doors || []) { // open or shut, never secret ones (#504, #505)
+    const near = mineTok && segDist(mineTok.col + .5, mineTok.row + .5, d) <= 1.01, mx = (d[0] + d[2]) / 2, my = (d[1] + d[3]) / 2;
+    g += '<g class="door' + (d[4] ? ' open' : '') + (near ? ' near' : '') + '" data-x="' + mx + '" data-y="' + my + '"><title>' +
+      (near ? (d[4] ? 'Close the door' : 'Open the door') : 'A door: stand next to it to open or close it') + '</title>' +
+      '<path d="M' + P(d[0], d[1]) + 'L' + P(d[2], d[3]) + '" class="hit"/>' +
+      (d[4] ? '<circle cx="' + (m.offsetX + d[0] * c) + '" cy="' + (m.offsetY + d[1] * c) + '" r="' + c * .08 + '"/><circle cx="' + (m.offsetX + d[2] * c) + '" cy="' + (m.offsetY + d[3] * c) + '" r="' + c * .08 + '"/>'
+            : '<path d="M' + P(d[0], d[1]) + 'L' + P(d[2], d[3]) + '" class="leaf" stroke-width="' + c * .16 + '"/><path d="M' + P(d[0], d[1]) + 'L' + P(d[2], d[3]) + '" class="core" stroke-width="' + c * .06 + '"/>') + '</g>';
+  }
   const others = sight && sight.tokens ? sight.tokens : [];
   for (const t of m.tokens.concat(others)) {
     const x = m.offsetX + (t.col + .5) * c, y = m.offsetY + (t.row + .5) * c, r = c * .42, own = t.player && names.includes(t.name);

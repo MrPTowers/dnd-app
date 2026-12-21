@@ -142,12 +142,13 @@ PlayerBattleMap buildPlayerBattleMap(const BattleMap& map, const Encounter& enco
                       : map.fog && map.visible(col, row))
                 known.insert({col, row});
     if (out.fog) out.revealed.assign(known.begin(), known.end());
-    if (sight) {
-        for (const auto& d : map.doors)
-            if (!d.secret && nearKnown(known, d.x1, d.y1, d.x2, d.y2)) out.doors.push_back(d);
+    // Doors (never secret ones) always, open or shut (a generated map's picture leaves doorways empty, #505): the
+    // ones by known cells when there's fog or sight.
+    for (const auto& d : map.doors)
+        if (!d.secret && (!out.fog || nearKnown(known, d.x1, d.y1, d.x2, d.y2))) out.doors.push_back(d);
+    if (sight)
         for (const auto& w : map.walls)
             if (nearKnown(known, w.x1, w.y1, w.x2, w.y2)) out.walls.push_back(w);
-    }
     for (const auto& t : map.tokens) {
         const Combatant* k = combatantFor(encounter, t);
         if (!k) continue;
@@ -205,14 +206,14 @@ std::string playerViewJson(const PlayerView& view, const std::string& handoutUrl
         j["battleMap"] = {{"name", m.name},       {"url", battleMapUrl},  {"width", m.width},     {"height", m.height},
                           {"cell", m.cell},       {"offsetX", m.offsetX}, {"offsetY", m.offsetY}, {"fog", m.fog},
                           {"revealed", revealed}, {"tokens", tokens}};
+        nlohmann::json doors = nlohmann::json::array(), walls = nlohmann::json::array();
+        for (const auto& d : m.doors) doors.push_back({d.x1, d.y1, d.x2, d.y2, d.open});
+        j["battleMap"]["doors"] = doors;
         if (m.sight) {
-            nlohmann::json doors = nlohmann::json::array(), walls = nlohmann::json::array();
-            for (const auto& d : m.doors) doors.push_back({d.x1, d.y1, d.x2, d.y2, d.open});
             // The walls only on a plain board (over the internet): the picture shows them.
             if (battleMapUrl.empty())
                 for (const auto& w : m.walls) walls.push_back({w.x1, w.y1, w.x2, w.y2});
             j["battleMap"]["sight"] = {{"c0", m.c0}, {"r0", m.r0}, {"cols", m.cols}, {"seen", m.seen}};
-            j["battleMap"]["doors"] = doors;
             j["battleMap"]["walls"] = walls;
         }
     } else {

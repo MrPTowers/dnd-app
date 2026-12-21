@@ -1,0 +1,85 @@
+#pragma once
+
+// The battle map generator (#505): a seeded map kept as data (tiles, rooms, doors), so it can be edited and drawn
+// again, with walls and doors for line of sight. The same seed and options make the same map on every computer.
+
+#include "core/battle_map.h"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace dnd {
+
+enum class MapType { Dungeon, Cave, Tavern, Forest, Temple, Castle, Sewer, Ship };
+inline constexpr int kMapTypeCount = 8;
+const char* mapTypeName(MapType type); // "Dungeon", "Tavern / house"...
+const char* mapTypeKey(MapType type);  // "dungeon", "tavern"... (saved)
+std::optional<MapType> mapTypeFromKey(const std::string& key);
+
+struct MapSizePreset {
+    const char* name;
+    int width, height, rooms;
+};
+inline constexpr MapSizePreset kMapSizes[] = {{"Small", 20, 20, 6}, {"Medium", 35, 35, 12}, {"Large", 50, 50, 20}};
+inline constexpr int kMapMinSide = 10, kMapMaxSide = 100, kMapMaxRooms = 60;
+
+struct GenOptions {
+    MapType type = MapType::Dungeon;
+    std::uint32_t seed = 1;
+    int width = 35, height = 35, rooms = 12; // squares; clamped by generateMap
+};
+
+// What a cell is.
+enum GenTile : std::uint8_t { kRock = 0, kFloor = 1 };
+
+struct GenRoom {
+    int x = 0, y = 0, w = 0, h = 0; // its box, in squares
+    double labelX = 0, labelY = 0;  // where its number goes
+    std::string name;               // "" = just the number
+    std::string key;                // what's in it (#509): a short note, editable
+};
+
+// A cell edge, in squares from the map's corner: (x, y) to (x + 1, y) or (x, y + 1).
+struct GenEdge {
+    int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+    bool operator==(const GenEdge& o) const { return x1 == o.x1 && y1 == o.y1 && x2 == o.x2 && y2 == o.y2; }
+};
+
+struct GeneratedMap {
+    GenOptions options;
+    int width = 0, height = 0;
+    std::vector<std::uint8_t> tiles; // GenTile, row by row
+    std::vector<int> region;         // per cell: a room's number (1...), 0 a corridor, -1 rock
+    std::vector<GenRoom> rooms;      // room n is rooms[n - 1], numbered from the way in
+    std::vector<MapDoor> doors;      // on cell edges
+    std::vector<GenEdge> openings;   // ways through with no door (archways)
+    std::vector<MapWall> walls;      // worked out by rebuildWalls
+    std::string look = "ink";        // how it's drawn (#507)
+
+    std::uint8_t tile(int x, int y) const {
+        return x < 0 || y < 0 || x >= width || y >= height ? static_cast<std::uint8_t>(kRock)
+                                                           : tiles[static_cast<std::size_t>(y * width + x)];
+    }
+    int regionAt(int x, int y) const {
+        return x < 0 || y < 0 || x >= width || y >= height ? -1 : region[static_cast<std::size_t>(y * width + x)];
+    }
+};
+
+// A new map from the options: the type's layout, rooms numbered from the way in, walls worked out.
+GeneratedMap generateMap(const GenOptions& options);
+// The walls: every edge between floor and rock, and between a room and anything else, but for doors and openings;
+// joined into long lines.
+void rebuildWalls(GeneratedMap& map);
+
+std::string generatedMapJson(const GeneratedMap& map);
+std::optional<GeneratedMap> generatedMapFromJson(const std::string& text);
+
+// The picture, RGBA, `px` pixels a square (doors are left as gaps with posts: the app and pages draw them, open or
+// shut; secret doors are drawn as wall).
+std::vector<std::uint8_t> renderGeneratedMap(const GeneratedMap& map, int px);
+// A PNG file's bytes from RGBA pixels ("" when it can't be made).
+std::string encodePng(const std::vector<std::uint8_t>& rgba, int width, int height);
+
+} // namespace dnd

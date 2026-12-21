@@ -132,23 +132,25 @@ std::string battleMapToJson(const BattleMap& map) {
     for (const auto& l : map.lights)
         lights.push_back(
             {{"x", l.x}, {"y", l.y}, {"kind", l.kind}, {"bright", l.bright}, {"dim", l.dim}, {"on", l.on}});
-    return json{{"version", 1},
-                {"sight", map.sight},
-                {"ambient", map.ambient},
-                {"walls", walls},
-                {"doors", doors},
-                {"lights", lights},
-                {"name", map.name},
-                {"image", map.image},
-                {"cell", map.cell},
-                {"offsetX", map.offsetX},
-                {"offsetY", map.offsetY},
-                {"alternateDiagonals", map.alternateDiagonals},
-                {"tokens", tokens},
-                {"fog", map.fog},
-                {"revealed", revealedCells},
-                {"explored", exploredCells}}
-        .dump(2);
+    json out = json{{"version", 1},
+                    {"sight", map.sight},
+                    {"ambient", map.ambient},
+                    {"walls", walls},
+                    {"doors", doors},
+                    {"lights", lights},
+                    {"name", map.name},
+                    {"image", map.image},
+                    {"cell", map.cell},
+                    {"offsetX", map.offsetX},
+                    {"offsetY", map.offsetY},
+                    {"alternateDiagonals", map.alternateDiagonals},
+                    {"tokens", tokens},
+                    {"fog", map.fog},
+                    {"revealed", revealedCells},
+                    {"explored", exploredCells}};
+    if (!map.generated.empty())
+        if (json g = json::parse(map.generated, nullptr, false); g.is_object()) out["generated"] = std::move(g);
+    return out.dump(2);
 }
 
 std::optional<BattleMap> battleMapFromJson(const std::string& text) {
@@ -176,6 +178,7 @@ std::optional<BattleMap> battleMapFromJson(const std::string& text) {
             }
     m.fog = j.value("fog", false);
     m.sight = j.value("sight", false);
+    if (j.contains("generated") && j["generated"].is_object()) m.generated = j["generated"].dump();
     m.ambient = std::clamp(j.value("ambient", 0), 0, 2);
     if (j.contains("revealed") && j["revealed"].is_array())
         for (const auto& c : j["revealed"])
