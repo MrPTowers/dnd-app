@@ -106,6 +106,10 @@ struct MapViewState {
     std::string genKey;
     dnd::GeneratedMap genPreview;
     int genParsedVersion = -1;
+    bool prep = false;    // the Maps page's state (#513): no tokens, fog, sight or players
+    std::string renameTo; // the Rename... popup's text
+    int rev = 0;          // the open map's revision when read or saved here
+    int listSeen = -1;    // listRev() when the list was read
     std::optional<dnd::GeneratedMap> genParsed;
     // Printing at 1-inch squares (#336).
     dnd::MapPrintOptions print;
@@ -113,9 +117,27 @@ struct MapViewState {
     FilePicker exportPicker; // .dd2vtt export (#502)
 };
 
-MapViewState& state() {
+MapViewState& state() { // the Encounter page's map: playing it
     static MapViewState s;
     return s;
+}
+MapViewState& prepState() { // the Maps page's (#513): making and preparing maps
+    static MapViewState s = [] {
+        MapViewState m;
+        m.prep = true;
+        return m;
+    }();
+    return s;
+}
+
+// Both pages can have the same map open (#513): a save bumps the map's revision, and the other page reads it again.
+std::map<std::string, int>& mapRevs() {
+    static std::map<std::string, int> revs;
+    return revs;
+}
+int& listRev() { // maps added, renamed or deleted
+    static int rev = 0;
+    return rev;
 }
 
 std::string mapsDir() { return campaigns().campaign->dataDir() + "/Battle maps"; }
@@ -126,6 +148,7 @@ void refreshList(MapViewState& s) {
     for (const auto& entry : fs::directory_iterator(fs::u8path(mapsDir()), ec))
         if (entry.path().extension() == ".json") s.names.push_back(entry.path().stem().u8string());
     std::sort(s.names.begin(), s.names.end());
+    s.listSeen = listRev();
 }
 
 void storeGenerated(MapViewState& s, const dnd::GeneratedMap& before, const dnd::GeneratedMap& g);
@@ -145,6 +168,7 @@ void saveMap(MapViewState& s) {
     std::error_code ec;
     fs::create_directories(fs::u8path(mapsDir()), ec);
     SaveOrToast(mapsDir() + "/" + s.map.name + ".json", dnd::battleMapToJson(s.map), "the map");
+    s.rev = ++mapRevs()[s.map.name];
 }
 
 void openMap(MapViewState& s, const std::string& name) {
@@ -157,10 +181,30 @@ void openMap(MapViewState& s, const std::string& name) {
     s.map = *map;
     s.map.name = name;
     s.loaded = true;
+    s.rev = mapRevs()[name];
     ++s.version;
     s.zoom = 1.0f;
     s.pan = {0, 0};
     s.fitRequest = true;
+}
+
+// The other page saved the open map, or the list changed (#513): read them again, keeping the view.
+void closeMap(MapViewState& s);
+void syncMap(MapViewState& s) {
+    if (s.listSeen != listRev()) {
+        refreshList(s);
+        if (s.loaded && std::find(s.names.begin(), s.names.end(), s.map.name) == s.names.end()) closeMap(s);
+    }
+    if (!s.loaded || mapRevs()[s.map.name] == s.rev) return;
+    const auto text = dnd::readFile(mapsDir() + "/" + s.map.name + ".json");
+    const auto map = text ? dnd::battleMapFromJson(*text) : std::nullopt;
+    s.rev = mapRevs()[s.map.name];
+    if (!map) return;
+    const std::string name = s.map.name;
+    s.map = *map;
+    s.map.name = name;
+    s.selKind = s.selIndex = -1;
+    ++s.version;
 }
 
 // Puts the map away (#371): it stays in the list; players stop seeing it.
@@ -214,8 +258,8 @@ void drawRoomTools(MapViewState& s) {
             ui::RequestConfirm("Delete room " + std::to_string(n) + "?",
                                "It goes back to rock with its doors and things, and the rooms after it move down a "
                                "number.",
-                               "Delete", [n] {
-                                   MapViewState& st = state();
+                               "Delete", [n, ps = &s] {
+                                   MapViewState& st = *ps;
                                    auto gg = dnd::generatedMapFromJson(st.map.generated);
                                    if (!gg) return;
                                    const dnd::GeneratedMap before = *gg;
@@ -276,8 +320,9 @@ void drawWallsToolbar(MapViewState& s) {
     ImGui::BeginDisabled(s.map.walls.empty() && s.map.doors.empty() && s.map.lights.empty());
     if (ui::Button("Clear all"))
         ui::RequestConfirm("Clear the walls?",
-                           "Every wall, door and light on this map is removed (Undo brings them back).", "Clear", [] {
-                               MapViewState& st = state();
+                           "Every wall, door and light on this map is removed (Undo brings them back).", "Clear",
+                           [ps = &s] {
+                               MapViewState& st = *ps;
                                pushUndo(st);
                                st.map.walls.clear();
                                st.map.doors.clear();
@@ -400,6 +445,7 @@ void deleteMap(MapViewState& s, const std::string& name, const std::string& imag
         return;
     }
     if (s.loaded && s.map.name == name) closeMap(s);
+    ++listRev();
     refreshList(s);
     const fs::path picture = fs::u8path(image).lexically_normal();
     const fs::path copies = fs::u8path(campaigns().campaign->dataDir() + "/Maps").lexically_normal();
@@ -438,6 +484,7 @@ void newMapFromFile(MapViewState& s, const std::string& file) {
             s.newName.clear();
             s.tool = Tool::Move;
             saveMap(s);
+            ++listRev();
             refreshList(s);
             const std::size_t walls = s.map.walls.size(), doors = s.map.doors.size(), lights = s.map.lights.size();
             Toast("Imported " + name + " with its grid" +
@@ -456,6 +503,7 @@ void newMapFromFile(MapViewState& s, const std::string& file) {
         s.newName.clear();
         s.tool = Tool::Align;
         saveMap(s);
+        ++listRev();
         refreshList(s);
         Toast("Drag across 3 grid squares to fit the grid", ToastKind::Info);
     }
@@ -655,8 +703,9 @@ bool drawRoomKey(MapViewState& s, dnd::Encounter& e) {
     if (ui::Button(ICON_FA_DICE " All"))
         ui::RequestConfirm(
             "Write every room's key again?",
-            "Each room gets a new line and monsters for the party's level. Lines you wrote are replaced.", "Write", [] {
-                MapViewState& st = state();
+            "Each room gets a new line and monsters for the party's level. Lines you wrote are replaced.", "Write",
+            [ps = &s] {
+                MapViewState& st = *ps;
                 auto gg = dnd::generatedMapFromJson(st.map.generated);
                 if (!gg) return;
                 const auto [level, size] = keyParty();
@@ -789,6 +838,7 @@ void createGenerated(MapViewState& s) {
     s.pan = {0, 0};
     s.fitRequest = true;
     saveMap(s);
+    ++listRev();
     refreshList(s);
     Toast("Made " + name + ": " + std::to_string(g.rooms.size()) + " rooms, " + std::to_string(g.doors.size()) +
               " doors",
@@ -820,8 +870,8 @@ void drawGeneratedTools(MapViewState& s) {
         ui::RequestConfirm("Reroll the whole map?",
                            "A new map of the same type, size and look from a new seed. Its rooms, doors, room keys "
                            "and your wall edits are replaced; tokens stay where they are.",
-                           "Reroll", [] {
-                               MapViewState& st = state();
+                           "Reroll", [ps = &s] {
+                               MapViewState& st = *ps;
                                auto g = dnd::generatedMapFromJson(st.map.generated);
                                if (!g) return;
                                dnd::GenOptions o = g->options;
@@ -1123,19 +1173,11 @@ bool wallsClick(MapViewState& s, std::pair<double, double> grid, std::pair<doubl
     return true;
 }
 
-void drawToolbar(MapViewState& s) {
-    // Map picker.
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
-    if (ImGui::BeginCombo("##maps", s.loaded ? s.map.name.c_str() : "Choose a map")) {
-        for (const auto& n : s.names)
-            if (ui::Selectable(n.c_str(), s.loaded && n == s.map.name)) openMap(s, n);
-        if (s.names.empty()) ImGui::TextDisabled("No maps yet");
-        ImGui::EndCombo();
-    }
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+// The Maps page's library actions (#513): a new map from a picture or a Universal VTT file, generated, or from Ink
+// and Torch.
+void drawNewMapTools(MapViewState& s) {
+    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 12));
     ImGui::InputTextWithHint("##newmap", "New map name", &s.newName);
-    ImGui::SameLine();
     ImGui::BeginDisabled(s.picker.busy() || !FilePicker::available());
     if (ui::Button(ICON_FA_IMAGE "  From a file...")) {
         const std::string start = vaultStore().ready() ? vaultStore().index().root() : std::string();
@@ -1158,31 +1200,65 @@ void drawToolbar(MapViewState& s) {
     if (ui::Button(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Ink and Torch")) OpenExternal("https://inkandtorch.com");
     ui::Tooltip("Opens inkandtorch.com, a free battle map generator. Download a map there as .dd2vtt, then bring it in "
                 "with From a file...: its walls, doors and lights come too.");
-    if (!s.loaded) return;
-    // Tools.
-    static const char* const kTools[] = {ICON_FA_HAND " Move", ICON_FA_RULER " Measure", ICON_FA_BORDER_ALL " Grid",
-                                         ICON_FA_CLOUD " Fog", ICON_FA_DUNGEON " Walls"};
-    int tool = static_cast<int>(s.tool);
-    if (ui::SegmentedControl("##maptool", kTools, 5, &tool)) {
-        s.tool = static_cast<Tool>(tool);
-        s.chaining = false;
+}
+
+void drawRenamePopup(MapViewState& s);
+void sendToEncounter(const std::string& name);
+void drawExportTools(MapViewState& s);
+
+// Renames the open map (#513): its saved file, and the other page's copy if it has it open.
+void drawRenamePopup(MapViewState& s) {
+    if (!ImGui::BeginPopup("maprename")) return;
+    ImGui::TextUnformatted("Rename the map");
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14);
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    const bool enter = ImGui::InputText("##rename", &s.renameTo, ImGuiInputTextFlags_EnterReturnsTrue);
+    const std::string to = dnd::safeNoteName(dnd::trim(s.renameTo));
+    const bool taken = to != s.map.name && std::find(s.names.begin(), s.names.end(), to) != s.names.end();
+    if (taken) ImGui::TextColored(palette().warning, "There's already a map called %s", to.c_str());
+    ImGui::BeginDisabled(to.empty() || taken || to == s.map.name);
+    if (ui::PrimaryButton("Rename") || (enter && !to.empty() && !taken && to != s.map.name)) {
+        const std::string from = s.map.name;
+        std::error_code ec;
+        fs::rename(fs::u8path(mapsDir() + "/" + from + ".json"), fs::u8path(mapsDir() + "/" + to + ".json"), ec);
+        if (ec) {
+            Toast("Couldn't rename the map: " + ec.message(), ToastKind::Error);
+        } else {
+            for (MapViewState* o : {&state(), &prepState()})
+                if (o->loaded && o->map.name == from) {
+                    o->map.name = to;
+                    o->rev = mapRevs()[to];
+                }
+            ++listRev();
+            refreshList(s);
+            Toast("Renamed " + from + " to " + to, ToastKind::Success);
+        }
+        ImGui::CloseCurrentPopup();
     }
+    ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-    ImGui::SliderFloat("##zoom", &s.zoom, 0.2f, 4.0f, "zoom %.1fx");
-    ImGui::SameLine();
-    if (ImGui::Checkbox("5/10/5 diagonals", &s.map.alternateDiagonals)) saveMap(s);
-    ui::Tooltip("The optional rule: every second diagonal counts 10 ft (otherwise each is 5 ft)");
-    ui::FlowSameLine(ImGui::GetFrameHeight() + ImGui::CalcTextSize("Show to players").x +
-                     ImGui::GetStyle().ItemInnerSpacing.x);
-    if (ImGui::Checkbox("Show to players", &BattleMapShown()) && BattleMapShown()) PlayerViewOpen() = true;
-    ui::Tooltip("The map on the Player View and the players' Table tab, with solid fog; players can drag their "
-                "own token");
-    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_EYE "  Sight..."));
-    if (ui::Button(ICON_FA_EYE "  Sight...")) ImGui::OpenPopup("mapsight");
-    ui::Tooltip(s.map.sight ? "Line of sight is on: the light, and seeing as a token" : "Line of sight and light");
-    drawSightPopup(s, CurrentEncounter());
-    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_PRINT "  Print...").x + ImGui::GetStyle().FramePadding.x * 2);
+    if (ui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void sendToEncounter(const std::string& name) {
+    state().openRequest = name;
+    state().toolRequest.clear();
+    RequestPage("encounter");
+    RequestEncounterMapView();
+}
+
+// The Maps page's actions on the open map (#513): send it to the encounter, rename, print and export, delete.
+void drawExportTools(MapViewState& s) {
+    if (ui::PrimaryButton(ICON_FA_KHANDA "  Send to encounter")) sendToEncounter(s.map.name);
+    ui::Tooltip("Opens this map on the Encounter page's battle map, for the fight");
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_PEN "  Rename..."));
+    if (ui::Button(ICON_FA_PEN "  Rename...")) {
+        s.renameTo = s.map.name;
+        ImGui::OpenPopup("maprename");
+    }
+    drawRenamePopup(s);
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_PRINT "  Print..."));
     if (ui::Button(ICON_FA_PRINT "  Print...")) ImGui::OpenPopup("mapprint");
     ui::Tooltip("A PDF of the map at 1-inch squares, tiled across pages to cut out and tape together");
     drawPrintPopup(s);
@@ -1207,21 +1283,68 @@ void drawToolbar(MapViewState& s) {
         else
             Toast("Couldn't export the map: " + error, ToastKind::Error);
     }
+    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_TRASH "  Delete").x + ImGui::GetStyle().FramePadding.x * 2);
+    if (ui::Button(ICON_FA_TRASH "  Delete")) {
+        const std::string name = s.map.name, image = s.map.image;
+        ui::RequestConfirm(
+            "Delete " + name + "?",
+            "The saved map (its grid, walls, tokens and fog) is deleted, with the picture the app copied for "
+            "it under DnD Toolbox/Maps. A picture you picked from elsewhere stays where it is.",
+            "Delete", [name, image, ps = &s] { deleteMap(*ps, name, image); });
+    }
+    ui::Tooltip("Delete the saved map");
+}
+
+void drawToolbar(MapViewState& s) {
+    if (s.prep) { // the Maps page (#513): the open map's actions; the list and new maps are beside it
+        if (!s.loaded) return;
+        drawExportTools(s);
+        return;
+    }
+    // Map picker, and the map on the Maps page (#513).
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12);
+    if (ImGui::BeginCombo("##maps", s.loaded ? s.map.name.c_str() : "Choose a map")) {
+        for (const auto& n : s.names)
+            if (ui::Selectable(n.c_str(), s.loaded && n == s.map.name)) openMap(s, n);
+        if (s.names.empty()) ImGui::TextDisabled("No maps yet: make one on the Maps page");
+        ImGui::EndCombo();
+    }
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_MAP "  Open in Maps"));
+    if (ui::Button(ICON_FA_MAP "  Open in Maps")) {
+        if (s.loaded) prepState().openRequest = s.map.name;
+        RequestPage("maps");
+    }
+    ui::Tooltip("The Maps page: new maps, generating, the room layout, exports and deleting");
+    if (!s.loaded) return;
+    // Tools.
+    static const char* const kTools[] = {ICON_FA_HAND " Move", ICON_FA_RULER " Measure", ICON_FA_BORDER_ALL " Grid",
+                                         ICON_FA_CLOUD " Fog", ICON_FA_DUNGEON " Walls"};
+    int tool = static_cast<int>(s.tool);
+    if (ui::SegmentedControl("##maptool", kTools, 5, &tool)) {
+        s.tool = static_cast<Tool>(tool);
+        s.chaining = false;
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
+    ImGui::SliderFloat("##zoom", &s.zoom, 0.2f, 4.0f, "zoom %.1fx");
+    ImGui::SameLine();
+    if (ImGui::Checkbox("5/10/5 diagonals", &s.map.alternateDiagonals)) saveMap(s);
+    ui::Tooltip("The optional rule: every second diagonal counts 10 ft (otherwise each is 5 ft)");
+    ui::FlowSameLine(ImGui::GetFrameHeight() + ImGui::CalcTextSize("Show to players").x +
+                     ImGui::GetStyle().ItemInnerSpacing.x);
+    if (ImGui::Checkbox("Show to players", &BattleMapShown()) && BattleMapShown()) PlayerViewOpen() = true;
+    ui::Tooltip("The map on the Player View and the players' Table tab, with solid fog; players can drag their "
+                "own token");
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_EYE "  Sight..."));
+    if (ui::Button(ICON_FA_EYE "  Sight...")) ImGui::OpenPopup("mapsight");
+    ui::Tooltip(s.map.sight ? "Line of sight is on: the light, and seeing as a token" : "Line of sight and light");
+    drawSightPopup(s, CurrentEncounter());
     ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_XMARK "  Close").x + ImGui::GetStyle().FramePadding.x * 2);
     if (ui::Button(ICON_FA_XMARK "  Close")) {
         closeMap(s);
         return;
     }
     ui::Tooltip("Put the map away; it stays in the list");
-    ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_TRASH "  Delete").x + ImGui::GetStyle().FramePadding.x * 2);
-    if (ui::Button(ICON_FA_TRASH "  Delete")) {
-        const std::string name = s.map.name, image = s.map.image;
-        ui::RequestConfirm("Delete " + name + "?",
-                           "The saved map (its grid, tokens and fog) is deleted, with the picture the app copied for "
-                           "it under DnD Toolbox/Maps. A picture you picked from elsewhere stays where it is.",
-                           "Delete", [name, image] { deleteMap(state(), name, image); });
-    }
-    ui::Tooltip("Delete the saved map");
     if (s.tool == Tool::Fog) {
         if (ImGui::Checkbox("Fog of war", &s.map.fog)) saveMap(s);
         ui::Tooltip("Players see only the revealed squares; you see the fog dimmed");
@@ -1274,15 +1397,25 @@ void drawToolbar(MapViewState& s) {
 
 void RequestBattleMapOpen(const std::string& name, const std::string& tool) {
     // "generate[:<seed>]" opens the generator (#505) instead, with that seed for screenshots.
-    if (name == "generate") {
-        state().genAsk = true;
-        state().genSeedRequest = tool.empty() ? 0u : static_cast<std::uint32_t>(std::atoi(tool.c_str()));
-        state().genCreate = tool.find("+create") != std::string::npos; // and press Create
-
+    if (name == "generate") { // on the Maps page (#513)
+        RequestMapsOpen(name, tool);
         return;
     }
     state().openRequest = name;
     state().toolRequest = tool;
+}
+
+void RequestMapsOpen(const std::string& name, const std::string& tool) {
+    MapViewState& s = prepState();
+    RequestPage("maps");
+    if (name == "generate") {
+        s.genAsk = true;
+        s.genSeedRequest = tool.empty() ? 0u : static_cast<std::uint32_t>(std::atoi(tool.c_str()));
+        s.genCreate = tool.find("+create") != std::string::npos; // and press Create
+        return;
+    }
+    s.openRequest = name;
+    s.toolRequest = tool;
 }
 
 const dnd::BattleMap* OpenBattleMap(int* width, int* height) {
@@ -1376,9 +1509,13 @@ std::string ToggleBattleMapDoor(const std::string& name, double x, double y) {
     return "there's no door there";
 }
 
-void DrawBattleMap(dnd::Encounter& e) {
+namespace {
+void drawMapList(MapViewState& s);
+
+// The map view both pages draw (#513): the Encounter page's plays the map with the encounter's tokens; the Maps
+// page's (s.prep) prepares it, with the list of maps beside it.
+void drawMapView(MapViewState& s, dnd::Encounter& e) {
     const Palette& p = palette();
-    MapViewState& s = state();
     if (!campaigns().active()) {
         ui::EmptyState(ICON_FA_MAP, "Open a campaign to keep battle maps with it.");
         return;
@@ -1388,6 +1525,7 @@ void DrawBattleMap(dnd::Encounter& e) {
         s.loaded = false;
         refreshList(s);
     }
+    syncMap(s);
     if (!s.openRequest.empty()) {
         openMap(s, std::exchange(s.openRequest, std::string()));
         // "move@#players": the tool, then who the DM sees as (#503).
@@ -1405,9 +1543,20 @@ void DrawBattleMap(dnd::Encounter& e) {
         }
     }
     drawToolbar(s);
+    const float height = std::max(ImGui::GetFontSize() * 20, ImGui::GetContentRegionAvail().y);
+    if (s.prep) { // the Maps page: its list of maps first
+        ImGui::BeginChild("##maplist", ImVec2(ImGui::GetFontSize() * 15, height), ImGuiChildFlags_Borders);
+        drawMapList(s);
+        ImGui::EndChild();
+        ImGui::SameLine();
+    }
     if (!s.loaded) {
-        ui::EmptyState(ICON_FA_MAP,
-                       "Pick a map image or a Universal VTT file (.dd2vtt, .uvtt), or choose a saved map.");
+        ImGui::BeginChild("##empty", ImVec2(0, height));
+        ui::EmptyState(ICON_FA_MAP, s.prep
+                                        ? "Pick a map from the list, or make a new one: from a picture or a Universal "
+                                          "VTT file (.dd2vtt, .uvtt), or generated."
+                                        : "Choose a saved map, or make one on the Maps page.");
+        ImGui::EndChild();
         return;
     }
     const Texture tex = LoadTexture(s.map.image);
@@ -1417,58 +1566,60 @@ void DrawBattleMap(dnd::Encounter& e) {
     }
 
     // Side list: the combatants, placed or not.
-    const float side = ImGui::GetFontSize() * (s.genParsed && !s.map.generated.empty() ? 17 : 11);
-    const float height = std::max(ImGui::GetFontSize() * 20, ImGui::GetContentRegionAvail().y);
-    ImGui::BeginChild("##tokens", ImVec2(side, height), ImGuiChildFlags_Borders);
-    ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
-    ImGui::TextWrapped("Click a name, then a square. Right-click a placed one to take it off.");
-    ImGui::PopStyleColor();
     bool changed = false;
-    for (const auto& c : e.combatants()) {
-        if (c.isLair) continue;
-        ImGui::PushID(c.id);
-        const bool placed = s.map.token(c.name) != nullptr;
-        ImGui::PushStyleColor(ImGuiCol_Text, c.isPlayer ? p.accent : placed ? p.text : p.textMuted);
-        if (ui::Selectable((std::string(placed ? ICON_FA_LOCATION_DOT " " : "   ") + c.name).c_str(),
-                           s.placing == c.name))
-            s.placing = s.placing == c.name ? "" : c.name;
+    if (!s.prep) {
+        const float side = ImGui::GetFontSize() * (s.genParsed && !s.map.generated.empty() ? 17 : 11);
+        ImGui::BeginChild("##tokens", ImVec2(side, height), ImGuiChildFlags_Borders);
+        ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
+        ImGui::TextWrapped("Click a name, then a square. Right-click a placed one to take it off.");
         ImGui::PopStyleColor();
-        if (placed && ImGui::BeginPopupContextItem()) {
-            dnd::MapToken* token = s.map.token(c.name);
-            if (ImGui::BeginMenu(ICON_FA_FIRE "  Carries a light")) { // #503
-                if (ImGui::MenuItem("None", nullptr, token->light.empty())) {
-                    token->light.clear();
-                    token->lightBright = token->lightDim = 0;
-                    changed = true;
-                }
-                const dnd::Character* ch = c.isPlayer ? FindCampaignCharacter(c.name) : nullptr;
-                const CarriedLight* own = ch ? lightFromInventory(*ch) : nullptr;
-                for (const auto& k : kCarried) {
-                    const std::string label = std::string(k.name) + " (" + std::to_string(k.bright) + " / " +
-                                              std::to_string(k.dim) + " ft)" + (own == &k ? ", in their pack" : "");
-                    if (ImGui::MenuItem(label.c_str(), nullptr, token->light == k.name)) {
-                        token->light = k.name;
-                        token->lightBright = k.bright;
-                        token->lightDim = k.dim;
+        for (const auto& c : e.combatants()) {
+            if (c.isLair) continue;
+            ImGui::PushID(c.id);
+            const bool placed = s.map.token(c.name) != nullptr;
+            ImGui::PushStyleColor(ImGuiCol_Text, c.isPlayer ? p.accent : placed ? p.text : p.textMuted);
+            if (ui::Selectable((std::string(placed ? ICON_FA_LOCATION_DOT " " : "   ") + c.name).c_str(),
+                               s.placing == c.name))
+                s.placing = s.placing == c.name ? "" : c.name;
+            ImGui::PopStyleColor();
+            if (placed && ImGui::BeginPopupContextItem()) {
+                dnd::MapToken* token = s.map.token(c.name);
+                if (ImGui::BeginMenu(ICON_FA_FIRE "  Carries a light")) { // #503
+                    if (ImGui::MenuItem("None", nullptr, token->light.empty())) {
+                        token->light.clear();
+                        token->lightBright = token->lightDim = 0;
                         changed = true;
                     }
+                    const dnd::Character* ch = c.isPlayer ? FindCampaignCharacter(c.name) : nullptr;
+                    const CarriedLight* own = ch ? lightFromInventory(*ch) : nullptr;
+                    for (const auto& k : kCarried) {
+                        const std::string label = std::string(k.name) + " (" + std::to_string(k.bright) + " / " +
+                                                  std::to_string(k.dim) + " ft)" + (own == &k ? ", in their pack" : "");
+                        if (ImGui::MenuItem(label.c_str(), nullptr, token->light == k.name)) {
+                            token->light = k.name;
+                            token->lightBright = k.bright;
+                            token->lightDim = k.dim;
+                            changed = true;
+                        }
+                    }
+                    ImGui::EndMenu();
                 }
-                ImGui::EndMenu();
-            }
-            if (ImGui::MenuItem("Take off the map")) {
-                auto& t = s.map.tokens;
-                t.erase(std::remove_if(t.begin(), t.end(), [&](const dnd::MapToken& m) { return m.name == c.name; }),
+                if (ImGui::MenuItem("Take off the map")) {
+                    auto& t = s.map.tokens;
+                    t.erase(
+                        std::remove_if(t.begin(), t.end(), [&](const dnd::MapToken& m) { return m.name == c.name; }),
                         t.end());
-                changed = true;
+                    changed = true;
+                }
+                ImGui::EndPopup();
             }
-            ImGui::EndPopup();
+            ImGui::PopID();
         }
-        ImGui::PopID();
+        if (e.combatants().empty()) ImGui::TextColored(p.textMuted, "The encounter is empty.");
+        if (!s.map.generated.empty()) changed |= drawRoomKey(s, e);
+        ImGui::EndChild();
+        ImGui::SameLine();
     }
-    if (e.combatants().empty()) ImGui::TextColored(p.textMuted, "The encounter is empty.");
-    if (!s.map.generated.empty()) changed |= drawRoomKey(s, e);
-    ImGui::EndChild();
-    ImGui::SameLine();
 
     // The canvas.
     ImGui::BeginChild("##canvas", ImVec2(0, height), ImGuiChildFlags_Borders,
@@ -1515,7 +1666,7 @@ void DrawBattleMap(dnd::Encounter& e) {
     const ImVec2 im = toImage(mouse);
     const auto cell = s.map.cellAt(im.x, im.y);
     // Fog: dimmed for the DM (players see it solid).
-    if (s.map.fog) {
+    if (!s.prep && s.map.fog) {
         const auto [c0, r0] = s.map.cellAt(0, 0);
         const auto [c1, r1] = s.map.cellAt(tex.width - 1, tex.height - 1);
         const ImU32 fogColor = IM_COL32(10, 10, 14, 150);
@@ -1529,7 +1680,7 @@ void DrawBattleMap(dnd::Encounter& e) {
             }
     }
     // Line of sight (#503): as the picked token sees it, or the light shaded.
-    if (s.map.sight && (!s.seeAs.empty() || s.shadeLight)) {
+    if (!s.prep && s.map.sight && (!s.seeAs.empty() || s.shadeLight)) {
         const dnd::SightGrid& g = s.sight = sightFor(s, e, tex.width, tex.height, s.seeAs);
         for (int row = g.r0; row < g.r0 + g.rows; ++row)
             for (int col = g.c0; col < g.c0 + g.cols; ++col) {
@@ -1618,7 +1769,7 @@ void DrawBattleMap(dnd::Encounter& e) {
         snapped = {std::floor(grid.first) + 0.5, std::floor(grid.second) + 0.5};
     const double pick = std::max(0.15, 8.0 / (s.map.cell * s.zoom)); // about 8 screen pixels, in squares
     const int doorUnder = dnd::doorAt(s.map, grid.first, grid.second, pick);
-    if (hovered && s.tool == Tool::Move && doorUnder >= 0 && hoveredToken.empty()) {
+    if (!s.prep && hovered && s.tool == Tool::Move && doorUnder >= 0 && hoveredToken.empty()) {
         const auto& d = s.map.doors[static_cast<std::size_t>(doorUnder)];
         ImGui::SetTooltip("%s door%s: click to %s",
                           d.secret   ? "Secret"
@@ -1659,7 +1810,7 @@ void DrawBattleMap(dnd::Encounter& e) {
             changed = true;
         } else if (s.tool == Tool::Move && !hoveredToken.empty()) {
             s.dragging = hoveredToken;
-        } else if (s.tool == Tool::Move && doorUnder >= 0) { // the DM opens and closes doors (#501)
+        } else if (!s.prep && s.tool == Tool::Move && doorUnder >= 0) { // the DM opens and closes doors (#501)
             dnd::MapDoor& d = s.map.doors[static_cast<std::size_t>(doorUnder)];
             d.open = !d.open;
             changed = true;
@@ -1790,6 +1941,38 @@ void DrawBattleMap(dnd::Encounter& e) {
     dl->PopClipRect();
     ImGui::EndChild();
     if (changed) saveMap(s);
+}
+
+// The Maps page's list (#513): every saved map, the open one picked, and new ones below.
+void drawMapList(MapViewState& s) {
+    const Palette& p = palette();
+    ImGui::TextUnformatted(ICON_FA_MAP " Maps");
+    const std::string fighting = state().loaded ? state().map.name : "";
+    for (const auto& n : s.names) {
+        const std::string label = (n == fighting ? ICON_FA_KHANDA " " : "    ") + n;
+        if (ui::FitSelectable(label, s.loaded && n == s.map.name)) openMap(s, n);
+        if (n == fighting) ui::Tooltip("Open on the Encounter page");
+    }
+    if (s.names.empty()) ui::WrapText(p.textMuted, "No maps yet.");
+    ImGui::Separator();
+    drawNewMapTools(s);
+}
+} // namespace
+
+void DrawBattleMap(dnd::Encounter& e) { drawMapView(state(), e); }
+
+void DrawMapsPage(ToolContext& /*ctx*/) {
+    MapViewState& s = prepState();
+    static dnd::Encounter none; // no tokens on the Maps page
+    drawMapView(s, none);
+}
+
+std::string BattleMapInEncounter() { return state().loaded ? state().map.name : ""; }
+
+void OpenBattleMapInEncounter(const std::string& name) {
+    if (name.empty()) return;
+    state().openRequest = name;
+    state().toolRequest.clear();
 }
 
 } // namespace MyApp

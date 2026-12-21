@@ -634,6 +634,8 @@ std::string QueuePlayerDamage(const std::string& who, int targetId, int amount, 
     return dnd::playerFacingName(*c);
 }
 
+void RequestEncounterMapView() { state().view = 1; }
+
 bool SetEncounterInitiative(const std::string& name, int value) {
     EncounterPageState& s = state();
     if (s.encounter.started()) return false; // during combat the DM reorders by hand

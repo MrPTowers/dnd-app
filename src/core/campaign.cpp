@@ -432,6 +432,10 @@ std::string encounterNoteText(const SavedEncounter& e, const std::string& existi
     note.set("status", e.status);
     note.set("round", e.round);
     note.set("turn", e.activeIndex >= 0 ? e.activeIndex + 1 : 0);
+    if (e.map.empty())
+        note.remove("map");
+    else
+        note.set("map", e.map);
 
     std::string body = "# " + e.name + "\n\n";
     body += "| Name | Type | Init mod | Initiative | HP | Max HP | AC | Conditions | XP | Monster |\n";
@@ -460,6 +464,7 @@ SavedEncounter parseEncounterNote(const std::string& text, const std::string& na
     e.status = note.get("status", "planned");
     e.round = std::max(0, note.getInt("round", 0));
     e.activeIndex = note.getInt("turn", 0) - 1;
+    e.map = note.get("map", "");
 
     const std::vector<std::string> lines = splitLines(note.body);
     std::size_t i = 0;

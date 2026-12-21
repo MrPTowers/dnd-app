@@ -143,6 +143,7 @@ struct SavedEncounter {
     int activeIndex = -1;
     std::vector<Combatant> combatants;
     std::string notes; // free text below the combatant table, kept as written
+    std::string map;   // the battle map it's fought on (#513), "" for none
 
     std::string file;
     FileStamp stamp;

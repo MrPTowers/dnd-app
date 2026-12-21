@@ -2,6 +2,15 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.0-rc.7 - 2026-12-21
+
+- **A Maps page, apart from the Encounter page (#513).** Battle maps are made and kept on their own sidebar page, **Maps**, next to Encounter. The two can be docked side by side.
+  - **On the left:** every saved map, with the one open on the Encounter page marked. Under the list are the ways to make one: a name, **From a file...** (a picture or a Universal VTT file), **Generate...** and **Ink and Torch**.
+  - **The open map:** **Send to encounter**, **Rename...**, **Print...**, the Ink/Painted switch and **Reroll map** for generated maps, **Export PNG...**, **Export .dd2vtt...** and **Delete**. Maps shows the map without tokens, fog or line of sight; those are for playing it in Encounter.
+  - **The Encounter page's battle map** keeps the dropdown of saved maps and **Open in Maps**, with its play tools: move, measure, grid, fog, walls, sight, showing it to players, and closing it. Making, exporting and deleting maps moved to Maps.
+  - **Both pages can have the same map open.** A change saved on one is read again on the other, keeping your zoom.
+  - **Saved encounters remember their map:** saving from the tracker records the battle map that's open, as `map:` in the note, and loading the encounter opens that map again. Renaming a map doesn't update the encounters that name it.
+
 ## 1.0.0-rc.6 - 2026-12-21
 
 Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.

@@ -125,6 +125,13 @@ TEST(campaign_encounter_table_round_trip) {
     CHECK(back.combatants[0].hasCondition(10) && back.combatants[0].hasCondition(11));
     CHECK(back.combatants[1].isPlayer && back.combatants[1].initiativeModifier == -1);
     CHECK(back.notes == e.notes);
+    CHECK(back.map.empty() && text.find("map:") == std::string::npos);
+    // The battle map it's fought on (#513), and taken off again.
+    e.map = "Crypt: lower level";
+    const std::string withMap = dnd::encounterNoteText(e);
+    CHECK(dnd::parseEncounterNote(withMap, "Goblin ambush").map == "Crypt: lower level");
+    e.map.clear();
+    CHECK(dnd::parseEncounterNote(dnd::encounterNoteText(e, withMap), "Goblin ambush").map.empty());
 
     // Monster reference, XP and the lair entry survive a round trip.
     dnd::SavedEncounter t;
