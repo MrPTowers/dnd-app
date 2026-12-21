@@ -165,6 +165,7 @@ bool saveEncounter(const std::string& name, bool overwrite, bool asTemplate) {
     for (const auto& existing : store.encounters)
         if (existing.name == safe) saved = existing;
     saved.name = safe;
+    saved.map = BattleMapInEncounter(); // the map it's fought on (#513)
     if (asTemplate) {
         saved.combatants = dnd::templateCombatants(e.combatants());
         saved.round = 0;

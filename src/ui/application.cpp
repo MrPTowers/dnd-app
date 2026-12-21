@@ -90,6 +90,8 @@ AppState& state() {
              DrawNpcPage},
             {"encounter", ICON_FA_KHANDA, "Encounter", "Initiative, turns, hit points and conditions",
              DrawEncounterPage},
+            {"maps", ICON_FA_MAP, "Maps", "Battle maps: new and generated ones, walls, rooms and exports",
+             DrawMapsPage},
             {"loot", ICON_FA_COINS, "Loot", "Treasure for individual monsters and hoards", DrawLootPage},
             {"shops", ICON_FA_STORE, "Shops", "Merchant stock by settlement, with prices, haggling and a shopkeeper",
              DrawShopPage},
@@ -661,6 +663,11 @@ void Configure(const LaunchOptions& options, float dpiScale) {
         }
         const auto colon = rest.find(':');
         ShowBattleMap(rest.substr(0, colon), colon == std::string::npos ? "" : rest.substr(colon + 1));
+    }
+    if (options.show.rfind("maps:", 0) == 0) { // the Maps page (#513)
+        const std::string rest = options.show.substr(5);
+        const auto colon = rest.find(':');
+        RequestMapsOpen(rest.substr(0, colon), colon == std::string::npos ? "" : rest.substr(colon + 1));
     }
     if (options.show == "new-campaign") OpenNewCampaignDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);

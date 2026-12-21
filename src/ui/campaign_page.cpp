@@ -363,6 +363,7 @@ void DrawEncounters(ToolContext& ctx) {
             const dnd::SavedEncounter copy = e;
             auto load = [copy, navigate = ctx.navigate] { // runs later (after the confirm dialog)
                 CurrentEncounter().restore(copy.combatants, copy.round, copy.activeIndex);
+                OpenBattleMapInEncounter(copy.map); // its battle map (#513)
                 Toast("Loaded \"" + copy.name + "\"", ToastKind::Success);
                 navigate("encounter");
             };

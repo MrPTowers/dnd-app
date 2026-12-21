@@ -191,6 +191,7 @@ void DrawRun(ToolContext& ctx, const std::string& prepPath, std::vector<dnd::Sce
             const dnd::SavedEncounter copy = *found;
             auto load = [copy, navigate = ctx.navigate] {
                 CurrentEncounter().restore(copy.combatants, copy.round, copy.activeIndex);
+                OpenBattleMapInEncounter(copy.map); // its battle map (#513)
                 Toast("Loaded \"" + copy.name + "\"", ToastKind::Success);
                 navigate("encounter");
             };

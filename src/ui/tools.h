@@ -292,6 +292,12 @@ void DrawRevealedHandouts();
 // `key` (e.g. "<session note>#Recap"); `showNow` pops it open on the players' pages.
 // The Encounter page's battle map (battle_map_view.cpp).
 void DrawBattleMap(dnd::Encounter& encounter);
+// The Maps page (#513): the saved maps, new and generated ones, their layout and exports. A saved encounter's map
+// (#513): the one open in the Encounter page's battle map ("" for none), and opening one there.
+void DrawMapsPage(ToolContext& ctx);
+std::string BattleMapInEncounter();
+void OpenBattleMapInEncounter(const std::string& name);
+void RequestEncounterMapView(); // the Encounter page shows its battle map (encounter_page.cpp)
 // The map open on the Encounter page (nullptr when none), and its image's size in pixels (0 when it can't be read).
 const dnd::BattleMap* OpenBattleMap(int* width = nullptr, int* height = nullptr);
 // A player moved their character's token: only an existing token, onto a cell of the image that isn't fogged.
@@ -309,6 +315,8 @@ nlohmann::json BattleMapSymbioteReference();
 // screenshots, --show battlemap:<name>[:<tool>[@<see as>]]).
 void ShowBattleMap(const std::string& name, const std::string& tool = "");
 void RequestBattleMapOpen(const std::string& name, const std::string& tool); // the battle map half of it
+// The Maps page with the saved map `name` open (#513), or "generate" with "<seed>[+create]" (--show maps:<name>[:...]).
+void RequestMapsOpen(const std::string& name, const std::string& tool = "");
 bool& BattleMapShown(); // "Show the battle map" on the Player View (player_view_window.cpp)
 // Campaign stats (campaign_stats.cpp): a roll from the history, a kill, coins received (copper).
 void RecordRollStats(const std::string& text);
