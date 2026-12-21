@@ -6,6 +6,11 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 Release candidate 6 brings the battle map epic (#496) into 1.0: a seeded map generator, Universal VTT walls and line of sight. 1.0 waits until it has been tested at the table.
 
+- **Battle map: Universal VTT walls, doors and lights, export, and Ink and Torch (#502).**
+  - Importing a Universal VTT file (`.dd2vtt` from Dungeondraft or Ink and Torch, `.uvtt`, `.df2vtt`) now brings its walls, doors and lights too, not just the picture and grid. The toast says how many came. Walls include the outlines of objects such as pillars, and a door's open or closed state comes along. A light's range is split half bright, half dim.
+  - **Export .dd2vtt...** (beside Print) saves any battle map as a Universal VTT file for Foundry, Roll20 and other VTTs: the picture, grid, walls, doors and lit lights. The format has no secret doors, so a secret door goes out as a plain closed door. Unlit lights are left out.
+  - An **Ink and Torch** button beside *From a file...* opens inkandtorch.com, a free battle map generator. A map downloaded there as `.dd2vtt` comes in with its walls, doors and lights.
+
 - **Battle map: walls, doors and lights, drawn by hand on any map (#501).** The Encounter page's battle map has a fifth tool, **Walls**, for any map: a picture, an imported one or a generated one. Line of sight (#503) will use what it draws. It has four modes:
   - **Wall:** click from corner to corner, and each click continues from the last one. Right-click or Esc ends the line. Hold Alt to place a point off the grid.
   - **Door:** click its two ends. A door laid along a wall cuts that stretch out of it, so the wall won't block sight when the door is open.

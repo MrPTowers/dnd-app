@@ -15,6 +15,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/window_utils.h" // OpenExternal
 
 #include "ui/file_picker.h"
 #include <IconsFontAwesome6.h>
@@ -73,6 +74,7 @@ struct MapViewState {
     // Printing at 1-inch squares (#336).
     dnd::MapPrintOptions print;
     FilePicker printPicker;
+    FilePicker exportPicker; // .dd2vtt export (#502)
 };
 
 MapViewState& state() {
@@ -340,7 +342,12 @@ void newMapFromFile(MapViewState& s, const std::string& file) {
             s.tool = Tool::Move;
             saveMap(s);
             refreshList(s);
-            Toast("Imported " + name + " with its grid", ToastKind::Success);
+            const std::size_t walls = s.map.walls.size(), doors = s.map.doors.size(), lights = s.map.lights.size();
+            Toast("Imported " + name + " with its grid" +
+                      (walls + doors + lights ? ", " + std::to_string(walls) + " walls, " + std::to_string(doors) +
+                                                    " doors and " + std::to_string(lights) + " lights"
+                                              : std::string()),
+                  ToastKind::Success);
         } else {
             Toast("Couldn't import the map: " + error, ToastKind::Error);
         }
@@ -472,8 +479,13 @@ void drawToolbar(MapViewState& s) {
     }
     ImGui::EndDisabled();
     ui::Tooltip("Any image (a grid map or a picture you lay a grid over), or a Universal VTT file (.dd2vtt from "
-                "Dungeondraft, .uvtt), which brings its grid along. Without a name, the map takes the file's.");
+                "Dungeondraft or Ink and Torch, .uvtt), which brings its grid, walls, doors and lights along. Without "
+                "a name, the map takes the file's.");
     if (std::string file; s.picker.done(file) && !file.empty()) newMapFromFile(s, file);
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Ink and Torch"));
+    if (ui::Button(ICON_FA_ARROW_UP_RIGHT_FROM_SQUARE "  Ink and Torch")) OpenExternal("https://inkandtorch.com");
+    ui::Tooltip("Opens inkandtorch.com, a free battle map generator. Download a map there as .dd2vtt, then bring it in "
+                "with From a file...: its walls, doors and lights come too.");
     if (!s.loaded) return;
     // Tools.
     static const char* const kTools[] = {ICON_FA_HAND " Move", ICON_FA_RULER " Measure", ICON_FA_BORDER_ALL " Grid",
@@ -498,6 +510,26 @@ void drawToolbar(MapViewState& s) {
     if (ui::Button(ICON_FA_PRINT "  Print...")) ImGui::OpenPopup("mapprint");
     ui::Tooltip("A PDF of the map at 1-inch squares, tiled across pages to cut out and tape together");
     drawPrintPopup(s);
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FILE_EXPORT "  Export .dd2vtt..."));
+    ImGui::BeginDisabled(s.exportPicker.busy() || !FilePicker::available());
+    if (ui::Button(ICON_FA_FILE_EXPORT "  Export .dd2vtt..."))
+        s.exportPicker.saveFile("Export " + s.map.name + " as Universal VTT", s.map.name + ".dd2vtt",
+                                std::vector<std::string>{"Universal VTT", "*.dd2vtt"});
+    ImGui::EndDisabled();
+    ui::Tooltip("The map with its grid, walls, doors and lit lights as a Universal VTT file, for Foundry, Roll20 and "
+                "other VTTs (secret doors go out as plain doors)");
+    if (std::string target; s.exportPicker.done(target) && !target.empty()) {
+        if (fs::u8path(target).extension().empty()) target += ".dd2vtt";
+        const Texture tex = LoadTexture(s.map.image);
+        const auto bytes = dnd::readFile(s.map.image);
+        std::string error;
+        if (!bytes || !tex.valid())
+            Toast("Couldn't export: the map's picture can't be read", ToastKind::Error);
+        else if (dnd::writeFileAtomic(target, dnd::universalVttJson(s.map, tex.width, tex.height, *bytes), &error))
+            Toast("Exported " + fs::u8path(target).filename().u8string(), ToastKind::Success);
+        else
+            Toast("Couldn't export the map: " + error, ToastKind::Error);
+    }
     ui::FlowSameLine(ImGui::CalcTextSize(ICON_FA_XMARK "  Close").x + ImGui::GetStyle().FramePadding.x * 2);
     if (ui::Button(ICON_FA_XMARK "  Close")) {
         closeMap(s);

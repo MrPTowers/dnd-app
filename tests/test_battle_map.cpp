@@ -72,6 +72,36 @@ TEST(battle_map_walls_doors_lights) {
     CHECK(dnd::kMapLightKindCount >= 4 && std::string(dnd::kMapLightKinds[0].name) == "Torch");
 }
 
+TEST(battle_map_universal_vtt_walls) {
+    // Walls (a polyline makes a wall per segment), a door and a light (#502). The origin is a quarter square off, so
+    // the grid starts 25 px into the picture; the file's whole numbers are its grid lines, the battle map's squares.
+    const std::string file = R"({"format":0.3,"resolution":{"map_origin":{"x":-0.25,"y":0},"pixels_per_grid":100},
+        "line_of_sight":[[{"x":1,"y":1},{"x":4,"y":1},{"x":4,"y":3}]],
+        "objects_line_of_sight":[[{"x":2,"y":2},{"x":3,"y":2}]],
+        "portals":[{"position":{"x":2.5,"y":3},"bounds":[{"x":2,"y":3},{"x":3,"y":3}],"closed":false}],
+        "lights":[{"position":{"x":3.5,"y":2.5},"range":8,"intensity":1}],"image":"iVBORw0KGgphYmM="})";
+    const auto vtt = dnd::parseUniversalVtt(file);
+    CHECK(vtt && vtt->offsetX == 25 && vtt->walls.size() == 3);
+    CHECK(vtt->walls[0].x1 == 1 && vtt->walls[0].x2 == 4 && vtt->walls[1].y2 == 3 && vtt->walls[2].x1 == 2);
+    CHECK(vtt->doors.size() == 1 && vtt->doors[0].x1 == 2 && vtt->doors[0].x2 == 3 && vtt->doors[0].open);
+    CHECK(vtt->lights.size() == 1 && vtt->lights[0].x == 3.5 && vtt->lights[0].bright == 20 &&
+          vtt->lights[0].dim == 20);
+    // Exported and read back: the same walls, doors and lights, and the grid.
+    dnd::BattleMap m;
+    m.cell = 100;
+    m.offsetX = 25;
+    m.offsetY = 40;
+    m.walls = {{0, 0, 3, 0}};
+    m.doors = {{1, 2, 2, 2, false, true, true}};
+    m.lights = {{1.5, 1.5, "Torch", 20, 20, true}, {4.5, 4.5, "Candle", 5, 5, false}};
+    const auto back =
+        dnd::parseUniversalVtt(dnd::universalVttJson(m, 1000, 800, std::string("\x89PNG\r\n\x1a\nabc", 11)));
+    CHECK(back && back->cell == 100 && back->offsetX == 25 && back->offsetY == 40 && back->extension == "png");
+    CHECK(back->walls.size() == 1 && std::abs(back->walls[0].x2 - 3) < 1e-9 && std::abs(back->walls[0].y1) < 1e-9);
+    CHECK(back->doors.size() == 1 && !back->doors[0].open && std::abs(back->doors[0].x2 - 2) < 1e-9);
+    CHECK(back->lights.size() == 1 && back->lights[0].bright + back->lights[0].dim == 40); // the unlit candle stays out
+}
+
 TEST(battle_map_fog) {
     dnd::BattleMap m;
     m.image = "x.png";

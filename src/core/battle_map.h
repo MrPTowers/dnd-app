@@ -93,17 +93,24 @@ int gridDistanceFeet(int col1, int row1, int col2, int row2, bool alternateDiago
 // The cell size from a drag across `cells` cells (the larger of the two directions), at least 4 px.
 double cellFromDrag(double dx, double dy, int cells);
 
-// A Universal VTT map (.dd2vtt from Dungeondraft, .uvtt): its picture and where its grid lies (#335). Walls,
-// doors and lights are left for when the battle map has dynamic lighting.
+// A Universal VTT map (.dd2vtt from Dungeondraft and Ink and Torch, .uvtt): its picture, where its grid lies (#335),
+// and its walls, doors and lights (#502), in the battle map's grid squares.
 struct UniversalVttMap {
     std::string image;     // the picture's bytes
     std::string extension; // "png", "webp" or "jpg", from the bytes
     double cell = 0;       // pixels per grid cell
     double offsetX = 0, offsetY = 0;
     int cols = 0, rows = 0;
+    std::vector<MapWall> walls; // line_of_sight and objects_line_of_sight, a wall per segment
+    std::vector<MapDoor> doors; // portals
+    std::vector<MapLight> lights;
 };
 bool isUniversalVttFile(const std::string& path); // by extension: .dd2vtt, .uvtt, .df2vtt
 std::optional<UniversalVttMap> parseUniversalVtt(const std::string& json, std::string* error = nullptr);
+// A battle map as a Universal VTT file (format 0.3, as Dungeondraft writes it): the picture (`imageBytes`, a PNG, WebP
+// or JPEG of `width` x `height` pixels), the grid, walls, doors and lights (#502). A secret door goes out as a plain
+// closed door: other VTTs have no secret doors in the format.
+std::string universalVttJson(const BattleMap& map, int width, int height, const std::string& imageBytes);
 // Reads a Universal VTT file, writes its picture to `imagesDir`/<name>.<extension> and returns the map with the
 // grid set (no tokens yet).
 std::optional<BattleMap> importUniversalVtt(const std::string& file, const std::string& imagesDir,
