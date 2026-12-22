@@ -11,17 +11,20 @@
 
 namespace dnd {
 
-enum class HealthKind { Template, MissingTag, BrokenLink, SameName, TemplateText };
-inline constexpr int kHealthKindCount = 5;
+enum class HealthKind { Template, MissingTag, BrokenLink, SameName, TemplateText, TagIndex };
+inline constexpr int kHealthKindCount = 6;
 
 struct HealthIssue {
     HealthKind kind = HealthKind::Template;
     std::string path;                 // the note
     std::string templatePath;         // Template / MissingTag: the template it should match
-    std::vector<std::string> missing; // Template: "property: x" / "section: x"; BrokenLink: the targets
+    std::vector<std::string> missing; // Template: "property: x" / "section: x"; BrokenLink: the targets;
+                                      // TagIndex: the tags Tags.md doesn't list yet
     std::vector<std::string> others;  // SameName: the other notes' paths
     std::string tag;                  // MissingTag: the tag to add
-    bool fixable() const { return kind == HealthKind::Template || kind == HealthKind::MissingTag; }
+    bool fixable() const {
+        return kind == HealthKind::Template || kind == HealthKind::MissingTag || kind == HealthKind::TagIndex;
+    }
 };
 
 // Everything the check finds, by note path within each kind. Notes in Templates folders and in the app's own

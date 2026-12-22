@@ -782,6 +782,7 @@ void RenderUI() {
         Toast("Couldn't open data/list.txt", ToastKind::Error);
     }
     DrawProblemReportWindow();
+    KeepTagIndexCounts();
     DrawToasts();
     AutosaveTick();
     recordPlace(app);

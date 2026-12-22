@@ -2,6 +2,7 @@
 
 #include "core/markdown_table.h"
 #include "core/note.h"
+#include "core/tag_index.h"
 #include "core/text.h"
 
 #include <algorithm>
@@ -79,6 +80,7 @@ const char* healthKindName(HealthKind kind) {
     case HealthKind::BrokenLink: return "Broken links";
     case HealthKind::SameName: return "Notes with the same name";
     case HealthKind::TemplateText: return "Template text left in a note";
+    case HealthKind::TagIndex: return "Tags missing from the tag index";
     }
     return "";
 }
@@ -171,6 +173,13 @@ std::vector<HealthIssue> checkVaultHealth(const VaultIndex& vault) {
                 if (o != p) issue.others.push_back(o);
             out.push_back(std::move(issue));
         }
+    }
+    // Tags.md (#526): the tags it doesn't list yet (all of them when there's no index).
+    {
+        const VaultTags tags = collectVaultTags(vault);
+        const std::string index = vault.text(kTagIndexPath).value_or("");
+        if (auto missing = tagsMissingFromIndex(index, tags); !missing.empty())
+            out.push_back({HealthKind::TagIndex, kTagIndexPath, "", std::move(missing), {}, ""});
     }
     std::stable_sort(out.begin(), out.end(), [](const HealthIssue& a, const HealthIssue& b) {
         return a.kind != b.kind ? a.kind < b.kind : a.path < b.path;

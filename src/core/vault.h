@@ -29,10 +29,11 @@ struct WikiLink {
 std::vector<WikiLink> parseWikiLinks(const std::string& markdown);
 
 struct VaultNote {
-    std::string path;   // relative to the vault, '/' separators, e.g. "Sagar/Characters/NPCs/Medire.md"
-    std::string title;  // file name without .md
-    std::string folder; // relative folder ("" for the vault root)
-    std::vector<std::string> tags;
+    std::string path;              // relative to the vault, '/' separators, e.g. "Sagar/Characters/NPCs/Medire.md"
+    std::string title;             // file name without .md
+    std::string folder;            // relative folder ("" for the vault root)
+    std::vector<std::string> tags; // the tags property's tags first, then #tags from the text
+    int propertyTags = 0;          // how many of `tags` came from the tags property (#526)
     std::vector<std::string> aliases;
     std::vector<WikiLink> links;
     FileStamp stamp;

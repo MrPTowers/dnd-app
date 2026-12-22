@@ -84,6 +84,7 @@ add_library(dnd_core STATIC
     src/core/calendar.cpp
     src/core/calendar_agenda.cpp
     src/core/vault_health.cpp
+    src/core/tag_index.cpp
     src/core/settlements.cpp
     src/core/reports.cpp
     src/core/own_background.cpp
@@ -455,6 +456,7 @@ if(DND_BUILD_TESTS)
         tests/test_calendar.cpp
         tests/test_calendar_agenda.cpp
     tests/test_vault_health.cpp
+    tests/test_tag_index.cpp
     tests/test_settlements.cpp
     tests/test_reports.cpp
         tests/test_own_background.cpp

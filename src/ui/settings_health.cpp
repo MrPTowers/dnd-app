@@ -4,6 +4,7 @@
 #include "core/campaign.h"
 #include "core/clock.h"
 #include "core/storage.h"
+#include "core/tag_index.h"
 #include "core/vault_health.h"
 #include "ui/fonts.h"
 #include "ui/theme.h"
@@ -42,6 +43,22 @@ void runCheck(HealthState& s) {
 // Backs the note up in the hidden backups folder, then writes the fix. False (with a toast) on failure.
 bool fixIssue(const dnd::HealthIssue& issue) {
     const dnd::VaultIndex& vault = vaultStore().index();
+    if (issue.kind == dnd::HealthKind::TagIndex) { // Tags.md gets the new tags, a suggested meaning each
+        const std::string existing = vault.text(dnd::kTagIndexPath).value_or("");
+        const std::string fixed = dnd::tagIndexText(existing, dnd::collectVaultTags(vault), true);
+        std::string error;
+        if (!existing.empty() && !dnd::writeFileAtomic(vault.absolutePath(std::string(dnd::kVaultBackupFolder) +
+                                                                          "/Health/Tags (" + dnd::todayDate() + ").md"),
+                                                       existing, &error)) {
+            Toast("Couldn't back up Tags.md: " + error, ToastKind::Error);
+            return false;
+        }
+        if (!dnd::writeFileAtomic(vault.absolutePath(dnd::kTagIndexPath), fixed, &error)) {
+            Toast("Couldn't write Tags.md: " + error, ToastKind::Error);
+            return false;
+        }
+        return true;
+    }
     const auto text = vault.text(issue.path);
     const auto tpl = vault.text(issue.templatePath);
     if (!text || !tpl) return false;
@@ -84,6 +101,9 @@ std::string detail(const dnd::HealthIssue& i) {
         join(i.others);
         break;
     case dnd::HealthKind::TemplateText: join(i.missing); break;
+    case dnd::HealthKind::TagIndex:
+        for (const auto& m : i.missing) out += (out.empty() ? "#" : ", #") + m;
+        break;
     }
     return out;
 }
@@ -102,10 +122,31 @@ const char* hint(dnd::HealthKind kind) {
                "Obsidian (it updates the links).";
     case dnd::HealthKind::TemplateText:
         return "Template fields that were never filled in, e.g. a note made with the template plugin turned off.";
+    case dnd::HealthKind::TagIndex:
+        return "Tags that Tags.md, the vault's list of tags and what they mean, doesn't have yet. Fix adds them with "
+               "a suggested meaning (or makes Tags.md at the vault's top); your meanings are never changed.";
     }
     return "";
 }
 } // namespace
+
+void KeepTagIndexCounts() {
+    // Tags.md's note counts follow the vault (#526): once per vault change, never adding tags (Vault health does).
+    static int seen = -1;
+    VaultStore& store = vaultStore();
+    if (!store.ready() || store.busy()) return;
+    const dnd::VaultIndex& vault = store.index();
+    if (vault.generation() == seen) return;
+    seen = vault.generation();
+    if (!vault.find(dnd::kTagIndexPath)) return;
+    const auto existing = vault.text(dnd::kTagIndexPath);
+    if (!existing || existing->find("**Notes:**") == std::string::npos) return; // not one the app wrote
+    const std::string updated = dnd::tagIndexText(*existing, dnd::collectVaultTags(vault), false);
+    if (updated != *existing) {
+        dnd::writeFileAtomic(vault.absolutePath(dnd::kTagIndexPath), updated, nullptr);
+        store.refreshSoon();
+    }
+}
 
 void DrawVaultHealth(ToolContext& ctx) {
     HealthState& s = state();
