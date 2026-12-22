@@ -2,7 +2,7 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
-## 1.0.0-rc.9 - unreleased
+## 1.0.0-rc.9 - 2026-12-22
 
 - **Notes brought up to the new templates (#525).** A typed note can be reshaped to its type's improved template: missing properties and tags added, the Quick reference callout under the title, `##` headings, leftover placeholders dropped, missing sections added in the template's order. The note's own text and its own sections stay.
   - **Filled properties:** only where the vault answers clearly; the rest stays empty.
