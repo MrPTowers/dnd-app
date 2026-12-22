@@ -249,7 +249,6 @@ void OpenProblemReport(const std::string& view); // captures the window, then op
 void DrawProblemReportWindow();                  // once a frame, by the shell
 int ProblemReportCount();
 int NewProblemReportCount(); // not seen on the Reports page yet (the sidebar's badge)
-void DrawProblemReports();   // the Settings card: a count and a way to the Reports page
 void DrawReportsPage(ToolContext& ctx);
 void DrawHomebrewSettings(ToolContext& ctx);
 

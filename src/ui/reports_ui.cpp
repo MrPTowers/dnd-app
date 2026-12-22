@@ -343,14 +343,4 @@ void DrawReportsPage(ToolContext&) {
     }
 }
 
-void DrawProblemReports() {
-    const int fresh = NewProblemReportCount(), all = ProblemReportCount();
-    ui::WrapText(palette().textMuted,
-                 all ? std::to_string(all) + (all == 1 ? " report" : " reports") +
-                           (fresh ? ", " + std::to_string(fresh) + " new." : ".") +
-                           " They're on the Reports page, where each can become a GitHub issue."
-                     : "No reports. They're listed on the Reports page, where each can become a GitHub issue.");
-    if (ui::Button(ICON_FA_BUG "  Open Reports")) RequestPage("reports");
-}
-
 } // namespace MyApp

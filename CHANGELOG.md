@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.0-rc.9 - unreleased
+
+- **Settings is shorter (#521).** The Homebrew and Problem reports cards are gone from Settings. They only linked to the Homebrew and Reports pages, which stay in the sidebar as before, with the report badge and the "Report a problem" command unchanged.
+
 ## 1.0.0-rc.8 - 2026-12-21
 
 - **Furniture mode (#520).** The Walls tool on a generated map has a **Furniture** mode next to Rooms. It works on the Maps page, and on the Encounter page too, like the other wall modes.
