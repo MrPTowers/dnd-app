@@ -1607,6 +1607,67 @@ bool generatedCellBlocked(const GeneratedMap& m, int x, int y) {
     });
 }
 
+namespace {
+// Whether a box (in squares) lies on open ground inside the map.
+bool boxOpen(const GeneratedMap& m, double x, double y, double w, double h) {
+    for (int yy = static_cast<int>(std::floor(y + 0.01)); yy < std::ceil(y + h - 0.01); ++yy)
+        for (int xx = static_cast<int>(std::floor(x + 0.01)); xx < std::ceil(x + w - 0.01); ++xx)
+            if (!inside(m, xx, yy) || !walkable(m, xx, yy)) return false;
+    return true;
+}
+} // namespace
+
+int generatedPropAt(const GeneratedMap& m, double x, double y) {
+    for (int i = static_cast<int>(m.props.size()) - 1; i >= 0; --i) {
+        const GenProp& p = m.props[static_cast<std::size_t>(i)];
+        if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) return i;
+    }
+    return -1;
+}
+
+int placeGeneratedProp(GeneratedMap& m, const std::string& kind, int x, int y, int rot) {
+    const FurnitureKind* k = furnitureKind(kind);
+    if (!k) return -1;
+    rot &= 3;
+    const int w = rot % 2 ? k->h : k->w, h = rot % 2 ? k->w : k->h;
+    if (!boxOpen(m, x, y, w, h)) return -1;
+    constexpr double kInset = 0.04;
+    m.props.push_back({kind, x + kInset, y + kInset, w - 2 * kInset, h - 2 * kInset, k->blocksMove, rot});
+    setDefaultEffects(m.props.back());
+    rebuildWalls(m);
+    return static_cast<int>(m.props.size()) - 1;
+}
+
+bool moveGeneratedProp(GeneratedMap& m, int i, int dx, int dy) {
+    if (i < 0 || i >= static_cast<int>(m.props.size())) return false;
+    GenProp& p = m.props[static_cast<std::size_t>(i)];
+    if ((dx == 0 && dy == 0) || !boxOpen(m, p.x + dx, p.y + dy, p.w, p.h)) return false;
+    p.x += dx;
+    p.y += dy;
+    rebuildWalls(m);
+    return true;
+}
+
+bool turnGeneratedProp(GeneratedMap& m, int i) {
+    if (i < 0 || i >= static_cast<int>(m.props.size())) return false;
+    GenProp& p = m.props[static_cast<std::size_t>(i)];
+    // About the top-left square: the box's inset kept, its sides swapped.
+    const double inset = p.x - std::floor(p.x);
+    const double w = p.h + 2 * inset, h = p.w + 2 * inset;
+    if (!boxOpen(m, std::floor(p.x), std::floor(p.y), w, h)) return false;
+    std::swap(p.w, p.h);
+    p.rot = (p.rot + 1) & 3;
+    rebuildWalls(m);
+    return true;
+}
+
+bool deleteGeneratedProp(GeneratedMap& m, int i) {
+    if (i < 0 || i >= static_cast<int>(m.props.size())) return false;
+    m.props.erase(m.props.begin() + i);
+    rebuildWalls(m);
+    return true;
+}
+
 // Editing (#508) ---------------------------------------------------------------------------------------------------
 
 int generatedRoomAt(const GeneratedMap& m, int x, int y) {

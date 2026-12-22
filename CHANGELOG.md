@@ -4,7 +4,13 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 1.0.0-rc.8 - 2026-12-21
 
-- **Furniture has effects in play (#519).** Each piece can block movement, block sight and be difficult terrain. Each kind has defaults: a bookshelf, wardrobe, oven, forge, stalagmite or cargo stack blocks both; a table, bed, chest or throne blocks movement only; sacks, hay, bones, webs, mushrooms and puddles are difficult terrain. Switching a piece's effects by hand comes with the Furniture mode.
+- **Furniture mode (#520).** The Walls tool on a generated map has a **Furniture** mode next to Rooms. It works on the Maps page, and on the Encounter page too, like the other wall modes.
+  - **Placing:** pick a piece from the palette, a list of all 53 sorted by name with a search box, each with its size in squares. Click open ground to place it, with its kind's effects. An outline shows where it will go.
+  - **Turning:** **Turn** (or R) gives a quarter turn clockwise, to the picked piece or to the next one placed.
+  - **Moving:** click a piece to pick it (its name shows on hover) and drag it to move it by whole squares, onto open ground only.
+  - **Effects:** **Delete** (or the Delete key) removes the picked piece. Its three switches (Blocks movement, Blocks sight, Difficult terrain) change its effects.
+  - **Redraw:** each change redraws the map's picture and its sight walls at once.
+- **Furniture has effects in play (#519).** Each piece can block movement, block sight and be difficult terrain. Each kind has defaults: a bookshelf, wardrobe, oven, forge, stalagmite or cargo stack blocks both; a table, bed, chest or throne blocks movement only; sacks, hay, bones, webs, mushrooms and puddles are difficult terrain. Each piece's effects can be switched by hand in the Furniture mode.
   - **Sight:** only pieces that block sight get walls for line of sight. Before, every blocking piece did, so a table hid what was behind it.
   - **Movement:** a player can't drop their token on a piece that blocks movement (the token stays where it was). The DM can still move any token anywhere. Monsters added from the room key never land on one.
   - **Difficult terrain:** a light gold hatch on the DM's map, never on the picture players see.
