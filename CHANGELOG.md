@@ -4,6 +4,18 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 1.0.0-rc.8 - 2026-12-21
 
+- **Rooms are furnished by what they are for (#518).** Each room of a generated map gets a role from its map type, and the role picks its furniture and its name.
+  - **Dungeons and castles:** guard post, armory, barracks, library, throne room, prison, torture chamber, treasury, kitchen, storeroom and forge. A castle's gatehouse is a guard post, and its towers and keep rooms take roles too.
+  - **Temples and crypts:** shrine (the nave and sanctum too), ossuary, vestry, scriptorium, ritual chamber and tomb (crypts).
+  - **Taverns:** common room (the bar and hearth stay, plus tables, benches, chairs and kegs), kitchen, cellar, bedrooms (the small rooms), bathhouse, stables and private dining.
+  - **Caves:** lair, nest, mushroom grove, campsite, crystal cavern and den.
+  - **Ships:** cabin, galley, hold and gun deck. **Camps:** tents with bedrolls.
+  - **Sewers:** junction, smugglers' cache and rat nest. **Mines:** ore store, tool store, forge and bunkroom.
+  - **Placement:** some pieces stand with their backs to a wall, turned to face the room (beds, shelves, thrones, ovens). Some stand in the middle, away from the walls (tables, rugs, ritual circles), and the rest anywhere free. Pieces that block movement never sit in a doorway or a room's way in, and never cut a room in two. The cells beside a room's number stay clear.
+  - **Density:** the Generate dialog has a **Furniture** choice: Sparse, Furnished (the default) or Cluttered. Bigger rooms get more. The choice is kept with the map.
+  - **Key lines:** a room's key line now starts with one or two of its notable pieces ("A throne and a rug.", "Four bunks and two chests."), then monsters, a trap or treasure as before.
+  - **Rerolling a room:** it gets a new role, with its name and furniture.
+  - **Older maps:** they keep their furniture until a room is rerolled.
 - **Furniture for generated maps: 53 kinds, drawn in detail (#517).** The generator has a catalog of furniture, each piece with a size, a turn (0, 90, 180 or 270 degrees) and default effects in play. Every piece is drawn in both looks: lines on parchment for ink, colors with lit edges and dark rims for painted.
   - **Rooms and halls:** tables (long and round, with stools), chairs, stools, benches, desks with papers and an inkwell, bookshelves with spines of every color, piles of books, lecterns, wardrobes, beds, bunks, bedrolls, hammocks, rugs, chests, thrones and candelabra.
   - **Kitchens, stores and workshops:** ovens, cauldrons, shelves of jars, kegs, sacks, workbenches, anvils, forges, bathtubs, troughs and hay.
@@ -12,7 +24,6 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
   - **Caves and the wild:** mushrooms, nests with eggs, stalagmites, crystals, webs, puddles, logs and stumps.
   - **Ships and mines:** cannons, cargo, mine carts and coils of rope.
   - **Older maps:** existing beds and tables are drawn the new way, turned to fit their spot.
-  - **Next:** placing these pieces by room role comes with the rest of the furniture epic (#516).
 
 ## 1.0.0-rc.7 - 2026-12-21
 

@@ -962,9 +962,13 @@ void drawGenerateDialog(MapViewState& s) {
     ImGui::SameLine();
     if (ui::Button(ICON_FA_DICE "  Reroll")) s.gen.seed = freshSeed();
     ui::Tooltip("A new seed: the same seed, type and size always make the same map");
+    ImGui::TextColored(p.textMuted, "Furniture");
+    static const char* const kDensity[] = {"Sparse", "Furnished", "Cluttered"};
+    ui::SegmentedControl("##gendensity", kDensity, 3, &s.gen.density, -FLT_MIN);
+    ui::Tooltip("How much furniture each room gets, by what the room is for (a library's shelves, a barracks' bunks)");
     const std::string key = std::to_string(static_cast<int>(s.gen.type)) + "|" + std::to_string(s.gen.seed) + "|" +
                             std::to_string(s.gen.width) + "x" + std::to_string(s.gen.height) + "|" +
-                            std::to_string(s.gen.rooms);
+                            std::to_string(s.gen.rooms) + "|" + std::to_string(s.gen.density);
     if (key != s.genKey) {
         s.genKey = key;
         s.genPreview = dnd::generateMap(s.gen);

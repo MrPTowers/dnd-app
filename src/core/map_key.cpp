@@ -1,7 +1,11 @@
 #include "core/map_key.h"
 
+#include "core/map_furniture.h"
+
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <map>
 
 namespace dnd {
 
@@ -101,6 +105,58 @@ int keyXpPerCharacter(int level) {
     return kXp[std::clamp(level, 1, 20) - 1];
 }
 
+namespace {
+
+// "a throne", "three bunks", "sacks": a piece of furniture for a key line (#518).
+std::string pieceWords(const std::string& kind, int count) {
+    static const std::map<std::string, std::string> kOld = {
+        {"altar", "Altar"}, {"statue", "Statue"}, {"sarcophagus", "Sarcophagus"},
+        {"bar", "Bar"},     {"hearth", "Hearth"}, {"well", "Well"}};
+    std::string name;
+    if (const FurnitureKind* k = furnitureKind(kind))
+        name = k->name;
+    else if (const auto it = kOld.find(kind); it != kOld.end())
+        name = it->second;
+    else
+        return "";
+    for (auto& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    const bool mass = name.back() == 's' || name == "hay" || name == "cargo";
+    if (mass) return name;
+    if (count == 1) return (std::string("aeiou").find(name[0]) != std::string::npos ? "an " : "a ") + name;
+    static const char* const kNumbers[] = {"", "one", "two", "three", "four", "five", "six", "seven", "eight"};
+    std::string plural = name, tail;
+    if (const auto of = plural.find(" of "); of != std::string::npos) { // "piles of books"
+        tail = plural.substr(of);
+        plural = plural.substr(0, of);
+    }
+    const bool es = plural.size() > 2 && (plural.compare(plural.size() - 2, 2, "ch") == 0 ||
+                                          plural.compare(plural.size() - 2, 2, "sh") == 0);
+    plural += es ? "es" : "s";
+    return std::string(count <= 8 ? kNumbers[count] : std::to_string(count).c_str()) + " " + plural + tail;
+}
+
+// The one or two pieces that tell what a room is: the first kinds placed in it (a role places its defining piece
+// first), with how many there are.
+std::string notablePieces(const GeneratedMap& m, int number) {
+    std::vector<std::pair<std::string, int>> kinds;
+    for (const auto& p : m.props) {
+        if (m.regionAt(static_cast<int>(p.x + p.w / 2), static_cast<int>(p.y + p.h / 2)) != number) continue;
+        if (pieceWords(p.kind, 1).empty()) continue;
+        const auto it = std::find_if(kinds.begin(), kinds.end(), [&](const auto& k) { return k.first == p.kind; });
+        if (it == kinds.end())
+            kinds.emplace_back(p.kind, 1);
+        else
+            ++it->second;
+    }
+    if (kinds.empty()) return "";
+    std::string text = pieceWords(kinds[0].first, kinds[0].second);
+    if (kinds.size() > 1) text += " and " + pieceWords(kinds[1].first, kinds[1].second);
+    text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
+    return text + ".";
+}
+
+} // namespace
+
 void generateRoomKey(GeneratedMap& m, int number, int partyLevel, int partySize,
                      const std::vector<KeyCandidate>& bestiary, std::uint32_t seed) {
     if (number < 1 || number > static_cast<int>(m.rooms.size())) return;
@@ -108,6 +164,7 @@ void generateRoomKey(GeneratedMap& m, int number, int partyLevel, int partySize,
     KeyRng rng(seed * 31u + static_cast<std::uint32_t>(number) * 7919u);
     const int level = std::clamp(partyLevel, 1, 20);
     std::string text = rng.pick(features(m));
+    if (const std::string pieces = notablePieces(m, number); !pieces.empty()) text = pieces;
     room.monsters.clear();
     const double roll = rng.unit();
     const bool quiet = number == 1;

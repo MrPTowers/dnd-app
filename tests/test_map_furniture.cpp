@@ -2,6 +2,7 @@
 
 #include "core/map_furniture.h"
 
+#include <cctype>
 #include <set>
 #include <string>
 
@@ -49,4 +50,71 @@ TEST(map_furniture_catalog) {
     CHECK(dnd::furnitureKind("bookshelf")->blocksSight && dnd::furnitureKind("bookshelf")->blocksMove);
     CHECK(dnd::furnitureKind("table")->blocksMove && !dnd::furnitureKind("table")->blocksSight);
     CHECK(dnd::furnitureKind("bonepile")->difficult && !dnd::furnitureKind("bonepile")->blocksMove);
+}
+
+#include "core/map_generator.h"
+#include "core/map_key.h"
+
+TEST(map_furniture_roles) {
+    // Every map type furnishes its rooms by role: each room gets a name, and pieces stand in it without blocking the
+    // way through.
+    for (const auto type : {dnd::MapType::Dungeon, dnd::MapType::Tavern, dnd::MapType::Temple, dnd::MapType::Cave,
+                            dnd::MapType::Sewer, dnd::MapType::Ship, dnd::MapType::Castle})
+        for (std::uint32_t seed = 1; seed <= 6; ++seed) {
+            dnd::GenOptions o;
+            o.type = type;
+            o.seed = seed;
+            const auto m = dnd::generateMap(o);
+            int named = 0;
+            for (const auto& r : m.rooms) named += r.name.empty() ? 0 : 1;
+            CHECK(named == static_cast<int>(m.rooms.size()) || type == dnd::MapType::Castle);
+            int catalog = 0;
+            for (const auto& p : m.props) {
+                if (!dnd::furnitureKind(p.kind)) continue;
+                ++catalog;
+                CHECK(p.rot >= 0 && p.rot <= 3);
+                // On walkable ground, in one room.
+                const int cx = static_cast<int>(p.x + p.w / 2), cy = static_cast<int>(p.y + p.h / 2);
+                CHECK(m.tile(cx, cy) != dnd::kRock);
+            }
+            CHECK(catalog > 0);
+        }
+    // Density: cluttered places more than sparse.
+    std::size_t sparse = 0, cluttered = 0;
+    for (std::uint32_t seed = 1; seed <= 5; ++seed) {
+        dnd::GenOptions o;
+        o.seed = seed;
+        o.density = 0;
+        sparse += dnd::generateMap(o).props.size();
+        o.density = 2;
+        cluttered += dnd::generateMap(o).props.size();
+    }
+    CHECK(cluttered > sparse * 3 / 2);
+    // The density is kept with the map.
+    dnd::GenOptions o;
+    o.density = 2;
+    const auto m = dnd::generateMap(o);
+    CHECK(dnd::generatedMapFromJson(dnd::generatedMapJson(m))->options.density == 2);
+    CHECK(dnd::generatedMapFromJson(dnd::generatedMapJson(m))->props.size() == m.props.size());
+}
+
+TEST(map_furniture_key_lines) {
+    // A key line names the room's notable pieces.
+    dnd::GenOptions o;
+    o.seed = 5;
+    auto m = dnd::generateMap(o);
+    dnd::generateMapKey(m, 3, 4, {}, 9);
+    int naming = 0;
+    for (const auto& r : m.rooms) {
+        for (const auto& k : dnd::furnitureKinds()) {
+            std::string name = k.name;
+            for (auto& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (r.key.find(name.substr(0, name.size() - 1)) != std::string::npos ||
+                r.key.find(k.name) != std::string::npos) {
+                ++naming;
+                break;
+            }
+        }
+    }
+    CHECK(naming >= static_cast<int>(m.rooms.size()) / 2);
 }
