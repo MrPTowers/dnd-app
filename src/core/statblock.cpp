@@ -239,6 +239,14 @@ std::string applyTemplate(std::string text, const std::string& title, const std:
         const bool isDate = expr.find("tp.date.now") != std::string::npos;
         text.replace(open, expr.size(), isDate ? date : "");
     }
+    // The improved-template mark belongs to the template, not to the notes made from it.
+    if (text.find("dnd-toolbox-template") != std::string::npos) {
+        Note note = Note::parse(text);
+        if (note.has("dnd-toolbox-template")) {
+            note.remove("dnd-toolbox-template");
+            return note.serialize();
+        }
+    }
     return text;
 }
 

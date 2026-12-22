@@ -4,6 +4,19 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 1.0.0-rc.9 - unreleased
 
+- **Improved templates for every note type (#523).** God, Group, Nation, Landmass, Region, Settlement, Creature, Field, Technology and Session now have improved templates, like the NPC and PC ones.
+  - **Every template:** properties you can filter on in Obsidian, a Quick reference callout under the title, and `##` section headings. Group, Nation and Landmass used `#` before.
+  - **Cleanup:** leftover placeholders are dropped ("Nation name", ">Description of the flora", empty `[[]]` items, empty code blocks). Your template's own sections and scaffolds stay where they were.
+  - **God:** domains, alignment, symbol and status. Adds Holy places, Relations and Secrets.
+  - **Group:** type, leader, base, nation, status and campaign. Adds Allies & rivals and Secrets & hooks.
+  - **Nation:** government, ruler, capital, landmass, region and status. Adds Relations and Secrets & hooks.
+  - **Landmass:** climate and status. Its Settlements and Groups become their own sections, and Secrets & hooks is added.
+  - **Region:** landmass, terrain, climate and danger. Groups moves under Landmarks, and Encounters and Secrets & hooks are added.
+  - **Settlement:** adds ruler and status to its properties, plus a Rumors & hooks section.
+  - **Creature:** type, CR, habitat and a stat block link. Sections for Description, Behavior, Habitat, Lore and Encounters.
+  - **Field and Technology:** each gets its own tag (`field`, `technology`) besides `invention-lore`, so they can be told apart. Field has Discoveries and Practitioners; Technology has field, inventor, era, rarity and status.
+  - **Session:** campaign and location properties, with Recap, NPCs met, Loot and Next time around Live Notes. The app's recap fills the Recap section.
+  - **Template mark:** notes the app makes from an improved template no longer carry its `dnd-toolbox-template` mark.
 - **Settings is shorter (#521).** The Homebrew and Problem reports cards are gone from Settings. They only linked to the Homebrew and Reports pages, which stay in the sidebar as before, with the report badge and the "Report a problem" command unchanged.
 
 ## 1.0.0-rc.8 - 2026-12-21
