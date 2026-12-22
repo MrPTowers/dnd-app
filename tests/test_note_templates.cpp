@@ -3,8 +3,11 @@
 #include "core/recap.h"
 #include "core/sessions.h"
 #include "core/statblock.h"
+#include "core/vault.h"
 #include "test_framework.h"
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace dnd;
@@ -84,6 +87,10 @@ TEST(note_templates_placeholders) {
     CHECK(l.find("\nMap\n") == std::string::npos);
     CHECK(before(l, "## Map", "## Regions"));
     CHECK(l.find("## Settlements") != std::string::npos);
+    const std::string withMap = restructureNote(
+        *noteTemplateType("Landmass"), "---\ntags:\n  - landmass\n---\n# Tegenmar\n\n![[Tegenmar Map.jpg|800]]\n"
+                                       "\nThe big one.\n\n# Regions\n");
+    CHECK(before(withMap, "The big one.", "## Map\n\n![[Tegenmar Map.jpg|800]]\n\n## Regions"));
 
     const std::string tech = "---\ntags:\n  - invention-lore\n---\n# <% tp.file.title %>\n\n\n## Lore\n\n```\n```\n\n"
                              "## Discovery\n\n```\n```\n\n## Uses\n\n1.\n";
@@ -136,4 +143,46 @@ TEST(note_templates_restructure_note) {
     CHECK(before(out, "Pray at dawn.", "## Followers")); // Faith comes before Followers in the template
     CHECK(out.find("\n- \n") == std::string::npos);
     CHECK(restructureNote(*noteTemplateType("God"), out) == out);
+}
+
+TEST(note_templates_clear_fills) {
+    namespace fs = std::filesystem;
+    const std::string root = "test_note_template_fills";
+    fs::remove_all(root);
+    const auto write = [&root](const std::string& rel, const std::string& text) {
+        fs::create_directories(fs::path(root + "/" + rel).parent_path());
+        std::ofstream(root + "/" + rel) << text;
+    };
+    write("Places/Tegenmar/Tegenmar.md", "---\ntags:\n  - landmass\n---\n");
+    write("Places/Tegenmar/Regions/Orenia.md", "---\ntags:\n  - region\nlandmass:\n---\n");
+    write("Places/Tegenmar/Nations/Adria.md", "---\ntags:\n  - nation\n---\n");
+    write("Places/Tegenmar/Nations/Adria/Arcas.md", "---\ntags:\n  - settlement\nnation:\n---\n");
+    write("Places/Tegenmar/Nations/Adria/Fairfield.md", "---\ntags:\n  - settlement\nnation: Elsewhere\n---\n");
+    write("Groups/Guild.md", "---\ntags:\n  - group\n---\n## History\n[[Tegenmar]]\n## Locations\n1. [[Orenia]]\n"
+                             "2. [[Adria]]\n");
+    write("Groups/Loners.md", "---\ntags:\n  - group\n---\n## History\n[[Adria]]\n## Locations\n");
+    write("Tech/Fields/Magic.md", "---\ntags:\n  - field\n---\n");
+    write("Tech/Relay.md", "---\ntags:\n  - technology\n---\nBuilt with [[Orenia]] by [[Magic]] means.\n");
+    write("Sessions/2026-07-12.md", "---\ndate: {{date}}\ntags:\n  - dnd/session\n---\n");
+    write("Sessions/2026-07-26.md", "---\ndate: 2026-07-27\ntags:\n  - dnd/session\n---\n");
+    write("Sessions/Kickoff.md", "---\ndate:\ntags:\n  - dnd/session\n---\n");
+    VaultIndex vault;
+    CHECK(vault.open(root));
+    const auto fills = [&](const std::string& path, const char* type) {
+        return clearPropertyFills(vault, *vault.find(path), *noteTemplateType(type), *vault.text(path));
+    };
+    using Fills = std::vector<std::pair<std::string, std::string>>;
+    CHECK(fills("Places/Tegenmar/Regions/Orenia.md", "Region") == Fills({{"landmass", "[[Tegenmar]]"}}));
+    CHECK(fills("Places/Tegenmar/Nations/Adria.md", "Nation") == Fills({{"landmass", "[[Tegenmar]]"}}));
+    CHECK(fills("Places/Tegenmar/Nations/Adria/Arcas.md", "Settlement") == Fills({{"nation", "[[Adria]]"}}));
+    CHECK(fills("Places/Tegenmar/Nations/Adria/Fairfield.md", "Settlement").empty()); // already set: kept
+    CHECK(fills("Groups/Guild.md", "Group") == Fills({{"nation", "[[Adria]]"}}));     // under Locations only
+    CHECK(fills("Groups/Loners.md", "Group").empty());
+    CHECK(fills("Tech/Relay.md", "Technology") == Fills({{"field", "[[Magic]]"}}));
+    CHECK(fills("Sessions/2026-07-12.md", "Session") == Fills({{"date", "2026-07-12"}}));
+    CHECK(fills("Sessions/2026-07-26.md", "Session").empty()); // a real date stays
+    CHECK(fills("Sessions/Kickoff.md", "Session").empty());    // not named by a date
+    CHECK(fills("Tech/Fields/Magic.md", "God").empty());       // nothing to fill for other types
+    vault.close();
+    fs::remove_all(root);
 }

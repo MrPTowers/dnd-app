@@ -13,6 +13,9 @@
 
 namespace dnd {
 
+class VaultIndex;
+struct VaultNote;
+
 struct TemplateSection {
     int level = 2;
     std::string heading;
@@ -41,5 +44,14 @@ std::string improveNoteTemplate(const NoteTemplateType& type, const std::string&
 // The same reshaping for a note of that type (#525): properties, tags, callout, headings and sections, the
 // note's own text kept, no marker.
 std::string restructureNote(const NoteTemplateType& type, const std::string& noteText);
+
+// Properties of a note that the vault answers clearly (#525), for the ones still empty: a Region's or Nation's
+// landmass from the landmass folder it sits in, a Settlement's nation from its nation's folder, a Group's nation
+// from the first nation linked under Locations, a Technology's field from the first field it links (as links,
+// "[[Tegenmar]]"), and a session note's date from its name when the date is empty or template text ("{{date}}").
+// Nothing is guessed beyond that.
+std::vector<std::pair<std::string, std::string>> clearPropertyFills(const VaultIndex& vault, const VaultNote& note,
+                                                                    const NoteTemplateType& type,
+                                                                    const std::string& noteText);
 
 } // namespace dnd
