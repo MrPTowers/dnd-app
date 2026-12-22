@@ -29,6 +29,7 @@ struct GenOptions {
     MapType type = MapType::Dungeon;
     std::uint32_t seed = 1;
     int width = 35, height = 35, rooms = 12; // squares; clamped by generateMap
+    int density = 1;                         // furniture (#518): 0 sparse, 1 furnished, 2 cluttered
 };
 
 // What a cell is: rock is solid; the rest can be walked (water is shallow enough to wade, #506).

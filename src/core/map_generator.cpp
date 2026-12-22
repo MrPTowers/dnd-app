@@ -435,8 +435,9 @@ Links doorsThrough(GeneratedMap& m, Rng& rng, const std::vector<GenRoom>& rooms,
 
 bool cellFree(const GeneratedMap& m, int x, int y) {
     if (!walkable(m, x, y)) return false;
-    for (const auto& r : m.rooms)
-        if (static_cast<int>(std::floor(r.labelX)) == x && static_cast<int>(std::floor(r.labelY)) == y) return false;
+    for (const auto& r : m.rooms) // the room's number, and room on either side of it
+        if (std::abs(static_cast<int>(std::floor(r.labelX)) - x) <= 1 && static_cast<int>(std::floor(r.labelY)) == y)
+            return false;
     for (const auto& p : m.props)
         if (x + 1 > p.x && p.x + p.w > x && y + 1 > p.y && p.y + p.h > y) return false;
     // Not in a doorway's cells.
@@ -519,12 +520,350 @@ void furnishRooms(GeneratedMap& m, Rng& rng, double pillars) {
                                          {r.x + 1, r.y + r.h - 2},
                                          {r.x + r.w - 2, r.y + r.h - 2}})
                 addProp(m, "pillar", px, py, true, 0.2);
-        const int things = rng.range(0, 2);
-        for (int i = 0; i < things; ++i) {
-            static const char* const kinds[] = {"barrel", "crate", "rubble"};
-            addProp(m, kinds[rng.range(0, 2)], rng.range(r.x, r.x + r.w - 1), rng.range(r.y, r.y + r.h - 1), false);
+    }
+}
+
+// Room roles (#518) -------------------------------------------------------------------------------------------------
+// A role furnishes a room: pieces against its walls (their backs to the wall), in its middle, or anywhere, with
+// doorways and a way through kept clear.
+
+enum class Spot { Wall, Center, Any };
+struct Piece {
+    const char* kind;
+    Spot spot;
+    int min, max; // how many, furnished; sparse halves it, cluttered half again
+};
+struct Role {
+    const char* name;
+    std::vector<Piece> pieces;
+};
+
+const std::vector<Role>& rolesFor(const GeneratedMap& m) {
+    static const std::vector<Role> kDungeon = {
+        {"Guard post",
+         {{"table", Spot::Center, 1, 1},
+          {"stool", Spot::Any, 2, 3},
+          {"weaponrack", Spot::Wall, 0, 1},
+          {"keg", Spot::Any, 0, 1}}},
+        {"Armory",
+         {{"weaponrack", Spot::Wall, 2, 3},
+          {"armorstand", Spot::Wall, 1, 2},
+          {"chest", Spot::Any, 0, 1},
+          {"target", Spot::Any, 0, 1}}},
+        {"Barracks",
+         {{"bunk", Spot::Wall, 2, 5},
+          {"chest", Spot::Any, 1, 3},
+          {"table", Spot::Center, 0, 1},
+          {"stool", Spot::Any, 0, 2}}},
+        {"Library",
+         {{"bookshelf", Spot::Wall, 3, 6},
+          {"desk", Spot::Center, 0, 1},
+          {"lectern", Spot::Any, 0, 1},
+          {"bookpile", Spot::Any, 1, 2},
+          {"candelabra", Spot::Any, 0, 1}}},
+        {"Throne room",
+         {{"throne", Spot::Wall, 1, 1},
+          {"rug", Spot::Center, 1, 1},
+          {"candelabra", Spot::Any, 2, 2},
+          {"statue", Spot::Wall, 0, 2}}},
+        {"Prison",
+         {{"bars", Spot::Wall, 2, 4},
+          {"shackles", Spot::Wall, 1, 3},
+          {"hay", Spot::Any, 1, 1},
+          {"bonepile", Spot::Any, 0, 1}}},
+        {"Torture chamber",
+         {{"torturerack", Spot::Center, 1, 1},
+          {"shackles", Spot::Wall, 1, 2},
+          {"cage", Spot::Any, 0, 1},
+          {"cauldron", Spot::Any, 0, 1}}},
+        {"Treasury", {{"chest", Spot::Any, 3, 5}, {"sacks", Spot::Any, 1, 2}, {"candelabra", Spot::Any, 0, 1}}},
+        {"Kitchen",
+         {{"oven", Spot::Wall, 1, 1},
+          {"cauldron", Spot::Any, 1, 1},
+          {"table", Spot::Center, 1, 1},
+          {"shelf", Spot::Wall, 1, 2},
+          {"sacks", Spot::Any, 1, 2},
+          {"keg", Spot::Any, 0, 2}}},
+        {"Storeroom",
+         {{"crate", Spot::Any, 2, 4},
+          {"barrel", Spot::Any, 2, 3},
+          {"sacks", Spot::Any, 1, 3},
+          {"shelf", Spot::Wall, 0, 2}}},
+        {"Forge",
+         {{"forge", Spot::Wall, 1, 1},
+          {"anvil", Spot::Center, 1, 1},
+          {"workbench", Spot::Wall, 0, 1},
+          {"keg", Spot::Any, 0, 1}}},
+    };
+    static const std::vector<Role> kTemple = {
+        {"Shrine",
+         {{"altar", Spot::Wall, 1, 1},
+          {"candelabra", Spot::Any, 2, 2},
+          {"pew", Spot::Center, 1, 3},
+          {"font", Spot::Any, 0, 1}}},
+        {"Ossuary", {{"bonepile", Spot::Any, 3, 5}, {"coffin", Spot::Wall, 1, 2}}},
+        {"Vestry", {{"wardrobe", Spot::Wall, 1, 2}, {"chest", Spot::Any, 1, 1}, {"shelf", Spot::Wall, 0, 1}}},
+        {"Scriptorium",
+         {{"desk", Spot::Center, 1, 3},
+          {"bookshelf", Spot::Wall, 2, 3},
+          {"lectern", Spot::Any, 0, 1},
+          {"bookpile", Spot::Any, 1, 1}}},
+        {"Ritual chamber",
+         {{"ritualcircle", Spot::Center, 1, 1}, {"candelabra", Spot::Any, 0, 2}, {"bonepile", Spot::Any, 0, 1}}},
+        {"Tomb", {{"sarcophagus", Spot::Center, 1, 1}, {"coffin", Spot::Wall, 1, 3}, {"candelabra", Spot::Any, 0, 1}}},
+    };
+    static const std::vector<Role> kTavern = {
+        {"Common room",
+         {{"table", Spot::Center, 2, 4},
+          {"roundtable", Spot::Center, 0, 2},
+          {"bench", Spot::Wall, 1, 2},
+          {"chair", Spot::Any, 2, 4},
+          {"keg", Spot::Wall, 1, 2}}},
+        {"Kitchen",
+         {{"oven", Spot::Wall, 1, 1},
+          {"cauldron", Spot::Any, 1, 1},
+          {"table", Spot::Center, 1, 1},
+          {"shelf", Spot::Wall, 1, 2},
+          {"sacks", Spot::Any, 1, 2}}},
+        {"Cellar",
+         {{"keg", Spot::Wall, 2, 4},
+          {"barrel", Spot::Any, 1, 3},
+          {"crate", Spot::Any, 1, 2},
+          {"sacks", Spot::Any, 1, 1}}},
+        {"Bedroom",
+         {{"bed", Spot::Wall, 1, 2},
+          {"chest", Spot::Any, 1, 1},
+          {"wardrobe", Spot::Wall, 0, 1},
+          {"rug", Spot::Center, 0, 1},
+          {"chair", Spot::Any, 0, 1}}},
+        {"Bathhouse", {{"bathtub", Spot::Wall, 1, 2}, {"bench", Spot::Wall, 0, 1}, {"puddle", Spot::Any, 0, 1}}},
+        {"Stables", {{"hay", Spot::Any, 2, 4}, {"trough", Spot::Wall, 1, 2}}},
+        {"Private dining",
+         {{"table", Spot::Center, 1, 1},
+          {"chair", Spot::Any, 3, 4},
+          {"candelabra", Spot::Any, 1, 1},
+          {"rug", Spot::Center, 0, 1}}},
+    };
+    static const std::vector<Role> kCave = {
+        {"Lair", {{"bonepile", Spot::Any, 2, 4}, {"nest", Spot::Center, 0, 1}, {"chest", Spot::Any, 0, 1}}},
+        {"Nest", {{"nest", Spot::Center, 1, 2}, {"bonepile", Spot::Any, 1, 2}, {"webs", Spot::Any, 0, 2}}},
+        {"Mushroom grove", {{"mushrooms", Spot::Any, 3, 6}, {"puddle", Spot::Any, 0, 2}}},
+        {"Campsite", {{"bedroll", Spot::Any, 2, 3}, {"logs", Spot::Any, 0, 1}, {"sacks", Spot::Any, 1, 1}}},
+        {"Crystal cavern", {{"crystals", Spot::Any, 2, 5}, {"stalagmite", Spot::Any, 1, 2}}},
+        {"Den", {{"stalagmite", Spot::Any, 2, 3}, {"webs", Spot::Any, 1, 2}, {"puddle", Spot::Any, 0, 1}}},
+    };
+    static const std::vector<Role> kShip = {
+        {"Cabin", {{"hammock", Spot::Wall, 1, 2}, {"chest", Spot::Any, 1, 1}, {"desk", Spot::Center, 0, 1}}},
+        {"Galley",
+         {{"oven", Spot::Wall, 1, 1},
+          {"table", Spot::Center, 1, 1},
+          {"keg", Spot::Any, 1, 2},
+          {"sacks", Spot::Any, 1, 1}}},
+        {"Hold",
+         {{"cargo", Spot::Any, 1, 3},
+          {"keg", Spot::Any, 2, 3},
+          {"sacks", Spot::Any, 1, 2},
+          {"ropecoil", Spot::Any, 1, 1}}},
+        {"Gun deck", {{"cannon", Spot::Wall, 2, 4}, {"ropecoil", Spot::Any, 1, 1}, {"keg", Spot::Any, 0, 1}}},
+    };
+    static const std::vector<Role> kCamp = {
+        {"Tent", {{"bedroll", Spot::Any, 1, 2}, {"chest", Spot::Any, 0, 1}, {"sacks", Spot::Any, 0, 1}}},
+    };
+    static const std::vector<Role> kSewer = {
+        {"Junction", {{"puddle", Spot::Any, 2, 3}, {"bonepile", Spot::Any, 0, 1}}},
+        {"Smugglers' cache",
+         {{"crate", Spot::Any, 2, 3},
+          {"barrel", Spot::Any, 1, 2},
+          {"chest", Spot::Any, 1, 1},
+          {"sacks", Spot::Any, 1, 2}}},
+        {"Rat nest", {{"nest", Spot::Center, 1, 1}, {"bonepile", Spot::Any, 1, 2}, {"puddle", Spot::Any, 0, 1}}},
+    };
+    static const std::vector<Role> kMine = {
+        {"Ore store", {{"minecart", Spot::Any, 1, 2}, {"sacks", Spot::Any, 1, 2}, {"crate", Spot::Any, 1, 2}}},
+        {"Tool store", {{"workbench", Spot::Wall, 1, 1}, {"shelf", Spot::Wall, 1, 1}, {"ropecoil", Spot::Any, 1, 1}}},
+        {"Forge", {{"forge", Spot::Wall, 1, 1}, {"anvil", Spot::Center, 1, 1}, {"keg", Spot::Any, 0, 1}}},
+        {"Bunkroom", {{"bunk", Spot::Wall, 2, 4}, {"chest", Spot::Any, 1, 1}}},
+    };
+    switch (m.options.type) {
+    case MapType::Cave: return kCave;
+    case MapType::Tavern: return kTavern;
+    case MapType::Temple: return kTemple;
+    case MapType::Sewer: return m.variant == "mine" ? kMine : kSewer;
+    case MapType::Ship: return m.variant == "camp" ? kCamp : kShip;
+    case MapType::Forest: {
+        static const std::vector<Role> none;
+        return none;
+    }
+    default: return kDungeon;
+    }
+}
+
+// A room a generator already named keeps its name; some names furnish like a role.
+const Role* roleNamed(const std::vector<Role>& roles, const std::string& name) {
+    static const std::map<std::string, std::string> kAlias = {
+        {"Nave", "Shrine"}, {"Sanctum", "Shrine"}, {"Crypt", "Tomb"}, {"Gatehouse", "Guard post"}};
+    const auto alias = kAlias.find(name);
+    const std::string want = alias == kAlias.end() ? name : alias->second;
+    for (const auto& r : roles)
+        if (want == r.name) return &r;
+    return nullptr;
+}
+
+// The cells of room `number`: its region, or (caves, whose rooms are boxes over open ground) the open cells of its box.
+bool inRoom(const GeneratedMap& m, int number, int x, int y) {
+    const int region = m.regionAt(x, y);
+    if (region == number) return true;
+    if (region != 0 || !walkable(m, x, y)) return false;
+    const GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
+    return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h &&
+           m.regionAt(static_cast<int>(r.labelX), static_cast<int>(r.labelY)) == 0;
+}
+
+// Whether one can step from cell a to its neighbour b, as rebuildWalls will build the walls: through a door or an
+// opening, within one region, or between two cells of no room (open cave ground, corridors).
+bool canStep(const GeneratedMap& m, int ax, int ay, int bx, int by) {
+    if (!walkable(m, ax, ay) || !walkable(m, bx, by)) return false;
+    const int ra = m.regionAt(ax, ay), rb = m.regionAt(bx, by);
+    if (ra == rb || (ra <= 0 && rb <= 0)) return true;
+    const GenEdge e = edgeBetween(ax, ay, bx, by);
+    const auto covers = [&](double x1, double y1, double x2, double y2) {
+        if (e.y1 == e.y2) return y1 == y2 && y1 == e.y1 && std::min(x1, x2) <= e.x1 && std::max(x1, x2) >= e.x2;
+        return x1 == x2 && x1 == e.x1 && std::min(y1, y2) <= e.y1 && std::max(y1, y2) >= e.y2;
+    };
+    for (const auto& d : m.doors)
+        if (covers(d.x1, d.y1, d.x2, d.y2)) return true;
+    for (const auto& o : m.openings)
+        if (covers(o.x1, o.y1, o.x2, o.y2)) return true;
+    return false;
+}
+
+// Whether every free cell of the room can still be walked to from its doorways once (x, y, w, h) is blocked.
+bool staysOpen(const GeneratedMap& m, int number, int bx, int by, int bw, int bh) {
+    const GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
+    // Never on a way in: a cell next to open ground outside the room.
+    for (int y = by; y < by + bh; ++y)
+        for (int x = bx; x < bx + bw; ++x)
+            for (const auto& [dx, dy] : {std::pair<int, int>{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
+                if (!inRoom(m, number, x + dx, y + dy) && canStep(m, x, y, x + dx, y + dy)) return false;
+    const auto blocked = [&](int x, int y) {
+        if (x >= bx && x < bx + bw && y >= by && y < by + bh) return true;
+        for (const auto& p : m.props)
+            if (p.blocks && x + 0.5 > p.x && x + 0.5 < p.x + p.w && y + 0.5 > p.y && y + 0.5 < p.y + p.h) return true;
+        return false;
+    };
+    std::vector<std::pair<int, int>> open;
+    for (int y = r.y - 1; y <= r.y + r.h; ++y)
+        for (int x = r.x - 1; x <= r.x + r.w; ++x)
+            if (inRoom(m, number, x, y) && walkable(m, x, y) && !blocked(x, y)) open.emplace_back(x, y);
+    if (open.empty()) return false;
+    // From a cell next to the room's way in (a neighbour outside it), else any.
+    std::pair<int, int> start = open.front();
+    for (const auto& [x, y] : open)
+        for (const auto& [dx, dy] : {std::pair<int, int>{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
+            if (walkable(m, x + dx, y + dy) && !inRoom(m, number, x + dx, y + dy)) start = {x, y};
+    std::set<std::pair<int, int>> seen{start};
+    std::vector<std::pair<int, int>> todo{start};
+    while (!todo.empty()) {
+        const auto [x, y] = todo.back();
+        todo.pop_back();
+        for (const auto& [dx, dy] : {std::pair<int, int>{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            const std::pair<int, int> n{x + dx, y + dy};
+            if (inRoom(m, number, n.first, n.second) && walkable(m, n.first, n.second) && !blocked(n.first, n.second) &&
+                seen.insert(n).second)
+                todo.push_back(n);
         }
     }
+    return seen.size() == open.size();
+}
+
+// Puts one piece in the room: against a wall (its back to it), in the middle, or anywhere free.
+bool placePiece(GeneratedMap& m, Rng& rng, int number, const Piece& piece) {
+    const FurnitureKind* k = furnitureKind(piece.kind);
+    const int kw = k ? k->w : 1, kh = k ? k->h : 1;
+    const bool blocks = k ? k->blocksMove : (std::string(piece.kind) != "rubble");
+    const GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
+    struct Spot2 {
+        int x, y, w, h, rot;
+    };
+    std::vector<Spot2> spots;
+    const auto fits = [&](int x, int y, int w, int h) {
+        for (int yy = y; yy < y + h; ++yy)
+            for (int xx = x; xx < x + w; ++xx)
+                if (!inRoom(m, number, xx, yy) || !cellFree(m, xx, yy) || m.tile(xx, yy) == kWater) return false;
+        return true;
+    };
+    // A wall behind (x, y) seen from the room cell (fx, fy): outside the room and no way through.
+    const auto wallAt = [&](int x, int y, int fx, int fy) {
+        return !inRoom(m, number, x, y) && !canStep(m, fx, fy, x, y);
+    };
+    for (int y = r.y; y < r.y + r.h; ++y)
+        for (int x = r.x; x < r.x + r.w; ++x)
+            for (int rot = 0; rot < 4; ++rot) {
+                if (kw == kh && rot) break;
+                const int w = rot % 2 ? kh : kw, h = rot % 2 ? kw : kh;
+                if (!fits(x, y, w, h)) continue;
+                // Its back: rot 0 the top, 1 the right, 2 the bottom, 3 the left.
+                bool backToWall = true, nearWall = false;
+                for (int i = 0; i < (rot % 2 ? h : w); ++i) {
+                    const int bx = rot == 1 ? x + w : rot == 3 ? x - 1 : x + i;
+                    const int by = rot == 0 ? y - 1 : rot == 2 ? y + h : y + i;
+                    const int fx = rot == 1 ? x + w - 1 : rot == 3 ? x : x + i;
+                    const int fy = rot == 0 ? y : rot == 2 ? y + h - 1 : y + i;
+                    backToWall &= wallAt(bx, by, fx, fy);
+                }
+                for (int yy = y - 1; yy <= y + h; ++yy)
+                    for (int xx = x - 1; xx <= x + w; ++xx) nearWall |= !inRoom(m, number, xx, yy);
+                if (piece.spot == Spot::Wall && !backToWall) continue;
+                if (piece.spot == Spot::Center && nearWall) continue;
+                spots.push_back({x, y, w, h, piece.spot == Spot::Wall ? rot : (kw == kh ? 0 : rot % 2)});
+            }
+    while (!spots.empty()) {
+        const std::size_t i = static_cast<std::size_t>(rng.range(0, static_cast<int>(spots.size()) - 1));
+        const Spot2 s = spots[i];
+        spots.erase(spots.begin() + static_cast<std::ptrdiff_t>(i));
+        if (blocks && !staysOpen(m, number, s.x, s.y, s.w, s.h)) continue;
+        const double inset = k ? 0.04 : 0.15;
+        m.props.push_back({piece.kind, s.x + inset, s.y + inset, s.w - 2 * inset, s.h - 2 * inset, blocks, s.rot});
+        return true;
+    }
+    return false;
+}
+
+// Furnishes room `number` by a role: its own name's when it has one, else one of the map type's.
+void furnishRoom(GeneratedMap& m, Rng& rng, int number, std::vector<const Role*>& unused) {
+    const auto& roles = rolesFor(m);
+    if (roles.empty()) return;
+    GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
+    // A generator's plain names ("Keep", "Tower", "Chapel") take a role and its name; its own special rooms
+    // ("Narthex", "Campfire") stay as they are.
+    static const std::set<std::string> kPlain = {"Keep", "Tower", "Chapel", "Hall", "Room"};
+    if (kPlain.count(r.name)) r.name.clear();
+    const Role* role = r.name.empty() ? nullptr : roleNamed(roles, r.name);
+    if (!r.name.empty() && !role) return;
+    if (!role) {
+        if (unused.empty())
+            for (const auto& x : roles) unused.push_back(&x);
+        // The way in is a guard post where the type has one; otherwise any role left.
+        std::size_t pick = static_cast<std::size_t>(rng.range(0, static_cast<int>(unused.size()) - 1));
+        if (number == 1 && std::string(unused[0]->name) == "Guard post") pick = 0;
+        role = unused[pick];
+        unused.erase(unused.begin() + static_cast<std::ptrdiff_t>(pick));
+        r.name = role->name;
+    }
+    const double size = std::clamp(r.w * r.h / 30.0, 0.6, 2.0); // bigger rooms hold more
+    const double scale = (m.options.density <= 0 ? 0.5 : m.options.density >= 2 ? 1.6 : 1.0) * size;
+    for (const auto& piece : role->pieces) {
+        const int lo = static_cast<int>(std::round(piece.min * scale)),
+                  hi = static_cast<int>(std::round(piece.max * scale));
+        const int count = rng.range(piece.min > 0 ? std::max(1, lo) : lo, std::max(lo, hi));
+        for (int i = 0; i < count; ++i)
+            if (!placePiece(m, rng, number, piece)) break;
+    }
+}
+
+void furnishByRole(GeneratedMap& m, Rng& rng) {
+    std::vector<const Role*> unused;
+    for (int n = 1; n <= static_cast<int>(m.rooms.size()); ++n) furnishRoom(m, rng, n, unused);
 }
 
 // Dungeon --------------------------------------------------------------------------------------------------------
@@ -745,30 +1084,15 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
     wayOutDown(m, main.x + main.w / 2, main.y + main.h, kPath);
     std::vector<GenRoom> numbered = m.rooms;
     doorsThrough(m, rng, numbered, 0.25, 0.1);
-    // The bar along the common room's back wall, its hearth, tables.
+    // The bar along the common room's back wall and its hearth; the rest comes by role (#518).
     m.props.push_back({"bar", main.x + 1.0, main.y + 0.15, std::max(1.0, main.w - 2.0), 0.7, false});
     const int half = main.h / 2; // the hearth's square
     if (addProp(m, "hearth", main.x, main.y + half, false, 0.1))
         addLight(m, main.x + 0.5, main.y + half + 0.5, "Brazier", 10, 10);
-    for (int y = main.y + 2; y < main.y + main.h - 1; y += 2)
-        for (int x = main.x + 1; x < main.x + main.w - 1; x += 2)
-            if (rng.chance(0.6)) addProp(m, "table", x, y, false, 0.15);
+    // Small rooms are bedrooms; the rest get a role when furnished.
     for (std::size_t i = 1; i < m.rooms.size(); ++i) {
         const GenRoom& r = m.rooms[i];
-        if (r.w * r.h <= 16) {
-            m.rooms[i].name = "Bedroom";
-            addProp(m, "bed", r.x, r.y, false, 0.1, 1, 2);
-            addProp(m, "crate", r.x + r.w - 1, r.y, false);
-        } else if (rng.chance(0.5)) {
-            m.rooms[i].name = "Kitchen";
-            addProp(m, "table", r.x + r.w / 2, r.y + r.h / 2, false);
-            for (int k = 0; k < 3; ++k) addProp(m, "barrel", r.x + k, r.y, false, 0.2);
-        } else {
-            m.rooms[i].name = "Storeroom";
-            for (int k = 0; k < 4; ++k)
-                addProp(m, k % 2 ? "crate" : "barrel", rng.range(r.x, r.x + r.w - 1), rng.range(r.y, r.y + r.h - 1),
-                        false);
-        }
+        if (r.w * r.h <= 16) m.rooms[i].name = "Bedroom";
     }
     // Trees around it.
     for (int y = 0; y < m.height; ++y)
@@ -1017,8 +1341,6 @@ void generateMine(GeneratedMap& m, Rng& rng) {
                 m.props.push_back({"rail", x + 0.0, y + 0.35, 1.0, 0.3, false});
         }
     for (const auto& r : m.rooms) {
-        addProp(m, "crate", r.x + r.w - 1, r.y, false);
-        if (rng.chance(0.5)) addProp(m, "cart", r.x, r.y + r.h - 1, false);
         if (r.w >= 6 && r.h >= 6) addProp(m, "pillar", r.x + r.w / 2, r.y + 1, true, 0.25);
         if (rng.chance(0.3)) {
             addProp(m, "brazier", r.x, r.y, false, 0.25);
@@ -1128,7 +1450,6 @@ void generateCamp(GeneratedMap& m, Rng& rng) {
                 doorOut(m, r, dx > 0 ? 1 : -1, 0, true);
             else
                 doorOut(m, r, 0, dy > 0 ? 1 : -1, true);
-            addProp(m, "bed", r.x, r.y, false, 0.15, 1, 2);
         }
     }
     if (addProp(m, "fire", cx, cy - 1, false, 0.15)) addLight(m, cx + 0.5, cy - 0.5, "Campfire", 20, 20);
@@ -1196,6 +1517,8 @@ GeneratedMap generateMap(const GenOptions& options) {
             generateCamp(m, rng);
         break;
     }
+    Rng furnish(m.options.seed ^ 0x51u); // furniture by room role (#518), apart from the layout's numbers
+    furnishByRole(m, furnish);
     rebuildWalls(m);
     return m;
 }
@@ -1388,6 +1711,17 @@ bool rerollGeneratedRoom(GeneratedMap& m, int number, std::uint32_t seed) {
     if (rng.chance(0.3) && addProp(m, "brazier", r.x, r.y, false, 0.25))
         addLight(m, r.x + 0.5, r.y + 0.5, "Brazier", 10, 10);
     m.rooms = all;
+    // A new role (#518), other than the one it had, unless the room is one of the generator's own.
+    GenRoom& room = m.rooms[static_cast<std::size_t>(number - 1)];
+    const auto& roles = rolesFor(m);
+    const Role* old = roleNamed(roles, room.name);
+    std::vector<const Role*> unused;
+    if (old || room.name.empty()) {
+        room.name.clear();
+        for (const auto& role : roles)
+            if (&role != old) unused.push_back(&role);
+    }
+    furnishRoom(m, rng, number, unused);
     rebuildWalls(m);
     return true;
 }
@@ -1472,6 +1806,7 @@ std::string generatedMapJson(const GeneratedMap& m) {
     return json{{"type", mapTypeKey(m.options.type)},
                 {"seed", m.options.seed},
                 {"rooms", m.options.rooms},
+                {"density", m.options.density},
                 {"variant", m.variant},
                 {"look", m.look},
                 {"cells", cells},
@@ -1492,6 +1827,7 @@ std::optional<GeneratedMap> generatedMapFromJson(const std::string& text) {
     m.options.type = mapTypeFromKey(j.value("type", std::string())).value_or(MapType::Dungeon);
     m.options.seed = j.value("seed", 1u);
     m.options.rooms = j.value("rooms", 1);
+    m.options.density = std::clamp(j.value("density", 1), 0, 2);
     m.variant = j.value("variant", std::string());
     m.look = j.value("look", std::string("ink"));
     m.height = static_cast<int>(j["cells"].size());
