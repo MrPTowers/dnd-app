@@ -2,6 +2,7 @@
 
 #include "core/note.h"
 #include "core/text.h"
+#include "core/vault.h"
 
 #include <algorithm>
 #include <cctype>
@@ -285,6 +286,14 @@ std::string reshape(const NoteTemplateType& type, const std::string& text, bool 
         extra[anchor].push_back({p.level, p.heading, std::move(body)});
     }
 
+    // A landmass's map picture under the title belongs in its Map section.
+    if (type.type == "Landmass")
+        if (const int i = match("Map"); i >= 0 && matched[i].empty()) {
+            std::vector<std::string> rest;
+            for (auto& l : preamble) (trim(l).rfind("![[", 0) == 0 ? matched[i] : rest).push_back(l);
+            preamble = std::move(rest);
+        }
+
     std::string out;
     const auto addBlock = [&out](const std::string& block) {
         if (block.empty()) return;
@@ -331,6 +340,82 @@ std::string improveNoteTemplate(const NoteTemplateType& type, const std::string&
 
 std::string restructureNote(const NoteTemplateType& type, const std::string& noteText) {
     return reshape(type, noteText, false);
+}
+
+std::vector<std::pair<std::string, std::string>> clearPropertyFills(const VaultIndex& vault, const VaultNote& note,
+                                                                    const NoteTemplateType& type,
+                                                                    const std::string& noteText) {
+    const Note parsed = Note::parse(noteText);
+    const auto hasTag = [](const VaultNote& n, const char* tag) {
+        return std::any_of(n.tags.begin(), n.tags.end(),
+                           [tag](const std::string& t) { return equalsIgnoreCase(t, tag); });
+    };
+    const auto wants = [&](const std::string& key) {
+        return std::any_of(type.properties.begin(), type.properties.end(),
+                           [&](const auto& p) { return p.first == key; }) &&
+               trim(parsed.get(key, "")).empty();
+    };
+    // The note named like a folder (its index note): "Places/Tegenmar" -> "Places/Tegenmar/Tegenmar.md", or the
+    // note beside the folder ("Nations/Adria" -> "Nations/Adria.md").
+    const auto folderNote = [&vault](const std::string& folder) -> const VaultNote* {
+        const auto slash = folder.find_last_of('/');
+        const std::string name = slash == std::string::npos ? folder : folder.substr(slash + 1);
+        if (const auto* n = vault.find(folder + "/" + name + ".md")) return n;
+        return vault.find(folder + ".md");
+    };
+    // The nearest folder above the note whose note has `tag`.
+    const auto ancestor = [&](const char* tag) -> const VaultNote* {
+        std::string f = note.folder;
+        while (!f.empty()) {
+            if (const auto* n = folderNote(f); n && n != &note && hasTag(*n, tag)) return n;
+            const auto slash = f.find_last_of('/');
+            f = slash == std::string::npos ? "" : f.substr(0, slash);
+        }
+        return nullptr;
+    };
+    // The first link (in `section`, or anywhere when empty) to a note with `tag`.
+    const auto linked = [&](const std::string& section, const char* tag) -> const VaultNote* {
+        std::string text = parsed.body;
+        if (!section.empty()) {
+            std::string under, heading;
+            bool in = false;
+            int level = 0;
+            for (const auto& line : lines(parsed.body)) {
+                const int l = headingLevel(line, heading);
+                if (l > 0 && in && l <= level) break;
+                if (l > 0 && !in && key(heading) == key(section)) {
+                    in = true;
+                    level = l;
+                    continue;
+                }
+                if (in) under += line + "\n";
+            }
+            text = under;
+        }
+        for (const auto& link : parseWikiLinks(text))
+            if (const auto* n = vault.resolve(link.target, note.path); n && hasTag(*n, tag)) return n;
+        return nullptr;
+    };
+
+    std::vector<std::pair<std::string, std::string>> out;
+    const auto add = [&out](const char* k, const VaultNote* n) {
+        if (n) out.emplace_back(k, "[[" + n->title + "]]");
+    };
+    if ((type.type == "Region" || type.type == "Nation") && wants("landmass")) add("landmass", ancestor("landmass"));
+    if (type.type == "Settlement" && wants("nation")) add("nation", ancestor("nation"));
+    if (type.type == "Group" && wants("nation")) add("nation", linked("Locations", "nation"));
+    if (type.type == "Technology" && wants("field")) add("field", linked("", "field"));
+    // A session note named by its date whose date is empty or left as template text ("{{date}}").
+    if (type.type == "Session") {
+        const std::string date = trim(parsed.get("date", ""));
+        const std::string& t = note.title;
+        const bool isDate = t.size() == 10 && t[4] == '-' && t[7] == '-' && std::all_of(t.begin(), t.end(), [](char c) {
+                                return std::isdigit(static_cast<unsigned char>(c)) || c == '-';
+                            });
+        if (isDate && (date.empty() || date.find("{{") != std::string::npos || date.find("<%") != std::string::npos))
+            out.emplace_back("date", t);
+    }
+    return out;
 }
 
 } // namespace dnd
