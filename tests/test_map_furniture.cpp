@@ -170,3 +170,36 @@ TEST(map_furniture_effects) {
     CHECK(old && !old->props[0].sight && old->props[1].sight && old->props.back().sight);
     CHECK(old->props[2].difficult);
 }
+
+TEST(map_furniture_editing) {
+    dnd::GenOptions o;
+    o.seed = 5;
+    auto m = dnd::generateMap(o);
+    m.props.clear();
+    dnd::rebuildWalls(m);
+    const std::size_t bare = m.walls.size();
+    // An open 3x3 spot in room 1.
+    const auto& r = m.rooms[0];
+    const int x = r.x, y = r.y;
+    // Placing: a bookshelf (2x1) with its kind's effects and walls; not onto rock.
+    const int i = dnd::placeGeneratedProp(m, "bookshelf", x, y, 0);
+    CHECK(i == 0 && m.props[0].blocks && m.props[0].sight && m.walls.size() == bare + 4);
+    CHECK(dnd::placeGeneratedProp(m, "bookshelf", x - 1, y - 1, 0) == -1); // the wall's rock
+    CHECK(dnd::placeGeneratedProp(m, "spaceship", x, y + 2, 0) == -1);
+    CHECK(dnd::generatedPropAt(m, x + 1.5, y + 0.5) == 0 && dnd::generatedPropAt(m, x + 0.5, y + 2.5) == -1);
+    // Turning: 2x1 becomes 1x2 about its top-left.
+    CHECK(dnd::turnGeneratedProp(m, 0));
+    CHECK(m.props[0].rot == 1 && m.props[0].h > m.props[0].w);
+    CHECK(dnd::generatedPropAt(m, x + 0.5, y + 1.5) == 0);
+    // Moving by whole squares; never off open ground.
+    CHECK(dnd::moveGeneratedProp(m, 0, 1, 0));
+    CHECK(dnd::generatedPropAt(m, x + 1.5, y + 1.5) == 0);
+    CHECK(!dnd::moveGeneratedProp(m, 0, -50, 0));
+    CHECK(!dnd::moveGeneratedProp(m, 3, 1, 0));
+    // Turned four times it's back as it was.
+    for (int k = 0; k < 3; ++k) CHECK(dnd::turnGeneratedProp(m, 0));
+    CHECK(m.props[0].rot == 0 && m.props[0].w > m.props[0].h);
+    // Deleting takes its walls away.
+    CHECK(dnd::deleteGeneratedProp(m, 0));
+    CHECK(m.props.empty() && m.walls.size() == bare && !dnd::deleteGeneratedProp(m, 0));
+}

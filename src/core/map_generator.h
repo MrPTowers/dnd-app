@@ -119,6 +119,17 @@ void setDefaultEffects(GenProp& prop);
 // Whether square (x, y) is under a piece that blocks movement.
 bool generatedCellBlocked(const GeneratedMap& map, int x, int y);
 
+// Furniture by hand (#520), in squares; each rebuilds the walls. The piece under a point (the last drawn), or -1.
+int generatedPropAt(const GeneratedMap& map, double x, double y);
+// A catalog piece with its top-left square at (x, y), turned `rot` quarter turns, with its kind's effects: its index,
+// or -1 where it doesn't fit (every square open ground, inside the map).
+int placeGeneratedProp(GeneratedMap& map, const std::string& kind, int x, int y, int rot);
+// Moves piece `i` by whole squares / turns it a quarter clockwise about its top-left; false (unchanged) where it
+// wouldn't fit.
+bool moveGeneratedProp(GeneratedMap& map, int i, int dx, int dy);
+bool turnGeneratedProp(GeneratedMap& map, int i);
+bool deleteGeneratedProp(GeneratedMap& map, int i);
+
 std::string generatedMapJson(const GeneratedMap& map);
 std::optional<GeneratedMap> generatedMapFromJson(const std::string& text);
 

@@ -7,6 +7,7 @@
 #include "core/campaign.h" // safeNoteName
 #include "core/character.h"
 #include "core/encounter.h"
+#include "core/map_furniture.h"
 #include "core/map_generator.h"
 #include "core/map_key.h"
 #include "core/sight.h"
@@ -43,7 +44,8 @@ namespace {
 namespace fs = std::filesystem;
 
 enum class Tool { Move, Measure, Align, Fog, Walls };
-enum WallMode { kWall, kDoor, kLight, kSelect, kRoom }; // the Walls tool's modes (#501); rooms on generated maps (#508)
+// The Walls tool's modes (#501); rooms (#508) and furniture (#520) on generated maps.
+enum WallMode { kWall, kDoor, kLight, kSelect, kRoom, kFurniture };
 
 // Walls, doors and lights as they were before a change, for Undo.
 struct WallsSnapshot {
@@ -96,6 +98,11 @@ struct MapViewState {
     // Editing a generated map's rooms (#508): the picked room, dragging it or a new room's box, from this cell.
     int roomSel = 0;
     bool roomDragging = false, roomBoxing = false, syncing = false;
+    // Furniture mode (#520): the piece to place and its turn, the picked piece (an index into the props), a drag.
+    std::string furnKind = "table";
+    int furnRot = 0, propSel = -1;
+    bool propDragging = false;
+    std::pair<int, int> propFrom{0, 0};
     std::pair<int, int> roomFrom;
     bool fitRequest = false; // a map just opened: fit a picture bigger than the canvas (#505)
     std::uint32_t genSeedRequest = 0;
@@ -281,16 +288,99 @@ void drawRoomTools(MapViewState& s) {
                               "change with the other modes go into the map's picture too.");
 }
 
+// Furniture mode (#520): the palette and the turn for new pieces; the picked piece's turn, delete and effects.
+void drawFurnitureTools(MapViewState& s) {
+    const Palette& p = palette();
+    auto g = dnd::generatedMapFromJson(s.map.generated);
+    if (!g) return;
+    if (s.propSel >= static_cast<int>(g->props.size())) s.propSel = -1;
+    const float em = ImGui::GetFontSize();
+    const dnd::FurnitureKind* kind = dnd::furnitureKind(s.furnKind);
+    ui::FlowSameLine(em * 12);
+    ImGui::SetNextItemWidth(em * 12);
+    if (ImGui::BeginCombo("##furnkind", kind ? kind->name : "Pick a piece", ImGuiComboFlags_HeightLarge)) {
+        static char filter[48] = "";
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::InputTextWithHint("##furnfilter", "Search", filter, sizeof filter);
+        std::vector<const dnd::FurnitureKind*> kinds;
+        for (const auto& k : dnd::furnitureKinds()) kinds.push_back(&k);
+        std::sort(kinds.begin(), kinds.end(),
+                  [](const auto* a, const auto* b) { return std::string(a->name) < std::string(b->name); });
+        const std::string want = dnd::toLower(filter);
+        for (const auto* k : kinds) {
+            if (!want.empty() && dnd::toLower(k->name).find(want) == std::string::npos) continue;
+            const std::string label =
+                std::string(k->name) + "  (" + std::to_string(k->w) + "\xc3\x97" + std::to_string(k->h) + ")";
+            if (ui::FitSelectable(label, s.furnKind == k->id)) {
+                s.furnKind = k->id;
+                s.propSel = -1;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ui::Tooltip("The piece a click on open ground places (pick a placed piece to change it instead)");
+    const auto turnLabel = ICON_FA_ROTATE_RIGHT "  Turn";
+    ui::FlowSameLine(ui::ButtonWidth(turnLabel));
+    if (ui::Button(turnLabel) || (ImGui::IsKeyPressed(ImGuiKey_R, false) && !ImGui::GetIO().WantTextInput)) {
+        if (s.propSel >= 0) {
+            const dnd::GeneratedMap before = *g;
+            if (dnd::turnGeneratedProp(*g, s.propSel))
+                storeGenerated(s, before, *g);
+            else
+                Toast("There's no room to turn it there", ToastKind::Info);
+        } else {
+            s.furnRot = (s.furnRot + 1) & 3;
+        }
+    }
+    ui::Tooltip("A quarter turn clockwise: the picked piece, or the next one placed (R)");
+    if (s.propSel >= 0) {
+        dnd::GenProp prop = g->props[static_cast<std::size_t>(s.propSel)];
+        const dnd::FurnitureKind* k = dnd::furnitureKind(prop.kind);
+        std::string name = k ? k->name : prop.kind;
+        if (!k && !name.empty()) name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+        const auto deleteLabel = ICON_FA_TRASH "  Delete";
+        ui::FlowSameLine(ui::ButtonWidth(deleteLabel));
+        if (ui::Button(deleteLabel) || ImGui::IsKeyPressed(ImGuiKey_Delete, false)) {
+            const dnd::GeneratedMap before = *g;
+            if (dnd::deleteGeneratedProp(*g, s.propSel)) storeGenerated(s, before, *g);
+            s.propSel = -1;
+            return;
+        }
+        ui::FlowSameLine(em * 8);
+        ui::FitText(name, em * 8);
+        bool changed = false;
+        ui::FlowSameLine(ImGui::GetFrameHeight() + ImGui::CalcTextSize("Blocks movement").x + em);
+        changed |= ImGui::Checkbox("Blocks movement", &prop.blocks);
+        ui::Tooltip("Players can't put their token on it");
+        ui::FlowSameLine(ImGui::GetFrameHeight() + ImGui::CalcTextSize("Blocks sight").x + em);
+        changed |= ImGui::Checkbox("Blocks sight", &prop.sight);
+        ui::Tooltip("Walls round it for line of sight");
+        ui::FlowSameLine(ImGui::GetFrameHeight() + ImGui::CalcTextSize("Difficult terrain").x + em);
+        changed |= ImGui::Checkbox("Difficult terrain", &prop.difficult);
+        ui::Tooltip("Hatched on your map, not on the players'");
+        if (changed) {
+            const dnd::GeneratedMap before = *g;
+            g->props[static_cast<std::size_t>(s.propSel)] = prop;
+            dnd::rebuildWalls(*g);
+            storeGenerated(s, before, *g);
+        }
+    }
+    ui::WrapText(p.textMuted, "Click open ground to place the piece; click a piece to pick it, drag it to move it. "
+                              "The map's picture redraws after each change.");
+}
+
 void drawWallsToolbar(MapViewState& s) {
     const Palette& p = palette();
-    static const char* const kModes[] = {ICON_FA_DRAW_POLYGON " Wall", ICON_FA_DOOR_CLOSED " Door",
-                                         ICON_FA_FIRE " Light", ICON_FA_ARROW_POINTER " Select",
-                                         ICON_FA_VECTOR_SQUARE " Rooms"};
+    static const char* const kModes[] = {ICON_FA_DRAW_POLYGON " Wall",   ICON_FA_DOOR_CLOSED " Door",
+                                         ICON_FA_FIRE " Light",          ICON_FA_ARROW_POINTER " Select",
+                                         ICON_FA_VECTOR_SQUARE " Rooms", ICON_FA_COUCH " Furniture"};
     const bool generated = !s.map.generated.empty();
-    if (!generated && s.wallMode == kRoom) s.wallMode = kWall;
-    if (ui::SegmentedControl("##wallmode", kModes, generated ? 5 : 4, &s.wallMode)) {
+    if (!generated && s.wallMode >= kRoom) s.wallMode = kWall;
+    if (ui::SegmentedControl("##wallmode", kModes, generated ? 6 : 4, &s.wallMode)) {
         s.chaining = false;
         s.selKind = s.selIndex = -1;
+        s.propSel = -1;
     }
     if (s.wallMode == kLight) {
         ImGui::SameLine();
@@ -310,6 +400,10 @@ void drawWallsToolbar(MapViewState& s) {
     }
     if (s.wallMode == kRoom) {
         drawRoomTools(s);
+        return;
+    }
+    if (s.wallMode == kFurniture) {
+        drawFurnitureTools(s);
         return;
     }
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ROTATE_LEFT "  Undo"));
@@ -1139,7 +1233,7 @@ void drawSightPopup(MapViewState& s, const dnd::Encounter& e) {
 // A click with the Walls tool at `grid` (in squares; `snapped` to the grid): the next wall of the line, a door's end,
 // a light, or picking what's under it. True when the map changed.
 bool wallsClick(MapViewState& s, std::pair<double, double> grid, std::pair<double, double> snapped) {
-    if (s.wallMode == kRoom) return false; // handled with the drag (#508)
+    if (s.wallMode == kRoom || s.wallMode == kFurniture) return false; // handled with the drag (#508, #520)
     if (s.wallMode == kSelect) {
         const double tolerance = std::max(0.15, 8.0 / (s.map.cell * s.zoom));
         s.selKind = s.selIndex = -1;
@@ -1693,6 +1787,11 @@ void drawMapView(MapViewState& s, dnd::Encounter& e) {
             s.wallMode = kRoom;
             s.roomSel = 1;
         }
+        if (s.toolRequest == "furniture") { // Furniture mode (#520), with the first piece picked
+            s.tool = Tool::Walls;
+            s.wallMode = kFurniture;
+            s.propSel = s.map.generated.empty() ? -1 : 0;
+        }
     }
     drawToolbar(s);
     const float height = std::max(ImGui::GetFontSize() * 20, ImGui::GetContentRegionAvail().y);
@@ -2113,6 +2212,61 @@ void drawMapView(MapViewState& s, dnd::Encounter& e) {
             const auto [ax, ay] = s.map.toPixels(r.x, r.y);
             const auto [bx, by] = s.map.toPixels(r.x + r.w, r.y + r.h);
             dl->AddRect(toScreen(ax, ay), toScreen(bx, by), IM_COL32(255, 230, 120, 200), 0, 0, 2.0f);
+        }
+    }
+    // Furniture mode (#520): pick and drag a piece, or place the palette's on open ground.
+    if (s.tool == Tool::Walls && s.wallMode == kFurniture && s.genParsed) {
+        const auto [cx, cy] = cell;
+        const auto [gx, gy] = s.map.toGrid(im.x, im.y);
+        const int under = dnd::generatedPropAt(*s.genParsed, gx, gy);
+        if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            if (under >= 0) {
+                s.propSel = under;
+                s.propDragging = true;
+                s.propFrom = cell;
+            } else if (auto g = dnd::generatedMapFromJson(s.map.generated)) {
+                const dnd::GeneratedMap before = *g;
+                const int n = dnd::placeGeneratedProp(*g, s.furnKind, cx, cy, s.furnRot);
+                if (n >= 0) {
+                    storeGenerated(s, before, *g);
+                    s.propSel = n;
+                } else {
+                    s.propSel = -1;
+                    if (dnd::furnitureKind(s.furnKind))
+                        Toast("A piece goes on open ground, every square of it", ToastKind::Info);
+                }
+            }
+        }
+        if (s.propDragging && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+            if (cx != s.propFrom.first || cy != s.propFrom.second)
+                if (auto g = dnd::generatedMapFromJson(s.map.generated)) {
+                    const dnd::GeneratedMap before = *g;
+                    if (dnd::moveGeneratedProp(*g, s.propSel, cx - s.propFrom.first, cy - s.propFrom.second))
+                        storeGenerated(s, before, *g);
+                    else
+                        Toast("A piece can only move onto open ground", ToastKind::Info);
+                }
+            s.propDragging = false;
+        }
+        const auto box = [&](double x0, double y0, double x1, double y1, ImU32 col) {
+            const auto [ax, ay] = s.map.toPixels(x0, y0);
+            const auto [bx, by] = s.map.toPixels(x1, y1);
+            dl->AddRect(toScreen(ax, ay), toScreen(bx, by), col, 0, 0, 2.0f);
+        };
+        if (s.propSel >= 0 && s.propSel < static_cast<int>(s.genParsed->props.size())) {
+            const auto& pr = s.genParsed->props[static_cast<std::size_t>(s.propSel)];
+            const int dx = s.propDragging ? cx - s.propFrom.first : 0, dy = s.propDragging ? cy - s.propFrom.second : 0;
+            box(pr.x + dx, pr.y + dy, pr.x + pr.w + dx, pr.y + pr.h + dy, IM_COL32(255, 230, 120, 220));
+        } else if (hovered && under < 0) { // where the next piece would go
+            if (const dnd::FurnitureKind* k = dnd::furnitureKind(s.furnKind)) {
+                const int w = s.furnRot % 2 ? k->h : k->w, h = s.furnRot % 2 ? k->w : k->h;
+                box(cx, cy, cx + w, cy + h, ImGui::GetColorU32(p.accent));
+            }
+        }
+        if (hovered && under >= 0 && !s.propDragging) {
+            const auto& pr = s.genParsed->props[static_cast<std::size_t>(under)];
+            const dnd::FurnitureKind* k = dnd::furnitureKind(pr.kind);
+            ImGui::SetTooltip("%s", k ? k->name : pr.kind.c_str());
         }
     }
     if (s.painting) {
