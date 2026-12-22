@@ -255,12 +255,6 @@ void DrawSettingsCards(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
 
-    ui::BeginCard("homebrew", "Homebrew", ICON_FA_FLASK);
-    ImGui::TextColored(palette().textMuted, "Making and downloading homebrew moved to the Homebrew page.");
-    if (ui::Button(ICON_FA_FLASK "  Open the Homebrew page") && ctx.navigate) ctx.navigate("homebrew");
-    ui::EndCard();
-    ImGui::Spacing();
-
     ui::BeginCard("vault", "Obsidian vault", ICON_FA_BOOK_ATLAS);
     DrawVaultSettings(ctx);
     ui::EndCard();
@@ -268,11 +262,6 @@ void DrawSettingsCards(ToolContext& ctx) {
 
     ui::BeginCard("vault_health", "Vault health", ICON_FA_STETHOSCOPE);
     DrawVaultHealth(ctx);
-    ui::EndCard();
-    ImGui::Spacing();
-
-    ui::BeginCard("reports", "Problem reports", ICON_FA_BUG);
-    DrawProblemReports();
     ui::EndCard();
     ImGui::Spacing();
 
