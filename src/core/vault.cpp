@@ -153,6 +153,7 @@ bool scanNote(const fs::path& full, const std::string& relativePath, const FileS
     note.folder = p.parent_path().generic_u8string();
     const Note parsed = Note::parse(text);
     note.tags = parsed.tags();
+    note.propertyTags = static_cast<int>(note.tags.size());
     collectInlineTags(parsed.body, note.tags);
     note.aliases = parsed.getList("aliases");
     for (const auto& a : parsed.getList("alias")) note.aliases.push_back(a);

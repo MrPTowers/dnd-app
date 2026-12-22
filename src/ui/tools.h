@@ -243,6 +243,7 @@ void DrawDataSettings(ToolContext& ctx);
 void DrawVaultSettings(ToolContext& ctx);
 // Settings > Vault health (#450).
 void DrawVaultHealth(ToolContext& ctx);
+void KeepTagIndexCounts(); // once a frame, by the shell: Tags.md's note counts follow the vault (#526)
 // Problem reports (#461, ui/reports_ui.cpp).
 void SavePlayerReport(const std::string& character, const std::string& actionJson);
 void OpenProblemReport(const std::string& view); // captures the window, then opens "Report a problem"

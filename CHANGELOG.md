@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.0-rc.10 - unreleased
+
+- **Tags.md, a list of every tag (#526).** A note at the vault's top, *Tags.md*, lists every tag in the vault and what it means.
+  - **Groups:** Note types (tags with a template), Other tags, and DnD Toolbox tags (the app's own `dnd-toolbox/...` tags).
+  - **Each tag:** its meaning, its template, how many notes carry it, and a folded callout with Obsidian's own search listing those notes. The vault has no Dataview, so the built-in search is used.
+  - **Which tags:** only those in a note's tags property; `#C64B8C` and other `#words` in the text are left out. Templates aren't counted, but a type with a template and no notes yet (Creature) is listed as unused.
+  - **Meanings are yours:** the app suggests one for every tag it knows and never changes what you write. Unused tags stay, marked "0 (unused)".
+  - **Upkeep:** the note counts follow the vault by themselves. New tags show in Settings > Vault health as "Tags missing from the tag index", and **Fix** adds them (or makes Tags.md when there isn't one), backing up the old index first.
+  - **This vault:** Tags.md was written to the campaign vault with its 22 tags.
+
 ## 1.0.0-rc.9 - 2026-12-22
 
 - **Notes brought up to the new templates (#525).** A typed note can be reshaped to its type's improved template: missing properties and tags added, the Quick reference callout under the title, `##` headings, leftover placeholders dropped, missing sections added in the template's order. The note's own text and its own sections stay.
