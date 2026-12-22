@@ -4,6 +4,11 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 1.0.0-rc.8 - 2026-12-21
 
+- **Furniture has effects in play (#519).** Each piece can block movement, block sight and be difficult terrain. Each kind has defaults: a bookshelf, wardrobe, oven, forge, stalagmite or cargo stack blocks both; a table, bed, chest or throne blocks movement only; sacks, hay, bones, webs, mushrooms and puddles are difficult terrain. Switching a piece's effects by hand comes with the Furniture mode.
+  - **Sight:** only pieces that block sight get walls for line of sight. Before, every blocking piece did, so a table hid what was behind it.
+  - **Movement:** a player can't drop their token on a piece that blocks movement (the token stays where it was). The DM can still move any token anywhere. Monsters added from the room key never land on one.
+  - **Difficult terrain:** a light gold hatch on the DM's map, never on the picture players see.
+  - **Older maps:** trees, pillars and the like still block sight. Rubble counts as difficult terrain.
 - **Rooms are furnished by what they are for (#518).** Each room of a generated map gets a role from its map type, and the role picks its furniture and its name.
   - **Dungeons and castles:** guard post, armory, barracks, library, throne room, prison, torture chamber, treasury, kitchen, storeroom and forge. A castle's gatehouse is a guard post, and its towers and keep rooms take roles too.
   - **Temples and crypts:** shrine (the nave and sanctum too), ossuary, vestry, scriptorium, ritual chamber and tomb (crypts).

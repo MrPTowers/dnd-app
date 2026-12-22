@@ -35,14 +35,17 @@ struct GenOptions {
 // What a cell is: rock is solid; the rest can be walked (water is shallow enough to wade, #506).
 enum GenTile : std::uint8_t { kRock = 0, kFloor = 1, kWater = 2, kGround = 3, kWood = 4, kPath = 5 };
 
-// Something standing on the map (#506): a tree, a pillar, a table... `blocks`: it stops sight and movement (its box
-// gets walls).
+// Something standing on the map (#506): a tree, a pillar, a table... Its effects in play (#519): `blocks` stops
+// movement (a player can't put their token on it), `sight` stops line of sight (its box gets walls), `difficult` is
+// difficult terrain (hatched on the DM's map). New pieces take their kind's defaults (furnitureKind; older kinds:
+// sight as blocks, rubble difficult).
 struct GenProp {
     std::string kind; // tree, bush, pillar, altar, statue, table, bed, bar, hearth, barrel, crate, rubble, rail,
                       // wagon, mast, hatch, fire, tent, well, boulder
     double x = 0, y = 0, w = 1, h = 1; // its box, in squares (already turned)
     bool blocks = false;
     int rot = 0; // quarter turns clockwise (#517), for the catalog's pieces
+    bool sight = false, difficult = false;
 };
 
 // A type's default light (#506): 2 dark (dungeon, cave, sewer, mine), 1 dim (temple), 0 daylight.
@@ -111,6 +114,10 @@ bool rerollGeneratedRoom(GeneratedMap& map, int number, std::uint32_t seed);
 void applyWallEdits(GeneratedMap& map, const std::vector<MapWall>& walls, const std::vector<MapDoor>& doors);
 // The room whose cells include (x, y), or 0.
 int generatedRoomAt(const GeneratedMap& map, int x, int y);
+// Sets a piece's sight and difficult to its kind's defaults (blocks stays as placed).
+void setDefaultEffects(GenProp& prop);
+// Whether square (x, y) is under a piece that blocks movement.
+bool generatedCellBlocked(const GeneratedMap& map, int x, int y);
 
 std::string generatedMapJson(const GeneratedMap& map);
 std::optional<GeneratedMap> generatedMapFromJson(const std::string& text);
