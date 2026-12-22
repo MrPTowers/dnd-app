@@ -55,6 +55,8 @@ TEST(map_furniture_catalog) {
 #include "core/map_generator.h"
 #include "core/map_key.h"
 
+#include <nlohmann/json.hpp>
+
 TEST(map_furniture_roles) {
     // Every map type furnishes its rooms by role: each room gets a name, and pieces stand in it without blocking the
     // way through.
@@ -117,4 +119,54 @@ TEST(map_furniture_key_lines) {
         }
     }
     CHECK(naming >= static_cast<int>(m.rooms.size()) / 2);
+}
+
+TEST(map_furniture_effects) {
+    // A table blocks movement but not sight: no walls round it. A bookshelf gets walls. Bones are difficult terrain.
+    dnd::GenOptions o;
+    o.seed = 5;
+    auto m = dnd::generateMap(o);
+    m.props.clear();
+    m.extraWalls.clear();
+    dnd::rebuildWalls(m);
+    const std::size_t bare = m.walls.size();
+    m.props.push_back({"table", 2, 2, 2, 1, true, 0});
+    dnd::setDefaultEffects(m.props.back());
+    CHECK(!m.props.back().sight && !m.props.back().difficult);
+    dnd::rebuildWalls(m);
+    CHECK(m.walls.size() == bare);
+    CHECK(dnd::generatedCellBlocked(m, 2, 2) && dnd::generatedCellBlocked(m, 3, 2) &&
+          !dnd::generatedCellBlocked(m, 4, 2));
+    m.props.push_back({"bookshelf", 6, 6, 2, 1, true, 0});
+    dnd::setDefaultEffects(m.props.back());
+    CHECK(m.props.back().sight);
+    dnd::rebuildWalls(m);
+    CHECK(m.walls.size() == bare + 4);
+    m.props.push_back({"bonepile", 9, 9, 1, 1, false, 0});
+    dnd::setDefaultEffects(m.props.back());
+    CHECK(m.props.back().difficult && !dnd::generatedCellBlocked(m, 9, 9));
+    // Older kinds: sight as they block (a tree), rubble difficult.
+    dnd::GenProp tree{"tree", 0, 0, 1, 1, true};
+    dnd::setDefaultEffects(tree);
+    CHECK(tree.sight);
+    dnd::GenProp rubble{"rubble", 0, 0, 1, 1, false};
+    dnd::setDefaultEffects(rubble);
+    CHECK(rubble.difficult && !rubble.sight);
+    // A piece switched by hand keeps its effects through saving.
+    m.props.back().blocks = true;
+    m.props.back().sight = true;
+    m.props.back().difficult = false;
+    const auto back = dnd::generatedMapFromJson(dnd::generatedMapJson(m));
+    CHECK(back && back->props.back().blocks && back->props.back().sight && !back->props.back().difficult);
+    CHECK(!back->props[0].sight && back->props[1].sight);
+    // A map saved before #519 (no "sight"): a blocking table doesn't block sight, a tree does.
+    auto j = nlohmann::json::parse(dnd::generatedMapJson(m));
+    for (auto& p : j["props"]) {
+        p.erase("sight");
+        p.erase("difficult");
+    }
+    j["props"].push_back({{"kind", "tree"}, {"box", {1, 1, 1, 1}}, {"blocks", true}});
+    const auto old = dnd::generatedMapFromJson(j.dump());
+    CHECK(old && !old->props[0].sight && old->props[1].sight && old->props.back().sight);
+    CHECK(old->props[2].difficult);
 }

@@ -640,11 +640,7 @@ bool addRoomMonsters(MapViewState& s, dnd::Encounter& e, const dnd::GeneratedMap
     for (int y = r.y; y < r.y + r.h; ++y)
         for (int x = r.x; x < r.x + r.w; ++x) {
             if (g.regionAt(x, y) != number) continue;
-            if (std::any_of(g.props.begin(), g.props.end(), [&](const dnd::GenProp& pr) {
-                    return pr.blocks && x + 0.5 > pr.x && x + 0.5 < pr.x + pr.w && y + 0.5 > pr.y &&
-                           y + 0.5 < pr.y + pr.h;
-                }))
-                continue;
+            if (dnd::generatedCellBlocked(g, x, y)) continue;
             if (std::any_of(s.map.tokens.begin(), s.map.tokens.end(),
                             [&](const dnd::MapToken& t) { return t.col == x && t.row == y; }))
                 continue;
@@ -1589,6 +1585,14 @@ bool MoveBattleMapToken(const std::string& name, int col, int row) {
     const bool seen = s.map.sight && sightFor(s, CurrentEncounter(), width, height, kParty).seenAt(col, row);
     if (!t || col < c0 || col > c1 || row < r0 || row > r1 || !(seen || s.map.known(col, row))) return false;
     if (t->col == col && t->row == row) return true;
+    // Not onto furniture that blocks movement (#519).
+    if (!s.map.generated.empty()) {
+        if (s.genParsedVersion != s.version) {
+            s.genParsedVersion = s.version;
+            s.genParsed = dnd::generatedMapFromJson(s.map.generated);
+        }
+        if (s.genParsed && dnd::generatedCellBlocked(*s.genParsed, col, row)) return false;
+    }
     t->col = col;
     t->row = row;
     saveMap(s);
@@ -1872,6 +1876,21 @@ void drawMapView(MapViewState& s, dnd::Encounter& e) {
             s.genParsedVersion = s.version;
             s.genParsed = dnd::generatedMapFromJson(s.map.generated);
         }
+        // Difficult terrain (#519): a light hatch, for the DM only.
+        if (s.genParsed)
+            for (const auto& pr : s.genParsed->props) {
+                if (!pr.difficult) continue;
+                const auto [ax, ay] = s.map.toPixels(pr.x, pr.y);
+                const auto [bx, by] = s.map.toPixels(pr.x + pr.w, pr.y + pr.h);
+                const ImVec2 a = toScreen(ax, ay), b = toScreen(bx, by);
+                dl->PushClipRect(a, b, true);
+                const float step = std::max(4.0f, (b.x - a.x) / 4);
+                for (float d = -(b.y - a.y); d < b.x - a.x; d += step)
+                    dl->AddLine(ImVec2(a.x + d, b.y), ImVec2(a.x + d + (b.y - a.y), a.y), IM_COL32(230, 190, 70, 150),
+                                std::max(1.0f, s.zoom * 1.5f));
+                dl->PopClipRect();
+                dl->AddRect(a, b, IM_COL32(230, 190, 70, 110));
+            }
         if (s.genParsed)
             for (std::size_t i = 0; i < s.genParsed->rooms.size(); ++i) {
                 const auto& r = s.genParsed->rooms[i];

@@ -50,14 +50,15 @@ TEST(map_generator_dungeon) {
             CHECK(!m.rooms.empty() && static_cast<int>(m.rooms.size()) <= size.rooms);
             CHECK(static_cast<int>(m.rooms.size()) >= size.rooms / 2); // most of the rooms asked for fit
             CHECK(!m.walls.empty() && !m.doors.empty());
-            // Every open cell not under a pillar can be reached from room 1 (the way in): no room is sealed off.
+            // Every open cell not under a piece walled for sight can be reached from room 1 (the way in): no room is
+            // sealed off.
             const auto [sx, sy] = labelCell(m.rooms[0]);
             const auto all = reached(m, sx, sy);
             std::size_t open = 0;
             for (int y = 0; y < m.height; ++y)
                 for (int x = 0; x < m.width; ++x) {
                     const bool under = std::any_of(m.props.begin(), m.props.end(), [&](const dnd::GenProp& p) {
-                        return p.blocks && x + 0.5 > p.x && x + 0.5 < p.x + p.w && y + 0.5 > p.y && y + 0.5 < p.y + p.h;
+                        return p.sight && x + 0.5 > p.x && x + 0.5 < p.x + p.w && y + 0.5 > p.y && y + 0.5 < p.y + p.h;
                     });
                     open += m.tile(x, y) != dnd::kRock && !under;
                 }

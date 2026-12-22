@@ -463,6 +463,7 @@ bool addProp(GeneratedMap& m, const std::string& kind, int x, int y, bool blocks
             for (int xx = x - 1; xx <= x + w; ++xx)
                 if (!walkable(m, xx, yy) || m.regionAt(xx, yy) != m.regionAt(x, y)) return false;
     m.props.push_back({kind, x + inset, y + inset, w - 2 * inset, h - 2 * inset, blocks});
+    setDefaultEffects(m.props.back());
     return true;
 }
 
@@ -824,6 +825,7 @@ bool placePiece(GeneratedMap& m, Rng& rng, int number, const Piece& piece) {
         if (blocks && !staysOpen(m, number, s.x, s.y, s.w, s.h)) continue;
         const double inset = k ? 0.04 : 0.15;
         m.props.push_back({piece.kind, s.x + inset, s.y + inset, s.w - 2 * inset, s.h - 2 * inset, blocks, s.rot});
+        setDefaultEffects(m.props.back());
         return true;
     }
     return false;
@@ -1517,7 +1519,8 @@ GeneratedMap generateMap(const GenOptions& options) {
             generateCamp(m, rng);
         break;
     }
-    Rng furnish(m.options.seed ^ 0x51u); // furniture by room role (#518), apart from the layout's numbers
+    for (auto& p : m.props) setDefaultEffects(p); // the pieces the layouts placed themselves (trees, the bar...)
+    Rng furnish(m.options.seed ^ 0x51u);          // furniture by room role (#518), apart from the layout's numbers
     furnishByRole(m, furnish);
     rebuildWalls(m);
     return m;
@@ -1577,15 +1580,31 @@ void rebuildWalls(GeneratedMap& m) {
                 {static_cast<double>(x), static_cast<double>(y), static_cast<double>(x), static_cast<double>(end)});
             y = end;
         }
-    // Props that block: their box's four sides.
+    // Props that block sight (#519): their box's four sides.
     for (const auto& p : m.props)
-        if (p.blocks) {
+        if (p.sight) {
             m.walls.push_back({p.x, p.y, p.x + p.w, p.y});
             m.walls.push_back({p.x + p.w, p.y, p.x + p.w, p.y + p.h});
             m.walls.push_back({p.x, p.y + p.h, p.x + p.w, p.y + p.h});
             m.walls.push_back({p.x, p.y, p.x, p.y + p.h});
         }
     for (const auto& w : m.extraWalls) m.walls.push_back(w);
+}
+
+void setDefaultEffects(GenProp& p) {
+    if (const FurnitureKind* k = furnitureKind(p.kind)) {
+        p.sight = k->blocksSight;
+        p.difficult = k->difficult;
+    } else {
+        p.sight = p.blocks;
+        p.difficult = p.kind == "rubble";
+    }
+}
+
+bool generatedCellBlocked(const GeneratedMap& m, int x, int y) {
+    return std::any_of(m.props.begin(), m.props.end(), [&](const GenProp& p) {
+        return p.blocks && x + 0.5 > p.x && x + 0.5 < p.x + p.w && y + 0.5 > p.y && y + 0.5 < p.y + p.h;
+    });
 }
 
 // Editing (#508) ---------------------------------------------------------------------------------------------------
@@ -1800,7 +1819,12 @@ std::string generatedMapJson(const GeneratedMap& m) {
     json extra = json::array();
     for (const auto& w : m.extraWalls) extra.push_back({w.x1, w.y1, w.x2, w.y2});
     for (const auto& p : m.props)
-        props.push_back({{"kind", p.kind}, {"box", {p.x, p.y, p.w, p.h}}, {"blocks", p.blocks}, {"rot", p.rot}});
+        props.push_back({{"kind", p.kind},
+                         {"box", {p.x, p.y, p.w, p.h}},
+                         {"blocks", p.blocks},
+                         {"rot", p.rot},
+                         {"sight", p.sight},
+                         {"difficult", p.difficult}});
     for (const auto& l : m.lights)
         lights.push_back({{"x", l.x}, {"y", l.y}, {"kind", l.kind}, {"bright", l.bright}, {"dim", l.dim}});
     return json{{"type", mapTypeKey(m.options.type)},
@@ -1899,6 +1923,11 @@ std::optional<GeneratedMap> generatedMapFromJson(const std::string& text) {
         const json box = p.value("box", json::array());
         m.props.push_back({p.value("kind", std::string()), num(box, 0), num(box, 1), num(box, 2), num(box, 3),
                            p.value("blocks", false), std::clamp(p.value("rot", 0), 0, 3)});
+        GenProp& prop = m.props.back();
+        setDefaultEffects(prop); // maps from before #519: the kind's defaults (sight only where it blocked)
+        if (!furnitureKind(prop.kind) || !prop.blocks) prop.sight = prop.sight && prop.blocks;
+        prop.sight = p.value("sight", prop.sight);
+        prop.difficult = p.value("difficult", prop.difficult);
     }
     for (const auto& w : j.value("extraWalls", json::array()))
         if (w.is_array() && w.size() == 4) m.extraWalls.push_back({num(w, 0), num(w, 1), num(w, 2), num(w, 3)});
