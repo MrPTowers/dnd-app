@@ -4,6 +4,8 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
 
 ## 1.0.0-rc.9 - unreleased
 
+- **Settings offers every improved template (#524).** Settings > Obsidian vault > Note templates lists every typed template, not only NPC and PC, sorted by name. Each has **Preview improved version**: a preview and the markdown, with the type's properties and sections spelled out. **Replace my template** backs up the original to the vault's hidden backups folder first.
+  - **Second templates:** a second template for a type that already has its own (like *Template, Note*, an older copy of *Template, Session*) is marked "extra" with a **Retire** button. Retiring moves it to the backups after you confirm, so Templater stops offering it.
 - **Improved templates for every note type (#523).** God, Group, Nation, Landmass, Region, Settlement, Creature, Field, Technology and Session now have improved templates, like the NPC and PC ones.
   - **Every template:** properties you can filter on in Obsidian, a Quick reference callout under the title, and `##` section headings. Group, Nation and Landmass used `#` before.
   - **Cleanup:** leftover placeholders are dropped ("Nation name", ">Description of the flora", empty `[[]]` items, empty code blocks). Your template's own sections and scaffolds stay where they were.

@@ -3,6 +3,7 @@
 
 #include "core/clock.h"
 #include "core/note.h"
+#include "core/note_templates.h"
 #include "core/recap.h"
 #include "core/shop.h"
 #include "core/statblock.h"
@@ -31,6 +32,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -550,9 +552,45 @@ namespace {
 struct TemplatePreview {
     std::string path;     // template note, relative to the vault
     std::string improved; // proposed text
-    bool pc = false;
+    std::string explain;  // what the improved version changes
     bool open = false;
 };
+
+// The hidden backups folder's copy of a template, outside Templates/ so Templater's template list stays clean.
+std::string TemplateBackupPath(const std::string& path) {
+    const std::string title = std::filesystem::u8path(path).stem().u8string();
+    return std::string(dnd::kVaultBackupFolder) + "/Templates/" + title + " (" + dnd::todayDate() + ").md";
+}
+
+// Template, Note and the like: a second template for a type that has its own (#524). Moved to the backups.
+void RetireTemplate(const std::string& path) {
+    VaultStore& store = vaultStore();
+    const dnd::VaultIndex& vault = store.index();
+    const auto original = vault.text(path);
+    if (!original) return;
+    const std::string backup = TemplateBackupPath(path);
+    std::string error;
+    if (!dnd::writeFileAtomic(vault.absolutePath(backup), *original, &error) ||
+        !dnd::removeFile(vault.absolutePath(path))) {
+        Toast("Couldn't retire the template" + (error.empty() ? std::string() : ": " + error), ToastKind::Error);
+        return;
+    }
+    store.refreshSoon();
+    Toast("Retired " + std::filesystem::u8path(path).stem().u8string() + " (moved to " + backup + ")",
+          ToastKind::Success);
+}
+
+std::string ExplainTemplate(const dnd::NoteTemplateType& type) {
+    std::string props;
+    for (const auto& [key, value] : type.properties) props += (props.empty() ? "" : ", ") + key;
+    std::string sections;
+    for (const auto& s : type.sections) sections += (sections.empty() ? "" : ", ") + s.heading;
+    return "Adds properties you can filter on in Obsidian (" + props + ")" +
+           (type.calloutMarker == "[!summary]" ? ", a quick-reference callout" : "") + " and the sections " + sections +
+           ". Section headings become ##, and leftover placeholders go. "
+           "Your own sections and lists are kept. The original is backed up to the vault's hidden "
+           "\".dnd-toolbox/backups/Templates/\" folder.";
+}
 
 TemplatePreview& templatePreview() {
     static TemplatePreview t;
@@ -564,11 +602,9 @@ void ReplaceTemplate(const TemplatePreview& t) {
     const dnd::VaultIndex& vault = store.index();
     const auto original = vault.text(t.path);
     if (!original) return;
-    // Back up outside Templates/ so Templater's template list stays clean, in the hidden backups folder so the graph
-    // doesn't show the copy.
+    // In the hidden backups folder, so the graph doesn't show the copy.
     const std::string title = std::filesystem::u8path(t.path).stem().u8string();
-    const std::string backup =
-        std::string(dnd::kVaultBackupFolder) + "/Templates/" + title + " (" + dnd::todayDate() + ").md";
+    const std::string backup = TemplateBackupPath(t.path);
     std::string error;
     if (!dnd::writeFileAtomic(vault.absolutePath(backup), *original, &error) ||
         !dnd::writeFileAtomic(vault.absolutePath(t.path), t.improved, &error)) {
@@ -586,30 +622,89 @@ void DrawTemplates(ToolContext& ctx) {
     const dnd::VaultIndex& vault = store.index();
     ImGui::Spacing();
     ui::SectionLabel("Note templates");
-    int found = 0;
+    // Every typed template: NPC and PC (#81), the other types (#522), and second templates for a type to retire.
+    struct Row {
+        const dnd::VaultNote* note;
+        const dnd::NoteTemplateType* type; // null for NPC / PC
+        bool pc, retire;
+    };
+    std::vector<Row> rows;
+    std::set<std::string> owned; // types with a template of their own name
+    for (const auto& n : vault.notes())
+        if (n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0)
+            if (const auto* type = dnd::noteTemplateType(n.title);
+                type && dnd::equalsIgnoreCase(n.title, "Template, " + type->type))
+                owned.insert(type->type);
     for (const auto& n : vault.notes()) {
         if (n.folder != "Templates" && n.folder.rfind("Templates/", 0) != 0) continue;
-        const bool npc = std::find(n.tags.begin(), n.tags.end(), "npc") != n.tags.end();
-        const bool pc = std::find(n.tags.begin(), n.tags.end(), "pc") != n.tags.end();
-        if (!npc && !pc) continue;
-        ++found;
+        const auto has = [&n](const char* tag) {
+            return std::any_of(n.tags.begin(), n.tags.end(),
+                               [tag](const std::string& t) { return dnd::equalsIgnoreCase(t, tag); });
+        };
+        if (has("npc") || has("pc")) {
+            rows.push_back({&n, nullptr, has("pc") && !has("npc"), false});
+            continue;
+        }
+        const dnd::NoteTemplateType* type = dnd::noteTemplateType(n.title);
+        if (type && dnd::equalsIgnoreCase(n.title, "Template, " + type->type)) {
+            rows.push_back({&n, type, false, false});
+            continue;
+        }
+        for (const auto& tag : n.tags)
+            if (const auto* byTag = dnd::noteTemplateType(tag)) {
+                rows.push_back({&n, byTag, false, owned.count(byTag->type) > 0});
+                break;
+            }
+    }
+    std::sort(rows.begin(), rows.end(),
+              [](const Row& a, const Row& b) { return dnd::toLower(a.note->title) < dnd::toLower(b.note->title); });
+    const float nameWidth = ImGui::GetFontSize() * 11, stateWidth = ImGui::GetFontSize() * 6;
+    for (const Row& row : rows) {
+        const dnd::VaultNote& n = *row.note;
         const auto text = vault.text(n.path).value_or("");
         const bool improved = dnd::isImprovedTemplate(text);
         ImGui::PushID(n.path.c_str());
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(n.title.c_str());
-        ImGui::SameLine();
-        ImGui::TextColored(improved ? p.success : p.textMuted,
-                           improved ? ICON_FA_CIRCLE_CHECK " improved" : "original");
-        if (!improved) {
-            ImGui::SameLine();
-            if (ImGui::SmallButton(ICON_FA_WAND_SPARKLES "  Preview improved version")) {
-                templatePreview() = {n.path, dnd::improveCharacterTemplate(text, pc && !npc), pc && !npc, true};
+        ui::FitText(n.title, nameWidth);
+        ImGui::SameLine(nameWidth + ImGui::GetStyle().ItemSpacing.x);
+        if (row.retire) {
+            ui::FitTextColored(p.textMuted, "extra " + row.type->type, stateWidth);
+            ui::Tooltip(("A second " + row.type->type + " template; \"Template, " + row.type->type +
+                         "\" is the one that's used")
+                            .c_str());
+            const char* label = ICON_FA_BOX_ARCHIVE "  Retire";
+            ui::FlowSameLine(ui::ButtonWidth(label));
+            if (ui::Button(label)) {
+                const std::string path = n.path;
+                ui::RequestConfirm("Retire template",
+                                   "Move " + n.title + " to the vault's hidden backups folder? " +
+                                       "Templater won't offer it any more.",
+                                   "Retire", [path] { RetireTemplate(path); });
+            }
+        } else {
+            ui::FitTextColored(improved ? p.success : p.textMuted,
+                               improved ? ICON_FA_CIRCLE_CHECK " improved" : "original", stateWidth);
+            if (!improved) {
+                const char* label = ICON_FA_WAND_SPARKLES "  Preview improved version";
+                ui::FlowSameLine(ui::ButtonWidth(label));
+                if (ui::Button(label)) {
+                    if (row.type)
+                        templatePreview() = {n.path, dnd::improveNoteTemplate(*row.type, text),
+                                             ExplainTemplate(*row.type), true};
+                    else
+                        templatePreview() = {n.path, dnd::improveCharacterTemplate(text, row.pc),
+                                             "Adds properties you can filter on in Obsidian (race, location, faction, "
+                                             "status, campaign, first and last seen) and a quick-reference callout. "
+                                             "Your sections are kept; the empty Race/Age/Gender lines move into the "
+                                             "properties. The original is backed up to the vault's hidden "
+                                             "\".dnd-toolbox/backups/Templates/\" folder.",
+                                             true};
+                }
             }
         }
         ImGui::PopID();
     }
-    if (found == 0) ui::WrapText(p.textMuted, "No NPC or PC templates (notes tagged #npc / #pc in Templates/) found.");
+    if (rows.empty()) ui::WrapText(p.textMuted, "No note templates (typed notes in Templates/) found.");
 
     TemplatePreview& t = templatePreview();
     if (t.open) {
@@ -620,12 +715,7 @@ void DrawTemplates(ToolContext& ctx) {
     ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 40, vp->WorkSize.y * 0.8f), ImGuiCond_Appearing);
     if (ImGui::BeginPopupModal("Improved template", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
-        ImGui::PushStyleColor(ImGuiCol_Text, p.textMuted);
-        ImGui::TextWrapped("Adds properties you can filter on in Obsidian (race, location, faction, status, campaign, "
-                           "first and last seen) and a quick-reference callout. Your sections are kept; the empty "
-                           "Race/Age/Gender lines move into the properties. The original is backed up to "
-                           "the vault's hidden \".dnd-toolbox/backups/Templates/\" folder.");
-        ImGui::PopStyleColor();
+        ui::WrapText(p.textMuted, t.explain);
         const float footer = ImGui::GetFrameHeightWithSpacing() + 8.0f;
         if (ImGui::BeginTabBar("##tpl_tabs")) {
             if (ImGui::BeginTabItem("Preview")) {
