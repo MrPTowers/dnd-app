@@ -115,6 +115,7 @@ add_library(dnd_core STATIC
     src/core/sight.cpp
     src/core/map_generator.cpp
     src/core/map_key.cpp
+    src/core/map_furniture.cpp
     src/core/battle_map_pdf.cpp
     src/core/pdf.cpp
     src/core/effect_table.cpp
@@ -481,6 +482,7 @@ if(DND_BUILD_TESTS)
     tests/test_sight.cpp
     tests/test_map_generator.cpp
     tests/test_map_key.cpp
+    tests/test_map_furniture.cpp
     tests/test_battle_map_pdf.cpp
     tests/test_companion.cpp
     tests/test_ddb_import.cpp

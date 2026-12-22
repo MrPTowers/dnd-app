@@ -39,8 +39,9 @@ enum GenTile : std::uint8_t { kRock = 0, kFloor = 1, kWater = 2, kGround = 3, kW
 struct GenProp {
     std::string kind; // tree, bush, pillar, altar, statue, table, bed, bar, hearth, barrel, crate, rubble, rail,
                       // wagon, mast, hatch, fire, tent, well, boulder
-    double x = 0, y = 0, w = 1, h = 1; // its box, in squares
+    double x = 0, y = 0, w = 1, h = 1; // its box, in squares (already turned)
     bool blocks = false;
+    int rot = 0; // quarter turns clockwise (#517), for the catalog's pieces
 };
 
 // A type's default light (#506): 2 dark (dungeon, cave, sewer, mine), 1 dim (temple), 0 daylight.

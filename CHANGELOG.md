@@ -2,6 +2,18 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.0-rc.8 - 2026-12-21
+
+- **Furniture for generated maps: 53 kinds, drawn in detail (#517).** The generator has a catalog of furniture, each piece with a size, a turn (0, 90, 180 or 270 degrees) and default effects in play. Every piece is drawn in both looks: lines on parchment for ink, colors with lit edges and dark rims for painted.
+  - **Rooms and halls:** tables (long and round, with stools), chairs, stools, benches, desks with papers and an inkwell, bookshelves with spines of every color, piles of books, lecterns, wardrobes, beds, bunks, bedrolls, hammocks, rugs, chests, thrones and candelabra.
+  - **Kitchens, stores and workshops:** ovens, cauldrons, shelves of jars, kegs, sacks, workbenches, anvils, forges, bathtubs, troughs and hay.
+  - **Guards and prisons:** weapon racks, armor stands, cell bars, shackles, torture racks, cages and practice targets.
+  - **Temples and crypts:** pews, coffins, ritual circles, bones and fonts.
+  - **Caves and the wild:** mushrooms, nests with eggs, stalagmites, crystals, webs, puddles, logs and stumps.
+  - **Ships and mines:** cannons, cargo, mine carts and coils of rope.
+  - **Older maps:** existing beds and tables are drawn the new way, turned to fit their spot.
+  - **Next:** placing these pieces by room role comes with the rest of the furniture epic (#516).
+
 ## 1.0.0-rc.7 - 2026-12-21
 
 - **Free tokens, outside initiative (#515).** For an NPC, a statue or a marker, use **Add token...**: on the Maps page to place it ahead (it's there when a fight uses the map), or under the Encounter page's token list during play.
