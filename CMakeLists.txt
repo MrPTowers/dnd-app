@@ -117,6 +117,7 @@ add_library(dnd_core STATIC
     src/core/map_generator.cpp
     src/core/map_key.cpp
     src/core/map_furniture.cpp
+    src/core/world_paint.cpp
     src/core/note_templates.cpp
     src/core/battle_map_pdf.cpp
     src/core/pdf.cpp
@@ -486,6 +487,7 @@ if(DND_BUILD_TESTS)
     tests/test_map_generator.cpp
     tests/test_map_key.cpp
     tests/test_map_furniture.cpp
+    tests/test_world_paint.cpp
     tests/test_note_templates.cpp
     tests/test_battle_map_pdf.cpp
     tests/test_companion.cpp
