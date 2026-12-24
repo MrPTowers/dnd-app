@@ -439,8 +439,8 @@ bool cellFree(const GeneratedMap& m, int x, int y) {
         if (std::abs(static_cast<int>(std::floor(r.labelX)) - x) <= 1 && static_cast<int>(std::floor(r.labelY)) == y)
             return false;
     for (const auto& p : m.props) // things may stand on a rug, a carpet or a dais
-        if (p.kind != "rug" && p.kind != "carpet" && p.kind != "dais" && x + 1 > p.x && p.x + p.w > x && y + 1 > p.y &&
-            p.y + p.h > y)
+        if (p.kind != "rug" && p.kind != "carpet" && (p.kind != "dais" || m.options.type == MapType::Tavern) &&
+            x + 1 > p.x && p.x + p.w > x && y + 1 > p.y && p.y + p.h > y)
             return false;
     // Not in a doorway's cells.
     for (const auto& d : m.doors) {
@@ -679,7 +679,43 @@ const std::vector<Role>& rolesFor(const GeneratedMap& m) {
     };
     switch (m.options.type) {
     case MapType::Cave: return kCave;
-    case MapType::Tavern: return kTavern;
+    case MapType::Tavern: {
+        // The common room, and a few more, by the tavern's kind (#531).
+        static const std::map<std::string, std::vector<Role>> kKinds = [] {
+            std::map<std::string, std::vector<Role>> kinds;
+            const auto add = [&](const std::string& kind, const std::vector<Role>& own) {
+                std::vector<Role> all = own;
+                for (const auto& r : kTavern)
+                    if (std::none_of(own.begin(), own.end(),
+                                     [&](const Role& o) { return std::string(o.name) == r.name; }))
+                        all.push_back(r);
+                kinds[kind] = all;
+            };
+            add("dive", {{"Common room",
+                          {{"stooltables", Spot::Center, 3, 5},
+                           {"keg", Spot::Any, 2, 3},
+                           {"barrel", Spot::Any, 1, 2},
+                           {"crate", Spot::Any, 1, 1}}},
+                         {"Back room",
+                          {{"roundtable", Spot::Center, 1, 1},
+                           {"chest", Spot::Any, 1, 2},
+                           {"crate", Spot::Any, 2, 3},
+                           {"sacks", Spot::Any, 1, 1}}}});
+            add("fine",
+                {{"Common room",
+                  {{"roundtables", Spot::Center, 4, 6}, {"statue", Spot::Wall, 2, 2}, {"candelabra", Spot::Any, 2, 2}}},
+                 {"Private dining",
+                  {{"rug", Spot::Center, 1, 1}, {"dining", Spot::Center, 1, 1}, {"candelabra", Spot::Any, 2, 2}}}});
+            add("roadside",
+                {{"Common room",
+                  {{"longtables", Spot::Center, 2, 4}, {"bench", Spot::Wall, 1, 2}, {"keg", Spot::Wall, 1, 2}}},
+                 {"Stables", {{"trough", Spot::Wall, 1, 1}, {"hay", Spot::Any, 3, 4}, {"barrel", Spot::Any, 1, 1}}}});
+            add("lively", {{"Common room", {{"tables", Spot::Center, 3, 5}, {"keg", Spot::Wall, 1, 2}}}});
+            return kinds;
+        }();
+        const auto it = kKinds.find(m.kind);
+        return it == kKinds.end() ? kTavern : it->second;
+    }
     case MapType::Temple: return kTemple;
     case MapType::Sewer: return m.variant == "mine" ? kMine : kSewer;
     case MapType::Ship: return m.variant == "camp" ? kCamp : kShip;
@@ -825,6 +861,15 @@ const Group* groupNamed(const std::string& name) {
         {"dining",
          {2, 3, {{"table", 0, 1, 0}, {"chair", 0, 0, 0}, {"chair", 1, 0, 0}, {"chair", 0, 2, 2}, {"chair", 1, 2, 2}}}},
         {"stooltable", {2, 3, {{"table", 0, 1, 0}, {"stool", 0, 0, 0}, {"stool", 1, 0, 0}, {"stool", 0, 2, 2}}}},
+        {"longtable",
+         {4,
+          3,
+          {{"table", 0, 1, 0},
+           {"table", 2, 1, 0},
+           {"bench", 0, 0, 0},
+           {"bench", 2, 0, 0},
+           {"bench", 0, 2, 2},
+           {"bench", 2, 2, 2}}}},
         {"deskset", {2, 2, {{"desk", 0, 0, 0}, {"chair", 0, 1, 2}}}},
         {"bedset", {1, 3, {{"bed", 0, 0, 0}, {"chest", 0, 2, 0}}}},
         {"throneset", {3, 1, {{"candelabra", 0, 0, 0}, {"throne", 1, 0, 0}, {"candelabra", 2, 0, 0}}}},
@@ -908,19 +953,27 @@ bool tidyMap(const GeneratedMap& m) {
 
 // Tables in even rows (#530): the grid of places that holds the most, evenly set in the room; `count` of them are
 // taken.
-void placeTables(GeneratedMap& m, Rng& rng, int number, int count, const std::set<std::pair<int, int>>& aisles) {
+// `what`: "tables" (with chairs, now and then a round one), "roundtables", "longtables" or "stooltables".
+void placeTables(GeneratedMap& m, Rng& rng, int number, const std::string& what, int count,
+                 const std::set<std::pair<int, int>>& aisles) {
+    const std::string kind = what == "tables" ? "dining" : what.substr(0, what.size() - 1);
+    const Group* g = groupNamed(kind);
+    const int gw = g ? g->w : 2, gh = g ? g->h : 2;
+    // Room to dance before a stage.
+    const auto stage = std::find_if(m.props.begin(), m.props.end(), [](const GenProp& p) { return p.kind == "dais"; });
+    const double floorFrom = stage == m.props.end() ? 1e9 : stage->x - 4;
     const GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
     std::vector<Placed> best;
     double bestScore = -1e9;
     for (int rot = 0; rot < 2; ++rot) {
-        const int w = rot ? 3 : 2, h = rot ? 2 : 3;
+        const int w = rot ? gh : gw, h = rot ? gw : gh;
         for (int oy = 0; oy <= h; ++oy)
             for (int ox = 0; ox <= w; ++ox) {
                 std::vector<Placed> spots;
                 double lean = 0; // how far the grid sits from the room's middle
                 for (int y = r.y + oy; y + h <= r.y + r.h; y += h + 1)
                     for (int x = r.x + ox; x + w <= r.x + r.w; x += w + 1)
-                        if (boxFits(m, number, {x, y, w, h}, aisles, false)) {
+                        if (x + w <= floorFrom && boxFits(m, number, {x, y, w, h}, aisles, false)) {
                             spots.push_back({{x, y, w, h}, rot});
                             lean += x + w / 2.0 - r.x - r.w / 2.0;
                         }
@@ -935,10 +988,10 @@ void placeTables(GeneratedMap& m, Rng& rng, int number, int count, const std::se
         const auto k = static_cast<std::size_t>(rng.range(0, static_cast<int>(best.size()) - 1));
         Placed p = best[k];
         best.erase(best.begin() + static_cast<std::ptrdiff_t>(k));
-        if (i % 3 == 2) // now and then a round one
+        if (what == "tables" && i % 3 == 2)
             layDown(m, number, "roundtable", {{p.box.x, p.box.y, 2, 2}, 0});
         else
-            layDown(m, number, "dining", p);
+            layDown(m, number, kind, p);
     }
 }
 
@@ -1105,6 +1158,65 @@ bool dressTempleRoom(GeneratedMap& m, int number) {
     return false;
 }
 
+// A bedroom (#531): one of a few layouts, the headboards on the wall across from its door.
+void dressBedroom(GeneratedMap& m, Rng& rng, int number, bool lordly, const std::set<std::pair<int, int>>& aisles) {
+    const GenRoom r = m.rooms[static_cast<std::size_t>(number - 1)];
+    const auto ways = waysIn(m, number);
+    bool top = true, left = true; // the headboards' wall, and the side away from the door
+    if (!ways.empty()) {
+        const auto [dx, dy] = ways.front();
+        top = dy >= r.y + r.h / 2;
+        left = dx >= r.x + r.w / 2;
+    }
+    // (u, v): across from the far side, and down from the headboards' wall.
+    const auto put = [&](const char* kind, int u, int v, int turn = 0) {
+        auto [w, h] = pieceSize(kind);
+        if (turn % 2) std::swap(w, h);
+        if (u < 0 || v < 0 || u + w > r.w || v + h > r.h) return false;
+        const Cells box{left ? r.x + u : r.x + r.w - u - w, top ? r.y + v : r.y + r.h - v - h, w, h};
+        if (!boxFits(m, number, box, {}, std::string(kind) == "rug")) return false;
+        return layDown(m, number, kind, {box, ((top ? 0 : 2) + turn) & 3});
+    };
+    const int roll = rng.range(0, 99);
+    const bool wide = r.w >= 4 && r.h >= 4;
+    enum class Kind { Single, Twin, Double, Bunks } kind = Kind::Single;
+    if (lordly || m.kind == "fine")
+        kind = Kind::Double;
+    else if (m.kind == "roadside")
+        kind = roll < 55 ? Kind::Bunks : Kind::Twin;
+    else if (m.kind == "dive")
+        kind = roll < 60 ? Kind::Single : Kind::Bunks;
+    else
+        kind = roll < 40 ? Kind::Single : roll < 70 ? Kind::Twin : roll < 90 ? Kind::Double : Kind::Bunks;
+    if (kind == Kind::Double && !wide) kind = Kind::Single;
+    switch (kind) {
+    case Kind::Single:
+        put("bed", 0, 0);
+        put("chest", 0, 2);
+        if (r.w >= 4 && r.h >= 4 && put("desk", r.w - 2, 0)) put("chair", r.w - 2, 1, 2);
+        break;
+    case Kind::Twin:
+        put("bed", 0, 0);
+        put("bed", 2, 0);
+        put("chest", 0, 2);
+        put("chest", 2, 2);
+        break;
+    case Kind::Double: {
+        const int u = (r.w - 2) / 2;
+        put("rug", std::max(0, u - (r.w % 2 ? 1 : 0)), 1, r.w % 2 ? 1 : 0); // half under the bed
+        put("doublebed", u, 0);
+        put("chest", 0, r.h - 1);
+        placePiece(m, rng, number, {"wardrobe", Spot::Wall, 1, 1}, aisles);
+        if (lordly) placePiece(m, rng, number, {"deskset", Spot::Wall, 1, 1}, aisles);
+        break;
+    }
+    case Kind::Bunks:
+        for (int u = 0; u < r.w; u += 2) put("bunk", u, 0);
+        for (int u = 1; u < r.w; u += 2) put("chest", u, 0);
+        break;
+    }
+}
+
 // Furnishes room `number` by a role: its own name's when it has one, else one of the map type's.
 void furnishRoom(GeneratedMap& m, Rng& rng, int number, std::vector<const Role*>& unused) {
     const auto& roles = rolesFor(m);
@@ -1134,16 +1246,23 @@ void furnishRoom(GeneratedMap& m, Rng& rng, int number, std::vector<const Role*>
     const bool tidy = tidyMap(m) && m.regionAt(static_cast<int>(labelX), static_cast<int>(labelY)) == number;
     if (tidy) r.labelX = r.labelY = -9;
     const auto aisles = tidyMap(m) ? aislesOf(m, number) : std::set<std::pair<int, int>>{};
+    const bool bedroom = r.name == "Bedroom" && m.options.type == MapType::Tavern;
+    if (bedroom) dressBedroom(m, rng, number, false, aisles);
     for (const auto& piece : role->pieces) {
+        if (bedroom) break;
         if (std::string(piece.kind) == "pews") {
             placePews(m, number, aisles);
             continue;
         }
         const int lo = static_cast<int>(std::round(piece.min * scale)),
                   hi = static_cast<int>(std::round(piece.max * scale));
-        const int count = rng.range(piece.min > 0 ? std::max(1, lo) : lo, std::max(lo, hi));
-        if (std::string(piece.kind) == "tables") {
-            placeTables(m, rng, number, count, aisles);
+        int count = rng.range(piece.min > 0 ? std::max(1, lo) : lo, std::max(lo, hi));
+        const bool pair = tidyMap(m) && piece.max >= 2 &&
+                          (std::string(piece.kind) == "candelabra" || std::string(piece.kind) == "statue");
+        if (pair) count = std::min(count, 1); // placed with its match
+        const std::string what = piece.kind;
+        if (what == "tables" || what == "roundtables" || what == "longtables" || what == "stooltables") {
+            placeTables(m, rng, number, what, count, aisles);
             continue;
         }
         for (int i = 0; i < count; ++i) {
@@ -1383,6 +1502,21 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
     const bool innFits = ch >= 7 && wide >= 8 + 3, floorsFit = ch >= 5 && wide >= 8 * 2 + 2;
     const int pick = rng.range(0, 2);
     m.variant = pick == 0 && innFits ? "inn" : pick == 1 && floorsFit ? "two-floor inn" : "taproom";
+    // Its kind (#531), of those the layout and the space allow.
+    std::vector<const char*> kinds = {"", "fine"};
+    if (m.variant == "taproom") {
+        kinds.push_back("dive");
+        kinds.push_back("dive");
+    } else {
+        kinds.push_back("roadside");
+        kinds.push_back("roadside");
+    }
+    if (m.variant != "inn" && cw >= 10 && ch >= 7) {
+        kinds.push_back("lively");
+        kinds.push_back("lively");
+    }
+    m.kind = kinds[static_cast<std::size_t>(rng.range(0, static_cast<int>(kinds.size()) - 1))];
+    if (m.kind == "dive") cw = std::max(8, cw - 4);
     int bw = cw;
     if (m.variant == "inn") {
         pairs = std::min(pairs, (wide - 8) / 3);
@@ -1392,17 +1526,22 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
         cw = std::min(cw, (wide - 2) / 2);
         bw = cw * 2 + 2;
     }
-    const GenRoom building{(m.width - bw) / 2, (m.height - back - ch) / 2, bw, back + ch, 0, 0, "", "", {}};
+    // A roadside inn's stable stands beside it, across a yard.
+    const int stable = m.kind == "roadside" && bw + 8 <= wide && back + ch >= 8 ? 8 : 0;
+    const GenRoom building{
+        (m.width - bw - stable) / 2 + stable, (m.height - back - ch) / 2, bw, back + ch, 0, 0, "", "", {}};
     const auto box = [](int x, int y, int w, int h, const char* name) {
         return GenRoom{x, y, w, h, 0, 0, name, "", {}};
     };
     const int x0 = building.x, y0 = building.y + back; // the common room's corner
     std::vector<GenRoom> rooms = {box(x0, y0, cw, ch, "Common room")};
     // Behind the bar: the kitchen, then the cellar and, in a wide one, a room for private dining.
-    const int kitchen = (cw + 1) / 2, dining = cw >= 14 && m.variant != "taproom" ? 4 : 0;
+    const int kitchen = (cw + 1) / 2, dining = cw >= (m.kind == "fine" ? 11 : 14) && m.variant != "taproom" ? 4 : 0;
     rooms.push_back(box(x0, building.y, kitchen, back, "Kitchen"));
-    rooms.push_back(
-        box(x0 + kitchen, building.y, cw - kitchen - dining, back, m.variant == "taproom" ? "Storeroom" : "Cellar"));
+    rooms.push_back(box(x0 + kitchen, building.y, cw - kitchen - dining, back,
+                        m.kind == "dive"         ? "Back room"
+                        : m.variant == "taproom" ? "Storeroom"
+                                                 : "Cellar"));
     if (dining) rooms.push_back(box(x0 + cw - dining, building.y, dining, back, "Private dining"));
     const std::size_t downstairs = rooms.size(); // the rooms opening on the common room
     const bool upstairs = m.variant == "two-floor inn";
@@ -1419,6 +1558,8 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
             rooms.push_back(box(x, hy + top + hall, w, bottom, "Bedroom"));
         }
     }
+    const std::size_t indoors = rooms.size();
+    if (stable) rooms.push_back(box(building.x - 8, building.y + building.h - 5, 5, 5, "Stables"));
     std::vector<int> number(rooms.size());
     for (std::size_t i = 0; i < rooms.size(); ++i) number[i] = static_cast<int>(i) + 1;
     commitRooms(m, rooms, number, true, kWood);
@@ -1430,7 +1571,7 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
     if (m.variant != "taproom") {
         const GenRoom hall = m.rooms[downstairs];
         if (!upstairs) doorBetween(m, main, hall);
-        for (std::size_t i = downstairs + 1; i < m.rooms.size(); ++i) { // each at its room's far end, past the stairs
+        for (std::size_t i = downstairs + 1; i < indoors; ++i) { // each at its room's far end, past the stairs
             const GenRoom& r = m.rooms[i];
             const int y = r.y < hall.y ? hall.y : hall.y + hall.h;
             MapDoor d;
@@ -1444,11 +1585,43 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
             for (const GenRoom* r : {&main, &hall})
                 m.props.push_back({"stairs", r->x + r->w - 2.96, hall.y + 1.04, 1.92, 0.92, false, 1});
     }
-    // The bar, with room behind it for the keeper and the kitchen door, stools along it, and the hearth.
-    const int bar = std::max(3, kitchen);
-    m.props.push_back({"bar", main.x + 0.0, main.y + 1.15, bar + 0.0, 0.7, false});
+    if (stable) { // open to the yard, with a path to the inn's own and things about
+        const GenRoom& st = m.rooms.back();
+        for (int x = st.x + 1; x < st.x + 4; ++x) m.openings.push_back({x, st.y + st.h, x + 1, st.y + st.h});
+        const int road = std::min(m.height - 1, st.y + st.h + 1);
+        for (int x = st.x + 2; x < main.x + main.w / 2; ++x)
+            if (m.tile(x, road) == kGround) setCell(m, x, road, kPath, 0);
+        if (m.tile(st.x + 2, road - 1) == kGround) setCell(m, st.x + 2, road - 1, kPath, 0);
+        m.props.push_back({"wagon", st.x + 0.1, road + 1.1, 1.8, 0.8, false});
+        addProp(m, "barrel", st.x + 4, road + 1, false);
+    }
+    // A stage for the bard (#531), with benches before it.
+    if (m.kind == "lively") {
+        const int sx = main.x + main.w - 2, sy = main.y + main.h - 5;
+        m.props.push_back({"dais", sx + 0.04, sy + 0.04, 1.92, 3.92, false});
+        m.props.push_back({"stool", sx + 0.54, sy + 1.54, 0.92, 0.92, false, 1});
+        m.props.push_back({"candelabra", sx + 1.04, sy + 0.04, 0.92, 0.92, false});
+        m.props.push_back({"candelabra", sx + 1.04, sy + 3.04, 0.92, 0.92, false});
+        for (const int y : {sy, sy + 2})
+            if (cellFree(m, sx - 2, y) && cellFree(m, sx - 2, y + 1))
+                m.props.push_back({"bench", sx - 1.96, y + 0.04, 0.92, 1.92, true, 3});
+    }
+    // The bar, with room behind it for the keeper and the kitchen door: straight to the wall, or turning a corner to it
+    // (#531). Stools stand along it, shelves and kegs behind it, and the hearth across the room.
+    const bool turns = rng.chance(0.5) && main.w >= 9;
+    const int behind = main.h >= 9 ? 2 : 1;
+    const int bar = m.kind == "lively" && !upstairs ? main.w - 3 : std::max(3, kitchen);
+    m.props.push_back({"bar", main.x + 0.0, main.y + behind + 0.15, bar + 0.0, 0.7, false});
+    if (turns) m.props.push_back({"bar", main.x + bar - 0.85, main.y + 0.0, 0.7, behind + 0.0, false});
+    const int inside = bar - (turns ? 1 : 0);
+    for (int x = main.x; x + 1 < main.x + inside; ++x)
+        if (cellFree(m, x, main.y) && cellFree(m, x + 1, main.y)) {
+            m.props.push_back({"shelf", x + 0.04, main.y + 0.04, 1.92, 0.92, true});
+            ++x;
+        }
+    if (behind > 1) addProp(m, "keg", main.x, main.y + 1, false, 0.04);
     if (main.h >= 5)
-        for (int x = main.x; x < main.x + bar; x += 2) addProp(m, "stool", x, main.y + 2, false, 0.04);
+        for (int x = main.x; x < main.x + bar; x += 2) addProp(m, "stool", x, main.y + behind + 1, false, 0.04);
     const int hearth = main.h * 2 / 3; // its square down the wall
     if (addProp(m, "hearth", main.x, main.y + hearth, false, 0.1)) {
         m.props.back().rot = 3; // its back to the wall
@@ -1459,7 +1632,7 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
     // Trees around it.
     for (int y = 0; y < m.height; ++y)
         for (int x = 0; x < m.width; ++x)
-            if ((x < building.x - 2 || x > building.x + building.w + 1 || y < building.y - 2 ||
+            if ((x < building.x - 2 - stable || x > building.x + building.w + 1 || y < building.y - 2 ||
                  y > building.y + building.h + 1) &&
                 m.tile(x, y) == kGround && hashNoise(m.options.seed, x, y) < 0.06)
                 addProp(m, "tree", x, y, true, 0.1);
@@ -2253,6 +2426,7 @@ std::string generatedMapJson(const GeneratedMap& m) {
                 {"rooms", m.options.rooms},
                 {"density", m.options.density},
                 {"variant", m.variant},
+                {"kind", m.kind},
                 {"look", m.look},
                 {"cells", cells},
                 {"tiles", tiles},
@@ -2274,6 +2448,7 @@ std::optional<GeneratedMap> generatedMapFromJson(const std::string& text) {
     m.options.rooms = j.value("rooms", 1);
     m.options.density = std::clamp(j.value("density", 1), 0, 2);
     m.variant = j.value("variant", std::string());
+    m.kind = j.value("kind", std::string());
     m.look = j.value("look", std::string("ink"));
     m.height = static_cast<int>(j["cells"].size());
     m.width = j["cells"][0].is_string() ? static_cast<int>(j["cells"][0].get<std::string>().size()) : 0;

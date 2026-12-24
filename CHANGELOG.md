@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.3 - 2026-12-24
+
+- Generated taverns come in kinds (#531), picked by the seed on top of their layout. A **rough dive** is small, with stools, kegs and a back room with a gambling table. A **fine inn** has round tables, statues, private dining and double beds. A **roadside inn** has long shared tables, bunk rooms and, where there's room, a stable across a yard. A **lively tavern** has a stage with benches before it, room to dance, and a long bar in a taproom. Some are still plain.
+- Bedrooms are laid out like real ones: a single with a desk, a twin, a double on a rug, or bunks. The headboards are always on the wall across from the door.
+- The bar runs straight or turns a corner to the wall, with shelves and a keg behind it.
+- Double beds are a new piece in Furniture mode. The same seed now gives a different tavern; maps you've saved stay as they are.
+
 ## 1.0.2 - 2026-12-24
 
 - Generated maps furnish their rooms in order (#530). Tables have their chairs around them and stand in even rows, desks have a chair, a chest stands at the foot of a bed, shelves and racks stand side by side, stores pile up in corners, and the way from door to door stays clear. Caves and camps keep their scattered look.

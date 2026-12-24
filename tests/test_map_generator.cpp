@@ -109,7 +109,7 @@ TEST(map_generator_every_type) {
 }
 
 TEST(map_generator_taverns) {
-    std::set<std::string> variants;
+    std::set<std::string> variants, kinds;
     for (const int side : {10, 14, 20, 35, 50, 100})
         for (std::uint32_t seed = 1; seed <= 20; ++seed) {
             dnd::GenOptions o;
@@ -123,7 +123,8 @@ TEST(map_generator_taverns) {
                 return std::count_if(m.props.begin(), m.props.end(), [&](const auto& p) { return p.kind == kind; });
             };
             // The common room is the biggest by far, with its bar.
-            CHECK(m.rooms[0].name == "Common room" && count("bar") == 1);
+            CHECK(m.rooms[0].name == "Common room" && count("bar") >= 1);
+            kinds.insert(m.kind);
             for (std::size_t i = 1; i < m.rooms.size(); ++i) {
                 const auto& r = m.rooms[i];
                 CHECK(r.x >= 0 && r.y >= 0 && r.x + r.w <= m.width && r.y + r.h < m.height);
@@ -136,6 +137,7 @@ TEST(map_generator_taverns) {
             CHECK(count("stairs") == (m.variant == "two-floor inn" ? 2 : 0));
         }
     CHECK((variants == std::set<std::string>{"inn", "taproom", "two-floor inn"}));
+    CHECK((kinds == std::set<std::string>{"", "dive", "fine", "lively", "roadside"}));
 }
 
 TEST(map_generator_furniture_in_groups) {
@@ -153,13 +155,16 @@ TEST(map_generator_furniture_in_groups) {
         for (const auto& t : m.props) {
             if (t.kind == "stairs") stairs.push_back(&t);
             const bool inHall = t.x >= hall.x && t.x < hall.x + hall.w && t.y >= hall.y && t.y < hall.y + hall.h;
+            // Beds stand with their heads to a wall.
+            if (t.kind == "bed" || t.kind == "doublebed") CHECK(t.rot == 0 || t.rot == 2);
+            if (t.kind == "roundtable" && inHall) ++tables;
             if (t.kind != "table" || !inHall) continue;
             ++tables;
             const auto chairs = std::count_if(m.props.begin(), m.props.end(), [&](const auto& c) {
-                return c.kind == "chair" && c.x < t.x + t.w + 0.2 && c.x + c.w > t.x - 0.2 && c.y < t.y + t.h + 0.2 &&
-                       c.y + c.h > t.y - 0.2;
+                return (c.kind == "chair" || c.kind == "stool" || c.kind == "bench") && c.x < t.x + t.w + 0.2 &&
+                       c.x + c.w > t.x - 0.2 && c.y < t.y + t.h + 0.2 && c.y + c.h > t.y - 0.2;
             });
-            CHECK(chairs >= 4);
+            CHECK(chairs >= (m.kind == "dive" ? 3 : m.kind == "roadside" ? 2 : 4));
         }
         CHECK(tables >= 2);
         if (stairs.size() == 2)
