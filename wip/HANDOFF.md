@@ -1,17 +1,16 @@
 # Picking up #511 (TaleSpire slabs, 1.1.0)
 
-State on 2026-12-24. This branch, `wip/511-talespire-slabs`, is `main` at 1.0.4 plus the finished but unreleased slab
+State on 2026-12-24. This branch, `wip/511-talespire-slabs`, is `main` at 1.0.5 plus the finished but unreleased slab
 export. The `wip/` folder is only for the handover and must not reach `main`.
 
 ## Where it stands
 
-- Done and on `main`: 1.0.1 (#529), 1.0.2 (#530), 1.0.3 (#531), 1.0.4 (#532).
+- Done and on `main`: 1.0.1 (#529), 1.0.2 (#530), 1.0.3 (#531), 1.0.4 (#532), 1.0.5 (#533).
 - Done here: the slab export, its tests, the DM guide section and the changelog section "1.1.0 - unreleased".
 - **Waiting on:** the fourth paste test in TaleSpire. The newest changes have only been checked with `wip/view.py`.
 - **Reviewed after the handover:** secret doors drawn with the Walls tool left a gap, and shelves in corners could vanish.
   Both are fixed, with tests, and codes 10 and 12 were made again: paste the files as they are now, not older copies.
   A library entry is tied to its campaign and map, updating keeps what the user wrote, and a taken name gets a number.
-- 1.0.5 on `main` (weather summary) must be merged here: until then `worldgen_weather` fails with GCC 11 to 14.
 - Found and left, all rare: furniture on the border between two parts is squashed; a room added to a camp gets no walls;
   Small castles place a few roof tiles twice; a journey stop copies only part 1 of a split slab.
 - After 1.1.0: check in before starting #260. Then #405, #261, #227, #262, #528, #263, #228, #264, #230, #265.
