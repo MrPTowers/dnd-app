@@ -103,6 +103,12 @@ float relief(std::uint32_t seed, float x, float y, float step) {
     return fbm(seed, x, y) - fbm(seed, x + step, y + step);
 }
 
+Cells fieldAt(PaintLook look, std::uint32_t seed, float x, float y) {
+    if (look == PaintLook::Ink) return cells(seed + 16, x / 46, y / 46);
+    const float wx = x + 14 * noise(seed + 14, x / 50, y / 50), wy = y + 14 * noise(seed + 15, x / 50, y / 50);
+    return cells(seed + 16, wx / 46, wy / 46);
+}
+
 // The painted ground at a pixel.
 Rgb paintedGround(Ground ground, std::uint32_t seed, float x, float y) {
     const float broad = fbm(seed + 11, x / 90, y / 90), fine = noise(seed + 12, x / 3.1f, y / 3.1f) - 0.5f;
@@ -116,7 +122,7 @@ Rgb paintedGround(Ground ground, std::uint32_t seed, float x, float y) {
     case Ground::Savanna: return base(0xb59f55, 0xcdb768, 0.14f);
     case Ground::Farmland: {
         const float wx = x + 14 * noise(seed + 14, x / 50, y / 50), wy = y + 14 * noise(seed + 15, x / 50, y / 50);
-        const Cells field = cells(seed + 16, wx / 46, wy / 46);
+        const Cells field = fieldAt(PaintLook::Painted, seed, x, y);
         static constexpr std::array<std::uint32_t, 5> kCrops = {0xc9b55e, 0x9fae55, 0xb58f52, 0x87a04e, 0xd6c777};
         const Rgb crop = rgb(kCrops[field.id % kCrops.size()]);
         const float turn = unitOf(field.id >> 8) * 3.14159f;
@@ -191,7 +197,7 @@ Rgb inkTint(Ground ground) {
 }
 float inkTexture(Ground ground, std::uint32_t seed, float x, float y) {
     if (ground == Ground::Farmland) {
-        const Cells field = cells(seed + 16, x / 46, y / 46);
+        const Cells field = fieldAt(PaintLook::Ink, seed, x, y);
         const float turn = unitOf(field.id >> 8) * 3.14159f;
         const float at = (x * std::cos(turn) + y * std::sin(turn)) / 7;
         const float row = std::abs(at - std::floor(at) - 0.5f) * 7;
@@ -216,7 +222,10 @@ public:
         h_ = (r.h + kPaintCell - 1) / kPaintCell + 2 * kPad + 2;
         measureCoast();
         for (int g = 0; g < kGroundCount; ++g)
-            if (!m.covers[static_cast<std::size_t>(g)].empty() && covered(g)) here_.push_back(g);
+            if (!m.covers[static_cast<std::size_t>(g)].empty() && covered(g)) {
+                here_.push_back(g);
+                spread(g);
+            }
     }
 
     Canvas draw() {
@@ -236,7 +245,8 @@ public:
     }
 
 private:
-    static constexpr int kPad = 24;       // cells
+    static constexpr int kPad = 40;       // cells
+    static constexpr int kSpread = 8;     // cells, three times over
     static constexpr int kMarkReach = 34; // pixels a little picture can reach from its middle
 
     // The data at a spot in cells, smoothly between its values.
@@ -261,6 +271,54 @@ private:
                 if (data[static_cast<std::size_t>(y) * static_cast<std::size_t>(m_.cols) + static_cast<std::size_t>(x)])
                     return true;
         return false;
+    }
+
+    // Data around the piece, averaged over `reach` cells three times, which is close to a bell curve. Whole numbers
+    // until the end, so that every piece gets exactly the same.
+    std::vector<float> averaged(std::vector<std::uint64_t> v, int reach) const {
+        const auto W = static_cast<std::size_t>(w_), H = static_cast<std::size_t>(h_);
+        std::vector<std::uint64_t> line;
+        const auto average = [&](std::size_t start, std::size_t step, std::size_t count) {
+            line.resize(count);
+            for (std::size_t i = 0; i < count; ++i) line[i] = v[start + i * step];
+            const int n = static_cast<int>(count);
+            const auto at = [&](int i) { return line[static_cast<std::size_t>(std::clamp(i, 0, n - 1))]; };
+            std::uint64_t sum = 0;
+            for (int i = -reach; i <= reach; ++i) sum += at(i);
+            for (int i = 0; i < n; ++i) {
+                v[start + static_cast<std::size_t>(i) * step] = sum;
+                sum += at(i + reach + 1) - at(i - reach);
+            }
+        };
+        float scale = 1 / 255.0f;
+        for (int pass = 0; pass < 3 && reach > 0; ++pass) {
+            for (std::size_t y = 0; y < H; ++y) average(y * W, 1, W);
+            for (std::size_t x = 0; x < W; ++x) average(x, W, H);
+            scale /= static_cast<float>((2 * reach + 1) * (2 * reach + 1));
+        }
+        std::vector<float> out(v.size());
+        for (std::size_t i = 0; i < v.size(); ++i) out[i] = static_cast<float>(v[i]) * scale;
+        return out;
+    }
+
+    // A terrain's cover around the piece, spread out so it fades into its neighbours whatever brush laid it.
+    void spread(int g) {
+        const auto& data = m_.covers[static_cast<std::size_t>(g)];
+        std::vector<std::uint64_t> v;
+        v.reserve(static_cast<std::size_t>(w_) * static_cast<std::size_t>(h_));
+        for (int y = 0; y < h_; ++y)
+            for (int x = 0; x < w_; ++x) {
+                const int c = std::clamp(c0_ + x, 0, m_.cols - 1), r = std::clamp(r0_ + y, 0, m_.rows - 1);
+                v.push_back(data[static_cast<std::size_t>(r) * static_cast<std::size_t>(m_.cols) +
+                                 static_cast<std::size_t>(c)]);
+            }
+        const int reach = static_cast<int>(std::lround(std::clamp(m_.blend, 0.0, 1.0) * kSpread));
+        auto& out = near_[static_cast<std::size_t>(g)];
+        out = averaged(v, reach);
+        if (reach == 0) return;
+        // A small patch would fade away altogether, so its middle gets most of what it lost back.
+        const std::vector<float> close = averaged(std::move(v), (reach + 2) / 3);
+        for (std::size_t i = 0; i < out.size(); ++i) out[i] += close[i] * (close[i] - out[i]) * 0.4f;
     }
 
     // Squared distances along one line (Felzenszwalb and Huttenlocher), in cells.
@@ -351,44 +409,56 @@ private:
             }
     }
 
-    float coastAt(float x, float y) const {
-        const float cx = x / kCell - static_cast<float>(c0_) - 0.5f, cy = y / kCell - static_cast<float>(r0_) - 0.5f;
-        const int ix = static_cast<int>(cx), iy = static_cast<int>(cy);
+    float coastAt(float x, float y) const { return around(coast_, x, y); }
+
+    // A value of the cells around the piece at a pixel, smoothly between them.
+    // Which cell and how far into it come from the place on the map, not in the piece, or rounding would differ
+    // between pieces.
+    float around(const std::vector<float>& v, float x, float y) const {
+        const float cx = x / kCell - 0.5f, cy = y / kCell - 0.5f;
+        const int ix = floorOf(cx), iy = floorOf(cy);
         const float fx = cx - static_cast<float>(ix), fy = cy - static_cast<float>(iy);
-        const std::size_t i =
-            static_cast<std::size_t>(iy) * static_cast<std::size_t>(w_) + static_cast<std::size_t>(ix);
         const auto W = static_cast<std::size_t>(w_);
-        const float top = coast_[i] + (coast_[i + 1] - coast_[i]) * fx,
-                    bottom = coast_[i + W] + (coast_[i + W + 1] - coast_[i + W]) * fx;
+        const std::size_t i = static_cast<std::size_t>(iy - r0_) * W + static_cast<std::size_t>(ix - c0_);
+        const float top = v[i] + (v[i + 1] - v[i]) * fx, bottom = v[i + W] + (v[i + W + 1] - v[i + W]) * fx;
         return top + (bottom - top) * fy;
     }
 
     // How much of each terrain is at a spot. Borders wander a little, so a brush's edge doesn't show.
     using Weights = std::array<float, kGroundCount>;
-    void weightsAt(float x, float y, Weights& out) const {
-        out.fill(0);
+    // `plain` is without that: a smooth fade, for how thick trees and rocks stand.
+    void weightsAt(float x, float y, Weights& out, Weights& plain) const {
+        plain.fill(0);
         const float wx = x + (fbm(m_.seed + 71, x / 46, y / 46) - 0.5f) * 44,
                     wy = y + (fbm(m_.seed + 81, x / 46, y / 46) - 0.5f) * 44;
         float all = 0;
         for (const int g : here_) {
             const auto i = static_cast<std::size_t>(g);
-            out[i] = sample(m_.covers[i], m_.cols, m_.rows, wx / kCell, wy / kCell) / 255;
-            if (g != 0) all += out[i];
+            if (g != 0) all += plain[i] = around(near_[i], wx, wy);
         }
-        out[0] = std::max(0.0f, 1 - all);
-        // The strongest win, with a ragged edge instead of an even fade.
+        plain[0] = std::max(0.0f, 1 - all);
+        const auto blend = static_cast<float>(std::clamp(m_.blend, 0.0, 1.0));
+        const float band = 0.16f + 0.7f * blend;
         float best = 0;
         for (std::size_t i = 0; i < out.size(); ++i) {
-            if (out[i] <= 0.01f) {
+            if (plain[i] <= 0.01f) {
                 out[i] = 0;
                 continue;
             }
-            out[i] = std::max(
-                0.001f, out[i] + (noise(m_.seed + 91 + static_cast<std::uint32_t>(i), x / 7, y / 7) - 0.5f) * 0.25f);
+            // Broad and fine patches of one reach into the other before it gives way.
+            const auto salt = static_cast<std::uint32_t>(i);
+            float w = plain[i] + (noise(m_.seed + 91 + salt, x / 7, y / 7) - 0.5f) * 0.25f;
+            if (blend > 0) w += (noise(m_.seed + 121 + salt, x / 24, y / 24) - 0.5f) * 0.4f * blend;
+            if (i == static_cast<std::size_t>(Ground::Farmland) && plain[i] < 0.99f) // field by field
+                w += (unitOf(fieldAt(m_.look, m_.seed, x, y).id >> 3) - 0.5f) * 0.7f * blend;
+            out[i] = std::max(0.001f, w);
             best = std::max(best, out[i]);
         }
         float sum = 0;
-        for (auto& w : out) sum += w = w > 0 ? std::max(0.0f, w - best + 0.16f) : 0;
+        for (auto& w : out) {
+            w = w > 0 ? std::max(0.0f, w - best + band) : 0;
+            sum += w *= w;
+        }
         for (auto& w : out) w /= sum;
     }
 
@@ -411,7 +481,8 @@ private:
 
     Rgb land(float x, float y, float shore) const {
         Weights w;
-        weightsAt(x, y, w);
+        Weights plain;
+        weightsAt(x, y, w, plain);
         Rgb out;
         float drawn = 0;
         if (m_.look == PaintLook::Ink) {
@@ -463,6 +534,7 @@ private:
         float x, y;
         Ground ground;
         std::uint32_t h;
+        float size; // 1 for its full size
     };
     // How far apart a terrain's little pictures are, and how many of the spots have one.
     static std::pair<float, float> spacing(Ground ground, bool ink) {
@@ -508,9 +580,13 @@ private:
                         continue;
                     if (coastAt(x, y) < (gap > 24 ? 14.0f : 9.0f)) continue;
                     Weights w;
-                    weightsAt(x, y, w);
-                    if (w[static_cast<std::size_t>(g)] < 0.55f) continue;
-                    marks.push_back({x, y, ground, h});
+                    Weights plain;
+                    weightsAt(x, y, w, plain);
+                    // Toward a border they get fewer and smaller.
+                    const float thick = plain[static_cast<std::size_t>(g)];
+                    const float some = static_cast<float>(std::clamp(m_.blend, 0.0, 1.0)) * 0.42f;
+                    if (thick < 0.5f + (unitOf(h * 48271u >> 7) - 0.5f) * 2 * some) continue;
+                    marks.push_back({x, y, ground, h, 0.6f + 0.4f * ramp(0.1f, 0.75f, thick)});
                 }
         }
         std::sort(marks.begin(), marks.end(), [](const Mark& a, const Mark& b) { // the nearer ones over the farther
@@ -564,7 +640,8 @@ private:
 
     void paintedMark(Canvas& c, const Mark& k) const {
         const float u = unitOf(k.h * 40503u >> 4), v = unitOf(k.h * 69069u >> 9), x = k.x, y = k.y;
-        const auto tree = [&](float r, std::uint32_t leaf) {
+        const auto tree = [&](float full, std::uint32_t leaf) {
+            const float r = full * k.size;
             oval(c, x + r * 0.35f, y + r * 0.45f, r * 1.05f, r * 0.9f, 0x15200f, 0.30f, true);
             oval(c, x, y, r, r * 0.95f, shade(leaf, 0.72), 1);
             oval(c, x - r * 0.12f, y - r * 0.15f, r * 0.8f, r * 0.75f, leaf, 0.95f);
@@ -591,7 +668,7 @@ private:
                      0x363f22, 0.7f);
             break;
         case Ground::Hills: {
-            const float r = 12 + u * 7, h = r * 0.8f; // a round top, lit from the left, over its shadow
+            const float r = (12 + u * 7) * k.size, h = r * 0.8f; // a round top, lit from the left, over its shadow
             oval(c, x + r * 0.45f, y + 1, r * 1.1f, r * 0.42f, 0x39431f, 0.38f, true);
             shape(c, x - r, y - h, x + r, y + 3, v < 0.5f ? 0x96a05a : 0xa2a662, [&](float px, float py) {
                 const float ex = (px - x) / r, top = y - h * std::sqrt(std::max(0.0f, 1 - ex * ex));
@@ -605,7 +682,7 @@ private:
             break;
         }
         case Ground::Rock: { // a crag with a crooked ridge: its left face lit, its foot fading into the ground
-            const float w = 11 + u * 8, h = 12 + v * 10, lean = (u - 0.5f) * w * 0.5f;
+            const float w = (11 + u * 8) * k.size, h = (12 + v * 10) * k.size, lean = (u - 0.5f) * w * 0.5f;
             oval(c, x + w * 0.5f, y + 1, w * 1.1f, w * 0.4f, 0x2f2b26, 0.35f, true);
             const auto face = [&](bool left, std::uint32_t color) {
                 shape(c, x - w, y - h, x + w, y + 3, color, [&, left](float px, float py) {
@@ -670,7 +747,7 @@ private:
             break;
         }
         case Ground::Forest: {
-            const float r = 6 + u * 2.5f;
+            const float r = (6 + u * 2.5f) * k.size;
             pen(0, r * 0.7f, 0, r + 4);
             paper(0, 0, r + 0.6f, r + 0.6f, 0xd6cf9e);
             c.disc(x - static_cast<float>(r_.x), y - static_cast<float>(r_.y), r + 0.6, kInk, 0.9, w);
@@ -678,7 +755,7 @@ private:
             break;
         }
         case Ground::Jungle: {
-            const float r = 5 + u * 2;
+            const float r = (5 + u * 2) * k.size;
             pen(0, r * 0.6f, 0, r + 4);
             paper(0, -1, r * 1.35f, r, 0xc3cc97);
             arc(-r * 0.75f, 1, r * 0.6f, r * 0.8f);
@@ -700,7 +777,7 @@ private:
             }
             break;
         case Ground::Hills: {
-            const float r = 11 + u * 5, h = r * 0.62f;
+            const float r = (11 + u * 5) * k.size, h = r * 0.62f;
             paper(0, 0, r - 0.5f, h - 0.5f, 0xddcf9f);
             arc(0, 0, r, h);
             for (int i = 0; i < 4; ++i) {
@@ -713,7 +790,7 @@ private:
         case Ground::Rock:
         case Ground::Volcanic: {
             const bool cone = k.ground == Ground::Volcanic;
-            const float r = cone ? 13 + u * 3 : 9 + u * 4, h = cone ? 13 + v * 3 : 13 + v * 7;
+            const float r = (cone ? 13 + u * 3 : 9 + u * 4) * k.size, h = (cone ? 13 + v * 3 : 13 + v * 7) * k.size;
             const float top = cone ? 3.5f : 0;
             triangle(c, x - r, x + r, x, y - h, y, cone ? 0xc4b19b : 0xd8c9a4, 1);
             pen(-r, 0, -top, -h);
@@ -770,7 +847,8 @@ private:
     PaintRect r_;
     int c0_ = 0, r0_ = 0, w_ = 0, h_ = 0; // the cells around the piece
     std::vector<float> coast_;
-    std::vector<int> here_; // terrains near it
+    std::vector<int> here_;                             // terrains near it
+    std::array<std::vector<float>, kGroundCount> near_; // and how much of each, spread out
 };
 
 std::size_t cellAt(const WorldPaint& m, int col, int row) {

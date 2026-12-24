@@ -52,7 +52,8 @@ struct WorldPaint {
     std::uint32_t seed = 1;
     PaintLook look = PaintLook::Painted;
     CoastStyle coast = CoastStyle::Glow;
-    double rough = 0.5; // the coast: 0 as drawn, 1 ragged
+    double rough = 0.5;  // the coast: 0 as drawn, 1 ragged
+    double blend = 0.75; // how far terrains fade into each other: 0 sharp borders, 1 widest
 
     int cols = 0, rows = 0;
     std::vector<std::uint8_t> land;                             // 128 and over is land
