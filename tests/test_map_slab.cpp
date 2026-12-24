@@ -1,0 +1,279 @@
+#include "test_framework.h"
+
+#include "core/map_slab.h"
+#include "core/own_background.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace {
+std::string hex(const std::string& data) {
+    static const char* const kHex = "0123456789abcdef";
+    std::string out;
+    for (const char c : data) {
+        out += kHex[static_cast<std::uint8_t>(c) >> 4];
+        out += kHex[static_cast<std::uint8_t>(c) & 15];
+    }
+    return out;
+}
+
+const dnd::SlabAsset& asset(const dnd::SlabPlacement& p) {
+    return dnd::slabAssets()[static_cast<std::size_t>(p.asset)];
+}
+
+int countOf(const dnd::MapSlab& slab, const std::string& start) {
+    int n = 0;
+    for (const auto& part : slab.parts)
+        for (const auto& p : part.pieces) n += std::string(asset(p).key).rfind(start, 0) == 0;
+    return n;
+}
+
+// A 4x3 room at (2, 2) on rock, 8 squares a side.
+dnd::GeneratedMap oneRoom(dnd::MapType type) {
+    dnd::GeneratedMap m;
+    m.options.type = type;
+    m.width = m.height = 8;
+    m.tiles.assign(64, dnd::kRock);
+    m.region.assign(64, -1);
+    dnd::addGeneratedRoom(m, 2, 2, 4, 3);
+    m.props.clear();
+    dnd::rebuildWalls(m);
+    return m;
+}
+} // namespace
+
+TEST(map_slab_format) {
+    // TaleSpire's own copy of one double door, turned half round (from the issue's samples).
+    const int door = dnd::slabAsset("dungeon_door2");
+    CHECK(door >= 0);
+    CHECK((hex(dnd::slabBytes({{door, 5, 0.5, 7, 12}}))) ==
+          (std::string("cefaced10200010000002faa63e917ec41489887721c9d37161d0100000000000000000000030000")));
+    // Two pieces: moved so the lowest corner is at 0, in hundredths of a square.
+    const std::string two = dnd::slabBytes({{door, 1, 0, 1, 0}, {door, 2.5, 0.5, 4, 6}});
+    CHECK((two.size()) == (std::size_t{10 + 20 + 16 + 2}));
+    std::uint64_t v = 0;
+    for (int i = 0; i < 8; ++i)
+        v |= static_cast<std::uint64_t>(static_cast<std::uint8_t>(two[38 + static_cast<std::size_t>(i)])) << (8 * i);
+    CHECK((v & 0x3FFFF) == (std::uint64_t{150}));
+    CHECK((v >> 18 & 0x3FFFF) == (std::uint64_t{50}));
+    CHECK((v >> 36 & 0x3FFFF) == (std::uint64_t{300}));
+    CHECK((v >> 54) == (std::uint64_t{6}));
+    std::size_t packed = 0;
+    const std::string code = dnd::slabCode({{door, 0, 0, 0, 0}}, &packed);
+    CHECK(code.rfind("H4sIAAAAAAAACj", 0) == 0);
+    CHECK((dnd::base64Decode(code)->size()) == (packed));
+}
+
+TEST(map_slab_room) {
+    const auto slab = dnd::buildMapSlab(oneRoom(dnd::MapType::Dungeon));
+    CHECK((slab.parts.size()) == (std::size_t{1}));
+    double floor = 0, wall = 0;
+    for (const auto& p : slab.parts[0].pieces) {
+        const std::string key = asset(p).key;
+        const bool turned = p.rot % 12 == 6;
+        const double w = turned ? asset(p).sz : asset(p).sx, d = turned ? asset(p).sx : asset(p).sz;
+        if (key.find("_floor") != std::string::npos) {
+            floor += w * d;
+            CHECK((p.y) == (0.0));
+            continue;
+        }
+        if (key == "wall_torch") { // on the room's side of the wall, its back to it
+            CHECK(p.y > 1.5 && p.x >= 1.99 && p.x + w <= 6.01 && p.z >= 2.99 && p.z + d <= 6.01);
+            CHECK(p.x < 2.01 || p.x + w > 5.99 || p.z < 3.01 || p.z + d > 5.99);
+            continue;
+        }
+        CHECK((p.y) == (0.5));
+        // Outside the room: x 2 to 6, and z 3 to 6 (rows 2 to 4 of 8, from the bottom).
+        CHECK(p.x + w <= 2.02 || p.x >= 5.98 || p.z + d <= 3.02 || p.z >= 5.98);
+        if (key.find("_wall") != std::string::npos) wall += std::max(w, d);
+    }
+    CHECK(floor > 29.9 && floor < 30.1);             // the room and the ring of squares its walls stand on
+    CHECK(wall > 13.9 && wall < 14.1);               // its sides
+    CHECK((countOf(slab, "dungeon_filler")) == (4)); // its corners
+    // A cave's walls fill the squares around it, corners too.
+    CHECK((countOf(dnd::buildMapSlab(oneRoom(dnd::MapType::Cave)), "cave_block")) == (18));
+}
+
+TEST(map_slab_walls_lie_along_their_side) {
+    // Every wall and door of a building outdoors, whichever way TaleSpire keeps the piece, is thin across its side.
+    dnd::GeneratedMap m = oneRoom(dnd::MapType::Tavern);
+    for (auto& t : m.tiles)
+        if (t == dnd::kRock) t = dnd::kGround;
+    for (auto& r : m.region)
+        if (r < 0) r = 0;
+    int windows = 0;
+    for (m.options.seed = 1; m.options.seed <= 30; ++m.options.seed) {
+        const auto slab = dnd::buildMapSlab(m);
+        CHECK(countOf(slab, "tavern_filler") == 4);
+        for (const auto& p : slab.parts[0].pieces) {
+            const std::string key = asset(p).key;
+            if (key.find("_wall") == std::string::npos) continue;
+            windows += key == "tavern_wall2_alt";
+            const bool turned = p.rot % 12 == 6;
+            const double w = turned ? asset(p).sz : asset(p).sx, d = turned ? asset(p).sx : asset(p).sz;
+            const bool side = p.x + w <= 2.02 || p.x >= 5.98; // left or right of the room
+            CHECK(side ? w < 0.6 : d < 0.6);
+        }
+    }
+    CHECK(windows > 0);
+}
+
+TEST(map_slab_doors_and_furniture) {
+    dnd::GeneratedMap m = oneRoom(dnd::MapType::Dungeon);
+    m.doors.push_back({3, 2, 4, 2});
+    dnd::MapDoor secret{2, 3, 2, 4};
+    secret.secret = true;
+    m.doors.push_back(secret);
+    dnd::placeGeneratedProp(m, "bookshelf", 3, 3, 0);
+    dnd::placeGeneratedProp(m, "bathtub", 3, 4, 0);
+    dnd::rebuildWalls(m);
+    const auto slab = dnd::buildMapSlab(m);
+    CHECK((countOf(slab, "dungeon_door")) == (1));
+    CHECK((countOf(slab, "bookshelf")) == (2));
+    CHECK((slab.skipped.size()) == (std::size_t{1}));
+    CHECK((slab.skipped[0]) == (std::string("Bathtub")));
+    CHECK((slab.secrets.size()) == (std::size_t{1}));
+    CHECK((slab.secrets[0]) == (std::string("Between the rock and room 1 (3 across, 4 down)")));
+}
+
+TEST(map_slab_furniture_faces_the_room) {
+    // A bookshelf against the top wall: a half turn, as TaleSpire's own faces up the map, and close to the wall.
+    dnd::GeneratedMap m = oneRoom(dnd::MapType::Dungeon);
+    dnd::placeGeneratedProp(m, "bookshelf", 3, 2, 0);
+    const auto slab = dnd::buildMapSlab(m);
+    int seen = 0;
+    for (const auto& p : slab.parts[0].pieces)
+        if (std::string(asset(p).key).rfind("bookshelf", 0) == 0) {
+            ++seen;
+            CHECK(p.rot == 12);
+            CHECK(p.z + asset(p).sz > 5.9 && p.z + asset(p).sz <= 6.0); // the room's top is 6 up from the bottom
+        }
+    CHECK(seen == 2);
+    // Two rooms that touch: the wall stands in the second, and its furniture keeps clear of it.
+    m = oneRoom(dnd::MapType::Tavern);
+    m.width = 12;
+    m.tiles.assign(96, dnd::kGround);
+    m.region.assign(96, 0);
+    m.rooms.clear();
+    for (int n = 1; n <= 2; ++n) {
+        dnd::GenRoom r;
+        r.x = n * 4 - 2;
+        r.y = 2;
+        r.w = 4;
+        r.h = 3;
+        m.rooms.push_back(r);
+        for (int y = 2; y < 5; ++y)
+            for (int x = r.x; x < r.x + 4; ++x) {
+                m.tiles[static_cast<std::size_t>(y) * 12 + static_cast<std::size_t>(x)] = dnd::kWood;
+                m.region[static_cast<std::size_t>(y) * 12 + static_cast<std::size_t>(x)] = n;
+            }
+    }
+    CHECK(dnd::placeGeneratedProp(m, "wardrobe", 6, 2, 3) >= 0); // its back to the wall they share
+    const auto shared = dnd::buildMapSlab(m);
+    for (const auto& p : shared.parts[0].pieces)
+        if (std::string(asset(p).key) == "wardrobe") CHECK(p.x >= 6.49);
+}
+
+TEST(map_slab_props_are_placed_by_their_pivot) {
+    // A bed is 0.91 x 1.87: its position is the middle of its base, not a corner (the second paste test).
+    const int floor = dnd::slabAsset("tavern_floor2"), bed = dnd::slabAsset("bed");
+    const auto& b = dnd::slabAssets()[static_cast<std::size_t>(bed)];
+    CHECK(b.prop && !dnd::slabAssets()[static_cast<std::size_t>(floor)].prop);
+    for (const int rot : {0, 6, 12, 18}) {
+        const double w = rot % 12 ? b.sz : b.sx, d = rot % 12 ? b.sx : b.sz;
+        const std::string data = dnd::slabBytes({{floor, 0, 0, 0, 0}, {bed, 5 - w / 2, 0.5, 5 - d / 2, rot}});
+        bool seen = false;
+        for (std::size_t at = 10 + 2 * 20; at + 8 <= data.size(); at += 8) {
+            std::uint64_t v = 0;
+            for (std::size_t i = 0; i < 8; ++i)
+                v |= static_cast<std::uint64_t>(static_cast<std::uint8_t>(data[at + i])) << (8 * i);
+            const double x = static_cast<double>(v & 0x3FFFF) / 100, z = static_cast<double>(v >> 36 & 0x3FFFF) / 100;
+            seen = seen || (std::abs(x - 5) < 0.1 && std::abs(z - 5) < 0.1);
+        }
+        CHECK(seen);
+    }
+}
+
+TEST(map_slab_upstairs_on_top) {
+    dnd::GenOptions o;
+    o.type = dnd::MapType::Tavern;
+    o.width = o.height = 35;
+    o.rooms = 12;
+    dnd::GeneratedMap m;
+    for (o.seed = 1; m.variant != "two-floor inn"; ++o.seed) m = dnd::generateMap(o);
+    const auto slab = dnd::buildMapSlab(m);
+    const auto& hall = m.rooms[0];
+    int beds = 0;
+    for (const auto& p : slab.parts[0].pieces) {
+        const std::string key = asset(p).key;
+        if (key != "bed" && key != "bunk" && key != "doublebed") continue;
+        ++beds;
+        CHECK(p.y > 2.9 && p.y < 3.1); // on the storey above, inside the building's walls
+        CHECK(p.x > hall.x - 0.1 && p.x < hall.x + hall.w);
+    }
+    CHECK(beds >= 4);
+    CHECK(countOf(slab, "grass") > 0 && countOf(slab, "candle") > 0);
+}
+
+TEST(map_slab_castle_battlements) {
+    dnd::GenOptions o;
+    o.type = dnd::MapType::Castle;
+    o.seed = 4;
+    const auto m = dnd::generateMap(o);
+    const auto slab = dnd::buildMapSlab(m);
+    int walk = 0, roof = 0, crenels = 0;
+    for (const auto& part : slab.parts)
+        for (const auto& p : part.pieces) {
+            const std::string key = asset(p).key;
+            walk += key == "castle_floor1" && p.y == 2.5;
+            roof += key == "castle_floor1" && p.y == 5.0;
+            crenels += key.rfind("crenel", 0) == 0;
+            if (key.rfind("crenel", 0) == 0) CHECK(p.y == 3.0 || p.y == 5.5);
+        }
+    CHECK(walk > 100);
+    CHECK(roof == 4 * 49); // four towers, with their walls
+    CHECK(crenels > 60);
+}
+
+TEST(map_slab_bar_has_no_gaps) {
+    // The counter piece is short along its x, so a row along the map's x is turned a quarter.
+    dnd::GeneratedMap m = oneRoom(dnd::MapType::Tavern);
+    m.props.push_back({"bar", 2, 3.15, 3, 0.7, false});
+    const auto slab = dnd::buildMapSlab(m);
+    int counters = 0;
+    for (const auto& p : slab.parts[0].pieces)
+        if (std::string(asset(p).key) == "bar") {
+            ++counters;
+            CHECK(p.rot % 12 == 6);
+        }
+    CHECK(counters == 3);
+}
+
+TEST(map_slab_every_type_fits) {
+    for (int t = 0; t < dnd::kMapTypeCount; ++t)
+        for (std::uint32_t seed = 1; seed <= 4; ++seed) {
+            dnd::GenOptions o;
+            o.type = static_cast<dnd::MapType>(t);
+            o.seed = seed;
+            o.width = o.height = 50;
+            o.rooms = 20;
+            const auto map = dnd::generateMap(o);
+            const auto slab = dnd::buildMapSlab(map);
+            CHECK(!slab.parts.empty());
+            for (const auto& p : slab.parts) CHECK(dnd::base64Decode(p.code)->size() <= dnd::kSlabMaxBytes);
+            const auto small = dnd::buildMapSlab(map, 4000);
+            CHECK(small.parts.size() >= slab.parts.size());
+            std::size_t pieces = 0;
+            for (const auto& p : small.parts) {
+                CHECK(dnd::base64Decode(p.code)->size() <= 4000);
+                pieces += p.pieces.size();
+            }
+            CHECK(pieces > 100);
+            const auto entry = dnd::mapSlabEntry(small, "Big", o.type);
+            CHECK(entry.parts.size() == (small.parts.size() > 1 ? small.parts.size() : 0));
+            CHECK((slab.parts[0].code) == (dnd::buildMapSlab(map).parts[0].code)); // the same map, the same slab
+        }
+}

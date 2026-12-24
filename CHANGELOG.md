@@ -2,6 +2,20 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.1.0 - unreleased
+
+- **Generated maps as TaleSpire slabs (#511).** An open generated map on the Maps page has a **TaleSpire slab** button. Copy the slab, press Ctrl+V in TaleSpire, and the map is built there: floors, walls, doors and furniture.
+  - **Tiles match the map:** dungeon, cave, sewer, tavern, castle, marble temple and ship pieces, with grass, gravel paths and water outdoors. Now and then a cracked floor or an overgrown wall is mixed in. The same map always gives the same slab.
+  - **Walls:** they stand outside the rooms, so every floor square stays usable. Where two rooms touch, the wall takes half a square from one of them, and that room's furniture is moved clear of it.
+  - **Furniture:** every kind with a similar TaleSpire piece is placed and turned the same way. The window lists what was left out (bathtubs, troughs and puddles) and any walls drawn at a slant.
+  - **Small details**, only in the slab: food, drinks and candles on tables and bars, a book and candles on altars, a bedside table with a candle, lights along the walls, and banners in naves and throne rooms. The drawn map stays clean.
+  - **Castles** get battlements along the walls and the gatehouse, a walk behind them, and a second storey on their towers. Floors suit the room: wood in chambers, dark stone in kitchens and stores.
+  - **Two-floor inns** get their upstairs on top of the ground floor, with the stairs leading up to it. Hide the upper floor with TaleSpire's own height cut.
+  - **Secret doors** are built as plain wall. The window lists where they are, for you only.
+  - **Slab library:** copying also keeps the slab in the library, one entry per map. If the map changed since, the window offers to update the entry; its tags, description and picture stay.
+  - **Big maps:** a map over TaleSpire's 30 KB limit for one paste is split into numbered parts, each with its own Copy button and where it goes. Few maps need it: a 100 x 100 dungeon fits in one.
+  - The pieces' IDs and sizes come from TaleSpire's own files, so no installed TaleSpire is needed to make a slab.
+
 ## 1.0.4 - 2026-12-24
 
 - Generated castles are redesigned (#532). The keep is built round a great hall, with the throne on a dais, a carpet down to the doors and long tables. A kitchen, the lord's chamber, a chapel and an armory open off it, and bigger castles add a library, barracks, a treasury and more.

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 1.0.4 LANGUAGES CXX)
+project(DND-App VERSION 1.1.0 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3, or 1.0.0-rc.1 for a release
 # candidate (#460: a GitHub pre-release, offered only with Settings > About > Test builds).
@@ -117,6 +117,7 @@ add_library(dnd_core STATIC
     src/core/map_generator.cpp
     src/core/map_key.cpp
     src/core/map_furniture.cpp
+    src/core/map_slab.cpp
     src/core/note_templates.cpp
     src/core/battle_map_pdf.cpp
     src/core/pdf.cpp
@@ -486,6 +487,7 @@ if(DND_BUILD_TESTS)
     tests/test_map_generator.cpp
     tests/test_map_key.cpp
     tests/test_map_furniture.cpp
+    tests/test_map_slab.cpp
     tests/test_note_templates.cpp
     tests/test_battle_map_pdf.cpp
     tests/test_companion.cpp

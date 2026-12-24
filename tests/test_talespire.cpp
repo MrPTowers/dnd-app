@@ -42,6 +42,25 @@ TEST(talespire_slab_notes) {
     CHECK(!dnd::parseSlabNote("# Just a note\n", "Note").has_value());
 }
 
+TEST(talespire_slab_note_parts) {
+    dnd::Slab slab;
+    slab.name = "Old Crypt slab";
+    slab.description = "Built from the battle map Old Crypt.";
+    slab.code = "AAA";
+    slab.parts = {{"20 x 20 squares, place it first", "AAA"}, {"its top left corner 20 right of part 1's", "BBB"}};
+    slab.skipped = {"Bathtub x2"};
+    slab.secrets = {"Between room 3 and room 4 (12 across, 7 down)"};
+    const std::string text = dnd::slabNoteText(slab);
+    const auto back = dnd::parseSlabNote(text, "x");
+    CHECK(back && back->code == "AAA" && back->description == slab.description);
+    CHECK(back->parts.size() == 2 && back->parts[1].code == "BBB" && back->parts[1].where == slab.parts[1].where);
+    CHECK(back->skipped == slab.skipped && back->secrets == slab.secrets);
+    CHECK(dnd::slabNoteText(*back) == text);
+    // Another code block in a part's section isn't a part.
+    const auto extra = dnd::parseSlabNote(text + "\n```\nmy own block\n```\n- mine\n", "x");
+    CHECK(extra && extra->parts.size() == 2);
+}
+
 TEST(talespire_minis_table) {
     std::string note = dnd::minisNoteText();
     CHECK(dnd::parseMinisTable(note).empty());

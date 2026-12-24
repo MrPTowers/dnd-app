@@ -1,0 +1,68 @@
+# Picking up #511 (TaleSpire slabs, 1.1.0)
+
+State on 2026-12-24. This branch, `wip/511-talespire-slabs`, is `main` at 1.0.4 plus the finished but unreleased slab
+export. The `wip/` folder is only for the handover and must not reach `main`.
+
+## Where it stands
+
+- Done and on `main`: 1.0.1 (#529), 1.0.2 (#530), 1.0.3 (#531), 1.0.4 (#532).
+- Done here: the slab export, its tests, the DM guide section and the changelog section "1.1.0 - unreleased".
+- **Waiting on:** the fourth paste test in TaleSpire. The newest changes have only been checked with `wip/view.py`.
+- After 1.1.0: check in before starting #260. Then #405, #261, #227, #262, #528, #263, #228, #264, #230, #265.
+
+## Set up a computer
+
+```bash
+git clone --recurse-submodules -b wip/511-talespire-slabs https://github.com/MrPTowers/dnd-app.git
+cd dnd-app
+cmake -S . -B build
+cmake --build build -j4
+ctest --test-dir build --output-on-failure
+```
+
+`docs/building.md` has the packages and the Windows build. Optional: `scripts/fetch_5etools.sh` for the 5etools data,
+and `scripts/make_demo_vault.py <folder>` for an invented vault to test with. For the checks:
+`pip install clang-format==18.1.8 clang-tidy==18.1.8 pillow`. Pushing needs `gh auth login` or an SSH key.
+
+TaleSpire is needed only for the paste test and for `scripts/make_slab_pieces.py`, whose output is already committed.
+
+## The paste test
+
+Copy a whole file from `wip/codes/` and paste it into a TaleSpire board (on GitHub: open the file, Raw, copy all).
+
+1. `10-lively-inn.txt` (tavern, seed 6): is the bar one solid piece, without gaps? Does the stage look right?
+2. `11-roadside-inn.txt` (tavern, seed 13): do the bunk rooms and the stable look right? No trough: TaleSpire has none.
+3. `12-castle.txt` (castle, seed 4): do the battlements suit the walls? They are the castle ruins set's, because it
+   wasn't clear which way the regular ones face. The towers and gatehouse are roofed: use the height cut to see inside.
+4. `13-temple.txt` (temple, seed 3): is it polished enough?
+
+All four are size 35 with 12 rooms. After a change, make a code again with
+`build/slabs/dump <type> <seed> 35 12 <map.png>` (built by `wip/check.sh`); the code is the last field of the output.
+
+## Decisions for #511
+
+- Walls stand on the rock side, outside the rooms. One library entry per map, however many parts it takes.
+- Furniture TaleSpire has nothing like, and secret doors, are left out and listed.
+- Some variety in the tiles; the same map always gives the same slab.
+- Small details (food, candles, books) are in the slab only. A two-floor inn's upstairs is built on top.
+- Castles: thick walls to walk on, battlements, taller towers.
+
+## Things learned about slabs
+
+- Tiles are placed by the lowest corner of their turned box, props by their pivot.
+- Turns are 15 degree steps; 6 is a quarter turn clockwise from above. At 0 a front faces up the map; most furniture
+  with a front needs `turn` 2.
+- The bar counter is a little short along x at turn 0, so a row along x needs a quarter turn or it shows gaps.
+- A storey is 2.5 high: half a square of floor, then 2 of wall. A code may hold at most 30,720 bytes.
+
+## Checks
+
+`wip/check.sh` should list one problem out of 48 maps: a mine cart touching a dungeon wall filler. All tests, clang-tidy on the
+files changed here and `scripts/check_overflow.sh` passed on 2026-12-24.
+
+## Releasing 1.1.0, once the paste test is approved
+
+1. On `main`: `git merge --squash wip/511-talespire-slabs`, then `git rm -rfq --cached wip && rm -r wip`.
+2. Date the "1.1.0 - unreleased" changelog section. `CMakeLists.txt` already says 1.1.0.
+3. Format, run every test and check, commit `Release 1.1.0: <name>` with `Closes #511`, and push.
+4. When every CI job is green, push the annotated tag `v1.1.0`. Then delete this branch.

@@ -9,6 +9,9 @@
 
 namespace dnd {
 
+// Data packed with zlib (with its header and checksum); "" when it can't be.
+std::string zlibCompress(const std::string& data);
+
 class PdfDocument {
 public:
     static constexpr double kWidth = 612, kHeight = 792;           // US Letter, in points
