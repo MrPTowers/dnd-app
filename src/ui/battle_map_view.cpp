@@ -158,6 +158,8 @@ int& listRev() { // maps added, renamed or deleted
 }
 
 std::string mapsDir() { return campaigns().campaign->dataDir() + "/Battle maps"; }
+// Which map a Slab library entry is built from (#511).
+std::string slabSource(const std::string& map) { return campaigns().campaign->folder() + "/" + map; }
 
 void refreshList(MapViewState& s) {
     s.names.clear();
@@ -966,8 +968,8 @@ void drawSlabPopup(MapViewState& s) {
             if (ui::Button(ICON_FA_ROTATE "  Update it"))
                 ui::RequestConfirm("Update the slab in your library?",
                                    "\"" + s.mapSlab.name +
-                                       "\" gets this version's code and lists. Its tags, "
-                                       "description and picture stay; anything else written in the note is replaced.",
+                                       "\" gets this version's codes, left-out list and secret doors. "
+                                       "Everything else in the note stays as it is.",
                                    "Update", [slab = s.mapSlab] {
                                        if (KeepMapSlab(slab, true)) Toast("Updated " + slab.name, ToastKind::Success);
                                    });
@@ -1020,6 +1022,7 @@ void drawGeneratedTools(MapViewState& s) {
     const bool shown = s.toolRequest == "slab" && !ImGui::IsPopupOpen("mapslab"); // --show maps:<name>:slab
     if (ui::Button(ICON_FA_CUBES "  TaleSpire slab...") || shown) {
         s.mapSlab = dnd::mapSlabEntry(dnd::buildMapSlab(*s.genParsed), s.map.name, s.genParsed->options.type);
+        s.mapSlab.source = slabSource(s.map.name);
         ImGui::OpenPopup("mapslab");
     }
     ui::Tooltip("Builds this map in TaleSpire: floors, walls, doors and furniture to paste onto a board");
@@ -1377,6 +1380,7 @@ void drawRenamePopup(MapViewState& s) {
                 }
             ++listRev();
             refreshList(s);
+            RenameMapSlab(slabSource(from), slabSource(to));
             Toast("Renamed " + from + " to " + to, ToastKind::Success);
         }
         ImGui::CloseCurrentPopup();

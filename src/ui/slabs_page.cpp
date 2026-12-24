@@ -207,12 +207,19 @@ void DrawSlabCard(SlabsState& s, const LoadedSlab& item, int index) {
     ImGui::PopID();
 }
 
-const LoadedSlab* keptMapSlab(const std::string& name) {
+// The same codes and lists. The lists count: a new secret door is built as wall, so the codes alone can't tell.
+bool sameSlab(const dnd::Slab& a, const dnd::Slab& b) {
+    return a.code == b.code && a.skipped == b.skipped && a.secrets == b.secrets &&
+           std::equal(a.parts.begin(), a.parts.end(), b.parts.begin(), b.parts.end(),
+                      [](const auto& x, const auto& y) { return x.code == y.code; });
+}
+
+const LoadedSlab* keptMapSlab(const std::string& source) {
     SlabsState& s = state();
     load(s);
     if (!vaultStore().ready()) return nullptr;
     for (const auto& item : s.slabs)
-        if (item.slab.name == name) return &item;
+        if (!source.empty() && item.slab.source == source) return &item;
     return nullptr;
 }
 
@@ -251,11 +258,8 @@ bool DrawSlabCopy(const dnd::Slab& slab) {
 }
 
 bool MapSlabKept(const dnd::Slab& slab, bool* older) {
-    const LoadedSlab* kept = keptMapSlab(slab.name);
-    // The lists too: a new secret door is built as wall, so the code alone can't tell.
-    bool same = kept && kept->slab.code == slab.code && kept->slab.parts.size() == slab.parts.size() &&
-                kept->slab.skipped == slab.skipped && kept->slab.secrets == slab.secrets;
-    for (std::size_t i = 0; same && i < slab.parts.size(); ++i) same = kept->slab.parts[i].code == slab.parts[i].code;
+    const LoadedSlab* kept = keptMapSlab(slab.source);
+    const bool same = kept && sameSlab(kept->slab, slab);
     if (older) *older = kept && !same;
     return same;
 }
@@ -264,25 +268,49 @@ bool KeepMapSlab(const dnd::Slab& slab, bool replace) {
     if (!vaultStore().ready()) return false;
     if (MapSlabKept(slab)) return true;
     const dnd::VaultIndex& index = vaultStore().index();
-    dnd::Slab entry = slab;
-    std::string rel;
-    if (const LoadedSlab* kept = keptMapSlab(slab.name)) {
+    if (const LoadedSlab* kept = keptMapSlab(slab.source)) {
         if (!replace) return false;
-        rel = kept->path;
-        entry.tags = kept->slab.tags;
-        entry.description = kept->slab.description;
-        entry.image = kept->slab.image;
-    } else {
-        const std::string folder = LayoutFolder("slab");
-        rel = (folder.empty() ? "" : folder + "/") + dnd::safeNoteName(slab.name) + ".md";
-        if (dnd::fileStamp(index.absolutePath(rel)).exists) {
-            // Just saved and not read yet, or a note of the user's own: never written over.
+        const std::string path = index.absolutePath(kept->path);
+        const auto text = dnd::readFile(path);
+        if (!text) {
+            Toast("Couldn't read " + kept->path, ToastKind::Error);
             return false;
         }
+        if (!SaveOrToast(path, dnd::updateSlabNote(*text, slab), "the slab")) return false;
+        vaultStore().refreshSoon();
+        return true;
+    }
+    // A new note. One that's there under its name is the user's own or another map's: this one gets a number.
+    const std::string folder = LayoutFolder("slab");
+    dnd::Slab entry = slab;
+    std::string rel;
+    for (int n = 1;; ++n) {
+        if (n > 1) entry.name = slab.name + " " + std::to_string(n);
+        // Long names are cut to fit a file name: the number goes on what's left.
+        rel = (folder.empty() ? "" : folder + "/") + dnd::safeNoteName(slab.name) +
+              (n > 1 ? " " + std::to_string(n) : "") + ".md";
+        if (!dnd::fileStamp(index.absolutePath(rel)).exists) break;
+        const auto text = dnd::readFile(index.absolutePath(rel));
+        const auto there = text ? dnd::parseSlabNote(*text, "") : std::nullopt;
+        if (there && there->source == slab.source) return sameSlab(*there, slab); // just saved, not read yet
     }
     if (!SaveOrToast(index.absolutePath(rel), dnd::slabNoteText(entry), "the slab")) return false;
     vaultStore().refreshSoon();
     return true;
+}
+
+void RenameMapSlab(const std::string& fromSource, const std::string& toSource) {
+    const LoadedSlab* kept = keptMapSlab(fromSource);
+    if (!kept) return;
+    const std::string path = vaultStore().index().absolutePath(kept->path);
+    const auto text = dnd::readFile(path);
+    const auto name = [](const std::string& source) { return source.substr(source.rfind('/') + 1); };
+    if (!text) {
+        Toast("Couldn't read " + kept->path, ToastKind::Error);
+        return;
+    }
+    if (SaveOrToast(path, dnd::renameSlabNoteMap(*text, toSource, name(fromSource), name(toSource)), "the slab"))
+        vaultStore().refreshSoon();
 }
 
 const dnd::Slab* FindSlabForNote(const std::string& notePath) {

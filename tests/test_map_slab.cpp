@@ -139,6 +139,57 @@ TEST(map_slab_doors_and_furniture) {
     CHECK((slab.secrets[0]) == (std::string("Between the rock and room 1 (3 across, 4 down)")));
 }
 
+TEST(map_slab_drawn_secret_door_is_wall) {
+    // A door drawn with the Walls tool cuts its wall; ticked Secret, the slab still has the wall there.
+    dnd::GeneratedMap m = oneRoom(dnd::MapType::Dungeon);
+    const auto wallOf = [](const dnd::GeneratedMap& map) {
+        double wall = 0;
+        const auto slab = dnd::buildMapSlab(map);
+        for (const auto& p : slab.parts[0].pieces)
+            if (std::string(asset(p).key).find("_wall") != std::string::npos)
+                wall += std::max(asset(p).sx, asset(p).sz);
+        return wall;
+    };
+    const double before = wallOf(m);
+    dnd::BattleMap b;
+    b.walls = m.walls;
+    CHECK(dnd::cutWallsUnder(b, 3, 2, 4, 2));
+    dnd::MapDoor door{3, 2, 4, 2};
+    door.secret = true;
+    b.doors.push_back(door);
+    dnd::applyWallEdits(m, b.walls, b.doors);
+    CHECK(std::abs(wallOf(m) - before) < 0.1);
+    CHECK((dnd::buildMapSlab(m).secrets.size()) == (std::size_t{1}));
+}
+
+TEST(map_slab_shelves_in_corners_stay) {
+    // Shelves and racks in a corner lose at most the half in the wall beside them, never both (temple seed 1 had
+    // one): each bookshelf drawn has a piece where it stands.
+    for (const auto type : {dnd::MapType::Tavern, dnd::MapType::Temple, dnd::MapType::Castle})
+        for (unsigned seed = 1; seed <= 8; ++seed) {
+            dnd::GenOptions o;
+            o.type = type;
+            o.seed = seed;
+            const auto m = dnd::generateMap(o);
+            if (m.variant.find("two-floor") != std::string::npos) continue;
+            const auto slab = dnd::buildMapSlab(m);
+            for (const auto& prop : m.props) {
+                if (prop.kind != "bookshelf") continue;
+                const double cx = prop.x + prop.w / 2, cz = m.height - prop.y - prop.h / 2;
+                bool built = false; // a piece within its box, or just off it when a wall pushed it
+                for (const auto& part : slab.parts)
+                    for (const auto& p : part.pieces) {
+                        if (std::string(asset(p).key).rfind("bookshelf", 0) != 0) continue;
+                        const bool turned = p.rot % 12 == 6;
+                        const double x = p.x + (turned ? asset(p).sz : asset(p).sx) / 2;
+                        const double z = p.z + (turned ? asset(p).sx : asset(p).sz) / 2;
+                        built = built || (std::abs(x - cx) < prop.w / 2 + 0.3 && std::abs(z - cz) < prop.h / 2 + 0.3);
+                    }
+                CHECK(built);
+            }
+        }
+}
+
 TEST(map_slab_furniture_faces_the_room) {
     // A bookshelf against the top wall: a half turn, as TaleSpire's own faces up the map, and close to the wall.
     dnd::GeneratedMap m = oneRoom(dnd::MapType::Dungeon);

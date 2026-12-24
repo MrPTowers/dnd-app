@@ -12,7 +12,7 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
   - **Castles** get battlements along the walls and the gatehouse, a walk behind them, and a second storey on their towers. Floors suit the room: wood in chambers, dark stone in kitchens and stores.
   - **Two-floor inns** get their upstairs on top of the ground floor, with the stairs leading up to it. Hide the upper floor with TaleSpire's own height cut.
   - **Secret doors** are built as plain wall. The window lists where they are, for you only.
-  - **Slab library:** copying also keeps the slab in the library, one entry per map. If the map changed since, the window offers to update the entry; its tags, description and picture stay.
+  - **Slab library:** copying also keeps the slab in the library, one entry per map, also when two campaigns have a map with the same name. Renaming the map keeps its entry. If the map changed since, the window offers to update the entry: only the codes, the left-out list and the secret doors change, and anything you wrote in the note stays. The secret doors are under the note's "DM notes", which players never get.
   - **Big maps:** a map over TaleSpire's 30 KB limit for one paste is split into numbered parts, each with its own Copy button and where it goes. Few maps need it: a 100 x 100 dungeon fits in one.
   - The pieces' IDs and sizes come from TaleSpire's own files, so no installed TaleSpire is needed to make a slab.
 
