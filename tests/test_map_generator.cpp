@@ -138,6 +138,65 @@ TEST(map_generator_taverns) {
     CHECK((variants == std::set<std::string>{"inn", "taproom", "two-floor inn"}));
 }
 
+TEST(map_generator_furniture_in_groups) {
+    // Every table for guests has its chairs, and an inn's stairs are over each other (#530).
+    for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+        dnd::GenOptions o;
+        o.type = dnd::MapType::Tavern;
+        o.seed = seed;
+        o.width = o.height = 35;
+        o.rooms = 12;
+        const auto m = dnd::generateMap(o);
+        const auto& hall = m.rooms[0];
+        int tables = 0;
+        std::vector<const dnd::GenProp*> stairs;
+        for (const auto& t : m.props) {
+            if (t.kind == "stairs") stairs.push_back(&t);
+            const bool inHall = t.x >= hall.x && t.x < hall.x + hall.w && t.y >= hall.y && t.y < hall.y + hall.h;
+            if (t.kind != "table" || !inHall) continue;
+            ++tables;
+            const auto chairs = std::count_if(m.props.begin(), m.props.end(), [&](const auto& c) {
+                return c.kind == "chair" && c.x < t.x + t.w + 0.2 && c.x + c.w > t.x - 0.2 && c.y < t.y + t.h + 0.2 &&
+                       c.y + c.h > t.y - 0.2;
+            });
+            CHECK(chairs >= 4);
+        }
+        CHECK(tables >= 2);
+        if (stairs.size() == 2)
+            CHECK(std::abs(stairs[1]->x - stairs[0]->x - hall.w - 2) < 0.01 && stairs[0]->y == stairs[1]->y);
+    }
+    // A temple's altar stands on its dais with a statue behind it, seen down the aisle, pews facing it.
+    dnd::GenOptions o;
+    o.type = dnd::MapType::Temple;
+    for (o.seed = 1; o.seed <= 20; ++o.seed) {
+        o.width = o.height = 35;
+        const auto m = dnd::generateMap(o);
+        const auto find = [&](const char* kind) {
+            return std::find_if(m.props.begin(), m.props.end(), [&](const auto& p) { return p.kind == kind; });
+        };
+        const auto dais = find("dais");
+        CHECK(dais != m.props.end());
+        if (dais == m.props.end()) continue;
+        const auto onIt = [&](const char* kind) {
+            return std::any_of(m.props.begin(), m.props.end(), [&](const auto& p) {
+                return p.kind == kind && p.x >= dais->x && p.x + p.w <= dais->x + dais->w && p.y >= dais->y &&
+                       p.y + p.h <= dais->y + dais->h;
+            });
+        };
+        CHECK(onIt("altar") && onIt("statue"));
+        const double middle = dais->x + dais->w / 2;
+        double lean = 0;
+        int pews = 0;
+        for (const auto& p : m.props)
+            if (p.kind == "pew" && std::abs(p.x + p.w / 2 - middle) < 4) {
+                ++pews;
+                lean += p.x + p.w / 2 - middle; // as many on each side
+                CHECK(p.rot == 2);
+            }
+        CHECK(pews >= 8 && std::abs(lean) < 0.01);
+    }
+}
+
 TEST(map_generator_same_seed_same_map) {
     dnd::GenOptions o;
     o.seed = 4242;
