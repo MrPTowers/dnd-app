@@ -115,77 +115,125 @@ Cells fieldAt(PaintLook look, std::uint32_t seed, float x, float y) {
     return cells(seed + 16, wx / 46, wy / 46);
 }
 
-// The painted ground at a pixel.
-Rgb paintedGround(Ground ground, std::uint32_t seed, float x, float y) {
-    const float broad = fbm(seed + 11, x / 90, y / 90), fine = noise(seed + 12, x / 3.1f, y / 3.1f) - 0.5f;
-    const auto base = [&](std::uint32_t dark, std::uint32_t light, float grain) {
+// A place on painted ground: `amount` is how much of the terrain is there, 1 away from its borders.
+struct Spot {
+    std::uint32_t seed;
+    float x, y, amount;
+    float broad, fine; // noise: 0..1 over a wide stretch, and -0.5..0.5 from pixel to pixel
+    Rgb base(std::uint32_t dark, std::uint32_t light, float grain) const {
         return lit(mix(rgb(dark), rgb(light), ramp(0.25f, 0.75f, broad)), 1 + fine * grain);
-    };
+    }
+};
+
+Rgb grassGround(const Spot& s) {
+    const std::uint32_t seed = s.seed;
+    const float x = s.x, y = s.y;
+    return lit(s.base(0x6f8f45, 0x8fab58, 0.10f), 1 + relief(seed + 13, x / 40, y / 40, 0.2f) * 0.5f);
+}
+
+Rgb savannaGround(const Spot& s) { return s.base(0xb59f55, 0xcdb768, 0.14f); }
+
+Rgb farmlandGround(const Spot& s) {
+    const std::uint32_t seed = s.seed;
+    const float x = s.x, y = s.y;
+    const float wx = x + 14 * noise(seed + 14, x / 50, y / 50), wy = y + 14 * noise(seed + 15, x / 50, y / 50);
+    const Cells field = fieldAt(PaintLook::Painted, seed, x, y);
+    static constexpr std::array<std::uint32_t, 5> kCrops = {0xc9b55e, 0x9fae55, 0xb58f52, 0x87a04e, 0xd6c777};
+    const Rgb crop = rgb(kCrops[field.id % kCrops.size()]);
+    const float turn = unitOf(field.id >> 8) * 3.14159f;
+    const float rows = std::sin((wx * std::cos(turn) + wy * std::sin(turn)) * 1.15f);
+    return mix(rgb(0x5c6f36), lit(crop, 1 + rows * 0.07f + s.fine * 0.08f), ramp(0.03f, 0.10f, field.edge));
+}
+
+Rgb swampGround(const Spot& s) {
+    const std::uint32_t seed = s.seed;
+    const float x = s.x, y = s.y;
+    const float pool = ramp(0.56f, 0.64f, fbm(seed + 17, x / 26, y / 17));
+    return mix(s.base(0x545c37, 0x6a7244, 0.16f), lit(rgb(0x3b5450), 1 + s.fine * 0.05f), pool);
+}
+
+Rgb desertGround(const Spot& s) {
+    const std::uint32_t seed = s.seed;
+    const float x = s.x, y = s.y;
+    const float wave = y / 7 + 5 * fbm(seed + 20, x / 70, y / 70) + x / 60;
+    const float dune = wave - std::floor(wave);
+    return lit(s.base(0xd9bd7c, 0xe8d198, 0.06f), 0.95f + 0.09f * ramp(0, 0.85f, dune) * ramp(1, 0.85f, dune));
+}
+
+Rgb badlandsGround(const Spot& s) {
+    const std::uint32_t seed = s.seed;
+    const float x = s.x, y = s.y;
+    const float height = fbm(seed + 21, x / 60, y / 60) * 9;
+    const float band = height - std::floor(height);
+    static constexpr std::array<std::uint32_t, 4> kStrata = {0xb5683f, 0xc98352, 0x9c5636, 0xd39c69};
+    const Rgb strata = rgb(kStrata[static_cast<std::size_t>(std::max(0, floorOf(height))) % kStrata.size()]);
+    return lit(strata, 0.84f + 0.22f * ramp(0, 0.3f, band) + s.fine * 0.10f);
+}
+
+Rgb tundraGround(const Spot& s) {
+    const std::uint32_t seed = s.seed;
+    const float x = s.x, y = s.y;
+    const float moss = ramp(0.45f, 0.62f, fbm(seed + 22, x / 18, y / 18));
+    return lit(mix(rgb(0xa9a58c), rgb(0x8a9474), moss), 0.97f + s.broad * 0.06f + s.fine * 0.14f);
+}
+
+Rgb snowGround(const Spot& s) {
+    const std::uint32_t seed = s.seed;
+    const float x = s.x, y = s.y;
+    return lit(s.base(0xdde6ec, 0xf4f7f8, 0.03f), 1 + std::min(0.03f, relief(seed + 23, x / 45, y / 45, 0.3f) * 0.7f));
+}
+
+Rgb iceGround(const Spot& s) {
+    const std::uint32_t seed = s.seed;
+    const float x = s.x, y = s.y;
+    const Cells floe = cells(seed + 24, x / 58, y / 58);
+    const Rgb ice = lit(mix(rgb(0xbcd9e6), rgb(0xdcedf3), unitOf(floe.id >> 4)), 1 + s.fine * 0.03f);
+    return mix(rgb(0x7fb0c8), ice, ramp(0.0f, 0.07f, floe.edge + s.fine * 0.02f));
+}
+
+Rgb volcanicGround(const Spot& s) {
+    const std::uint32_t seed = s.seed;
+    const float x = s.x, y = s.y;
+    const float wx = x + 10 * noise(seed + 25, x / 14, y / 14), wy = y + 10 * noise(seed + 26, x / 14, y / 14);
+    const Cells crust = cells(seed + 27, wx / 52, wy / 52);
+    const float hot = ramp(0.45f, 0.65f, fbm(seed + 28, x / 80, y / 80));
+    const Rgb rock = s.base(0x3a3433, 0x524a47, 0.2f);
+    const Rgb glow = mix(rgb(0x2a2423), rgb(0xf07a24), hot);
+    return mix(glow, mix(mix(rock, rgb(0x8a3a1c), hot * 0.6f), rock, ramp(0.05f, 0.18f, crust.edge)),
+               ramp(0.02f, 0.07f, crust.edge));
+}
+
+Rgb wastelandGround(const Spot& s) {
+    const std::uint32_t seed = s.seed;
+    const float x = s.x, y = s.y;
+    const float wx = x + 6 * noise(seed + 29, x / 9, y / 9), wy = y + 6 * noise(seed + 30, x / 9, y / 9);
+    const Cells crack = cells(seed + 31, wx / 24, wy / 24);
+    return lit(s.base(0x8b7c69, 0xa39380, 0.12f), 0.72f + 0.28f * ramp(0.0f, 0.08f, crack.edge));
+}
+
+// The painted ground at a pixel.
+Rgb paintedGround(Ground ground, std::uint32_t seed, float x, float y, float amount) {
+    const Spot s{seed, x, y, amount, fbm(seed + 11, x / 90, y / 90), noise(seed + 12, x / 3.1f, y / 3.1f) - 0.5f};
     switch (ground) {
-    case Ground::Grass: return lit(base(0x6f8f45, 0x8fab58, 0.10f), 1 + relief(seed + 13, x / 40, y / 40, 0.2f) * 0.5f);
-    case Ground::Forest: return base(0x55702f, 0x68853c, 0.16f);
-    case Ground::PineForest: return base(0x4c6634, 0x5d773f, 0.16f);
-    case Ground::MixedWoods: return base(0x506b32, 0x627e3d, 0.16f);
-    case Ground::Jungle: return base(0x456b2f, 0x568038, 0.18f);
-    case Ground::Savanna: return base(0xb59f55, 0xcdb768, 0.14f);
-    case Ground::Farmland: {
-        const float wx = x + 14 * noise(seed + 14, x / 50, y / 50), wy = y + 14 * noise(seed + 15, x / 50, y / 50);
-        const Cells field = fieldAt(PaintLook::Painted, seed, x, y);
-        static constexpr std::array<std::uint32_t, 5> kCrops = {0xc9b55e, 0x9fae55, 0xb58f52, 0x87a04e, 0xd6c777};
-        const Rgb crop = rgb(kCrops[field.id % kCrops.size()]);
-        const float turn = unitOf(field.id >> 8) * 3.14159f;
-        const float rows = std::sin((wx * std::cos(turn) + wy * std::sin(turn)) * 1.15f);
-        return mix(rgb(0x5c6f36), lit(crop, 1 + rows * 0.07f + fine * 0.08f), ramp(0.03f, 0.10f, field.edge));
-    }
-    case Ground::Swamp: {
-        const float pool = ramp(0.56f, 0.64f, fbm(seed + 17, x / 26, y / 17));
-        return mix(base(0x545c37, 0x6a7244, 0.16f), lit(rgb(0x3b5450), 1 + fine * 0.05f), pool);
-    }
+    case Ground::Grass: return grassGround(s);
+    case Ground::Forest: return s.base(0x55702f, 0x68853c, 0.16f);
+    case Ground::PineForest: return s.base(0x4c6634, 0x5d773f, 0.16f);
+    case Ground::MixedWoods: return s.base(0x506b32, 0x627e3d, 0.16f);
+    case Ground::Jungle: return s.base(0x456b2f, 0x568038, 0.18f);
+    case Ground::Savanna: return savannaGround(s);
+    case Ground::Farmland: return farmlandGround(s);
+    case Ground::Swamp: return swampGround(s);
     case Ground::Hills:
-        return lit(base(0x86924f, 0xa3a862, 0.10f), 1 + relief(seed + 18, x / 34, y / 34, 0.25f) * 1.3f);
-    case Ground::Rock: {
-        const float ridge = 1 - std::abs(2 * fbm(seed + 19, x / 30, y / 30) - 1);
-        return lit(base(0x7c766c, 0x9a9386, 0.14f),
-                   0.86f + ridge * 0.18f + relief(seed + 19, x / 22, y / 22, 0.25f) * 1.8f);
-    }
-    case Ground::Desert: {
-        const float wave = y / 7 + 5 * fbm(seed + 20, x / 70, y / 70) + x / 60;
-        const float dune = wave - std::floor(wave);
-        return lit(base(0xd9bd7c, 0xe8d198, 0.06f), 0.95f + 0.09f * ramp(0, 0.85f, dune) * ramp(1, 0.85f, dune));
-    }
-    case Ground::Badlands: {
-        const float height = fbm(seed + 21, x / 60, y / 60) * 9;
-        const float band = height - std::floor(height);
-        static constexpr std::array<std::uint32_t, 4> kStrata = {0xb5683f, 0xc98352, 0x9c5636, 0xd39c69};
-        const Rgb strata = rgb(kStrata[static_cast<std::size_t>(std::max(0, floorOf(height))) % kStrata.size()]);
-        return lit(strata, 0.84f + 0.22f * ramp(0, 0.3f, band) + fine * 0.10f);
-    }
-    case Ground::Tundra: {
-        const float moss = ramp(0.45f, 0.62f, fbm(seed + 22, x / 18, y / 18));
-        return lit(mix(rgb(0xa9a58c), rgb(0x8a9474), moss), 0.97f + broad * 0.06f + fine * 0.14f);
-    }
-    case Ground::Snow:
-        return lit(base(0xdde6ec, 0xf4f7f8, 0.03f),
-                   1 + std::min(0.03f, relief(seed + 23, x / 45, y / 45, 0.3f) * 0.7f));
-    case Ground::Ice: {
-        const Cells floe = cells(seed + 24, x / 58, y / 58);
-        const Rgb ice = lit(mix(rgb(0xbcd9e6), rgb(0xdcedf3), unitOf(floe.id >> 4)), 1 + fine * 0.03f);
-        return mix(rgb(0x7fb0c8), ice, ramp(0.0f, 0.07f, floe.edge + fine * 0.02f));
-    }
-    case Ground::Volcanic: {
-        const float wx = x + 10 * noise(seed + 25, x / 14, y / 14), wy = y + 10 * noise(seed + 26, x / 14, y / 14);
-        const Cells crust = cells(seed + 27, wx / 52, wy / 52);
-        const float hot = ramp(0.45f, 0.65f, fbm(seed + 28, x / 80, y / 80));
-        const Rgb rock = base(0x3a3433, 0x524a47, 0.2f);
-        const Rgb glow = mix(rgb(0x2a2423), rgb(0xf07a24), hot);
-        return mix(glow, mix(mix(rock, rgb(0x8a3a1c), hot * 0.6f), rock, ramp(0.05f, 0.18f, crust.edge)),
-                   ramp(0.02f, 0.07f, crust.edge));
-    }
-    case Ground::Wasteland: {
-        const float wx = x + 6 * noise(seed + 29, x / 9, y / 9), wy = y + 6 * noise(seed + 30, x / 9, y / 9);
-        const Cells crack = cells(seed + 31, wx / 24, wy / 24);
-        return lit(base(0x8b7c69, 0xa39380, 0.12f), 0.72f + 0.28f * ramp(0.0f, 0.08f, crack.edge));
-    }
+        return lit(s.base(0x7f9049, 0x9aa75a, 0.10f), 1 + relief(seed + 18, x / 40, y / 40, 0.25f) * 0.6f);
+    case Ground::Rock:
+        return lit(s.base(0x81795f, 0x9c9276, 0.14f), 1 + relief(seed + 19, x / 26, y / 26, 0.25f) * 0.9f);
+    case Ground::Desert: return desertGround(s);
+    case Ground::Badlands: return badlandsGround(s);
+    case Ground::Tundra: return tundraGround(s);
+    case Ground::Snow: return snowGround(s);
+    case Ground::Ice: return iceGround(s);
+    case Ground::Volcanic: return volcanicGround(s);
+    case Ground::Wasteland: return wastelandGround(s);
     }
     return {};
 }
@@ -253,9 +301,9 @@ public:
     }
 
 private:
-    static constexpr int kPad = 44;       // cells
+    static constexpr int kPad = 46;       // cells
     static constexpr int kSpread = 8;     // cells, three times over
-    static constexpr int kMarkReach = 40; // pixels a little picture can reach from its middle
+    static constexpr int kMarkReach = 48; // pixels a little picture can reach from its middle
 
     // The data at a spot in cells, smoothly between its values.
     static float sample(const std::vector<std::uint8_t>& data, int cols, int rows, float cx, float cy) {
@@ -432,6 +480,40 @@ private:
         return top + (bottom - top) * fy;
     }
 
+    // How painted terrains give way at a border, when fading alone won't do. Each gets its smooth amount there (0..1)
+    // and the weight it would have, and returns the weight to use: the highest weights at a place are what shows.
+    float grassBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { return w; }
+    float savannaBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { return w; }
+    float farmlandBorder(float amount, float w, float x, float y) const { // field by field
+        if (amount >= 0.99f) return w;
+        const auto blend = static_cast<float>(std::clamp(m_.blend, 0.0, 1.0));
+        return w + (unitOf(fieldAt(m_.look, m_.seed, x, y).id >> 3) - 0.5f) * 0.7f * blend;
+    }
+    float swampBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { return w; }
+    float desertBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { return w; }
+    float badlandsBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { return w; }
+    float tundraBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { return w; }
+    float snowBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { return w; }
+    float iceBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { return w; }
+    float volcanicBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { return w; }
+    float wastelandBorder(float /*amount*/, float w, float /*x*/, float /*y*/) const { return w; }
+    float ownBorder(Ground ground, float amount, float w, float x, float y) const {
+        switch (ground) {
+        case Ground::Grass: return grassBorder(amount, w, x, y);
+        case Ground::Savanna: return savannaBorder(amount, w, x, y);
+        case Ground::Farmland: return farmlandBorder(amount, w, x, y);
+        case Ground::Swamp: return swampBorder(amount, w, x, y);
+        case Ground::Desert: return desertBorder(amount, w, x, y);
+        case Ground::Badlands: return badlandsBorder(amount, w, x, y);
+        case Ground::Tundra: return tundraBorder(amount, w, x, y);
+        case Ground::Snow: return snowBorder(amount, w, x, y);
+        case Ground::Ice: return iceBorder(amount, w, x, y);
+        case Ground::Volcanic: return volcanicBorder(amount, w, x, y);
+        case Ground::Wasteland: return wastelandBorder(amount, w, x, y);
+        default: return w;
+        }
+    }
+
     // How much of each terrain is at a spot. Borders wander a little, so a brush's edge doesn't show.
     using Weights = std::array<float, kGroundCount>;
     // `plain` is without that: a smooth fade, for how thick trees and rocks stand.
@@ -457,7 +539,9 @@ private:
             const auto salt = static_cast<std::uint32_t>(i);
             float w = plain[i] + (noise(m_.seed + 91 + salt, x / 7, y / 7) - 0.5f) * 0.25f;
             if (blend > 0) w += (noise(m_.seed + 121 + salt, x / 24, y / 24) - 0.5f) * 0.4f * blend;
-            if (i == static_cast<std::size_t>(Ground::Farmland) && plain[i] < 0.99f) // field by field
+            if (m_.look == PaintLook::Painted)
+                w = ownBorder(static_cast<Ground>(i), plain[i], w, x, y);
+            else if (i == static_cast<std::size_t>(Ground::Farmland) && plain[i] < 0.99f) // field by field
                 w += (unitOf(fieldAt(m_.look, m_.seed, x, y).id >> 3) - 0.5f) * 0.7f * blend;
             out[i] = std::max(0.001f, w);
             best = std::max(best, out[i]);
@@ -504,7 +588,7 @@ private:
         }
         for (std::size_t i = 0; i < w.size(); ++i) {
             if (w[i] <= 0) continue;
-            const Rgb c = paintedGround(static_cast<Ground>(i), m_.seed, x, y);
+            const Rgb c = paintedGround(static_cast<Ground>(i), m_.seed, x, y, plain[i]);
             out = {out.r + c.r * w[i], out.g + c.g * w[i], out.b + c.b * w[i]};
         }
         const float cold = w[static_cast<std::size_t>(Ground::Snow)] + w[static_cast<std::size_t>(Ground::Ice)];
@@ -559,8 +643,8 @@ private:
         case Ground::Jungle: return ink ? std::pair{17.0f, 1.0f} : std::pair{12.0f, 1.0f};
         case Ground::Savanna: return ink ? std::pair{44.0f, 0.75f} : std::pair{38.0f, 0.6f};
         case Ground::Swamp: return ink ? std::pair{30.0f, 0.8f} : std::pair{20.0f, 0.6f};
-        case Ground::Hills: return ink ? std::pair{36.0f, 0.9f} : std::pair{34.0f, 0.9f};
-        case Ground::Rock: return ink ? std::pair{30.0f, 0.95f} : std::pair{27.0f, 0.9f};
+        case Ground::Hills: return ink ? std::pair{36.0f, 0.9f} : std::pair{29.0f, 0.95f};
+        case Ground::Rock: return ink ? std::pair{30.0f, 0.95f} : std::pair{24.0f, 0.95f};
         case Ground::Desert: return ink ? std::pair{15.0f, 0.9f} : std::pair{0.0f, 0.0f};
         case Ground::Badlands: return ink ? std::pair{44.0f, 0.85f} : std::pair{0.0f, 0.0f};
         case Ground::Tundra: return ink ? std::pair{24.0f, 0.75f} : std::pair{18.0f, 0.5f};
@@ -586,17 +670,18 @@ private:
                     const std::uint32_t h = hashOf(m_.seed + 200 + static_cast<std::uint32_t>(g), i, j);
                     if (unitOf(h * 2654435761u >> 8) >= chance) continue;
                     // Every second row is moved over by half, so they don't line up. Painted woods stand anyhow.
-                    const float loose = !ink && isWoods(ground) ? 1.0f : 0.6f, from = (1 - loose) / 2;
+                    const bool wide = !ink && (ground == Ground::Rock || ground == Ground::Hills);
+                    const bool woods = !ink && isWoods(ground);
+                    const float loose = woods || wide ? 1.0f : 0.6f, from = (1 - loose) / 2;
                     const float x = (static_cast<float>(i) + from + loose * unitOf(h) + (j & 1 ? 0.5f : 0.0f)) * gap;
                     const float y = (static_cast<float>(j) + from + loose * unitOf(h >> 16)) * gap;
-                    if (loose > 0.9f && fbm(m_.seed + 131, x / 30, y / 30) < 0.22f + 0.09f * rollOf(h, 9))
-                        continue; // a glade
+                    if (woods && fbm(m_.seed + 131, x / 30, y / 30) < 0.22f + 0.09f * rollOf(h, 9)) continue; // a glade
                     if (x < static_cast<float>(r_.x - kMarkReach) || x > static_cast<float>(r_.x + r_.w + kMarkReach) ||
                         y < static_cast<float>(r_.y - kMarkReach) || y > static_cast<float>(r_.y + r_.h + kMarkReach))
                         continue;
                     if (x < 0 || y < 0 || x >= static_cast<float>(m_.width) || y >= static_cast<float>(m_.height))
                         continue;
-                    if (coastAt(x, y) < (gap > 24 ? 14.0f : 9.0f)) continue;
+                    if (coastAt(x, y) < (wide ? 22.0f : gap > 24 ? 14.0f : 9.0f)) continue;
                     Weights w;
                     Weights plain;
                     weightsAt(x, y, w, plain);
@@ -862,20 +947,164 @@ private:
         foliage(c, x - w * 0.12f, y - h - w * 0.14f, w * 0.9f, w * 0.28f, shade(leaf, 1.04), k.h + 1, 0.3f);
     }
 
+    // A mountain: one to three peaks, ridges running down from the highest, its left side lit and its foot lost in the
+    // ground.
+    void mountain(Canvas& c, const Mark& k) const {
+        const float kind = rollOf(k.h, 1), a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y;
+        const bool crag = kind < 0.28f;
+        const float W = (crag ? 11 + 4 * a : 18 + 9 * a) * k.size, H = (crag ? 13 + 6 * b : 24 + 14 * b) * k.size;
+        const float peak = x + (rollOf(k.h, 4) - 0.5f) * W * 0.5f;
+        const bool second = kind > 0.45f, third = kind > 0.80f;
+        const float way = rollOf(k.h, 5) < 0.5f ? -1.0f : 1.0f;
+        // The outline: how high the rock stands over its foot at each place across.
+        const auto stands = [&](float px) {
+            const auto cone = [&](float mid, float high, float wide) {
+                return high * (1 - std::pow(std::abs(px - mid) / wide, 0.88f));
+            };
+            float h = cone(peak, H, px < peak ? peak - x + W : x + W - peak);
+            if (second) h = std::max(h, cone(peak + way * W * 0.52f, H * (0.58f + 0.14f * a), W * 0.55f));
+            if (third) h = std::max(h, cone(peak - way * W * 0.55f, H * (0.42f + 0.14f * b), W * 0.48f));
+            return h + (noise(k.h, px / 3.4f, 1) - 0.5f) * 4.5f * std::min(1.0f, h / 8);
+        };
+        oval(c, x + W * 0.45f, y - 0.5f, W * 1.1f, W * 0.26f, 0x24241a, 0.42f, true);
+        // The main ridge wanders down from the peak, toward the viewer.
+        const float slant = (rollOf(k.h, 6) - 0.35f) * W * 0.55f;
+        const auto ridgeAt = [&](float py) {
+            const float down = std::clamp((py - (y - H)) / H, 0.0f, 1.0f);
+            return peak + slant * down + (noise(k.h + 2, py / 5, 2) - 0.5f) * 7 * std::min(1.0f, down * 3);
+        };
+        const float turns = 2.4f + 1.4f * rollOf(k.h, 7);
+        const auto side = [&](bool left, std::uint32_t rock) {
+            shaded(c, x - W * 1.15f, y - H * 1.12f - 3, x + W * 1.15f, y + 4, rock, [&](float px, float py) {
+                const float high = stands(px), up = y - py; // both over the foot
+                const float inside = (high - up) * 0.62f;
+                const float foot = ramp(-3.5f, 4.0f, up + (noise(k.h + 5, px / 4, 3) - 0.5f) * 5);
+                float cover = std::clamp(inside + 0.5f, 0.0f, 1.0f) * foot;
+                const float across = px - ridgeAt(py);
+                if (left) cover *= std::clamp(0.5f - across, 0.0f, 1.0f); // drawn over the other side
+                if (cover <= 0) return std::pair{0.0f, 0.0f};
+                // Lesser ridges fan out from the top; each has a lit and a dark flank.
+                const float down = std::clamp((py - (y - H)) / H, 0.05f, 1.0f);
+                const float fan = std::abs(across) / (W * (0.25f + 0.85f * down)) * turns +
+                                  (noise(k.h + 7, px / 7, py / 7) - 0.5f) * 0.9f;
+                const float flank = fan - std::floor(fan);
+                const float line = ramp(0.16f, 0.03f, flank) * ramp(0.10f, 0.3f, down) * (fan > 0.9f ? 0.34f : 0);
+                const float grain = (noise(k.h + 9, px / 1.7f, py / 2.6f) - 0.5f) * 0.12f;
+                float light = left ? 1.16f - 0.26f * flank : 0.80f + 0.20f * flank;
+                light += grain - line - 0.10f * down;
+                light -= 0.38f * std::clamp(1.1f - std::abs(across), 0.0f, 1.0f); // the ridge's own line
+                return std::pair{cover, kEdgeLight + (light - kEdgeLight) * ramp(0.4f, 1.6f, inside)};
+            });
+        };
+        const float warm = rollOf(k.h, 8);
+        side(false, packed(mix(rgb(0x8f7c5c), rgb(0x857d6c), warm)));
+        side(true, packed(mix(rgb(0xa8a294), rgb(0xb0a68c), warm)));
+    }
+
+    // A hill: a low round back or two, grass on it, with a few strokes down its shaded side.
+    void hill(Canvas& c, const Mark& k) const {
+        const float a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y;
+        const float W = (13 + 8 * a) * k.size, H = W * (0.42f + 0.16f * b);
+        const std::uint32_t grass = leafOf(k, 0x84954a, 0xa3a95c, 0xa8985a);
+        const auto back = [&](float mid, float w, float h, std::uint32_t salt) {
+            oval(c, mid + w * 0.45f, y - 0.3f, w * 1.0f, w * 0.22f, 0x2c3318, 0.36f, true);
+            const float skew = (rollOf(k.h, static_cast<int>(salt)) - 0.5f) * 0.5f;
+            shaded(c, mid - w, y - h - 2, mid + w, y + 4, grass, [&](float px, float py) {
+                const float s = (px - mid) / w, e = std::abs(s + skew * (1 - s * s)); // its top off the middle
+                if (e >= 1) return std::pair{0.0f, 0.0f};
+                const float high = h * (1 - std::pow(e, 2.3f)) + (noise(k.h + salt, px / 5, 1) - 0.5f) * 1.3f;
+                const float up = y - py, inside = (high - up) * (1 - 0.45f * e);
+                const float cover =
+                    std::clamp(inside + 0.5f, 0.0f, 1.0f) * ramp(-3, 3.5f, up + (noise(k.h + 5, px / 4, 3) - 0.5f) * 3);
+                if (cover <= 0) return std::pair{0.0f, 0.0f};
+                const float shade = ramp(-0.35f, 0.9f, s + 0.35f * (1 - up / h));
+                const float light = 1.14f - 0.38f * shade + (noise(k.h + 9, px / 2.2f, py / 2.2f) - 0.5f) * 0.10f;
+                return std::pair{cover, kEdgeLight + (light - kEdgeLight) * ramp(0.3f, 1.5f, inside)};
+            });
+            for (int i = 0; i < 4; ++i) { // strokes following the slope
+                const float s = 0.18f + 0.17f * static_cast<float>(i) + 0.06f * rollOf(k.h, 40 + i);
+                const float top = y - h * (1 - std::pow(s, 2.3f)) + 2.4f;
+                const float len = h * (0.22f + 0.2f * rollOf(k.h, 50 + i));
+                line(c, mid + w * s, top, mid + w * s + 1.8f + len * 0.35f, std::min(y, top + len), 1, 0x4a5426, 0.5f);
+            }
+        };
+        const float way = b < 0.5f ? -1.0f : 1.0f;
+        if (rollOf(k.h, 1) < 0.45f) back(x + way * W * 0.62f, W * 0.7f, H * 0.78f, 61); // one behind
+        back(x, W, H, 62);
+    }
+
     // Groves of one and of the other, with some of each among them.
     bool isConifer(const Mark& k, float stray) const {
         if (k.ground != Ground::MixedWoods) return k.ground == Ground::PineForest;
         return fbm(m_.seed + 39, k.x / 40, k.y / 40) + stray > 0.5f;
     }
 
-    void paintedMark(Canvas& c, const Mark& k) const {
-        const float u = unitOf(k.h * 40503u >> 4), v = unitOf(k.h * 69069u >> 9), x = k.x, y = k.y;
-        switch (k.ground) {
-        case Ground::Grass:
+    void grassMark(Canvas& c, const Mark& k) const {
+        const float u = unitOf(k.h * 40503u >> 4);
+        const float v = unitOf(k.h * 69069u >> 9);
+        const float x = k.x;
+        const float y = k.y;
+
+        for (int i = -1; i <= 1; ++i)
+            line(c, x + static_cast<float>(i) * 1.6f, y, x + static_cast<float>(i) * 2.6f, y - 3 - u * 2, 1,
+                 v < 0.5f ? 0x587636 : 0xa7c06c, 0.45f);
+    }
+
+    void savannaMark(Canvas& c, const Mark& k) const {
+        const float v = unitOf(k.h * 69069u >> 9);
+        const float x = k.x;
+        const float y = k.y;
+
+        if (v < 0.45f)
+            flatTree(c, k);
+        else
             for (int i = -1; i <= 1; ++i)
-                line(c, x + static_cast<float>(i) * 1.6f, y, x + static_cast<float>(i) * 2.6f, y - 3 - u * 2, 1,
-                     v < 0.5f ? 0x587636 : 0xa7c06c, 0.45f);
-            break;
+                line(c, x + static_cast<float>(i) * 2, y, x + static_cast<float>(i) * 3, y - 5, 1, 0x8f7a38, 0.6f);
+    }
+
+    void farmlandMark(Canvas&, const Mark&) const {}
+
+    void swampMark(Canvas& c, const Mark& k) const {
+        const float v = unitOf(k.h * 69069u >> 9);
+        const float x = k.x;
+        const float y = k.y;
+
+        for (int i = -1; i <= 1; ++i)
+            line(c, x + static_cast<float>(i) * 2, y, x + static_cast<float>(i) * 2.4f, y - 5 - v * 3, 1.1f, 0x363f22,
+                 0.7f);
+    }
+
+    void desertMark(Canvas&, const Mark&) const {}
+
+    void badlandsMark(Canvas&, const Mark&) const {}
+
+    void tundraMark(Canvas& c, const Mark& k) const {
+        const float u = unitOf(k.h * 40503u >> 4);
+        const float x = k.x;
+        const float y = k.y;
+
+        oval(c, x + 0.7f, y + 0.8f, 1.8f + u * 1.6f, 1.4f + u, 0x5b5a4a, 0.5f);
+        oval(c, x, y, 1.7f + u * 1.6f, 1.3f + u, 0xc4c1b0, 0.8f);
+    }
+
+    void snowMark(Canvas&, const Mark&) const {}
+
+    void iceMark(Canvas&, const Mark&) const {}
+
+    void volcanicMark(Canvas&, const Mark&) const {}
+
+    void wastelandMark(Canvas& c, const Mark& k) const {
+        const float u = unitOf(k.h * 40503u >> 4);
+        const float x = k.x;
+        const float y = k.y;
+
+        oval(c, x + 1, y + 1, 2.4f + u * 2.4f, 1.8f + u * 1.4f, 0x4a4036, 0.5f);
+        oval(c, x, y, 2.2f + u * 2.4f, 1.6f + u * 1.4f, 0x9d907f, 0.9f);
+    }
+
+    void paintedMark(Canvas& c, const Mark& k) const {
+        switch (k.ground) {
+        case Ground::Grass: grassMark(c, k); break;
         case Ground::Forest:
         case Ground::PineForest:
         case Ground::MixedWoods:
@@ -885,60 +1114,18 @@ private:
                 leafyTree(c, k);
             break;
         case Ground::Jungle: jungleTree(c, k); break;
-        case Ground::Savanna:
-            if (v < 0.45f)
-                flatTree(c, k);
-            else
-                for (int i = -1; i <= 1; ++i)
-                    line(c, x + static_cast<float>(i) * 2, y, x + static_cast<float>(i) * 3, y - 5, 1, 0x8f7a38, 0.6f);
-            break;
-        case Ground::Swamp:
-            for (int i = -1; i <= 1; ++i)
-                line(c, x + static_cast<float>(i) * 2, y, x + static_cast<float>(i) * 2.4f, y - 5 - v * 3, 1.1f,
-                     0x363f22, 0.7f);
-            break;
-        case Ground::Hills: {
-            const float r = (12 + u * 7) * k.size, h = r * 0.8f; // a round top, lit from the left, over its shadow
-            oval(c, x + r * 0.45f, y + 1, r * 1.1f, r * 0.42f, 0x39431f, 0.38f, true);
-            shape(c, x - r, y - h, x + r, y + 3, v < 0.5f ? 0x96a05a : 0xa2a662, [&](float px, float py) {
-                const float ex = (px - x) / r, top = y - h * std::sqrt(std::max(0.0f, 1 - ex * ex));
-                return std::clamp(py - top + 0.5f, 0.0f, 1.0f) * ramp(y + 3, y - h * 0.45f, py);
-            });
-            shape(c, x, y - h, x + r, y + 3, 0x535d30, [&](float px, float py) {
-                const float ex = (px - x) / r, top = y - h * std::sqrt(std::max(0.0f, 1 - ex * ex));
-                return std::clamp(py - top + 0.5f, 0.0f, 1.0f) * ramp(y + 3, y - h * 0.3f, py) * ramp(0, 0.9f, ex) *
-                       0.75f;
-            });
-            break;
-        }
-        case Ground::Rock: { // a crag with a crooked ridge: its left face lit, its foot fading into the ground
-            const float w = (11 + u * 8) * k.size, h = (12 + v * 10) * k.size, lean = (u - 0.5f) * w * 0.5f;
-            oval(c, x + w * 0.5f, y + 1, w * 1.1f, w * 0.4f, 0x2f2b26, 0.35f, true);
-            const auto face = [&](bool left, std::uint32_t color) {
-                shape(c, x - w, y - h, x + w, y + 3, color, [&, left](float px, float py) {
-                    const float t = (py - (y - h)) / h; // 0 at the top
-                    if (t < 0) return 0.0f;
-                    const float jag = (noise(k.h, py / 3.5f, 1) - 0.5f) * 5 * std::min(1.0f, t * 2);
-                    const float ridge = x + lean * (1 - t) + jag;
-                    const float l = x + lean * (1 - t) - w * t + jag * 0.5f,
-                                r = x + lean * (1 - t) + w * t - jag * 0.5f;
-                    const float in = left ? std::min(px - l, ridge - px) : std::min(px - ridge, r - px);
-                    return std::clamp(in + 0.5f, 0.0f, 1.0f) * ramp(1.2f, 0.75f, t);
-                });
-            };
-            face(false, shade(0x5f5950, 0.9 + v * 0.2));
-            face(true, shade(0xb0a899, 0.92 + v * 0.14));
-            break;
-        }
-        case Ground::Tundra:
-            oval(c, x + 0.7f, y + 0.8f, 1.8f + u * 1.6f, 1.4f + u, 0x5b5a4a, 0.5f);
-            oval(c, x, y, 1.7f + u * 1.6f, 1.3f + u, 0xc4c1b0, 0.8f);
-            break;
-        case Ground::Wasteland:
-            oval(c, x + 1, y + 1, 2.4f + u * 2.4f, 1.8f + u * 1.4f, 0x4a4036, 0.5f);
-            oval(c, x, y, 2.2f + u * 2.4f, 1.6f + u * 1.4f, 0x9d907f, 0.9f);
-            break;
-        default: break;
+        case Ground::Savanna: savannaMark(c, k); break;
+        case Ground::Swamp: swampMark(c, k); break;
+        case Ground::Hills: hill(c, k); break;
+        case Ground::Rock: mountain(c, k); break;
+        case Ground::Tundra: tundraMark(c, k); break;
+        case Ground::Wasteland: wastelandMark(c, k); break;
+        case Ground::Farmland: farmlandMark(c, k); break;
+        case Ground::Desert: desertMark(c, k); break;
+        case Ground::Badlands: badlandsMark(c, k); break;
+        case Ground::Snow: snowMark(c, k); break;
+        case Ground::Ice: iceMark(c, k); break;
+        case Ground::Volcanic: volcanicMark(c, k); break;
         }
     }
 
