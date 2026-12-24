@@ -2,6 +2,16 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.1 - 2026-12-24
+
+- **Taverns that look like taverns (#529).** A generated tavern was one box cut into a dozen similar rooms. It is now one of three, picked by the seed:
+  - **Inn:** a big common room with the bar and hearth, the kitchen and cellar behind the bar, and bedrooms along a hallway.
+  - **Taproom:** almost all common room, with a kitchen and a storeroom behind the bar.
+  - **Two-floor inn:** the bedrooms are upstairs, drawn beside the ground floor on the same map, with stairs in both.
+  - **The bar** has stools along it and room behind it for the keeper. Bigger inns also get a private dining room. Small maps, where the others don't fit, get a taproom.
+  - **Stairs** are a new piece in Furniture mode, for any map.
+  - Taverns you already saved stay as they are. The same seed now makes a different tavern than before.
+
 ## 1.0.0 - 2026-12-24
 
 The first full release (#231). It is release candidate 9 plus the tag list below. The release candidate sections that follow list everything that changed since 0.56.5: the fixes from the group's play reports, battle maps, the Maps page, furniture, and improved note templates.

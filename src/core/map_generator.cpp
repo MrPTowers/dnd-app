@@ -631,6 +631,11 @@ const std::vector<Role>& rolesFor(const GeneratedMap& m) {
           {"barrel", Spot::Any, 1, 3},
           {"crate", Spot::Any, 1, 2},
           {"sacks", Spot::Any, 1, 1}}},
+        {"Storeroom",
+         {{"keg", Spot::Wall, 2, 3},
+          {"barrel", Spot::Any, 1, 2},
+          {"crate", Spot::Any, 1, 3},
+          {"sacks", Spot::Any, 1, 2}}},
         {"Bedroom",
          {{"bed", Spot::Wall, 1, 2},
           {"chest", Spot::Any, 1, 1},
@@ -1061,41 +1066,87 @@ void generateCastle(GeneratedMap& m, Rng& rng) {
 
 // Tavern / house: a building split into rooms, a common room with the bar, ground outside --------------------------
 
+// A tavern is one of three (#529): an inn (a big common room, the bar with the kitchen and cellar behind it, bedrooms
+// along a hallway), a taproom (hardly more than the common room), or a two-floor inn (the bedrooms upstairs, drawn
+// beside it, with stairs in both).
 void generateTavern(GeneratedMap& m, Rng& rng) {
     fill(m, kGround, 0);
-    const int area = std::max(30, m.options.rooms * 22);
-    const int bw = std::clamp(static_cast<int>(std::lround(std::sqrt(area * 1.4))), 8, m.width - 4);
-    const int bh = std::clamp(area / bw, 7, m.height - 6);
-    const GenRoom building{m.width / 2 - bw / 2, (m.height - bh) / 2 - 1, bw, bh, 0, 0, "", "", {}};
-    std::vector<GenRoom> rooms = splitBox(rng, building, m.options.rooms);
-    // The common room: the biggest along the front (bottom) wall.
-    std::size_t common = 0;
-    bool front = false;
-    for (std::size_t i = 0; i < rooms.size(); ++i) {
-        const bool onFront = rooms[i].y + rooms[i].h == building.y + building.h;
-        if ((onFront && !front) || (onFront == front && rooms[i].w * rooms[i].h > rooms[common].w * rooms[common].h)) {
-            common = i;
-            front = onFront;
+    const int wide = m.width - 2, high = m.height - 3; // room round the building, and for the path below
+    const int asked = m.options.rooms;
+    const int back = high >= 10 ? 4 : 3; // the kitchen's row
+    int ch = std::min(asked >= 10 ? 9 : 7, high - back), cw = std::clamp(8 + asked / 2, 8, std::min(16, wide));
+    int pairs = std::clamp((asked - 3) / 2, 1, asked >= 15 ? 4 : 3); // bedrooms on each side of the hallway
+    const bool innFits = ch >= 7 && wide >= 8 + 3, floorsFit = ch >= 5 && wide >= 8 * 2 + 2;
+    const int pick = rng.range(0, 2);
+    m.variant = pick == 0 && innFits ? "inn" : pick == 1 && floorsFit ? "two-floor inn" : "taproom";
+    int bw = cw;
+    if (m.variant == "inn") {
+        pairs = std::min(pairs, (wide - 8) / 3);
+        cw = std::min(cw, wide - pairs * 3);
+        bw = cw + pairs * 3;
+    } else if (m.variant == "two-floor inn") {
+        cw = std::min(cw, (wide - 2) / 2);
+        bw = cw * 2 + 2;
+    }
+    const GenRoom building{(m.width - bw) / 2, (m.height - back - ch) / 2, bw, back + ch, 0, 0, "", "", {}};
+    const auto box = [](int x, int y, int w, int h, const char* name) {
+        return GenRoom{x, y, w, h, 0, 0, name, "", {}};
+    };
+    const int x0 = building.x, y0 = building.y + back; // the common room's corner
+    std::vector<GenRoom> rooms = {box(x0, y0, cw, ch, "Common room")};
+    // Behind the bar: the kitchen, then the cellar and, in a wide one, a room for private dining.
+    const int kitchen = (cw + 1) / 2, dining = cw >= 14 && m.variant != "taproom" ? 4 : 0;
+    rooms.push_back(box(x0, building.y, kitchen, back, "Kitchen"));
+    rooms.push_back(
+        box(x0 + kitchen, building.y, cw - kitchen - dining, back, m.variant == "taproom" ? "Storeroom" : "Cellar"));
+    if (dining) rooms.push_back(box(x0 + cw - dining, building.y, dining, back, "Private dining"));
+    const std::size_t downstairs = rooms.size(); // the rooms opening on the common room
+    const bool upstairs = m.variant == "two-floor inn";
+    if (m.variant != "taproom") { // the hallway, with bedrooms on both sides
+        const int hx = x0 + cw + (upstairs ? 2 : 0), hy = upstairs ? building.y : y0;
+        const int hw = upstairs ? cw : pairs * 3, hh = upstairs ? building.h : ch;
+        const int hall = upstairs && hh >= 10 ? 2 : 1, top = (hh - hall) / 2, bottom = hh - hall - top;
+        const int each = upstairs ? std::max(2, cw / 4) : pairs;
+        rooms.push_back(box(hx, hy + top, hw, hall, upstairs ? "Upstairs hallway" : "Hallway"));
+        for (int i = 0; i < each; ++i) {
+            const int x = hx + hw * i / each, w = hx + hw * (i + 1) / each - x;
+            rooms.push_back(box(x, hy, w, top, "Bedroom"));
+            rooms.push_back(box(x, hy + top + hall, w, bottom, "Bedroom"));
         }
     }
-    const Links touch = touching(rooms);
-    commitRooms(m, rooms, numberRooms(rooms, touch, common), true, kWood);
-    const GenRoom& main = m.rooms[0];
-    m.rooms[0].name = "Common room";
+    std::vector<int> number(rooms.size());
+    for (std::size_t i = 0; i < rooms.size(); ++i) number[i] = static_cast<int>(i) + 1;
+    commitRooms(m, rooms, number, true, kWood);
+    const GenRoom main = m.rooms[0];
     doorOut(m, main, 0, 1);
     wayOutDown(m, main.x + main.w / 2, main.y + main.h, kPath);
-    std::vector<GenRoom> numbered = m.rooms;
-    doorsThrough(m, rng, numbered, 0.25, 0.1);
-    // The bar along the common room's back wall and its hearth; the rest comes by role (#518).
-    m.props.push_back({"bar", main.x + 1.0, main.y + 0.15, std::max(1.0, main.w - 2.0), 0.7, false});
-    const int half = main.h / 2; // the hearth's square
-    if (addProp(m, "hearth", main.x, main.y + half, false, 0.1))
-        addLight(m, main.x + 0.5, main.y + half + 0.5, "Brazier", 10, 10);
-    // Small rooms are bedrooms; the rest get a role when furnished.
-    for (std::size_t i = 1; i < m.rooms.size(); ++i) {
-        const GenRoom& r = m.rooms[i];
-        if (r.w * r.h <= 16) m.rooms[i].name = "Bedroom";
+    for (std::size_t i = 1; i < downstairs; ++i) doorBetween(m, main, m.rooms[i]);
+    if (m.variant != "taproom") {
+        const GenRoom hall = m.rooms[downstairs];
+        if (!upstairs) doorBetween(m, main, hall);
+        for (std::size_t i = downstairs + 1; i < m.rooms.size(); ++i) { // each at its room's far end, past the stairs
+            const GenRoom& r = m.rooms[i];
+            const int y = r.y < hall.y ? hall.y : hall.y + hall.h;
+            MapDoor d;
+            d.x1 = r.x + r.w - 1;
+            d.x2 = r.x + r.w;
+            d.y1 = d.y2 = y;
+            d.locked = rng.chance(0.2);
+            m.doors.push_back(d);
+        }
+        if (upstairs) { // up from the common room's far corner, to the hallway's near end
+            m.props.push_back({"stairs", main.x + main.w - 0.96, main.y + 0.04, 0.92, 1.92, false, 0});
+            m.props.push_back({"stairs", hall.x + 0.04, hall.y + 0.04, 1.92, 0.92, false, 1});
+        }
     }
+    // The bar, with room behind it for the keeper and the kitchen door, stools along it, and the hearth.
+    const int bar = std::max(3, kitchen);
+    m.props.push_back({"bar", main.x + 0.0, main.y + 1.15, bar + 0.0, 0.7, false});
+    if (main.h >= 5)
+        for (int x = main.x; x < main.x + bar; x += 2) addProp(m, "stool", x, main.y + 2, false, 0.04);
+    const int hearth = main.h * 2 / 3; // its square down the wall
+    if (addProp(m, "hearth", main.x, main.y + hearth, false, 0.1))
+        addLight(m, main.x + 0.5, main.y + hearth + 0.5, "Brazier", 10, 10);
     // Trees around it.
     for (int y = 0; y < m.height; ++y)
         for (int x = 0; x < m.width; ++x)
