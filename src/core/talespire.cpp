@@ -1,4 +1,6 @@
 #include "core/talespire.h"
+
+#include "core/handout.h"
 #include "core/markdown_table.h"
 
 #include "core/note.h"
@@ -57,7 +59,7 @@ std::optional<TaleSpireRoll> taleSpireRoll(const std::string& name, const std::s
 
 namespace {
 constexpr const char* kLeftOutHeading = "Left out";
-constexpr const char* kSecretsHeading = "Secret doors (DM only)";
+constexpr const char* kSecretsHeading = "Secret doors"; // under "## DM notes", which players never get
 } // namespace
 
 std::string slabNoteText(const Slab& slab) {
@@ -77,13 +79,13 @@ std::string slabNoteText(const Slab& slab) {
             body += (i ? "\n## Part " : "## Part ") + std::to_string(i + 1) + ": " + trim(slab.parts[i].where) +
                     "\n\n```talespire-slab\n" + trim(slab.parts[i].code) + "\n```\n";
     }
-    const auto list = [&](const char* heading, const std::vector<std::string>& items) {
+    const auto list = [&](const std::string& heading, const std::vector<std::string>& items) {
         if (items.empty()) return;
-        body += std::string("\n## ") + heading + "\n\n";
+        body += "\n## " + heading + "\n\n";
         for (const auto& item : items) body += "- " + item + "\n";
     };
     list(kLeftOutHeading, slab.skipped);
-    list(kSecretsHeading, slab.secrets);
+    list(std::string(kDmNotesHeading) + "\n\n### " + kSecretsHeading, slab.secrets);
     note.body = body;
     return note.serialize();
 }
@@ -121,7 +123,7 @@ std::optional<Slab> parseSlabNote(const std::string& markdown, const std::string
     std::istringstream rest(note.body);
     std::string section;
     std::vector<Slab::Part> parts;
-    bool inBlock = false, partBlock = false;
+    bool inBlock = false, partBlock = false, inSecrets = false;
     while (std::getline(rest, line)) {
         const std::string t = trim(line);
         if (inBlock) {
@@ -133,6 +135,9 @@ std::optional<Slab> parseSlabNote(const std::string& markdown, const std::string
         }
         if (t.rfind("## ", 0) == 0) {
             section = trim(t.substr(3));
+            inSecrets = false;
+        } else if (t.rfind("### ", 0) == 0) {
+            inSecrets = section == kDmNotesHeading && trim(t.substr(4)) == kSecretsHeading;
         } else if (t.rfind("```", 0) == 0) {
             inBlock = true;
             partBlock = t == "```talespire-slab" && section.rfind("Part ", 0) == 0;
@@ -142,7 +147,7 @@ std::optional<Slab> parseSlabNote(const std::string& markdown, const std::string
             }
         } else if (t.rfind("- ", 0) == 0) {
             if (section == kLeftOutHeading) slab.skipped.push_back(trim(t.substr(2)));
-            if (section == kSecretsHeading) slab.secrets.push_back(trim(t.substr(2)));
+            if (inSecrets) slab.secrets.push_back(trim(t.substr(2)));
         }
     }
     parts.erase(std::remove_if(parts.begin(), parts.end(), [](const Slab::Part& x) { return x.code.empty(); }),

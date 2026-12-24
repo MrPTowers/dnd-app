@@ -1,3 +1,4 @@
+#include "core/handout.h"
 #include "core/talespire.h"
 #include "test_framework.h"
 
@@ -56,6 +57,10 @@ TEST(talespire_slab_note_parts) {
     CHECK(back->parts.size() == 2 && back->parts[1].code == "BBB" && back->parts[1].where == slab.parts[1].where);
     CHECK(back->skipped == slab.skipped && back->secrets == slab.secrets);
     CHECK(dnd::slabNoteText(*back) == text);
+    // Players who are shown the note never get the secret doors.
+    const std::string shared = dnd::playerSafeText(text);
+    CHECK(shared.find("Bathtub") != std::string::npos);
+    CHECK(shared.find("ecret") == std::string::npos && shared.find("room 3") == std::string::npos);
     // Another code block in a part's section isn't a part.
     const auto extra = dnd::parseSlabNote(text + "\n```\nmy own block\n```\n- mine\n", "x");
     CHECK(extra && extra->parts.size() == 2);
