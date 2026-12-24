@@ -79,6 +79,7 @@ struct GeneratedMap {
     std::vector<MapLight> lights;    // braziers, hearths, campfires (#506)
     std::vector<MapWall> extraWalls; // drawn by hand on it (#508), kept through edits
     std::string variant;             // "sewer" or "mine", "ship" or "camp"; "" for the other types
+    std::string kind;                // a tavern's (#531): "dive", "fine", "roadside", "lively" or "" (plain)
     std::string look = "ink";        // how it's drawn (#507)
 
     std::uint8_t tile(int x, int y) const {

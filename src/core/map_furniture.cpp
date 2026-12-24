@@ -21,6 +21,7 @@ const std::vector<FurnitureKind> kKinds = {
     {"lectern", "Lectern", 1, 1, true, false, false},
     {"wardrobe", "Wardrobe", 2, 1, true, true, false},
     {"bed", "Bed", 1, 2, true, false, false},
+    {"doublebed", "Double bed", 2, 2, true, false, false},
     {"bunk", "Bunk", 1, 2, true, false, false},
     {"bedroll", "Bedroll", 1, 2, false, false, false},
     {"hammock", "Hammock", 1, 2, false, false, false},
@@ -237,6 +238,13 @@ const std::map<std::string, Draw>& drawings() {
              p.rect(m + p.pen, p.lh * 0.28, p.lw - m - p.pen, p.lh - m - p.pen, p.ink ? kPaper : kCloth); // blanket
              p.planks(m, p.lh * 0.28, p.lw - m, p.lh - m, p.lh * 0.12, kCloth);
              p.body(p.lw * 0.2, m * 1.6, p.lw * 0.8, p.lh * 0.22, kPage); // pillow
+         }},
+        {"doublebed",
+         [](const Painter& p, std::uint32_t) {
+             p.body(p.lw * 0.04, p.lh * 0.03, p.lw * 0.96, p.lh * 0.97, kCloth);
+             p.rect(p.lw * 0.04, p.lh * 0.03, p.lw * 0.96, p.lh * 0.12, p.detail(kDarkWood)); // the headboard
+             for (const double u : {0.1, 0.54}) p.body(p.lw * u, p.lh * 0.15, p.lw * (u + 0.36), p.lh * 0.33, kPage);
+             p.rect(p.lw * 0.04, p.lh * 0.42, p.lw * 0.96, p.lh * 0.42 + p.pen, p.detail(shade(kCloth, 0.7)));
          }},
         {"bunk",
          [](const Painter& p, std::uint32_t) {
