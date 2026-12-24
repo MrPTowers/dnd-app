@@ -252,7 +252,9 @@ bool DrawSlabCopy(const dnd::Slab& slab) {
 
 bool MapSlabKept(const dnd::Slab& slab, bool* older) {
     const LoadedSlab* kept = keptMapSlab(slab.name);
-    bool same = kept && kept->slab.code == slab.code && kept->slab.parts.size() == slab.parts.size();
+    // The lists too: a new secret door is built as wall, so the code alone can't tell.
+    bool same = kept && kept->slab.code == slab.code && kept->slab.parts.size() == slab.parts.size() &&
+                kept->slab.skipped == slab.skipped && kept->slab.secrets == slab.secrets;
     for (std::size_t i = 0; same && i < slab.parts.size(); ++i) same = kept->slab.parts[i].code == slab.parts[i].code;
     if (older) *older = kept && !same;
     return same;
