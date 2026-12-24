@@ -2,7 +2,9 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
-## 1.0.0-rc.10 - unreleased
+## 1.0.0 - 2026-12-24
+
+The first full release (#231). It is release candidate 9 plus the tag list below. The release candidate sections that follow list everything that changed since 0.56.5: the fixes from the group's play reports, battle maps, the Maps page, furniture, and improved note templates.
 
 - **Tags.md, a list of every tag (#526).** A note at the vault's top, *Tags.md*, lists every tag in the vault and what it means.
   - **Groups:** Note types (tags with a template), Other tags, and DnD Toolbox tags (the app's own `dnd-toolbox/...` tags).
