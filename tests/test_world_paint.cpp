@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 using dnd::Ground;
@@ -71,6 +72,9 @@ TEST(world_paint_any_piece_matches_the_whole) {
         m.blend = 1;
         dnd::PaintBrush b;
         dnd::paintGround(m, 300, 330, Ground::Farmland, b);
+        dnd::paintGround(m, 210, 180, Ground::MixedWoods, b);
+        dnd::paintGround(m, 420, 180, Ground::PineForest, b);
+        dnd::paintGround(m, 400, 340, Ground::Jungle, b);
         const auto whole = dnd::drawWorldPaint(m, {0, 0, m.width, m.height}, 1);
         CHECK(whole == dnd::drawWorldPaint(m, {0, 0, m.width, m.height}, 5));
         for (const dnd::PaintRect r : {dnd::PaintRect{0, 0, 128, 128}, {203, 171, 150, 97}, {511, 350, 129, 130}})
@@ -194,6 +198,33 @@ TEST(world_paint_ground_covers_and_varies) {
                 128;
         }
     CHECK(forest > inside / 2 && forest < inside * 9 / 10);
+}
+
+TEST(world_paint_woods_stand_apart) {
+    // The three woods look different in both looks, and each terrain has a name and a key of its own.
+    for (const auto look : {dnd::PaintLook::Painted, dnd::PaintLook::Ink}) {
+        std::vector<std::vector<std::uint8_t>> drawn;
+        for (const Ground g : {Ground::Forest, Ground::PineForest, Ground::MixedWoods}) {
+            auto m = dnd::newWorldPaint(256, 256, 2);
+            m.look = look;
+            std::fill(m.land.begin(), m.land.end(), static_cast<std::uint8_t>(255));
+            dnd::PaintBrush b;
+            b.radius = 400;
+            dnd::paintGround(m, 128, 128, g, b);
+            drawn.push_back(dnd::drawWorldPaint(m, {0, 0, 256, 256}));
+        }
+        CHECK(drawn[0] != drawn[1] && drawn[1] != drawn[2] && drawn[0] != drawn[2]);
+    }
+    for (int a = 0; a < dnd::kGroundCount; ++a)
+        for (int b = 0; b < a; ++b) {
+            const auto &x = dnd::groundInfo(static_cast<Ground>(a)), &y = dnd::groundInfo(static_cast<Ground>(b));
+            CHECK(std::string(x.key) != y.key && std::string(x.name) != y.name);
+        }
+    // A terrain that moves changes how everybody's maps look.
+    const std::vector<std::string> order = {"grass", "forest",   "jungle",    "savanna",     "farmland",   "swamp",
+                                            "hills", "rock",     "desert",    "badlands",    "tundra",     "snow",
+                                            "ice",   "volcanic", "wasteland", "pine-forest", "mixed-woods"};
+    for (std::size_t i = 0; i < order.size(); ++i) CHECK(dnd::groundInfo(static_cast<Ground>(i)).key == order[i]);
 }
 
 TEST(world_paint_undo) {

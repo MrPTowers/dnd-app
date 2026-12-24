@@ -12,6 +12,7 @@
 
 namespace dnd {
 
+// New ones go at the end: a terrain's place decides its patterns, so moving one would redraw everybody's maps.
 enum class Ground {
     Grass,
     Forest,
@@ -27,9 +28,11 @@ enum class Ground {
     Snow,
     Ice,
     Volcanic,
-    Wasteland
+    Wasteland,
+    PineForest,
+    MixedWoods
 };
-inline constexpr int kGroundCount = 15;
+inline constexpr int kGroundCount = 17;
 struct GroundInfo {
     const char* key; // in the file
     const char* name;
