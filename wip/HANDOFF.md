@@ -8,6 +8,12 @@ export. The `wip/` folder is only for the handover and must not reach `main`.
 - Done and on `main`: 1.0.1 (#529), 1.0.2 (#530), 1.0.3 (#531), 1.0.4 (#532).
 - Done here: the slab export, its tests, the DM guide section and the changelog section "1.1.0 - unreleased".
 - **Waiting on:** the fourth paste test in TaleSpire. The newest changes have only been checked with `wip/view.py`.
+- **Reviewed after the handover:** secret doors drawn with the Walls tool left a gap, and shelves in corners could vanish.
+  Both are fixed, with tests, and codes 10 and 12 were made again: paste the files as they are now, not older copies.
+  A library entry is tied to its campaign and map, updating keeps what the user wrote, and a taken name gets a number.
+- 1.0.5 on `main` (weather summary) must be merged here: until then `worldgen_weather` fails with GCC 11 to 14.
+- Found and left, all rare: furniture on the border between two parts is squashed; a room added to a camp gets no walls;
+  Small castles place a few roof tiles twice; a journey stop copies only part 1 of a split slab.
 - After 1.1.0: check in before starting #260. Then #405, #261, #227, #262, #528, #263, #228, #264, #230, #265.
 
 ## Set up a computer
@@ -60,9 +66,9 @@ All four are size 35 with 12 rooms. After a change, make a code again with
 `wip/check.sh` should list one problem out of 48 maps: a mine cart touching a dungeon wall filler. All tests, clang-tidy on the
 files changed here and `scripts/check_overflow.sh` passed on 2026-12-24.
 
-CI runs by itself only on `main`. For this branch: `gh workflow run ci.yml --ref wip/511-talespire-slabs`. Two runs were
-still going at the handover, so look at them first: 51636534885 (`main`, 1.0.4) and 51637778810 (this branch). The 1.0.1
-run failed on Windows (MSVC) while configuring; 1.0.2 was green everywhere and the cause was never confirmed.
+CI runs by itself only on `main`. For this branch: `gh workflow run ci.yml --ref wip/511-talespire-slabs`. The run at the
+handover (51637778810) was green everywhere. The one for 1.0.4 on `main` (51636534885) was green except macOS, which never
+got a machine. The 1.0.1 run failed on Windows (MSVC) while configuring; 1.0.2 was green and the cause was never confirmed.
 
 ## Releasing 1.1.0, once the paste test is approved
 

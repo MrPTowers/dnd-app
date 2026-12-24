@@ -66,6 +66,78 @@ TEST(talespire_slab_note_parts) {
     CHECK(extra && extra->parts.size() == 2);
 }
 
+TEST(talespire_slab_note_update) {
+    dnd::Slab slab;
+    slab.name = "Crypt slab";
+    slab.description = "Built from the battle map Crypt.";
+    slab.code = "AAA";
+    slab.skipped = {"Bathtub"};
+    slab.secrets = {"Between room 1 and room 2 (3 across, 4 down)"};
+    slab.source = "World/Campaigns/One/Crypt";
+    const std::string text = dnd::slabNoteText(slab);
+    CHECK(dnd::parseSlabNote(text, "x")->source == slab.source);
+    CHECK(dnd::updateSlabNote(text, slab) == text); // nothing new, nothing changed
+
+    dnd::Slab next = slab;
+    next.code = "CCC";
+    next.skipped = {"Trough x2"};
+    next.secrets = {"Between room 5 and room 6 (7 across, 8 down)"};
+    CHECK(dnd::updateSlabNote(text, next) == dnd::slabNoteText(next));
+
+    // Everything the user wrote stays: properties, a description with a list, text under each section, their own
+    // blocks, sections and DM notes.
+    const auto put = [](std::string in, const std::string& after, const std::string& more) {
+        const auto at = in.find(after);
+        CHECK(at != std::string::npos);
+        return in.insert(at + after.size(), more);
+    };
+    std::string mine = put(text, "Built from the battle map Crypt.\n", "\n- a bullet\n#2 of three\n");
+    mine = put(mine, "AAA\n```\n", "\nPaste it by the river.\n\n```\n## not a heading\n```\n");
+    mine = put(mine, "- Bathtub\n", "\n- my own list\n");
+    mine += "\nThe lever is behind the altar.\n\n## My notes\n\nLoved it.\n";
+    mine.replace(mine.find("---\n"), 4, "---\naliases: [Old Crypt]\n");
+    const auto read = dnd::parseSlabNote(mine, "x");
+    CHECK(read && read->skipped == slab.skipped && read->secrets == slab.secrets);
+    CHECK(dnd::updateSlabNote(mine, slab) == mine);
+    const std::string updated = dnd::updateSlabNote(mine, next);
+    for (const char* kept :
+         {"aliases: [Old Crypt]", "\n- a bullet\n#2 of three\n", "Paste it by the river.", "```\n## not a heading\n```",
+          "- my own list", "The lever is behind the altar.", "## My notes\n\nLoved it.\n"})
+        CHECK(updated.find(kept) != std::string::npos);
+    for (const char* gone : {"AAA", "Bathtub", "room 1"}) CHECK(updated.find(gone) == std::string::npos);
+    const auto back = dnd::parseSlabNote(updated, "x");
+    CHECK(back && back->code == "CCC" && back->skipped == next.skipped && back->secrets == next.secrets);
+    CHECK(dnd::playerSafeText(updated).find("room 5") == std::string::npos);
+
+    // To parts and back, and lists that go and come back.
+    dnd::Slab big = slab;
+    big.parts = {{"place it first", "AAA"}, {"20 right of part 1's", "BBB"}};
+    CHECK(dnd::updateSlabNote(text, big) == dnd::slabNoteText(big));
+    CHECK(dnd::updateSlabNote(dnd::slabNoteText(big), slab) == text);
+    dnd::Slab bare = slab;
+    bare.skipped.clear();
+    bare.secrets.clear();
+    CHECK(dnd::parseSlabNote(dnd::updateSlabNote(text, bare), "x")->secrets.empty());
+    CHECK(dnd::updateSlabNote(text, bare).find("DM notes") == std::string::npos);
+    CHECK(dnd::updateSlabNote(dnd::slabNoteText(bare), slab) == text);
+    const std::string kept = dnd::updateSlabNote(mine, bare); // their DM notes stay private
+    CHECK(kept.find("## DM notes") != std::string::npos && kept.find("The lever") != std::string::npos);
+    CHECK(dnd::playerSafeText(kept).find("lever") == std::string::npos);
+
+    // The map gets a new name.
+    const std::string renamed = dnd::renameSlabNoteMap(text, "World/Campaigns/One/Tomb", "Crypt", "Tomb");
+    const auto tomb = dnd::parseSlabNote(renamed, "x");
+    CHECK(tomb && tomb->source == "World/Campaigns/One/Tomb" && tomb->name == "Tomb slab" && tomb->code == "AAA");
+    CHECK(tomb->description == "Built from the battle map Tomb.");
+    const auto second = dnd::parseSlabNote(
+        dnd::renameSlabNoteMap(put(text, "# Crypt slab", " 2"), "World/Campaigns/One/Tomb", "Crypt", "Tomb"), "x");
+    CHECK(second && second->name == "Tomb slab 2");
+    const auto own = dnd::parseSlabNote(
+        dnd::renameSlabNoteMap(put(text, "# Crypt slab", " of doom"), "World/Campaigns/One/Tomb", "Crypt", "Tomb"),
+        "x");
+    CHECK(own && own->name == "Crypt slab of doom"); // a name of the user's own stays
+}
+
 TEST(talespire_minis_table) {
     std::string note = dnd::minisNoteText();
     CHECK(dnd::parseMinisTable(note).empty());

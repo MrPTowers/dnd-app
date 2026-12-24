@@ -338,6 +338,7 @@ private:
                 doors_.insert(units.begin(), units.end());
                 continue;
             }
+            walls_.insert(units.begin(), units.end()); // one drawn with the Walls tool cut its wall
             const int x = static_cast<int>(std::floor(std::min(d.x1, d.x2)));
             const int y = static_cast<int>(std::floor(std::min(d.y1, d.y2)));
             const bool flat = d.y1 == d.y2;
@@ -628,6 +629,7 @@ private:
             for (const Box& w : wallsNear(b)) {
                 const double left = w.x1 - b.x0, right = b.x1 - w.x0, up = w.y1 - b.y0, down = b.y1 - w.y0;
                 if (std::min({left, right, up, down}) < 0.02) continue;
+                if (row && (w.x1 - w.x0 < w.y1 - w.y0) != (rot % 2 != 0)) continue; // the wall beside a row
                 const bool flat = row ? rot % 2 != 0 : std::min(left, right) < std::min(up, down); // moves sideways
                 if (flat && left < right) push[3] = std::max(push[3], left);
                 if (flat && left >= right) push[1] = std::max(push[1], right);
