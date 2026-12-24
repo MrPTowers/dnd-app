@@ -60,6 +60,10 @@ All four are size 35 with 12 rooms. After a change, make a code again with
 `wip/check.sh` should list one problem out of 48 maps: a mine cart touching a dungeon wall filler. All tests, clang-tidy on the
 files changed here and `scripts/check_overflow.sh` passed on 2026-12-24.
 
+CI runs by itself only on `main`. For this branch: `gh workflow run ci.yml --ref wip/511-talespire-slabs`. Two runs were
+still going at the handover, so look at them first: 51636534885 (`main`, 1.0.4) and 51637778810 (this branch). The 1.0.1
+run failed on Windows (MSVC) while configuring; 1.0.2 was green everywhere and the cause was never confirmed.
+
 ## Releasing 1.1.0, once the paste test is approved
 
 1. On `main`: `git merge --squash wip/511-talespire-slabs`, then `git rm -rfq --cached wip && rm -r wip`.
