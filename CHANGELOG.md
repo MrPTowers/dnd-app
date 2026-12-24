@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.4 - 2026-12-24
+
+- Generated castles are redesigned (#532). The keep is built round a great hall, with the throne on a dais, a carpet down to the doors and long tables. A kitchen, the lord's chamber, a chapel and an armory open off it, and bigger castles add a library, barracks, a treasury and more.
+- The courtyard has a paved way from the gate to the keep, stables, a smithy, a well and a training ground.
+- The curtain wall is two squares thick, with stairs up to it on both sides of the gate. The towers hold guards, arms, stores and beds.
+- Small castles keep a simpler keep and thinner walls. The same seed now gives a different castle; maps you've saved stay as they are.
+
 ## 1.0.3 - 2026-12-24
 
 - Generated taverns come in kinds (#531), picked by the seed on top of their layout. A **rough dive** is small, with stools, kegs and a back room with a gambling table. A **fine inn** has round tables, statues, private dining and double beds. A **roadside inn** has long shared tables, bunk rooms and, where there's room, a stable across a yard. A **lively tavern** has a stage with benches before it, room to dance, and a long bar in a taproom. Some are still plain.

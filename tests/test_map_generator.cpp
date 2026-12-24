@@ -202,6 +202,25 @@ TEST(map_generator_furniture_in_groups) {
     }
 }
 
+TEST(map_generator_castle_great_hall) {
+    dnd::GenOptions o;
+    o.type = dnd::MapType::Castle;
+    for (o.seed = 1; o.seed <= 20; ++o.seed) {
+        const auto m = dnd::generateMap(o);
+        const auto named = [&](const char* name) {
+            return std::count_if(m.rooms.begin(), m.rooms.end(), [&](const auto& r) { return r.name == name; });
+        };
+        for (const char* name :
+             {"Great hall", "Gatehouse", "Kitchen", "Lord's chamber", "Castle chapel", "Stables", "Smithy"})
+            CHECK(named(name) == 1);
+        const auto count = [&](const char* kind) {
+            return std::count_if(m.props.begin(), m.props.end(), [&](const auto& p) { return p.kind == kind; });
+        };
+        CHECK(count("throne") == 1 && count("target") >= 3 && count("well") == 1 && count("doublebed") == 1);
+        CHECK(count("stairs") == 2 && count("table") >= 4);
+    }
+}
+
 TEST(map_generator_same_seed_same_map) {
     dnd::GenOptions o;
     o.seed = 4242;

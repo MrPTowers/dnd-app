@@ -677,7 +677,21 @@ const std::vector<Role>& rolesFor(const GeneratedMap& m) {
         {"Forge", {{"forge", Spot::Wall, 1, 1}, {"anvil", Spot::Center, 1, 1}, {"keg", Spot::Any, 0, 1}}},
         {"Bunkroom", {{"bunk", Spot::Wall, 2, 4}, {"chest", Spot::Any, 1, 1}}},
     };
+    static const std::vector<Role> kCastle = [] { // a dungeon's, and the rooms of a household (#532)
+        std::vector<Role> all = kDungeon;
+        all.push_back({"Castle chapel", {{"altarset", Spot::Wall, 1, 1}, {"pews", Spot::Center, 1, 1}}});
+        all.push_back({"Lord's chamber", {{"rug", Spot::Center, 1, 1}}}); // laid out by dressBedroom
+        all.push_back(
+            {"Stables", {{"trough", Spot::Wall, 1, 1}, {"hay", Spot::Any, 3, 4}, {"barrel", Spot::Any, 0, 1}}});
+        all.push_back({"Smithy",
+                       {{"forge", Spot::Wall, 1, 1},
+                        {"anvil", Spot::Center, 1, 1},
+                        {"workbench", Spot::Wall, 1, 1},
+                        {"keg", Spot::Any, 1, 1}}});
+        return all;
+    }();
     switch (m.options.type) {
+    case MapType::Castle: return kCastle;
     case MapType::Cave: return kCave;
     case MapType::Tavern: {
         // The common room, and a few more, by the tavern's kind (#531).
@@ -1217,15 +1231,39 @@ void dressBedroom(GeneratedMap& m, Rng& rng, int number, bool lordly, const std:
     }
 }
 
+// A castle's great hall (#532): the throne on a dais, a carpet down to the doors, and long tables on both sides.
+bool dressGreatHall(GeneratedMap& m, int number) {
+    const GenRoom r = m.rooms[static_cast<std::size_t>(number - 1)];
+    if (m.options.type != MapType::Castle || r.name != "Great hall") return false;
+    const int cx = r.x + r.w / 2;
+    const auto put = [&](const char* kind, int x, int y, int rot, int w = 1, int h = 1) {
+        const Cells box{x, y, w, h};
+        return boxFits(m, number, box, {}, false) && layDown(m, number, kind, {box, rot});
+    };
+    m.props.push_back({"dais", cx - 1.96, r.y + 0.04, 4.92, 1.92, false, 0});
+    m.props.push_back({"carpet", cx + 0.04, r.y + 2.04, 0.92, r.h - 2.08, false, 0});
+    put("throne", cx, r.y, 0);
+    for (const int side : {-1, 1}) {
+        put("candelabra", cx + side * 2, r.y, 0);
+        put("statue", cx + side * (r.w / 2), r.y, 0);
+        // Tables end to end, as many as fit, a way left open along the wall and the carpet.
+        const int x = side < 0 ? cx - 3 : cx + 1;
+        for (int y = r.y + 3; y + 4 <= r.y + r.h; y += 4)
+            if (!put("longtable", x, y, 1, 3, 4) && !put("dining", x, y, 1, 3, 2)) put("dining", x, y + 1, 1, 3, 2);
+        put("candelabra", cx + side * (r.w / 2), r.y + r.h - 1, 0);
+    }
+    return true;
+}
+
 // Furnishes room `number` by a role: its own name's when it has one, else one of the map type's.
 void furnishRoom(GeneratedMap& m, Rng& rng, int number, std::vector<const Role*>& unused) {
     const auto& roles = rolesFor(m);
     if (roles.empty()) return;
-    if (dressTempleRoom(m, number)) return;
+    if (dressTempleRoom(m, number) || dressGreatHall(m, number)) return;
     GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
-    // A generator's plain names ("Keep", "Tower", "Chapel") take a role and its name; its own special rooms
+    // A generator's plain names ("Keep", "Tower") take a role and its name; its own special rooms
     // ("Narthex", "Campfire") stay as they are.
-    static const std::set<std::string> kPlain = {"Keep", "Tower", "Chapel", "Hall", "Room"};
+    static const std::set<std::string> kPlain = {"Keep", "Tower", "Hall", "Room"};
     if (kPlain.count(r.name)) r.name.clear();
     const Role* role = r.name.empty() ? nullptr : roleNamed(roles, r.name);
     if (!r.name.empty() && !role) return;
@@ -1246,8 +1284,9 @@ void furnishRoom(GeneratedMap& m, Rng& rng, int number, std::vector<const Role*>
     const bool tidy = tidyMap(m) && m.regionAt(static_cast<int>(labelX), static_cast<int>(labelY)) == number;
     if (tidy) r.labelX = r.labelY = -9;
     const auto aisles = tidyMap(m) ? aislesOf(m, number) : std::set<std::pair<int, int>>{};
-    const bool bedroom = r.name == "Bedroom" && m.options.type == MapType::Tavern;
-    if (bedroom) dressBedroom(m, rng, number, false, aisles);
+    const bool lordly = r.name == "Lord's chamber";
+    const bool bedroom = lordly || (r.name == "Bedroom" && m.options.type == MapType::Tavern);
+    if (bedroom) dressBedroom(m, rng, number, lordly, aisles);
     for (const auto& piece : role->pieces) {
         if (bedroom) break;
         if (std::string(piece.kind) == "pews") {
@@ -1426,33 +1465,76 @@ void generateCastle(GeneratedMap& m, Rng& rng) {
     fill(m, kGround, 0);
     const int g = 3; // ground outside the walls
     const int x0 = g, y0 = g, x1 = m.width - 1 - g, y1 = m.height - 1 - g;
-    for (int x = x0; x <= x1; ++x) setCell(m, x, y0, kRock, -1), setCell(m, x, y1, kRock, -1);
-    for (int y = y0; y <= y1; ++y) setCell(m, x0, y, kRock, -1), setCell(m, x1, y, kRock, -1);
+    const int thick = m.width >= 30 && m.height >= 30 ? 2 : 1; // walls wide enough to walk on (#532)
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            if (std::min({x - x0, x1 - x, y - y0, y1 - y}) < thick) setCell(m, x, y, kRock, -1);
     std::vector<GenRoom> rooms;
-    const int gw = 5;
-    rooms.push_back({m.width / 2 - gw / 2, y1 - 2, gw, 4, 0, 0, "Gatehouse", "", {}});
+    const auto box = [](int x, int y, int w, int h, const char* name) {
+        return GenRoom{x, y, w, h, 0, 0, name, "", {}};
+    };
+    const int gw = 5, mid = m.width / 2;
+    rooms.push_back(box(mid - gw / 2, y1 - 2, gw, 4, "Gatehouse"));
+    std::vector<const char*> towers = {"Guard post", "Armory", "Storeroom", "Barracks"};
+    const auto shuffle = [&](std::vector<const char*>& list) {
+        for (std::size_t i = list.size(); i > 1; --i)
+            std::swap(list[i - 1], list[static_cast<std::size_t>(rng.range(0, static_cast<int>(i) - 1))]);
+    };
+    shuffle(towers);
     for (const auto& [cx, cy] : {std::pair<int, int>{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}})
-        rooms.push_back({cx - 2, cy - 2, 5, 5, 0, 0, "Tower", "", {}});
-    // The keep: across the top of the courtyard, split into rooms.
-    const int kw = std::max(6, (x1 - x0) * 3 / 5), kh = std::max(5, (y1 - y0) * 2 / 5);
-    const GenRoom keep{m.width / 2 - kw / 2, y0 + 4, kw, std::min(kh, y1 - y0 - 10), 0, 0, "", "", {}};
-    const int keepRooms = std::max(1, m.options.rooms - 5);
-    std::vector<GenRoom> halls = keep.h >= 3 ? splitBox(rng, keep, keepRooms) : std::vector<GenRoom>{};
+        rooms.push_back(box(cx - 2, cy - 2, 5, 5, towers[rooms.size() - 1]));
+    // The keep: the great hall in the middle, the household's rooms down both sides (#532). A castle too small for
+    // that has a keep split into rooms.
+    const int wide = x1 - x0 + 1, deep = y1 - y0 + 1;
+    const int hallW = wide >= 34 ? 11 : 9, sideW = std::clamp((wide - 6 - hallW) / 2, 0, 7);
+    const int kh = std::clamp(deep * 2 / 5, 0, 18);
+    const bool grand = sideW >= 4 && kh >= 9;
+    const int kw = grand ? hallW + 2 * sideW : std::max(6, (x1 - x0) * 3 / 5);
+    const GenRoom keep =
+        box(mid - kw / 2, y0 + 4, kw, grand ? kh : std::min(std::max(5, (y1 - y0) * 2 / 5), y1 - y0 - 10), "");
     const std::size_t hallBase = rooms.size();
-    for (auto& h : halls) {
-        h.name = "Keep";
-        rooms.push_back(h);
+    std::vector<GenRoom> halls;
+    if (grand) {
+        halls.push_back(box(keep.x + sideW, keep.y, hallW, kh, "Great hall"));
+        // The ones no keep is without first; which side, and which others, by the seed.
+        std::vector<const char*> first = {"Kitchen", "Lord's chamber", "Castle chapel", "Armory"},
+                                 more = {"Library", "Barracks", "Treasury", "Storeroom", "Guard post"};
+        shuffle(first);
+        shuffle(more);
+        first.insert(first.end(), more.begin(), more.end());
+        const int each = std::clamp((m.options.rooms - 7) / 2, 2, std::min(kh / 4, 4));
+        for (int i = 0; i < each * 2; ++i) {
+            const int row = i / 2, top = kh * row / each, bottom = kh * (row + 1) / each;
+            halls.push_back(box(i % 2 ? keep.x + sideW + hallW : keep.x, keep.y + top, sideW, bottom - top,
+                                first[static_cast<std::size_t>(i)]));
+        }
+    } else if (keep.h >= 3) {
+        halls = splitBox(rng, keep, std::max(1, m.options.rooms - 5));
+        for (auto& h : halls) h.name = "Keep";
+    }
+    rooms.insert(rooms.end(), halls.begin(), halls.end());
+    // In the courtyard: the stables and the smithy, facing the way from the gate.
+    const int yard = keep.y + keep.h + 2, yardH = y1 - 2 - yard;
+    const bool sheds = grand && yardH >= 8;
+    const std::size_t shed = rooms.size();
+    if (sheds) {
+        rooms.push_back(box(x0 + 3, yard, 6, 4, "Stables"));
+        rooms.push_back(box(x1 - 8, yard, 6, 4, "Smithy"));
     }
     // Numbering: the gatehouse, then the towers and the keep's hall nearest the courtyard, then on through the keep.
     std::size_t hall = hallBase;
-    for (std::size_t i = hallBase; i < rooms.size(); ++i)
+    for (std::size_t i = hallBase; !grand && i < shed; ++i)
         if (rooms[i].y + rooms[i].h > rooms[hall].y + rooms[hall].h ||
             (rooms[i].y + rooms[i].h == rooms[hall].y + rooms[hall].h &&
-             std::abs(centre(rooms[i]).first - m.width / 2) < std::abs(centre(rooms[hall]).first - m.width / 2)))
+             std::abs(centre(rooms[i]).first - mid) < std::abs(centre(rooms[hall]).first - mid)))
             hall = i;
     Links edges{{0, 1}, {0, 2}, {0, 3}, {0, 4}};
     if (!halls.empty()) edges.emplace_back(0, hall);
-    for (const auto& [a, b] : touching(halls)) edges.emplace_back(hallBase + a, hallBase + b);
+    for (std::size_t i = shed; i < rooms.size(); ++i) edges.emplace_back(0, i);
+    if (grand)
+        for (std::size_t i = 1; i < halls.size(); ++i) edges.emplace_back(hallBase, hallBase + i);
+    else
+        for (const auto& [a, b] : touching(halls)) edges.emplace_back(hallBase + a, hallBase + b);
     commitRooms(m, rooms, numberRooms(rooms, edges, 0), true, kFloor);
     // Doors: the gate (out and in), each tower to the courtyard, the keep's front door, through the keep.
     const GenRoom& gate = rooms[0];
@@ -1461,7 +1543,7 @@ void generateCastle(GeneratedMap& m, Rng& rng) {
     doorOut(m, gate, 0, -1);
     for (std::size_t t = 1; t <= 4; ++t) { // into the courtyard, beside the curtain wall
         const GenRoom& r = rooms[t];
-        const int col = r.x + 2 + (r.x < m.width / 2 ? 1 : -1);
+        const int col = r.x + 2 + (r.x < m.width / 2 ? thick : -thick);
         MapDoor d;
         d.x1 = col;
         d.x2 = col + 1;
@@ -1470,13 +1552,45 @@ void generateCastle(GeneratedMap& m, Rng& rng) {
     }
     if (!halls.empty()) {
         doorOut(m, rooms[hall], 0, 1);
-        doorsThrough(m, rng, halls, 0.3, 0.2);
+        if (grand) {
+            m.doors.back().locked = false;
+            for (std::size_t i = 1; i < halls.size(); ++i) doorBetween(m, halls[0], halls[i], rng.chance(0.15));
+        } else {
+            doorsThrough(m, rng, halls, 0.3, 0.2);
+        }
     }
-    // A well, carts and crates in the courtyard; braziers at the gate.
-    addProp(m, "well", m.width / 2 - 1, (keep.y + keep.h + y1) / 2, true, 0.1, 2, 2);
-    for (int i = 0; i < 4; ++i)
-        addProp(m, rng.chance(0.5) ? "crate" : "barrel", rng.range(x0 + 3, x1 - 3),
-                rng.range(keep.y + keep.h + 1, y1 - 3), false);
+    const int bottom = keep.y + keep.h; // the courtyard's top
+    if (sheds) {
+        for (const auto& [i, x] :
+             {std::pair<std::size_t, int>{shed, rooms[shed].x + rooms[shed].w}, {shed + 1, rooms[shed + 1].x}})
+            for (int y = rooms[i].y + 1; y < rooms[i].y + 3; ++y) m.openings.push_back({x, y, x, y + 1});
+        // Paved from the gate to the keep, and across to the sheds.
+        for (int y = bottom; y < gate.y; ++y)
+            for (int x = mid - 1; x <= mid + 1; ++x) setCell(m, x, y, kPath, 0);
+        for (int x = rooms[shed].x + rooms[shed].w; x < rooms[shed + 1].x; ++x) setCell(m, x, yard + 1, kPath, 0);
+        // The well by the way, and the training ground: targets in a row before the wall, and what's shot at them.
+        addProp(m, "well", mid + 4, yard + 5, true, 0.1, 2, 2);
+        const int field = yard + 6;
+        for (int i = 0; i < 3; ++i) addProp(m, "target", x0 + 6 + i * 2, field, false, 0.04);
+        if (cellFree(m, mid - 3, field - 1) && cellFree(m, mid - 3, field))
+            m.props.push_back({"weaponrack", mid - 2.96, field - 0.96, 0.92, 1.92, true, 1});
+        addProp(m, "hay", x0 + 3, yard + 4, false, 0.04);
+        addProp(m, "wagon", x0 + 5, yard + 4, false, 0.1, 2, 1);
+        addProp(m, "crate", x1 - 4, yard + 4, false);
+        addProp(m, "barrel", x1 - 5, yard + 4, false);
+        // Up to the wall walk, by the gate.
+        if (thick > 1)
+            for (const int side : {-1, 1}) {
+                const int x = side < 0 ? gate.x - 4 : gate.x + gate.w + 2;
+                if (cellFree(m, x, y1 - thick) && cellFree(m, x + 1, y1 - thick))
+                    m.props.push_back({"stairs", x + 0.04, y1 - thick + 0.04, 1.92, 0.92, false, side < 0 ? 1 : 3});
+            }
+    } else {
+        addProp(m, "well", mid - 1, (bottom + y1) / 2, true, 0.1, 2, 2);
+        for (int i = 0; i < 4; ++i)
+            addProp(m, rng.chance(0.5) ? "crate" : "barrel", rng.range(x0 + 3, x1 - 3), rng.range(bottom + 1, y1 - 3),
+                    false);
+    }
     addLight(m, gate.x - 0.5, gate.y + gate.h + 0.5, "Brazier", 10, 10);
     addLight(m, gate.x + gate.w + 0.5, gate.y + gate.h + 0.5, "Brazier", 10, 10);
     // Trees outside.
