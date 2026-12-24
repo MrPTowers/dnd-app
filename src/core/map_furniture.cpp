@@ -25,6 +25,8 @@ const std::vector<FurnitureKind> kKinds = {
     {"bedroll", "Bedroll", 1, 2, false, false, false},
     {"hammock", "Hammock", 1, 2, false, false, false},
     {"rug", "Rug", 2, 3, false, false, false},
+    {"carpet", "Carpet", 1, 3, false, false, false},
+    {"dais", "Dais", 3, 2, false, false, false},
     {"chest", "Chest", 1, 1, true, false, false},
     {"throne", "Throne", 1, 1, true, false, false},
     {"candelabra", "Candelabra", 1, 1, false, false, false},
@@ -265,6 +267,18 @@ const std::map<std::string, Draw>& drawings() {
                  p.frame(m * 2, m * 2, p.lw - m * 2, p.lh - m * 2, p.pen * 1.2, kGold);
                  p.disc(p.lw / 2, p.lh / 2, p.lw * 0.15, 0x2e4a6a, 0.8);
              }
+         }},
+        {"carpet",
+         [](const Painter& p, std::uint32_t) {
+             const double e = p.lw * 0.08;
+             if (!p.ink) p.rect(e, 0, p.lw - e, p.lh, 0x7a2e2a, 0.9);
+             for (const double u : {e, p.lw - e - p.pen}) p.rect(u, 0, u + p.pen, p.lh, p.ink ? kPen : kGold);
+         }},
+        {"dais",
+         [](const Painter& p, std::uint32_t) {
+             if (!p.ink) p.rect(0, 0, p.lw, p.lh, 0xb8b0a2, 0.75);
+             p.frame(0, 0, p.lw, p.lh, p.pen, p.ink ? kPen : kStone); // two steps up
+             p.frame(p.pen * 3, p.pen * 3, p.lw - p.pen * 3, p.lh - p.pen * 3, p.pen * 0.6, p.ink ? kPen : kStone);
          }},
         {"chest",
          [](const Painter& p, std::uint32_t) {

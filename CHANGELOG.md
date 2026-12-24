@@ -2,6 +2,13 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.2 - 2026-12-24
+
+- Generated maps furnish their rooms in order (#530). Tables have their chairs around them and stand in even rows, desks have a chair, a chest stands at the foot of a bed, shelves and racks stand side by side, stores pile up in corners, and the way from door to door stays clear. Caves and camps keep their scattered look.
+- Temples have a focus: the altar stands on a dais with a statue behind it and candles and braziers on both sides, seen through a wide arch from the nave, with a carpet up the aisle and rows of pews facing it. Each side room has a purpose: shrines, vestries, scriptoriums and priests' cells by the nave; tombs, ossuaries and ritual chambers beyond.
+- A two-floor inn's stairs are now in the same place on both floors, and its hallway is two squares wide.
+- Carpets and daises are new pieces in Furniture mode. The same seed now furnishes a map differently; maps you've saved stay as they are.
+
 ## 1.0.1 - 2026-12-24
 
 - **Taverns that look like taverns (#529).** A generated tavern was one box cut into a dozen similar rooms. It is now one of three, picked by the seed:

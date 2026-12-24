@@ -438,8 +438,10 @@ bool cellFree(const GeneratedMap& m, int x, int y) {
     for (const auto& r : m.rooms) // the room's number, and room on either side of it
         if (std::abs(static_cast<int>(std::floor(r.labelX)) - x) <= 1 && static_cast<int>(std::floor(r.labelY)) == y)
             return false;
-    for (const auto& p : m.props)
-        if (x + 1 > p.x && p.x + p.w > x && y + 1 > p.y && p.y + p.h > y) return false;
+    for (const auto& p : m.props) // things may stand on a rug, a carpet or a dais
+        if (p.kind != "rug" && p.kind != "carpet" && p.kind != "dais" && x + 1 > p.x && p.x + p.w > x && y + 1 > p.y &&
+            p.y + p.h > y)
+            return false;
     // Not in a doorway's cells.
     for (const auto& d : m.doors) {
         const double mx = (d.x1 + d.x2) / 2, my = (d.y1 + d.y2) / 2;
@@ -542,31 +544,20 @@ struct Role {
 const std::vector<Role>& rolesFor(const GeneratedMap& m) {
     static const std::vector<Role> kDungeon = {
         {"Guard post",
-         {{"table", Spot::Center, 1, 1},
-          {"stool", Spot::Any, 2, 3},
-          {"weaponrack", Spot::Wall, 0, 1},
-          {"keg", Spot::Any, 0, 1}}},
+         {{"stooltable", Spot::Center, 1, 1}, {"weaponrack", Spot::Wall, 0, 1}, {"keg", Spot::Any, 0, 1}}},
         {"Armory",
          {{"weaponrack", Spot::Wall, 2, 3},
           {"armorstand", Spot::Wall, 1, 2},
           {"chest", Spot::Any, 0, 1},
           {"target", Spot::Any, 0, 1}}},
-        {"Barracks",
-         {{"bunk", Spot::Wall, 2, 5},
-          {"chest", Spot::Any, 1, 3},
-          {"table", Spot::Center, 0, 1},
-          {"stool", Spot::Any, 0, 2}}},
+        {"Barracks", {{"bunk", Spot::Wall, 2, 5}, {"chest", Spot::Any, 1, 3}, {"stooltable", Spot::Center, 0, 1}}},
         {"Library",
          {{"bookshelf", Spot::Wall, 3, 6},
-          {"desk", Spot::Center, 0, 1},
+          {"deskset", Spot::Center, 1, 1},
           {"lectern", Spot::Any, 0, 1},
           {"bookpile", Spot::Any, 1, 2},
           {"candelabra", Spot::Any, 0, 1}}},
-        {"Throne room",
-         {{"throne", Spot::Wall, 1, 1},
-          {"rug", Spot::Center, 1, 1},
-          {"candelabra", Spot::Any, 2, 2},
-          {"statue", Spot::Wall, 0, 2}}},
+        {"Throne room", {{"throneset", Spot::Wall, 1, 1}, {"rug", Spot::Center, 1, 1}, {"statue", Spot::Wall, 2, 2}}},
         {"Prison",
          {{"bars", Spot::Wall, 2, 4},
           {"shackles", Spot::Wall, 1, 3},
@@ -597,29 +588,29 @@ const std::vector<Role>& rolesFor(const GeneratedMap& m) {
           {"keg", Spot::Any, 0, 1}}},
     };
     static const std::vector<Role> kTemple = {
-        {"Shrine",
-         {{"altar", Spot::Wall, 1, 1},
-          {"candelabra", Spot::Any, 2, 2},
-          {"pew", Spot::Center, 1, 3},
-          {"font", Spot::Any, 0, 1}}},
-        {"Ossuary", {{"bonepile", Spot::Any, 3, 5}, {"coffin", Spot::Wall, 1, 2}}},
-        {"Vestry", {{"wardrobe", Spot::Wall, 1, 2}, {"chest", Spot::Any, 1, 1}, {"shelf", Spot::Wall, 0, 1}}},
+        {"Shrine", {{"altarset", Spot::Wall, 1, 1}, {"pews", Spot::Center, 1, 1}, {"font", Spot::Any, 0, 1}}},
+        {"Ossuary", {{"coffin", Spot::Wall, 2, 3}, {"bonepile", Spot::Any, 2, 4}, {"candelabra", Spot::Any, 0, 1}}},
+        {"Vestry",
+         {{"wardrobe", Spot::Wall, 1, 2},
+          {"deskset", Spot::Wall, 1, 1},
+          {"chest", Spot::Any, 1, 1},
+          {"shelf", Spot::Wall, 0, 1}}},
         {"Scriptorium",
-         {{"desk", Spot::Center, 1, 3},
+         {{"deskset", Spot::Center, 1, 2},
           {"bookshelf", Spot::Wall, 2, 3},
           {"lectern", Spot::Any, 0, 1},
           {"bookpile", Spot::Any, 1, 1}}},
+        {"Priest's cell",
+         {{"bedset", Spot::Wall, 1, 1},
+          {"deskset", Spot::Wall, 1, 1},
+          {"bookshelf", Spot::Wall, 0, 1},
+          {"candelabra", Spot::Any, 1, 1}}},
         {"Ritual chamber",
-         {{"ritualcircle", Spot::Center, 1, 1}, {"candelabra", Spot::Any, 0, 2}, {"bonepile", Spot::Any, 0, 1}}},
-        {"Tomb", {{"sarcophagus", Spot::Center, 1, 1}, {"coffin", Spot::Wall, 1, 3}, {"candelabra", Spot::Any, 0, 1}}},
+         {{"ritualcircle", Spot::Center, 1, 1}, {"candelabra", Spot::Any, 2, 2}, {"bonepile", Spot::Any, 0, 1}}},
+        {"Tomb", {{"sarcophagus", Spot::Center, 1, 1}, {"coffin", Spot::Wall, 1, 3}, {"candelabra", Spot::Any, 2, 2}}},
     };
     static const std::vector<Role> kTavern = {
-        {"Common room",
-         {{"table", Spot::Center, 2, 4},
-          {"roundtable", Spot::Center, 0, 2},
-          {"bench", Spot::Wall, 1, 2},
-          {"chair", Spot::Any, 2, 4},
-          {"keg", Spot::Wall, 1, 2}}},
+        {"Common room", {{"tables", Spot::Center, 3, 5}, {"bench", Spot::Wall, 1, 2}, {"keg", Spot::Wall, 1, 2}}},
         {"Kitchen",
          {{"oven", Spot::Wall, 1, 1},
           {"cauldron", Spot::Any, 1, 1},
@@ -637,18 +628,14 @@ const std::vector<Role>& rolesFor(const GeneratedMap& m) {
           {"crate", Spot::Any, 1, 3},
           {"sacks", Spot::Any, 1, 2}}},
         {"Bedroom",
-         {{"bed", Spot::Wall, 1, 2},
-          {"chest", Spot::Any, 1, 1},
+         {{"rug", Spot::Center, 0, 1},
+          {"bedset", Spot::Wall, 1, 2},
           {"wardrobe", Spot::Wall, 0, 1},
-          {"rug", Spot::Center, 0, 1},
           {"chair", Spot::Any, 0, 1}}},
         {"Bathhouse", {{"bathtub", Spot::Wall, 1, 2}, {"bench", Spot::Wall, 0, 1}, {"puddle", Spot::Any, 0, 1}}},
         {"Stables", {{"hay", Spot::Any, 2, 4}, {"trough", Spot::Wall, 1, 2}}},
         {"Private dining",
-         {{"table", Spot::Center, 1, 1},
-          {"chair", Spot::Any, 3, 4},
-          {"candelabra", Spot::Any, 1, 1},
-          {"rug", Spot::Center, 0, 1}}},
+         {{"rug", Spot::Center, 0, 1}, {"dining", Spot::Center, 1, 1}, {"candelabra", Spot::Any, 2, 2}}},
     };
     static const std::vector<Role> kCave = {
         {"Lair", {{"bonepile", Spot::Any, 2, 4}, {"nest", Spot::Center, 0, 1}, {"chest", Spot::Any, 0, 1}}},
@@ -659,7 +646,7 @@ const std::vector<Role>& rolesFor(const GeneratedMap& m) {
         {"Den", {{"stalagmite", Spot::Any, 2, 3}, {"webs", Spot::Any, 1, 2}, {"puddle", Spot::Any, 0, 1}}},
     };
     static const std::vector<Role> kShip = {
-        {"Cabin", {{"hammock", Spot::Wall, 1, 2}, {"chest", Spot::Any, 1, 1}, {"desk", Spot::Center, 0, 1}}},
+        {"Cabin", {{"hammock", Spot::Wall, 1, 2}, {"chest", Spot::Any, 1, 1}, {"deskset", Spot::Center, 0, 1}}},
         {"Galley",
          {{"oven", Spot::Wall, 1, 1},
           {"table", Spot::Center, 1, 1},
@@ -706,8 +693,7 @@ const std::vector<Role>& rolesFor(const GeneratedMap& m) {
 
 // A room a generator already named keeps its name; some names furnish like a role.
 const Role* roleNamed(const std::vector<Role>& roles, const std::string& name) {
-    static const std::map<std::string, std::string> kAlias = {
-        {"Nave", "Shrine"}, {"Sanctum", "Shrine"}, {"Crypt", "Tomb"}, {"Gatehouse", "Guard post"}};
+    static const std::map<std::string, std::string> kAlias = {{"Crypt", "Tomb"}, {"Gatehouse", "Guard post"}};
     const auto alias = kAlias.find(name);
     const std::string want = alias == kAlias.end() ? name : alias->second;
     for (const auto& r : roles)
@@ -743,61 +729,250 @@ bool canStep(const GeneratedMap& m, int ax, int ay, int bx, int by) {
     return false;
 }
 
-// Whether every free cell of the room can still be walked to from its doorways once (x, y, w, h) is blocked.
-bool staysOpen(const GeneratedMap& m, int number, int bx, int by, int bw, int bh) {
+struct Cells {
+    int x, y, w, h;
+    bool has(int cx, int cy) const { return cx >= x && cx < x + w && cy >= y && cy < y + h; }
+};
+const std::pair<int, int> kSides[] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+// The room's cells one can step out of it from.
+std::vector<std::pair<int, int>> waysIn(const GeneratedMap& m, int number) {
     const GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
-    // Never on a way in: a cell next to open ground outside the room.
-    for (int y = by; y < by + bh; ++y)
-        for (int x = bx; x < bx + bw; ++x)
-            for (const auto& [dx, dy] : {std::pair<int, int>{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
-                if (!inRoom(m, number, x + dx, y + dy) && canStep(m, x, y, x + dx, y + dy)) return false;
-    const auto blocked = [&](int x, int y) {
-        if (x >= bx && x < bx + bw && y >= by && y < by + bh) return true;
-        for (const auto& p : m.props)
-            if (p.blocks && x + 0.5 > p.x && x + 0.5 < p.x + p.w && y + 0.5 > p.y && y + 0.5 < p.y + p.h) return true;
-        return false;
-    };
+    std::vector<std::pair<int, int>> out;
+    for (int y = r.y - 1; y <= r.y + r.h; ++y)
+        for (int x = r.x - 1; x <= r.x + r.w; ++x)
+            if (inRoom(m, number, x, y) && std::any_of(std::begin(kSides), std::end(kSides), [&](const auto& d) {
+                    return !inRoom(m, number, x + d.first, y + d.second) && canStep(m, x, y, x + d.first, y + d.second);
+                }))
+                out.emplace_back(x, y);
+    return out;
+}
+
+bool blockedBy(const GeneratedMap& m, const std::vector<Cells>& boxes, int x, int y) {
+    return generatedCellBlocked(m, x, y) ||
+           std::any_of(boxes.begin(), boxes.end(), [&](const Cells& b) { return b.has(x, y); });
+}
+
+// Whether every free cell of the room can still be walked to from its doorways once `boxes` are blocked.
+bool staysOpen(const GeneratedMap& m, int number, const std::vector<Cells>& boxes) {
+    const GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
+    const auto ways = waysIn(m, number);
+    for (const auto& [x, y] : ways) // never on a way in
+        if (std::any_of(boxes.begin(), boxes.end(), [&, wx = x, wy = y](const Cells& b) { return b.has(wx, wy); }))
+            return false;
     std::vector<std::pair<int, int>> open;
     for (int y = r.y - 1; y <= r.y + r.h; ++y)
         for (int x = r.x - 1; x <= r.x + r.w; ++x)
-            if (inRoom(m, number, x, y) && walkable(m, x, y) && !blocked(x, y)) open.emplace_back(x, y);
+            if (inRoom(m, number, x, y) && walkable(m, x, y) && !blockedBy(m, boxes, x, y)) open.emplace_back(x, y);
     if (open.empty()) return false;
-    // From a cell next to the room's way in (a neighbour outside it), else any.
     std::pair<int, int> start = open.front();
-    for (const auto& [x, y] : open)
-        for (const auto& [dx, dy] : {std::pair<int, int>{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
-            if (walkable(m, x + dx, y + dy) && !inRoom(m, number, x + dx, y + dy)) start = {x, y};
+    for (const auto& w : ways)
+        if (!blockedBy(m, boxes, w.first, w.second)) start = w;
     std::set<std::pair<int, int>> seen{start};
     std::vector<std::pair<int, int>> todo{start};
     while (!todo.empty()) {
         const auto [x, y] = todo.back();
         todo.pop_back();
-        for (const auto& [dx, dy] : {std::pair<int, int>{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+        for (const auto& [dx, dy] : kSides) {
             const std::pair<int, int> n{x + dx, y + dy};
-            if (inRoom(m, number, n.first, n.second) && walkable(m, n.first, n.second) && !blocked(n.first, n.second) &&
-                seen.insert(n).second)
+            if (inRoom(m, number, n.first, n.second) && walkable(m, n.first, n.second) &&
+                !blockedBy(m, boxes, n.first, n.second) && seen.insert(n).second)
                 todo.push_back(n);
         }
     }
     return seen.size() == open.size();
 }
 
-// Puts one piece in the room: against a wall (its back to it), in the middle, or anywhere free.
-bool placePiece(GeneratedMap& m, Rng& rng, int number, const Piece& piece) {
-    const FurnitureKind* k = furnitureKind(piece.kind);
-    const int kw = k ? k->w : 1, kh = k ? k->h : 1;
-    const bool blocks = k ? k->blocksMove : (std::string(piece.kind) != "rubble");
+// The room's aisles (#530): the way from its first doorway to each other one, with few bends, kept clear of furniture.
+std::set<std::pair<int, int>> aislesOf(const GeneratedMap& m, int number) {
+    const auto ways = waysIn(m, number);
+    std::set<std::pair<int, int>> out(ways.begin(), ways.end());
+    if (ways.size() < 2) return out;
+    using Cell = std::pair<int, int>;
+    std::map<Cell, Cell> from;
+    // Breadth first, going straight on first, so ways share a trunk and turn once.
+    std::queue<Cell> q;
+    q.push(ways.back()); // the bottom one: a building's front door
+    from[ways.back()] = ways.back();
+    while (!q.empty()) {
+        const Cell c = q.front();
+        q.pop();
+        const Cell before = from[c];
+        std::vector<Cell> next{{c.first + c.first - before.first, c.second + c.second - before.second}};
+        for (const auto& [dx, dy] : {Cell{0, -1}, Cell{0, 1}, Cell{-1, 0}, Cell{1, 0}})
+            next.emplace_back(c.first + dx, c.second + dy);
+        for (const Cell& n : next)
+            if (n != c && inRoom(m, number, n.first, n.second) && !blockedBy(m, {}, n.first, n.second) &&
+                from.emplace(n, c).second)
+                q.push(n);
+    }
+    for (Cell c : ways)
+        for (; from.count(c) && from[c] != c; c = from[c]) out.insert(c);
+    return out;
+}
+
+// A group of furniture (#530) in its own frame: rot 0, its back at the top.
+struct Part {
+    const char* kind;
+    int x, y, rot;
+};
+struct Group {
+    int w, h;
+    std::vector<Part> parts;
+};
+const Group* groupNamed(const std::string& name) {
+    static const std::map<std::string, Group> kGroups = {
+        {"dining",
+         {2, 3, {{"table", 0, 1, 0}, {"chair", 0, 0, 0}, {"chair", 1, 0, 0}, {"chair", 0, 2, 2}, {"chair", 1, 2, 2}}}},
+        {"stooltable", {2, 3, {{"table", 0, 1, 0}, {"stool", 0, 0, 0}, {"stool", 1, 0, 0}, {"stool", 0, 2, 2}}}},
+        {"deskset", {2, 2, {{"desk", 0, 0, 0}, {"chair", 0, 1, 2}}}},
+        {"bedset", {1, 3, {{"bed", 0, 0, 0}, {"chest", 0, 2, 0}}}},
+        {"throneset", {3, 1, {{"candelabra", 0, 0, 0}, {"throne", 1, 0, 0}, {"candelabra", 2, 0, 0}}}},
+        {"altarset", {3, 1, {{"candelabra", 0, 0, 0}, {"altar", 1, 0, 0}, {"candelabra", 2, 0, 0}}}},
+    };
+    const auto it = kGroups.find(name);
+    return it == kGroups.end() ? nullptr : &it->second;
+}
+
+struct Placed {
+    Cells box;
+    int rot;
+};
+// A piece's size in squares: the catalog's, or an older kind's.
+std::pair<int, int> pieceSize(const std::string& kind) {
+    if (const FurnitureKind* k = furnitureKind(kind)) return {k->w, k->h};
+    return kind == "sarcophagus" ? std::pair<int, int>{1, 2} : std::pair<int, int>{1, 1};
+}
+struct Laid {
+    std::string kind;
+    Cells box;
+    int rot;
+    bool blocks;
+};
+
+// The pieces of a kind or group with its box at (x, y), turned.
+std::vector<Laid> layOut(const std::string& name, const Placed& at) {
+    const Group* g = groupNamed(name);
+    const auto [ow, oh] = pieceSize(name);
+    const Group single{ow, oh, {{name.c_str(), 0, 0, 0}}};
+    if (!g) g = &single;
+    std::vector<Laid> out;
+    for (const auto& p : g->parts) {
+        const FurnitureKind* k = furnitureKind(p.kind);
+        const auto [kw, kh] = pieceSize(p.kind);
+        const int pw = p.rot % 2 ? kh : kw, ph = p.rot % 2 ? kw : kh;
+        Cells c{p.x, p.y, pw, ph};
+        switch (at.rot & 3) { // the group's frame, turned clockwise
+        case 1: c = {g->h - p.y - ph, p.x, ph, pw}; break;
+        case 2: c = {g->w - p.x - pw, g->h - p.y - ph, pw, ph}; break;
+        case 3: c = {p.y, g->w - p.x - pw, ph, pw}; break;
+        default: break;
+        }
+        c.x += at.box.x;
+        c.y += at.box.y;
+        out.push_back({p.kind, c, (p.rot + at.rot) & 3, k ? k->blocksMove : std::string(p.kind) != "rubble"});
+    }
+    return out;
+}
+
+bool boxFits(const GeneratedMap& m, int number, const Cells& b, const std::set<std::pair<int, int>>& aisles,
+             bool flat) {
+    for (int y = b.y; y < b.y + b.h; ++y)
+        for (int x = b.x; x < b.x + b.w; ++x)
+            if (!inRoom(m, number, x, y) || m.tile(x, y) == kWater ||
+                (!flat && (aisles.count({x, y}) || !cellFree(m, x, y))) || (flat && !walkable(m, x, y)))
+                return false;
+    return true;
+}
+
+// Puts a kind or group down if the room can still be walked.
+bool layDown(GeneratedMap& m, int number, const std::string& name, const Placed& at) {
+    const auto pieces = layOut(name, at);
+    std::vector<Cells> blocked;
+    for (const auto& p : pieces)
+        if (p.blocks) blocked.push_back(p.box);
+    if (!blocked.empty() && !staysOpen(m, number, blocked)) return false;
+    for (const auto& p : pieces) {
+        const double inset = furnitureKind(p.kind) ? 0.04 : 0.15;
+        m.props.push_back(
+            {p.kind, p.box.x + inset, p.box.y + inset, p.box.w - 2 * inset, p.box.h - 2 * inset, p.blocks, p.rot});
+        setDefaultEffects(m.props.back());
+    }
+    return true;
+}
+
+// Rooms people laid out: things stand in order. Caves, camps and the wild keep theirs scattered.
+bool tidyMap(const GeneratedMap& m) {
+    return m.options.type != MapType::Cave && m.options.type != MapType::Forest && m.variant != "camp";
+}
+
+// Tables in even rows (#530): the grid of places that holds the most, evenly set in the room; `count` of them are
+// taken.
+void placeTables(GeneratedMap& m, Rng& rng, int number, int count, const std::set<std::pair<int, int>>& aisles) {
     const GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
-    struct Spot2 {
-        int x, y, w, h, rot;
+    std::vector<Placed> best;
+    double bestScore = -1e9;
+    for (int rot = 0; rot < 2; ++rot) {
+        const int w = rot ? 3 : 2, h = rot ? 2 : 3;
+        for (int oy = 0; oy <= h; ++oy)
+            for (int ox = 0; ox <= w; ++ox) {
+                std::vector<Placed> spots;
+                double lean = 0; // how far the grid sits from the room's middle
+                for (int y = r.y + oy; y + h <= r.y + r.h; y += h + 1)
+                    for (int x = r.x + ox; x + w <= r.x + r.w; x += w + 1)
+                        if (boxFits(m, number, {x, y, w, h}, aisles, false)) {
+                            spots.push_back({{x, y, w, h}, rot});
+                            lean += x + w / 2.0 - r.x - r.w / 2.0;
+                        }
+                const double score = static_cast<double>(spots.size()) - std::abs(lean) * 0.02;
+                if (!spots.empty() && score > bestScore) {
+                    bestScore = score;
+                    best = spots;
+                }
+            }
+    }
+    for (int i = 0; i < count && !best.empty(); ++i) {
+        const auto k = static_cast<std::size_t>(rng.range(0, static_cast<int>(best.size()) - 1));
+        Placed p = best[k];
+        best.erase(best.begin() + static_cast<std::ptrdiff_t>(k));
+        if (i % 3 == 2) // now and then a round one
+            layDown(m, number, "roundtable", {{p.box.x, p.box.y, 2, 2}, 0});
+        else
+            layDown(m, number, "dining", p);
+    }
+}
+
+// Rows of pews before the room's altar, facing it.
+void placePews(GeneratedMap& m, int number, const std::set<std::pair<int, int>>& aisles) {
+    const GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
+    const auto altar = std::find_if(m.props.rbegin(), m.props.rend(), [&](const GenProp& p) {
+        return p.kind == "altar" && inRoom(m, number, static_cast<int>(p.x), static_cast<int>(p.y));
+    });
+    if (altar == m.props.rend()) return;
+    const int ax = static_cast<int>(altar->x), ay = static_cast<int>(altar->y), rot = altar->rot;
+    const int dx = rot == 1 ? -1 : rot == 3 ? 1 : 0, dy = rot == 0 ? 1 : rot == 2 ? -1 : 0; // the way it faces
+    for (int d = 2; d < std::max(r.w, r.h); d += 2) {
+        const Cells box = dy ? Cells{ax - 1, ay + dy * d, 3, 1} : Cells{ax + dx * d, ay - 1, 1, 3};
+        if (boxFits(m, number, box, aisles, false)) layDown(m, number, "pew", {box, (rot + 2) & 3});
+    }
+}
+
+// Puts one piece or group in the room: against a wall (its back to it), in the middle, or anywhere free. In tidy rooms
+// the best spot wins: the same things side by side, stores together, loose things by a wall, the middle for the rest.
+bool placePiece(GeneratedMap& m, Rng& rng, int number, const Piece& piece,
+                const std::set<std::pair<int, int>>& aisles) {
+    const std::string name = piece.kind;
+    const Group* g = groupNamed(name);
+    const int kw = g ? g->w : pieceSize(name).first, kh = g ? g->h : pieceSize(name).second;
+    const GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
+    const bool tidy = tidyMap(m), flat = name == "rug";
+    static const std::set<std::string> kStores = {"crate", "barrel", "keg", "sacks", "ropecoil", "cargo", "hay"};
+    static const std::set<std::string> kPairs = {"candelabra", "statue"};
+    struct Choice {
+        Placed at;
+        double score;
     };
-    std::vector<Spot2> spots;
-    const auto fits = [&](int x, int y, int w, int h) {
-        for (int yy = y; yy < y + h; ++yy)
-            for (int xx = x; xx < x + w; ++xx)
-                if (!inRoom(m, number, xx, yy) || !cellFree(m, xx, yy) || m.tile(xx, yy) == kWater) return false;
-        return true;
-    };
+    std::vector<Choice> spots;
     // A wall behind (x, y) seen from the room cell (fx, fy): outside the room and no way through.
     const auto wallAt = [&](int x, int y, int fx, int fy) {
         return !inRoom(m, number, x, y) && !canStep(m, fx, fy, x, y);
@@ -805,11 +980,10 @@ bool placePiece(GeneratedMap& m, Rng& rng, int number, const Piece& piece) {
     for (int y = r.y; y < r.y + r.h; ++y)
         for (int x = r.x; x < r.x + r.w; ++x)
             for (int rot = 0; rot < 4; ++rot) {
-                if (kw == kh && rot) break;
                 const int w = rot % 2 ? kh : kw, h = rot % 2 ? kw : kh;
-                if (!fits(x, y, w, h)) continue;
+                if (!boxFits(m, number, {x, y, w, h}, aisles, flat)) continue;
                 // Its back: rot 0 the top, 1 the right, 2 the bottom, 3 the left.
-                bool backToWall = true, nearWall = false;
+                bool backToWall = true;
                 for (int i = 0; i < (rot % 2 ? h : w); ++i) {
                     const int bx = rot == 1 ? x + w : rot == 3 ? x - 1 : x + i;
                     const int by = rot == 0 ? y - 1 : rot == 2 ? y + h : y + i;
@@ -817,20 +991,115 @@ bool placePiece(GeneratedMap& m, Rng& rng, int number, const Piece& piece) {
                     const int fy = rot == 0 ? y : rot == 2 ? y + h - 1 : y + i;
                     backToWall &= wallAt(bx, by, fx, fy);
                 }
+                int walls = 0; // sides by a wall
+                for (int side = 0; side < 4; ++side) {
+                    const auto [sx, sy] = kSides[side];
+                    walls += !inRoom(m, number,
+                                     sx > 0   ? x + w
+                                     : sx < 0 ? x - 1
+                                              : x,
+                                     sy > 0   ? y + h
+                                     : sy < 0 ? y - 1
+                                              : y);
+                }
+                bool nearWall = walls > 0;
                 for (int yy = y - 1; yy <= y + h; ++yy)
                     for (int xx = x - 1; xx <= x + w; ++xx) nearWall |= !inRoom(m, number, xx, yy);
                 if (piece.spot == Spot::Wall && !backToWall) continue;
-                if (piece.spot == Spot::Center && nearWall) continue;
-                spots.push_back({x, y, w, h, piece.spot == Spot::Wall ? rot : (kw == kh ? 0 : rot % 2)});
+                // A table with its seats has room around it already.
+                if (piece.spot == Spot::Center && !g && nearWall) continue;
+                double score = rng.range(0, 99) / 100.0;
+                if (tidy) {
+                    if (piece.spot == Spot::Center)
+                        // A table with its seats has room around it already, but stands off the walls where it can.
+                        score -= (g ? 1.5 * walls : 0.0) +
+                                 2 * std::hypot(x + w / 2.0 - r.x - r.w / 2.0, y + h / 2.0 - r.y - r.h / 2.0);
+                    else
+                        score += std::min(walls, 2) * (piece.spot == Spot::Wall ? 0.4 : 2.0) + (backToWall ? 0.5 : 0);
+                    double beside = 0;
+                    for (const auto& p : m.props) {
+                        const double gapX = std::max(p.x - (x + w), x - (p.x + p.w)),
+                                     gapY = std::max(p.y - (y + h), y - (p.y + p.h));
+                        if (std::max(gapX, gapY) > 0.3 || (gapX > -0.1 && gapY > -0.1)) continue; // sharing a side only
+                        if (kStores.count(name) && (kStores.count(p.kind) || p.kind == "shelf"))
+                            beside = std::max(beside, 2.0);
+                        else if (piece.spot == Spot::Wall && !g && p.kind == name && p.rot == rot)
+                            beside = std::max(beside, 1.5);
+                    }
+                    score += beside;
+                    if (name == "throneset" || name == "altarset") { // mid-wall, far from the door
+                        const double cx = x + w / 2.0, cy = y + h / 2.0;
+                        score -= 2 * std::abs(rot % 2 ? cy - r.y - r.h / 2.0 : cx - r.x - r.w / 2.0);
+                        for (const auto& [ax, ay] : aisles)
+                            score += std::hypot(ax + 0.5 - cx, ay + 0.5 - cy) / 4 / static_cast<double>(aisles.size());
+                    }
+                }
+                spots.push_back({{{x, y, w, h}, rot}, score});
             }
-    while (!spots.empty()) {
-        const std::size_t i = static_cast<std::size_t>(rng.range(0, static_cast<int>(spots.size()) - 1));
-        const Spot2 s = spots[i];
-        spots.erase(spots.begin() + static_cast<std::ptrdiff_t>(i));
-        if (blocks && !staysOpen(m, number, s.x, s.y, s.w, s.h)) continue;
-        const double inset = k ? 0.04 : 0.15;
-        m.props.push_back({piece.kind, s.x + inset, s.y + inset, s.w - 2 * inset, s.h - 2 * inset, blocks, s.rot});
+    std::sort(spots.begin(), spots.end(), [](const Choice& a, const Choice& b) { return a.score > b.score; });
+    for (const Choice& c : spots) {
+        if (!layDown(m, number, name, c.at)) continue;
+        if (tidy && kPairs.count(name) && piece.max >= 2) { // its match across the room
+            Placed other = c.at;
+            const bool across = c.at.rot % 2 == 0 || piece.spot != Spot::Wall;
+            if (across)
+                other.box.x = 2 * r.x + r.w - c.at.box.x - c.at.box.w;
+            else
+                other.box.y = 2 * r.y + r.h - c.at.box.y - c.at.box.h;
+            if (boxFits(m, number, other.box, aisles, false)) layDown(m, number, name, other);
+        }
+        return true;
+    }
+    return false;
+}
+
+// A temple's own rooms (#530): pews facing a raised altar, with a carpet up to it. False for any other room.
+bool dressTempleRoom(GeneratedMap& m, int number) {
+    if (m.options.type != MapType::Temple) return false;
+    const GenRoom r = m.rooms[static_cast<std::size_t>(number - 1)];
+    const int cx = r.x + r.w / 2;
+    const auto flat = [&](const char* kind, int x, int y, int w, int h) {
+        m.props.push_back({kind, x + 0.04, y + 0.04, w - 0.08, h - 0.08, false, 0});
+    };
+    const auto put = [&](const char* kind, int x, int y, int rot = 0) {
+        const FurnitureKind* k = furnitureKind(kind);
+        const Cells box{x, y, k ? k->w : 1, k ? k->h : 1};
+        return boxFits(m, number, box, {}, false) && layDown(m, number, kind, {box, rot});
+    };
+    if (r.name == "Nave") {
+        flat("carpet", cx, r.y, 1, r.h);
+        if (r.w < 7) return true;
+        for (int y = r.y + 2; y < r.y + r.h - 2; y += 2) {
+            const Cells left{cx - 4, y, 3, 1}, right{cx + 2, y, 3, 1};
+            if (m.options.density <= 0 && (y - r.y) % 4 == 0) continue;
+            if (!boxFits(m, number, left, {}, false) || !boxFits(m, number, right, {}, false)) continue;
+            layDown(m, number, "pew", {left, 2});
+            layDown(m, number, "pew", {right, 2});
+        }
+        return true;
+    }
+    if (r.name == "Sanctum") {
+        const int deep = r.h >= 4 ? 3 : 2, half = r.w >= 9 ? 3 : 2;
+        flat("dais", cx - half, r.y, half * 2 + 1, deep);
+        flat("carpet", cx, r.y + deep, 1, r.h - deep);
+        put("statue", cx, r.y);
+        m.props.push_back({"altar", cx - 0.9, r.y + (deep >= 3 ? 1.35 : 1.1), 2.8, 0.8, true, 0});
         setDefaultEffects(m.props.back());
+        m.props.back().sight = false;
+        for (const int side : {-1, 1}) {
+            put("candelabra", cx + side * 2, r.y + 1);
+            if (r.w >= 9 && put("brazier", cx + side * 4, r.y + 1)) {
+                m.props.back().blocks = m.props.back().sight = false;
+                addLight(m, cx + side * 4 + 0.5, r.y + 1.5, "Brazier", 10, 10);
+            }
+            if (r.w >= 11) put("statue", cx + side * (r.w / 2), r.y);
+        }
+        return true;
+    }
+    if (r.name == "Narthex") {
+        flat("carpet", cx, r.y, 1, r.h);
+        for (const int side : {-1, 1}) put("font", cx + side * 2, r.y + r.h / 2);
+        for (const int side : {-1, 1}) put("statue", cx + side * (r.w / 2), r.y);
         return true;
     }
     return false;
@@ -840,6 +1109,7 @@ bool placePiece(GeneratedMap& m, Rng& rng, int number, const Piece& piece) {
 void furnishRoom(GeneratedMap& m, Rng& rng, int number, std::vector<const Role*>& unused) {
     const auto& roles = rolesFor(m);
     if (roles.empty()) return;
+    if (dressTempleRoom(m, number)) return;
     GenRoom& r = m.rooms[static_cast<std::size_t>(number - 1)];
     // A generator's plain names ("Keep", "Tower", "Chapel") take a role and its name; its own special rooms
     // ("Narthex", "Campfire") stay as they are.
@@ -859,13 +1129,49 @@ void furnishRoom(GeneratedMap& m, Rng& rng, int number, std::vector<const Role*>
     }
     const double size = std::clamp(r.w * r.h / 30.0, 0.6, 2.0); // bigger rooms hold more
     const double scale = (m.options.density <= 0 ? 0.5 : m.options.density >= 2 ? 1.6 : 1.0) * size;
+    // Its number gives way to the furniture, then takes the nearest clear squares.
+    const double labelX = r.labelX, labelY = r.labelY;
+    const bool tidy = tidyMap(m) && m.regionAt(static_cast<int>(labelX), static_cast<int>(labelY)) == number;
+    if (tidy) r.labelX = r.labelY = -9;
+    const auto aisles = tidyMap(m) ? aislesOf(m, number) : std::set<std::pair<int, int>>{};
     for (const auto& piece : role->pieces) {
+        if (std::string(piece.kind) == "pews") {
+            placePews(m, number, aisles);
+            continue;
+        }
         const int lo = static_cast<int>(std::round(piece.min * scale)),
                   hi = static_cast<int>(std::round(piece.max * scale));
         const int count = rng.range(piece.min > 0 ? std::max(1, lo) : lo, std::max(lo, hi));
-        for (int i = 0; i < count; ++i)
-            if (!placePiece(m, rng, number, piece)) break;
+        if (std::string(piece.kind) == "tables") {
+            placeTables(m, rng, number, count, aisles);
+            continue;
+        }
+        for (int i = 0; i < count; ++i) {
+            if (placePiece(m, rng, number, piece, aisles)) continue;
+            // No room for the whole group: the main thing alone.
+            const Group* g = groupNamed(piece.kind);
+            const char* alone = !g                                       ? nullptr
+                                : std::string(piece.kind) == "altarset"  ? "altar"
+                                : std::string(piece.kind) == "throneset" ? "throne"
+                                                                         : g->parts.front().kind;
+            if (!alone || !placePiece(m, rng, number, {alone, piece.spot, 1, 1}, aisles)) break;
+        }
     }
+    if (!tidy) return;
+    double best = 1e18;
+    std::pair<double, double> to{labelX, labelY};
+    for (int y = r.y; y < r.y + r.h; ++y)
+        for (int x = r.x; x < r.x + r.w; ++x) {
+            if (!inRoom(m, number, x, y) || generatedCellBlocked(m, x, y)) continue;
+            // Clear squares first, then any that can be stood on.
+            const double d = std::hypot(x + 0.5 - labelX, y + 0.5 - labelY) + (cellFree(m, x, y) ? 0 : 100);
+            if (d < best) {
+                best = d;
+                to = {x + 0.5, y + 0.5};
+            }
+        }
+    r.labelX = to.first;
+    r.labelY = to.second;
 }
 
 void furnishByRole(GeneratedMap& m, Rng& rng) {
@@ -908,13 +1214,13 @@ void generateDungeon(GeneratedMap& m, Rng& rng) {
 // Temple / crypt: a nave with pillars, chapels on both sides, a sanctum with the altar, crypts beyond -----------
 
 void generateTemple(GeneratedMap& m, Rng& rng) {
-    const int naveW = m.width >= 24 ? 7 : 5;
+    const int naveW = m.width >= 23 ? 11 : m.width >= 17 ? 7 : 5; // pews on both sides of the aisle
     const int naveL = std::clamp(static_cast<int>(m.height * 0.55), 6, m.height - 12);
     const int nx = m.width / 2 - naveW / 2, ny = m.height - 4 - naveL;
     std::vector<GenRoom> rooms;
     rooms.push_back({nx - 1, ny + naveL, naveW + 2, 3, 0, 0, "Narthex", "", {}}); // the way in
     rooms.push_back({nx, ny, naveW, naveL, 0, 0, "Nave", "", {}});
-    const int sw = std::min(naveW + 6, m.width - 4);
+    const int sw = std::min(naveW + 2, m.width - 4);
     rooms.push_back({m.width / 2 - sw / 2, std::max(1, ny - 5), sw, std::min(5, ny - 1), 0, 0, "Sanctum", "", {}});
     Links edges{{0, 1}, {1, 2}};
     // Chapels, in pairs down the nave's sides.
@@ -953,11 +1259,18 @@ void generateTemple(GeneratedMap& m, Rng& rng) {
     number = numberRooms(rooms, edges, 0);
     commitRooms(m, rooms, number, true, kFloor);
     for (std::size_t i = 0; i < base; ++i)
-        for (std::size_t j = i + 1; j < base; ++j)
-            if (std::any_of(edges.begin(), edges.end(), [&](const auto& e) {
+        for (std::size_t j = i + 1; j < base; ++j) {
+            if (std::none_of(edges.begin(), edges.end(), [&](const auto& e) {
                     return (e.first == i && e.second == j) || (e.first == j && e.second == i);
                 }))
-                doorBetween(m, rooms[i], rooms[j], j == 2 && rng.chance(0.3));
+                continue;
+            if (i == 1 && j == 2) { // a wide arch, so the altar is seen from the pews
+                const int cx = rooms[2].x + rooms[2].w / 2;
+                for (int x = cx - 1; x <= cx + 1; ++x) m.openings.push_back({x, rooms[1].y, x + 1, rooms[1].y});
+            } else {
+                doorBetween(m, rooms[i], rooms[j]);
+            }
+        }
     std::vector<Way> ways;
     for (const auto& [a, b] : cryptLinks) {
         const auto [ax, ay] = centre(rooms[a]);
@@ -972,29 +1285,20 @@ void generateTemple(GeneratedMap& m, Rng& rng) {
     m.openings.push_back(
         {narthex.x + narthex.w / 2, narthex.y + narthex.h, narthex.x + narthex.w / 2 + 1, narthex.y + narthex.h});
     wayOutDown(m, narthex.x + narthex.w / 2, narthex.y + narthex.h, kPath);
-    for (int y = ny + 1; y < ny + naveL - 1; y += 2) {
-        addProp(m, "pillar", nx + 1, y, true, 0.2);
-        addProp(m, "pillar", nx + naveW - 2, y, true, 0.2);
-    }
-    const GenRoom& sanctum = rooms[2];
-    const int ax = sanctum.x + sanctum.w / 2 - 1, ay = sanctum.y + std::max(0, sanctum.h / 2 - 1);
-    if (sanctum.h >= 3) {
-        m.props.push_back({"altar", ax + 0.1, sanctum.y + 0.2, 2.8, 0.8, false});
-        addLight(m, ax - 0.5, sanctum.y + 0.5, "Brazier", 10, 10);
-        addLight(m, ax + 3.5, sanctum.y + 0.5, "Brazier", 10, 10);
-        m.props.push_back({"brazier", ax - 0.75, sanctum.y + 0.25, 0.5, 0.5, false});
-        m.props.push_back({"brazier", ax + 3.25, sanctum.y + 0.25, 0.5, 0.5, false});
-    }
-    (void)ay;
-    for (std::size_t i = 3; i < base; ++i) {
-        const GenRoom& c = rooms[i];
-        addProp(m, "statue", c.x < nx ? c.x : c.x + c.w - 1, c.y + c.h / 2, false, 0.2);
-    }
-    for (std::size_t i = base; i < rooms.size(); ++i) {
-        const GenRoom& c = rooms[i];
-        for (int k = 0; k < 2; ++k)
-            addProp(m, "sarcophagus", rng.range(c.x, c.x + c.w - 1), rng.range(c.y, c.y + c.h - 1), false);
-    }
+    if (naveW >= 11)
+        for (int y = ny + 1; y < ny + naveL - 1; y += 2) {
+            addProp(m, "pillar", nx + 1, y, true, 0.2);
+            addProp(m, "pillar", nx + naveW - 2, y, true, 0.2);
+        }
+    // The chapels and the priests' rooms, then the crypts further out, each with a purpose (#530).
+    std::vector<std::string> sides = {"Shrine", "Vestry", "Scriptorium", "Priest's cell"},
+                             burial = {"Tomb", "Ossuary", "Ritual chamber"};
+    for (auto* list : {&sides, &burial})
+        for (std::size_t i = list->size(); i > 1; --i)
+            std::swap((*list)[i - 1], (*list)[static_cast<std::size_t>(rng.range(0, static_cast<int>(i) - 1))]);
+    for (std::size_t i = 3; i < rooms.size(); ++i)
+        m.rooms[static_cast<std::size_t>(number[i] - 1)].name =
+            i < base ? sides[(i - 3) % sides.size()] : burial[(i - base) % burial.size()];
 }
 
 // Castle / keep: a curtain wall with towers, a gatehouse, a courtyard and a keep -----------------------------------
@@ -1105,7 +1409,8 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
     if (m.variant != "taproom") { // the hallway, with bedrooms on both sides
         const int hx = x0 + cw + (upstairs ? 2 : 0), hy = upstairs ? building.y : y0;
         const int hw = upstairs ? cw : pairs * 3, hh = upstairs ? building.h : ch;
-        const int hall = upstairs && hh >= 10 ? 2 : 1, top = (hh - hall) / 2, bottom = hh - hall - top;
+        const int hall = upstairs ? 2 : 1; // two squares wide past the stairs
+        const int top = upstairs ? std::max((hh - hall) / 2, back) : (hh - hall) / 2, bottom = hh - hall - top;
         const int each = upstairs ? std::max(2, cw / 4) : pairs;
         rooms.push_back(box(hx, hy + top, hw, hall, upstairs ? "Upstairs hallway" : "Hallway"));
         for (int i = 0; i < each; ++i) {
@@ -1117,6 +1422,7 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
     std::vector<int> number(rooms.size());
     for (std::size_t i = 0; i < rooms.size(); ++i) number[i] = static_cast<int>(i) + 1;
     commitRooms(m, rooms, number, true, kWood);
+    m.rooms[0].labelY = m.rooms[0].y + m.rooms[0].h - 0.5; // its number by the front door, clear of the tables
     const GenRoom main = m.rooms[0];
     doorOut(m, main, 0, 1);
     wayOutDown(m, main.x + main.w / 2, main.y + main.h, kPath);
@@ -1134,10 +1440,9 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
             d.locked = rng.chance(0.2);
             m.doors.push_back(d);
         }
-        if (upstairs) { // up from the common room's far corner, to the hallway's near end
-            m.props.push_back({"stairs", main.x + main.w - 0.96, main.y + 0.04, 0.92, 1.92, false, 0});
-            m.props.push_back({"stairs", hall.x + 0.04, hall.y + 0.04, 1.92, 0.92, false, 1});
-        }
+        if (upstairs) // the same squares on both floors: up to the right, to the hallway's far end
+            for (const GenRoom* r : {&main, &hall})
+                m.props.push_back({"stairs", r->x + r->w - 2.96, hall.y + 1.04, 1.92, 0.92, false, 1});
     }
     // The bar, with room behind it for the keeper and the kitchen door, stools along it, and the hearth.
     const int bar = std::max(3, kitchen);
@@ -1145,8 +1450,12 @@ void generateTavern(GeneratedMap& m, Rng& rng) {
     if (main.h >= 5)
         for (int x = main.x; x < main.x + bar; x += 2) addProp(m, "stool", x, main.y + 2, false, 0.04);
     const int hearth = main.h * 2 / 3; // its square down the wall
-    if (addProp(m, "hearth", main.x, main.y + hearth, false, 0.1))
+    if (addProp(m, "hearth", main.x, main.y + hearth, false, 0.1)) {
+        m.props.back().rot = 3; // its back to the wall
         addLight(m, main.x + 0.5, main.y + hearth + 0.5, "Brazier", 10, 10);
+        for (int y = main.y + hearth; y < main.y + std::min(main.h, hearth + 2); ++y) // two seats facing the fire
+            if (addProp(m, "chair", main.x + 2, y, false, 0.04)) m.props.back().rot = 1;
+    }
     // Trees around it.
     for (int y = 0; y < m.height; ++y)
         for (int x = 0; x < m.width; ++x)
