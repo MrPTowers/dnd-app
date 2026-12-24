@@ -55,7 +55,15 @@ struct Slab {
     std::vector<std::string> tags; // the note's tags, minus slab / dnd-toolbox/slab
     std::string image;             // vault path of a preview image ("" = none)
     std::string description;
-    std::string code; // the slab text TaleSpire pastes
+    std::string code; // the slab text TaleSpire pastes (the first part's)
+    // A generated map's slab (#511): the parts of one too big for a single paste, with where each goes, then the
+    // furniture TaleSpire has nothing like and the secret doors (built as wall).
+    struct Part {
+        std::string where; // "starts 24 squares right of part 1"
+        std::string code;
+    };
+    std::vector<Part> parts; // empty when it's one paste
+    std::vector<std::string> skipped, secrets;
 };
 std::string slabNoteText(const Slab& slab);
 // nullopt when the note has no talespire-slab block. `title` names it when there's no heading.

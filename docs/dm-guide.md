@@ -220,6 +220,9 @@ them in the app. **Reset the link** on a sheet turns an old link off.
 - **Player Symbiote:** hand players the `DnD-Toolbox-Player-Symbiote` zip from the release page. They paste their
   player link once; their page opens inside TaleSpire and its rolls land in TaleSpire's dice tray.
 - **Slabs** (Quick Tools) is a library of TaleSpire builds to copy into the game.
+- **Generated maps as slabs:** on the **Maps** page, open a generated map and press **TaleSpire slab**. Copy it, then
+  press Ctrl+V in TaleSpire to build the map there. It's also kept in the Slabs library. A two-floor inn's
+  upstairs is built on top of its ground floor; TaleSpire's height cut hides it.
 
 ## Backups and undo
 

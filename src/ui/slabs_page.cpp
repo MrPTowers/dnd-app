@@ -146,10 +146,14 @@ void DrawEditor(SlabsState& s) {
                               ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 3.5f));
     ImGui::TextUnformatted("Preview image");
     ui::SearchCombo("##image", s.images, &s.imageIndex, "None", -FLT_MIN);
-    ImGui::TextUnformatted("Slab code");
-    ImGui::SameLine();
-    ui::HelpMarker("In TaleSpire, select the build and copy it (Ctrl+C), then paste the text here.");
-    ImGui::InputTextMultiline("##code", &s.draft.code, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 5.0f));
+    if (s.draft.parts.empty()) {
+        ImGui::TextUnformatted("Slab code");
+        ImGui::SameLine();
+        ui::HelpMarker("In TaleSpire, select the build and copy it (Ctrl+C), then paste the text here.");
+        ImGui::InputTextMultiline("##code", &s.draft.code, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 5.0f));
+    } else {
+        ImGui::TextColored(palette().textMuted, "%d parts, from a battle map", static_cast<int>(s.draft.parts.size()));
+    }
     ImGui::Spacing();
     const bool ready = !dnd::trim(s.draft.name).empty() && !dnd::trim(s.draft.code).empty();
     ImGui::BeginDisabled(!ready);
@@ -189,11 +193,9 @@ void DrawSlabCard(SlabsState& s, const LoadedSlab& item, int index) {
         ImGui::TextColored(p.textMuted, "%s", slab.description.c_str());
         ImGui::PopTextWrapPos();
     }
-    if (ui::PrimaryButton(ICON_FA_COPY "  Copy slab")) {
-        ImGui::SetClipboardText(slab.code.c_str());
-        Toast("Copied " + slab.name + ": paste it in TaleSpire (Ctrl+V)", ToastKind::Success);
-    }
-    ImGui::SameLine();
+    DrawSlabCopy(slab);
+    if (slab.parts.empty() && slab.skipped.empty() && slab.secrets.empty())
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_BOOK_OPEN "  Open note"));
     if (ui::Button(ICON_FA_BOOK_OPEN "  Open note")) {
         ShowNotePath(item.path);
         RequestPage("notes");
@@ -205,7 +207,81 @@ void DrawSlabCard(SlabsState& s, const LoadedSlab& item, int index) {
     ImGui::PopID();
 }
 
+const LoadedSlab* keptMapSlab(const std::string& name) {
+    SlabsState& s = state();
+    load(s);
+    if (!vaultStore().ready()) return nullptr;
+    for (const auto& item : s.slabs)
+        if (item.slab.name == name) return &item;
+    return nullptr;
+}
+
 } // namespace
+
+bool DrawSlabCopy(const dnd::Slab& slab) {
+    const Palette& p = palette();
+    bool copied = false;
+    const auto copy = [&](const std::string& code, const std::string& what) {
+        ImGui::SetClipboardText(code.c_str());
+        Toast("Copied " + what + ": paste it in TaleSpire (Ctrl+V)", ToastKind::Success);
+        copied = true;
+    };
+    if (slab.parts.empty()) {
+        if (ui::PrimaryButton(ICON_FA_COPY "  Copy slab")) copy(slab.code, slab.name);
+    } else {
+        ui::WrapText(p.textMuted, "Too big for one paste: paste each part, then line them up.");
+        for (std::size_t i = 0; i < slab.parts.size(); ++i) {
+            const std::string part = "part " + std::to_string(i + 1);
+            ImGui::PushID(static_cast<int>(i));
+            if (ui::Button((ICON_FA_COPY "  Copy " + part).c_str())) copy(slab.parts[i].code, slab.name + ", " + part);
+            ImGui::SameLine();
+            ui::FitTextColored(p.textMuted, slab.parts[i].where.c_str());
+            ImGui::PopID();
+        }
+    }
+    const auto list = [&](const char* title, const std::vector<std::string>& items) {
+        if (items.empty()) return;
+        std::string text = title;
+        for (std::size_t i = 0; i < items.size(); ++i) text += (i ? "; " : " ") + items[i];
+        ui::WrapText(p.textMuted, text.c_str());
+    };
+    list("Left out (TaleSpire has nothing like it):", slab.skipped);
+    list("Secret doors, built as wall:", slab.secrets);
+    return copied;
+}
+
+bool MapSlabKept(const dnd::Slab& slab, bool* older) {
+    const LoadedSlab* kept = keptMapSlab(slab.name);
+    bool same = kept && kept->slab.code == slab.code && kept->slab.parts.size() == slab.parts.size();
+    for (std::size_t i = 0; same && i < slab.parts.size(); ++i) same = kept->slab.parts[i].code == slab.parts[i].code;
+    if (older) *older = kept && !same;
+    return same;
+}
+
+bool KeepMapSlab(const dnd::Slab& slab, bool replace) {
+    if (!vaultStore().ready()) return false;
+    if (MapSlabKept(slab)) return true;
+    const dnd::VaultIndex& index = vaultStore().index();
+    dnd::Slab entry = slab;
+    std::string rel;
+    if (const LoadedSlab* kept = keptMapSlab(slab.name)) {
+        if (!replace) return false;
+        rel = kept->path;
+        entry.tags = kept->slab.tags;
+        entry.description = kept->slab.description;
+        entry.image = kept->slab.image;
+    } else {
+        const std::string folder = LayoutFolder("slab");
+        rel = (folder.empty() ? "" : folder + "/") + dnd::safeNoteName(slab.name) + ".md";
+        if (dnd::fileStamp(index.absolutePath(rel)).exists) {
+            // Just saved and not read yet, or a note of the user's own: never written over.
+            return false;
+        }
+    }
+    if (!SaveOrToast(index.absolutePath(rel), dnd::slabNoteText(entry), "the slab")) return false;
+    vaultStore().refreshSoon();
+    return true;
+}
 
 const dnd::Slab* FindSlabForNote(const std::string& notePath) {
     SlabsState& s = state();

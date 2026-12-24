@@ -10,6 +10,7 @@
 #include "core/map_furniture.h"
 #include "core/map_generator.h"
 #include "core/map_key.h"
+#include "core/map_slab.h"
 #include "core/sight.h"
 #include "core/storage.h"
 #include "core/text.h"
@@ -119,6 +120,7 @@ struct MapViewState {
     int rev = 0;          // the open map's revision when read or saved here
     int listSeen = -1;    // listRev() when the list was read
     std::optional<dnd::GeneratedMap> genParsed;
+    dnd::Slab mapSlab; // the open map as a TaleSpire slab (#511), made when its popup opens
     // Printing at 1-inch squares (#336).
     dnd::MapPrintOptions print;
     FilePicker printPicker;
@@ -943,6 +945,40 @@ void createGenerated(MapViewState& s) {
           ToastKind::Success);
 }
 
+// A generated map as a TaleSpire slab (#511): copy it, and it's kept in the Slab library.
+void drawSlabPopup(MapViewState& s) {
+    if (!ImGui::BeginPopup("mapslab")) return;
+    const Palette& p = palette();
+    const float width = ImGui::GetFontSize() * 26;
+    ImGui::Dummy(ImVec2(width, 0));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+    ui::WrapText(p.textMuted, "This map built from TaleSpire's own floors, walls, doors and furniture. Copy it, then "
+                              "press Ctrl+V in TaleSpire.");
+    const bool copied = DrawSlabCopy(s.mapSlab);
+    if (vaultStore().ready()) {
+        bool older = false;
+        const bool kept = MapSlabKept(s.mapSlab, &older);
+        if (copied && !kept && !older) KeepMapSlab(s.mapSlab, false);
+        if (kept) {
+            ui::WrapText(p.textMuted, "In your Slab library.");
+        } else if (older) {
+            ui::WrapText(p.textMuted, "Your Slab library has an earlier version of this map.");
+            if (ui::Button(ICON_FA_ROTATE "  Update it"))
+                ui::RequestConfirm("Update the slab in your library?",
+                                   "\"" + s.mapSlab.name +
+                                       "\" gets this version's code and lists. Its tags, "
+                                       "description and picture stay; anything else written in the note is replaced.",
+                                   "Update", [slab = s.mapSlab] {
+                                       if (KeepMapSlab(slab, true)) Toast("Updated " + slab.name, ToastKind::Success);
+                                   });
+        } else {
+            ui::WrapText(p.textMuted, "Copying also keeps it in your Slab library.");
+        }
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::EndPopup();
+}
+
 // A generated map's look (#507) and its PNG export at twice the size.
 void drawGeneratedTools(MapViewState& s) {
     if (s.genParsedVersion != s.version) {
@@ -980,6 +1016,14 @@ void drawGeneratedTools(MapViewState& s) {
                                storeGenerated(st, *g, fresh);
                                st.roomSel = 0;
                            });
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_CUBES "  TaleSpire slab..."));
+    const bool shown = s.toolRequest == "slab" && !ImGui::IsPopupOpen("mapslab"); // --show maps:<name>:slab
+    if (ui::Button(ICON_FA_CUBES "  TaleSpire slab...") || shown) {
+        s.mapSlab = dnd::mapSlabEntry(dnd::buildMapSlab(*s.genParsed), s.map.name, s.genParsed->options.type);
+        ImGui::OpenPopup("mapslab");
+    }
+    ui::Tooltip("Builds this map in TaleSpire: floors, walls, doors and furniture to paste onto a board");
+    drawSlabPopup(s);
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FILE_IMAGE "  Export PNG..."));
     ImGui::BeginDisabled(s.pngPicker.busy() || !FilePicker::available());
     if (ui::Button(ICON_FA_FILE_IMAGE "  Export PNG..."))

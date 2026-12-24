@@ -182,6 +182,12 @@ void ShowNowPlayingForScreenshot(const std::string& trackName); // --now-playing
 void DrawNowPlaying(float maxWidth);
 // The slab of a note: the note itself, or a slab note it links to (nullptr if none).
 const dnd::Slab* FindSlabForNote(const std::string& notePath);
+// Keeps a generated map's slab in the Slab library (#511), one note per map. A note that's there already is only
+// replaced with `replace`, and keeps its tags, description and picture. True when the library has this very slab.
+bool KeepMapSlab(const dnd::Slab& slab, bool replace);
+bool MapSlabKept(const dnd::Slab& slab, bool* older = nullptr); // `older`: a note with other code is there
+// Copy (one button per part), and what was left out and the secret doors: the Slabs page's cards and the maps'.
+bool DrawSlabCopy(const dnd::Slab& slab);
 void DrawReferencePage(ToolContext& ctx);
 void DrawTablesPage(ToolContext& ctx);
 void DemoTables(ToolContext& ctx);

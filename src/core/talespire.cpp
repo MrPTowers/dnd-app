@@ -55,6 +55,11 @@ std::optional<TaleSpireRoll> taleSpireRoll(const std::string& name, const std::s
     return roll;
 }
 
+namespace {
+constexpr const char* kLeftOutHeading = "Left out";
+constexpr const char* kSecretsHeading = "Secret doors (DM only)";
+} // namespace
+
 std::string slabNoteText(const Slab& slab) {
     Note note = Note::parse("");
     std::vector<std::string> tags = {"slab", "dnd-toolbox/slab"};
@@ -65,7 +70,20 @@ std::string slabNoteText(const Slab& slab) {
     std::string body = "# " + slab.name + "\n\n";
     if (!slab.image.empty()) body += "![[" + slab.image + "]]\n\n";
     if (!trim(slab.description).empty()) body += trim(slab.description) + "\n\n";
-    body += "```talespire-slab\n" + trim(slab.code) + "\n```\n";
+    if (slab.parts.empty()) {
+        body += "```talespire-slab\n" + trim(slab.code) + "\n```\n";
+    } else {
+        for (std::size_t i = 0; i < slab.parts.size(); ++i)
+            body += (i ? "\n## Part " : "## Part ") + std::to_string(i + 1) + ": " + trim(slab.parts[i].where) +
+                    "\n\n```talespire-slab\n" + trim(slab.parts[i].code) + "\n```\n";
+    }
+    const auto list = [&](const char* heading, const std::vector<std::string>& items) {
+        if (items.empty()) return;
+        body += std::string("\n## ") + heading + "\n\n";
+        for (const auto& item : items) body += "- " + item + "\n";
+    };
+    list(kLeftOutHeading, slab.skipped);
+    list(kSecretsHeading, slab.secrets);
     note.body = body;
     return note.serialize();
 }
@@ -99,6 +117,37 @@ std::optional<Slab> parseSlabNote(const std::string& markdown, const std::string
         description += (description.empty() ? "" : " ") + t;
     }
     slab.description = description;
+    // The parts ("## Part 2: ..." and its block) and the lists after them.
+    std::istringstream rest(note.body);
+    std::string section;
+    std::vector<Slab::Part> parts;
+    bool inBlock = false, partBlock = false;
+    while (std::getline(rest, line)) {
+        const std::string t = trim(line);
+        if (inBlock) {
+            if (t.rfind("```", 0) == 0)
+                inBlock = false;
+            else if (partBlock)
+                parts.back().code += t;
+            continue;
+        }
+        if (t.rfind("## ", 0) == 0) {
+            section = trim(t.substr(3));
+        } else if (t.rfind("```", 0) == 0) {
+            inBlock = true;
+            partBlock = t == "```talespire-slab" && section.rfind("Part ", 0) == 0;
+            if (partBlock) {
+                const auto colon = section.find(':');
+                parts.push_back({colon == std::string::npos ? "" : trim(section.substr(colon + 1)), ""});
+            }
+        } else if (t.rfind("- ", 0) == 0) {
+            if (section == kLeftOutHeading) slab.skipped.push_back(trim(t.substr(2)));
+            if (section == kSecretsHeading) slab.secrets.push_back(trim(t.substr(2)));
+        }
+    }
+    parts.erase(std::remove_if(parts.begin(), parts.end(), [](const Slab::Part& x) { return x.code.empty(); }),
+                parts.end());
+    if (parts.size() > 1) slab.parts = std::move(parts);
     return slab;
 }
 
