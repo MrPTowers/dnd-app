@@ -134,8 +134,10 @@ std::string Weather::summary() const {
     const bool snow = temperature <= 1;
     static const char* rain[] = {"no rain", "light rain", "heavy rain", "thunderstorm"};
     static const char* snowfall[] = {"no snow", "light snow", "heavy snow", "blizzard"};
+    // Clamped on its own line: inside the brackets of (snow ? snowfall : rain)[...], GCC reads an unset index.
+    const int fall = std::clamp(precipitation, 0, 3);
     std::string s = std::string(temps[std::clamp(temperature, 0, 6)]) + ", " + winds[std::clamp(wind, 0, 3)] + ", " +
-                    (snow ? snowfall : rain)[std::clamp(precipitation, 0, 3)];
+                    (snow ? snowfall : rain)[fall];
     if (fog) s += ", fog";
     return s;
 }
