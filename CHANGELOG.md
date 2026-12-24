@@ -16,6 +16,10 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
   - **Big maps:** a map over TaleSpire's 30 KB limit for one paste is split into numbered parts, each with its own Copy button and where it goes. Few maps need it: a 100 x 100 dungeon fits in one.
   - The pieces' IDs and sizes come from TaleSpire's own files, so no installed TaleSpire is needed to make a slab.
 
+## 1.0.5 - 2026-12-24
+
+- The weather summary names the rain again (#533). In some builds it said "no rain" even in a thunderstorm, unless it was cold enough for snow. The effects listed with it were right.
+
 ## 1.0.4 - 2026-12-24
 
 - Generated castles are redesigned (#532). The keep is built round a great hall, with the throne on a dais, a carpet down to the doors and long tables. A kitchen, the lord's chamber, a chapel and an armory open off it, and bigger castles add a library, barracks, a treasury and more.
