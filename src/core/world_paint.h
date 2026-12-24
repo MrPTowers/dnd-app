@@ -1,0 +1,104 @@
+#pragma once
+
+// The map maker (#260): a painted world map kept as data (where land is, and how much of each terrain covers it) and
+// drawn from that in one of two looks. Everything is worked out from the data and the seed, so any piece of the
+// picture can be drawn by itself and matches the rest.
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace dnd {
+
+enum class Ground {
+    Grass,
+    Forest,
+    Jungle,
+    Savanna,
+    Farmland,
+    Swamp,
+    Hills,
+    Rock,
+    Desert,
+    Badlands,
+    Tundra,
+    Snow,
+    Ice,
+    Volcanic,
+    Wasteland
+};
+inline constexpr int kGroundCount = 15;
+struct GroundInfo {
+    const char* key; // in the file
+    const char* name;
+};
+const GroundInfo& groundInfo(Ground ground);
+
+enum class PaintLook { Painted, Ink };
+enum class CoastStyle { Glow, Ripples, Plain };
+
+inline constexpr int kPaintCell = 4; // the data has one value for each 4 x 4 pixels
+
+struct PaintRect {
+    int x = 0, y = 0, w = 0, h = 0; // in pixels
+    bool empty() const { return w <= 0 || h <= 0; }
+    PaintRect joined(const PaintRect& o) const;
+};
+
+struct WorldPaint {
+    int width = 0, height = 0; // of the picture, in pixels
+    std::uint32_t seed = 1;
+    PaintLook look = PaintLook::Painted;
+    CoastStyle coast = CoastStyle::Glow;
+    double rough = 0.5; // the coast: 0 as drawn, 1 ragged
+
+    int cols = 0, rows = 0;
+    std::vector<std::uint8_t> land;                             // 128 and over is land
+    std::array<std::vector<std::uint8_t>, kGroundCount> covers; // empty until it's painted; bare land is grass
+};
+// All sea. Sizes are kept between 64 and 8192 pixels.
+WorldPaint newWorldPaint(int width, int height, std::uint32_t seed);
+
+struct PaintBrush {
+    double radius = 60;  // in pixels
+    double softness = 1; // 0 a hard edge, 1 fades from the middle
+    double strength = 1; // how much of the terrain one dab lays
+    bool vary = false;   // mixes in the terrains that go with it (forest with clearings and hills)
+};
+// Each returns the part of the picture that has to be drawn again.
+PaintRect paintLand(WorldPaint& map, double x, double y, double radius, bool sea = false);
+PaintRect fillLand(WorldPaint& map, const std::vector<std::pair<double, double>>& outline, bool sea = false);
+PaintRect paintGround(WorldPaint& map, double x, double y, Ground ground, const PaintBrush& brush);
+
+// One stroke's undo: only the blocks of data it changed are kept.
+class PaintUndo {
+public:
+    // Before the first dab of a stroke, and after its last. `end` is false when nothing changed.
+    void begin(const WorldPaint& map);
+    bool end(const WorldPaint& map);
+    PaintRect undo(WorldPaint& map);
+    PaintRect redo(WorldPaint& map);
+    bool canUndo() const { return !done_.empty(); }
+    bool canRedo() const { return !undone_.empty(); }
+    std::size_t bytes() const { return bytes_; }
+    static constexpr std::size_t kMaxBytes = 128u << 20; // the oldest strokes go past this
+
+private:
+    struct Block {
+        int layer = 0, col = 0, row = 0; // layer -1: land
+        std::vector<std::uint8_t> before, after;
+    };
+    using Stroke = std::vector<Block>;
+    static PaintRect apply(WorldPaint& map, const Stroke& stroke, bool after);
+    static std::size_t sizeOf(const Stroke& stroke);
+    WorldPaint start_;
+    std::vector<Stroke> done_, undone_;
+    std::size_t bytes_ = 0;
+};
+
+// A piece of the picture, RGBA. `threads`: 0 for one a core.
+std::vector<std::uint8_t> drawWorldPaint(const WorldPaint& map, PaintRect piece, int threads = 0);
+
+} // namespace dnd

@@ -1,0 +1,1011 @@
+#include "core/world_paint.h"
+
+#include "core/map_canvas.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <thread>
+
+namespace dnd {
+
+namespace {
+
+const std::array<GroundInfo, kGroundCount> kGrounds = {{{"grass", "Grassland"},
+                                                        {"forest", "Forest"},
+                                                        {"jungle", "Jungle"},
+                                                        {"savanna", "Savanna"},
+                                                        {"farmland", "Farmland"},
+                                                        {"swamp", "Swamp"},
+                                                        {"hills", "Hills"},
+                                                        {"rock", "Rock"},
+                                                        {"desert", "Desert"},
+                                                        {"badlands", "Badlands"},
+                                                        {"tundra", "Tundra"},
+                                                        {"snow", "Snow"},
+                                                        {"ice", "Ice"},
+                                                        {"volcanic", "Volcanic"},
+                                                        {"wasteland", "Wasteland"}}};
+
+constexpr float kCell = static_cast<float>(kPaintCell);
+
+std::uint32_t hashOf(std::uint32_t seed, int x, int y) {
+    std::uint32_t h =
+        seed * 374761393u + static_cast<std::uint32_t>(x) * 668265263u + static_cast<std::uint32_t>(y) * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+float unitOf(std::uint32_t h) { return static_cast<float>(h & 0xffff) / 65536.0f; }
+
+int floorOf(float v) {
+    const int i = static_cast<int>(v);
+    return v < static_cast<float>(i) ? i - 1 : i;
+}
+
+float noise(std::uint32_t seed, float x, float y) { // 0..1
+    const int ix = floorOf(x), iy = floorOf(y);
+    const float fx = x - static_cast<float>(ix), fy = y - static_cast<float>(iy);
+    const float sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const float a = unitOf(hashOf(seed, ix, iy)), b = unitOf(hashOf(seed, ix + 1, iy)),
+                c = unitOf(hashOf(seed, ix, iy + 1)), d = unitOf(hashOf(seed, ix + 1, iy + 1));
+    const float top = a + (b - a) * sx, bottom = c + (d - c) * sx;
+    return top + (bottom - top) * sy;
+}
+float fbm(std::uint32_t seed, float x, float y) { // three octaves, 0..1
+    return (noise(seed, x, y) * 4 + noise(seed + 1, x * 2.03f, y * 2.03f) * 2 + noise(seed + 2, x * 4.1f, y * 4.1f)) /
+           7;
+}
+
+// Cells of a jittered grid: how far to the nearest border between two, and which cell it is.
+struct Cells {
+    float edge = 0;
+    std::uint32_t id = 0;
+};
+Cells cells(std::uint32_t seed, float x, float y) {
+    const int ix = floorOf(x), iy = floorOf(y);
+    float first = 9, second = 9;
+    Cells out;
+    for (int j = -1; j <= 1; ++j)
+        for (int i = -1; i <= 1; ++i) {
+            const std::uint32_t h = hashOf(seed, ix + i, iy + j);
+            const float dx = static_cast<float>(ix + i) + 0.15f + 0.7f * unitOf(h) - x;
+            const float dy = static_cast<float>(iy + j) + 0.15f + 0.7f * unitOf(h >> 16) - y;
+            const float d = std::sqrt(dx * dx + dy * dy);
+            if (d < first) {
+                second = first;
+                first = d;
+                out.id = h;
+            } else if (d < second) {
+                second = d;
+            }
+        }
+    out.edge = second - first;
+    return out;
+}
+
+struct Rgb {
+    float r = 0, g = 0, b = 0;
+};
+constexpr Rgb rgb(std::uint32_t c) {
+    return {static_cast<float>(c >> 16 & 255), static_cast<float>(c >> 8 & 255), static_cast<float>(c & 255)};
+}
+Rgb mix(const Rgb& a, const Rgb& b, float k) {
+    return {a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k};
+}
+Rgb lit(const Rgb& a, float k) { return {a.r * k, a.g * k, a.b * k}; }
+float ramp(float from, float to, float v) { // 0 at `from`, 1 at `to`, smooth
+    const float t = std::clamp((v - from) / (to - from), 0.0f, 1.0f);
+    return t * t * (3 - 2 * t);
+}
+
+// How light a slope is, lit from the top left, for a height made of noise.
+float relief(std::uint32_t seed, float x, float y, float step) {
+    return fbm(seed, x, y) - fbm(seed, x + step, y + step);
+}
+
+// The painted ground at a pixel.
+Rgb paintedGround(Ground ground, std::uint32_t seed, float x, float y) {
+    const float broad = fbm(seed + 11, x / 90, y / 90), fine = noise(seed + 12, x / 3.1f, y / 3.1f) - 0.5f;
+    const auto base = [&](std::uint32_t dark, std::uint32_t light, float grain) {
+        return lit(mix(rgb(dark), rgb(light), ramp(0.25f, 0.75f, broad)), 1 + fine * grain);
+    };
+    switch (ground) {
+    case Ground::Grass: return lit(base(0x6f8f45, 0x8fab58, 0.10f), 1 + relief(seed + 13, x / 40, y / 40, 0.2f) * 0.5f);
+    case Ground::Forest: return base(0x3f5a2c, 0x54713a, 0.16f);
+    case Ground::Jungle: return base(0x2c5a30, 0x3d7038, 0.18f);
+    case Ground::Savanna: return base(0xb59f55, 0xcdb768, 0.14f);
+    case Ground::Farmland: {
+        const float wx = x + 14 * noise(seed + 14, x / 50, y / 50), wy = y + 14 * noise(seed + 15, x / 50, y / 50);
+        const Cells field = cells(seed + 16, wx / 46, wy / 46);
+        static constexpr std::array<std::uint32_t, 5> kCrops = {0xc9b55e, 0x9fae55, 0xb58f52, 0x87a04e, 0xd6c777};
+        const Rgb crop = rgb(kCrops[field.id % kCrops.size()]);
+        const float turn = unitOf(field.id >> 8) * 3.14159f;
+        const float rows = std::sin((wx * std::cos(turn) + wy * std::sin(turn)) * 1.15f);
+        return mix(rgb(0x5c6f36), lit(crop, 1 + rows * 0.07f + fine * 0.08f), ramp(0.03f, 0.10f, field.edge));
+    }
+    case Ground::Swamp: {
+        const float pool = ramp(0.56f, 0.64f, fbm(seed + 17, x / 26, y / 17));
+        return mix(base(0x545c37, 0x6a7244, 0.16f), lit(rgb(0x3b5450), 1 + fine * 0.05f), pool);
+    }
+    case Ground::Hills:
+        return lit(base(0x86924f, 0xa3a862, 0.10f), 1 + relief(seed + 18, x / 34, y / 34, 0.25f) * 1.3f);
+    case Ground::Rock: {
+        const float ridge = 1 - std::abs(2 * fbm(seed + 19, x / 30, y / 30) - 1);
+        return lit(base(0x7c766c, 0x9a9386, 0.14f),
+                   0.86f + ridge * 0.18f + relief(seed + 19, x / 22, y / 22, 0.25f) * 1.8f);
+    }
+    case Ground::Desert: {
+        const float wave = y / 7 + 5 * fbm(seed + 20, x / 70, y / 70) + x / 60;
+        const float dune = wave - std::floor(wave);
+        return lit(base(0xd9bd7c, 0xe8d198, 0.06f), 0.95f + 0.09f * ramp(0, 0.85f, dune) * ramp(1, 0.85f, dune));
+    }
+    case Ground::Badlands: {
+        const float height = fbm(seed + 21, x / 60, y / 60) * 9;
+        const float band = height - std::floor(height);
+        static constexpr std::array<std::uint32_t, 4> kStrata = {0xb5683f, 0xc98352, 0x9c5636, 0xd39c69};
+        const Rgb strata = rgb(kStrata[static_cast<std::size_t>(std::max(0, floorOf(height))) % kStrata.size()]);
+        return lit(strata, 0.84f + 0.22f * ramp(0, 0.3f, band) + fine * 0.10f);
+    }
+    case Ground::Tundra: {
+        const float moss = ramp(0.45f, 0.62f, fbm(seed + 22, x / 18, y / 18));
+        return lit(mix(rgb(0xa9a58c), rgb(0x8a9474), moss), 0.97f + broad * 0.06f + fine * 0.14f);
+    }
+    case Ground::Snow:
+        return lit(base(0xdde6ec, 0xf4f7f8, 0.03f),
+                   1 + std::min(0.03f, relief(seed + 23, x / 45, y / 45, 0.3f) * 0.7f));
+    case Ground::Ice: {
+        const Cells floe = cells(seed + 24, x / 58, y / 58);
+        const Rgb ice = lit(mix(rgb(0xbcd9e6), rgb(0xdcedf3), unitOf(floe.id >> 4)), 1 + fine * 0.03f);
+        return mix(rgb(0x7fb0c8), ice, ramp(0.0f, 0.07f, floe.edge + fine * 0.02f));
+    }
+    case Ground::Volcanic: {
+        const float wx = x + 10 * noise(seed + 25, x / 14, y / 14), wy = y + 10 * noise(seed + 26, x / 14, y / 14);
+        const Cells crust = cells(seed + 27, wx / 52, wy / 52);
+        const float hot = ramp(0.45f, 0.65f, fbm(seed + 28, x / 80, y / 80));
+        const Rgb rock = base(0x3a3433, 0x524a47, 0.2f);
+        const Rgb glow = mix(rgb(0x2a2423), rgb(0xf07a24), hot);
+        return mix(glow, mix(mix(rock, rgb(0x8a3a1c), hot * 0.6f), rock, ramp(0.05f, 0.18f, crust.edge)),
+                   ramp(0.02f, 0.07f, crust.edge));
+    }
+    case Ground::Wasteland: {
+        const float wx = x + 6 * noise(seed + 29, x / 9, y / 9), wy = y + 6 * noise(seed + 30, x / 9, y / 9);
+        const Cells crack = cells(seed + 31, wx / 24, wy / 24);
+        return lit(base(0x8b7c69, 0xa39380, 0.12f), 0.72f + 0.28f * ramp(0.0f, 0.08f, crack.edge));
+    }
+    }
+    return {};
+}
+
+constexpr std::uint32_t kInk = 0x3b2b1c;
+
+// The parchment at a pixel, and what of a terrain is drawn as a texture instead of little pictures (0..1 ink).
+Rgb parchment(std::uint32_t seed, float x, float y) {
+    const float stain = fbm(seed + 41, x / 210, y / 210), grain = noise(seed + 42, x / 2.3f, y / 2.3f) - 0.5f;
+    return lit(mix(rgb(0xdcc59a), rgb(0xf0dfb9), ramp(0.2f, 0.7f, stain)), 1 + grain * 0.045f);
+}
+Rgb inkTint(Ground ground) {
+    static constexpr std::array<std::uint32_t, kGroundCount> kTints = {
+        0xc9cf95, 0xa9b780, 0x93b07c, 0xe0c983, 0xdccb86, 0xa9ab83, 0xcfc48f, 0xbfb29a,
+        0xf0d79c, 0xdca67c, 0xcfcdb4, 0xf6f1e4, 0xd5e2e2, 0xa8948a, 0xc4b196};
+    return rgb(kTints[static_cast<std::size_t>(ground)]);
+}
+float inkTexture(Ground ground, std::uint32_t seed, float x, float y) {
+    if (ground == Ground::Farmland) {
+        const Cells field = cells(seed + 16, x / 46, y / 46);
+        const float turn = unitOf(field.id >> 8) * 3.14159f;
+        const float at = (x * std::cos(turn) + y * std::sin(turn)) / 7;
+        const float row = std::abs(at - std::floor(at) - 0.5f) * 7;
+        return std::max(0.75f * (1 - ramp(0.02f, 0.05f, field.edge)), 0.35f * (1 - ramp(0.3f, 1.1f, row)));
+    }
+    if (ground == Ground::Ice) return 0.5f * (1 - ramp(0.008f, 0.03f, cells(seed + 24, x / 70, y / 70).edge));
+    if (ground == Ground::Wasteland) {
+        const float wx = x + 6 * noise(seed + 29, x / 9, y / 9), wy = y + 6 * noise(seed + 30, x / 9, y / 9);
+        return 0.55f * (1 - ramp(0.02f, 0.07f, cells(seed + 31, wx / 30, wy / 30).edge));
+    }
+    return 0;
+}
+
+// A piece of the map being drawn: the distance to the coast around it, and what covers each spot.
+class Piece {
+public:
+    Piece(const WorldPaint& m, const PaintRect& r) : m_(m), r_(r) {
+        // The data around the piece, as far as anything drawn on it can come from.
+        c0_ = r.x / kPaintCell - kPad;
+        r0_ = r.y / kPaintCell - kPad;
+        w_ = (r.w + kPaintCell - 1) / kPaintCell + 2 * kPad + 2;
+        h_ = (r.h + kPaintCell - 1) / kPaintCell + 2 * kPad + 2;
+        measureCoast();
+        for (int g = 0; g < kGroundCount; ++g)
+            if (!m.covers[static_cast<std::size_t>(g)].empty() && covered(g)) here_.push_back(g);
+    }
+
+    Canvas draw() {
+        Canvas out(r_.w, r_.h);
+        for (int y = 0; y < r_.h; ++y)
+            for (int x = 0; x < r_.w; ++x) {
+                const Rgb c = pixel(static_cast<float>(r_.x + x) + 0.5f, static_cast<float>(r_.y + y) + 0.5f);
+                std::uint8_t* p = &out.px[(static_cast<std::size_t>(y) * static_cast<std::size_t>(r_.w) +
+                                           static_cast<std::size_t>(x)) *
+                                          4];
+                p[0] = static_cast<std::uint8_t>(std::clamp(c.r + 0.5f, 0.0f, 255.0f));
+                p[1] = static_cast<std::uint8_t>(std::clamp(c.g + 0.5f, 0.0f, 255.0f));
+                p[2] = static_cast<std::uint8_t>(std::clamp(c.b + 0.5f, 0.0f, 255.0f));
+            }
+        drawMarks(out);
+        return out;
+    }
+
+private:
+    static constexpr int kPad = 24;       // cells
+    static constexpr int kMarkReach = 34; // pixels a little picture can reach from its middle
+
+    // The data at a spot in cells, smoothly between its values.
+    static float sample(const std::vector<std::uint8_t>& data, int cols, int rows, float cx, float cy) {
+        cx = std::clamp(cx - 0.5f, 0.0f, static_cast<float>(cols - 1));
+        cy = std::clamp(cy - 0.5f, 0.0f, static_cast<float>(rows - 1));
+        const int x = static_cast<int>(cx), y = static_cast<int>(cy);
+        const int x1 = std::min(x + 1, cols - 1), y1 = std::min(y + 1, rows - 1);
+        const float fx = cx - static_cast<float>(x), fy = cy - static_cast<float>(y);
+        const auto v = [&](int a, int b) {
+            return static_cast<float>(
+                data[static_cast<std::size_t>(b) * static_cast<std::size_t>(cols) + static_cast<std::size_t>(a)]);
+        };
+        const float top = v(x, y) + (v(x1, y) - v(x, y)) * fx, bottom = v(x, y1) + (v(x1, y1) - v(x, y1)) * fx;
+        return top + (bottom - top) * fy;
+    }
+
+    bool covered(int g) const {
+        const auto& data = m_.covers[static_cast<std::size_t>(g)];
+        for (int y = std::max(0, r0_); y < std::min(m_.rows, r0_ + h_); ++y)
+            for (int x = std::max(0, c0_); x < std::min(m_.cols, c0_ + w_); ++x)
+                if (data[static_cast<std::size_t>(y) * static_cast<std::size_t>(m_.cols) + static_cast<std::size_t>(x)])
+                    return true;
+        return false;
+    }
+
+    // Squared distances along one line (Felzenszwalb and Huttenlocher), in cells.
+    static void distanceLine(std::vector<float>& f, std::vector<float>& d, std::vector<int>& v, std::vector<float>& z) {
+        const int n = static_cast<int>(f.size());
+        int k = 0;
+        const auto at = [](const std::vector<float>& a, int i) { return a[static_cast<std::size_t>(i)]; };
+        v[0] = 0;
+        z[0] = -1e9f;
+        z[1] = 1e9f;
+        const auto meet = [&](int q, int p) {
+            return ((at(f, q) + static_cast<float>(q * q)) - (at(f, p) + static_cast<float>(p * p))) /
+                   static_cast<float>(2 * q - 2 * p);
+        };
+        for (int q = 1; q < n; ++q) {
+            float s = meet(q, v[static_cast<std::size_t>(k)]);
+            while (k > 0 && s <= z[static_cast<std::size_t>(k)]) s = meet(q, v[static_cast<std::size_t>(--k)]);
+            ++k;
+            v[static_cast<std::size_t>(k)] = q;
+            z[static_cast<std::size_t>(k)] = s;
+            z[static_cast<std::size_t>(k) + 1] = 1e9f;
+        }
+        k = 0;
+        for (int q = 0; q < n; ++q) {
+            while (z[static_cast<std::size_t>(k) + 1] < static_cast<float>(q)) ++k;
+            const int p = v[static_cast<std::size_t>(k)];
+            d[static_cast<std::size_t>(q)] = static_cast<float>((q - p) * (q - p)) + at(f, p);
+        }
+    }
+
+    std::vector<float> distances(const std::vector<std::uint8_t>& land, std::uint8_t to) const {
+        const auto W = static_cast<std::size_t>(w_), H = static_cast<std::size_t>(h_);
+        std::vector<float> out(W * H);
+        for (std::size_t i = 0; i < out.size(); ++i) out[i] = land[i] == to ? 0.0f : 1e6f;
+        std::vector<float> f, d;
+        std::vector<int> v;
+        std::vector<float> z;
+        const auto size = [&](std::size_t n) {
+            f.resize(n);
+            d.resize(n);
+            v.resize(n);
+            z.resize(n + 1);
+        };
+        size(H);
+        for (std::size_t x = 0; x < W; ++x) {
+            for (std::size_t y = 0; y < H; ++y) f[y] = out[y * W + x];
+            distanceLine(f, d, v, z);
+            for (std::size_t y = 0; y < H; ++y) out[y * W + x] = d[y];
+        }
+        size(W);
+        for (std::size_t y = 0; y < H; ++y) {
+            std::copy_n(out.begin() + static_cast<std::ptrdiff_t>(y * W), W, f.begin());
+            distanceLine(f, d, v, z);
+            for (std::size_t x = 0; x < W; ++x) out[y * W + x] = std::sqrt(d[x]);
+        }
+        return out;
+    }
+
+    // How far each cell is from the coast, in pixels: over 0 on land.
+    void measureCoast() {
+        const auto W = static_cast<std::size_t>(w_), H = static_cast<std::size_t>(h_);
+        std::vector<std::uint8_t> land(W * H);
+        const float reach = static_cast<float>(m_.rough) * 44;
+        for (int y = 0; y < h_; ++y)
+            for (int x = 0; x < w_; ++x) {
+                const float cx = static_cast<float>(c0_ + x) + 0.5f, cy = static_cast<float>(r0_ + y) + 0.5f;
+                float wx = 0, wy = 0;
+                if (reach > 0) {
+                    wx = (fbm(m_.seed + 51, cx / 22, cy / 22) - 0.5f) * reach +
+                         (noise(m_.seed + 55, cx / 4, cy / 4) - 0.5f) * reach * 0.3f;
+                    wy = (fbm(m_.seed + 61, cx / 22, cy / 22) - 0.5f) * reach +
+                         (noise(m_.seed + 65, cx / 4, cy / 4) - 0.5f) * reach * 0.3f;
+                }
+                land[static_cast<std::size_t>(y) * W + static_cast<std::size_t>(x)] =
+                    sample(m_.land, m_.cols, m_.rows, cx + wx, cy + wy) >= 128;
+            }
+        const std::vector<float> toSea = distances(land, 0), toLand = distances(land, 1);
+        std::vector<float> raw(W * H);
+        for (std::size_t i = 0; i < raw.size(); ++i)
+            raw[i] = std::clamp(land[i] ? toSea[i] - 0.5f : 0.5f - toLand[i], -20.0f, 20.0f) * kCell;
+        coast_ = raw; // smoothed, so the coast isn't made of little squares
+        for (std::size_t y = 1; y + 1 < H; ++y)
+            for (std::size_t x = 1; x + 1 < W; ++x) {
+                const std::size_t i = y * W + x;
+                coast_[i] = (raw[i] * 4 + (raw[i - 1] + raw[i + 1] + raw[i - W] + raw[i + W]) * 2 + raw[i - W - 1] +
+                             raw[i - W + 1] + raw[i + W - 1] + raw[i + W + 1]) /
+                            16;
+            }
+    }
+
+    float coastAt(float x, float y) const {
+        const float cx = x / kCell - static_cast<float>(c0_) - 0.5f, cy = y / kCell - static_cast<float>(r0_) - 0.5f;
+        const int ix = static_cast<int>(cx), iy = static_cast<int>(cy);
+        const float fx = cx - static_cast<float>(ix), fy = cy - static_cast<float>(iy);
+        const std::size_t i =
+            static_cast<std::size_t>(iy) * static_cast<std::size_t>(w_) + static_cast<std::size_t>(ix);
+        const auto W = static_cast<std::size_t>(w_);
+        const float top = coast_[i] + (coast_[i + 1] - coast_[i]) * fx,
+                    bottom = coast_[i + W] + (coast_[i + W + 1] - coast_[i + W]) * fx;
+        return top + (bottom - top) * fy;
+    }
+
+    // How much of each terrain is at a spot. Borders wander a little, so a brush's edge doesn't show.
+    using Weights = std::array<float, kGroundCount>;
+    void weightsAt(float x, float y, Weights& out) const {
+        out.fill(0);
+        const float wx = x + (fbm(m_.seed + 71, x / 46, y / 46) - 0.5f) * 44,
+                    wy = y + (fbm(m_.seed + 81, x / 46, y / 46) - 0.5f) * 44;
+        float all = 0;
+        for (const int g : here_) {
+            const auto i = static_cast<std::size_t>(g);
+            out[i] = sample(m_.covers[i], m_.cols, m_.rows, wx / kCell, wy / kCell) / 255;
+            if (g != 0) all += out[i];
+        }
+        out[0] = std::max(0.0f, 1 - all);
+        // The strongest win, with a ragged edge instead of an even fade.
+        float best = 0;
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            if (out[i] <= 0.01f) {
+                out[i] = 0;
+                continue;
+            }
+            out[i] = std::max(
+                0.001f, out[i] + (noise(m_.seed + 91 + static_cast<std::uint32_t>(i), x / 7, y / 7) - 0.5f) * 0.25f);
+            best = std::max(best, out[i]);
+        }
+        float sum = 0;
+        for (auto& w : out) sum += w = w > 0 ? std::max(0.0f, w - best + 0.16f) : 0;
+        for (auto& w : out) w /= sum;
+    }
+
+    Rgb pixel(float x, float y) const {
+        const bool ink = m_.look == PaintLook::Ink;
+        const float shore = coastAt(x, y) + (noise(m_.seed + 95, x / 6, y / 6) - 0.5f) * 5 *
+                                                static_cast<float>(std::min(1.0, m_.rough * 2));
+        Rgb out;
+        if (shore < 1) out = sea(x, y, shore);
+        if (shore > -1) {
+            const float k = std::clamp(shore + 0.5f, 0.0f, 1.0f);
+            const Rgb ground = land(x, y, shore);
+            out = shore < 1 ? mix(out, ground, k) : ground;
+        }
+        // The shoreline itself.
+        const float line = ink ? 1.7f : 1.4f;
+        const float dark = std::clamp(line + 0.5f - std::abs(shore), 0.0f, 1.0f);
+        return mix(out, ink ? rgb(kInk) : rgb(0x3a3c2c), dark * (ink ? 0.92f : 0.7f));
+    }
+
+    Rgb land(float x, float y, float shore) const {
+        Weights w;
+        weightsAt(x, y, w);
+        Rgb out;
+        float drawn = 0;
+        if (m_.look == PaintLook::Ink) {
+            for (std::size_t i = 0; i < w.size(); ++i) {
+                if (w[i] <= 0) continue;
+                const Rgb tint = inkTint(static_cast<Ground>(i));
+                out = {out.r + tint.r * w[i], out.g + tint.g * w[i], out.b + tint.b * w[i]};
+                drawn += inkTexture(static_cast<Ground>(i), m_.seed, x, y) * w[i];
+            }
+            return mix(mix(parchment(m_.seed, x, y), out, 0.42f), rgb(kInk), drawn);
+        }
+        for (std::size_t i = 0; i < w.size(); ++i) {
+            if (w[i] <= 0) continue;
+            const Rgb c = paintedGround(static_cast<Ground>(i), m_.seed, x, y);
+            out = {out.r + c.r * w[i], out.g + c.g * w[i], out.b + c.b * w[i]};
+        }
+        const float cold = w[static_cast<std::size_t>(Ground::Snow)] + w[static_cast<std::size_t>(Ground::Ice)];
+        return mix(out, rgb(0xdcc794), (1 - ramp(3, 10, shore)) * 0.7f * (1 - std::min(1.0f, cold))); // a thin beach
+    }
+
+    Rgb sea(float x, float y, float shore) const {
+        const float out = -shore; // pixels from the coast
+        const bool ink = m_.look == PaintLook::Ink;
+        const float swell = fbm(m_.seed + 96, x / 130, y / 90);
+        Rgb c =
+            ink ? mix(parchment(m_.seed, x, y), rgb(0x9fb3ab), 0.42f + swell * 0.12f)
+                : lit(mix(rgb(0x2a5674), rgb(0x34688a), swell), 1 + (noise(m_.seed + 97, x / 9, y / 3) - 0.5f) * 0.03f);
+        if (m_.coast == CoastStyle::Glow) {
+            const float glow = std::exp(-out / (ink ? 22.0f : 26.0f));
+            c = ink ? mix(c, rgb(0x6f847c), glow * 0.7f) : mix(c, rgb(0x7fc4c4), glow * 0.85f);
+        } else if (m_.coast == CoastStyle::Ripples) {
+            const float wander = (noise(m_.seed + 98, x / 24, y / 24) - 0.5f) * 3;
+            float line = 0, at = 8, gap = 9;
+            for (int i = 0; i < 4; ++i) {
+                const float d = std::abs(out + wander - at);
+                line = std::max(line, std::clamp(1.4f - d, 0.0f, 1.0f) * (0.85f - 0.18f * static_cast<float>(i)));
+                at += gap;
+                gap += 3;
+            }
+            if (!ink) c = mix(c, rgb(0x4f8fa6), std::exp(-out / 34) * 0.6f);
+            c = mix(c, ink ? rgb(kInk) : rgb(0xc4e4e6), line * (ink ? 0.8f : 0.7f));
+        }
+        return c;
+    }
+
+    // ---- Little pictures: trees, hills, tufts ------------------------------------------------------
+
+    struct Mark {
+        float x, y;
+        Ground ground;
+        std::uint32_t h;
+    };
+    // How far apart a terrain's little pictures are, and how many of the spots have one.
+    static std::pair<float, float> spacing(Ground ground, bool ink) {
+        switch (ground) {
+        case Ground::Grass: return ink ? std::pair{58.0f, 0.55f} : std::pair{26.0f, 0.5f};
+        case Ground::Forest: return ink ? std::pair{19.0f, 0.95f} : std::pair{13.0f, 0.97f};
+        case Ground::Jungle: return ink ? std::pair{17.0f, 1.0f} : std::pair{11.0f, 1.0f};
+        case Ground::Savanna: return ink ? std::pair{44.0f, 0.75f} : std::pair{38.0f, 0.6f};
+        case Ground::Swamp: return ink ? std::pair{30.0f, 0.8f} : std::pair{20.0f, 0.6f};
+        case Ground::Hills: return ink ? std::pair{36.0f, 0.9f} : std::pair{34.0f, 0.9f};
+        case Ground::Rock: return ink ? std::pair{30.0f, 0.95f} : std::pair{27.0f, 0.9f};
+        case Ground::Desert: return ink ? std::pair{15.0f, 0.9f} : std::pair{0.0f, 0.0f};
+        case Ground::Badlands: return ink ? std::pair{44.0f, 0.85f} : std::pair{0.0f, 0.0f};
+        case Ground::Tundra: return ink ? std::pair{24.0f, 0.75f} : std::pair{18.0f, 0.5f};
+        case Ground::Snow: return ink ? std::pair{38.0f, 0.6f} : std::pair{0.0f, 0.0f};
+        case Ground::Volcanic: return ink ? std::pair{46.0f, 0.85f} : std::pair{0.0f, 0.0f};
+        case Ground::Wasteland: return ink ? std::pair{0.0f, 0.0f} : std::pair{30.0f, 0.45f};
+        default: return {0.0f, 0.0f};
+        }
+    }
+
+    void drawMarks(Canvas& out) const {
+        const bool ink = m_.look == PaintLook::Ink;
+        std::vector<Mark> marks;
+        std::vector<int> grounds = here_;
+        if (std::find(grounds.begin(), grounds.end(), 0) == grounds.end()) grounds.push_back(0);
+        for (const int g : grounds) {
+            const auto ground = static_cast<Ground>(g);
+            const auto [gap, chance] = spacing(ground, ink);
+            if (gap <= 0) continue;
+            const auto cell = [gap = gap](int v) { return floorOf(static_cast<float>(v) / gap); };
+            for (int j = cell(r_.y - kMarkReach) - 1; j <= cell(r_.y + r_.h + kMarkReach); ++j)
+                for (int i = cell(r_.x - kMarkReach) - 1; i <= cell(r_.x + r_.w + kMarkReach); ++i) {
+                    const std::uint32_t h = hashOf(m_.seed + 200 + static_cast<std::uint32_t>(g), i, j);
+                    if (unitOf(h * 2654435761u >> 8) >= chance) continue;
+                    // Every second row is moved over by half, so they don't line up.
+                    const float x = (static_cast<float>(i) + 0.2f + 0.6f * unitOf(h) + (j & 1 ? 0.5f : 0.0f)) * gap;
+                    const float y = (static_cast<float>(j) + 0.2f + 0.6f * unitOf(h >> 16)) * gap;
+                    if (x < static_cast<float>(r_.x - kMarkReach) || x > static_cast<float>(r_.x + r_.w + kMarkReach) ||
+                        y < static_cast<float>(r_.y - kMarkReach) || y > static_cast<float>(r_.y + r_.h + kMarkReach))
+                        continue;
+                    if (x < 0 || y < 0 || x >= static_cast<float>(m_.width) || y >= static_cast<float>(m_.height))
+                        continue;
+                    if (coastAt(x, y) < (gap > 24 ? 14.0f : 9.0f)) continue;
+                    Weights w;
+                    weightsAt(x, y, w);
+                    if (w[static_cast<std::size_t>(g)] < 0.55f) continue;
+                    marks.push_back({x, y, ground, h});
+                }
+        }
+        std::sort(marks.begin(), marks.end(), [](const Mark& a, const Mark& b) { // the nearer ones over the farther
+            return a.y != b.y ? a.y < b.y : a.x != b.x ? a.x < b.x : a.ground < b.ground;
+        });
+        for (const auto& k : marks)
+            if (ink)
+                inkMark(out, k);
+            else
+                paintedMark(out, k);
+    }
+
+    // Shapes, given on the map.
+    void shape(Canvas& c, float x0, float y0, float x1, float y1, std::uint32_t color,
+               const std::function<float(float, float)>& cover) const {
+        const int ax = std::max(r_.x, floorOf(x0)), bx = std::min(r_.x + r_.w, floorOf(x1) + 1);
+        const int ay = std::max(r_.y, floorOf(y0)), by = std::min(r_.y + r_.h, floorOf(y1) + 1);
+        for (int y = ay; y < by; ++y)
+            for (int x = ax; x < bx; ++x) {
+                const float a = cover(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+                if (a > 0) c.blend(x - r_.x, y - r_.y, color, a);
+            }
+    }
+    void line(Canvas& c, float x0, float y0, float x1, float y1, float width, std::uint32_t color, float a) const {
+        const float dx = x1 - x0, dy = y1 - y0, len = std::max(0.0001f, dx * dx + dy * dy), r = width / 2 + 1;
+        shape(c, std::min(x0, x1) - r, std::min(y0, y1) - r, std::max(x0, x1) + r, std::max(y0, y1) + r, color,
+              [&](float x, float y) {
+                  const float t = std::clamp(((x - x0) * dx + (y - y0) * dy) / len, 0.0f, 1.0f);
+                  const float ex = x - x0 - dx * t, ey = y - y0 - dy * t;
+                  return a * std::clamp(width / 2 + 0.5f - std::sqrt(ex * ex + ey * ey), 0.0f, 1.0f);
+              });
+    }
+    // `soft`: fades from the middle.
+    void oval(Canvas& c, float cx, float cy, float rx, float ry, std::uint32_t color, float a,
+              bool soft = false) const {
+        shape(c, cx - rx - 1, cy - ry - 1, cx + rx + 1, cy + ry + 1, color, [&](float x, float y) {
+            const float ex = (x - cx) / rx, ey = (y - cy) / ry, d = std::sqrt(ex * ex + ey * ey);
+            return soft ? a * ramp(1, 0, d) : a * std::clamp((1 - d) * std::min(rx, ry) + 0.5f, 0.0f, 1.0f);
+        });
+    }
+    // The part of a triangle's height from its foot at y to its top.
+    void triangle(Canvas& c, float x0, float x1, float topX, float topY, float foot, std::uint32_t color,
+                  float a) const {
+        shape(c, std::min(x0, topX) - 1, topY - 1, std::max(x1, topX) + 1, foot + 1, color, [&](float x, float y) {
+            const float t = (y - topY) / (foot - topY);
+            if (t < 0 || t > 1) return 0.0f;
+            const float l = topX + (x0 - topX) * t, r = topX + (x1 - topX) * t;
+            return a * std::clamp(std::min(x - l, r - x) + 0.5f, 0.0f, 1.0f);
+        });
+    }
+
+    void paintedMark(Canvas& c, const Mark& k) const {
+        const float u = unitOf(k.h * 40503u >> 4), v = unitOf(k.h * 69069u >> 9), x = k.x, y = k.y;
+        const auto tree = [&](float r, std::uint32_t leaf) {
+            oval(c, x + r * 0.35f, y + r * 0.45f, r * 1.05f, r * 0.9f, 0x15200f, 0.30f, true);
+            oval(c, x, y, r, r * 0.95f, shade(leaf, 0.72), 1);
+            oval(c, x - r * 0.12f, y - r * 0.15f, r * 0.8f, r * 0.75f, leaf, 0.95f);
+            oval(c, x - r * 0.3f, y - r * 0.35f, r * 0.5f, r * 0.42f, shade(leaf, 1.28), 0.7f, true);
+        };
+        switch (k.ground) {
+        case Ground::Grass:
+            for (int i = -1; i <= 1; ++i)
+                line(c, x + static_cast<float>(i) * 1.6f, y, x + static_cast<float>(i) * 2.6f, y - 3 - u * 2, 1,
+                     v < 0.5f ? 0x587636 : 0xa7c06c, 0.45f);
+            break;
+        case Ground::Forest: tree(6.5f + u * 3.5f, shade(0x587d3a, 0.85 + v * 0.3)); break;
+        case Ground::Jungle: tree(5.5f + u * 4.5f, shade(v < 0.25f ? 0x6f9a3c : 0x35803e, 0.85 + u * 0.3)); break;
+        case Ground::Savanna:
+            if (v < 0.45f)
+                tree(4.5f + u * 2.5f, 0x8c9a48);
+            else
+                for (int i = -1; i <= 1; ++i)
+                    line(c, x + static_cast<float>(i) * 2, y, x + static_cast<float>(i) * 3, y - 5, 1, 0x8f7a38, 0.6f);
+            break;
+        case Ground::Swamp:
+            for (int i = -1; i <= 1; ++i)
+                line(c, x + static_cast<float>(i) * 2, y, x + static_cast<float>(i) * 2.4f, y - 5 - v * 3, 1.1f,
+                     0x363f22, 0.7f);
+            break;
+        case Ground::Hills: {
+            const float r = 12 + u * 7, h = r * 0.8f; // a round top, lit from the left, over its shadow
+            oval(c, x + r * 0.45f, y + 1, r * 1.1f, r * 0.42f, 0x39431f, 0.38f, true);
+            shape(c, x - r, y - h, x + r, y + 3, v < 0.5f ? 0x96a05a : 0xa2a662, [&](float px, float py) {
+                const float ex = (px - x) / r, top = y - h * std::sqrt(std::max(0.0f, 1 - ex * ex));
+                return std::clamp(py - top + 0.5f, 0.0f, 1.0f) * ramp(y + 3, y - h * 0.45f, py);
+            });
+            shape(c, x, y - h, x + r, y + 3, 0x535d30, [&](float px, float py) {
+                const float ex = (px - x) / r, top = y - h * std::sqrt(std::max(0.0f, 1 - ex * ex));
+                return std::clamp(py - top + 0.5f, 0.0f, 1.0f) * ramp(y + 3, y - h * 0.3f, py) * ramp(0, 0.9f, ex) *
+                       0.75f;
+            });
+            break;
+        }
+        case Ground::Rock: { // a crag with a crooked ridge: its left face lit, its foot fading into the ground
+            const float w = 11 + u * 8, h = 12 + v * 10, lean = (u - 0.5f) * w * 0.5f;
+            oval(c, x + w * 0.5f, y + 1, w * 1.1f, w * 0.4f, 0x2f2b26, 0.35f, true);
+            const auto face = [&](bool left, std::uint32_t color) {
+                shape(c, x - w, y - h, x + w, y + 3, color, [&, left](float px, float py) {
+                    const float t = (py - (y - h)) / h; // 0 at the top
+                    if (t < 0) return 0.0f;
+                    const float jag = (noise(k.h, py / 3.5f, 1) - 0.5f) * 5 * std::min(1.0f, t * 2);
+                    const float ridge = x + lean * (1 - t) + jag;
+                    const float l = x + lean * (1 - t) - w * t + jag * 0.5f,
+                                r = x + lean * (1 - t) + w * t - jag * 0.5f;
+                    const float in = left ? std::min(px - l, ridge - px) : std::min(px - ridge, r - px);
+                    return std::clamp(in + 0.5f, 0.0f, 1.0f) * ramp(1.2f, 0.75f, t);
+                });
+            };
+            face(false, shade(0x5f5950, 0.9 + v * 0.2));
+            face(true, shade(0xb0a899, 0.92 + v * 0.14));
+            break;
+        }
+        case Ground::Tundra:
+            oval(c, x + 0.7f, y + 0.8f, 1.8f + u * 1.6f, 1.4f + u, 0x5b5a4a, 0.5f);
+            oval(c, x, y, 1.7f + u * 1.6f, 1.3f + u, 0xc4c1b0, 0.8f);
+            break;
+        case Ground::Wasteland:
+            oval(c, x + 1, y + 1, 2.4f + u * 2.4f, 1.8f + u * 1.4f, 0x4a4036, 0.5f);
+            oval(c, x, y, 2.2f + u * 2.4f, 1.6f + u * 1.4f, 0x9d907f, 0.9f);
+            break;
+        default: break;
+        }
+    }
+
+    void inkMark(Canvas& c, const Mark& k) const {
+        const float u = unitOf(k.h * 40503u >> 4), v = unitOf(k.h * 69069u >> 9), x = k.x, y = k.y;
+        const float w = 1.25f;
+        const auto pen = [&](float x0, float y0, float x1, float y1, float a = 0.9f) {
+            line(c, x + x0, y + y0, x + x1, y + y1, w, kInk, a);
+        };
+        // The upper part of an oval, from one side to the other.
+        const auto arc = [&](float cx, float cy, float rx, float ry, float a = 0.9f) {
+            float px = cx - rx, py = cy;
+            for (int i = 1; i <= 8; ++i) {
+                const float t = 3.14159f * static_cast<float>(i) / 8;
+                const float qx = cx - rx * std::cos(t), qy = cy - ry * std::sin(t);
+                pen(px, py, qx, qy, a);
+                px = qx;
+                py = qy;
+            }
+        };
+        // Paper under it, so what's behind doesn't show through.
+        const auto paper = [&](float cx, float cy, float rx, float ry, std::uint32_t color) {
+            oval(c, x + cx, y + cy, rx, ry, color, 1);
+        };
+        switch (k.ground) {
+        case Ground::Grass:
+        case Ground::Swamp: {
+            const float tall = k.ground == Ground::Swamp ? 7 : 5;
+            pen(0, 0, 0, -tall - u * 2);
+            pen(-2.5f, 0, -4, -tall + 1);
+            pen(2.5f, 0, 4, -tall + 1);
+            if (k.ground == Ground::Swamp) {
+                pen(-9, 1, 9, 1, 0.8f);
+                pen(-4 + u * 6, 4, 6 + u * 6, 4, 0.6f);
+            }
+            break;
+        }
+        case Ground::Forest: {
+            const float r = 6 + u * 2.5f;
+            pen(0, r * 0.7f, 0, r + 4);
+            paper(0, 0, r + 0.6f, r + 0.6f, 0xd6cf9e);
+            c.disc(x - static_cast<float>(r_.x), y - static_cast<float>(r_.y), r + 0.6, kInk, 0.9, w);
+            arc(r * 0.35f, r * 0.45f, r * 0.4f, r * 0.35f, 0.6f);
+            break;
+        }
+        case Ground::Jungle: {
+            const float r = 5 + u * 2;
+            pen(0, r * 0.6f, 0, r + 4);
+            paper(0, -1, r * 1.35f, r, 0xc3cc97);
+            arc(-r * 0.75f, 1, r * 0.6f, r * 0.8f);
+            arc(r * 0.75f, 1, r * 0.6f, r * 0.8f);
+            arc(0, -r * 0.35f, r * 0.75f, r * 0.8f);
+            pen(-r * 1.3f, 1, r * 1.3f, 1, 0.7f);
+            break;
+        }
+        case Ground::Savanna:
+            if (v < 0.55f) {
+                pen(0, 0, 0, -8);
+                pen(0, -5, 4, -8, 0.7f);
+                paper(0, -10, 8, 2.6f, 0xe0cf96);
+                arc(0, -8.5f, 8, 4);
+                pen(-8, -8.5f, 8, -8.5f);
+            } else {
+                for (int i = -1; i <= 1; ++i)
+                    pen(static_cast<float>(i) * 2, 0, static_cast<float>(i) * 3.4f, -4.5f, 0.7f);
+            }
+            break;
+        case Ground::Hills: {
+            const float r = 11 + u * 5, h = r * 0.62f;
+            paper(0, 0, r - 0.5f, h - 0.5f, 0xddcf9f);
+            arc(0, 0, r, h);
+            for (int i = 0; i < 4; ++i) {
+                const float t = 0.35f + 0.16f * static_cast<float>(i);
+                pen(r * t, -h * std::sqrt(1 - t * t) + 1.5f, r * t + 1.5f, -h * std::sqrt(1 - t * t) + 5 + u * 2,
+                    0.55f);
+            }
+            break;
+        }
+        case Ground::Rock:
+        case Ground::Volcanic: {
+            const bool cone = k.ground == Ground::Volcanic;
+            const float r = cone ? 13 + u * 3 : 9 + u * 4, h = cone ? 13 + v * 3 : 13 + v * 7;
+            const float top = cone ? 3.5f : 0;
+            triangle(c, x - r, x + r, x, y - h, y, cone ? 0xc4b19b : 0xd8c9a4, 1);
+            pen(-r, 0, -top, -h);
+            pen(r, 0, top, -h);
+            for (int i = 0; i < 5; ++i) {
+                const float t = 0.2f + 0.17f * static_cast<float>(i);
+                pen(top + (r - top) * t, -h * (1 - t), top + (r - top) * t * 0.35f, -h * (1 - t) + 4 + t * 2, 0.7f);
+            }
+            if (cone) {
+                arc(0, -h, top, 1.5f);
+                pen(-top, -h, 0, -h + 1.5f);
+                pen(0, -h + 1.5f, top, -h);
+                pen(0, -h - 3, 1.5f, -h - 6, 0.6f);
+                pen(1.5f, -h - 6, 0, -h - 9, 0.5f);
+            }
+            break;
+        }
+        case Ground::Desert:
+            if (v < 0.10f)
+                arc(0, 0, 9 + u * 5, 3.5f, 0.65f);
+            else
+                oval(c, x, y, 0.95f, 0.95f, kInk, 0.65f);
+            break;
+        case Ground::Badlands: {
+            const float r = 11 + u * 5, h = 9 + v * 5;
+            shape(c, x - r, y - h, x + r, y, 0xdfb68c, [](float, float) { return 1.0f; });
+            pen(-r - 2, 0, -r + 1.5f, -h);
+            pen(r + 2, 0, r - 1.5f, -h);
+            pen(-r + 1.5f, -h, r - 1.5f, -h);
+            pen(-r, -h * 0.6f, r * 0.3f, -h * 0.6f, 0.5f);
+            for (int i = 0; i < 3; ++i) {
+                const float t = r * (0.35f + 0.25f * static_cast<float>(i));
+                pen(t, -h + 1, t, -h * 0.25f, 0.6f);
+            }
+            break;
+        }
+        case Ground::Tundra:
+            if (v < 0.5f)
+                pen(-3, 0, 3 + u * 3, 0, 0.6f);
+            else
+                for (int i = -1; i <= 1; ++i)
+                    oval(c, x + static_cast<float>(i) * 3.2f, y - (i == 0 ? 2.0f : 0.0f), 0.9f, 0.9f, kInk, 0.65f);
+            break;
+        case Ground::Snow:
+            pen(-3, 0, 3, 0, 0.55f);
+            pen(-1.5f, -2.6f, 1.5f, 2.6f, 0.55f);
+            pen(1.5f, -2.6f, -1.5f, 2.6f, 0.55f);
+            break;
+        default: break;
+        }
+    }
+
+    const WorldPaint& m_;
+    PaintRect r_;
+    int c0_ = 0, r0_ = 0, w_ = 0, h_ = 0; // the cells around the piece
+    std::vector<float> coast_;
+    std::vector<int> here_; // terrains near it
+};
+
+std::size_t cellAt(const WorldPaint& m, int col, int row) {
+    return static_cast<std::size_t>(row) * static_cast<std::size_t>(m.cols) + static_cast<std::size_t>(col);
+}
+
+// What to draw again after the cells in a box changed: edges wander, a coast glows and little pictures reach over.
+constexpr int kRedraw = 216;
+PaintRect redraw(const WorldPaint& m, int c0, int r0, int c1, int r1) {
+    if (c1 < c0 || r1 < r0) return {};
+    const int x0 = std::max(0, c0 * kPaintCell - kRedraw), y0 = std::max(0, r0 * kPaintCell - kRedraw);
+    const int x1 = std::min(m.width, (c1 + 1) * kPaintCell + kRedraw),
+              y1 = std::min(m.height, (r1 + 1) * kPaintCell + kRedraw);
+    return {x0, y0, x1 - x0, y1 - y0};
+}
+
+// Calls `dab` with every cell within `radius` pixels of a spot and how far it is from it (0 to 1).
+PaintRect eachCell(WorldPaint& m, double x, double y, double radius, const std::function<void(int, int, double)>& dab) {
+    radius = std::max(1.0, radius);
+    const auto cell = [](double v) { return static_cast<int>(std::floor(v / kPaintCell)); };
+    const int c0 = std::max(0, cell(x - radius)), c1 = std::min(m.cols - 1, cell(x + radius));
+    const int r0 = std::max(0, cell(y - radius)), r1 = std::min(m.rows - 1, cell(y + radius));
+    for (int r = r0; r <= r1; ++r)
+        for (int c = c0; c <= c1; ++c) {
+            const double d = std::hypot((c + 0.5) * kPaintCell - x, (r + 0.5) * kPaintCell - y) / radius;
+            if (d < 1) dab(c, r, d);
+        }
+    return redraw(m, c0, r0, c1, r1);
+}
+
+// The terrains a varied brush mixes in, from two noises (0..1): patches of the first, fewer of the second.
+Ground companion(Ground ground, float first, float second) {
+    static constexpr std::array<std::pair<Ground, Ground>, kGroundCount> kWith = {{
+        {Ground::Forest, Ground::Hills},     // grass
+        {Ground::Grass, Ground::Hills},      // forest
+        {Ground::Swamp, Ground::Grass},      // jungle
+        {Ground::Grass, Ground::Hills},      // savanna
+        {Ground::Grass, Ground::Forest},     // farmland
+        {Ground::Grass, Ground::Forest},     // swamp
+        {Ground::Grass, Ground::Rock},       // hills
+        {Ground::Hills, Ground::Snow},       // rock
+        {Ground::Badlands, Ground::Savanna}, // desert
+        {Ground::Desert, Ground::Rock},      // badlands
+        {Ground::Snow, Ground::Rock},        // tundra
+        {Ground::Tundra, Ground::Ice},       // snow
+        {Ground::Snow, Ground::Snow},        // ice
+        {Ground::Rock, Ground::Wasteland},   // volcanic
+        {Ground::Badlands, Ground::Rock},    // wasteland
+    }};
+    const auto& with = kWith[static_cast<std::size_t>(ground)];
+    return first < 0.33f ? with.first : second < 0.22f ? with.second : ground;
+}
+
+constexpr int kBlock = 32; // cells a side of an undo block
+
+} // namespace
+
+const GroundInfo& groundInfo(Ground ground) { return kGrounds[static_cast<std::size_t>(ground)]; }
+
+PaintRect PaintRect::joined(const PaintRect& o) const {
+    if (empty()) return o;
+    if (o.empty()) return *this;
+    const int x0 = std::min(x, o.x), y0 = std::min(y, o.y);
+    return {x0, y0, std::max(x + w, o.x + o.w) - x0, std::max(y + h, o.y + o.h) - y0};
+}
+
+WorldPaint newWorldPaint(int width, int height, std::uint32_t seed) {
+    WorldPaint m;
+    m.width = std::clamp(width, 64, 8192);
+    m.height = std::clamp(height, 64, 8192);
+    m.seed = seed;
+    m.cols = (m.width + kPaintCell - 1) / kPaintCell;
+    m.rows = (m.height + kPaintCell - 1) / kPaintCell;
+    m.land.assign(static_cast<std::size_t>(m.cols) * static_cast<std::size_t>(m.rows), 0);
+    return m;
+}
+
+PaintRect paintLand(WorldPaint& map, double x, double y, double radius, bool sea) {
+    return eachCell(map, x, y, radius, [&](int c, int r, double d) {
+        // 128, the coast, is near the brush's edge; the rest of the fade lets a rough coast wander.
+        const auto v = static_cast<std::uint8_t>(std::clamp((1 - d) * 1280.0, 0.0, 255.0));
+        std::uint8_t& at = map.land[cellAt(map, c, r)];
+        at = sea ? std::min(at, static_cast<std::uint8_t>(255 - v)) : std::max(at, v);
+    });
+}
+
+PaintRect fillLand(WorldPaint& map, const std::vector<std::pair<double, double>>& outline, bool sea) {
+    if (outline.size() < 3) return {};
+    int c0 = map.cols, c1 = -1, r0 = map.rows, r1 = -1;
+    std::vector<double> cuts;
+    for (int r = 0; r < map.rows; ++r) {
+        const double y = (r + 0.5) * kPaintCell;
+        cuts.clear();
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            const auto& a = outline[i];
+            const auto& b = outline[(i + 1) % outline.size()];
+            if ((a.second <= y) != (b.second <= y))
+                cuts.push_back(a.first + (y - a.second) / (b.second - a.second) * (b.first - a.first));
+        }
+        std::sort(cuts.begin(), cuts.end());
+        for (std::size_t i = 0; i + 1 < cuts.size(); i += 2) {
+            const double from = std::clamp(cuts[i] / kPaintCell - 0.5, 0.0, static_cast<double>(map.cols));
+            const double to = std::clamp(cuts[i + 1] / kPaintCell - 0.5, -1.0, static_cast<double>(map.cols - 1));
+            for (int c = static_cast<int>(std::ceil(from)); c <= static_cast<int>(std::floor(to)); ++c) {
+                map.land[cellAt(map, c, r)] = sea ? 0 : 255;
+                c0 = std::min(c0, c);
+                c1 = std::max(c1, c);
+                r0 = std::min(r0, r);
+                r1 = std::max(r1, r);
+            }
+        }
+    }
+    return redraw(map, c0, r0, c1, r1);
+}
+
+PaintRect paintGround(WorldPaint& map, double x, double y, Ground ground, const PaintBrush& brush) {
+    const double soft = std::clamp(brush.softness, 0.0, 1.0);
+    return eachCell(map, x, y, brush.radius, [&](int c, int r, double d) {
+        double a = std::clamp(brush.strength, 0.0, 1.0);
+        if (soft > 0 && d > 1 - soft) a *= 1 - (d - (1 - soft)) / soft;
+        Ground lay = ground;
+        if (brush.vary) {
+            const auto cx = static_cast<float>(c), cy = static_cast<float>(r);
+            const auto roll = [&](std::uint32_t salt) {
+                return std::clamp((fbm(map.seed + salt, cx / 20, cy / 20) - 0.2f) / 0.6f, 0.0f, 1.0f);
+            };
+            lay = companion(ground, roll(101), roll(111));
+        }
+        const std::size_t i = cellAt(map, c, r);
+        for (int g = 0; g < kGroundCount; ++g) { // grass is what's left, so it has no layer of its own
+            auto& cover = map.covers[static_cast<std::size_t>(g)];
+            if (g == 0) continue;
+            if (static_cast<Ground>(g) == lay) {
+                if (cover.empty()) cover.assign(map.land.size(), 0);
+                cover[i] = static_cast<std::uint8_t>(std::min(255.0, std::ceil(cover[i] + (255 - cover[i]) * a)));
+            } else if (!cover.empty()) {
+                cover[i] = static_cast<std::uint8_t>(cover[i] * (1 - a));
+            }
+        }
+    });
+}
+
+void PaintUndo::begin(const WorldPaint& map) { start_ = map; }
+
+bool PaintUndo::end(const WorldPaint& map) {
+    Stroke stroke;
+    const std::vector<std::uint8_t> none(map.land.size(), 0);
+    for (int layer = -1; layer < kGroundCount; ++layer) {
+        const auto& was = layer < 0 ? start_.land : start_.covers[static_cast<std::size_t>(layer)];
+        const auto& is = layer < 0 ? map.land : map.covers[static_cast<std::size_t>(layer)];
+        if (was == is || start_.land.size() != map.land.size()) continue;
+        const auto& before = was.empty() ? none : was;
+        const auto& after = is.empty() ? none : is;
+        for (int r = 0; r < map.rows; r += kBlock)
+            for (int c = 0; c < map.cols; c += kBlock) {
+                Block b{layer, c, r, {}, {}};
+                const int w = std::min(kBlock, map.cols - c), h = std::min(kBlock, map.rows - r);
+                for (int y = r; y < r + h; ++y) {
+                    const auto from = static_cast<std::ptrdiff_t>(cellAt(map, c, y));
+                    b.before.insert(b.before.end(), before.begin() + from, before.begin() + from + w);
+                    b.after.insert(b.after.end(), after.begin() + from, after.begin() + from + w);
+                }
+                if (b.before != b.after) stroke.push_back(std::move(b));
+            }
+    }
+    start_ = {};
+    if (stroke.empty()) return false;
+    for (const auto& s : undone_) bytes_ -= sizeOf(s);
+    undone_.clear();
+    bytes_ += sizeOf(stroke);
+    done_.push_back(std::move(stroke));
+    while (bytes_ > kMaxBytes && done_.size() > 1) {
+        bytes_ -= sizeOf(done_.front());
+        done_.erase(done_.begin());
+    }
+    return true;
+}
+
+std::size_t PaintUndo::sizeOf(const Stroke& stroke) {
+    std::size_t n = 0;
+    for (const auto& b : stroke) n += b.before.size() + b.after.size() + sizeof(Block);
+    return n;
+}
+
+PaintRect PaintUndo::apply(WorldPaint& map, const Stroke& stroke, bool after) {
+    PaintRect out;
+    for (const auto& b : stroke) {
+        auto& data = b.layer < 0 ? map.land : map.covers[static_cast<std::size_t>(b.layer)];
+        if (data.empty()) data.assign(map.land.size(), 0);
+        const auto& from = after ? b.after : b.before;
+        const int w = std::min(kBlock, map.cols - b.col), h = std::min(kBlock, map.rows - b.row);
+        for (int y = 0; y < h; ++y)
+            std::copy_n(from.begin() + static_cast<std::ptrdiff_t>(y) * w, w,
+                        data.begin() + static_cast<std::ptrdiff_t>(cellAt(map, b.col, b.row + y)));
+        out = out.joined(redraw(map, b.col, b.row, b.col + w - 1, b.row + h - 1));
+    }
+    return out;
+}
+
+PaintRect PaintUndo::undo(WorldPaint& map) {
+    if (done_.empty()) return {};
+    const PaintRect out = apply(map, done_.back(), false);
+    undone_.push_back(std::move(done_.back()));
+    done_.pop_back();
+    return out;
+}
+
+PaintRect PaintUndo::redo(WorldPaint& map) {
+    if (undone_.empty()) return {};
+    const PaintRect out = apply(map, undone_.back(), true);
+    done_.push_back(std::move(undone_.back()));
+    undone_.pop_back();
+    return out;
+}
+
+std::vector<std::uint8_t> drawWorldPaint(const WorldPaint& map, PaintRect piece, int threads) {
+    const int x0 = std::clamp(piece.x, 0, map.width), y0 = std::clamp(piece.y, 0, map.height);
+    piece = {x0, y0, std::clamp(piece.x + piece.w, x0, map.width) - x0,
+             std::clamp(piece.y + piece.h, y0, map.height) - y0};
+    if (piece.empty()) return {};
+    if (threads <= 0) threads = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+    // Bands of whole cells, so each thread draws its own rows.
+    const int bands = std::clamp(piece.h / 64, 1, threads);
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(piece.w) * static_cast<std::size_t>(piece.h) * 4);
+    const auto band = [&](int i) {
+        const int from = piece.h * i / bands, to = piece.h * (i + 1) / bands;
+        const Canvas c = Piece(map, {piece.x, piece.y + from, piece.w, to - from}).draw();
+        std::copy(c.px.begin(), c.px.end(),
+                  out.begin() + static_cast<std::ptrdiff_t>(from) * static_cast<std::ptrdiff_t>(piece.w) * 4);
+    };
+    std::vector<std::thread> workers;
+    for (int i = 1; i < bands; ++i) workers.emplace_back(band, i);
+    band(0);
+    for (auto& w : workers) w.join();
+    return out;
+}
+
+} // namespace dnd
