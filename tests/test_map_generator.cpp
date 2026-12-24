@@ -88,7 +88,9 @@ TEST(map_generator_every_type) {
                 // Every room's number sits on an open cell reached from room 1.
                 const auto [sx, sy] = labelCell(m.rooms[0]);
                 CHECK(m.tile(sx, sy) != dnd::kRock);
-                const auto all = reached(m, sx, sy);
+                auto all = reached(m, sx, sy);
+                for (const auto& r : m.rooms) // up the stairs
+                    if (r.name == "Upstairs hallway") all.merge(reached(m, labelCell(r).first, labelCell(r).second));
                 for (std::size_t i = 0; i < m.rooms.size(); ++i) {
                     const bool ok = all.count(labelCell(m.rooms[i])) > 0;
                     if (!ok) std::printf("  unreached room %zu in %s\n", i + 1, what.c_str());
@@ -104,6 +106,36 @@ TEST(map_generator_every_type) {
                 CHECK(back && dnd::generatedMapJson(*back) == dnd::generatedMapJson(m) &&
                       back->walls.size() == m.walls.size());
             }
+}
+
+TEST(map_generator_taverns) {
+    std::set<std::string> variants;
+    for (const int side : {10, 14, 20, 35, 50, 100})
+        for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+            dnd::GenOptions o;
+            o.type = dnd::MapType::Tavern;
+            o.seed = seed;
+            o.width = o.height = side;
+            o.rooms = side < 20 ? 3 : side < 35 ? 6 : side < 50 ? 12 : 20;
+            const auto m = dnd::generateMap(o);
+            variants.insert(m.variant);
+            const auto count = [&](const char* kind) {
+                return std::count_if(m.props.begin(), m.props.end(), [&](const auto& p) { return p.kind == kind; });
+            };
+            // The common room is the biggest by far, with its bar.
+            CHECK(m.rooms[0].name == "Common room" && count("bar") == 1);
+            for (std::size_t i = 1; i < m.rooms.size(); ++i) {
+                const auto& r = m.rooms[i];
+                CHECK(r.x >= 0 && r.y >= 0 && r.x + r.w <= m.width && r.y + r.h < m.height);
+                CHECK(r.w * r.h * 5 <= m.rooms[0].w * m.rooms[0].h * 4);
+                for (std::size_t k = 0; k < i; ++k) { // none overlap
+                    const auto& q = m.rooms[k];
+                    CHECK(r.x >= q.x + q.w || q.x >= r.x + r.w || r.y >= q.y + q.h || q.y >= r.y + r.h);
+                }
+            }
+            CHECK(count("stairs") == (m.variant == "two-floor inn" ? 2 : 0));
+        }
+    CHECK((variants == std::set<std::string>{"inn", "taproom", "two-floor inn"}));
 }
 
 TEST(map_generator_same_seed_same_map) {

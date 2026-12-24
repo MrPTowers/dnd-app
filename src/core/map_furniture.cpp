@@ -28,6 +28,7 @@ const std::vector<FurnitureKind> kKinds = {
     {"chest", "Chest", 1, 1, true, false, false},
     {"throne", "Throne", 1, 1, true, false, false},
     {"candelabra", "Candelabra", 1, 1, false, false, false},
+    {"stairs", "Stairs", 1, 2, false, false, false},
     // Kitchens, stores, cellars.
     {"oven", "Oven", 2, 1, true, true, false},
     {"cauldron", "Cauldron", 1, 1, true, false, false},
@@ -287,6 +288,17 @@ const std::map<std::string, Draw>& drawings() {
                  p.disc(u, v, p.lw * 0.07, p.ink ? kPen : 0xf3ead0);
                  if (!p.ink) p.disc(u, v, p.lw * 0.14, 0xffc860, 0.35);
              }
+         }},
+        {"stairs", // up towards the top, each step a little shorter
+         [](const Painter& p, std::uint32_t) {
+             p.body(p.lw * 0.05, 0, p.lw * 0.95, p.lh, kWood);
+             for (int k = 1; k < 8; ++k) {
+                 const double v = p.lh * k / 8;
+                 p.line(p.lw * 0.05, v, p.lw * 0.95, v, p.pen, p.detail(kDarkWood));
+             }
+             p.line(p.lw / 2, p.lh * 0.88, p.lw / 2, p.lh * 0.14, p.pen, p.detail(kDarkWood)); // an arrow up
+             p.line(p.lw * 0.32, p.lh * 0.26, p.lw / 2, p.lh * 0.12, p.pen, p.detail(kDarkWood));
+             p.line(p.lw * 0.68, p.lh * 0.26, p.lw / 2, p.lh * 0.12, p.pen, p.detail(kDarkWood));
          }},
         {"oven",
          [](const Painter& p, std::uint32_t) {
