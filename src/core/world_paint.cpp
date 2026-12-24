@@ -1366,6 +1366,7 @@ private:
         }
     };
     static constexpr float kBlockWide = 112, kBlockHigh = 88;
+    static constexpr float kLongest = 1.8f, kNarrowest = 21; // a field's length by its width, and its least width
 
     // Cuts a block in two again and again, until no field is too long to be drawn from its middle.
     static Plots plotsOf(std::uint32_t h) {
@@ -1374,15 +1375,15 @@ private:
         while (todo.count > 0) {
             const Plot p = todo.all[--todo.count];
             const float w = p.x1 - p.x0, t = p.y1 - p.y0, lengthy = std::max(w, t), narrow = std::min(w, t);
-            const bool tooBig = w * w + t * t > 72 * 72;
-            if (!tooBig && (narrow < 30 || rollOf(p.h, 1) > 0.5f)) {
+            // Across its length, and never so that a piece is much longer than it's wide.
+            const float least = std::max(narrow / kLongest, kNarrowest) / lengthy;
+            const bool tooBig = w * w + t * t > 70 * 70;
+            if (!tooBig && (least > 0.5f || rollOf(p.h, 1) > 0.6f)) {
                 out.add(p);
                 continue;
             }
-            // Mostly across its length; sometimes along it, which leaves long strips.
-            const bool strips = lengthy < 68 && rollOf(p.h, 2) < 0.6f;
-            const bool upright = (w > t) != strips; // the cut goes from top to bottom
-            const float at = 0.34f + 0.32f * rollOf(p.h, 3);
+            const bool upright = w > t; // the cut goes from top to bottom
+            const float off = std::min(least, 0.5f), at = off + (1 - 2 * off) * rollOf(p.h, 3);
             Plot a = p, b = p;
             a.h = hashOf(p.h, 1, 5);
             b.h = hashOf(p.h, 2, 5);
@@ -1396,13 +1397,13 @@ private:
         return out;
     }
 
-    // From the straight plan of the blocks to the map: turned, and bent over long stretches.
+    // From the straight plan of the blocks to the map: turned, and bent gently, so no field is stretched.
     static constexpr float kNear = 66; // how far a spot and a field it draws can be apart on the plan
     static constexpr float kPlanCos = 0.940f, kPlanSin = 0.342f;
     Vec fromPlan(float u, float v) const {
         const float x = u * kPlanCos - v * kPlanSin, y = u * kPlanSin + v * kPlanCos;
-        return {x + (noise(m_.seed + 14, u / 120, v / 120) - 0.5f) * 64,
-                y + (noise(m_.seed + 15, u / 120, v / 120) - 0.5f) * 64};
+        return {x + (noise(m_.seed + 14, u / 330, v / 330) - 0.5f) * 64,
+                y + (noise(m_.seed + 15, u / 330, v / 330) - 0.5f) * 64};
     }
 
     struct Field {
@@ -1565,9 +1566,9 @@ private:
                     const Plot& p = plots.all[n];
                     const Vec mid = fromPlan(bx + (p.x0 + p.x1) / 2, by + (p.y0 + p.y1) / 2);
                     if (!drawsFieldAt(k, mid)) continue;
-                    // A lane is left around it, wider in some places.
+                    // A lane is left around it, wider at some corners, so few fields are quite square.
                     const auto lane = [&](int which) {
-                        return 1.2f + 2.6f * rollOf(p.h, which) * rollOf(p.h, which + 9);
+                        return 1.0f + 6.5f * rollOf(p.h, which) * rollOf(p.h, which + 9);
                     };
                     const float x0 = bx + p.x0, y0 = by + p.y0, x1 = bx + p.x1, y1 = by + p.y1;
                     Field f{{fromPlan(x0 + lane(20), y0 + lane(21)), fromPlan(x1 - lane(22), y0 + lane(23)),
