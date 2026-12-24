@@ -1,6 +1,7 @@
 #include "core/world_paint.h"
 #include "test_framework.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
@@ -67,6 +68,9 @@ TEST(world_paint_any_piece_matches_the_whole) {
         auto m = island();
         m.look = look;
         m.coast = dnd::CoastStyle::Ripples;
+        m.blend = 1;
+        dnd::PaintBrush b;
+        dnd::paintGround(m, 300, 330, Ground::Farmland, b);
         const auto whole = dnd::drawWorldPaint(m, {0, 0, m.width, m.height}, 1);
         CHECK(whole == dnd::drawWorldPaint(m, {0, 0, m.width, m.height}, 5));
         for (const dnd::PaintRect r : {dnd::PaintRect{0, 0, 128, 128}, {203, 171, 150, 97}, {511, 350, 129, 130}})
@@ -74,10 +78,65 @@ TEST(world_paint_any_piece_matches_the_whole) {
     }
 }
 
+TEST(world_paint_blends_terrains) {
+    // Two terrains laid side by side with a hard edge. The colors around the border, averaged down the map.
+    auto m = dnd::newWorldPaint(640, 640, 6);
+    std::fill(m.land.begin(), m.land.end(), static_cast<std::uint8_t>(255));
+    for (const Ground g : {Ground::Desert, Ground::Snow}) {
+        auto& cover = m.covers[static_cast<std::size_t>(g)];
+        cover.assign(m.land.size(), 0);
+        for (int y = 0; y < m.rows; ++y)
+            for (int x = 0; x < m.cols; ++x)
+                if ((x < m.cols / 2) == (g == Ground::Desert))
+                    cover[static_cast<std::size_t>(y) * static_cast<std::size_t>(m.cols) +
+                          static_cast<std::size_t>(x)] = 255;
+    }
+    // The largest change of blue between two strips 10 pixels wide, as a part of the change from end to end.
+    const auto step = [&](double blend) {
+        m.blend = blend;
+        const auto px = dnd::drawWorldPaint(m, {0, 0, m.width, m.height});
+        std::vector<double> blue(64, 0);
+        for (std::size_t y = 0; y < 640; ++y)
+            for (std::size_t x = 0; x < 640; ++x) blue[x / 10] += px[(y * 640 + x) * 4 + 2] / 6400.0;
+        double most = 0;
+        for (std::size_t i = 10; i < 54; ++i) most = std::max(most, blue[i] - blue[i - 1]);
+        CHECK(blue[60] - blue[3] > 60); // each is itself away from the border
+        return most / (blue[60] - blue[3]);
+    };
+    const double sharp = step(0), usual = step(0.75), wide = step(1);
+    CHECK(usual < sharp * 0.8);
+    CHECK(wide <= usual);
+    CHECK(wide < 0.2);
+}
+
+TEST(world_paint_small_dabs_still_show) {
+    // With the usual blending, a small dab isn't lost in what's around it.
+    auto m = dnd::newWorldPaint(400, 400, 8);
+    std::fill(m.land.begin(), m.land.end(), static_cast<std::uint8_t>(255));
+    const auto blue = [&] {
+        const auto px = dnd::drawWorldPaint(m, {190, 190, 20, 20});
+        double sum = 0;
+        for (std::size_t i = 2; i < px.size(); i += 4) sum += px[i] / 400.0;
+        return sum;
+    };
+    const double grass = blue();
+    dnd::PaintBrush b;
+    b.softness = 0.5;
+    b.radius = 300;
+    auto all = m;
+    dnd::paintGround(all, 200, 200, Ground::Snow, b);
+    b.radius = 45;
+    dnd::paintGround(m, 200, 200, Ground::Snow, b);
+    const double dab = blue();
+    m = all;
+    CHECK(dab - grass > 0.6 * (blue() - grass));
+}
+
 TEST(world_paint_redraws_all_that_changed) {
     // Drawing only what a dab returns gives the same picture as drawing it all.
     auto m = dnd::newWorldPaint(1400, 1000, 4);
     m.rough = 1;
+    m.blend = 1;
     dnd::paintLand(m, 700, 500, 330);
     const auto check = [&](const auto& change) {
         const auto before = dnd::drawWorldPaint(m, {0, 0, m.width, m.height});
