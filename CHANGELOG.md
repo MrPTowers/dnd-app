@@ -2,6 +2,10 @@
 
 Each finished roadmap issue bumps the patch version; each finished epic bumps the minor version and is released.
 
+## 1.0.5 - 2026-12-24
+
+- The weather summary names the rain again (#533). In some builds it said "no rain" even in a thunderstorm, unless it was cold enough for snow. The effects listed with it were right.
+
 ## 1.0.4 - 2026-12-24
 
 - Generated castles are redesigned (#532). The keep is built round a great hall, with the throne on a dais, a carpet down to the doors and long tables. A kitchen, the lord's chamber, a chapel and an armory open off it, and bigger castles add a library, barracks, a treasury and more.

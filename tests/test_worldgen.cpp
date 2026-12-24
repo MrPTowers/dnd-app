@@ -62,6 +62,16 @@ TEST(worldgen_weather) {
     storm.precipitation = 3;
     CHECK(storm.summary() == "Mild, gale, thunderstorm");
     CHECK(storm.effects().size() >= 3);
+    // Every level of rain and snow is named.
+    const char* rain[] = {"no rain", "light rain", "heavy rain", "thunderstorm"};
+    const char* snow[] = {"no snow", "light snow", "heavy snow", "blizzard"};
+    for (int level = 0; level <= 3; ++level) {
+        dnd::Weather day;
+        day.precipitation = level;
+        CHECK(day.summary() == std::string("Mild, light wind, ") + rain[level]);
+        day.temperature = 1;
+        CHECK(day.summary() == std::string("Cold, light wind, ") + snow[level]);
+    }
     dnd::Weather calm;
     CHECK(calm.effects().size() == 1);
     // Monsoon is wetter than summer in the tropics.
