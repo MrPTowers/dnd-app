@@ -123,10 +123,10 @@ Rgb paintedGround(Ground ground, std::uint32_t seed, float x, float y) {
     };
     switch (ground) {
     case Ground::Grass: return lit(base(0x6f8f45, 0x8fab58, 0.10f), 1 + relief(seed + 13, x / 40, y / 40, 0.2f) * 0.5f);
-    case Ground::Forest: return base(0x31471f, 0x42592a, 0.22f);
-    case Ground::PineForest: return base(0x2c4224, 0x3a5229, 0.22f);
-    case Ground::MixedWoods: return base(0x2f4522, 0x3e552a, 0.22f);
-    case Ground::Jungle: return base(0x2c5a30, 0x3d7038, 0.18f);
+    case Ground::Forest: return base(0x55702f, 0x68853c, 0.16f);
+    case Ground::PineForest: return base(0x4c6634, 0x5d773f, 0.16f);
+    case Ground::MixedWoods: return base(0x506b32, 0x627e3d, 0.16f);
+    case Ground::Jungle: return base(0x456b2f, 0x568038, 0.18f);
     case Ground::Savanna: return base(0xb59f55, 0xcdb768, 0.14f);
     case Ground::Farmland: {
         const float wx = x + 14 * noise(seed + 14, x / 50, y / 50), wy = y + 14 * noise(seed + 15, x / 50, y / 50);
@@ -253,9 +253,9 @@ public:
     }
 
 private:
-    static constexpr int kPad = 40;       // cells
+    static constexpr int kPad = 44;       // cells
     static constexpr int kSpread = 8;     // cells, three times over
-    static constexpr int kMarkReach = 34; // pixels a little picture can reach from its middle
+    static constexpr int kMarkReach = 40; // pixels a little picture can reach from its middle
 
     // The data at a spot in cells, smoothly between its values.
     static float sample(const std::vector<std::uint8_t>& data, int cols, int rows, float cx, float cy) {
@@ -553,10 +553,10 @@ private:
     static std::pair<float, float> spacing(Ground ground, bool ink) {
         switch (ground) {
         case Ground::Grass: return ink ? std::pair{58.0f, 0.55f} : std::pair{26.0f, 0.5f};
-        case Ground::Forest: return ink ? std::pair{21.0f, 1.0f} : std::pair{9.5f, 1.0f};
-        case Ground::PineForest: return ink ? std::pair{15.0f, 1.0f} : std::pair{10.0f, 1.0f};
-        case Ground::MixedWoods: return ink ? std::pair{17.0f, 1.0f} : std::pair{10.5f, 1.0f};
-        case Ground::Jungle: return ink ? std::pair{17.0f, 1.0f} : std::pair{11.0f, 1.0f};
+        case Ground::Forest: return ink ? std::pair{21.0f, 1.0f} : std::pair{13.0f, 1.0f};
+        case Ground::PineForest: return ink ? std::pair{15.0f, 1.0f} : std::pair{13.0f, 1.0f};
+        case Ground::MixedWoods: return ink ? std::pair{17.0f, 1.0f} : std::pair{13.0f, 1.0f};
+        case Ground::Jungle: return ink ? std::pair{17.0f, 1.0f} : std::pair{12.0f, 1.0f};
         case Ground::Savanna: return ink ? std::pair{44.0f, 0.75f} : std::pair{38.0f, 0.6f};
         case Ground::Swamp: return ink ? std::pair{30.0f, 0.8f} : std::pair{20.0f, 0.6f};
         case Ground::Hills: return ink ? std::pair{36.0f, 0.9f} : std::pair{34.0f, 0.9f};
@@ -664,180 +664,204 @@ private:
         for (int y = ay; y < by; ++y)
             for (int x = ax; x < bx; ++x) {
                 const auto [a, light] = look(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
-                if (a > 0) c.blend(x - r_.x, y - r_.y, shade(color, std::clamp(light, 0.35f, 1.55f)), a);
+                if (a > 0) c.blend(x - r_.x, y - r_.y, shade(color, std::clamp(light, 0.28f, 1.5f)), a);
             }
     }
 
-    // A leafy crown from above: `ragged` is how uneven its outline is, `leaves` the size of its clumps.
-    void crown(Canvas& c, float x, float y, float rx, float ry, std::uint32_t leaf, std::uint32_t h, float ragged,
-               float leaves) const {
-        shaded(c, x - rx * 1.4f, y - ry * 1.4f, x + rx * 1.4f, y + ry * 1.4f, leaf, [&](float px, float py) {
-            const float dx = (px - x) / rx, dy = (py - y) / ry, d = std::sqrt(dx * dx + dy * dy) + 0.001f;
-            const float edge = 1 - ragged * 0.5f + ragged * noise(h, 7 + dx / d * 1.9f, 7 + dy / d * 1.9f);
-            const float a = std::clamp((edge - d) * std::min(rx, ry) + 0.5f, 0.0f, 1.0f);
+    // How painted trees are drawn: standing up, seen from the side, with a thin dark edge around each shape, lit from
+    // the top left. They stand on (x, y).
+    static constexpr float kEdgeLight = 0.36f;
+    void footShadow(Canvas& c, float x, float y, float w) const {
+        oval(c, x + w * 0.55f, y + 0.4f, w * 1.25f, std::max(1.8f, w * 0.38f), 0x1c2410, 0.5f, true);
+    }
+    void trunk(Canvas& c, float x, float y, float height, float width) const {
+        line(c, x, y, x, y - height, width + 1.5f, 0x2c2114, 0.95f);
+        line(c, x - 0.3f, y - 0.3f, x - 0.3f, y - height, width, 0x7a5c3a, 1);
+    }
+
+    // A mass of leaves around (x, y). `egg`: how much narrower its top is. `ragged`: how uneven its edge.
+    void foliage(Canvas& c, float x, float y, float rx, float ry, std::uint32_t leaf, std::uint32_t h, float ragged,
+                 float egg = 0) const {
+        shaded(c, x - rx * 1.4f, y - ry * 1.35f, x + rx * 1.4f, y + ry * 1.35f, leaf, [&](float px, float py) {
+            const float dy = (py - y) / ry;
+            const float dx = (px - x) / rx / std::max(0.4f, 1 + egg * 0.4f * std::min(dy, 0.6f));
+            const float d = std::sqrt(dx * dx + dy * dy) + 0.001f, ax = dx / d, ay = dy / d;
+            const float edge = 0.98f + ragged * (noise(h, 9 + ax * 1.7f, 9 + ay * 1.7f) - 0.5f) +
+                               0.2f * (noise(h + 1, 9 + ax * 4.2f, 9 + ay * 4.2f) - 0.5f);
+            const float inside = (edge - d) * std::min(rx, ry); // pixels from the edge
+            const float a = std::clamp(inside + 0.5f, 0.0f, 1.0f);
             if (a <= 0) return std::pair{0.0f, 0.0f};
-            const float toLight = -(dx * 0.62f + dy * 0.78f) / edge;
-            const float clump = noise(h + 3, px / leaves, py / leaves) - 0.5f;
-            return std::pair{a, 0.92f + 0.32f * toLight + 0.42f * clump - 0.2f * ramp(0.6f, 1, d / edge)};
+            // Tufts of leaves, each with a lit top and a dark foot.
+            const Cells tuft = cells(h + 3, px / 4.4f, py / 3.8f),
+                        over = cells(h + 3, (px - 0.6f) / 4.4f, (py - 1.2f) / 3.8f);
+            const float crease = 1 - ramp(0.04f, 0.3f, tuft.edge), foot = tuft.id != over.id ? 0.13f : 0.0f;
+            const float side = dx * 0.72f + dy * 0.62f; // away from the light
+            const float light = 1.06f - 0.34f * side - 0.28f * ramp(0.15f, 0.9f, side) - 0.12f * crease + foot +
+                                0.12f * (unitOf(tuft.id >> 6) - 0.5f);
+            return std::pair{a, kEdgeLight + (light - kEdgeLight) * ramp(0.5f, 1.7f, inside)};
         });
     }
 
-    // A tree of some leafy kind, no two alike.
-    void leafyTree(Canvas& c, const Mark& k, float scale) const {
-        const float kind = rollOf(k.h, 1), a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y;
-        // A stretch has a color of its own, a tree strays from it, and some are of another sort.
-        const float patch = fbm(m_.seed + 38, x / 70, y / 70) + (rollOf(k.h, 4) - 0.5f) * 0.45f;
-        Rgb tone = mix(rgb(0x3a6533), rgb(0x6f8a3d), ramp(0.2f, 0.9f, patch));
-        const float sort = rollOf(k.h, 5);
-        if (sort < 0.05f)
-            tone = mix(tone, rgb(0xa79a45), 0.4f); // yellowing
-        else if (sort < 0.09f)
-            tone = mix(tone, rgb(0x6f9a86), 0.3f); // silvery
-        else if (sort < 0.097f)
-            tone = mix(tone, rgb(0xa8683a), 0.5f); // russet
-        else if (sort < 0.30f)
-            tone = lit(tone, 0.76f); // deep green
-        const std::uint32_t leaf = packed(lit(tone, 0.84f + 0.34f * rollOf(k.h, 6)));
-        const float r = (5.0f + 4.8f * a * a) * scale * k.size;
-        const auto shadow = [&](float w, float h) {
-            oval(c, x + w * 0.45f, y + h * 0.6f, w * 1.15f, h * 0.95f, 0x101a0a, 0.42f, true);
-        };
-        if (kind < 0.13f) { // an old one: several boughs around a middle
-            const float R = r * 0.62f + 3.4f * scale * k.size;
-            shadow(R * 1.5f, R * 1.4f);
-            const int boughs = 4 + static_cast<int>(b * 2.99f);
-            for (int i = 0; i < boughs; ++i) {
-                const float turn = 6.28318f * (static_cast<float>(i) + b) / static_cast<float>(boughs) - 1.2f;
-                const float s = 0.62f + 0.3f * rollOf(k.h, 20 + i);
-                crown(c, x + std::cos(turn) * R * 0.75f, y + std::sin(turn) * R * 0.65f, R * s, R * s * 0.95f,
-                      shade(leaf, 0.98 - 0.16 * std::sin(turn + 0.7)), k.h + static_cast<std::uint32_t>(i) * 7, 0.5f,
-                      2.6f);
-            }
-            crown(c, x - R * 0.12f, y - R * 0.18f, R * 0.72f, R * 0.66f, shade(leaf, 1.12), k.h + 91, 0.5f, 2.6f);
-        } else if (kind < 0.30f) { // tall and narrow, its trunk showing
-            const float w = r * 0.72f, h = r * (1.25f + 0.5f * b);
-            oval(c, x + w * 0.9f, y + h * 0.75f, w * 1.4f, w * 0.7f, 0x101a0a, 0.42f, true);
-            line(c, x, y + h * 0.6f, x, y + h + 1.5f, 1.5f, 0x4a3722, 0.9f);
-            crown(c, x, y, w, h, leaf, k.h, 0.35f, 2.1f);
-        } else if (kind < 0.46f) { // wide and flat
-            const float w = r * (1.2f + 0.3f * b), h = r * 0.78f;
-            shadow(w, h * 1.2f);
-            crown(c, x, y, w, h, leaf, k.h, 0.6f, 3.1f);
-        } else if (kind < 0.62f) { // two grown together
-            shadow(r * 1.1f, r);
-            const float turn = b * 3.14159f, ox = std::cos(turn) * r * 0.55f, oy = std::sin(turn) * r * 0.45f;
-            crown(c, x - ox, y - oy, r * 0.8f, r * 0.75f, shade(leaf, 0.9), k.h, 0.55f, 2.4f);
-            crown(c, x + ox, y + oy, r * 0.68f, r * 0.66f, shade(leaf, 1.08), k.h + 5, 0.55f, 2.4f);
-        } else if (kind < 0.70f) { // young ones
-            for (int i = 0; i < 2 + (b > 0.5f ? 1 : 0); ++i) {
-                const float ox = (rollOf(k.h, 30 + i) - 0.5f) * 9, oy = (rollOf(k.h, 40 + i) - 0.5f) * 7;
-                const float s = (2.0f + 1.4f * rollOf(k.h, 50 + i)) * k.size;
-                oval(c, x + ox + s * 0.5f, y + oy + s * 0.6f, s * 1.1f, s, 0x101a0a, 0.35f, true);
-                crown(c, x + ox, y + oy, s, s, shade(leaf, 0.95 + 0.25 * rollOf(k.h, 60 + i)), k.h + 11, 0.4f, 1.8f);
-            }
-        } else if (kind < 0.71f) { // bare
-            oval(c, x + 2, y + 1, 5, 2, 0x101a0a, 0.35f, true);
-            const float h = 8 + 4 * b;
-            line(c, x, y, x + 0.6f, y - h, 1.4f, 0x6f675a, 0.95f);
-            for (int i = 0; i < 4; ++i) {
-                const float at = 0.35f + 0.17f * static_cast<float>(i), way = i % 2 ? 1.0f : -1.0f;
-                line(c, x + 0.5f * at, y - h * at, x + way * (4.6f - 2.6f * at), y - h * at - 2.6f, 1, 0x6f675a, 0.85f);
-            }
-        } else {
-            shadow(r, r);
-            crown(c, x, y, r, r * (0.85f + 0.2f * b), leaf, k.h, 0.35f + 0.35f * b, 2.0f + 1.3f * rollOf(k.h, 7));
-        }
+    // The greens stay close together, so a wood reads as one; what differs is the trees' shapes and sizes.
+    std::uint32_t leafOf(const Mark& k, std::uint32_t dark, std::uint32_t light, std::uint32_t rare) const {
+        const float patch = fbm(m_.seed + 38, k.x / 80, k.y / 80) + (rollOf(k.h, 4) - 0.5f) * 0.5f;
+        Rgb tone = mix(rgb(dark), rgb(light), ramp(0.2f, 0.85f, patch));
+        if (rollOf(k.h, 5) < 0.05f) tone = mix(tone, rgb(rare), 0.35f);
+        return packed(lit(tone, 0.92f + 0.16f * rollOf(k.h, 6)));
     }
 
-    // Rainforest: crowded crowns of many greens, giants over them and palms between.
-    void jungleTree(Canvas& c, const Mark& k) const {
-        const float kind = rollOf(k.h, 1), a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y;
-        const float patch = fbm(m_.seed + 40, x / 60, y / 60) + (rollOf(k.h, 4) - 0.5f) * 0.6f;
-        Rgb tone = mix(rgb(0x22633a), rgb(0x5f9a3c), ramp(0.25f, 0.85f, patch));
-        if (rollOf(k.h, 5) < 0.10f) tone = mix(tone, rgb(0xb7c04a), 0.5f);
-        const std::uint32_t leaf = packed(lit(tone, 0.8f + 0.4f * rollOf(k.h, 6)));
-        if (kind < 0.22f) { // a palm: fronds from the middle
-            const float r = (6.5f + 3 * a) * k.size;
-            oval(c, x + r * 0.4f, y + r * 0.5f, r, r * 0.8f, 0x0c1a0c, 0.4f, true);
-            const int fronds = 7 + static_cast<int>(b * 2.99f);
-            for (int i = 0; i < fronds; ++i) {
-                const float turn = 6.28318f * (static_cast<float>(i) + b) / static_cast<float>(fronds);
-                const float len = r * (0.8f + 0.3f * rollOf(k.h, 20 + i)), light = 1.12f - 0.3f * std::sin(turn + 0.7f);
-                const float mx = x + std::cos(turn) * len * 0.55f, my = y + std::sin(turn) * len * 0.45f - 1;
-                line(c, x, y, mx, my, 2.4f, shade(leaf, light), 1);
-                line(c, mx, my, x + std::cos(turn) * len, y + std::sin(turn) * len * 0.85f + 1, 1.7f,
-                     shade(leaf, light * 0.92f), 1);
-            }
+    void bush(Canvas& c, float x, float y, float w, std::uint32_t leaf, std::uint32_t h) const {
+        footShadow(c, x, y, w);
+        foliage(c, x, y - w * 0.55f, w, w * 0.68f, leaf, h, 0.35f);
+    }
+
+    void leafyTree(Canvas& c, const Mark& k) const {
+        const float a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y, s = k.size;
+        const std::uint32_t leaf = leafOf(k, 0x4d6a2d, 0x768636, 0xa98f3c);
+        // Bushes stand mostly where the wood ends.
+        float kind = rollOf(k.h, 1) - (s < 0.9f ? 0.35f : 0.12f);
+        if (kind < 0) {
+            bush(c, x, y, (3.6f + 1.8f * a) * s, shade(leaf, 0.92), k.h);
+            if (b > 0.4f) bush(c, x + 5.5f * s, y + 1.6f, (2.8f + 1.4f * b) * s, leaf, k.h + 5);
             return;
         }
-        const float r = (kind < 0.32f ? 9 + 3 * a : 4 + 4 * a) * k.size;
-        oval(c, x + r * 0.45f, y + r * 0.55f, r * 1.15f, r, 0x0c1a0c, 0.45f, true);
-        crown(c, x, y, r * (0.9f + 0.3f * b), r * (1.15f - 0.3f * b), leaf, k.h, 0.4f + 0.3f * b,
-              1.9f + 1.4f * rollOf(k.h, 7));
-        if (kind < 0.32f)
-            crown(c, x - r * 0.2f, y - r * 0.25f, r * 0.55f, r * 0.5f, shade(leaf, 1.18), k.h + 3, 0.5f, 2);
+        kind = rollOf(k.h, 12);
+        if (kind < 0.40f) { // egg-shaped
+            const float rx = (5.6f + 2.0f * a) * s, ry = (7.6f + 3.2f * b) * s, stem = (3.0f + 1.6f * a) * s;
+            footShadow(c, x, y, rx);
+            trunk(c, x, y, stem + 2, 1.7f);
+            foliage(c, x, y - stem - ry * 0.85f, rx, ry, leaf, k.h, 0.22f, 0.8f);
+        } else if (kind < 0.68f) { // round
+            const float rx = (6.4f + 2.4f * a) * s, ry = rx * (0.82f + 0.16f * b), stem = (3.4f + 1.6f * b) * s;
+            footShadow(c, x, y, rx);
+            trunk(c, x, y, stem + 2, 1.9f);
+            foliage(c, x, y - stem - ry * 0.8f, rx, ry, leaf, k.h, 0.32f);
+        } else if (kind < 0.88f) { // an old one: boughs beside and over each other
+            const float r0 = (5.4f + 1.6f * a) * s, stem = (4.2f + 1.6f * b) * s, lean = b < 0.5f ? -1.0f : 1.0f;
+            footShadow(c, x, y, r0 * 1.6f);
+            trunk(c, x, y, stem + 4, 2.6f);
+            const float top = y - stem - r0;
+            foliage(c, x + lean * r0 * 0.85f, top + r0 * 0.15f, r0 * 0.95f, r0 * 0.76f, shade(leaf, 0.93), k.h + 1,
+                    0.32f);
+            foliage(c, x - lean * r0 * 0.9f, top + r0 * 0.3f, r0 * 0.85f, r0 * 0.7f, shade(leaf, 0.97), k.h + 2, 0.32f);
+            foliage(c, x - lean * r0 * 0.1f, top - r0 * 0.4f, r0 * 1.05f, r0 * 0.88f, shade(leaf, 1.05), k.h + 3,
+                    0.32f);
+        } else { // slender
+            const float rx = (3.6f + 1.0f * a) * s, ry = (9.0f + 2.8f * b) * s, stem = 2.6f * s;
+            footShadow(c, x, y, rx);
+            trunk(c, x, y, stem + 2, 1.5f);
+            foliage(c, x, y - stem - ry * 0.9f, rx, ry, shade(leaf, 0.93), k.h, 0.2f, 0.6f);
+        }
     }
 
-    // A conifer seen from a little above, its left side lit: slim, broad, young, sparse or bare.
+    // A conifer: hanging boughs in tiers that widen to the foot.
     void conifer(Canvas& c, const Mark& k) const {
-        const float kind = rollOf(k.h, 1), a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y + 4;
-        const float patch = fbm(m_.seed + 38, x / 70, y / 70) + (rollOf(k.h, 4) - 0.5f) * 0.6f;
-        Rgb tone = mix(rgb(0x2f5a49), rgb(0x59763c), ramp(0.2f, 0.8f, patch));
-        const float sort = rollOf(k.h, 5);
-        if (sort < 0.08f)
-            tone = mix(tone, rgb(0x7fa3a0), 0.35f); // blue spruce
-        else if (sort < 0.11f)
-            tone = mix(tone, rgb(0xa8923f), 0.4f); // larch
-        else if (sort < 0.36f)
-            tone = lit(tone, 0.74f);
-        const std::uint32_t leaf = packed(lit(tone, 0.84f + 0.36f * rollOf(k.h, 6)));
-        float w = 5.0f + 2.0f * a, h = 15 + 7 * b, tiers = 3.2f, gaps = 0.42f;
-        if (kind < 0.18f) { // slim
-            w = 3.8f + 1.4f * a;
-            h = 17 + 9 * b;
-            tiers = 5.2f;
-        } else if (kind < 0.50f) { // broad
-            w = 6.8f + 2.4f * a;
-            h = 15 + 5 * b;
-            tiers = 2.6f;
-        } else if (kind < 0.68f) { // young
-            w = 2.6f + 1.4f * a;
-            h = 6 + 4 * b;
-            tiers = 2.4f;
-        } else if (kind < 0.78f) { // old and sparse
-            h = 19 + 6 * b;
-            tiers = 4.3f;
-            gaps = 0.72f;
-        } else if (kind < 0.79f) { // bare
-            oval(c, x + 2, y, 5, 2, 0x101a0a, 0.35f, true);
-            line(c, x, y, x, y - 13 - 5 * b, 1.3f, 0x6f675a, 0.95f);
-            for (int i = 1; i < 6; ++i) {
-                const float at = y - 2.4f * static_cast<float>(i), out = 4.4f - 0.6f * static_cast<float>(i);
-                line(c, x - out, at + 1, x + out * (0.6f + 0.4f * a), at, 0.9f, 0x6f675a, 0.8f);
-            }
-            return;
+        const float kind = rollOf(k.h, 1), a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y;
+        const std::uint32_t leaf = leafOf(k, 0x3f5b30, 0x5f7239, 0x5b7f74);
+        float w = 6.2f + 1.6f * a, h = 20 + 6 * b, tiers = 4.4f;
+        if (kind < 0.22f) { // slim
+            w = 4.6f + 1.0f * a;
+            h = 21 + 7 * b;
+            tiers = 5.6f;
+        } else if (kind < 0.42f) { // broad
+            w = 8.0f + 1.6f * a;
+            h = 19 + 5 * b;
+            tiers = 3.8f;
+        } else if (kind < 0.60f) { // young
+            w = 4.0f + 1.2f * a;
+            h = 10 + 4 * b;
+            tiers = 2.9f;
         }
         w *= k.size;
         h *= k.size;
-        const float lean = (rollOf(k.h, 8) - 0.5f) * 2.4f, lop = (rollOf(k.h, 9) - 0.5f) * 0.3f,
-                    start = rollOf(k.h, 10);
-        oval(c, x + w * 0.9f, y + 0.5f, w * 1.5f, w * 0.6f, 0x101a0a, 0.42f, true);
-        line(c, x, y - (gaps > 0.6f ? h * 0.8f : 1.0f), x, y + 2, 1.6f, 0x3d2d1c, 0.9f);
-        const float top = y - h;
-        shaded(c, x - w * 1.3f - 2, top - 1, x + w * 1.3f + 2, y + 1, leaf, [&](float px, float py) {
-            const float t = (py - top) / h;
-            if (t < 0 || t > 1) return std::pair{0.0f, 0.0f};
-            const float dx = px - x - lean * (1 - t), side = dx < 0 ? 1 - lop : 1 + lop;
-            const float step = t * tiers + start * 0.6f, tier = step - std::floor(step);
-            const float half = w * side * (0.10f + 0.90f * t) * (1.04f - gaps * (1 - tier)) +
-                               (noise(k.h, py / 1.7f, dx < 0 ? 0.0f : 5.0f) - 0.5f) * 2.0f;
-            const float cover = std::clamp(half - std::abs(dx) + 0.5f, 0.0f, 1.0f);
-            const float light = 1.12f - 0.5f * ramp(-0.4f, 0.5f, dx / w) - 0.3f * ramp(0.35f, 0, tier) +
-                                0.3f * (1 - t) - 0.25f * ramp(0.6f, 1, t) +
-                                0.3f * (noise(k.h + 9, px / 1.8f, py / 1.8f) - 0.5f);
-            return std::pair{cover, light};
+        const float lop = (rollOf(k.h, 9) - 0.5f) * 0.3f, lean = (rollOf(k.h, 8) - 0.5f) * 1.6f;
+        footShadow(c, x, y, w);
+        trunk(c, x, y, 4, 1.7f);
+        const float foot = y - 2.4f * k.size, top = foot - h;
+        // How far inside the tree a spot is, in pixels, and how far down its tier.
+        const auto at = [&](float px, float py) {
+            const float t = (py - top) / h, dx = px - x - lean * (1 - t), out = std::abs(dx) / w;
+            const float step = std::max(0.0f, t * tiers - 0.35f * out), tier = step - std::floor(step);
+            const float grown = (std::floor(step) + 0.35f + 0.65f * tier) / tiers; // each tier starts narrower again
+            const float half = w * (dx < 0 ? 1 - lop : 1 + lop) * std::min(1.06f, grown * 1.04f) +
+                               (noise(k.h, py / 1.5f, dx < 0 ? 0.0f : 5.0f) - 0.5f) * 2.2f;
+            return std::pair{std::min({half - std::abs(dx), (py - top) * 0.6f, foot + 1.6f - 1.4f * (1 - out) - py}),
+                             tier};
+        };
+        shaded(c, x - w * 1.4f - 2, top - 1, x + w * 1.4f + 2, foot + 3, leaf, [&](float px, float py) {
+            const auto [inside, tier] = at(px, py);
+            const float cover = std::clamp(inside + 0.5f, 0.0f, 1.0f);
+            if (cover <= 0) return std::pair{0.0f, 0.0f};
+            const float dx = (px - x) / w,
+                        needles = noise(k.h + 9, (px + std::abs(px - x) * 0.4f) / 1.3f, py / 2.4f) - 0.5f;
+            const float light = 1.12f - 0.34f * ramp(-0.35f, 0.5f, dx) - 0.42f * ramp(0.34f, 0.02f, tier) +
+                                0.34f * needles + 0.14f * ramp(0.5f, 0.9f, tier);
+            return std::pair{cover, kEdgeLight + (light - kEdgeLight) * ramp(0.4f, 1.5f, inside)};
         });
     }
+
+    // A palm: a bent trunk with drooping fronds.
+    void palm(Canvas& c, const Mark& k, std::uint32_t leaf) const {
+        const float a = rollOf(k.h, 2), b = rollOf(k.h, 3), h = (13 + 7 * a) * k.size, r = (7.5f + 2.5f * b) * k.size;
+        const float bend = (b - 0.5f) * 6, x = k.x, y = k.y, tx = x + bend, ty = y - h;
+        footShadow(c, x, y, r * 0.6f);
+        for (int pass = 0; pass < 2; ++pass) { // the dark edge, then the wood
+            const float wide = pass == 0 ? 3.0f : 1.5f;
+            const std::uint32_t color = pass == 0 ? 0x2c2114 : 0x8a6c44;
+            line(c, x, y, x + bend * 0.35f, y - h * 0.55f, wide, color, 1);
+            line(c, x + bend * 0.35f, y - h * 0.55f, tx, ty, wide, color, 1);
+        }
+        for (int pass = 0; pass < 2; ++pass)
+            for (int i = 0; i < 8; ++i) {
+                const float turn = 3.5f + 5.6f * static_cast<float>(i) / 7 + 0.3f * (rollOf(k.h, 20 + i) - 0.5f);
+                const float len = r * (0.85f + 0.3f * rollOf(k.h, 30 + i));
+                const float mx = tx + std::cos(turn) * len * 0.6f, my = ty + std::sin(turn) * len * 0.42f - 1.6f;
+                const float ex = tx + std::cos(turn) * len, ey = my + len * (0.30f + 0.12f * std::abs(std::cos(turn)));
+                const std::uint32_t color = pass == 0 ? shade(leaf, 0.36) : shade(leaf, 1.12 - 0.3 * std::cos(turn));
+                line(c, tx, ty, mx, my, pass == 0 ? 3.8f : 2.2f, color, 1);
+                line(c, mx, my, ex, ey, pass == 0 ? 3.0f : 1.5f, color, 1);
+            }
+    }
+
+    // Rainforest: tall crowns close together, palms and undergrowth between.
+    void jungleTree(Canvas& c, const Mark& k) const {
+        const float kind = rollOf(k.h, 1), a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y, s = k.size;
+        const std::uint32_t leaf = leafOf(k, 0x35682f, 0x6a8f34, 0xb0a83e);
+        if (kind < 0.34f) {
+            palm(c, k, shade(leaf, 1.12));
+        } else if (kind < 0.52f) {
+            bush(c, x, y, (4.2f + 2 * a) * s, leaf, k.h);
+        } else if (kind < 0.72f) { // a giant: a bare stem under a wide, layered top
+            const float rx = (8.5f + 2.5f * a) * s, stem = (11 + 4 * b) * s;
+            footShadow(c, x, y, rx);
+            trunk(c, x, y, stem + 2, 2.2f);
+            foliage(c, x + rx * 0.3f, y - stem - 1, rx * 0.75f, rx * 0.42f, shade(leaf, 0.9), k.h + 1, 0.35f);
+            foliage(c, x - rx * 0.1f, y - stem - rx * 0.4f, rx, rx * 0.52f, shade(leaf, 1.04), k.h + 2, 0.35f);
+        } else {
+            const float rx = (6.4f + 2.2f * a) * s, ry = rx * (0.85f + 0.3f * b), stem = 3.6f * s;
+            footShadow(c, x, y, rx);
+            trunk(c, x, y, stem + 2, 1.9f);
+            foliage(c, x, y - stem - ry * 0.8f, rx, ry, leaf, k.h, 0.4f);
+        }
+    }
+
+    // The savanna's tree: a flat top on a forked stem.
+    void flatTree(Canvas& c, const Mark& k) const {
+        const float a = rollOf(k.h, 2), b = rollOf(k.h, 3), w = (8.5f + 4 * a) * k.size, h = (9 + 4 * b) * k.size;
+        const float x = k.x, y = k.y;
+        const std::uint32_t leaf = leafOf(k, 0x6b7a33, 0x8f9440, 0xb0913c);
+        footShadow(c, x, y, w * 0.9f);
+        for (int pass = 0; pass < 2; ++pass) {
+            const float wide = pass == 0 ? 3.0f : 1.5f;
+            const std::uint32_t color = pass == 0 ? 0x2c2114 : 0x7a5c3a;
+            line(c, x, y, x + 0.5f, y - h * 0.5f, wide, color, 1);
+            line(c, x + 0.5f, y - h * 0.5f, x - w * 0.4f, y - h, wide * 0.8f, color, 1);
+            line(c, x + 0.5f, y - h * 0.5f, x + w * 0.45f, y - h, wide * 0.8f, color, 1);
+        }
+        foliage(c, x + w * 0.3f, y - h, w * 0.68f, w * 0.24f, shade(leaf, 0.93), k.h, 0.3f);
+        foliage(c, x - w * 0.12f, y - h - w * 0.14f, w * 0.9f, w * 0.28f, shade(leaf, 1.04), k.h + 1, 0.3f);
+    }
+
     // Groves of one and of the other, with some of each among them.
     bool isConifer(const Mark& k, float stray) const {
         if (k.ground != Ground::MixedWoods) return k.ground == Ground::PineForest;
@@ -858,17 +882,13 @@ private:
             if (isConifer(k, (rollOf(k.h, 11) - 0.5f) * 0.4f))
                 conifer(c, k);
             else
-                leafyTree(c, k, 1);
+                leafyTree(c, k);
             break;
         case Ground::Jungle: jungleTree(c, k); break;
         case Ground::Savanna:
-            if (v < 0.45f) { // flat-topped, throwing a long shadow
-                const float w = (5.5f + u * 5) * k.size;
-                oval(c, x + w * 0.7f, y + w * 0.5f, w * 1.1f, w * 0.5f, 0x2a2410, 0.4f, true);
-                line(c, x, y - 1, x + w * 0.2f, y + w * 0.55f, 1.5f, 0x5a4426, 0.9f);
-                crown(c, x, y - 1, w, w * 0.55f, shade(u < 0.4f ? 0x7f9444 : 0x97a04c, 0.85 + 0.3 * rollOf(k.h, 6)),
-                      k.h, 0.6f, 2.4f);
-            } else
+            if (v < 0.45f)
+                flatTree(c, k);
+            else
                 for (int i = -1; i <= 1; ++i)
                     line(c, x + static_cast<float>(i) * 2, y, x + static_cast<float>(i) * 3, y - 5, 1, 0x8f7a38, 0.6f);
             break;
