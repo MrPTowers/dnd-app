@@ -118,6 +118,15 @@ add_library(dnd_core STATIC
     src/core/map_key.cpp
     src/core/map_furniture.cpp
     src/core/world_paint.cpp
+    src/core/world_paint_eerie.cpp
+    src/core/world_paint_fey.cpp
+    src/core/world_paint_hazards.cpp
+    src/core/world_paint_land.cpp
+    src/core/world_paint_lowland.cpp
+    src/core/world_paint_piece.cpp
+    src/core/world_paint_sea.cpp
+    src/core/world_paint_shapes.cpp
+    src/core/world_paint_upland.cpp
     src/core/note_templates.cpp
     src/core/battle_map_pdf.cpp
     src/core/pdf.cpp

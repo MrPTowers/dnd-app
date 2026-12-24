@@ -221,10 +221,105 @@ TEST(world_paint_woods_stand_apart) {
             CHECK(std::string(x.key) != y.key && std::string(x.name) != y.name);
         }
     // A terrain that moves changes how everybody's maps look.
-    const std::vector<std::string> order = {"grass", "forest",   "jungle",    "savanna",     "farmland",   "swamp",
-                                            "hills", "rock",     "desert",    "badlands",    "tundra",     "snow",
-                                            "ice",   "volcanic", "wasteland", "pine-forest", "mixed-woods"};
+    const std::vector<std::string> order = {"grass",
+                                            "forest",
+                                            "jungle",
+                                            "savanna",
+                                            "farmland",
+                                            "swamp",
+                                            "hills",
+                                            "rock",
+                                            "desert",
+                                            "badlands",
+                                            "tundra",
+                                            "snow",
+                                            "ice",
+                                            "volcanic",
+                                            "wasteland",
+                                            "pine-forest",
+                                            "mixed-woods",
+                                            "snowy-mountains",
+                                            "snowy-forest",
+                                            "autumn-forest",
+                                            "flower-meadow",
+                                            "beach",
+                                            "mangrove",
+                                            "salt-flats",
+                                            "steppe",
+                                            "enchanted-forest",
+                                            "dead-forest",
+                                            "giant-mushrooms",
+                                            "crystal-fields",
+                                            "open-sea",
+                                            "shallows",
+                                            "deep-ocean",
+                                            "coral-reef",
+                                            "kelp-forest",
+                                            "rocky-shoals",
+                                            "pack-ice",
+                                            "stormy-sea",
+                                            "whirlpools",
+                                            "ship-graveyard",
+                                            "cursed-sea",
+                                            "glowing-sea",
+                                            "boiling-sea"};
+    CHECK(order.size() == dnd::kGroundCount);
     for (std::size_t i = 0; i < order.size(); ++i) CHECK(dnd::groundInfo(static_cast<Ground>(i)).key == order[i]);
+}
+
+TEST(world_paint_sea_and_land_terrains_keep_apart) {
+    auto m = dnd::newWorldPaint(800, 400, 5);
+    dnd::paintLand(m, 200, 200, 190);
+    const auto draw = [&](int x) { return dnd::drawWorldPaint(m, {x, 150, 100, 100}); };
+    const auto land = draw(150), sea = draw(600);
+    dnd::PaintBrush b;
+    b.radius = 90;
+    dnd::paintGround(m, 200, 200, Ground::DeepOcean, b); // each on the other's place: nothing shows
+    dnd::paintGround(m, 650, 200, Ground::Desert, b);
+    CHECK(draw(150) == land && draw(600) == sea);
+    dnd::paintGround(m, 200, 200, Ground::Desert, b); // on its own: it does, and the other stays below it
+    dnd::paintGround(m, 650, 200, Ground::DeepOcean, b);
+    CHECK(draw(150) != land && draw(600) != sea);
+    const auto at = [&](Ground g, std::size_t x) {
+        return m.covers[static_cast<std::size_t>(g)][50 * static_cast<std::size_t>(m.cols) + x / 4];
+    };
+    CHECK(at(Ground::DeepOcean, 200) > 200 && at(Ground::Desert, 650) > 200);
+    b.softness = 0;
+    dnd::paintGround(m, 650, 200, Ground::OpenSea, b); // clears it
+    CHECK(draw(600) == sea && at(Ground::Desert, 650) > 200);
+    // A varied brush stays on its side, and every terrain knows which that is.
+    b.vary = true;
+    for (int g = 0; g < dnd::kGroundCount; ++g) {
+        auto v = dnd::newWorldPaint(400, 400, 3);
+        b.radius = 250;
+        dnd::paintGround(v, 200, 200, static_cast<Ground>(g), b);
+        for (int o = 0; o < dnd::kGroundCount; ++o)
+            if (!v.covers[static_cast<std::size_t>(o)].empty())
+                CHECK(dnd::groundInfo(static_cast<Ground>(o)).sea == dnd::groundInfo(static_cast<Ground>(g)).sea);
+    }
+}
+
+TEST(world_paint_every_terrain_matches_in_pieces) {
+    // All the terrains at once, drawn whole and in pieces.
+    for (const auto look : {dnd::PaintLook::Painted, dnd::PaintLook::Ink}) {
+        auto m = dnd::newWorldPaint(1200, 1120, 11);
+        m.look = look;
+        for (int i = 0; i <= 12; ++i) dnd::paintLand(m, 100 * i, 280, 300);
+        dnd::PaintBrush b;
+        b.radius = 85;
+        int land = 0, sea = 0;
+        for (int g = 0; g < dnd::kGroundCount; ++g) {
+            const bool wet = dnd::groundInfo(static_cast<Ground>(g)).sea;
+            const int n = wet ? sea++ : land++;
+            dnd::paintGround(m, 80 + n % 8 * 148, (wet ? 720 : 90) + n / 8 * 130, static_cast<Ground>(g), b);
+        }
+        const auto whole = dnd::drawWorldPaint(m, {0, 0, m.width, m.height});
+        for (int y = 0; y < m.height; y += 293)
+            for (int x = 0; x < m.width; x += 311) {
+                const dnd::PaintRect r{x, y, std::min(311, m.width - x), std::min(293, m.height - y)};
+                CHECK(dnd::drawWorldPaint(m, r) == crop(whole, m.width, r));
+            }
+    }
 }
 
 TEST(world_paint_undo) {

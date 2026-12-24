@@ -30,12 +30,38 @@ enum class Ground {
     Volcanic,
     Wasteland,
     PineForest,
-    MixedWoods
+    MixedWoods,
+    SnowyMountains,
+    SnowyForest,
+    AutumnForest,
+    FlowerMeadow,
+    Beach,
+    Mangrove,
+    SaltFlats,
+    Steppe,
+    EnchantedForest,
+    DeadForest,
+    GiantMushrooms,
+    CrystalFields,
+    OpenSea,
+    Shallows,
+    DeepOcean,
+    CoralReef,
+    KelpForest,
+    RockyShoals,
+    PackIce,
+    StormySea,
+    Whirlpools,
+    ShipGraveyard,
+    CursedSea,
+    GlowingSea,
+    BoilingSea
 };
-inline constexpr int kGroundCount = 17;
+inline constexpr int kGroundCount = 42;
 struct GroundInfo {
     const char* key; // in the file
     const char* name;
+    bool sea = false; // shows only on the sea; the others show only on land
 };
 const GroundInfo& groundInfo(Ground ground);
 
@@ -59,8 +85,9 @@ struct WorldPaint {
     double blend = 0.75; // how far terrains fade into each other: 0 sharp borders, 1 widest
 
     int cols = 0, rows = 0;
-    std::vector<std::uint8_t> land;                             // 128 and over is land
-    std::array<std::vector<std::uint8_t>, kGroundCount> covers; // empty until it's painted; bare land is grass
+    std::vector<std::uint8_t> land; // 128 and over is land
+    std::array<std::vector<std::uint8_t>, kGroundCount>
+        covers; // empty until it's painted; bare land is grass, bare water open sea
 };
 // All sea. Sizes are kept between 64 and 8192 pixels.
 WorldPaint newWorldPaint(int width, int height, std::uint32_t seed);
@@ -74,6 +101,7 @@ struct PaintBrush {
 // Each returns the part of the picture that has to be drawn again.
 PaintRect paintLand(WorldPaint& map, double x, double y, double radius, bool sea = false);
 PaintRect fillLand(WorldPaint& map, const std::vector<std::pair<double, double>>& outline, bool sea = false);
+// Leaves land terrains alone when it paints a sea terrain, and the other way round.
 PaintRect paintGround(WorldPaint& map, double x, double y, Ground ground, const PaintBrush& brush);
 
 // One stroke's undo: only the blocks of data it changed are kept.
