@@ -4,6 +4,8 @@
 // gives both looks: earthy paint, or sepia for a parchment map.
 
 #include <cstdint>
+#include <functional>
+#include <utility>
 #include <vector>
 
 namespace dnd::stamps {
@@ -54,6 +56,8 @@ public:
     void sheet(const std::vector<Line>& rows, Paint p, bool sharp = false);
     void ink(const Line& along, float width, float taper = 0.6f, std::uint32_t color = 0); // a pen stroke, hidden
                                                                                            // behind solid parts
+    // Heat in what's below: up to 0.4 light falls on it, from there on it glows by itself, 1 the hottest.
+    void glow(std::function<float(V)> heat, std::uint32_t color) { heat_ = std::move(heat), hot_ = color; }
     float chance(int n) const;
 
     struct Picture {
@@ -94,6 +98,8 @@ private:
     float cos_ = 1, sin_ = 0, scale_ = 1;
     std::vector<Tri> tris_;
     std::vector<Stroke> strokes_;
+    std::function<float(V)> heat_;
+    std::uint32_t hot_ = 0;
 };
 
 } // namespace dnd::stamps
