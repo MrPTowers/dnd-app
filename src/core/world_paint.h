@@ -101,6 +101,11 @@ PaintRect fillLand(WorldPaint& map, const std::vector<std::pair<double, double>>
 // Leaves land terrains alone when it paints a sea terrain, and the other way round.
 PaintRect paintGround(WorldPaint& map, double x, double y, Ground ground, const PaintBrush& brush);
 
+// What shows at a place.
+Ground groundAt(const WorldPaint& map, double x, double y);
+// A small picture of a terrain by itself, for a list of them. RGBA.
+std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height);
+
 // One stroke's undo: only the blocks of data it changed are kept.
 class PaintUndo {
 public:

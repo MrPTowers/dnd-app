@@ -128,8 +128,8 @@ int LivePaint::nearest() const {
     double least = 0;
     for (std::size_t i = 0; i < dirty_.size(); ++i) {
         if (!dirty_[i]) continue;
-        const int n = static_cast<int>(i);
-        const double dx = (n % cols_ + 0.5) * kTile - x_, dy = (n / cols_ + 0.5) * kTile - y_, d = dx * dx + dy * dy;
+        const int n = static_cast<int>(i), row = n / cols_, col = n % cols_;
+        const double dx = (col + 0.5) * kTile - x_, dy = (row + 0.5) * kTile - y_, d = dx * dx + dy * dy;
         if (best >= 0 && d >= least) continue;
         best = n;
         least = d;

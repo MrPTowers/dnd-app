@@ -266,6 +266,10 @@ if(DND_BUILD_APP)
         src/ui/encounter_rows.cpp
         src/ui/encounter_panels.cpp
         src/ui/encounter_talespire.cpp
+        src/ui/map_maker_canvas.cpp
+        src/ui/map_maker_page.cpp
+        src/ui/map_maker_panel.cpp
+        src/ui/map_maker_store.cpp
         src/ui/map_route_canvas.cpp
         src/ui/map_route_routes.cpp
         src/ui/map_route_popups.cpp

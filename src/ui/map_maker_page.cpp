@@ -1,0 +1,357 @@
+// The World maps tab of the Maps page (#260): the start screen with every map, the dialogs, and the editor's frame.
+
+#include "core/text.h"
+#include "ui/campaign_store.h"
+#include "ui/map_maker_internal.h"
+#include "ui/shortcuts.h"
+#include "ui/theme.h"
+#include "ui/toast.h"
+#include "ui/tools.h"
+#include "ui/vault_store.h"
+#include "ui/widgets.h"
+
+#include <IconsFontAwesome6.h>
+#include <misc/cpp/imgui_stdlib.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <random>
+
+namespace MyApp {
+
+namespace mm {
+
+namespace {
+
+void drawNewDialog(State& s) {
+    if (s.askNew) {
+        s.askNew = false;
+        s.newName.clear();
+        s.newWide = 0;
+        ImGui::OpenPopup("New world map");
+    }
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 24, 0), ImGuiCond_Appearing);
+    if (!ImGui::BeginPopupModal("New world map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    const Palette& p = palette();
+    ImGui::TextUnformatted("Name");
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
+    const bool enter = ImGui::InputTextWithHint("##name", "Sagar", &s.newName, ImGuiInputTextFlags_EnterReturnsTrue);
+    const auto choice = [](const char* label, int* v, std::initializer_list<const char*> names) {
+        ui::SectionLabel(label);
+        ImGui::PushID(label);
+        int i = 0;
+        for (const char* name : names) {
+            if (i) ImGui::SameLine();
+            ImGui::RadioButton(name, v, i++);
+        }
+        ImGui::PopID();
+    };
+    choice("Size", &s.newSize, {"Small", "Medium", "Large"});
+    choice("Shape", &s.newShape, {"Wide", "Square", "Tall"});
+    const auto [w, h] =
+        dnd::worldMapPixels(static_cast<dnd::MapSize>(s.newSize), static_cast<dnd::MapShape>(s.newShape));
+    char size[96];
+    std::snprintf(size, sizeof(size), "%d x %d pixels. A larger map has room for more, not larger pictures.", w, h);
+    ui::WrapText(p.textMuted, size);
+    choice("Look", &s.newLook, {"Painted", "Ink on parchment"});
+    ui::SectionLabel("Scale (optional)");
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("The map is");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
+    ui::InputFloat("##wide", &s.newWide, 0, 0, "%.0f");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.5f);
+    static const char* const kUnits[] = {"mi", "km"};
+    ImGui::Combo("##unit", &s.newUnit, kUnits, 2);
+    ImGui::SameLine();
+    ImGui::TextUnformatted("wide");
+    const bool fits = std::max(w, h) <= MaxTextureSize();
+    if (!fits) ui::WrapText(p.warning, "This computer's graphics can't show a map this large.");
+    ImGui::Spacing();
+    const bool named = !dnd::trim(s.newName).empty();
+    if (ui::DialogButtons(ICON_FA_PLUS "  Create", named && fits, enter && named && fits)) {
+        std::random_device random;
+        auto paint = dnd::newWorldPaint(w, h, random());
+        paint.look = s.newLook ? dnd::PaintLook::Ink : dnd::PaintLook::Painted;
+        const double wide = std::max(0.0f, s.newWide);
+        if (createMap(s, s.newName, std::move(paint), {wide / w, kUnits[s.newUnit]})) s.tool = Tool::Land;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
+void drawRenameDialog(State& s) {
+    if (s.askRename) {
+        s.askRename = false;
+        ImGui::OpenPopup("Rename the map");
+    }
+    if (!ImGui::BeginPopupModal("Rename the map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 20);
+    const bool enter = ImGui::InputText("##to", &s.renameTo, ImGuiInputTextFlags_EnterReturnsTrue);
+    ui::WrapText(palette().textMuted,
+                 "A published picture and its note keep their names, so links to them still work.");
+    const bool named = !dnd::trim(s.renameTo).empty();
+    if (ui::DialogButtons(ICON_FA_FLOPPY_DISK "  Rename", named, enter && named)) {
+        renameMap(s, s.renameRel, s.renameTo);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
+// One map on the start screen.
+void drawMapCard(State& s, const Listed& map, float w) {
+    const Palette& p = palette();
+    const float h = std::floor(w * 2 / 3), line = ImGui::GetTextLineHeight(), pad = Px(ds::kSpace2);
+    const float button = ImGui::GetFrameHeight();
+    const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + w, at.y + h + line * 2 + pad * 3);
+    ImGui::PushID(map.rel.c_str());
+    ImGui::SetNextItemAllowOverlap();
+    const bool clicked = ImGui::InvisibleButton("##open", ImVec2(w, end.y - at.y));
+    const bool over = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(at, end, ImGui::GetColorU32(over ? p.surfaceHover : p.surfaceRaised), Px(ds::kRadiusMd));
+    const ImVec2 low(at.x + w, at.y + h);
+    dl->AddRectFilled(at, low, ImGui::GetColorU32(p.surfaceSunken), Px(ds::kRadiusMd), ImDrawFlags_RoundCornersTop);
+    if (map.texture.valid()) { // the whole map, whatever its shape
+        const float k = std::min(w / static_cast<float>(map.texture.width), h / static_cast<float>(map.texture.height));
+        const float tw = static_cast<float>(map.texture.width) * k, th = static_cast<float>(map.texture.height) * k;
+        const ImVec2 a(at.x + (w - tw) / 2, at.y + (h - th) / 2);
+        dl->AddImageRounded(ImTextureRef(map.texture.id), a, ImVec2(a.x + tw, a.y + th), ImVec2(0, 0), ImVec2(1, 1),
+                            IM_COL32_WHITE, Px(ds::kRadiusMd), ImDrawFlags_RoundCornersTop);
+    }
+    dl->AddRect(at, end, ImGui::GetColorU32(over ? p.accent : p.border), Px(ds::kRadiusMd));
+    const float right = end.x - pad - button;
+    const bool cut =
+        ui::DrawFittedText(dl, ImVec2(at.x + pad, low.y + pad), right, ImGui::GetColorU32(p.text), map.name.c_str());
+    char about[64];
+    if (map.width > 0)
+        std::snprintf(about, sizeof(about), "%d x %d%s", map.width, map.height, map.image.empty() ? "" : ", published");
+    else
+        std::snprintf(about, sizeof(about), "Can't be read");
+    ui::DrawFittedText(dl, ImVec2(at.x + pad, low.y + pad * 1.5f + line), right, ImGui::GetColorU32(p.textMuted),
+                       about);
+    if (cut) ui::Tooltip(map.name.c_str());
+    const ImVec2 next = ImGui::GetCursorScreenPos();
+    ImGui::SetCursorScreenPos(ImVec2(end.x - pad / 2 - button, low.y + pad));
+    if (ui::IconButton(ICON_FA_ELLIPSIS_VERTICAL, "More")) ImGui::OpenPopup("more");
+    bool gone = false;
+    if (ImGui::BeginPopup("more")) {
+        if (ImGui::MenuItem(ICON_FA_PEN "  Rename")) {
+            s.askRename = true;
+            s.renameRel = map.rel;
+            s.renameTo = map.name;
+        }
+        gone = ImGui::MenuItem(ICON_FA_TRASH "  Delete");
+        ImGui::EndPopup();
+    }
+    ImGui::SetCursorScreenPos(next);
+    ImGui::Dummy(ImVec2(0, 0));
+    ImGui::PopID();
+    if (gone)
+        deleteMap(s, map);
+    else if (clicked)
+        openMap(s, std::string(map.rel));
+}
+
+void drawStart(State& s) {
+    refreshList(s);
+    if (ui::PrimaryButton(ICON_FA_PLUS "  New map")) s.askNew = true;
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ui::FitTextColored(palette().textMuted, "Kept in " + (s.folder.empty() ? std::string("the vault") : s.folder) +
+                                                ", with what you publish");
+    ImGui::Spacing();
+    if (s.list.empty()) {
+        if (!s.listing.valid() &&
+            ui::EmptyState(
+                ICON_FA_EARTH_AMERICAS,
+                "No world maps yet. Paint one: land and coasts, then forests, mountains and seas. Publish it "
+                "to use it on the World page and in the route window.",
+                "New map"))
+            s.askNew = true;
+    } else {
+        ImGui::BeginChild("##maps", ImVec2(0, 0));
+        const float gap = Px(ds::kSpace4), room = ImGui::GetContentRegionAvail().x;
+        const int columns = std::max(1, static_cast<int>((room + gap) / (ImGui::GetFontSize() * 16 + gap)));
+        const float w = std::floor((room - gap * static_cast<float>(columns - 1)) / static_cast<float>(columns));
+        const ImVec2 from = ImGui::GetCursorScreenPos();
+        const float high = std::floor(w * 2 / 3) + ImGui::GetTextLineHeight() * 2 + Px(ds::kSpace2) * 3 + gap;
+        const auto list = s.list; // a click may change it
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            const int n = static_cast<int>(i), row = n / columns;
+            ImGui::SetCursorScreenPos(
+                ImVec2(from.x + static_cast<float>(n % columns) * (w + gap), from.y + static_cast<float>(row) * high));
+            drawMapCard(s, list[i], w);
+            if (s.ed.open()) break;
+        }
+        ImGui::EndChild();
+    }
+}
+
+void drawHeader(State& s, ToolContext& ctx) {
+    Editor& e = s.ed;
+    const Palette& p = palette();
+    if (ui::Button(ICON_FA_ARROW_LEFT "  Maps")) {
+        s.full = false;
+        closeMap(s);
+        return;
+    }
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ui::FitText(e.map.name, std::min(ImGui::GetFontSize() * 14, ImGui::GetContentRegionAvail().x * 0.3f));
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!e.undo.canUndo() && e.outline.empty());
+    if (ui::IconButton(ICON_FA_ROTATE_LEFT, "Undo (Ctrl+Z)")) undoStep(s);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!e.undo.canRedo());
+    if (ui::IconButton(ICON_FA_ROTATE_RIGHT, "Redo (Ctrl+Y)")) redoStep(s);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    const float used = ImGui::GetCursorPosX();
+    ui::BeginRightAligned("##mapmaker", used);
+    const bool drawing = e.live && e.live->waiting() > 0;
+    const char* status = e.publishing.valid()                   ? "Publishing..."
+                         : drawing                              ? "Drawing..."
+                         : e.changedAt >= 0 || e.saving.valid() ? "Saving..."
+                                                                : "Saved";
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(p.textMuted, "%s", status);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(e.map.image.empty());
+    if (ui::IconButton(ICON_FA_BOOK_OPEN, "Open the published map's note")) {
+        s.full = false;
+        OpenNoteInBrowser(ctx, e.map.note);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(e.publishing.valid());
+    if (ui::PrimaryButton(ICON_FA_UPLOAD "  Publish")) publish(s);
+    ImGui::EndDisabled();
+    ui::Tooltip("Writes the finished picture and its note to the vault, for the World page, the route window and "
+                "Obsidian. Until then they keep the last published version.");
+    ImGui::SameLine();
+    if (ui::IconButton(s.full ? ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER : ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER,
+                       s.full ? "Back to the page (Esc)" : "Fill the window", s.full))
+        s.full = !s.full;
+    ui::EndRightAligned();
+}
+
+void drawEditor(State& s, ToolContext& ctx) {
+    s.lastFrame = ImGui::GetFrameCount();
+    drawHeader(s, ctx);
+    Editor& e = s.ed;
+    if (!e.open()) return;
+    const float gap = ImGui::GetStyle().ItemSpacing.x, tools = ImGui::GetFrameHeight() * 1.3f;
+    const float panel = ImGui::GetFontSize() * 17;
+    const ImVec2 room = ImGui::GetContentRegionAvail();
+    const float height = std::max(ImGui::GetFontSize() * 16, room.y);
+    ImGui::BeginChild("##tools", ImVec2(tools, height), 0, ImGuiWindowFlags_NoScrollbar);
+    drawTools(s);
+    ImGui::EndChild();
+    ImGui::SameLine();
+    drawCanvas(s, ImVec2(std::max(ImGui::GetFontSize() * 10, room.x - tools - panel - gap * 2), height));
+    ImGui::SameLine();
+    ImGui::BeginChild("##options", ImVec2(0, height), ImGuiChildFlags_Borders);
+    drawPanel(s);
+    ImGui::EndChild();
+    std::string file;
+    if (s.guidePicker.done(file) && !file.empty()) setGuide(s, file);
+    if (s.exportPicker.done(file) && !file.empty()) exportPicture(s, file);
+
+    // Keys, unless a text field or a popup has them.
+    const ImGuiIO& io = ImGui::GetIO();
+    if (io.WantTextInput || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) return;
+    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) ||
+        ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
+        redoStep(s);
+    float& size = s.tool == Tool::Land ? s.landSize : s.groundSize;
+    if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket)) size = std::max(8.0f, size / 1.15f);
+    if (ImGui::IsKeyPressed(ImGuiKey_RightBracket)) size = std::min(600.0f, size * 1.15f);
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        if (!e.outline.empty()) {
+            e.outline.clear();
+            e.outlineSteps.clear();
+            e.outlineDrag = false;
+            s.escFrame = ImGui::GetFrameCount();
+        } else if (s.full) {
+            s.full = false;
+            s.escFrame = ImGui::GetFrameCount();
+        }
+    }
+}
+
+bool showing() { return state().ed.open() && ImGui::GetFrameCount() - state().lastFrame <= 1; }
+
+} // namespace
+} // namespace mm
+
+void DrawMapMaker(ToolContext& ctx) {
+    mm::State& s = mm::state();
+    if (!vaultStore().ready()) {
+        ui::EmptyState(ICON_FA_EARTH_AMERICAS, "Connect your vault to make world maps in it.");
+        return;
+    }
+    if (const std::string folder = LayoutFolder("map"); folder != s.folder && !s.ed.open()) {
+        s.folder = folder;
+        s.listDirty = true;
+    }
+    if (!s.openRequest.empty()) {
+        const std::string name = std::exchange(s.openRequest, "");
+        if (name == "new") {
+            s.askNew = true;
+        } else if (mm::openMap(s, (s.folder.empty() ? "" : s.folder + "/") + name + dnd::kWorldMapExtension)) {
+            static const char* const kNames[] = {"land", "outline", "terrain", "guide", "settings"};
+            for (int i = 0; i < 5; ++i)
+                if (s.toolRequest.rfind(kNames[i], 0) == 0) s.tool = static_cast<mm::Tool>(i);
+            s.full = s.toolRequest.find("+full") != std::string::npos;
+            if (s.toolRequest.find("+publish") != std::string::npos) mm::publish(s);
+        }
+    }
+    if (s.ed.open())
+        mm::drawEditor(s, ctx);
+    else
+        mm::drawStart(s);
+    mm::drawNewDialog(s);
+    mm::drawRenameDialog(s);
+}
+
+void MapMakerTick() {
+    mm::State& s = mm::state();
+    static std::string root;
+    if (root != vaultStore().root()) { // another vault: the open map belongs to the last one
+        root = vaultStore().root();
+        mm::saveNow(s);
+        FreeDrawnTexture(s.ed.texture);
+        s.ed = mm::Editor{};
+        s.listDirty = true;
+    }
+    if (vaultStore().ready()) mm::tickFiles(s);
+    if (!mm::showing()) s.full = false; // another page
+}
+
+void MapMakerSave() { mm::saveNow(mm::state()); }
+
+bool MapMakerFills() { return mm::state().full && mm::state().ed.open(); }
+
+bool MapMakerTookEsc() { return mm::state().escFrame == ImGui::GetFrameCount(); }
+
+bool MapMakerUndo() {
+    if (!mm::showing()) return false;
+    if (!mm::undoStep(mm::state())) Toast("Nothing to undo", ToastKind::Info);
+    return true;
+}
+
+void RequestWorldMapOpen(const std::string& name, const std::string& tool) {
+    RequestPage("maps");
+    ShowWorldMapsTab();
+    mm::state().openRequest = name;
+    mm::state().toolRequest = tool;
+}
+
+} // namespace MyApp

@@ -1643,9 +1643,20 @@ void RequestBattleMapOpen(const std::string& name, const std::string& tool) {
     state().toolRequest = tool;
 }
 
+namespace {
+// The tab the Maps page should show next: 0 battle maps, 1 world maps, -1 as it is.
+int& mapsTabRequest() {
+    static int tab = -1;
+    return tab;
+}
+} // namespace
+
+void ShowWorldMapsTab() { mapsTabRequest() = 1; }
+
 void RequestMapsOpen(const std::string& name, const std::string& tool) {
     MapViewState& s = prepState();
     RequestPage("maps");
+    mapsTabRequest() = 0;
     if (name == "generate") {
         s.genAsk = true;
         s.genSeedRequest = tool.empty() ? 0u : static_cast<std::uint32_t>(std::atoi(tool.c_str()));
@@ -2346,10 +2357,22 @@ void drawMapList(MapViewState& s) {
 
 void DrawBattleMap(dnd::Encounter& e) { drawMapView(state(), e); }
 
-void DrawMapsPage(ToolContext& /*ctx*/) {
-    MapViewState& s = prepState();
-    static dnd::Encounter none; // no tokens on the Maps page
-    drawMapView(s, none);
+void DrawMapsPage(ToolContext& ctx) {
+    if (!ImGui::BeginTabBar("##maps_tabs")) return;
+    const int wanted = std::exchange(mapsTabRequest(), -1);
+    const auto flags = [wanted](int tab) { return wanted == tab ? ImGuiTabItemFlags_SetSelected : 0; };
+    const bool iconsOnly =
+        !ui::TabNamesFit({ICON_FA_CHESS_BOARD "  Battle maps", ICON_FA_EARTH_AMERICAS "  World maps"});
+    if (ui::TabItem(ICON_FA_CHESS_BOARD, "Battle maps", "battle", iconsOnly, flags(0))) {
+        static dnd::Encounter none; // no tokens on the Maps page
+        drawMapView(prepState(), none);
+        ImGui::EndTabItem();
+    }
+    if (ui::TabItem(ICON_FA_EARTH_AMERICAS, "World maps", "world", iconsOnly, flags(1))) { // #260
+        DrawMapMaker(ctx);
+        ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
 }
 
 std::string BattleMapInEncounter() { return state().loaded ? state().map.name : ""; }

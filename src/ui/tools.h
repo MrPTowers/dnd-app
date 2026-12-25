@@ -317,6 +317,17 @@ void ShowBattleMap(const std::string& name, const std::string& tool = "");
 void RequestBattleMapOpen(const std::string& name, const std::string& tool); // the battle map half of it
 // The Maps page with the saved map `name` open (#513), or "generate" with "<seed>[+create]" (--show maps:<name>[:...]).
 void RequestMapsOpen(const std::string& name, const std::string& tool = "");
+// The map maker (#260, map_maker_*.cpp): the Maps page's World maps tab.
+void DrawMapMaker(ToolContext& ctx);
+void MapMakerTick();     // once a frame: saves the open map
+void MapMakerSave();     // now, when the app closes
+bool MapMakerFills();    // the editor takes the whole window
+bool MapMakerUndo();     // Ctrl+Z while the editor shows; false when it doesn't
+bool MapMakerTookEsc();  // this frame's Esc was for the editor
+void ShowWorldMapsTab(); // on the Maps page, the next time it's drawn
+// The map `name` in the editor ("new" = the New map dialog) with a tool ("terrain", "guide"...; "+full", "+publish"),
+// for --show worldmap:<name>[:<tool>].
+void RequestWorldMapOpen(const std::string& name, const std::string& tool = "");
 bool& BattleMapShown(); // "Show the battle map" on the Player View (player_view_window.cpp)
 // Campaign stats (campaign_stats.cpp): a roll from the history, a kill, coins received (copper).
 void RecordRollStats(const std::string& text);

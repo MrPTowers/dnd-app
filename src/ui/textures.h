@@ -20,4 +20,12 @@ Texture BackgroundTexture(const std::string& id);
 // Decodes an image file (the same formats, WebP included) to RGBA pixels, 4 bytes each, rows top to bottom.
 bool LoadImagePixels(const std::string& path, int& width, int& height, std::string& rgba);
 
+// A picture the app draws itself and changes a part at a time (the map maker, #260), with `levels` sizes for zooming
+// out: each half the one before. Free it when done with it.
+Texture CreateDrawnTexture(int width, int height, int levels);
+void UpdateDrawnTexture(const Texture& texture, int level, int x, int y, int width, int height,
+                        const unsigned char* rgba);
+void FreeDrawnTexture(Texture& texture); // may still be drawn this frame
+int MaxTextureSize();
+
 } // namespace MyApp
