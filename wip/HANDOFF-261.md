@@ -37,3 +37,5 @@ shade between buildings and much small detail.
   side-on illustrations with one flowing body, soft shade and thin lines in the animal's own color.
 - So creatures are drawn differently: `src/core/stamp_creature.{h,cpp}` (limbs melted together, wing skins, ink lines)
   and `src/core/stamp_creatures.cpp` (the dragon). Waiting for the user's verdict on it.
+- They asked for one like the winged dragon in the examples' core set: `dragonAbove`, seen from above. The side-on one is
+  kept as a second design unless they say otherwise.

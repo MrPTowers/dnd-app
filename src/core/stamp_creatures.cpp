@@ -175,4 +175,84 @@ Model::Picture dragon(float scale, bool parchment, std::uint32_t color) {
     return c.finish();
 }
 
+// A dragon seen from above as it flies over, wings spread to both sides.
+Model::Picture dragonAbove(float scale, bool parchment, std::uint32_t color) {
+    Creature c(118, 122, scale, parchment, 9);
+    const Hide hide{color, true, 0, 1, 1, 0.8f}, back{blend(color, 0x401018, 0.35f), true, 0, 1, 0.8f, 0};
+    const Hide bone{0xe6d3a4, false, 0, 1, 0.9f, 0};
+    // `f` along its flight, `u` across: positive is the upper wing.
+    const auto at = [](float f, float u, float r = 0) {
+        return Dab{52 - 0.84f * f + 0.54f * u, 61 - 0.54f * f - 0.84f * u, r};
+    };
+
+    for (const float s : {1.0f, -1.0f}) {
+        const Hide skin{blend(color, 0xec8a34, 0.55f, 1.06f), true, 0, s > 0 ? 1.0f : 0.93f, 1, 0},
+            arm{color, true, 0, s > 0 ? 1.0f : 0.94f, 1, 0.5f};
+        Hide seamless = skin;
+        seamless.line = 0;
+        const Dab wrist = at(15, 23 * s, 1.5f), elbow = at(3, 14 * s, 2.0f), shoulder = at(6, 3 * s, 3.6f);
+        const std::vector<Limb> bones = {{wrist, at(19, 42 * s, 0.85f), at(4, 64 * s, 0.1f)},
+                                         {wrist, at(6, 38 * s, 0.8f), at(-15, 51 * s, 0.1f)},
+                                         {wrist, at(-1, 30 * s, 0.75f), at(-24, 36 * s, 0.1f)},
+                                         {wrist, at(-3, 21 * s, 0.7f), at(-25, 21 * s, 0.1f)}};
+        // The hind leg, stretched out behind under the wing.
+        c.flesh({{at(-12, 3 * s, 3.4f), at(-18, 8 * s, 2.7f), at(-25, 7.5f * s, 1.6f), at(-29, 9 * s, 1.2f)}}, 0, arm);
+        for (const float a : {-1.0f, 0.0f, 1.0f})
+            c.flesh({{at(-29, 9 * s, 0.9f), at(-32, (9 + 1.8f * a) * s, 0.7f), at(-35.5f, (9 + 2.2f * a) * s, 0.05f)}},
+                    0, bone);
+        // Skin: before the arm, from the arm to the body, then finger by finger outwards.
+        c.web({at(15, 2.5f * s), at(13.5f, 13 * s), wrist}, {shoulder, elbow, wrist}, 0, skin);
+        c.web({elbow, bones[3][1], bones[3][2]}, {shoulder, at(-6, 4 * s), at(-17, 2.5f * s)}, 0.24f, skin);
+        c.web({wrist, elbow}, {bones[3][0], bones[3][1]}, 0, seamless);
+        for (std::size_t i = 3; i > 0; --i) c.web(bones[i - 1], bones[i], 0.22f, skin);
+        for (const Limb& b : bones) c.flesh({b}, 0, arm);
+        c.flesh({{at(15, 23 * s, 0.95f), at(18.5f, 23.5f * s, 0.6f), at(20.5f, 21.5f * s, 0.05f)}}, 0, bone);
+        c.flesh({{shoulder, at(3.6f, 9 * s, 2.6f), elbow}, {elbow, at(10, 19 * s, 2.1f), wrist}}, 1.4f, arm);
+    }
+
+    const Limb spine = {at(31, 1, 2.3f),    at(25, 3, 2.3f),     at(19, 3.5f, 2.7f), at(13, 1.5f, 3.9f),
+                        at(6, 0, 5.3f),     at(-2, 0, 5.2f),     at(-10, 0, 4.4f),   at(-18, 1, 3.4f),
+                        at(-27, 3, 2.6f),   at(-36, 3, 2.1f),    at(-45, -2, 1.7f),  at(-51, -10, 1.4f),
+                        at(-50, -19, 1.1f), at(-43, -24, 0.85f), at(-36, -23, 0.6f)};
+    c.flesh({{at(-39, -24, 0.7f), at(-34.5f, -22.4f, 2.1f), at(-31, -20.4f, 1.3f), at(-25.5f, -17, 0.05f)},
+             {at(-35, -22.6f, 0.9f), at(-37.6f, -18.4f, 0.05f)},
+             {at(-35, -22.6f, 0.9f), at(-32.6f, -27, 0.05f)}},
+            1.0f, hide);
+    c.flesh({spine}, 0, hide);
+    for (const float s : {1.0f, -1.0f}) { // shoulders and ribs
+        c.ink({at(13, 3.6f * s, 0.05f), at(8, 2.6f * s, 0.26f), at(2, 3.8f * s, 0.05f)}, hide, 0.6f);
+        c.ink({at(0, 4.4f * s, 0.05f), at(-3, 3.0f * s, 0.2f), at(-4, 1.6f * s, 0.05f)}, hide, 0.5f);
+        c.ink({at(-5, 4.0f * s, 0.05f), at(-8, 2.8f * s, 0.2f), at(-9, 1.5f * s, 0.05f)}, hide, 0.5f);
+    }
+    { // plates down the middle of the back
+        const Limb l = smooth(spine);
+        for (std::size_t i = 6; i + 5 < l.size(); i += 4) {
+            const float dx = l[i + 1].x - l[i - 1].x, dy = l[i + 1].y - l[i - 1].y, n = std::hypot(dx, dy),
+                        r = 0.35f + l[i].r * 0.2f, tall = 1.4f + l[i].r * 0.5f;
+            c.flesh({{{l[i].x, l[i].y, r}, {l[i].x + dx / n * tall, l[i].y + dy / n * tall, 0.05f}}}, 0, back);
+        }
+    }
+    // The head: frill, horns swept back, brows, eyes on both sides.
+    for (const float s : {1.0f, -1.0f}) {
+        c.flesh({{at(32, 1 + 2.4f * s, 0.8f), at(29.5f, 1 + 5.0f * s, 0.5f), at(26, 1.5f + 6.6f * s, 0.05f)}}, 0, bone);
+        c.flesh({{at(33.5f, 0.6f + 1.7f * s, 1.15f), at(28, 1 + 3.4f * s, 0.95f), at(22.5f, 2.5f + 3.6f * s, 0.6f),
+                  at(17, 3 + 5.6f * s, 0.05f)}},
+                0, bone);
+    }
+    c.flesh({{at(31, 1, 2.5f), at(35, 0.2f, 3.7f), at(39, -0.8f, 2.9f), at(43, -1.8f, 2.0f), at(46.4f, -2.7f, 1.75f)},
+             {at(34.5f, 2.8f, 0.9f), at(38, 1.4f, 0.7f)},
+             {at(34, -2.4f, 0.9f), at(37.6f, -2.8f, 0.7f)}},
+            1.0f, {color, true, 0, 1.05f, 1, 0.4f}, {at(29.5f, 1.4f, 2.6f)});
+    for (const float s : {1.0f, -1.0f}) {
+        c.flesh({{at(37.4f, -0.4f + 2.45f * s, 0.75f), at(38.4f, -0.7f + 2.3f * s, 0.5f)}}, 0,
+                {0xffc933, false, 0, 1.15f, 0.8f, 0});
+        c.ink({at(35.4f, 0.1f + 2.1f * s, 0.05f), at(37.6f, -0.45f + 1.65f * s, 0.32f),
+               at(40.4f, -1.2f + 0.9f * s, 0.05f)},
+              hide);
+        c.ink({at(46.6f, -2.8f + 0.6f * s, 0.05f), at(47, -2.9f + 0.8f * s, 0.24f), at(46.8f, -2.9f + 1.1f * s, 0.05f)},
+              hide);
+    }
+    return c.finish();
+}
+
 } // namespace dnd::stamps
