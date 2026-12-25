@@ -44,8 +44,7 @@ shade between buildings and much small detail.
   list the editor will read is `places()` in `src/core/stamps.h`. Approved.
 - The user then left ALL creatures for a later issue, to polish them much more: both dragons, sea serpent, kraken, giant,
   griffon. Their drawings and code so far are on the branch `wip/creature-stamps`; nothing of them stays here.
-- Sea is drawn: 8 stamps, 15 drawings (`stamp_ships.cpp`, `stamp_sea.cpp`, `stamp_waters.cpp`). Waiting for the verdict.
+- Sea is drawn: 8 stamps, 16 drawings (`stamp_ships.cpp`, `stamp_sea.cpp`, `stamp_waters.cpp`, `stamp_storms.cpp`). Waiting for the verdict.
 - What is left to draw: Nature, then decoration only (compass roses, banner, scroll, scale bar, map border).
-- Both storm stamps were turned down. Four new ones to choose from, drawn by `wip/stamps/storm-choices.cpp.txt` (not built;
-  delete before merging): A inked cloud, B soft cloud, C inked hurricane, D soft hurricane. The chosen ones replace `storm`
-  in `stamp_waters.cpp`.
+- Both first storm stamps were turned down. `storm` now has three drawings in `stamp_storms.cpp`: thundercloud (inked, chosen
+  from four samples), hurricane from above, and the whole hurricane from its cloud down to the sea. Waiting for the verdict.
