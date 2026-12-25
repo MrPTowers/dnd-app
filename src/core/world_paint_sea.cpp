@@ -148,44 +148,18 @@ void shallowsMark(const Piece& p, Canvas& c, const Mark& k) {
 Rgb deepOceanGround(const Spot& s) {
     // The bottom falls away in ledges.
     const float over = 0.35f * ramp(0.0f, 0.9f, s.sea) + 0.65f * steps(s.sea, 0.16f, 0.42f, 0.70f, 0.08f);
-    const float sway = fbm(s.seed + 310, s.x / 120, s.y / 90) * 120;
-    // Long swells, one side in the light: the same noise a little further on tells which side it is.
-    const float u = (s.x + sway * 0.5f) / 120, v = (s.y + s.x * 0.2f + sway) / 26;
-    const float swell = noise(s.seed + 313, u, v), side = swell - noise(s.seed + 313, u + 0.02f, v + 0.24f);
-    const Rgb water = mix(rgb(0x15334d), rgb(0x1f4a6e), ramp(0.2f, 0.8f, s.broad * 0.6f + swell * 0.4f));
-    return mix(s.under, lit(water, 1 + side * 0.62f + s.fine * 0.03f), over);
-}
-
-// One swell: a long back rising to a crest, light where it stands up, dark in the trough before it.
-void swellWave(const Piece& p, Canvas& c, float x, float y, float length, float high, float strong, std::uint32_t h) {
-    const float from = unitOf(h) * 6.28f, tilt = (unitOf(h >> 9) - 0.5f) * 0.16f;
-    const auto crestAt = [&](float u) { // 0 at the crest's own height, u from -1 to 1
-        return u * length * 0.5f * tilt + high * (0.75f * u * u + 0.22f * std::sin(from + u * 4.2f));
-    };
-    p.shape(c, x - length / 2, y - high, x + length / 2, y + high * 3, 0x0f2a40, [&](float px, float py) {
-        const float u = (px - x) / (length / 2), d = py - y - crestAt(u), wide = high * 1.7f * (1 - u * u);
-        return d < 0 || wide < 0.5f ? 0.0f : 0.6f * strong * std::min(1.0f, d) * ramp(wide, 0, d);
-    });
-    p.shape(c, x - length / 2, y - high * 3, x + length / 2, y + high * 2, 0x4a7fa2, [&](float px, float py) {
-        const float u = (px - x) / (length / 2), d = y + crestAt(u) - py, wide = high * 1.5f * (1 - u * u);
-        return d < -0.5f || wide < 0.5f ? 0.0f : 0.5f * strong * std::min(1.0f, d + 0.5f) * ramp(wide, 0, d);
-    });
-    p.shape(c, x - length / 2, y - high * 2, x + length / 2, y + high * 2, 0x9cc3d4, [&](float px, float py) {
-        const float u = (px - x) / (length / 2), wide = 0.25f + 0.95f * (1 - u * u);
-        const float torn = ramp(0.2f, 0.45f, noise(h + 3, px / 9, 0.5f)); // the crest breaks off here and there
-        return 0.7f * strong * torn * ramp(1, 0.7f, std::abs(u)) *
-               std::clamp(wide + 0.4f - std::abs(py - y - crestAt(u)), 0.0f, 1.0f);
-    });
+    return mix(s.under, swellWater(s, 0x15334d, 0x1f4a6e), over);
 }
 
 void deepOceanMark(const Piece& p, Canvas& c, const Mark& k) {
+    constexpr WaveColors kColors = {0x0f2a40, 0x4a7fa2, 0x9cc3d4};
     if (p.amountAt(k.ground, k.x, k.y) < 0.5f) return;
     const float a = Piece::rollOf(k.h, 1), b = Piece::rollOf(k.h, 2), length = (34 + 40 * a * a) * k.size;
     const float high = (2.8f + 1.6f * a) * k.size;
     if (b < 0.45f)
-        swellWave(p, c, k.x + (b < 0.2f ? -0.3f : 0.3f) * length, k.y - 6.5f, length * 0.55f, high * 0.7f, 0.7f,
-                  k.h + 5);
-    swellWave(p, c, k.x, k.y, length, high, 1, k.h);
+        swellWave(p, c, kColors, k.x + (b < 0.2f ? -0.3f : 0.3f) * length, k.y - 6.5f, length * 0.55f, high * 0.7f,
+                  0.7f, k.h + 5);
+    swellWave(p, c, kColors, k.x, k.y, length, high, 1, k.h);
 }
 
 // ---- Coral reef
@@ -616,6 +590,38 @@ void kelpForestInk(const Piece& p, Canvas& c, const Mark& k) {
 }
 
 } // namespace
+
+Rgb swellWater(const Spot& s, std::uint32_t dark, std::uint32_t light) {
+    const float sway = fbm(s.seed + 310, s.x / 120, s.y / 90) * 120;
+    // The same noise a little further on tells which side of a swell it is.
+    const float u = (s.x + sway * 0.5f) / 120, v = (s.y + s.x * 0.2f + sway) / 26;
+    const float swell = noise(s.seed + 313, u, v), side = swell - noise(s.seed + 313, u + 0.02f, v + 0.24f);
+    const Rgb water = mix(rgb(dark), rgb(light), ramp(0.2f, 0.8f, s.broad * 0.6f + swell * 0.4f));
+    return lit(water, 1 + side * 0.62f + s.fine * 0.03f);
+}
+
+// Light where it stands up, dark in the trough before it.
+void swellWave(const Piece& p, Canvas& c, const WaveColors& colors, float x, float y, float length, float high,
+               float strong, std::uint32_t h) {
+    const float from = unitOf(h) * 6.28f, tilt = (unitOf(h >> 9) - 0.5f) * 0.16f;
+    const auto crestAt = [&](float u) { // 0 at the crest's own height, u from -1 to 1
+        return u * length * 0.5f * tilt + high * (0.75f * u * u + 0.22f * std::sin(from + u * 4.2f));
+    };
+    p.shape(c, x - length / 2, y - high, x + length / 2, y + high * 3, colors.trough, [&](float px, float py) {
+        const float u = (px - x) / (length / 2), d = py - y - crestAt(u), wide = high * 1.7f * (1 - u * u);
+        return d < 0 || wide < 0.5f ? 0.0f : 0.6f * strong * std::min(1.0f, d) * ramp(wide, 0, d);
+    });
+    p.shape(c, x - length / 2, y - high * 3, x + length / 2, y + high * 2, colors.back, [&](float px, float py) {
+        const float u = (px - x) / (length / 2), d = y + crestAt(u) - py, wide = high * 1.5f * (1 - u * u);
+        return d < -0.5f || wide < 0.5f ? 0.0f : 0.5f * strong * std::min(1.0f, d + 0.5f) * ramp(wide, 0, d);
+    });
+    p.shape(c, x - length / 2, y - high * 2, x + length / 2, y + high * 2, colors.crest, [&](float px, float py) {
+        const float u = (px - x) / (length / 2), wide = 0.25f + 0.95f * (1 - u * u);
+        const float torn = ramp(0.2f, 0.45f, noise(h + 3, px / 9, 0.5f)); // the crest breaks off here and there
+        return 0.7f * strong * torn * ramp(1, 0.7f, std::abs(u)) *
+               std::clamp(wide + 0.4f - std::abs(py - y - crestAt(u)), 0.0f, 1.0f);
+    });
+}
 
 const Art kShallows = [] {
     Art a;
