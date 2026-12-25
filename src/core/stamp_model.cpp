@@ -295,6 +295,28 @@ void Model::ink(const Line& along, float width, float taper, std::uint32_t color
     strokes_.push_back(std::move(s));
 }
 
+namespace {
+
+// Rock with heat in it: lit by what glows nearby, then deep red, the main color, and nearly white.
+C heated(C rock, float heat, C hot, bool parchment) {
+    if (parchment) {
+        if (heat < 0.42f) return mix(rock, times(hot, 0.75f), heat * 0.6f);
+        const C pale = mix(hot, rgb(0xf4e3bb), 0.62f);
+        return mix(mix(rock, times(hot, 0.62f), 0.7f), pale, ease(0.42f, 0.8f, heat));
+    }
+    if (heat < 0.42f) {
+        const float t = heat / 0.42f;
+        return mix(rock, C{rock.r * 1.1f + hot.r * 0.42f, rock.g * 0.8f + hot.g * 0.26f, rock.b * 0.6f + hot.b * 0.2f},
+                   t * t);
+    }
+    const C deep{hot.r * 0.66f, hot.g * 0.36f, hot.b * 0.5f};
+    const C light = mix(hot, rgb(0xffd45e), 0.75f), white = mix(hot, rgb(0xfff3b8), 0.92f);
+    return mix(mix(mix(deep, hot, ease(0.42f, 0.6f, heat)), light, ease(0.6f, 0.82f, heat)), white,
+               ease(0.82f, 1.0f, heat));
+}
+
+} // namespace
+
 Model::Picture Model::draw(float scale, const Finish& f) const {
     const float k = scale * kFine, margin = 7;
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
@@ -595,8 +617,10 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                             C{std::min(1.0f, c.r * 1.6f + 0.1f), std::min(1.0f, c.g * 1.55f + 0.09f),
                               std::min(1.0f, c.b * 1.4f + 0.06f)},
                             shine);
+                const float heat = heat_ ? heat_({d.x, d.y, d.z}) : 0.0f;
+                if (heat > 0) c = heated(c, heat, rgb(hot_), f.parchment);
                 const C inked = mix(dark, times(c, 0.45f), 0.3f);
-                c = mix(c, inked, pen[i]);
+                c = mix(c, inked, pen[i] * (1 - 0.75f * ease(0.42f, 0.6f, heat)));
                 a = 1;
             }
             float keep = 1;

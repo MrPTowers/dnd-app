@@ -59,3 +59,5 @@ shade between buildings and much small detail.
   (done), "the rest is mostly fine". Decoration is next.
 - "The original volcano still needed work. The lava doesn't look great": redrawn as smooth streams spilling from the pool through gaps in the
   rim (`drawStream` in `stamp_heights.cpp`). Waiting for the verdict.
+- "Lava needs more work": now painted into the rock as heat (`Model::glow`), no outlines. Four samples to choose from, picked for now by
+  the environment variable LAVA (0 rivulets, 1 boiled over, 2 cracks, 3 one river); keep the chosen one and take the switch out.
