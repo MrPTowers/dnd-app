@@ -48,6 +48,27 @@ std::vector<CapturedWrite> endWriteCapture();
 // removed. Returns how many were put back; `skipped` gets the ones left alone.
 int restoreCapturedWrites(const std::vector<CapturedWrite>& writes, std::vector<std::string>* skipped = nullptr);
 
+// Called before a file is replaced, removed or renamed by the functions here (from whichever thread), while its old
+// content is still there, so the backups can keep it (#227). `content` is the new text, nullptr when there's none.
+// `why` is the reason of the KeepVersion around it, "" for an ordinary save.
+enum class FileChange { Write, Remove, Rename };
+using FileKeeper =
+    std::function<void(const std::string& path, const std::string* content, FileChange change, const std::string& why)>;
+void setFileKeeper(FileKeeper keeper);
+// Everything written on this thread while it's alive keeps a version, however recent the last one is.
+class KeepVersion {
+public:
+    explicit KeepVersion(std::string why);
+    ~KeepVersion();
+    KeepVersion(const KeepVersion&) = delete;
+    KeepVersion& operator=(const KeepVersion&) = delete;
+
+private:
+    std::string before_;
+};
+// Renames a file (its old name keeps its history). False, with `error`, when it couldn't.
+bool renameFile(const std::string& from, const std::string& to, std::string* error = nullptr);
+
 void setFileWriteObserver(std::function<void(const std::string& path, const std::string& content)> observer);
 
 enum class SaveResult { Saved, Conflict, Error };

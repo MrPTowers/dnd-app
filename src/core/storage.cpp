@@ -108,6 +108,39 @@ thread_local int g_captureDepth = 0;
 thread_local std::vector<CapturedWrite> g_captured;
 } // namespace
 
+namespace {
+FileKeeper& keeperFn() {
+    static FileKeeper f;
+    return f;
+}
+thread_local std::string g_keepWhy;
+
+void tellKeeper(const std::string& path, const std::string* content, FileChange change) {
+    FileKeeper keeper;
+    {
+        std::lock_guard<std::mutex> lock(observerMutex());
+        keeper = keeperFn();
+    }
+    if (keeper) keeper(path, content, change, g_keepWhy);
+}
+} // namespace
+
+void setFileKeeper(FileKeeper keeper) {
+    std::lock_guard<std::mutex> lock(observerMutex());
+    keeperFn() = std::move(keeper);
+}
+
+KeepVersion::KeepVersion(std::string why) : before_(std::move(g_keepWhy)) { g_keepWhy = std::move(why); }
+KeepVersion::~KeepVersion() { g_keepWhy = std::move(before_); }
+
+bool renameFile(const std::string& from, const std::string& to, std::string* error) {
+    tellKeeper(from, nullptr, FileChange::Rename);
+    std::error_code ec;
+    fs::rename(fs::u8path(from), fs::u8path(to), ec);
+    if (ec && error) *error = ec.message();
+    return !ec;
+}
+
 void beginWriteCapture() {
     if (g_captureDepth++ == 0) g_captured.clear();
 }
@@ -125,6 +158,7 @@ bool removeFile(const std::string& path) {
         for (const auto& w : g_captured) capturedAlready = capturedAlready || w.path == path;
         if (!capturedAlready) before = readFile(path);
     }
+    tellKeeper(path, nullptr, FileChange::Remove);
     std::error_code ec;
     if (!fs::remove(fs::u8path(path), ec) || ec) return false;
     if (g_captureDepth > 0) {
@@ -143,8 +177,7 @@ int restoreCapturedWrites(const std::vector<CapturedWrite>& writes, std::vector<
             if (skipped) skipped->push_back(it->path);
             continue;
         }
-        std::error_code ec;
-        const bool ok = it->before ? writeFileAtomic(it->path, *it->before) : fs::remove(fs::u8path(it->path), ec);
+        const bool ok = it->before ? writeFileAtomic(it->path, *it->before) : removeFile(it->path);
         restored += ok ? 1 : 0;
     }
     return restored;
@@ -184,6 +217,7 @@ bool writeFileAtomic(const std::string& path, const std::string& content, std::s
             return false;
         }
     }
+    tellKeeper(path, &content, FileChange::Write);
     if (!replaceFile(temp, target, error)) {
         fs::remove(temp, ec);
         return false;

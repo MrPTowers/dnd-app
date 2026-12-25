@@ -144,6 +144,9 @@ add_library(dnd_core STATIC
     src/core/process.cpp
     src/core/zip_file.cpp
     src/core/campaign_bundle.cpp
+    src/core/sha256.cpp
+    src/core/text_diff.cpp
+    src/core/backups.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
 )
 # The player page is plain files in assets/player_page/, compiled in as one generated source, so editing it
@@ -466,6 +469,7 @@ if(DND_BUILD_TESTS)
         tests/test_new_campaign.cpp
         tests/test_zip_file.cpp
         tests/test_campaign_bundle.cpp
+        tests/test_backups.cpp
         tests/test_themes.cpp
         tests/test_timeline.cpp
         tests/test_session_prep.cpp
