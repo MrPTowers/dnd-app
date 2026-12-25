@@ -48,3 +48,6 @@ shade between buildings and much small detail.
 - What is left to draw: Nature, then decoration only (compass roses, banner, scroll, scale bar, map border).
 - Both first storm stamps were turned down. `storm` now has three drawings in `stamp_storms.cpp`: thundercloud (inked, chosen
   from four samples), hurricane from above, and the whole hurricane from its cloud down to the sea. Waiting for the verdict.
+- The whole hurricane was turned down: hard to imagine placing many of it. Three smaller ones to choose from, drawn by
+  `wip/stamps/hurricane-choices.cpp.txt` (not built; delete before merging): A slim, B coiled, C low and wide. The chosen one
+  replaces `wholeHurricane` in `stamp_storms.cpp`.
