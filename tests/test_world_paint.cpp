@@ -258,8 +258,6 @@ TEST(world_paint_woods_stand_apart) {
                                             "rocky-shoals",
                                             "pack-ice",
                                             "stormy-sea",
-                                            "whirlpools",
-                                            "ship-graveyard",
                                             "cursed-sea",
                                             "glowing-sea",
                                             "boiling-sea"};

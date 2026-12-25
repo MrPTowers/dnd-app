@@ -52,8 +52,6 @@ const std::array<GroundInfo, kGroundCount> kGrounds = {{{"grass", "Grassland"},
                                                         {"rocky-shoals", "Rocky shoals", true},
                                                         {"pack-ice", "Pack ice", true},
                                                         {"stormy-sea", "Stormy sea", true},
-                                                        {"whirlpools", "Whirlpools", true},
-                                                        {"ship-graveyard", "Ship graveyard", true},
                                                         {"cursed-sea", "Cursed sea", true},
                                                         {"glowing-sea", "Glowing sea", true},
                                                         {"boiling-sea", "Boiling sea", true}}};
@@ -89,48 +87,46 @@ PaintRect eachCell(WorldPaint& m, double x, double y, double radius, const std::
 // The terrains a varied brush mixes in, from two noises (0..1): patches of the first, fewer of the second.
 Ground companion(Ground ground, float first, float second) {
     static constexpr std::array<std::pair<Ground, Ground>, kGroundCount> kWith = {{
-        {Ground::Forest, Ground::Hills},            // grass
-        {Ground::Grass, Ground::Hills},             // forest
-        {Ground::Swamp, Ground::Grass},             // jungle
-        {Ground::Grass, Ground::Hills},             // savanna
-        {Ground::Grass, Ground::Forest},            // farmland
-        {Ground::Grass, Ground::Forest},            // swamp
-        {Ground::Grass, Ground::Rock},              // hills
-        {Ground::Hills, Ground::Snow},              // rock
-        {Ground::Badlands, Ground::Savanna},        // desert
-        {Ground::Desert, Ground::Rock},             // badlands
-        {Ground::Snow, Ground::Rock},               // tundra
-        {Ground::Tundra, Ground::Ice},              // snow
-        {Ground::Snow, Ground::Snow},               // ice
-        {Ground::Rock, Ground::Wasteland},          // volcanic
-        {Ground::Badlands, Ground::Rock},           // wasteland
-        {Ground::Grass, Ground::Rock},              // pine forest
-        {Ground::Grass, Ground::Hills},             // mixed woods
-        {Ground::Snow, Ground::Rock},               // snowy mountains
-        {Ground::Snow, Ground::PineForest},         // snowy forest
-        {Ground::Grass, Ground::MixedWoods},        // autumn forest
-        {Ground::Grass, Ground::Forest},            // flower meadow
-        {Ground::Grass, Ground::Desert},            // beach and dunes
-        {Ground::Swamp, Ground::Jungle},            // mangrove
-        {Ground::Desert, Ground::Steppe},           // salt flats
-        {Ground::Grass, Ground::Hills},             // rocky steppe
-        {Ground::Forest, Ground::FlowerMeadow},     // enchanted forest
-        {Ground::Wasteland, Ground::Swamp},         // cursed forest
-        {Ground::EnchantedForest, Ground::Swamp},   // giant mushrooms
-        {Ground::Rock, Ground::Wasteland},          // crystal fields
-        {Ground::DeepOcean, Ground::Shallows},      // open sea
-        {Ground::OpenSea, Ground::CoralReef},       // shallows
-        {Ground::OpenSea, Ground::StormySea},       // deep ocean
-        {Ground::Shallows, Ground::KelpForest},     // coral reef
-        {Ground::Shallows, Ground::OpenSea},        // kelp forest
-        {Ground::OpenSea, Ground::Shallows},        // rocky shoals
-        {Ground::OpenSea, Ground::DeepOcean},       // pack ice
-        {Ground::DeepOcean, Ground::OpenSea},       // stormy sea
-        {Ground::OpenSea, Ground::StormySea},       // whirlpools
-        {Ground::OpenSea, Ground::RockyShoals},     // ship graveyard
-        {Ground::DeepOcean, Ground::ShipGraveyard}, // cursed sea
-        {Ground::DeepOcean, Ground::OpenSea},       // glowing sea
-        {Ground::OpenSea, Ground::RockyShoals},     // boiling sea
+        {Ground::Forest, Ground::Hills},          // grass
+        {Ground::Grass, Ground::Hills},           // forest
+        {Ground::Swamp, Ground::Grass},           // jungle
+        {Ground::Grass, Ground::Hills},           // savanna
+        {Ground::Grass, Ground::Forest},          // farmland
+        {Ground::Grass, Ground::Forest},          // swamp
+        {Ground::Grass, Ground::Rock},            // hills
+        {Ground::Hills, Ground::Snow},            // rock
+        {Ground::Badlands, Ground::Savanna},      // desert
+        {Ground::Desert, Ground::Rock},           // badlands
+        {Ground::Snow, Ground::Rock},             // tundra
+        {Ground::Tundra, Ground::Ice},            // snow
+        {Ground::Snow, Ground::Snow},             // ice
+        {Ground::Rock, Ground::Wasteland},        // volcanic
+        {Ground::Badlands, Ground::Rock},         // wasteland
+        {Ground::Grass, Ground::Rock},            // pine forest
+        {Ground::Grass, Ground::Hills},           // mixed woods
+        {Ground::Snow, Ground::Rock},             // snowy mountains
+        {Ground::Snow, Ground::PineForest},       // snowy forest
+        {Ground::Grass, Ground::MixedWoods},      // autumn forest
+        {Ground::Grass, Ground::Forest},          // flower meadow
+        {Ground::Grass, Ground::Desert},          // beach and dunes
+        {Ground::Swamp, Ground::Jungle},          // mangrove
+        {Ground::Desert, Ground::Steppe},         // salt flats
+        {Ground::Grass, Ground::Hills},           // rocky steppe
+        {Ground::Forest, Ground::FlowerMeadow},   // enchanted forest
+        {Ground::Wasteland, Ground::Swamp},       // cursed forest
+        {Ground::EnchantedForest, Ground::Swamp}, // giant mushrooms
+        {Ground::Rock, Ground::Wasteland},        // crystal fields
+        {Ground::DeepOcean, Ground::Shallows},    // open sea
+        {Ground::OpenSea, Ground::CoralReef},     // shallows
+        {Ground::OpenSea, Ground::StormySea},     // deep ocean
+        {Ground::Shallows, Ground::KelpForest},   // coral reef
+        {Ground::Shallows, Ground::OpenSea},      // kelp forest
+        {Ground::OpenSea, Ground::Shallows},      // rocky shoals
+        {Ground::OpenSea, Ground::DeepOcean},     // pack ice
+        {Ground::DeepOcean, Ground::OpenSea},     // stormy sea
+        {Ground::DeepOcean, Ground::StormySea},   // cursed sea
+        {Ground::DeepOcean, Ground::OpenSea},     // glowing sea
+        {Ground::OpenSea, Ground::RockyShoals},   // boiling sea
     }};
     const auto& with = kWith[static_cast<std::size_t>(ground)];
     return first < 0.33f ? with.first : second < 0.22f ? with.second : ground;

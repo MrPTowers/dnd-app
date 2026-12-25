@@ -50,8 +50,6 @@ extern const Art kKelpForest;
 extern const Art kRockyShoals;
 extern const Art kPackIce;
 extern const Art kStormySea;
-extern const Art kWhirlpools;
-extern const Art kShipGraveyard;
 extern const Art kCursedSea;
 extern const Art kGlowingSea;
 extern const Art kBoilingSea;
