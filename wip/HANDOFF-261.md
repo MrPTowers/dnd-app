@@ -31,5 +31,5 @@ shade between buildings and much small detail.
 
 - `src/core/stamp_model.{h,cpp}`: a stamp is a small solid model; `Model::draw` paints and inks it in either look
   (parchment is sepia with a wash of the main color). `src/core/stamp_models.cpp` holds the stamps.
-- New samples: town, castle, mountain, ship, dragon. Waiting for the user's verdict on them.
+- New samples: town, castle, mountain, ship, dragon. Then lightened ("too shadowy") and the dragon rebuilt.
 - Drawing one at 600 pixels takes about half a second, so draw each once and keep the picture.
