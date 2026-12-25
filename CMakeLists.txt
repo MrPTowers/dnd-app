@@ -117,8 +117,8 @@ add_library(dnd_core STATIC
     src/core/map_generator.cpp
     src/core/map_key.cpp
     src/core/map_furniture.cpp
-    src/core/stamp_art.cpp
-    src/core/stamp_pen.cpp
+    src/core/stamp_models.cpp
+    src/core/stamp_model.cpp
     src/core/world_map_file.cpp
     src/core/world_paint.cpp
     src/core/world_paint_eerie.cpp
