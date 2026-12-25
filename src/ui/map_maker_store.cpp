@@ -51,7 +51,8 @@ std::vector<Listed> readList(const std::string& folder, const std::string& rel) 
         auto map = bytes ? dnd::parseWorldMap(*bytes, true) : std::nullopt;
         const std::string file = it->path().filename().u8string();
         Listed l;
-        l.rel = rel.empty() ? file : rel + "/" + file;
+        if (!rel.empty()) l.rel.append(rel).append("/");
+        l.rel += file;
         l.name = it->path().stem().u8string(); // the file's name: it may have been renamed outside the app
         if (map) {
             l.image = map->image;
