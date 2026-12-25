@@ -1,5 +1,6 @@
 #include "core/config.h"
 #include "core/spells.h"
+#include "core/storage.h"
 #include "core/text.h"
 #include "core/user_paths.h"
 #include "ui/app_state.h"
@@ -143,8 +144,7 @@ void DrawListPicker(SpellPageState& s) {
     ImGui::BeginDisabled(s.lists.size() <= 1);
     if (ui::IconButton(ICON_FA_TRASH, "Delete list")) {
         ui::RequestConfirm("Delete \"" + s.current + "\"?", "The spell list file will be deleted.", "Delete", [&s] {
-            std::error_code ec;
-            std::filesystem::remove(dnd::spellListPath(listsDir(), s.current), ec);
+            dnd::removeFile(dnd::spellListPath(listsDir(), s.current));
             Toast("Deleted \"" + s.current + "\"", ToastKind::Info);
             refreshLists(s);
             selectList(s, s.lists.front());
@@ -165,10 +165,9 @@ void DrawListPicker(SpellPageState& s) {
         ImGui::BeginDisabled(!valid);
         if (ui::PrimaryButton(s.renaming ? "Rename" : "Create") || (enter && valid)) {
             if (s.renaming) {
-                std::error_code ec;
-                std::filesystem::rename(dnd::spellListPath(listsDir(), s.current),
-                                        dnd::spellListPath(listsDir(), s.nameBuffer), ec);
-                if (ec) Toast("Couldn't rename the list", ToastKind::Error);
+                if (!dnd::renameFile(dnd::spellListPath(listsDir(), s.current),
+                                     dnd::spellListPath(listsDir(), s.nameBuffer)))
+                    Toast("Couldn't rename the list", ToastKind::Error);
             } else {
                 dnd::saveSpellList(dnd::spellListPath(listsDir(), s.nameBuffer), {});
             }

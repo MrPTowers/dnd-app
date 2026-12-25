@@ -56,6 +56,9 @@ struct Settings {
     std::string cloudCampaigns; // JSON: campaign folder -> {"key": ..., "code": ...}
     bool cloudPaused = false;   // set up, but not syncing
 
+    std::string backupDir;    // backups (#227): "" = "backups" in the settings folder
+    int backupLimitMb = 1024; // the most they may take (0 = no limit)
+
     void readFrom(const Config& cfg);
     void writeTo(Config& cfg) const;
     void clamp();

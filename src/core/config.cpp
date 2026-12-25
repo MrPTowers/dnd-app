@@ -1,9 +1,11 @@
 #include "core/config.h"
+#include "core/storage.h"
 #include "core/text.h"
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <system_error>
 
 #if defined(_WIN32)
@@ -74,11 +76,10 @@ bool Config::load(const std::string& path) {
 }
 
 bool Config::save(const std::string& path) const {
-    std::ofstream out(path);
-    if (!out) return false;
+    std::ostringstream out;
     out << "# DnD App configuration (key=value). Relative paths are resolved against assets/.\n";
     for (const auto& [key, value] : values_) out << key << '=' << value << '\n';
-    return true;
+    return writeFileAtomic(path, out.str());
 }
 
 std::string Config::get(const std::string& key, const std::string& fallback) const {

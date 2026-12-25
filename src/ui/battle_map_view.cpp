@@ -541,8 +541,7 @@ void drawWallsOverlay(ImDrawList* dl, const MapViewState& s, ToScreen toScreen, 
 // Deletes a saved map (#371) and the picture the app copied for it under "DnD Toolbox/Maps" (a Universal VTT
 // import), unless another map uses that picture. A picture picked from elsewhere is the user's and stays.
 void deleteMap(MapViewState& s, const std::string& name, const std::string& image) {
-    std::error_code ec;
-    if (!fs::remove(fs::u8path(mapsDir() + "/" + name + ".json"), ec) || ec) {
+    if (!dnd::removeFile(mapsDir() + "/" + name + ".json")) {
         Toast("Couldn't delete the map " + name, ToastKind::Error);
         return;
     }
@@ -558,7 +557,7 @@ void deleteMap(MapViewState& s, const std::string& name, const std::string& imag
         const auto map = text ? dnd::battleMapFromJson(*text) : std::nullopt;
         if (map && fs::u8path(map->image).lexically_normal() == picture) shared = true;
     }
-    if (copied && !shared) fs::remove(picture, ec);
+    if (copied && !shared) dnd::removeFile(picture.u8string());
     Toast("Deleted the map " + name, ToastKind::Success);
 }
 
@@ -1321,10 +1320,9 @@ void drawRenamePopup(MapViewState& s) {
     ImGui::BeginDisabled(to.empty() || taken || to == s.map.name);
     if (ui::PrimaryButton("Rename") || (enter && !to.empty() && !taken && to != s.map.name)) {
         const std::string from = s.map.name;
-        std::error_code ec;
-        fs::rename(fs::u8path(mapsDir() + "/" + from + ".json"), fs::u8path(mapsDir() + "/" + to + ".json"), ec);
-        if (ec) {
-            Toast("Couldn't rename the map: " + ec.message(), ToastKind::Error);
+        std::string error;
+        if (!dnd::renameFile(mapsDir() + "/" + from + ".json", mapsDir() + "/" + to + ".json", &error)) {
+            Toast("Couldn't rename the map: " + error, ToastKind::Error);
         } else {
             for (MapViewState* o : {&state(), &prepState()})
                 if (o->loaded && o->map.name == from) {

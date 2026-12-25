@@ -10,6 +10,7 @@
 #include "core/storage.h"
 #include "core/text.h"
 #include "ui/app_state.h"
+#include "ui/backups.h"
 #include "ui/campaign_store.h"
 #include "ui/ddb_import_dialog.h"
 #include "ui/fonts.h"
@@ -556,27 +557,20 @@ struct TemplatePreview {
     bool open = false;
 };
 
-// The hidden backups folder's copy of a template, outside Templates/ so Templater's template list stays clean.
-std::string TemplateBackupPath(const std::string& path) {
-    const std::string title = std::filesystem::u8path(path).stem().u8string();
-    return std::string(dnd::kVaultBackupFolder) + "/Templates/" + title + " (" + dnd::todayDate() + ").md";
-}
-
 // Template, Note and the like: a second template for a type that has its own (#524). Moved to the backups.
 void RetireTemplate(const std::string& path) {
     VaultStore& store = vaultStore();
     const dnd::VaultIndex& vault = store.index();
     const auto original = vault.text(path);
     if (!original) return;
-    const std::string backup = TemplateBackupPath(path);
     std::string error;
-    if (!dnd::writeFileAtomic(vault.absolutePath(backup), *original, &error) ||
+    if (BackupNow(vault.absolutePath(path), *original, "fix", &error).empty() ||
         !dnd::removeFile(vault.absolutePath(path))) {
         Toast("Couldn't retire the template" + (error.empty() ? std::string() : ": " + error), ToastKind::Error);
         return;
     }
     store.refreshSoon();
-    Toast("Retired " + std::filesystem::u8path(path).stem().u8string() + " (moved to " + backup + ")",
+    Toast("Retired " + std::filesystem::u8path(path).stem().u8string() + " (it's in Settings > Backups)",
           ToastKind::Success);
 }
 
@@ -588,8 +582,7 @@ std::string ExplainTemplate(const dnd::NoteTemplateType& type) {
     return "Adds properties you can filter on in Obsidian (" + props + ")" +
            (type.calloutMarker == "[!summary]" ? ", a quick-reference callout" : "") + " and the sections " + sections +
            ". Section headings become ##, and leftover placeholders go. "
-           "Your own sections and lists are kept. The original is backed up to the vault's hidden "
-           "\".dnd-toolbox/backups/Templates/\" folder.";
+           "Your own sections and lists are kept. The original stays in Settings > Backups.";
 }
 
 TemplatePreview& templatePreview() {
@@ -602,17 +595,15 @@ void ReplaceTemplate(const TemplatePreview& t) {
     const dnd::VaultIndex& vault = store.index();
     const auto original = vault.text(t.path);
     if (!original) return;
-    // In the hidden backups folder, so the graph doesn't show the copy.
     const std::string title = std::filesystem::u8path(t.path).stem().u8string();
-    const std::string backup = TemplateBackupPath(t.path);
     std::string error;
-    if (!dnd::writeFileAtomic(vault.absolutePath(backup), *original, &error) ||
+    if (BackupNow(vault.absolutePath(t.path), *original, "fix", &error).empty() ||
         !dnd::writeFileAtomic(vault.absolutePath(t.path), t.improved, &error)) {
         Toast("Couldn't replace the template: " + error, ToastKind::Error);
         return;
     }
     store.refreshSoon();
-    Toast("Improved " + title + " (backup: " + backup + ")", ToastKind::Success);
+    Toast("Improved " + title + " (the original is in Settings > Backups)", ToastKind::Success);
 }
 
 void DrawTemplates(ToolContext& ctx) {
@@ -677,7 +668,7 @@ void DrawTemplates(ToolContext& ctx) {
             if (ui::Button(label)) {
                 const std::string path = n.path;
                 ui::RequestConfirm("Retire template",
-                                   "Move " + n.title + " to the vault's hidden backups folder? " +
+                                   "Take " + n.title + " out of the vault? A copy stays in Settings > Backups. " +
                                        "Templater won't offer it any more.",
                                    "Retire", [path] { RetireTemplate(path); });
             }
@@ -696,8 +687,7 @@ void DrawTemplates(ToolContext& ctx) {
                                              "Adds properties you can filter on in Obsidian (race, location, faction, "
                                              "status, campaign, first and last seen) and a quick-reference callout. "
                                              "Your sections are kept; the empty Race/Age/Gender lines move into the "
-                                             "properties. The original is backed up to the vault's hidden "
-                                             "\".dnd-toolbox/backups/Templates/\" folder.",
+                                             "properties. The original stays in Settings > Backups.",
                                              true};
                 }
             }

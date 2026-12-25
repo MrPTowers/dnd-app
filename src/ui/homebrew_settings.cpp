@@ -168,8 +168,7 @@ void startDownload(std::vector<dnd::HomebrewListing> listings) {
 
 void removeHomebrew(const std::string& path) {
     auto& files = state().manifest.files;
-    std::error_code ec;
-    fs::remove(fileFor(path), ec);
+    dnd::removeFile(fileFor(path).u8string());
     files.erase(
         std::remove_if(files.begin(), files.end(), [&path](const dnd::InstalledHomebrew& f) { return f.path == path; }),
         files.end());

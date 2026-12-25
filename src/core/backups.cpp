@@ -46,15 +46,6 @@ std::string lastName(std::string path) {
     return path.substr(path.rfind('/') + 1);
 }
 
-long long savedAt(const std::string& path) { // unix seconds
-    std::error_code ec;
-    const auto t = fs::last_write_time(fs::u8path(path), ec);
-    if (ec) return 0;
-    const auto ago = fs::file_time_type::clock::now() - t;
-    return std::chrono::system_clock::to_time_t(
-        std::chrono::system_clock::now() - std::chrono::duration_cast<std::chrono::system_clock::duration>(ago));
-}
-
 std::string eachSetting(const std::string& text, const std::function<std::string(const std::string&)>& valueOr) {
     std::istringstream in(text);
     std::string out;
@@ -64,12 +55,24 @@ std::string eachSetting(const std::string& text, const std::function<std::string
         if (line.empty() || line[0] == '#' || eq == std::string::npos) continue;
         const std::string key = trim(line.substr(0, eq)), shown = valueOr(key);
         if (shown == "-") continue; // left out
-        out += shown.empty() || eq + 1 == line.size() ? line : key + "=" + shown;
+        if (shown.empty() || eq + 1 == line.size())
+            out += line;
+        else
+            out.append(key).append("=").append(shown);
         out += '\n';
     }
     return out;
 }
 } // namespace
+
+long long savedTime(const std::string& path) {
+    std::error_code ec;
+    const auto t = fs::last_write_time(fs::u8path(path), ec);
+    if (ec) return 0;
+    const auto ago = fs::file_time_type::clock::now() - t;
+    return std::chrono::system_clock::to_time_t(std::chrono::system_clock::now() -
+                                                std::chrono::duration_cast<std::chrono::system_clock::duration>(ago));
+}
 
 bool isBackedUpSetting(const std::string& key) {
     if (key == "cloud_token") return false;
@@ -78,6 +81,16 @@ bool isBackedUpSetting(const std::string& key) {
 
 std::string settingsForBackup(const std::string& text) {
     return eachSetting(text, [](const std::string& key) { return isBackedUpSetting(key) ? "" : "-"; });
+}
+
+std::string settingsLike(const std::string& now, const std::string& backup) {
+    std::set<std::string> keys;
+    eachSetting(backup, [&](const std::string& key) {
+        keys.insert(key);
+        return "";
+    });
+    return eachSetting(now,
+                       [&](const std::string& key) { return keys.count(key) && isBackedUpSetting(key) ? "" : "-"; });
 }
 
 std::string settingsToShow(const std::string& text) {
@@ -209,7 +222,12 @@ bool BackupStore::load(std::string* error) {
         const json j = json::parse(line, nullptr, false); // a line cut off by a crash is skipped
         try {
             if (!j.is_object()) continue;
-            BackupVersion v{j.value("v", ""), j.at("f"), j.at("h"), j.value("why", ""), j.at("t"), j.value("m", 0LL),
+            BackupVersion v{j.value("v", ""),
+                            j.at("f"),
+                            j.at("h"),
+                            j.value("why", ""),
+                            j.at("t"),
+                            j.value("m", 0LL),
                             j.value("s", std::uint64_t{0})};
             if (objects_.count(v.hash)) versions_.push_back(std::move(v));
         } catch (const json::exception&) {
@@ -283,7 +301,7 @@ bool BackupStore::snapshot(const std::string& vault, const std::vector<BackupSou
     for (const auto& source : sources) {
         const FileStamp stamp = fileStamp(source.path);
         if (!stamp.exists) continue; // gone since the list was made
-        const long long saved = savedAt(source.path);
+        const long long saved = savedTime(source.path);
         const bool settings = source.file == kSettingsBackup;
         if (const auto before = last.files.find(source.file); !settings && before != last.files.end() &&
                                                               before->second.size == stamp.size &&
@@ -539,7 +557,11 @@ std::vector<RestoreItem> compareSnapshot(const BackupStore& store, const BackupS
         const std::string target = backupTarget(file, vaultRoot, configDir);
         if (target.empty() || store.objectPath(f.hash).empty()) continue;
         auto data = fileStamp(target).exists ? readFile(target) : std::nullopt;
-        if (data && file == kSettingsBackup) data = settingsForBackup(*data);
+        if (data && file == kSettingsBackup) {
+            const auto then = store.read(f.hash);
+            if (then && settingsLike(*data, *then) == *then) continue;
+            data = settingsForBackup(*data);
+        }
         if (!data)
             out.push_back({file, f.hash, RestoreItem::State::Missing, true});
         else if (data->size() != f.size || sha256(*data) != f.hash)
