@@ -462,122 +462,195 @@ void shipModel(Model& m, std::uint32_t color) {
     flag(m, {0, 9, 65}, 5.5f, red);
 }
 
-// A dragon on the wing, turning, seen from above.
+// A dragon on the wing, coming down towards the viewer: head low on the left, wings spread, tail trailing.
 void dragonModel(Model& m, std::uint32_t color) {
-    const auto shade = [&](float f) {
+    const auto blend = [&](std::uint32_t to, float t, float f) { // towards another color, then lighter or darker
         std::uint32_t out = 0;
-        for (int s = 16; s >= 0; s -= 8)
-            out |= static_cast<std::uint32_t>(std::clamp(static_cast<float>(color >> s & 255) * f, 0.0f, 255.0f)) << s;
+        for (int s = 16; s >= 0; s -= 8) {
+            const auto a = static_cast<float>(color >> s & 255), b = static_cast<float>(to >> s & 255);
+            out |= static_cast<std::uint32_t>(std::clamp((a + (b - a) * t) * f, 0.0f, 255.0f)) << s;
+        }
         return out;
     };
-    const Paint skin = mainOf(Stuff::Skin, color), web = mainOf(Stuff::Web, shade(1.12f)),
-                dark = mainOf(Stuff::Skin, shade(0.72f)), bone{Stuff::Plain, 0xe6d6ae};
-    // Along its back: tail to head. It flies to the right of the picture, so along (1, -1), and its near side is (1,
-    // 1).
-    const auto w = [](float along, float near, float up) {
-        return V{(along + near) * 0.70710678f, (near - along) * 0.70710678f, up};
-    };
-    const Line spine = bend({w(-56, 17, 14), w(-50, 6, 15), w(-38, 1, 17), w(-27, 7, 20), w(-14, 6, 24), w(-2, 1, 27),
-                             w(9, 0, 29), w(18, 1, 33), w(24, 2, 40), w(30, 4, 45), w(38, 6, 45)},
+    const std::uint32_t pale = blend(0xe8c98c, 0.78f, 1);
+    const Paint skin{Stuff::Skin, color, true, pale}, limb{Stuff::Skin, color, true},
+        web = mainOf(Stuff::Web, blend(0xd9a066, 0.36f, 0.98f)),
+        dark = mainOf(Stuff::Skin, blend(0x3a2018, 0.35f, 0.9f)), bone{Stuff::Plain, 0xe9dcb8},
+        mouth{Stuff::Plain, 0x7a2a24};
+    m.at({0, 0, 0}, 0.5f);
+    // x to its side, y forwards, z up.
+    const Line spine = bend({{-13, -62, 40},
+                             {-2, -66, 31},
+                             {9, -60, 22},
+                             {13, -49, 16},
+                             {10, -37, 16},
+                             {5, -24, 21},
+                             {1, -11, 26},
+                             {0, 0, 28},
+                             {0, 9, 30},
+                             {-1, 17, 36},
+                             {-3, 22, 44},
+                             {-5, 29, 48},
+                             {-7, 37, 45}},
                             8);
-    const std::vector<float> thick{0.5f, 1.0f, 1.7f, 2.6f, 4.0f, 6.0f, 6.4f, 4.0f, 3.1f, 2.9f, 2.6f};
-    // The far wing first, then the near one: `s` -1 or 1.
-    const auto wing = [&](float s, float lift) {
-        const V root = w(4, 4 * s, 31), elbow = w(9, 17 * s, 40 + lift * 0.5f), wrist = w(17, 30 * s, 48 + lift);
-        const V tips[] = {w(8, 57 * s, 44 + lift), w(-8, 52 * s, 36 + lift), w(-19, 40 * s, 30 + lift),
-                          w(-21, 25 * s, 26 + lift * 0.3f), w(-13, 5 * s, 26)};
-        // The skin: panels between the fingers, sagging and scalloped.
+    const std::vector<float> thick{0.35f, 0.8f, 1.4f, 2.0f, 2.8f, 4.2f, 5.2f, 6.6f, 6.2f, 4.2f, 3.3f, 3.0f, 2.8f};
+    const auto wing = [&](float s) {
+        // The far wing is lifted, the near one swept down, so that both show their full width.
+        const bool far = s < 0;
+        const V root{3.5f * s, 6, 32}, elbow{15 * s, -1, far ? 43.0f : 36.0f}, wrist{27 * s, 11, far ? 56.0f : 38.0f},
+            hip{2.5f * s, -17, 25};
+        // Each finger bows outwards; the last one is the edge along the body.
+        const auto finger = [&](V knuckle, V tip, float bow) {
+            return bend({wrist, wrist + (knuckle - wrist) * 0.5f + V{0, bow * 0.4f, 1.2f}, knuckle,
+                         knuckle + (tip - knuckle) * 0.5f + V{0.8f * s, bow * 0.3f, 0}, tip},
+                        4);
+        };
+        const float h[8] = {far ? 61.0f : 35.0f, far ? 56.0f : 22.0f, far ? 56.0f : 33.0f, far ? 47.0f : 19.0f,
+                            far ? 51.0f : 32.0f, far ? 38.0f : 19.0f, far ? 46.0f : 31.0f, far ? 30.0f : 21.0f};
+        const Line fingers[] = {
+            finger({46 * s, 13, h[0]}, {68 * s, -4, h[1]}, 3), finger({43 * s, -1, h[2]}, {60 * s, -25, h[3]}, 3),
+            finger({35 * s, -8, h[4]}, {43 * s, -37, h[5]}, 2), finger({26 * s, -8, h[6]}, {23 * s, -38, h[7]}, 1)};
+        const auto point = [](const Line& l, float t) {
+            const float q = std::clamp(t, 0.0f, 1.0f) * static_cast<float>(l.size() - 1);
+            const std::size_t i = std::min(static_cast<std::size_t>(q), l.size() - 2);
+            return l[i] + (l[i + 1] - l[i]) * (q - static_cast<float>(i));
+        };
+        Line inner;
+        for (int i = 0; i <= 16; ++i) { // elbow to hip
+            const float t = static_cast<float>(i) / 16;
+            inner.push_back(elbow + (hip - elbow) * t);
+        }
+        // The arm's skin in front of the elbow.
         m.part();
-        const V from[] = {wrist, wrist, wrist, wrist, elbow};
-        for (int f = 0; f + 1 < 5; ++f) {
+        std::vector<Line> front;
+        for (int i = 0; i <= 8; ++i) {
+            const float t = static_cast<float>(i) / 8;
+            const V a = V{1.5f * s, 13, 32} + (wrist - V{1.5f * s, 13, 32}) * t - V{0, std::sin(kPi * t) * 4.5f, 0};
+            const V b = t < 0.5f ? root + (elbow - root) * (t * 2) : elbow + (wrist - elbow) * (t * 2 - 1);
+            front.push_back({a, b});
+        }
+        m.sheet(front, web);
+        // The great panels, billowing up between the fingers and cut in a curve at the edge.
+        m.part();
+        for (int f = 0; f < 4; ++f) {
+            const Line &a = fingers[f], &b = f < 3 ? fingers[f + 1] : inner;
             std::vector<Line> rows;
-            const V a = from[f], b = from[f + 1], c = tips[f], d = tips[f + 1];
-            for (int i = 0; i <= 10; ++i) {
-                const float t = static_cast<float>(i) / 10;
+            for (int i = 0; i <= 14; ++i) {
+                const float t = static_cast<float>(i) / 14;
                 Line row;
-                for (int j = 0; j <= 10; ++j) {
-                    const float q = static_cast<float>(j) / 10, in = 1 - 0.20f * std::sin(kPi * q);
-                    V v = (a + (c - a) * (t * in)) * (1 - q) + (b + (d - b) * (t * in)) * q;
-                    v.z -= std::sin(kPi * q) * t * 5.0f; // billows between the fingers
+                for (int j = 0; j <= 14; ++j) {
+                    const float q = static_cast<float>(j) / 14,
+                                in = 1 - (f < 3 ? 0.17f : 0.24f) * std::pow(std::max(0.0f, std::sin(kPi * q)), 0.8f);
+                    V v = point(a, t * in) * (1 - q) + point(b, t * in) * q;
+                    v.z += std::sin(kPi * q) * std::sin(kPi * std::min(1.0f, t * 0.8f + 0.1f)) * 3.6f;
                     row.push_back(v);
                 }
                 rows.push_back(row);
             }
             m.sheet(rows, web);
-        }
-        {
-            std::vector<Line> rows; // from the elbow back to the body
-            for (int i = 0; i <= 6; ++i) {
-                const float t = static_cast<float>(i) / 6;
-                rows.push_back({elbow + (tips[4] - elbow) * t, root + (w(-10, 3 * s, 27) - root) * t});
+            for (const float q : {0.3f, 0.66f}) { // folds
+                Line fold;
+                for (int i = 4; i <= 12; ++i)
+                    fold.push_back(rows[static_cast<std::size_t>(i)][static_cast<std::size_t>(q * 14)] + V{0, 0, 0.3f});
+                m.ink(fold, 0.32f, 0.9f);
             }
-            m.sheet(rows, web);
         }
-        for (int f = 0; f < 4; ++f) {
+        if (s < 0) { // the elbow's inside edge meets the back
             m.part();
-            const V mid = (wrist + tips[f]) * 0.5f + V{0, 0, 1.6f};
-            m.tube(bend({wrist, mid, tips[f]}), {1.1f, 0.75f, 0.3f}, skin);
+            m.sheet({{elbow, root}, {hip, V{1 * s, -4, 30}}}, web);
+        }
+        for (const Line& f : fingers) {
+            m.part();
+            m.tube(f, {1.25f, 1.0f, 0.75f, 0.5f, 0.12f}, limb);
         }
         m.part();
-        m.tube(bend({root, elbow + V{0, 0, 0.5f}, wrist}), {3.4f, 2.6f, 2.0f, 1.5f}, skin);
+        m.tube(bend({root + V{-1.5f * s, 0, -2}, root + V{4 * s, -3, 4}, elbow,
+                     elbow + (wrist - elbow) * 0.4f + V{0, -0.6f, 0}, wrist}),
+               {4.4f, 3.4f, 2.2f, 2.5f, 1.5f}, limb);
         m.part();
-        m.tube(bend({wrist, wrist + w(3.5f, 1.5f * s, 1.5f), wrist + w(5.5f, 0.5f * s, 0)}), {0.9f, 0.5f, 0.1f}, bone);
+        m.tube(bend({wrist, wrist + V{1.5f * s, 4, 2}, wrist + V{3.5f * s, 6.5f, 0.5f}}), {1.1f, 0.7f, 0.1f}, bone);
     };
-    wing(-1, 5);
-    // Hind and fore legs, tucked back.
-    for (const float s : {-1.0f, 1.0f}) {
+    const auto leg = [&](V hip, V knee, V heel, V toe, float r, float s) {
         m.part();
-        m.tube(bend({w(-10, 4 * s, 23), w(-14, 9 * s, 18), w(-21, 9.5f * s, 17), w(-25, 10 * s, 14)}),
-               {3.4f, 2.6f, 1.5f, 1.0f}, skin);
-        for (const float d : {-1.4f, 0.0f, 1.4f})
-            m.tube({w(-24.5f, 10 * s, 14.4f), w(-28.5f, 10 * s + d, 12)}, {0.8f, 0.15f}, bone);
-        m.part();
-        m.tube(bend({w(10, 4 * s, 27), w(13, 8 * s, 21), w(8, 9 * s, 18)}), {2.4f, 1.8f, 1.0f}, skin);
-        for (const float d : {-1.2f, 0.0f, 1.2f})
-            m.tube({w(8.4f, 9 * s, 18.2f), w(5.4f, 9 * s + d, 15.6f)}, {0.7f, 0.15f}, bone);
-    }
-    // The tail's blade.
-    m.part();
+        m.tube(bend({hip, (hip + knee) * 0.5f + V{0.8f * s, 0, 0}, knee, (knee + heel) * 0.5f, heel}),
+               {r, r * 1.05f, r * 0.62f, r * 0.42f, r * 0.36f}, limb);
+        const V d = toe - heel, side = unit(cross(d, {0, 0, 1}));
+        for (const float a : {-0.75f, 0.0f, 0.75f}) {
+            const V k = heel + d * 0.55f + side * (a * r * 0.55f) + V{0, 0, 0.6f}, e = heel + d + side * (a * r * 1.1f);
+            m.part();
+            m.tube({heel, k, e}, {r * 0.34f, r * 0.27f, r * 0.2f}, limb);
+            m.part();
+            m.tube(bend({e, e + d * 0.22f + V{0, 0, 0.2f}, e + d * 0.38f - V{0, 0, 1.4f}}),
+                   {r * 0.2f, r * 0.13f, 0.05f}, bone);
+        }
+    };
+    wing(-1);
     for (const float s : {-1.0f, 1.0f}) {
-        const V a = spine.front(), along = unit(spine[0] - spine[6]), side = unit(cross(along, {0, 0, 1})) * s;
-        m.face({a - along * 1.5f, a + side * 5.2f - along * 1.0f, a + side * 2.4f + along * 4, a + along * 12}, dark);
+        leg({3.6f * s, -13, 24}, {8.5f * s, -6, 16}, {8 * s, -17, 11}, {8.6f * s, -13, 5.5f}, 3.7f, s);
+        leg({4.2f * s, 7, 26}, {8.5f * s, 3, 19}, {8.4f * s, 12, 14}, {8.8f * s, 16, 10}, 2.7f, s);
+    }
+    // The blade at the tail's end.
+    {
+        const V a = spine.front(), along = unit(spine[0] - spine[5]), side = unit(cross(along, {0.7f, 0.7f, 0.6f}));
+        m.part();
+        for (const float s : {-1.0f, 1.0f})
+            m.face({a - along * 2.0f, a + side * (4.0f * s) - along * 0.5f, a + side * (2.9f * s) + along * 4,
+                    a + along * 11},
+                   limb);
     }
     m.part();
-    m.tube(spine, thick, skin, 0.92f);
-    // Spines down the back.
-    for (std::size_t i = 5; i + 5 < spine.size(); i += 3) {
-        const float t = static_cast<float>(i) / static_cast<float>(spine.size() - 1) * 10;
+    m.tube(spine, thick, skin, 1.04f);
+    for (std::size_t i = 4; i + 4 < spine.size(); i += 3) { // a crest from the tail to the head
+        const float t =
+            static_cast<float>(i) / static_cast<float>(spine.size() - 1) * static_cast<float>(thick.size() - 1);
         const std::size_t k = static_cast<std::size_t>(t);
-        const float r = thick[k] + (thick[std::min<std::size_t>(k + 1, 10)] - thick[k]) * (t - static_cast<float>(k));
-        const V d = unit(spine[i + 1] - spine[i - 1]), up = unit(cross(cross(d, {0, 0, 1}), d));
-        const V a = spine[i] + up * (r * 0.85f);
+        const float r = thick[k] + (thick[std::min(k + 1, thick.size() - 1)] - thick[k]) * (t - static_cast<float>(k));
+        const V d = unit(spine[i + 1] - spine[i - 1]), up = unit(cross(cross(d, {0, 0, 1}), d)),
+                a = spine[i] + up * (r * 0.9f);
+        const float tall = 1.3f + r * 0.36f;
         m.part();
-        const float tall = 1.4f + r * 0.42f;
-        m.face({a + d * 1.3f, a - d * 1.3f, a - d * 2.2f + up * tall}, dark);
+        m.face({a + d * 1.5f, a - d * 1.2f, a - d * 2.0f + up * tall}, dark);
     }
-    // The head.
-    const V n = spine.back(), fwd = unit(w(1, 0.18f, -0.22f)), left = unit(cross({0, 0, 1}, fwd)),
+    // The head, a little turned to the light, jaws open.
+    const V n = spine.back(), fwd = unit({-0.42f, 1, -0.42f}), left = unit(cross({0, 0, 1}, fwd)),
             up = cross(fwd, left);
-    const auto h = [&](float f, float l, float u) { return n + (fwd * f + left * l + up * u) * 1.3f; };
+    const auto h = [&](float f, float l, float u) { return n + (fwd * f + left * l + up * u) * 1.25f; };
+    m.part(); // lower jaw and tongue
+    m.tube(bend({h(-1, 0, -1.6f), h(4, 0, -4.0f), h(9, 0, -6.0f), h(12.5f, 0, -6.4f)}), {2.8f, 2.5f, 1.9f, 0.7f},
+           {Stuff::Skin, blend(0, 0, 0.92f), true, pale}, 0.55f);
     m.part();
-    m.tube({h(-1, 0, -1.4f), h(4, 0, -3.0f), h(12, 0, -5.4f)}, {2.6f, 2.3f, 1.0f}, dark, 0.6f);
-    for (const float s : {-1.0f, 1.0f})
-        for (const float f : {7.0f, 9.4f, 11.8f})
-            m.tube({h(f, 1.5f * s, -1.6f), h(f, 1.4f * s, -3.6f)}, {0.6f, 0.1f}, bone); // jaw
-    m.part();
-    m.tube(bend({h(-3, 0, 0), h(1, 0, 1.0f), h(5, 0, 0.8f), h(10, 0, 0.0f), h(15, 0, -0.4f)}),
-           {3.2f, 4.6f, 4.2f, 2.7f, 1.7f}, skin, 0.8f);
+    m.tube(bend({h(2, 0, -1.6f), h(7, 0, -3.6f), h(11, 0, -4.4f)}), {1.7f, 1.5f, 0.5f}, mouth, 0.4f);
+    m.part(); // skull and snout
+    m.tube(bend({h(-3.5f, 0, -0.2f), h(0, 0, 1.0f), h(4, 0, 1.2f), h(8, 0, 0.1f), h(12, 0, 0.0f), h(14.6f, 0, -0.9f)}),
+           {2.8f, 4.3f, 4.1f, 2.7f, 2.5f, 1.2f}, limb, 0.78f);
     for (const float s : {-1.0f, 1.0f}) {
+        m.part(); // brow
+        m.tube(bend({h(1, 2.4f * s, 2.6f), h(4.5f, 2.7f * s, 3.0f), h(7.6f, 1.6f * s, 1.7f)}), {0.9f, 1.1f, 0.3f},
+               dark);
         m.part();
-        m.tube(bend({h(1, 2 * s, 2.4f), h(-4, 3.6f * s, 4.6f), h(-10, 4 * s, 5.0f)}), {1.5f, 1.1f, 0.15f}, bone);
-        m.ink({h(4, 2.4f * s, 3.2f), h(7.5f, 2.4f * s, 1.6f)}, 1.1f, 0.3f);
-        m.ink({h(14.4f, 1.0f * s, 0.6f), h(15, 1.0f * s, 0.3f)}, 0.8f, 0);
-        m.part();
-        m.tube({h(0, 2.8f * s, 0), h(-5, 5 * s, 0.4f)}, {0.9f, 0.1f}, bone);
-        m.part();
-        m.ball(h(5.4f, 2.6f * s, 1.7f), {1.0f, 1.0f, 0.8f}, {Stuff::Plain, 0xf4c542});
+        m.ball(h(5.2f, 2.75f * s, 1.5f), {1.15f, 1.15f, 0.95f}, {Stuff::Plain, 0xffcf3f});
+        m.part(); // nostril
+        m.ball(h(13.2f, 1.2f * s, 1.3f), {0.75f, 0.75f, 0.6f}, dark);
+        m.part(); // horns, long and curved
+        m.tube(bend({h(-0.5f, 1.8f * s, 2.6f), h(-5, 3.2f * s, 5.6f), h(-10.5f, 4.4f * s, 6.4f),
+                     h(-15.5f, 4.4f * s, 9.2f)}),
+               {1.55f, 1.25f, 0.85f, 0.1f}, bone);
+        for (const float u : {0.4f, -1.8f}) { // cheek spikes
+            m.part();
+            m.tube({h(-0.5f, 3.0f * s, u), h(-5.0f, 5.2f * s, u + 0.3f)}, {1.0f, 0.08f}, bone);
+        }
+        for (int i = 0; i < 4; ++i) {
+            const float f = 6.8f + 2.1f * static_cast<float>(i), long_ = i == 3 ? 2.2f : 1.5f;
+            m.part();
+            m.tube({h(f, 1.7f * s, -1.3f), h(f + 0.2f, 1.6f * s, -1.3f - long_)}, {0.5f, 0.05f}, bone);
+            if (i < 3)
+                m.tube({h(f - 0.6f, 1.5f * s, -4.7f - 0.35f * static_cast<float>(i)),
+                        h(f - 0.6f, 1.5f * s, -3.3f - 0.35f * static_cast<float>(i))},
+                       {0.45f, 0.05f}, bone);
+        }
     }
-    wing(1, -17);
+    wing(1);
+    m.at({0, 0, 0});
 }
 
 } // namespace dnd::stamps

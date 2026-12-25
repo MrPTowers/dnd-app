@@ -533,7 +533,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                     // Dry black strokes running down, mostly where the light doesn't reach.
                     const float crag = paint::fbm(salt + 44, du / 0.9f + dv * 0.1f, dv / 9);
                     line = std::max(
-                        line, 0.8f * ease(0.62f, 0.70f, crag + 0.16f * (0.6f - std::max(0.0f, dot(d.n, kLight)))));
+                        line, 0.62f * ease(0.63f, 0.71f, crag + 0.16f * (0.6f - std::max(0.0f, dot(d.n, kLight)))));
                     break;
                 }
                 case Stuff::Skin: {
@@ -549,22 +549,30 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 const float patch = paint::fbm(seed_ + 50, ux / 6, uy / 6) * 2 - 1,
                             fleck = paint::fbm(seed_ + 51, ux / 1.3f, uy / 1.3f) * 2 - 1;
                 const float warm = paint::fbm(seed_ + 52, ux / 8, uy / 8) * 2 - 1;
-                value *= 1 + patch * 0.22f + fleck * 0.16f;
+                value *= 1 + patch * 0.13f + fleck * 0.13f;
                 c = times(c, C{1 + warm * 0.12f, 1.0f, 1 - warm * 0.14f});
+                if (p.under) { // a pale belly in broad plates
+                    const float belly = ease(0.02f, 0.24f, -d.n.z + (paint::noise(salt + 45, du, dv) - 0.5f) * 0.12f);
+                    const float plate = d.v / 1.9f - std::floor(d.v / 1.9f);
+                    C pale = rgb(p.under);
+                    if (f.parchment) pale = times(pale, 1.05f);
+                    c = mix(c, times(pale, value * (0.92f + 0.14f * plate)), belly);
+                    line = std::max(line * (1 - belly), belly * 0.55f * ease(0.84f, 0.95f, plate));
+                }
                 const float facing = dot(d.n, kLight), shade = shadowAt({d.x, d.y, d.z}, d.n, 0);
-                float light = std::max(0.0f, facing) * (1 - 0.72f * shade);
+                float light = std::max(0.0f, facing) * (1 - 0.4f * shade);
                 light += (paint::fbm(seed_ + 53, ux / 3, uy / 3) - 0.5f) * 0.16f; // brushed on, no smooth fall-off
                 light = 0.62f * light + 0.38f * ease(0.25f, 0.62f, light);
-                const float grime = (1 - ease(0, 7, d.z)) * 0.22f;
-                const float deep = std::clamp(gap[i] * 1.7f, 0.0f, 0.72f);
-                const float bright = (0.41f + 0.82f * light) * value * (1 - grime) * (1 - deep);
+                const float grime = (1 - ease(0, 5, d.z)) * 0.1f;
+                const float deep = std::clamp(gap[i] * 0.95f, 0.0f, 0.4f);
+                const float bright = (0.76f + 0.46f * light) * value * (1 - grime) * (1 - deep);
                 if (p.stuff == Stuff::Dark)
                     c = times(c, 0.8f + 0.2f * value);
                 else {
                     // Shadows lean to violet brown, lights to warm yellow.
-                    const C cool{0.88f, 0.86f, 1.02f}, sun{1.08f, 1.02f, 0.90f};
+                    const C cool{0.93f, 0.92f, 1.0f}, sun{1.08f, 1.02f, 0.90f};
                     c = times(times(c, mix(cool, sun, std::clamp(light * 1.2f, 0.0f, 1.0f))), bright);
-                    c = mix(c, times(rgb(0xffe9bd), 1), std::max(0.0f, bright - 0.9f) * 0.5f);
+                    c = mix(c, times(rgb(0xffe9bd), 1), std::max(0.0f, bright - 1.02f) * 0.5f);
                 }
                 c = mix(c, C{gray(c) * 1.04f, gray(c), gray(c) * 0.9f}, 0.24f); // earthy, never bright
                 if (f.parchment) {
@@ -648,7 +656,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 float* p =
                     &rgba[(static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x)) *
                           4];
-                const float a = std::min(0.75f, s * 0.95f * f.ground) * (1 - p[3]);
+                const float a = std::min(0.75f, s * 0.6f * f.ground) * (1 - p[3]);
                 const C c = f.parchment ? rgb(0x5a3a22) : rgb(0x17110c);
                 p[0] += c.r * a, p[1] += c.g * a, p[2] += c.b * a, p[3] += a;
             }

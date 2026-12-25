@@ -27,7 +27,8 @@ enum class Stuff { Plain, Stone, Plaster, Tiles, Thatch, Wood, Cloth, Rock, Skin
 struct Paint {
     Stuff stuff = Stuff::Plain;
     std::uint32_t color = 0x808080;
-    bool main = false; // the stamp's main color, which the user can change
+    bool main = false;       // the stamp's main color, which the user can change
+    std::uint32_t under = 0; // skin only: the belly's color, on what faces down
 };
 
 // x goes right and towards the viewer, y left and towards the viewer, z up. 100 units is about a stamp's width.
