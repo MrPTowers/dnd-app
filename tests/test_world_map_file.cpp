@@ -1,0 +1,132 @@
+#include "core/world_map_file.h"
+#include "core/world_paint_live.h"
+#include "test_framework.h"
+
+#include <algorithm>
+#include <chrono>
+#include <thread>
+
+using dnd::Ground;
+using dnd::Terrain;
+
+namespace {
+dnd::WorldPaint island() {
+    auto m = dnd::newWorldPaint(800, 560, 9);
+    dnd::paintLand(m, 380, 280, 200);
+    dnd::PaintBrush b;
+    b.radius = 90;
+    dnd::paintGround(m, 300, 260, Ground::Forest, b);
+    dnd::paintGround(m, 720, 80, Ground::KelpForest, b);
+    return m;
+}
+} // namespace
+
+TEST(world_map_file_round_trip) {
+    dnd::WorldMapFile f;
+    f.name = "Sagar \"North\"";
+    f.paint = island();
+    f.paint.look = dnd::PaintLook::Ink;
+    f.paint.coast = dnd::CoastStyle::Ripples;
+    f.paint.rough = 0.25;
+    f.paint.blend = 0.5;
+    f.scale = {0.125, "km"};
+    f.guide = {"sketch.jpg", -10, 20.5, 600, 0.7, false};
+    f.image = "World/Maps/Sagar.png";
+    f.note = "World/Maps/Sagar.md";
+    f.filled = dnd::travelTerrainGrid(f.paint, 80);
+    f.preview = {2, 1, {1, 2, 3, 4, 5, 6}};
+    const std::string bytes = dnd::serializeWorldMap(f);
+    const auto r = dnd::parseWorldMap(bytes);
+    CHECK(r.has_value());
+    if (!r) return;
+    CHECK(r->name == f.name && r->image == f.image && r->note == f.note && r->paint.seed == 9);
+    CHECK(r->paint.width == 800 && r->paint.height == 560 && r->paint.look == dnd::PaintLook::Ink);
+    CHECK(r->paint.coast == dnd::CoastStyle::Ripples && r->paint.rough == 0.25 && r->paint.blend == 0.5);
+    CHECK(r->scale.unitsPerPixel == 0.125 && r->scale.unit == "km");
+    CHECK(r->guide.image == "sketch.jpg" && r->guide.x == -10 && r->guide.y == 20.5 && r->guide.w == 600);
+    CHECK(r->guide.opacity == 0.7 && !r->guide.visible);
+    CHECK(r->filled.cell == 80 && r->filled.rows == f.filled.rows && r->preview.rgb == f.preview.rgb);
+    CHECK(r->paint.land == f.paint.land);
+    const dnd::PaintRect all{0, 0, 800, 560};
+    CHECK(dnd::drawWorldPaint(r->paint, all) == dnd::drawWorldPaint(f.paint, all));
+    const auto head = dnd::parseWorldMap(bytes, true);
+    CHECK(head && head->name == f.name && head->paint.width == 800 && head->paint.land.empty());
+    CHECK(head && head->preview.width == 2 && head->preview.rgb == f.preview.rgb);
+    // Damaged files are refused, wherever they are cut.
+    for (const std::size_t n : {std::size_t{0}, std::size_t{8}, std::size_t{60}, bytes.size() / 2, bytes.size() - 1})
+        CHECK(!dnd::parseWorldMap(bytes.substr(0, n)));
+    CHECK(!dnd::parseWorldMap("DND-WORLDMAP 1\n{\"width\":\"x\"}\n"));
+}
+
+TEST(world_map_sizes) {
+    for (const auto size : {dnd::MapSize::Small, dnd::MapSize::Medium, dnd::MapSize::Large})
+        for (const auto shape : {dnd::MapShape::Wide, dnd::MapShape::Square, dnd::MapShape::Tall}) {
+            const auto [w, h] = dnd::worldMapPixels(size, shape);
+            CHECK(w % 16 == 0 && h % 16 == 0 && w <= 8192 && h <= 8192);
+            if (shape == dnd::MapShape::Wide) CHECK(w * 2 == h * 3);
+            if (shape == dnd::MapShape::Tall) CHECK(w * 3 == h * 2);
+            if (shape == dnd::MapShape::Square) CHECK(w == h);
+        }
+}
+
+TEST(world_map_travel_terrain) {
+    const auto m = island();
+    const auto grid = dnd::travelTerrainGrid(m, 40);
+    CHECK(grid.at(300, 260) == Terrain::Forest && grid.at(500, 300) == Terrain::Open);
+    CHECK(grid.at(20, 20) == Terrain::Sea && grid.at(720, 80) == Terrain::Sea && grid.at(790, 550) == Terrain::Sea);
+    // Published again: what stood from the last time changes, what was painted by hand stays.
+    CHECK(dnd::mergeTravelTerrain({}, {}, grid).rows == grid.rows);
+    auto now = grid;
+    now.paint(500, 300, 0, Terrain::Road);
+    auto changed = m;
+    dnd::PaintBrush b;
+    b.radius = 90;
+    b.softness = 0;
+    dnd::paintGround(changed, 460, 300, Ground::Swamp, b);
+    const auto merged = dnd::mergeTravelTerrain(now, grid, dnd::travelTerrainGrid(changed, 40));
+    CHECK(merged.at(500, 300) == Terrain::Road && merged.at(460, 300) == Terrain::Swamp);
+    CHECK(merged.at(300, 260) == Terrain::Forest);
+}
+
+TEST(world_map_scale_in_note) {
+    dnd::MapPlaces p;
+    p.map = "Maps/Sagar.png";
+    CHECK(dnd::serializeMapBlock(p).find("scale") == std::string::npos);
+    p.scale = {0.1234567, "km"};
+    const auto r = dnd::findMapBlock(dnd::mapNoteText(p));
+    CHECK(r && r->scale.unit == "km" && std::abs(r->scale.unitsPerPixel - 0.1234567) < 1e-9);
+}
+
+TEST(world_paint_live_draws_what_changed) {
+    auto m = island();
+    dnd::LivePaint live(m);
+    std::vector<std::uint8_t> shown(static_cast<std::size_t>(m.width) * static_cast<std::size_t>(m.height) * 4);
+    const auto settle = [&] {
+        int tiles = 0;
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        for (bool last = false; !last && std::chrono::steady_clock::now() < until;) {
+            last = live.waiting() == 0;
+            for (const auto& t : live.take()) {
+                ++tiles;
+                for (int y = 0; y < t.rect.h; ++y)
+                    std::copy_n(t.level[0].begin() + static_cast<std::ptrdiff_t>(y) * t.rect.w * 4, t.rect.w * 4,
+                                shown.begin() + (static_cast<std::ptrdiff_t>(t.rect.y + y) * m.width + t.rect.x) * 4);
+                for (std::size_t l = 0; l < t.level.size(); ++l)
+                    CHECK(t.level[l].size() ==
+                          static_cast<std::size_t>(t.rect.w >> l) * static_cast<std::size_t>(t.rect.h >> l) * 4);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return tiles;
+    };
+    const dnd::PaintRect all{0, 0, m.width, m.height};
+    CHECK(settle() == 12 && shown == dnd::drawWorldPaint(m, all));
+    dnd::PaintBrush b;
+    b.radius = 20;
+    live.changed(m, dnd::paintGround(m, 380, 380, Ground::Volcanic, b)); // a new layer, in a few tiles only
+    live.changed(m, dnd::paintLand(m, 380, 480, 30));
+    CHECK(settle() < 12 && shown == dnd::drawWorldPaint(m, all));
+    m.look = dnd::PaintLook::Ink;
+    live.restyle(m);
+    CHECK(settle() >= 12 && shown == dnd::drawWorldPaint(m, all));
+}
