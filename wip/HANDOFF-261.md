@@ -46,3 +46,6 @@ shade between buildings and much small detail.
   griffon. Their drawings and code so far are on the branch `wip/creature-stamps`; nothing of them stays here.
 - Sea is drawn: 8 stamps, 15 drawings (`stamp_ships.cpp`, `stamp_sea.cpp`, `stamp_waters.cpp`). Waiting for the verdict.
 - What is left to draw: Nature, then decoration only (compass roses, banner, scroll, scale bar, map border).
+- Both storm stamps were turned down. Four new ones to choose from, drawn by `wip/stamps/storm-choices.cpp.txt` (not built;
+  delete before merging): A inked cloud, B soft cloud, C inked hurricane, D soft hurricane. The chosen ones replace `storm`
+  in `stamp_waters.cpp`.
