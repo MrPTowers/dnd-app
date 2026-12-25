@@ -39,5 +39,6 @@ void battlements(Model& m, V from, V to, float height, float thick, Paint p); //
 // Ground that rises to `height(x, y)`, from -span to span; nothing where that is below 0.
 void ground(Model& m, float span, const std::function<float(float, float)>& height,
             const std::function<Paint(V)>& paint);
+void crates(Model& m, float x, float y, float z, int n); // and barrels, a few
 
 } // namespace dnd::stamps
