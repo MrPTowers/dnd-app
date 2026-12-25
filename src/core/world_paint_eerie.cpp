@@ -290,22 +290,6 @@ void sunk(const Piece& p, Canvas& c, const std::vector<Vec>& at, float a, float 
         }
 }
 
-// Against the open sea these terrains don't end: the water itself changes color with `amount`, so there they win and
-// their ground does the fading. Against other sea terrains they share as usual.
-float waterBorder(const Piece& p, float amount, float w, float x, float y) {
-    if (amount >= 0.99f) return w;
-    float all = 0, others = 0;
-    const float wx = x + p.wander(71, x, y), wy = y + p.wander(81, x, y);
-    for (const int g : p.seaHere_) {
-        const auto& near = p.near_[static_cast<std::size_t>(g)];
-        if (near.empty()) continue;
-        const float here = p.around(near, wx, wy);
-        all += here;
-        if (g < static_cast<int>(Ground::ShipGraveyard)) others += here;
-    }
-    return amount + 2.6f * ramp(0, 0.4f, 1 - all) * ramp(0.35f, 0, others) * ramp(0, 0.2f, amount);
-}
-
 // ---- Ship graveyard
 
 constexpr std::uint32_t kHull = 0x8b7e6a, kSpar = 0x76644e, kSail = 0xc0b8a0, kPaper = 0xdccfa6;
@@ -320,7 +304,7 @@ Rgb shipGraveyardGround(const Spot& s) {
     water = mix(water, rgb(0x5d8079), 0.55f * ramp(0.50f, 0.54f, silt) + 0.35f * ramp(0.66f, 0.70f, silt));
     water = mix(water, rgb(0x2a474d), 0.5f * ramp(0.30f, 0.26f, silt) * ramp(0.7f, 0.9f, s.amount));
     water = mix(water, rgb(0xa9c8b8), 0.10f * netAt(s.seed, s.x, s.y));
-    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.amount));
+    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.sea));
 }
 
 // A ship's side by its place along it, u from the stern (-1) to the bow (1): its rail, higher on the stern and rising
@@ -744,7 +728,7 @@ Rgb cursedSeaGround(const Spot& s) {
     const float sway = noise(s.seed + 311, s.x / 60, s.y / 60) * 50; // the bottom falls away in ledges here too
     const float ledge = turned(s.seed + 312, s.x + sway, s.y - sway, 90, 34);
     water = lit(water, 1.12f - 0.13f * ramp(0.42f, 0.46f, ledge) - 0.15f * ramp(0.60f, 0.64f, ledge));
-    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.amount));
+    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.sea));
 }
 
 // A wisp of mist on the water: a few thin strands along one bent path, that part, cross and run out at both ends. One
@@ -762,7 +746,8 @@ void mistWisp(const Piece& p, Canvas& c, const Mark& k) {
         Vec at{k.x, k.y};
         float rolled = 0;
         for (int i = 0; i <= kHalf; ++i) {
-            const auto n = static_cast<std::size_t>(kHalf + dir * i);
+            const int place = kHalf + dir * i;
+            const auto n = static_cast<std::size_t>(place);
             const float drift = (noise(p.m_.seed + 315, at.x / 70, at.y / 50) - 0.5f) * 1.9f;
             const float t = static_cast<float>(i) / kHalf;
             if (static_cast<float>(dir) * way > 0) rolled += side * curl * 4.2f * t * t;
@@ -1177,7 +1162,7 @@ Rgb glowingSeaGround(const Spot& s) {
     water = mix(water, rgb(0x347f8c), 0.75f * ramp(0.20f, 0.32f, glow));
     water = mix(water, rgb(0x55a3a2), 0.75f * ramp(0.48f, 0.60f, glow));
     water = mix(water, rgb(0x93cdbd), 0.7f * ramp(0.78f, 0.90f, glow));
-    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.amount));
+    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.sea));
 }
 
 // A jellyfish in pen: a dome with a frilled hem and its trailing arms.
@@ -1297,6 +1282,7 @@ struct Glower {
         const Frame f = frame();
         arm({{0, -0.7f}, {0.10f, -1.4f}, {-0.05f, -2.3f}}, 0.8f, 0.85f, 0.4f);
         std::vector<Vec> body;
+        body.reserve(17);
         constexpr std::array<Vec, 9> kHalf = {{{0, 0.72f},
                                                {0.17f, 0.76f},
                                                {0.24f, 1.02f},
@@ -1403,7 +1389,7 @@ Rgb boilingSeaGround(const Spot& s) {
     water = mix(water, rgb(0x99b3a9), 0.6f * ramp(0.60f, 0.64f, well));
     const float lace = netAt(s.seed, s.x, s.y);
     water = mix(water, rgb(0xd9e5dc), lace * (0.09f + 0.17f * ramp(0.46f, 0.50f, well)));
-    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.amount));
+    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.sea));
 }
 
 // Rings where bubbles come up and burst, in pen.
@@ -1721,7 +1707,7 @@ void boilingSeaInk(const Piece& p, Canvas& c, const Mark& k) {
 const Art kShipGraveyard = [] {
     Art a;
     a.ground = shipGraveyardGround;
-    a.border = waterBorder;
+    a.border = seaBorder;
     a.mark = shipGraveyardMark;
     a.spacing = {25.0f, 0.8f};
     a.tint = 0x93a698;
@@ -1733,7 +1719,7 @@ const Art kShipGraveyard = [] {
 const Art kCursedSea = [] {
     Art a;
     a.ground = cursedSeaGround;
-    a.border = waterBorder;
+    a.border = seaBorder;
     a.mark = cursedSeaMark;
     a.spacing = {27.0f, 0.8f};
     a.tint = 0x849b88;
@@ -1745,7 +1731,7 @@ const Art kCursedSea = [] {
 const Art kGlowingSea = [] {
     Art a;
     a.ground = glowingSeaGround;
-    a.border = waterBorder;
+    a.border = seaBorder;
     a.mark = glowingSeaMark;
     a.spacing = {24.0f, 0.8f};
     a.tint = 0xb2c8bf;
@@ -1758,7 +1744,7 @@ const Art kGlowingSea = [] {
 const Art kBoilingSea = [] {
     Art a;
     a.ground = boilingSeaGround;
-    a.border = waterBorder;
+    a.border = seaBorder;
     a.mark = boilingSeaMark;
     a.spacing = {24.0f, 0.8f};
     a.tint = 0xa9b0a0;

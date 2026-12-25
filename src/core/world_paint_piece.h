@@ -111,6 +111,7 @@ struct Spot {
     float water = 1;   // 0 where a swamp's puddle is too small to draw
     float shore = 0;   // sea terrains: how far the coast is, in pixels
     Rgb under{};       // and the open sea's color here
+    float sea = 0;     // and how much of all sea terrains together is there
     Rgb base(std::uint32_t dark, std::uint32_t light, float grain) const {
         return lit(mix(rgb(dark), rgb(light), ramp(0.25f, 0.75f, broad)), 1 + fine * grain);
     }

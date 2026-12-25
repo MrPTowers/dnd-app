@@ -27,6 +27,10 @@ struct Art {
     bool glades = false; // a wood, with openings here and there
     bool beach = true;   // land: the coast's thin beach shows on it
 };
+// The border of the sea's terrains. Against the open sea they win: the water itself changes there, by `Spot::sea`, in
+// their ground's color. Against each other they share as usual.
+float seaBorder(const Piece& p, float amount, float w, float x, float y);
+
 extern const Art kSnowyMountains;
 extern const Art kSnowyForest;
 extern const Art kAutumnForest;

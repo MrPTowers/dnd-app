@@ -14,25 +14,6 @@ float turned(std::uint32_t seed, float x, float y, float wide, float high) {
     return noise(seed, (x * 0.89f + y * 0.45f) / wide, (y * 0.89f - x * 0.45f) / high);
 }
 
-// These terrains don't end anywhere: against the open sea the water itself changes color with `amount`, so there they
-// win and their ground does the fading. Against each other, and against the other sea terrains, they share as usual.
-float waterBorder(const Piece& p, float amount, float w, float x, float y) {
-    if (amount >= 0.99f) return w;
-    float all = 0, others = 0;
-    const float wx = x + p.wander(71, x, y), wy = y + p.wander(81, x, y);
-    for (const int g : p.seaHere_) {
-        const auto& near = p.near_[static_cast<std::size_t>(g)];
-        if (near.empty()) continue;
-        const float here = p.around(near, wx, wy);
-        all += here;
-        const auto ground = static_cast<Ground>(g);
-        if (ground != Ground::Shallows && ground != Ground::DeepOcean && ground != Ground::CoralReef &&
-            ground != Ground::KelpForest)
-            others += here;
-    }
-    return amount + 2.6f * ramp(0, 0.4f, 1 - all) * ramp(0.35f, 0, others) * ramp(0, 0.2f, amount);
-}
-
 // A point of a drawn stroke, with how wide and how strong it is there.
 struct Tip {
     float x, y, wide, a;
@@ -131,7 +112,7 @@ Rgb bankColor(Rgb water, float high, float grain) {
 
 Rgb shallowsGround(const Spot& s) {
     // Beside land it reaches the coast, so no dark water is left between it and the coast's own pale one.
-    const float there = s.amount + 0.6f * ramp(0.01f, 0.45f, s.amount) * ramp(80, 12, s.shore);
+    const float there = s.sea + 0.6f * ramp(0.01f, 0.45f, s.sea) * ramp(80, 12, s.shore);
     const float over = 0.35f * ramp(0.0f, 0.75f, there) + 0.65f * steps(there, 0.14f, 0.34f, 0.56f, 0.07f);
     Rgb water = mix(rgb(0x4394a3), rgb(0x5cabaf), ramp(0.25f, 0.75f, s.broad));
     const float high = sandAt(s.seed, s.x, s.y, s.amount);
@@ -166,7 +147,7 @@ void shallowsMark(const Piece& p, Canvas& c, const Mark& k) {
 // ---- Deep ocean
 Rgb deepOceanGround(const Spot& s) {
     // The bottom falls away in ledges.
-    const float over = 0.35f * ramp(0.0f, 0.9f, s.amount) + 0.65f * steps(s.amount, 0.16f, 0.42f, 0.70f, 0.08f);
+    const float over = 0.35f * ramp(0.0f, 0.9f, s.sea) + 0.65f * steps(s.sea, 0.16f, 0.42f, 0.70f, 0.08f);
     const float sway = fbm(s.seed + 310, s.x / 120, s.y / 90) * 120;
     // Long swells, one side in the light: the same noise a little further on tells which side it is.
     const float u = (s.x + sway * 0.5f) / 120, v = (s.y + s.x * 0.2f + sway) / 26;
@@ -219,7 +200,7 @@ float reefAt(std::uint32_t seed, float x, float y, float amount) {
 constexpr std::uint32_t kReefWater = 0x3c8f9f;
 
 Rgb coralReefGround(const Spot& s) {
-    const float over = 0.35f * ramp(0.0f, 0.75f, s.amount) + 0.65f * steps(s.amount, 0.14f, 0.34f, 0.56f, 0.07f);
+    const float over = 0.35f * ramp(0.0f, 0.75f, s.sea) + 0.65f * steps(s.sea, 0.14f, 0.34f, 0.56f, 0.07f);
     Rgb water = mix(rgb(0x3b8b9c), rgb(0x54a5ac), ramp(0.25f, 0.75f, s.broad));
     // Pale sand around the reef; its own shade falls to the lower right.
     const float reef = reefAt(s.seed, s.x, s.y, s.amount), above = reefAt(s.seed, s.x - 6, s.y - 7, s.amount);
@@ -432,7 +413,7 @@ float groveAt(std::uint32_t seed, float x, float y) {
 }
 
 Rgb kelpForestGround(const Spot& s) {
-    const float over = 0.35f * ramp(0.0f, 0.75f, s.amount) + 0.65f * steps(s.amount, 0.14f, 0.34f, 0.56f, 0.07f);
+    const float over = 0.35f * ramp(0.0f, 0.75f, s.sea) + 0.65f * steps(s.sea, 0.14f, 0.34f, 0.56f, 0.07f);
     Rgb water = mix(rgb(0x2b6b7a), rgb(0x3a8088), ramp(0.25f, 0.75f, s.broad));
     const float grove = groveAt(s.seed, s.x, s.y) * ramp(0.4f, 0.8f, s.amount);
     water = mix(water, rgb(0x16424f), 0.8f * ramp(-0.04f, 0.12f, grove)); // the dark below the leaves
@@ -639,7 +620,7 @@ void kelpForestInk(const Piece& p, Canvas& c, const Mark& k) {
 const Art kShallows = [] {
     Art a;
     a.ground = shallowsGround;
-    a.border = waterBorder;
+    a.border = seaBorder;
     a.mark = shallowsMark;
     a.spacing = {30, 0.9f};
     a.tint = 0xb4c3b2;
@@ -651,7 +632,7 @@ const Art kShallows = [] {
 const Art kDeepOcean = [] {
     Art a;
     a.ground = deepOceanGround;
-    a.border = waterBorder;
+    a.border = seaBorder;
     a.mark = deepOceanMark;
     a.spacing = {50, 0.8f};
     a.tint = 0x88a19e;
@@ -663,7 +644,7 @@ const Art kDeepOcean = [] {
 const Art kCoralReef = [] {
     Art a;
     a.ground = coralReefGround;
-    a.border = waterBorder;
+    a.border = seaBorder;
     a.mark = coralReefMark;
     a.spacing = {8.5f, 0.95f};
     a.tint = 0xa9b9a4;
@@ -675,7 +656,7 @@ const Art kCoralReef = [] {
 const Art kKelpForest = [] {
     Art a;
     a.ground = kelpForestGround;
-    a.border = waterBorder;
+    a.border = seaBorder;
     a.mark = kelpForestMark;
     a.spacing = {13, 0.95f};
     a.tint = 0x90a88e;
