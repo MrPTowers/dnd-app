@@ -117,6 +117,7 @@ add_library(dnd_core STATIC
     src/core/map_generator.cpp
     src/core/map_key.cpp
     src/core/map_furniture.cpp
+    src/core/stamp_decoration.cpp
     src/core/stamp_heights.cpp
     src/core/stamp_nature.cpp
     src/core/stamp_parts.cpp
@@ -125,6 +126,7 @@ add_library(dnd_core STATIC
     src/core/stamp_town_pieces.cpp
     src/core/stamp_sea.cpp
     src/core/stamp_ships.cpp
+    src/core/stamp_sheet.cpp
     src/core/stamp_storms.cpp
     src/core/stamp_waters.cpp
     src/core/stamp_model.cpp

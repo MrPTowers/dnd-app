@@ -6,7 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
+
 #include <functional>
 #include <vector>
 
@@ -208,14 +208,15 @@ float flowHeat(const std::vector<Flow>& all, float x, float y, float halo) {
 } // namespace
 
 void volcano(Model& m, std::uint32_t color, int variant) {
-    static const int style = std::getenv("LAVA") ? std::atoi(std::getenv("LAVA")) : 0;
+    enum class Lava { Streams, Cracks, River };
+    const Lava kind = static_cast<Lava>(variant / 2 % 3);
     const Paint stone{Stuff::Rock, 0x6b625c}, ash{Stuff::Rock, 0x4a423f};
-    const bool awake = variant == 0;
+    const bool awake = variant % 2 == 0;
     const float tall = awake ? 60.0f : 46.0f, mouth = awake ? 10.0f : 17.0f, pool = tall - (awake ? 8.0f : 11.0f);
     std::vector<float> gaps; // in the rim, where lava runs out
-    if (style == 0) gaps = awake ? std::vector<float>{0.72f, 0.02f, 1.5f} : std::vector<float>{0.8f, 0.1f};
-    if (style == 3) gaps = {0.8f};
-    const float gapWide = style == 3 ? 4.5f : 2.4f;
+    if (kind == Lava::Streams) gaps = awake ? std::vector<float>{0.72f, 0.02f, 1.5f} : std::vector<float>{0.8f, 0.1f};
+    if (kind == Lava::River) gaps = {0.8f};
+    const float gapWide = kind == Lava::River ? 4.5f : 2.4f;
     const auto height = [=](float x, float y) {
         const float a = std::atan2(y, x), d0 = std::hypot(x, y), d = d0 + (paint::fbm(501, x / 8, y / 8) - 0.5f) * 5;
         const float gully = paint::fbm(502, std::cos(a) * 3.4f + 9, std::sin(a) * 3.4f + 9) - 0.5f;
@@ -223,8 +224,8 @@ void volcano(Model& m, std::uint32_t color, int variant) {
         const float side = tall * std::pow(std::max(0.0f, 1 - out), 1.75f) +
                            gully * 30 * std::sin(kPi * std::min(1.0f, out * 1.1f)) - 2.5f * ease(0.85f, 1.1f, out);
         // The rim is broken, lowest towards the viewer.
-        const float low = (style == 1 ? 7.0f : 5.0f) * ease(0.2f, 1, std::cos(a - kPi / 4));
-        const float rim = side - low + (paint::noise(503, a * 3 + 20, 1) - 0.5f) * (style == 1 ? 2.0f : 5.0f);
+        const float low = 5 * ease(0.2f, 1, std::cos(a - kPi / 4));
+        const float rim = side - low + (paint::noise(503, a * 3 + 20, 1) - 0.5f) * 5;
         float h = d < mouth ? std::min(rim, std::max(pool, rim - (mouth - d) * 3.2f))
                             : (d < mouth + 4 ? rim : side - low * (1 - ease(4, 18, d - mouth)));
         for (const float g : gaps) {
@@ -240,11 +241,11 @@ void volcano(Model& m, std::uint32_t color, int variant) {
     std::vector<Flow> flows;
     int n = 0;
     const float from = mouth * 0.75f;
-    if (style == 0) { // rivulets
+    if (kind == Lava::Streams) { // rivulets
         for (std::size_t i = 0; i < gaps.size(); ++i)
             flowDown(m, flows, height, gaps[i], from, i == 0 ? 38.0f : 34.0f, i == 0 ? 2.1f : 1.6f, 0.7f,
                      i == 0 ? 3 : 2, n);
-    } else if (style == 3) { // one river
+    } else if (kind == Lava::River) { // one river
         Flow river{{}, awake ? 4.6f : 5.6f, 0.5f};
         for (int k = 0; k <= 20; ++k) {
             const float t = static_cast<float>(k) / 20, d = from + (41 - from) * t,
@@ -257,22 +258,13 @@ void volcano(Model& m, std::uint32_t color, int variant) {
         const float a = std::atan2(y, x), d = std::hypot(x, y), z = height(x, y);
         const float crust = paint::fbm(512, x / 2.6f, y / 2.6f),
                     veins = 1 - 2 * std::fabs(paint::fbm(513, x / 5, y / 5) - 0.5f) * 3.2f;
-        float heat = flowHeat(flows, x, y, style == 3 ? 3.0f : 2.2f);
+        float heat = flowHeat(flows, x, y, kind == Lava::River ? 3.0f : 2.2f);
         if (d < mouth + 1) { // the pool, and its light on the walls around it
             const float up = z - pool;
             heat = std::max(heat, up < 0.35f ? 0.62f + 0.36f * std::max(0.0f, veins) + 0.2f * (crust - 0.5f)
                                              : 0.4f * std::exp(-up / 5));
         }
-        if (style == 1) { // boiled over: a coat with drips
-            const float drip = std::pow(paint::noise(514, a * (awake ? 5.0f : 6.0f) + 30, 2), 1.6f);
-            const float edge = mouth + 5 + (awake ? 27.0f : 21.0f) * drip * ease(-0.3f, 0.6f, std::cos(a - kPi / 4));
-            const float in = edge - d + (crust - 0.5f) * 2.5f;
-            if (std::cos(a - kPi / 4) > -0.35f)
-                heat = std::max(heat, in > 0 ? 0.46f + 0.5f * ease(0, 7, in) * (0.55f + 0.6f * crust) +
-                                                   0.12f * std::max(0.0f, veins) - 0.32f * ease(0.58f, 0.66f, crust)
-                                             : 0.38f * std::exp(in / 2.2f));
-        }
-        if (style == 2 && d > mouth - 3) { // cracks that run down
+        if (kind == Lava::Cracks && d > mouth - 3) { // cracks that run down
             const float c =
                 std::fabs(paint::fbm(515, a * 5.5f + 20 + 0.6f * paint::fbm(516, x / 5, y / 5), d / 13) - 0.5f);
             const float fade = 1 - ease(mouth + 10, 43, d), w = 0.030f * fade + 0.004f;
@@ -281,7 +273,7 @@ void volcano(Model& m, std::uint32_t color, int variant) {
                 heat = std::max(heat, off < 1 ? 0.5f + 0.5f * (1 - off) * (0.4f + 0.6f * fade)
                                               : 0.4f * fade * std::exp(-(off - 1) / 1.6f));
         }
-        if (style == 3 && heat > 0.5f && d > mouth) { // plates of crust adrift
+        if (kind == Lava::River && heat > 0.5f && d > mouth) { // plates of crust adrift
             const float plate = ease(0.54f, 0.6f, paint::fbm(517, x / 3.2f, y / 3.2f));
             heat -= plate * (heat - 0.22f);
         }
