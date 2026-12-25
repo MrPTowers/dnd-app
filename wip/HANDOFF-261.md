@@ -21,4 +21,15 @@ Branch `wip/261-stamps`, on top of `wip/260-map-maker`.
   scale), map border (fits the map's edge)
 
 ## State
-- `src/core/stamp_pen`: the pen, one drawing for both looks. `src/core/stamp_art`: the four samples.
+- The first pen and its four samples are gone (last in 816546a).
+
+## The second style (replaces the pen above)
+
+The first four samples were turned down, the painted ones above all: flat shapes with even black outlines looked like
+cartoons. The user's examples are seen from above at a corner, in worn earthy colors, brushy, with uneven brown lines,
+shade between buildings and much small detail.
+
+- `src/core/stamp_model.{h,cpp}`: a stamp is a small solid model; `Model::draw` paints and inks it in either look
+  (parchment is sepia with a wash of the main color). `src/core/stamp_models.cpp` holds the stamps.
+- New samples: town, castle, mountain, ship, dragon. Waiting for the user's verdict on them.
+- Drawing one at 600 pixels takes about half a second, so draw each once and keep the picture.
