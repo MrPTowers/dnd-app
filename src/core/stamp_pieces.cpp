@@ -39,6 +39,18 @@ void simplePeak(Model& m, V at, float r, float h, int n, Paint stone, float snow
             m.face({corner(i, s), corner(i, s + 1), corner(i + 1, s + 1)}, p);
             m.face({corner(i, s), corner(i + 1, s + 1), corner(i + 1, s)}, p);
         }
+    for (int s = 0; s < kSides; ++s) // short strokes down the sides
+        for (int i = 0; i < 2; ++i) {
+            const int k = n * 40 + s * 2 + i;
+            const float across = 0.25f + 0.5f * m.chance(k), from = 0.1f + 0.4f * m.chance(k + 300),
+                        to = from + 0.25f + 0.2f * m.chance(k + 600);
+            const auto on = [&](float t) { // on the side between two corners, from the second level down to the first
+                const V a = corner(2, s), b = corner(2, s + 1), c = corner(1, s), d = corner(1, s + 1);
+                const V up = a + (b - a) * across, low = c + (d - c) * across;
+                return up + (low - up) * t + V{0, 0, 0.4f};
+            };
+            m.ink({on(from), on((from + to) / 2) + V{0.3f, -0.3f, 0}, on(to)}, 0.45f, 0.8f);
+        }
     for (int s = 0; s < kSides; s += 2) // the ridges
         m.ink(
             {corner(levels.size() - 1, s) + V{0, 0, 0.3f}, corner(2, s) + V{0, 0, 0.3f}, corner(1, s) + V{0, 0, 0.3f}},
@@ -68,16 +80,6 @@ void foothills(Model& m, std::uint32_t color, int variant) {
         simplePeak(m, spot(-17, 1, 0), 11, 10, 15, stone, 0);
         simplePeak(m, spot(16, 3, 0), 12, 9, 16, stone, 0);
     }
-}
-
-void smallVolcano(Model& m, std::uint32_t color, int) {
-    const Paint stone{Stuff::Rock, 0x6b625c}, lava = mainOf(Stuff::Plain, color);
-    simplePeak(m, {0, 0, 0}, 25, 44, 21, stone, 0, 0.24f);
-    m.part();
-    m.drum({0, 0, 33.2f}, 4.1f, 4.1f, 0.6f, lava, 14);
-    m.part();
-    m.tube(bend({spot(0, 5, 33), spot(1, 8, 27), spot(-2, 13, 17), spot(1, 17, 9)}, 6), {2.4f, 1.9f, 1.6f, 0.4f}, lava,
-           0.5f);
 }
 
 void smallHill(Model& m, std::uint32_t color, int variant) {
@@ -297,9 +299,8 @@ void treetops(Model& m, std::uint32_t color, int variant) {
 const std::vector<Stamp>& pieces() {
     constexpr float kFew = 0.4f; // of the surfaces' lines
     static const std::vector<Stamp> all = {
-        {"rangepeak", "Range peak", 4, 0x857d74, rangePeak, {false, 4, 0.4f, 1, 0, kFew}, nullptr},
-        {"foothills", "Foothills", 3, 0x857d74, foothills, {false, 3, 0.4f, 1, 0, kFew}, nullptr},
-        {"smallvolcano", "Small volcano", 1, 0xe8641c, smallVolcano, {false, 4, 0.4f, 1, 0, kFew}, nullptr},
+        {"rangepeak", "Range peak", 4, 0x857d74, rangePeak, {false, 4, 0.4f, 1, 0, 0.75f}, nullptr},
+        {"foothills", "Foothills", 3, 0x857d74, foothills, {false, 3, 0.4f, 1, 0, 0.75f}, nullptr},
         {"smallhill", "Small hill", 3, 0x83934a, smallHill, {false, 3, 0.3f, 1, 0, kFew}, nullptr},
         {"smallrock", "Rock", 3, 0x8f877a, smallRock, {false, 1, 0.6f, 1, 0, kFew}, nullptr},
         {"cliff", "Cliff", 5, 0x8b8377, cliff, {false, 1.5f, 0.3f, 1, 0, kFew}, nullptr},
