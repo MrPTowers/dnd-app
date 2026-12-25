@@ -15,6 +15,15 @@ const Art* artOf(Ground ground) {
     return i < 0 ? nullptr : kArt[static_cast<std::size_t>(i)];
 }
 
+float seaBorder(const Piece& p, float amount, float w, float x, float y) {
+    if (amount >= 0.99f) return w;
+    float all = 0;
+    const float wx = x + p.wander(71, x, y), wy = y + p.wander(81, x, y);
+    for (const int g : p.seaHere_)
+        if (const auto& near = p.near_[static_cast<std::size_t>(g)]; !near.empty()) all += p.around(near, wx, wy);
+    return w + 2.6f * ramp(0, 0.4f, 1 - all) * ramp(0, 0.2f, amount);
+}
+
 Canvas Piece::draw() {
     Canvas out(r_.w, r_.h);
     for (int y = 0; y < r_.h; ++y)
@@ -361,6 +370,7 @@ Rgb Piece::sea(float x, float y, float shore) const {
                     Spot s = spotAt(m_.seed, x, y, plain[i]);
                     s.shore = out;
                     s.under = open;
+                    s.sea = 1 - plain[static_cast<std::size_t>(Ground::OpenSea)];
                     own = artOf(ground)->ground(s);
                 }
             }
