@@ -141,11 +141,20 @@ TEST(bundle_import_and_undo) {
     at("Reach/Timeline.md").choice = dnd::ImportChoice::Replace;
     CHECK(dnd::importReady(files));
 
-    const auto r = dnd::importBundle(*b, files, to, to + "/.dnd-toolbox/backups/Import", config);
+    std::map<std::string, std::string> kept;
+    const auto r = dnd::importBundle(
+        *b, files, to,
+        [&](const std::string& path, const std::string& data, std::string*) {
+            const std::string name = "b" + std::to_string(kept.size());
+            CHECK(dnd::readFile(path) == data);
+            kept[name] = data;
+            return name;
+        },
+        config);
     CHECK(r.errors.empty() && r.replaced == 2);
     CHECK(dnd::readFile(to + "/Reach/Places/Port.md") == "My own harbor");
     CHECK(dnd::readFile(to + "/Reach/Places/Port 2.md")->rfind("The harbor", 0) == 0);
-    CHECK(dnd::readFile(to + "/.dnd-toolbox/backups/Import/Reach/Timeline.md") == "Mine");
+    CHECK(kept.size() == 2 && kept["b0"] == "Mine");
     CHECK(dnd::readFile(config + "/dice_macros.txt") == "Fireball = 8d6" && !fs::exists(config + "/settings.conf"));
     // Pictures point into the new vault, and are there.
     const std::string handouts = *dnd::readFile(to + "/" + kBell + "/DnD Toolbox/Handouts.json");
@@ -160,7 +169,7 @@ TEST(bundle_import_and_undo) {
     std::vector<std::string> skipped;
     const auto record = dnd::importRecordFromJson(dnd::importRecordToJson(r));
     CHECK(record && record->files.size() == r.files.size());
-    CHECK(dnd::undoImport(*record, &skipped) == static_cast<int>(r.files.size()) - 1);
+    CHECK(dnd::undoImport(*record, [&](const std::string& name) { return std::optional(kept.at(name)); }, &skipped) == static_cast<int>(r.files.size()) - 1);
     CHECK(skipped.size() == 1 && dnd::readFile(to + "/Reach/Places/Far Town.md") == "Edited since");
     CHECK(dnd::readFile(to + "/Reach/Timeline.md") == "Mine" && !fs::exists(to + "/Reach/Places/Port 2.md"));
     CHECK(!fs::exists(to + "/Reach/Campaigns") && !fs::exists(to + "/Audio"));

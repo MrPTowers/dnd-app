@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -64,6 +65,8 @@ struct BundleSpec {
 
 // Settings that stay on their computer: folders, the window, the Cloudflare token and account, and pairings.
 bool isMovableSetting(const std::string& key);
+// A character file's text with the player link `current` has: an older or another computer's copy never brings one back.
+std::string withPlayerLinkOf(const std::string& data, const std::string& current);
 // The app's own files that go with a move, of the ones in its settings folder: name -> full path.
 std::map<std::string, std::string> movableAppFiles(const std::string& configDir);
 
@@ -109,7 +112,7 @@ bool importReady(const std::vector<ImportFile>& files); // every changed file ha
 struct ImportRecord {
     struct File {
         std::string path;   // absolute
-        std::string backup; // the file it replaced, "" when it's new
+        std::string backup; // the replaced content's name in the backups, "" when it's new
         std::uint32_t crc = 0;
     };
     std::string vaultRoot, made;
@@ -123,12 +126,16 @@ struct ImportRecord {
 std::string importRecordToJson(const ImportRecord& r);
 std::optional<ImportRecord> importRecordFromJson(const std::string& json);
 
-// Brings the files in. Replaced ones are copied to `backupDir` first; one that can't be copied isn't replaced.
-// `configDir`: where the app's files go, "" to leave them out (their backups go to its "import-backup" folder).
+// Keeps a file's content before it's replaced; returns its name in the backups, "" when it couldn't.
+using BackupKeep = std::function<std::string(const std::string& path, const std::string& data, std::string* error)>;
+using BackupRead = std::function<std::optional<std::string>(const std::string& name)>;
+
+// Brings the files in. Replaced ones are backed up first; one that can't be isn't replaced.
+// `configDir`: where the app's files go, "" to leave them out.
 ImportRecord importBundle(const Bundle& bundle, const std::vector<ImportFile>& files, const std::string& vaultRoot,
-                          const std::string& backupDir, const std::string& configDir,
+                          const BackupKeep& backup, const std::string& configDir,
                           BundleProgress* progress = nullptr);
 // Puts everything back, except files changed since. Returns how many; `skipped` gets those left alone.
-int undoImport(const ImportRecord& record, std::vector<std::string>* skipped = nullptr);
+int undoImport(const ImportRecord& record, const BackupRead& backups, std::vector<std::string>* skipped = nullptr);
 
 } // namespace dnd
