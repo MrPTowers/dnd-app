@@ -268,6 +268,8 @@ if(DND_BUILD_APP)
         src/ui/world_timeline.cpp
         src/ui/campaign_new.cpp
         src/ui/move_share.cpp
+        src/ui/backups.cpp
+        src/ui/backups_window.cpp
         src/ui/world_downtime.cpp
         src/ui/loot_controls.cpp
         src/ui/loot_result.cpp

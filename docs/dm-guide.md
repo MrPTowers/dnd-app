@@ -225,9 +225,17 @@ them in the app. **Reset the link** on a sheet turns an old link off.
 ## Backups and undo
 
 - Your notes are plain files: keep the vault backed up the way you already do (Obsidian Sync, a synced folder, git).
-- Before the app changes a note's structure (fixing a template, improving a template, moving notes), it keeps a copy
-  in the vault's hidden `.dnd-toolbox/backups` folder. Obsidian skips dot folders, so the copies don't show up as
-  duplicates.
+- The app keeps earlier versions of every file it saves: characters, encounters, homebrew, notes you edit in it, your
+  settings (never the Cloudflare token). At most one every 5 minutes, and always one before something is deleted,
+  restored, imported or fixed.
+- Once a day it also backs up all of its data, session notes, timelines and calendars, for every campaign in the vault,
+  with the changes you made in Obsidian. Everything stays for 30 days, then one a week for 6 months.
+- **Settings → Backups → Browse backups** shows them **by day** or **by file**, with what's different from now. Restore
+  a whole day, only the files you tick, or one version of one file. **Undo** (or **Ctrl+Z**) takes a restore back.
+- The backups are in a folder outside your vault, so Obsidian doesn't sync them. **Change** moves them, for example to
+  another drive; don't share one folder between two computers. They take at most 1 GB, which you can change: when it's
+  full, the oldest go first. **Backups stopped** in the status bar means the folder can't be reached.
+- Other notes in your vault aren't in the daily backup: back up the vault itself too.
 - Deleting something in the app shows a notice with **Undo**, and **Ctrl+Z** brings it back.
 - Your settings and the window layout are in `%APPDATA%\dnd-app\` (Windows) or `~/.config/dnd-app/` (Linux).
 

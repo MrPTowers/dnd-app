@@ -14,3 +14,14 @@ file before merging.
 - **Restoring a snapshot:** files made after it are left; the preview lists them with a tick box to remove them.
 - **Old copies** in the vault's hidden folder stay there; new ones (template and health fixes, imports) go to the backups.
 - **Failures:** one notice, then a small warning in the status bar until it works again. Saving always continues.
+
+## Built
+- `src/core/backups.*` (store, retention, snapshots, restore), `sha256.*`, `text_diff.*`; hooks in `storage.*`
+  (`setFileKeeper`, `KeepVersion`, `renameFile`); `src/ui/backups.*` (the thread, the daily snapshot, failures, moving the
+  folder) and `src/ui/backups_window.cpp` (the card and the window).
+- Settings, spell lists and loot presets are written with `writeFileAtomic` now. #405's import keeps what it replaces in
+  the backups; its undo reads it from there, and those contents are never pruned.
+- A restored character keeps the player link it has now. The settings are shown with their keys hidden.
+- Screenshots: `--page settings --show backups`, `backups:file:<name in the backups>`.
+- The vault reorganizer keeps its own copies and undo in the settings folder, as before.
+- Next: the user looks at it; then it waits for 1.1.0, #260 and #405 (changelog, version, one commit).

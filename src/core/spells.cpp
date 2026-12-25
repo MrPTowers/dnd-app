@@ -1,4 +1,5 @@
 #include "core/spells.h"
+#include "core/storage.h"
 #include "core/text.h"
 
 #include <algorithm>
@@ -22,10 +23,9 @@ std::optional<SpellList> loadSpellList(const std::string& path) {
 }
 
 bool saveSpellList(const std::string& path, const SpellList& spells) {
-    std::ofstream out(path);
-    if (!out) return false;
-    for (const auto& spell : spells) out << spell << '\n';
-    return static_cast<bool>(out);
+    std::string text;
+    for (const auto& spell : spells) text += spell + "\n";
+    return writeFileAtomic(path, text);
 }
 
 SpellList pickSpells(const SpellList& spells, int count, Rng& rng) {

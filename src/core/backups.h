@@ -30,8 +30,8 @@ struct BackupVersion {
     std::string vault; // the vault's full path, "" for the app's own files
     std::string file;  // "vault/..." or "app/..."
     std::string hash;
-    std::string why;    // "" for a save, else "delete", "rename", "restore", "import", "fix"
-    long long time = 0; // when it was kept
+    std::string why;     // "" for a save, else "delete", "rename", "restore", "import", "fix"
+    long long time = 0;  // when it was kept
     long long saved = 0; // when that content was written (0 = unknown)
     std::uint64_t size = 0;
 };
@@ -59,6 +59,8 @@ std::vector<BackupSource> backupSources(const VaultIndex* vault, const std::vect
                                         const std::string& configDir);
 // The app's settings file as it's kept: without the Cloudflare token, the window's place and this computer's folders.
 std::string settingsForBackup(const std::string& text);
+// Today's settings with only the keys a backup has: the ones it doesn't stay as they are when it's restored.
+std::string settingsLike(const std::string& now, const std::string& backup);
 // Whether a setting is in the backups at all.
 bool isBackedUpSetting(const std::string& key);
 // The same text with keys and pairings hidden, to show.
@@ -95,7 +97,7 @@ public:
     std::vector<BackupSnapshot> snapshots(const std::string& vault) const;
     // A file's versions and what the snapshots have of it, each content once, newest first.
     std::vector<BackupVersion> history(const std::string& vault, const std::string& file) const;
-    std::vector<std::string> files(const std::string& vault) const; // every file with a history, by name
+    std::vector<std::string> files(const std::string& vault) const;              // every file with a history, by name
     long long lastKept(const std::string& vault, const std::string& file) const; // 0 = never
     long long lastSnapshot(const std::string& vault) const;
     std::uint64_t used() const;
@@ -118,6 +120,8 @@ private:
     std::uint64_t used_ = 0;
     int generation_ = 0;
 };
+
+long long savedTime(const std::string& path); // when a file was last written, unix seconds (0 = it isn't there)
 
 // ---- Restoring -------------------------------------------------------------------------------------------------
 

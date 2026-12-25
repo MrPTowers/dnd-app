@@ -60,6 +60,8 @@ void Settings::readFrom(const Config& cfg) {
     campaignFolder = cfg.get("campaign_folder", campaignFolder);
     lastSeenVersion = cfg.get("last_seen_version", lastSeenVersion);
     symbioteToken = cfg.get("symbiote_token", symbioteToken);
+    backupDir = cfg.get("backup_dir", backupDir);
+    backupLimitMb = toInt(cfg.get("backup_limit_mb"), backupLimitMb);
     cloudToken = cfg.get("cloud_token", cloudToken);
     cloudAccount = cfg.get("cloud_account", cloudAccount);
     cloudUrl = cfg.get("cloud_url", cloudUrl);
@@ -112,6 +114,8 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("campaign_folder", campaignFolder);
     cfg.set("last_seen_version", lastSeenVersion);
     cfg.set("symbiote_token", symbioteToken);
+    cfg.set("backup_dir", backupDir);
+    cfg.set("backup_limit_mb", std::to_string(backupLimitMb));
     cfg.set("cloud_token", cloudToken);
     cfg.set("cloud_account", cloudAccount);
     cfg.set("cloud_url", cloudUrl);
@@ -143,6 +147,7 @@ void Settings::clamp() {
     if (rulesEdition != 2024) rulesEdition = 2014;
     windowWidth = std::clamp(windowWidth, 800, 10000);
     windowHeight = std::clamp(windowHeight, 500, 10000);
+    backupLimitMb = std::clamp(backupLimitMb, 0, 1024 * 1024);
     shopKind = std::clamp(shopKind, 0, 6);
     shopSettlement = std::clamp(shopSettlement, 0, 3);
     shopEdition = std::clamp(shopEdition, 0, 2);

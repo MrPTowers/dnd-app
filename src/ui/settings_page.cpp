@@ -4,6 +4,7 @@
 #include "ui/app_state.h"
 #include "ui/app_update.h"
 #include "ui/application.h"
+#include "ui/backups.h"
 #include "ui/cloud_sync.h"
 #include "ui/fonts.h"
 #include "ui/markdown_view.h"
@@ -262,6 +263,11 @@ void DrawSettingsCards(ToolContext& ctx) {
 
     ui::BeginCard("move_share", "Move or share a campaign", ICON_FA_BOX_ARCHIVE);
     DrawMoveOrShare();
+    ui::EndCard();
+    ImGui::Spacing();
+
+    ui::BeginCard("backups", "Backups", ICON_FA_CLOCK_ROTATE_LEFT);
+    DrawBackupSettings();
     ui::EndCard();
     ImGui::Spacing();
 

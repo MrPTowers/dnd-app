@@ -79,6 +79,7 @@ TEST(backups_settings_have_no_token) {
                              "vault_path=/home/x\nbackup_dir=/b\nzoom=\n";
     const std::string kept = dnd::settingsForBackup(conf);
     CHECK(kept == "theme_id=light\ncloud_sync_key=SYNCKEY\nzoom=\n");
+    CHECK(dnd::settingsLike("animations=1\ntheme_id=dark\ncloud_token=T\n", kept) == "theme_id=dark\n");
     CHECK(dnd::settingsToShow(kept) == "theme_id=light\ncloud_sync_key=(hidden)\nzoom=\n");
 }
 
@@ -138,8 +139,8 @@ TEST(backups_snapshot_compare_restore) {
     for (const auto& s : sources) names.push_back(s.file);
     CHECK((names == std::vector<std::string>{"app/dice_macros.txt", "app/settings.conf", "vault/" + elm,
                                              "vault/" + camp + "/DnD Toolbox/Maps/cave.png",
-                                             "vault/" + camp + "/Sessions/One.md", "vault/Reach/DnD Toolbox/Homebrew.json",
-                                             "vault/Reach/Timeline.md"}));
+                                             "vault/" + camp + "/Sessions/One.md",
+                                             "vault/Reach/DnD Toolbox/Homebrew.json", "vault/Reach/Timeline.md"}));
 
     const std::string dir = freshDir("test_backups");
     dnd::BackupStore store;
@@ -192,8 +193,7 @@ TEST(backups_prune_and_limit) {
     dnd::BackupStore store;
     CHECK(store.open(dir, true));
     const std::string big(1000, 'x');
-    for (int i = 0; i < 10; ++i)
-        CHECK(store.keep(version("/v", "vault/A", kNow - 100 + i), big + std::to_string(i)));
+    for (int i = 0; i < 10; ++i) CHECK(store.keep(version("/v", "vault/A", kNow - 100 + i), big + std::to_string(i)));
     CHECK(store.keep(version("/v", "vault/Old", kNow - 200 * kDay), "old"));
     const std::string source = freshDir("test_backups_config") + "/f.txt";
     CHECK(dnd::writeFileAtomic(source, big + "0")); // shares the oldest version's content

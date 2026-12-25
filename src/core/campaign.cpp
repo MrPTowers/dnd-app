@@ -710,11 +710,7 @@ SaveResult Campaign::saveCharacter(Character& character, FileStamp& stamp, bool 
             if (error) *error = "a character called " + character.name + " already exists";
             return SaveResult::Error;
         }
-        fs::rename(fs::u8path(character.file), fs::u8path(target), ec);
-        if (ec) {
-            if (error) *error = ec.message();
-            return SaveResult::Error;
-        }
+        if (!renameFile(character.file, target, error)) return SaveResult::Error;
         stamp = fileStamp(target);
     }
     character.file = target;
