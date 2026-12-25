@@ -259,65 +259,36 @@ void sunk(const Piece& p, Canvas& c, const std::vector<Vec>& at, float a, float 
 
 // ---- Cursed sea
 
-constexpr std::uint32_t kGloom = 0x1c3735;
+// The fog: how thick it lies. Over 0 in a bank, which gets thicker in steps. Long flat banks along a slow drift of air.
+float fogAt(std::uint32_t seed, float x, float y, float amount) {
+    const float bend = (fbm(seed + 315, x / 110, y / 80) - 0.5f) * 110,
+                sway = (noise(seed + 318, x / 90, y / 26) - 0.5f) * 90;
+    const float far = noise(seed + 316, (x + sway) / 150, (y + bend) / 25);
+    const float torn = noise(seed + 317, (x + sway) / 52, (y + bend) / 9);
+    return far * 0.70f + torn * 0.30f - 0.57f - 0.4f * ramp(0.85f, 0.45f, amount);
+}
 
 Rgb cursedSeaGround(const Spot& s) {
-    Rgb water = mix(rgb(0x162d2e), rgb(0x26463f), ramp(0.25f, 0.75f, s.broad));
-    const float sway = noise(s.seed + 311, s.x / 60, s.y / 60) * 50; // the bottom falls away in ledges here too
-    const float ledge = turned(s.seed + 312, s.x + sway, s.y - sway, 90, 34);
-    water = lit(water, 1.12f - 0.13f * ramp(0.42f, 0.46f, ledge) - 0.15f * ramp(0.60f, 0.64f, ledge));
-    // Mist lying on it, drawn out along a slow drift of air and gathered in a few places.
-    const float bend = (noise(s.seed + 315, s.x / 130, s.y / 90) - 0.5f) * 90;
-    const float mist = noise(s.seed + 316, s.x / 120, (s.y + bend) / 30) * 0.6f +
-                       noise(s.seed + 317, s.x / 58, (s.y + bend) / 11) * 0.28f +
-                       noise(s.seed + 319, s.x / 30, (s.y + bend) / 6) * 0.12f;
-    const float there = ramp(0.40f, 0.75f, noise(s.seed + 318, s.x / 150, s.y / 110)) * ramp(0.4f, 0.8f, s.amount);
-    water = mix(water, rgb(0x9db5a6), 0.42f * there * ramp(0.42f, 0.85f, mist));
-    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.sea));
+    Rgb water = swellWater(s, 0x10201f, 0x24453d);
+    const float fog = fogAt(s.seed, s.x, s.y, s.amount);
+    if (fog > 0) {
+        const float side = fog - fogAt(s.seed, s.x + 1, s.y + 5, s.amount); // lighter along its upper edges
+        const Rgb pale = lit(rgb(0xb3cbbb), 1 + std::clamp(side * 0.9f, -0.08f, 0.12f));
+        water = mix(water, pale, 0.17f * ramp(0, 0.022f, fog) + 0.10f * ramp(0, 0.09f, fog));
+        water = mix(water, pale, 0.20f * ramp(0.08f, 0.102f, fog));
+        water = mix(water, pale, 0.22f * ramp(0.16f, 0.182f, fog));
+    }
+    return mix(s.under, water, waterOver(s.sea));
 }
 
-// One of the drowned, standing in the depths: a hooded shape that fades downward.
-void drownedOne(const Piece& p, Canvas& c, const Mark& k) {
-    const Frame f{k.x, k.y + 6, (roll(k, 5) - 0.5f) * 0.22f, roll(k, 4) < 0.5f ? -1.0f : 1.0f, k.size};
-    // A bowed hood, sloping shoulders, a long robe in rags at its foot.
-    const std::vector<Vec> robe{f.at(1.6f, 22),     f.at(2.5f, 19.4f), f.at(2.7f, 17),  f.at(1.9f, 15),
-                                f.at(3.4f, 12.8f),  f.at(3.8f, 7),     f.at(4.2f, 0),   f.at(2.8f, 2.4f),
-                                f.at(1.8f, -2),     f.at(0.4f, 1.6f),  f.at(-1.5f, -1), f.at(-2.5f, 2.2f),
-                                f.at(-4.0f, -0.6f), f.at(-3.6f, 7),    f.at(-3.1f, 13), f.at(-1.5f, 15.4f),
-                                f.at(-1.5f, 18),    f.at(0, 20.6f)};
-    const Rgb pale = mix(rgb(0x9fb1a0), rgb(kGloom), 0.62f);
-    sunk(p, c, robe, 0.75f, 1.2f, 0, [&](float px, float py, float) {
-        const Vec at = f.from(px, py);
-        const float hood = std::hypot((at.x - 1.1f) / 1.2f, (at.y - 17.2f) / 1.8f);
-        return mix(pale, rgb(kGloom), std::max(0.62f * ramp(1.3f, 0.3f, hood), 0.95f * ramp(13, 2, at.y)));
-    });
-}
-
-// A gabled house on the bottom, its roof fallen in at one end. It takes the water's color, most at its foot.
-void drownedHouse(const Piece& p, Canvas& c, const Mark& k) {
-    const Frame f{k.x, k.y + 6, (roll(k, 5) - 0.5f) * 0.3f, roll(k, 4) < 0.5f ? -1.0f : 1.0f, k.size * 1.15f};
-    const float wall = 6.5f + 2.5f * roll(k, 6), roof = 6.5f + 2 * roll(k, 7), high = (wall + roof) * f.size;
-    const auto part = [&](const std::vector<Vec>& at, std::uint32_t color, float light) {
-        sunk(p, c, at, 0.8f, 1.1f, 0, [&](float, float y, float) {
-            const float up = std::clamp((k.y + 6 - y) / high, 0.0f, 1.0f);
-            return mix(lit(rgb(color), light), rgb(kGloom), 0.62f + 0.34f * (1 - up));
-        });
-    };
-    part({f.at(0, 0), f.at(0, wall), f.at(9.5f, wall), f.at(9.5f, 0)}, 0x9aa694, 0.74f);
-    part({f.at(-7, 0), f.at(-7, wall), f.at(-3.5f, wall + roof), f.at(0, wall), f.at(0, 0)}, 0x9aa694, 1);
-    const float gone = 5.5f + 4 * roll(k, 8); // the roof has fallen in beyond this
-    part({f.at(-3.5f, wall + roof + 0.8f), f.at(gone, wall + roof + 0.4f), f.at(gone - 1.5f, wall + roof * 0.55f),
-          f.at(gone + 1.2f, wall + 1), f.at(0.8f, wall - 0.8f)},
-         0x5f7a77, 0.95f);
-}
-
-// Seldom, far below: a house of a drowned town, or someone standing there.
+// A few dull waves where no fog lies.
 void cursedSeaMark(const Piece& p, Canvas& c, const Mark& k) {
-    if (!leads(p, k, kCursedSea, 135)) return;
-    if (roll(k, 0) < 0.6f)
-        drownedHouse(p, c, k);
-    else
-        drownedOne(p, c, k);
+    constexpr WaveColors kColors = {0x091413, 0x3f6757, 0x8fb09a};
+    const float a = roll(k, 1), length = (30 + 34 * a * a) * k.size, amount = p.amountAt(k.ground, k.x, k.y);
+    if (amount < 0.5f || roll(k, 0) > 0.7f) return;
+    for (const float at : {-0.5f, 0.0f, 0.5f})
+        if (fogAt(p.m_.seed, k.x + at * length, k.y, amount) > -0.02f) return;
+    swellWave(p, c, kColors, k.x, k.y, length, (2.6f + 1.4f * a) * k.size, 0.75f, k.h);
 }
 
 // Mist in pen: long wavering lines that roll up at an end.
@@ -341,72 +312,43 @@ void penCurl(const Piece& p, Canvas& c, const Mark& k) {
     if (roll(k, 3) < 0.65f) curl(k.x + way * 10 * s, k.y + 8, 3.4f * s, -way, -1, (15 + 9 * roll(k, 5)) * s);
 }
 
-// A drowned house in pen: its gable and roof, the water's lines across its foot.
-void houseInk(const Piece& p, Canvas& c, const Mark& k) {
-    const Frame f{k.x, k.y, (roll(k, 5) - 0.5f) * 0.5f, roll(k, 4) < 0.5f ? -1.0f : 1.0f, k.size};
-    const auto pen = [&](Vec a, Vec b, float strong) {
-        const Vec from = f.at(a.x, a.y), to = f.at(b.x, b.y);
-        p.line(c, from.x, from.y, to.x, to.y, 1.1f, kInk, strong);
-    };
-    pen({-7, 1}, {-7, 6}, 0.5f);
-    pen({0, 1}, {0, 6}, 0.5f);
-    pen({8, 1}, {8, 6}, 0.5f);
-    pen({-7.6f, 5.4f}, {-3.5f, 12}, 0.6f);
-    pen({-3.5f, 12}, {0.6f, 5.4f}, 0.6f);
-    pen({-3.5f, 12}, {5.6f, 12}, 0.6f);
-    pen({5.6f, 12}, {9, 5.6f}, 0.6f);
-    penWaves(p, c, k.x, k.y + 1, 12 * k.size, k.h, 0.5f);
-}
-
 void cursedSeaInk(const Piece& p, Canvas& c, const Mark& k) {
-    if (leads(p, k, kCursedSea, 135))
-        houseInk(p, c, k);
-    else if (leads(p, k, kCursedSea, 62))
-        penCurl(p, c, k);
+    if (leads(p, k, kCursedSea, 62)) penCurl(p, c, k);
 }
 
 // ---- Glowing sea
 
-// The drifts of light in pen: over 0 in one, up to 1 where it's brightest. Winding ribbons that get narrower until they
-// end.
-float driftAt(std::uint32_t seed, float x, float y) {
-    const float bend = noise(seed + 320, x / 47, y / 41) - 0.5f;
-    const float line = noise(seed + 321, (x + 60 * bend + y * 0.5f) / 66, (y - 52 * bend - x * 0.2f) / 40);
-    const float there = ramp(0.26f, 0.62f, noise(seed + 322, x / 58, y / 52));
-    return there - std::abs(line - 0.5f) * 5.5f;
+// How strong the sea shines: over 0 in a cloud of light, which gets brighter in steps.
+float glowAt(std::uint32_t seed, float x, float y) {
+    const float sway = noise(seed + 304, x / 60, y / 60) * 46;
+    return turned(seed + 325, x + sway, y - sway, 92, 34) * 0.76f + turned(seed + 326, x, y, 26, 13) * 0.24f - 0.535f;
 }
 
 constexpr std::uint32_t kNight = 0x1a3a55;
 
-// The painted light, 0 to 1: broad soft swirls, brightest along a few lines in them.
-float glowAt(std::uint32_t seed, float x, float y) {
-    const float bx = (noise(seed + 320, x / 105, y / 85) - 0.5f) * 130,
-                by = (noise(seed + 321, x / 95, y / 105) - 0.5f) * 110;
-    const float line = std::abs(noise(seed + 322, (x + bx) / 150, (y + by) / 78) - 0.5f) * 2;
-    const float there = ramp(0.34f, 0.72f, noise(seed + 323, x / 125, y / 100));
-    return there * (0.55f * ramp(0.80f, 0.0f, line) + 0.45f * ramp(0.16f, 0.0f, line));
-}
-
 Rgb glowingSeaGround(const Spot& s) {
-    Rgb water = mix(rgb(0x152f4b), rgb(0x1e4461), ramp(0.25f, 0.75f, s.broad));
-    const float glow = glowAt(s.seed, s.x, s.y) * ramp(0.4f, 0.85f, s.amount);
-    water = mix(water, rgb(0x2c7a90), 0.75f * std::clamp(glow * 1.5f, 0.0f, 1.0f));
-    water = mix(water, rgb(0x7fcabc), 0.55f * ramp(0.42f, 1.0f, glow));
+    Rgb water = swellWater(s, 0x0f2440, 0x1a3f60);
+    const float glow = glowAt(s.seed, s.x, s.y) - 0.45f * ramp(0.9f, 0.4f, s.amount);
+    water = mix(water, rgb(0x1f5f7d), 0.45f * ramp(-0.09f, 0, glow)); // it lights the water around it
+    water = mix(water, rgb(0x1f5f7d), 0.75f * ramp(0, 0.018f, glow));
+    water = mix(water, rgb(0x2f8c98), 0.75f * ramp(0.08f, 0.098f, glow));
+    water = mix(water, rgb(0x62bfb2), 0.75f * ramp(0.16f, 0.178f, glow));
+    water = mix(water, rgb(0xb4ecd6), 0.70f * ramp(0.25f, 0.268f, glow));
     // Sparks: a point of light here and there, more of them in the drifts.
     constexpr float kGap = 9;
     const std::uint32_t h = hashOf(s.seed + 327, floorOf(s.x / kGap), floorOf(s.y / kGap));
-    if (unitOf(h) < (0.03f + 0.42f * glow) * ramp(0.4f, 0.8f, s.amount)) {
+    if (unitOf(h) < (0.03f + 0.26f * ramp(-0.05f, 0.2f, glow)) * ramp(0.4f, 0.8f, s.amount)) {
         const float dx = s.x / kGap - std::floor(s.x / kGap) - 0.25f - 0.5f * unitOf(h >> 5),
                     dy = s.y / kGap - std::floor(s.y / kGap) - 0.25f - 0.5f * unitOf(h >> 16);
         const float far = std::sqrt(dx * dx + dy * dy) * kGap, size = 0.5f + 0.7f * unitOf(h >> 11);
         water = mix(water, rgb(0xc9f0df), 0.75f * std::clamp(size + 0.5f - far, 0.0f, 1.0f) + 0.2f * ramp(3, 0, far));
     }
-    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.sea));
+    return mix(s.under, water, waterOver(s.sea));
 }
 
-// The drifts in dots, close together where they shine most.
+// The clouds of light in dots, close together where they shine most.
 float glowingSeaTexture(std::uint32_t seed, float x, float y) {
-    const float glow = 0.6f * driftAt(seed, x, y) + 0.12f;
+    const float glow = 1.9f * glowAt(seed, x, y) + 0.06f;
     if (glow <= 0.05f) return 0;
     // One dot in each cell of a grid that is turned and bent, so that no rows show.
     constexpr float kGap = 4.4f;
@@ -762,7 +704,7 @@ const Art kCursedSea = [] {
     a.ground = cursedSeaGround;
     a.border = seaBorder;
     a.mark = cursedSeaMark;
-    a.spacing = {27.0f, 0.8f};
+    a.spacing = {50.0f, 0.8f};
     a.tint = 0x849b88;
     a.ink = cursedSeaInk;
     a.inkSpacing = {27.0f, 0.85f};

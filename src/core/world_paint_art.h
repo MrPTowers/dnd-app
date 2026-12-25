@@ -31,6 +31,14 @@ struct Art {
 // their ground's color. Against each other they share as usual.
 float seaBorder(const Piece& p, float amount, float w, float x, float y);
 
+// Deep water with long swells in it, one side of each in the light, and a wave on it: a long back rising to a crest.
+Rgb swellWater(const Spot& s, std::uint32_t dark, std::uint32_t light);
+struct WaveColors {
+    std::uint32_t trough, back, crest;
+};
+void swellWave(const Piece& p, Canvas& c, const WaveColors& colors, float x, float y, float length, float high,
+               float strong, std::uint32_t h);
+
 extern const Art kSnowyMountains;
 extern const Art kSnowyForest;
 extern const Art kAutumnForest;
