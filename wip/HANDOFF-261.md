@@ -52,6 +52,8 @@ shade between buildings and much small detail.
   are becoming too detailed. Remember that there need to be stamps that are modular to make larger things as well". Their answers:
   "It's ok to keep the completed showpieces except for the waterfalls but there should be simpler versions as well"; pieces for
   mountain ranges, cliffs and waterfalls, forests, towns and harbours; pieces join by overlapping, no snapping.
-- Drawn since: the waterfall showpieces are out (8 finished stamps, 20 drawings left in Nature). New group `pieces()`: 18 simple
-  stamps, 52 drawings (`stamp_pieces.cpp`, `stamp_town_pieces.cpp`), with `Finish.detail` 0.4 for fewer surface lines. Tried out
+- Drawn since: the waterfall showpieces are out (8 finished stamps, 20 drawings left in Nature). New group `pieces()`: 17 simple
+  stamps, 51 drawings (`stamp_pieces.cpp`, `stamp_town_pieces.cpp`), with `Finish.detail` 0.4 for fewer surface lines. Tried out
   by building a range, a forest, cliffs with falls, a walled town and a harbor from them. Waiting for the verdict.
+- Verdict on the pieces: the small volcano is out (the detailed one is enough), a bit more texture on range peaks and foothills
+  (done), "the rest is mostly fine". Decoration is next.
