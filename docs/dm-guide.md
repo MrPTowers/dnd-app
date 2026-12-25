@@ -17,6 +17,7 @@ turn on sharing (see [Player pages](#player-pages)).
 - [Player pages](#player-pages)
 - [TaleSpire](#talespire)
 - [Backups and undo](#backups-and-undo)
+- [Moving or sharing a campaign](#moving-or-sharing-a-campaign)
 - [Updates, settings and shortcuts](#updates-settings-and-shortcuts)
 
 ## First run
@@ -229,6 +230,22 @@ them in the app. **Reset the link** on a sheet turns an old link off.
   duplicates.
 - Deleting something in the app shows a notice with **Undo**, and **Ctrl+Z** brings it back.
 - Your settings and the window layout are in `%APPDATA%\dnd-app\` (Windows) or `~/.config/dnd-app/` (Linux).
+
+## Moving or sharing a campaign
+
+**Settings → Move or share a campaign** packs campaigns into one zip and brings them back in.
+
+- **To my other computer** takes everything: the campaign's folder, every world note it links to (and the ones those
+  link to), their pictures, the world's homebrew, timeline and tables, your settings, and the players' links, which keep
+  working. Treat that zip like a password, and delete it once it's imported. Your Cloudflare token never goes in.
+- **For a co-DM** takes one campaign and its world, without players' links, the invite code, keys or your settings. Your
+  notes and whispers are in it.
+- The `Audio` folder is a checkbox, since it can be large. Notes of your other campaigns are always left out.
+- **Import** lists every file first. Files that are the same are skipped; for each one that's different, keep yours,
+  replace it, or keep both. Without a vault yet, pick one, or an empty folder that becomes one. Replaced files are
+  backed up, and **Undo import** puts everything back.
+- After a move, pause the campaign's syncing on the old computer (the export offers it): two computers syncing one
+  campaign take players' changes from each other.
 
 ## Updates, settings and shortcuts
 

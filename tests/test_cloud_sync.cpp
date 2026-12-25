@@ -49,3 +49,19 @@ TEST(http_status_from_headers) {
     CHECK(dnd::httpStatusFromHeaders("HTTP/1.1 100 Continue\r\n\r\nHTTP/2 404 \r\ncontent-type: x\r\n") == 404);
     CHECK(dnd::httpStatusFromHeaders("") == 0);
 }
+
+TEST(cloud_campaign_pause_and_keys) {
+    const std::string all = R"({"A/Bell":{"key":"k1","code":"c1"},"A/Other":{"key":"k2","code":"c2"}})";
+    const std::string paused = dnd::withCloudCampaignPaused(all, "A/Bell", true);
+    CHECK(dnd::cloudCampaignPaused(paused, "A/Bell") && !dnd::cloudCampaignPaused(paused, "A/Other"));
+    CHECK(dnd::pausedCloudCampaigns(paused) == std::vector<std::string>{"A/Bell"});
+    CHECK(paused.find("k1") != std::string::npos); // its keys stay
+    CHECK(!dnd::cloudCampaignPaused(dnd::withCloudCampaignPaused(paused, "A/Bell", false), "A/Bell"));
+    CHECK(!dnd::cloudCampaignPaused("", "A/Bell") && !dnd::cloudCampaignPaused("nonsense \"paused\"", "A/Bell"));
+    CHECK(dnd::cloudCampaignsOf(paused, {"A/Bell", "none"}) == R"({"A/Bell":{"code":"c1","key":"k1"}})");
+    // Coming back: the keys from the export win and the pause here is over.
+    const std::string back = dnd::mergeCloudCampaigns(paused, R"({"A/Bell":{"key":"k9","code":"c9"}})");
+    CHECK(!dnd::cloudCampaignPaused(back, "A/Bell") && back.find("k9") != std::string::npos);
+    CHECK(back.find("k2") != std::string::npos);
+    CHECK(dnd::mergeCloudCampaigns("", R"({"X":{"key":"../evil?","code":"c"},"Y":3})") == "{}");
+}

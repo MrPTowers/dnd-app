@@ -260,6 +260,11 @@ void DrawSettingsCards(ToolContext& ctx) {
     ui::EndCard();
     ImGui::Spacing();
 
+    ui::BeginCard("move_share", "Move or share a campaign", ICON_FA_BOX_ARCHIVE);
+    DrawMoveOrShare();
+    ui::EndCard();
+    ImGui::Spacing();
+
     ui::BeginCard("vault_health", "Vault health", ICON_FA_STETHOSCOPE);
     DrawVaultHealth(ctx);
     ui::EndCard();

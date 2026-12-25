@@ -40,6 +40,12 @@ std::vector<dnd::CloudAction> TakeCloudCampaignActions(const std::string& folder
 void CloudCampaignActionsApplied(const std::string& folder, long long seq);
 void CloudShutCampaign(const std::string& folder);
 
+// One campaign's pause (#405): its pages stay up for another computer, which keeps them in step from now on.
+bool CloudCampaignPaused(const std::string& folder);
+void SetCloudCampaignPaused(const std::string& folder, bool paused);
+// The campaigns' keys for an export, made for one that never synced.
+std::string CloudKeysOf(const std::vector<std::string>& folders);
+
 void DrawCloudSettings(); // the Settings card body
 
 } // namespace MyApp

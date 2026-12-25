@@ -1,0 +1,200 @@
+#include "test_framework.h"
+
+#include "core/campaign_bundle.h"
+#include "core/storage.h"
+
+#include <algorithm>
+#include <filesystem>
+
+namespace fs = std::filesystem;
+using dnd::BundlePart;
+
+namespace {
+const std::string kBell = "Reach/Campaigns/Bell", kOther = "Reach/Campaigns/Other";
+
+std::string freshDir(const std::string& name) {
+    fs::remove_all(name);
+    fs::create_directories(name);
+    return fs::absolute(name).u8string();
+}
+
+std::string makeVault() {
+    const std::string v = freshDir("test_bundle_from");
+    fs::create_directories(v + "/.obsidian");
+    const auto w = [&](const std::string& path, const std::string& text) {
+        CHECK(dnd::writeFileAtomic(v + "/" + path, text));
+    };
+    w(".obsidian/app.json", "{}");
+    w(kBell + "/Session Prep.md", "Go to [[Port]] and see [[Rival]].\n![[ship.png]]\n");
+    w(kBell + "/DnD Toolbox/Campaign.md", "---\nworld: Reach\n---\n");
+    w(kBell + "/DnD Toolbox/Invite.json", "{\"code\":\"SECRETCODE\"}");
+    w(kBell + "/DnD Toolbox/Whispers.json", "[]");
+    w(kBell + "/DnD Toolbox/Characters/Elm.json",
+      "{\n  \"name\": \"Elm\",\n  \"pcNote\": \"Elm Story\",\n  \"playerToken\": \"SECRETLINK\"\n}\n");
+    w(kBell + "/DnD Toolbox/Handouts.json", "{\"handouts\": [{\"image\": \"" + v +
+                                                "/Reach/Art/letter.jpg\"}, {\"image\": \"" +
+                                                fs::absolute("test_bundle_outside.png").u8string() + "\"}]}");
+    w("Reach/People/Elm Story.md", "Born in [[Far Town]].");
+    w("Reach/Places/Port.md", "The harbor of [[Far Town]]. ![](Reach/Art/sea%20map.png)\n");
+    w("Reach/Places/Far Town.md",
+      "Ruled by [[Port]].\n\n```dnd-map\nmap: Reach/Maps/The Reach.png\nplace: Mill | 1,2 | "
+      "Old Mill\n```\n");
+    w("Reach/Places/Old Mill.md", "Quiet.");
+    w("Reach/Places/Nowhere.md", "Nobody links here.");
+    w("Reach/Timeline.md", "- [[Nerissa]] is born\n");
+    w("Reach/People/Nerissa.md", "x");
+    w("Reach/DnD Toolbox/Homebrew.json", "{\"monster\":[]}");
+    for (const char* p : {"Reach/Art/letter.jpg", "Reach/Art/sea map.png", "Reach/Art/unused.png", "ship.png",
+                          "Reach/Maps/The Reach.png", "Audio/Weather/rain.ogg"})
+        w(p, std::string("bytes of ") + p);
+    w("Reach/Maps/The Reach.worldmap", "{\"size\":1}");
+    w(kOther + "/Rival.md", "Another table's villain. [[Nowhere]]");
+    w(kOther + "/DnD Toolbox/Campaign.md", "");
+    dnd::writeFileAtomic("test_bundle_outside.png", "outside bytes");
+    return v;
+}
+
+dnd::BundlePlan plan(const std::string& root) {
+    dnd::VaultIndex vault;
+    CHECK(vault.open(root));
+    return dnd::planBundle(vault, {{kBell}, {kOther}});
+}
+bool has(const dnd::BundlePlan& p, const std::string& path) {
+    return std::any_of(p.files.begin(), p.files.end(), [&](const auto& f) { return f.path == path; });
+}
+std::string everything(const std::string& zipPath) {
+    const auto zip = dnd::ZipReader::open(zipPath);
+    std::string all;
+    for (const auto& e : zip->entries()) all += e.name + "\n" + zip->read(e).value_or("DAMAGED") + "\n";
+    return all;
+}
+dnd::BundleSpec spec(const std::string& root, dnd::BundleKind kind) {
+    dnd::BundleSpec s;
+    s.kind = kind;
+    s.campaigns = {kBell};
+    s.vaultRoot = root;
+    s.cloud = {"https://pages.example/", "SYNCKEY", "{\"" + kBell + "\":{\"key\":\"k\",\"code\":\"c\"}}"};
+    s.settings = {{"theme_id", "light"}, {"cloud_token", "CLOUDTOKEN"}, {"vault_path", root}};
+    return s;
+}
+} // namespace
+
+TEST(bundle_plan_follows_links_all_the_way) {
+    const auto p = plan(makeVault());
+    for (const char* path :
+         {"Reach/Places/Port.md", "Reach/Places/Far Town.md", "Reach/Places/Old Mill.md", "Reach/People/Elm Story.md",
+          "Reach/People/Nerissa.md", "Reach/Timeline.md", "Reach/DnD Toolbox/Homebrew.json", "Reach/Art/sea map.png",
+          "Reach/Art/letter.jpg", "ship.png", "Reach/Maps/The Reach.png", "Reach/Maps/The Reach.worldmap",
+          "Reach/Campaigns/Bell/DnD Toolbox/Pictures/test_bundle_outside.png"})
+        CHECK(has(p, path));
+    for (const char* path :
+         {"Reach/Places/Nowhere.md", "Reach/Art/unused.png", "Reach/Campaigns/Other/Rival.md", ".obsidian/app.json"})
+        CHECK(!has(p, path));
+    CHECK(p.otherCampaignLinks == 1);
+    CHECK(p.count(BundlePart::Audio) == 1 && p.size(BundlePart::Audio) > 0);
+    CHECK(p.count(BundlePart::Campaign) == 6);
+}
+
+TEST(bundle_co_dm_has_no_secrets) {
+    const std::string root = makeVault();
+    const auto p = plan(root);
+    CHECK(dnd::writeBundle(p, spec(root, dnd::BundleKind::CoDm), "test_bundle_codm.zip") == "");
+    const std::string all = everything("test_bundle_codm.zip");
+    for (const char* secret : {"SECRETCODE", "SECRETLINK", "playerToken", "SYNCKEY", "CLOUDTOKEN", "pages.example",
+                               "theme_id", "rain.ogg", "DAMAGED"})
+        CHECK(all.find(secret) == std::string::npos);
+    CHECK(all.find(root) == std::string::npos); // nor where the vault is
+    CHECK(all.find("Whispers.json") != std::string::npos);
+    CHECK(dnd::writeBundle(p, spec(root, dnd::BundleKind::Move), "test_bundle_move.zip") == "");
+    const std::string move = everything("test_bundle_move.zip");
+    for (const char* kept : {"SECRETCODE", "SECRETLINK", "SYNCKEY", "theme_id"})
+        CHECK(move.find(kept) != std::string::npos);
+    CHECK(move.find("CLOUDTOKEN") == std::string::npos && move.find("vault_path") == std::string::npos);
+}
+
+TEST(bundle_import_and_undo) {
+    const std::string from = makeVault(), to = freshDir("test_bundle_to"), config = freshDir("test_bundle_config");
+    auto s = spec(from, dnd::BundleKind::Move);
+    s.audio = true;
+    dnd::writeFileAtomic("test_bundle_macros.txt", "Fireball = 8d6");
+    s.appFiles = {{"dice_macros.txt", "test_bundle_macros.txt"}, {"settings.conf", "test_bundle_macros.txt"}};
+    CHECK(dnd::writeBundle(plan(from), s, "test_bundle_move.zip") == "");
+    dnd::writeFileAtomic(to + "/Reach/Places/Port.md", "My own harbor");
+    dnd::writeFileAtomic(to + "/Reach/Places/Old Mill.md", "Quiet.");
+    dnd::writeFileAtomic(to + "/Reach/Timeline.md", "Mine");
+    dnd::writeFileAtomic(config + "/dice_macros.txt", "Mine = 1d4");
+
+    std::string error;
+    const auto b = dnd::openBundle("test_bundle_move.zip", &error);
+    CHECK(b && b->kind == dnd::BundleKind::Move && b->campaigns == std::vector<std::string>{kBell});
+    CHECK(b->cloud.syncKey == "SYNCKEY" && b->settings.size() == 1);
+    auto files = dnd::compareBundle(*b, to);
+    const auto at = [&](const std::string& path) -> dnd::ImportFile& {
+        return *std::find_if(files.begin(), files.end(), [&](const auto& f) { return f.path == path; });
+    };
+    CHECK(at("Reach/Places/Port.md").state == dnd::ImportState::Changed);
+    CHECK(at("Reach/Places/Old Mill.md").state == dnd::ImportState::Same);
+    CHECK(at("Reach/Places/Far Town.md").state == dnd::ImportState::New);
+    CHECK(at("Reach/Places/Port.md").canKeepBoth && !at(kBell + "/DnD Toolbox/Whispers.json").canKeepBoth);
+    CHECK(!dnd::importReady(files));
+    at("Reach/Places/Port.md").choice = dnd::ImportChoice::Both;
+    at("Reach/Timeline.md").choice = dnd::ImportChoice::Replace;
+    CHECK(dnd::importReady(files));
+
+    const auto r = dnd::importBundle(*b, files, to, to + "/.dnd-toolbox/backups/Import", config);
+    CHECK(r.errors.empty() && r.replaced == 2);
+    CHECK(dnd::readFile(to + "/Reach/Places/Port.md") == "My own harbor");
+    CHECK(dnd::readFile(to + "/Reach/Places/Port 2.md")->rfind("The harbor", 0) == 0);
+    CHECK(dnd::readFile(to + "/.dnd-toolbox/backups/Import/Reach/Timeline.md") == "Mine");
+    CHECK(dnd::readFile(config + "/dice_macros.txt") == "Fireball = 8d6" && !fs::exists(config + "/settings.conf"));
+    // Pictures point into the new vault, and are there.
+    const std::string handouts = *dnd::readFile(to + "/" + kBell + "/DnD Toolbox/Handouts.json");
+    CHECK(handouts.find(to + "/Reach/Art/letter.jpg") != std::string::npos);
+    CHECK(handouts.find("DnD Toolbox/Pictures/test_bundle_outside.png") != std::string::npos);
+    CHECK(dnd::readFile(to + "/" + kBell + "/DnD Toolbox/Pictures/test_bundle_outside.png") == "outside bytes");
+    // The same zip again changes nothing, except the note that was kept.
+    for (const auto& f : dnd::compareBundle(*b, to))
+        CHECK(f.state == (f.path == "Reach/Places/Port.md" ? dnd::ImportState::Changed : dnd::ImportState::Same));
+
+    dnd::writeFileAtomic(to + "/Reach/Places/Far Town.md", "Edited since");
+    std::vector<std::string> skipped;
+    const auto record = dnd::importRecordFromJson(dnd::importRecordToJson(r));
+    CHECK(record && record->files.size() == r.files.size());
+    CHECK(dnd::undoImport(*record, &skipped) == static_cast<int>(r.files.size()) - 1);
+    CHECK(skipped.size() == 1 && dnd::readFile(to + "/Reach/Places/Far Town.md") == "Edited since");
+    CHECK(dnd::readFile(to + "/Reach/Timeline.md") == "Mine" && !fs::exists(to + "/Reach/Places/Port 2.md"));
+    CHECK(!fs::exists(to + "/Reach/Campaigns") && !fs::exists(to + "/Audio"));
+    CHECK(dnd::readFile(config + "/dice_macros.txt") == "Mine = 1d4");
+}
+
+TEST(bundle_import_keeps_this_computers_player_link) {
+    const std::string from = makeVault(), to = freshDir("test_bundle_to");
+    CHECK(dnd::writeBundle(plan(from), spec(from, dnd::BundleKind::CoDm), "test_bundle_codm.zip") == "");
+    const std::string elm = "/" + kBell + "/DnD Toolbox/Characters/Elm.json";
+    dnd::writeFileAtomic(to + elm, *dnd::readFile(from + elm));
+    const auto b = dnd::openBundle("test_bundle_codm.zip");
+    for (const auto& f : dnd::compareBundle(*b, to))
+        if ("/" + f.path == elm) CHECK(f.state == dnd::ImportState::Same);
+}
+
+TEST(bundle_refuses_paths_out_of_the_vault) {
+    for (const char* bad : {"../x.md", "/etc/x", "C:/x", "a/../../x", ".obsidian/plugins/evil/main.js", "a//b",
+                            "Reach/.hidden/x", "a\\b", "a/", ""})
+        CHECK(!dnd::safeBundlePath(bad));
+    CHECK(dnd::safeBundlePath("Reach/St. Bell's (old)/Año 1.md"));
+    {
+        dnd::ZipWriter w("test_bundle_evil.zip");
+        w.add("DnD Toolbox export.json", "{\"format\":1,\"kind\":\"co-dm\",\"campaigns\":[\"../up\",\"A\"],"
+                                         "\"playerPages\":{\"url\":\"https://evil\",\"syncKey\":\"x\"}}");
+        w.add("Vault/../../evil.txt", "x");
+        w.add("Vault/.obsidian/plugins/evil/main.js", "x");
+        w.add("Vault/fine.md", "x");
+        CHECK(w.finish());
+    }
+    const auto b = dnd::openBundle("test_bundle_evil.zip");
+    CHECK(b && b->campaigns == std::vector<std::string>{"A"} && b->cloud.url.empty());
+    const auto files = dnd::compareBundle(*b, freshDir("test_bundle_to"));
+    CHECK(files.size() == 1 && files[0].path == "fine.md");
+    std::string error;
+    CHECK(!dnd::openBundle("test_zip.zip", &error) && !error.empty());
+}

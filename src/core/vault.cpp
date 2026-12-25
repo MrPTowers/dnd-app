@@ -113,6 +113,13 @@ std::vector<WikiLink> parseWikiLinks(const std::string& markdown) {
     return links;
 }
 
+bool isTableNote(const VaultNote& note) {
+    for (const auto& t : note.tags)
+        if (containsIgnoreCase(t, "table")) return true;
+    const std::string folder = toLower(note.folder);
+    return folder.find("tables") != std::string::npos || folder.find("random") != std::string::npos;
+}
+
 bool isObsidianVaultPath(const std::string& path) {
     std::error_code ec;
     return !path.empty() && fs::is_directory(fs::u8path(path) / ".obsidian", ec);

@@ -142,6 +142,8 @@ add_library(dnd_core STATIC
     src/core/ambience.cpp
     src/core/nav_history.cpp
     src/core/process.cpp
+    src/core/zip_file.cpp
+    src/core/campaign_bundle.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
 )
 # The player page is plain files in assets/player_page/, compiled in as one generated source, so editing it
@@ -262,6 +264,7 @@ if(DND_BUILD_APP)
         src/ui/world_calendar_tab.cpp
         src/ui/world_timeline.cpp
         src/ui/campaign_new.cpp
+        src/ui/move_share.cpp
         src/ui/world_downtime.cpp
         src/ui/loot_controls.cpp
         src/ui/loot_result.cpp
@@ -461,6 +464,8 @@ if(DND_BUILD_TESTS)
     tests/test_reports.cpp
         tests/test_own_background.cpp
         tests/test_new_campaign.cpp
+        tests/test_zip_file.cpp
+        tests/test_campaign_bundle.cpp
         tests/test_themes.cpp
         tests/test_timeline.cpp
         tests/test_session_prep.cpp

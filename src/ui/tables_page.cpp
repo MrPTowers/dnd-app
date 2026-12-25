@@ -65,13 +65,6 @@ TablesPageState& state() {
     return s;
 }
 
-bool isTableNote(const dnd::VaultNote& n) {
-    for (const auto& t : n.tags)
-        if (dnd::containsIgnoreCase(t, "table")) return true;
-    const std::string folder = dnd::toLower(n.folder);
-    return folder.find("tables") != std::string::npos || folder.find("random") != std::string::npos;
-}
-
 // `wait`: for actions that need the 5etools tables now (rolling from another page).
 void refresh(TablesPageState& s, bool wait = false) {
     bool changed = false;
@@ -80,7 +73,7 @@ void refresh(TablesPageState& s, bool wait = false) {
         s.vaultFor = vault.generation();
         s.vaultTables.clear();
         for (const auto& n : vault.notes()) {
-            if (!isTableNote(n)) continue;
+            if (!dnd::isTableNote(n)) continue;
             if (const auto text = vault.text(n.path)) {
                 auto found = dnd::parseMarkdownTables(*text, n.title, n.path);
                 for (auto& t : found) s.vaultTables.push_back(std::move(t));

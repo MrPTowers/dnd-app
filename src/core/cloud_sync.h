@@ -26,6 +26,15 @@ std::string cloudWorkerMetadata(const std::string& syncKey, bool withMigration);
 // Random letters and digits for keys and codes.
 std::string newCloudKey(std::size_t length);
 
+// The campaigns' keys as the settings keep them (Settings::cloudCampaigns): {"<folder>": {"key","code","paused"}}.
+// Paused: this computer leaves the campaign's pages to another one (#405).
+bool cloudCampaignPaused(const std::string& campaigns, const std::string& folder);
+std::string withCloudCampaignPaused(const std::string& campaigns, const std::string& folder, bool paused);
+std::vector<std::string> pausedCloudCampaigns(const std::string& campaigns);
+// Only these folders' keys, none paused (for an export); and an export's keys brought in over the ones here.
+std::string cloudCampaignsOf(const std::string& campaigns, const std::vector<std::string>& folders);
+std::string mergeCloudCampaigns(const std::string& campaigns, const std::string& incoming);
+
 // What the app pushes. Sheets, feed, view, page and code are sent only when set.
 struct CloudPush {
     long long applied = 0;                         // the last player action already in the sheets
