@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,6 +31,8 @@ struct MapStamp {
     int layer = kUsualLayer;
     bool ownColors = false;        // a picture of the user's that isn't turned sepia on an ink map
     double wide = 100, tall = 100; // of its drawing, in units
+    std::string text, font;        // on a banner or a scroll (map_labels.h)
+    std::optional<std::uint32_t> textColor;
 
     bool own() const { return id.rfind(kOwnStamp, 0) == 0; }
     double foot() const { return y + tall / 2 * size; }
@@ -92,24 +95,28 @@ struct MapBorder {
 };
 std::uint32_t borderColor(int style); // to begin with
 
-// Undo for the painting and the stamps, in the order they were done.
+struct MapLabel;
+// Undo for the painting, the stamps and the labels, in the order they were done.
 class MapUndo {
 public:
+    MapUndo();
+    ~MapUndo();
+    MapUndo(MapUndo&&) noexcept;
+    MapUndo& operator=(MapUndo&&) noexcept;
     void begin(const WorldPaint& map) { paint_.begin(map); }
     bool end(const WorldPaint& map);
     void stamps(std::vector<MapStamp> before); // they were changed
-    PaintRect undo(WorldPaint& map, std::vector<MapStamp>& all);
-    PaintRect redo(WorldPaint& map, std::vector<MapStamp>& all);
+    void labels(std::vector<MapLabel> before);
+    PaintRect undo(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels);
+    PaintRect redo(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels);
     bool canUndo() const { return !done_.empty(); }
     bool canRedo() const { return !undone_.empty(); }
     static constexpr std::size_t kMaxStamps = 500000; // kept in all the steps together
 
 private:
-    struct Step {
-        bool painting = false;
-        std::vector<MapStamp> other; // the stamps on the other side of this step
-    };
+    struct Step;
     void add(Step step);
+    PaintRect go(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels, bool back);
     PaintUndo paint_;
     std::deque<Step> done_, undone_;
 };

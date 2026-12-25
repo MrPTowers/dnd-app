@@ -85,12 +85,13 @@ void startSave(Editor& e) {
     e.changedAt = -1;
     e.saving = std::async(std::launch::async, [copy, pictures = state().pictures, level = e.miniLevel, path = e.path,
                                                stamp = e.stamp, out = &e.savingStamp] {
-        if (!copy->stamps.empty() || copy->border.style >= 0) { // the small picture on the start screen has them too
+        if (!copy->stamps.empty() || !copy->labels.empty() ||
+            copy->border.style >= 0) { // the small picture on the start screen has them too
             dnd::MapPreview& p = copy->preview;
             std::vector<std::uint8_t> rgba(p.rgb.size() / 3 * 4, 255);
             for (std::size_t i = 0; i < p.rgb.size() / 3; ++i) std::copy_n(&p.rgb[i * 3], 3, &rgba[i * 4]);
-            dnd::drawOverPaint(rgba, p.width, p.height, 1.0 / (1 << level), copy->paint, copy->stamps, copy->border,
-                               copy->scale, *pictures);
+            dnd::drawOverPaint(rgba, p.width, p.height, 1.0 / (1 << level), copy->paint, copy->stamps, copy->labels,
+                               copy->border, copy->scale, *pictures);
             for (std::size_t i = 0; i < p.rgb.size() / 3; ++i) std::copy_n(&rgba[i * 4], 3, &p.rgb[i * 3]);
         }
         std::string error;
@@ -131,7 +132,7 @@ dnd::TerrainGrid travelGrid(const dnd::WorldMapFile& m) {
 }
 
 // Writes the published map's note: a new one, or only the block of the one there is.
-bool writeNote(const Editor& e) {
+bool writeNote(Editor& e) {
     const dnd::VaultIndex& index = vaultStore().index();
     const auto text = dnd::readFile(index.absolutePath(e.map.note));
     const auto old = text ? dnd::findMapBlock(*text) : std::nullopt;
@@ -139,8 +140,13 @@ bool writeNote(const Editor& e) {
     places.map = e.map.image;
     if (e.map.scale.valid()) places.scale = e.map.scale;
     places.terrain = dnd::mergeTravelTerrain(places.terrain, e.map.filled, travelGrid(e.map));
+    const auto linked = dnd::labelPlaces(e.map.labels, e.map.stamps);
+    places.places = dnd::mergeLabelPlaces(places.places, e.map.placed, linked);
+    if (!old && !e.map.labels.empty()) places.hideNames = true; // they're written on the map
     const std::string note = old ? dnd::setMapBlock(*text, places) : dnd::mapNoteText(places);
-    return SaveOrToast(index.absolutePath(e.map.note), note, "the map's note");
+    if (!SaveOrToast(index.absolutePath(e.map.note), note, "the map's note")) return false;
+    e.map.placed = linked;
+    return true;
 }
 
 // The finished picture, drawn and written on a thread.
@@ -150,8 +156,8 @@ std::future<Published> writePicture(const Editor& e, const std::string& path) {
         Published done;
         const auto* paint = &map->paint;
         auto pixels = dnd::drawWorldPaint(*paint, {0, 0, paint->width, paint->height});
-        dnd::drawOverPaint(pixels, paint->width, paint->height, 1, *paint, map->stamps, map->border, map->scale,
-                           *pictures);
+        dnd::drawOverPaint(pixels, paint->width, paint->height, 1, *paint, map->stamps, map->labels, map->border,
+                           map->scale, *pictures);
         const std::string png = dnd::encodeMapPng(pixels, paint->width, paint->height);
         if (png.empty())
             done.error = "the picture is too large";
@@ -319,6 +325,8 @@ void tickFiles(State& s) {
             e.chosen.clear();
             e.grab = Editor::Grab::None;
             e.changing = false;
+            e.label = -1;
+            e.labelGrab = Editor::LabelGrab::None;
             startPicture(e);
             Toast("Showing the newer version of " + name + " from the vault", ToastKind::Info);
         }

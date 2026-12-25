@@ -8,11 +8,13 @@
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace MyApp::mm {
 
@@ -234,16 +236,6 @@ void scatterOptions(State& s) {
                    "moves the map.");
 }
 
-// Sliders over what's chosen: one step to undo, from grabbing the slider to letting it go.
-template <class Draw>
-void asOneStep(Editor& e, const Draw& draw) {
-    ImGui::BeginGroup();
-    draw();
-    ImGui::EndGroup();
-    if (ImGui::IsItemActivated()) beginChange(e);
-    if (ImGui::IsItemDeactivated()) endChange(e);
-}
-
 void chosenOptions(State& s) {
     Editor& e = s.ed;
     const std::size_t count = e.chosen.size();
@@ -276,6 +268,35 @@ void chosenOptions(State& s) {
             forEachChosen(e, [&](dnd::MapStamp& m) {
                 if (!m.own()) m.color = color;
             });
+    }
+    if (count == 1 && dnd::takesText(first.id)) {
+        dnd::MapStamp& m = e.map.stamps[e.chosen.front()];
+        ui::SectionLabel("Text on it");
+        ImGui::PushID(static_cast<int>(e.chosen.front()));
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        const bool edited =
+            m.id == "scroll"
+                ? ImGui::InputTextMultiline("##text", &m.text, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 3.6f))
+                : ImGui::InputTextWithHint("##text", "Sagar", &m.text);
+        // The text has changed by now: the step begins with what was there.
+        if (ImGui::IsItemActivated() || (edited && !e.changing)) {
+            const std::string now = std::exchange(m.text, first.text);
+            beginChange(e);
+            m.text = now;
+        }
+        if (ImGui::IsItemDeactivated()) endChange(e);
+        ImGui::PopID();
+        std::string font = m.font.empty() ? "cinzel-decorative" : m.font;
+        if (fontChoice(s, "##textfont", font)) forEachChosen(e, [&](dnd::MapStamp& c) { c.font = font; });
+        const auto letters = dnd::stampLetters(m, e.map.paint.look, e.map.scale);
+        if (!letters.empty()) {
+            std::uint32_t color = letters.front().color;
+            if (colorChoice(s, "##textcolor", color, m.textColor ? 0x1000000 : color, "Text color"))
+                forEachChosen(e, [&](dnd::MapStamp& c) {
+                    c.textColor.reset();
+                    if (color != 0x1000000) c.textColor = color;
+                });
+        }
     }
     asOneStep(e, [&] {
         auto size = static_cast<float>(first.size);
@@ -341,7 +362,7 @@ void chosenOptions(State& s) {
 
 } // namespace
 
-bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual) {
+bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual, const char* label) {
     static constexpr std::array<std::uint32_t, 6> kColors = {0xa8482a, 0xc08a3a, 0x5c7330,
                                                              0x2f6c8c, 0x7a4a78, 0x4a3426};
     static ImGuiID whose = 0; // the one a color is being chosen for
@@ -353,7 +374,7 @@ bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t u
     };
     std::uint32_t chosen = color;
     auto rgb = parts(whose == me && s.newColor ? *s.newColor : color);
-    ui::SectionLabel("Color");
+    ui::SectionLabel(label);
     if (ImGui::ColorEdit3("##own", rgb.data(), ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel)) {
         std::uint32_t c = 0;
         for (const float v : rgb) c = c << 8 | static_cast<std::uint32_t>(std::lround(v * 255));

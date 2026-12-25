@@ -59,6 +59,8 @@ The app keeps itself up to date.
 ## Third-party assets
 
 - Fonts: [Inter](https://rsms.me/inter/) (regular, bold, italic, bold italic) and [Cinzel](https://fonts.google.com/specimen/Cinzel) (SIL Open Font License),
+  and for names on world maps IM Fell English, Cinzel Decorative, Metamorphous, Uncial Antiqua, MedievalSharp, Almendra,
+  Pirata One, Fondamento, Macondo and Trade Winds (SIL Open Font License),
   [Font Awesome Free](https://fontawesome.com) solid icons (SIL OFL); licences in `assets/fonts/licenses/`.
 - `external/IconFontCppHeaders` (zlib), `external/stb/stb_image.h`, `stb_image_write.h` and `stb_vorbis.c` (public domain / MIT),
   `external/miniaudio` ([miniaudio](https://miniaud.io) 0.11.21, public domain / MIT-0) for the ambience mixer,

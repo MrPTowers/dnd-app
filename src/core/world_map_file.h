@@ -3,6 +3,7 @@
 // The map maker's own file (#260): everything needed to go on painting a world map, in "<name>.worldmap" beside the
 // published picture and note. A line of JSON, then a small preview and the painted data, both compressed.
 
+#include "core/map_labels.h"
 #include "core/map_route.h"
 #include "core/map_stamps.h"
 #include "core/world_paint.h"
@@ -39,6 +40,8 @@ struct WorldMapFile {
     WorldPaint paint;
     std::vector<MapStamp> stamps; // (#261)
     MapBorder border;
+    std::vector<MapLabel> labels;
+    std::vector<MapPlace> placed; // what the linked labels made in the note when it was last published
 };
 
 std::string serializeWorldMap(const WorldMapFile& map);

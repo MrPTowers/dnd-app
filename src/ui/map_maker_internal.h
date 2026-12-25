@@ -3,7 +3,7 @@
 // The map maker (#260): the Maps page's World maps tab. map_maker_page.cpp draws the start screen, the dialogs and the
 // editor's frame, map_maker_canvas.cpp the map and what the mouse does on it, map_maker_panel.cpp the tools and their
 // options, map_maker_store.cpp keeps the files. The stamps (#261): map_maker_stamps.cpp on the map,
-// map_maker_stamp_panel.cpp their list and options.
+// map_maker_stamp_panel.cpp their list and options. The labels: map_maker_labels.cpp and map_maker_label_panel.cpp.
 
 #include "core/stamp_pictures.h"
 #include "core/storage.h"
@@ -25,7 +25,7 @@
 
 namespace MyApp::mm {
 
-enum class Tool { Land, Outline, Terrain, Stamps, Guide, Settings };
+enum class Tool { Land, Outline, Terrain, Stamps, Labels, Guide, Settings };
 
 // A map on the start screen.
 struct Listed {
@@ -75,11 +75,17 @@ struct Editor {
     // Stamps.
     std::vector<std::size_t> chosen;   // the selected ones, in map.stamps
     std::vector<dnd::MapStamp> before; // the stamps as they were when a drag or a slider began
-    bool changing = false;             // one of those is going on
+    std::vector<dnd::MapLabel> beforeLabels;
+    bool changing = false; // one of those is going on
     enum class Grab { None, Move, Size, Turn, Box, Scatter } grab = Grab::None;
     double fromX = 0, fromY = 0;     // where the mouse went down
     double aroundX = 0, aroundY = 0; // what stays while resizing, or the middle of a turn
     bool toggled = false;            // that click took a stamp out of the selection
+    int label = -1;                  // the selected one, in map.labels
+    enum class LabelGrab { None, Move, From, To, Bend, Size } labelGrab = LabelGrab::None;
+    dnd::MapLabel labelFrom;   // as it was when it was grabbed
+    double offX = 0, offY = 0; // from the mouse to the handle's place on the label
+    bool typeLabel = false;    // its text takes the keyboard
     std::future<std::vector<dnd::BorderPart>> bordering;
     std::string borderShown; // what the border's pictures were drawn from
     std::vector<std::pair<dnd::PaintRect, Texture>> borderParts;
@@ -134,6 +140,11 @@ struct State {
     double ownChecked = -10;
     FilePicker stampPicker;
     std::optional<std::uint32_t> newColor; // being chosen; used once the mouse is let go
+
+    // Labels.
+    std::string labelStyle; // the one clicks place, "" for none
+    std::optional<dnd::MapLabel> copiedLabel;
+    std::vector<std::string> noteTitles; // for linking a label to a note
 
     bool full = false;   // the editor fills the window
     int escFrame = -1;   // when Esc was last for the editor
@@ -199,8 +210,28 @@ void copyChosen(State& s);
 void pasteStamps(State& s, double dx, double dy); // that far from where they were copied
 void freeStampPictures(State& s);                 // of the open map's border
 void measure(State& s, dnd::MapStamp& stamp);     // its drawing's size
-void drawStampPanel(State& s);                    // map_maker_stamp_panel.cpp
-bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual);
+void drawLetters(State& s, const View& v, const std::vector<dnd::Letter>& letters, int alpha = 255);
+void drawLabels(State& s, const View& v); // map_maker_labels.cpp
+void labelsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down);
+bool labelKeys(State& s); // true when it took this frame's Esc
+void letGoLabel(Editor& e);
+void chooseLabel(State& s, int label); // -1 for none; one left without text goes away
+void deleteLabel(State& s);
+void copyLabel(State& s);
+void pasteLabel(State& s);
+void drawLabelPanel(State& s); // map_maker_label_panel.cpp
+bool fontChoice(State& s, const char* id, std::string& font);
+// Sliders over what's selected: one step to undo, from grabbing the slider to letting it go.
+template <class Draw>
+void asOneStep(Editor& e, const Draw& draw) {
+    ImGui::BeginGroup();
+    draw();
+    ImGui::EndGroup();
+    if (ImGui::IsItemActivated()) beginChange(e);
+    if (ImGui::IsItemDeactivated()) endChange(e);
+}
+void drawStampPanel(State& s); // map_maker_stamp_panel.cpp
+bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t usual, const char* label = "Color");
 bool undoStep(State& s);
 bool redoStep(State& s);
 
