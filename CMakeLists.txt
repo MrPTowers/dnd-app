@@ -120,6 +120,8 @@ add_library(dnd_core STATIC
     src/core/stamp_creature.cpp
     src/core/stamp_creatures.cpp
     src/core/stamp_models.cpp
+    src/core/stamp_parts.cpp
+    src/core/stamp_places.cpp
     src/core/stamp_model.cpp
     src/core/world_map_file.cpp
     src/core/world_paint.cpp
@@ -507,6 +509,7 @@ if(DND_BUILD_TESTS)
     tests/test_map_key.cpp
     tests/test_map_furniture.cpp
     tests/test_world_map_file.cpp
+    tests/test_stamps.cpp
     tests/test_world_paint.cpp
     tests/test_note_templates.cpp
     tests/test_battle_map_pdf.cpp
