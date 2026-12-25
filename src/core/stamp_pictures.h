@@ -3,6 +3,7 @@
 // The pictures of a world map's stamps (#261). Drawing one takes up to a second or two, so threads draw them, each
 // once for every size it's needed at, and they're kept. Also what puts them on the finished picture.
 
+#include "core/map_labels.h"
 #include "core/map_stamps.h"
 
 #include <condition_variable>
@@ -75,7 +76,7 @@ private:
 StampPicture stampPicture(std::vector<std::uint8_t> rgba, int w, int h, double scale);
 // Lays a stamp on a part of the map's picture, which is `k` times the map's own size.
 void placeStamp(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k, const MapStamp& s,
-                const StampPicture& picture);
+                const StampPicture& picture, const std::uint32_t* color = nullptr); // `color`: of a letter
 
 struct BorderPart {
     PaintRect rect;
@@ -84,9 +85,9 @@ struct BorderPart {
 // Only the strips along the edges.
 std::vector<BorderPart> drawMapBorder(int width, int height, PaintLook look, const MapBorder& border);
 
-// Everything over the painting: the stamps, then the border. `rgba` is the whole map at `k` times its size.
+// Everything over the painting: the stamps, the labels, then the border. `rgba` is the whole map at `k` times its size.
 void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, double k, const WorldPaint& map,
-                   const std::vector<MapStamp>& all, const MapBorder& border, const MapScale& scale,
-                   StampPictures& pictures);
+                   const std::vector<MapStamp>& all, const std::vector<MapLabel>& labels, const MapBorder& border,
+                   const MapScale& scale, StampPictures& pictures);
 
 } // namespace dnd

@@ -1,5 +1,6 @@
 #include "core/map_stamps.h"
 
+#include "core/map_labels.h"
 #include "core/stamp_decoration.h"
 #include "core/world_paint_piece.h"
 
@@ -31,7 +32,7 @@ bool oneOf(const std::string& id, std::initializer_list<const char*> ids) {
 bool MapStamp::operator==(const MapStamp& o) const {
     return id == o.id && variant == o.variant && x == o.x && y == o.y && size == o.size && turn == o.turn &&
            flip == o.flip && color == o.color && layer == o.layer && ownColors == o.ownColors && wide == o.wide &&
-           tall == o.tall;
+           tall == o.tall && text == o.text && font == o.font && textColor == o.textColor;
 }
 
 const stamps::Stamp* findStamp(const std::string& id) {
@@ -237,53 +238,60 @@ std::uint32_t borderColor(int style) {
     return style >= 0 && style < stamps::kBorders ? kColors[static_cast<std::size_t>(style)] : kColors[0];
 }
 
+struct MapUndo::Step {
+    enum class Kind { Painting, Stamps, Labels } kind = Kind::Painting;
+    std::vector<MapStamp> stamps; // those on the other side of this step
+    std::vector<MapLabel> labels;
+};
+MapUndo::MapUndo() = default;
+MapUndo::~MapUndo() = default;
+MapUndo::MapUndo(MapUndo&&) noexcept = default;
+MapUndo& MapUndo::operator=(MapUndo&&) noexcept = default;
+
 void MapUndo::add(Step step) {
     done_.push_back(std::move(step));
     undone_.clear();
     std::size_t kept = 0;
-    for (const Step& s : done_) kept += s.other.size();
+    for (const Step& s : done_) kept += s.stamps.size() + s.labels.size();
     while (done_.size() > 1 && (kept > kMaxStamps || done_.size() > 1000)) {
-        kept -= done_.front().other.size();
+        kept -= done_.front().stamps.size() + done_.front().labels.size();
         done_.pop_front();
     }
 }
 
 bool MapUndo::end(const WorldPaint& map) {
     if (!paint_.end(map)) return false;
-    add({true, {}});
+    add({Step::Kind::Painting, {}, {}});
     return true;
 }
 
-void MapUndo::stamps(std::vector<MapStamp> before) { add({false, std::move(before)}); }
+void MapUndo::stamps(std::vector<MapStamp> before) { add({Step::Kind::Stamps, std::move(before), {}}); }
+void MapUndo::labels(std::vector<MapLabel> before) { add({Step::Kind::Labels, {}, std::move(before)}); }
 
-PaintRect MapUndo::undo(WorldPaint& map, std::vector<MapStamp>& all) {
-    if (done_.empty()) return {};
-    Step step = std::move(done_.back());
-    done_.pop_back();
+PaintRect MapUndo::go(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels, bool back) {
+    auto& from = back ? done_ : undone_;
+    if (from.empty()) return {};
+    Step step = std::move(from.back());
+    from.pop_back();
     PaintRect changed;
-    if (step.painting) {
-        if (!paint_.canUndo()) { // too long ago: the oldest strokes aren't kept
-            done_.clear();
-            return {};
-        }
-        changed = paint_.undo(map);
+    if (step.kind == Step::Kind::Stamps)
+        std::swap(step.stamps, all);
+    else if (step.kind == Step::Kind::Labels)
+        std::swap(step.labels, labels);
+    else if (back && !paint_.canUndo()) { // too long ago: the oldest strokes aren't kept
+        done_.clear();
+        return {};
     } else
-        std::swap(step.other, all);
-    undone_.push_back(std::move(step));
+        changed = back ? paint_.undo(map) : paint_.redo(map);
+    (back ? undone_ : done_).push_back(std::move(step));
     return changed;
 }
 
-PaintRect MapUndo::redo(WorldPaint& map, std::vector<MapStamp>& all) {
-    if (undone_.empty()) return {};
-    Step step = std::move(undone_.back());
-    undone_.pop_back();
-    PaintRect changed;
-    if (step.painting)
-        changed = paint_.redo(map);
-    else
-        std::swap(step.other, all);
-    done_.push_back(std::move(step));
-    return changed;
+PaintRect MapUndo::undo(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels) {
+    return go(map, all, labels, true);
+}
+PaintRect MapUndo::redo(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels) {
+    return go(map, all, labels, false);
 }
 
 } // namespace dnd

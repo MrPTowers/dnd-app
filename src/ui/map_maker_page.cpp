@@ -275,6 +275,10 @@ void drawEditor(State& s, ToolContext& ctx) {
         if (stampKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
     }
+    if (s.tool == Tool::Labels) {
+        if (labelKeys(s)) s.escFrame = ImGui::GetFrameCount();
+        if (s.escFrame == ImGui::GetFrameCount()) return;
+    }
     float& size = s.tool == Tool::Land ? s.landSize : s.groundSize;
     if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket)) size = std::max(8.0f, size / 1.15f);
     if (ImGui::IsKeyPressed(ImGuiKey_RightBracket)) size = std::min(600.0f, size * 1.15f);
@@ -311,8 +315,8 @@ void DrawMapMaker(ToolContext& ctx) {
         if (name == "new") {
             s.askNew = true;
         } else if (mm::openMap(s, (s.folder.empty() ? "" : s.folder + "/") + name + dnd::kWorldMapExtension)) {
-            static const char* const kNames[] = {"land", "outline", "terrain", "stamps", "guide", "settings"};
-            for (int i = 0; i < 6; ++i)
+            static const char* const kNames[] = {"land", "outline", "terrain", "stamps", "labels", "guide", "settings"};
+            for (int i = 0; i < 7; ++i)
                 if (s.toolRequest.rfind(kNames[i], 0) == 0) s.tool = static_cast<mm::Tool>(i);
             s.full = s.toolRequest.find("+full") != std::string::npos;
             if (s.toolRequest.find("+place") != std::string::npos) s.stampId = "mountain";
@@ -321,6 +325,7 @@ void DrawMapMaker(ToolContext& ctx) {
                 s.stampMix = {"roundtree", "firtree"};
             }
             if (s.toolRequest.find("+chosen") != std::string::npos && !s.ed.map.stamps.empty()) s.ed.chosen = {0};
+            if (s.toolRequest.find("+label") != std::string::npos && !s.ed.map.labels.empty()) s.ed.label = 0;
             if (s.toolRequest.find("+publish") != std::string::npos) mm::publish(s);
         }
     }

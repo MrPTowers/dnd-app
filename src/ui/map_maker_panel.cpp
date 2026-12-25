@@ -272,6 +272,7 @@ void drawTools(State& s) {
         {Tool::Outline, ICON_FA_DRAW_POLYGON, "Outline: draw a coast and fill it"},
         {Tool::Terrain, ICON_FA_PAINTBRUSH, "Terrain: paint forests, mountains, seas..."},
         {Tool::Stamps, ICON_FA_STAMP, "Stamps: towns, mountains, trees, ships..."},
+        {Tool::Labels, ICON_FA_FONT, "Labels: names on the map"},
         {Tool::Guide, ICON_FA_IMAGE, "Guide: a picture to trace over"},
         {Tool::Settings, ICON_FA_SLIDERS, "Map settings: look, coastline, blending, scale, border"},
     };
@@ -327,6 +328,7 @@ void drawPanel(State& s) {
         drawTerrains(s);
         break;
     case Tool::Stamps: drawStampPanel(s); break;
+    case Tool::Labels: drawLabelPanel(s); break;
     case Tool::Guide:
         ui::SectionLabel("Guide");
         drawGuideOptions(s);

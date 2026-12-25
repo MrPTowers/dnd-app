@@ -154,7 +154,11 @@ void DrawAbout() {
     ImGui::TextColored(p.textMuted, "Log file: %s", dnd::log::path().c_str());
     ImGui::SameLine();
     ui::CopyButton("copy_log", dnd::log::path(), "Copy the log file path");
-    ui::WrapText(p.textMuted, "Fonts: Inter, Cinzel (SIL OFL), Font Awesome Free. 5etools data is not bundled.");
+    ui::WrapText(
+        p.textMuted,
+        "Fonts: Inter, Cinzel, and on world maps IM Fell English, Cinzel Decorative, Metamorphous, Uncial Antiqua, "
+        "MedievalSharp, Almendra, Pirata One, Fondamento, Macondo and Trade Winds (SIL OFL); Font Awesome "
+        "Free. 5etools data is not bundled.");
     if (ImGui::CollapsingHeader(ICON_FA_LIST "  Changelog")) {
         ImGui::Indent();
         DrawChangelogEntries(Changelog());

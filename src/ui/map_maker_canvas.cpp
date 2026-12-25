@@ -271,9 +271,10 @@ bool undoStep(State& s) {
         return true;
     }
     if (!e.undo.canUndo()) return false;
-    const std::size_t stamps = e.map.stamps.size();
-    changed(e, e.undo.undo(e.map.paint, e.map.stamps));
+    const std::size_t stamps = e.map.stamps.size(), labels = e.map.labels.size();
+    changed(e, e.undo.undo(e.map.paint, e.map.stamps, e.map.labels));
     if (e.map.stamps.size() != stamps) e.chosen.clear();
+    if (e.map.labels.size() != labels) e.label = -1;
     touch(e);
     return true;
 }
@@ -281,9 +282,10 @@ bool undoStep(State& s) {
 bool redoStep(State& s) {
     Editor& e = s.ed;
     if (e.stroke || e.changing || !e.outline.empty() || !e.undo.canRedo()) return false;
-    const std::size_t stamps = e.map.stamps.size();
-    changed(e, e.undo.redo(e.map.paint, e.map.stamps));
+    const std::size_t stamps = e.map.stamps.size(), labels = e.map.labels.size();
+    changed(e, e.undo.redo(e.map.paint, e.map.stamps, e.map.labels));
     if (e.map.stamps.size() != stamps) e.chosen.clear();
+    if (e.map.labels.size() != labels) e.label = -1;
     touch(e);
     return true;
 }
@@ -361,6 +363,10 @@ void drawCanvas(State& s, const ImVec2& size) {
             stampsWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else
             letGo(e);
+        if (s.tool == Tool::Labels)
+            labelsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+        else
+            letGoLabel(e);
     }
     dl->PopClipRect();
 }

@@ -43,6 +43,10 @@ StampPicture drawStamp(const StampKey& key, const std::string& folder) {
         }
         return p;
     }
+    if (key.id.rfind(kLetter, 0) == 0) {
+        auto p = drawLetter(key.id, key.variant, key.scale);
+        return stampPicture(std::move(p.rgba), p.w, p.h, key.scale);
+    }
     const stamps::Stamp* s = findStamp(key.id);
     if (!s) return {};
     const auto scale = static_cast<float>(key.scale);
@@ -86,8 +90,12 @@ StampKey stampKey(const MapStamp& s, PaintLook look, const MapScale& scale, doub
         return k;
     }
     k.variant = s.variant;
-    k.color = s.color;
     while (k.scale < 8 && k.scale < pixels * 0.95) k.scale *= 2;
+    if (s.id.rfind(kLetter, 0) == 0) { // the same on every map
+        k.ink = false;
+        return k;
+    }
+    k.color = s.color;
     if (s.id == "scalebar") { // as long as round numbers make it
         k.parts = 4;
         k.length = 120;
@@ -260,7 +268,7 @@ StampPicture stampPicture(std::vector<std::uint8_t> rgba, int w, int h, double s
 }
 
 void placeStamp(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k, const MapStamp& s,
-                const StampPicture& picture) {
+                const StampPicture& picture, const std::uint32_t* color) {
     if (picture.w <= 0) return;
     MapStamp m = s; // as large as its picture says
     m.wide = picture.wide(), m.tall = picture.tall();
@@ -292,6 +300,8 @@ void placeStamp(std::vector<std::uint8_t>& rgba, const PaintRect& part, double k
                     for (int c = 0; c < 3; ++c) sum[c] += share * static_cast<float>(q[c]) / 255;
                     sum[3] += share;
                 }
+            if (color)
+                for (int c = 0; c < 3; ++c) sum[c] = sum[3] * static_cast<float>(*color >> (16 - 8 * c) & 255) / 255;
             if (sum[3] > 0.002f) lay(&rgba[at(x - part.x, y - part.y, part.w)], sum);
         }
 }
@@ -313,14 +323,25 @@ std::vector<BorderPart> drawMapBorder(int width, int height, PaintLook look, con
 }
 
 void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, double k, const WorldPaint& map,
-                   const std::vector<MapStamp>& all, const MapBorder& border, const MapScale& scale,
-                   StampPictures& pictures) {
+                   const std::vector<MapStamp>& all, const std::vector<MapLabel>& labels, const MapBorder& border,
+                   const MapScale& scale, StampPictures& pictures) {
     const PaintRect whole{0, 0, width, height};
-    for (const MapStamp& s : all) pictures.ready(stampKey(s, map.look, scale, s.size * k)); // all threads draw
+    struct Laid {
+        MapStamp at;
+        std::optional<std::uint32_t> color;
+    };
+    std::vector<Laid> laid;
+    const auto letters = [&](std::vector<Letter> more) {
+        for (Letter& l : more) laid.push_back({std::move(l.at), l.color});
+    };
     for (const std::size_t i : stampOrder(all)) {
-        const MapStamp& s = all[i];
-        placeStamp(rgba, whole, k, s, *pictures.get(stampKey(s, map.look, scale, s.size * k)));
+        laid.push_back({all[i], {}});
+        letters(stampLetters(all[i], map.look, scale));
     }
+    for (const MapLabel& l : labels) letters(labelLetters(l, map.look));
+    const auto keyOf = [&](const Laid& l) { return stampKey(l.at, map.look, scale, l.at.size * k); };
+    for (const Laid& l : laid) pictures.ready(keyOf(l)); // all threads draw
+    for (const Laid& l : laid) placeStamp(rgba, whole, k, l.at, *pictures.get(keyOf(l)), l.color ? &*l.color : nullptr);
     for (const BorderPart& part : drawMapBorder(width, height, map.look, border))
         for (int y = 0; y < part.rect.h; ++y)
             for (int x = 0; x < part.rect.w; ++x) {

@@ -80,4 +80,25 @@ shade between buildings and much small detail.
   laying on the finished picture, the border), `src/ui/map_maker_stamps.cpp` (on the map) and
   `src/ui/map_maker_stamp_panel.cpp` (list and options). Saved in the `.worldmap` head as `stamps` and `border`.
 - Screenshots: `--show "worldmap:<name>:stamps[+place|+scatter|+chosen][+full]"`.
-- Next: the user looks at it, then labels (ask first), with the scale bar's numbers and the banners' titles.
+- The user approved the stamp tool's layout ("Layout is right").
+
+## Labels: the user's answers
+- Curving: straight at first; drag a handle in the middle to bend it into an arc, the ends to stretch and turn it.
+- Ready-made styles (Region, City, Town, Sea, River, Mountains, Title); any single label can still be changed.
+- Readable by an outline with sliders for its width and color; zero switches it off. No shadow.
+- An optional link to a note: when publishing, linked labels become places on the map (route window, World page).
+- All twelve fonts of the sample sheet (Cinzel, Cinzel Decorative, IM Fell small capitals and italic, Metamorphous,
+  Uncial Antiqua, MedievalSharp, Almendra bold, Pirata One, Fondamento, Macondo, Trade Winds; Google Fonts, OFL).
+- Styles start as an old atlas: IM Fell small capitals (regions, cities, mountains), IM Fell italic (seas, rivers),
+  Cinzel Decorative (title). Labels always stand on top of every stamp; only the border covers them.
+- Banners and scrolls have text of their own: it fits and curves with them, and moves, turns and resizes with them.
+
+## Labels: built
+- `src/core/map_labels.*` (fonts, layout on an arc, text on banners and scrolls, scale bar numbers, linked places),
+  `src/ui/map_maker_labels.cpp` (on the map) and `src/ui/map_maker_label_panel.cpp`. Letters are white pictures from
+  `StampPictures` (`letter:<font>:<code>`, the variant is the outline), colored when they're laid down.
+- A town's or city's linked label puts its place on the nearest town stamp beside it, else on the label itself. `placed`
+  in the file remembers what labels made in the note, so the user's own places are never touched.
+- Screenshots: `--show "worldmap:<name>:labels[+label][+full]"`.
+- Next: the user looks at it; then #261 waits for 1.1.0 and #260, as in HANDOFF-260.md (delete `wip/stamps/*.cpp.txt`,
+  the changelog, the version).

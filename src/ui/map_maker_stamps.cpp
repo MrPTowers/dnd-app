@@ -142,6 +142,7 @@ void placeWithMouse(State& s, const View& v, bool hovered, bool pressed) {
     m.x = x;
     m.y = y;
     drawOne(s, v, m, IM_COL32(255, 255, 255, 190));
+    if (m.id == "scalebar") drawLetters(s, v, dnd::stampLetters(m, map.look, s.ed.map.scale), 190);
 }
 
 void scatterDab(State& s, double x, double y, bool erase) {
@@ -411,6 +412,7 @@ void measure(State& s, dnd::MapStamp& m) {
 void beginChange(Editor& e) {
     if (e.changing) return;
     e.before = e.map.stamps;
+    e.beforeLabels = e.map.labels;
     e.changing = true;
 }
 
@@ -421,7 +423,18 @@ void endChange(Editor& e) {
         e.undo.stamps(std::move(e.before));
         touch(e);
     }
+    if (e.beforeLabels != e.map.labels) {
+        e.undo.labels(std::move(e.beforeLabels));
+        touch(e);
+    }
     e.before.clear();
+    e.beforeLabels.clear();
+}
+
+void drawLetters(State& s, const View& v, const std::vector<dnd::Letter>& letters, int alpha) {
+    for (const dnd::Letter& l : letters)
+        drawOne(s, v, l.at,
+                IM_COL32(l.color >> 16 & 255, l.color >> 8 & 255, l.color & 255, static_cast<unsigned>(alpha)));
 }
 
 void letGo(Editor& e) {
@@ -482,7 +495,8 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to) {
     Editor& e = s.ed;
     refreshOwnStamps(s);
     // A slider that went away while it was held.
-    if (e.changing && e.grab == Grab::None && !ImGui::IsAnyItemActive()) endChange(e);
+    if (e.changing && e.grab == Grab::None && e.labelGrab == Editor::LabelGrab::None && !ImGui::IsAnyItemActive())
+        endChange(e);
     if (s.stampBytes > kTextureBytes) { // those not seen for longest go; they come back when they're needed
         const int now = ImGui::GetFrameCount();
         for (auto it = s.stampTextures.begin(); it != s.stampTextures.end();) {
@@ -511,7 +525,10 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to) {
         const ImVec2 lo = v.at(box.x0, box.y0), hi = v.at(box.x1, box.y1);
         if (hi.x < a.x || hi.y < a.y || lo.x > b.x || lo.y > b.y) continue;
         drawOne(s, v, m);
+        if (m.id == "scalebar" || !m.text.empty())
+            drawLetters(s, v, dnd::stampLetters(m, e.map.paint.look, e.map.scale));
     }
+    drawLabels(s, v);
     drawBorder(s, v);
     dl->PopClipRect();
 }

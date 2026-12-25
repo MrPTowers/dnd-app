@@ -117,6 +117,7 @@ add_library(dnd_core STATIC
     src/core/map_generator.cpp
     src/core/map_key.cpp
     src/core/map_furniture.cpp
+    src/core/map_labels.cpp
     src/core/map_stamps.cpp
     src/core/stamp_decoration.cpp
     src/core/stamp_heights.cpp
@@ -192,6 +193,8 @@ add_custom_command(
     VERBATIM)
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(dnd_core SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/external/stb) # zlib for PDF pictures
+# The letters on world maps (#261) are drawn with the stb_truetype that comes with Dear ImGui.
+set_source_files_properties(src/core/map_labels.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui)
 target_compile_definitions(dnd_core PUBLIC DND_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 target_link_libraries(dnd_core PRIVATE nlohmann_json::nlohmann_json)
 find_package(Threads REQUIRED)
@@ -283,6 +286,8 @@ if(DND_BUILD_APP)
         src/ui/encounter_talespire.cpp
         src/ui/map_maker_canvas.cpp
         src/ui/map_maker_page.cpp
+        src/ui/map_maker_label_panel.cpp
+        src/ui/map_maker_labels.cpp
         src/ui/map_maker_panel.cpp
         src/ui/map_maker_stamp_panel.cpp
         src/ui/map_maker_stamps.cpp
@@ -520,6 +525,7 @@ if(DND_BUILD_TESTS)
     tests/test_map_key.cpp
     tests/test_map_furniture.cpp
     tests/test_world_map_file.cpp
+    tests/test_map_labels.cpp
     tests/test_map_stamps.cpp
     tests/test_stamps.cpp
     tests/test_world_paint.cpp

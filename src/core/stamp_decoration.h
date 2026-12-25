@@ -18,6 +18,13 @@ ScaleBar scaleBarFor(double unitsPerPixel, double room);
 // `length` in the sheet's units, without its ends. Numbers are written over it by the map's labels.
 Sheet scaleBar(float length, int parts, std::uint32_t color, int style);
 
+// Where text goes: the middle of a banner's band, and the free part of a scroll.
+float bannerMiddle(int variant, float x);
+struct Paper {
+    float wide, tall;
+};
+Paper scrollPaper(int variant);
+
 constexpr int kBorders = 3;
 constexpr float kBorderWide = 7; // in the sheet's units
 Sheet mapBorder(float wide, float tall, std::uint32_t color, int style);

@@ -144,6 +144,7 @@ TEST(mountains_and_trees_count_for_travel) {
 TEST(undo_goes_through_painting_and_stamps_in_turn) {
     auto map = newWorldPaint(640, 480, 3);
     std::vector<MapStamp> all;
+    std::vector<MapLabel> labels;
     MapUndo undo;
     const auto place = [&](double x) {
         const auto before = all;
@@ -156,13 +157,13 @@ TEST(undo_goes_through_painting_and_stamps_in_turn) {
     CHECK(undo.end(map));
     place(20);
     CHECK(all.size() == 2);
-    CHECK(undo.undo(map, all).empty() && all.size() == 1);
-    CHECK(!undo.undo(map, all).empty() && all.size() == 1);
+    CHECK(undo.undo(map, all, labels).empty() && all.size() == 1);
+    CHECK(!undo.undo(map, all, labels).empty() && all.size() == 1);
     CHECK(groundInfo(groundAt(map, 200, 200)).sea);
-    undo.undo(map, all);
+    undo.undo(map, all, labels);
     CHECK(all.empty() && !undo.canUndo());
-    undo.redo(map, all);
-    undo.redo(map, all);
+    undo.redo(map, all, labels);
+    undo.redo(map, all, labels);
     CHECK(all.size() == 1 && !groundInfo(groundAt(map, 200, 200)).sea);
     place(30); // nothing left to redo
     CHECK(!undo.canRedo() && all.size() == 2);
@@ -232,7 +233,7 @@ TEST(a_whole_map_with_stamps_and_border) {
     StampPictures pictures(2);
     const auto plain = drawWorldPaint(f.paint, {0, 0, 640, 480});
     auto done = plain;
-    drawOverPaint(done, 640, 480, 1, f.paint, f.stamps, f.border, f.scale, pictures);
+    drawOverPaint(done, 640, 480, 1, f.paint, f.stamps, {}, f.border, f.scale, pictures);
     const auto differs = [&](int x, int y) {
         const std::size_t i = static_cast<std::size_t>(y * 640 + x) * 4;
         return !std::equal(&plain[i], &plain[i + 4], &done[i]);

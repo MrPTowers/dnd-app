@@ -109,15 +109,18 @@ Model::Picture compass(float scale, bool parchment, std::uint32_t color, int var
     return s.draw(scale, parchment);
 }
 
+constexpr float kBannerWide = 170, kBand = 22;
+float bannerTop(int variant, float x) { // the ribbon's upper edge
+    const float u = (x - kBannerWide / 2) / 60;
+    if (variant == 0) return 10.0f;
+    if (variant == 1) return 6 + 13 * u * u * (1 - 0.18f * u * u);
+    return 13 + 5 * std::sin(u * kPi);
+}
+
 Model::Picture banner(float scale, bool parchment, std::uint32_t color, int variant) {
-    constexpr float kWide = 170, kBand = 22, kMid = kWide / 2;
+    constexpr float kWide = kBannerWide;
     Sheet s(kWide, 52, 41 + static_cast<std::uint32_t>(variant));
-    const auto top = [&](float x) { // the ribbon's upper edge
-        const float u = (x - kMid) / 60;
-        if (variant == 0) return 10.0f;
-        if (variant == 1) return 6 + 13 * u * u * (1 - 0.18f * u * u);
-        return 13 + 5 * std::sin(u * kPi);
-    };
+    const auto top = [&](float x) { return bannerTop(variant, x); };
     const auto band = [&](float from, float to, float down, bool cut) { // `cut`: its far end is a swallow's tail
         Path up, low;
         for (int i = 0; i <= 24; ++i) {
@@ -271,6 +274,10 @@ Model::Picture sampleBar(float scale, bool parchment, std::uint32_t color, int v
 Path square(float x0, float y0, float x1, float y1) { return {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}; }
 
 } // namespace
+
+float bannerMiddle(int variant, float x) { return bannerTop(variant, x) + kBand / 2; }
+
+Paper scrollPaper(int variant) { return variant == 1 ? Paper{72, 88} : Paper{104, 60}; }
 
 ScaleBar scaleBarFor(double unitsPerPixel, double room) {
     const double most = unitsPerPixel * room;

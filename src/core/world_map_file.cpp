@@ -100,6 +100,9 @@ nlohmann::json stampJson(const MapStamp& s) {
     if (!s.own()) j["color"] = s.color;
     if (s.layer != kUsualLayer) j["layer"] = s.layer;
     if (s.ownColors) j["ownColors"] = true;
+    if (!s.text.empty()) j["text"] = s.text;
+    if (!s.font.empty()) j["font"] = s.font;
+    if (s.textColor) j["textColor"] = *s.textColor;
     return j;
 }
 
@@ -117,7 +120,38 @@ MapStamp readStamp(const nlohmann::json& j) {
     s.color = j.value("color", 0u) & 0xffffff;
     s.layer = std::clamp(j.value("layer", kUsualLayer), kLowestLayer, kHighestLayer);
     s.ownColors = j.value("ownColors", false);
+    s.text = j.value("text", "");
+    s.font = j.value("font", "");
+    if (j.contains("textColor")) s.textColor = j.at("textColor").get<std::uint32_t>() & 0xffffff;
     return s;
+}
+
+nlohmann::json labelJson(const MapLabel& l) {
+    nlohmann::json j = {
+        {"text", l.text}, {"style", l.style},     {"font", l.font}, {"x", l.x},       {"y", l.y},
+        {"size", l.size}, {"spacing", l.spacing}, {"bend", l.bend}, {"turn", l.turn}, {"outlineWide", l.outlineWide}};
+    if (l.color) j["color"] = *l.color;
+    if (l.outline) j["outline"] = *l.outline;
+    if (!l.note.empty()) j["note"] = l.note;
+    return j;
+}
+
+MapLabel readLabel(const nlohmann::json& j) {
+    MapLabel l;
+    l.text = j.at("text");
+    l.x = j.at("x");
+    l.y = j.at("y");
+    l.style = j.value("style", l.style);
+    l.font = j.value("font", l.font);
+    l.size = std::clamp(j.value("size", l.size), kSmallestLabel, kLargestLabel);
+    l.spacing = std::clamp(j.value("spacing", 0.0), kLeastSpacing, kMostSpacing);
+    l.bend = std::clamp(j.value("bend", 0.0), -kMostBend, kMostBend);
+    l.turn = j.value("turn", 0.0);
+    l.outlineWide = std::clamp(j.value("outlineWide", 5), 0, kWidestOutline);
+    l.note = j.value("note", "");
+    if (j.contains("color")) l.color = j.at("color").get<std::uint32_t>() & 0xffffff;
+    if (j.contains("outline")) l.outline = j.at("outline").get<std::uint32_t>() & 0xffffff;
+    return l;
 }
 
 nlohmann::json gridJson(const TerrainGrid& grid) { return {{"cell", grid.cell}, {"rows", grid.rows}}; }
@@ -149,6 +183,14 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     if (!map.stamps.empty()) {
         auto& all = head["stamps"] = nlohmann::json::array();
         for (const MapStamp& s : map.stamps) all.push_back(stampJson(s));
+    }
+    if (!map.labels.empty()) {
+        auto& all = head["labels"] = nlohmann::json::array();
+        for (const MapLabel& l : map.labels) all.push_back(labelJson(l));
+    }
+    if (!map.placed.empty()) {
+        auto& all = head["placed"] = nlohmann::json::array();
+        for (const MapPlace& p : map.placed) all.push_back({{"name", p.name}, {"note", p.note}});
     }
     if (map.border.style >= 0) head["border"] = {{"style", map.border.style}, {"color", map.border.color}};
     std::string raw;
@@ -208,6 +250,10 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         }
         if (const auto it = head.find("stamps"); it != head.end() && !headOnly)
             for (const auto& j : *it) map.stamps.push_back(readStamp(j));
+        if (const auto it = head.find("labels"); it != head.end() && !headOnly)
+            for (const auto& j : *it) map.labels.push_back(readLabel(j));
+        if (const auto it = head.find("placed"); it != head.end())
+            for (const auto& j : *it) map.placed.push_back({j.value("name", ""), {}, j.value("note", "")});
         if (const auto it = head.find("border"); it != head.end())
             map.border = {it->value("style", -1), it->value("color", map.border.color) & 0xffffff};
         const auto& shot = head.at("preview");
