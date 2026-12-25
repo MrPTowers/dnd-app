@@ -10,7 +10,7 @@ using Vec = Piece::Vec;
 
 constexpr float kPi = 3.14159f;
 
-// ---- Shared by all four
+// ---- Shared by them
 
 float roll(const Mark& k, int which) { return Piece::rollOf(k.h, which); }
 bool inked(const Piece& p) { return p.m_.look == PaintLook::Ink; }
@@ -126,16 +126,6 @@ void lineAbove(const Piece& p, Canvas& c, Vec a, Vec b, float water, float width
     p.line(c, a.x, a.y, b.x, b.y, width, color, alpha);
 }
 
-// A spar or bone: with a dark edge when painted, two pen lines or one in ink.
-void spar(const Piece& p, Canvas& c, Vec a, Vec b, float water, float width, std::uint32_t color) {
-    if (inked(p)) {
-        lineAbove(p, c, a, b, water, 1.25f, kInk, 0.9f);
-        return;
-    }
-    lineAbove(p, c, a, b, water, width + 1.4f, shade(color, 0.36), 0.95f);
-    lineAbove(p, c, {a.x - 0.2f, a.y - 0.2f}, {b.x - 0.2f, b.y - 0.2f}, water, width, color, 1);
-}
-
 void penPath(const Piece& p, Canvas& c, const std::vector<Vec>& at, float water, float a, bool closed) {
     if (!closed && water == kNoWater) { // a light line in one piece, or it would show dots where its parts meet
         Vec lo = at[0], hi = at[0];
@@ -183,29 +173,6 @@ void foam(const Piece& p, Canvas& c, float x, float y, float rx, float ry, bool 
                 return (0.85f - 0.4f * far) * ramp(0.2f, 0.6f, wide) * std::clamp(wide * 0.6f + 0.5f - off, 0.0f, 1.0f);
             });
     }
-}
-
-// A soft-edged ribbon with its own width at each point: something under water, or a wisp over it.
-struct Bend {
-    float x, y, w;
-};
-void ribbon(const Piece& p, Canvas& c, const std::vector<Bend>& at, std::uint32_t color, float a, float soft) {
-    Vec lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
-    for (const Bend& b : at) {
-        lo = {std::min(lo.x, b.x - b.w), std::min(lo.y, b.y - b.w)};
-        hi = {std::max(hi.x, b.x + b.w), std::max(hi.y, b.y + b.w)};
-    }
-    p.shape(c, lo.x - soft, lo.y - soft, hi.x + soft, hi.y + soft, color, [&](float px, float py) {
-        float in = -99;
-        for (std::size_t i = 1; i < at.size(); ++i) {
-            const Bend &s = at[i - 1], &e = at[i];
-            const float ex = e.x - s.x, ey = e.y - s.y;
-            const float t =
-                std::clamp(((px - s.x) * ex + (py - s.y) * ey) / std::max(0.001f, ex * ex + ey * ey), 0.0f, 1.0f);
-            in = std::max(in, s.w + (e.w - s.w) * t - std::hypot(px - s.x - ex * t, py - s.y - ey * t));
-        }
-        return a * ramp(-soft * 0.5f, soft * 0.5f, in);
-    });
 }
 
 // Steam: puffs that swell as they rise and drift off, drawn as one pale shape, lit from the left and thinner on top.
@@ -290,435 +257,6 @@ void sunk(const Piece& p, Canvas& c, const std::vector<Vec>& at, float a, float 
         }
 }
 
-// ---- Ship graveyard
-
-constexpr std::uint32_t kHull = 0x8b7e6a, kSpar = 0x76644e, kSail = 0xc0b8a0, kPaper = 0xdccfa6;
-
-constexpr std::uint32_t kMurk = 0x3c6063;
-
-// Murky water over silt that lies in low banks.
-Rgb shipGraveyardGround(const Spot& s) {
-    Rgb water = mix(rgb(0x385a5e), rgb(0x466c6c), ramp(0.25f, 0.75f, s.broad));
-    const float sway = noise(s.seed + 304, s.x / 52, s.y / 52) * 40;
-    const float silt = turned(s.seed + 306, s.x + sway, s.y - sway, 66, 30) - 0.35f * ramp(0.9f, 0.4f, s.amount);
-    water = mix(water, rgb(0x5d8079), 0.55f * ramp(0.50f, 0.54f, silt) + 0.35f * ramp(0.66f, 0.70f, silt));
-    water = mix(water, rgb(0x2a474d), 0.5f * ramp(0.30f, 0.26f, silt) * ramp(0.7f, 0.9f, s.amount));
-    water = mix(water, rgb(0xa9c8b8), 0.10f * netAt(s.seed, s.x, s.y));
-    return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.sea));
-}
-
-// A ship's side by its place along it, u from the stern (-1) to the bow (1): its rail, higher on the stern and rising
-// to the bow, and its bottom.
-constexpr float kLong = 20;
-float railAt(float u) { return 6.2f + 4.6f * std::pow(std::max(0.0f, u), 2.2f) + (u < -0.5f ? 4.4f : 0.0f); }
-float keelAt(float u) {
-    const float bow = std::max(0.0f, (u - 0.45f) / 0.55f);
-    return -8 + (railAt(1) + 7.5f) * std::pow(bow, 2.4f);
-}
-
-// The hull from `from` on to the bow or, with `stern`, from the stern to `from`. It ends broken there.
-std::vector<Vec> hullOutline(const Frame& f, float from, bool stern, std::uint32_t h) {
-    constexpr int kSteps = 12;
-    const float a = stern ? -1.0f : from, b = stern ? from : 1.0f;
-    std::vector<Vec> out;
-    const auto along = [&](int i) { return a + (b - a) * static_cast<float>(i) / kSteps; };
-    for (int i = 0; i <= kSteps; ++i) {
-        const float u = along(i);
-        if (u > -0.5f && i > 0 && along(i - 1) < -0.5f) { // the step down from the stern deck
-            out.push_back(f.at(-0.5f * kLong, railAt(-0.51f)));
-            out.push_back(f.at(-0.5f * kLong, railAt(-0.49f)));
-        }
-        out.push_back(f.at(u * kLong - (u <= -1 ? 1.5f : 0.0f), railAt(u)));
-    }
-    const auto broken = [&](float u, bool down) {
-        for (int i = 1; i < 6; ++i) {
-            const float t = static_cast<float>(down ? i : 6 - i) / 6;
-            const float jag = (i & 1 ? 2.6f : -1.8f) * (0.6f + 0.8f * Piece::rollOf(h, 20 + i));
-            out.push_back(f.at(u * kLong + jag, railAt(u) + (keelAt(u) - railAt(u)) * t));
-        }
-    };
-    if (stern && from < 1) broken(from, true);
-    for (int i = kSteps; i >= 0; --i) {
-        const float u = along(i);
-        out.push_back(f.at(u * kLong + (u <= -1 ? 2.0f : 0.0f), keelAt(u)));
-    }
-    if (!stern && from > -1) broken(from, false);
-    return out;
-}
-
-// A ship's side with its planks, and what shows of it under water.
-void hull(const Piece& p, Canvas& c, const Frame& f, float water, float from, bool stern, std::uint32_t h) {
-    const std::vector<Vec> side = hullOutline(f, from, stern, h);
-    // The far rail, over the near one.
-    std::vector<Vec> far;
-    const float a = stern ? -0.48f : std::max(from, -0.48f), b = stern ? from : 0.97f;
-    for (int i = 0; i <= 8; ++i) {
-        const float t = static_cast<float>(i) / 8, u = a + (b - a) * t;
-        far.push_back(
-            f.at(u * kLong, railAt(u) + 0.6f + 2.6f * std::sqrt(std::max(0.0f, 1 - std::pow(2 * t - 1, 4.0f)))));
-    }
-    far.push_back(f.at(b * kLong, railAt(b) - 1));
-    far.push_back(f.at(a * kLong, railAt(a) - 1));
-    if (inked(p)) {
-        drawn(p, c, far, water, 0xb7a884);
-        drawn(p, c, side, water, kPaper);
-        for (int i = 1; i <= 3; ++i) { // planks
-            const float lo = (stern ? -0.95f : from + 0.1f),
-                        hi = (stern ? from - 0.1f : 0.9f - 0.12f * static_cast<float>(i));
-            Vec last = f.at(lo * kLong, railAt(lo) - 3.0f * static_cast<float>(i));
-            for (int n = 1; n <= 6; ++n) {
-                const float u = lo + (hi - lo) * static_cast<float>(n) / 6;
-                const Vec next =
-                    f.at(u * kLong, (u < -0.5f ? railAt(u) - 4.4f : railAt(u)) - 3.0f * static_cast<float>(i));
-                if (n > 1 || lo > -0.5f) lineAbove(p, c, last, next, water - 1, 1, kInk, 0.5f);
-                last = next;
-            }
-        }
-        return;
-    }
-    fill(p, c, far, water, 1,
-         [&](float, float, float in) { return lit(rgb(0x54463a), 0.5f + 0.5f * ramp(0, 1.2f, in)); });
-    solid(p, c, side, water, kHull, [&](float x, float y) {
-        const Vec at = f.from(x, y);
-        const float u = std::clamp(at.x / kLong, -1.0f, 1.0f), down = railAt(u) - at.y;
-        const float plank = down / 2.7f, seam = (0.5f - std::abs(plank - std::floor(plank) - 0.5f)) * 2.7f;
-        const float board = unitOf(hashOf(h, floorOf(plank), floorOf(at.x / 7 + 0.5f * std::floor(plank)))) - 0.5f;
-        const float rail = down < 1.6f ? 0.18f : 0.0f;
-        const float curve = 0.20f * ramp(0, 9, down) + 0.26f * ramp(0.35f, 1.0f, f.way * u);
-        return 1.10f + rail - curve + board * 0.12f - 0.24f * ramp(0.95f, 0.1f, seam);
-    });
-    p.shape(c, f.x - 30 * f.size, water - 4, f.x + 30 * f.size, water, 0x3a4633, [&](float x, float y) { // weed and wet
-        return 0.6f * ramp(4, 0.5f, water - y + 2 * (noise(h + 6, x / 2, 0) - 0.5f)) *
-               std::clamp(insideOf(side, x, y) + 0.5f, 0.0f, 1.0f);
-    });
-}
-
-// What's under water of an outline: darker water that fades with depth.
-void drowned(const Piece& p, Canvas& c, const std::vector<Vec>& at, float water, std::uint32_t color, float a,
-             float deep) {
-    float x0 = 1e9f, x1 = -1e9f;
-    for (const Vec& v : at) {
-        x0 = std::min(x0, v.x);
-        x1 = std::max(x1, v.x);
-    }
-    p.shape(c, x0 - 2, water - 1, x1 + 2, water + deep, color,
-            [&](float x, float y) { return a * ramp(-1.5f, 2, insideOf(at, x, y)) * ramp(deep, 0, y - water); });
-}
-
-// Bare ribs where the planks are gone: bent like horns, thin at their tips, lower the farther they are from the hull.
-void ribs(const Piece& p, Canvas& c, const Frame& f, float water, float from, float to, int count, std::uint32_t h) {
-    for (int i = 0; i < count; ++i) {
-        const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(count),
-                    x = (from + (to - from) * t) * kLong;
-        const float high = (5.5f + 7 * t) * (0.8f + 0.4f * Piece::rollOf(h, 30 + i)) - x * std::sin(f.turn);
-        constexpr int kParts = 5;
-        const auto at = [&](int n) {
-            const float v = static_cast<float>(n) / kParts;
-            return f.at(x - 6 * std::sin(v * kPi * 0.85f) + 2.5f * v, -6 + (high + 6) * v);
-        };
-        for (int pass = inked(p) ? 1 : 0; pass < 2; ++pass) // the dark edge of the whole rib, then its wood
-            for (int n = 1; n <= kParts; ++n) {
-                const float wide = 2.3f - 1.3f * static_cast<float>(n) / kParts;
-                if (inked(p))
-                    lineAbove(p, c, at(n - 1), at(n), water, 1.25f, kInk, 0.9f);
-                else
-                    lineAbove(p, c, at(n - 1), at(n), water, pass ? wide : wide + 1.4f, pass ? 0x978870 : 0x33291f, 1);
-            }
-    }
-}
-
-// A mast with a broken yard or two and what the wind left of its sail. `up`: its own turn; `sail`: 0 for none.
-void mast(const Piece& p, Canvas& c, Vec foot, float up, float way, float high, float sail, float water,
-          std::uint32_t h) {
-    const Frame f{foot.x, foot.y, up, way, 1};
-    const auto r = [&](int n) { return Piece::rollOf(h, n); };
-    const float yard = high * 0.72f, slant = (r(41) < 0.5f ? -1.0f : 1.0f) * (0.12f + 0.3f * r(42));
-    const float left = high * (0.40f - 0.18f * ramp(0.6f, 0.7f, r(43))),
-                right = high * (0.40f - 0.2f * ramp(0.4f, 0.3f, r(43)));
-    const auto on = [&](float u, float at) { return f.at(u, at + u * slant); }; // along the yard
-    spar(p, c, foot, f.at(0, high), water, 1.7f, kSpar);
-    const float upper = high * 0.17f; // the short yard above
-    spar(p, c, {f.at(-upper, high * 0.93f + upper * slant)}, {f.at(upper, high * 0.93f - upper * slant)}, water, 1.0f,
-         kSpar);
-    if (sail > 0) { // hangs from the yard, long on one side and in rags on the other
-        const float drop = high * (0.44f + 0.14f * sail), full = r(44) < 0.5f ? -1.0f : 1.0f;
-        std::vector<Vec> cloth{on(-left, yard), on(right, yard)};
-        constexpr int kTears = 8;
-        for (int i = 0; i <= kTears; ++i) {
-            const float t = 1 - static_cast<float>(i) / kTears, u = -left + (left + right) * t;
-            const float side = 0.5f + 0.5f * full * (2 * t - 1); // 1 where it's whole
-            const float torn = (0.30f + 0.75f * side) * (i & 1 ? 0.55f + 0.3f * r(50 + i) : 1.0f);
-            cloth.push_back(on(u * (1 - 0.12f * side), yard - drop * torn));
-        }
-        if (inked(p)) {
-            drawn(p, c, cloth, water, 0xe6dab4);
-        } else {
-            solid(p, c, cloth, water, kSail, [&](float x, float y) {
-                const Vec at = f.from(x, y);
-                const float fold = noise(h + 3, at.x / 2.2f, at.y / 14) - 0.5f;
-                return 1.06f - 0.26f * ramp(-0.5f, 1, f.way * at.x / left) + fold * 0.32f;
-            });
-        }
-    }
-    spar(p, c, on(-left, yard), on(right, yard), water, 1.3f, kSpar);
-    if (!inked(p)) lineAbove(p, c, f.at(0, yard), f.at(0, high), water, 1.4f, kSpar, 1);
-}
-
-void rope(const Piece& p, Canvas& c, Vec a, Vec b, float water, float sag) {
-    const Vec mid{(a.x + b.x) / 2, (a.y + b.y) / 2 + sag};
-    const std::uint32_t color = inked(p) ? kInk : 0x2e2a22;
-    const float w = inked(p) ? 0.9f : 0.7f, alpha = inked(p) ? 0.6f : 0.7f;
-    lineAbove(p, c, a, mid, water, w, color, alpha);
-    lineAbove(p, c, mid, b, water, w, color, alpha);
-}
-
-void wreck(const Piece& p, Canvas& c, const Mark& k) {
-    const bool ink = inked(p);
-    const float kind = roll(k, 1), a = roll(k, 2), b = roll(k, 3), way = roll(k, 4) < 0.5f ? -1.0f : 1.0f;
-    const float s = k.size * (ink ? 0.82f + 0.12f * a : 0.98f + 0.24f * a), water = k.y;
-    Frame f{k.x, k.y + 1, 0, way, s};
-    float from = -1, half = kLong * s;
-    bool stern = false;
-    if (kind < 0.40f) { // whole, down by the stern or by the bow
-        f.turn = b < 0.5f ? 0.16f + 0.16f * a : -0.12f - 0.14f * a;
-        half *= 0.92f;
-    } else if (kind < 0.70f) { // broken in two, only ribs left of the stern half
-        f.turn = 0.02f + 0.10f * b;
-        from = -0.05f;
-    } else if (kind < 0.86f) { // the bow stands up out of the water
-        f.turn = 0.85f + 0.25f * b;
-        f.x -= way * 5 * s;
-        from = -0.55f;
-        half *= 0.52f;
-    } else { // the stern does
-        f.turn = -0.55f - 0.25f * b;
-        f.x += way * 5 * s;
-        from = 0.4f;
-        stern = true;
-        half *= 0.62f;
-    }
-    const float mid = kind < 0.70f ? k.x : k.x + way * (kind < 0.86f ? 1.0f : -1.0f) * 1.5f * s;
-    if (!ink) {
-        drowned(p, c, hullOutline(f, from, stern, k.h), water, 0x1a2a2a, 0.55f, 13 * s);
-        foam(p, c, mid, water, half, 3.4f * s, false, k.h);
-    }
-    if (kind < 0.70f) { // masts, the sail toward the viewer
-        const bool two = kind < 0.40f;
-        const Vec main = f.at(two ? -1 : 5, 7), fore = f.at(11, 8);
-        const float high = (ink ? 21.0f : 23.0f) * s, lean = f.turn + (roll(k, 5) - 0.5f) * 0.3f;
-        const Frame up{main.x, main.y, lean, way, 1};
-        const Vec top = up.at(0, high);
-        rope(p, c, top, f.at(kLong - 1, 10), water, 1.5f);
-        if (two) rope(p, c, top, f.at(-kLong + 1, 10), water, 1.5f);
-        if (two)
-            mast(p, c, fore, lean + 0.12f, way, high * 0.72f, roll(k, 6) < 0.6f ? roll(k, 7) : 0.0f, water, k.h + 9);
-        mast(p, c, main, lean, way, high, two || b > 0.4f ? 0.2f + roll(k, 8) : 0.0f, water, k.h + 5);
-        if (two && f.turn > 0) spar(p, c, f.at(-13, 9), f.at(-14, 16 + 4 * b), water, 1.4f, kSpar); // a broken one
-    }
-    if (kind >= 0.70f) { // it leans out from the deck
-        const Vec foot = f.at(stern ? 0.0f : 7.0f, 6);
-        const float lean = f.turn * 0.95f, high = 17 * s;
-        const Vec top = Frame{foot.x, foot.y, lean, way, 1}.at(0, high);
-        rope(p, c, top, f.at(stern ? -kLong + 1 : kLong - 1, 10), water, 1);
-        mast(p, c, foot, lean, way, high, roll(k, 8) < 0.6f ? 0.3f : 0.0f, water, k.h + 5);
-    }
-    if (kind >= 0.40f && kind < 0.70f) ribs(p, c, f, water, -0.95f, 0.0f, 4, k.h);
-    if (!stern) spar(p, c, f.at(kLong * 0.9f, railAt(0.9f)), f.at(kLong + 8, railAt(1) + 3.5f), water, 1.4f, kSpar);
-    hull(p, c, f, water, from, stern, k.h);
-    if (stern || (kind < 0.40f && f.turn < 0)) // the stern's windows
-        for (int i = 0; i < 3; ++i) {
-            const Vec w = f.at(-kLong + 2.6f + 2.7f * static_cast<float>(i), railAt(-1) - 3.4f);
-            p.oval(c, w.x, w.y, 0.9f, 1.1f, ink ? kInk : 0x231c16, 0.85f);
-        }
-    if (kind < 0.86f && b > (ink ? 0.65f : 0.25f)) { // stove in: a hole with ribs behind
-        const float u = kind < 0.70f ? 0.12f + 0.3f * a : 0.2f, r = 3.2f + 1.6f * b;
-        std::vector<Vec> hole;
-        for (int i = 0; i < 9; ++i) {
-            const float t = 2 * kPi * static_cast<float>(i) / 9,
-                        far = (i & 1 ? 0.75f : 1.1f) * (0.8f + 0.4f * roll(k, 60 + i));
-            hole.push_back(f.at(u * kLong + std::cos(t) * r * 1.25f * far, 2.2f + std::sin(t) * r * 0.72f * far));
-        }
-        if (ink) {
-            drawn(p, c, hole, water, 0xa89873);
-        } else {
-            fill(p, c, hole, water, 0.92f, [](float, float, float) { return rgb(0x261f1a); });
-        }
-        for (int i = -1; i <= 1; i += 2) {
-            const float x = u * kLong + 1.4f * static_cast<float>(i);
-            lineAbove(p, c, f.at(x, 2.2f - r * 0.55f), f.at(x, 2.2f + r * 0.55f), water, 1, ink ? kInk : 0x6d5d49,
-                      0.8f);
-        }
-    }
-    if (ink)
-        penWaves(p, c, mid, water + 0.5f, half * 1.15f, k.h, 0.8f);
-    else
-        foam(p, c, mid, water, half, 3.4f * s, true, k.h);
-}
-
-// A mast alone, standing up from a ship that went down under it.
-void loneMast(const Piece& p, Canvas& c, const Mark& k) {
-    const float s = k.size, a = roll(k, 2), way = roll(k, 4) < 0.5f ? -1.0f : 1.0f;
-    const float lean = -0.12f - 0.28f * a, high = (inked(p) ? 19.0f + 4 * a : 21.0f + 7 * a) * s;
-    if (!inked(p)) {
-        foam(p, c, k.x, k.y, 3.5f, 1.6f, false, k.h);
-    }
-    const Frame f{k.x, k.y, lean, way, 1};
-    rope(p, c, f.at(0, high * 0.95f), {k.x - way * 9 * s, k.y}, k.y, 1);
-    mast(p, c, {k.x, k.y}, lean, way, high, roll(k, 8) < 0.75f ? 0.3f + a * 0.6f : 0.0f, k.y, k.h);
-    if (inked(p)) {
-        penWaves(p, c, k.x, k.y, 6 * s, k.h, 0.7f);
-        return;
-    }
-    if (a > 0.5f) { // the crow's nest
-        const std::vector<Vec> nest{f.at(-2.6f, high * 0.96f), f.at(2.6f, high * 0.96f), f.at(1.8f, high * 0.86f),
-                                    f.at(-1.8f, high * 0.86f)};
-        solid(p, c, nest, k.y, kHull, [](float, float) { return 1.0f; });
-    }
-    foam(p, c, k.x, k.y, 3.5f, 1.6f, true, k.h);
-}
-
-// A ship on the bottom, seen from above through the water: whole, broken in two, or only its keel and ribs left.
-void sunken(const Piece& p, Canvas& c, const Mark& k) {
-    const float s = k.size * (0.95f + 0.4f * roll(k, 6)), sort = roll(k, 9);
-    const float way = roll(k, 4) < 0.5f ? -1.0f : 1.0f, turn = (roll(k, 5) - 0.5f) * 1.5f;
-    const Frame whole{k.x, k.y, turn, way, s};
-    const Rgb wood = mix(rgb(kHull), rgb(kMurk), 0.62f), dark = rgb(0x213c42);
-    // Half the ship's width at a place along it.
-    const auto beam = [](float u) {
-        return u > 0 ? 5.6f * std::sqrt(std::max(0.0f, 1 - std::pow(u / 21, 2.2f)))
-                     : 5.6f - 1.6f * std::pow(u / 19, 2.0f);
-    };
-    const auto part = [&](const Frame& f, float from, float to) {
-        std::vector<Vec> deck, shade;
-        constexpr int kSteps = 12;
-        for (int side = 0; side < 2; ++side)
-            for (int i = 0; i <= kSteps; ++i) {
-                const float t = static_cast<float>(side ? kSteps - i : i) / kSteps, u = from + (to - from) * t;
-                const float jag = (from > -19 && t == 0) || (to < 21 && t == 1) ? (side ? 2.5f : -2.0f) : 0.0f;
-                deck.push_back(f.at(u + jag, side ? -beam(u) : beam(u)));
-            }
-        if (from > -19) deck.push_back(f.at(from + 3.5f, -1)); // splintered where it broke
-        for (const Vec& v : deck) shade.push_back({v.x + 2.2f * s, v.y + 2.6f * s});
-        sunk(p, c, shade, 0.55f, 2.2f, 0, [&](float, float, float) { return dark; });
-        sunk(p, c, deck, 0.92f, 0.8f, 0.2f, [&](float x, float y, float in) {
-            const Vec at = f.from(x, y);
-            const float seam = (0.5f - std::abs(at.y / 2.7f - std::floor(at.y / 2.7f) - 0.5f)) * 2.7f;
-            const float rim = ramp(1.9f, 1.1f, in), hold = std::max(std::abs(at.x + 2) - 3.4f, std::abs(at.y) - 2.0f);
-            const float gone = turned(k.h + 4, at.x, at.y, 5, 3); // planks missing, the beams below to be seen
-            const float ribs = std::abs(at.x / 4.0f - std::floor(at.x / 4.0f) - 0.5f);
-            Rgb color = lit(wood, 0.92f + 0.28f * rim - 0.2f * ramp(1.0f, 0.1f, seam) - 0.02f * at.y);
-            const float open =
-                std::max(ramp(0.4f, -0.4f, hold), ramp(0.60f, 0.66f, gone) * (0.5f + ramp(0.2f, 0.3f, ribs)) * 0.7f);
-            return mix(color, dark, std::min(0.85f, open) * (1 - rim));
-        });
-    };
-    const auto pole = [&](Vec a, Vec b, float wide) { // a mast lying where it fell
-        ribbon(p, c, {{a.x + 1.5f, a.y + 1.8f, wide}, {b.x + 1.5f, b.y + 1.8f, wide * 0.7f}}, packed(dark), 0.5f, 1.5f);
-        ribbon(p, c, {{a.x, a.y, wide}, {b.x, b.y, wide * 0.6f}}, packed(lit(wood, 1.12f)), 0.9f, 1.0f);
-    };
-    if (sort < 0.38f) {
-        part(whole, -19, 21);
-        const Vec foot = whole.at(6, 0), top = whole.at(1, 17);
-        pole(foot, top, 0.9f * s);
-        pole(whole.at(-2, 10), whole.at(7.5f, 13), 0.6f * s);
-    } else if (sort < 0.72f) {
-        Frame bow = whole, stern = whole;
-        const float bent = roll(k, 10) - 0.5f; // the two halves drifted apart as they sank
-        bow.turn += 1.3f * bent;
-        stern.turn -= 0.7f * bent;
-        const Vec there = whole.at(3 + 6 * roll(k, 11), 8 * bent);
-        bow.x = there.x;
-        bow.y = there.y;
-        part(stern, -19, -2);
-        part(bow, 1, 21);
-        if (roll(k, 12) < 0.6f) pole(whole.at(-5, -8), whole.at(9 * roll(k, 13), -13), 0.8f * s);
-    } else { // ribs in pairs, bent out from the keel, shorter to the ends
-        const std::uint32_t bone = packed(lit(wood, 1.1f));
-        const Vec a = whole.at(-18, 0), b = whole.at(20, 0);
-        for (int pass = 0; pass < 2; ++pass) {
-            const float off = pass ? 0.0f : 1.7f * s, strong = pass ? 0.9f : 0.5f;
-            const std::uint32_t color = pass ? bone : packed(dark);
-            for (int i = 0; i < 9; ++i) {
-                const float u = -15 + 3.9f * static_cast<float>(i);
-                for (const float side : {-1.0f, 1.0f}) {
-                    if (Piece::rollOf(k.h, 60 + 2 * i + (side > 0)) < 0.16f) continue;
-                    const float far = beam(u) * 1.25f * (0.75f + 0.35f * Piece::rollOf(k.h, 80 + 2 * i + (side > 0)));
-                    const Vec m = whole.at(u + 0.4f, side * far * 0.6f), e = whole.at(u - 1.6f, side * far);
-                    const Vec o = whole.at(u, 0);
-                    ribbon(p, c,
-                           {{o.x + off, o.y + off, 0.7f * s},
-                            {m.x + off, m.y + off, 0.6f * s},
-                            {e.x + off, e.y + off, 0.35f * s}},
-                           color, strong, 1.0f);
-                }
-            }
-            ribbon(p, c, {{a.x + off, a.y + off, 0.8f * s}, {b.x + off, b.y + off, 0.7f * s}}, color, strong, 1.0f);
-        }
-    }
-}
-
-// What floats about: planks, a barrel, a crate's lid.
-void flotsam(const Piece& p, Canvas& c, const Mark& k) {
-    const bool ink = inked(p);
-    const float s = k.size * (ink ? 0.9f : 1.0f);
-    const int count = 1 + static_cast<int>(roll(k, 2) * 2.6f);
-    for (int i = 0; i < count; ++i) {
-        const float x = k.x + (roll(k, 70 + i) - 0.5f) * 17 * std::min(1, i), y = k.y + 3.6f * static_cast<float>(i);
-        const float turn = (roll(k, 74 + i) - 0.5f) * 0.9f, len = (3.4f + 3.2f * roll(k, 78 + i)) * s;
-        const float ex = std::cos(turn) * len, ey = std::sin(turn) * len * 0.6f;
-        if (!ink) p.line(c, x - ex * 0.9f, y - ey + 1.9f, x + ex * 1.2f, y + ey + 1.9f, 0.9f, 0xc9dbd2, 0.55f);
-        if (roll(k, 82 + i) < 0.28f) { // a barrel on its side
-            const float r = 2.4f * s;
-            if (ink) {
-                const std::vector<Vec> side{{x - r * 1.5f, y - r * 0.7f},
-                                            {x, y - r},
-                                            {x + r * 1.5f, y - r * 0.7f},
-                                            {x + r * 1.5f, y + r * 0.6f},
-                                            {x - r * 1.5f, y + r * 0.6f}};
-                drawn(p, c, side, kNoWater, kPaper);
-                p.line(c, x - r * 0.5f, y - r * 0.8f, x - r * 0.5f, y + r * 0.5f, 1, kInk, 0.7f);
-            } else {
-                p.shaded(c, x - r * 1.7f, y - r - 1, x + r * 1.7f, y + r + 1, 0x86694a, [&](float px, float py) {
-                    const float u = (px - x) / (r * 1.6f), v = (py - y) / (r * (1 - 0.25f * u * u));
-                    const float in = std::min((1 - std::abs(u)) * r * 1.6f, (1 - std::abs(v)) * r);
-                    const float hoop = std::abs(std::abs(u) - 0.5f) < 0.13f ? 0.35f : 0.0f;
-                    return std::pair{std::clamp(in + 0.5f, 0.0f, 1.0f) * std::clamp(y + r * 0.6f - py, 0.0f, 1.0f),
-                                     0.36f + (1.08f - 0.3f * v - hoop - 0.36f) * ramp(0.1f, 1.1f, in)};
-                });
-            }
-        } else {
-            spar(p, c, {x - ex, y - ey}, {x + ex, y + ey}, kNoWater, 1.4f * s, 0x9a8a70);
-        }
-    }
-}
-
-constexpr float kWreckApart = 50, kSmallerApart = 35;
-
-void shipGraveyardMark(const Piece& p, Canvas& c, const Mark& k) {
-    if (leads(p, k, kShipGraveyard, kWreckApart)) {
-        if (roll(k, 0) < 0.82f)
-            wreck(p, c, k);
-        else
-            loneMast(p, c, k);
-    } else if (k.size > 0.86f && leads(p, k, kShipGraveyard, kSmallerApart)) {
-        if (roll(k, 0) < 0.22f)
-            loneMast(p, c, k);
-        else
-            sunken(p, c, k);
-    } else if (k.size > 0.88f && roll(k, 0) < 0.36f) {
-        flotsam(p, c, k);
-    }
-}
-
-void shipGraveyardInk(const Piece& p, Canvas& c, const Mark& k) {
-    if (leads(p, k, kShipGraveyard, 48))
-        wreck(p, c, k);
-    else if (k.size > 0.8f && roll(k, 0) < 0.5f && leads(p, k, kShipGraveyard, 32))
-        loneMast(p, c, k);
-    else if (k.size > 0.78f && roll(k, 0) < 0.35f)
-        flotsam(p, c, k);
-}
-
 // ---- Cursed sea
 
 constexpr std::uint32_t kGloom = 0x1c3735;
@@ -728,342 +266,58 @@ Rgb cursedSeaGround(const Spot& s) {
     const float sway = noise(s.seed + 311, s.x / 60, s.y / 60) * 50; // the bottom falls away in ledges here too
     const float ledge = turned(s.seed + 312, s.x + sway, s.y - sway, 90, 34);
     water = lit(water, 1.12f - 0.13f * ramp(0.42f, 0.46f, ledge) - 0.15f * ramp(0.60f, 0.64f, ledge));
+    // Mist lying on it, drawn out along a slow drift of air and gathered in a few places.
+    const float bend = (noise(s.seed + 315, s.x / 130, s.y / 90) - 0.5f) * 90;
+    const float mist = noise(s.seed + 316, s.x / 120, (s.y + bend) / 30) * 0.6f +
+                       noise(s.seed + 317, s.x / 58, (s.y + bend) / 11) * 0.28f +
+                       noise(s.seed + 319, s.x / 30, (s.y + bend) / 6) * 0.12f;
+    const float there = ramp(0.40f, 0.75f, noise(s.seed + 318, s.x / 150, s.y / 110)) * ramp(0.4f, 0.8f, s.amount);
+    water = mix(water, rgb(0x9db5a6), 0.42f * there * ramp(0.42f, 0.85f, mist));
     return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.sea));
 }
 
-// A wisp of mist on the water: a few thin strands along one bent path, that part, cross and run out at both ends. One
-// end may roll up. All wisps near each other lie along the same slow drift of air.
-void mistWisp(const Piece& p, Canvas& c, const Mark& k) {
-    struct Point {
-        float x, y, wide, a;
-    };
-    constexpr int kHalf = 18, kPoints = 2 * kHalf + 1;
-    const float way = roll(k, 4) < 0.5f ? -1.0f : 1.0f, curl = roll(k, 20) < 0.7f ? 0.20f + 0.10f * roll(k, 21) : 0.05f;
-    const float side = roll(k, 22) < 0.5f ? -1.0f : 1.0f, step = std::min(2.0f, (1.7f + 0.5f * roll(k, 23)) * k.size);
-    std::array<Vec, kPoints> path{};
-    std::array<float, kPoints> turns{};
-    for (const int dir : {-1, 1}) { // from the middle to each end
-        Vec at{k.x, k.y};
-        float rolled = 0;
-        for (int i = 0; i <= kHalf; ++i) {
-            const int place = kHalf + dir * i;
-            const auto n = static_cast<std::size_t>(place);
-            const float drift = (noise(p.m_.seed + 315, at.x / 70, at.y / 50) - 0.5f) * 1.9f;
-            const float t = static_cast<float>(i) / kHalf;
-            if (static_cast<float>(dir) * way > 0) rolled += side * curl * 4.2f * t * t;
-            const float turn = drift + rolled * static_cast<float>(dir);
-            path[n] = at;
-            turns[n] = turn;
-            const float far = static_cast<float>(dir) * step * (1 - 0.45f * std::min(1.0f, std::abs(rolled) / 3));
-            at = {at.x + std::cos(turn) * far, at.y + std::sin(turn) * far * 0.75f};
-        }
-    }
-    const int strands = 3 + static_cast<int>(2.4f * roll(k, 24));
-    std::vector<std::array<Point, kPoints>> all(static_cast<std::size_t>(strands));
-    Vec lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
-    for (int j = 0; j < strands; ++j) {
-        const float from = j == 0 ? 0.0f : 0.45f * roll(k, 30 + j),
-                    to = j == 0 ? 1.0f : 0.95f - 0.35f * roll(k, 40 + j);
-        const float off = (static_cast<float>(j) - static_cast<float>(strands - 1) / 2) * 2.6f,
-                    phase = 6.28f * roll(k, 50 + j);
-        for (int i = 0; i < kPoints; ++i) {
-            const auto n = static_cast<std::size_t>(i);
-            const float even = static_cast<float>(i) / (kPoints - 1);
-            const float t = way > 0 ? even : 1 - even; // 1 where it rolls up
-            const float u = std::clamp((t - from) / (to - from), 0.0f, 1.0f);
-            const float swell = ramp(0, 0.5f, u) * ramp(1, 0.72f, u); // long at the tail, shorter at the curl
-            const float apart = (off * (1.15f - 0.9f * t) + 2.4f * std::sin(phase + 6 * t)) * ramp(1, 0.6f, t) * way;
-            const Vec at{path[n].x - std::sin(turns[n]) * apart, path[n].y + std::cos(turns[n]) * apart * 0.8f};
-            const float there =
-                ramp(0.45f, 0.75f, p.amountAt(k.ground, at.x, at.y)) * ramp(5, 16, -p.coastAt(at.x, at.y));
-            const float wide = (0.4f + (j == 0 ? 1.7f : 1.1f) * swell) * k.size * (0.4f + 0.6f * there);
-            all[static_cast<std::size_t>(j)][n] = {at.x, at.y, wide,
-                                                   (j == 0 ? 0.34f : 0.21f) * std::sqrt(swell) * there};
-            lo = {std::min(lo.x, at.x), std::min(lo.y, at.y)};
-            hi = {std::max(hi.x, at.x), std::max(hi.y, at.y)};
-        }
-    }
-    p.shape(c, lo.x - 5, lo.y - 5, hi.x + 5, hi.y + 5, 0x9db3a5, [&](float x, float y) {
-        float clear = 1; // what the strands leave to be seen of the water
-        for (const auto& strand : all) {
-            float most = 0;
-            for (std::size_t i = 1; i < strand.size(); ++i) {
-                const Point &a = strand[i - 1], &b = strand[i];
-                const float ex = b.x - a.x, ey = b.y - a.y, dx = x - a.x, dy = y - a.y;
-                if (std::abs(dx) > 9 || std::abs(dy) > 9) continue;
-                const float t = std::clamp((dx * ex + dy * ey) / std::max(0.001f, ex * ex + ey * ey), 0.0f, 1.0f);
-                const float off = std::hypot(dx - ex * t, dy - ey * t), soft = a.wide + (b.wide - a.wide) * t + 1.3f;
-                most = std::max(most, (a.a + (b.a - a.a) * t) * ramp(soft, 0, off));
-            }
-            clear *= 1 - most;
-        }
-        return std::min(0.42f, 1 - clear);
+// One of the drowned, standing in the depths: a hooded shape that fades downward.
+void drownedOne(const Piece& p, Canvas& c, const Mark& k) {
+    const Frame f{k.x, k.y + 6, (roll(k, 5) - 0.5f) * 0.22f, roll(k, 4) < 0.5f ? -1.0f : 1.0f, k.size};
+    // A bowed hood, sloping shoulders, a long robe in rags at its foot.
+    const std::vector<Vec> robe{f.at(1.6f, 22),     f.at(2.5f, 19.4f), f.at(2.7f, 17),  f.at(1.9f, 15),
+                                f.at(3.4f, 12.8f),  f.at(3.8f, 7),     f.at(4.2f, 0),   f.at(2.8f, 2.4f),
+                                f.at(1.8f, -2),     f.at(0.4f, 1.6f),  f.at(-1.5f, -1), f.at(-2.5f, 2.2f),
+                                f.at(-4.0f, -0.6f), f.at(-3.6f, 7),    f.at(-3.1f, 13), f.at(-1.5f, 15.4f),
+                                f.at(-1.5f, 18),    f.at(0, 20.6f)};
+    const Rgb pale = mix(rgb(0x9fb1a0), rgb(kGloom), 0.62f);
+    sunk(p, c, robe, 0.75f, 1.2f, 0, [&](float px, float py, float) {
+        const Vec at = f.from(px, py);
+        const float hood = std::hypot((at.x - 1.1f) / 1.2f, (at.y - 17.2f) / 1.8f);
+        return mix(pale, rgb(kGloom), std::max(0.62f * ramp(1.3f, 0.3f, hood), 0.95f * ramp(13, 2, at.y)));
     });
 }
 
-// Something long and pale winding by below: a blunt head, a ragged fin along its back, a tail that runs out.
-void paleShape(const Piece& p, Canvas& c, const Mark& k) {
-    const float s = k.size, way = roll(k, 4) < 0.5f ? -1.0f : 1.0f, turn = (roll(k, 5) - 0.5f) * 0.8f;
-    const Frame f{k.x, k.y, turn, way, s};
-    constexpr int kParts = 26;
-    const auto spine = [&](float t) {
-        return Vec{26 - 50 * t, std::sin(t * 9.0f + 5 * roll(k, 6)) * (2.0f + 5.0f * t)};
-    };
-    const auto wide = [](float t) {
-        return 2.9f * std::sqrt(std::min(1.0f, t * 8 + 0.12f)) * std::pow(1 - t, 0.7f) + 0.3f;
-    };
-    std::vector<Vec> body, fin;
-    for (int side = 0; side < 2; ++side)
-        for (int i = 0; i <= kParts; ++i) {
-            const float t = static_cast<float>(side ? kParts - i : i) / kParts;
-            const Vec at = spine(t);
-            body.push_back(f.at(at.x, at.y + (side ? -wide(t) : wide(t))));
-            const float up = side ? 0.0f : wide(t) + (i & 1 ? 3.0f : 1.2f) * ramp(0.05f, 0.2f, t) * (1.2f - t);
-            fin.push_back(f.at(at.x - (side ? 0.0f : 1.5f), at.y + up));
-        }
-    const Rgb pale = mix(rgb(0xa9b8a4), rgb(kGloom), 0.34f), deep = rgb(kGloom);
-    sunk(p, c, fin, 0.75f, 0.9f, 0, [&](float, float, float) { return mix(pale, deep, 0.45f); });
-    sunk(p, c, body, 0.9f, 0.9f, 0, [&](float x, float y, float in) {
-        const float t = std::clamp((26 - f.from(x, y).x) / 50, 0.0f, 1.0f);
-        const float back = ramp(0, 2.4f, in);
-        return mix(mix(pale, deep, 0.4f - 0.4f * back), deep, 0.75f * ramp(0.35f, 1, t));
-    });
-    const Vec eye = f.at(23, spine(0.06f).y + 0.7f);
-    p.oval(c, eye.x, eye.y, 0.8f, 0.8f, 0x122423, 0.85f);
-}
-
-// The drowned, standing in the depths: a few hooded shapes that fade downward.
-void drownedOnes(const Piece& p, Canvas& c, const Mark& k) {
-    const int count = 3 + static_cast<int>(roll(k, 6) * 2.6f);
-    for (int i = 0; i < count; ++i) { // from the back to the front
-        const float back = 1 - static_cast<float>(i) / static_cast<float>(count - 1);
-        const float s = k.size * (1.1f - 0.4f * back) * (0.92f + 0.2f * roll(k, 20 + i)), way = i & 1 ? 1.0f : -1.0f;
-        const float x = k.x + way * (3 + 11 * roll(k, 30 + i) * (0.4f + 0.6f * back)),
-                    y = k.y - 9 * back + 5 * roll(k, 40 + i);
-        const Frame f{x, y, (roll(k, 50 + i) - 0.5f) * 0.22f, way, s};
-        // A bowed hood, sloping shoulders, a long robe in rags at its foot.
-        const std::vector<Vec> robe{f.at(1.6f, 22),     f.at(2.5f, 19.4f), f.at(2.7f, 17),  f.at(1.9f, 15),
-                                    f.at(3.4f, 12.8f),  f.at(3.8f, 7),     f.at(4.2f, 0),   f.at(2.8f, 2.4f),
-                                    f.at(1.8f, -2),     f.at(0.4f, 1.6f),  f.at(-1.5f, -1), f.at(-2.5f, 2.2f),
-                                    f.at(-4.0f, -0.6f), f.at(-3.6f, 7),    f.at(-3.1f, 13), f.at(-1.5f, 15.4f),
-                                    f.at(-1.5f, 18),    f.at(0, 20.6f)};
-        const Rgb pale = mix(rgb(0x9fb1a0), rgb(kGloom), 0.42f + 0.3f * back);
-        sunk(p, c, robe, 0.9f, 0.9f, 0, [&](float px, float py, float in) {
-            const Vec at = f.from(px, py);
-            const float fold = std::abs(std::sin(at.x * 1.5f + 0.6f * std::sin(at.y / 3))),
-                        hood = std::hypot((at.x - 1.1f) / 1.2f, (at.y - 17.2f) / 1.8f);
-            const float dark = std::max(0.62f * ramp(1.3f, 0.3f, hood), 0.22f * fold * ramp(13, 9, at.y));
-            return mix(lit(pale, 1.06f - 0.05f * f.way * at.x + 0.1f * ramp(1.5f, 0.3f, in)), rgb(kGloom),
-                       std::max(dark, 0.95f * ramp(12, 0, at.y)));
-        });
-    }
-}
-
-// What is left of a town on the bottom: gabled houses, a broken arch, a wall. They take the water's color, more at
-// their feet than at their tops.
-void drownedTown(const Piece& p, Canvas& c, const Mark& k) {
-    const auto part = [&](const std::vector<Vec>& at, std::uint32_t color, float light, float foot, float high,
-                          float back) {
-        sunk(p, c, at, 0.95f, 0.7f, 0.12f, [&](float, float y, float in) {
-            const float up = std::clamp((foot - y) / high, 0.0f, 1.0f);
-            const float course = std::abs(y / 2.4f - std::floor(y / 2.4f) - 0.5f);
-            const Rgb own =
-                lit(rgb(color), light * (1 + 0.16f * ramp(1.4f, 0.4f, in) - 0.14f * ramp(0.1f, 0.02f, course)));
-            return mix(own, rgb(kGloom), 0.36f + 0.22f * back + 0.42f * (1 - up));
+// A gabled house on the bottom, its roof fallen in at one end. It takes the water's color, most at its foot.
+void drownedHouse(const Piece& p, Canvas& c, const Mark& k) {
+    const Frame f{k.x, k.y + 6, (roll(k, 5) - 0.5f) * 0.3f, roll(k, 4) < 0.5f ? -1.0f : 1.0f, k.size * 1.15f};
+    const float wall = 6.5f + 2.5f * roll(k, 6), roof = 6.5f + 2 * roll(k, 7), high = (wall + roof) * f.size;
+    const auto part = [&](const std::vector<Vec>& at, std::uint32_t color, float light) {
+        sunk(p, c, at, 0.8f, 1.1f, 0, [&](float, float y, float) {
+            const float up = std::clamp((k.y + 6 - y) / high, 0.0f, 1.0f);
+            return mix(lit(rgb(color), light), rgb(kGloom), 0.62f + 0.34f * (1 - up));
         });
     };
-    constexpr std::uint32_t kStone = 0x9aa694, kRoof = 0x5f7a77;
-    const auto house = [&](float x, float y, float s, float way, float back, std::uint32_t h) {
-        const Frame f{x, y, (unitOf(h) - 0.5f) * 0.24f, way, s};
-        const float wall = 6.5f + 2.5f * unitOf(h >> 7), roof = 6.5f + 2 * unitOf(h >> 11), high = (wall + roof) * s;
-        part({f.at(0, 0), f.at(0, wall), f.at(9.5f, wall), f.at(9.5f, 0)}, kStone, 0.74f, y, high, back);
-        part({f.at(-7, 0), f.at(-7, wall), f.at(-3.5f, wall + roof), f.at(0, wall), f.at(0, 0)}, kStone, 1.0f, y, high,
-             back);
-        const float gone = 5.5f + 4 * unitOf(h >> 3); // the roof has fallen in beyond this
-        part({f.at(-3.5f, wall + roof + 0.8f), f.at(gone, wall + roof + 0.4f), f.at(gone - 1.5f, wall + roof * 0.55f),
-              f.at(gone + 1.2f, wall + 1), f.at(0.8f, wall - 0.8f)},
-             kRoof, 0.95f, y, high, back);
-        for (const Vec& w : {Vec{-3.5f, wall * 0.75f}, Vec{3, wall * 0.5f}, Vec{6.8f, wall * 0.5f}}) {
-            const Vec at = f.at(w.x, w.y);
-            p.oval(c, at.x, at.y, 0.95f * s, 1.5f * s, 0x122423, 0.75f);
-        }
-    };
-    const auto church = [&](float x, float y, float s, float way, float back) { // its front wall, broken off aslant
-        const Frame f{x, y, 0.07f * way, way, s};
-        part({f.at(-7, 0), f.at(-7, 11), f.at(-5.6f, 14), f.at(-3.2f, 17.6f), f.at(-0.6f, 21.5f), f.at(0.8f, 20.4f),
-              f.at(1.6f, 17.6f), f.at(3.0f, 17), f.at(3.6f, 13.2f), f.at(5.4f, 12.4f), f.at(6, 8.6f), f.at(7, 8),
-              f.at(7, 0)},
-             kStone, 0.95f, y, 20 * s, back);
-        const auto window = [&](float mid, float low, float wide, float high) { // pointed, the dark behind it
-            sunk(p, c,
-                 {f.at(mid - wide, low), f.at(mid - wide, low + high * 0.6f), f.at(mid, low + high),
-                  f.at(mid + wide, low + high * 0.6f), f.at(mid + wide, low)},
-                 0.8f, 0.6f, 0, [](float, float, float) { return rgb(0x122423); });
-        };
-        window(-0.6f, 0, 2.1f, 7);
-        window(-0.6f, 10, 1.7f, 6);
-        window(-4.6f, 4, 0.8f, 5);
-        window(3.8f, 4, 0.8f, 5);
-    };
-    const float way = roll(k, 4) < 0.5f ? -1.0f : 1.0f, s = 0.92f * k.size;
-    const std::uint32_t h = k.h;
-    if (roll(k, 5) < 0.45f)
-        church(k.x + way * 3, k.y - 7, s, way, 0.45f);
-    else
-        house(k.x + way * 4, k.y - 8, s * 0.8f, -way, 0.9f, hashOf(h, 5, 1));
-    if (roll(k, 7) < 0.75f) house(k.x - way * 12, k.y - 2, s * 0.86f, way, 0.4f, hashOf(h, 5, 2));
-    house(k.x + way * (7 + 4 * roll(k, 8)), k.y + 4, s, roll(k, 9) < 0.5f ? way : -way, 0, hashOf(h, 5, 3));
+    part({f.at(0, 0), f.at(0, wall), f.at(9.5f, wall), f.at(9.5f, 0)}, 0x9aa694, 0.74f);
+    part({f.at(-7, 0), f.at(-7, wall), f.at(-3.5f, wall + roof), f.at(0, wall), f.at(0, 0)}, 0x9aa694, 1);
+    const float gone = 5.5f + 4 * roll(k, 8); // the roof has fallen in beyond this
+    part({f.at(-3.5f, wall + roof + 0.8f), f.at(gone, wall + roof + 0.4f), f.at(gone - 1.5f, wall + roof * 0.55f),
+          f.at(gone + 1.2f, wall + 1), f.at(0.8f, wall - 0.8f)},
+         0x5f7a77, 0.95f);
 }
 
-// The top of a bell tower whose town is long gone.
-void bellTower(const Piece& p, Canvas& c, const Mark& k) {
-    const bool ink = inked(p);
-    const float s = k.size * (ink ? 0.88f : 1.05f), way = roll(k, 4) < 0.5f ? -1.0f : 1.0f, water = k.y;
-    const Frame f{k.x, k.y + 1, 0.10f + 0.12f * roll(k, 5), way, s};
-    const auto quad = [&](float x0, float x1, float lo, float hi, float in) {
-        return std::vector<Vec>{f.at(x0 + in, hi), f.at(x1 - in, hi), f.at(x1, lo), f.at(x0, lo)};
-    };
-    const auto part = [&](const std::vector<Vec>& at, std::uint32_t color, float fold, bool stone) {
-        if (ink) {
-            drawn(p, c, at, water, kPaper);
-            return;
-        }
-        solid(p, c, at, water, color, [&](float x, float y) {
-            const Vec l = f.from(x, y);
-            const int row = floorOf(l.y / 2.6f);
-            const float block = unitOf(hashOf(k.h, row, floorOf((l.x + (row & 1 ? 1.6f : 0.0f)) / 3.6f))) - 0.5f;
-            const float right = way * l.x > fold ? 0.72f : 1.10f; // two of its sides show
-            return right + block * (stone ? 0.24f : 0.10f) - 0.16f * ramp(6, 0, water - y);
-        });
-    };
-    if (!ink) {
-        drowned(p, c, quad(-6, 6, -16, 1, 0), water, 0x0e1c1b, 0.6f, 14 * s);
-        foam(p, c, k.x, water, 6.5f * s, 2.6f * s, false, k.h, 0x9fb5a8);
-    }
-    const Vec tip = f.at(0, 31), roof = f.at(0, 27);
-    spar(p, c, roof, tip, water, 1.0f, 0x6a6a60);
-    part(quad(-5.6f, 5.6f, -2, 17, 0.4f), 0x7e8375, 2.2f, true);
-    // The arch, with the bell still in it.
-    const std::uint32_t dark = ink ? kInk : 0x141d1b;
-    if (ink) {
-        std::vector<Vec> arch{f.at(-2.6f, 6.5f)};
-        for (int i = 0; i <= 6; ++i) {
-            const float t = kPi * static_cast<float>(i) / 6;
-            arch.push_back(f.at(-2.6f * std::cos(t), 11.5f + 3 * std::sin(t)));
-        }
-        arch.push_back(f.at(2.6f, 6.5f));
-        drawn(p, c, arch, water, 0xa89873);
-    } else {
-        const Vec top = f.at(0, 11.5f);
-        p.oval(c, top.x, top.y, 2.7f * s, 2.9f * s, dark, 0.95f);
-        fill(p, c, quad(-2.7f, 2.7f, 6.5f, 11.5f, 0), water, 0.95f, [&](float, float, float) { return rgb(dark); });
-    }
-    const std::vector<Vec> bell{f.at(-0.7f, 12.4f), f.at(0.7f, 12.4f), f.at(1.1f, 9.6f),
-                                f.at(1.8f, 8.4f),   f.at(-1.8f, 8.4f), f.at(-1.1f, 9.6f)};
-    fill(p, c, bell, water, 1, [&](float, float, float) { return rgb(ink ? kInk : 0x8a7a4c); });
-    part(quad(-6.6f, 6.6f, 16, 18.2f, 0), 0x8b8f80, 2.6f, false);
-    part({f.at(-0.5f, 28), f.at(0.5f, 28), f.at(6.2f, 18), f.at(-6.2f, 18)}, 0x4b5753, 1.0f, false);
-    if (ink) {
-        for (const float at : {2.6f, 4.0f})
-            lineAbove(p, c, f.at(at * way, 1), f.at(at * way, 15), water, 1, kInk, 0.5f);
-        penWaves(p, c, k.x, water, 9 * s, k.h, 0.75f);
-    } else {
-        foam(p, c, k.x, water, 6.5f * s, 2.6f * s, true, k.h, 0x9fb5a8);
-    }
-}
-
-// Bones of a hand and wrist, reaching up.
-void boneHand(const Piece& p, Canvas& c, const Mark& k) {
-    const bool ink = inked(p);
-    const float s = k.size * (ink ? 1.0f : 1.12f), way = roll(k, 4) < 0.5f ? -1.0f : 1.0f, water = k.y;
-    const Frame f{k.x, k.y, (roll(k, 5) - 0.5f) * 0.4f, way, s};
-    constexpr std::uint32_t kBone = 0xb9bb9f;
-    if (!ink) {
-        foam(p, c, k.x, water, 3.6f * s, 1.6f * s, false, k.h, 0x9fb5a8);
-    }
-    spar(p, c, f.at(-1.3f, -1), f.at(-1.0f, 6), water, 1.3f, kBone);
-    spar(p, c, f.at(1.3f, -1), f.at(1.0f, 6), water, 1.3f, kBone);
-    const std::vector<Vec> palm{f.at(-2.3f, 6), f.at(-3.2f, 10.5f), f.at(2.9f, 11), f.at(2.2f, 6)};
-    if (ink)
-        drawn(p, c, palm, water, kPaper);
-    else
-        solid(p, c, palm, water, kBone, [&](float x, float y) {
-            const Vec at = f.from(x, y);
-            return 1.02f - 0.28f * ramp(0.2f, 0.45f, std::abs(at.x / 1.9f - std::floor(at.x / 1.9f) - 0.5f));
-        });
-    struct Finger {
-        float x, y, mx, my, ex, ey;
-    };
-    static constexpr std::array<Finger, 5> kFingers = {{{-2.7f, 10.5f, -4.6f, 14.5f, -4.0f, 18},
-                                                        {-0.9f, 11, -1.5f, 16, -0.2f, 20},
-                                                        {0.9f, 11, 1.5f, 15.8f, 2.8f, 19.2f},
-                                                        {2.6f, 10.5f, 4.4f, 14, 5.8f, 16.6f},
-                                                        {2.4f, 7, 6.0f, 8.6f, 7.4f, 11.4f}}};
-    for (const Finger& g : kFingers) {
-        spar(p, c, f.at(g.x, g.y), f.at(g.mx, g.my), water, 1.2f, kBone);
-        spar(p, c, f.at(g.mx, g.my), f.at(g.ex, g.ey), water, 1.0f, kBone);
-    }
-    if (ink)
-        penWaves(p, c, k.x, water, 6 * s, k.h, 0.75f);
-    else
-        foam(p, c, k.x, water, 3.6f * s, 1.6f * s, true, k.h, 0x9fb5a8);
-}
-
-// A dead bough, bent over the water.
-void deadBough(const Piece& p, Canvas& c, const Mark& k) {
-    const float s = k.size * (0.9f + 0.3f * roll(k, 6)), way = roll(k, 4) < 0.5f ? -1.0f : 1.0f, water = k.y;
-    const Frame f{k.x, k.y, 0, way, s};
-    constexpr std::uint32_t kWood = 0x5d5a4a;
-    if (!inked(p)) {
-        foam(p, c, k.x, water, 3.4f * s, 1.5f * s, false, k.h, 0x9fb5a8);
-    }
-    const auto limb = [&](Vec a, Vec b, Vec e, float w) {
-        spar(p, c, f.at(a.x, a.y), f.at(b.x, b.y), water, w, kWood);
-        spar(p, c, f.at(b.x, b.y), f.at(e.x, e.y), water, w * 0.65f, kWood);
-    };
-    // A bent stem, and boughs that leave it to one side and the other, each its own way.
-    const float lean = 2 + 6 * roll(k, 7), high = 13 + 7 * roll(k, 8);
-    const Vec knee{-1.5f - 2 * roll(k, 9), high * 0.45f}, top{lean, high};
-    for (int i = 0; i < 4; ++i) {
-        const float t = 0.1f + 0.28f * static_cast<float>(i), side = i & 1 ? 1.0f : -1.0f;
-        const Vec from{knee.x + (top.x - knee.x) * t, knee.y + (top.y - knee.y) * t};
-        const float len = (5 + 5 * roll(k, 10 + i)) * (1.15f - 0.5f * t), rise = 0.1f + 0.8f * roll(k, 20 + i);
-        const Vec mid{from.x + side * len * 0.8f, from.y + len * rise};
-        limb(from, mid, {mid.x + side * len * 0.35f * roll(k, 30 + i), mid.y + len * 0.7f}, 1.2f);
-        if (roll(k, 40 + i) < 0.6f)
-            limb(mid, {mid.x + side * len * 0.4f, mid.y + 0.5f}, {mid.x + side * len * 0.7f, mid.y + len * 0.3f}, 0.8f);
-    }
-    limb({0, -1}, knee, top, 2.3f);
-    if (inked(p)) {
-        lineAbove(p, c, f.at(2, -1), f.at(knee.x + 2, knee.y), water, 1.25f, kInk, 0.9f);
-        penWaves(p, c, k.x, water, 7 * s, k.h, 0.75f);
-    } else {
-        foam(p, c, k.x, water, 3.4f * s, 1.5f * s, true, k.h, 0x9fb5a8);
-    }
-}
-
+// Seldom, far below: a house of a drowned town, or someone standing there.
 void cursedSeaMark(const Piece& p, Canvas& c, const Mark& k) {
-    const float kind = roll(k, 0);
-    if (leads(p, k, kCursedSea, 25) && (!leads(p, k, kCursedSea, 36) || kind > 0.84f)) mistWisp(p, c, k);
-    if (leads(p, k, kCursedSea, 50)) {
-        if (kind < 0.28f)
-            bellTower(p, c, k);
-        else if (kind < 0.44f)
-            boneHand(p, c, k);
-        else if (kind < 0.62f)
-            deadBough(p, c, k);
-        else if (kind < 0.84f)
-            drownedTown(p, c, k);
-        else
-            drownedOnes(p, c, k);
-    } else if (k.size > 0.84f && leads(p, k, kCursedSea, 36)) {
-        if (kind < 0.26f)
-            drownedTown(p, c, k);
-        else if (kind < 0.52f)
-            paleShape(p, c, k);
-        else if (kind < 0.72f)
-            drownedOnes(p, c, k);
-    }
+    if (!leads(p, k, kCursedSea, 135)) return;
+    if (roll(k, 0) < 0.6f)
+        drownedHouse(p, c, k);
+    else
+        drownedOne(p, c, k);
 }
 
 // Mist in pen: long wavering lines that roll up at an end.
@@ -1087,18 +341,28 @@ void penCurl(const Piece& p, Canvas& c, const Mark& k) {
     if (roll(k, 3) < 0.65f) curl(k.x + way * 10 * s, k.y + 8, 3.4f * s, -way, -1, (15 + 9 * roll(k, 5)) * s);
 }
 
+// A drowned house in pen: its gable and roof, the water's lines across its foot.
+void houseInk(const Piece& p, Canvas& c, const Mark& k) {
+    const Frame f{k.x, k.y, (roll(k, 5) - 0.5f) * 0.5f, roll(k, 4) < 0.5f ? -1.0f : 1.0f, k.size};
+    const auto pen = [&](Vec a, Vec b, float strong) {
+        const Vec from = f.at(a.x, a.y), to = f.at(b.x, b.y);
+        p.line(c, from.x, from.y, to.x, to.y, 1.1f, kInk, strong);
+    };
+    pen({-7, 1}, {-7, 6}, 0.5f);
+    pen({0, 1}, {0, 6}, 0.5f);
+    pen({8, 1}, {8, 6}, 0.5f);
+    pen({-7.6f, 5.4f}, {-3.5f, 12}, 0.6f);
+    pen({-3.5f, 12}, {0.6f, 5.4f}, 0.6f);
+    pen({-3.5f, 12}, {5.6f, 12}, 0.6f);
+    pen({5.6f, 12}, {9, 5.6f}, 0.6f);
+    penWaves(p, c, k.x, k.y + 1, 12 * k.size, k.h, 0.5f);
+}
+
 void cursedSeaInk(const Piece& p, Canvas& c, const Mark& k) {
-    const float kind = roll(k, 0);
-    if (leads(p, k, kCursedSea, 58)) {
-        if (kind < 0.38f)
-            bellTower(p, c, k);
-        else if (kind < 0.56f)
-            boneHand(p, c, k);
-        else
-            deadBough(p, c, k);
-    } else if (leads(p, k, kCursedSea, 38)) {
+    if (leads(p, k, kCursedSea, 135))
+        houseInk(p, c, k);
+    else if (leads(p, k, kCursedSea, 62))
         penCurl(p, c, k);
-    }
 }
 
 // ---- Glowing sea
@@ -1114,240 +378,35 @@ float driftAt(std::uint32_t seed, float x, float y) {
 
 constexpr std::uint32_t kNight = 0x1a3a55;
 
-// The painted drifts: over 0 in one, up to 1 where it's brightest. Each is a long bent ribbon lying along the current,
-// often with a branch that leaves it slowly. They get narrower until they end.
-float ribbonAt(std::uint32_t seed, float x, float y, float amount) {
-    constexpr float kWide = 118, kHigh = 86;
-    const float open = ramp(0.40f, 0.85f, amount);
-    if (open <= 0) return -1;
-    const int ix = floorOf(x / kWide), iy = floorOf(y / kHigh);
-    float glow = -1;
-    for (int j = iy - 2; j <= iy + 2; ++j)
-        for (int i = ix - 1; i <= ix + 1; ++i) {
-            const std::uint32_t h = hashOf(seed + 321, i, j);
-            const auto roll = [h](int n) { return Piece::rollOf(h, n); };
-            const float mx = (static_cast<float>(i) + 0.2f + 0.6f * roll(1)) * kWide;
-            const float my = (static_cast<float>(j) + 0.2f + 0.6f * roll(2)) * kHigh;
-            const float length = 52 + 48 * roll(3), dx = x - mx, dy = y - my;
-            if (roll(0) < 0.16f || dx * dx + dy * dy > 140 * 140) continue;
-            const float turn = (noise(seed + 322, mx / 210, my / 210) - 0.5f) * 2.2f + (roll(4) - 0.5f) * 0.9f;
-            const float cs = std::cos(turn), sn = std::sin(turn), u = (dx * cs + dy * sn) / length;
-            if (std::abs(u) >= 1) continue;
-            const float v = dy * cs - dx * sn, phase = 6.28f * roll(5), often = 2.6f + 1.6f * roll(6);
-            const float sweep = 13 + 13 * roll(7), full = 8 + 5.5f * roll(8), bow = (roll(9) - 0.5f) * 34;
-            const float line = sweep * std::sin(phase + often * u) + bow * u * u;
-            const float slope = (sweep * often * std::cos(phase + often * u) + 2 * bow * u) / length;
-            const auto lie = [&](float at, float steep, float wide) {
-                const float in = wide * open - std::abs(v - at) / std::sqrt(1 + steep * steep);
-                glow = std::max(glow, in / full);
-            };
-            // Widest off its middle, and swelling a little on the way.
-            const float peak = (roll(10) - 0.5f) * 0.7f, part = u < peak ? (u + 1) / (peak + 1) : (1 - u) / (1 - peak);
-            const float wide = full * ramp(0, 1, part) * (0.86f + 0.16f * std::sin(phase * 3 + 7 * u));
-            lie(line, slope, wide);
-            if (roll(11) < 0.3f) continue;
-            const float from = -0.35f + 0.4f * roll(12), away = (u - from) / (1 - from); // the branch
-            if (away <= 0) continue;
-            const float side = (roll(13) < 0.5f ? -1.0f : 1.0f) * (24 + 14 * roll(14));
-            const float thin = full * 0.62f * ramp(0, 0.25f, away) * ramp(1, 0.35f, away);
-            lie(line + side * away * away, slope + 2 * side * away / ((1 - from) * length), thin);
-        }
-    return glow;
+// The painted light, 0 to 1: broad soft swirls, brightest along a few lines in them.
+float glowAt(std::uint32_t seed, float x, float y) {
+    const float bx = (noise(seed + 320, x / 105, y / 85) - 0.5f) * 130,
+                by = (noise(seed + 321, x / 95, y / 105) - 0.5f) * 110;
+    const float line = std::abs(noise(seed + 322, (x + bx) / 150, (y + by) / 78) - 0.5f) * 2;
+    const float there = ramp(0.34f, 0.72f, noise(seed + 323, x / 125, y / 100));
+    return there * (0.55f * ramp(0.80f, 0.0f, line) + 0.45f * ramp(0.16f, 0.0f, line));
 }
 
 Rgb glowingSeaGround(const Spot& s) {
     Rgb water = mix(rgb(0x152f4b), rgb(0x1e4461), ramp(0.25f, 0.75f, s.broad));
-    const float glow = ribbonAt(s.seed, s.x, s.y, s.amount);
-    water = mix(water, rgb(0x23607a), 0.65f * ramp(-0.06f, 0.05f, glow));
-    water = mix(water, rgb(0x347f8c), 0.75f * ramp(0.20f, 0.32f, glow));
-    water = mix(water, rgb(0x55a3a2), 0.75f * ramp(0.48f, 0.60f, glow));
-    water = mix(water, rgb(0x93cdbd), 0.7f * ramp(0.78f, 0.90f, glow));
+    const float glow = glowAt(s.seed, s.x, s.y) * ramp(0.4f, 0.85f, s.amount);
+    water = mix(water, rgb(0x2c7a90), 0.75f * std::clamp(glow * 1.5f, 0.0f, 1.0f));
+    water = mix(water, rgb(0x7fcabc), 0.55f * ramp(0.42f, 1.0f, glow));
+    // Sparks: a point of light here and there, more of them in the drifts.
+    constexpr float kGap = 9;
+    const std::uint32_t h = hashOf(s.seed + 327, floorOf(s.x / kGap), floorOf(s.y / kGap));
+    if (unitOf(h) < (0.03f + 0.42f * glow) * ramp(0.4f, 0.8f, s.amount)) {
+        const float dx = s.x / kGap - std::floor(s.x / kGap) - 0.25f - 0.5f * unitOf(h >> 5),
+                    dy = s.y / kGap - std::floor(s.y / kGap) - 0.25f - 0.5f * unitOf(h >> 16);
+        const float far = std::sqrt(dx * dx + dy * dy) * kGap, size = 0.5f + 0.7f * unitOf(h >> 11);
+        water = mix(water, rgb(0xc9f0df), 0.75f * std::clamp(size + 0.5f - far, 0.0f, 1.0f) + 0.2f * ramp(3, 0, far));
+    }
     return mix(s.under, lit(water, 1 + s.fine * 0.03f), waterOver(s.sea));
-}
-
-// A jellyfish in pen: a dome with a frilled hem and its trailing arms.
-void jellyfishInk(const Piece& p, Canvas& c, float x, float y, float r, float lean, std::uint32_t h) {
-    const bool ink = inked(p);
-    const Frame f{x, y, lean, 1, 1};
-    if (!ink) p.oval(c, x, y - r * 0.2f, r * 2.6f, r * 2.3f, 0x4a9da0, 0.42f, true);
-    const int arms = r > 5 ? 5 : 4;
-    for (int i = 0; i < arms; ++i) {
-        const float u = (static_cast<float>(i) + 0.5f) / static_cast<float>(arms) * 2 - 1;
-        const float len = r * (1.5f + 0.9f * Piece::rollOf(h, 10 + i)), sway = Piece::rollOf(h, 20) * 6;
-        Vec last = f.at(u * r * 0.75f, 0);
-        for (int n = 1; n <= 6; ++n) {
-            const float t = static_cast<float>(n) / 6;
-            const Vec next = f.at(u * r * (0.75f - 0.15f * t) + std::sin(t * 5 + sway + u) * r * 0.22f, -len * t);
-            p.line(c, last.x, last.y, next.x, next.y, ink ? 1.1f : 1.2f, ink ? kInk : 0x7dbdb4,
-                   ink ? 0.75f : 0.6f * (1 - 0.75f * t));
-            last = next;
-        }
-    }
-    std::vector<Vec> dome;
-    for (int i = 0; i <= 10; ++i) {
-        const float t = kPi * static_cast<float>(i) / 10;
-        dome.push_back(f.at(-std::cos(t) * r, std::sin(t) * r * 0.95f));
-    }
-    for (int i = 1; i < 6; ++i) // a frilled hem
-        dome.push_back(f.at(r - 2 * r * static_cast<float>(i) / 6, i & 1 ? -r * 0.22f : r * 0.02f));
-    if (ink) {
-        drawn(p, c, dome, kNoWater, 0xe0dbba);
-        return;
-    }
-    fill(p, c, dome, kNoWater, 0.82f, [&](float px, float py, float in) {
-        const Vec at = f.from(px, py);
-        const float light = ramp(0.9f, -0.5f, (at.x * 0.7f - at.y * 0.7f + r * 0.5f) / r);
-        return mix(rgb(0x4e9b9d), rgb(0xa5d6c6), 0.25f + 0.5f * light + 0.25f * ramp(1.8f, 0.4f, in));
-    });
-}
-
-// Living lights below the surface. `turn`: which way they swim; they have no dark edge, and what is deeper in them or
-// farther down takes the water's color.
-struct Glower {
-    const Piece& p;
-    Canvas& c;
-    float x, y, r, turn;
-    std::uint32_t h;
-
-    float roll(int i) const { return Piece::rollOf(h, i); }
-    Frame frame() const { return {x, y, turn, 1, r}; }
-    static Rgb tone(float bright) { return mix(rgb(0x2f6f80), rgb(0xa9dccb), bright); }
-    void arm(const std::vector<Vec>& at, float wide, float a, float bright) const {
-        std::vector<Bend> line;
-        for (std::size_t i = 0; i < at.size(); ++i) {
-            const float t = static_cast<float>(i) / static_cast<float>(at.size() - 1);
-            const Vec v = frame().at(at[i].x, at[i].y);
-            line.push_back({v.x, v.y, wide * (1 - 0.75f * t)});
-        }
-        ribbon(p, c, line, packed(tone(bright)), a, 0.9f);
-    }
-
-    // A tall bell with a frilled hem and long trailing arms.
-    void bell() const {
-        const Frame f = frame();
-        for (int i = 0; i < 5; ++i) {
-            const float u = -0.7f + 0.35f * static_cast<float>(i), len = 1.9f + 1.4f * roll(10 + i),
-                        from = 6 * roll(20);
-            std::vector<Vec> at;
-            for (int n = 0; n <= 8; ++n) {
-                const float t = static_cast<float>(n) / 8;
-                at.push_back({u * (1 - 0.3f * t) + 0.24f * t * std::sin(t * 6 + from + u), 0.1f - len * t});
-            }
-            arm(at, i == 2 ? 1.0f : 0.65f, 0.75f, i == 2 ? 0.55f : 0.35f);
-        }
-        std::vector<Vec> dome;
-        for (int i = 0; i <= 12; ++i) {
-            const float t = kPi * static_cast<float>(i) / 12;
-            dome.push_back(f.at(-std::cos(t) * (1 - 0.08f * std::sin(t)), 1.25f * std::sin(t)));
-        }
-        for (int i = 1; i < 8; ++i) dome.push_back(f.at(1 - 0.25f * static_cast<float>(i), i & 1 ? -0.2f : 0.04f));
-        sunk(p, c, dome, 0.92f, 0.6f, 0, [&](float px, float py, float in) {
-            const Vec at = f.from(px, py);
-            const float seam = std::abs(std::sin(at.x / std::max(0.3f, 1.05f - at.y * 0.5f) * 6.5f));
-            const float core = ramp(0.55f, 0.3f, std::hypot(at.x, (at.y - 0.45f) * 1.2f));
-            return tone(0.28f + 0.30f * ramp(0.4f, -0.8f, at.x - at.y * 0.8f) + 0.35f * ramp(1.6f, 0.5f, in) +
-                        0.32f * core - 0.10f * seam);
-        });
-    }
-
-    // A flat saucer seen a little from above, a clover of light in it and a few broad arms trailing below.
-    void saucer() const {
-        const Frame f = frame();
-        const float drift = (roll(23) - 0.5f) * 1.2f;
-        for (int i = 0; i < 4; ++i) {
-            const float u = -0.45f + 0.3f * static_cast<float>(i);
-            std::vector<Vec> at;
-            for (int n = 0; n <= 7; ++n) {
-                const float t = static_cast<float>(n) / 7, len = 1.15f + 0.5f * roll(30 + i);
-                at.push_back({u + drift * t * t + 0.12f * std::sin(t * 7 + 5 * roll(24) + u), -0.45f - len * t});
-            }
-            arm(at, 1.3f, 0.75f, 0.42f);
-        }
-        std::vector<Vec> disc;
-        for (int i = 0; i < 20; ++i) {
-            const float t = 2 * kPi * static_cast<float>(i) / 20, far = i & 1 ? 0.96f : 1.03f;
-            disc.push_back(f.at(std::cos(t) * far, std::sin(t) * far * 0.64f));
-        }
-        sunk(p, c, disc, 0.9f, 0.6f, 0, [&](float px, float py, float in) {
-            const Vec at = f.from(px, py);
-            const float d = std::hypot(at.x, at.y / 0.64f), t = std::atan2(at.y / 0.64f, at.x);
-            const float leaf = 0.28f + 0.26f * std::abs(std::cos(2 * t));
-            return tone(0.22f + 0.40f * ramp(1.5f, 0.5f, in) + 0.45f * ramp(0.13f, 0.05f, std::abs(d - leaf)) -
-                        0.1f * at.x);
-        });
-    }
-
-    // A ray, dark in the middle, light along its wings and in rows of spots.
-    void ray() const {
-        const Frame f = frame();
-        arm({{0, -0.7f}, {0.10f, -1.4f}, {-0.05f, -2.3f}}, 0.8f, 0.85f, 0.4f);
-        std::vector<Vec> body;
-        body.reserve(17);
-        constexpr std::array<Vec, 9> kHalf = {{{0, 0.72f},
-                                               {0.17f, 0.76f},
-                                               {0.24f, 1.02f},
-                                               {0.34f, 0.70f},
-                                               {0.95f, 0.36f},
-                                               {1.62f, -0.34f},
-                                               {0.98f, -0.20f},
-                                               {0.42f, -0.46f},
-                                               {0.12f, -0.85f}}};
-        const float beat = 0.75f + 0.25f * roll(21); // one wing is nearer than the other
-        for (const Vec& v : kHalf) body.push_back(f.at(v.x, v.y));
-        for (std::size_t i = kHalf.size(); i-- > 1;) body.push_back(f.at(-kHalf[i].x * beat, kHalf[i].y));
-        sunk(p, c, body, 0.92f, 0.6f, 0, [&](float px, float py, float in) {
-            const Vec at = f.from(px, py);
-            const float su = std::abs(at.x) * 3.6f + 0.2f,
-                        dot = std::hypot(su - std::floor(su) - 0.5f, (at.y + at.x * at.x * 0.35f - 0.12f) * 3.2f);
-            return tone(0.10f + 0.75f * ramp(1.8f, 0.5f, in) + 0.6f * ramp(0.34f, 0.16f, dot) - 0.08f * at.x);
-        });
-    }
-
-    // Small fish going one way, most of them in the middle of the shoal.
-    void shoal() const {
-        const float way = roll(22) < 0.5f ? -1.0f : 1.0f;
-        constexpr int kFish = 11;
-        for (int i = 0; i < kFish; ++i) {
-            const float u = ((static_cast<float>(i) + roll(60 + i)) / kFish - 0.5f) * 5.2f,
-                        v = (roll(100 + i) - 0.5f) * 3.0f * (1.1f - std::abs(u) * 0.28f);
-            const float fx = x + u * r, fy = y - v * r + 0.10f * u * u * r, len = r * (0.52f + 0.24f * roll(120 + i));
-            const Frame f{fx, fy, turn - 0.2f * u * way + 0.3f * (roll(140 + i) - 0.5f), way, len};
-            const std::vector<Vec> fish{f.at(1, 0),      f.at(0.35f, 0.36f),  f.at(-0.55f, 0.1f),  f.at(-1.1f, 0.42f),
-                                        f.at(-0.95f, 0), f.at(-1.1f, -0.42f), f.at(-0.55f, -0.1f), f.at(0.35f, -0.36f)};
-            const float bright = 0.35f + 0.55f * roll(160 + i);
-            sunk(p, c, fish, 0.9f, 0.6f, 0, [&](float, float, float) { return tone(bright); });
-        }
-    }
-};
-
-void glowingSeaMark(const Piece& p, Canvas& c, const Mark& k) {
-    const float kind = roll(k, 0), a = roll(k, 1), way = roll(k, 4) < 0.5f ? -1.0f : 1.0f,
-                lean = (roll(k, 5) - 0.5f) * 0.9f;
-    const auto one = [&](float dx, float dy, float r, float turn, int salt) {
-        return Glower{p, c, k.x + way * dx, k.y + dy, r * k.size, turn, hashOf(k.h, salt, 3)};
-    };
-    if (leads(p, k, kGlowingSea, 54)) {
-        if (kind < 0.42f) { // a few bells of all sizes
-            one(14, -12, 4.0f, lean + 0.2f, 1).bell();
-            if (a > 0.4f) one(-12, -5, 3.0f, lean - 0.25f, 2).bell();
-            one(0, 0, 7 + 2 * a, lean, 3).bell();
-        } else if (kind < 0.72f) {
-            one(13, 7, 4.5f, lean * 0.5f, 1).saucer();
-            one(0, 0, 8 + 2.5f * a, lean * 0.5f, 2).saucer();
-        } else {
-            one(0, 0, 10 + 3 * a, lean * 2.2f, 1).ray();
-        }
-    } else if (k.size > 0.84f && leads(p, k, kGlowingSea, 34)) {
-        if (kind < 0.55f)
-            one(0, 0, 6.5f, lean * 0.6f, 1).shoal();
-        else if (kind < 0.8f)
-            one(0, 0, 4.5f + a, lean, 1).bell();
-    }
 }
 
 // The drifts in dots, close together where they shine most.
 float glowingSeaTexture(std::uint32_t seed, float x, float y) {
-    const float glow = 0.6f * driftAt(seed, x, y) + 0.25f;
+    const float glow = 0.6f * driftAt(seed, x, y) + 0.12f;
     if (glow <= 0.05f) return 0;
     // One dot in each cell of a grid that is turned and bent, so that no rows show.
     constexpr float kGap = 4.4f;
@@ -1362,18 +421,12 @@ float glowingSeaTexture(std::uint32_t seed, float x, float y) {
 }
 
 void glowingSeaInk(const Piece& p, Canvas& c, const Mark& k) {
-    const float s = k.size;
-    if (leads(p, k, kGlowingSea, 62)) {
-        jellyfishInk(p, c, k.x, k.y, (5.4f + 1.6f * roll(k, 1)) * s, (roll(k, 5) - 0.5f) * 0.7f, k.h);
-        if (roll(k, 2) < 0.6f)
-            jellyfishInk(p, c, k.x + 14 * s, k.y - 8 * s, 3.6f * s, (roll(k, 6) - 0.5f) * 0.8f, k.h + 1);
-    } else if (leads(p, k, kGlowingSea, 34) && roll(k, 0) < 0.7f) { // a point of light
-        const float r = (2.6f + 1.6f * roll(k, 1)) * s;
-        for (int i = 0; i < 8; ++i) {
-            const float turn = kPi * static_cast<float>(i) / 4, far = i & 1 ? r * 0.7f : r * 1.25f;
-            p.line(c, k.x + std::cos(turn) * r * 0.45f, k.y + std::sin(turn) * r * 0.45f, k.x + std::cos(turn) * far,
-                   k.y + std::sin(turn) * far, 1.0f, kInk, 0.65f);
-        }
+    if (!leads(p, k, kGlowingSea, 46)) return; // a point of light
+    const float r = (2.6f + 1.6f * roll(k, 1)) * k.size;
+    for (int i = 0; i < 8; ++i) {
+        const float turn = kPi * static_cast<float>(i) / 4, far = i & 1 ? r * 0.7f : r * 1.25f;
+        p.line(c, k.x + std::cos(turn) * r * 0.45f, k.y + std::sin(turn) * r * 0.45f, k.x + std::cos(turn) * far,
+               k.y + std::sin(turn) * far, 1.0f, kInk, 0.65f);
     }
 }
 
@@ -1704,18 +757,6 @@ void boilingSeaInk(const Piece& p, Canvas& c, const Mark& k) {
 
 } // namespace
 
-const Art kShipGraveyard = [] {
-    Art a;
-    a.ground = shipGraveyardGround;
-    a.border = seaBorder;
-    a.mark = shipGraveyardMark;
-    a.spacing = {25.0f, 0.8f};
-    a.tint = 0x93a698;
-    a.ink = shipGraveyardInk;
-    a.inkSpacing = {28.0f, 0.85f};
-    a.room = 20;
-    return a;
-}();
 const Art kCursedSea = [] {
     Art a;
     a.ground = cursedSeaGround;
@@ -1732,8 +773,6 @@ const Art kGlowingSea = [] {
     Art a;
     a.ground = glowingSeaGround;
     a.border = seaBorder;
-    a.mark = glowingSeaMark;
-    a.spacing = {24.0f, 0.8f};
     a.tint = 0xb2c8bf;
     a.texture = glowingSeaTexture;
     a.ink = glowingSeaInk;

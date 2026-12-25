@@ -51,13 +51,11 @@ enum class Ground {
     RockyShoals,
     PackIce,
     StormySea,
-    Whirlpools,
-    ShipGraveyard,
     CursedSea,
     GlowingSea,
     BoilingSea
 };
-inline constexpr int kGroundCount = 42;
+inline constexpr int kGroundCount = 40;
 struct GroundInfo {
     const char* key; // in the file
     const char* name;

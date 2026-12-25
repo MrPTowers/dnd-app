@@ -737,28 +737,71 @@ void packIceInk(const Piece& p, Canvas& c, const Mark& k) {
     });
 }
 
-// Whether there is only this terrain far around a place, so that lesser things have room beside the large ones.
-bool wideAround(const Piece& p, Ground ground, float x, float y) {
-    for (int i = 0; i < 8; ++i) {
-        const float turn = kTurn * static_cast<float>(i) / 8;
-        if (p.amountAt(ground, x + 34 * std::cos(turn), y + 34 * std::sin(turn)) < 0.75f) return false;
-    }
-    return true;
-}
-
 // ---- Stormy sea
-constexpr Kinds<4> kWaves = {{{48, 21, 37, 1}, {38, 11, 22, 4}, {34, 7, 13, 8}, {40, 10, 14, 1}}};
-constexpr Kinds<2> kInkWaves = {{{58, 16, 21, 9}, {34, 9, 12, 8}}};
+constexpr Kinds<1> kBolts = {{{74, 15, 15, 10}}};
+constexpr Kinds<2> kInkWaves = {{{74, 16, 21, 16}, {52, 9, 12, 12}}};
 constexpr std::uint32_t kWaveSalt = 360;
 
+// The storm turns around eyes that lie far apart: a place is turned about the nearest one, more the closer it is, so
+// that whatever is drawn there winds into it. `out`: 0 in the eye, 1 where the turning ends.
+struct Swirl {
+    float x, y, out;
+};
+Swirl swirlAt(std::uint32_t seed, float x, float y) {
+    constexpr float kWide = 330, kHigh = 270, kReach = 128, kLow = 0.82f; // `kLow`: seen a little from above
+    const int row = floorOf(y / kHigh);
+    float near = 1e9f, ex = 0, ey = 0;
+    for (int j = row - 1; j <= row + 1; ++j) {
+        const float shift = j & 1 ? 0.5f : 0.0f;
+        const int col = floorOf(x / kWide - shift);
+        for (int i = col - 1; i <= col + 1; ++i) {
+            const std::uint32_t h = hashOf(seed + 371, i, j);
+            const float cx = (static_cast<float>(i) + shift + 0.44f + 0.12f * unitOf(h)) * kWide,
+                        cy = (static_cast<float>(j) + 0.44f + 0.12f * unitOf(h >> 16)) * kHigh;
+            const float dx = x - cx, dy = (y - cy) / kLow, d = dx * dx + dy * dy;
+            if (d >= near) continue;
+            near = d;
+            ex = cx;
+            ey = cy;
+        }
+    }
+    const float out = std::sqrt(near) / kReach;
+    if (out >= 1) return {x, y, 1};
+    const float turn = 6.4f * (1 - out) * (1 - out), cs = std::cos(turn), sn = std::sin(turn);
+    const float dx = x - ex, dy = (y - ey) / kLow;
+    return {ex + dx * cs - dy * sn, ey + (dx * sn + dy * cs) * kLow, out};
+}
+
+// How thick the clouds are: over 0 in one. Long banks that the turning draws out into arms, with a clear eye; torn
+// along the wind, and thin at their edges.
+float cloudAt(std::uint32_t seed, float x, float y, float amount) {
+    const Swirl q = swirlAt(seed, x, y);
+    const float banks = turned(seed + 372, q.x, q.y, 88, 50) * 0.62f + turned(seed + 373, q.x, q.y, 44, 17) * 0.26f +
+                        turned(seed + 375, q.x, q.y, 26, 8) * 0.12f;
+    return banks - 0.53f + 0.10f * ramp(1, 0.35f, q.out) - 0.7f * ramp(0.20f, 0.07f, q.out) -
+           0.45f * ramp(0.85f, 0.4f, amount);
+}
+
 Rgb stormySeaGround(const Spot& s) {
-    const float x = s.x, y = s.y;
-    // Heavy swells, one side in the light: the same noise a little further on tells which side it is.
-    const float sway = fbm(s.seed + 370, x / 130, y / 110) * 90;
-    const float u = (x + sway * 0.5f) / 120, v = (y + x * 0.2f + sway) / 24;
-    const float swell = noise(s.seed + 374, u, v), side = swell - noise(s.seed + 374, u + 0.02f, v + 0.24f);
-    const Rgb water = mix(rgb(0x1d3a4b), rgb(0x2c5265), ramp(0.15f, 0.85f, s.broad * 0.5f + swell * 0.5f));
-    return mix(s.under, lit(water, 1 + side * 0.5f + s.fine * 0.03f), ledges(s.sea));
+    // Heavy swells, one side in the light, all driven the way the storm turns.
+    const Swirl q = swirlAt(s.seed, s.x, s.y);
+    const float u = q.x / 95, v = (q.y + q.x * 0.2f) / 19;
+    const float swell = noise(s.seed + 374, u, v), side = swell - noise(s.seed + 374, u + 0.02f, v + 0.26f);
+    Rgb water =
+        lit(mix(rgb(0x1b3a4b), rgb(0x2f5a6c), ramp(0.15f, 0.85f, s.broad * 0.4f + swell * 0.6f)), 1 + side * 0.6f);
+    // Foam torn into long streaks along the crests.
+    const float torn = std::abs(noise(s.seed + 376, q.x / 52, q.y / 7.5f) - 0.5f);
+    water = mix(water, rgb(0xb4cdd2),
+                0.62f * ramp(0.075f, 0.015f, torn) * ramp(0.45f, 0.75f, swell) * ramp(0.35f, 0.7f, s.amount));
+    // The clouds' shade falls to the lower right.
+    water = lit(water, 1 - 0.38f * ramp(-0.06f, 0.10f, cloudAt(s.seed, s.x - 8, s.y - 11, s.amount)));
+    const float cloud = cloudAt(s.seed, s.x, s.y, s.amount);
+    if (cloud > -0.05f) {
+        const float light = 0.34f + 1.5f * (cloud - cloudAt(s.seed, s.x - 8, s.y - 10, s.amount)) + 1.5f * cloud;
+        const Rgb tone = mix(rgb(0x3b4c59), rgb(0xa9b8c0), std::clamp(light, 0.0f, 1.0f));
+        water = mix(water, tone, 0.9f * ramp(-0.05f, 0.10f, cloud));
+    }
+    return mix(s.under, lit(water, 1 + s.fine * 0.03f), ledges(s.sea));
 }
 
 // A wave's outline on a scale of 1: up its long back, over the crest, down the curl and in under it to its foot.
@@ -780,106 +823,87 @@ Wave waveOf(const Thing& t, float W, float H) {
     return w;
 }
 
-// A breaker: the wave drives to the right and curls over, its back lit green water drawn up toward the crest, foam on
-// its lip and at its foot. `W`: half its length, `H`: its height.
-void breaker(const Piece& p, Canvas& c, const Thing& t, float W, float H) {
-    const Wave w = waveOf(t, W, H);
-    Line all = w.back;
-    all.insert(all.end(), w.curl.begin() + 1, w.curl.end());
-    all.insert(all.end(), w.front.begin() + 1, w.front.end());
-    // The trough before it and its shade on the water.
-    p.oval(c, t.x + W * 0.3f, t.y + 1.5f, W * 1.15f, H * 0.34f + 1.5f, 0x0d2430, 0.75f, true);
-    const Box b = boxOf(all, 2);
-    // The hollow under the curl.
-    const Vec lip = w.curl.back();
-    p.oval(c, lip.x - W * 0.12f, t.y - H * 0.34f, W * 0.24f, H * 0.36f, 0x102c39, 0.85f, true);
-    const auto body = [&](std::uint32_t color, float grown, float strong, const auto& light) {
-        p.shaded(c, b.x0, b.y0, b.x1, b.y1, color, [&](float x, float y) {
-            const float in = insideOf(all, x, y) + grown;
-            if (in <= -0.5f) return std::pair{0.0f, 1.0f};
-            const float up = (t.y - y) / H; // its foot is lost in the sea
-            return std::pair{strong * std::min(1.0f, in + 0.5f) * ramp(-0.02f, 0.30f, up), light(x, y, in, up)};
-        });
-    };
-    body(0x112c3a, 0.9f, 0.85f, [](float, float, float, float) { return 1.0f; });
-    body(0x3f7f8a, 0, 1, [&](float x, float, float, float up) {
-        // Streaks run up the back and over with the curl; toward the lip the light comes through the water.
-        const float u = (x - t.x) / W,
-                    drawn = noise(t.h + 4, (u * 0.6f + up * 1.5f) * H / 2.6f, (u - up * 0.4f) * 1.6f);
-        return 0.62f + 0.62f * ramp(0.1f, 1.0f, up) + 0.36f * (drawn - 0.5f) - 0.22f * ramp(-0.2f, -0.9f, u);
-    });
-    // Lines that follow its back.
-    for (int i = 1; i <= (W > 13 ? 2 : 1); ++i) {
-        const float in = 0.2f * static_cast<float>(i);
-        Line at;
-        for (std::size_t n = 5; n + 2 * static_cast<std::size_t>(i) < w.back.size(); ++n)
-            at.push_back({w.back[n].x + W * in * 0.9f, w.back[n].y + H * in * 0.4f});
-        stroke(p, c, at, 1.3f, 0x8fc4c0, 0.55f, true);
-    }
-    // Foam: along the upper back and over the lip, thick and uneven there, falling from it in drops.
-    Line crest(w.back.end() - std::min<std::ptrdiff_t>(9, static_cast<std::ptrdiff_t>(w.back.size())), w.back.end());
-    stroke(p, c, crest, 1.5f, 0xe6f0ee, 0.9f, true);
-    const float thick = 0.8f + H * 0.058f;
-    for (std::size_t n = 0; n < w.curl.size(); ++n) {
-        const float size = thick * (0.75f + 0.6f * t.roll(30 + static_cast<int>(n)));
-        p.oval(c, w.curl[n].x - 0.3f * size, w.curl[n].y + 0.35f * size, size, size * 0.85f, 0xe6f0ee, 0.95f);
-    }
-    for (int i = 0; i < (W > 11 ? 4 : 2); ++i) {
-        const float far = t.roll(50 + i), size = 0.6f + 0.6f * t.roll(54 + i);
-        p.oval(c, lip.x + W * (0.02f + 0.2f * far), lip.y + H * (0.1f + 0.14f * static_cast<float>(i)), size, size,
-               0xe6f0ee, 0.85f);
-    }
-    // And at its foot, torn, trailing off behind it.
-    p.shape(c, t.x - W * 1.1f, t.y - 3, t.x + W * 1.2f, t.y + 3.5f, 0xd3e3e4, [&](float x, float y) {
-        const float u = (x - t.x) / W, mid = t.y + 0.4f + 0.9f * std::sin(u * 5 + t.roll(60) * 6);
-        const float wide = 2.6f * (noise(t.h + 8, x / 3.8f, 2) - 0.32f) * ramp(1.2f, 0.7f, std::abs(u - 0.1f));
-        return 0.8f * std::clamp(wide + 0.4f - std::abs(y - mid), 0.0f, 1.0f) * std::clamp(wide, 0.0f, 1.0f);
-    });
-}
-
-// Foam drawn out by the wind: two or three thin long lines, side by side.
-void windStreaks(const Piece& p, Canvas& c, const Thing& t) {
-    const int lines = 1 + static_cast<int>(t.roll(1) * 2.6f);
-    for (int i = 0; i < lines; ++i) {
-        const float half = 13 + 20 * t.roll(2 + i), x = t.x + 8 * (t.roll(6 + i) - 0.5f);
-        const float y = t.y + 3.4f * static_cast<float>(i) + 2 * t.roll(10 + i), bend = 2.4f * (t.roll(14 + i) - 0.5f);
-        stroke(p, c, smooth({{x - half, y - half * 0.03f}, {x - half * 0.2f, y + bend}, {x + half, y + half * 0.04f}}),
-               0.9f, 0x9db9c1, 0.55f - 0.12f * static_cast<float>(i), true);
-    }
-}
-
+// A place that has its thing only with enough of its sea around and clear of the coast.
 bool waveHere(const Piece& p, const Thing& t, float amount) {
     return amount >= 0.45f + 0.12f * t.roll(80) && -p.coastAt(t.x, t.y) > 6 + t.r;
 }
 
+// A bolt's way down, from (x, y): crooked, its foot to one side. `high`: its height.
+Line boltOf(const Thing& t, float x, float y, float high) {
+    const float way = t.roll(1) < 0.5f ? -1.0f : 1.0f;
+    return {{x, y},
+            {x + way * high * 0.16f, y + high * 0.30f},
+            {x - way * high * 0.05f, y + high * 0.40f},
+            {x + way * high * 0.20f, y + high * 0.72f},
+            {x + way * high * 0.06f, y + high * 0.78f},
+            {x + way * high * 0.24f, y + high}};
+}
+
+// Lightning: the cloud lit up from inside, and the bolt that leaves it.
 void stormySeaMark(const Piece& p, Canvas& c, const Mark& k) {
-    const std::uint32_t salt = p.m_.seed + kWaveSalt;
-    lone(p, k, kWaves, salt, 1, 0.55f, [&](const Thing& t, float amount) {
-        if (wideAround(p, k.ground, t.x, t.y)) return; // lesser ones fill the gap
-        const float r = std::min(t.r, 20 + 9 * ramp(0.45f, 0.85f, amount));
-        if (t.roll(20) < 0.7f && amount > 0.6f) { // a lesser one behind it or before it
-            const float side = t.roll(21) < 0.5f ? -1.0f : 1.0f, dx = r * (t.roll(22) - 0.5f);
-            const float small = r * (0.3f + 0.12f * t.roll(24));
-            breaker(p, c, {t.x + dx, t.y + side * (18 + 5 * t.roll(23)), small, 1, hashOf(t.h, 1, 361)}, small,
-                    small * 0.75f);
-        }
-        breaker(p, c, t, r * 0.88f, r * 0.66f);
-    });
-    eachThing(p, k, kWaves, salt, [&](const Thing& t) {
-        const float amount = p.amountAt(k.ground, t.x, t.y);
-        if (!waveHere(p, t, amount) || (t.kind > 0 && !wideAround(p, k.ground, t.x, t.y))) return;
-        if (t.kind == 3) {
-            windStreaks(p, c, t);
+    eachThing(p, k, kBolts, p.m_.seed + kWaveSalt, [&](const Thing& t) {
+        // Only from the lower edge of a cloud, so that it strikes the open water.
+        const float amount = p.amountAt(k.ground, t.x, t.y), high = 30 + 10 * t.roll(3);
+        if (amount < 0.75f || cloudAt(p.m_.seed, t.x, t.y - 6, amount) < 0.05f ||
+            cloudAt(p.m_.seed, t.x + (t.roll(1) < 0.5f ? -5.0f : 5.0f), t.y + high * 0.8f, amount) > -0.02f)
             return;
-        }
-        const float r = t.r * (0.65f + 0.35f * ramp(0.45f, 0.9f, amount));
-        const float half = r * (t.kind == 2 ? 1.0f : 0.78f + 0.2f * t.roll(11));
-        breaker(p, c, t, half, half * (0.66f + 0.2f * t.roll(12)));
+        p.oval(c, t.x, t.y - 8, 34, 19, 0xe2e4ff, 0.75f, true);
+        const Line bolt = boltOf(t, t.x, t.y - 5, high);
+        stroke(p, c, bolt, 5.0f, 0xb9b8f0, 0.28f);
+        stroke(p, c, bolt, 1.7f, 0xfffbe6, 1.0f);
+        const Vec from = bolt[3];
+        stroke(p, c, {from, {from.x - 5, from.y + 4}, {from.x - 4, from.y + 8}}, 1.0f, 0xfffbe6, 0.85f);
     });
+}
+
+// A thundercloud in pen: round heads on a flat foot, a bolt and slanting rain below.
+void thunderInk(const Piece& p, Canvas& c, const Thing& t, float r) {
+    const float y = t.y - r * 0.2f;
+    const std::array<Vec, 5> heads = {
+        {{-0.72f, 0.0f}, {-0.35f, -0.30f}, {0.12f, -0.42f}, {0.52f, -0.20f}, {0.80f, 0.02f}}};
+    constexpr std::array<float, 5> kRound = {0.27f, 0.33f, 0.37f, 0.31f, 0.24f};
+    for (std::size_t i = 0; i < heads.size(); ++i)
+        p.oval(c, t.x + heads[i].x * r, y + heads[i].y * r, kRound[i] * r + 1.2f, kRound[i] * r + 1.2f, kInk, 0.95f);
+    for (std::size_t i = 0; i < heads.size(); ++i)
+        p.oval(c, t.x + heads[i].x * r, y + heads[i].y * r, kRound[i] * r, kRound[i] * r, 0xd5d6bf, 1);
+    for (int i = 0; i < 3; ++i) { // a fold in its heads
+        const Vec at = heads[static_cast<std::size_t>(i) + 1];
+        const float x = t.x + at.x * r, up = y + at.y * r, size = kRound[static_cast<std::size_t>(i) + 1] * r;
+        stroke(p, c,
+               {{x + size * 0.1f, up + size * 0.55f},
+                {x + size * 0.6f, up + size * 0.35f},
+                {x + size * 0.75f, up - size * 0.15f}},
+               1.0f, kInk, 0.55f);
+    }
+    const Line bolt = boltOf(t, t.x, y + r * 0.35f, r * 0.95f);
+    stroke(p, c, bolt, 1.3f, kInk, 0.95f);
+    for (int i = 0; i < 4; ++i) {
+        const float x = t.x + r * (-0.75f + 0.5f * static_cast<float>(i) + (i > 1 ? 0.12f : 0.0f)),
+                    low = y + r * (0.45f + 0.12f * t.roll(10 + i));
+        p.line(c, x, low, x - r * 0.12f, low + r * 0.38f, 1.0f, kInk, 0.5f);
+    }
+}
+
+// The wind in pen: broken lines that run with the storm and wind into its eyes.
+float stormySeaTexture(std::uint32_t seed, float x, float y) {
+    const Swirl q = swirlAt(seed, x, y);
+    const auto field = [&](float px, float py) {
+        const Swirl s = swirlAt(seed, px, py);
+        return (s.y + 14 * noise(seed + 377, s.x / 60, s.y / 40)) / 13;
+    };
+    const float here = field(x, y), steep = std::hypot(field(x + 0.5f, y) - here, field(x, y + 0.5f) - here) * 2;
+    const float row = std::floor(here), off = std::abs(here - row - 0.5f) / std::max(0.02f, steep);
+    const float shown =
+        ramp(0.52f, 0.62f, noise(seed + 378 + static_cast<std::uint32_t>(static_cast<int>(row) & 255), q.x / 46, 0.5f));
+    return 0.55f * shown * std::clamp(1.1f - off, 0.0f, 1.0f) * ramp(0.06f, 0.14f, q.out);
 }
 
 void stormySeaInk(const Piece& p, Canvas& c, const Mark& k) {
     const auto draw = [&](const Thing& t, float amount) {
+        if (t.kind == 0 && t.roll(70) < 0.30f) {
+            thunderInk(p, c, t, t.r * (0.7f + 0.3f * ramp(0.45f, 0.9f, amount)));
+            return;
+        }
         const float W = t.r * (0.7f + 0.3f * ramp(0.45f, 0.9f, amount)), H = W * 0.8f;
         const Wave w = waveOf(t, W, H);
         Line all = w.back;
@@ -907,220 +931,6 @@ void stormySeaInk(const Piece& p, Canvas& c, const Mark& k) {
     eachThing(p, k, kInkWaves, salt, [&](const Thing& t) {
         const float amount = p.amountAt(k.ground, t.x, t.y);
         if (waveHere(p, t, amount)) draw(t, amount);
-    });
-}
-
-// ---- Whirlpools
-constexpr Kinds<4> kWhirls = {{{64, 35, 38, 14}, {40, 17, 25, 9}, {28, 9, 13, 9}, {24, 7, 9, 2}}};
-constexpr Kinds<3> kInkWhirls = {{{70, 25, 33, 18}, {46, 14, 20, 16}, {30, 7, 9, 9}}};
-constexpr std::uint32_t kWhirlSalt = 390;
-
-Rgb whirlpoolsGround(const Spot& s) {
-    // Dark green water; the currents and the whirls are drawn on it.
-    const Rgb water = mix(rgb(0x174a5e), rgb(0x1f5a6c), ramp(0.25f, 0.75f, s.broad));
-    return mix(s.under, lit(water, 1 + s.fine * 0.03f), ledges(s.sea));
-}
-
-struct Whirl {
-    float x, y, r;
-    std::uint32_t h;
-};
-constexpr float kFlat = 0.6f; // a whirl's height by its width
-
-// Which way a whirl turns.
-float wayOf(std::uint32_t h) { return Piece::rollOf(h, 1) < 0.75f ? 1.0f : -1.0f; }
-
-// A hole in the water, seen a little from above: broad bands of lighter and darker water wind down into it.
-void whirl(const Piece& p, Canvas& c, const Whirl& w) {
-    const auto roll = [&](int n) { return Piece::rollOf(w.h, n); };
-    const float ry = w.r * kFlat, x0 = w.x - w.r - 1, x1 = w.x + w.r + 1, y0 = w.y - ry - 1, y1 = w.y + ry + 1;
-    const int arms = w.r < 15 ? 2 : roll(4) < 0.55f || w.r < 26 ? 3 : 4;
-    const float way = wayOf(w.h), from = roll(3) * static_cast<float>(arms);
-    const float twist = (w.r < 15 ? 1.7f : 2.1f) + 0.9f * roll(2), sink = 0.15f + 0.07f * roll(5);
-    struct At {
-        float out, sn, band, edge; // 1 at its rim, 0 in the middle; toward the viewer; where in its band; pixels inside
-        int arm;
-    };
-    const auto place = [&](float x, float y) {
-        // Its deeper rings lie lower in the picture, so that more is seen of the far wall than of the near one.
-        const float dx = (x - w.x) / w.r, up = (y - w.y) / ry;
-        float out = std::hypot(dx, up), dy = up;
-        for (int i = 0; i < 3; ++i) {
-            dy = up - sink * std::max(0.0f, 1 - out);
-            out = std::hypot(dx, dy);
-        }
-        const float turn = std::atan2(dy, dx), count = static_cast<float>(arms);
-        const float wobble = 0.10f * (noise(w.h + 1, 9 + dx * 3, 9 + dy * 3) - 0.5f);
-        const float phase = count * (way * turn + twist * std::log(out + 0.03f)) / kTurn + from + wobble;
-        const int nth = floorOf(phase);
-        const float band = phase - static_cast<float>(nth);
-        // Each band ends in a tail at the rim, so the outline isn't a plain oval.
-        return At{out, dy / (out + 0.001f), band, (0.86f + 0.14f * band - out) * w.r * 0.75f,
-                  ((nth % arms) + arms) % arms};
-    };
-    // Water by how deep it lies and how it is lit, in clear steps, the darker ones over the lighter.
-    const auto shadeOf = [&](const At& a) {
-        const float deep = ramp(1.0f, 0.18f, a.out);
-        const float band = a.band < 0.5f ? 0.0f : 0.23f; // every other half of a band is the darker one
-        return 0.16f + 0.62f * deep + band + 0.20f * a.sn * ramp(0.1f, 0.5f, a.out) * ramp(1.05f, 0.7f, a.out) * 1.2f;
-    };
-    const auto water = [&](std::uint32_t color, float least) {
-        p.shape(c, x0, y0, x1, y1, color, [&](float x, float y) {
-            const At a = place(x, y);
-            if (a.edge < -0.5f) return 0.0f;
-            const float cover = ramp(-0.5f, w.r * 0.36f, a.edge); // its outer bands lose themselves in the sea
-            return least < 0 ? cover : cover * ramp(least - 0.025f, least + 0.025f, shadeOf(a));
-        });
-    };
-    water(0x28697c, -1);
-    water(0x3a8292, 0.24f);
-    water(0x24647a, 0.36f);
-    water(0x1b5067, 0.54f);
-    water(0x143c50, 0.74f);
-    water(0x0c2737, 0.90f);
-    // The funnel itself.
-    p.shape(c, x0, y0, x1, y1, 0x081c29, [&](float x, float y) {
-        const At a = place(x, y);
-        return ramp(0.19f, 0.15f, a.out + 0.02f * (a.band - 0.5f));
-    });
-    // Thin foam along the bands' edges, torn, thinner toward the middle; more of it on the far side, in the light.
-    p.shape(c, x0, y0, x1, y1, 0xe2efec, [&](float x, float y) {
-        const At a = place(x, y);
-        if (a.edge < -0.8f || a.out < 0.15f) return 0.0f;
-        const float gap = a.out * w.r * kTurn / (static_cast<float>(arms) * std::sqrt(1 + twist * twist)) *
-                          (0.72f + 0.28f * std::abs(a.sn) * kFlat); // a band's width in pixels
-        const float torn = noise(w.h + 3, a.out * 7 + static_cast<float>(a.arm) * 5, a.sn * 1.7f);
-        const auto line = [&](float at, float wide) {
-            const float off = std::abs(a.band - at);
-            return std::clamp(wide / 2 + 0.5f - std::min(off, 1 - off) * gap, 0.0f, 1.0f) * std::min(1.0f, wide);
-        };
-        const float size = std::min(1.0f, 0.55f + w.r / 70),
-                    thin = ramp(0.14f, 0.45f, a.out) * ramp(-0.5f, w.r * 0.3f, a.edge);
-        const float first = size * (0.7f + 1.5f * torn) * thin, second = size * (2.2f * torn - 0.75f) * thin;
-        return std::max(0.9f * line(0, first), 0.7f * line(0.5f, second));
-    });
-}
-
-constexpr float kWhirlsFrom = 0.85f; // the amount from which whirls lie as they come
-
-// The one of a small patch, larger where there is more of it.
-Whirl loneWhirl(const Thing& t, float amount) {
-    return {t.x, t.y, std::min(t.r, (14 + 14 * ramp(0.45f, 0.85f, amount)) * (0.9f + 0.2f * t.roll(5))), t.h};
-}
-
-// An ordinary whirl's radius where it lies, 0 for none: it has to fit into its sea.
-float whirlRadius(const Piece& p, const Mark& k, const Thing& t) {
-    if (p.amountAt(k.ground, t.x, t.y) < kWhirlsFrom) return 0;
-    float least = 1;
-    for (int i = 0; i < 4; ++i) {
-        const float dx = i == 0 ? t.r : i == 1 ? -t.r : 0, dy = i == 2 ? t.r : i == 3 ? -t.r : 0;
-        least = std::min(least, p.amountAt(k.ground, t.x + dx * 0.8f, t.y + dy * 0.6f));
-    }
-    const float r = std::min(t.r * (0.7f + 0.3f * ramp(0.4f, 0.8f, least)), -p.coastAt(t.x, t.y) - 5);
-    return r < 7 ? 0 : r;
-}
-
-// The large whirl nearest to a place; with none near it, somewhere below.
-template <std::size_t N>
-Whirl nearestWhirl(const Kinds<N>& kinds, std::uint32_t salt, const Thing& t) {
-    Whirl best{t.x, t.y + 60, 0, 0};
-    float near = 80;
-    for (std::size_t kind = 0; kind < 2; ++kind)
-        thingsNear(kinds, salt, kind, t.x, t.y, 80, [&](const Thing& o) {
-            const float far = std::hypot(o.x - t.x, (o.y - t.y) / kFlat) - o.r;
-            if (far >= near || !stands(kinds, salt, o)) return true;
-            near = far;
-            best = {o.x, o.y, o.r, o.h};
-            return true;
-        });
-    return best;
-}
-// The current at a place: a line around the nearest whirl, `length` to each side; `inward`: how fast it winds into it.
-template <std::size_t N>
-Line current(const Kinds<N>& kinds, std::uint32_t salt, const Thing& t, float length, float inward = 0) {
-    const Whirl w = nearestWhirl(kinds, salt, t);
-    const float r = std::hypot(t.x - w.x, (t.y - w.y) / kFlat), turn = std::atan2((t.y - w.y) / kFlat, t.x - w.x);
-    const float half = std::min(1.0f, length / r);
-    if (inward <= 0) return ringPart(w.x, w.y, r, r * kFlat, turn - half, turn + half);
-    Line out;
-    for (int i = 0; i <= 14; ++i) {
-        const float by = half * (static_cast<float>(i) / 7 - 1), far = r * std::exp(-wayOf(w.h) * by * inward);
-        out.push_back({w.x + std::cos(turn + by) * far, w.y + std::sin(turn + by) * far * kFlat});
-    }
-    return out;
-}
-
-// A long thin streak of the current, cut short where a whirl lies.
-void flowStreak(const Piece& p, Canvas& c, const Thing& t, std::uint32_t salt) {
-    Line at = current(kWhirls, salt, t, 36, 0.32f);
-    const auto free = [&](const Vec& q) {
-        for (std::size_t kind = 0; kind < 3; ++kind)
-            if (!thingsNear(kWhirls, salt, kind, q.x, q.y, kWhirls[kind].most + 4, [&](const Thing& o) {
-                    return std::hypot(o.x - q.x, (o.y - q.y) / kFlat) > o.r + 4 || !stands(kWhirls, salt, o);
-                }))
-                return false;
-        return std::hypot(q.x - t.x, q.y - t.y) < 36;
-    };
-    while (at.size() > 3 && !free(at.back())) at.pop_back();
-    while (at.size() > 3 && !free(at.front())) at.erase(at.begin());
-    if (at.size() < 4) return;
-    const float strong = 0.55f + 0.45f * t.roll(1);
-    stroke(p, c, moved(at, 0.3f, 2.2f), 3.0f, 0x174a5e, 0.55f * strong, true);
-    stroke(p, c, at, 2.2f, 0x4f95a2, 0.65f * strong, true);
-    if (t.roll(2) < 0.5f) stroke(p, c, moved(at, 0, -0.6f), 0.9f, 0xcfe3e2, 0.75f * strong, true);
-}
-
-void whirlpoolsMark(const Piece& p, Canvas& c, const Mark& k) {
-    constexpr float kLarge = 0.8f; // the amount from which the large ones are there
-    const std::uint32_t salt = p.m_.seed + kWhirlSalt;
-    const auto draw = [&](const Thing& t, float amount) {
-        if (wideAround(p, k.ground, t.x, t.y)) return; // lesser ones fill the gap
-        whirl(p, c, {t.x, t.y, std::min(t.r, 33 + 5 * ramp(0.45f, 0.75f, amount)), t.h});
-    };
-    lone(p, k, kWhirls, salt, 1, kLarge, draw, {62, 31, 38});
-    eachThing(p, k, kWhirls, salt, [&](const Thing& t) {
-        const float room = -p.coastAt(t.x, t.y) - 5;
-        if (p.amountAt(k.ground, t.x, t.y) < kLarge || room < 9) return;
-        if (t.kind > 0 && !wideAround(p, k.ground, t.x, t.y)) return;
-        if (t.kind < 3)
-            whirl(p, c, {t.x, t.y, std::min(t.r, room), t.h});
-        else if (room > 20 && t.roll(3) < 0.55f)
-            flowStreak(p, c, t, salt);
-    });
-}
-
-void whirlpoolsInk(const Piece& p, Canvas& c, const Mark& k) {
-    const auto pen = [&](const Whirl& w) { // arms winding in, drawn with single strokes
-        const auto roll = [&](int n) { return Piece::rollOf(w.h, n); };
-        p.oval(c, w.x, w.y, w.r * 0.8f, w.r * 0.8f * kFlat, 0xc9cfb9, 0.8f, true);
-        const int arms = w.r < 14 ? 2 : w.r < 24 ? 3 : 4;
-        const float way = roll(1) < 0.75f ? 1.0f : -1.0f, start = kTurn * roll(3);
-        for (int arm = 0; arm < arms; ++arm) {
-            const float outer = 0.84f + 0.16f * roll(10 + arm), turns = 1.15f + 0.2f * roll(20 + arm);
-            Line at;
-            constexpr int kParts = 26;
-            for (int i = 0; i <= kParts; ++i) {
-                const float f = static_cast<float>(i) / kParts, out = w.r * outer * std::pow(1 - f, 1.25f) + 0.8f;
-                const float a =
-                    start + kTurn * static_cast<float>(arm) / static_cast<float>(arms) + way * kTurn * turns * f;
-                at.push_back({w.x + std::cos(a) * out, w.y + std::sin(a) * out * kFlat});
-            }
-            stroke(p, c, at, 1.25f, kInk, 0.88f);
-        }
-        p.oval(c, w.x, w.y, 1.7f, 1.2f, kInk, 0.85f);
-    };
-    lone(p, k, kInkWhirls, p.m_.seed + kWhirlSalt + 5, 2, kWhirlsFrom,
-         [&](const Thing& t, float amount) { pen(loneWhirl(t, amount)); });
-    eachThing(p, k, kInkWhirls, p.m_.seed + kWhirlSalt + 5, [&](const Thing& t) {
-        if (t.kind < 2) {
-            const float r = whirlRadius(p, k, t);
-            if (r > 0) pen({t.x, t.y, r, t.h});
-            return;
-        }
-        if (p.amountAt(k.ground, t.x, t.y) < 0.9f || -p.coastAt(t.x, t.y) < 16) return;
-        const Line at = current(kInkWhirls, p.m_.seed + kWhirlSalt + 5, t, t.r * 1.2f + 3);
-        if (std::abs(at.back().y - at.front().y) > 0.35f * std::abs(at.back().x - at.front().x)) return; // too steep
-        stroke(p, c, at, 1.1f, kInk, 0.6f);
     });
 }
 
@@ -1157,19 +967,8 @@ const Art kStormySea = [] {
     a.mark = stormySeaMark;
     a.spacing = {kSpotGap, 1.0f};
     a.tint = 0x869a98;
+    a.texture = stormySeaTexture;
     a.ink = stormySeaInk;
-    a.inkSpacing = {kSpotGap, 1.0f};
-    a.room = 0;
-    return a;
-}();
-const Art kWhirlpools = [] {
-    Art a;
-    a.ground = whirlpoolsGround;
-    a.border = seaBorder;
-    a.mark = whirlpoolsMark;
-    a.spacing = {kSpotGap, 1.0f};
-    a.tint = 0x8fa9a3;
-    a.ink = whirlpoolsInk;
     a.inkSpacing = {kSpotGap, 1.0f};
     a.room = 0;
     return a;

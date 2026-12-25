@@ -6,11 +6,10 @@ namespace dnd::paint {
 const Art* artOf(Ground ground) {
     static constexpr int kFirst = static_cast<int>(Ground::SnowyMountains);
     static constexpr std::array<const Art*, kGroundCount - kFirst> kArt = {
-        &kSnowyMountains, &kSnowyForest,   &kAutumnForest, &kFlowerMeadow,    &kBeach,
-        &kMangrove,       &kSaltFlats,     &kSteppe,       &kEnchantedForest, &kDeadForest,
-        &kGiantMushrooms, &kCrystalFields, nullptr,        &kShallows,        &kDeepOcean,
-        &kCoralReef,      &kKelpForest,    &kRockyShoals,  &kPackIce,         &kStormySea,
-        &kWhirlpools,     &kShipGraveyard, &kCursedSea,    &kGlowingSea,      &kBoilingSea};
+        &kSnowyMountains, &kSnowyForest, &kAutumnForest,    &kFlowerMeadow, &kBeach,          &kMangrove,
+        &kSaltFlats,      &kSteppe,      &kEnchantedForest, &kDeadForest,   &kGiantMushrooms, &kCrystalFields,
+        nullptr,          &kShallows,    &kDeepOcean,       &kCoralReef,    &kKelpForest,     &kRockyShoals,
+        &kPackIce,        &kStormySea,   &kCursedSea,       &kGlowingSea,   &kBoilingSea};
     const int i = static_cast<int>(ground) - kFirst;
     return i < 0 ? nullptr : kArt[static_cast<std::size_t>(i)];
 }
