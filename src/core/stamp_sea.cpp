@@ -245,7 +245,7 @@ const std::vector<Stamp>& seaThings() {
         {"rowboat", "Rowing boat", 2, 0x96663e, rowingBoat, {false, 0, 0, 0.62f, 2}, nullptr},
         {"shipwreck", "Shipwreck", 2, 0x7d6248, shipwreck, {false, 0, 0, 1, 14}, nullptr},
         {"whirlpool", "Whirlpool", 1, 0x2f6c8c, nullptr, {}, whirlpool},
-        {"storm", "Storm", 3, 0x5b6673, nullptr, {}, storm},
+        {"storm", "Storm", 5, 0x5b6673, nullptr, {}, storm},
         {"lighthouse", "Lighthouse", 2, 0xa83a2c, lighthouse, {false, 0, 0, 1, 3}, nullptr},
         {"drowned", "Drowned town", 2, 0x9c4a30, drowned, {false, 0, 0, 1, 12}, nullptr},
     };
