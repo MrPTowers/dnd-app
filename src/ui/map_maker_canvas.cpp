@@ -20,17 +20,6 @@ namespace {
 
 constexpr float kCloses = 12; // screen pixels from the outline's start that close it
 
-// Where the map lies on the screen.
-struct View {
-    ImVec2 min; // its corner
-    float k;    // screen pixels for one of the map's
-    ImVec2 at(double x, double y) const {
-        return {min.x + static_cast<float>(x) * k, min.y + static_cast<float>(y) * k};
-    }
-    double x(float sx) const { return (sx - min.x) / k; }
-    double y(float sy) const { return (sy - min.y) / k; }
-};
-
 void takeTiles(Editor& e) {
     if (!e.live) return;
     if (IsScreenshotMode()) // the finished picture
@@ -275,22 +264,26 @@ void restyled(Editor& e) {
 
 bool undoStep(State& s) {
     Editor& e = s.ed;
-    if (e.stroke) return true;
+    if (e.stroke || e.changing) return true;
     if (!e.outline.empty()) { // the outline's last click or drag
         e.outline.resize(e.outlineSteps.back());
         e.outlineSteps.pop_back();
         return true;
     }
     if (!e.undo.canUndo()) return false;
-    changed(e, e.undo.undo(e.map.paint));
+    const std::size_t stamps = e.map.stamps.size();
+    changed(e, e.undo.undo(e.map.paint, e.map.stamps));
+    if (e.map.stamps.size() != stamps) e.chosen.clear();
     touch(e);
     return true;
 }
 
 bool redoStep(State& s) {
     Editor& e = s.ed;
-    if (e.stroke || !e.outline.empty() || !e.undo.canRedo()) return false;
-    changed(e, e.undo.redo(e.map.paint));
+    if (e.stroke || e.changing || !e.outline.empty() || !e.undo.canRedo()) return false;
+    const std::size_t stamps = e.map.stamps.size();
+    changed(e, e.undo.redo(e.map.paint, e.map.stamps));
+    if (e.map.stamps.size() != stamps) e.chosen.clear();
     touch(e);
     return true;
 }
@@ -343,6 +336,7 @@ void drawCanvas(State& s, const ImVec2& size) {
     dl->AddRectFilled(origin, end, ImGui::GetColorU32(p.surfaceSunken), Px(ds::kRadiusMd));
     dl->PushClipRect(origin, end, true);
     dl->AddImage(ImTextureRef(e.texture.id), v.min, v.at(width, height));
+    drawStamps(s, v, origin, end);
 
     const bool pressed = ImGui::IsItemClicked(ImGuiMouseButton_Left) && !space;
     const bool working = left && !panning;
@@ -363,6 +357,10 @@ void drawCanvas(State& s, const ImVec2& size) {
         else
             endStroke(e);
         if (s.tool == Tool::Outline) outlineWithMouse(s, v, hovered, pressed, working);
+        if (s.tool == Tool::Stamps)
+            stampsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+        else
+            letGo(e);
     }
     dl->PopClipRect();
 }

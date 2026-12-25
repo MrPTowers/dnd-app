@@ -1,0 +1,289 @@
+#include "core/map_stamps.h"
+
+#include "core/stamp_decoration.h"
+#include "core/world_paint_piece.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <initializer_list>
+#include <numeric>
+#include <unordered_map>
+
+namespace dnd {
+
+namespace {
+
+constexpr double kPi = 3.14159265358979;
+
+const std::vector<const std::vector<stamps::Stamp>*>& lists() {
+    static const std::vector<const std::vector<stamps::Stamp>*> all = {
+        &stamps::pieces(), &stamps::places(), &stamps::seaThings(), &stamps::nature(), &stamps::decoration()};
+    return all;
+}
+
+bool oneOf(const std::string& id, std::initializer_list<const char*> ids) {
+    return std::any_of(ids.begin(), ids.end(), [&](const char* i) { return id == i; });
+}
+
+} // namespace
+
+bool MapStamp::operator==(const MapStamp& o) const {
+    return id == o.id && variant == o.variant && x == o.x && y == o.y && size == o.size && turn == o.turn &&
+           flip == o.flip && color == o.color && layer == o.layer && ownColors == o.ownColors && wide == o.wide &&
+           tall == o.tall;
+}
+
+const stamps::Stamp* findStamp(const std::string& id) {
+    static const auto known = [] {
+        std::unordered_map<std::string, const stamps::Stamp*> all;
+        for (const auto* list : lists())
+            for (const auto& s : *list) all.emplace(s.id, &s);
+        return all;
+    }();
+    const auto it = known.find(id);
+    return it == known.end() ? nullptr : it->second;
+}
+
+const std::vector<StampGroup>& stampGroups() {
+    static const auto all = [] {
+        const auto named = [](std::initializer_list<const char*> ids) {
+            std::vector<const stamps::Stamp*> out;
+            for (const char* id : ids)
+                if (const auto* s = findStamp(id)) out.push_back(s);
+            return out;
+        };
+        const auto whole = [](const std::vector<stamps::Stamp>& list) {
+            std::vector<const stamps::Stamp*> out;
+            out.reserve(list.size());
+            for (const auto& s : list) out.push_back(&s);
+            return out;
+        };
+        return std::vector<StampGroup>{
+            {"Mountains and hills", named({"rangepeak", "foothills", "smallhill", "smallrock", "mountain", "peak",
+                                           "volcano", "hill", "rocks", "crater"})},
+            {"Cliffs and falls", named({"cliff", "falls"})},
+            {"Trees", named({"roundtree", "firtree", "palm", "baretree", "treetops", "greattree", "grove"})},
+            {"Houses, walls and piers",
+             named({"piecehouse", "piecetower", "piecewall", "piecegate", "bridge", "pier"})},
+            {"Places", whole(stamps::places())},
+            {"Sea", whole(stamps::seaThings())},
+            {"Decoration", whole(stamps::decoration())}};
+    }();
+    return all;
+}
+
+StampHome stampHome(const std::string& id) {
+    if (oneOf(id, {"ship", "warship", "rowboat", "shipwreck", "whirlpool", "storm", "drowned"})) return StampHome::Sea;
+    if (id.rfind(kOwnStamp, 0) == 0 || oneOf(id, {"lighthouse", "bridge", "pier", "port", "falls", "cliff", "compass",
+                                                  "banner", "scroll", "scalebar", "smallrock", "rocks"}))
+        return StampHome::Anywhere;
+    return StampHome::Land;
+}
+
+std::vector<std::size_t> stampOrder(const std::vector<MapStamp>& all) {
+    std::vector<std::size_t> order(all.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        return all[a].layer != all[b].layer ? all[a].layer < all[b].layer : all[a].foot() < all[b].foot();
+    });
+    return order;
+}
+
+std::pair<double, double> toDrawing(const MapStamp& s, double x, double y) {
+    const double dx = x - s.x, dy = y - s.y, c = std::cos(s.turn), n = std::sin(s.turn);
+    const double u = (dx * c + dy * n) / s.size, v = (dy * c - dx * n) / s.size;
+    return {s.wide / 2 + (s.flip ? -u : u), s.tall / 2 + v};
+}
+
+std::pair<double, double> toMap(const MapStamp& s, double u, double v) {
+    const double a = (s.flip ? s.wide / 2 - u : u - s.wide / 2) * s.size, b = (v - s.tall / 2) * s.size;
+    const double c = std::cos(s.turn), n = std::sin(s.turn);
+    return {s.x + a * c - b * n, s.y + a * n + b * c};
+}
+
+StampBox stampBox(const MapStamp& s) {
+    const double c = std::fabs(std::cos(s.turn)), n = std::fabs(std::sin(s.turn));
+    const double w = (s.wide * c + s.tall * n) / 2 * s.size, h = (s.wide * n + s.tall * c) / 2 * s.size;
+    return {s.x - w, s.y - h, s.x + w, s.y + h};
+}
+
+StampBox stampBox(const std::vector<MapStamp>& all, const std::vector<std::size_t>& which) {
+    StampBox out;
+    bool first = true;
+    for (const std::size_t i : which) {
+        if (i >= all.size()) continue;
+        const StampBox b = stampBox(all[i]);
+        out = first ? b
+                    : StampBox{std::min(out.x0, b.x0), std::min(out.y0, b.y0), std::max(out.x1, b.x1),
+                               std::max(out.y1, b.y1)};
+        first = false;
+    }
+    return out;
+}
+
+int layerPast(const std::vector<MapStamp>& all, const std::vector<std::size_t>& which, bool over) {
+    int now = 0, past = 0;
+    for (const std::size_t i : which) {
+        const int layer = all[i].layer;
+        now = now == 0 ? layer : over ? std::max(now, layer) : std::min(now, layer);
+    }
+    past = now;
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        if (std::find(which.begin(), which.end(), i) != which.end()) continue;
+        const StampBox box = stampBox(all[i]);
+        if (std::none_of(which.begin(), which.end(), [&](std::size_t w) { return stampBox(all[w]).touches(box); }))
+            continue;
+        past = over ? std::max(past, all[i].layer + 1) : std::min(past, all[i].layer - 1);
+    }
+    return std::clamp(past, kLowestLayer, kHighestLayer);
+}
+
+void growStamp(MapStamp& s, double by, double aroundX, double aroundY) {
+    s.x = aroundX + (s.x - aroundX) * by;
+    s.y = aroundY + (s.y - aroundY) * by;
+    s.size = std::clamp(s.size * by, kSmallestStamp, kLargestStamp);
+}
+
+void turnStamp(MapStamp& s, double by, double aroundX, double aroundY) {
+    const double dx = s.x - aroundX, dy = s.y - aroundY, c = std::cos(by), n = std::sin(by);
+    s.x = aroundX + dx * c - dy * n;
+    s.y = aroundY + dx * n + dy * c;
+    s.turn = std::remainder(s.turn + by, 2 * kPi);
+}
+
+void flipStamp(MapStamp& s, double aroundX) {
+    s.x = 2 * aroundX - s.x;
+    s.turn = -s.turn;
+    s.flip = !s.flip;
+}
+
+std::vector<MapStamp> scatterStamps(const WorldPaint& map, const std::vector<MapStamp>& there,
+                                    const std::vector<std::vector<MapStamp>>& mix, const ScatterBrush& brush, double x,
+                                    double y, std::uint32_t& seed) {
+    std::vector<MapStamp> out;
+    if (mix.empty()) return out;
+    const auto chance = [&](int salt) { return static_cast<double>(paint::unitOf(paint::hashOf(seed, salt, 261))); };
+    double widest = 0;
+    for (const auto& kind : mix)
+        for (const MapStamp& m : kind) widest = std::max(widest, m.wide * m.size);
+    // The ones that could be in the way: of the same kinds, close by.
+    std::vector<MapStamp> near;
+    const double reach = brush.radius + widest * 3;
+    for (const MapStamp& s : there)
+        if (std::hypot(s.x - x, s.foot() - y) < reach + s.wide * s.size &&
+            std::any_of(mix.begin(), mix.end(),
+                        [&](const auto& kind) { return !kind.empty() && kind.front().id == s.id; }))
+            near.push_back(s);
+    const auto clear = [&](const MapStamp& n, const std::vector<MapStamp>& others) {
+        return std::none_of(others.begin(), others.end(), [&](const MapStamp& s) {
+            // Seen from above at a corner, so rows stand closer together than neighbors.
+            const double dx = s.x - n.x, dy = (s.foot() - n.foot()) * 1.5;
+            return std::hypot(dx, dy) < brush.spacing * (s.wide * s.size + n.wide * n.size) / 2;
+        });
+    };
+    for (int tries = 0; tries < 40; ++tries) {
+        ++seed;
+        const double a = 2 * kPi * chance(1), r = brush.radius * std::sqrt(chance(2));
+        const auto pick = [&](const auto& list, int salt) -> const auto& {
+            return list[std::min(list.size() - 1,
+                                 static_cast<std::size_t>(chance(salt) * static_cast<double>(list.size())))];
+        };
+        const auto& kind = pick(mix, 3);
+        if (kind.empty()) continue;
+        MapStamp n = pick(kind, 5);
+        const double footX = x + r * std::cos(a), footY = y + r * std::sin(a);
+        if (footX < 0 || footY < 0 || footX >= map.width || footY >= map.height) continue;
+        if (const StampHome home = stampHome(n.id); brush.keepHome && home != StampHome::Anywhere)
+            if (groundInfo(groundAt(map, footX, footY)).sea != (home == StampHome::Sea)) continue;
+        n.size = std::clamp(n.size * (1 + brush.sizeVary * (2 * chance(4) - 1)), kSmallestStamp, kLargestStamp);
+        if (brush.flips && chance(6) < 0.5) n.flip = !n.flip;
+        n.x = footX;
+        n.y = footY - n.tall / 2 * n.size;
+        if (clear(n, near) && clear(n, out)) out.push_back(n);
+    }
+    return out;
+}
+
+void stampTravelTerrain(TerrainGrid& grid, const std::vector<MapStamp>& all) {
+    if (grid.cell <= 0) return;
+    for (const std::size_t i : stampOrder(all)) {
+        const MapStamp& s = all[i];
+        Terrain ground;
+        if (oneOf(s.id, {"rangepeak", "mountain", "peak", "volcano", "crater"}))
+            ground = Terrain::Mountains;
+        else if (oneOf(s.id, {"foothills", "hill", "smallhill"}))
+            ground = Terrain::Hills;
+        else if (oneOf(s.id, {"roundtree", "firtree", "palm", "treetops", "greattree", "grove"}))
+            ground = Terrain::Forest;
+        else
+            continue;
+        // What it stands on: a flat oval around its foot. The cell under a small one always counts.
+        const double rx = s.wide * s.size * 0.42, ry = std::min(rx * 0.6, s.tall * s.size * 0.42),
+                     cy = s.foot() - s.tall * s.size * 0.06 - ry;
+        const auto put = [&](double x, double y) {
+            if (const auto now = grid.at(x, y); now && *now != Terrain::Sea) grid.paint(x, y, 0, ground);
+        };
+        put(s.x, cy);
+        const double cell = grid.cell;
+        for (double y = (std::floor((cy - ry) / cell) + 0.5) * cell; y < cy + ry; y += cell)
+            for (double x = (std::floor((s.x - rx) / cell) + 0.5) * cell; x < s.x + rx; x += cell)
+                if (std::hypot((x - s.x) / rx, (y - cy) / ry) < 1) put(x, y);
+    }
+}
+
+std::uint32_t borderColor(int style) {
+    constexpr std::array<std::uint32_t, stamps::kBorders> kColors = {0x4a3426, 0x9c3a2b, 0xb8935a};
+    return style >= 0 && style < stamps::kBorders ? kColors[static_cast<std::size_t>(style)] : kColors[0];
+}
+
+void MapUndo::add(Step step) {
+    done_.push_back(std::move(step));
+    undone_.clear();
+    std::size_t kept = 0;
+    for (const Step& s : done_) kept += s.other.size();
+    while (done_.size() > 1 && (kept > kMaxStamps || done_.size() > 1000)) {
+        kept -= done_.front().other.size();
+        done_.pop_front();
+    }
+}
+
+bool MapUndo::end(const WorldPaint& map) {
+    if (!paint_.end(map)) return false;
+    add({true, {}});
+    return true;
+}
+
+void MapUndo::stamps(std::vector<MapStamp> before) { add({false, std::move(before)}); }
+
+PaintRect MapUndo::undo(WorldPaint& map, std::vector<MapStamp>& all) {
+    if (done_.empty()) return {};
+    Step step = std::move(done_.back());
+    done_.pop_back();
+    PaintRect changed;
+    if (step.painting) {
+        if (!paint_.canUndo()) { // too long ago: the oldest strokes aren't kept
+            done_.clear();
+            return {};
+        }
+        changed = paint_.undo(map);
+    } else
+        std::swap(step.other, all);
+    undone_.push_back(std::move(step));
+    return changed;
+}
+
+PaintRect MapUndo::redo(WorldPaint& map, std::vector<MapStamp>& all) {
+    if (undone_.empty()) return {};
+    Step step = std::move(undone_.back());
+    undone_.pop_back();
+    PaintRect changed;
+    if (step.painting)
+        changed = paint_.redo(map);
+    else
+        std::swap(step.other, all);
+    done_.push_back(std::move(step));
+    return changed;
+}
+
+} // namespace dnd

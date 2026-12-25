@@ -117,11 +117,13 @@ add_library(dnd_core STATIC
     src/core/map_generator.cpp
     src/core/map_key.cpp
     src/core/map_furniture.cpp
+    src/core/map_stamps.cpp
     src/core/stamp_decoration.cpp
     src/core/stamp_heights.cpp
     src/core/stamp_nature.cpp
     src/core/stamp_parts.cpp
     src/core/stamp_pieces.cpp
+    src/core/stamp_pictures.cpp
     src/core/stamp_places.cpp
     src/core/stamp_town_pieces.cpp
     src/core/stamp_sea.cpp
@@ -282,6 +284,8 @@ if(DND_BUILD_APP)
         src/ui/map_maker_canvas.cpp
         src/ui/map_maker_page.cpp
         src/ui/map_maker_panel.cpp
+        src/ui/map_maker_stamp_panel.cpp
+        src/ui/map_maker_stamps.cpp
         src/ui/map_maker_store.cpp
         src/ui/map_route_canvas.cpp
         src/ui/map_route_routes.cpp
@@ -516,6 +520,7 @@ if(DND_BUILD_TESTS)
     tests/test_map_key.cpp
     tests/test_map_furniture.cpp
     tests/test_world_map_file.cpp
+    tests/test_map_stamps.cpp
     tests/test_stamps.cpp
     tests/test_world_paint.cpp
     tests/test_note_templates.cpp
