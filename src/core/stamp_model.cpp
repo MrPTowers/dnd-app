@@ -555,6 +555,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 case Stuff::Leaf: value *= 1 + (paint::fbm(salt + 43, ux / 1.1f, uy / 1.1f) - 0.5f) * 1.1f; break;
                 default: break;
                 }
+                line *= f.detail, value = 1 + (value - 1) * f.detail;
                 // Paint is never even: patches lighter and darker, warmer and cooler.
                 const float patch = paint::fbm(seed_ + 50, ux / 6, uy / 6) * 2 - 1,
                             fleck = paint::fbm(seed_ + 51, ux / 1.3f, uy / 1.3f) * 2 - 1;
