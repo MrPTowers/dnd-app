@@ -39,3 +39,6 @@ shade between buildings and much small detail.
   and `src/core/stamp_creatures.cpp` (the dragon). Waiting for the user's verdict on it.
 - They asked for one like the winged dragon in the examples' core set: `dragonAbove`, seen from above. The side-on one is
   kept as a second design unless they say otherwise.
+- Verdict: keep both dragons.
+- Places are drawn: 12 stamps, 27 drawings, in `src/core/stamp_places.cpp`; parts they share in `stamp_parts.{h,cpp}`; the
+  list the editor will read is `places()` in `src/core/stamps.h`. Waiting for the user's verdict, then Sea.
