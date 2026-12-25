@@ -117,11 +117,13 @@ add_library(dnd_core STATIC
     src/core/map_generator.cpp
     src/core/map_key.cpp
     src/core/map_furniture.cpp
+    src/core/world_map_file.cpp
     src/core/world_paint.cpp
     src/core/world_paint_eerie.cpp
     src/core/world_paint_fey.cpp
     src/core/world_paint_hazards.cpp
     src/core/world_paint_land.cpp
+    src/core/world_paint_live.cpp
     src/core/world_paint_lowland.cpp
     src/core/world_paint_piece.cpp
     src/core/world_paint_sea.cpp
@@ -496,6 +498,7 @@ if(DND_BUILD_TESTS)
     tests/test_map_generator.cpp
     tests/test_map_key.cpp
     tests/test_map_furniture.cpp
+    tests/test_world_map_file.cpp
     tests/test_world_paint.cpp
     tests/test_note_templates.cpp
     tests/test_battle_map_pdf.cpp

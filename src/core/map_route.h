@@ -108,6 +108,7 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
 // Named places marked on a map, kept in one note per map inside a ```dnd-map block:
 //   map: Maps/Sagar.png
 //   place: Ravenmoor | 512.0,300.0 | Ravenmoor      (name | x,y | linked note, optional)
+//   scale: 0.25 mi                                   (distance a pixel covers, optional)
 //   terrain-cell: 32                                 (painted terrain grid, optional)
 //   terrain: 4 ..FFFMM                               (row index, then a code per cell)
 struct MapPlace {
@@ -119,6 +120,7 @@ struct MapPlaces {
     std::string map; // vault-relative image path
     std::vector<MapPlace> places;
     TerrainGrid terrain;
+    MapScale scale = {};    // of a map made in the app (#260)
     bool hideNames = false; // the map has names printed on it: dots only, the name on hover (#484). "names: hidden"
 };
 std::string serializeMapBlock(const MapPlaces& places);

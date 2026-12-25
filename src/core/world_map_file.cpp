@@ -1,0 +1,285 @@
+#include "core/world_map_file.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <utility>
+
+// stb's own copies for the core library, as in pdf.cpp.
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wshadow"
+#pragma GCC diagnostic ignored "-Wcast-qual"
+#pragma GCC diagnostic ignored "-Wold-style-cast"
+#pragma GCC diagnostic ignored "-Wuseless-cast"
+#pragma GCC diagnostic ignored "-Wdouble-promotion"
+#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+#endif
+#include <stb_image.h>
+#include <stb_image_write.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+namespace dnd {
+
+namespace {
+
+constexpr const char* kMagic = "DND-WORLDMAP 1\n";
+
+// Runs of one value, as painted layers mostly are: the value and how often (up to 65536, low byte first). It leaves
+// the slower compressor little to do.
+void packLayer(std::string& out, const std::vector<std::uint8_t>& data) {
+    for (std::size_t i = 0; i < data.size();) {
+        std::size_t end = i + 1;
+        while (end < data.size() && data[end] == data[i] && end - i < 65536) ++end;
+        const std::size_t more = end - i - 1;
+        out += static_cast<char>(data[i]);
+        out += static_cast<char>(more & 0xff);
+        out += static_cast<char>(more >> 8);
+        i = end;
+    }
+}
+
+bool unpackLayer(const std::string& in, std::size_t& at, std::vector<std::uint8_t>& data, std::size_t size) {
+    data.clear();
+    data.reserve(size);
+    while (data.size() < size) {
+        if (at + 3 > in.size()) return false;
+        const auto byte = [&](std::size_t i) { return static_cast<std::uint8_t>(in[at + i]); };
+        const std::size_t count = 1 + byte(1) + (static_cast<std::size_t>(byte(2)) << 8);
+        if (count > size - data.size()) return false;
+        data.insert(data.end(), count, byte(0));
+        at += 3;
+    }
+    return true;
+}
+
+std::string squeeze(const std::string& raw) {
+    int length = 0;
+    auto* data = reinterpret_cast<unsigned char*>(const_cast<char*>(raw.data()));
+    unsigned char* z = stbi_zlib_compress(data, static_cast<int>(raw.size()), &length, 6);
+    if (!z) return "";
+    std::string out(reinterpret_cast<char*>(z), static_cast<std::size_t>(length));
+    STBIW_FREE(z);
+    return out;
+}
+
+std::optional<std::string> unsqueeze(const std::string& packed) {
+    int length = 0;
+    char* raw = stbi_zlib_decode_malloc(packed.data(), static_cast<int>(packed.size()), &length);
+    if (!raw) return std::nullopt;
+    std::string out(raw, static_cast<std::size_t>(length));
+    stbi_image_free(raw);
+    return out;
+}
+
+nlohmann::json gridJson(const TerrainGrid& grid) { return {{"cell", grid.cell}, {"rows", grid.rows}}; }
+
+} // namespace
+
+std::string serializeWorldMap(const WorldMapFile& map) {
+    const WorldPaint& m = map.paint;
+    nlohmann::json head;
+    head["name"] = map.name;
+    head["width"] = m.width;
+    head["height"] = m.height;
+    head["seed"] = m.seed;
+    head["look"] = m.look == PaintLook::Ink ? "ink" : "painted";
+    head["coast"] = m.coast == CoastStyle::Ripples ? "ripples" : m.coast == CoastStyle::Plain ? "plain" : "glow";
+    head["rough"] = m.rough;
+    head["blend"] = m.blend;
+    if (map.scale.valid()) head["scale"] = {{"perPixel", map.scale.unitsPerPixel}, {"unit", map.scale.unit}};
+    if (!map.guide.image.empty())
+        head["guide"] = {{"image", map.guide.image},
+                         {"x", map.guide.x},
+                         {"y", map.guide.y},
+                         {"w", map.guide.w},
+                         {"opacity", map.guide.opacity},
+                         {"visible", map.guide.visible}};
+    if (!map.image.empty()) head["image"] = map.image;
+    if (!map.note.empty()) head["note"] = map.note;
+    if (!map.filled.empty()) head["filled"] = gridJson(map.filled);
+    std::string raw;
+    auto& layers = head["layers"] = nlohmann::json::array();
+    packLayer(raw, m.land);
+    for (int g = 0; g < kGroundCount; ++g) {
+        const auto& cover = m.covers[static_cast<std::size_t>(g)];
+        // A layer that was painted over completely isn't worth keeping.
+        if (std::all_of(cover.begin(), cover.end(), [](std::uint8_t v) { return v == 0; })) continue;
+        layers.push_back(groundInfo(static_cast<Ground>(g)).key); // by name: terrains can move in the list
+        packLayer(raw, cover);
+    }
+    const std::string preview =
+        map.preview.rgb.empty() ? "" : squeeze(std::string(map.preview.rgb.begin(), map.preview.rgb.end()));
+    head["preview"] = {map.preview.width, map.preview.height, preview.size()};
+    const std::string data = squeeze(raw);
+    head["data"] = data.size();
+    return kMagic + head.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + "\n" + preview + data;
+}
+
+std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnly) {
+    const std::string magic = kMagic;
+    if (bytes.compare(0, magic.size(), magic) != 0) return std::nullopt;
+    const auto end = bytes.find('\n', magic.size());
+    if (end == std::string::npos) return std::nullopt;
+    const auto head = nlohmann::json::parse(bytes.begin() + static_cast<std::ptrdiff_t>(magic.size()),
+                                            bytes.begin() + static_cast<std::ptrdiff_t>(end), nullptr, false);
+    if (!head.is_object()) return std::nullopt;
+    WorldMapFile map;
+    try {
+        const int width = head.at("width"), height = head.at("height");
+        map.paint = newWorldPaint(width, height, head.at("seed"));
+        if (map.paint.width != width || map.paint.height != height) return std::nullopt;
+        map.name = head.value("name", "");
+        map.paint.look = head.value("look", "") == "ink" ? PaintLook::Ink : PaintLook::Painted;
+        const std::string coast = head.value("coast", "");
+        map.paint.coast = coast == "ripples" ? CoastStyle::Ripples
+                          : coast == "plain" ? CoastStyle::Plain
+                                             : CoastStyle::Glow;
+        map.paint.rough = std::clamp(head.value("rough", 0.5), 0.0, 1.0);
+        map.paint.blend = std::clamp(head.value("blend", 0.75), 0.0, 1.0);
+        if (const auto it = head.find("scale"); it != head.end())
+            map.scale = {it->value("perPixel", 0.0), it->value("unit", "mi")};
+        if (const auto it = head.find("guide"); it != head.end()) {
+            map.guide.image = it->value("image", "");
+            map.guide.x = it->value("x", 0.0);
+            map.guide.y = it->value("y", 0.0);
+            map.guide.w = it->value("w", 0.0);
+            map.guide.opacity = std::clamp(it->value("opacity", 0.4), 0.0, 1.0);
+            map.guide.visible = it->value("visible", true);
+        }
+        map.image = head.value("image", "");
+        map.note = head.value("note", "");
+        if (const auto it = head.find("filled"); it != head.end()) {
+            map.filled.cell = it->value("cell", 0);
+            map.filled.rows = it->value("rows", std::vector<std::string>{});
+        }
+        const auto& shot = head.at("preview");
+        const std::size_t shotSize = shot.at(2), dataSize = head.at("data"), start = end + 1;
+        if (shotSize > bytes.size() - start || dataSize != bytes.size() - start - shotSize) return std::nullopt;
+        if (shotSize > 0) {
+            const auto rgb = unsqueeze(bytes.substr(start, shotSize));
+            const int w = shot.at(0), h = shot.at(1);
+            if (rgb && w > 0 && h > 0 && rgb->size() == static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 3)
+                map.preview = {w, h, {rgb->begin(), rgb->end()}};
+        }
+        if (headOnly) {
+            map.paint.land.clear();
+            return map;
+        }
+        const auto raw = unsqueeze(bytes.substr(start + shotSize));
+        if (!raw) return std::nullopt;
+        const std::size_t cells = map.paint.land.size();
+        std::size_t at = 0;
+        if (!unpackLayer(*raw, at, map.paint.land, cells)) return std::nullopt;
+        for (const std::string key : head.at("layers")) {
+            std::vector<std::uint8_t> cover;
+            if (!unpackLayer(*raw, at, cover, cells)) return std::nullopt;
+            for (int g = 0; g < kGroundCount; ++g) // one this version doesn't know is left out
+                if (groundInfo(static_cast<Ground>(g)).key == key)
+                    map.paint.covers[static_cast<std::size_t>(g)] = cover;
+        }
+    } catch (const nlohmann::json::exception&) {
+        return std::nullopt;
+    }
+    return map;
+}
+
+std::pair<int, int> worldMapPixels(MapSize size, MapShape shape) {
+    // Exactly 3:2, and in 16s, so that the smaller copies shown when zoomed out divide evenly.
+    const int side = size == MapSize::Small ? 2064 : size == MapSize::Medium ? 4080 : 6144, other = side / 3 * 2;
+    if (shape == MapShape::Square) return {side, side};
+    return shape == MapShape::Wide ? std::pair{side, other} : std::pair{other, side};
+}
+
+Terrain travelTerrain(Ground ground) {
+    if (groundInfo(ground).sea) return Terrain::Sea;
+    switch (ground) {
+    case Ground::Forest:
+    case Ground::Jungle:
+    case Ground::PineForest:
+    case Ground::MixedWoods:
+    case Ground::AutumnForest:
+    case Ground::EnchantedForest:
+    case Ground::DeadForest:
+    case Ground::GiantMushrooms: return Terrain::Forest;
+    case Ground::Hills:
+    case Ground::Badlands: return Terrain::Hills;
+    case Ground::Rock:
+    case Ground::SnowyMountains:
+    case Ground::Volcanic: return Terrain::Mountains;
+    case Ground::Swamp:
+    case Ground::Mangrove: return Terrain::Swamp;
+    case Ground::Desert:
+    case Ground::SaltFlats: return Terrain::Desert;
+    case Ground::Tundra:
+    case Ground::Snow:
+    case Ground::Ice:
+    case Ground::SnowyForest: return Terrain::Arctic;
+    default: return Terrain::Open;
+    }
+}
+
+TerrainGrid travelTerrainGrid(const WorldPaint& map, int cell) {
+    TerrainGrid grid;
+    grid.cell = std::max(cell, kPaintCell);
+    for (int y = grid.cell / 2; y < map.height; y += grid.cell)
+        for (int x = grid.cell / 2; x < map.width; x += grid.cell) {
+            const std::size_t i = static_cast<std::size_t>(y / kPaintCell) * static_cast<std::size_t>(map.cols) +
+                                  static_cast<std::size_t>(x / kPaintCell);
+            const bool sea = map.land[i] < 128;
+            Ground most = sea ? Ground::OpenSea : Ground::Grass;
+            int best = 127;
+            for (int g = 0; g < kGroundCount; ++g) {
+                const auto& cover = map.covers[static_cast<std::size_t>(g)];
+                if (cover.empty() || cover[i] <= best || groundInfo(static_cast<Ground>(g)).sea != sea) continue;
+                best = cover[i];
+                most = static_cast<Ground>(g);
+            }
+            grid.paint(x, y, 0, travelTerrain(most));
+        }
+    return grid;
+}
+
+TerrainGrid mergeTravelTerrain(const TerrainGrid& now, const TerrainGrid& filled, const TerrainGrid& fresh) {
+    if (now.empty()) return fresh;
+    TerrainGrid out = now;
+    const int cell = out.cell;
+    std::size_t cols = 0;
+    for (const auto& row : fresh.rows) cols = std::max(cols, row.size());
+    const double width = static_cast<double>(cols) * fresh.cell,
+                 height = static_cast<double>(fresh.rows.size()) * fresh.cell;
+    for (double y = cell / 2.0; y < height; y += cell)
+        for (double x = cell / 2.0; x < width; x += cell) {
+            const auto stands = now.at(x, y);
+            if (!stands || stands == filled.at(x, y)) out.paint(x, y, 0, fresh.at(x, y));
+        }
+    return out;
+}
+
+std::string encodeMapPng(const std::vector<std::uint8_t>& rgba, int width, int height) {
+    const std::size_t pixels = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    if (rgba.size() != pixels * 4) return "";
+    std::vector<std::uint8_t> rgb(pixels * 3);
+    for (std::size_t i = 0; i < pixels; ++i) std::copy_n(&rgba[i * 4], 3, &rgb[i * 3]);
+    int length = 0;
+    unsigned char* png = stbi_write_png_to_mem(rgb.data(), width * 3, width, height, 3, &length);
+    if (!png) return "";
+    std::string out(reinterpret_cast<char*>(png), static_cast<std::size_t>(length));
+    STBIW_FREE(png);
+    return out;
+}
+
+} // namespace dnd
