@@ -100,5 +100,6 @@ shade between buildings and much small detail.
 - A town's or city's linked label puts its place on the nearest town stamp beside it, else on the label itself. `placed`
   in the file remembers what labels made in the note, so the user's own places are never touched.
 - Screenshots: `--show "worldmap:<name>:labels[+label][+full]"`.
-- Next: the user looks at it; then #261 waits for 1.1.0 and #260, as in HANDOFF-260.md (delete `wip/stamps/*.cpp.txt`,
-  the changelog, the version).
+- Approved ("Labels are right"). #261 is fully built and waits for 1.1.0 and #260, as in HANDOFF-260.md (the changelog, the
+  version).
+- `wip/stamps/` (old drawings to copy from) is deleted; its last version is in commit 537aa1c.
