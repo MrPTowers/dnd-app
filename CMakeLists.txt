@@ -122,6 +122,7 @@ add_library(dnd_core STATIC
     src/core/stamp_places.cpp
     src/core/stamp_sea.cpp
     src/core/stamp_ships.cpp
+    src/core/stamp_storms.cpp
     src/core/stamp_waters.cpp
     src/core/stamp_model.cpp
     src/core/world_map_file.cpp
