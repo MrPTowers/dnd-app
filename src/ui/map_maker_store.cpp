@@ -83,7 +83,16 @@ void startSave(Editor& e) {
     copy->preview = e.mini;
     e.savedSerial = e.serial;
     e.changedAt = -1;
-    e.saving = std::async(std::launch::async, [copy, path = e.path, stamp = e.stamp, out = &e.savingStamp] {
+    e.saving = std::async(std::launch::async, [copy, pictures = state().pictures, level = e.miniLevel, path = e.path,
+                                               stamp = e.stamp, out = &e.savingStamp] {
+        if (!copy->stamps.empty() || copy->border.style >= 0) { // the small picture on the start screen has them too
+            dnd::MapPreview& p = copy->preview;
+            std::vector<std::uint8_t> rgba(p.rgb.size() / 3 * 4, 255);
+            for (std::size_t i = 0; i < p.rgb.size() / 3; ++i) std::copy_n(&p.rgb[i * 3], 3, &rgba[i * 4]);
+            dnd::drawOverPaint(rgba, p.width, p.height, 1.0 / (1 << level), copy->paint, copy->stamps, copy->border,
+                               copy->scale, *pictures);
+            for (std::size_t i = 0; i < p.rgb.size() / 3; ++i) std::copy_n(&rgba[i * 4], 3, &p.rgb[i * 3]);
+        }
         std::string error;
         const auto result = dnd::saveIfUnchanged(path, dnd::serializeWorldMap(*copy), stamp, out, &error);
         return std::pair{result, error};
@@ -117,8 +126,8 @@ void finishSave(State& s) {
 }
 
 // Cells of the size the route window would take, about 128 across.
-dnd::TerrainGrid travelGrid(const dnd::WorldPaint& m) {
-    return dnd::travelTerrainGrid(m, std::max(16, (std::max(m.width, m.height) + 1024) / 2048 * 16));
+dnd::TerrainGrid travelGrid(const dnd::WorldMapFile& m) {
+    return dnd::travelTerrainGrid(m, std::max(16, (std::max(m.paint.width, m.paint.height) + 1024) / 2048 * 16));
 }
 
 // Writes the published map's note: a new one, or only the block of the one there is.
@@ -129,17 +138,20 @@ bool writeNote(const Editor& e) {
     dnd::MapPlaces places = old ? *old : dnd::MapPlaces{};
     places.map = e.map.image;
     if (e.map.scale.valid()) places.scale = e.map.scale;
-    places.terrain = dnd::mergeTravelTerrain(places.terrain, e.map.filled, travelGrid(e.map.paint));
+    places.terrain = dnd::mergeTravelTerrain(places.terrain, e.map.filled, travelGrid(e.map));
     const std::string note = old ? dnd::setMapBlock(*text, places) : dnd::mapNoteText(places);
     return SaveOrToast(index.absolutePath(e.map.note), note, "the map's note");
 }
 
 // The finished picture, drawn and written on a thread.
 std::future<Published> writePicture(const Editor& e, const std::string& path) {
-    auto paint = std::make_shared<dnd::WorldPaint>(e.map.paint);
-    return std::async(std::launch::async, [paint, path] {
+    auto map = std::make_shared<dnd::WorldMapFile>(e.map);
+    return std::async(std::launch::async, [map, pictures = state().pictures, path] {
         Published done;
-        const auto pixels = dnd::drawWorldPaint(*paint, {0, 0, paint->width, paint->height});
+        const auto* paint = &map->paint;
+        auto pixels = dnd::drawWorldPaint(*paint, {0, 0, paint->width, paint->height});
+        dnd::drawOverPaint(pixels, paint->width, paint->height, 1, *paint, map->stamps, map->border, map->scale,
+                           *pictures);
         const std::string png = dnd::encodeMapPng(pixels, paint->width, paint->height);
         if (png.empty())
             done.error = "the picture is too large";
@@ -165,7 +177,7 @@ void finishPublish(State& s) {
         return;
     }
     if (!writeNote(e)) return;
-    e.map.filled = travelGrid(e.map.paint);
+    e.map.filled = travelGrid(e.map);
     touch(e);
     vaultStore().refreshSoon();
     Toast("Published " + e.map.name + ": the picture and its note are in " +
@@ -181,6 +193,7 @@ bool ready(const std::future<Published>& f) {
 
 State& state() {
     static State s;
+    if (!s.pictures) s.pictures = std::make_shared<dnd::StampPictures>();
     return s;
 }
 
@@ -276,6 +289,7 @@ void closeMap(State& s) {
     if (!s.ed.open()) return;
     saveNow(s);
     FreeDrawnTexture(s.ed.texture);
+    freeStampPictures(s);
     s.ed = Editor{};
     s.listDirty = true;
 }
@@ -288,7 +302,7 @@ void tickFiles(State& s) {
     if (ready(e.exporting)) finishExport(e);
     if (e.saving.valid()) return;
     if (e.changedAt >= 0) {
-        if (!e.stroke && ImGui::GetTime() - e.changedAt > kSaveAfter) startSave(e);
+        if (!e.stroke && !e.changing && ImGui::GetTime() - e.changedAt > kSaveAfter) startSave(e);
         return;
     }
     // Nothing of ours to save: a newer file (synced from another computer) is shown.
@@ -302,6 +316,9 @@ void tickFiles(State& s) {
             e.map = std::move(*map);
             e.map.name = name;
             e.undo = {};
+            e.chosen.clear();
+            e.grab = Editor::Grab::None;
+            e.changing = false;
             startPicture(e);
             Toast("Showing the newer version of " + name + " from the vault", ToastKind::Info);
         }
@@ -363,6 +380,65 @@ void setGuide(State& s, const std::string& file) {
         name, (e.map.paint.width - w * scale) / 2, (e.map.paint.height - h * scale) / 2, w * scale, e.map.guide.opacity,
         true};
     touch(e);
+    vaultStore().refreshSoon();
+}
+
+namespace {
+constexpr const char* kOwnFolder = "Stamps"; // in the vault, for all its worlds
+}
+
+void refreshOwnStamps(State& s) {
+    const double now = ImGui::GetTime();
+    if (now - s.ownChecked < 1) return;
+    s.ownChecked = now;
+    std::error_code ec;
+    const auto time = fs::last_write_time(fs::u8path(absolute(kOwnFolder)), ec).time_since_epoch().count();
+    const std::int64_t found = ec ? 0 : time;
+    if (found == s.ownTime) return;
+    s.ownTime = found;
+    s.ownStamps.clear();
+    for (fs::directory_iterator it(fs::u8path(absolute(kOwnFolder)), ec), end; !ec && it != end; it.increment(ec))
+        if (const std::string file = it->path().filename().u8string();
+            dnd::toLower(it->path().extension().u8string()) == ".png" && file.front() != '.')
+            s.ownStamps.push_back(dnd::kOwnStamp + file);
+    std::sort(s.ownStamps.begin(), s.ownStamps.end(),
+              [](const std::string& a, const std::string& b) { return dnd::toLower(a) < dnd::toLower(b); });
+    s.pictures->setFolder(absolute(kOwnFolder));
+    for (auto it = s.stampTextures.begin(); it != s.stampTextures.end();) {
+        if (it->first.rfind(dnd::kOwnStamp, 0) != 0) {
+            ++it;
+            continue;
+        }
+        FreeDrawnTexture(it->second.texture);
+        it = s.stampTextures.erase(it);
+    }
+}
+
+void addOwnStamp(State& s, const std::string& file) {
+    int w = 0, h = 0;
+    std::string rgba;
+    if (!LoadImagePixels(file, w, h, rgba) || w <= 0 || h <= 0) {
+        Toast("Couldn't open that picture", ToastKind::Error);
+        return;
+    }
+    std::error_code ec;
+    fs::create_directories(fs::u8path(absolute(kOwnFolder)), ec);
+    std::string base = dnd::safeNoteName(fs::u8path(file).stem().u8string());
+    if (base.empty()) base = "Stamp";
+    std::string name = base + ".png";
+    for (int n = 2; exists(std::string(kOwnFolder) + "/" + name); ++n)
+        name = std::string(base).append(" ").append(std::to_string(n)).append(".png");
+    fs::copy_file(fs::u8path(file), fs::u8path(absolute(std::string(kOwnFolder) + "/" + name)), ec);
+    if (ec) {
+        Toast("Couldn't copy the picture into the vault: " + ec.message(), ToastKind::Error);
+        return;
+    }
+    s.ownChecked = -10;
+    s.ownTime = -1;
+    refreshOwnStamps(s);
+    s.scatter = false;
+    s.stampId = dnd::kOwnStamp + name;
+    s.ed.chosen.clear();
     vaultStore().refreshSoon();
 }
 

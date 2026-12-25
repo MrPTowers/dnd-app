@@ -215,7 +215,7 @@ void drawHeader(State& s, ToolContext& ctx) {
     ImGui::SameLine();
     const float used = ImGui::GetCursorPosX();
     ui::BeginRightAligned("##mapmaker", used);
-    const bool drawing = e.live && e.live->waiting() > 0;
+    const bool drawing = (e.live && e.live->waiting() > 0) || s.pictures->waiting() > 0;
     const char* status = e.publishing.valid()                   ? "Publishing..."
                          : drawing                              ? "Drawing..."
                          : e.changedAt >= 0 || e.saving.valid() ? "Saving..."
@@ -262,6 +262,7 @@ void drawEditor(State& s, ToolContext& ctx) {
     ImGui::EndChild();
     std::string file;
     if (s.guidePicker.done(file) && !file.empty()) setGuide(s, file);
+    if (s.stampPicker.done(file) && !file.empty()) addOwnStamp(s, file);
     if (s.exportPicker.done(file) && !file.empty()) exportPicture(s, file);
 
     // Keys, unless a text field or a popup has them.
@@ -270,6 +271,10 @@ void drawEditor(State& s, ToolContext& ctx) {
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y) ||
         ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z))
         redoStep(s);
+    if (s.tool == Tool::Stamps) {
+        if (stampKeys(s)) s.escFrame = ImGui::GetFrameCount();
+        if (s.escFrame == ImGui::GetFrameCount()) return;
+    }
     float& size = s.tool == Tool::Land ? s.landSize : s.groundSize;
     if (ImGui::IsKeyPressed(ImGuiKey_LeftBracket)) size = std::max(8.0f, size / 1.15f);
     if (ImGui::IsKeyPressed(ImGuiKey_RightBracket)) size = std::min(600.0f, size * 1.15f);
@@ -306,10 +311,16 @@ void DrawMapMaker(ToolContext& ctx) {
         if (name == "new") {
             s.askNew = true;
         } else if (mm::openMap(s, (s.folder.empty() ? "" : s.folder + "/") + name + dnd::kWorldMapExtension)) {
-            static const char* const kNames[] = {"land", "outline", "terrain", "guide", "settings"};
-            for (int i = 0; i < 5; ++i)
+            static const char* const kNames[] = {"land", "outline", "terrain", "stamps", "guide", "settings"};
+            for (int i = 0; i < 6; ++i)
                 if (s.toolRequest.rfind(kNames[i], 0) == 0) s.tool = static_cast<mm::Tool>(i);
             s.full = s.toolRequest.find("+full") != std::string::npos;
+            if (s.toolRequest.find("+place") != std::string::npos) s.stampId = "mountain";
+            if (s.toolRequest.find("+scatter") != std::string::npos) {
+                s.scatter = true;
+                s.stampMix = {"roundtree", "firtree"};
+            }
+            if (s.toolRequest.find("+chosen") != std::string::npos && !s.ed.map.stamps.empty()) s.ed.chosen = {0};
             if (s.toolRequest.find("+publish") != std::string::npos) mm::publish(s);
         }
     }
@@ -328,6 +339,9 @@ void MapMakerTick() {
         root = vaultStore().root();
         mm::saveNow(s);
         FreeDrawnTexture(s.ed.texture);
+        mm::freeStampPictures(s);
+        s.ownTime = -1;
+        s.ownChecked = -10;
         s.ed = mm::Editor{};
         s.listDirty = true;
     }

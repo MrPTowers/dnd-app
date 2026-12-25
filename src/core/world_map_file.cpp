@@ -85,6 +85,41 @@ std::optional<std::string> unsqueeze(const std::string& packed) {
     return out;
 }
 
+nlohmann::json stampJson(const MapStamp& s) {
+    // Rounded: a hundredth of a pixel is plenty, and it keeps files with thousands of trees small.
+    const auto round = [](double v, double to) { return std::round(v * to) / to; };
+    nlohmann::json j = {{"id", s.id},
+                        {"x", round(s.x, 100)},
+                        {"y", round(s.y, 100)},
+                        {"size", round(s.size, 10000)},
+                        {"wide", round(s.wide, 100)},
+                        {"tall", round(s.tall, 100)}};
+    if (s.variant) j["variant"] = s.variant;
+    if (s.turn != 0) j["turn"] = round(s.turn, 10000);
+    if (s.flip) j["flip"] = true;
+    if (!s.own()) j["color"] = s.color;
+    if (s.layer != kUsualLayer) j["layer"] = s.layer;
+    if (s.ownColors) j["ownColors"] = true;
+    return j;
+}
+
+MapStamp readStamp(const nlohmann::json& j) {
+    MapStamp s;
+    s.id = j.at("id");
+    s.x = j.at("x");
+    s.y = j.at("y");
+    s.size = std::clamp(j.value("size", 1.0), kSmallestStamp, kLargestStamp);
+    s.wide = std::clamp(j.value("wide", 100.0), 1.0, 10000.0);
+    s.tall = std::clamp(j.value("tall", 100.0), 1.0, 10000.0);
+    s.variant = std::max(0, j.value("variant", 0));
+    s.turn = j.value("turn", 0.0);
+    s.flip = j.value("flip", false);
+    s.color = j.value("color", 0u) & 0xffffff;
+    s.layer = std::clamp(j.value("layer", kUsualLayer), kLowestLayer, kHighestLayer);
+    s.ownColors = j.value("ownColors", false);
+    return s;
+}
+
 nlohmann::json gridJson(const TerrainGrid& grid) { return {{"cell", grid.cell}, {"rows", grid.rows}}; }
 
 } // namespace
@@ -111,6 +146,11 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     if (!map.image.empty()) head["image"] = map.image;
     if (!map.note.empty()) head["note"] = map.note;
     if (!map.filled.empty()) head["filled"] = gridJson(map.filled);
+    if (!map.stamps.empty()) {
+        auto& all = head["stamps"] = nlohmann::json::array();
+        for (const MapStamp& s : map.stamps) all.push_back(stampJson(s));
+    }
+    if (map.border.style >= 0) head["border"] = {{"style", map.border.style}, {"color", map.border.color}};
     std::string raw;
     auto& layers = head["layers"] = nlohmann::json::array();
     packLayer(raw, m.land);
@@ -166,6 +206,10 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             map.filled.cell = it->value("cell", 0);
             map.filled.rows = it->value("rows", std::vector<std::string>{});
         }
+        if (const auto it = head.find("stamps"); it != head.end() && !headOnly)
+            for (const auto& j : *it) map.stamps.push_back(readStamp(j));
+        if (const auto it = head.find("border"); it != head.end())
+            map.border = {it->value("style", -1), it->value("color", map.border.color) & 0xffffff};
         const auto& shot = head.at("preview");
         const std::size_t shotSize = shot.at(2), dataSize = head.at("data"), start = end + 1;
         if (shotSize > bytes.size() - start || dataSize != bytes.size() - start - shotSize) return std::nullopt;
@@ -241,6 +285,12 @@ TerrainGrid travelTerrainGrid(const WorldPaint& map, int cell) {
     return grid;
 }
 
+TerrainGrid travelTerrainGrid(const WorldMapFile& map, int cell) {
+    TerrainGrid grid = travelTerrainGrid(map.paint, cell);
+    stampTravelTerrain(grid, map.stamps);
+    return grid;
+}
+
 TerrainGrid mergeTravelTerrain(const TerrainGrid& now, const TerrainGrid& filled, const TerrainGrid& fresh) {
     if (now.empty()) return fresh;
     TerrainGrid out = now;
@@ -267,6 +317,21 @@ std::string encodeMapPng(const std::vector<std::uint8_t>& rgba, int width, int h
     if (!png) return "";
     std::string out(reinterpret_cast<char*>(png), static_cast<std::size_t>(length));
     STBIW_FREE(png);
+    return out;
+}
+
+stamps::Model::Picture decodePng(const std::string& bytes) {
+    stamps::Model::Picture out;
+    int w = 0, h = 0, channels = 0;
+    const auto* data = reinterpret_cast<const unsigned char*>(bytes.data());
+    const int size = static_cast<int>(std::min<std::size_t>(bytes.size(), 256u << 20));
+    // Not one that would fill the memory.
+    if (!stbi_info_from_memory(data, size, &w, &h, &channels) || w <= 0 || h <= 0 || w > 16384 || h > 16384) return out;
+    unsigned char* px = stbi_load_from_memory(data, size, &w, &h, &channels, 4);
+    if (!px) return out;
+    out.w = w, out.h = h;
+    out.rgba.assign(px, px + static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4);
+    stbi_image_free(px);
     return out;
 }
 

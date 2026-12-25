@@ -121,19 +121,6 @@ void drawTerrains(State& s) {
     if (own) ImGui::EndChild();
 }
 
-// The value stands beside the label, where the slider's grab never covers it. Ctrl+click still types one.
-bool slider(const char* label, const char* id, float* v, float lo, float hi, const char* format,
-            ImGuiSliderFlags flags = 0) {
-    char value[32];
-    std::snprintf(value, sizeof(value), format, static_cast<double>(*v));
-    ImGui::TextUnformatted(label);
-    ImGui::SameLine(std::max(ImGui::CalcTextSize(label).x + ImGui::GetStyle().ItemSpacing.x,
-                             ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(value).x));
-    ImGui::TextColored(palette().textMuted, "%s", value);
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    return ImGui::SliderFloat(id, v, lo, hi, "", flags | ImGuiSliderFlags_AlwaysClamp);
-}
-
 bool percent(const char* label, const char* id, double* v, const char* tip) {
     float shown = static_cast<float>(*v * 100);
     const bool moved = slider(label, id, &shown, 0, 100, "%.0f%%");
@@ -184,6 +171,17 @@ void drawSettings(State& s) {
     if (percent("Rough coast", "##rough", &m.rough, "How ragged the coast is: 0% follows exactly what you draw"))
         restyled(e);
     if (percent("Blending", "##blend", &m.blend, "How far neighbouring terrains fade into each other")) restyled(e);
+    ui::SectionLabel("Border");
+    int border = e.map.border.style;
+    if (ImGui::RadioButton("None", &border, -1) | ImGui::RadioButton("Checkered", &border, 0) |
+        ImGui::RadioButton("Curled corners", &border, 1) | ImGui::RadioButton("Rope", &border, 2)) {
+        // A color of one's own goes along to another border.
+        if (e.map.border.style < 0 || e.map.border.color == dnd::borderColor(e.map.border.style))
+            e.map.border.color = dnd::borderColor(border);
+        e.map.border.style = border;
+        touch(e);
+    }
+    if (border >= 0 && colorChoice(s, "##border", e.map.border.color, dnd::borderColor(border))) touch(e);
     ui::SectionLabel("Scale");
     static const char* const kUnits[] = {"mi", "km"};
     int unit = e.map.scale.unit == "km" ? 1 : 0;
@@ -216,6 +214,20 @@ void drawSettings(State& s) {
 }
 
 } // namespace
+
+bool slider(const char* label, const char* id, float* v, float lo, float hi, const char* format,
+            ImGuiSliderFlags flags) {
+    char value[32];
+    std::snprintf(value, sizeof(value), format, static_cast<double>(*v));
+    const float end = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x; // the same within a group
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImGui::SetCursorScreenPos(ImVec2(std::max(at.x, end - ImGui::CalcTextSize(value).x), at.y));
+    ImGui::TextColored(palette().textMuted, "%s", value);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    return ImGui::SliderFloat(id, v, lo, hi, "", flags | ImGuiSliderFlags_AlwaysClamp);
+}
 
 void chooseGround(State& s, dnd::Ground ground) {
     s.ground = ground;
@@ -259,8 +271,9 @@ void drawTools(State& s) {
         {Tool::Land, ICON_FA_EARTH_AMERICAS, "Land: paint land on the sea"},
         {Tool::Outline, ICON_FA_DRAW_POLYGON, "Outline: draw a coast and fill it"},
         {Tool::Terrain, ICON_FA_PAINTBRUSH, "Terrain: paint forests, mountains, seas..."},
+        {Tool::Stamps, ICON_FA_STAMP, "Stamps: towns, mountains, trees, ships..."},
         {Tool::Guide, ICON_FA_IMAGE, "Guide: a picture to trace over"},
-        {Tool::Settings, ICON_FA_SLIDERS, "Map settings: look, coastline, blending, scale"},
+        {Tool::Settings, ICON_FA_SLIDERS, "Map settings: look, coastline, blending, scale, border"},
     };
     for (const auto& t : kTools) {
         if (ui::IconButton(t.icon, t.tip, s.tool == t.tool)) {
@@ -313,6 +326,7 @@ void drawPanel(State& s) {
                        "moves the map.");
         drawTerrains(s);
         break;
+    case Tool::Stamps: drawStampPanel(s); break;
     case Tool::Guide:
         ui::SectionLabel("Guide");
         drawGuideOptions(s);

@@ -64,4 +64,20 @@ shade between buildings and much small detail.
   texture is approved. Decoration is next.
 - Decoration drawn (`stamp_decoration.cpp`, on the flat `Sheet` in `stamp_sheet.h`): compass rose 2, title banner 3, scroll 3, scale bar
   2 (`scaleBarFor` finds round numbers for the map's scale; its numbers come with the labels), map border 3 (`mapBorder`, can be drawn
-  in parts for large maps). Waiting for the verdict; then the stamp tool in the editor.
+  in parts for large maps). Approved: every stamp is drawn. The stamp tool is built; see below.
+
+## The stamp tool: the user's answers
+- One tool for both: with a stamp chosen, clicks place it; Esc lets go of it, and then clicks select placed ones.
+- Layers: a number from 1 to 20, new stamps get the slider's (10 at first); within a layer the lower one on the map is in front.
+- Several at once: drag a box or Shift+click; every change works on all of them.
+- Scatter: a mix ticked in the list. A checkbox, on at first, keeps it to land or to the sea.
+- Own PNGs: sepia on an ink map, with a checkbox to keep their own colors.
+- Travel: the ground under mountain and tree stamps counts as mountains and forest.
+- The border is a choice in Map settings (none or one of three, a color); the scale bar is placed like a stamp.
+
+## The stamp tool: built
+- `src/core/map_stamps.*` (order, hit math, scatter, travel, undo), `src/core/stamp_pictures.*` (drawing on threads,
+  laying on the finished picture, the border), `src/ui/map_maker_stamps.cpp` (on the map) and
+  `src/ui/map_maker_stamp_panel.cpp` (list and options). Saved in the `.worldmap` head as `stamps` and `border`.
+- Screenshots: `--show "worldmap:<name>:stamps[+place|+scatter|+chosen][+full]"`.
+- Next: the user looks at it, then labels (ask first), with the scale bar's numbers and the banners' titles.
