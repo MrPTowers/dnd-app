@@ -27,9 +27,9 @@ struct House {
 };
 void house(Model& m, const House& h, int n);
 
-void bush(Model& m, float x, float y, float r);
-void tree(Model& m, float x, float y, float h); // a round one on a trunk
-void fir(Model& m, float x, float y, float h);
+void bush(Model& m, float x, float y, float r, Paint leaf = kLeaf);
+void tree(Model& m, float x, float y, float h, Paint leaf = kLeaf); // a round one on a trunk
+void fir(Model& m, float x, float y, float h, Paint leaf = {Stuff::Leaf, 0x3f5a34});
 void boulder(Model& m, V at, float r, int n, Paint p = kRock);
 void roundTower(Model& m, V foot, float r, float h, float spire, Paint wall, Paint top);
 void flag(Model& m, V foot, float h, Paint p);

@@ -24,5 +24,6 @@ struct Stamp {
 
 const std::vector<Stamp>& places();
 const std::vector<Stamp>& seaThings();
+const std::vector<Stamp>& nature();
 
 } // namespace dnd::stamps

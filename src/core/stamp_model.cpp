@@ -271,6 +271,10 @@ void Model::sheet(const std::vector<Line>& rows, Paint p, bool sharp) {
             if (dot(d, d) < 1e-8f) // a closed end
                 d = cross(rows[i][std::min(j + 1, m - 1)] - rows[i][j ? j - 1 : 0],
                           rows[i + 1 < n ? i + 1 : i - 1][j] - rows[i][j]);
+            if (dot(d, d) < 1e-8f) // all of the row in one point, such as the top of a ball
+                for (std::size_t q = 0; q + 1 < m; ++q)
+                    d = d + (i ? cross(rows[i - 1][q + 1] - rows[i - 1][q], rows[i][j] - rows[i - 1][q])
+                               : cross(rows[1][q + 1] - rows[1][q], rows[1][q] - rows[0][j]));
             const float u =
                 j ? k[i * m + j - 1].u + std::sqrt(dot(rows[i][j] - rows[i][j - 1], rows[i][j] - rows[i][j - 1])) : 0;
             const float v =

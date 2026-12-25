@@ -12,7 +12,7 @@ namespace {
 
 std::vector<Stamp> everything() {
     std::vector<Stamp> all = places();
-    all.insert(all.end(), seaThings().begin(), seaThings().end());
+    for (const auto* more : {&seaThings(), &nature()}) all.insert(all.end(), more->begin(), more->end());
     return all;
 }
 
