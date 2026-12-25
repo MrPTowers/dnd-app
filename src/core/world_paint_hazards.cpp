@@ -1,4 +1,4 @@
-// The sea where it is dangerous, in both looks: rocky shoals, pack ice, stormy sea and whirlpools.
+// The sea where it is dangerous, in both looks: rocky shoals and pack ice.
 #include "core/world_paint_art.h"
 
 namespace dnd::paint {
@@ -220,24 +220,6 @@ void stroke(const Piece& p, Canvas& c, const Line& at, float width, std::uint32_
         }
         return a * best;
     });
-}
-
-// A smooth line through points.
-Line smooth(const Line& at, int parts = 5) {
-    Line out;
-    const auto last = static_cast<int>(at.size()) - 1;
-    const auto of = [&](int i) { return at[static_cast<std::size_t>(std::clamp(i, 0, last))]; };
-    for (int i = 0; i < last; ++i)
-        for (int n = 0; n < parts; ++n) {
-            const float t = static_cast<float>(n) / static_cast<float>(parts);
-            const Vec a = of(i - 1), b = of(i), d = of(i + 1), e = of(i + 2);
-            const auto along = [t](float v0, float v1, float v2, float v3) {
-                return v1 + 0.5f * t * (v2 - v0 + t * (2 * v0 - 5 * v1 + 4 * v2 - v3 + t * (3 * (v1 - v2) + v3 - v0)));
-            };
-            out.push_back({along(a.x, b.x, d.x, e.x), along(a.y, b.y, d.y, e.y)});
-        }
-    out.push_back(at.back());
-    return out;
 }
 
 // Part of a flat ring on the water.
@@ -737,203 +719,6 @@ void packIceInk(const Piece& p, Canvas& c, const Mark& k) {
     });
 }
 
-// ---- Stormy sea
-constexpr Kinds<1> kBolts = {{{74, 15, 15, 10}}};
-constexpr Kinds<2> kInkWaves = {{{74, 16, 21, 16}, {52, 9, 12, 12}}};
-constexpr std::uint32_t kWaveSalt = 360;
-
-// The storm turns around eyes that lie far apart: a place is turned about the nearest one, more the closer it is, so
-// that whatever is drawn there winds into it. `out`: 0 in the eye, 1 where the turning ends.
-struct Swirl {
-    float x, y, out;
-};
-Swirl swirlAt(std::uint32_t seed, float x, float y) {
-    constexpr float kWide = 330, kHigh = 270, kReach = 128, kLow = 0.82f; // `kLow`: seen a little from above
-    const int row = floorOf(y / kHigh);
-    float near = 1e9f, ex = 0, ey = 0;
-    for (int j = row - 1; j <= row + 1; ++j) {
-        const float shift = j & 1 ? 0.5f : 0.0f;
-        const int col = floorOf(x / kWide - shift);
-        for (int i = col - 1; i <= col + 1; ++i) {
-            const std::uint32_t h = hashOf(seed + 371, i, j);
-            const float cx = (static_cast<float>(i) + shift + 0.44f + 0.12f * unitOf(h)) * kWide,
-                        cy = (static_cast<float>(j) + 0.44f + 0.12f * unitOf(h >> 16)) * kHigh;
-            const float dx = x - cx, dy = (y - cy) / kLow, d = dx * dx + dy * dy;
-            if (d >= near) continue;
-            near = d;
-            ex = cx;
-            ey = cy;
-        }
-    }
-    const float out = std::sqrt(near) / kReach;
-    if (out >= 1) return {x, y, 1};
-    const float turn = 6.4f * (1 - out) * (1 - out), cs = std::cos(turn), sn = std::sin(turn);
-    const float dx = x - ex, dy = (y - ey) / kLow;
-    return {ex + dx * cs - dy * sn, ey + (dx * sn + dy * cs) * kLow, out};
-}
-
-// How thick the clouds are: over 0 in one. Long banks that the turning draws out into arms, with a clear eye; torn
-// along the wind, and thin at their edges.
-float cloudAt(std::uint32_t seed, float x, float y, float amount) {
-    const Swirl q = swirlAt(seed, x, y);
-    const float banks = turned(seed + 372, q.x, q.y, 88, 50) * 0.62f + turned(seed + 373, q.x, q.y, 44, 17) * 0.26f +
-                        turned(seed + 375, q.x, q.y, 26, 8) * 0.12f;
-    return banks - 0.53f + 0.10f * ramp(1, 0.35f, q.out) - 0.7f * ramp(0.20f, 0.07f, q.out) -
-           0.45f * ramp(0.85f, 0.4f, amount);
-}
-
-Rgb stormySeaGround(const Spot& s) {
-    // Heavy swells, one side in the light, all driven the way the storm turns.
-    const Swirl q = swirlAt(s.seed, s.x, s.y);
-    const float u = q.x / 95, v = (q.y + q.x * 0.2f) / 19;
-    const float swell = noise(s.seed + 374, u, v), side = swell - noise(s.seed + 374, u + 0.02f, v + 0.26f);
-    Rgb water =
-        lit(mix(rgb(0x1b3a4b), rgb(0x2f5a6c), ramp(0.15f, 0.85f, s.broad * 0.4f + swell * 0.6f)), 1 + side * 0.6f);
-    // Foam torn into long streaks along the crests.
-    const float torn = std::abs(noise(s.seed + 376, q.x / 52, q.y / 7.5f) - 0.5f);
-    water = mix(water, rgb(0xb4cdd2),
-                0.62f * ramp(0.075f, 0.015f, torn) * ramp(0.45f, 0.75f, swell) * ramp(0.35f, 0.7f, s.amount));
-    // The clouds' shade falls to the lower right.
-    water = lit(water, 1 - 0.38f * ramp(-0.06f, 0.10f, cloudAt(s.seed, s.x - 8, s.y - 11, s.amount)));
-    const float cloud = cloudAt(s.seed, s.x, s.y, s.amount);
-    if (cloud > -0.05f) {
-        const float light = 0.34f + 1.5f * (cloud - cloudAt(s.seed, s.x - 8, s.y - 10, s.amount)) + 1.5f * cloud;
-        const Rgb tone = mix(rgb(0x3b4c59), rgb(0xa9b8c0), std::clamp(light, 0.0f, 1.0f));
-        water = mix(water, tone, 0.9f * ramp(-0.05f, 0.10f, cloud));
-    }
-    return mix(s.under, lit(water, 1 + s.fine * 0.03f), ledges(s.sea));
-}
-
-// A wave's outline on a scale of 1: up its long back, over the crest, down the curl and in under it to its foot.
-struct Wave {
-    Line back, curl, front; // the last two start where the one before ends
-};
-Wave waveOf(const Thing& t, float W, float H) {
-    const float crest = 0.18f + 0.2f * t.roll(1), over = 0.30f + 0.16f * t.roll(2), hang = 0.52f + 0.16f * t.roll(3);
-    const auto at = [&](float u, float v) { return Vec{t.x + u * W, t.y - v * H}; };
-    Wave w;
-    w.back = smooth({at(-1.0f, 0.0f), at(-0.62f, 0.13f), at(-0.28f, 0.42f), at(crest - 0.2f, 0.86f), at(crest, 1.0f)});
-    w.curl = smooth({at(crest, 1.0f), at(crest + over * 0.55f, 0.98f), at(crest + over, 0.80f),
-                     at(crest + over * 1.02f, hang), at(crest + over * 0.80f, hang - 0.06f)},
-                    4);
-    w.front = smooth({at(crest + over * 0.80f, hang - 0.06f), at(crest + over * 0.62f, hang + 0.14f),
-                      at(crest + over * 0.18f, hang + 0.08f), at(crest + over * 0.05f, 0.28f),
-                      at(crest + over * 0.6f, 0.06f), at(0.95f, 0.0f)},
-                     4);
-    return w;
-}
-
-// A place that has its thing only with enough of its sea around and clear of the coast.
-bool waveHere(const Piece& p, const Thing& t, float amount) {
-    return amount >= 0.45f + 0.12f * t.roll(80) && -p.coastAt(t.x, t.y) > 6 + t.r;
-}
-
-// A bolt's way down, from (x, y): crooked, its foot to one side. `high`: its height.
-Line boltOf(const Thing& t, float x, float y, float high) {
-    const float way = t.roll(1) < 0.5f ? -1.0f : 1.0f;
-    return {{x, y},
-            {x + way * high * 0.16f, y + high * 0.30f},
-            {x - way * high * 0.05f, y + high * 0.40f},
-            {x + way * high * 0.20f, y + high * 0.72f},
-            {x + way * high * 0.06f, y + high * 0.78f},
-            {x + way * high * 0.24f, y + high}};
-}
-
-// Lightning: the cloud lit up from inside, and the bolt that leaves it.
-void stormySeaMark(const Piece& p, Canvas& c, const Mark& k) {
-    eachThing(p, k, kBolts, p.m_.seed + kWaveSalt, [&](const Thing& t) {
-        // Only from the lower edge of a cloud, so that it strikes the open water.
-        const float amount = p.amountAt(k.ground, t.x, t.y), high = 30 + 10 * t.roll(3);
-        if (amount < 0.75f || cloudAt(p.m_.seed, t.x, t.y - 6, amount) < 0.05f ||
-            cloudAt(p.m_.seed, t.x + (t.roll(1) < 0.5f ? -5.0f : 5.0f), t.y + high * 0.8f, amount) > -0.02f)
-            return;
-        p.oval(c, t.x, t.y - 8, 34, 19, 0xe2e4ff, 0.75f, true);
-        const Line bolt = boltOf(t, t.x, t.y - 5, high);
-        stroke(p, c, bolt, 5.0f, 0xb9b8f0, 0.28f);
-        stroke(p, c, bolt, 1.7f, 0xfffbe6, 1.0f);
-        const Vec from = bolt[3];
-        stroke(p, c, {from, {from.x - 5, from.y + 4}, {from.x - 4, from.y + 8}}, 1.0f, 0xfffbe6, 0.85f);
-    });
-}
-
-// A thundercloud in pen: round heads on a flat foot, a bolt and slanting rain below.
-void thunderInk(const Piece& p, Canvas& c, const Thing& t, float r) {
-    const float y = t.y - r * 0.2f;
-    const std::array<Vec, 5> heads = {
-        {{-0.72f, 0.0f}, {-0.35f, -0.30f}, {0.12f, -0.42f}, {0.52f, -0.20f}, {0.80f, 0.02f}}};
-    constexpr std::array<float, 5> kRound = {0.27f, 0.33f, 0.37f, 0.31f, 0.24f};
-    for (std::size_t i = 0; i < heads.size(); ++i)
-        p.oval(c, t.x + heads[i].x * r, y + heads[i].y * r, kRound[i] * r + 1.2f, kRound[i] * r + 1.2f, kInk, 0.95f);
-    for (std::size_t i = 0; i < heads.size(); ++i)
-        p.oval(c, t.x + heads[i].x * r, y + heads[i].y * r, kRound[i] * r, kRound[i] * r, 0xd5d6bf, 1);
-    for (int i = 0; i < 3; ++i) { // a fold in its heads
-        const Vec at = heads[static_cast<std::size_t>(i) + 1];
-        const float x = t.x + at.x * r, up = y + at.y * r, size = kRound[static_cast<std::size_t>(i) + 1] * r;
-        stroke(p, c,
-               {{x + size * 0.1f, up + size * 0.55f},
-                {x + size * 0.6f, up + size * 0.35f},
-                {x + size * 0.75f, up - size * 0.15f}},
-               1.0f, kInk, 0.55f);
-    }
-    const Line bolt = boltOf(t, t.x, y + r * 0.35f, r * 0.95f);
-    stroke(p, c, bolt, 1.3f, kInk, 0.95f);
-    for (int i = 0; i < 4; ++i) {
-        const float x = t.x + r * (-0.75f + 0.5f * static_cast<float>(i) + (i > 1 ? 0.12f : 0.0f)),
-                    low = y + r * (0.45f + 0.12f * t.roll(10 + i));
-        p.line(c, x, low, x - r * 0.12f, low + r * 0.38f, 1.0f, kInk, 0.5f);
-    }
-}
-
-// The wind in pen: broken lines that run with the storm and wind into its eyes.
-float stormySeaTexture(std::uint32_t seed, float x, float y) {
-    const Swirl q = swirlAt(seed, x, y);
-    const auto field = [&](float px, float py) {
-        const Swirl s = swirlAt(seed, px, py);
-        return (s.y + 14 * noise(seed + 377, s.x / 60, s.y / 40)) / 13;
-    };
-    const float here = field(x, y), steep = std::hypot(field(x + 0.5f, y) - here, field(x, y + 0.5f) - here) * 2;
-    const float row = std::floor(here), off = std::abs(here - row - 0.5f) / std::max(0.02f, steep);
-    const float shown =
-        ramp(0.52f, 0.62f, noise(seed + 378 + static_cast<std::uint32_t>(static_cast<int>(row) & 255), q.x / 46, 0.5f));
-    return 0.55f * shown * std::clamp(1.1f - off, 0.0f, 1.0f) * ramp(0.06f, 0.14f, q.out);
-}
-
-void stormySeaInk(const Piece& p, Canvas& c, const Mark& k) {
-    const auto draw = [&](const Thing& t, float amount) {
-        if (t.kind == 0 && t.roll(70) < 0.30f) {
-            thunderInk(p, c, t, t.r * (0.7f + 0.3f * ramp(0.45f, 0.9f, amount)));
-            return;
-        }
-        const float W = t.r * (0.7f + 0.3f * ramp(0.45f, 0.9f, amount)), H = W * 0.8f;
-        const Wave w = waveOf(t, W, H);
-        Line all = w.back;
-        all.insert(all.end(), w.curl.begin() + 1, w.curl.end());
-        all.insert(all.end(), w.front.begin() + 1, w.front.end());
-        fill(p, c, all, 0xd5d6bf);
-        stroke(p, c, all, 1.25f, kInk, 0.9f);
-        // Lines that follow its back.
-        for (int i = 1; i <= (t.kind == 0 ? 3 : 1); ++i) {
-            const float in = (t.kind == 0 ? 0.17f : 0.26f) * static_cast<float>(i);
-            Line at;
-            for (std::size_t n = 5; n + 2 * static_cast<std::size_t>(i) < w.back.size(); ++n)
-                at.push_back({w.back[n].x + W * in * 0.9f, w.back[n].y + H * in * 0.35f});
-            stroke(p, c, at, 1.0f, kInk, 0.55f);
-        }
-        p.line(c, t.x - W * 0.7f, t.y + 3, t.x + W * 0.5f, t.y + 3, 1.0f, kInk, 0.5f);
-        if (t.kind == 0) p.line(c, t.x + W * 0.1f, t.y + 6, t.x + W * 1.1f, t.y + 6, 1.0f, kInk, 0.4f);
-    };
-    const std::uint32_t salt = p.m_.seed + kWaveSalt + 20;
-    lone(p, k, kInkWaves, salt, 1, 0.55f, [&](Thing t, float amount) {
-        t.kind = 0;
-        t.r = 18;
-        draw(t, amount);
-    });
-    eachThing(p, k, kInkWaves, salt, [&](const Thing& t) {
-        const float amount = p.amountAt(k.ground, t.x, t.y);
-        if (waveHere(p, t, amount)) draw(t, amount);
-    });
-}
-
 } // namespace
 
 const Art kRockyShoals = [] {
@@ -956,19 +741,6 @@ const Art kPackIce = [] {
     a.spacing = {kSpotGap, 1.0f};
     a.tint = 0x9ab4b8;
     a.ink = packIceInk;
-    a.inkSpacing = {kSpotGap, 1.0f};
-    a.room = 0;
-    return a;
-}();
-const Art kStormySea = [] {
-    Art a;
-    a.ground = stormySeaGround;
-    a.border = seaBorder;
-    a.mark = stormySeaMark;
-    a.spacing = {kSpotGap, 1.0f};
-    a.tint = 0x869a98;
-    a.texture = stormySeaTexture;
-    a.ink = stormySeaInk;
     a.inkSpacing = {kSpotGap, 1.0f};
     a.room = 0;
     return a;

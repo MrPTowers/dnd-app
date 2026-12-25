@@ -257,7 +257,6 @@ TEST(world_paint_woods_stand_apart) {
                                             "kelp-forest",
                                             "rocky-shoals",
                                             "pack-ice",
-                                            "stormy-sea",
                                             "cursed-sea",
                                             "glowing-sea",
                                             "boiling-sea"};
