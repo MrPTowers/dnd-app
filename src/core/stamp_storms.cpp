@@ -339,149 +339,213 @@ Model::Picture hurricane(float scale, bool parchment, std::uint32_t color) {
     });
 }
 
-// The whole of a hurricane, from its top down to the sea: the turning cloud, the column under it and the spray.
-Model::Picture wholeHurricane(float scale, bool parchment, std::uint32_t color) {
-    const Look tones = lookOf(parchment, color);
-    Look foam = tones;
-    if (parchment)
-        foam = {toneOf(0xf8efd6), toneOf(0xf1e4c3), toneOf(0xdfcca0), toneOf(0xc9b184), toneOf(0x7a5638)};
-    else
-        foam = {toneOf(0xf6faf7), toneOf(0xd3e2e2), toneOf(0x9dbac2), toneOf(0x6f96a5), toneOf(0x22323c)};
-    const Row back{{{50, 110, 6}, {61, 107, 7}, {72, 110, 6}, {42, 113, 4}, {80, 113, 4}}, 118, 0.30f},
-        front{{{61, 115, 6},
-               {48, 115, 6.5f},
-               {74, 115, 6.5f},
-               {39, 116, 4.5f},
-               {83, 116, 4.5f},
-               {55, 118, 5},
-               {67, 118, 5},
-               {32, 116, 2.6f},
-               {90, 116, 2.6f},
-               {46, 119, 3.4f},
-               {76, 119, 3.4f},
-               {61, 120, 3.6f}},
-              126,
-              0.36f};
-    // The cloud on top: a ring of puffs around the swirl, those at the back behind it, and a tail on either side.
-    Row far{{}, 99, 0.16f};
-    const Row rim{{{17, 31, 7},
-                   {107, 30, 7.5f},
-                   {25, 37, 9},
-                   {100, 38, 7.5f},
-                   {35, 40, 7.5f},
-                   {90, 41, 10.5f},
-                   {45, 44, 11},
-                   {77, 44, 8},
-                   {57, 46, 7.5f},
-                   {67, 47, 10.5f},
-                   {30, 45, 5},
-                   {52, 51, 6},
-                   {82, 50, 6.5f},
-                   {101, 44, 4.6f},
-                   {61, 54, 4.4f},
-                   {39, 50, 4}},
-                  57,
-                  0.13f};
-    for (int i = 0; i < 9; ++i) {
-        const float a = kPi * (1.06f + 0.11f * static_cast<float>(i));
-        far.puffs.push_back({62 + 43 * std::cos(a), 27 + 11 * std::sin(a), 4.2f + 4.6f * roll(i, 41)});
+// What is painted in one spot, one thing over the other.
+struct Brush {
+    Tone& c;
+    float solid = 0;
+
+    void lay(Tone t, float a) {
+        const float all = a + solid * (1 - a);
+        if (all > 0) c = mix(c, t, a / all);
+        solid = all;
     }
-    const Row tails{
-        {{11, 37, 5.5f}, {4.5f, 40, 3.4f}, {113, 36, 6}, {119.5f, 40, 3.6f}, {19, 41, 5}, {106, 41, 5}}, 41.5f, 0.10f};
+    void heap(const Row& row, int seed, const Look& tones, float x, float y, float ink) {
+        const float hand = 0.7f + 0.7f * paint::noise(961, x / 4, y / 4);
+        const Heap h = look(row, seed, x + (paint::fbm(962, x / 4, y / 4) - 0.5f) * 1.2f,
+                            y + (paint::fbm(963, x / 4, y / 4) - 0.5f) * 1.2f, hand * 1.25f);
+        const float around = std::clamp((0.5f * hand - std::fabs(h.edge)) / 0.16f + 0.5f, 0.0f, 1.0f),
+                    in = std::clamp(0.5f - h.edge / 0.16f, 0.0f, 1.0f);
+        lay(mix(tones.at(h.light + (paint::fbm(964, x / 5, y / 3) - 0.5f) * 0.25f), tones.ink,
+                std::max(around, h.pen * in) * ink),
+            std::max(in, around));
+    }
+};
+Look foamOf(bool parchment) {
+    if (parchment) return {toneOf(0xf8efd6), toneOf(0xf1e4c3), toneOf(0xdfcca0), toneOf(0xc9b184), toneOf(0x6a4830)};
+    return {toneOf(0xf6faf7), toneOf(0xd3e2e2), toneOf(0x9dbac2), toneOf(0x6f96a5), toneOf(0x22323c)};
+}
+// Part of a ring on the water.
+void ringOf(std::vector<Stroke>& out, float x, float y, float wide, float squash, float from, float turn, float w) {
+    Spot last{};
+    for (int k = 0; k <= 14; ++k) {
+        const float a = from + turn * static_cast<float>(k) / 14;
+        const Spot at{x + wide * std::cos(a), y + wide * squash * std::sin(a)};
+        const auto ww = [&](int n) { return 0.05f + w * std::sin(kPi * static_cast<float>(n) / 14); };
+        if (k) out.push_back({last, at, ww(k - 1), ww(k)});
+        last = at;
+    }
+}
+// A hurricane reaching down to the sea: a small cloud with a slim, bending funnel.
+Model::Picture slim(float scale, bool parchment, std::uint32_t color) {
+    const Look k = lookOf(parchment, color), f = foamOf(parchment);
+    const Row back{{{41, 17, 11}, {29, 21, 8.5f}, {54, 20, 9.5f}}, 31, 0.20f},
+        front{
+            {{41, 31, 10}, {27, 31, 8.5f}, {56, 31, 9.5f}, {16, 33, 6}, {68, 33, 6.5f}, {8, 34, 3.4f}, {76, 34, 3.6f}},
+            34.5f,
+            0.10f},
+        spray{{{37, 89, 4.6f},
+               {47, 89, 4.8f},
+               {30, 91, 3.6f},
+               {54, 91, 3.4f},
+               {42, 92, 5},
+               {25, 92.5f, 2.2f},
+               {59, 92.5f, 2.2f}},
+              93,
+              0.62f};
+    std::vector<Stroke> rings;
+    ringOf(rings, 42, 89, 19, 0.28f, 0.3f, 1.3f, 0.45f);
+    ringOf(rings, 42, 89, 18, 0.28f, 1.9f, 1.4f, 0.45f);
+    ringOf(rings, 42, 89, 25, 0.28f, 0.6f, 1.6f, 0.4f);
+    ringOf(rings, 42, 89, 19, 0.28f, 3.4f, 0.7f, 0.4f);
+    ringOf(rings, 42, 89, 19, 0.28f, 5.2f, 0.7f, 0.4f);
+    return flat(84, 100, scale, [=](float x, float y, Tone& c) {
+        Brush b{c};
+        const float hand = 0.7f + 0.7f * paint::noise(951, x / 4, y / 4);
+        b.lay(parchment ? k.ink : toneOf(0xe4f0ee),
+              0.85f * std::clamp(0.5f - distance(rings, x, y) / 0.16f, 0.0f, 1.0f));
+        const float t = (y - 32) / 57;
+        if (t > -0.03f && t < 1) {
+            const float mid = 42 - 9.5f * std::sin(t * 4.9f) * (0.35f + 0.65f * t) * (1 - 0.35f * t),
+                        q = std::max(0.0f, 1 - t), w0 = 2.4f + 10.5f * q * q * std::sqrt(q),
+                        n = std::clamp((x - mid) / w0, -1.2f, 1.2f);
+            const float turn = t * (11 + 13 * t) + 0.95f * std::asin(std::clamp(n, -1.0f, 1.0f)),
+                        wave = std::sin(turn * 2);
+            const float d = std::fabs(x - mid) - w0 * (1 + 0.09f * wave);
+            if (d < 0.7f) {
+                const float v = 0.70f - 0.36f * ease(0.0f, 0.8f, n) + 0.14f * wave - 0.45f * (1 - ease(0, 0.2f, t));
+                const float pen = std::clamp((0.5f * hand - std::fabs(d)) / 0.16f + 0.5f, 0.0f, 1.0f),
+                            in = std::clamp(0.5f - d / 0.16f, 0.0f, 1.0f),
+                            line = ease(0.95f, 0.99f, std::sin(turn * 2 + 1.9f)) *
+                                   ease(0.35f, 0.5f, paint::fbm(968, x / 5, y / 3)) * 0.85f;
+                b.lay(mix(k.at(v), k.ink, std::max(pen, line * in) * 0.92f), std::max(in, pen));
+            }
+        }
+        if (y > 78) b.heap(spray, 12, f, x, y, 0.8f);
+        if (y < 40) b.heap(back, 21, k, x, y, 0.92f), b.heap(front, 22, k, x, y, 0.92f);
+        return b.solid;
+    });
+}
+// A hurricane as rings of wind, one on the other, wide at the top.
+Model::Picture wound(float scale, bool parchment, std::uint32_t color) {
+    const Look k = lookOf(parchment, color), f = foamOf(parchment);
+    struct Band {
+        float x, y, w;
+    };
+    const std::vector<Band> bands = {{38, 80, 5.5f},     {41, 73, 8},  {45, 65, 11.5f}, {44, 55.5f, 16},
+                                     {40, 44.5f, 21.5f}, {43, 32, 28}, {42, 18.5f, 35}};
+    const Row spray{{{33, 86, 4.6f},
+                     {43, 86, 4.8f},
+                     {26, 88, 3.6f},
+                     {50, 88, 3.4f},
+                     {38, 89, 5},
+                     {21, 89.5f, 2.2f},
+                     {55, 89.5f, 2.2f}},
+                    90,
+                    0.62f};
+    std::vector<Stroke> rings;
+    ringOf(rings, 38, 87, 20, 0.28f, 0.3f, 1.3f, 0.45f);
+    ringOf(rings, 38, 87, 19, 0.28f, 1.9f, 1.4f, 0.45f);
+    ringOf(rings, 38, 87, 26, 0.28f, 0.6f, 1.6f, 0.4f);
+    return flat(84, 98, scale, [=](float x, float y, Tone& c) {
+        Brush b{c};
+        const float hand = 0.7f + 0.7f * paint::noise(951, x / 4, y / 4);
+        b.lay(parchment ? k.ink : toneOf(0xe4f0ee),
+              0.85f * std::clamp(0.5f - distance(rings, x, y) / 0.16f, 0.0f, 1.0f));
+        int i = 0;
+        for (const Band& q : bands) {
+            ++i;
+            const float high = 3.6f + q.w * 0.20f, dx = (x - q.x) / q.w, yy = y - q.y - 0.10f * (x - q.x);
+            const float wob =
+                1 +
+                0.16f * (paint::fbm(static_cast<std::uint32_t>(980 + i), dx * 1.3f + 9, yy / high * 1.3f + 3) - 0.5f);
+            const float r = std::hypot(dx, yy / high) / wob,
+                        grad = std::hypot(dx / q.w, yy / (high * high)) / std::max(r, 0.01f),
+                        d = (r - 1) / std::max(grad, 0.02f);
+            if (d > 0.7f) continue;
+            const float in = std::clamp(0.5f - d / 0.16f, 0.0f, 1.0f),
+                        pen = std::clamp((0.5f * hand - std::fabs(d)) / 0.16f + 0.5f, 0.0f, 1.0f);
+            const float sweep = std::hypot(dx, (yy + high * 0.55f) / (high * 1.55f));
+            float v = 0.86f - 0.42f * ease(-0.1f, 0.9f, dx) - 0.40f * ease(0.35f, 1.0f, yy / high) +
+                      0.10f * std::sin(sweep * (9 + q.w * 0.35f) + (paint::fbm(985, x / 9, y / 4) - 0.5f) * 3);
+            float line = ease(0.93f, 0.985f, std::sin(sweep * (9 + q.w * 0.35f) + 2 + static_cast<float>(i))) *
+                         ease(0.42f, 0.55f, paint::fbm(986, x / 7, y / 4)) * 0.85f;
+            if (i == static_cast<int>(bands.size())) { // looking into it
+                const float e = std::hypot(dx / 0.70f, (yy + high * 0.18f) / (high * 0.56f)),
+                            ed = (e - 1) * high * 0.56f;
+                if (e < 1)
+                    v = 0.42f - 0.42f * ease(0.1f, 0.9f, 1 - e) + 0.15f * std::sin(std::atan2(yy, dx * 4) * 3 + e * 7),
+                    line = 0;
+                line = std::max(line, std::clamp((0.4f * hand - std::fabs(ed)) / 0.16f + 0.5f, 0.0f, 1.0f));
+            }
+            b.lay(mix(k.at(v), k.ink, std::max(pen, line * in) * 0.92f), std::max(in, pen));
+        }
+        if (y > 76) b.heap(spray, 12, f, x, y, 0.8f);
+        return b.solid;
+    });
+}
+// A hurricane seen from the side and above, low over the sea, raining.
+Model::Picture low(float scale, bool parchment, std::uint32_t color) {
+    const Look k = lookOf(parchment, color);
     std::vector<Stroke> rain, rings;
-    for (int i = 0; i < 120; ++i) {
-        const float x = 14 + 100 * roll(i, 11), y = 40 + 26 * roll(i, 12) * (1 - std::fabs(x - 62) / 80),
-                    length = 6 + 11 * roll(i, 13), w = 0.07f + 0.09f * roll(i, 14);
-        rain.push_back({{x, y}, {x - length * 0.34f, y + length}, w, w * 0.3f});
+    for (int i = 0; i < 95; ++i) {
+        const float x = 18 + 72 * roll(i, 51), y = 27 + 12 * roll(i, 52) * (1 - std::fabs(x - 52) / 60),
+                    l = 11 + 11 * roll(i, 53), w = 0.13f + 0.13f * roll(i, 54);
+        rain.push_back({{x, y}, {x - l * 0.3f, y + l}, w, w * 0.4f});
     }
-    for (int i = 0; i < 9; ++i) { // broken rings on the water
-        const float wide = 27 + 5.5f * std::floor(static_cast<float>(i) / 3), from = 6.28f * roll(i, 21),
-                    turn = 0.7f + 0.9f * roll(i, 22);
-        Spot last{};
-        for (int k = 0; k <= 14; ++k) {
-            const float a = from + turn * static_cast<float>(k) / 14;
-            const Spot at{61 + wide * std::cos(a), 116 + wide * 0.27f * std::sin(a)};
-            const auto w = [](int n) { return 0.04f + 0.30f * std::sin(kPi * static_cast<float>(n) / 14); };
-            if (k) rings.push_back({last, at, w(k - 1), w(k)});
-            last = at;
-        }
-    }
-    for (int i = 0; i < 46; ++i) { // drops flung up around the column's foot
-        const float side = i % 2 ? 1.0f : -1.0f, out = 10 + 24 * roll(i, 31), up = 3 + 15 * roll(i, 32),
-                    w = 0.12f + 0.24f * roll(i, 33);
-        const Spot at{61 + side * out, 112 - up * (1 - out / 46)};
-        rings.push_back({at, {at.x + side * 1.5f, at.y - 1.3f + out * 0.05f}, w, w * 0.4f});
-    }
-    const Tone drops = parchment ? tones.ink : toneOf(0xbdd0d6), ripple = parchment ? tones.ink : toneOf(0xe4f0ee);
-    return flat(124, 130, scale, [=](float x, float y, Tone& c) {
-        float solid = 0;
-        const auto lay = [&](Tone t, float a) { // over what is there
-            const float all = a + solid * (1 - a);
-            if (all > 0) c = mix(c, t, a / all);
-            solid = all;
+    for (int i = 0; i < 7; ++i)
+        ringOf(rings, 48, 52, 20 + 11 * roll(i, 55), 0.25f, static_cast<float>(i) * 0.9f, 0.6f + 0.5f * roll(i, 56),
+               0.4f);
+    return flat(104, 66, scale, [=](float x, float y, Tone& c) {
+        Brush b{c};
+        const float hand = 0.7f + 0.7f * paint::noise(951, x / 4, y / 4);
+        b.lay(parchment ? k.ink : toneOf(0xe4f0ee),
+              0.85f * std::clamp(0.5f - distance(rings, x, y) / 0.16f, 0.0f, 1.0f));
+        const float veil = std::hypot((x - 50 + (y - 30) * 0.3f) / 31, 0.0f);
+        if (y > 24)
+            b.lay(k.dark, (parchment ? 0.35f : 0.42f) *
+                              (1 - ease(0.75f, 1.05f, veil + (paint::fbm(991, x / 2, 0) - 0.5f) * 0.3f)) *
+                              (1 - ease(38, 55, y + (paint::fbm(992, x / 3, 1) - 0.5f) * 8)));
+        b.lay(parchment ? k.ink : toneOf(0xbdd0d6),
+              0.75f * std::clamp(0.5f - distance(rain, x, y) / 0.14f, 0.0f, 1.0f));
+        const Hurricane& cloud = theHurricane();
+        const auto at = [&](float px, float py) { return cloud(62 + (px - 52) * 1.12f, 50 + (py - 21) * 2.15f); };
+        constexpr int kThick = 14; // fifths of a unit
+        const float h = at(x, y);
+        float wall = -9;
+        for (int i = 1; i <= kThick; ++i) wall = std::max(wall, at(x, y - 0.2f * static_cast<float>(i)));
+        const auto shape = [&](float px, float py) {
+            float m = -9;
+            for (int i = 0; i <= kThick; ++i) m = std::max(m, at(px, py - 0.2f * static_cast<float>(i)));
+            return m;
         };
-        const float hand = 0.6f + 0.8f * paint::noise(961, x / 4, y / 4);
-        const auto heap = [&](const Row& row, int seed, const Look& look2, float ink) {
-            const Heap h = look(row, seed, x + (paint::fbm(962, x / 3, y / 3) - 0.5f) * 1.6f,
-                                y + (paint::fbm(963, x / 3, y / 3) - 0.5f) * 1.6f, hand);
-            const float around = std::clamp((0.38f * hand - std::fabs(h.edge)) / 0.16f + 0.5f, 0.0f, 1.0f),
-                        in = std::clamp(0.5f - h.edge / 0.16f, 0.0f, 1.0f);
-            const Tone t = look2.at(h.light + (paint::fbm(964, x / 3, y / 2) - 0.5f) * 0.3f);
-            lay(mix(t, look2.ink, std::max(around, h.pen * in) * ink), std::max(in, around));
-        };
-        if (y > 36 && y < 96) lay(drops, 0.6f * std::clamp(0.5f - distance(rain, x, y) / 0.14f, 0.0f, 1.0f));
-        if (y > 90) {
-            lay(ripple, 0.8f * std::clamp(0.5f - distance(rings, x, y) / 0.16f, 0.0f, 1.0f));
-            heap(back, 11, foam, 0.7f);
-        }
-        if (y > 30 && y < 119) {
-            // The column: wide under the cloud, narrow at the sea, with cloud wound around it.
-            const float t = (y - 34) / 83, middle = 62 + 5.0f * std::sin(t * 5.2f) * t * (1.25f - t);
-            const float near = std::clamp((x - middle) / (6 + 24 * std::pow(std::max(0.0f, 1 - t), 2.3f)), -1.3f, 1.3f);
-            const float turn = t * (15 + 9 * t) + 0.95f * std::asin(std::clamp(near, -1.0f, 1.0f));
-            const float roll2 = std::sin(turn * 2 + (paint::fbm(965, t * 9, near) - 0.5f) * 2.4f);
-            const float half = (6 + 24 * std::pow(std::max(0.0f, 1 - t), 2.3f)) *
-                               (1 + 0.075f * roll2 + 0.10f * (paint::fbm(966, near * 3 + 5, y / 3.2f) - 0.5f));
-            const float d = std::fabs(x - middle) - half;
-            if (d < 0.6f) {
-                const float u = std::clamp((x - middle) / half, -1.0f, 1.0f),
-                            strand = paint::fbm(967, turn * 2.6f + 40, u * 1.6f + 9) - 0.5f;
-                const float light = 0.64f - 0.34f * ease(0.15f, 0.9f, u) + 0.16f * roll2 + 0.30f * strand -
-                                    0.50f * (1 - ease(0.02f, 0.30f, t)) + 0.12f * t;
-                const float wind = std::sin(turn * 2 + (paint::fbm(965, t * 9, near) - 0.5f) * 2.4f + 1.9f),
-                            fine = std::sin(turn * 7 + strand * 5);
-                const float pen = std::clamp((0.42f * hand - std::fabs(d)) / 0.16f + 0.5f, 0.0f, 1.0f),
-                            crease =
-                                ease(0.955f, 0.995f, wind) * ease(0.35f, 0.6f, paint::fbm(968, x / 6, y / 3)) * 0.8f,
-                            hair = ease(0.93f, 1, fine) * ease(0.45f, 0.65f, paint::fbm(969, x / 5, y / 4)) * 0.45f;
-                const float in = std::clamp(0.5f - d / 0.16f, 0.0f, 1.0f);
-                lay(mix(tones.at(light), tones.ink, std::max({pen * 0.92f, crease * in, hair * in})),
-                    std::max(in, pen));
-            }
-        }
-        if (y > 106) heap(front, 12, foam, 0.7f);
-        if (y < 60) { // the cloud on top
-            heap(tails, 13, tones, 0.92f), heap(far, 14, tones, 0.92f);
-            const float px = (x - 62) / 45, py = (y - 28) / 13.5f, r = std::hypot(px, py) * 40 + 0.01f;
-            if (r < 41) {
-                const float s = std::atan2(py, px) - 2.7f * std::log(r / 10 + 0.45f);
-                const Swirl turn = swirl(s, r, x, y * 2);
-                const float eye = 1 - ease(3.4f, 4.4f, r);
-                const float v =
-                    0.80f + 0.18f * turn.stroke - 0.30f * (1 - ease(4, 16, r)) - 0.25f * ease(28, 40, r) * py;
-                lay(mix(mix(tones.at(v), tones.ink, turn.line * ease(6, 10, r)), tones.ink, eye * 0.85f), 1);
-            }
-            heap(rim, 15, tones, 0.92f);
-        }
-        return solid;
+        const float all = std::max(h, wall);
+        if (all < -0.5f) return b.solid;
+        if (all < 0 && std::max({shape(x + 0.9f, y), shape(x - 0.9f, y), shape(x, y + 0.9f), shape(x, y - 0.9f)}) < 0)
+            return b.solid;
+        const float sx = shape(x + 0.3f, y) - shape(x - 0.3f, y), sy = shape(x, y + 0.3f) - shape(x, y - 0.3f);
+        const float steep = std::hypot(sx, sy) / 0.6f + 0.05f,
+                    st =
+                        std::hypot(at(x + 0.3f, y) - at(x - 0.3f, y), at(x, y + 0.3f) - at(x, y - 0.3f)) / 0.6f + 0.05f;
+        const float gx = 62 + (x - 52) * 1.12f, gy = 50 + (y - 21) * 2.15f, r = Hurricane::radius(gx, gy),
+                    s = Hurricane::spoke(gx, gy);
+        const Swirl turn = swirl(s, r, x, y * 2);
+        const float a = std::clamp(0.5f + all / steep / 0.16f, 0.0f, 1.0f),
+                    pen = std::clamp((0.5f * hand - std::fabs(all) / steep) / 0.16f + 0.5f, 0.0f, 1.0f);
+        const float lip =
+            wall > 0 ? std::clamp((0.26f * hand - std::fabs(h) / st) / 0.16f + 0.5f, 0.0f, 1.0f) * 0.8f : 0;
+        const Tone t = h > 0 ? k.at(0.82f + 0.16f * turn.stroke - 0.2f * (1 - ease(4, 14, r)))
+                             : (r < 7 ? k.at(-0.1f) : k.at(0.12f));
+        b.lay(mix(t, k.ink, std::max({pen * 0.92f, lip, h > 0 ? turn.line * ease(6, 10, r) : 0.0f})), std::max(a, pen));
+        return b.solid;
     });
 }
 
 } // namespace
 
 Model::Picture storm(float scale, bool parchment, std::uint32_t color, int variant) {
-    if (variant == 2) return wholeHurricane(scale, parchment, color);
-    return variant ? hurricane(scale, parchment, color) : thundercloud(scale, parchment, color);
+    using Draw = Model::Picture (*)(float, bool, std::uint32_t);
+    static constexpr Draw kStorms[] = {thundercloud, wound, slim, low, hurricane};
+    return kStorms[std::clamp(variant, 0, 4)](scale, parchment, color);
 }
 
 } // namespace dnd::stamps
