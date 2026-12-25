@@ -117,11 +117,12 @@ add_library(dnd_core STATIC
     src/core/map_generator.cpp
     src/core/map_key.cpp
     src/core/map_furniture.cpp
-    src/core/stamp_creature.cpp
-    src/core/stamp_creatures.cpp
     src/core/stamp_models.cpp
     src/core/stamp_parts.cpp
     src/core/stamp_places.cpp
+    src/core/stamp_sea.cpp
+    src/core/stamp_ships.cpp
+    src/core/stamp_waters.cpp
     src/core/stamp_model.cpp
     src/core/world_map_file.cpp
     src/core/world_paint.cpp

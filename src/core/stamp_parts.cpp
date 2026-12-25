@@ -209,4 +209,16 @@ void ground(Model& m, float span, const std::function<float(float, float)>& heig
         }
 }
 
+void crates(Model& m, float x, float y, float z, int n) {
+    for (int i = 0; i < 4; ++i) {
+        const int row = i / 2;
+        const float a = x + 2.6f * static_cast<float>(i % 2), b = y + 2.4f * static_cast<float>(row);
+        m.part();
+        if (m.chance(n + i) < 0.5f)
+            m.box({a, b, z}, {2, 2, 1.9f}, {Stuff::Wood, 0xa27a4c});
+        else
+            m.drum({a + 1, b + 1, z}, 0.95f, 0.95f, 2.2f, kWood, 12);
+    }
+}
+
 } // namespace dnd::stamps

@@ -41,4 +41,8 @@ shade between buildings and much small detail.
   kept as a second design unless they say otherwise.
 - Verdict: keep both dragons.
 - Places are drawn: 12 stamps, 27 drawings, in `src/core/stamp_places.cpp`; parts they share in `stamp_parts.{h,cpp}`; the
-  list the editor will read is `places()` in `src/core/stamps.h`. Waiting for the user's verdict, then Sea.
+  list the editor will read is `places()` in `src/core/stamps.h`. Approved.
+- The user then left ALL creatures for a later issue, to polish them much more: both dragons, sea serpent, kraken, giant,
+  griffon. Their drawings and code so far are on the branch `wip/creature-stamps`; nothing of them stays here.
+- Sea is drawn: 8 stamps, 15 drawings (`stamp_ships.cpp`, `stamp_sea.cpp`, `stamp_waters.cpp`). Waiting for the verdict.
+- What is left to draw: Nature, then decoration only (compass roses, banner, scroll, scale bar, map border).

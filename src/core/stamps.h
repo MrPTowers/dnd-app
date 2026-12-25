@@ -14,10 +14,15 @@ struct Stamp {
     std::string name;    // in the list
     int variants = 1;    // different drawings of the same thing
     std::uint32_t color; // its main color to begin with
+    // One of these two: a model, or something drawn flat.
     void (*build)(Model&, std::uint32_t color, int variant) = nullptr;
-    Model::Finish finish; // for its foot and its shade on the ground
+    Model::Finish finish; // a model's foot and its shade on the ground
+    Model::Picture (*paint)(float scale, bool parchment, std::uint32_t color, int variant) = nullptr;
+
+    Model::Picture draw(float scale, bool parchment, std::uint32_t color, int variant) const;
 };
 
 const std::vector<Stamp>& places();
+const std::vector<Stamp>& seaThings();
 
 } // namespace dnd::stamps
