@@ -48,3 +48,7 @@ shade between buildings and much small detail.
 - What is left to draw: Nature, then decoration only (compass roses, banner, scroll, scale bar, map border).
 - Sea is approved, storms last. `storm` has five drawings in `stamp_storms.cpp`: thundercloud, coiled, slim, low and wide,
   from above. Nature is next.
+- Nature has a first draft: 9 stamps, 22 drawings (`stamp_heights.cpp`, `stamp_nature.cpp`). The user's word on it: "some of these
+  are becoming too detailed. Remember that there need to be stamps that are modular to make larger things as well". Their answers:
+  "It's ok to keep the completed showpieces except for the waterfalls but there should be simpler versions as well"; pieces for
+  mountain ranges, cliffs and waterfalls, forests, towns and harbours; pieces join by overlapping, no snapping.

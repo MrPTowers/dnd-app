@@ -62,13 +62,13 @@ void house(Model& m, const House& h, int n) {
     m.at({0, 0, 0});
 }
 
-void bush(Model& m, float x, float y, float r) {
+void bush(Model& m, float x, float y, float r, Paint leaf) {
     m.part();
     for (int i = 0; i < 8; ++i) {
         const float a = static_cast<float>(i) * 2.4f, d = i ? r * 0.72f : 0, q = r * (i ? 0.5f : 0.8f);
         m.ball({x + d * std::cos(a), y + d * std::sin(a),
                 r * (i ? 0.45f + 0.75f * m.chance(i + static_cast<int>(x)) : 0.9f)},
-               {q, q, q}, kLeaf, 0.2f);
+               {q, q, q}, leaf, 0.2f);
     }
 }
 
@@ -114,7 +114,7 @@ void flag(Model& m, V foot, float h, Paint p) {
     m.sheet(rows, p);
 }
 
-void tree(Model& m, float x, float y, float h) {
+void tree(Model& m, float x, float y, float h, Paint leaf) {
     m.part();
     m.tube({{x, y, 0}, {x + 0.3f, y, h * 0.5f}}, {h * 0.07f, h * 0.05f}, kWood);
     m.part();
@@ -123,18 +123,17 @@ void tree(Model& m, float x, float y, float h) {
         const float a = static_cast<float>(i) * 2.4f, d = i ? r * 0.7f : 0, q = r * (i ? 0.55f : 0.85f);
         m.ball({x + d * std::cos(a), y + d * std::sin(a),
                 h * 0.66f + r * (i ? m.chance(i + static_cast<int>(x * 3 + y)) * 1.1f - 0.45f : 0.1f)},
-               {q, q, q}, kLeaf, 0.2f);
+               {q, q, q}, leaf, 0.2f);
     }
 }
 
-void fir(Model& m, float x, float y, float h) {
+void fir(Model& m, float x, float y, float h, Paint leaf) {
     m.part();
     m.tube({{x, y, 0}, {x, y, h * 0.3f}}, {h * 0.05f, h * 0.05f}, kWood);
-    const Paint green{Stuff::Leaf, 0x3f5a34};
     for (int i = 0; i < 3; ++i) {
         m.part();
         const auto t = static_cast<float>(i);
-        m.cone({x, y, h * (0.16f + 0.25f * t)}, h * (0.24f - 0.055f * t), h * (0.42f - 0.02f * t), green, 9);
+        m.cone({x, y, h * (0.16f + 0.25f * t)}, h * (0.24f - 0.055f * t), h * (0.42f - 0.02f * t), leaf, 9);
     }
 }
 
