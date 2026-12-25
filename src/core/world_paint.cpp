@@ -221,6 +221,34 @@ PaintRect paintGround(WorldPaint& map, double x, double y, Ground ground, const 
     });
 }
 
+Ground groundAt(const WorldPaint& map, double x, double y) {
+    const int c = std::clamp(static_cast<int>(x) / kPaintCell, 0, map.cols - 1),
+              r = std::clamp(static_cast<int>(y) / kPaintCell, 0, map.rows - 1);
+    const std::size_t i = cellAt(map, c, r);
+    const bool sea = map.land[i] < 128;
+    Ground most = sea ? Ground::OpenSea : Ground::Grass;
+    int best = 127;
+    for (int g = 0; g < kGroundCount; ++g) {
+        const auto& cover = map.covers[static_cast<std::size_t>(g)];
+        if (cover.empty() || cover[i] <= best || kGrounds[static_cast<std::size_t>(g)].sea != sea) continue;
+        best = cover[i];
+        most = static_cast<Ground>(g);
+    }
+    return most;
+}
+
+std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height) {
+    constexpr int kAround = 64; // so that no border shows
+    WorldPaint m = newWorldPaint(width + 2 * kAround, height + 2 * kAround, 7);
+    m.look = look;
+    if (!groundInfo(ground).sea) m.land.assign(m.land.size(), 255);
+    PaintBrush b;
+    b.radius = m.width + m.height;
+    b.softness = 0;
+    paintGround(m, m.width / 2.0, m.height / 2.0, ground, b);
+    return drawWorldPaint(m, {kAround, kAround, width, height}, 1);
+}
+
 void PaintUndo::begin(const WorldPaint& map) { start_ = map; }
 
 bool PaintUndo::end(const WorldPaint& map) {

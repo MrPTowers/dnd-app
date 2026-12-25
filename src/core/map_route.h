@@ -120,8 +120,8 @@ struct MapPlaces {
     std::string map; // vault-relative image path
     std::vector<MapPlace> places;
     TerrainGrid terrain;
-    MapScale scale = {};    // of a map made in the app (#260)
     bool hideNames = false; // the map has names printed on it: dots only, the name on hover (#484). "names: hidden"
+    MapScale scale = {};    // of a map made in the app (#260)
 };
 std::string serializeMapBlock(const MapPlaces& places);
 std::optional<MapPlaces> parseMapBlock(const std::string& code);

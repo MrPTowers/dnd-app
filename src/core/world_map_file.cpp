@@ -236,20 +236,8 @@ TerrainGrid travelTerrainGrid(const WorldPaint& map, int cell) {
     TerrainGrid grid;
     grid.cell = std::max(cell, kPaintCell);
     for (int y = grid.cell / 2; y < map.height; y += grid.cell)
-        for (int x = grid.cell / 2; x < map.width; x += grid.cell) {
-            const std::size_t i = static_cast<std::size_t>(y / kPaintCell) * static_cast<std::size_t>(map.cols) +
-                                  static_cast<std::size_t>(x / kPaintCell);
-            const bool sea = map.land[i] < 128;
-            Ground most = sea ? Ground::OpenSea : Ground::Grass;
-            int best = 127;
-            for (int g = 0; g < kGroundCount; ++g) {
-                const auto& cover = map.covers[static_cast<std::size_t>(g)];
-                if (cover.empty() || cover[i] <= best || groundInfo(static_cast<Ground>(g)).sea != sea) continue;
-                best = cover[i];
-                most = static_cast<Ground>(g);
-            }
-            grid.paint(x, y, 0, travelTerrain(most));
-        }
+        for (int x = grid.cell / 2; x < map.width; x += grid.cell)
+            grid.paint(x, y, 0, travelTerrain(groundAt(map, x, y)));
     return grid;
 }
 

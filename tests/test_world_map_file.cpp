@@ -88,6 +88,13 @@ TEST(world_map_travel_terrain) {
     CHECK(merged.at(300, 260) == Terrain::Forest);
 }
 
+TEST(world_paint_ground_at) {
+    const auto m = island();
+    CHECK(dnd::groundAt(m, 300, 260) == Ground::Forest && dnd::groundAt(m, 500, 300) == Ground::Grass);
+    CHECK(dnd::groundAt(m, 720, 80) == Ground::KelpForest && dnd::groundAt(m, -5, 9999) == Ground::OpenSea);
+    CHECK(dnd::groundSample(Ground::Hills, dnd::PaintLook::Painted, 60, 40).size() == 60 * 40 * 4);
+}
+
 TEST(world_map_scale_in_note) {
     dnd::MapPlaces p;
     p.map = "Maps/Sagar.png";

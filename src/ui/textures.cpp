@@ -14,8 +14,10 @@
 #include <stb_image.h>
 #include <webp/decode.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <unordered_map>
+#include <vector>
 
 namespace MyApp {
 
@@ -70,6 +72,67 @@ bool LoadImagePixels(const std::string& path, int& width, int& height, std::stri
     else
         stbi_image_free(pixels);
     return true;
+}
+
+// Not in every system's OpenGL header (Windows has version 1.1).
+#ifndef GL_TEXTURE_MAX_LEVEL
+#define GL_TEXTURE_MAX_LEVEL 0x813D
+#endif
+#ifndef GL_CLAMP_TO_EDGE
+#define GL_CLAMP_TO_EDGE 0x812F
+#endif
+
+namespace {
+// Freed textures wait for the next one to be made or freed on a later frame: this frame may still draw them.
+void freeLater(GLuint id) {
+    static std::vector<std::pair<GLuint, int>> waiting;
+    const int now = ImGui::GetFrameCount();
+    waiting.erase(std::remove_if(waiting.begin(), waiting.end(),
+                                 [now](const std::pair<GLuint, int>& t) {
+                                     if (t.second + 1 >= now) return false;
+                                     glDeleteTextures(1, &t.first);
+                                     return true;
+                                 }),
+                  waiting.end());
+    if (id != 0) waiting.emplace_back(id, now);
+}
+} // namespace
+
+Texture CreateDrawnTexture(int width, int height, int levels) {
+    freeLater(0);
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, levels - 1);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    const std::vector<unsigned char> clear(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4, 0);
+    for (int l = 0; l < levels; ++l)
+        glTexImage2D(GL_TEXTURE_2D, l, GL_RGBA, std::max(1, width >> l), std::max(1, height >> l), 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, clear.data());
+    return {static_cast<ImTextureID>(static_cast<std::intptr_t>(id)), width, height};
+}
+
+void UpdateDrawnTexture(const Texture& texture, int level, int x, int y, int width, int height,
+                        const unsigned char* rgba) {
+    if (!texture.valid() || width <= 0 || height <= 0) return;
+    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(static_cast<std::intptr_t>(texture.id)));
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glTexSubImage2D(GL_TEXTURE_2D, level, x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+}
+
+void FreeDrawnTexture(Texture& texture) {
+    if (texture.valid()) freeLater(static_cast<GLuint>(static_cast<std::intptr_t>(texture.id)));
+    texture = {};
+}
+
+int MaxTextureSize() {
+    GLint size = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &size);
+    return size;
 }
 
 Texture BackgroundTexture(const std::string& id) {
