@@ -158,63 +158,137 @@ void greatPeak(Model& m, std::uint32_t color, int variant) {
     }
 }
 
+namespace {
+
+// A stream of lava on the ground: broad and round at its end, with a hotter vein in it.
+struct Stream {
+    Line way; // from the pool on, as seen from above
+    float wide;
+};
+
+void drawStream(Model& m, const Stream& stream, const std::function<float(float, float)>& height, Paint lava,
+                Paint hot) {
+    const Line way = bend(stream.way, 6);
+    const int n = static_cast<int>(way.size()) - 1;
+    const auto ribbon = [&](float from, float to, float share, float lift, Paint p) {
+        std::vector<Line> rows;
+        const int a = static_cast<int>(from * static_cast<float>(n)), b = static_cast<int>(to * static_cast<float>(n));
+        for (int i = a; i <= b; ++i) {
+            const V &q = way[static_cast<std::size_t>(std::max(0, i - 1))],
+                    &r = way[static_cast<std::size_t>(std::min(n, i + 1))], &at = way[static_cast<std::size_t>(i)];
+            const float dx = r.x - q.x, dy = r.y - q.y, d = std::max(0.01f, std::hypot(dx, dy)),
+                        t = static_cast<float>(i) / static_cast<float>(n),
+                        end = std::clamp(static_cast<float>(b - i) /
+                                             ((share < 1 ? 0.45f : 0.13f) * static_cast<float>(n)),
+                                         0.0f, 1.0f),
+                        start = share < 1 ? std::clamp(static_cast<float>(i - a) / 14.0f, 0.0f, 1.0f) : 1.0f;
+            const float w = stream.wide * share * (1.15f - 0.5f * ease(0, 0.3f, t) + 0.42f * ease(0.5f, 0.9f, t)) *
+                            (1 + 0.16f * std::sin(t * 17 + stream.wide * 9)) * std::sqrt(1 - (1 - end) * (1 - end)) *
+                            start;
+            Line row;
+            for (int k = -4; k <= 4; ++k) {
+                const float u = static_cast<float>(k) / 4, x = at.x - dy / d * w * u, y = at.y + dx / d * w * u;
+                row.push_back({x, y, std::max(height(x, y), height(at.x, at.y) - 0.8f) + lift + 1.1f * (1 - u * u)});
+            }
+            rows.push_back(row);
+        }
+        m.sheet(rows, p);
+    };
+    ribbon(0, 1, 1, 0.8f, lava);
+    ribbon(0, 0.86f, 0.36f, 1.3f, hot);
+}
+
+} // namespace
+
 void volcano(Model& m, std::uint32_t color, int variant) {
     const Paint lava = mainOf(Stuff::Plain, color), hot{Stuff::Plain, 0xffcf5c}, stone{Stuff::Rock, 0x6b625c},
                 ash{Stuff::Rock, 0x4a423f};
     const bool awake = variant == 0;
     const float tall = awake ? 60.0f : 46.0f, mouth = awake ? 10.0f : 17.0f;
-    const auto height = [=](float x, float y) {
+    const float pool = tall - (awake ? 9.0f : 13.0f);
+    struct Way {
+        float angle, far, wide;
+    };
+    const std::vector<Way> ways = awake ? std::vector<Way>{{0.82f, 28, 3.6f}, {0.1f, 21, 2.7f}, {1.52f, 17, 2.4f}}
+                                        : std::vector<Way>{{0.72f, 19, 4.4f}};
+    const auto slopes = [=](float x, float y) {
         const float a = std::atan2(y, x), d = std::hypot(x, y) + (paint::fbm(501, x / 8, y / 8) - 0.5f) * 5;
         const float gully = paint::fbm(502, std::cos(a) * 3.4f + 9, std::sin(a) * 3.4f + 9) - 0.5f;
         const float out = std::max(0.0f, (d - mouth - 3) / (47 - mouth));
         const float side = tall * std::pow(std::max(0.0f, 1 - out), 1.75f) +
                            gully * 30 * std::sin(kPi * std::min(1.0f, out * 1.1f)) - 2.5f * ease(0.85f, 1.1f, out);
         // The rim is broken, lowest towards the viewer.
-        const float rim =
-            side - 5 * ease(0.2f, 1, std::cos(a - kPi / 4)) + (paint::noise(503, a * 3 + 20, 1) - 0.5f) * 5;
-        const float in = std::max(tall - (awake ? 9.0f : 14.0f), rim - (mouth - d) * 3.2f);
-        return d < mouth
-                   ? std::min(rim, in)
-                   : (d < mouth + 4 ? rim
-                                    : side - 5 * ease(0.2f, 1, std::cos(a - kPi / 4)) * (1 - ease(4, 18, d - mouth)));
+        const float low = 5 * ease(0.2f, 1, std::cos(a - kPi / 4));
+        const float rim = side - low + (paint::noise(503, a * 3 + 20, 1) - 0.5f) * 5;
+        if (d < mouth) return std::min(rim, std::max(pool - 3, rim - (mouth - d) * 3.2f));
+        return d < mouth + 4 ? rim : side - low * (1 - ease(4, 18, d - mouth));
     };
-    // Streams of lava: down the side, wandering, thinning out.
-    std::vector<Line> streams;
-    const std::vector<float> ways = awake ? std::vector<float>{0.15f, 0.85f, 1.5f} : std::vector<float>{0.75f};
-    for (std::size_t i = 0; i < ways.size(); ++i) {
-        const float far = awake ? 25 + 11 * m.chance(static_cast<int>(i) + 5) : 24.0f;
-        Line l;
-        for (int k = 0; k <= 9; ++k) {
-            const float d = mouth - 3 + far * static_cast<float>(k) / 9,
-                        a = ways[i] + (m.chance(static_cast<int>(i) * 20 + k + 30) - 0.5f) * 0.32f;
-            l.push_back({d * std::cos(a), d * std::sin(a), 0});
+    const auto height = [=](float x, float y) { // with a gap in the rim where lava runs out
+        const float a = std::atan2(y, x), d = std::hypot(x, y);
+        float h = slopes(x, y);
+        for (const Way& w : ways) {
+            const float gap = (1 - ease(w.wide * 0.8f, w.wide * 1.7f, std::fabs(a - w.angle) * d)) *
+                              (1 - ease(mouth + 4, mouth + 17, d)) * ease(mouth * 0.3f, mouth * 0.6f, d);
+            h += (std::min(h, pool - 0.8f - 0.25f * std::max(0.0f, d - mouth)) - h) * gap;
         }
-        streams.push_back(bend(l, 4));
-    }
-    ground(m, 56, height, [&](V a) {
-        const float d = std::hypot(a.x, a.y);
-        if (d < mouth && a.z < tall - (awake ? 8.0f : 13.0f))
-            return paint::fbm(505, a.x / 4, a.y / 4) > 0.56f ? hot : lava;
-        for (const Line& l : streams)
-            for (std::size_t i = 0; i < l.size(); ++i) {
-                const float t = static_cast<float>(i) / static_cast<float>(l.size());
-                const float off = std::hypot(a.x - l[i].x, a.y - l[i].y);
-                if (off < 1.0f - 1.3f * t) return hot;
-                if (off < 2.9f - 1.6f * t) return lava;
+        return h;
+    };
+    std::vector<Stream> streams;
+    for (const Way& w : ways) { // each finds its way down between the ridges
+        Stream stream{{}, w.wide};
+        float a = w.angle;
+        for (int k = 0; k <= 11; ++k) {
+            const float d = mouth * 0.62f + (w.far + mouth * 0.38f) * static_cast<float>(k) / 11;
+            if (d > mouth + 5) {
+                const auto at = [&](float b) { return height(d * std::cos(b), d * std::sin(b)); };
+                a += std::clamp((at(a - 0.1f) - at(a + 0.1f)) * 0.03f, -0.04f, 0.04f) +
+                     0.045f * std::sin(static_cast<float>(k) * 1.3f + w.far);
             }
-        return a.z > tall * (0.62f + 0.3f * (paint::fbm(504, a.x / 6, a.y / 6) - 0.5f)) ? ash : stone;
-    });
+            stream.way.push_back({d * std::cos(a), d * std::sin(a), 0});
+        }
+        streams.push_back(stream);
+    }
+    if (awake) { // the longest one forks
+        const Line& from = streams[0].way;
+        const V f = from[5];
+        const float a = std::atan2(f.y, f.x), d = std::hypot(f.x, f.y);
+        Stream fork{{f}, 2.3f};
+        for (int k = 1; k <= 5; ++k) {
+            const float b = a - 0.13f * static_cast<float>(k) + 0.01f * static_cast<float>(k * k),
+                        e = d + 3.4f * static_cast<float>(k);
+            fork.way.push_back({e * std::cos(b), e * std::sin(b), 0});
+        }
+        streams.insert(streams.begin(), fork);
+    }
+    ground(m, 56, height,
+           [&](V a) { return a.z > tall * (0.62f + 0.3f * (paint::fbm(504, a.x / 6, a.y / 6) - 0.5f)) ? ash : stone; });
+    m.part();
+    m.drum({0, 0, pool - 0.5f}, mouth, mouth, 0.5f, lava, 28);
+    for (int i = 0; i < (awake ? 4 : 7); ++i) { // hot swirls on the pool
+        const float d = mouth * (0.1f + (awake ? 0.45f : 0.5f) * m.chance(i + 300)), from = 6.28f * m.chance(i + 310);
+        Line l;
+        for (int k = 0; k <= 6; ++k) {
+            const float a = from + (0.9f + 0.7f * m.chance(i + 320)) * static_cast<float>(k) / 6;
+            l.push_back({d * std::cos(a), d * std::sin(a), pool + 0.3f});
+        }
+        m.ink(l, 1.7f, 0.7f, hot.color);
+    }
+
+    for (const Stream& stream : streams) drawStream(m, stream, height, lava, hot);
     for (int i = 0; i < 11; ++i) { // gullies
         const float a = -0.7f + 0.29f * static_cast<float>(i) + 0.12f * m.chance(i + 90),
                     from = mouth + 3 + 9 * m.chance(i), to = from + 12 + 12 * m.chance(i + 40);
         Line l;
+        bool clear = true; // of lava
         for (int k = 0; k <= 5; ++k) {
             const float d = from + (to - from) * static_cast<float>(k) / 5,
                         b = a + 0.05f * std::sin(static_cast<float>(k + i));
             const float x = d * std::cos(b), y = d * std::sin(b);
             l.push_back({x, y, height(x, y) + 0.4f});
+            for (const Stream& stream : streams)
+                for (const V& v : stream.way) clear = clear && std::hypot(v.x - x, v.y - y) > stream.wide * 1.3f + 0.6f;
         }
-        m.ink(bend(l, 3), 0.65f, 0.8f);
+        if (clear) m.ink(bend(l, 3), 0.65f, 0.8f);
     }
     if (!awake) return;
     // Smoke, heaped up and drifting to the right.

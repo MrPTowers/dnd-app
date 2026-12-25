@@ -57,3 +57,5 @@ shade between buildings and much small detail.
   by building a range, a forest, cliffs with falls, a walled town and a harbor from them. Waiting for the verdict.
 - Verdict on the pieces: the small volcano is out (the detailed one is enough), a bit more texture on range peaks and foothills
   (done), "the rest is mostly fine". Decoration is next.
+- "The original volcano still needed work. The lava doesn't look great": redrawn as smooth streams spilling from the pool through gaps in the
+  rim (`drawStream` in `stamp_heights.cpp`). Waiting for the verdict.
