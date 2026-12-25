@@ -66,6 +66,7 @@ public:
         float ground = 1; // how strong the shade on the ground is
         float line = 1;   // how thick the ink is
         float deep = 0;   // in water: what lies below 0 still shows, fainter down to this depth
+        float detail = 1; // how many lines and flecks are on the surfaces: less for small, simple pieces
     };
     Picture draw(float scale, const Finish& f) const;
 

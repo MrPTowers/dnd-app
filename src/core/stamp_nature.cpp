@@ -1,4 +1,4 @@
-// Nature's stamps (#261): their list, trees, rocks and waterfalls.
+// Nature's stamps (#261): their list, trees and rocks.
 
 #include "core/stamp_nature.h"
 
@@ -15,7 +15,6 @@ namespace dnd::stamps {
 namespace {
 
 constexpr float kPi = 3.14159265f;
-constexpr std::uint32_t kFoam = 0xeef5f0;
 
 // A cluster of leaves, inked around as one.
 void leaves(Model& m, V at, float r, Paint leaf, int n) {
@@ -182,132 +181,6 @@ void rocks(Model& m, std::uint32_t color, int variant) {
     }
 }
 
-std::uint32_t paler(std::uint32_t c) { // half way to white
-    return ((c >> 1) & 0x7f7f7f) + 0x7f7f7f;
-}
-
-void waterfall(Model& m, std::uint32_t color, int variant) {
-    const Paint stone{Stuff::Rock, 0x8b8377}, grass{Stuff::Leaf, 0x74843f},
-        water = mainOf(Stuff::Plain, color), falling = mainOf(Stuff::Plain, paler(color));
-    // `side` runs to the right in the picture, `front` towards the viewer.
-    const auto spot = [](float side, float front, float z) {
-        return V{(side + front) * 0.7071f, (front - side) * 0.7071f, z};
-    };
-    struct Step {
-        float front, tall; // where its cliff stands and how high its top lies
-    };
-    const std::vector<Step> steps = variant ? std::vector<Step>{{-9, 52}, {9, 25}} : std::vector<Step>{{0, 40}};
-    const float half = variant ? 4.6f : 6.8f, wide = variant ? 37.0f : 40.0f;
-    constexpr float kSteep = 10;
-    const auto height = [=](float x, float y) {
-        const float side = (x - y) * 0.7071f, front = (x + y) * 0.7071f;
-        const float ws = side + (paint::fbm(561, x / 7, y / 7) - 0.5f) * 9,
-                    wf = front + (paint::fbm(562, x / 6, y / 6) - 0.5f) * (std::fabs(side) < half + 2 ? 1.5f : 9);
-        float h = -1;
-        for (std::size_t i = 0; i < steps.size(); ++i) {
-            const float spread = wide - 8 * static_cast<float>(steps.size() - 1 - i);
-            const float in = std::min({(steps[i].front - wf) * kSteep, (spread - std::fabs(ws)) * 5, (wf + 34) * 3.6f});
-            h = std::max(h, std::min(steps[i].tall + (paint::fbm(563, x / 8, y / 8) - 0.5f) * 5, in));
-        }
-        // The river's bed on top.
-        const float bed = std::fabs(side + 2 * std::sin(front / 7));
-        for (const Step& s : steps)
-            if (bed < half + 1 && std::fabs(h - s.tall) < 4) h = s.tall - 2.6f * std::clamp(half + 1 - bed, 0.0f, 1.0f);
-        return h;
-    };
-    ground(m, 52, height, [=](V a) {
-        const float side = (a.x - a.y) * 0.7071f, front = (a.x + a.y) * 0.7071f;
-        for (const Step& s : steps) {
-            if (std::fabs(side + 2 * std::sin(front / 7)) < half && a.z > s.tall - 3.2f && a.z < s.tall - 1.6f)
-                return water;
-            if (a.z > s.tall - 4 && a.z < s.tall + 4) return grass;
-        }
-        return stone;
-    });
-    // The pool below, with rocks around it.
-    const float shore = steps.back().front;
-    m.part();
-    std::vector<Line> pool;
-    for (const float q : {0.0f, 0.5f, 1.0f}) {
-        Line ring;
-        for (int i = 0; i <= 30; ++i) {
-            const float a = 2 * kPi * static_cast<float>(i % 30) / 30,
-                        r = q * (1 + 0.22f * (paint::noise(565, std::cos(a) * 2 + 5, std::sin(a) * 2 + 5) - 0.5f));
-            ring.push_back(spot(19 * r * std::cos(a), shore + 11 + 12 * r * std::sin(a), 1.6f));
-        }
-        pool.push_back(ring);
-    }
-    m.sheet(pool, water);
-    // The falling water, bowed outwards, in strands.
-    for (std::size_t i = 0; i < steps.size(); ++i) {
-        const float from = steps[i].tall - 1.7f, to = i + 1 < steps.size() ? steps[i + 1].tall - 2.2f : 1.6f,
-                    down = steps[i].front, lip = down - (steps[i].tall - std::max(0.0f, to)) / kSteep - 2.4f;
-        const auto fall = [&](float s, float t) {
-            return spot(s * (half + 1.8f * t), lip + (down + 3.2f - lip) * std::pow(t, 0.55f) + 0.6f * std::sin(s * 7),
-                        from + (to - from) * t);
-        };
-        m.part();
-        std::vector<Line> rows;
-        for (int r = 0; r <= 10; ++r) {
-            Line row;
-            for (int c = 0; c <= 10; ++c)
-                row.push_back(fall(static_cast<float>(c) / 5 - 1, static_cast<float>(r) / 10));
-            rows.push_back(row);
-        }
-        m.sheet(rows, falling);
-        for (int k = 0; k < 15; ++k) {
-            const float s = -0.92f + 1.84f * static_cast<float>(k) / 14,
-                        a = 0.4f * m.chance(k + static_cast<int>(i) * 40), b = 0.6f + 0.4f * m.chance(k + 20);
-            Line l;
-            for (int j = 0; j <= 6; ++j) {
-                V v = fall(s, a + (b - a) * static_cast<float>(j) / 6);
-                l.push_back(v + V{0.35f, 0.35f, 0.2f});
-            }
-            m.ink(l, k % 3 ? 0.9f : 0.4f, 0.4f, k % 3 ? kFoam : 0);
-        }
-        m.part();
-        for (int k = 0; k < 9; ++k) { // spray where it lands
-            const float s = -1.1f + 2.2f * static_cast<float>(k) / 8, r = 1.5f + 1.3f * m.chance(k + 70);
-            V v = spot(s * (half + 2), down + 3.6f + 1.6f * m.chance(k + 80), to + r * 0.3f);
-            m.ball(v, {r, r, r * 0.8f}, {Stuff::Plain, kFoam}, 0.15f);
-        }
-    }
-    for (int i = 0; i < 3; ++i) { // rings on the pool
-        const float r = 0.52f + 0.17f * static_cast<float>(i);
-        for (const float from : {0.35f, 1.75f}) {
-            Line l;
-            for (int k = 0; k <= 10; ++k) {
-                const float a = from + (0.6f + 0.3f * m.chance(i + 90)) * static_cast<float>(k) / 10;
-                l.push_back(spot(19 * r * std::cos(a), shore + 11 + 12 * r * std::sin(a), 2.0f));
-            }
-            m.ink(l, 0.7f, 0.5f, kFoam);
-        }
-    }
-    for (int i = 0; i < 11; ++i) {
-        const float a = -0.15f + 0.34f * static_cast<float>(i);
-        const V v = spot(20.5f * std::cos(a), shore + 11 + 13 * std::sin(a), 0);
-        boulder(m, v, 1.7f + 2.1f * m.chance(i + 110), i + 20, stone);
-    }
-    // Growth on top and at the foot.
-    const float back = steps.front().front, high = steps.front().tall;
-    m.at({0, 0, high - 1.5f});
-    const float in = variant ? 0.62f : 1.0f; // there is less room on the upper of two
-    for (const auto& [s, f, h] : {V{-16, back - 7 - 9 * in, 15}, V{-10, back - 7 - 14 * in, 12},
-                                  V{13, back - 7 - 11 * in, 14}, V{variant ? 18.0f : 25.0f, back - 7 - 7 * in, 11}}) {
-        const V v = spot(s, f, 0);
-        fir(m, v.x, v.y, h);
-    }
-    for (const float s : {-24.0f, 22.0f}) {
-        const V v = spot(variant ? s * 0.62f : s * 0.9f, back - 9, 0);
-        bush(m, v.x, v.y, 2.6f);
-    }
-    m.at({0, 0, 0});
-    for (const V& b : {V{-29, 16, 3.4f}, V{28, 15, 3.8f}, V{-24, 22, 2.6f}}) {
-        const V v = spot(b.x, shore + b.y, 0);
-        bush(m, v.x, v.y, b.z);
-    }
-}
-
 } // namespace
 
 const std::vector<Stamp>& nature() {
@@ -319,7 +192,6 @@ const std::vector<Stamp>& nature() {
         {"greattree", "Great tree", 2, 0x5c7330, greatTree, {false, 1, 0.8f, 1, 0}, nullptr},
         {"grove", "Trees", 3, 0x52692e, grove, {false, 1, 0.8f, 1, 0}, nullptr},
         {"rocks", "Rocks", 3, 0x8f877a, rocks, {false, 2, 0.8f, 1, 0}, nullptr},
-        {"waterfall", "Waterfall", 2, 0x4f9ab4, waterfall, {false, 1.2f, 0.6f, 1, 0}, nullptr},
         {"crater", "Crater", 2, 0x94806a, crater, {false, 4, 0.5f, 1, 0}, nullptr},
     };
     return all;
