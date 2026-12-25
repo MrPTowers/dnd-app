@@ -240,6 +240,9 @@ void DemoNpc(ToolContext& ctx);  // sample NPC for --demo
 
 // Settings sections.
 void DrawDataSettings(ToolContext& ctx);
+// Settings > Move or share a campaign (#405, move_share.cpp).
+void DrawMoveOrShare();
+void ShowMoveOrShare(const std::string& what); // "export", "export:co-dm", "import:<zip>" (screenshots)
 void DrawVaultSettings(ToolContext& ctx);
 // Settings > Vault health (#450).
 void DrawVaultHealth(ToolContext& ctx);

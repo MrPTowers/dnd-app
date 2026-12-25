@@ -13,3 +13,16 @@ Branch from `main` (1.0.5). Waits for 1.1.0 (#511) and #260 like #261 does. Dele
 - **Changed files:** nothing is chosen at first; Import is off until every one has keep mine / replace / keep both (also
   for all at once). Identical files are skipped.
 - **Safety copy:** replaced files go to the vault's hidden backups folder first, and "Undo import" puts everything back.
+- **Where:** Settings only, one card with both export and import.
+- **World app data** (homebrew, collections, world encounter setups, Timeline, tables): in both exports.
+- **How many:** co-DM always one campaign; a move starts with the open one and can take others of the same vault.
+- **Protection:** a plain zip with a clear warning ("treat it like a password, delete it after importing"). No password.
+
+## Built
+- `src/core/zip_file.*` (own zip writer and reader), `src/core/campaign_bundle.*` (what goes in, portable picture paths,
+  compare, import, undo), `src/ui/move_share.cpp` (the card and both windows), one campaign's pause in `cloud_sync.*`.
+- Player links: the co-DM zip has no `playerToken` in any JSON, no `Invite.json`, no pages, keys or settings (tested).
+- Screenshots: `--page settings --show export`, `export:co-dm`, `import:<zip>`.
+- Not exported: other pairings (TaleSpire Symbiote), window size, `.obsidian`. "Keep both" isn't offered for the app's own
+  data files, which it reads by name.
+- Next: the user looks at it; then it waits for 1.1.0 and #260 (changelog, version, one commit).

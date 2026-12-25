@@ -82,4 +82,72 @@ std::optional<std::vector<CloudAction>> parseCloudPull(const std::string& body) 
     return out;
 }
 
+namespace {
+nlohmann::json campaignMap(const std::string& text) {
+    nlohmann::json j = nlohmann::json::parse(text, nullptr, false);
+    return j.is_object() ? j : nlohmann::json::object();
+}
+bool isPaused(const nlohmann::json& entry) {
+    const auto it = entry.is_object() ? entry.find("paused") : entry.end();
+    return entry.is_object() && it != entry.end() && it->is_boolean() && it->get<bool>();
+}
+} // namespace
+
+bool cloudCampaignPaused(const std::string& campaigns, const std::string& folder) {
+    if (campaigns.find("\"paused\"") == std::string::npos) return false; // asked every frame
+    const auto j = campaignMap(campaigns);
+    const auto it = j.find(folder);
+    return it != j.end() && isPaused(*it);
+}
+
+std::string withCloudCampaignPaused(const std::string& campaigns, const std::string& folder, bool paused) {
+    auto j = campaignMap(campaigns);
+    auto& entry = j[folder];
+    if (!entry.is_object()) entry = nlohmann::json::object();
+    if (paused)
+        entry["paused"] = true;
+    else
+        entry.erase("paused");
+    return j.dump();
+}
+
+std::vector<std::string> pausedCloudCampaigns(const std::string& campaigns) {
+    std::vector<std::string> out;
+    if (campaigns.find("\"paused\"") == std::string::npos) return out;
+    const auto all = campaignMap(campaigns); // kept for the loop
+    for (const auto& [folder, entry] : all.items())
+        if (isPaused(entry)) out.push_back(folder);
+    return out;
+}
+
+std::string cloudCampaignsOf(const std::string& campaigns, const std::vector<std::string>& folders) {
+    const auto all = campaignMap(campaigns);
+    auto out = nlohmann::json::object();
+    for (const auto& f : folders)
+        if (const auto it = all.find(f); it != all.end() && it->is_object()) {
+            out[f] = *it;
+            out[f].erase("paused");
+        }
+    return out.dump();
+}
+
+std::string mergeCloudCampaigns(const std::string& campaigns, const std::string& incoming) {
+    auto out = campaignMap(campaigns);
+    const auto brought = campaignMap(incoming); // kept for the loop
+    for (const auto& [folder, entry] : brought.items()) {
+        // The key is part of a web address: nothing but letters and digits.
+        const auto plain = [&, &e = entry](const char* name) {
+            const auto it = e.find(name);
+            if (it == e.end() || !it->is_string()) return false;
+            const std::string v = it->get<std::string>();
+            return !v.empty() &&
+                   v.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") ==
+                       std::string::npos;
+        };
+        if (entry.is_object() && plain("key") && plain("code"))
+            out[folder] = {{"key", entry["key"]}, {"code", entry["code"]}};
+    }
+    return out.dump();
+}
+
 } // namespace dnd

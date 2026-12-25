@@ -367,7 +367,8 @@ void CloudSyncTick() {
     }
     if (cloudUpdateWanted.exchange(false)) startDeploy();
     const dnd::Settings& st = settings();
-    const bool wanted = !st.cloudUrl.empty() && !st.cloudPaused && !st.cloudSyncKey.empty() && campaigns().active();
+    const bool wanted = !st.cloudUrl.empty() && !st.cloudPaused && !st.cloudSyncKey.empty() && campaigns().active() &&
+                        !dnd::cloudCampaignPaused(st.cloudCampaigns, st.campaignFolder);
     if (!wanted) {
         stopSync();
         return;
@@ -525,8 +526,19 @@ void DrawCloudSettings() {
                                                     : ICON_FA_TRIANGLE_EXCLAMATION "  Can't reach the pages right now");
         else if (st.cloudPaused)
             ui::WrapText(p.textMuted, "Paused: players still see the last sheets, and their changes wait.");
-        else
+        else if (!campaigns().active())
             ImGui::TextColored(p.textMuted, "Open a campaign to sync it.");
+        for (const auto& folder : dnd::pausedCloudCampaigns(st.cloudCampaigns)) { // moved to another computer (#405)
+            ImGui::PushID(folder.c_str());
+            ui::WrapText(p.warning, ICON_FA_PAUSE "  " + folder.substr(folder.rfind('/') + 1) +
+                                        " is paused on this computer: another one keeps its player pages.");
+            if (ui::Button("Sync it here again"))
+                ui::RequestConfirm("Sync this campaign here again?",
+                                   "Two computers syncing one campaign take players' changes from each other. Pause it "
+                                   "on the other computer first.",
+                                   "Sync here", [folder] { SetCloudCampaignPaused(folder, false); });
+            ImGui::PopID();
+        }
         if (ImGui::Checkbox("Pause syncing", &st.cloudPaused)) saveSettings();
         ui::Tooltip("Stop sending sheets and taking players' changes (they wait in the cloud)");
         ui::FlowSameLine(ui::ButtonWidth(ICON_FA_ROTATE "  Update the pages"));
@@ -547,6 +559,24 @@ void DrawCloudSettings() {
                                    saveSettings();
                                    stopSync();
                                });
+        if (st.cloudToken.empty()) { // came with a campaign from another computer, which never sends its token
+            ui::WrapText(p.textMuted, "This computer has no Cloudflare token: syncing works, but it can't update the "
+                                      "pages with new versions of the app. Paste one to allow that.");
+            const float saveW = ui::ButtonWidth("Save token"), em = ImGui::GetFontSize();
+            const float avail = ImGui::GetContentRegionAvail().x;
+            ImGui::SetNextItemWidth(
+                std::min(avail, std::clamp(avail - saveW - ImGui::GetStyle().ItemSpacing.x, em * 12, em * 22)));
+            ImGui::InputTextWithHint("##cloud_token", "Cloudflare API token", c.tokenInput, sizeof(c.tokenInput),
+                                     ImGuiInputTextFlags_Password);
+            ui::FlowSameLine(saveW);
+            ImGui::BeginDisabled(running || c.tokenInput[0] == '\0');
+            if (ui::Button("Save token")) {
+                st.cloudToken = c.tokenInput;
+                saveSettings();
+                startDeploy();
+            }
+            ImGui::EndDisabled();
+        }
     }
     if (running) ImGui::TextColored(p.accent, ICON_FA_SPINNER "  %s", step.c_str());
     if (!error.empty()) {
@@ -559,6 +589,21 @@ void DrawCloudSettings() {
         ImGui::TextWrapped("%s", warning.c_str());
         ImGui::PopStyleColor();
     }
+}
+
+bool CloudCampaignPaused(const std::string& folder) {
+    return dnd::cloudCampaignPaused(settings().cloudCampaigns, folder);
+}
+
+void SetCloudCampaignPaused(const std::string& folder, bool paused) {
+    settings().cloudCampaigns = dnd::withCloudCampaignPaused(settings().cloudCampaigns, folder, paused);
+    saveSettings();
+}
+
+std::string CloudKeysOf(const std::vector<std::string>& folders) {
+    std::string key, code;
+    for (const auto& f : folders) campaignKeys(f, key, code);
+    return dnd::cloudCampaignsOf(settings().cloudCampaigns, folders);
 }
 
 // ---- the campaigns that aren't open (#469) ----------------------------------------------------------------
@@ -586,8 +631,9 @@ void CloudSyncCampaigns(const std::vector<std::string>& folders) {
     const bool wanted = !st.cloudUrl.empty() && !st.cloudPaused && !st.cloudSyncKey.empty();
     auto& m = otherSyncs();
     for (auto it = m.begin(); it != m.end();) {
-        const bool keep = wanted && std::find(folders.begin(), folders.end(), it->first) != folders.end() &&
-                          it->second.sync && it->second.sync->base.rfind(st.cloudUrl, 0) == 0;
+        const bool keep = wanted && !dnd::cloudCampaignPaused(st.cloudCampaigns, it->first) &&
+                          std::find(folders.begin(), folders.end(), it->first) != folders.end() && it->second.sync &&
+                          it->second.sync->base.rfind(st.cloudUrl, 0) == 0;
         if (keep) {
             ++it;
             continue;
@@ -597,7 +643,7 @@ void CloudSyncCampaigns(const std::vector<std::string>& folders) {
     }
     if (!wanted) return;
     for (const auto& folder : folders) {
-        if (m.count(folder)) continue;
+        if (m.count(folder) || dnd::cloudCampaignPaused(st.cloudCampaigns, folder)) continue;
         OtherSync o;
         campaignKeys(folder, o.key, o.code);
         o.sync = std::make_shared<Sync>();
@@ -671,6 +717,7 @@ void CloudShutCampaign(const std::string& folder) {
     }
     const dnd::Settings& st = settings();
     if (st.cloudUrl.empty() || st.cloudSyncKey.empty()) return;
+    if (dnd::cloudCampaignPaused(st.cloudCampaigns, folder)) return; // another computer serves them
     std::string key, code;
     campaignKeys(folder, key, code);
     // An empty party: every player link of the campaign stops working (the page says so). Sent once, off the UI.

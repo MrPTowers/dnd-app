@@ -39,6 +39,9 @@ struct VaultNote {
     FileStamp stamp;
 };
 
+// A note the Tables page reads tables from: tagged as one, or in a folder for them.
+bool isTableNote(const VaultNote& note);
+
 // True if `path` contains a .obsidian folder.
 bool isObsidianVaultPath(const std::string& path);
 
