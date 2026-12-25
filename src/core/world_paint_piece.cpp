@@ -9,7 +9,7 @@ const Art* artOf(Ground ground) {
         &kSnowyMountains, &kSnowyForest, &kAutumnForest,    &kFlowerMeadow, &kBeach,          &kMangrove,
         &kSaltFlats,      &kSteppe,      &kEnchantedForest, &kDeadForest,   &kGiantMushrooms, &kCrystalFields,
         nullptr,          &kShallows,    &kDeepOcean,       &kCoralReef,    &kKelpForest,     &kRockyShoals,
-        &kPackIce,        &kStormySea,   &kCursedSea,       &kGlowingSea,   &kBoilingSea};
+        &kPackIce,        &kCursedSea,   &kGlowingSea,      &kBoilingSea};
     const int i = static_cast<int>(ground) - kFirst;
     return i < 0 ? nullptr : kArt[static_cast<std::size_t>(i)];
 }

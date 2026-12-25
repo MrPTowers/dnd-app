@@ -49,7 +49,6 @@ extern const Art kCoralReef;
 extern const Art kKelpForest;
 extern const Art kRockyShoals;
 extern const Art kPackIce;
-extern const Art kStormySea;
 extern const Art kCursedSea;
 extern const Art kGlowingSea;
 extern const Art kBoilingSea;

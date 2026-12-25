@@ -51,7 +51,6 @@ const std::array<GroundInfo, kGroundCount> kGrounds = {{{"grass", "Grassland"},
                                                         {"kelp-forest", "Kelp forest", true},
                                                         {"rocky-shoals", "Rocky shoals", true},
                                                         {"pack-ice", "Pack ice", true},
-                                                        {"stormy-sea", "Stormy sea", true},
                                                         {"cursed-sea", "Cursed sea", true},
                                                         {"glowing-sea", "Glowing sea", true},
                                                         {"boiling-sea", "Boiling sea", true}}};
@@ -118,13 +117,12 @@ Ground companion(Ground ground, float first, float second) {
         {Ground::Rock, Ground::Wasteland},        // crystal fields
         {Ground::DeepOcean, Ground::Shallows},    // open sea
         {Ground::OpenSea, Ground::CoralReef},     // shallows
-        {Ground::OpenSea, Ground::StormySea},     // deep ocean
+        {Ground::OpenSea, Ground::OpenSea},       // deep ocean
         {Ground::Shallows, Ground::KelpForest},   // coral reef
         {Ground::Shallows, Ground::OpenSea},      // kelp forest
         {Ground::OpenSea, Ground::Shallows},      // rocky shoals
         {Ground::OpenSea, Ground::DeepOcean},     // pack ice
-        {Ground::DeepOcean, Ground::OpenSea},     // stormy sea
-        {Ground::DeepOcean, Ground::StormySea},   // cursed sea
+        {Ground::DeepOcean, Ground::OpenSea},     // cursed sea
         {Ground::DeepOcean, Ground::OpenSea},     // glowing sea
         {Ground::OpenSea, Ground::RockyShoals},   // boiling sea
     }};
