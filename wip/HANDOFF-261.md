@@ -33,3 +33,7 @@ shade between buildings and much small detail.
   (parchment is sepia with a wash of the main color). `src/core/stamp_models.cpp` holds the stamps.
 - New samples: town, castle, mountain, ship, dragon. Then lightened ("too shadowy") and the dragon rebuilt.
 - Drawing one at 600 pixels takes about half a second, so draw each once and keep the picture.
+- Verdict: town, castle, mountain and ship are fine. The dragon wasn't, twice: the user's examples of creatures are
+  side-on illustrations with one flowing body, soft shade and thin lines in the animal's own color.
+- So creatures are drawn differently: `src/core/stamp_creature.{h,cpp}` (limbs melted together, wing skins, ink lines)
+  and `src/core/stamp_creatures.cpp` (the dragon). Waiting for the user's verdict on it.
