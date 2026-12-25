@@ -65,6 +65,7 @@ public:
         float melt = 0;   // the foot fades into the ground over this height
         float ground = 1; // how strong the shade on the ground is
         float line = 1;   // how thick the ink is
+        float deep = 0;   // in water: what lies below 0 still shows, fainter down to this depth
     };
     Picture draw(float scale, const Finish& f) const;
 

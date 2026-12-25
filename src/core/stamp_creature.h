@@ -30,6 +30,8 @@ public:
     // A wing's skin between two bones, scalloped at the far edge by `cut` (0..1).
     void web(const Limb& a, const Limb& b, float cut, const Hide& hide);
     void ink(const Limb& along, const Hide& hide, float strength = 1); // a line, as thick as its dabs
+    // What is drawn so far goes into the water there: below that spot, `r` to either side, it only shows faintly.
+    void sink(const Dab& at);
     Model::Picture finish() const;
 
 private:

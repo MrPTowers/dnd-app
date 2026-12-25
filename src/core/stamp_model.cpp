@@ -299,6 +299,12 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
             const V s = seen(c.at);
             x0 = std::min(x0, s.x), x1 = std::max(x1, s.x), y0 = std::min(y0, s.y), y1 = std::max(y1, s.y);
         }
+    for (const Stroke& t : strokes_)
+        if (t.color)
+            for (const V& a : t.at) {
+                const V q = seen(a);
+                x0 = std::min(x0, q.x), x1 = std::max(x1, q.x), y0 = std::min(y0, q.y), y1 = std::max(y1, q.y);
+            }
     x0 -= margin, y0 -= margin, x1 += margin, y1 += margin;
     Picture out;
     out.w = std::max(1, static_cast<int>(std::ceil((x1 - x0) * scale)));
@@ -594,6 +600,26 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 float z = d.tri >= 0 ? d.z : 0;
                 const float rough = (paint::fbm(seed_ + 60, ux / 2.5f, uy / 2.5f) - 0.5f) * f.melt * 1.5f;
                 keep = ease(0, f.melt, z + rough);
+            }
+            if (f.deep > 0) {
+                float z = d.z;
+                if (d.tri < 0) { // an outline: as deep as what it goes around
+                    z = -1e9f;
+                    for (int s = 0; s < 16 && a > 0; ++s) {
+                        const float turn = static_cast<float>(s) * 0.785398f, r = k * (s < 8 ? 0.45f : 0.9f);
+                        const int qx = x + static_cast<int>(std::cos(turn) * r),
+                                  qy = y + static_cast<int>(std::sin(turn) * r);
+                        if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue;
+                        const Dot& q = dots[static_cast<std::size_t>(qy) * static_cast<std::size_t>(w) +
+                                            static_cast<std::size_t>(qx)];
+                        if (q.tri >= 0) z = std::max(z, q.z);
+                    }
+                }
+                z += (paint::fbm(seed_ + 61, ux / 2, uy / 2) - 0.5f) * 0.8f;
+                if (z < 0) {
+                    c = mix(c, f.parchment ? rgb(0xc9b184) : rgb(0x2f6c8c), 0.62f);
+                    keep *= 0.5f * ease(-f.deep, 0, z);
+                }
             }
             a *= keep;
             if (tint[i] > 0) {

@@ -565,18 +565,6 @@ void pier(Model& m, V from, float len, bool alongX) {
     for (float d = 1.6f; d < len; d += 1.6f) m.ink({put(d, 0.2f, 3.05f), put(d, w - 0.2f, 3.05f)}, 0.25f, 0);
 }
 
-void crates(Model& m, float x, float y, float z, int n) {
-    for (int i = 0; i < 4; ++i) {
-        const int row = i / 2;
-        const float a = x + 2.6f * static_cast<float>(i % 2), b = y + 2.4f * static_cast<float>(row);
-        m.part();
-        if (m.chance(n + i) < 0.5f)
-            m.box({a, b, z}, {2, 2, 1.9f}, {Stuff::Wood, 0xa27a4c});
-        else
-            m.drum({a + 1, b + 1, z}, 0.95f, 0.95f, 2.2f, kWood, 12);
-    }
-}
-
 // A harbor: warehouses on a stone quay, piers and boats before it. One faces left, the other right.
 void port(Model& m, std::uint32_t color, int v) {
     const Paint red = mainOf(Stuff::Tiles, color), sail{Stuff::Cloth, 0xe2d3ac};
@@ -1161,9 +1149,18 @@ void stones(Model& m, std::uint32_t color, int v) {
 
 } // namespace
 
+Model::Picture Stamp::draw(float scale, bool parchment, std::uint32_t c, int variant) const {
+    if (paint) return paint(scale, parchment, c, variant);
+    Model m(11 + 7 * static_cast<std::uint32_t>(variant));
+    build(m, c, variant);
+    Model::Finish f = finish;
+    f.parchment = parchment;
+    return m.draw(scale, f);
+}
+
 const std::vector<Stamp>& places() {
     static const std::vector<Stamp> all = {
-        {"village", "Village", 3, 0xa8482a, [](Model& m, std::uint32_t c, int v) { village(m, c, v); }, {}},
+        {"village", "Village", 3, 0xa8482a, [](Model& m, std::uint32_t c, int v) { village(m, c, v); }, {}, nullptr},
         {"town",
          "Town",
          3,
@@ -1171,32 +1168,48 @@ const std::vector<Stamp>& places() {
          [](Model& m, std::uint32_t c, int v) { v == 0   ? townOne(m, c)
                                                 : v == 1 ? townTwo(m, c)
                                                          : townThree(m, c); },
-         {}},
-        {"city", "City", 2, 0xa8482a, [](Model& m, std::uint32_t c, int v) { city(m, c, v); }, {}},
+         {},
+         nullptr},
+        {"city", "City", 2, 0xa8482a, [](Model& m, std::uint32_t c, int v) { city(m, c, v); }, {}, nullptr},
         {"castle",
          "Castle",
          2,
          0x3f7d78,
          [](Model& m, std::uint32_t c, int v) { v == 0 ? castleOne(m, c) : castleTwo(m, c); },
-         {}},
-        {"tower", "Tower", 3, 0x4f6296, [](Model& m, std::uint32_t c, int v) { towerStamp(m, c, v); }, {}},
-        {"port", "Port", 2, 0xa8482a, [](Model& m, std::uint32_t c, int v) { port(m, c, v); }, {false, 0, 0, 1}},
-        {"temple", "Temple", 2, 0xa8553a, [](Model& m, std::uint32_t c, int v) { temple(m, c, v); }, {}},
-        {"ruins", "Ruins", 3, 0x66743c, [](Model& m, std::uint32_t c, int v) { ruins(m, c, v); }, {}},
+         {},
+         nullptr},
+        {"tower", "Tower", 3, 0x4f6296, [](Model& m, std::uint32_t c, int v) { towerStamp(m, c, v); }, {}, nullptr},
+        {"port",
+         "Port",
+         2,
+         0xa8482a,
+         [](Model& m, std::uint32_t c, int v) { port(m, c, v); },
+         {false, 0, 0, 1, 0},
+         nullptr},
+        {"temple", "Temple", 2, 0xa8553a, [](Model& m, std::uint32_t c, int v) { temple(m, c, v); }, {}, nullptr},
+        {"ruins", "Ruins", 3, 0x66743c, [](Model& m, std::uint32_t c, int v) { ruins(m, c, v); }, {}, nullptr},
         {"cave",
          "Cave entrance",
          2,
          0x8f877a,
          [](Model& m, std::uint32_t c, int v) { cave(m, c, v); },
-         {false, 1.5f, 1, 1}},
-        {"camp", "Camp", 2, 0xa23b2c, [](Model& m, std::uint32_t c, int v) { camp(m, c, v); }, {}},
-        {"mine", "Mine", 1, 0x8f8271, [](Model& m, std::uint32_t c, int) { mine(m, c); }, {false, 1.5f, 1, 1}},
+         {false, 1.5f, 1, 1, 0},
+         nullptr},
+        {"camp", "Camp", 2, 0xa23b2c, [](Model& m, std::uint32_t c, int v) { camp(m, c, v); }, {}, nullptr},
+        {"mine",
+         "Mine",
+         1,
+         0x8f8271,
+         [](Model& m, std::uint32_t c, int) { mine(m, c); },
+         {false, 1.5f, 1, 1, 0},
+         nullptr},
         {"stones",
          "Standing stones",
          2,
          0x969185,
          [](Model& m, std::uint32_t c, int v) { stones(m, c, v); },
-         {false, 1, 1, 1}},
+         {false, 1, 1, 1, 0},
+         nullptr},
     };
     return all;
 }

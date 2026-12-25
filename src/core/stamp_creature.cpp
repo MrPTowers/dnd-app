@@ -270,6 +270,22 @@ void Creature::flesh(const std::vector<Limb>& given, float melt, const Hide& hid
         }
 }
 
+void Creature::sink(const Dab& at) {
+    const int x0 = std::max(0, static_cast<int>((at.x - at.r) * k_)),
+              x1 = std::min(w_, static_cast<int>((at.x + at.r) * k_)), y0 = std::max(0, static_cast<int>(at.y * k_));
+    for (int y = y0; y < h_; ++y)
+        for (int x = x0; x < x1; ++x) {
+            const float ux = static_cast<float>(x) / k_, uy = static_cast<float>(y) / k_, t = (ux - at.x) / at.r;
+            const float in = uy - at.y - at.r * 0.26f * std::sqrt(std::max(0.0f, 1 - t * t)) -
+                             (paint::noise(seed_ + 31, ux / 1.5f, 0) - 0.5f) * 0.5f;
+            if (in < 0) continue;
+            const float keep = 1 - ease(0, 0.3f, in) * (1 - 0.3f * (1 - ease(0, 6, in)));
+            const std::size_t o =
+                static_cast<std::size_t>(y) * static_cast<std::size_t>(w_) + static_cast<std::size_t>(x);
+            for (std::size_t c = 0; c < 4; ++c) rgba_[o * 4 + c] *= keep;
+        }
+}
+
 void Creature::web(const Limb& a, const Limb& b, float cut, const Hide& hide) {
     constexpr int kAlong = 30, kAcross = 24;
     const auto point = [](const Limb& l, float t) {
