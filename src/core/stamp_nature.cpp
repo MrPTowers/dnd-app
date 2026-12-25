@@ -187,7 +187,7 @@ const std::vector<Stamp>& nature() {
     static const std::vector<Stamp> all = {
         {"mountain", "Mountain", 3, 0x857d74, mountain, {false, 8, 0.5f, 1, 0}, nullptr},
         {"peak", "Great peak", 2, 0x7d7a7c, greatPeak, {false, 8, 0.5f, 1, 0}, nullptr},
-        {"volcano", "Volcano", 2, 0xe8641c, volcano, {false, 7, 0.5f, 1, 0}, nullptr},
+        {"volcano", "Volcano", 6, 0xe8641c, volcano, {false, 7, 0.5f, 1, 0}, nullptr},
         {"hill", "Hill", 3, 0x83934a, hill, {false, 6, 0.4f, 1, 0}, nullptr},
         {"greattree", "Great tree", 2, 0x5c7330, greatTree, {false, 1, 0.8f, 1, 0}, nullptr},
         {"grove", "Trees", 3, 0x52692e, grove, {false, 1, 0.8f, 1, 0}, nullptr},
