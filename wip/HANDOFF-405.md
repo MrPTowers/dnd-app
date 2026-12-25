@@ -25,4 +25,4 @@ Branch from `main` (1.0.5). Waits for 1.1.0 (#511) and #260 like #261 does. Dele
 - Screenshots: `--page settings --show export`, `export:co-dm`, `import:<zip>`.
 - Not exported: other pairings (TaleSpire Symbiote), window size, `.obsidian`. "Keep both" isn't offered for the app's own
   data files, which it reads by name.
-- Next: the user looks at it; then it waits for 1.1.0 and #260 (changelog, version, one commit).
+- Next: the user tests it later (their words, no approval yet); then it waits for 1.1.0 and #260 (changelog, version, one commit).
