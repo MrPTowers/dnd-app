@@ -551,14 +551,6 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 const float warm = paint::fbm(seed_ + 52, ux / 8, uy / 8) * 2 - 1;
                 value *= 1 + patch * 0.13f + fleck * 0.13f;
                 c = times(c, C{1 + warm * 0.12f, 1.0f, 1 - warm * 0.14f});
-                if (p.under) { // a pale belly in broad plates
-                    const float belly = ease(0.02f, 0.24f, -d.n.z + (paint::noise(salt + 45, du, dv) - 0.5f) * 0.12f);
-                    const float plate = d.v / 1.9f - std::floor(d.v / 1.9f);
-                    C pale = rgb(p.under);
-                    if (f.parchment) pale = times(pale, 1.05f);
-                    c = mix(c, times(pale, value * (0.92f + 0.14f * plate)), belly);
-                    line = std::max(line * (1 - belly), belly * 0.55f * ease(0.84f, 0.95f, plate));
-                }
                 const float facing = dot(d.n, kLight), shade = shadowAt({d.x, d.y, d.z}, d.n, 0);
                 float light = std::max(0.0f, facing) * (1 - 0.4f * shade);
                 light += (paint::fbm(seed_ + 53, ux / 3, uy / 3) - 0.5f) * 0.16f; // brushed on, no smooth fall-off
