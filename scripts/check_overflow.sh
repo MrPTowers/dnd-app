@@ -5,7 +5,8 @@
 # ZOOM=0.8 or ZOOM=1.5 checks at that zoom (#406); the sizes are the window's, so a zoomed check is a smaller screen.
 # SEED=<folder> seeds the settings folder (--seed-config), e.g. the demo vault's .seed with a fight in the tracker
 # (#479): an empty tracker hides the combatant rows.
-# ONLY=pages or ONLY=help checks only the app's pages, or only the help pages in the panel beside Home (#228).
+# ONLY=pages, ONLY=setup or ONLY=help checks only the app's pages, the setup, or the help pages in the panel beside
+# Home (#228).
 set -u
 vault=$1 campaign=$2 out=${3:-$(mktemp -d)}
 mkdir -p "$out"
@@ -20,6 +21,16 @@ for size in 1400x900 1100x760; do
         (timeout 120 ./build/DND-App --vault "$vault" --campaign "$campaign" --page "$id" --size "$size" --frames 90 \
             ${ZOOM:+--zoom $ZOOM} ${SEED:+--seed-config "$SEED"} --screenshot "$out/${id}_$size.png" >"$out/${id}_$size.txt" 2>&1 ||
             echo "  stuck or failed (exit $?)" >>"$out/${id}_$size.txt") &
+    done
+    wait
+done
+for size in 1400x900 1100x760 820x600; do
+    [ "${ONLY:-setup}" = setup ] || break
+    for show in setup:1 setup:2 setup:3 new-vault new-world; do
+        while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n; done
+        (timeout 120 ./build/DND-App --vault "$vault" --campaign "$campaign" --show "$show" --size "$size" --frames 90 \
+            ${ZOOM:+--zoom $ZOOM} --screenshot "$out/${show/:/}_$size.png" >"$out/${show/:/}_$size.txt" 2>&1 ||
+            echo "  stuck or failed (exit $?)" >>"$out/${show/:/}_$size.txt") &
     done
     wait
 done

@@ -40,7 +40,11 @@ Asked when this started:
 6. Checks: overflow on every page and size, first start on an empty computer, README links.
 
 ## Progress
-- **1, built and tested:** 26 pages in `docs/help/`, `core/help` (reading, search, which page covers which app page),
+- **1, built and tested:** 24 pages in `docs/help/`, `core/help` (reading, search, which page covers which app page),
   `ui/help_panel`, `cmake/embed_help.cmake`. F1 is now "Help for this page"; "List of shortcuts" has no key of its own and
   opens the help page. The guides in `docs/` are lists of links. `scripts/check_overflow.sh` checks the help too (`ONLY=help`).
-- **For step 6:** the pictures in `docs/screenshots` are from 0.56 and need taking again.
+- **2, built and tested:** `ui/setup_window` (vault and world, rules data, campaign and characters). Settings key `setup`:
+  empty = never seen, `open` = closed halfway (comes back at the first step not done), `later`, `done`. The Note IDs question
+  waits until the setup is closed and a campaign is open. `--show setup:N`, `ONLY=setup scripts/check_overflow.sh`,
+  `DND_5ETOOLS_SERVER` (tests: a stand-in for GitHub).
+- **For step 6:** the top bar's buttons run past the edge at 820x600 with 150% zoom (older than this). The pictures in `docs/screenshots` are from 0.56 and need taking again.

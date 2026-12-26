@@ -316,6 +316,7 @@ if(DND_BUILD_APP)
         src/ui/vault_file.cpp
         src/ui/world_view.cpp
         src/ui/world_new.cpp
+        src/ui/setup_window.cpp
         src/ui/note_ids.cpp
         src/ui/note_move.cpp
         src/ui/note_picker.cpp

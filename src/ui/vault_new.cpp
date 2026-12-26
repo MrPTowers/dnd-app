@@ -27,6 +27,7 @@
 #include <array>
 #include <cfloat>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <future>
 #include <optional>
@@ -117,6 +118,7 @@ struct NewVaultState {
     std::string campaign, error;
     FilePicker folderPicker, vaultPicker, addPicker, exportPicker;
     std::string exporting;
+    bool inSetup = false; // drawn as a step of the setup, not in its own dialog
 };
 NewVaultState& st() {
     static NewVaultState s;
@@ -457,6 +459,7 @@ bool drawWorld(NewVaultState& s) {
     else
         DrawNewWorldCalendar(s.world);
 
+    if (s.inSetup) return ready; // it asks for the campaign later
     ImGui::Spacing();
     ui::SectionLabel("First campaign");
     ImGui::SetNextItemWidth(-FLT_MIN);
@@ -511,13 +514,16 @@ bool beginDialog(const char* id, bool& open) {
     return ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize);
 }
 
-void drawNewVault() {
-    NewVaultState& s = st();
-    if (!beginDialog("New vault", s.open)) return;
+// True when it's made, or given up.
+bool drawForm(NewVaultState& s) {
     const Palette& p = palette();
     pollPickers(s);
     s.choice.poll(true);
-    const std::string title = "Step " + std::to_string(s.step + 1) + " of 3: " + kStepNames[s.step];
+    // The setup takes the whole starter: a first vault has nothing to choose there.
+    const bool whole = s.inSetup && s.from == From::Starter;
+    const std::string part = std::to_string(whole && s.step == 2 ? 2 : s.step + 1) + " of " + (whole ? "2" : "3") +
+                             ": " + kStepNames[s.step];
+    const std::string title = s.inSetup ? "New vault, " + part : "Step " + part;
     ui::FitTextColored(p.accent, title);
     ImGui::Spacing();
     bool ready = false;
@@ -533,7 +539,7 @@ void drawNewVault() {
     bool close = false;
     if (s.step > 0) {
         if (ui::Button(ICON_FA_ARROW_LEFT "  Back")) {
-            --s.step;
+            s.step -= whole ? 2 : 1;
             s.error.clear();
         }
         ImGui::SameLine();
@@ -542,15 +548,35 @@ void drawNewVault() {
     if (s.step < 2) {
         if (ui::PrimaryButton("Next")) {
             s.error.clear();
-            if (s.step == 1 || load(s)) ++s.step;
+            if (s.step == 1 || load(s)) s.step += whole ? 2 : 1;
         }
     } else if (ui::PrimaryButton(ICON_FA_PLUS "  Create the vault"))
         close = create(s);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close = true;
-    if (close) ImGui::CloseCurrentPopup();
+    return ui::Button("Cancel") || (!s.inSetup && ImGui::IsKeyPressed(ImGuiKey_Escape)) || close;
+}
+
+void drawNewVault() {
+    NewVaultState& s = st();
+    if (!beginDialog("New vault", s.open)) return;
+    if (drawForm(s)) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
+}
+
+// Documents/DnD Vault, or the first name like it that's free; "" when there's no Documents folder.
+std::string suggestedFolder() {
+    for (const char* variable : {"USERPROFILE", "HOME"}) {
+        const char* home = std::getenv(variable);
+        std::error_code ec;
+        if (!home || !*home) continue;
+        const fs::path documents = fs::u8path(home) / "Documents";
+        if (!fs::is_directory(documents, ec) || !dnd::vaultAround(documents.u8string()).empty()) continue;
+        fs::path folder = documents / "DnD Vault";
+        for (int i = 2; fs::exists(folder, ec); ++i) folder = documents / ("DnD Vault " + std::to_string(i));
+        return folder.u8string();
+    }
+    return "";
 }
 
 void drawSaveTemplate() {
@@ -598,6 +624,7 @@ void OpenNewVaultDialog() {
     NewVaultState& s = st();
     if (s.folderPicker.busy() || s.vaultPicker.busy() || s.addPicker.busy() || s.exportPicker.busy()) return;
     s.open = true;
+    s.inSetup = false;
     s.step = 0;
     s.from = From::Starter;
     s.folder.clear();
@@ -617,6 +644,16 @@ void OpenNewVaultDialog() {
         s.vaults.insert(s.vaults.begin(), s.vault);
     }
 }
+
+void StartNewVaultForm() {
+    OpenNewVaultDialog(); // the same start, without the dialog
+    NewVaultState& s = st();
+    s.open = false;
+    s.inSetup = true;
+    s.folder = suggestedFolder();
+}
+
+bool DrawNewVaultForm() { return drawForm(st()); }
 
 void OpenSaveVaultTemplateDialog() {
     SaveState& s = saveState();

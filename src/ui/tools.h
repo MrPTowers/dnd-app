@@ -64,6 +64,8 @@ void ShowWhatsNew();                                                 // open it 
 void DrawCampaignPage(ToolContext& ctx);
 void DrawCharactersPage(ToolContext& ctx);
 void OpenCharacterSheet(const std::string& name);  // shown the next time the Characters page draws
+void OpenNewCharacterDialog();                     // with OpenDdbImport, for a window that draws DrawCharacterDialogs
+void DrawCharacterDialogs();                       // outside the Characters page
 void AskForPcNote(const std::string& name);        // a new character: offer to create or link its PC note
 std::vector<std::string> CampaignCharacterNames(); // the active campaign's characters
 std::vector<std::string> CampaignPlayerNames();    // those with a player link
@@ -387,6 +389,9 @@ void DrawNewWorldCalendar(dnd::NewWorld& world); // its "Make a calendar" and nu
 // "New vault" and "Save vault as a template" (#527): opened from anywhere, drawn once by the application.
 void OpenNewVaultDialog();
 void OpenSaveVaultTemplateDialog();
+void StartNewVaultForm();   // the same form inside another window (the setup)
+bool DrawNewVaultForm();    // true when it's finished or given up
+void DrawCampaignChooser(); // the campaigns to open, and New campaign and New world
 void DrawVaultDialogs();
 void RequestWorldTimeline(const std::string& search = "", bool today = false); // today: scroll to the Today marker
 // "Add to timeline" (#400): a button and its popup, writing what happened under today's in-game date in the

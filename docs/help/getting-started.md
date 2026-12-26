@@ -9,14 +9,16 @@ them. Nothing goes to a server unless you turn on sharing.
 
 ## Set it up
 
-1. **The rules data.** **Settings → 5etools data** has **Download 5etools data**. It fetches the monsters, spells, items
-   and rules from [5etools](https://5e.tools) (about 26 MB). The app checks for changes once a week.
-2. **Your vault.** On the **Campaign** page, pick your vault, or make one with **New vault...**. Obsidian itself is
-   optional: a vault is only a folder of notes.
-3. **A campaign.** Open one of the campaigns in the list, link a folder you have already, or make a new one. See
-   [Vault, worlds and campaigns](vault.md).
-4. **The party.** On the **Characters** page, bring characters over from D&D Beyond or make new ones. See
-   [Characters](characters.md).
+The first time it starts, the app walks you through this. You can skip any step and do it later, and open the setup again
+from **Ctrl+K** with **Set up DnD Toolbox**.
+
+1. **Vault and world.** Make a new vault, or use an Obsidian vault you have. Obsidian itself is optional: a vault is only
+   a folder of notes. Later, the **Campaign** page and Settings have the same choices.
+2. **Rules data.** **Download 5etools data** fetches the monsters, spells, items and rules from
+   [5etools](https://5e.tools) (about 26 MB). The app checks for changes once a week. Later, it's in
+   **Settings → 5etools data**.
+3. **Campaign and characters.** Name your first campaign, or open one the vault has. Then bring characters over from D&D
+   Beyond, or make new ones. See [Vault, worlds and campaigns](vault.md) and [Characters](characters.md).
 
 ## Find your way
 

@@ -130,6 +130,7 @@ bool worldIsEmpty(const std::string& world) {
     return !world.empty() && std::none_of(folders.begin(), folders.end(),
                                           [&world](const std::string& f) { return f.rfind(world + "/", 0) == 0; });
 }
+} // namespace
 
 void DrawCampaignChooser() {
     CampaignPageState& s = state();
@@ -187,6 +188,7 @@ void DrawCampaignChooser() {
     ui::Tooltip("DnD Toolbox creates a \"DnD Toolbox\" folder inside it for its notes");
 }
 
+namespace {
 // ---- Party -----------------------------------------------------------------------------------
 
 void DrawParty(ToolContext& ctx) {

@@ -23,6 +23,7 @@
 #include "ui/fonts.h"
 #include "ui/help_panel.h"
 #include "ui/history.h"
+#include "ui/setup_window.h"
 #include "ui/shell.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -404,6 +405,7 @@ std::string& pendingPage() {
 // Shows a page: in workspace mode as a (focused) tab, otherwise as the current page.
 // Settings isn't a workspace tab, so it always leaves the workspace.
 void goTo(AppState& app, const char* id) {
+    LeaveSetup();
     // Quick Tools in workspace mode: the tool from its last tab.
     if (app.workspace && !std::strcmp(id, "quicktools")) id = settings().quickToolsTab.c_str();
     const Page* target = findPage(id);
@@ -451,6 +453,7 @@ void setTheme(AppState& app, const std::string& theme) {
 
 // The app page whose help the ? button and F1 open.
 std::string helpTopic(const AppState& app) {
+    if (SetupOpen()) return SetupHelpTopic();
     if (app.workspace) return "workspace";
     if (app.current == "maps" && WorldMapsShown()) return "worldmaps";
     return app.current == "quicktools" ? settings().quickToolsTab : app.current;
@@ -625,6 +628,7 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
         commands.push_back({std::string("Theme: ") + t.name, "", [&app, id] { setTheme(app, id); }});
     }
     commands.push_back({"Reload 5etools data", "", [&ctx] { ctx.data.load(true); }});
+    commands.push_back({"Set up DnD Toolbox", "Setup", [] { OpenSetup(); }});
     commands.push_back({"Toggle fullscreen", "F11", [] { RequestFullscreenToggle(); }});
     commands.push_back({"Keyboard shortcuts", ShortcutLabel("shortcuts"), [] { OpenHelp("shortcuts"); }});
     commands.push_back({"Help", ShortcutLabel("help"), [] { OpenHelp(""); }});
@@ -703,6 +707,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "new-campaign") OpenNewCampaignDialog();
     if (options.show == "new-world") OpenNewWorldDialog();
     if (options.show == "note-ids") OpenNoteIdsWindow();
+    if (options.show.rfind("setup", 0) == 0)
+        OpenSetup(options.show.size() > 6 ? std::atoi(options.show.c_str() + 6) - 1 : 0);
     if (options.show == "new-vault") OpenNewVaultDialog();
     if (options.show == "save-vault-template") OpenSaveVaultTemplateDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);
@@ -757,7 +763,9 @@ void RenderUI() {
     }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const bool fills = MapMakerFills(); // the map editor hides the sidebar and the status bar (#260)
+    if (static bool first = true; std::exchange(first, false)) OpenSetupOnFirstStart();
+    const bool setup = SetupOpen();
+    const bool fills = setup || MapMakerFills(); // the map editor hides the sidebar and the status bar (#260)
     const float statusHeight = fills ? 0.0f : ImGui::GetFontSize() + 8.0f;
     const float sidebarWidth = fills ? 0.0f : ImGui::GetFontSize() * (settings().sidebarCollapsed ? 3.6f : 13.0f);
     const bool customFrame = CustomFrameActive() && !IsFullscreen();
@@ -774,8 +782,12 @@ void RenderUI() {
     }
     ImGui::SetNextWindowViewport(vp->ID);
     const float beside = full.x - sidebarWidth;
-    DrawMainArea(app, ctx, ImVec2(origin.x + sidebarWidth, origin.y),
-                 ImVec2(beside - HelpPanelWidth(beside), full.y - statusHeight));
+    const ImVec2 mainPos(origin.x + sidebarWidth, origin.y),
+        mainSize(beside - HelpPanelWidth(beside), full.y - statusHeight);
+    if (setup)
+        DrawSetupWindow(mainPos, mainSize);
+    else
+        DrawMainArea(app, ctx, mainPos, mainSize);
     if (!fills) {
         ImGui::SetNextWindowViewport(vp->ID);
         DrawStatusBar(ImVec2(origin.x, origin.y + full.y - statusHeight), ImVec2(full.x, statusHeight));

@@ -95,11 +95,14 @@ TEST(settings_music_bot_command_round_trip) { // #473
     dnd::Settings s;
     CHECK(s.musicBotCommand.empty());
     s.musicBotCommand = "/play";
+    CHECK(s.setup.empty()); // never seen: a first start opens the setup
+    s.setup = "later";
     dnd::Config cfg;
     s.writeTo(cfg);
     dnd::Settings back;
     back.readFrom(cfg);
     CHECK(back.musicBotCommand == "/play");
+    CHECK(back.setup == "later");
 }
 
 TEST(settings_ambience_volume) { // #338
