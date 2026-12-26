@@ -95,7 +95,7 @@ RelinkedFiles relinkVault(const VaultIndex& vault, const MovedFiles& moved) {
             };
             const std::string& t = link.target;
             const bool path = t.find('/') != std::string::npos;
-            if (link.kind == LinkKind::NotePath) return changed(now(t));
+            if (link.kind == LinkKind::NotePath || link.kind == LinkKind::BattleMap) return changed(now(t));
             if (link.kind == LinkKind::Beside) { // it can only name what is in its folder
                 const auto slash = oldPath.rfind('/');
                 const std::string was = slash == std::string::npos ? t : oldPath.substr(0, slash + 1) + t;

@@ -65,6 +65,7 @@ struct Editor {
     bool stroke = false; // a stroke is being painted (undo.begin was called)
     double lastX = 0, lastY = 0;
 
+    std::string battles;   // the buildings' battle maps as the published map's note has them (#264)
     double changedAt = -1; // when something changed that isn't saved yet; -1 = all saved
     int serial = 0, savedSerial = 0;
     std::future<std::pair<dnd::SaveResult, std::string>> saving;
@@ -213,6 +214,7 @@ struct State {
     std::string newTown, newFor; // the note it's the city map of; the one to begin with
 
     std::string openRequest, toolRequest; // --show, by name
+    std::string openBattle;               // a battle map of the campaign's, by its name
     std::string openNote;                 // to open this frame, by its title
     std::string openCity;                 // the same for another map, by its file
 };

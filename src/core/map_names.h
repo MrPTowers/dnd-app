@@ -40,7 +40,8 @@ bool anyHidden(const std::vector<MapStamp>& all);
 std::vector<MapStamp> forPlayers(std::vector<MapStamp> all,
                                  const WorldPaint& map); // without the hidden names and numbers
 
-// The places that they make on the published map: the numbered ones, and those with a name and a note.
+// The places that they make on the published map: the numbered ones, those with a name and a note, and those
+// with a battle map, which players don't get to see in the note.
 std::vector<MapPlace> buildingPlaces(const std::vector<MapStamp>& all);
 
 } // namespace dnd

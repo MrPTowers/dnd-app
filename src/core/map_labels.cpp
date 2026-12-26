@@ -630,6 +630,7 @@ std::vector<MapPlace> mergeLabelPlaces(const std::vector<MapPlace>& now, const s
         if (const auto f = in(fresh, p); f != fresh.end()) {
             out.push_back(*f);
             if (f->city == was->city) out.back().city = p.city;
+            if (f->battles == was->battles) out.back().battles = p.battles;
         }
     }
     for (const MapPlace& p : fresh)

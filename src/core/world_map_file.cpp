@@ -106,6 +106,7 @@ nlohmann::json stampJson(const MapStamp& s) {
     if (!s.name.empty()) j["name"] = s.name;
     if (!s.note.empty()) j["note"] = s.note;
     if (!s.city.empty()) j["city"] = s.city;
+    if (!s.battles.empty()) j["battles"] = s.battles;
     if (s.showName) j["showName"] = true;
     if (s.number > 0) j["number"] = s.number;
     if (s.hidden) j["hidden"] = true;
@@ -133,6 +134,7 @@ MapStamp readStamp(const nlohmann::json& j) {
     s.name = j.value("name", "");
     s.note = j.value("note", "");
     s.city = j.value("city", "");
+    s.battles = j.value("battles", std::vector<std::string>{});
     s.showName = j.value("showName", false);
     s.number = std::max(0, j.value("number", 0));
     s.hidden = j.value("hidden", false);
@@ -300,6 +302,7 @@ std::string serializeWorldMap(const WorldMapFile& map) {
         for (const MapPlace& p : map.placed) {
             all.push_back({{"name", p.name}, {"note", p.note}});
             if (!p.city.empty()) all.back()["city"] = p.city;
+            if (!p.battles.empty()) all.back()["battles"] = p.battles;
         }
     }
     if (map.border.style >= 0) head["border"] = {{"style", map.border.style}, {"color", map.border.color}};
@@ -384,6 +387,7 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             for (const auto& j : *it) {
                 map.placed.push_back({j.value("name", ""), {}, j.value("note", "")});
                 map.placed.back().city = j.value("city", "");
+                map.placed.back().battles = j.value("battles", std::vector<std::string>{});
             }
         if (const auto it = head.find("border"); it != head.end())
             map.border = {it->value("style", -1), it->value("color", map.border.color) & 0xffffff};

@@ -2,8 +2,10 @@
 // them, which can stand on the picture too.
 
 #include "core/text.h"
+#include "ui/campaign_store.h"
 #include "ui/map_maker_internal.h"
 #include "ui/theme.h"
+#include "ui/tools.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -50,7 +52,9 @@ void drawRow(State& s, std::size_t which, int* from, int* to) {
     const dnd::MapStamp& m = e.map.stamps[which];
     const bool on = std::find(e.chosen.begin(), e.chosen.end(), which) != e.chosen.end();
     const float line = ImGui::GetFrameHeight(), gap = Px(ds::kSpace1);
-    const float room = ImGui::GetContentRegionAvail().x - (m.note.empty() ? 0 : line + gap);
+    const std::string battle = BattleMapFor(m.battles);
+    const float room =
+        ImGui::GetContentRegionAvail().x - (m.note.empty() ? 0 : line + gap) - (battle.empty() ? 0 : line + gap);
     ImGui::PushID(static_cast<int>(which));
     const ImVec2 at = ImGui::GetCursorScreenPos();
     if (ImGui::InvisibleButton("##row", ImVec2(room, line))) goTo(s, which);
@@ -90,6 +94,10 @@ void drawRow(State& s, std::size_t which, int* from, int* to) {
         ImGui::SameLine(0, gap);
         if (ui::IconButton(ICON_FA_BOOK_OPEN "##note", ("Open the note " + m.note).c_str())) s.openNote = m.note;
     }
+    if (!battle.empty()) {
+        ImGui::SameLine(0, gap);
+        if (ui::IconButton(ICON_FA_MAP "##battle", ("Open the battle map " + battle).c_str())) s.openBattle = battle;
+    }
     ImGui::PopID();
 }
 
@@ -126,6 +134,26 @@ void nameOptions(State& s) {
         forEachChosen(e, [&](dnd::MapStamp& c) { c.hidden = hidden; });
     ui::Tooltip("Publishing then makes a second picture for players, without its name and number. The building itself "
                 "stays. Hidden numbers come last");
+    if (!campaigns().active()) return;
+    ui::SectionLabel("Its battle map"); // (#264)
+    if (BattleMapNames().empty()) {
+        ui::WrapText(palette().textMuted, "This campaign has no battle maps yet.");
+        if (ui::Button(ICON_FA_PLUS "  Make one...")) s.openBattle = "generate";
+        ui::Tooltip("The generator on the Maps page");
+        return;
+    }
+    std::vector<std::string> battles = e.map.stamps[which].battles;
+    const std::string battle = BattleMapFor(battles);
+    const float open = battle.empty() ? 0 : ImGui::GetFrameHeight() + Px(ds::kSpace1);
+    if (BattleMapChoice("##battlemap", battles, ImGui::GetContentRegionAvail().x - open))
+        forEachChosen(e, [&](dnd::MapStamp& c) { c.battles = battles; });
+    ui::Tooltip("Such as its floor plan. The building opens it on the World page, and only you see that it's there. "
+                "Each campaign has its own");
+    if (!battle.empty()) {
+        ImGui::SameLine(0, Px(ds::kSpace1));
+        if (ui::IconButton(ICON_FA_MAP "##openbattle", ("Open the battle map " + battle).c_str()))
+            s.openBattle = battle;
+    }
 }
 
 void numberListOptions(State& s, std::size_t which) {

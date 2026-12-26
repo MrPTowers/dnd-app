@@ -21,6 +21,9 @@ issue asks for, were built under #263. This is what city maps still miss, picked
 - It's a copy made once, with a way back: the two open from each other, and a change on one doesn't touch the other.
 - Numbers start from 1 again, in the city's order.
 - What was hidden from players stays hidden.
+- **Scales follow the map before it** (the user, 2026-12-26): "A city should have a scale comparable to what it has on the
+  continent map. Same with a continent in the world map, etc." A district map takes its scale from the part of the city.
+  To ask before step 3: how a city gets its size from the world map, where a town's stamp is far larger than the town.
 
 **Looks**
 - Night, winter, autumn and rain; winter, autumn and rain at night too. Seven pictures at most, each with a tick when
@@ -48,3 +51,8 @@ issue asks for, were built under #263. This is what city maps still miss, picked
 - **1, built:** any map whose scale is in ft or m counts as a town (`isTownScale`): `townDistance`, `walkMinutes`, `walkTime` in
   `core/map_route`. 200/300/400 ft a minute, times what the user changed the walking speed to. Hidden there: the Terrain
   tool, Legs, Start journey, "Use ... for travel". A saved route's note has Distance and On foot, at a normal pace.
+- **2, built:** `core/building_maps` and `battles` on `MapStamp` and `MapPlace`: one battle map file for each campaign. In the
+  note's place line they come after the city map. Picked in the map maker (chosen building) or on the World page (Edit map,
+  the marker); both files are kept the same without publishing (`battlesToNote`, `KeepBattleMapsInMapFile`). A building with
+  only a battle map becomes a hidden place when the map is published. Renaming a battle map follows (`FollowBattleMapRename`).
+  Copies of a building don't keep it; district maps (step 3) must.

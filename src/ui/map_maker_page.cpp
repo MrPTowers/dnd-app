@@ -311,6 +311,10 @@ void drawEditor(State& s, ToolContext& ctx) {
     ImGui::BeginChild("##options", ImVec2(0, height), ImGuiChildFlags_Borders);
     drawPanel(s);
     ImGui::EndChild();
+    if (const std::string name = std::exchange(s.openBattle, ""); !name.empty()) {
+        s.full = false;
+        RequestMapsOpen(name);
+    }
     if (const std::string title = std::exchange(s.openNote, ""); !title.empty()) {
         if (const auto* note = noteCalled(s, title)) {
             s.full = false;

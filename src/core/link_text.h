@@ -33,11 +33,12 @@ using NoteIds = std::map<std::string, std::string>;
 
 enum class LinkPlace { Text, Property, Map, Route, Leaflet, WorldMap };
 enum class LinkKind {
-    Note,     // a title or a path, without .md
-    File,     // a picture or another file of the vault
-    OwnFile,  // a picture a .worldmap file was published as
-    NotePath, // a note as a path with .md: a .worldmap file's own note
-    Beside    // a file's name, in the folder of the .worldmap file: the picture it traces over
+    Note,      // a title or a path, without .md
+    File,      // a picture or another file of the vault
+    OwnFile,   // a picture a .worldmap file was published as
+    NotePath,  // a note as a path with .md: a .worldmap file's own note
+    BattleMap, // a campaign's battle map: a path (#264)
+    Beside     // a file's name, in the folder of the .worldmap file: the picture it traces over
 };
 struct FileLink {
     LinkPlace place = LinkPlace::Text;

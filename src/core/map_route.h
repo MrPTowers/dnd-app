@@ -120,6 +120,7 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
 //   place: Ravenmoor | 512.0,300.0 | Ravenmoor      (name | x,y | linked note, optional)
 //   place: The Anchor | 90.0,40.0 | | 3 hidden      (its number, and that players don't see it; optional)
 //   place: Saltmere | 70.0,80.0 | | | Maps/Saltmere.png   (its own city map, when it's picked by hand; optional)
+//   place: Mill | 9.0,8.0 | | | | W/Campaigns/C/DnD Toolbox/Battle maps/Mill.json   (its battle maps, optional)
 //   players: Maps/Sagar (players).png                (the picture without what's hidden, optional)
 //   town: Port Saltmere                              (the note of the town a city map is of, optional)
 //   id: k7m2q9x4 | Ravenmoor                         (the ID of a note named above, optional)
@@ -134,6 +135,7 @@ struct MapPlace {
     bool hidden = false; // players' pictures and handouts leave it out
     std::string city =
         {}; // the city map to open (#263): its picture, or its .worldmap while it has none; "" by the note
+    std::vector<std::string> battles = {}; // its battle maps, one for each campaign (building_maps.h, #264)
 };
 struct MapPlaces {
     std::string map; // vault-relative image path

@@ -47,8 +47,9 @@ struct MapPin {
     int index = -1;   // its marker in the leaflet block, or its place in the dnd-map block
     int number = 0;   // of a building of a city map (#263)
     bool hidden = false;
-    std::string picked; // its city map, chosen by hand: as MapPlace::city
-    std::string city;   // the one it opens: that map's image, "" for none
+    std::string picked;               // its city map, chosen by hand: as MapPlace::city
+    std::string city;                 // the one it opens: that map's image, "" for none
+    std::vector<std::string> battles; // as MapPlace::battles (#264)
 };
 
 struct WorldMap {
@@ -84,7 +85,8 @@ struct MapsState {
     float zoom = 1.0f;
     ImVec2 pan{0, 0};
     std::vector<CameFrom> back; // the maps a click on a town led here from
-    int menuPin = -1;           // the town whose menu is open
+    int menuPin = -1;           // the town or building whose menu is open
+    bool openMenu = false;      // it's asked for from the list
     // Edit mode (#448): drag markers to move them, click one to change it, click the map to add one.
     bool editing = false;
     int drag = -1;        // the marker being dragged
@@ -93,6 +95,7 @@ struct MapsState {
     dnd::MapPoint newAt;  // where a new one goes
     bool openEditor = false;
     std::string editName, editNote, editCity;
+    std::vector<std::string> editBattles;
     std::vector<dnd::SettlementInfo> settlements; // the vault's settlement notes (#452)
     std::map<std::string, int> peopleCount;       // by settlement path
     int settlementsFor = -1;
@@ -223,6 +226,7 @@ void load(MapsState& s) {
                     pin.number = place.number;
                     pin.hidden = place.hidden;
                     pin.picked = place.city;
+                    pin.battles = place.battles;
                     const dnd::VaultNote* target =
                         place.note.empty() ? nullptr : noteOf(*places, place.note, note.path);
                     pin.notePath = target ? target->path : "";
@@ -285,7 +289,8 @@ void saveMarkers(const WorldMap& m, const std::vector<MapPin>& pins, int imageW,
             places->places.clear();
             for (const auto& pin : pins)
                 if (!pin.leaflet)
-                    places->places.push_back({pin.name, pin.at, pin.m.link, pin.number, pin.hidden, pin.picked});
+                    places->places.push_back(
+                        {pin.name, pin.at, pin.m.link, pin.number, pin.hidden, pin.picked, pin.battles});
             dnd::followNotes(index, *places, m.placesNote);
             if (!SaveOrToast(index.absolutePath(m.placesNote), dnd::updateMapNote(*text, *places), "the map's places"))
                 return;
@@ -349,7 +354,7 @@ void drawBack(MapsState& s) {
     ui::FlowSameLine(ImGui::GetFontSize() * 18);
 }
 
-// A town with a city map: which of the two to open.
+// A town with a city map, or a building with a battle map (#264): what to open.
 void drawTownMenu(ToolContext& ctx, MapsState& s, const WorldMap& m) {
     if (!ImGui::BeginPopup("##townmenu")) return;
     if (s.menuPin < 0 || s.menuPin >= static_cast<int>(m.pins.size())) {
@@ -361,6 +366,12 @@ void drawTownMenu(ToolContext& ctx, MapsState& s, const WorldMap& m) {
     const int i = findMap(s.maps, pin.city);
     ui::SectionLabel(pin.name.c_str());
     if (i >= 0 && ImGui::MenuItem(ICON_FA_CITY "  Open the city map")) goToMap(s, pin.city, true);
+    if (const std::string battle = BattleMapFor(pin.battles); !battle.empty()) {
+        if (ImGui::MenuItem(ICON_FA_MAP "  Open the battle map")) RequestMapsOpen(battle);
+        ui::Tooltip((battle + ", on the Maps page").c_str());
+        if (ImGui::MenuItem(ICON_FA_KHANDA "  Send to encounter")) SendBattleMapToEncounter(battle);
+        ui::Tooltip((battle + ", on the Encounter page for a fight").c_str());
+    }
     if (!pin.notePath.empty() && ImGui::MenuItem(ICON_FA_BOOK_OPEN "  Open the note"))
         OpenNoteInBrowser(ctx, pin.notePath);
     if (i >= 0 && ImGui::MenuItem(ICON_FA_TV "  Show players the city map")) {
@@ -442,6 +453,11 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
             ui::WrapText(p.textMuted, note ? "Kept in the town's note, as its property city-map."
                                            : "Link it to a note first: the note keeps its city map.");
     }
+    if (!leaflet && !BattleMapNames().empty()) { // (#264)
+        ImGui::TextUnformatted("Battle map");
+        BattleMapChoice("##battle", s.editBattles, ImGui::GetContentRegionAvail().x);
+        ui::Tooltip("Opens from the marker's menu. Only you see that it's there");
+    }
     const bool ok = leaflet ? !target.empty() || !isNew : !dnd::trim(s.editName).empty();
     ImGui::Spacing();
     if (ui::DialogButtons(ICON_FA_FLOPPY_DISK "  Save", ok)) {
@@ -455,8 +471,9 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
         pin.m.link = target;
         pin.notePath = note ? note->path : "";
         pin.name = leaflet ? (target.empty() ? pin.m.type : target) : dnd::trim(s.editName);
+        const bool battled = pin.battles != s.editBattles;
         if (!leaflet)
-            pin.picked = s.editCity;
+            pin.picked = s.editCity, pin.battles = s.editBattles;
         else if (note)
             keepCity(*note, s.editCity);
         if (isNew)
@@ -464,6 +481,9 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
         else
             pins[static_cast<std::size_t>(s.editPin)] = pin;
         saveMarkers(m, pins, imageW, imageH);
+        if (battled)
+            KeepBattleMapsInMapFile(m.rel,
+                                    {pin.name, pin.at, pin.m.link, pin.number, pin.hidden, pin.picked, pin.battles});
         ImGui::CloseCurrentPopup();
     }
     if (!isNew) {
@@ -481,14 +501,16 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
 
 // The numbered buildings beside a city map (#263): a click goes to one, the button opens its note. Returns the one that
 // was clicked, or -1.
-int drawNumberList(ToolContext& ctx, const MapsState& s, const WorldMap& m, const std::vector<int>& numbers) {
+int drawNumberList(ToolContext& ctx, MapsState& s, const WorldMap& m, const std::vector<int>& numbers) {
     const Palette& p = palette();
     int clicked = -1;
     ui::SectionLabel("Buildings");
     for (const int i : numbers) {
         const MapPin& pin = m.pins[static_cast<std::size_t>(i)];
         const float line = ImGui::GetFrameHeight(), gap = Px(ds::kSpace1);
-        const float room = ImGui::GetContentRegionAvail().x - (pin.notePath.empty() ? 0 : line + gap);
+        const std::string battle = BattleMapFor(pin.battles);
+        const float room = ImGui::GetContentRegionAvail().x - (pin.notePath.empty() ? 0 : line + gap) -
+                           (battle.empty() ? 0 : line + gap);
         ImGui::PushID(i);
         const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + room, at.y + line);
         if (ImGui::InvisibleButton("##row", ImVec2(room, line))) clicked = i;
@@ -510,6 +532,11 @@ int drawNumberList(ToolContext& ctx, const MapsState& s, const WorldMap& m, cons
         if (!pin.notePath.empty()) {
             ImGui::SameLine(0, gap);
             if (ui::IconButton(ICON_FA_BOOK_OPEN "##note", "Open its note")) OpenNoteInBrowser(ctx, pin.notePath);
+        }
+        if (!battle.empty()) {
+            ImGui::SameLine(0, gap);
+            if (ui::IconButton(ICON_FA_MAP "##battle", ("Its battle map: " + battle).c_str()))
+                s.menuPin = i, s.openMenu = true;
         }
         ImGui::PopID();
     }
@@ -805,6 +832,7 @@ void DrawWorldMaps(ToolContext& ctx) {
                     s.editName = pin.name;
                     s.editNote = pin.m.link;
                     s.editCity = pickedFor(s, pin);
+                    s.editBattles = pin.battles;
                     s.openEditor = true;
                 }
                 s.drag = -1;
@@ -818,6 +846,7 @@ void DrawWorldMaps(ToolContext& ctx) {
             s.editName.clear();
             s.editNote.clear();
             s.editCity.clear();
+            s.editBattles.clear();
             s.openEditor = true;
         }
         drawMarkerEditor(s, m, tex.width, tex.height);
@@ -825,7 +854,8 @@ void DrawWorldMaps(ToolContext& ctx) {
     }
     if (hover >= 0) {
         const MapPin& pin = m.pins[static_cast<std::size_t>(hover)];
-        const bool opens = !pin.notePath.empty() || !pin.city.empty();
+        const std::string battle = BattleMapFor(pin.battles);
+        const bool menu = !pin.city.empty() || !battle.empty(), opens = menu || !pin.notePath.empty();
         ImGui::SetMouseCursor(opens ? ImGuiMouseCursor_Hand : ImGuiMouseCursor_Arrow);
         std::string tip = pin.name;
         loadSettlements(s);
@@ -836,20 +866,21 @@ void DrawWorldMaps(ToolContext& ctx) {
         }
         if (!pin.city.empty())
             tip += "\nClick for its city map";
+        else if (!battle.empty())
+            tip += "\nClick for its battle map";
         else if (opens)
             tip += "\nClick to open the note";
         ui::ShowTooltip(tip.c_str());
         if (opens && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
             ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).x == 0 &&
             ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).y == 0) {
-            if (pin.city.empty())
+            if (menu)
+                s.menuPin = hover, s.openMenu = true;
+            else
                 OpenNoteInBrowser(ctx, pin.notePath);
-            else {
-                s.menuPin = hover;
-                ImGui::OpenPopup("##townmenu");
-            }
         }
     }
+    if (std::exchange(s.openMenu, false)) ImGui::OpenPopup("##townmenu");
     drawTownMenu(ctx, s, m);
 }
 

@@ -122,6 +122,7 @@ add_library(dnd_core STATIC
     src/core/map_key.cpp
     src/core/map_furniture.cpp
     src/core/map_labels.cpp
+    src/core/building_maps.cpp
     src/core/map_names.cpp
     src/core/map_paths.cpp
     src/core/map_stamps.cpp
@@ -585,6 +586,7 @@ if(DND_BUILD_TESTS)
     tests/test_map_furniture.cpp
     tests/test_world_map_file.cpp
     tests/test_map_labels.cpp
+    tests/test_building_maps.cpp
     tests/test_map_names.cpp
     tests/test_map_paths.cpp
     tests/test_map_stamps.cpp

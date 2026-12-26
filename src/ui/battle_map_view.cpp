@@ -4,6 +4,7 @@
 
 #include "core/battle_map.h"
 #include "core/battle_map_pdf.h"
+#include "core/building_maps.h"
 #include "core/campaign.h" // safeNoteName
 #include "core/character.h"
 #include "core/encounter.h"
@@ -1333,6 +1334,8 @@ void drawRenamePopup(MapViewState& s) {
                 }
             ++listRev();
             refreshList(s);
+            const std::string folder = campaigns().campaign->folder(); // buildings on city maps link to it (#264)
+            FollowBattleMapRename(dnd::battleMapFile(folder, from), dnd::battleMapFile(folder, to));
             Toast("Renamed " + from + " to " + to, ToastKind::Success);
         }
         ImGui::CloseCurrentPopup();
@@ -2386,6 +2389,42 @@ void DrawMapsPage(ToolContext& ctx) {
 }
 
 std::string BattleMapInEncounter() { return state().loaded ? state().map.name : ""; }
+
+void SendBattleMapToEncounter(const std::string& name) { sendToEncounter(name); }
+
+const std::vector<std::string>& BattleMapNames() {
+    static MapViewState list; // only its names
+    static double readAt = -10;
+    if (!campaigns().active()) {
+        list.names.clear();
+        list.folder.clear();
+        return list.names;
+    }
+    const std::string folder = campaigns().campaign->folder();
+    if (list.folder != folder || list.listSeen != listRev() || ImGui::GetTime() - readAt > 3) {
+        list.folder = folder;
+        readAt = ImGui::GetTime();
+        refreshList(list);
+    }
+    return list.names;
+}
+
+std::string BattleMapFor(const std::vector<std::string>& files) {
+    if (files.empty() || !campaigns().active()) return "";
+    const std::string name = dnd::battleMapOf(files, campaigns().campaign->folder());
+    const auto& all = BattleMapNames();
+    return std::find(all.begin(), all.end(), name) == all.end() ? "" : name;
+}
+
+bool BattleMapChoice(const char* id, std::vector<std::string>& files, float width) {
+    const auto& names = BattleMapNames();
+    const auto at = std::find(names.begin(), names.end(), BattleMapFor(files));
+    int index = at == names.end() ? -1 : static_cast<int>(at - names.begin());
+    if (!ui::SearchCombo(id, names, &index, "None", width)) return false;
+    const auto was = files;
+    dnd::pickBattleMap(files, campaigns().campaign->folder(), index < 0 ? "" : names[static_cast<std::size_t>(index)]);
+    return files != was;
+}
 
 void OpenBattleMapInEncounter(const std::string& name) {
     if (name.empty()) return;

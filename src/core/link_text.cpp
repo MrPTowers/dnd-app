@@ -154,13 +154,15 @@ void editMapBlock(std::vector<Line>& lines, std::size_t first, std::size_t last,
                                                 editPart(line, from, to, {place, LinkKind::Note, ""}, noted)) +
                        1;
             }
-        } else if (key == "place") { // name | x,y | note | number | city map
-            std::size_t bars[4];
-            std::size_t n = 0;
-            for (std::size_t b = line.find('|', at); b != std::string::npos && n < 4; b = line.find('|', b + 1))
-                bars[n++] = b;
+        } else if (key == "place") { // name | x,y | note | number | city map | battle maps
+            std::vector<std::size_t> bars;
+            for (std::size_t b = line.find('|', at); b != std::string::npos; b = line.find('|', b + 1))
+                bars.push_back(b);
+            const std::size_t n = bars.size();
             // From the end, so that the places before stay right.
-            if (n == 4) editPart(line, bars[3] + 1, line.size(), {place, LinkKind::File, ""}, edit);
+            for (std::size_t b = n; b-- > 3;)
+                editPart(line, bars[b] + 1, b + 1 < n ? bars[b + 1] : line.size(),
+                         {place, b == 3 ? LinkKind::File : LinkKind::BattleMap, ""}, edit);
             if (n >= 2) editPart(line, bars[1] + 1, n > 2 ? bars[2] : line.size(), {place, LinkKind::Note, ""}, noted);
         }
     }
@@ -366,6 +368,13 @@ std::string editWorldMapLinks(const std::string& bytes, const LinkEdit& edit) {
             if (!j.is_object()) continue;
             one(j, "note", LinkKind::Note);
             one(j, "city", LinkKind::File);
+            if (const auto battles = j.find("battles"); battles != j.end() && battles->is_array())
+                for (auto& b : *battles) {
+                    if (!b.is_string()) continue;
+                    const std::string now = edit({LinkPlace::WorldMap, LinkKind::BattleMap, b.get<std::string>()});
+                    changed = changed || now != b.get_ref<const std::string&>();
+                    b = now;
+                }
         }
     }
     if (!changed) return bytes;

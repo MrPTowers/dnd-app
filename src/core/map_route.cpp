@@ -485,11 +485,12 @@ std::string serializeMapBlock(const MapPlaces& places) {
         char at[64];
         std::snprintf(at, sizeof(at), "%.1f,%.1f", p.at.x, p.at.y);
         out += "place: " + p.name + " | " + at;
-        const bool more = p.number > 0 || p.hidden || !p.city.empty();
+        const bool more = p.number > 0 || p.hidden || !p.city.empty() || !p.battles.empty();
         if (!p.note.empty() || more) out += " | " + p.note;
         if (more)
             out += " | " + std::string(p.number > 0 ? std::to_string(p.number) : "") + (p.hidden ? " hidden" : "");
-        if (!p.city.empty()) out += " | " + p.city;
+        if (!p.city.empty() || !p.battles.empty()) out += " | " + p.city;
+        for (const auto& battle : p.battles) out += " | " + battle;
         out += "\n";
     }
     if (!places.players.empty()) out += "players: " + places.players + "\n";
@@ -564,7 +565,16 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
                 const auto bar4 = value.find('|', bar3 + 1);
                 place.hidden = value.substr(bar3, bar4 == std::string::npos ? bar4 : bar4 - bar3).find("hidden") !=
                                std::string::npos;
-                if (bar4 != std::string::npos) place.city = trim(value.substr(bar4 + 1));
+                for (auto bar = bar4; bar != std::string::npos;) { // the city map, then the battle maps
+                    const auto next = value.find('|', bar + 1);
+                    const std::string file =
+                        trim(value.substr(bar + 1, next == std::string::npos ? next : next - bar - 1));
+                    if (bar == bar4)
+                        place.city = file;
+                    else if (!file.empty())
+                        place.battles.push_back(file);
+                    bar = next;
+                }
             }
         }
         if (!place.name.empty()) result.places.push_back(std::move(place));

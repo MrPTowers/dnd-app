@@ -40,7 +40,7 @@ bool MapStamp::operator==(const MapStamp& o) const {
            flip == o.flip && color == o.color && layer == o.layer && ownColors == o.ownColors && wide == o.wide &&
            tall == o.tall && midX == o.midX && midY == o.midY && text == o.text && font == o.font &&
            textColor == o.textColor && name == o.name && note == o.note && showName == o.showName &&
-           number == o.number && hidden == o.hidden && columns == o.columns && city == o.city;
+           number == o.number && hidden == o.hidden && columns == o.columns && battles == o.battles && city == o.city;
 }
 
 const stamps::Stamp* findStamp(const std::string& id) {

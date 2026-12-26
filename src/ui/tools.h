@@ -28,6 +28,7 @@ struct RandomTable;
 struct TableRollResult;
 struct Monster;
 struct NewWorld;
+struct MapPlace;
 struct SightGrid;
 } // namespace dnd
 
@@ -314,6 +315,15 @@ void DrawBattleMap(dnd::Encounter& encounter);
 void DrawMapsPage(ToolContext& ctx);
 std::string BattleMapInEncounter();
 void OpenBattleMapInEncounter(const std::string& name);
+void SendBattleMapToEncounter(const std::string& name); // the same, and shows it there
+const std::vector<std::string>& BattleMapNames();       // the open campaign's, none without one
+// A building's battle map in the open campaign (core/building_maps.h, #264), "" when it has none that's still there.
+std::string BattleMapFor(const std::vector<std::string>& files);
+// Its choice in a dropdown. True when `files` changed.
+bool BattleMapChoice(const char* id, std::vector<std::string>& files, float width);
+// The map maker's file of a published map gets its place's battle maps, so that publishing again keeps them.
+void KeepBattleMapsInMapFile(const std::string& picture, const dnd::MapPlace& place);
+void FollowBattleMapRename(const std::string& from, const std::string& to); // in every map, by their files
 void RequestEncounterMapView(); // the Encounter page shows its battle map (encounter_page.cpp)
 // The map open on the Encounter page (nullptr when none), and its image's size in pixels (0 when it can't be read).
 const dnd::BattleMap* OpenBattleMap(int* width = nullptr, int* height = nullptr);

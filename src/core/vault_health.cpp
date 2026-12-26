@@ -155,9 +155,10 @@ std::vector<HealthIssue> checkVaultHealth(const VaultIndex& vault) {
         // Places on its maps. A route's stops are named in its text too.
         for (const auto& l : n.blockLinks) {
             if (l.place == LinkPlace::Route) continue;
-            const bool found = l.kind == LinkKind::Note ? vault.follow(l, n.path) != nullptr
-                                                        : !vault.resolveAttachment(l.target, n.path).empty() ||
-                                                              vault.mapFile(l.target) != nullptr;
+            const bool found = l.kind == LinkKind::BattleMap ? fileStamp(vault.absolutePath(l.target)).exists
+                               : l.kind == LinkKind::Note    ? vault.follow(l, n.path) != nullptr
+                                                             : !vault.resolveAttachment(l.target, n.path).empty() ||
+                                                                vault.mapFile(l.target) != nullptr;
             if (!found && std::find(broken.begin(), broken.end(), l.target) == broken.end()) broken.push_back(l.target);
         }
         if (!broken.empty()) out.push_back({HealthKind::BrokenLink, n.path, "", std::move(broken), {}, ""});

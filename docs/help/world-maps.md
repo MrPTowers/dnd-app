@@ -27,6 +27,9 @@ number, and it's in the list beside the map.
 
 **Plan a route** on a published city map shows feet or meters, and how long the walk takes.
 
+Pick *Its battle map* for a building, such as an inn's floor plan. On the World page, click the building to open that map
+or send it to an encounter. Only you see that it's there, and each campaign has its own.
+
 ## Link it to your notes
 
 Give a label, a stamp or a building *Its note*, and it becomes a place on the map. The list shows likely notes first, and

@@ -3,6 +3,7 @@
 
 #include "ui/map_maker_internal.h"
 
+#include "core/building_maps.h"
 #include "core/campaign.h"
 #include "core/note_links.h"
 #include "core/text.h"
@@ -123,12 +124,53 @@ void startSave(Editor& e) {
     });
 }
 
+// What the buildings' battle maps are, to see whether any changed.
+std::string battlesOf(const dnd::WorldMapFile& map) {
+    std::string all;
+    for (std::size_t i = 0; i < map.stamps.size(); ++i)
+        for (const auto& b : map.stamps[i].battles) all.append(std::to_string(i)).append(b).append("\n");
+    return all;
+}
+
+// A building's battle map is on the World page at once, without publishing again (#264).
+void battlesToNote(Editor& e) {
+    const std::string now = battlesOf(e.map);
+    if (now == e.battles) return;
+    e.battles = now;
+    if (e.map.note.empty() || !vaultStore().ready()) return;
+    const std::string path = absolute(e.map.note);
+    const auto text = dnd::readFile(path);
+    auto places = text ? dnd::findMapBlock(*text) : std::nullopt;
+    if (!places || places->map != e.map.image) return;
+    int missing = 0;
+    if (dnd::battleMapsToPlaces(e.map.stamps, places->places, &missing) &&
+        SaveOrToast(path, dnd::setMapBlock(*text, *places), "the map's note"))
+        vaultStore().refreshSoon();
+    if (missing > 0) Toast("Publish the map again to open that battle map from the World page", ToastKind::Info);
+}
+
+// A change to a map's file: in the editor when it's open there.
+void changeMap(State& s, const std::string& rel, const std::function<bool(dnd::WorldMapFile&)>& how) {
+    Editor& e = s.ed;
+    if (e.open() && e.rel == rel) {
+        if (!how(e.map)) return;
+        e.battles = battlesOf(e.map); // the note has it already
+        touch(e);
+        saveNow(s);
+        return;
+    }
+    const auto bytes = dnd::readFile(absolute(rel));
+    auto map = bytes ? dnd::parseWorldMap(*bytes) : std::nullopt;
+    if (map && how(*map)) SaveOrToast(absolute(rel), dnd::serializeWorldMap(*map), "the map");
+}
+
 void finishSave(State& s) {
     Editor& e = s.ed;
     const auto [result, error] = e.saving.get();
     s.listDirty = true;
     if (result == dnd::SaveResult::Saved) {
         e.stamp = e.savingStamp;
+        battlesToNote(e);
         return;
     }
     if (result == dnd::SaveResult::Conflict) { // changed on another computer meanwhile: keep both
@@ -306,6 +348,7 @@ bool openMap(State& s, const std::string& rel) {
     e.path = absolute(rel);
     e.map = std::move(*map);
     e.map.name = fs::u8path(rel).stem().u8string();
+    e.battles = battlesOf(e.map);
     e.stamp = dnd::fileStamp(absolute(rel));
     if (vaultStore().ready()) dnd::followNotes(vaultStore().index(), e.map, e.map.note.empty() ? rel : e.map.note);
     if (const double unit = e.map.paint.townUnit; unit != s.pathsOf) { // its streets are as wide as its scale says
@@ -397,6 +440,7 @@ void tickFiles(State& s) {
             const std::string name = e.map.name;
             e.map = std::move(*map);
             e.map.name = name;
+            e.battles = battlesOf(e.map);
             e.undo = {};
             e.chosen.clear();
             e.grab = Editor::Grab::None;
@@ -532,3 +576,54 @@ void addOwnStamp(State& s, const std::string& file) {
 }
 
 } // namespace MyApp::mm
+
+namespace MyApp {
+
+void KeepBattleMapsInMapFile(const std::string& picture, const dnd::MapPlace& place) {
+    for (const auto& file : vaultStore().index().mapFiles())
+        if (std::any_of(file.links.begin(), file.links.end(), [&](const dnd::FileLink& l) {
+                return l.kind == dnd::LinkKind::OwnFile && l.target == picture;
+            })) {
+            const std::string rel = file.path;
+            mm::changeMap(mm::state(), rel, [&](dnd::WorldMapFile& map) {
+                const int which = dnd::buildingOfPlace(map.stamps, place);
+                if (which < 0 || map.stamps[static_cast<std::size_t>(which)].battles == place.battles) return false;
+                map.stamps[static_cast<std::size_t>(which)].battles = place.battles;
+                return true;
+            });
+            return;
+        }
+}
+
+void FollowBattleMapRename(const std::string& from, const std::string& to) {
+    if (!vaultStore().ready()) return;
+    const dnd::VaultIndex& index = vaultStore().index();
+    const auto edit = [&](const dnd::FileLink& l) {
+        return l.kind == dnd::LinkKind::BattleMap && l.target == from ? to : l.target;
+    };
+    for (const auto& note : index.notes()) {
+        const auto has = [&](const dnd::FileLink& l) { return l.kind == dnd::LinkKind::BattleMap && l.target == from; };
+        if (std::none_of(note.blockLinks.begin(), note.blockLinks.end(), has)) continue;
+        const std::string path = index.absolutePath(note.path);
+        if (const auto text = dnd::readFile(path)) SaveOrToast(path, dnd::editNoteLinks(*text, edit), "a map's note");
+    }
+    std::vector<std::string> files;
+    for (const auto& file : index.mapFiles())
+        if (std::any_of(file.links.begin(), file.links.end(), [&](const auto& l) { return l.target == from; }) ||
+            (mm::state().ed.open() && mm::state().ed.rel == file.path))
+            files.push_back(file.path);
+    for (const auto& rel : files)
+        mm::changeMap(mm::state(), rel, [&](dnd::WorldMapFile& map) {
+            bool any = false;
+            const auto follow = [&](std::vector<std::string>& battles) {
+                for (auto& b : battles)
+                    if (b == from) b = to, any = true;
+            };
+            for (auto& m : map.stamps) follow(m.battles);
+            for (auto& p : map.placed) follow(p.battles);
+            return any;
+        });
+    vaultStore().refreshSoon();
+}
+
+} // namespace MyApp

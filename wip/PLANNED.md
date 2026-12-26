@@ -6,6 +6,9 @@ The user asked for these. Each starts with rounds of questions.
 - **Continents to world:** make a world map out of continent maps that exist already.
 - **World to continent:** make a new continent map from a part of the world map.
 
+Decided (2026-12-26): **scales follow the prior map**. A continent map's scale comes from the size it has on the world map,
+as a city's does from the continent map.
+
 To ask first:
 - Whether the two stay linked (a change on one offered on the other), or it's a copy made once.
 - Which things come along at another scale: land, terrain, borders and roads surely; towns, stamps and labels all,

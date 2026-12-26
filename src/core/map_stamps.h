@@ -36,11 +36,12 @@ struct MapStamp {
     std::optional<std::uint32_t> textColor;
     // Of a building of a city map (map_names.h).
     std::string name, note;
-    bool showName = false; // written by it
-    int number = 0;        // from 1; 0 for none
-    bool hidden = false;   // players don't see its name and number
-    int columns = 1;       // of a list of the numbers
-    std::string city;      // of a town on a world map: its city map, picked by hand (MapPlace::city)
+    bool showName = false;            // written by it
+    int number = 0;                   // from 1; 0 for none
+    bool hidden = false;              // players don't see its name and number
+    int columns = 1;                  // of a list of the numbers
+    std::vector<std::string> battles; // its battle maps, one for each campaign (building_maps.h)
+    std::string city;                 // of a town on a world map: its city map, picked by hand (MapPlace::city)
 
     bool own() const { return id.rfind(kOwnStamp, 0) == 0; }
     // A building for city maps, a solid model that's turned to face its street (stamp_city.h). "city" is a world stamp.
