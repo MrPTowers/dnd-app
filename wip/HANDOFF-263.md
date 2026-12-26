@@ -21,4 +21,9 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
 - **Approval, as before:** a few samples first, then each group as it's finished, then the tools and their layout.
 
 ## State
-- Samples first.
+- **Samples drawn, waiting for the user's word:** townhouse (4), inn, smithy, market stall (2), temple, fountain, in
+  `src/core/stamp_city.*`; not in the editor yet. One model gives both looks: `Finish::above` looks straight down, and
+  `Finish::turn` turns the model before it's drawn, so a house faces any street in either look. A building's front is +y.
+  `Picture::left` and `top` say where the model's (0, 0, 0) is. Stamps from before draw exactly the same.
+- In the corner look a direction on the picture isn't one on the ground: undo the squash first (`onPicture` goes the other
+  way), and a house's width along a street depends on the street's direction.
