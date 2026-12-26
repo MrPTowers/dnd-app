@@ -41,7 +41,7 @@ per vault is no longer assumed, #441 (new world), #527 (new vault; its open ques
 **Built.** `src/core/vault_template.*` (starter, a vault's structure, `.dndvault` files, making the vault),
 `src/ui/vault_new.cpp` (both windows; `--show new-vault`, `--show save-vault-template`), `src/core/zip_file.*` with its
 test, the same files as on `wip/405-campaign-export` (keep one copy when that lands). Files from others are read by a
-list of allowed paths. Its layout waits for the user's word. Not tried on Windows: the Browse, add and save-a-copy
+list of allowed paths. Its layout is approved. Not tried on Windows: the Browse, add and save-a-copy
 file windows (this machine has none).
 
 Left for the end: changelog, version, `docs/dm-guide.md`.
