@@ -65,8 +65,9 @@ void DrawMemberResources(dnd::PartyMember& m);
 void DrawResourceEditor(dnd::PartyMember& m);
 // Folder for a new note of `kind` ("npc", "monster", "session", "shop", "item"): a
 // "folder-<kind>" property in the campaign's Campaign.md, else <campaign>/Sessions for
-// sessions when it exists, else where notes of that kind already live, else a default.
-std::string LayoutFolder(const std::string& kind);
+// sessions when it exists, else where notes of that kind already live, else a default. The world's own layout
+// (world_settings.h) comes before all of that; for it, `at` is the note of the place it's made for, by title or path.
+std::string LayoutFolder(const std::string& kind, const std::string& at = "");
 bool AddLootToLog(const std::string& title, const std::vector<std::string>& lines);
 // Saves the party stash (campaigns().stash); false + toast on failure.
 bool SavePartyStash();

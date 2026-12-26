@@ -125,7 +125,7 @@ std::string stockText(const ShopPageState& s) {
 void SaveShopNote(const ShopPageState& s) {
     if (!vaultStore().ready() || !s.shop) return;
     const dnd::VaultIndex& vault = vaultStore().index();
-    const std::string folder = LayoutFolder("shop");
+    const std::string folder = LayoutFolder("shop", s.shop->place);
     const std::string rel = (folder.empty() ? "" : folder + "/") + dnd::safeNoteName(s.shop->name) + ".md";
     if (dnd::fileStamp(vault.absolutePath(rel)).exists) {
         Toast("A note called " + rel + " already exists", ToastKind::Warning);
@@ -364,7 +364,7 @@ void DrawShop(ToolContext& ctx, ShopPageState& s) {
     if (vaultStore().ready()) {
         ImGui::SameLine();
         if (ui::Button(ICON_FA_FILE_CIRCLE_PLUS "  Save shop note")) SaveShopNote(s);
-        ui::Tooltip(("Shop, shopkeeper and stock as a note in " + LayoutFolder("shop")).c_str());
+        ui::Tooltip(("Shop, shopkeeper and stock as a note in " + LayoutFolder("shop", s.shop->place)).c_str());
         if (s.owner) {
             ImGui::SameLine();
             if (ui::Button(ICON_FA_USER_PLUS "  Save shopkeeper as NPC note"))

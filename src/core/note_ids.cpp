@@ -42,27 +42,6 @@ std::vector<std::string> strings(const json& j) {
 
 } // namespace
 
-std::string worldSettingsPath(const std::string& world) {
-    return (world.empty() ? "" : world + "/") + "DnD Toolbox/World.json";
-}
-
-WorldSettings parseWorldSettings(const std::string& text) {
-    WorldSettings s;
-    json j = json::parse(text, nullptr, false);
-    if (!j.is_object()) return s;
-    if (const auto it = j.find("noteIds"); it != j.end() && it->is_boolean()) s.noteIds = it->get<bool>();
-    j.erase("noteIds");
-    if (!j.empty()) s.other = j.dump();
-    return s;
-}
-
-std::string serializeWorldSettings(const WorldSettings& s) {
-    json j = json::parse(s.other, nullptr, false);
-    if (!j.is_object()) j = json::object();
-    j["noteIds"] = s.noteIds;
-    return j.dump(2) + "\n";
-}
-
 bool noteTakesId(const std::string& path, const WorldScope& scope) {
     return !isProtectedFolder(folderOf(path)) && scope.inside(path);
 }

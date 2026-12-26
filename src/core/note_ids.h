@@ -16,15 +16,6 @@ namespace dnd {
 
 class Rng;
 
-// What a world keeps about itself, in "<world>/DnD Toolbox/World.json". Settings of a newer version are kept.
-struct WorldSettings {
-    bool noteIds = false; // its notes have IDs, and new ones get theirs
-    std::string other;    // the rest of the file, as JSON
-};
-std::string worldSettingsPath(const std::string& world);
-WorldSettings parseWorldSettings(const std::string& json);
-std::string serializeWorldSettings(const WorldSettings& settings);
-
 // Whether this note of the vault has an ID when its world's notes do: inside the world, campaigns too, but for
 // templates and the app's own data.
 bool noteTakesId(const std::string& path, const WorldScope& scope);

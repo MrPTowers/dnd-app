@@ -17,16 +17,6 @@ void write(const fs::path& path, const std::string& text) {
 std::string read(const fs::path& path) { return dnd::readFile(path.string()).value_or(""); }
 } // namespace
 
-TEST(world_settings_kept) {
-    CHECK(dnd::worldSettingsPath("W") == "W/DnD Toolbox/World.json" &&
-          dnd::worldSettingsPath("") == "DnD Toolbox/World.json");
-    CHECK(!dnd::parseWorldSettings("").noteIds && !dnd::parseWorldSettings("[1]").noteIds);
-    auto s = dnd::parseWorldSettings("{\"noteIds\":false,\"newer\":{\"a\":1}}");
-    s.noteIds = true;
-    const std::string text = dnd::serializeWorldSettings(s);
-    CHECK(dnd::parseWorldSettings(text).noteIds && text.find("newer") != std::string::npos);
-}
-
 TEST(note_ids_given_and_backed_up) {
     const fs::path root = "test_note_ids_vault", backup = "test_note_ids_backup";
     fs::remove_all(root);

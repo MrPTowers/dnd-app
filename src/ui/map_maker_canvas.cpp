@@ -184,7 +184,7 @@ void drawGuide(State& s, const View& v, bool hovered, bool pressed, bool down) {
     dnd::MapGuide& g = e.map.guide;
     if (g.image.empty()) return;
     const Texture tex =
-        LoadTexture(vaultStore().index().absolutePath(s.folder.empty() ? g.image : s.folder + "/" + g.image));
+        LoadTexture(vaultStore().index().absolutePath(e.rel.substr(0, e.rel.rfind('/') + 1) + g.image)); // beside it
     if (!tex.valid()) return;
     const double shape = static_cast<double>(tex.height) / tex.width;
     const ImVec2 a = v.at(g.x, g.y), b = v.at(g.x + g.w, g.y + g.w * shape);

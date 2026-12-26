@@ -28,6 +28,8 @@ struct ReorgOptions {
     std::vector<std::string> campaignFolders;
     // With several worlds (#528): the one being tidied. Notes of the others stay where they are.
     WorldScope scope;
+    // Where the world's types go by its settings (folder_layout.h); the others by where their notes are.
+    std::map<std::string, std::string> folderRules;
 };
 
 struct PlannedMove {

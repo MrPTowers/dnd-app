@@ -144,6 +144,10 @@ Everything is tried on made-up vaults, never the user's. The user tries steps 3 
   relinks the vault). *Tidy the vault* uses it, and moves a map with its `.worldmap`, pictures and note together; the
   session page's pins and the handouts follow too. Saving places no longer rewrites a map's whole note, which lost what
   the user wrote there: `updateMapNote`. Tried in the app: a note renamed outside it is followed by map and list.
+- **5, built and tested, shown to the user:** `folder_layout` (core) decides by the rules in `World.json` (`folders`: type
+  to `*` for this layout, or a folder; a type that isn't there goes where its notes are). New worlds start with all of
+  it, and with IDs. The Tidy window has two tabs, folders by type and what moves. The map maker lists maps in subfolders
+  and elsewhere in the world. Pickers that know the place a note is made for pass it to `LayoutFolder(kind, at)`.
 - **4, built and tested:** the four types; *Settings > Obsidian vault* adds templates a vault lacks; new shop notes with a
   place are tagged `building` too (their `settlement` is a size, `location` links the town), and aren't held to its template.
 - **3, built and tested, its window shown to the user:** `note_ids` (core and UI). The window comes up once per world, or

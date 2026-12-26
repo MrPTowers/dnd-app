@@ -9,6 +9,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_settings.h"
 
 #include <IconsFontAwesome6.h>
 #include <misc/cpp/imgui_stdlib.h>
@@ -366,7 +367,10 @@ void DrawMapMaker(ToolContext& ctx) {
         ui::EmptyState(ICON_FA_EARTH_AMERICAS, "Connect your vault to make world maps in it.");
         return;
     }
-    if (const std::string folder = LayoutFolder("map"); folder != s.folder && !s.ed.open()) {
+    std::string folder = LayoutFolder("map");
+    if (const auto& rules = CurrentWorldSettings().folders; rules.count("map") && rules.at("map") == dnd::kNestedLayout)
+        folder = folder.substr(0, folder.rfind('/')); // of the world's and the cities'
+    if (folder != s.folder && !s.ed.open()) {
         s.folder = folder;
         s.listDirty = true;
     }

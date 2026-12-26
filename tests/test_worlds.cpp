@@ -2,6 +2,7 @@
 
 #include "core/calendar.h"
 #include "core/campaign.h"
+#include "core/folder_layout.h"
 #include "core/new_campaign.h"
 #include "core/new_world.h"
 #include "core/note.h"
@@ -10,6 +11,7 @@
 #include "core/timeline.h"
 #include "core/vault.h"
 #include "core/world_homebrew.h"
+#include "core/world_settings.h"
 #include "core/worlds.h"
 
 #include <filesystem>
@@ -156,7 +158,10 @@ TEST(new_world_create) {
     spec = {};
     spec.name = "Bare";
     CHECK(dnd::createWorld(root, spec));
-    CHECK(!fs::exists(fs::path(root) / "Bare/Bare Calendar.md") && !fs::exists(fs::path(root) / "Bare/DnD Toolbox"));
+    CHECK(!fs::exists(fs::path(root) / "Bare/Bare Calendar.md") &&
+          !fs::exists(fs::path(root) / "Bare/DnD Toolbox/Homebrew.json"));
+    const auto settings = dnd::parseWorldSettings(dnd::readFile(root + "/Bare/DnD Toolbox/World.json").value_or(""));
+    CHECK(settings.noteIds && settings.folders == dnd::nestedLayoutRules());
     std::vector<std::string> places;
     dnd::findCampaignFolders(root, &places);
     CHECK((dnd::worldsOf(places) == std::vector<std::string>{"Bare", "New", "Old", "Vey"}));

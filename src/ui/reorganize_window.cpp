@@ -18,6 +18,7 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
+#include "ui/world_settings.h"
 #include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
@@ -28,6 +29,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace MyApp {
@@ -44,6 +46,7 @@ struct ReorgState {
     bool dirty = true;
     bool groupsLoaded = false;
     std::string filter;
+    bool showPlan = false;  // go to the second tab
     std::string lastResult; // summary of the last apply / undo
 };
 
@@ -69,6 +72,7 @@ void replan(ReorgState& s) {
     options.scope = CurrentWorldScope();
     options.sessionGroups = s.sessionGroups;
     options.campaignFolders = campaigns().campaignFolders;
+    options.folderRules = CurrentWorldSettings().folders;
     s.plan = s.folders.empty() ? std::vector<dnd::PlannedMove>{} : dnd::planReorganization(vault, options);
     s.approved.assign(s.plan.size(), true);
     for (std::size_t i = 0; i < s.plan.size(); ++i)
@@ -90,7 +94,7 @@ std::string fileOf(const std::string& path) {
 void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
     const Palette& p = palette();
     ui::SectionLabel("Folders to tidy");
-    ImGui::TextColored(p.textMuted, "Only notes inside ticked folders can move.");
+    ui::WrapText(p.textMuted, "Only notes inside ticked folders can move.");
     // Top-level folders, plus the world folder's sections and campaigns so they can be picked
     // separately. Root notes are DM tools and never move.
     const std::string world = CurrentWorldFolder();
@@ -120,7 +124,7 @@ void DrawFolderPicker(ReorgState& s, const dnd::VaultIndex& vault) {
         label += isCampaign ? "  (campaign, " : inWorld ? "  (world, " : "  (";
         label += std::to_string(count) + ")##";
         label += folder;
-        if (ImGui::Checkbox(label.c_str(), &on)) {
+        if (ui::CheckboxWrapped(label.c_str(), &on)) {
             if (on)
                 s.folders.insert(folder);
             else
@@ -176,6 +180,11 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
     const Palette& p = palette();
     if (s.folders.empty()) {
         ui::EmptyState(ICON_FA_FOLDER_TREE, "Tick the folders you want to tidy.");
+        return;
+    }
+    if (s.plan.empty()) {
+        if (!s.lastResult.empty()) ui::WrapText(p.success, s.lastResult);
+        ui::EmptyState(ICON_FA_CIRCLE_CHECK, "Every note in the ticked folders is where it belongs.");
         return;
     }
     int sure = 0, chosen = 0, unsure = 0;
@@ -287,21 +296,142 @@ void DrawPlan(ReorgState& s, const dnd::VaultIndex& vault) {
     ui::EndPanel();
 }
 
+// The world's part of a path: "Sagar/Places" -> "Places".
+std::string inWorld(const std::string& folder) {
+    const std::string world = CurrentWorldFolder();
+    return !world.empty() && folder.rfind(world + "/", 0) == 0 ? folder.substr(world.size() + 1) : folder;
+}
+
+struct TypeRow {
+    const dnd::LayoutType* type;
+    int notes = 0;
+    std::string now; // where most of them are, "" when they're in several places or there are none
+};
+
+const std::vector<TypeRow>& typeRows() {
+    static std::vector<TypeRow> rows;
+    static int generation = -3;
+    if (generation == WorldViewGeneration()) return rows;
+    generation = WorldViewGeneration();
+    const dnd::VaultIndex& vault = vaultStore().index();
+    rows.clear();
+    for (const auto& type : dnd::layoutTypes()) {
+        TypeRow row{&type, 0, ""};
+        std::map<std::string, int> folders;
+        for (const auto& n : vault.notes())
+            if (!dnd::isProtectedFolder(n.folder) && CurrentWorldScope().inside(n.path) &&
+                dnd::FolderLayout::typeOf(n) == type.id) {
+                ++row.notes;
+                for (std::string f = n.folder; !f.empty(); f = folderOf(f)) ++folders[f];
+            }
+        for (const auto& [folder, count] : folders)
+            if (count * 4 >= row.notes * 3 && folder.size() > row.now.size()) row.now = folder;
+        row.now = row.now == CurrentWorldFolder() ? "" : inWorld(row.now);
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+void setRules(ReorgState& s, std::map<std::string, std::string> rules) {
+    dnd::WorldSettings world = CurrentWorldSettings();
+    world.folders = std::move(rules);
+    if (SaveWorldSettings(world)) s.dirty = true;
+}
+
+// Each type's folder: as the vault has it now, by the app's layout, or one of the user's choice.
+void DrawTypeFolders(ReorgState& s, const dnd::VaultIndex& vault) {
+    const Palette& p = palette();
+    const auto& rules = CurrentWorldSettings().folders;
+    ui::WrapText(p.textMuted, "Pick where each type of note belongs in this world. New notes go there from now on; "
+                              "the ones you have only move when you say so, in the next tab.");
+    if (ui::Button("New layout for all")) setRules(s, dnd::nestedLayoutRules());
+    ui::Tooltip("Places inside their landmass, buildings and shops inside their town, and the rest by type");
+    ui::FlowSameLine(ui::ButtonWidth("Keep all as now"));
+    if (ui::Button("Keep all as now")) setRules(s, {});
+    const char* next = "See what moves  " ICON_FA_ARROW_RIGHT;
+    ui::FlowSameLine(ui::ButtonWidth(next));
+    if (ui::PrimaryButton(next)) {
+        s.showPlan = true;
+        if (s.folders.empty()) // everything of the world's but its campaigns
+            for (const auto& f : vault.folders()) {
+                const std::string rest = inWorld(f);
+                if (rest != f && rest.find('/') == std::string::npos && rest != "Campaigns" &&
+                    !dnd::isProtectedFolder(f) && CurrentWorldScope().inside(f))
+                    s.folders.insert(f);
+            }
+        s.dirty = true;
+    }
+    ImGui::Spacing();
+    std::map<std::string, std::string> changed = rules;
+    if (ImGui::BeginTable("##types", 4,
+                          ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY |
+                              ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Type", 0, 1.1f);
+        ImGui::TableSetupColumn("Now", 0, 1.8f);
+        ImGui::TableSetupColumn("New layout", 0, 2.1f);
+        ImGui::TableSetupColumn("Use", 0, 1.6f);
+        ImGui::TableHeadersRow();
+        for (const auto& row : typeRows()) {
+            const std::string id = row.type->id;
+            const auto rule = rules.find(id);
+            ImGui::PushID(id.c_str());
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ui::FitText(row.type->plural);
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            const std::string count = " (" + std::to_string(row.notes) + ")";
+            ui::FitTextColored(p.textMuted, row.notes == 0    ? "no notes yet"
+                                            : row.now.empty() ? "in several places" + count
+                                                              : row.now + count);
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ui::FitTextColored(p.textMuted, row.type->shown);
+            ImGui::TableNextColumn();
+            const std::string shown = rule == rules.end()                  ? "As now"
+                                      : rule->second == dnd::kNestedLayout ? "New layout"
+                                                                           : rule->second;
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::BeginCombo("##use", shown.c_str(), ImGuiComboFlags_HeightLarge)) {
+                if (ui::Selectable("As now", rule == rules.end())) changed.erase(id);
+                ui::Tooltip("Where most notes of this type are");
+                if (ui::Selectable("New layout", shown == "New layout")) changed[id] = dnd::kNestedLayout;
+                ImGui::Separator();
+                for (const auto& f : vault.folders()) {
+                    const std::string folder = inWorld(f);
+                    if (!CurrentWorldScope().inside(f) || dnd::isProtectedFolder(f) || f == CurrentWorldFolder() ||
+                        folder == "Campaigns" || folder.rfind("Campaigns/", 0) == 0)
+                        continue;
+                    if (ui::Selectable(folder.c_str(), rule != rules.end() && rule->second == folder))
+                        changed[id] = folder;
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (changed != rules) setRules(s, std::move(changed));
+}
+
 // Where notes the app creates will go (follows the layout; Campaign.md can override).
 void DrawNewNoteFolders() {
     ImGui::Spacing();
     ui::SectionLabel("New notes go to");
     static const char* kinds[][2] = {{"npc", "NPCs"},   {"monster", "Monsters"}, {"session", "Sessions"},
                                      {"shop", "Shops"}, {"item", "Items"},       {"route", "Routes"},
-                                     {"slab", "Slabs"}};
+                                     {"slab", "Slabs"}, {"map", "Maps"}};
     for (const auto& k : kinds) {
         const std::string folder = LayoutFolder(k[0]);
         ImGui::TextColored(palette().textMuted, "%s:", k[1]);
         ImGui::SameLine(ImGui::GetFontSize() * 5.5f);
-        ImGui::TextUnformatted(folder.empty() ? "(vault root)" : folder.c_str());
+        ui::FitText(folder.empty() ? "(vault root)" : folder);
     }
-    ui::HelpMarker("Learned from where your notes already live. To pick a folder yourself, add a property such as\n"
-                   "folder-npc: World/Characters/NPCs to the campaign's DnD Toolbox/Campaign.md.");
+    ui::HelpMarker("By the folders you picked for this world, else learned from where your notes already live. For "
+                   "sessions, routes and slabs, add a property such as\nfolder-route: World/Routes to the campaign's "
+                   "DnD Toolbox/Campaign.md.");
 }
 
 // Earlier reorganizations that can still be undone.
@@ -409,13 +539,18 @@ void DrawReorganizeWindow(ToolContext&) {
     const dnd::VaultIndex& vault = store.index();
     if (s.dirty || s.planFor != vault.generation()) replan(s);
 
-    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 62, ImGui::GetFontSize() * 38), ImGuiCond_FirstUseEver);
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImVec2 most(vp->WorkSize.x * 0.96f, vp->WorkSize.y * 0.94f);
+    ImGui::SetNextWindowSize(
+        ImVec2(std::min(ImGui::GetFontSize() * 78, most.x), std::min(ImGui::GetFontSize() * 46, most.y)),
+        ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(ImGui::GetFontSize() * 30, most.x), 0), most);
+    ImGui::SetNextWindowPos(vp->GetWorkCenter(), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     if (ImGui::Begin(ICON_FA_FOLDER_TREE "  Reorganize vault###reorganize", &s.open)) {
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextColored(palette().textMuted,
-                           "Notes go where notes like them already live: each tag's usual folder (e.g. #npc -> "
-                           "Characters/NPCs), the region of the places they link to, and session notes into "
-                           "<campaign>/Sessions. Nothing moves until you apply the plan.");
+                           "Notes go to the folder of their type, and session notes into <campaign>/Sessions. "
+                           "Nothing moves until you apply the plan.");
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
         if (ImGui::BeginTable("##reorg", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
@@ -427,7 +562,18 @@ void DrawReorganizeWindow(ToolContext&) {
             DrawNewNoteFolders();
             DrawHistory(s);
             ImGui::TableNextColumn();
-            DrawPlan(s, vault);
+            if (ImGui::BeginTabBar("##steps")) {
+                if (ImGui::BeginTabItem("1. Folders by type")) {
+                    DrawTypeFolders(s, vault);
+                    ImGui::EndTabItem();
+                }
+                if (ImGui::BeginTabItem("2. What moves", nullptr,
+                                        std::exchange(s.showPlan, false) ? ImGuiTabItemFlags_SetSelected : 0)) {
+                    DrawPlan(s, vault);
+                    ImGui::EndTabItem();
+                }
+                ImGui::EndTabBar();
+            }
             ImGui::EndTable();
         }
     }

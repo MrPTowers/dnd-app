@@ -19,6 +19,7 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
+#include "ui/world_settings.h"
 #include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
@@ -351,6 +352,9 @@ void DrawCreateDialog(VaultStore& store) {
         ImGui::EndCombo();
     }
     const std::string name = dnd::safeNoteName(s.createName);
+    if (const auto* t = vault.find(s.createTemplate); t && s.templateChosen && !s.folderChosen) // by the world's layout
+        if (const auto place = CurrentFolderLayout().placeForNew(dnd::FolderLayout::typeOf(*t), name))
+            s.createFolder = place->folder;
     const std::string rel = (s.createFolder.empty() ? "" : s.createFolder + "/") + name + ".md";
     const bool exists = vault.find(rel) != nullptr;
     if (exists) ImGui::TextColored(palette().warning, "A note with that name already exists there.");

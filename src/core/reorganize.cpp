@@ -1,5 +1,7 @@
 #include "core/reorganize.h"
+
 #include "core/clock.h"
+#include "core/folder_layout.h"
 
 #include "core/note.h"
 #include "core/note_links.h"
@@ -212,6 +214,7 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
             it = homes.emplace(tag, homeFolderFor(vault, tag, world, options.includedFolders, options.scope)).first;
         return it->second;
     };
+    FolderLayout layout(vault, options.scope, world, options.folderRules);
     std::set<std::string> taken; // target paths already planned
     for (const auto& n : vault.notes()) taken.insert(toLower(n.path));
 
@@ -263,6 +266,12 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
                 move.unsure = true;
                 move.reason = group.empty() ? "session note without a group" : "unknown session group " + group;
             }
+        } else if (const auto place = layout.placeOf(note)) {
+            move.kind = FolderLayout::typeOf(note);
+            // Deeper inside is fine, but for a town's own folder, which is by name.
+            if (note.folder == place->folder || inFolder(note.folder, place->folder)) continue;
+            targetFolder = place->folder;
+            move.reason = "#" + move.kind + (place->reason.empty() ? "" : ", " + place->reason);
         } else {
             // The tag with the most specific home folder decides.
             std::string bestTag, bestHome;

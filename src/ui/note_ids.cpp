@@ -15,6 +15,7 @@
 #include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_settings.h"
 #include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
@@ -46,8 +47,6 @@ struct IdState {
     dnd::NoteIdMemory memory;
     int generation = -1;
 
-    VaultFileWatch file; // the world's settings
-    dnd::WorldSettings world;
     std::string scopeWorld; // the world the rest is about
     std::map<std::string, Waiting> waiting;
     double looked = -1e9;
@@ -95,7 +94,7 @@ void start(IdState& s, std::vector<std::string> paths, bool first) {
     s.work.stop = false;
     s.first = first;
     s.jobRoot = s.root;
-    s.jobWorld = s.file.folder();
+    s.jobWorld = CurrentWorldFolder();
     s.job = std::async(std::launch::async, [&s, root = s.root, paths = std::move(paths), taken = std::move(taken),
                                             backup = backupFolder()] {
         return dnd::giveNoteIds(root, paths, taken, backup, s.rng, s.work);
@@ -111,9 +110,10 @@ void takeResult(IdState& s) {
     s.planned = false;
     s.finished = !s.work.stop || !s.result.error.empty();
     if (!s.result.error.empty() || s.work.stop) return;
-    if (s.jobRoot != s.root || s.jobWorld != s.file.folder()) return; // another vault meanwhile
-    s.world.noteIds = true;
-    s.file.write(dnd::serializeWorldSettings(s.world), "");
+    if (s.jobRoot != s.root || s.jobWorld != CurrentWorldFolder()) return; // another vault meanwhile
+    dnd::WorldSettings world = CurrentWorldSettings();
+    world.noteIds = true;
+    SaveWorldSettings(world);
 }
 
 bool putOff(const IdState& s) {
@@ -155,7 +155,7 @@ void KeepNoteId(const std::string& id, const std::string& path) {
     s.generation = -1;
 }
 
-bool WorldHasNoteIds() { return state().world.noteIds; }
+bool WorldHasNoteIds() { return CurrentWorldSettings().noteIds; }
 
 void OpenNoteIdsWindow() { state().ask = true; }
 
@@ -171,10 +171,8 @@ void NoteIdsTick() {
         s.waiting.clear();
         s.offered = false;
     }
-    if (s.file.update(VaultFileScope::World, dnd::worldSettingsPath))
-        s.world = dnd::parseWorldSettings(s.file.read().value_or(""));
-    if (s.scopeWorld != s.file.folder()) {
-        s.scopeWorld = s.file.folder();
+    if (const std::string world = CurrentWorldFolder(); s.scopeWorld != world) {
+        s.scopeWorld = world;
         s.waiting.clear();
         s.offered = false;
     }
@@ -183,7 +181,7 @@ void NoteIdsTick() {
         s.generation = store.index().generation();
         if (dnd::learnKnownNotes(store.index(), s.memory.known)) remember(s);
     }
-    if (s.world.noteIds) {
+    if (WorldHasNoteIds()) {
         giveLaterNotes(s);
     } else if (!s.offered && !IsScreenshotMode() && !putOff(s) &&
                !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {

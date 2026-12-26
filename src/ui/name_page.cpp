@@ -189,7 +189,11 @@ void OpenNpcDialog(const std::string& name, const std::vector<std::string>& line
     d.name = name;
     d.lines = lines;
     d.properties = properties;
-    d.folder = LayoutFolder("npc");
+    std::string at; // where they live
+    for (const auto& [key, value] : properties)
+        if (key == "location")
+            if (const auto links = dnd::parseWikiLinks(value); !links.empty()) at = links.front().target;
+    d.folder = LayoutFolder("npc", at);
     d.templatePath.clear();
     for (const auto& n : vault.notes()) // prefer the vault's NPC template
         if ((n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0) &&
