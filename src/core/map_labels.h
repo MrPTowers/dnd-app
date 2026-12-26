@@ -87,6 +87,8 @@ stamps::Model::Picture drawLetter(const std::string& id, int outline, int scale)
 // The places that linked labels make on the published map. `made`: those of the last time, which follow their labels
 // or go; the user's own stay as they are. A town's name counts for the town beside it.
 std::vector<MapPlace> labelPlaces(const std::vector<MapLabel>& labels, const std::vector<MapStamp>& all);
+// The same of regions with a name and a note (#262), but for those whose note a label has already.
+std::vector<MapPlace> regionPlaces(const std::vector<MapRegion>& regions, const std::vector<MapLabel>& labels);
 std::vector<MapPlace> mergeLabelPlaces(const std::vector<MapPlace>& now, const std::vector<MapPlace>& made,
                                        const std::vector<MapPlace>& fresh);
 

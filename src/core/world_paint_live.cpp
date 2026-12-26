@@ -1,6 +1,7 @@
 #include "core/world_paint_live.h"
 
 #include <algorithm>
+#include <tuple>
 #include <utility>
 
 namespace dnd {
@@ -83,12 +84,24 @@ void LivePaint::changed(const WorldPaint& map, const PaintRect& rect) {
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         patches_.push_back(std::move(patch));
-        const int c1 = std::min(cols_ - 1, (rect.x + rect.w - 1) / kTile),
-                  r1 = std::min(rows_ - 1, (rect.y + rect.h - 1) / kTile);
-        for (int r = std::max(0, rect.y / kTile); r <= r1; ++r)
-            for (int c = std::max(0, rect.x / kTile); c <= c1; ++c)
-                dirty_[static_cast<std::size_t>(r) * static_cast<std::size_t>(cols_) + static_cast<std::size_t>(c)] =
-                    true;
+        mark(rect);
+    }
+    wake_.notify_all();
+}
+
+void LivePaint::mark(const PaintRect& rect) {
+    const int c1 = std::min(cols_ - 1, (rect.x + rect.w - 1) / kTile),
+              r1 = std::min(rows_ - 1, (rect.y + rect.h - 1) / kTile);
+    for (int r = std::max(0, rect.y / kTile); r <= r1; ++r)
+        for (int c = std::max(0, rect.x / kTile); c <= c1; ++c)
+            dirty_[static_cast<std::size_t>(r) * static_cast<std::size_t>(cols_) + static_cast<std::size_t>(c)] = true;
+}
+
+void LivePaint::repath(const WorldPaint& map, const std::vector<PaintRect>& where) {
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        paths_ = {map.paths, map.regions};
+        for (const PaintRect& r : where) mark(r);
     }
     wake_.notify_all();
 }
@@ -146,9 +159,11 @@ void LivePaint::run() {
         dirty_[static_cast<std::size_t>(tile)] = false;
         const auto patches = std::exchange(patches_, {});
         const auto style = std::exchange(style_, std::nullopt);
+        auto paths = std::exchange(paths_, std::nullopt);
         drawing_ = true;
         lock.unlock();
         for (const auto& p : patches) applyPaintPatch(map_, p);
+        if (paths) std::tie(map_.paths, map_.regions) = std::move(*paths);
         if (style) {
             map_.look = style->look;
             map_.coast = style->coast;

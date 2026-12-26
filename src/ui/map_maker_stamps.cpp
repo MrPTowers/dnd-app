@@ -413,6 +413,8 @@ void beginChange(Editor& e) {
     if (e.changing) return;
     e.before = e.map.stamps;
     e.beforeLabels = e.map.labels;
+    e.beforePaths = e.map.paint.paths;
+    e.beforeRegions = e.map.paint.regions;
     e.changing = true;
 }
 
@@ -427,8 +429,16 @@ void endChange(Editor& e) {
         e.undo.labels(std::move(e.beforeLabels));
         touch(e);
     }
+    dnd::WorldPaint& m = e.map.paint;
+    if (e.beforePaths != m.paths || e.beforeRegions != m.regions) {
+        dnd::followCrossings(m.paths);
+        e.undo.paths(std::move(e.beforePaths), std::move(e.beforeRegions));
+        touch(e);
+    }
     e.before.clear();
     e.beforeLabels.clear();
+    e.beforePaths.clear();
+    e.beforeRegions.clear();
 }
 
 void drawLetters(State& s, const View& v, const std::vector<dnd::Letter>& letters, int alpha) {

@@ -245,6 +245,8 @@ void startPicture(Editor& e) {
         e.texture = CreateDrawnTexture(m.width, m.height, dnd::LivePaint::kLevels);
     }
     e.live = std::make_unique<dnd::LivePaint>(m);
+    e.shownPaths = m.paths;
+    e.shownRegions = m.regions;
     // About 256 pixels wide, whatever the map's size.
     e.miniLevel = std::max(m.width, m.height) > 3000 ? 4 : 3;
     const int w = m.width >> e.miniLevel, h = m.height >> e.miniLevel;
@@ -270,22 +272,36 @@ bool undoStep(State& s) {
         e.outlineSteps.pop_back();
         return true;
     }
+    if (!e.draft.empty()) { // the last part of a path being drawn
+        if (e.draftDrag) return true;
+        e.draft.resize(e.draftSteps.back());
+        e.draftSteps.pop_back();
+        return true;
+    }
     if (!e.undo.canUndo()) return false;
-    const std::size_t stamps = e.map.stamps.size(), labels = e.map.labels.size();
+    const std::size_t stamps = e.map.stamps.size(), labels = e.map.labels.size(), paths = e.map.paint.paths.size(),
+                      regions = e.map.paint.regions.size();
     changed(e, e.undo.undo(e.map.paint, e.map.stamps, e.map.labels));
     if (e.map.stamps.size() != stamps) e.chosen.clear();
     if (e.map.labels.size() != labels) e.label = -1;
+    if (e.map.paint.paths.size() != paths) e.line = -1;
+    if (e.map.paint.regions.size() != regions) e.region = -1;
+    e.point = e.gate = -1;
     touch(e);
     return true;
 }
 
 bool redoStep(State& s) {
     Editor& e = s.ed;
-    if (e.stroke || e.changing || !e.outline.empty() || !e.undo.canRedo()) return false;
-    const std::size_t stamps = e.map.stamps.size(), labels = e.map.labels.size();
+    if (e.stroke || e.changing || !e.outline.empty() || !e.draft.empty() || !e.undo.canRedo()) return false;
+    const std::size_t stamps = e.map.stamps.size(), labels = e.map.labels.size(), paths = e.map.paint.paths.size(),
+                      regions = e.map.paint.regions.size();
     changed(e, e.undo.redo(e.map.paint, e.map.stamps, e.map.labels));
     if (e.map.stamps.size() != stamps) e.chosen.clear();
     if (e.map.labels.size() != labels) e.label = -1;
+    if (e.map.paint.paths.size() != paths) e.line = -1;
+    if (e.map.paint.regions.size() != regions) e.region = -1;
+    e.point = e.gate = -1;
     touch(e);
     return true;
 }
@@ -301,6 +317,7 @@ void drawCanvas(State& s, const ImVec2& size) {
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
     ImGui::SetItemKeyOwner(ImGuiKey_Space);
+    sendPaths(e);
     takeTiles(e);
 
     const auto width = static_cast<float>(e.map.paint.width), height = static_cast<float>(e.map.paint.height);
@@ -367,6 +384,12 @@ void drawCanvas(State& s, const ImVec2& size) {
             labelsWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else
             letGoLabel(e);
+        if (s.tool == Tool::Paths)
+            linesWithMouse(s, v, hovered && !(active && panning), pressed, working);
+        else {
+            letGoLine(e);
+            letGoDraft(e);
+        }
     }
     dl->PopClipRect();
 }

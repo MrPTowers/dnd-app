@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -104,6 +105,13 @@ PaintRect paintLand(WorldPaint& map, double x, double y, double radius, bool sea
 PaintRect fillLand(WorldPaint& map, const std::vector<std::pair<double, double>>& outline, bool sea = false);
 // Leaves land terrains alone when it paints a sea terrain, and the other way round.
 PaintRect paintGround(WorldPaint& map, double x, double y, Ground ground, const PaintBrush& brush);
+
+// What to draw again after paths or regions became others.
+std::vector<PaintRect> pathsRedraw(const WorldPaint& map, const std::vector<MapPath>& was,
+                                   const std::vector<MapRegion>& regionsWere);
+// The nearest place a little out at sea, by the coast as it's drawn, within `reach` pixels; the place itself when it's
+// out there already.
+std::optional<std::pair<double, double>> seaNear(const WorldPaint& map, double x, double y, double reach);
 
 // What shows at a place.
 Ground groundAt(const WorldPaint& map, double x, double y);

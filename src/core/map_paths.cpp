@@ -22,8 +22,8 @@ const PathKindInfo& pathKind(PathKind kind) {
 }
 
 bool MapPath::operator==(const MapPath& o) const {
-    return std::tie(kind, points, width, widthEnd, color, plain) ==
-           std::tie(o.kind, o.points, o.width, o.widthEnd, o.color, o.plain);
+    return std::tie(kind, points, width, widthEnd, color, plain, gates) ==
+           std::tie(o.kind, o.points, o.width, o.widthEnd, o.color, o.plain, o.gates);
 }
 
 bool MapRegion::operator==(const MapRegion& o) const {
@@ -98,58 +98,223 @@ float pathHalf(const MapPath& p, float along, float whole) {
 }
 
 std::vector<Crossing> crossings(const std::vector<MapPath>& paths) {
-    struct Line {
-        const MapPath* path;
-        std::vector<PathSpot> at;
+    constexpr std::size_t kStretch = 24; // steps that are looked at together first
+    struct Box {
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-    };
-    std::vector<Line> rivers, roads;
-    for (const auto& p : paths) {
-        const bool river = p.kind == PathKind::River;
-        if (!river && p.kind != PathKind::MainRoad && p.kind != PathKind::DirtRoad && p.kind != PathKind::Trail)
-            continue;
-        Line l{&p, pathCurve(p.points)};
-        for (const auto& s : l.at) {
-            l.x0 = std::min(l.x0, s.x), l.x1 = std::max(l.x1, s.x);
-            l.y0 = std::min(l.y0, s.y), l.y1 = std::max(l.y1, s.y);
+        void add(const PathSpot& s) {
+            x0 = std::min(x0, s.x), x1 = std::max(x1, s.x);
+            y0 = std::min(y0, s.y), y1 = std::max(y1, s.y);
         }
-        (river ? rivers : roads).push_back(std::move(l));
+        bool touches(const Box& o) const { return x0 <= o.x1 && o.x0 <= x1 && y0 <= o.y1 && o.y0 <= y1; }
+    };
+    struct Line {
+        std::size_t path;
+        std::vector<PathSpot> at;
+        Box all;
+        std::vector<Box> stretch;
+    };
+    std::vector<Line> under, roads;
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+        const PathKind kind = paths[i].kind;
+        const bool road = kind == PathKind::MainRoad || kind == PathKind::DirtRoad || kind == PathKind::Trail;
+        if (!road && kind != PathKind::River && kind != PathKind::Wall) continue;
+        Line l{i, pathCurve(paths[i].points), {}, {}};
+        for (std::size_t k = 0; k + 1 < l.at.size(); ++k) {
+            if (k % kStretch == 0) l.stretch.emplace_back();
+            l.stretch.back().add(l.at[k]);
+            l.stretch.back().add(l.at[k + 1]);
+            l.all.add(l.at[k]);
+            l.all.add(l.at[k + 1]);
+        }
+        (road ? roads : under).push_back(std::move(l));
     }
     std::vector<Crossing> out;
+    const auto cross = [&](const Line& road, std::size_t i, const Line& other, std::size_t j) {
+        const PathSpot &a = road.at[i], &b = road.at[i + 1], &c = other.at[j], &d = other.at[j + 1];
+        const float ux = b.x - a.x, uy = b.y - a.y, vx = d.x - c.x, vy = d.y - c.y;
+        const float turn = ux * vy - uy * vx;
+        if (std::abs(turn) < 1e-6f) return;
+        const float t = ((c.x - a.x) * vy - (c.y - a.y) * vx) / turn, u = ((c.x - a.x) * uy - (c.y - a.y) * ux) / turn;
+        if (t < 0 || t >= 1 || u < 0 || u >= 1) return;
+        const MapPath &way = paths[road.path], &over = paths[other.path];
+        const float ul = std::hypot(ux, uy), vl = std::hypot(vx, vy);
+        Crossing k;
+        k.x = a.x + ux * t;
+        k.y = a.y + uy * t;
+        k.dx = ux / ul;
+        k.dy = uy / ul;
+        k.half = pathHalf(way, 0, 1);
+        k.kind = way.kind;
+        k.road = road.path;
+        k.over = other.path;
+        k.gate = over.kind == PathKind::Wall;
+        k.along = c.along + vl * u;
+        // Longer where the road crosses at a slant.
+        k.reach = pathHalf(over, k.along, other.at.back().along) / std::max(0.45f, std::abs(turn) / (ul * vl));
+        const auto close = [&](float x, float y) { return std::hypot(x - k.x, y - k.y) < k.reach + 8; };
+        if (std::any_of(out.begin(), out.end(), [&](const Crossing& o) { return o.gate == k.gate && close(o.x, o.y); }))
+            return;
+        k.off = std::any_of(way.plain.begin(), way.plain.end(), [&](const auto& o) {
+            return close(static_cast<float>(o.first), static_cast<float>(o.second));
+        });
+        out.push_back(k);
+    };
     for (const Line& road : roads)
-        for (const Line& river : rivers) {
-            if (road.x0 > river.x1 || river.x0 > road.x1 || road.y0 > river.y1 || river.y0 > road.y1) continue;
-            for (std::size_t i = 0; i + 1 < road.at.size(); ++i)
-                for (std::size_t j = 0; j + 1 < river.at.size(); ++j) {
-                    const PathSpot &a = road.at[i], &b = road.at[i + 1], &c = river.at[j], &d = river.at[j + 1];
-                    const float ux = b.x - a.x, uy = b.y - a.y, vx = d.x - c.x, vy = d.y - c.y;
-                    const float cross = ux * vy - uy * vx;
-                    if (std::abs(cross) < 1e-6f) continue;
-                    const float t = ((c.x - a.x) * vy - (c.y - a.y) * vx) / cross,
-                                u = ((c.x - a.x) * uy - (c.y - a.y) * ux) / cross;
-                    if (t < 0 || t >= 1 || u < 0 || u >= 1) continue;
-                    const float ul = std::hypot(ux, uy), vl = std::hypot(vx, vy);
-                    Crossing k;
-                    k.x = a.x + ux * t;
-                    k.y = a.y + uy * t;
-                    k.dx = ux / ul;
-                    k.dy = uy / ul;
-                    k.half = pathHalf(*road.path, 0, 1);
-                    k.road = road.path->kind;
-                    const float wide = pathHalf(*river.path, c.along + vl * u, river.at.back().along);
-                    // Longer where the road crosses at a slant.
-                    k.reach = wide / std::max(0.45f, std::abs(cross) / (ul * vl));
-                    const auto close = [&](float x, float y) { return std::hypot(x - k.x, y - k.y) < k.reach + 8; };
-                    if (std::any_of(out.begin(), out.end(), [&](const Crossing& o) { return close(o.x, o.y); }))
-                        continue;
-                    if (std::any_of(road.path->plain.begin(), road.path->plain.end(), [&](const auto& o) {
-                            return close(static_cast<float>(o.first), static_cast<float>(o.second));
-                        }))
-                        continue;
-                    out.push_back(k);
+        for (const Line& other : under) {
+            if (!road.all.touches(other.all)) continue;
+            for (std::size_t s = 0; s < road.stretch.size(); ++s)
+                for (std::size_t r = 0; r < other.stretch.size(); ++r) {
+                    if (!road.stretch[s].touches(other.stretch[r])) continue;
+                    for (std::size_t i = s * kStretch; i < std::min((s + 1) * kStretch, road.at.size() - 1); ++i)
+                        for (std::size_t j = r * kStretch; j < std::min((r + 1) * kStretch, other.at.size() - 1); ++j)
+                            cross(road, i, other, j);
                 }
         }
+    for (const Line& wall : under) {
+        const MapPath& p = paths[wall.path];
+        if (p.kind != PathKind::Wall || wall.at.size() < 2) continue;
+        for (const auto& g : p.gates) {
+            const NearPath at = nearPath(p.points, false, g.first, g.second);
+            Crossing k;
+            k.x = static_cast<float>(at.x);
+            k.y = static_cast<float>(at.y);
+            k.along = at.along;
+            const auto next = std::find_if(wall.at.begin() + 1, wall.at.end() - 1,
+                                           [&](const PathSpot& s) { return s.along >= at.along; });
+            const float vx = next->x - (next - 1)->x, vy = next->y - (next - 1)->y,
+                        vl = std::max(1e-6f, std::hypot(vx, vy));
+            k.dx = -vy / vl;
+            k.dy = vx / vl;
+            k.reach = pathHalf(p, 0, 1);
+            k.half = std::max(4.5f, k.reach * 1.1f);
+            k.road = k.over = wall.path;
+            k.gate = k.own = true;
+            // A road's own gate is there already.
+            if (std::none_of(out.begin(), out.end(), [&](const Crossing& o) {
+                    return o.gate && !o.off && o.over == k.over &&
+                           std::hypot(o.x - k.x, o.y - k.y) < k.half * 2 + k.reach * 4;
+                }))
+                out.push_back(k);
+        }
+    }
     return out;
+}
+
+void switchCrossing(std::vector<MapPath>& paths, const Crossing& c) {
+    MapPoints& plain = c.own ? paths[c.over].gates : paths[c.road].plain;
+    const auto here = [&](const auto& p) {
+        return std::hypot(p.first - static_cast<double>(c.x), p.second - static_cast<double>(c.y)) <
+               static_cast<double>(c.reach) + 8;
+    };
+    if (c.off || c.own)
+        plain.erase(std::remove_if(plain.begin(), plain.end(), here), plain.end());
+    else
+        plain.emplace_back(c.x, c.y);
+}
+
+void followCrossings(std::vector<MapPath>& paths) {
+    for (MapPath& p : paths)
+        for (auto& g : p.gates)
+            if (const NearPath at = nearPath(p.points, false, g.first, g.second); at.dist < 1e8) g = {at.x, at.y};
+    if (std::all_of(paths.begin(), paths.end(), [](const MapPath& p) { return p.plain.empty(); })) return;
+    const auto all = crossings(paths);
+    for (std::size_t i = 0; i < paths.size(); ++i)
+        for (auto& p : paths[i].plain) {
+            const Crossing* best = nullptr;
+            double least = 150;
+            for (const Crossing& c : all) {
+                const double d = std::hypot(p.first - static_cast<double>(c.x), p.second - static_cast<double>(c.y));
+                if (c.road == i && !c.own && d < least) best = &c, least = d;
+            }
+            if (best) p = {best->x, best->y};
+        }
+}
+
+MapPoints fewerPoints(const MapPoints& drawn, double off) {
+    if (drawn.size() < 3) return drawn;
+    // A shaky hand: each place becomes the middle of those around it.
+    MapPoints p = drawn;
+    for (int pass = 0; pass < 2; ++pass) {
+        const MapPoints was = p;
+        for (std::size_t i = 1; i + 1 < p.size(); ++i)
+            p[i] = {(was[i - 1].first + was[i].first * 2 + was[i + 1].first) / 4,
+                    (was[i - 1].second + was[i].second * 2 + was[i + 1].second) / 4};
+    }
+    // Ramer, Douglas and Peucker: only the points that matter for its shape.
+    std::vector<bool> keep(p.size(), false);
+    keep.front() = keep.back() = true;
+    std::vector<std::pair<std::size_t, std::size_t>> todo = {{0, p.size() - 1}};
+    while (!todo.empty()) {
+        const auto [from, to] = todo.back();
+        todo.pop_back();
+        const double ux = p[to].first - p[from].first, uy = p[to].second - p[from].second, len = ux * ux + uy * uy;
+        std::size_t at = 0;
+        double most = off;
+        for (std::size_t i = from + 1; i < to; ++i) {
+            const double dx = p[i].first - p[from].first, dy = p[i].second - p[from].second;
+            const double t = len > 0 ? std::clamp((dx * ux + dy * uy) / len, 0.0, 1.0) : 0;
+            const double d = std::hypot(dx - ux * t, dy - uy * t);
+            if (d > most) most = d, at = i;
+        }
+        if (!at) continue;
+        keep[at] = true;
+        todo.emplace_back(from, at);
+        todo.emplace_back(at, to);
+    }
+    MapPoints out;
+    for (std::size_t i = 0; i < p.size(); ++i)
+        if (keep[i]) out.push_back(p[i]);
+    return out;
+}
+
+NearPath nearPath(const MapPoints& points, bool closed, double x, double y) {
+    const auto line = pathCurve(points, closed);
+    NearPath out;
+    std::size_t passed = 0; // points of the path that the curve has gone through
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        const PathSpot &a = line[i], &b = line[i + 1];
+        while (passed < points.size() && std::hypot(points[passed].first - static_cast<double>(a.x),
+                                                    points[passed].second - static_cast<double>(a.y)) < 0.02)
+            ++passed;
+        const double ux = static_cast<double>(b.x - a.x), uy = static_cast<double>(b.y - a.y);
+        const double dx = x - static_cast<double>(a.x), dy = y - static_cast<double>(a.y);
+        const double t = std::clamp((dx * ux + dy * uy) / std::max(1e-9, ux * ux + uy * uy), 0.0, 1.0);
+        const double d = std::hypot(dx - ux * t, dy - uy * t);
+        if (d >= out.dist) continue;
+        out = {static_cast<double>(a.x) + ux * t, static_cast<double>(a.y) + uy * t, d,
+               a.along + static_cast<float>(t * std::hypot(ux, uy)), passed > 0 ? passed - 1 : 0};
+    }
+    return out;
+}
+
+bool insideRegion(const MapPoints& points, double x, double y) {
+    const auto line = pathCurve(points, true);
+    bool in = false;
+    for (std::size_t i = 0; i + 1 < line.size(); ++i) {
+        const auto ax = static_cast<double>(line[i].x), ay = static_cast<double>(line[i].y),
+                   bx = static_cast<double>(line[i + 1].x), by = static_cast<double>(line[i + 1].y);
+        if ((ay <= y) != (by <= y) && x < ax + (y - ay) / (by - ay) * (bx - ax)) in = !in;
+    }
+    return in;
+}
+
+std::pair<double, double> regionMiddle(const MapPoints& points) {
+    if (points.empty()) return {};
+    double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const auto& p : points) {
+        x0 = std::min(x0, p.first), x1 = std::max(x1, p.first);
+        y0 = std::min(y0, p.second), y1 = std::max(y1, p.second);
+    }
+    constexpr int kTries = 20;
+    std::pair<double, double> best{(x0 + x1) / 2, (y0 + y1) / 2};
+    double most = 0;
+    for (int j = 0; j < kTries; ++j)
+        for (int i = 0; i < kTries; ++i) {
+            const double x = x0 + (x1 - x0) * (i + 0.5) / kTries, y = y0 + (y1 - y0) * (j + 0.5) / kTries;
+            if (!insideRegion(points, x, y)) continue;
+            if (const double d = nearPath(points, true, x, y).dist; d > most) most = d, best = {x, y};
+        }
+    return best;
 }
 
 } // namespace dnd

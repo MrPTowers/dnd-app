@@ -205,7 +205,7 @@ void drawHeader(State& s, ToolContext& ctx) {
     ImGui::AlignTextToFramePadding();
     ui::FitText(e.map.name, std::min(ImGui::GetFontSize() * 14, ImGui::GetContentRegionAvail().x * 0.3f));
     ImGui::SameLine();
-    ImGui::BeginDisabled(!e.undo.canUndo() && e.outline.empty());
+    ImGui::BeginDisabled(!e.undo.canUndo() && e.outline.empty() && e.draft.empty());
     if (ui::IconButton(ICON_FA_ROTATE_LEFT, "Undo (Ctrl+Z)")) undoStep(s);
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -275,6 +275,10 @@ void drawEditor(State& s, ToolContext& ctx) {
         if (stampKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
     }
+    if (s.tool == Tool::Paths) {
+        if (lineKeys(s)) s.escFrame = ImGui::GetFrameCount();
+        if (s.escFrame == ImGui::GetFrameCount()) return;
+    }
     if (s.tool == Tool::Labels) {
         if (labelKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
@@ -315,8 +319,9 @@ void DrawMapMaker(ToolContext& ctx) {
         if (name == "new") {
             s.askNew = true;
         } else if (mm::openMap(s, (s.folder.empty() ? "" : s.folder + "/") + name + dnd::kWorldMapExtension)) {
-            static const char* const kNames[] = {"land", "outline", "terrain", "stamps", "labels", "guide", "settings"};
-            for (int i = 0; i < 7; ++i)
+            static const char* const kNames[] = {"land",   "outline", "terrain", "paths",
+                                                 "stamps", "labels",  "guide",   "settings"};
+            for (int i = 0; i < 8; ++i)
                 if (s.toolRequest.rfind(kNames[i], 0) == 0) s.tool = static_cast<mm::Tool>(i);
             s.full = s.toolRequest.find("+full") != std::string::npos;
             if (s.toolRequest.find("+place") != std::string::npos) s.stampId = "mountain";
@@ -326,6 +331,12 @@ void DrawMapMaker(ToolContext& ctx) {
             }
             if (s.toolRequest.find("+chosen") != std::string::npos && !s.ed.map.stamps.empty()) s.ed.chosen = {0};
             if (s.toolRequest.find("+label") != std::string::npos && !s.ed.map.labels.empty()) s.ed.label = 0;
+            if (s.toolRequest.find("+draw") != std::string::npos) s.lineKind = 0;
+            if (const auto at = s.toolRequest.find("+path"); at != std::string::npos && !s.ed.map.paint.paths.empty())
+                mm::chooseLine(s, std::min(std::atoi(s.toolRequest.c_str() + at + 5),
+                                           static_cast<int>(s.ed.map.paint.paths.size()) - 1));
+            if (s.toolRequest.find("+region") != std::string::npos && !s.ed.map.paint.regions.empty())
+                mm::chooseRegion(s, 0);
             if (s.toolRequest.find("+publish") != std::string::npos) mm::publish(s);
         }
     }

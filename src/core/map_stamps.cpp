@@ -206,6 +206,22 @@ std::vector<MapStamp> scatterStamps(const WorldPaint& map, const std::vector<Map
     return out;
 }
 
+void pathTravelTerrain(TerrainGrid& grid, const std::vector<MapPath>& paths) {
+    if (grid.cell <= 0) return;
+    // Roads last: they go over rivers, and the better one counts where two meet.
+    for (const auto& [kind, terrain] : {std::pair{PathKind::River, Terrain::River},
+                                        {PathKind::Trail, Terrain::Trail},
+                                        {PathKind::DirtRoad, Terrain::Road},
+                                        {PathKind::MainRoad, Terrain::Road}})
+        for (const MapPath& p : paths) {
+            if (p.kind != kind) continue;
+            for (const PathSpot& s : pathCurve(p.points)) {
+                const auto x = static_cast<double>(s.x), y = static_cast<double>(s.y);
+                if (const auto now = grid.at(x, y); now && *now != Terrain::Sea) grid.paint(x, y, 0, terrain);
+            }
+        }
+}
+
 void stampTravelTerrain(TerrainGrid& grid, const std::vector<MapStamp>& all) {
     if (grid.cell <= 0) return;
     for (const std::size_t i : stampOrder(all)) {
@@ -239,9 +255,17 @@ std::uint32_t borderColor(int style) {
 }
 
 struct MapUndo::Step {
-    enum class Kind { Painting, Stamps, Labels } kind = Kind::Painting;
+    enum class Kind { Painting, Stamps, Labels, Paths } kind = Kind::Painting;
     std::vector<MapStamp> stamps; // those on the other side of this step
     std::vector<MapLabel> labels;
+    std::vector<MapPath> paths;
+    std::vector<MapRegion> regions;
+    std::size_t size() const { // about, in stamps
+        std::size_t n = stamps.size() + labels.size();
+        for (const MapPath& p : paths) n += 1 + p.points.size() / 8;
+        for (const MapRegion& g : regions) n += 1 + g.points.size() / 8;
+        return n;
+    }
 };
 MapUndo::MapUndo() = default;
 MapUndo::~MapUndo() = default;
@@ -252,21 +276,24 @@ void MapUndo::add(Step step) {
     done_.push_back(std::move(step));
     undone_.clear();
     std::size_t kept = 0;
-    for (const Step& s : done_) kept += s.stamps.size() + s.labels.size();
+    for (const Step& s : done_) kept += s.size();
     while (done_.size() > 1 && (kept > kMaxStamps || done_.size() > 1000)) {
-        kept -= done_.front().stamps.size() + done_.front().labels.size();
+        kept -= done_.front().size();
         done_.pop_front();
     }
 }
 
 bool MapUndo::end(const WorldPaint& map) {
     if (!paint_.end(map)) return false;
-    add({Step::Kind::Painting, {}, {}});
+    add({Step::Kind::Painting, {}, {}, {}, {}});
     return true;
 }
 
-void MapUndo::stamps(std::vector<MapStamp> before) { add({Step::Kind::Stamps, std::move(before), {}}); }
-void MapUndo::labels(std::vector<MapLabel> before) { add({Step::Kind::Labels, {}, std::move(before)}); }
+void MapUndo::stamps(std::vector<MapStamp> before) { add({Step::Kind::Stamps, std::move(before), {}, {}, {}}); }
+void MapUndo::labels(std::vector<MapLabel> before) { add({Step::Kind::Labels, {}, std::move(before), {}, {}}); }
+void MapUndo::paths(std::vector<MapPath> before, std::vector<MapRegion> regions) {
+    add({Step::Kind::Paths, {}, {}, std::move(before), std::move(regions)});
+}
 
 PaintRect MapUndo::go(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels, bool back) {
     auto& from = back ? done_ : undone_;
@@ -278,7 +305,10 @@ PaintRect MapUndo::go(WorldPaint& map, std::vector<MapStamp>& all, std::vector<M
         std::swap(step.stamps, all);
     else if (step.kind == Step::Kind::Labels)
         std::swap(step.labels, labels);
-    else if (back && !paint_.canUndo()) { // too long ago: the oldest strokes aren't kept
+    else if (step.kind == Step::Kind::Paths) {
+        std::swap(step.paths, map.paths);
+        std::swap(step.regions, map.regions);
+    } else if (back && !paint_.canUndo()) { // too long ago: the oldest strokes aren't kept
         done_.clear();
         return {};
     } else

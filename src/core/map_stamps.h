@@ -88,6 +88,8 @@ std::vector<MapStamp> scatterStamps(const WorldPaint& map, const std::vector<Map
 
 // The ground under mountains, hills and trees, for the route window. Never the sea.
 void stampTravelTerrain(TerrainGrid& grid, const std::vector<MapStamp>& all);
+// Under roads it's road, along rivers water (#262).
+void pathTravelTerrain(TerrainGrid& grid, const std::vector<MapPath>& paths);
 
 struct MapBorder {
     int style = -1; // none, or one of stamps::kBorders
@@ -96,7 +98,7 @@ struct MapBorder {
 std::uint32_t borderColor(int style); // to begin with
 
 struct MapLabel;
-// Undo for the painting, the stamps and the labels, in the order they were done.
+// Undo for the painting, its paths, the stamps and the labels, in the order they were done.
 class MapUndo {
 public:
     MapUndo();
@@ -107,6 +109,7 @@ public:
     bool end(const WorldPaint& map);
     void stamps(std::vector<MapStamp> before); // they were changed
     void labels(std::vector<MapLabel> before);
+    void paths(std::vector<MapPath> before, std::vector<MapRegion> regions); // those in the painting (#262)
     PaintRect undo(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels);
     PaintRect redo(WorldPaint& map, std::vector<MapStamp>& all, std::vector<MapLabel>& labels);
     bool canUndo() const { return !done_.empty(); }

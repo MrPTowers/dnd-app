@@ -221,6 +221,82 @@ PaintRect paintGround(WorldPaint& map, double x, double y, Ground ground, const 
     });
 }
 
+std::vector<PaintRect> pathsRedraw(const WorldPaint& map, const std::vector<MapPath>& was,
+                                   const std::vector<MapRegion>& regionsWere) {
+    std::vector<PaintRect> out;
+    const auto add = [&](double x0, double y0, double x1, double y1) {
+        const int left = std::clamp(static_cast<int>(std::floor(x0)), 0, map.width),
+                  top = std::clamp(static_cast<int>(std::floor(y0)), 0, map.height);
+        const PaintRect r{left, top, std::clamp(static_cast<int>(std::ceil(x1)), left, map.width) - left,
+                          std::clamp(static_cast<int>(std::ceil(y1)), top, map.height) - top};
+        if (!r.empty()) out.push_back(r);
+    };
+    // Trees make way, and those that do reach over from beside it; walls and towers stand up from their line.
+    const auto path = [&](const MapPath& p) {
+        const double more = std::max(p.width, p.widthEnd) * 5 + 100;
+        const auto line = pathCurve(p.points);
+        for (std::size_t from = 0; from + 1 < line.size(); from += 40) {
+            double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+            for (std::size_t i = from; i <= std::min(from + 40, line.size() - 1); ++i) {
+                x0 = std::min(x0, static_cast<double>(line[i].x)), x1 = std::max(x1, static_cast<double>(line[i].x));
+                y0 = std::min(y0, static_cast<double>(line[i].y)), y1 = std::max(y1, static_cast<double>(line[i].y));
+            }
+            add(x0 - more, y0 - more, x1 + more, y1 + more);
+        }
+    };
+    const auto region = [&](const MapRegion& g) {
+        double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+        for (const auto& s : pathCurve(g.points, true)) {
+            x0 = std::min(x0, static_cast<double>(s.x)), x1 = std::max(x1, static_cast<double>(s.x));
+            y0 = std::min(y0, static_cast<double>(s.y)), y1 = std::max(y1, static_cast<double>(s.y));
+        }
+        add(x0 - 3, y0 - 3, x1 + 3, y1 + 3);
+    };
+    const auto differ = [](const auto& a, const auto& b, const auto& each) {
+        for (const auto& one : a)
+            if (std::find(b.begin(), b.end(), one) == b.end()) each(one);
+    };
+    differ(was, map.paths, path);
+    differ(map.paths, was, path);
+    // Their names and notes don't show.
+    const auto same = [](const MapRegion& a, const MapRegion& b) {
+        MapRegion c = a;
+        c.name = b.name, c.note = b.note;
+        return c == b;
+    };
+    const std::size_t both = std::min(regionsWere.size(), map.regions.size());
+    for (std::size_t i = 0; i < std::max(regionsWere.size(), map.regions.size()); ++i) { // their order matters
+        if (i < both && same(regionsWere[i], map.regions[i])) continue;
+        if (i < regionsWere.size()) region(regionsWere[i]);
+        if (i < map.regions.size()) region(map.regions[i]);
+    }
+    return out;
+}
+
+std::optional<std::pair<double, double>> seaNear(const WorldPaint& map, double x, double y, double reach) {
+    const int r = static_cast<int>(std::ceil(reach)), cx = static_cast<int>(x), cy = static_cast<int>(y);
+    const int x0 = std::clamp(cx - r, 0, map.width - 1), x1 = std::clamp(cx + r, 0, map.width - 1),
+              y0 = std::clamp(cy - r, 0, map.height - 1), y1 = std::clamp(cy + r, 0, map.height - 1);
+    WorldPaint bare; // only the coast counts
+    bare.width = map.width, bare.height = map.height;
+    bare.cols = map.cols, bare.rows = map.rows;
+    bare.seed = map.seed, bare.rough = map.rough;
+    bare.land = map.land;
+    const Piece piece(bare, {x0, y0, x1 - x0 + 1, y1 - y0 + 1});
+    std::optional<std::pair<double, double>> best;
+    double least = reach;
+    const auto look = [&](double px, double py) {
+        const double d = std::hypot(px - x, py - y);
+        if (d >= least || piece.shoreAt(static_cast<float>(px), static_cast<float>(py)) > -8) return;
+        least = d;
+        best = {px, py};
+    };
+    if (x >= x0 && y >= y0 && x <= x1 && y <= y1) look(x, y);
+    for (int py = y0; py <= y1; py += 2)
+        for (int px = x0; px <= x1; px += 2) look(px + 0.5, py + 0.5);
+    return best;
+}
+
 Ground groundAt(const WorldPaint& map, double x, double y) {
     const int c = std::clamp(static_cast<int>(x) / kPaintCell, 0, map.cols - 1),
               r = std::clamp(static_cast<int>(y) / kPaintCell, 0, map.rows - 1);

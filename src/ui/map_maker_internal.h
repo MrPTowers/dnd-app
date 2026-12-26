@@ -4,6 +4,7 @@
 // editor's frame, map_maker_canvas.cpp the map and what the mouse does on it, map_maker_panel.cpp the tools and their
 // options, map_maker_store.cpp keeps the files. The stamps (#261): map_maker_stamps.cpp on the map,
 // map_maker_stamp_panel.cpp their list and options. The labels: map_maker_labels.cpp and map_maker_label_panel.cpp.
+// Paths and regions (#262): map_maker_paths.cpp and map_maker_path_panel.cpp.
 
 #include "core/stamp_pictures.h"
 #include "core/storage.h"
@@ -14,6 +15,7 @@
 
 #include <imgui.h>
 
+#include <array>
 #include <functional>
 #include <future>
 #include <map>
@@ -25,7 +27,7 @@
 
 namespace MyApp::mm {
 
-enum class Tool { Land, Outline, Terrain, Stamps, Labels, Guide, Settings };
+enum class Tool { Land, Outline, Terrain, Paths, Stamps, Labels, Guide, Settings };
 
 // A map on the start screen.
 struct Listed {
@@ -86,6 +88,20 @@ struct Editor {
     dnd::MapLabel labelFrom;   // as it was when it was grabbed
     double offX = 0, offY = 0; // from the mouse to the handle's place on the label
     bool typeLabel = false;    // its text takes the keyboard
+    // Paths and regions.
+    int line = -1, region = -1;            // the selected one of either
+    int point = -1, gate = -1;             // the one of its points, or a wall's own gates, that Del removes
+    std::vector<dnd::MapPath> beforePaths; // as they were when a change began
+    std::vector<dnd::MapRegion> beforeRegions;
+    std::vector<dnd::MapPath> shownPaths; // as the painter has them
+    std::vector<dnd::MapRegion> shownRegions;
+    dnd::MapPoints draft;                // a new one being drawn
+    std::vector<std::size_t> draftSteps; // how many points it had before each click or drag
+    dnd::MapPoints drawn;                // the part that's being drawn by hand
+    bool draftDrag = false;
+    enum class LineGrab { None, Point, All, Gate } lineGrab = LineGrab::None;
+    dnd::MapPoints pointsFrom, gatesFrom; // as they were when it was grabbed
+    bool ringFrom = false;                // it was a closed wall
     std::future<std::vector<dnd::BorderPart>> bordering;
     std::string borderShown; // what the border's pictures were drawn from
     std::vector<std::pair<dnd::PaintRect, Texture>> borderParts;
@@ -145,6 +161,13 @@ struct State {
     std::string labelStyle; // the one clicks place, "" for none
     std::optional<dnd::MapLabel> copiedLabel;
     std::vector<std::string> noteTitles; // for linking a label to a note
+
+    // Paths and regions.
+    int lineKind = -1; // what clicks draw: a PathKind, the number after them for a region, or -1
+    std::array<dnd::MapPath, dnd::kPathKinds> nextPaths;
+    dnd::MapRegion nextRegion;
+    bool addGate = false; // the next click puts one on the selected wall
+    Texture pathSamples[2];
 
     bool full = false;   // the editor fills the window
     int escFrame = -1;   // when Esc was last for the editor
@@ -219,6 +242,17 @@ void chooseLabel(State& s, int label); // -1 for none; one left without text goe
 void deleteLabel(State& s);
 void copyLabel(State& s);
 void pasteLabel(State& s);
+// Paths and regions (map_maker_paths.cpp).
+void linesWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down);
+void sendPaths(Editor& e); // to the painter, when they changed
+bool lineKeys(State& s);   // true when it took this frame's Esc
+void letGoLine(Editor& e);
+void letGoDraft(Editor& e);
+void chooseLine(State& s, int line); // -1 for none
+void chooseRegion(State& s, int region);
+void deleteLine(State& s, bool whole); // or only the point or gate that's selected
+void drawPathPanel(State& s);          // map_maker_path_panel.cpp
+bool noteChoice(State& s, const char* id, std::string& note);
 void drawLabelPanel(State& s); // map_maker_label_panel.cpp
 bool fontChoice(State& s, const char* id, std::string& font);
 // Sliders over what's selected: one step to undo, from grabbing the slider to letting it go.
