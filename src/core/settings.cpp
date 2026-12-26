@@ -61,6 +61,7 @@ void Settings::readFrom(const Config& cfg) {
     campaignFolder = cfg.get("campaign_folder", campaignFolder);
     lastSeenVersion = cfg.get("last_seen_version", lastSeenVersion);
     setup = cfg.get("setup", setup);
+    sharedPages = cfg.get("shared_pages", sharedPages ? "1" : "0") == "1";
     symbioteToken = cfg.get("symbiote_token", symbioteToken);
     cloudToken = cfg.get("cloud_token", cloudToken);
     cloudAccount = cfg.get("cloud_account", cloudAccount);
@@ -115,6 +116,7 @@ void Settings::writeTo(Config& cfg) const {
     cfg.set("campaign_folder", campaignFolder);
     cfg.set("last_seen_version", lastSeenVersion);
     cfg.set("setup", setup);
+    cfg.set("shared_pages", sharedPages ? "1" : "0");
     cfg.set("symbiote_token", symbioteToken);
     cfg.set("cloud_token", cloudToken);
     cfg.set("cloud_account", cloudAccount);

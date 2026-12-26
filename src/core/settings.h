@@ -45,6 +45,7 @@ struct Settings {
     std::string travelSpeeds;      // map route mph per travel mode (serializeTravelSpeeds; "" = rules)
     std::string lastSeenVersion;   // app version whose changes were last shown ("What's new")
     std::string setup;             // the first-start setup (#228): "" = never seen, "open", "later" or "done"
+    bool sharedPages = false;      // the player pages were shared on the network once (the setup's last step)
     bool autoUpdateCheck = true;   // look for a new release once a day
     bool testBuilds = false;       // also offer release candidates (GitHub pre-releases, #460)
     bool shareDmRolls = true;      // the DM's (non-hidden) rolls show in the players' roll feed

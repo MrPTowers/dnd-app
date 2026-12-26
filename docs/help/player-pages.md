@@ -2,6 +2,7 @@
 title: Player pages
 section: Players
 order: 10
+pages: playerpages
 ---
 Each player gets a page in their web browser, on a phone, tablet or computer: their sheet, the initiative order, your
 handouts, the quests and the map. They install nothing and need no account.
@@ -20,10 +21,10 @@ makes a new link each time, and stops with the app.
 
 The pages then live in your own free Cloudflare account.
 
-1. Make an account at [cloudflare.com](https://dash.cloudflare.com/sign-up).
-2. In **Settings → Player pages anywhere**, press **Open the API tokens page** and make a token from the template *Edit
+1. In **Settings → Player pages anywhere**, press **Show me how**. It goes through it with a picture for each step.
+2. Make an account at [cloudflare.com](https://dash.cloudflare.com/sign-up), and a token from the template *Edit
    Cloudflare Workers*.
-3. Paste it in the app and press **Set up**.
+3. Paste the token in the app and press **Set up**.
 
 The app does the rest, and keeps the pages up to date. What players change while the app is closed arrives the next time
 you open the campaign. Pictures you hand out and the battle map only show on the network page.

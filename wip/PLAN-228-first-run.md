@@ -47,4 +47,7 @@ Asked when this started:
   empty = never seen, `open` = closed halfway (comes back at the first step not done), `later`, `done`. The Note IDs question
   waits until the setup is closed and a campaign is open. `--show setup:N`, `ONLY=setup scripts/check_overflow.sh`,
   `DND_5ETOOLS_SERVER` (tests: a stand-in for GitHub).
+- **3, built and tested:** setup step 4 (network, or Cloudflare with `ui/cloud_guide`'s drawn pages), the invite in it,
+  "Finish setting up" on Home, "Setup and help" in Settings, "Show me how" in Player pages anywhere. Settings key
+  `shared_pages`. `--show setup-cloud:N`.
 - **For step 6:** the top bar's buttons run past the edge at 820x600 with 150% zoom (older than this). The pictures in `docs/screenshots` are from 0.56 and need taking again.

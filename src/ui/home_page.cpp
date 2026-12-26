@@ -4,6 +4,7 @@
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
 #include "ui/history.h"
+#include "ui/setup_window.h"
 #include "ui/theme.h"
 #include "ui/tools.h"
 #include "ui/vault_store.h"
@@ -229,6 +230,13 @@ void DrawHomePage(ToolContext& ctx) {
         ImGui::Text("Combat in progress: %s", combat.c_str());
         ImGui::SameLine();
         if (ui::PrimaryButton("Resume")) ctx.navigate("encounter");
+        ui::EndCard();
+        ImGui::Spacing();
+    }
+
+    if (SetupUnfinished()) {
+        ui::BeginCard("setup_card", "Finish setting up", ICON_FA_LIST_CHECK);
+        DrawSetupCard();
         ui::EndCard();
         ImGui::Spacing();
     }

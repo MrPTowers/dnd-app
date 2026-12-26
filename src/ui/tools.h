@@ -418,6 +418,8 @@ void UpdateJourneyMap(const dnd::PlayerJourney& journey); // only while it's sho
 bool JourneyMapShown();
 void StopPlayerViewSharing(); // at exit
 void StartPlayerViewSharing();
+void DrawSharingHelp(); // for a phone that can't open the page, and the Windows firewall fix
+void DrawInviteLink();  // the open campaign's invite: its code, links and QR code
 // Players' sheet pages on the same server: "http://192.168.1.20:8650/" ("" while sharing is off),
 // the sheets to serve by token, and what players did on them since the last call.
 std::string PlayerSharingBaseUrl();

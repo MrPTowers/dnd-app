@@ -5,6 +5,8 @@
 #include "ui/app_state.h"
 #include "ui/application.h"
 #include "ui/campaign_store.h"
+#include "ui/cloud_guide.h"
+#include "ui/cloud_sync.h"
 #include "ui/ddb_import_dialog.h"
 #include "ui/file_picker.h"
 #include "ui/fivetools_store.h"
@@ -39,6 +41,7 @@ struct SetupState {
     std::vector<std::string> found; // Obsidian's vaults
     FilePicker folder;
     std::string world, campaign, error;
+    int guide = -1; // the page of the Cloudflare guide (-1 = not in it)
 };
 SetupState& st() {
     static SetupState s;
@@ -283,6 +286,69 @@ void drawCampaign(SetupState& s) {
     DrawCharacterDialogs();
 }
 
+// ---- Player pages ------------------------------------------------------------------------------
+
+std::string pagesDetail() {
+    if (!settings().cloudUrl.empty()) return "Anywhere";
+    return PlayerSharingBaseUrl().empty() ? "" : "On your network";
+}
+
+void drawNetworkSharing() {
+    const Palette& p = palette();
+    ui::BeginCard("network", "On your network", ICON_FA_WIFI);
+    if (PlayerSharingBaseUrl().empty()) {
+        ui::WrapText(p.textMuted, "For players on the same Wi-Fi as this computer, while the app is open. Nothing to "
+                                  "set up, no account.");
+        ImGui::Spacing();
+        if (ui::PrimaryButton(ICON_FA_WIFI "  Share on the network")) StartPlayerViewSharing();
+    } else {
+        doneLine("Sharing on your network, until you close the app. Turn it on again from Home.");
+        ImGui::Spacing();
+        if (ui::Button("Stop sharing")) StopPlayerViewSharing();
+        DrawSharingHelp();
+    }
+    ui::EndCard();
+}
+
+void drawPages(SetupState& s) {
+    const Palette& p = palette();
+    const bool cloud = !settings().cloudUrl.empty();
+    if (s.guide >= 0 && !cloud) {
+        ui::BeginCard("guide", "Player pages anywhere", ICON_FA_CLOUD);
+        DrawCloudGuide(s.guide);
+        ui::EndCard();
+        return;
+    }
+    s.guide = -1;
+    drawNetworkSharing();
+    ImGui::Spacing();
+    ui::BeginCard("anywhere", "Anywhere", ICON_FA_CLOUD);
+    if (cloud) {
+        doneLine("The pages are online, also while this app is closed");
+        if (CloudSyncActive() && !CloudSyncReachable())
+            ui::WrapText(p.warning, "The app can't reach them right now. It keeps trying.");
+        DrawCloudProgress();
+    } else {
+        ui::WrapText(p.textMuted, "The pages work from home too, and while the app is closed. They live in your own "
+                                  "free Cloudflare account. It takes about five minutes, once.");
+        ImGui::Spacing();
+        if (ui::PrimaryButton(ICON_FA_CLOUD_ARROW_UP "  Set it up")) s.guide = 0;
+    }
+    ui::EndCard();
+    if (!cloud && PlayerSharingBaseUrl().empty()) return;
+    ImGui::Spacing();
+    ui::BeginCard("invite", "Invite the players", ICON_FA_ENVELOPE_OPEN_TEXT);
+    if (campaigns().active()) {
+        ui::WrapText(p.textMuted, "One link for everyone. A player opens it, writes their name and picks a character, "
+                                  "and you let them in on the Characters page.");
+        ImGui::Spacing();
+        CampaignCharacterNames(); // reads the characters, so the invite knows them
+        DrawInviteLink();
+    } else
+        ui::WrapText(p.textMuted, "Open a campaign first: the invite is for its players.");
+    ui::EndCard();
+}
+
 // ---- The window --------------------------------------------------------------------------------
 
 const std::vector<Step>& steps() {
@@ -301,6 +367,10 @@ const std::vector<Step>& steps() {
         {"Campaign and characters", "Your campaign",
          "A campaign has its own sessions, party and quests. It shares its world with the other campaigns there.",
          [] { return campaigns().active(); }, campaignDetail, drawCampaign},
+        {"Player pages", "Pages for your players",
+         "Each player can have a page on their phone or computer, with their sheet, the initiative order, handouts and "
+         "maps. They install nothing.",
+         [] { return !settings().cloudUrl.empty() || settings().sharedPages; }, pagesDetail, drawPages},
     };
     return list;
 }
@@ -312,7 +382,10 @@ bool allDone() {
 void finish() {
     st().open = false;
     CloseHelp();
-    keep(allDone() ? "done" : "later");
+    if (allDone())
+        keep("done");
+    else if (settings().setup == "open")
+        keep("later"); // someone who only had a look at it gets no reminder
 }
 
 void drawList(SetupState& s) {
@@ -329,7 +402,10 @@ void drawList(SetupState& s) {
         ImGui::PushID(i);
         const ImVec2 at = ImGui::GetCursorScreenPos();
         const float height = em * 3.0f, width = ImGui::GetContentRegionAvail().x;
-        if (ui::Selectable("##step", s.step == i, 0, ImVec2(0, height))) s.step = i;
+        if (ui::Selectable("##step", s.step == i, 0, ImVec2(0, height))) {
+            s.step = i;
+            s.guide = -1;
+        }
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const bool done = step.done();
         const std::string mark = done ? std::string(ICON_FA_CIRCLE_CHECK) : std::to_string(i + 1);
@@ -380,6 +456,7 @@ void OpenSetup(int step) {
     s.step = std::clamp(step, 0, static_cast<int>(steps().size()) - 1);
     s.changeVault = s.changeCampaign = false;
     s.vault = VaultView::Choose;
+    s.guide = -1;
     s.error.clear();
     s.found = dnd::detectObsidianVaults();
 }
@@ -392,9 +469,31 @@ void OpenSetupOnFirstStart() {
     keep("open"); // closing the app halfway brings it back
 }
 
+void OpenSetupCloudGuide(int page) {
+    OpenSetup(static_cast<int>(steps().size()) - 1);
+    st().guide = page;
+}
+
+bool SetupUnfinished() { return !st().open && settings().setup == "later" && !allDone(); }
+
+void DrawSetupCard() {
+    int i = 0;
+    bool first = true;
+    for (const Step& step : steps()) {
+        const int at = i++;
+        if (step.done()) continue;
+        if (!first) ui::FlowSameLine(ui::ButtonWidth(step.name));
+        first = false;
+        if (ui::Button(step.name)) OpenSetup(at);
+    }
+    ui::FlowSameLine(ui::ButtonWidth("Don't remind me"));
+    if (ui::Button("Don't remind me")) keep("done");
+    ui::Tooltip("The setup stays in Settings");
+}
+
 bool SetupOpen() { return st().open; }
 const char* SetupHelpTopic() {
-    return std::array{"campaign", "settings", "characters"}[static_cast<std::size_t>(st().step)];
+    return std::array{"campaign", "settings", "characters", "playerpages"}[static_cast<std::size_t>(st().step)];
 }
 
 void LeaveSetup() {
@@ -460,7 +559,7 @@ void DrawSetupWindow(const ImVec2& pos, const ImVec2& size) {
     ImGui::PopID();
     ImGui::EndChild();
     ImGui::Dummy(ImVec2(0, em * 0.4f));
-    drawFooter(s, list);
+    if (s.guide < 0) drawFooter(s, list); // the guide has its own Back and Next
     ImGui::EndChild();
     ImGui::End();
 }

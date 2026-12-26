@@ -10,7 +10,7 @@ them. Nothing goes to a server unless you turn on sharing.
 ## Set it up
 
 The first time it starts, the app walks you through this. You can skip any step and do it later, and open the setup again
-from **Ctrl+K** with **Set up DnD Toolbox**.
+with **Open the setup** in Settings.
 
 1. **Vault and world.** Make a new vault, or use an Obsidian vault you have. Obsidian itself is optional: a vault is only
    a folder of notes. Later, the **Campaign** page and Settings have the same choices.
@@ -19,6 +19,10 @@ from **Ctrl+K** with **Set up DnD Toolbox**.
    **Settings → 5etools data**.
 3. **Campaign and characters.** Name your first campaign, or open one the vault has. Then bring characters over from D&D
    Beyond, or make new ones. See [Vault, worlds and campaigns](vault.md) and [Characters](characters.md).
+4. **Player pages.** Share them on your network, or anywhere with a free Cloudflare account, and invite the players. See
+   [Player pages](player-pages.md).
+
+What you skipped is on **Home**, under *Finish setting up*.
 
 ## Find your way
 

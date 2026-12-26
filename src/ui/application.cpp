@@ -709,6 +709,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "note-ids") OpenNoteIdsWindow();
     if (options.show.rfind("setup", 0) == 0)
         OpenSetup(options.show.size() > 6 ? std::atoi(options.show.c_str() + 6) - 1 : 0);
+    if (options.show.rfind("setup-cloud", 0) == 0) // "setup-cloud:3" = its third page
+        OpenSetupCloudGuide(options.show.size() > 12 ? std::atoi(options.show.c_str() + 12) - 1 : 0);
     if (options.show == "new-vault") OpenNewVaultDialog();
     if (options.show == "save-vault-template") OpenSaveVaultTemplateDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);

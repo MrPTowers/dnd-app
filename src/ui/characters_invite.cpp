@@ -129,40 +129,7 @@ void DrawInviteDialog(SheetState& s) {
                               "without a player link, or asks to build a new one. You let them in here.");
     if (inv.enabled) {
         ImGui::Spacing();
-        ImGui::PushFont(nullptr, em * 1.8f);
-        ImGui::TextColored(inv.open(t) ? p.accent : p.textMuted, "%s", inv.code.c_str());
-        ImGui::PopFont();
-        ImGui::SameLine();
-        ui::CopyButton("copy_invite_code", inv.code, "Copy the code");
-        // Where players open it: the cloud's short link works any time; the network ones while sharing.
-        std::string link;
-        const std::string cloud = CloudPlayerBaseUrl();
-        if (!cloud.empty() && !settings().cloudUrl.empty()) {
-            link = settings().cloudUrl + "j/" + inv.code;
-            ImGui::TextColored(p.success, ICON_FA_CLOUD "  Works anywhere, any time");
-            ui::UrlLink(link);
-            ImGui::SameLine();
-            ui::CopyButton("copy_invite_cloud", link, "Copy the link");
-            ui::WrapText(p.textMuted, "Or open " + settings().cloudUrl + "j and type the code.");
-        }
-        const std::string base = PlayerSharingBaseUrl();
-        if (!base.empty()) {
-            const std::string lan = base + "j/" + inv.code + "/";
-            if (link.empty()) link = lan;
-            ui::UrlLink(lan);
-            ImGui::SameLine();
-            ui::CopyButton("copy_invite_lan", lan, "Copy the link (same network)");
-            if (const std::string internet = InternetSharingBaseUrl(); !internet.empty()) {
-                ui::UrlLink(internet + "j/" + inv.code + "/");
-                ImGui::SameLine();
-                ui::CopyButton("copy_invite_internet", internet + "j/" + inv.code + "/", "Copy the internet link");
-            }
-        } else if (link.empty()) {
-            ui::WrapText(p.textMuted, "The join page works while the app shares on the network, or any time with "
-                                      "\"Player pages anywhere\" in Settings.");
-            if (ui::PrimaryButton(ICON_FA_WIFI "  Start sharing")) StartPlayerViewSharing();
-        }
-        if (!link.empty()) DrawQrCode(link, em * 8);
+        DrawInviteLink();
         // Expiry and reset.
         ImGui::AlignTextToFramePadding();
         ui::FitTextColored(inv.open(t) ? p.textMuted : p.warning, dnd::inviteExpiryText(inv, t), em * 13);
@@ -223,3 +190,59 @@ void DrawInviteDialog(SheetState& s) {
 }
 
 } // namespace MyApp::chars
+
+namespace MyApp {
+
+void DrawInviteLink() {
+    using namespace chars;
+    SheetState& s = state();
+    loadInvite(s);
+    dnd::CampaignInvite& inv = s.invite;
+    if (!inv.enabled) {
+        if (ui::PrimaryButton(ICON_FA_ENVELOPE_OPEN_TEXT "  Make the invite")) {
+            inv.enabled = true;
+            if (inv.code.empty()) inv.code = dnd::newInviteCode();
+            saveInvite(s);
+        }
+        return;
+    }
+    const Palette& p = palette();
+    const float em = ImGui::GetFontSize();
+    const long long t = now();
+    ImGui::PushFont(nullptr, em * 1.8f);
+    ImGui::TextColored(inv.open(t) ? p.accent : p.textMuted, "%s", inv.code.c_str());
+    ImGui::PopFont();
+    ImGui::SameLine();
+    ui::CopyButton("copy_invite_code", inv.code, "Copy the code");
+    // Where players open it: the cloud's short link works any time; the network ones while sharing.
+    std::string link;
+    const std::string cloud = CloudPlayerBaseUrl();
+    if (!cloud.empty() && !settings().cloudUrl.empty()) {
+        link = settings().cloudUrl + "j/" + inv.code;
+        ImGui::TextColored(p.success, ICON_FA_CLOUD "  Works anywhere, any time");
+        ui::UrlLink(link);
+        ImGui::SameLine();
+        ui::CopyButton("copy_invite_cloud", link, "Copy the link");
+        ui::WrapText(p.textMuted, "Or open " + settings().cloudUrl + "j and type the code.");
+    }
+    const std::string base = PlayerSharingBaseUrl();
+    if (!base.empty()) {
+        const std::string lan = base + "j/" + inv.code + "/";
+        if (link.empty()) link = lan;
+        ui::UrlLink(lan);
+        ImGui::SameLine();
+        ui::CopyButton("copy_invite_lan", lan, "Copy the link (same network)");
+        if (const std::string internet = InternetSharingBaseUrl(); !internet.empty()) {
+            ui::UrlLink(internet + "j/" + inv.code + "/");
+            ImGui::SameLine();
+            ui::CopyButton("copy_invite_internet", internet + "j/" + inv.code + "/", "Copy the internet link");
+        }
+    } else if (link.empty()) {
+        ui::WrapText(p.textMuted, "The join page works while the app shares on the network, or any time with "
+                                  "\"Player pages anywhere\" in Settings.");
+        if (ui::PrimaryButton(ICON_FA_WIFI "  Start sharing")) StartPlayerViewSharing();
+    }
+    if (!link.empty()) DrawQrCode(link, em * 8);
+}
+
+} // namespace MyApp

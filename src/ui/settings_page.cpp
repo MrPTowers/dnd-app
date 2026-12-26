@@ -6,7 +6,9 @@
 #include "ui/application.h"
 #include "ui/cloud_sync.h"
 #include "ui/fonts.h"
+#include "ui/help_panel.h"
 #include "ui/markdown_view.h"
+#include "ui/setup_window.h"
 #include "ui/shell.h"
 #include "ui/shortcuts.h"
 #include "ui/symbiote.h"
@@ -181,6 +183,15 @@ void DrawSettingsPage(ToolContext& ctx) {
 
 namespace {
 void DrawSettingsCards(ToolContext& ctx) {
+    ui::BeginCard("setup_help", "Setup and help", ICON_FA_COMPASS);
+    if (ui::Button(ICON_FA_LIST_CHECK "  Open the setup")) OpenSetup();
+    ui::Tooltip(
+        "The steps of the first start: vault, rules data, campaign and player pages. Nothing you have is lost.");
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_CIRCLE_QUESTION "  Help"));
+    if (ui::Button(ICON_FA_CIRCLE_QUESTION "  Help")) OpenHelp("");
+    ui::EndCard();
+    ImGui::Spacing();
+
     ui::BeginCard("appearance", "Appearance", ICON_FA_PALETTE);
     DrawAppearance(ctx);
     ui::EndCard();
