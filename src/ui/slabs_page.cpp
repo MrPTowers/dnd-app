@@ -14,6 +14,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -62,10 +63,11 @@ void load(SlabsState& s) {
         return;
     }
     const dnd::VaultIndex& index = vaultStore().index();
-    if (s.generation == index.generation()) return;
-    s.generation = index.generation();
+    if (s.generation == WorldViewGeneration()) return;
+    s.generation = WorldViewGeneration();
     s.slabs.clear();
     for (const dnd::VaultNote* note : index.withTag("dnd-toolbox/slab")) {
+        if (!InShownWorld(note->path)) continue;
         const auto text = index.text(note->path);
         if (!text) continue;
         if (auto slab = dnd::parseSlabNote(*text, note->title)) s.slabs.push_back({note->path, std::move(*slab)});
@@ -238,6 +240,7 @@ void DrawSlabsPage(ToolContext& /*ctx*/) {
                   ImGui::GetContentRegionAvail().x - button);
     ImGui::SameLine();
     if (ui::PrimaryButton(ICON_FA_PLUS "  New slab")) openEditor(s, "", dnd::Slab{});
+    DrawAllWorldsSwitch(false);
     ImGui::Spacing();
     if (s.slabs.empty()) {
         if (ui::EmptyState(ICON_FA_CUBES,

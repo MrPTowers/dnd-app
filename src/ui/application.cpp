@@ -28,6 +28,7 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -519,7 +520,7 @@ std::vector<Command> PaletteLookups(ToolContext& ctx, const std::string& rawQuer
     if ((any || notesOnly) && vaultStore().ready()) {
         std::vector<std::pair<int, const dnd::VaultNote*>> hits;
         for (const auto& n : vaultStore().index().notes()) {
-            if (n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0) continue;
+            if (n.folder == "Templates" || n.folder.rfind("Templates/", 0) == 0 || !InShownWorld(n.path)) continue;
             if (const int r = rank(n.title); r >= (any ? 800 : 0)) hits.emplace_back(r, &n);
         }
         std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
@@ -558,6 +559,7 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
              shortcut && visible <= 10 ? ShortcutLabel(("page" + std::to_string(visible)).c_str()) : std::string(),
              [&app, id] { goTo(app, id); }});
     }
+    if (vaultStore().ready()) commands.push_back({"New world", "", [] { OpenNewWorldDialog(); }});
     commands.push_back({"Open settings", ShortcutLabel("settings"), [&app] { goTo(app, "settings"); }});
     commands.push_back({"Report a problem", "", [&app] { OpenProblemReport(app.current); }});
     const char* difficulties[] = {"Easy", "Average", "Moderate", "Hard", "Very Hard", "Impossible"};
@@ -680,6 +682,7 @@ void Configure(const LaunchOptions& options, float dpiScale) {
         RequestWorldMapOpen(rest.substr(0, colon), colon == std::string::npos ? "" : rest.substr(colon + 1));
     }
     if (options.show == "new-campaign") OpenNewCampaignDialog();
+    if (options.show == "new-world") OpenNewWorldDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);
     if (options.show.rfind("timeline:", 0) == 0) RequestWorldTimeline(options.show.substr(9));
     if (options.show.rfind("note:", 0) == 0) { // note:<path>#<heading>
@@ -767,6 +770,7 @@ void RenderUI() {
     static std::vector<Command> commands;
     commands = BuildCommands(app, ctx);
     DrawCommandPalette(commands, [&ctx](const std::string& query) { return PaletteLookups(ctx, query); });
+    DrawNewWorldDialog(ctx);
     DrawShortcutSheet();
     DrawSessionAppendDialog();
     DrawWhispersWindow();

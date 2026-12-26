@@ -13,6 +13,7 @@
 #include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -178,7 +179,7 @@ void DrawFactions(ToolContext& ctx, QuestState& s) {
         for (const dnd::VaultNote* n : index.withTag(tag)) {
             const bool tracked = std::any_of(s.log.factions.begin(), s.log.factions.end(),
                                              [&](const dnd::FactionStanding& f) { return f.name == n->title; });
-            if (!tracked &&
+            if (!tracked && InShownWorld(n->path) &&
                 std::find(s.factionChoices.begin(), s.factionChoices.end(), n->title) == s.factionChoices.end())
                 s.factionChoices.push_back(n->title);
         }

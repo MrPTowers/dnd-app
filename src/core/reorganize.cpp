@@ -104,7 +104,7 @@ std::string detectWorldFolder(const VaultIndex& vault) {
 }
 
 std::string homeFolderFor(const VaultIndex& vault, const std::string& tag, const std::string& world,
-                          const std::vector<std::string>& ignoredFolders) {
+                          const std::vector<std::string>& ignoredFolders, const WorldScope& scope) {
     // Learn from notes outside protected folders: the deepest folder holding at least 75%
     // of the tag's notes (a tag spread across the vault has no home).
     std::map<std::string, int> counts;
@@ -114,7 +114,8 @@ std::string homeFolderFor(const VaultIndex& vault, const std::string& tag, const
         total = 0;
         for (const VaultNote* n : vault.withTag(tag)) {
             // Root notes (DM tools) and notes being tidied don't define where a tag lives.
-            if (n->folder.empty() || isProtectedFolder(n->folder) || (skipIgnored && included(*n, ignoredFolders)))
+            if (n->folder.empty() || isProtectedFolder(n->folder) || !scope.has(n->folder) ||
+                (skipIgnored && included(*n, ignoredFolders)))
                 continue;
             ++total;
             std::string prefix;
@@ -202,11 +203,12 @@ std::string campaignFolderOf(const std::string& path, const std::vector<std::str
 
 std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const ReorgOptions& options) {
     std::vector<PlannedMove> moves;
-    const std::string world = detectWorldFolder(vault);
+    const std::string world = options.scope.several() ? options.scope.world : detectWorldFolder(vault);
     std::map<std::string, std::string> homes; // tag -> home folder (cached)
     auto homeOf = [&](const std::string& tag) -> const std::string& {
         auto it = homes.find(tag);
-        if (it == homes.end()) it = homes.emplace(tag, homeFolderFor(vault, tag, world, options.includedFolders)).first;
+        if (it == homes.end())
+            it = homes.emplace(tag, homeFolderFor(vault, tag, world, options.includedFolders, options.scope)).first;
         return it->second;
     };
     std::set<std::string> taken; // target paths already planned
@@ -218,7 +220,9 @@ std::vector<PlannedMove> planReorganization(const VaultIndex& vault, const Reorg
 
     for (const auto& note : vault.notes()) {
         // Root notes are DM tools: never moved.
-        if (note.folder.empty() || isProtectedFolder(note.folder) || !included(note, options.includedFolders)) continue;
+        if (note.folder.empty() || isProtectedFolder(note.folder) || !included(note, options.includedFolders) ||
+            !options.scope.has(note.path))
+            continue;
         PlannedMove move;
         move.from = note.path;
         std::string targetFolder;

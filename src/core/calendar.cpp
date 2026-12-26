@@ -142,6 +142,12 @@ Calendar parseCalendarNote(const std::string& markdown) {
                 words.pop_back();
             }
         }
+        // Plain words after the first belong to the name ("Month 1", "High Sun").
+        if (paren == std::string::npos)
+            while (!words.empty() && std::isalnum(static_cast<unsigned char>(words.front()[0]))) {
+                m.name += " " + words.front();
+                words.erase(words.begin());
+            }
         for (const auto& w : words) m.marks += (m.marks.empty() ? "" : " ") + w;
         if (!m.name.empty()) c.months.push_back(std::move(m));
     }

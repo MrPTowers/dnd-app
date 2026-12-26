@@ -13,6 +13,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -110,10 +111,10 @@ void loadPresets() {
         return;
     }
     const dnd::VaultIndex& index = vaultStore().index();
-    if (s.presetsGeneration == index.generation()) return;
-    s.presetsGeneration = index.generation();
+    if (s.presetsGeneration == WorldViewGeneration()) return;
+    s.presetsGeneration = WorldViewGeneration();
     s.presets.clear();
-    const dnd::VaultNote* note = index.resolve(dnd::kAmbiencePresetsNote);
+    const dnd::VaultNote* note = dnd::worldNoteCalled(index, CurrentWorldScope(), dnd::kAmbiencePresetsNote);
     s.presetsPath = note ? note->path : "";
     if (note)
         if (const auto text = index.text(note->path)) s.presets = dnd::parseAmbiencePresets(*text);
@@ -126,7 +127,7 @@ bool savePresets(const std::vector<dnd::AmbiencePreset>& presets, const std::str
     const dnd::VaultIndex& index = vault.index();
     std::string rel = s.presetsPath;
     if (rel.empty()) {
-        const dnd::VaultNote* music = index.resolve("Music");
+        const dnd::VaultNote* music = dnd::worldNoteCalled(index, CurrentWorldScope(), "Music");
         const std::string folder = music ? std::filesystem::u8path(music->path).parent_path().generic_u8string() : "";
         rel = (folder.empty() ? "" : folder + "/") + dnd::kAmbiencePresetsNote + ".md";
     }

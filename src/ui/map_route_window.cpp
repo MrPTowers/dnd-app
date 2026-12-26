@@ -24,6 +24,7 @@
 #include "ui/widgets.h"
 
 #include "ui/file_picker.h"
+#include "ui/world_view.h"
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
@@ -69,13 +70,14 @@ bool isImage(const std::string& path) {
 // Leaflet maps first (with their scale), then every image in the vault.
 void buildChoices(MapRouteState& s) {
     VaultStore& vault = vaultStore();
-    const int generation = vault.ready() ? vault.index().generation() : -2;
+    const int generation = WorldViewGeneration();
     if (generation == s.generation) return;
     s.generation = generation;
     s.choices.clear();
     if (vault.ready()) {
         const dnd::VaultIndex& index = vault.index();
         for (const auto& note : index.notes()) {
+            if (!InShownWorld(note.path)) continue;
             const auto text = index.text(note.path);
             if (!text || text->find("leaflet") == std::string::npos) continue;
             for (const auto& map : dnd::findLeafletMaps(*text)) {
@@ -95,7 +97,8 @@ void buildChoices(MapRouteState& s) {
             const bool listed =
                 std::any_of(s.choices.begin(), s.choices.begin() + static_cast<std::ptrdiff_t>(leafletMaps),
                             [&rel](const MapChoice& c) { return c.key == rel; });
-            if (isImage(rel) && !listed) s.choices.push_back({rel, index.absolutePath(rel), rel, {}, {}});
+            if (isImage(rel) && !listed && InShownWorld(rel))
+                s.choices.push_back({rel, index.absolutePath(rel), rel, {}, {}});
         }
         // The scale of maps made in the app is in their note (#260).
         for (const auto& note : index.notes()) {
@@ -494,7 +497,8 @@ bool DrawMapRouteWindow(float* miles) {
         selectMap(s, c.path, c.key, c.leaflet);
     }
     ui::Tooltip("Maps from Leaflet blocks in your notes, then every image in the vault");
-    ImGui::SameLine();
+    DrawAllWorldsSwitch();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FOLDER_OPEN "  File..."));
     ImGui::BeginDisabled(s.picker.busy() || !FilePicker::available());
     if (ui::Button(ICON_FA_FOLDER_OPEN "  File...")) {
         const std::string start = vaultStore().ready() ? vaultStore().index().root() : std::string();

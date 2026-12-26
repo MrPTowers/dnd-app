@@ -13,6 +13,7 @@
 #include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 #include <misc/cpp/imgui_stdlib.h>
 
 #include <IconsFontAwesome6.h>
@@ -216,8 +217,8 @@ void relayout(RelationsState& s) {
 
 void load(RelationsState& s) {
     const dnd::VaultIndex& index = vaultStore().index();
-    if (s.generation == index.generation()) return;
-    s.generation = index.generation();
+    if (s.generation == WorldViewGeneration()) return;
+    s.generation = WorldViewGeneration();
     s.notes.clear();
     s.kindOf.clear();
     s.continentOf.clear();
@@ -234,6 +235,9 @@ void load(RelationsState& s) {
         return &*timeline;
     };
     s.settlements = dnd::vaultSettlements(index);
+    s.settlements.erase(std::remove_if(s.settlements.begin(), s.settlements.end(),
+                                       [](const dnd::SettlementInfo& i) { return !InShownWorld(i.path); }),
+                        s.settlements.end());
     if (s.settlement > static_cast<int>(s.settlements.size())) s.settlement = 0;
     s.livesThere.clear();
     if (s.settlement > 0)
@@ -261,7 +265,7 @@ void load(RelationsState& s) {
     // NPCs and factions have their own Relationships sections (#396).
     std::vector<const dnd::VaultNote*> npcs;
     for (const auto& n : index.notes())
-        if (nodeKindOf(n) > 0) npcs.push_back(&n), nodeFor(&n);
+        if (nodeKindOf(n) > 0 && InShownWorld(n.path)) npcs.push_back(&n), nodeFor(&n);
     std::set<std::pair<int, int>> typedPairs, untypedPairs;
     std::set<std::string> types;
     for (const dnd::VaultNote* n : npcs) {
@@ -671,6 +675,7 @@ void DrawRelationsPage(ToolContext& ctx) {
     ui::FlowSameLine(ui::CheckboxWidth("Notes without links"));
     ImGui::Checkbox("Notes without links", &s.showLonely);
     ui::Tooltip("Also show NPCs and factions with no relationships yet");
+    DrawAllWorldsSwitch();
     // NPCs, factions or both (#396), when there are factions.
     if (std::find_if(s.kindOf.begin(), s.kindOf.end(), [](int k) { return k >= 2; }) != s.kindOf.end()) {
         static const char* const kShow[] = {"Both", "NPCs", "Factions"};

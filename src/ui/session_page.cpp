@@ -240,7 +240,7 @@ void DrawHomeTonight(ToolContext& ctx) {
         const std::string path = CreateTodaySession();
         if (!path.empty()) OpenNoteInBrowser(ctx, path);
     }
-    ImGui::SameLine();
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_CLIPBOARD_LIST "  Session page"));
     if (ui::Button(ICON_FA_CLIPBOARD_LIST "  Session page")) ctx.navigate("session");
     DrawSessionTimer();
     const dnd::VaultNote* prep = findPrepNote();

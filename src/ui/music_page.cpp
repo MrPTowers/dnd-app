@@ -14,6 +14,7 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -110,8 +111,8 @@ void load(MusicState& s) {
         return;
     }
     const dnd::VaultIndex& index = vaultStore().index();
-    if (s.generation == index.generation()) return;
-    s.generation = index.generation();
+    if (s.generation == WorldViewGeneration()) return;
+    s.generation = WorldViewGeneration();
     // Keep the open mood across reloads; on the first load, open the one used last time (#474).
     const std::string selected = s.mood >= 0 && s.mood < static_cast<int>(s.moods.size())
                                      ? dnd::musicMoodKey(s.moods[static_cast<std::size_t>(s.mood)])
@@ -119,7 +120,7 @@ void load(MusicState& s) {
                                                   : s.usage.lastMood;
     s.moodRestored = true;
     s.tracks.clear();
-    const dnd::VaultNote* note = index.resolve("Music");
+    const dnd::VaultNote* note = dnd::worldNoteCalled(index, CurrentWorldScope(), "Music");
     s.notePath = note ? note->path : "";
     if (note)
         if (const auto text = index.text(note->path)) s.tracks = dnd::parseMusicNote(*text);

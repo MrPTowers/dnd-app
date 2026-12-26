@@ -27,6 +27,7 @@
 #include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -46,28 +47,22 @@ namespace MyApp::wp {
 
 // ---- Calendar & clock ---------------------------------------------------------------------------
 
-// Finds and parses the world calendar note (a note called "...Calendar" with a months list).
+// Finds and parses the open world's calendar note (a note called "...Calendar" with a months list).
 void loadCalendar(WorldPageState& s) {
-    if (!vaultStore().ready() || s.calendarFor == vaultStore().index().generation()) return;
+    if (!vaultStore().ready() || s.calendarFor == WorldViewGeneration()) return;
+    s.calendarFor = WorldViewGeneration();
     const dnd::VaultIndex& vault = vaultStore().index();
-    s.calendarFor = vault.generation();
     s.calendar = {};
     s.calendarPath.clear();
     s.events.clear();
-    for (const auto& n : vault.notes()) {
-        if (!dnd::containsIgnoreCase(n.title, "calendar") || dnd::isProtectedFolder(n.folder)) continue;
-        if (const auto text = vault.text(n.path)) {
-            auto c = dnd::parseCalendarNote(*text);
-            if (c.valid()) {
-                s.events = dnd::parseCalendarEvents(*text, c);
-                for (auto& h : dnd::holidayEvents(c)) s.events.push_back(std::move(h)); // holidays count (#401)
-                s.calendar = std::move(c);
-                s.calendarPath = n.path;
-                s.dateFor = -1; // re-read the campaign date against this calendar (and sync the season)
-                break;
-            }
-        }
-    }
+    s.dateFor = -1; // re-read the campaign date against this calendar (and sync the season)
+    const dnd::VaultNote* note = dnd::worldCalendarNote(vault, CurrentWorldScope());
+    const auto text = note ? vault.text(note->path) : std::nullopt;
+    if (!text) return;
+    s.calendar = dnd::parseCalendarNote(*text);
+    s.calendarPath = note->path;
+    s.events = dnd::parseCalendarEvents(*text, s.calendar);
+    for (auto& h : dnd::holidayEvents(s.calendar)) s.events.push_back(std::move(h)); // holidays count (#401)
 }
 
 void syncSeason(WorldPageState& s) {

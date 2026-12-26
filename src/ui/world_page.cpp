@@ -26,6 +26,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -87,7 +88,8 @@ void saveRegions(const WorldPageState& s) {
 std::vector<std::string> regions() {
     std::vector<std::string> out;
     if (!vaultStore().ready()) return out;
-    for (const auto* n : vaultStore().index().withTag("region")) out.push_back(n->title);
+    for (const auto* n : vaultStore().index().withTag("region"))
+        if (InShownWorld(n->path)) out.push_back(n->title);
     std::sort(out.begin(), out.end());
     return out;
 }
@@ -268,16 +270,8 @@ dnd::GameTime CampaignGameTime() {
 
 std::string WorldTimelinePath() {
     if (!vaultStore().ready()) return "";
-    const dnd::VaultIndex& vault = vaultStore().index();
-    const std::string calendar = WorldCalendarPath();
-    const std::string folder = calendar.find('/') == std::string::npos ? "" : calendar.substr(0, calendar.rfind('/'));
-    std::string anywhere;
-    for (const auto& n : vault.notes()) {
-        if (dnd::toLower(dnd::trim(n.title)) != "timeline" || dnd::isProtectedFolder(n.folder)) continue;
-        if (n.folder == folder) return n.path;
-        if (anywhere.empty()) anywhere = n.path;
-    }
-    return anywhere;
+    const dnd::VaultNote* note = dnd::worldTimelineNote(vaultStore().index(), CurrentWorldScope(), WorldCalendarPath());
+    return note ? note->path : "";
 }
 
 void StampNewSessionNote(const std::string& path) {

@@ -6,6 +6,7 @@
 #include "ui/history.h"
 #include "ui/theme.h"
 #include "ui/tools.h"
+#include "ui/vault_store.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -136,6 +137,10 @@ void DrawHandoutsAndQuests(ToolContext& ctx) {
     }
     if (quests.empty()) ImGui::TextColored(p.textMuted, "No active quests.");
     if (ui::Button(ICON_FA_BOOK_ATLAS "  Campaign")) ctx.navigate("campaign");
+    if (!vaultStore().ready()) return;
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_EARTH_AMERICAS "  New world"));
+    if (ui::Button(ICON_FA_EARTH_AMERICAS "  New world")) OpenNewWorldDialog();
+    ui::Tooltip("Make a new world folder in the vault, with its own calendar, timeline and campaigns");
 }
 
 void DrawQuickDice(ToolContext& ctx) {
