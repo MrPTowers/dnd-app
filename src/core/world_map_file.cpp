@@ -1,4 +1,5 @@
 #include "core/world_map_file.h"
+#include "core/city_scale.h"
 
 #include <nlohmann/json.hpp>
 
@@ -278,6 +279,7 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     if (!map.playersImage.empty()) head["playersImage"] = map.playersImage;
     if (!map.note.empty()) head["note"] = map.note;
     if (!map.town.empty()) head["town"] = map.town;
+    if (map.townFeet > 0) head["townFeet"] = map.townFeet;
     for (const std::string& name : linkedNotes(map))
         if (const auto id = map.noteIds.find(name); id != map.noteIds.end()) head["ids"][name] = id->second;
     if (!map.filled.empty()) head["filled"] = gridJson(map.filled);
@@ -363,6 +365,7 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         map.playersImage = head.value("playersImage", "");
         map.note = head.value("note", "");
         map.town = head.value("town", "");
+        map.townFeet = std::max(0.0, head.value("townFeet", 0.0));
         if (const auto it = head.find("ids"); it != head.end())
             for (const auto& [name, id] : it->items())
                 if (id.is_string() && validNoteId(id.get<std::string>())) map.noteIds[name] = id.get<std::string>();
@@ -370,14 +373,16 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             map.filled.cell = it->value("cell", 0);
             map.filled.rows = it->value("rows", std::vector<std::string>{});
         }
-        if (const auto it = head.find("stamps"); it != head.end() && !headOnly)
+        if (const auto it = head.find("stamps"); it != head.end())
             for (const auto& j : *it) {
+                if (headOnly && !isTownStamp(j.value("id", "")) && !j.contains("note")) continue;
                 map.stamps.push_back(readStamp(j));
                 if (map.stamps.back().building()) measureBuilding(map.stamps.back(), map.paint.above);
             }
         tidyNumbers(map.stamps, map.paint);
-        if (const auto it = head.find("labels"); it != head.end() && !headOnly)
-            for (const auto& j : *it) map.labels.push_back(readLabel(j));
+        if (const auto it = head.find("labels"); it != head.end())
+            for (const auto& j : *it)
+                if (!headOnly || j.contains("note")) map.labels.push_back(readLabel(j));
         if (const auto it = head.find("paths"); it != head.end() && !headOnly)
             for (const auto& j : *it)
                 if (auto p = readPath(j)) map.paint.paths.push_back(std::move(*p));

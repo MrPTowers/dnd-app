@@ -176,7 +176,12 @@ void drawSettings(State& s) {
         NotePickerOptions fits;
         fits.types = {"settlement"};
         fits.name = std::filesystem::u8path(e.rel).stem().u8string();
-        if (noteChoice(s, "##town", e.map.town, fits)) touch(e);
+        if (noteChoice(s, "##town", e.map.town, fits)) {
+            e.map.townFeet = 0; // another town: what it says now is where this map begins
+            s.scaleOffer = 0;
+            s.checkScale = !e.map.town.empty();
+            touch(e);
+        }
         ui::Tooltip("Publish the map, and this note's place on a world map opens it");
     }
     ui::SectionLabel("Coastline");
@@ -213,15 +218,14 @@ void drawSettings(State& s) {
     ImGui::SetNextItemWidth(-FLT_MIN);
     set |= ImGui::Combo("##unit", &unit, city ? kCityUnits : kUnits, 2);
     if (set && (!city || wide > 0)) { // a city always has one
-        e.map.scale = {std::max(0.0f, wide) / static_cast<double>(m.width), city ? kCityUnits[unit] : kUnits[unit]};
-        if (city) {
-            m.townUnit = s.pathsOf = dnd::townUnit(e.map.scale);
-            for (std::size_t i = 0; i < s.nextPaths.size(); ++i)
-                s.nextPaths[i].width = s.nextPaths[i].widthEnd =
-                    dnd::townWidth(static_cast<dnd::PathKind>(i), m.townUnit);
-            restyled(e);
-        } else
+        const dnd::MapScale scale{std::max(0.0f, wide) / static_cast<double>(m.width),
+                                  city ? kCityUnits[unit] : kUnits[unit]};
+        if (city)
+            setCityScale(s, scale);
+        else {
+            e.map.scale = scale;
             touch(e);
+        }
     }
     if (city)
         ui::WrapText(p.textMuted,
@@ -345,6 +349,7 @@ void drawTools(State& s) {
 
 void drawPanel(State& s) {
     const Palette& p = palette();
+    drawScaleOffer(s);
     switch (s.tool) {
     case Tool::Land:
         ui::SectionLabel("Land");

@@ -22,6 +22,8 @@ std::string linkTarget(std::string value) {
     return links.empty() ? value : links.front().target;
 }
 
+} // namespace
+
 std::string withCommas(long long n) {
     std::string digits = std::to_string(n), out;
     for (std::size_t i = 0; i < digits.size(); ++i) {
@@ -30,7 +32,6 @@ std::string withCommas(long long n) {
     }
     return out;
 }
-} // namespace
 
 std::vector<SettlementInfo> vaultSettlements(const VaultIndex& vault) {
     std::vector<SettlementInfo> out;

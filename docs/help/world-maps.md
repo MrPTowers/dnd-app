@@ -25,6 +25,10 @@ The mouse wheel zooms. **Ctrl+Z** undoes.
 A city map has streets, squares, walls, canals and districts, and fills blocks with buildings for you. Give a building a
 number, and it's in the list beside the map.
 
+A new city map takes its width from its town: a village is about 1,500 ft wide, a town 3,000, a city 6,000 and a capital
+10,000, and more or less when its stamp on the world map is larger or smaller than the others. You can type another width.
+When the town changes later, its city map offers to change the scale.
+
 **Plan a route** on a published city map shows feet or meters, and how long the walk takes.
 
 Pick *Its battle map* for a building, such as an inn's floor plan. On the World page, click the building to open that map

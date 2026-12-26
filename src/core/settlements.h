@@ -27,6 +27,7 @@ long long parsePopulation(const std::string& text);
 // The shop size a settlement sets: its type word (hamlet/village, town, city, metropolis/capital) when it has one,
 // otherwise its population (under 1,000 village, under 6,000 town, under 25,000 city), otherwise Town.
 Settlement settlementSize(const SettlementInfo& s);
+std::string withCommas(long long n); // "9,000"
 // "City · pop. 9,000 · Queendom of Adria" (only the parts that are set).
 std::string settlementSummary(const SettlementInfo& s);
 

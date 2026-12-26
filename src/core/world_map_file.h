@@ -38,6 +38,7 @@ struct WorldMapFile {
     std::string image, note;  // vault-relative, once published
     std::string playersImage; // the picture without what's hidden from players (#263); "" as long as nothing is
     std::string town;         // of a city map: the note of its town
+    double townFeet = 0;      // how wide the world map said it is when its scale was set (city_scale.h); 0: not known
     NoteIds noteIds;          // of the notes its labels, stamps and regions link to, by the name they have there
     TerrainGrid filled;       // the travel terrain the last publish filled in, to tell it from what was painted by hand
     MapPreview preview;
@@ -52,8 +53,8 @@ struct WorldMapFile {
 std::vector<std::string> linkedNotes(const WorldMapFile& map);
 
 std::string serializeWorldMap(const WorldMapFile& map);
-// nullopt for anything damaged or cut short. With `headOnly`, `paint` has its size and settings but no data: quick, for
-// a list of maps.
+// nullopt for anything damaged or cut short. With `headOnly`, `paint` has its size and settings but no data, and only
+// the towns' stamps and the labels with a note are there: quick, for a list of maps.
 std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnly = false);
 
 // The sizes a new map can have.

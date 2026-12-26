@@ -41,6 +41,9 @@ void drawNewDialog(State& s) {
         ImGui::OpenPopup("New map");
     }
     ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 24, 0), ImGuiCond_Appearing);
+    const ImGuiViewport* view = ImGui::GetMainViewport(); // a city's options are taller: it stays inside, and scrolls
+    ImGui::SetNextWindowPos(view->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, view->WorkSize.y - Px(ds::kSpace4) * 2));
     if (!ImGui::BeginPopupModal("New map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     const Palette& p = palette();
     const auto choice = [](const char* label, int* v, std::initializer_list<const char*> names) {
@@ -93,7 +96,14 @@ void drawNewDialog(State& s) {
     ImGui::SameLine();
     static const char* const kUnits[] = {"mi", "km"};
     int& unit = city ? s.newCityUnit : s.newUnit;
-    float wide = city && s.newCityWide <= 0 ? usualCity(s.newSize, unit == 1) : city ? s.newCityWide : s.newWide;
+    // As its town on the world map says (#264), the longer side.
+    const TownSize size = city && !s.newTown.empty() ? townSize(s, s.newTown) : TownSize{};
+    const float usual = size.feet > 0
+                            ? static_cast<float>(std::round(size.feet * std::min(1.0, static_cast<double>(w) / h) *
+                                                            (unit == 1 ? 0.3048 : 1.0) / 10) *
+                                                 10)
+                            : usualCity(s.newSize, unit == 1);
+    float wide = city && s.newCityWide <= 0 ? usual : city ? s.newCityWide : s.newWide;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
     if (ui::InputFloat("##wide", &wide, 0, 0, "%.0f")) (city ? s.newCityWide : s.newWide) = std::max(0.0f, wide);
     ImGui::SameLine();
@@ -105,11 +115,17 @@ void drawNewDialog(State& s) {
     const dnd::MapScale scale{static_cast<double>(std::max(0.0f, wide)) / w, city ? kCityUnits[unit] : kUnits[unit]};
     const double town = city ? dnd::townUnit(scale) : 0;
     if (city) {
+        if (size.feet > 0)
+            ui::WrapText(p.textMuted, (s.newCityWide > 0 ? "Usual for " : "As wide as is usual for ") + size.why +
+                                          (s.newCityWide > 0 ? ": " + std::to_string(static_cast<int>(usual)) + " " +
+                                                                   kCityUnits[unit] + "."
+                                                             : "."));
         const double house = town * 20; // 30 ft
         std::snprintf(text, sizeof(text), "A house is about %.0f pixels wide%s", house,
-                      house < 24    ? ": very small, with little to see of it."
-                      : house > 160 ? ": very large. Only a small part of a city fits."
-                                    : ".");
+                      house < 24 && s.newSize < 2 ? ": very small. A larger map shows more of it."
+                      : house < 24                ? ": very small, with little to see of it."
+                      : house > 160               ? ": very large. Only a small part of a city fits."
+                                                  : ".");
         ui::WrapText(house < 24 || house > 160 ? p.warning : p.textMuted, text);
     }
     const bool fits = std::max(w, h) <= MaxTextureSize();
@@ -125,7 +141,7 @@ void drawNewDialog(State& s) {
             paint.townUnit = town;
             paint.above = s.newAbove != 0;
         }
-        if (createMap(s, s.newName, std::move(paint), scale, city ? s.newTown : ""))
+        if (createMap(s, s.newName, std::move(paint), scale, city ? s.newTown : "", size.feet))
             chooseTool(s, city ? Tool::Streets : Tool::Land);
         ImGui::CloseCurrentPopup();
     }
@@ -440,7 +456,7 @@ void MapMakerTick() {
         s.ed = mm::Editor{};
         s.listDirty = true;
     }
-    if (vaultStore().ready()) mm::tickFiles(s);
+    if (vaultStore().ready()) mm::tickFiles(s), mm::tickCityScale(s);
     if (!mm::showing()) s.full = false; // another page
 }
 

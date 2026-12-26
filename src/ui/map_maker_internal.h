@@ -8,6 +8,7 @@
 // Their buildings: map_maker_buildings.cpp and map_maker_building_panel.cpp; their names, numbers and the list of them:
 // map_maker_names.cpp. The towns of world maps and their city maps: map_maker_city.cpp.
 
+#include "core/city_scale.h"
 #include "core/stamp_pictures.h"
 #include "core/storage.h"
 #include "core/town_rows.h"
@@ -41,7 +42,9 @@ enum class Tool { Land, Outline, Terrain, Paths, Streets, Buildings, Stamps, Lab
 struct Listed {
     std::string rel, name, image; // the editable file, vault-relative
     bool city = false;
-    std::string town; // the note it's the city map of (#263)
+    std::string town;                  // the note it's the city map of (#263)
+    std::vector<dnd::TownStamp> towns; // of a world map (#264)
+    double miles = 0;                  // how wide it is, 0 when it has no scale
     int width = 0, height = 0;
     dnd::MapPreview preview;
     Texture texture;
@@ -211,6 +214,9 @@ struct State {
     int newCity = 0, newAbove = 0; // a city map, and how it's seen
     float newCityWide = 0;         // 0: as wide as is usual for its size
     int newCityUnit = 0;
+    bool checkScale = false;     // the open city map's, against its town on the world map (#264)
+    double scaleOffer = 0;       // how much wider the city would be now, 0 for no offer
+    std::string scaleWhy;        // "a city on Sagar"
     std::string newTown, newFor; // the note it's the city map of; the one to begin with
 
     std::string openRequest, toolRequest; // --show, by name
@@ -224,7 +230,7 @@ State& state();
 void refreshList(State& s);
 bool openMap(State& s, const std::string& rel);
 bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const dnd::MapScale& scale,
-               const std::string& town = "");
+               const std::string& town = "", double townFeet = 0);
 void renameMap(State& s, const std::string& rel, const std::string& to);
 void deleteMap(State& s, const Listed& map);
 void closeMap(State& s); // saves first
@@ -236,6 +242,16 @@ void exportPicture(State& s, const std::string& file);
 void setGuide(State& s, const std::string& file); // copies the picture beside the map
 void refreshOwnStamps(State& s);                  // the pictures in the vault's Stamps folder
 void addOwnStamp(State& s, const std::string& file);
+
+// How wide the world map says a town's city map is (#264), in feet; 0 while the list of maps is read.
+struct TownSize {
+    double feet = 0;
+    std::string why; // "a city on Sagar"
+};
+TownSize townSize(State& s, const std::string& town);
+void setCityScale(State& s, const dnd::MapScale& scale); // of the open city map
+void tickCityScale(State& s);
+void drawScaleOffer(State& s); // above the tool's options, when the town changed since
 
 // A city map (#263).
 inline bool isCity(const State& s) { return s.ed.map.paint.townUnit > 0; }

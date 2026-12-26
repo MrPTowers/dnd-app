@@ -23,7 +23,9 @@ issue asks for, were built under #263. This is what city maps still miss, picked
 - What was hidden from players stays hidden.
 - **Scales follow the map before it** (the user, 2026-12-26): "A city should have a scale comparable to what it has on the
   continent map. Same with a continent in the world map, etc." A district map takes its scale from the part of the city.
-  To ask before step 3: how a city gets its size from the world map, where a town's stamp is far larger than the town.
+  Decided for cities: the note's kind gives the width (village 1,500 ft, town 3,000, city 6,000, capital 10,000), and the
+  stamp next to that map's other towns changes it by up to half. Only a suggestion when the map is made. When the town
+  changes later, the city map offers to follow, in proportion, also for a typed width. The world map's miles don't count.
 
 **Looks**
 - Night, winter, autumn and rain; winter, autumn and rain at night too. Seven pictures at most, each with a tick when
@@ -56,3 +58,6 @@ issue asks for, were built under #263. This is what city maps still miss, picked
   the marker); both files are kept the same without publishing (`battlesToNote`, `KeepBattleMapsInMapFile`). A building with
   only a battle map becomes a hidden place when the map is published. Renaming a battle map follows (`FollowBattleMapRename`).
   Copies of a building don't keep it; district maps (step 3) must.
+- **2b, built:** `core/city_scale`, `townFeet` in the map file (what the world map said when the scale was set), `townSize`,
+  `tickCityScale` and `drawScaleOffer` in `map_maker_city.cpp`. A map from before notes it when it's first opened. A new city
+  map went to the world maps' folder instead of the cities' (`createMap`): fixed.

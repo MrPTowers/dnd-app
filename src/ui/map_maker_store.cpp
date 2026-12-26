@@ -60,6 +60,8 @@ Listed readListed(const std::string& rel, const std::string& file) {
         l.image = map->image;
         l.city = map->paint.townUnit > 0;
         l.town = map->town;
+        l.towns = dnd::townStamps(*map);
+        l.miles = map->scale.valid() ? map->scale.miles(map->paint.width) : 0;
         l.width = map->paint.width;
         l.height = map->paint.height;
         l.preview = std::move(map->preview);
@@ -362,18 +364,22 @@ bool openMap(State& s, const std::string& rel) {
     if (!isCity(s) && s.tool == Tool::Streets) s.tool = Tool::Paths;
     if (!isCity(s) && s.tool == Tool::Buildings) chooseTool(s, Tool::Stamps);
     s.lineKind = -1;
+    s.checkScale = isCity(s) && !e.map.town.empty();
+    s.checkedAt = -10; // the world map may have been changed just now
+    s.scaleOffer = 0;
     startPicture(e);
     return true;
 }
 
 bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const dnd::MapScale& scale,
-               const std::string& town) {
+               const std::string& town, double townFeet) {
     dnd::WorldMapFile map;
-    const std::string folder = LayoutFolder(map.paint.townUnit > 0 ? "city-map" : "map");
+    const std::string folder = LayoutFolder(paint.townUnit > 0 ? "city-map" : "map", town);
     map.name = freeName(folder, name, {dnd::kWorldMapExtension});
     map.paint = std::move(paint);
     map.scale = scale;
     map.town = town;
+    map.townFeet = townFeet;
     const std::string rel = inFolder(folder, map.name + dnd::kWorldMapExtension);
     if (!SaveOrToast(absolute(rel), dnd::serializeWorldMap(map), "the map")) return false;
     s.listDirty = true;
