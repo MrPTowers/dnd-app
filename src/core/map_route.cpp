@@ -450,8 +450,14 @@ std::string serializeMapBlock(const MapPlaces& places) {
     for (const auto& p : places.places) {
         char at[64];
         std::snprintf(at, sizeof(at), "%.1f,%.1f", p.at.x, p.at.y);
-        out += "place: " + p.name + " | " + at + (p.note.empty() ? "" : " | " + p.note) + "\n";
+        out += "place: " + p.name + " | " + at;
+        const bool more = p.number > 0 || p.hidden;
+        if (!p.note.empty() || more) out += " | " + p.note;
+        if (more)
+            out += " | " + std::string(p.number > 0 ? std::to_string(p.number) : "") + (p.hidden ? " hidden" : "");
+        out += "\n";
     }
+    if (!places.players.empty()) out += "players: " + places.players + "\n";
     if (places.hideNames) out += "names: hidden\n";
     if (places.scale.valid()) {
         char scale[48];
@@ -477,6 +483,7 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
         const std::string key = toLower(trim(line.substr(0, colon)));
         const std::string value = trim(line.substr(colon + 1));
         if (key == "map") result.map = value;
+        if (key == "players") result.players = value;
         if (key == "names") result.hideNames = toLower(value) == "hidden";
         if (key == "scale") {
             char* end = nullptr;
@@ -505,7 +512,14 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
         MapPlace place;
         place.name = trim(value.substr(0, bar1));
         place.at = {std::strtod(at.substr(0, comma).c_str(), nullptr), std::strtod(at.c_str() + comma + 1, nullptr)};
-        if (bar2 != std::string::npos) place.note = trim(value.substr(bar2 + 1));
+        if (bar2 != std::string::npos) {
+            const auto bar3 = value.find('|', bar2 + 1);
+            place.note = trim(value.substr(bar2 + 1, bar3 == std::string::npos ? std::string::npos : bar3 - bar2 - 1));
+            if (bar3 != std::string::npos) {
+                place.number = std::max(0, static_cast<int>(std::strtol(value.c_str() + bar3 + 1, nullptr, 10)));
+                place.hidden = value.find("hidden", bar3) != std::string::npos;
+            }
+        }
         if (!place.name.empty()) result.places.push_back(std::move(place));
     }
     if (result.map.empty()) return std::nullopt;
@@ -546,15 +560,98 @@ std::string setMapBlock(const std::string& markdown, const MapPlaces& places) {
     return markdown;
 }
 
+namespace {
+
+std::string placeLink(const MapPlace& p) {
+    return (p.note.empty() ? p.name : "[[" + p.note + (p.note == p.name ? "" : "|" + p.name) + "]]") +
+           (p.hidden ? std::string(" ") + kHiddenMark : "");
+}
+
+std::vector<std::string> numberedLines(const std::vector<MapPlace>& places) {
+    std::vector<const MapPlace*> all;
+    for (const auto& p : places)
+        if (p.number > 0) all.push_back(&p);
+    std::sort(all.begin(), all.end(), [](const auto* a, const auto* b) { return a->number < b->number; });
+    std::vector<std::string> out;
+    out.reserve(all.size());
+    for (const auto* p : all) out.push_back(std::to_string(p->number) + ". " + placeLink(*p));
+    return out;
+}
+
+} // namespace
+
+std::string setNumberedList(const std::string& markdown, const std::vector<MapPlace>& places) {
+    const auto fresh = numberedLines(places);
+    std::vector<std::string> lines;
+    for (std::size_t at = 0; at < markdown.size();) {
+        const std::size_t end = std::min(markdown.size(), markdown.find('\n', at));
+        lines.push_back(markdown.substr(at, end - at));
+        at = end + 1;
+    }
+    const auto listed = [](const std::string& line) {
+        const std::size_t dot = line.find_first_not_of("0123456789");
+        return dot != std::string::npos && dot > 0 && line.compare(dot, 2, ". ") == 0;
+    };
+    const std::string heading = std::string("## ") + kNumbersHeading;
+    std::size_t head = lines.size();
+    bool fence = false;
+    for (std::size_t i = 0; i < lines.size() && head == lines.size(); ++i) {
+        if (trim(lines[i]).rfind("```", 0) == 0) fence = !fence;
+        if (!fence && trim(lines[i]) == heading) head = i;
+    }
+    if (head == lines.size()) {
+        if (fresh.empty()) return markdown;
+        // Before the map's block, which belongs at the end, or else at the end.
+        const auto block = std::find_if(lines.begin(), lines.end(),
+                                        [](const std::string& l) { return trim(l).rfind("```dnd-map", 0) == 0; });
+        std::vector<std::string> more = {heading, ""};
+        more.insert(more.end(), fresh.begin(), fresh.end());
+        if (block != lines.end())
+            more.emplace_back();
+        else if (!lines.empty() && !trim(lines.back()).empty())
+            more.insert(more.begin(), "");
+        lines.insert(block, more.begin(), more.end());
+    } else {
+        std::size_t end = head + 1, first = 0;
+        std::vector<std::string> kept;
+        for (; end < lines.size() && lines[end].rfind("# ", 0) != 0 && lines[end].rfind("## ", 0) != 0 &&
+               trim(lines[end]).rfind("```", 0) != 0;
+             ++end) {
+            if (!listed(lines[end]))
+                kept.push_back(lines[end]);
+            else if (first == 0)
+                first = kept.size() + 1;
+        }
+        const bool bare = std::all_of(kept.begin(), kept.end(), [](const auto& l) { return trim(l).empty(); });
+        if (first == 0) { // there was no list: right under the heading
+            kept.insert(kept.begin(), "");
+            first = 2;
+        }
+        kept.insert(kept.begin() + static_cast<std::ptrdiff_t>(first - 1), fresh.begin(), fresh.end());
+        const std::size_t from = fresh.empty() && bare ? head : head + 1;
+        if (fresh.empty() && bare) kept.clear();
+        const auto at = lines.erase(lines.begin() + static_cast<std::ptrdiff_t>(from),
+                                    lines.begin() + static_cast<std::ptrdiff_t>(end));
+        lines.insert(at, kept.begin(), kept.end());
+    }
+    std::string out;
+    for (const auto& l : lines) out += l + "\n";
+    return out;
+}
+
 std::string mapNoteText(const MapPlaces& places) {
     Note note = Note::parse("");
     note.setList("tags", {"map", "dnd-toolbox/map"});
     std::string body = "![[" + places.map + "]]\n\n";
-    if (!places.places.empty()) {
+    if (std::any_of(places.places.begin(), places.places.end(), [](const auto& p) { return p.number == 0; })) {
         body += "## Places\n\n";
         for (const auto& p : places.places)
-            body +=
-                "- " + (p.note.empty() ? p.name : "[[" + p.note + (p.note == p.name ? "" : "|" + p.name) + "]]") + "\n";
+            if (p.number == 0) body += "- " + placeLink(p) + "\n";
+        body += "\n";
+    }
+    if (const auto numbers = numberedLines(places.places); !numbers.empty()) {
+        body += std::string("## ") + kNumbersHeading + "\n\n";
+        for (const auto& line : numbers) body += line + "\n";
         body += "\n";
     }
     body += "```dnd-map\n" + serializeMapBlock(places) + "```\n";

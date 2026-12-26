@@ -56,12 +56,16 @@ void drawMix(State& s) {
 void drawBuildingPanel(State& s) {
     const Palette& p = palette();
     ui::SectionLabel("Buildings");
-    static const char* const kBuilds[] = {"Single", "Rows", "Blocks"};
+    static const char* const kBuilds[] = {"Single", "Rows", "Blocks", "List"};
     int build = static_cast<int>(s.build);
-    if (ui::SegmentedControl("##build", kBuilds, 3, &build, ImGui::GetContentRegionAvail().x))
+    if (ui::SegmentedControl("##build", kBuilds, 4, &build, ImGui::GetContentRegionAvail().x))
         chooseBuild(s, static_cast<State::Build>(build));
     if (s.build == State::Build::Single) {
         drawSingleBuilding(s);
+        return;
+    }
+    if (s.build == State::Build::List) {
+        drawNumbers(s);
         return;
     }
     if (s.build == State::Build::Rows) {

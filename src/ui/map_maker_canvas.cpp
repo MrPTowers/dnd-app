@@ -339,6 +339,12 @@ void drawCanvas(State& s, const ImVec2& size) {
         e.pan.y += io.MouseDelta.y;
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
     }
+    if (e.goTo) { // near enough to see it well
+        e.zoom = std::clamp(std::max(e.zoom, 1 / fit), 0.5f, std::max(2.0f, 4.0f / fit));
+        e.pan = {(width / 2 - static_cast<float>(e.goTo->first)) * fit * e.zoom,
+                 (height / 2 - static_cast<float>(e.goTo->second)) * fit * e.zoom};
+        e.goTo.reset();
+    }
     const float k = fit * e.zoom;
     // Some of the map always stays in view.
     const float reachX = std::max(0.0f, (width * k + size.x) / 2 - 80),

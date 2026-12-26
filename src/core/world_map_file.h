@@ -4,6 +4,7 @@
 // published picture and note. A line of JSON, then a small preview and the painted data, both compressed.
 
 #include "core/map_labels.h"
+#include "core/map_names.h"
 #include "core/map_route.h"
 #include "core/map_stamps.h"
 #include "core/world_paint.h"
@@ -34,8 +35,9 @@ struct WorldMapFile {
     std::string name;
     MapScale scale; // invalid until it's given
     MapGuide guide;
-    std::string image, note; // vault-relative, once published
-    TerrainGrid filled;      // the travel terrain the last publish filled in, to tell it from what was painted by hand
+    std::string image, note;  // vault-relative, once published
+    std::string playersImage; // the picture without what's hidden from players (#263); "" as long as nothing is
+    TerrainGrid filled;       // the travel terrain the last publish filled in, to tell it from what was painted by hand
     MapPreview preview;
     WorldPaint paint;
     std::vector<MapStamp> stamps; // (#261)

@@ -96,9 +96,16 @@ void drawBorder(State& s, const View& v) {
 int stampAt(State& s, double x, double y, double slack) {
     const Editor& e = s.ed;
     const auto order = dnd::stampOrder(e.map.stamps);
+    for (auto it = order.rbegin(); it != order.rend(); ++it) { // a list of numbers lies over everything
+        const dnd::MapStamp& m = e.map.stamps[*it];
+        if (!dnd::isNumberList(m)) continue;
+        const auto [u, w] = dnd::toDrawing(m, x, y);
+        if (u >= 0 && w >= 0 && u <= m.wide && w <= m.tall) return static_cast<int>(*it);
+    }
     for (const double far : {0.0, slack})
         for (auto it = order.rbegin(); it != order.rend(); ++it) {
             dnd::MapStamp m = e.map.stamps[*it];
+            if (dnd::isNumberList(m)) continue;
             const dnd::StampBox box = dnd::stampBox(m);
             if (x < box.x0 - far || y < box.y0 - far || x > box.x1 + far || y > box.y1 + far) continue;
             // Buildings turned just now may have no picture yet; small ones are drawn at once.
@@ -473,6 +480,7 @@ void beginChange(Editor& e) {
 void endChange(Editor& e) {
     if (!e.changing) return;
     e.changing = false;
+    dnd::tidyNumbers(e.map.stamps, e.map.paint);
     if (e.before != e.map.stamps) {
         e.undo.stamps(std::move(e.before));
         touch(e);
@@ -541,7 +549,12 @@ void pasteStamps(State& s, double dx, double dy) {
     for (dnd::MapStamp m : s.copied) {
         m.x = std::clamp(m.x + dx, 0.0, static_cast<double>(e.map.paint.width));
         m.y = std::clamp(m.y + dy, 0.0, static_cast<double>(e.map.paint.height));
-        if (m.building()) measure(s, m); // it may come from a map that's seen another way
+        if (m.building()) {
+            measure(s, m);                  // it may come from a map that's seen another way
+            m.name.clear(), m.note.clear(); // another house, not the same one twice
+            m.showName = m.hidden = false;
+            m.number = 0;
+        }
         e.chosen.push_back(e.map.stamps.size());
         e.map.stamps.push_back(m);
     }
@@ -582,8 +595,10 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to) {
     if (a.x >= b.x || a.y >= b.y) return;
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->PushClipRect(a, b, true);
-    for (const std::size_t i : dnd::stampOrder(e.map.stamps)) {
+    const auto order = dnd::stampOrder(e.map.stamps);
+    for (const std::size_t i : order) {
         const dnd::MapStamp& m = e.map.stamps[i];
+        if (dnd::isNumberList(m)) continue;
         const dnd::StampBox box = dnd::stampBox(m);
         const ImVec2 lo = v.at(box.x0, box.y0), hi = v.at(box.x1, box.y1);
         if (hi.x < a.x || hi.y < a.y || lo.x > b.x || lo.y > b.y) continue;
@@ -591,7 +606,14 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to) {
         if (m.id == "scalebar" || !m.text.empty())
             drawLetters(s, v, dnd::stampLetters(m, e.map.paint.look, e.map.scale));
     }
+    for (const std::size_t i : order)
+        drawLetters(s, v, dnd::nameLetters(e.map.stamps[i], e.map.paint.townUnit, e.map.paint.look));
     drawLabels(s, v);
+    for (const std::size_t i : order)
+        if (const dnd::MapStamp& m = e.map.stamps[i]; dnd::isNumberList(m)) {
+            drawOne(s, v, m);
+            drawLetters(s, v, dnd::listLetters(m, e.map.stamps, e.map.paint.look));
+        }
     drawBorder(s, v);
     dl->PopClipRect();
 }

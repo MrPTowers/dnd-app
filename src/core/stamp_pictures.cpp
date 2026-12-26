@@ -47,6 +47,12 @@ StampPicture drawStamp(const StampKey& key, const std::string& folder) {
         auto p = drawLetter(key.id, key.variant, key.scale);
         return stampPicture(std::move(p.rgba), p.w, p.h, key.scale);
     }
+    if (key.id == kNumberList) {
+        if (key.variant != 0 || key.tall <= 0) return {}; // only its text
+        auto p =
+            stamps::listPanel(key.length, static_cast<float>(key.tall)).draw(static_cast<float>(key.scale), key.ink);
+        return stampPicture(std::move(p.rgba), p.w, p.h, key.scale);
+    }
     const stamps::Stamp* s = findStamp(key.id);
     if (!s) return {};
     const auto scale = static_cast<float>(key.scale);
@@ -78,7 +84,8 @@ std::string StampKey::text() const {
     for (const long long v :
          {static_cast<long long>(variant), static_cast<long long>(color), static_cast<long long>(ink),
           static_cast<long long>(scale), static_cast<long long>(std::lround(length * 10)),
-          static_cast<long long>(parts), static_cast<long long>(above), static_cast<long long>(turn)})
+          static_cast<long long>(parts), static_cast<long long>(above), static_cast<long long>(turn),
+          static_cast<long long>(tall)})
         t.append("|").append(std::to_string(v));
     return t;
 }
@@ -95,6 +102,11 @@ StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale&
     while (k.scale < 8 && k.scale < pixels * 0.95) k.scale *= 2;
     if (s.id.rfind(kLetter, 0) == 0) { // the same on every map
         k.ink = false;
+        return k;
+    }
+    if (isNumberList(s)) {
+        k.length = static_cast<float>(s.wide);
+        k.tall = static_cast<int>(std::lround(s.tall));
         return k;
     }
     k.color = s.color;
@@ -340,11 +352,19 @@ void drawOverPaint(std::vector<std::uint8_t>& rgba, int width, int height, doubl
     const auto letters = [&](std::vector<Letter> more) {
         for (Letter& l : more) laid.push_back({std::move(l.at), l.color});
     };
-    for (const std::size_t i : stampOrder(all)) {
+    const auto order = stampOrder(all);
+    for (const std::size_t i : order) {
+        if (isNumberList(all[i])) continue;
         laid.push_back({all[i], {}});
         letters(stampLetters(all[i], map.look, scale));
     }
+    for (const std::size_t i : order) letters(nameLetters(all[i], map.townUnit, map.look));
     for (const MapLabel& l : labels) letters(labelLetters(l, map.look));
+    for (const std::size_t i : order)
+        if (isNumberList(all[i])) {
+            laid.push_back({all[i], {}});
+            letters(listLetters(all[i], all, map.look));
+        }
     const auto keyOf = [&](const Laid& l) { return stampKey(l.at, map.look, map.above, scale, l.at.size * k); };
     for (const Laid& l : laid) pictures.ready(keyOf(l)); // all threads draw
     for (const Laid& l : laid) placeStamp(rgba, whole, k, l.at, *pictures.get(keyOf(l)), l.color ? &*l.color : nullptr);

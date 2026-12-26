@@ -333,6 +333,22 @@ Sheet scaleBar(float length, int parts, std::uint32_t color, int style) {
     return s;
 }
 
+Sheet listPanel(float wide, float tall) {
+    Sheet s(wide, tall, 83);
+    s.fill(square(1, 1, wide - 1, tall - 1), kPaper, false, [=](float x, float y) { // darker towards its edges
+        const float d = std::min(std::min(x, wide - x), std::min(y, tall - y));
+        return 1.03f - 0.13f * std::exp(-d / 5);
+    });
+    const auto frame = [&](float d, float width) {
+        s.line({{d, d}, {wide - d, d}, {wide - d, tall - d}, {d, tall - d}, {d, d}}, width);
+    };
+    frame(1.4f, 1.2f), frame(4, 0.5f);
+    for (const float x : {4.0f, wide - 4})
+        for (const float y : {4.0f, tall - 4})
+            s.shape({{x, y - 2}, {x + 2, y}, {x, y + 2}, {x - 2, y}}, 0x7a2e20, true, 0.5f);
+    return s;
+}
+
 Sheet mapBorder(float wide, float tall, std::uint32_t color, int style) {
     Sheet s(wide, tall, 71 + static_cast<std::uint32_t>(style));
     constexpr float kOut = 1, kIn = kBorderWide;

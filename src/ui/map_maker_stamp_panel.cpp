@@ -23,6 +23,7 @@ namespace {
 constexpr float kDegrees = 57.2957795f;
 
 std::string nameOf(const std::string& id) {
+    if (id == dnd::kNumberList) return "List of numbers";
     if (const auto* kind = dnd::findStamp(id)) return kind->name;
     std::string name = id.substr(std::min(id.size(), std::char_traits<char>::length(dnd::kOwnStamp)));
     return name.size() > 4 ? name.substr(0, name.size() - 4) : name;
@@ -270,6 +271,10 @@ void chosenOptions(State& s) {
     Editor& e = s.ed;
     const std::size_t count = e.chosen.size();
     const dnd::MapStamp first = e.map.stamps[e.chosen.front()];
+    if (count == 1 && dnd::isNumberList(first)) {
+        numberListOptions(s, e.chosen.front());
+        return;
+    }
     const auto all = [&](const auto& test) {
         return std::all_of(e.chosen.begin(), e.chosen.end(), [&](std::size_t i) { return test(e.map.stamps[i]); });
     };
@@ -280,6 +285,7 @@ void chosenOptions(State& s) {
                     : std::to_string(count) + (same ? " x " + nameOf(first.id)
                                                     : std::string(s.tool == Tool::Buildings ? " chosen" : " stamps")));
     const dnd::StampBox box = dnd::solidBox(e.map.stamps, e.chosen);
+    if (count == 1 && first.building() && isCity(s)) nameOptions(s);
     if (same && !first.own()) {
         int variant = all([&](const dnd::MapStamp& m) { return m.variant == first.variant; }) ? first.variant : -1;
         if (variantRow(s, first.id, first.color, &variant, false))

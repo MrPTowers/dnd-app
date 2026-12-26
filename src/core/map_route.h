@@ -108,26 +108,36 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
 // Named places marked on a map, kept in one note per map inside a ```dnd-map block:
 //   map: Maps/Sagar.png
 //   place: Ravenmoor | 512.0,300.0 | Ravenmoor      (name | x,y | linked note, optional)
+//   place: The Anchor | 90.0,40.0 | | 3 hidden      (its number, and that players don't see it; optional)
+//   players: Maps/Sagar (players).png                (the picture without what's hidden, optional)
 //   scale: 0.25 mi                                   (distance a pixel covers, optional)
 //   terrain-cell: 32                                 (painted terrain grid, optional)
 //   terrain: 4 ..FFFMM                               (row index, then a code per cell)
 struct MapPlace {
     std::string name;
     MapPoint at;
-    std::string note; // wiki link target ("" = none)
+    std::string note;    // wiki link target ("" = none)
+    int number = 0;      // of a building of a city map (#263), 0 for none
+    bool hidden = false; // players' pictures and handouts leave it out
 };
 struct MapPlaces {
     std::string map; // vault-relative image path
     std::vector<MapPlace> places;
     TerrainGrid terrain;
-    bool hideNames = false; // the map has names printed on it: dots only, the name on hover (#484). "names: hidden"
-    MapScale scale = {};    // of a map made in the app (#260)
+    bool hideNames = false;   // the map has names printed on it: dots only, the name on hover (#484). "names: hidden"
+    MapScale scale = {};      // of a map made in the app (#260)
+    std::string players = {}; // the picture to show to players, "" for the same (#263)
 };
 std::string serializeMapBlock(const MapPlaces& places);
 std::optional<MapPlaces> parseMapBlock(const std::string& code);
 std::optional<MapPlaces> findMapBlock(const std::string& markdown);
 // The note with its ```dnd-map block's content replaced (#448); everything else kept. Unchanged without a block.
 std::string setMapBlock(const std::string& markdown, const MapPlaces& places);
+// Its numbered buildings as a list under a heading (#263). In a note there is already, only the list's own lines
+// change; anything else written there stays.
+inline constexpr const char* kNumbersHeading = "Numbered buildings";
+std::string setNumberedList(const std::string& markdown, const std::vector<MapPlace>& places);
+inline constexpr const char* kHiddenMark = "(hidden from players)"; // ends its line; playerSafeText leaves it out
 // The map note: frontmatter (tags), the map embedded, a list of its places and the block.
 std::string mapNoteText(const MapPlaces& places);
 

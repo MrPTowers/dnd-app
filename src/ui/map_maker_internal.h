@@ -5,7 +5,8 @@
 // options, map_maker_store.cpp keeps the files. The stamps (#261): map_maker_stamps.cpp on the map,
 // map_maker_stamp_panel.cpp their list and options. The labels: map_maker_labels.cpp and map_maker_label_panel.cpp.
 // Paths and regions (#262), and the streets of city maps (#263): map_maker_paths.cpp and map_maker_path_panel.cpp.
-// Their buildings: map_maker_buildings.cpp and map_maker_building_panel.cpp.
+// Their buildings: map_maker_buildings.cpp and map_maker_building_panel.cpp; their names, numbers and the list of them:
+// map_maker_names.cpp.
 
 #include "core/stamp_pictures.h"
 #include "core/storage.h"
@@ -67,6 +68,7 @@ struct Editor {
     // The view: map pixels a screen pixel shows is 1 / (fit * zoom).
     float zoom = 1;
     ImVec2 pan{0, 0};
+    std::optional<std::pair<double, double>> goTo; // the place on the map to show next
 
     std::vector<std::pair<double, double>> outline;
     std::vector<std::size_t> outlineSteps; // how many points it had before each click or drag
@@ -176,7 +178,7 @@ struct State {
     double pathsOf = 0;              // the city scale `nextPaths` are for; 0: a world map
 
     // Buildings of a city map (#263).
-    enum class Build { Single, Rows, Blocks } build = Build::Single;
+    enum class Build { Single, Rows, Blocks, List } build = Build::Single;
     float buildSize = 1, buildTurn = 0; // 1: as large as the map's scale says; in degrees
     bool rowLine = false;               // rows along a line that's drawn for them, not a street
     bool rowBoth = false, rowLeft = false;
@@ -204,6 +206,7 @@ struct State {
     int newCityUnit = 0;
 
     std::string openRequest, toolRequest; // --show, by name
+    std::string openNote;                 // to open this frame, by its title
 };
 State& state();
 
@@ -280,6 +283,10 @@ bool buildingKeys(State& s); // true when it took this frame's Esc
 void chooseBuild(State& s, State::Build build);
 void fillNeighborhoods(State& s); // with their usual buildings, the first time
 void drawBuildingPanel(State& s); // map_maker_building_panel.cpp
+// Names and numbers of buildings (map_maker_names.cpp).
+void nameOptions(State& s);                          // of the one that's chosen
+void numberListOptions(State& s, std::size_t which); // of the list that's on the map
+void drawNumbers(State& s);                          // all of them
 // Paths and regions (map_maker_paths.cpp).
 struct DraftStyle {
     bool around = false, closes = false, straight = false; // an outline; a line that can be closed; sharp corners

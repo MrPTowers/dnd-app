@@ -103,6 +103,12 @@ nlohmann::json stampJson(const MapStamp& s) {
     if (!s.text.empty()) j["text"] = s.text;
     if (!s.font.empty()) j["font"] = s.font;
     if (s.textColor) j["textColor"] = *s.textColor;
+    if (!s.name.empty()) j["name"] = s.name;
+    if (!s.note.empty()) j["note"] = s.note;
+    if (s.showName) j["showName"] = true;
+    if (s.number > 0) j["number"] = s.number;
+    if (s.hidden) j["hidden"] = true;
+    if (s.columns > 1) j["columns"] = s.columns;
     return j;
 }
 
@@ -123,6 +129,12 @@ MapStamp readStamp(const nlohmann::json& j) {
     s.text = j.value("text", "");
     s.font = j.value("font", "");
     if (j.contains("textColor")) s.textColor = j.at("textColor").get<std::uint32_t>() & 0xffffff;
+    s.name = j.value("name", "");
+    s.note = j.value("note", "");
+    s.showName = j.value("showName", false);
+    s.number = std::max(0, j.value("number", 0));
+    s.hidden = j.value("hidden", false);
+    s.columns = std::clamp(j.value("columns", 1), 1, kMostColumns);
     return s;
 }
 
@@ -242,6 +254,7 @@ std::string serializeWorldMap(const WorldMapFile& map) {
                          {"opacity", map.guide.opacity},
                          {"visible", map.guide.visible}};
     if (!map.image.empty()) head["image"] = map.image;
+    if (!map.playersImage.empty()) head["playersImage"] = map.playersImage;
     if (!map.note.empty()) head["note"] = map.note;
     if (!map.filled.empty()) head["filled"] = gridJson(map.filled);
     if (!map.stamps.empty()) {
@@ -319,6 +332,7 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             map.guide.visible = it->value("visible", true);
         }
         map.image = head.value("image", "");
+        map.playersImage = head.value("playersImage", "");
         map.note = head.value("note", "");
         if (const auto it = head.find("filled"); it != head.end()) {
             map.filled.cell = it->value("cell", 0);
@@ -329,6 +343,7 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
                 map.stamps.push_back(readStamp(j));
                 if (map.stamps.back().building()) measureBuilding(map.stamps.back(), map.paint.above);
             }
+        tidyNumbers(map.stamps, map.paint);
         if (const auto it = head.find("labels"); it != head.end() && !headOnly)
             for (const auto& j : *it) map.labels.push_back(readLabel(j));
         if (const auto it = head.find("paths"); it != head.end() && !headOnly)

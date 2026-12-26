@@ -67,6 +67,7 @@ std::vector<Letter> labelLetters(const MapLabel& l, PaintLook look);
 // What's written on a stamp: a banner's or scroll's text, a scale bar's numbers.
 std::vector<Letter> stampLetters(const MapStamp& s, PaintLook look, const MapScale& scale);
 bool takesText(const std::string& stampId);
+Letter discLetter(double x, double y, double radius, std::uint32_t color); // a filled circle
 
 // The arc its letters lie along: both ends and the middle, for the handles.
 struct LabelLine {

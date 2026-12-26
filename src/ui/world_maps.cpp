@@ -40,11 +40,14 @@ struct MapPin {
     bool leaflet = false;
     dnd::MapPoint at; // place pixel (route window places)
     int index = -1;   // its marker in the leaflet block, or its place in the dnd-map block
+    int number = 0;   // of a building of a city map (#263)
+    bool hidden = false;
 };
 
 struct WorldMap {
     std::string rel;                     // vault-relative image
     std::string label;                   // "Atlas: Sagar.png"
+    std::string players;                 // the picture for players, when it's another one
     std::string notePath;                // note with the leaflet block or the dnd-map block
     std::string leafletNote, placesNote; // where each kind of marker is written (#448)
     dnd::LeafletMap leaflet;
@@ -59,6 +62,7 @@ struct MapsState {
     std::vector<std::string> labels;
     int choice = 0;
     bool showPins = true, showRoutes = true;
+    int marked = -1; // the numbered building chosen in the list
     float zoom = 1.0f;
     ImVec2 pan{0, 0};
     // Edit mode (#448): drag markers to move them, click one to change it, click the map to add one.
@@ -149,12 +153,15 @@ void load(MapsState& s) {
                 WorldMap& m = mapFor(places->map, note.title + ": " + fileName(places->map), note.path);
                 if (!m.placesNote.empty()) continue;
                 m.placesNote = note.path;
+                m.players = places->players;
                 for (const auto& place : places->places) {
                     MapPin pin;
                     pin.name = place.name;
                     pin.at = place.at;
                     pin.index = static_cast<int>(&place - places->places.data());
                     pin.m.link = place.note;
+                    pin.number = place.number;
+                    pin.hidden = place.hidden;
                     const dnd::VaultNote* target = place.note.empty() ? nullptr : index.resolve(place.note, note.path);
                     pin.notePath = target ? target->path : "";
                     m.pins.push_back(pin);
@@ -207,7 +214,7 @@ void saveMarkers(const WorldMap& m, const std::vector<MapPin>& pins, int imageW,
         if (places) {
             places->places.clear();
             for (const auto& pin : pins)
-                if (!pin.leaflet) places->places.push_back({pin.name, pin.at, pin.m.link});
+                if (!pin.leaflet) places->places.push_back({pin.name, pin.at, pin.m.link, pin.number, pin.hidden});
             // The app's own map note is rewritten the way the route window writes it (its Places list too); in a note
             // of yours only the block changes.
             const dnd::VaultNote* owner = index.find(m.placesNote);
@@ -305,6 +312,43 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
     ImGui::EndPopup();
 }
 
+// The numbered buildings beside a city map (#263): a click goes to one, the button opens its note. Returns the one that
+// was clicked, or -1.
+int drawNumberList(ToolContext& ctx, const MapsState& s, const WorldMap& m, const std::vector<int>& numbers) {
+    const Palette& p = palette();
+    int clicked = -1;
+    ui::SectionLabel("Buildings");
+    for (const int i : numbers) {
+        const MapPin& pin = m.pins[static_cast<std::size_t>(i)];
+        const float line = ImGui::GetFrameHeight(), gap = Px(ds::kSpace1);
+        const float room = ImGui::GetContentRegionAvail().x - (pin.notePath.empty() ? 0 : line + gap);
+        ImGui::PushID(i);
+        const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + room, at.y + line);
+        if (ImGui::InvisibleButton("##row", ImVec2(room, line))) clicked = i;
+        const bool over = ImGui::IsItemHovered() || ImGui::IsItemFocused(), on = s.marked == i;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (on || over)
+            dl->AddRectFilled(at, end, ImGui::GetColorU32(on ? p.accentMuted : p.surfaceHover), Px(ds::kRadiusSm));
+        const std::string number = std::to_string(pin.number);
+        const float wide = std::max(ImGui::CalcTextSize("99").x, ImGui::CalcTextSize(number.c_str()).x),
+                    y = at.y + (line - ImGui::GetTextLineHeight()) / 2, right = end.x - (pin.hidden ? line : gap);
+        dl->AddText(ImVec2(at.x + gap + wide - ImGui::CalcTextSize(number.c_str()).x, y), ImGui::GetColorU32(p.accent),
+                    number.c_str());
+        const bool cut = ui::DrawFittedText(dl, ImVec2(at.x + gap + wide + Px(ds::kSpace2), y), right,
+                                            ImGui::GetColorU32(p.text), pin.name.c_str());
+        if (pin.hidden)
+            ui::DrawCenteredIcon(ICON_FA_EYE_SLASH, ImVec2(right, at.y), end, ImGui::GetColorU32(p.textMuted));
+        if (over && (cut || pin.hidden))
+            ui::ShowTooltip((pin.name + (pin.hidden ? "\nHidden from players" : "")).c_str());
+        if (!pin.notePath.empty()) {
+            ImGui::SameLine(0, gap);
+            if (ui::IconButton(ICON_FA_BOOK_OPEN "##note", "Open its note")) OpenNoteInBrowser(ctx, pin.notePath);
+        }
+        ImGui::PopID();
+    }
+    return clicked;
+}
+
 } // namespace
 
 void DrawWorldMaps(ToolContext& ctx) {
@@ -331,6 +375,7 @@ void DrawWorldMaps(ToolContext& ctx) {
         s.choice = choice;
         s.zoom = 1.0f;
         s.pan = {0, 0};
+        s.marked = -1;
     }
     WorldMap& m = s.maps[static_cast<std::size_t>(s.choice)];
     const std::string absolute = vaultStore().index().absolutePath(m.rel);
@@ -339,8 +384,10 @@ void DrawWorldMaps(ToolContext& ctx) {
     if (ui::PrimaryButton(ICON_FA_ROUTE "  Plan a route")) OpenMapRoute(absolute);
     ui::Tooltip("Open this map in the route window: measure, save routes and run journeys day by day");
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_TV "  Show players"));
-    if (ui::Button(ICON_FA_TV "  Show players")) ShowHandout(absolute);
-    ui::Tooltip("Show the whole map in the Player View");
+    if (ui::Button(ICON_FA_TV "  Show players"))
+        ShowHandout(m.players.empty() ? absolute : vaultStore().index().absolutePath(m.players));
+    ui::Tooltip(m.players.empty() ? "Show the whole map in the Player View"
+                                  : "Show the players' picture in the Player View, without what you hid from them");
     ui::FlowSameLine(ImGui::GetFrameHeight());
     if (ui::IconButton(ICON_FA_BOOK_OPEN, "Open the map's note")) OpenNoteInBrowser(ctx, m.notePath);
     // Edit map (#448): markers here, the picture in your image app.
@@ -386,7 +433,17 @@ void DrawWorldMaps(ToolContext& ctx) {
 
     // Canvas: the image fitted, then pan and zoom.
     const ImVec2 origin = ImGui::GetCursorScreenPos();
-    const ImVec2 size(ImGui::GetContentRegionAvail().x, std::max(ImGui::GetContentRegionAvail().y, 240.0f));
+    std::vector<int> numbers;
+    for (std::size_t i = 0; i < m.pins.size(); ++i)
+        if (m.pins[i].number > 0) numbers.push_back(static_cast<int>(i));
+    std::sort(numbers.begin(), numbers.end(), [&](int a, int b) {
+        return m.pins[static_cast<std::size_t>(a)].number < m.pins[static_cast<std::size_t>(b)].number;
+    });
+    if (s.marked >= static_cast<int>(m.pins.size())) s.marked = -1;
+    const float all = ImGui::GetContentRegionAvail().x,
+                beside = numbers.empty() ? 0 : std::min(ImGui::GetFontSize() * 16, all * 0.4f);
+    const ImVec2 size(all - (numbers.empty() ? 0 : beside + ImGui::GetStyle().ItemSpacing.x),
+                      std::max(ImGui::GetContentRegionAvail().y, 240.0f));
     ImGui::InvisibleButton("##mapcanvas", size);
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -405,6 +462,21 @@ void DrawWorldMaps(ToolContext& ctx) {
     if (ImGui::IsItemActive() && s.drag < 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 2.0f)) {
         s.pan.x += ImGui::GetIO().MouseDelta.x;
         s.pan.y += ImGui::GetIO().MouseDelta.y;
+    }
+    if (!numbers.empty()) {
+        ImGui::SetCursorScreenPos(ImVec2(origin.x + size.x + ImGui::GetStyle().ItemSpacing.x, origin.y));
+        dl->PopClipRect();
+        ImGui::BeginChild("##numbers", ImVec2(beside, size.y), ImGuiChildFlags_Borders);
+        if (const int to = drawNumberList(ctx, s, m, numbers); to >= 0) {
+            s.marked = to;
+            s.showPins = true;
+            s.zoom = std::max(s.zoom, 3.0f);
+            const dnd::MapPoint& at = m.pins[static_cast<std::size_t>(to)].at;
+            s.pan = {(static_cast<float>(tex.width) / 2 - static_cast<float>(at.x)) * fit * s.zoom,
+                     (static_cast<float>(tex.height) / 2 - static_cast<float>(at.y)) * fit * s.zoom};
+        }
+        ImGui::EndChild();
+        dl->PushClipRect(origin, end, true);
     }
     const float k = fit * s.zoom;
     const ImVec2 imageMin(centre.x - static_cast<float>(tex.width) * k * 0.5f + s.pan.x,
@@ -442,6 +514,16 @@ void DrawWorldMaps(ToolContext& ctx) {
             const bool over = hovered && (c.x - mouse.x) * (c.x - mouse.x) + (c.y - mouse.y) * (c.y - mouse.y) <=
                                              radius * radius * 3.0f;
             if (over) hover = static_cast<int>(i);
+            if (pin.number > 0) { // its name is in the list beside the map
+                const std::string number = std::to_string(pin.number);
+                const ImVec2 wide = ImGui::CalcTextSize(number.c_str());
+                const float r = std::max(wide.x, wide.y) * 0.5f + 3, grown = over ? r * 1.15f : r;
+                dl->AddCircleFilled(c, grown, IM_COL32(242, 228, 192, 255));
+                dl->AddCircle(c, grown, IM_COL32(58, 34, 22, 255), 0, 1.5f);
+                if (s.marked == static_cast<int>(i)) dl->AddCircle(c, grown + 4, ImGui::GetColorU32(p.accent), 0, 3);
+                dl->AddText(ImVec2(c.x - wide.x / 2, c.y - wide.y / 2), IM_COL32(58, 34, 22, 255), number.c_str());
+                continue;
+            }
             const ImVec4 fill = pin.notePath.empty() ? p.textMuted : (pin.leaflet ? p.danger : p.accent);
             dl->AddCircleFilled(c, over ? radius * 1.3f : radius, ImGui::GetColorU32(fill));
             dl->AddCircle(c, over ? radius * 1.3f : radius, IM_COL32(0, 0, 0, 200), 0, 1.5f);

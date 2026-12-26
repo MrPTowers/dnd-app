@@ -138,32 +138,50 @@ bool writeNote(Editor& e) {
     const auto old = text ? dnd::findMapBlock(*text) : std::nullopt;
     dnd::MapPlaces places = old ? *old : dnd::MapPlaces{};
     places.map = e.map.image;
+    places.players = e.map.playersImage;
     if (e.map.scale.valid()) places.scale = e.map.scale;
     places.terrain = dnd::mergeTravelTerrain(places.terrain, e.map.filled, travelGrid(e.map));
     auto linked = dnd::labelPlaces(e.map.labels, e.map.stamps);
     for (auto& place : dnd::regionPlaces(e.map.paint.regions, e.map.labels)) linked.push_back(std::move(place));
-    places.places = dnd::mergeLabelPlaces(places.places, e.map.placed, linked);
-    if (!old && !e.map.labels.empty()) places.hideNames = true; // they're written on the map
-    const std::string note = old ? dnd::setMapBlock(*text, places) : dnd::mapNoteText(places);
+    // The numbered buildings are the map's alone; those with only a name and a note go with the labels' places.
+    const auto byNumber = [](const dnd::MapPlace& p) { return p.number > 0; };
+    std::vector<dnd::MapPlace> numbers = dnd::buildingPlaces(e.map.stamps);
+    const auto rest = std::stable_partition(numbers.begin(), numbers.end(), byNumber);
+    linked.insert(linked.end(), rest, numbers.end());
+    numbers.erase(rest, numbers.end());
+    auto& now = places.places;
+    now.erase(std::remove_if(now.begin(), now.end(), byNumber), now.end());
+    now = dnd::mergeLabelPlaces(now, e.map.placed, linked);
+    now.insert(now.end(), numbers.begin(), numbers.end());
+    // They're written on the map.
+    if (!old && (!e.map.labels.empty() || !numbers.empty())) places.hideNames = true;
+    const std::string note =
+        old ? dnd::setNumberedList(dnd::setMapBlock(*text, places), now) : dnd::mapNoteText(places);
     if (!SaveOrToast(index.absolutePath(e.map.note), note, "the map's note")) return false;
     e.map.placed = linked;
     return true;
 }
 
 // The finished picture, drawn and written on a thread.
-std::future<Published> writePicture(const Editor& e, const std::string& path) {
+// `players`: where the one without what's hidden from them goes, "" for none.
+std::future<Published> writePicture(const Editor& e, const std::string& path, const std::string& players = "") {
     auto map = std::make_shared<dnd::WorldMapFile>(e.map);
-    return std::async(std::launch::async, [map, pictures = state().pictures, path] {
+    return std::async(std::launch::async, [map, pictures = state().pictures, path, players] {
         Published done;
         const auto* paint = &map->paint;
-        auto pixels = dnd::drawWorldPaint(*paint, {0, 0, paint->width, paint->height});
-        dnd::drawOverPaint(pixels, paint->width, paint->height, 1, *paint, map->stamps, map->labels, map->border,
-                           map->scale, *pictures);
-        const std::string png = dnd::encodeMapPng(pixels, paint->width, paint->height);
-        if (png.empty())
-            done.error = "the picture is too large";
-        else
-            dnd::writeFileAtomic(path, png, &done.error);
+        auto bare = dnd::drawWorldPaint(*paint, {0, 0, paint->width, paint->height});
+        const auto write = [&](std::vector<std::uint8_t> pixels, const std::vector<dnd::MapStamp>& stamps,
+                               const std::string& to) {
+            dnd::drawOverPaint(pixels, paint->width, paint->height, 1, *paint, stamps, map->labels, map->border,
+                               map->scale, *pictures);
+            const std::string png = dnd::encodeMapPng(pixels, paint->width, paint->height);
+            if (png.empty())
+                done.error = "the picture is too large";
+            else
+                dnd::writeFileAtomic(to, png, &done.error);
+        };
+        if (!players.empty()) write(bare, dnd::forPlayers(map->stamps, *paint), players);
+        if (done.error.empty()) write(std::move(bare), map->stamps, path);
         return done;
     });
 }
@@ -187,7 +205,9 @@ void finishPublish(State& s) {
     e.map.filled = travelGrid(e.map);
     touch(e);
     vaultStore().refreshSoon();
-    Toast("Published " + e.map.name + ": the picture and its note are in " +
+    Toast("Published " + e.map.name +
+              (e.map.playersImage.empty() ? ": the picture and its note are in "
+                                          : ": your picture, the players' and the note are in ") +
               (s.folder.empty() ? "the vault" : s.folder),
           ToastKind::Success);
 }
@@ -373,7 +393,11 @@ void publish(State& s) {
         else if (text) // some other note stands there now
             e.map.note = inFolder(s, freeName(s, e.map.name, {".md"}) + ".md");
     }
-    e.publishing = writePicture(e, absolute(e.map.image));
+    // Once there's a picture for players it's kept up to date, also when nothing is hidden any more.
+    if (e.map.playersImage.empty() && dnd::anyHidden(e.map.stamps))
+        e.map.playersImage = e.map.image.substr(0, e.map.image.rfind('.')) + " (players).png";
+    e.publishing =
+        writePicture(e, absolute(e.map.image), e.map.playersImage.empty() ? "" : absolute(e.map.playersImage));
 }
 
 void exportPicture(State& s, const std::string& file) {

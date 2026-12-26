@@ -295,6 +295,13 @@ void drawEditor(State& s, ToolContext& ctx) {
     ImGui::BeginChild("##options", ImVec2(0, height), ImGuiChildFlags_Borders);
     drawPanel(s);
     ImGui::EndChild();
+    if (const std::string title = std::exchange(s.openNote, ""); !title.empty()) {
+        if (const auto* note = vaultStore().index().resolve(title, e.map.note)) {
+            s.full = false;
+            OpenNoteInBrowser(ctx, note->path);
+        } else
+            Toast("There's no note called " + title, ToastKind::Error);
+    }
     std::string file;
     if (s.guidePicker.done(file) && !file.empty()) setGuide(s, file);
     if (s.stampPicker.done(file) && !file.empty()) addOwnStamp(s, file);
@@ -368,6 +375,7 @@ void DrawMapMaker(ToolContext& ctx) {
                 s.stampId = s.tool == mm::Tool::Buildings ? "cityinn" : "mountain";
             if (s.toolRequest.find("+rows") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Rows);
             if (s.toolRequest.find("+blocks") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Blocks);
+            if (s.toolRequest.find("+list") != std::string::npos) mm::chooseBuild(s, mm::State::Build::List);
             if (s.toolRequest.find("+scatter") != std::string::npos) {
                 s.scatter = true;
                 s.stampMix = {"roundtree", "firtree"};

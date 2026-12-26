@@ -107,3 +107,18 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
 - **Players:** publishing writes two pictures, the DM's with everything and one without the hidden names and numbers. The
   second only if something is hidden.
 - **Clicking** in the list (editor and World page) goes to the building and marks it; a small button opens its note.
+
+## City maps in the editor, step 3: names and numbers (built, layout not approved yet)
+
+- `src/core/map_names.*` (tested): names, numbers, the list box and what players get. The box is a stamp with the id
+  `numberlist` that's drawn over everything; it grows away from the map's corner it's nearest to (`listCorner`).
+  `tidyNumbers` runs at the end of every change.
+- `src/ui/map_maker_names.cpp`: the options of the chosen building (name, note, name on the map, number, hidden) and the
+  Buildings tool's fourth tab, List. A copied building has no name, note or number.
+- Publishing: `<name> (players).png` beside the picture once something is hidden, and from then on always. In the
+  `dnd-map` block: `players:`, and a place's fourth field (`3 hidden`). The note's "Numbered buildings" list is written
+  again each time, and only its own lines (`setNumberedList`).
+- Handouts of a map's note leave out the block and lines marked "(hidden from players)" (`playerSafeText`).
+- World page, Maps: the list beside the map; Show players uses the players' picture.
+- Screenshots: `--show "worldmap:<name>:buildings+list"`.
+- Next: opening a city from the world map (by the town's note, or picked by hand), then terrain from straight above.

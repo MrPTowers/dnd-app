@@ -163,16 +163,17 @@ void fillNeighborhoods(State& s) {
 }
 
 void chooseBuild(State& s, State::Build build) {
+    const auto selects = [](State::Build b) { return b == State::Build::Single || b == State::Build::List; };
+    if (!selects(build) || !selects(s.build)) s.ed.chosen.clear();
     s.build = build;
     s.stampId.clear();
-    s.ed.chosen.clear();
     s.ed.rowPath = -1;
     letGoDraft(s.ed);
 }
 
 void buildingsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down) {
     Editor& e = s.ed;
-    if (s.build == State::Build::Single) {
+    if (s.build == State::Build::Single || s.build == State::Build::List) {
         letGoDraft(e);
         stampsWithMouse(s, v, hovered, pressed, down);
         return;
@@ -215,7 +216,7 @@ void buildingsWithMouse(State& s, const View& v, bool hovered, bool pressed, boo
 bool buildingKeys(State& s) {
     Editor& e = s.ed;
     const bool shift = ImGui::GetIO().KeyShift;
-    if (s.build == State::Build::Single) {
+    if (s.build == State::Build::Single || s.build == State::Build::List) {
         if (ImGui::IsKeyPressed(ImGuiKey_R) && !ImGui::GetIO().KeyCtrl) {
             const float by = shift ? -kTurnBy : kTurnBy;
             if (!s.stampId.empty())

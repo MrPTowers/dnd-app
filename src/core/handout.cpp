@@ -1,5 +1,6 @@
 #include "core/handout.h"
 
+#include "core/map_route.h"
 #include "core/note.h"
 #include "core/text.h"
 
@@ -136,8 +137,14 @@ std::string playerSafeText(const std::string& markdown, const std::string& title
     std::istringstream in(body);
     std::string out, line;
     int blank = 0;
-    bool first = true;
+    bool first = true, block = false;
     while (std::getline(in, line)) {
+        // A map's data and what's hidden on it (#263) aren't for players.
+        if (block || trim(line).rfind("```dnd-map", 0) == 0) {
+            block = !block || trim(line).rfind("```", 0) != 0;
+            continue;
+        }
+        if (line.find(kHiddenMark) != std::string::npos) continue;
         while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r')) line.pop_back();
         if (line.empty()) {
             if (!first && ++blank == 1) out += "\n";

@@ -39,7 +39,8 @@ bool MapStamp::operator==(const MapStamp& o) const {
     return id == o.id && variant == o.variant && x == o.x && y == o.y && size == o.size && turn == o.turn &&
            flip == o.flip && color == o.color && layer == o.layer && ownColors == o.ownColors && wide == o.wide &&
            tall == o.tall && midX == o.midX && midY == o.midY && text == o.text && font == o.font &&
-           textColor == o.textColor;
+           textColor == o.textColor && name == o.name && note == o.note && showName == o.showName &&
+           number == o.number && hidden == o.hidden && columns == o.columns;
 }
 
 const stamps::Stamp* findStamp(const std::string& id) {

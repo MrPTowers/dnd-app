@@ -4,6 +4,7 @@
 // once for every size it's needed at, and they're kept. Also what puts them on the finished picture.
 
 #include "core/map_labels.h"
+#include "core/map_names.h"
 #include "core/map_stamps.h"
 
 #include <condition_variable>
@@ -34,6 +35,7 @@ struct StampKey {
     int scale = 1;      // 1, 2, 4 or 8 pixels a unit
     float length = 0;   // of a scale bar, in units
     int parts = 0;      // of a scale bar
+    int tall = 0;       // of a list of numbers, whose width is `length`
     bool above = false; // a building seen from straight above
     int turn = 0;       // which way it faces, in steps (turnStep)
     std::string text() const;
