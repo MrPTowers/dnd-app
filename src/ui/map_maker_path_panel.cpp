@@ -1,5 +1,6 @@
 // The map maker's options for paths and regions (#262): what to draw, and the selected one's width, colors and name.
 
+#include "core/folder_layout.h"
 #include "core/text.h"
 #include "ui/application.h"
 #include "ui/map_maker_internal.h"
@@ -295,7 +296,17 @@ void drawRegion(State& s) {
 
     ui::SectionLabel("Its note");
     std::string note = g.note;
-    if (noteChoice(s, "##note", note)) change(e, [&] { g.note = note; });
+    NotePickerOptions fits;
+    fits.types = isCity(s) ? std::vector<std::string>{"district"}
+                           : std::vector<std::string>{"region", "nation", "landmass", "natural-feature"};
+    fits.name = g.name;
+    fits.in = [&s, &g] {
+        double x = 0, y = 0;
+        for (const auto& [px, py] : g.points) x += px, y += py;
+        const double n = std::max<double>(1, static_cast<double>(g.points.size()));
+        return noteAround(s, x / n, y / n, &g);
+    };
+    if (noteChoice(s, "##note", note, fits)) change(e, [&] { g.note = note; });
     ui::Tooltip("With a name and a note it becomes a place on the map when you publish it");
     s.nextRegion.strength = g.strength, s.nextRegion.reach = g.reach, s.nextRegion.onLand = g.onLand;
 
@@ -334,17 +345,34 @@ const dnd::VaultNote* noteCalled(const State& s, const std::string& name) {
         map.note.empty() ? s.ed.rel : map.note);
 }
 
-bool noteChoice(State& s, const char* id, std::string& note) {
-    if (s.noteTitles.empty() && vaultStore().ready()) {
-        for (const auto& n : vaultStore().index().notes()) s.noteTitles.push_back(n.title);
-        std::sort(s.noteTitles.begin(), s.noteTitles.end());
-        s.noteTitles.erase(std::unique(s.noteTitles.begin(), s.noteTitles.end()), s.noteTitles.end());
+// The town a city map is of, or what a place on a world map is in: the smallest region with a note around it, or else
+// the landmass, when the map has a label for just one.
+const dnd::VaultNote* noteAround(const State& s, double x, double y, const dnd::MapRegion* self) {
+    const auto& map = s.ed.map;
+    if (isCity(s)) return map.town.empty() ? nullptr : noteCalled(s, map.town);
+    const dnd::VaultNote* found = nullptr;
+    double least = 0;
+    for (const auto& g : map.paint.regions) {
+        if (&g == self || g.note.empty() || !dnd::insideRegion(g.points, x, y)) continue;
+        double twice = 0; // its area
+        for (std::size_t i = 0, last = g.points.size() - 1; i < g.points.size(); last = i++)
+            twice += g.points[last].first * g.points[i].second - g.points[i].first * g.points[last].second;
+        const dnd::VaultNote* note = noteCalled(s, g.note);
+        if (note && (!found || std::abs(twice) < least)) found = note, least = std::abs(twice);
     }
-    const auto at = std::find(s.noteTitles.begin(), s.noteTitles.end(), note);
-    int i = at == s.noteTitles.end() ? -1 : static_cast<int>(at - s.noteTitles.begin());
-    if (!ui::SearchCombo(id, s.noteTitles, &i, "No linked note", ImGui::GetContentRegionAvail().x)) return false;
-    note = i >= 0 ? s.noteTitles[static_cast<std::size_t>(i)] : "";
-    return true;
+    if (found) return found;
+    for (const auto& l : map.labels) {
+        const dnd::VaultNote* note = l.note.empty() ? nullptr : noteCalled(s, l.note);
+        if (!note || dnd::FolderLayout::typeOf(*note) != "landmass" || note == found) continue;
+        if (found) return nullptr;
+        found = note;
+    }
+    return found;
+}
+
+bool noteChoice(State& s, const char* id, std::string& note, NotePickerOptions options) {
+    options.placed = nullptr;
+    return NotePicker(id, note, note.empty() ? nullptr : noteCalled(s, note), options);
 }
 
 void drawPathPanel(State& s) {

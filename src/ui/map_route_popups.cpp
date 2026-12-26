@@ -13,6 +13,7 @@
 #include "core/user_paths.h"
 #include "ui/app_state.h"
 #include "ui/campaign_store.h"
+#include "ui/note_picker.h"
 #include "ui/shortcuts.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
@@ -44,10 +45,6 @@ void DrawPlacePopup(MapRouteState& s) {
     if (s.askPlace) {
         ImGui::OpenPopup("Map place");
         s.askPlace = false;
-        s.noteTitles.clear();
-        if (vaultStore().ready())
-            for (const auto& note : vaultStore().index().notes()) s.noteTitles.push_back(note.title);
-        std::sort(s.noteTitles.begin(), s.noteTitles.end());
     }
     if (!ImGui::BeginPopup("Map place")) return;
     ImGui::TextUnformatted(s.placeEdit >= 0 ? "Edit the place" : "Mark a place");
@@ -55,13 +52,18 @@ void DrawPlacePopup(MapRouteState& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
     const bool enter = ImGui::InputTextWithHint("##place_name", "Name (e.g. Ravenmoor)", &s.placeDraft.name,
                                                 ImGuiInputTextFlags_EnterReturnsTrue);
-    int note = -1;
-    for (std::size_t i = 0; i < s.noteTitles.size(); ++i)
-        if (s.noteTitles[i] == s.placeDraft.note) note = static_cast<int>(i);
-    if (ui::SearchCombo("##place_note", s.noteTitles, &note, "No linked note", ImGui::GetFontSize() * 16)) {
-        s.placeDraft.note = note >= 0 ? s.noteTitles[static_cast<std::size_t>(note)] : "";
-        if (dnd::trim(s.placeDraft.name).empty()) s.placeDraft.name = s.placeDraft.note;
-    }
+    NotePickerOptions fits;
+    fits.types = {"settlement", "landmark", "natural-feature", "region", "building"};
+    fits.name = s.placeDraft.name;
+    fits.width = ImGui::GetFontSize() * 16;
+    const std::string& link = s.placeDraft.note;
+    const auto id = s.places.noteIds.find(link);
+    const dnd::VaultNote* now = link.empty() || !vaultStore().ready()
+                                    ? nullptr
+                                    : vaultStore().index().follow({dnd::LinkPlace::Map, dnd::LinkKind::Note, link,
+                                                                   id == s.places.noteIds.end() ? "" : id->second});
+    if (NotePicker("##place_note", s.placeDraft.note, now, fits) && dnd::trim(s.placeDraft.name).empty())
+        s.placeDraft.name = link.substr(link.rfind('/') + 1);
     ui::Tooltip("Link the place to its note: saved routes then link to it");
     ImGui::BeginDisabled(dnd::trim(s.placeDraft.name).empty());
     if (ui::PrimaryButton("Save") || (enter && !dnd::trim(s.placeDraft.name).empty())) {

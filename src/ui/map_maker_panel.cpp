@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 
 namespace MyApp::mm {
 
@@ -172,7 +173,10 @@ void drawSettings(State& s) {
                      m.above ? "This city is seen from straight above." : "This city is seen from a corner.");
     if (isCity(s)) {
         ui::SectionLabel("Its town");
-        if (noteChoice(s, "##town", e.map.town)) touch(e);
+        NotePickerOptions fits;
+        fits.types = {"settlement"};
+        fits.name = std::filesystem::u8path(e.rel).stem().u8string();
+        if (noteChoice(s, "##town", e.map.town, fits)) touch(e);
         ui::Tooltip("Publish the map, and this note's place on a world map opens it");
     }
     ui::SectionLabel("Coastline");

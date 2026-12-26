@@ -156,7 +156,20 @@ void drawChosen(State& s) {
 
     ui::SectionLabel("Its note");
     std::string note = l.note;
-    if (noteChoice(s, "##note", note)) change([&] { l.note = note; });
+    NotePickerOptions fits;
+    if (isCity(s))
+        fits.types = {"district", "building", "landmark"};
+    else if (l.style == "city" || l.style == "town")
+        fits.types = {"settlement"};
+    else if (l.style == "sea" || l.style == "river" || l.style == "mountains")
+        fits.types = {"natural-feature", "landmark"};
+    else if (l.style == "title")
+        fits.types = {"landmass"};
+    else
+        fits.types = {"region", "nation", "landmass", "natural-feature"};
+    fits.name = l.text;
+    fits.in = [&s, &l] { return noteAround(s, l.x, l.y); };
+    if (noteChoice(s, "##note", note, fits)) change([&] { l.note = note; });
     ui::Tooltip("A label with a note becomes a place on the map when you publish it");
     if (std::string city = l.city;
         !isCity(s) && (l.style == "city" || l.style == "town") && cityChoice(s, l.note, city))

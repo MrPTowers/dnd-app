@@ -495,7 +495,6 @@ void chooseLine(State& s, int line) {
 void chooseRegion(State& s, int region) {
     chooseLine(s, -1);
     s.ed.region = region;
-    s.noteTitles.clear();
 }
 
 void deleteLine(State& s, bool whole) {

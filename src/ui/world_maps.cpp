@@ -8,6 +8,7 @@
 #include "core/storage.h"
 #include "core/text.h"
 #include "core/world_map_file.h"
+#include "ui/note_picker.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -383,38 +384,36 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         ImGui::InputTextWithHint("##name", "Ravenmoor", &s.editName);
     }
-    // A settlement from the vault (#452): the ones not on this map yet come first.
-    loadSettlements(s);
-    if (!s.settlements.empty()) {
-        std::vector<std::string> labels;
-        std::vector<const dnd::SettlementInfo*> order;
-        for (const bool placed : {false, true})
-            for (const auto& st : s.settlements) {
-                const bool onMap = std::any_of(m.pins.begin(), m.pins.end(),
-                                               [&st](const MapPin& pin) { return pin.notePath == st.path; });
-                if (onMap != placed) continue;
-                order.push_back(&st);
-                labels.push_back(st.title + (onMap ? "  (on the map)" : ""));
-            }
-        int pick = -1;
-        ImGui::TextUnformatted("Settlement");
-        if (ui::SearchCombo("##settlement", labels, &pick, "Pick one from the vault...",
-                            ImGui::GetContentRegionAvail().x) &&
-            pick >= 0) {
-            const auto* st = order[static_cast<std::size_t>(pick)];
-            s.editNote = st->title;
-            s.editName = st->title;
-        }
-    }
+    // Settlements that aren't on this map yet come first (#452).
+    std::set<std::string> placed;
+    for (const MapPin& pin : m.pins)
+        if (!pin.notePath.empty()) placed.insert(pin.notePath);
+    NotePickerOptions fits;
+    fits.types = {"settlement"};
+    if (m.town.empty()) fits.types.insert(fits.types.end(), {"landmark", "natural-feature", "region", "nation"});
+    if (!m.town.empty()) fits.types = {"building", "shop", "district", "landmark"};
+    fits.name = s.editName;
+    fits.placed = &placed;
+    fits.none = "(none)";
+    fits.missing = true;
+    fits.width = ImGui::GetFontSize() * 19;
+    if (!m.town.empty()) fits.in = [&m] { return vaultStore().index().find(m.town); };
     ImGui::TextUnformatted("Opens the note");
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    if (leaflet && ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-    ImGui::InputTextWithHint("##note", leaflet ? "Ravenmoor" : "(none)", &s.editNote);
+    const std::string before = s.editNote;
+    const auto shown = [](const std::string& link) { return link.substr(link.rfind('/') + 1); };
+    const MapPin* old = isNew ? nullptr : &m.pins[static_cast<std::size_t>(s.editPin)];
+    const auto found = [&]() -> const dnd::VaultNote* {
+        if (s.editNote.empty()) return nullptr;
+        if (old && old->m.link == s.editNote && !old->notePath.empty())
+            if (const auto* n = vaultStore().index().find(old->notePath)) return n; // its ID led there
+        return vaultStore().index().resolve(s.editNote, m.notePath);
+    };
+    if (NotePicker("##note", s.editNote, found(), fits) && !s.editNote.empty() &&
+        (dnd::trim(s.editName).empty() || s.editName == shown(before)))
+        s.editName = shown(s.editNote);
     const std::string target = dnd::trim(s.editNote);
-    const dnd::VaultNote* note = target.empty() ? nullptr : vaultStore().index().resolve(target, m.notePath);
-    if (!target.empty())
-        ui::WrapText(note ? p.textMuted : p.warning,
-                     note ? "Opens " + note->path : "No note by that name yet: the marker still links to it.");
+    const dnd::VaultNote* note = found();
+    if (note) ui::WrapText(p.textMuted, "Opens " + note->path);
     // Its city map (#263). A Leaflet marker has no room for it: the town's note keeps it.
     std::vector<std::string> cityNames, cityRels;
     int city = -1;

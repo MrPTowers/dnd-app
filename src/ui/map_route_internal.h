@@ -80,8 +80,7 @@ struct MapRouteState {
     int placeEdit = -1;               // place being edited in the popup (-1 = a new one)
     dnd::MapPlace placeDraft;
     bool askPlace = false;
-    std::vector<std::string> noteTitles; // for linking a place to a note
-    std::vector<LoadedRoute> routes;     // saved routes on the current map
+    std::vector<LoadedRoute> routes; // saved routes on the current map
     int routesGeneration = -1;
     std::string routesKey;
     std::string editing;   // note of the saved route being edited ("" = a new route)

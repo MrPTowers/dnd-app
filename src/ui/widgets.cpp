@@ -1238,8 +1238,8 @@ bool SearchCombo(const char* id, const std::vector<std::string>& items, int* ind
         ImGui::SetKeyboardFocusHere();
     }
     SearchBox("##search", query, "Search...");
-    const bool submitted =
-        ImGui::IsItemActive() && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
+    const bool submitted = (ImGui::IsItemActive() || ImGui::IsItemDeactivated()) && // Enter lets go of the field
+                           (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
     bool changed = false;
     int first = -2; // first visible entry (-1 = noneLabel)
     if (noneLabel && query.empty()) {

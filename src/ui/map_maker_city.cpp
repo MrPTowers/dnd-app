@@ -85,7 +85,10 @@ void townOptions(State& s) {
     const dnd::MapStamp& m = e.map.stamps[e.chosen.front()];
     ui::SectionLabel("Its note");
     std::string note = m.note, city = m.city;
-    if (noteChoice(s, "##townnote", note)) forEachChosen(e, [&](dnd::MapStamp& c) { c.note = note; });
+    NotePickerOptions fits;
+    fits.types = {"settlement"};
+    fits.in = [&s, &m] { return noteAround(s, m.x, m.y); };
+    if (noteChoice(s, "##townnote", note, fits)) forEachChosen(e, [&](dnd::MapStamp& c) { c.note = note; });
     ui::Tooltip("With a note it becomes a place on the map when you publish it, unless a label has the same note");
     if (cityChoice(s, note, city)) forEachChosen(e, [&](dnd::MapStamp& c) { c.city = city; });
 }

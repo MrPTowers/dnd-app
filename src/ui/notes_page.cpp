@@ -5,6 +5,7 @@
 #include "core/handout.h"
 #include "core/markdown_table.h"
 #include "core/note.h"
+#include "core/note_picker.h"
 #include "core/settlements.h"
 #include "core/statblock.h"
 #include "core/text.h"
@@ -12,6 +13,7 @@
 #include "ui/campaign_store.h"
 #include "ui/fonts.h"
 #include "ui/markdown_view.h"
+#include "ui/note_picker.h"
 #include "ui/shortcuts.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -48,7 +50,7 @@ struct NotesPageState {
     std::string tagFilter;
     // "Create note" dialog
     bool openCreate = false;
-    std::string createName, createFolder, createTemplate;
+    std::string createName, createFolder, createTemplate, createIn;
     bool folderChosen = false, templateChosen = false; // picked by hand: the other no longer follows it (#451)
     // Editing
     bool editing = false;
@@ -310,6 +312,7 @@ void DrawCreateDialog(VaultStore& store) {
         ImGui::OpenPopup("Create note");
         s.openCreate = false;
         s.folderChosen = s.templateChosen = false;
+        s.createIn.clear();
         if (s.createTemplate.empty()) s.createTemplate = dnd::templateForFolder(vault, s.createFolder);
     }
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -352,16 +355,33 @@ void DrawCreateDialog(VaultStore& store) {
         ImGui::EndCombo();
     }
     const std::string name = dnd::safeNoteName(s.createName);
-    if (const auto* t = vault.find(s.createTemplate); t && s.templateChosen && !s.folderChosen) // by the world's layout
-        if (const auto place = CurrentFolderLayout().placeForNew(dnd::FolderLayout::typeOf(*t), name))
-            s.createFolder = place->folder;
+    const auto* t = vault.find(s.createTemplate);
+    const std::string type = t ? dnd::FolderLayout::typeOf(*t) : "";
+    const auto around = dnd::typesAround(type);
+    const auto in = [&]() -> const dnd::VaultNote* {
+        return around.empty() || s.createIn.empty() ? nullptr : vault.resolve(s.createIn);
+    };
+    if (!around.empty()) { // a building's town, a town's nation
+        NotePickerOptions of;
+        of.types = around;
+        of.none = "Not known";
+        of.make = false;
+        of.width = w;
+        NotePicker("##in", s.createIn, in(), of);
+        ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::TextUnformatted("In");
+    }
+    if (t && s.templateChosen && !s.folderChosen) // by the world's layout
+        if (const auto place = CurrentFolderLayout().placeForNew(type, name, in())) s.createFolder = place->folder;
     const std::string rel = (s.createFolder.empty() ? "" : s.createFolder + "/") + name + ".md";
     const bool exists = vault.find(rel) != nullptr;
     if (exists) ImGui::TextColored(palette().warning, "A note with that name already exists there.");
     if (ui::DialogButtons("Create", !(dnd::trim(s.createName).empty() || exists))) {
         std::string text = "# " + name + "\n";
         if (!s.createTemplate.empty())
-            if (const auto tpl = vault.text(s.createTemplate)) text = dnd::applyTemplate(*tpl, name, dnd::todayDate());
+            if (const auto tpl = vault.text(s.createTemplate))
+                text = dnd::putNoteIn(vault, CurrentFolderLayout(), type,
+                                      dnd::applyTemplate(*tpl, name, dnd::todayDate()), in());
         if (CreateVaultNote(rel, text)) openPath(rel);
         ImGui::CloseCurrentPopup();
     }

@@ -63,7 +63,13 @@ void drawNewDialog(State& s) {
                                                 ImGuiInputTextFlags_EnterReturnsTrue);
     if (city) {
         ui::SectionLabel("Its town (optional)");
-        if (noteChoice(s, "##town", s.newTown) && dnd::trim(s.newName).empty()) s.newName = s.newTown;
+        NotePickerOptions fits;
+        fits.types = {"settlement"};
+        fits.name = s.newName;
+        if (NotePicker("##town", s.newTown, s.newTown.empty() ? nullptr : vaultStore().index().resolve(s.newTown),
+                       fits) &&
+            dnd::trim(s.newName).empty())
+            s.newName = s.newTown.substr(s.newTown.rfind('/') + 1);
         ui::Tooltip("This note's place on a world map then opens the city map, once it's published");
     }
     choice("Size", &s.newSize, {"Small", "Medium", "Large"});

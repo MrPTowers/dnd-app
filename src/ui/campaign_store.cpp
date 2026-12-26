@@ -392,6 +392,8 @@ std::string LayoutFolder(const std::string& kind, const std::string& at) {
     if (kind == "route") return base + "Routes";
     if (kind == "map") return base + "Maps";
     if (kind == "slab") return base + "Slabs";
+    if (const auto* type = dnd::layoutType(kind)) // nothing of its type yet
+        return base + (std::string(type->shown).find('<') == std::string::npos ? type->shown : "Places");
     return base + "Reference"; // rules, spells, conditions... saved from the Reference page
 }
 
