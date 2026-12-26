@@ -139,8 +139,8 @@ struct State {
     dnd::Ground ground = dnd::Ground::Forest;
     std::vector<dnd::Ground> recent = {dnd::Ground::Forest, dnd::Ground::Hills, dnd::Ground::Rock}; // always three
     std::string search;
-    Texture samples[2]; // a tile of every terrain, painted and in ink
-    std::future<std::vector<std::vector<std::uint8_t>>> drawing[2];
+    Texture samples[4]; // a tile of every terrain, painted and in ink, then both seen from above
+    std::future<std::vector<std::vector<std::uint8_t>>> drawing[4];
 
     // Stamps: what the next ones look like.
     std::shared_ptr<dnd::StampPictures> pictures;
@@ -342,7 +342,7 @@ void drawPanel(State& s);
 // The value stands beside the label, where the slider's grab never covers it. Ctrl+click still types one.
 bool slider(const char* label, const char* id, float* v, float lo, float hi, const char* format,
             ImGuiSliderFlags flags = 0);
-Texture sampleTexture(State& s, dnd::PaintLook look, bool wait);
+Texture sampleTexture(State& s, dnd::PaintLook look, bool above, bool wait);
 ImVec2 sampleUv(dnd::Ground ground, bool end);
 
 } // namespace MyApp::mm

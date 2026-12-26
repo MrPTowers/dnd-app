@@ -112,6 +112,14 @@ void weepingCrown(const Piece& p, Canvas& c, float x, float top, float rx, float
 
 // Small mushrooms with a soft light around them, and specks of light above.
 void glowingMushrooms(const Piece& p, Canvas& c, const Mark& k) {
+    if (p.m_.above) {
+        p.oval(c, k.x, k.y, 10 * k.size, 10 * k.size, 0xbfe0bc, 0.5f, true);
+        for (int i = 0; i < 4; ++i)
+            p.topCap(c, k.x + 11 * (Piece::rollOf(k.h, 21 + i) - 0.5f), k.y + 11 * (Piece::rollOf(k.h, 31 + i) - 0.5f),
+                     (1.9f + 1.0f * Piece::rollOf(k.h, 41 + i)) * k.size, 0xc6e2c8, k.h + static_cast<std::uint32_t>(i),
+                     0.6f, false);
+        return;
+    }
     const float s = k.size;
     p.oval(c, k.x, k.y - 1, 9.5f * s, 5.5f * s, 0xbfe0bc, 0.50f, true);
     const int count = 2 + static_cast<int>(Piece::rollOf(k.h, 20) * 2.5f);
@@ -146,6 +154,46 @@ void enchantedForestMark(const Piece& p, Canvas& c, const Mark& k) {
         grove > 0.68f ? p.leafOf(k, 0x6b6178, 0x7a6f86, 0x857a88) : p.leafOf(k, 0x4c7168, 0x5f8274, 0x748c78);
     const float way = b < 0.5f ? -1.0f : 1.0f, x = k.x, y = k.y;
     constexpr std::uint32_t kBark = 0xc3bba6;
+    if (p.m_.above) {
+        if (kind < 0.40f) { // the same crowns, each seen from over its top
+            const float r = (8.2f + 3.2f * a) * s;
+            p.crownShadow(c, x, y, r);
+            woundCrown(p, c, x, y, r, r, leaf, k.h, way);
+        } else if (kind < 0.50f && s > 0.9f) {
+            const float r = 8.4f + 1.6f * a, turn = kTurn * b;
+            p.crownShadow(c, x, y, r * 1.7f);
+            for (int i = 0; i < 3; ++i) {
+                const float out = i < 2 ? r * 0.95f : 0.0f, at = turn + 2.6f * static_cast<float>(i);
+                const float size = r * (i < 2 ? 0.78f : 1.05f);
+                woundCrown(p, c, x + std::cos(at) * out, y + std::sin(at) * out, size, size,
+                           shade(leaf, i < 2 ? 0.95 : 1.05), k.h + 1 + static_cast<std::uint32_t>(i),
+                           i == 1 ? -way : way);
+            }
+        } else if (kind < 0.80f) {
+            const float r = (8.6f + 3.0f * a) * s;
+            p.crownShadow(c, x, y, r);
+            for (int i = 0; i < 3; ++i) { // layers, the upper ones smaller
+                const float t = static_cast<float>(i) / 2, size = r * (1 - 0.32f * static_cast<float>(i));
+                p.foliage(c, x + (i & 1 ? -way : way) * r * 0.16f * (1 - t), y - r * 0.1f * t, size, size,
+                          shade(leaf, 0.92 + 0.14 * t), k.h + static_cast<std::uint32_t>(i), 0.14f);
+            }
+        } else if (kind < 0.92f) { // weeping: long leaves hanging down all around
+            const float r = (9.4f + 2.6f * a) * s;
+            p.crownShadow(c, x, y, r);
+            p.shaded(c, x - r * 1.2f, y - r * 1.2f, x + r * 1.2f, y + r * 1.2f, leaf, [&](float px, float py) {
+                const float dx = (px - x) / r, dy = (py - y) / r, d = std::sqrt(dx * dx + dy * dy) + 0.001f;
+                const float strand = noise(k.h, 20 + dx / d * 7, 20 + dy / d * 7), edge = 0.78f + 0.42f * strand;
+                const float inside = (edge - d) * r, cover = std::clamp(inside + 0.5f, 0.0f, 1.0f);
+                const float light = 1.12f - 0.30f * (dx * 0.62f + dy * 0.7f) - 0.12f * d +
+                                    0.9f * (strand - 0.5f) * ramp(0.15f, 0.5f, d);
+                return std::pair{cover, edged(light, inside)};
+            });
+        } else {
+            p.crownShadow(c, x, y, 5.2f * s);
+            p.foliage(c, x, y, (4.8f + a) * s, (4.8f + a) * s, shade(leaf, 0.98), k.h, 0.16f);
+        }
+        return;
+    }
     if (kind < 0.40f) { // a wound crown on a bowed stem
         const float rx = (8.2f + 3.2f * a) * s, ry = rx * (0.84f + 0.12f * b), h = (7.5f + 5 * b) * s;
         p.footShadow(c, x, y, rx);
@@ -310,6 +358,21 @@ DeadTree deadTreeOf(std::uint32_t h, float x, float y, float high, float thick, 
 }
 
 void gravestone(const Piece& p, Canvas& c, const Mark& k) {
+    if (p.m_.above) { // the top of the stone, and the grave before it
+        const float s = k.size, w = (3.8f + 0.7f * Piece::rollOf(k.h, 2)) * s;
+        const auto slab = [&](float y0, float y1, float half, std::uint32_t color, float light) {
+            p.shaded(c, k.x - half - 2, y0 - 2, k.x + half + 2, y1 + 2, color, [&](float px, float py) {
+                const float in = std::min(half - std::abs(px - k.x - 0.12f * (py - k.y)), std::min(py - y0, y1 - py)) +
+                                 0.7f * (noise(k.h, px / 2, py / 2) - 0.5f);
+                return std::pair{std::clamp(in + 0.5f, 0.0f, 1.0f),
+                                 edged(light + 0.25f * (noise(k.h + 1, px / 1.6f, py / 1.6f) - 0.5f), in)};
+            });
+        };
+        p.oval(c, k.x + 1.5f, k.y + 3.5f, w * 1.6f, w * 2.1f, 0x241f1b, 0.4f, true);
+        slab(k.y - 2 * s, k.y + 9 * s, w * 0.85f, 0x6a5f52, 1.0f);
+        slab(k.y - 5 * s, k.y - 2 * s, w, 0xb0afa6, 1.08f);
+        return;
+    }
     const float a = Piece::rollOf(k.h, 2), s = k.size, w = (3.5f + 0.7f * a) * s, h = (10 + 2 * a) * s;
     const float lean = (Piece::rollOf(k.h, 4) < 0.5f ? -1.0f : 1.0f) * (0.14f + 0.14f * a);
     p.footShadow(c, k.x, k.y, w * 1.4f);
@@ -339,9 +402,18 @@ void deadForestMark(const Piece& p, Canvas& c, const Mark& k) {
     const float thick = (tall ? 5.2f + b : snapped ? 4.4f + b : small ? 3.0f + 0.5f * b : 4.0f + 0.9f * b) * s;
     const bool swept = !snapped && !small && Piece::rollOf(k.h, 13) < 0.22f;
     const int boughs = snapped ? (a < 0.5f ? 1 : 2) : tall ? 5 : small ? 3 : 4;
+    const std::uint32_t wood = packed(mix(rgb(0x4d453d), rgb(0x5e564d), Piece::rollOf(k.h, 6)));
+    if (p.m_.above) {
+        if (snapped)
+            p.topStump(c, k.x, k.y, thick * 0.8f, shade(wood, 1.4), k.h);
+        else
+            p.bareCrown(c, k.x, k.y, high * 0.5f, shade(wood, 1.25), 0x231d19, k.h);
+        const float mist = mistAt(p.m_.seed, k.x, k.y) * ramp(0.75f, 0.98f, p.amountAt(k.ground, k.x, k.y));
+        if (mist > 0.05f) p.oval(c, k.x + 14 * (a - 0.5f), k.y + 14 * (b - 0.5f), 17, 13, 0xc4c8c8, 0.45f * mist, true);
+        return;
+    }
     const DeadTree tree = deadTreeOf(k.h, k.x, k.y, high, thick, boughs, snapped, swept);
     p.footShadow(c, k.x, k.y, thick * 1.8f);
-    const std::uint32_t wood = packed(mix(rgb(0x4d453d), rgb(0x5e564d), Piece::rollOf(k.h, 6)));
     for (const auto* limbs : {&tree.boughs, &tree.stem})
         for (const auto& l : *limbs) p.line(c, l.x0, l.y0, l.x1, l.y1, l.width + 1.2f, 0x231d19, 0.95f);
     for (const auto* limbs : {&tree.boughs, &tree.stem}) {
@@ -418,6 +490,12 @@ float capProfile(Cap cap, float u) {
 // A mushroom on (x, y): `rx` is half its cap, `high` where the brim is.
 void mushroom(const Piece& p, Canvas& c, float x, float y, Cap cap, float rx, float high, float lean,
               std::uint32_t color, std::uint32_t h, bool spots) {
+    if (p.m_.above)
+        return p.topCap(c, x + lean, y, rx * (cap == Cap::Bell || cap == Cap::Cone ? 1.15f : 1.0f), color, h,
+                        cap == Cap::Plate  ? 0.1f
+                        : cap == Cap::Cone ? 1.0f
+                                           : 0.5f,
+                        spots);
     const float dome = rx * (cap == Cap::Dome ? 0.92f : cap == Cap::Plate ? 0.46f : cap == Cap::Bell ? 1.35f : 1.25f);
     const float under = rx * (cap == Cap::Plate ? 0.30f : 0.24f), cx = x + lean, cy = y - high;
     const float foot = std::max(1.6f, rx * (cap == Cap::Plate ? 0.36f : 0.44f));
@@ -472,6 +550,7 @@ void giantMushroomsMark(const Piece& p, Canvas& c, const Mark& k) {
     const float way = b < 0.5f ? -1.0f : 1.0f, x = k.x, y = k.y;
     const auto little = [&](float at, float down, int salt) {
         const float u = Piece::rollOf(k.h, salt), v = Piece::rollOf(k.h, salt + 1);
+        if (p.m_.above) down *= 3; // not in a row
         mushroom(p, c, at, y + down, u < 0.6f ? Cap::Dome : Cap::Cone, (2.2f + 1.1f * u) * s, (2.6f + 3 * v) * s,
                  (v - 0.5f) * 1.6f, shade(color, 0.95 + 0.14 * v), k.h + static_cast<std::uint32_t>(salt), false);
     };
@@ -580,13 +659,30 @@ void splinters(const Piece& p, Canvas& c, const Mark& k, float x, float y, float
         const float sy = y + 9 * (Piece::rollOf(k.h, 100 + i) - 0.5f),
                     h = (2.4f + 4.0f * Piece::rollOf(k.h, 110 + i)) * k.size;
         const std::uint32_t id = hashOf(k.h, i, 9);
-        crystal(p, c, crystalOf(sx, sy, h * 0.34f, h, 2.4f * (Piece::rollOf(id, 5) - 0.5f), 0.1f, id), color, id);
+        crystal(p, c,
+                crystalOf(sx, sy, h * 0.34f, h, (p.m_.above ? kTurn : 2.4f) * (Piece::rollOf(id, 5) - 0.5f), 0.1f, id),
+                color, id);
     }
 }
 
 // The crystals of one cluster, the farther ones first: they fan out from a common foot, the outer ones shorter.
 template <typename Draw>
-void cluster(const Mark& k, float w, float h, int count, const Draw& draw) {
+void cluster(const Mark& k, float w, float h, int count, bool above, const Draw& draw) {
+    if (above) { // they lean out to all sides from the middle, where one stands up
+        const float from = Piece::rollOf(k.h, 7) * kTurn;
+        for (int i = 0; i <= count; ++i) {
+            const float r = Piece::rollOf(k.h, 40 + i),
+                        turn = from + kTurn * (static_cast<float>(i) + 0.5f * r) / static_cast<float>(count);
+            const bool middle = i == count;
+            const float x = k.x + (middle ? 0.0f : std::sin(turn) * w * 0.5f),
+                        y = k.y + (middle ? w * 0.6f : -std::cos(turn) * w * 0.5f);
+            const std::uint32_t id = hashOf(k.h, i, 5);
+            draw(crystalOf(x, y, w * (middle ? 0.9f : 0.55f + 0.25f * r), middle ? w * 2.3f : h * (0.34f + 0.26f * r),
+                           middle ? 0.3f * (r - 0.5f) : turn, 0.35f * (Piece::rollOf(id, 6) - 0.2f), id),
+                 id);
+        }
+        return;
+    }
     const float tilt = (Piece::rollOf(k.h, 7) - 0.5f) * 0.8f;
     for (int pass = 0; pass < count; ++pass) {
         // Back ones left and right, then the tall one, then short ones before it.
@@ -624,11 +720,12 @@ void crystalFieldsMark(const Piece& p, Canvas& c, const Mark& k) {
             big        ? 7
             : a < 0.5f ? 4
                        : 5,
-            [&](const Crystal& f, std::uint32_t id) {
+            p.m_.above, [&](const Crystal& f, std::uint32_t id) {
                 crystal(p, c, f, shade(color, 0.94 + 0.12 * Piece::rollOf(id, 8)), id);
             });
     // Broken rock around the foot.
     for (int i = 0; i < (big ? 4 : 2); ++i) {
+        if (p.m_.above) break;
         const float t = big ? (static_cast<float>(i) - 1.5f) * 0.9f : static_cast<float>(i) * 2.4f - 1.2f;
         const float r = (1.7f + 1.2f * Piece::rollOf(k.h, 80 + i)) * s;
         p.boulder(c, k.x + t * w, k.y + 2.4f - std::abs(t) * 0.7f, r * 1.25f, r * 0.8f, 0x626679,
@@ -646,14 +743,23 @@ void crystalFieldsInk(const Piece& p, Canvas& c, const Mark& k) {
         for (int i = 0; i < 3; ++i) {
             const float x = k.x + (static_cast<float>(i) - 1) * 6, y = k.y + 8 * (Piece::rollOf(k.h, 30 + i) - 0.5f);
             const float h = 3 + 4 * Piece::rollOf(k.h, 33 + i), lean = 3 * (Piece::rollOf(k.h, 36 + i) - 0.5f);
+            if (p.m_.above) { // lying about any way, long and pointed
+                const float turn = kTurn * Piece::rollOf(k.h, 36 + i), cs = std::cos(turn) * h * 0.8f,
+                            sn = std::sin(turn) * h * 0.8f;
+                const Point a{x - cs, y - sn}, b{x + cs, y + sn}, l{x - sn * 0.35f, y + cs * 0.35f},
+                    q{x + sn * 0.35f, y - cs * 0.35f};
+                stroke(a, l), stroke(l, b), stroke(b, q), stroke(q, a);
+                continue;
+            }
+
             stroke({x - 1.5f, y}, {x + lean, y - h});
             stroke({x + lean, y - h}, {x + 2, y + 0.4f});
         }
         return;
     }
     Mark foot = k;
-    foot.y += 7;
-    cluster(foot, (3.1f + 1.0f * a) * s, (15 + 8 * b) * s, 5, [&](const Crystal& f, std::uint32_t id) {
+    if (!p.m_.above) foot.y += 7;
+    cluster(foot, (3.1f + 1.0f * a) * s, (15 + 8 * b) * s, 5, p.m_.above, [&](const Crystal& f, std::uint32_t id) {
         const std::uint32_t paper = 0xded3c4;
         p.face(c, std::array<Point, 4>{f.neck[0], f.neck[2], f.foot[2], f.foot[0]}, paper, 1.05f, id);
         p.face(c, std::array<Point, 3>{f.neck[0], f.tip, f.neck[2]}, paper, 1.05f, id);

@@ -457,7 +457,7 @@ void measure(State& s, dnd::MapStamp& m) {
     dnd::MapStamp usual = m;
     if (const auto* kind = dnd::findStamp(m.id)) usual.color = kind->color;
     static std::map<std::string, std::pair<double, double>> known;
-    const auto key = dnd::stampKey(usual, dnd::PaintLook::Painted, false, e.map.scale, 1);
+    const auto key = dnd::stampKey(usual, dnd::PaintLook::Painted, e.map.paint.above, e.map.scale, 1);
     const std::string name = key.text();
     auto it = known.find(name);
     if (it == known.end() || m.own()) {

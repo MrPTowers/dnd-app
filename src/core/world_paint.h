@@ -124,7 +124,7 @@ std::optional<std::pair<double, double>> seaNear(const WorldPaint& map, double x
 // What shows at a place.
 Ground groundAt(const WorldPaint& map, double x, double y);
 // A small picture of a terrain by itself, for a list of them. RGBA.
-std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height);
+std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height, bool above = false);
 
 // One stroke's undo: only the blocks of data it changed are kept.
 class PaintUndo {

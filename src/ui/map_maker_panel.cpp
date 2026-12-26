@@ -53,7 +53,7 @@ constexpr int kSampleW = 120, kSampleH = 80, kSampleCols = 8,
 // Three tiles in a row, each with its name.
 void drawTiles(State& s, const std::vector<G>& grounds) {
     const Palette& p = palette();
-    const Texture samples = sampleTexture(s, s.ed.map.paint.look, IsScreenshotMode());
+    const Texture samples = sampleTexture(s, s.ed.map.paint.look, s.ed.map.paint.above, IsScreenshotMode());
     const float gap = Px(ds::kSpace2), room = ImGui::GetContentRegionAvail().x;
     const float w = std::floor((room - 2 * gap) / 3), h = std::floor(w * kSampleH / kSampleW);
     const float line = ImGui::GetFontSize() * ds::kTextCaption;
@@ -262,16 +262,16 @@ void chooseGround(State& s, dnd::Ground ground) {
     s.recent.insert(s.recent.begin(), ground);
 }
 
-Texture sampleTexture(State& s, dnd::PaintLook look, bool wait) {
-    const std::size_t n = look == dnd::PaintLook::Ink ? 1 : 0;
+Texture sampleTexture(State& s, dnd::PaintLook look, bool above, bool wait) {
+    const std::size_t n = (look == dnd::PaintLook::Ink ? 1 : 0) + (above ? 2 : 0);
     if (s.samples[n].valid()) return s.samples[n];
     auto& drawing = s.drawing[n];
     if (!drawing.valid())
-        drawing = std::async(std::launch::async, [look] {
+        drawing = std::async(std::launch::async, [look, above] {
             std::vector<std::vector<std::uint8_t>> all;
             all.reserve(dnd::kGroundCount);
             for (int g = 0; g < dnd::kGroundCount; ++g)
-                all.push_back(dnd::groundSample(static_cast<G>(g), look, kSampleW, kSampleH));
+                all.push_back(dnd::groundSample(static_cast<G>(g), look, kSampleW, kSampleH, above));
             return all;
         });
     if (!wait && drawing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return {};

@@ -536,6 +536,34 @@ public:
     void treetop(Canvas& c, const Mark& k, std::uint32_t leaf, float bushes) const;
     void inkCrown(Canvas& c, float x, float y, float r, std::uint32_t paper, std::uint32_t h) const;
     void inkConifer(Canvas& c, float x, float y, float r, std::uint32_t paper, std::uint32_t h) const;
+    // The rest of what stands on the ground (world_paint_above_things.cpp), each around its middle (x, y).
+    void topShadow(Canvas& c, float x, float y, float r, float tall, std::uint32_t color, float a) const;
+    struct Stone {
+        float flat = 0.3f;   // how much of it is a flat top, 0..1
+        float tall = 0;      // pixels its shadow falls farther
+        bool layers = false; // its sides are stepped
+        float snow = 0;      // 0..1
+        std::uint32_t shadow = 0x2a2014;
+    };
+    void topStone(Canvas& c, float x, float y, float r, std::uint32_t rock, std::uint32_t h, const Stone& of) const;
+    void topHeap(Canvas& c, float x, float y, float r, std::uint32_t color, std::uint32_t h, float straw) const;
+    void topVolcano(Canvas& c, float x, float y, float r, float mouth, std::uint32_t rock, bool hot,
+                    std::uint32_t h) const;
+    void topLava(Canvas& c, float x, float y, float turn, float width, float length, std::uint32_t h) const;
+    void topDune(Canvas& c, float x, float y, float W, std::uint32_t sand, std::uint32_t dark, std::uint32_t h) const;
+    void topTuft(Canvas& c, float x, float y, float r, std::uint32_t dark, std::uint32_t light, std::uint32_t h) const;
+    void topStump(Canvas& c, float x, float y, float r, std::uint32_t wood, std::uint32_t h) const;
+    void topCap(Canvas& c, float x, float y, float r, std::uint32_t color, std::uint32_t h, float peak,
+                bool spots) const;
+    void topShards(Canvas& c, float x, float y, float r, std::uint32_t rock, std::uint32_t h) const;
+    void topSmoke(Canvas& c, float x, float y, float length, float wide, std::uint32_t color, float a,
+                  std::uint32_t h) const;
+    void inkTuft(Canvas& c, float x, float y, float r, std::uint32_t h, float a = 0.85f) const;
+    void inkStone(Canvas& c, float x, float y, float r, float flat, std::uint32_t paper, std::uint32_t h) const;
+    void inkVolcano(Canvas& c, float x, float y, float r, float mouth, std::uint32_t paper, std::uint32_t h) const;
+    void inkPalm(Canvas& c, float x, float y, float r, std::uint32_t paper, std::uint32_t h) const;
+    void inkBare(Canvas& c, float x, float y, float r, std::uint32_t h) const;
+    void inkDune(Canvas& c, float x, float y, float W, std::uint32_t h) const;
     bool aboveInk(Canvas& c, const Mark& k) const; // false when the pen drawing is the same from there
 
     void paintedMark(Canvas& c, const Mark& k) const;

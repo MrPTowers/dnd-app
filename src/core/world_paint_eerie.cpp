@@ -177,6 +177,7 @@ void foam(const Piece& p, Canvas& c, float x, float y, float rx, float ry, bool 
 
 // Steam: puffs that swell as they rise and drift off, drawn as one pale shape, lit from the left and thinner on top.
 void steam(const Piece& p, Canvas& c, float x, float y, float height, float wide, float a, std::uint32_t h) {
+    if (p.m_.above) return p.topSmoke(c, x, y, height * 1.2f, wide, 0xd3dbd6, a * 0.8f, h);
     struct Puff {
         float x, y, r;
     };
@@ -599,6 +600,7 @@ Mouths splitVent(const Piece& p, Canvas& c, float x, float water, float W, float
 
 // A vent that doesn't reach the surface: dark rock in the water's color, a dull glow, bubbles rising from it.
 void sunkenVent(const Piece& p, Canvas& c, const Mark& k) {
+    if (p.m_.above) return boil(p, c, k.x, k.y, 9 * k.size, k.h);
     const float s = k.size * (0.9f + 0.4f * roll(k, 6)), way = roll(k, 4) < 0.5f ? -1.0f : 1.0f;
     const Frame f{k.x, k.y + 3, 0, way, s};
     const float a = roll(k, 7), b = roll(k, 8);
@@ -638,6 +640,7 @@ void penSteam(const Piece& p, Canvas& c, float x, float y, float high, std::uint
     penPath(p, c, line, kNoWater, 0.62f, false);
 }
 
+constexpr float kTurnAbove = 6.2831853f;
 // Vents above water: one of four sorts, and often a lesser cone beside it.
 void ventGroup(const Piece& p, Canvas& c, const Mark& k) {
     const bool ink = inked(p);
@@ -645,6 +648,39 @@ void ventGroup(const Piece& p, Canvas& c, const Mark& k) {
     const float s = k.size * (ink ? 0.92f : 1.08f);
     const bool ring = sort >= 0.60f && sort < 0.80f, second = roll(k, 3) < 0.65f && !ring;
     const float W = (ring ? 13 + 4 * a : 9 + 4 * a) * s, H = (ring ? 6 + 2 * b : 11 + 6 * b) * s;
+    if (p.m_.above) { // cones from over their craters: one, a few small ones, or a wide ring
+        const int count = sort < 0.32f || ring ? 1 : 3;
+        if (!ink) {
+            warmth(p, c, k.x, k.y, W * 2.1f, k.h);
+            p.oval(c, k.x, k.y, W * 1.7f, W * 1.7f, 0xcfe0d6, 0.55f, true);
+        }
+        for (int i = 0; i <= count; ++i) {
+            if (i == count && !second) break;
+            const bool lesser = i == count || count > 1;
+            const float turn =
+                kTurnAbove * (static_cast<float>(i) / static_cast<float>(count + 1) + 0.12f * roll(k, 40 + i) + a);
+            const float out = i == count  ? W * 1.45f
+                              : count > 1 ? W * 0.85f
+                                          : 0.0f,
+                        r = W * (i == count ? 0.45f
+                                 : lesser   ? 0.55f
+                                            : 1.0f);
+            const float x = k.x + std::cos(turn) * out, y = k.y + std::sin(turn) * out,
+                        mouth = r * (ring && !lesser ? 0.55f : 0.34f);
+            const std::uint32_t id = k.h + 3 * static_cast<std::uint32_t>(i);
+            if (ink)
+                p.inkVolcano(c, x, y, r, mouth, 0xcdc9ae, id);
+            else
+                p.topVolcano(c, x, y, r, mouth, 0x6e5c54, !lesser && !ring, id);
+            if (i == count) continue;
+            if (ink)
+                penSteam(p, c, x + 2, y - mouth, 11 * s, id);
+            else
+                steam(p, c, x, y, (lesser ? 12.0f : 20.0f) * s, (lesser ? 2.6f : 4.0f) * s, 0.85f, id);
+        }
+        if (ink) penWaves(p, c, k.x, k.y + W * 1.35f, W * 1.1f, k.h, 0.6f);
+        return;
+    }
     const float x2 = k.x + way * W * 1.55f, w2 = W * (ink ? 0.55f : 0.48f), deep = ring ? W * 0.36f : 0.0f;
     if (!ink) {
         warmth(p, c, k.x, water + 1, W * 2.1f, k.h);

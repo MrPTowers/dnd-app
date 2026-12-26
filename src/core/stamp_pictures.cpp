@@ -110,10 +110,8 @@ StampKey stampKey(const MapStamp& s, PaintLook look, bool above, const MapScale&
         return k;
     }
     k.color = s.color;
-    if (s.building()) {
-        k.above = above;
-        k.turn = turnStep(s.turn);
-    }
+    if (const auto* kind = findStamp(s.id); kind && kind->build) k.above = above; // drawings stay as they are
+    if (s.building()) k.turn = turnStep(s.turn);
     if (s.id == "scalebar") { // as long as round numbers make it
         k.parts = 4;
         k.length = 120;

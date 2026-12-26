@@ -391,6 +391,136 @@ bool Piece::aboveInk(Canvas& c, const Mark& k) const {
         else
             inkCrown(c, k.x, k.y, (7 + 4 * a) * s, 0xd2cc9b, k.h);
         return true;
+    case Ground::Grass: inkTuft(c, k.x, k.y, 4.2f + 1.4f * a, k.h); return true;
+    case Ground::Swamp:
+        inkTuft(c, k.x, k.y, 5 + 1.6f * a, k.h);
+        line(c, k.x - 9, k.y + 7, k.x + 8, k.y + 7, 1.2f, kInk, 0.7f);
+        line(c, k.x - 3 + a * 6, k.y + 10, k.x + 6 + a * 6, k.y + 10, 1.2f, kInk, 0.5f);
+        return true;
+    case Ground::Savanna:
+        if (b < 0.55f)
+            inkCrown(c, k.x, k.y, (6.5f + 3 * a) * s, 0xe0cf96, k.h);
+        else
+            inkTuft(c, k.x, k.y, 4.2f, k.h, 0.7f);
+        return true;
+    case Ground::Jungle:
+        if (b < 0.4f)
+            inkPalm(c, k.x, k.y, (7.5f + 2.5f * a) * s, 0xc3cc97, k.h);
+        else
+            inkCrown(c, k.x, k.y, (6.5f + 3.5f * a) * s, 0xc3cc97, k.h);
+        return true;
+    case Ground::Volcanic: inkVolcano(c, k.x, k.y, (12 + 5 * a) * s, 3.4f, 0xc4b19b, k.h); return true;
+    case Ground::Desert:
+        if (b >= 0.10f) return false;
+        inkDune(c, k.x, k.y, 9 + 5 * a, k.h);
+        return true;
+    case Ground::Badlands: inkStone(c, k.x, k.y, (10 + 6 * a) * s, 0.62f, 0xdfb68c, k.h); return true;
+    case Ground::FlowerMeadow:
+        if (a < 0.34f) {
+            inkTuft(c, k.x, k.y, 4.5f, k.h);
+            return true;
+        }
+        for (int i = 0; i < 1 + static_cast<int>(b * 2.99f); ++i) { // petals around an open middle
+            const float x = k.x + 15 * (rollOf(k.h, 20 + i) - 0.5f) * (i > 0),
+                        y = k.y + 15 * (rollOf(k.h, 30 + i) - 0.5f) * (i > 0);
+            for (const bool dark : {true, false})
+                for (int n = 0; n < 5; ++n) {
+                    const float turn = kTurn * (static_cast<float>(n) + a) / 5;
+                    oval(c, x + 2.2f * std::cos(turn), y + 2.2f * std::sin(turn), dark ? 2.5f : 1.5f,
+                         dark ? 2.5f : 1.5f, dark ? kInk : 0xe9dfb8, dark ? 0.85f : 1.0f);
+                }
+            oval(c, x, y, 0.9f, 0.9f, kInk, 1);
+        }
+        return true;
+    case Ground::Beach: {
+        const float u = rollOf(k.h, 1) < 0.5f && aloneIn(k) ? 0.2f : rollOf(k.h, 1);
+        if (u < 0.10f) {
+            inkPalm(c, k.x, k.y, (9 + 2 * a) * s, 0xe6d8b0, k.h);
+        } else if (u < 0.24f) {
+            inkDune(c, k.x, k.y, 10 + 5 * a, k.h);
+            inkTuft(c, k.x - 6, k.y - 5, 4, k.h, 0.75f);
+        } else {
+            return false;
+        }
+        return true;
+    }
+    case Ground::Mangrove:
+        for (int i = 0; i < 8; ++i) { // roots from under the crown
+            const float turn = kTurn * (static_cast<float>(i) + 0.6f * rollOf(k.h, 60 + i)) / 8, r = (7 + 3 * a) * s;
+            line(c, k.x, k.y, k.x + std::cos(turn) * r * 1.4f, k.y + std::sin(turn) * r * 1.4f, 1.1f, kInk, 0.75f);
+        }
+        inkCrown(c, k.x, k.y, (7 + 3 * a) * s, 0xc3c596, k.h);
+        return true;
+    case Ground::Steppe:
+        if (rollOf(k.h, 1) < 0.45f && !aloneIn(k)) {
+            inkTuft(c, k.x, k.y, 4.4f + a, k.h, 0.75f);
+        } else {
+            inkStone(c, k.x + 5 * s, k.y - 3 * s, 3.2f * s, 0.5f, 0xdfcfa2, k.h + 1);
+            inkStone(c, k.x, k.y, (4.5f + 2.5f * a) * s, 0.5f, 0xdfcfa2, k.h);
+        }
+        return true;
+    case Ground::EnchantedForest: {
+        const float r = (7 + 3 * a) * s, kind = rollOf(k.h, 1);
+        if (kind < 0.10f) {
+            for (int i = 0; i < 3; ++i) { // little mushrooms
+                const float x = k.x + 10 * (rollOf(k.h, 20 + i) - 0.5f), y = k.y + 10 * (rollOf(k.h, 30 + i) - 0.5f);
+                oval(c, x, y, 2.7f, 2.7f, kInk, 0.9f);
+                oval(c, x, y, 1.6f, 1.6f, 0xc6cfae, 1);
+            }
+            return true;
+        }
+        inkCrown(c, k.x, k.y, r, 0xc6cfae, k.h);
+        if (kind > 0.55f) { // a second crown over the first
+            inkCrown(c, k.x - r * 0.1f, k.y - r * 0.1f, r * 0.52f, 0xc6cfae, k.h + 1);
+            return true;
+        }
+        float ox = 0, oy = 0;
+        for (int i = 0; i <= 14; ++i) { // a curl inside it
+            const float t = static_cast<float>(i) / 14, turn = kTurn * (b + 1.1f * t), far = r * (0.62f - 0.5f * t);
+            const float x = k.x + std::cos(turn) * far, y = k.y + std::sin(turn) * far;
+            if (i) line(c, ox, oy, x, y, 1.1f, kInk, 0.65f);
+            ox = x, oy = y;
+        }
+        return true;
+    }
+    case Ground::DeadForest: {
+        if (rollOf(k.h, 1) >= 0.09f || s <= 0.85f) {
+            inkBare(c, k.x, k.y, (8 + 5 * a) * s, k.h);
+            return true;
+        }
+        const auto box = [&](float half, float y0, float y1) { // a stone, and the grave before it
+            shape(c, k.x - half, k.y + y0, k.x + half, k.y + y1, 0xd9cdb0, [](float, float) { return 1.0f; });
+            line(c, k.x - half, k.y + y0, k.x + half, k.y + y0, 1.2f, kInk, 0.9f);
+            line(c, k.x + half, k.y + y0, k.x + half, k.y + y1, 1.2f, kInk, 0.9f);
+            line(c, k.x + half, k.y + y1, k.x - half, k.y + y1, 1.2f, kInk, 0.9f);
+            line(c, k.x - half, k.y + y1, k.x - half, k.y + y0, 1.2f, kInk, 0.9f);
+        };
+        box(3.2f, -2, 9);
+        box(4.2f, -5, -2);
+        return true;
+    }
+    case Ground::GiantMushrooms: {
+        const float r = (6 + 3.4f * a) * s;
+        const auto cap = [&](float x, float y, float size) {
+            oval(c, x, y, size + 1.2f, size + 1.2f, kInk, 0.9f);
+            oval(c, x, y, size, size, 0xddcba2, 1);
+            for (int i = 0; i < 4; ++i) { // shade at its edge
+                const float turn = 0.1f + 0.42f * static_cast<float>(i);
+                line(c, x + std::cos(turn) * size * 0.92f, y + std::sin(turn) * size * 0.92f,
+                     x + std::cos(turn) * size * 0.62f, y + std::sin(turn) * size * 0.62f, 1.0f, kInk, 0.55f);
+            }
+        };
+        if (b < 0.5f) cap(k.x + r * 0.95f, k.y + r * 0.6f, 2.7f * s);
+        cap(k.x, k.y, r);
+        for (int i = 0; i < 5; ++i) { // spots
+            const float turn = kTurn * (static_cast<float>(i) + b) / 4, far = i < 4 ? r * 0.52f : 0.0f;
+            oval(c, k.x + std::cos(turn) * far, k.y + std::sin(turn) * far, r * 0.17f + 0.6f, r * 0.17f + 0.6f, kInk,
+                 0.6f);
+            oval(c, k.x + std::cos(turn) * far, k.y + std::sin(turn) * far, r * 0.17f - 0.3f, r * 0.17f - 0.3f,
+                 0xe9dcb8, 1);
+        }
+        return true;
+    }
     case Ground::SnowyForest: inkConifer(c, k.x, k.y, (6.6f + 2.4f * a) * s, 0xe6e4d6, k.h); return true;
     case Ground::AutumnForest: inkCrown(c, k.x, k.y, (7 + 4 * a) * s, 0xdfc28d, k.h); return true;
     default: return false;

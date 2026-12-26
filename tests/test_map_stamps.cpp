@@ -238,6 +238,8 @@ TEST(stamp_pictures_are_drawn_once_and_on_threads) {
     const auto key = stampKey(stamp("firtree", 0, 0), PaintLook::Painted, false, {}, 0.9);
     CHECK(key.scale == 1);
     CHECK(stampKey(stamp("firtree", 0, 0), PaintLook::Painted, false, {}, 3).scale == 4);
+    CHECK(stampKey(stamp("firtree", 0, 0), PaintLook::Painted, true, {}, 1).above);  // seen from above as the map is
+    CHECK(!stampKey(stamp("compass", 0, 0), PaintLook::Painted, true, {}, 1).above); // a drawing
     CHECK(pictures.ready(key) == nullptr);
     const auto p = pictures.get(key);
     CHECK(p && p->w > 20);

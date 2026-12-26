@@ -325,6 +325,7 @@ Rgb steppeGround(const Spot& s) {
 
 // A clump of short grass, all of it leaning with the wind.
 void steppeGrass(const Piece& p, Canvas& c, float x, float y, float r, std::uint32_t h) {
+    if (p.m_.above) return p.topTuft(c, x, y, r, 0x6c6a35, 0xc4b87a, h);
     p.oval(c, x + r * 0.3f, y, r, std::max(1.2f, r * 0.24f), 0x3f3c1c, 0.28f, true);
     const int n = 5 + static_cast<int>(h >> 11 & 3);
     for (int i = 0; i < n; ++i) {
@@ -358,6 +359,17 @@ void block(const Piece& p, Canvas& c, float x, float y, float W, float H, const 
 
 // Rock breaking through the ground: a few blocks leaning together, no two of a height, with rubble at the foot.
 void outcrop(const Piece& p, Canvas& c, float x, float y, float W, std::uint32_t h) {
+    if (p.m_.above) {
+        const std::uint32_t stone = packed(mix(rgb(0x9c9684), rgb(0xa59a82), Piece::rollOf(h, 41)));
+        for (int i = 0; i < 4; ++i) { // the biggest last, over the others
+            const float turn = 6.2831853f * (static_cast<float>(i) / 3 + 0.2f * Piece::rollOf(h, 50 + i)),
+                        out = i < 3 ? W * 0.62f : 0;
+            p.topStone(c, x + std::cos(turn) * out, y + std::sin(turn) * out,
+                       W * (i < 3 ? 0.30f + 0.2f * Piece::rollOf(h, 54 + i) : 0.58f), stone,
+                       h + static_cast<std::uint32_t>(i), {0.45f, W * 0.12f, true, 0, 0x33301a});
+        }
+        return;
+    }
     const auto r = [h](int n) { return Piece::rollOf(h, n); };
     const Rgb rock = mix(rgb(0x9c9684), rgb(0xa59a82), r(41));
     const float way = r(42) < 0.5f ? -1.0f : 1.0f;

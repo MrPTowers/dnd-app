@@ -53,6 +53,7 @@ void Piece::shaded(Canvas& c, float x0, float y0, float x1, float y1, std::uint3
 }
 
 void Piece::footShadow(Canvas& c, float x, float y, float w) const {
+    if (m_.above) return crownShadow(c, x, y, w * 0.85f);
     oval(c, x + w * 0.55f, y + 0.4f, w * 1.25f, std::max(1.8f, w * 0.38f), 0x1c2410, 0.5f, true);
 }
 
@@ -334,6 +335,17 @@ bool Piece::isConifer(const Mark& k, float stray) const {
 
 void Piece::blades(Canvas& c, float x, float y, int count, float wide, float high, float spread, std::uint32_t color,
                    float a, std::uint32_t h) const {
+    if (m_.above) { // from there their tips point to all sides
+        const float from = rollOf(h, 172) * 6.2831853f;
+        for (int i = 0; i < count; ++i) {
+            const float turn =
+                from + 6.2831853f * (static_cast<float>(i) + 0.6f * rollOf(h, 60 + i)) / static_cast<float>(count);
+            const float len = high * 0.62f * (0.6f + 0.6f * rollOf(h, 100 + i)), in = std::min(wide, high) * 0.15f;
+            line(c, x + std::cos(turn) * in, y + std::sin(turn) * in, x + std::cos(turn) * len,
+                 y + std::sin(turn) * len, 1.0f, color, a);
+        }
+        return;
+    }
     const float way = rollOf(h, 59) < 0.5f ? -1.0f : 1.0f;
     for (int i = 0; i < count; ++i) {
         const float t = (count > 1 ? 2 * static_cast<float>(i) / static_cast<float>(count - 1) - 1 : 0.0f) * way;

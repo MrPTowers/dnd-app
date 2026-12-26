@@ -264,6 +264,7 @@ Rgb rockyShoalsGround(const Spot& s) {
 
 // White water around something standing in it: a torn collar, thicker to one side, and a few bits thrown off it.
 void foamAround(const Piece& p, Canvas& c, float x, float y, float rx, float ry, std::uint32_t h) {
+    if (p.m_.above) ry = rx;
     const float wide = 0.9f + rx * 0.055f, side = kTurn * Piece::rollOf(h, 200);
     const auto band = [&](float grow, float thick, float gone, std::uint32_t salt, std::uint32_t color, float a) {
         const float bx = rx + grow + thick * 2 + 2, by = ry + (grow + thick * 2) * 0.7f + 2;
@@ -290,6 +291,15 @@ enum class Rock { Crag, Stack, Slab, Ledge, Gate };
 
 // A rock standing in the water: `W` half its width, `H` its height. Its foot is wet.
 void seaRock(const Piece& p, Canvas& c, float x, float y, float W, float H, Rock rock, std::uint32_t h) {
+    if (p.m_.above) {
+        const float r = W * (rock == Rock::Stack ? 1.3f : 1.05f);
+        const Piece::Stone of{rock == Rock::Ledge  ? 0.7f
+                              : rock == Rock::Slab ? 0.4f
+                                                   : 0.08f,
+                              H * 0.18f, false, 0, 0x10303a};
+        p.topStone(c, x, y, r * 1.12f, 0x4e5250, h, {0, 0, false, 0, 0x10303a}); // its wet foot
+        return p.topStone(c, x, y, r * 0.92f, packed(mix(rgb(0x8d877b), rgb(0x7d8080), Piece::rollOf(h, 5))), h, of);
+    }
     const auto roll = [h](int n) { return Piece::rollOf(h, n); };
     const bool steep = rock == Rock::Stack || rock == Rock::Gate;
     const float flip = roll(9) < 0.5f ? -1.0f : 1.0f;
@@ -376,12 +386,12 @@ void rockGroup(const Piece& p, Canvas& c, const Thing& t, float r) {
     const float W = r * size.x * (0.92f + 0.2f * t.roll(7)), H = std::min(35.0f, r * size.y * (0.85f + 0.35f * b));
     foamAround(p, c, t.x, t.y, r * 0.95f, r * 0.40f, t.h);
     if (rock != Rock::Gate)
-        seaRock(p, c, t.x + way * r * 0.56f, t.y - r * 0.24f, r * 0.34f, r * (0.45f + 0.4f * t.roll(3)),
-                t.roll(4) < 0.3f ? Rock::Stack : Rock::Crag, t.h + 1);
+        seaRock(p, c, t.x + way * r * 0.56f, t.y - r * (p.m_.above ? 0.5f : 0.24f), r * 0.34f,
+                r * (0.45f + 0.4f * t.roll(3)), t.roll(4) < 0.3f ? Rock::Stack : Rock::Crag, t.h + 1);
     seaRock(p, c, t.x, t.y, W, H, rock, t.h);
     if (t.roll(5) < 0.75f)
-        seaRock(p, c, t.x - way * r * 0.62f, t.y + r * 0.20f, r * 0.30f, r * (0.26f + 0.3f * t.roll(6)),
-                t.roll(4) > 0.6f ? Rock::Ledge : Rock::Slab, t.h + 2);
+        seaRock(p, c, t.x - way * r * 0.62f, t.y + r * (p.m_.above ? 0.45f : 0.20f), r * 0.30f,
+                r * (0.26f + 0.3f * t.roll(6)), t.roll(4) > 0.6f ? Rock::Ledge : Rock::Slab, t.h + 2);
 }
 
 void rockyShoalsMark(const Piece& p, Canvas& c, const Mark& k) {
@@ -407,6 +417,18 @@ void rockyShoalsMark(const Piece& p, Canvas& c, const Mark& k) {
 void rockyShoalsInk(const Piece& p, Canvas& c, const Mark& k) {
     const auto draw = [&](const Thing& t, float amount) {
         const float r = t.r * (0.7f + 0.3f * ramp(0.45f, 0.85f, amount)), way = t.roll(1) < 0.5f ? -1.0f : 1.0f;
+        if (p.m_.above) { // the rock, and lines of water around it
+            for (int ring = 0; ring < 2; ++ring)
+                for (int i = 0; i < 4; ++i) {
+                    const float from = kTurn * (static_cast<float>(i) + 0.8f * t.roll(30 + i + 4 * ring)) / 4;
+                    const float far = r * 0.8f + 3 + 3.4f * static_cast<float>(ring);
+                    stroke(p, c, ringPart(t.x, t.y, far, far, from, from + (ring ? 0.7f : 1.1f)), 1.0f, kInk,
+                           ring ? 0.4f : 0.65f);
+                }
+            p.inkStone(c, t.x, t.y, r * 0.62f, t.roll(2) < 0.3f ? 0.6f : 0.0f, 0xd3cdb0, t.h);
+            if (t.kind == 0) p.inkStone(c, t.x + way * r * 0.72f, t.y - r * 0.4f, r * 0.26f, 0, 0xd3cdb0, t.h + 1);
+            return;
+        }
         // A sharp rock: jagged outline, its right side hatched.
         const auto rock = [&](float x, float y, float W, float H, int salt) {
             const float top = (t.roll(salt) - 0.6f) * W * 0.5f;
@@ -528,6 +550,10 @@ Line cutOff(const Line& at, float x, float y, float turn, float gap) {
 
 // A flat-topped iceberg, broken off a shelf of ice: a snowy top seen from above, sheer walls.
 void tableBerg(const Piece& p, Canvas& c, float x, float y, float W, float H, std::uint32_t h) {
+    if (p.m_.above) {
+        p.oval(c, x, y, W * 1.4f, W * 1.4f, 0x86c3d2, 0.55f, true);
+        return p.topStone(c, x, y, W, 0xe2edf3, h, {0.84f, H * 0.35f, false, 0, 0x1f4a66});
+    }
     const auto roll = [h](int n) { return Piece::rollOf(h, n); };
     const float deep = W * 0.34f, corner = x + W * (0.5f * roll(1) - 0.1f), tilt = (roll(2) - 0.5f) * H * 0.35f;
     const Vec left{x - W, y - deep}, front{corner, y + deep * 0.4f}, right{x + W, y - deep * 0.7f};
@@ -548,6 +574,10 @@ void tableBerg(const Piece& p, Canvas& c, float x, float y, float W, float H, st
 
 // An iceberg: a lit left face, a blue right one, two or three broken tops, standing in the water.
 void iceberg(const Piece& p, Canvas& c, float x, float y, float W, float H, std::uint32_t h) {
+    if (p.m_.above) {
+        p.oval(c, x, y, W * 1.35f, W * 1.35f, 0x86c3d2, 0.6f, true);
+        return p.topStone(c, x, y, W * 0.95f, 0xc6deea, h, {0.12f, H * 0.3f, false, 0.25f, 0x1f4a66});
+    }
     const auto roll = [h](int n) { return Piece::rollOf(h, n); };
     const float turn = roll(1) < 0.5f ? 1.0f : -1.0f, deep = W * 0.26f;
     const Vec left{x - W, y - deep * 0.7f}, front{x + W * (roll(2) - 0.6f) * 0.4f, y + deep * 0.5f},
@@ -585,6 +615,7 @@ void iceberg(const Piece& p, Canvas& c, float x, float y, float W, float H, std:
 // One sheet of ice: its shadowy side below, its snowy top, and the ice under water around it.
 void sheet(const Piece& p, Canvas& c, const Line& top, const Thing& t, float thick) {
     if (top.size() < 3) return;
+    if (p.m_.above) thick = 0.8f; // only its shadow on the water
     const Line side = moved(top, 0, thick);
     const Box box = boxOf(side, 4);
     if (t.kind < 3)
@@ -637,6 +668,17 @@ void packIceMark(const Piece& p, Canvas& c, const Mark& k) {
             return;
         }
         sheet(p, c, top, t, thick);
+        if (t.kind == 0 && a < 0.2f && p.m_.above) {
+            const float turn = kTurn * b;
+            for (int i = 0; i < 8; ++i) {
+                const float f = (static_cast<float>(i) / 3.5f - 1) * 0.72f, off = r * 0.12f * (t.roll(80 + i) - 0.5f);
+                p.topStone(c, t.x + (std::cos(turn) * f) * r - std::sin(turn) * off,
+                           t.y + (std::sin(turn) * f) * r + std::cos(turn) * off,
+                           1.4f + 2.0f * t.roll(60 + i) * (1.1f - f * f), 0xdbe8f0, t.h + static_cast<std::uint32_t>(i),
+                           {0.3f, 0, false, 0, 0x7da4bd});
+            }
+            return;
+        }
         if (t.kind == 0 && a < 0.2f) { // a ridge of broken ice where it was pressed together
             const float turn = (b - 0.5f) * 1.5f, dx = std::cos(turn) * r * 0.72f, dy = std::sin(turn) * r * 0.5f;
             Line crest, foot, shade;
@@ -673,6 +715,12 @@ void packIceInk(const Piece& p, Canvas& c, const Mark& k) {
     const std::uint32_t salt = p.m_.seed + kFloeSalt + 5;
     const auto draw = [&](const Thing& t, float scale) {
         const float r = t.r * scale;
+        if (t.kind == 1 && t.roll(5) < 0.2f && p.m_.above) {
+            const float far = r * 0.9f + 3;
+            stroke(p, c, ringPart(t.x, t.y, far, far, 0.2f, 1.6f), 1.0f, kInk, 0.6f);
+            stroke(p, c, ringPart(t.x, t.y, far, far, 2.6f, 3.8f), 1.0f, kInk, 0.5f);
+            return p.inkStone(c, t.x, t.y, r * 0.85f, 0, 0xe9e5d2, t.h);
+        }
         if (t.kind == 1 && t.roll(5) < 0.2f) { // an iceberg
             const float W = r * 0.9f, H = r * 1.5f, x = t.x, y = t.y + r * 0.4f;
             const Line at = {{x - W, y},
@@ -699,9 +747,9 @@ void packIceInk(const Piece& p, Canvas& c, const Mark& k) {
         // Its thickness: a second line under the side toward the viewer.
         Line under;
         for (const Vec& q : at)
-            if (q.y > t.y + r * 0.2f) under.push_back({q.x, q.y + 2.8f});
+            if (!p.m_.above && q.y > t.y + r * 0.2f) under.push_back({q.x, q.y + 2.8f});
         std::sort(under.begin(), under.end(), [](const Vec& a, const Vec& b) { return a.x < b.x; });
-        stroke(p, c, under, 1.0f, kInk, 0.6f);
+        if (under.size() > 1) stroke(p, c, under, 1.0f, kInk, 0.6f);
         if (t.kind == 0 && t.roll(6) < 0.6f)
             stroke(p, c,
                    {{t.x - r * 0.4f, t.y - r * 0.1f},

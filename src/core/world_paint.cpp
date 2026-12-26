@@ -316,10 +316,11 @@ Ground groundAt(const WorldPaint& map, double x, double y) {
     return most;
 }
 
-std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height) {
+std::vector<std::uint8_t> groundSample(Ground ground, PaintLook look, int width, int height, bool above) {
     constexpr int kAround = 64; // so that no border shows
     WorldPaint m = newWorldPaint(width + 2 * kAround, height + 2 * kAround, 7);
     m.look = look;
+    m.above = above;
     if (!groundInfo(ground).sea) m.land.assign(m.land.size(), 255);
     PaintBrush b;
     b.radius = m.width + m.height;

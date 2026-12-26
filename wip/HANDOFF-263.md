@@ -136,13 +136,13 @@ window, the city's settings and a marker on the World page.
 - Town stamps of a world map can have a note now, and become places (`stampPlaces`), unless a label has the same note.
 - `src/ui/map_maker_city.cpp`; on the World page `findMap`, `cityByNote`, `drawBack`, `drawTownMenu`.
 
-## Terrain from straight above (samples shown, waiting for a yes)
+## Terrain from straight above (woods, hills and mountains approved; the rest shown, waiting for a yes)
 
-- `src/core/world_paint_above.cpp`, used only when `WorldPaint::above` is set; world maps and corner views stay the same to the pixel.
-- Drawn: forest, pine, mixed, jungle, snowy and autumn woods, hills, mountains, snowy mountains, in both looks. Shared shapes
-  (`bush`, `leafyTree`, `conifer`, `palm`, `flatTree`) turn into treetops by themselves, so savanna, farmland and others get them too.
+- `src/core/world_paint_above.cpp` (treetops, hills, mountains, `aboveInk`) and `world_paint_above_things.cpp` (stones, heaps,
+  volcanoes, dunes, tufts, caps, pen versions), used only when `WorldPaint::above` is set; world maps and corner views stay the
+  same to the pixel.
+- Each side-on shape hands over to its from-above one at its top (`if (m_.above) return ...`), so every terrain follows, in both looks.
 - Hills and mountains are drawn together by `Piece::heights`: at each place the highest one shows.
-- Still from the side: grass tufts, barns, haystacks, palms of the beach, swamp, desert, badlands, tundra, snow, ice, volcanic,
-  wasteland, flower meadow, mangrove, salt flats, steppe, enchanted, dead, mushrooms, crystals, reefs, kelp, shoals, boiling sea;
-  the terrain tool's samples (`groundSample`) and the tree and mountain stamps on such maps.
+- Nothing may reach farther than `kMarkReach` from its middle, or tiles show seams (lava did).
+- The terrain tool's samples and every stamp that is a model follow the map's view too; flat drawings (compass, monsters) don't.
 - After that the last checks of #263.
