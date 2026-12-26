@@ -45,3 +45,6 @@ issue asks for, were built under #263. This is what city maps still miss, picked
 - #536 (continents) needs the same cutting out and scaling up: keep it in `src/core`, not only for cities.
 
 ## Progress
+- **1, built:** any map whose scale is in ft or m counts as a town (`isTownScale`): `townDistance`, `walkMinutes`, `walkTime` in
+  `core/map_route`. 200/300/400 ft a minute, times what the user changed the walking speed to. Hidden there: the Terrain
+  tool, Legs, Start journey, "Use ... for travel". A saved route's note has Distance and On foot, at a normal pace.

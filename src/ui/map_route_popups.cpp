@@ -269,6 +269,14 @@ std::string formatMiles(double miles) {
     return buffer;
 }
 
+std::string formatDistance(const dnd::MapScale& scale, double pixels) {
+    return dnd::isTownScale(scale) ? dnd::townDistance(scale, pixels) : formatMiles(scale.miles(pixels));
+}
+
+std::string walkingTime(const MapRouteState& s, const dnd::MapScale& scale, double pixels) {
+    return dnd::walkTime(dnd::walkMinutes(scale.miles(pixels), s.walkPace, travelSpeeds()));
+}
+
 void DrawDistancePopup(MapRouteState& s) {
     if (s.askDistance) {
         ImGui::OpenPopup("Map distance");

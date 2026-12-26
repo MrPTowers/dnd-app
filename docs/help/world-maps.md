@@ -25,6 +25,8 @@ The mouse wheel zooms. **Ctrl+Z** undoes.
 A city map has streets, squares, walls, canals and districts, and fills blocks with buildings for you. Give a building a
 number, and it's in the list beside the map.
 
+**Plan a route** on a published city map shows feet or meters, and how long the walk takes.
+
 ## Link it to your notes
 
 Give a label, a stamp or a building *Its note*, and it becomes a place on the map. The list shows likely notes first, and

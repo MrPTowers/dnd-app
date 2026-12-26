@@ -62,6 +62,31 @@ double milesPerUnit(const std::string& unit) {
     return 1.0;
 }
 
+bool isTownScale(const MapScale& scale) { return scale.valid() && milesPerUnit(scale.unit) < 0.01; }
+
+std::string townDistance(const MapScale& scale, double pixels) {
+    const bool meters = milesPerUnit(scale.unit) > 1.0 / 2000;
+    const double d = std::max(0.0, pixels * scale.unitsPerPixel);
+    const double step = meters ? (d < 50 ? 1 : 5) : (d < 100 ? 5 : 10);
+    std::string text = std::to_string(static_cast<long long>(std::llround(d / step) * step));
+    if (text.size() > 3) text.insert(text.size() - 3, ",");
+    return text + (meters ? " m" : " ft");
+}
+
+double walkMinutes(double miles, JourneyPace pace, const TravelSpeeds& speeds) {
+    const double feet = pace == JourneyPace::Slow ? 200 : pace == JourneyPace::Fast ? 400 : 300;
+    const double changed = speeds.of(TravelMode::Foot) / TravelSpeeds{}.of(TravelMode::Foot);
+    return changed > 0 ? miles * 5280 / (feet * changed) : 0;
+}
+
+std::string walkTime(double minutes) {
+    const int whole = static_cast<int>(std::lround(minutes));
+    if (whole < 1) return "under a minute";
+    if (whole < 60) return "about " + std::to_string(whole) + " min";
+    return "about " + std::to_string(whole / 60) + " h" +
+           (whole % 60 ? " " + std::to_string(whole % 60) + " min" : std::string());
+}
+
 MapScale calibrateScale(const MapPoint& a, const MapPoint& b, double distance, const std::string& unit) {
     MapScale scale;
     scale.unit = trim(unit).empty() ? "mi" : trim(unit);
@@ -383,7 +408,8 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
         return std::string(buffer);
     };
     std::string body = "# " + route.name + "\n\n![[" + route.map + "]]\n\n";
-    const bool withLegs = route.legs.size() + 1 == route.points.size();
+    const bool town = isTownScale(scale);
+    const bool withLegs = !town && route.legs.size() + 1 == route.points.size();
     auto hours = [](double h) {
         char buffer[32];
         std::snprintf(buffer, sizeof(buffer), "%.1f", h);
@@ -392,9 +418,9 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
     if (route.points.size() >= 2) {
         body += "| Leg | From | To |";
         if (withLegs) body += " Terrain | Travel |";
-        if (scale.valid()) body += withLegs ? " Miles | Hours |" : " Miles |";
+        if (scale.valid()) body += town ? " Distance | On foot |" : withLegs ? " Miles | Hours |" : " Miles |";
         body += "\n|";
-        const int columns = 3 + (withLegs ? 2 : 0) + (scale.valid() ? (withLegs ? 2 : 1) : 0);
+        const int columns = 3 + (withLegs ? 2 : 0) + (scale.valid() ? (withLegs || town ? 2 : 1) : 0);
         for (int c = 0; c < columns; ++c) body += " --- |";
         body += "\n";
         double totalHours = 0;
@@ -404,7 +430,10 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
             if (withLegs)
                 body += std::string(" ") + terrainName(route.legs[i - 1].terrain) + " | " +
                         travelModeName(route.legs[i - 1].mode) + " |";
-            if (scale.valid()) {
+            if (town) {
+                body += " " + townDistance(scale, px) + " | " +
+                        walkTime(walkMinutes(scale.miles(px), JourneyPace::Normal, speeds)) + " |";
+            } else if (scale.valid()) {
                 body += " " + miles(px) + " |";
                 if (withLegs) {
                     const double h = legHours(scale.miles(px), route.legs[i - 1], speeds);
@@ -414,7 +443,11 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
             }
             body += "\n";
         }
-        if (scale.valid()) {
+        if (town) {
+            const double px = routePixels(route.points);
+            body += "\n**Total:** " + townDistance(scale, px) + ", " +
+                    walkTime(walkMinutes(scale.miles(px), JourneyPace::Normal, speeds)) + " on foot at a normal pace\n";
+        } else if (scale.valid()) {
             body += "\n**Total:** " + miles(routePixels(route.points)) + " miles";
             if (withLegs) body += ", " + hours(totalHours) + " hours at a normal pace";
             body += "\n";

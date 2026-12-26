@@ -138,3 +138,33 @@ TEST(map_route_set_map_block) {
           "More.\n");
     CHECK(dnd::setMapBlock("no block\n", *places) == "no block\n");
 }
+
+TEST(map_route_in_a_town) {
+    const dnd::MapScale feet{0.5, "ft"}, meters{0.2, "m"};
+    CHECK(dnd::isTownScale(feet) && dnd::isTownScale(meters));
+    CHECK(!dnd::isTownScale({0.5, "mi"}) && !dnd::isTownScale({0.5, "km"}) && !dnd::isTownScale({0, "ft"}));
+    CHECK(dnd::townDistance(feet, 1704) == "850 ft");
+    CHECK(dnd::townDistance(feet, 84) == "40 ft");
+    CHECK(dnd::townDistance(feet, 24800) == "12,400 ft");
+    CHECK(dnd::townDistance(meters, 1291) == "260 m");
+    CHECK(dnd::townDistance(meters, 62) == "12 m");
+    CHECK(std::abs(dnd::walkMinutes(900 / 5280.0) - 3) < 1e-9);
+    CHECK(std::abs(dnd::walkMinutes(900 / 5280.0, dnd::JourneyPace::Slow) - 4.5) < 1e-9);
+    CHECK(dnd::walkTime(0.3) == "under a minute");
+    CHECK(dnd::walkTime(2.8) == "about 3 min");
+    CHECK(dnd::walkTime(59.7) == "about 1 h");
+    CHECK(dnd::walkTime(70) == "about 1 h 10 min");
+
+    dnd::SavedRoute r;
+    r.name = "To the docks";
+    r.map = "Maps/Port.png";
+    r.points = {{0, 0}, {1800, 0}, {1800, 600}};
+    r.legs = {{}, {}};
+    const std::string text = dnd::routeNoteText(r, feet);
+    CHECK(text.find("| Leg | From | To | Distance | On foot |\n| --- | --- | --- | --- | --- |\n") !=
+          std::string::npos);
+    CHECK(text.find("| 1 | Start | Waypoint 2 | 900 ft | about 3 min |") != std::string::npos);
+    CHECK(text.find("**Total:** 1,200 ft, about 4 min on foot at a normal pace") != std::string::npos);
+    CHECK(text.find("iles") == std::string::npos);
+    CHECK(dnd::findRouteBlock(text)->points.size() == 3);
+}
