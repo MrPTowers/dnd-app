@@ -4,6 +4,7 @@
 #include "ui/map_maker_internal.h"
 
 #include "core/campaign.h"
+#include "core/note_links.h"
 #include "core/text.h"
 #include "ui/campaign_store.h"
 #include "ui/toast.h"
@@ -139,6 +140,8 @@ bool writeNote(Editor& e) {
     const auto text = dnd::readFile(index.absolutePath(e.map.note));
     const auto old = text ? dnd::findMapBlock(*text) : std::nullopt;
     dnd::MapPlaces places = old ? *old : dnd::MapPlaces{};
+    dnd::followNotes(index, places, e.map.note);
+    dnd::followNotes(index, e.map, e.map.note);
     places.map = e.map.image;
     places.players = e.map.playersImage;
     places.town = e.map.town;
@@ -159,10 +162,10 @@ bool writeNote(Editor& e) {
     now.erase(std::remove_if(now.begin(), now.end(), byNumber), now.end());
     now = dnd::mergeLabelPlaces(now, e.map.placed, linked);
     now.insert(now.end(), numbers.begin(), numbers.end());
+    for (const auto& [name, id] : e.map.noteIds) places.noteIds[name] = id;
     // They're written on the map.
     if (!old && (!e.map.labels.empty() || !numbers.empty())) places.hideNames = true;
-    const std::string note =
-        old ? dnd::setNumberedList(dnd::setMapBlock(*text, places), now) : dnd::mapNoteText(places);
+    const std::string note = old ? dnd::updateMapNote(*text, places) : dnd::mapNoteText(places);
     if (!SaveOrToast(index.absolutePath(e.map.note), note, "the map's note")) return false;
     e.map.placed = linked;
     return true;
@@ -279,6 +282,7 @@ bool openMap(State& s, const std::string& rel) {
     e.map = std::move(*map);
     e.map.name = fs::u8path(rel).stem().u8string();
     e.stamp = dnd::fileStamp(absolute(rel));
+    if (vaultStore().ready()) dnd::followNotes(vaultStore().index(), e.map, e.map.note.empty() ? rel : e.map.note);
     if (const double unit = e.map.paint.townUnit; unit != s.pathsOf) { // its streets are as wide as its scale says
         s.pathsOf = unit;
         for (std::size_t i = 0; i < s.nextPaths.size(); ++i) {

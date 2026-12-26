@@ -302,7 +302,7 @@ void drawEditor(State& s, ToolContext& ctx) {
     drawPanel(s);
     ImGui::EndChild();
     if (const std::string title = std::exchange(s.openNote, ""); !title.empty()) {
-        if (const auto* note = vaultStore().index().resolve(title, e.map.note)) {
+        if (const auto* note = noteCalled(s, title)) {
             s.full = false;
             OpenNoteInBrowser(ctx, note->path);
         } else
@@ -428,6 +428,8 @@ void MapMakerTick() {
 }
 
 void MapMakerSave() { mm::saveNow(mm::state()); }
+
+void MapMakerClose() { mm::closeMap(mm::state()); }
 
 bool MapMakerFills() { return mm::state().full && mm::state().ed.open(); }
 

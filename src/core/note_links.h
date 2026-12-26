@@ -5,6 +5,7 @@
 
 #include "core/link_text.h"
 #include "core/vault.h"
+#include "core/world_map_file.h"
 
 #include <map>
 #include <string>
@@ -21,6 +22,11 @@ void learnNoteIds(const VaultIndex& vault, const std::vector<std::string>& names
 // The same for one that still leads there, and for one that leads nowhere.
 std::string freshLinkName(const VaultIndex& vault, const FileLink& link, const std::string& fromPath);
 
+// A map's links to notes, made fresh: the names of notes that were renamed or moved since, and the IDs of all of them.
+// `fromPath`: the map's note, or its file. True when a name changed.
+bool followNotes(const VaultIndex& vault, WorldMapFile& map, const std::string& fromPath);
+bool followNotes(const VaultIndex& vault, MapPlaces& places, const std::string& fromPath);
+
 // What moves: old path -> new path in the vault, of notes, pictures and .worldmap files.
 using MovedFiles = std::map<std::string, std::string>;
 
@@ -31,6 +37,7 @@ struct RelinkedFiles {
     std::map<std::string, std::string> contents;
     int links = 0; // how many were changed
 };
+// Besides, the session page's pins and the revealed handouts keep their notes.
 RelinkedFiles relinkVault(const VaultIndex& vault, const MovedFiles& moved);
 
 } // namespace dnd

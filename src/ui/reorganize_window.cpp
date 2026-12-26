@@ -161,7 +161,9 @@ void ApplyPlan(ReorgState& s) {
                        "undone from this window.",
                        "Move notes", [approved] {
                            ReorgState& st = state();
+                           MapMakerClose(); // its file may change or move
                            const auto result = dnd::applyReorganization(vaultStore().index(), approved, backupRoot());
+                           if (campaigns().active()) campaigns().handouts = campaigns().campaign->loadHandouts();
                            for (const auto& e : result.errors) dnd::log::warning("Reorganize: " + e);
                            st.lastResult = summarize(result, false);
                            Toast(st.lastResult, result.errors.empty() ? ToastKind::Success : ToastKind::Warning);
@@ -326,7 +328,10 @@ void DrawHistory(ReorgState& s) {
                                    "since are moved back but keep their edits.",
                                    "Undo", [dir] {
                                        ReorgState& st = state();
+                                       MapMakerClose();
                                        const auto result = dnd::undoReorganization(settings().vaultPath, dir);
+                                       if (campaigns().active())
+                                           campaigns().handouts = campaigns().campaign->loadHandouts();
                                        for (const auto& e : result.errors) dnd::log::warning("Reorganize undo: " + e);
                                        st.lastResult = summarize(result, true);
                                        Toast(st.lastResult,

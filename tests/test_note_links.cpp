@@ -1,11 +1,14 @@
 #include "test_framework.h"
 
+#include "core/handout.h"
 #include "core/link_text.h"
 #include "core/map_route.h"
 #include "core/note_links.h"
 #include "core/reorganize.h"
 #include "core/rng.h"
+#include "core/session_prep.h"
 #include "core/storage.h"
+#include "core/vault_health.h"
 #include "core/world_map_file.h"
 
 #include <filesystem>
@@ -247,4 +250,81 @@ TEST(markdown_links_moved) {
     // The moved note's own links.
     out = dnd::moveMarkdownLinks("[port](../W/Places/Port%20Town.md)", "Unsorted/Sailor.md", "W/NPCs/Sailor.md", moved);
     CHECK(out == "[port](../Places/Port%20Town.md)");
+}
+
+TEST(map_note_updated_in_place) {
+    dnd::MapPlaces places;
+    places.map = "A.png";
+    places.places = {{"Port", {1, 2}, "Port"}, {"The mill", {3, 4}, ""}, {"Inn", {5, 6}, "Inn", 1}};
+    std::string text = dnd::mapNoteText(places);
+    CHECK(dnd::updateMapNote(text, places) == text);
+    // With an ID, words of the user's, and Port renamed to Haven in Obsidian, which changes the list and not the block.
+    text = dnd::withNoteId(text, "amap1111").value_or("");
+    const auto swap = [&](const std::string& from, const std::string& to) {
+        text.replace(text.find(from), from.size(), to);
+    };
+    swap("- [[Port]]\n", "My words.\n- [[Port]]\n- [[Bo]] lives here\n");
+    swap("## Numbered", "## My heading\n\nMore.\n\n## Numbered");
+    places.places[0].note = "Haven";
+    places.places[1].hidden = true;
+    places.places.push_back({"Elm", {7, 8}, "Elm"});
+    const std::string out = dnd::updateMapNote(text, places);
+    CHECK(has(out, "dnd-id: amap1111\n") && has(out, "## My heading\n\nMore.\n"));
+    CHECK(has(out, "My words.\n- [[Haven|Port]]\n- The mill (hidden from players)\n- [[Elm]]\n- [[Bo]] lives here\n"));
+    CHECK(has(out, "1. [[Inn]]\n") && !has(out, "[[Port]]") && has(out, "place: Port | 1.0,2.0 | Haven\n"));
+    CHECK(dnd::updateMapNote(out, places) == out);
+    // In a note of the user's own, only the block.
+    const std::string own = "# Mine\n```dnd-map\nmap: A.png\n```\nend\n";
+    dnd::MapPlaces one;
+    one.map = "A.png";
+    one.places = {{"Port", {1, 2}, "Port"}};
+    CHECK(dnd::updateMapNote(own, one) == "# Mine\n```dnd-map\nmap: A.png\nplace: Port | 1.0,2.0 | Port\n```\nend\n");
+    CHECK(dnd::updateMapNote("no map", one) == "no map");
+}
+
+TEST(maps_follow_notes) {
+    const fs::path root = makeVault("test_note_links_maps");
+    fs::rename(root / "W/Places/Port Ash.md", root / "W/Places/Haven.md");
+    dnd::VaultIndex vault;
+    CHECK(vault.open(root.string()));
+    auto map = smallMap();
+    CHECK(dnd::followNotes(vault, map, map.note));
+    CHECK(map.labels[0].note == "Haven" && map.placed[0].note == "Haven" && map.labels[0].text == "Port Ash");
+    CHECK(map.noteIds.at("Haven") == "aport111" && map.noteIds.at("Port Ash") == "aport111"); // for undoing
+    CHECK(map.noteIds.at("W/Places/North") == "anorth11");
+    CHECK(!dnd::followNotes(vault, map, map.note));
+    auto places = *dnd::findMapBlock(vault.text("W/Maps/Coast.md").value_or(""));
+    CHECK(dnd::followNotes(vault, places, "W/Maps/Coast.md") && places.places[0].note == "Haven");
+    fs::remove_all(root);
+}
+
+TEST(relink_pins_and_handouts) {
+    const fs::path root = makeVault("test_note_links_pins");
+    const fs::path data = root / "W/Campaigns/C/DnD Toolbox";
+    write(data / "Campaign.md", "---\nsession-pins: note:W/Places/North.md;ref:x|PHB;note:W/Places/Inn.md\n---\n");
+    dnd::Handout h;
+    h.id = "aaaaaaaaaa", h.title = "North", h.note = "W/Places/North.md";
+    write(data / "Handouts.json", dnd::handoutsToJson({h}));
+    dnd::VaultIndex vault;
+    CHECK(vault.open(root.string()));
+    const auto out = dnd::relinkVault(vault, {{"W/Places/North.md", "W/Lands/North.md"}});
+    CHECK(has(out.contents.at("W/Campaigns/C/DnD Toolbox/Campaign.md"),
+              "note:W/Lands/North.md;ref:x|PHB;note:W/Places/Inn.md"));
+    const auto list = dnd::handoutsFromJson(out.contents.at("W/Campaigns/C/DnD Toolbox/Handouts.json"));
+    CHECK(list.size() == 1 && list[0].note == "W/Lands/North.md");
+    fs::remove_all(root);
+}
+
+TEST(health_sees_places_on_maps) {
+    const fs::path root = makeVault("test_note_links_health");
+    fs::remove(root / "Other/Inn.md");
+    fs::remove(root / "W/Places/Inn.md");
+    dnd::VaultIndex vault;
+    CHECK(vault.open(root.string()));
+    bool found = false;
+    for (const auto& i : dnd::checkVaultHealth(vault))
+        if (i.kind == dnd::HealthKind::BrokenLink && i.path == "W/Maps/Coast.md")
+            found = i.missing == std::vector<std::string>{"W/Places/Inn"};
+    CHECK(found);
+    fs::remove_all(root);
 }

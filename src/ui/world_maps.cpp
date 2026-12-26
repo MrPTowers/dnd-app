@@ -3,6 +3,7 @@
 // top, and buttons to plan a route or a journey on the map or show it to the players.
 
 #include "core/map_route.h"
+#include "core/note_links.h"
 #include "core/settlements.h"
 #include "core/storage.h"
 #include "core/text.h"
@@ -149,6 +150,12 @@ int cityByNote(const std::vector<WorldMap>& maps, const std::string& notePath, c
     return cityNaming(maps, notePath, self);
 }
 
+const dnd::VaultNote* noteOf(const dnd::MapPlaces& places, const std::string& name, const std::string& from) {
+    const auto id = places.noteIds.find(name);
+    return vaultStore().index().follow(
+        {dnd::LinkPlace::Map, dnd::LinkKind::Note, name, id == places.noteIds.end() ? "" : id->second}, from);
+}
+
 void load(MapsState& s) {
     const dnd::VaultIndex& index = vaultStore().index();
     if (s.generation == WorldViewGeneration()) return;
@@ -194,12 +201,13 @@ void load(MapsState& s) {
                 }
             }
         if (text->find("dnd-map") != std::string::npos)
-            if (const auto places = dnd::findMapBlock(*text)) {
+            if (auto places = dnd::findMapBlock(*text)) {
+                dnd::followNotes(index, *places, note.path);
                 WorldMap& m = mapFor(places->map, note.title + ": " + fileName(places->map), note.path);
                 if (!m.placesNote.empty()) continue;
                 m.placesNote = note.path;
                 m.players = places->players;
-                const dnd::VaultNote* town = places->town.empty() ? nullptr : index.resolve(places->town, note.path);
+                const dnd::VaultNote* town = places->town.empty() ? nullptr : noteOf(*places, places->town, note.path);
                 m.town = town ? town->path : "";
                 for (const auto& place : places->places) {
                     MapPin pin;
@@ -210,7 +218,8 @@ void load(MapsState& s) {
                     pin.number = place.number;
                     pin.hidden = place.hidden;
                     pin.picked = place.city;
-                    const dnd::VaultNote* target = place.note.empty() ? nullptr : index.resolve(place.note, note.path);
+                    const dnd::VaultNote* target =
+                        place.note.empty() ? nullptr : noteOf(*places, place.note, note.path);
                     pin.notePath = target ? target->path : "";
                     m.pins.push_back(pin);
                 }
@@ -272,14 +281,9 @@ void saveMarkers(const WorldMap& m, const std::vector<MapPin>& pins, int imageW,
             for (const auto& pin : pins)
                 if (!pin.leaflet)
                     places->places.push_back({pin.name, pin.at, pin.m.link, pin.number, pin.hidden, pin.picked});
-            // The app's own map note is rewritten the way the route window writes it (its Places list too); in a note
-            // of yours only the block changes.
-            const dnd::VaultNote* owner = index.find(m.placesNote);
-            const bool ours =
-                owner && std::find(owner->tags.begin(), owner->tags.end(), "dnd-toolbox/map") != owner->tags.end() &&
-                text->find("```leaflet") == std::string::npos;
-            const std::string updated = ours ? dnd::mapNoteText(*places) : dnd::setMapBlock(*text, *places);
-            if (!SaveOrToast(index.absolutePath(m.placesNote), updated, "the map's places")) return;
+            dnd::followNotes(index, *places, m.placesNote);
+            if (!SaveOrToast(index.absolutePath(m.placesNote), dnd::updateMapNote(*text, *places), "the map's places"))
+                return;
         }
     }
     (void)imageW, (void)imageH;

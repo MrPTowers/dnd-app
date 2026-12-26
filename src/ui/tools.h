@@ -322,6 +322,7 @@ void RequestMapsOpen(const std::string& name, const std::string& tool = "");
 void DrawMapMaker(ToolContext& ctx);
 void MapMakerTick();     // once a frame: saves the open map
 void MapMakerSave();     // now, when the app closes
+void MapMakerClose();    // saved and closed: files are about to move
 bool MapMakerFills();    // the editor takes the whole window
 bool MapMakerUndo();     // Ctrl+Z while the editor shows; false when it doesn't
 bool MapMakerTookEsc();  // this frame's Esc was for the editor

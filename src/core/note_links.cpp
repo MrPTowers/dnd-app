@@ -1,5 +1,8 @@
 #include "core/note_links.h"
 
+#include "core/handout.h"
+#include "core/note.h"
+#include "core/session_prep.h"
 #include "core/storage.h"
 #include "core/text.h"
 
@@ -35,6 +38,45 @@ std::string freshLinkName(const VaultIndex& vault, const FileLink& link, const s
     return vault.resolve(name, fromPath) == note ? name : withoutMd(note->path);
 }
 
+namespace {
+template <typename Each>
+bool freshNames(const VaultIndex& vault, NoteIds& ids, const std::string& fromPath, Each each) {
+    bool changed = false;
+    std::vector<std::string> names;
+    each([&](std::string& name) {
+        if (name.empty()) return;
+        const auto id = ids.find(name);
+        std::string now =
+            freshLinkName(vault, {LinkPlace::Map, LinkKind::Note, name, id == ids.end() ? "" : id->second}, fromPath);
+        if (now != name) {
+            ids[now] = id->second;
+            name = std::move(now);
+            changed = true;
+        }
+        names.push_back(name);
+    });
+    learnNoteIds(vault, names, fromPath, ids);
+    return changed;
+}
+} // namespace
+
+bool followNotes(const VaultIndex& vault, WorldMapFile& map, const std::string& fromPath) {
+    return freshNames(vault, map.noteIds, fromPath, [&](const auto& fresh) {
+        fresh(map.town);
+        for (auto& s : map.stamps) fresh(s.note);
+        for (auto& l : map.labels) fresh(l.note);
+        for (auto& g : map.paint.regions) fresh(g.note);
+        for (auto& p : map.placed) fresh(p.note);
+    });
+}
+
+bool followNotes(const VaultIndex& vault, MapPlaces& places, const std::string& fromPath) {
+    return freshNames(vault, places.noteIds, fromPath, [&](const auto& fresh) {
+        fresh(places.town);
+        for (auto& p : places.places) fresh(p.note);
+    });
+}
+
 RelinkedFiles relinkVault(const VaultIndex& vault, const MovedFiles& moved) {
     RelinkedFiles out;
     const VaultIndex after = vault.afterMoving(moved);
@@ -59,8 +101,7 @@ RelinkedFiles relinkVault(const VaultIndex& vault, const MovedFiles& moved) {
             }
             if (link.kind == LinkKind::File || link.kind == LinkKind::OwnFile) {
                 std::string was = vault.resolveAttachment(t, oldPath);
-                for (const auto& m : vault.mapFiles())
-                    if (was.empty() && equalsIgnoreCase(m.path, t)) was = m.path;
+                if (const auto* m = was.empty() ? vault.mapFile(t) : nullptr) was = m->path;
                 if (!was.empty()) {
                     const std::string to = now(was);
                     if (after.resolveAttachment(t, newPath) == to || equalsIgnoreCase(t, to)) return t;
@@ -82,11 +123,33 @@ RelinkedFiles relinkVault(const VaultIndex& vault, const MovedFiles& moved) {
         };
     };
     for (const VaultNote& n : vault.notes()) {
-        const auto text = vault.text(n.path);
+        // What the index holds can be a few seconds old: a note written since is read again.
+        const std::string file = vault.absolutePath(n.path);
+        const auto text = fileStamp(file) == n.stamp ? vault.text(n.path) : readFile(file);
         if (!text) continue;
         int count = 0;
         std::string fresh = editNoteLinks(*text, editFor(n.path, count));
         fresh = moveMarkdownLinks(fresh, n.path, now(n.path), moved, &count);
+        if (n.title == "Campaign" && n.folder.size() >= 11 &&
+            n.folder.compare(n.folder.size() - 11, 11, "DnD Toolbox") == 0) {
+            Note campaign = Note::parse(fresh);
+            auto pins = parsePins(campaign.get(kSessionPinsKey, ""));
+            int pinned = 0;
+            for (auto& pin : pins)
+                if (pin.kind == "note" && moved.count(pin.value)) pin.value = now(pin.value), ++pinned;
+            if (pinned > 0) {
+                campaign.set(kSessionPinsKey, serializePins(pins));
+                fresh = campaign.serialize();
+                count += pinned;
+            }
+            const std::string handouts = n.folder + "/Handouts.json";
+            auto shown = handoutsFromJson(readFile(vault.absolutePath(handouts)).value_or(""));
+            int followed = 0;
+            for (Handout& h : shown)
+                if (moved.count(h.note)) h.note = now(h.note), ++followed;
+            if (followed > 0) out.contents[handouts] = handoutsToJson(shown);
+            out.links += followed;
+        }
         if (count == 0) continue;
         out.contents[n.path] = std::move(fresh);
         out.links += count;
@@ -94,12 +157,16 @@ RelinkedFiles relinkVault(const VaultIndex& vault, const MovedFiles& moved) {
     for (const VaultMapFile& m : vault.mapFiles()) {
         int count = 0;
         const auto edit = editFor(m.path, count);
+        const std::string file = vault.absolutePath(m.path);
         for (const FileLink& link : m.links) edit(link);
-        if (count == 0) continue; // most of them: no need to read the painted data
-        const auto bytes = readFile(vault.absolutePath(m.path));
+        if (count == 0 && fileStamp(file) == m.stamp) continue; // most of them: no need to read the painted data
+        const auto bytes = readFile(file);
         if (!bytes) continue;
-        out.contents[m.path] = editWorldMapLinks(*bytes, edit);
-        out.links += count / 2;
+        count = 0;
+        std::string fresh = editWorldMapLinks(*bytes, edit);
+        if (count == 0) continue;
+        out.contents[m.path] = std::move(fresh);
+        out.links += count;
     }
     return out;
 }

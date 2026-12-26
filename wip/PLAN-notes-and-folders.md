@@ -1,6 +1,6 @@
 # Plan: links to notes, permanent IDs and the folder layout
 
-Two parts of one epic. No issue numbers yet: the user makes the issues. Nothing is built. It starts from
+Two parts of one epic. No issue numbers yet: the user makes the issues. Steps 1 and 2 are built (see Progress). It starts from
 `wip/263-city-maps` and goes before the map epics are released, since `.worldmap` files haven't shipped and their format
 can still change without converting anyone's maps. 1.1.0 (#511) isn't affected.
 
@@ -44,8 +44,8 @@ can still change without converting anyone's maps. 1.1.0 (#511) isn't affected.
 ### The link
 - `NoteLink { id, name }` in a new `src/core/note_links.h`. `name` is the title, or the path when several notes share the
   title. Found by ID first, then by name.
-- In `.worldmap` files: both, on labels, regions, stamps, buildings and the town.
-- In the `dnd-map` block: `place:` lines keep the name, and IDs go on lines of their own (`id: <name> | <id>`). 1.0.5 skips
+- In `.worldmap` files and the `dnd-map` block, the names stay where they were and one table per file gives their IDs
+  (`"ids"`, and `id: <id> | <name>` lines): a name is one note in a file, so undoing and copying keep working. 1.0.5 skips
   lines it doesn't know, but would read a further field of `place:` as part of the note's name.
 - `[[links]]` in notes and leaflet blocks stay plain links, so Obsidian and its plugins still understand them.
 
@@ -138,3 +138,9 @@ Everything is tried on made-up vaults, never the user's. The user tries steps 3 
 
 ## Later, not in this
 - Notes for battle map rooms and tokens, encounters and timeline entries.
+
+## Progress
+- **1 and 2, built and tested:** `link_text` (reads and changes every kind of link, IDs) and `note_links` (follows notes,
+  relinks the vault). *Tidy the vault* uses it, and moves a map with its `.worldmap`, pictures and note together; the
+  session page's pins and the handouts follow too. Saving places no longer rewrites a map's whole note, which lost what
+  the user wrote there: `updateMapNote`. Tried in the app: a note renamed outside it is followed by map and list.

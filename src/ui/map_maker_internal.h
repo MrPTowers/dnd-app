@@ -28,6 +28,10 @@
 #include <utility>
 #include <vector>
 
+namespace dnd {
+struct VaultNote;
+}
+
 namespace MyApp::mm {
 
 enum class Tool { Land, Outline, Terrain, Paths, Streets, Buildings, Stamps, Labels, Guide, Settings };
@@ -313,8 +317,9 @@ void letGoLine(Editor& e);
 void letGoDraft(Editor& e);
 void chooseLine(State& s, int line); // -1 for none
 void chooseRegion(State& s, int region);
-void deleteLine(State& s, bool whole); // or only the point or gate that's selected
-void drawPathPanel(State& s);          // map_maker_path_panel.cpp
+void deleteLine(State& s, bool whole);                                     // or only the point or gate that's selected
+void drawPathPanel(State& s);                                              // map_maker_path_panel.cpp
+const dnd::VaultNote* noteCalled(const State& s, const std::string& name); // that the open map links to
 bool noteChoice(State& s, const char* id, std::string& note);
 void drawLabelPanel(State& s); // map_maker_label_panel.cpp
 bool fontChoice(State& s, const char* id, std::string& font);

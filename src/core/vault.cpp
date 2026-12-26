@@ -400,6 +400,12 @@ const VaultNote* VaultIndex::follow(const FileLink& link, const std::string& fro
     return resolve(link.target, fromPath);
 }
 
+const VaultMapFile* VaultIndex::mapFile(const std::string& path) const {
+    const auto it = std::find_if(mapFiles_.begin(), mapFiles_.end(),
+                                 [&](const VaultMapFile& m) { return equalsIgnoreCase(m.path, path); });
+    return it == mapFiles_.end() ? nullptr : &*it;
+}
+
 VaultIndex VaultIndex::afterMoving(const std::map<std::string, std::string>& moved) const {
     VaultIndex after = *this;
     const auto now = [&](const std::string& path) {

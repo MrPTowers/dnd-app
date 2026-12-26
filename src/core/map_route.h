@@ -144,8 +144,12 @@ std::string setMapBlock(const std::string& markdown, const MapPlaces& places);
 // Its numbered buildings as a list under a heading (#263). In a note there is already, only the list's own lines
 // change; anything else written there stays.
 inline constexpr const char* kNumbersHeading = "Numbered buildings";
+inline constexpr const char* kPlacesHeading = "Places";
 std::string setNumberedList(const std::string& markdown, const std::vector<MapPlace>& places);
 inline constexpr const char* kHiddenMark = "(hidden from players)"; // ends its line; playerSafeText leaves it out
+// The map's note brought up to date: its block and its two lists. What the user wrote in it stays, also under the
+// lists' headings. In a note that isn't the app's own the places are only listed when it has the heading.
+std::string updateMapNote(const std::string& markdown, const MapPlaces& places);
 // A town's city map, picked by hand on a Leaflet marker (#263): a property of the town's note, since the leaflet block
 // has no room for it. The picture's path, "" for none.
 std::string pickedCityMap(const std::string& townNote);

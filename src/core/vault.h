@@ -116,6 +116,7 @@ public:
     const std::vector<std::string>& attachments() const { return attachments_; }
     // The map maker's files, by path.
     const std::vector<VaultMapFile>& mapFiles() const { return mapFiles_; }
+    const VaultMapFile* mapFile(const std::string& path) const; // case ignored
 
 private:
     void reindex(); // rebuilds the lookups below after notes_ changed

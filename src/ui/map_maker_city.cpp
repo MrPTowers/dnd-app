@@ -21,7 +21,7 @@ namespace {
 const Listed* byNote(const std::vector<const Listed*>& maps, const std::string& note) {
     const auto& index = vaultStore().index();
     std::string picked;
-    if (const auto* town = index.resolve(note))
+    if (const auto* town = noteCalled(state(), note))
         if (const auto text = index.text(town->path)) picked = dnd::pickedCityMap(*text);
     const auto find = [&](const auto& test) {
         const auto it = std::find_if(maps.begin(), maps.end(), [&](const Listed* l) { return test(*l); });

@@ -326,6 +326,14 @@ void drawRegion(State& s) {
 
 } // namespace
 
+const dnd::VaultNote* noteCalled(const State& s, const std::string& name) {
+    const auto& map = s.ed.map;
+    const auto id = map.noteIds.find(name);
+    return vaultStore().index().follow(
+        {dnd::LinkPlace::WorldMap, dnd::LinkKind::Note, name, id == map.noteIds.end() ? "" : id->second},
+        map.note.empty() ? s.ed.rel : map.note);
+}
+
 bool noteChoice(State& s, const char* id, std::string& note) {
     if (s.noteTitles.empty() && vaultStore().ready()) {
         for (const auto& n : vaultStore().index().notes()) s.noteTitles.push_back(n.title);
