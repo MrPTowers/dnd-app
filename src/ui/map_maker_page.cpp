@@ -25,20 +25,22 @@ namespace mm {
 
 namespace {
 
+// How wide a new city is, unless something else is typed: a house comes out about 60 pixels wide.
+float usualCity(int size, bool metres) {
+    const float feet = size == 0 ? 1000.0f : size == 1 ? 2000.0f : 3000.0f;
+    return metres ? feet * 0.3f : feet;
+}
+
 void drawNewDialog(State& s) {
     if (s.askNew) {
         s.askNew = false;
         s.newName.clear();
-        s.newWide = 0;
-        ImGui::OpenPopup("New world map");
+        s.newWide = s.newCityWide = 0;
+        ImGui::OpenPopup("New map");
     }
     ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 24, 0), ImGuiCond_Appearing);
-    if (!ImGui::BeginPopupModal("New world map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    if (!ImGui::BeginPopupModal("New map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     const Palette& p = palette();
-    ImGui::TextUnformatted("Name");
-    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
-    const bool enter = ImGui::InputTextWithHint("##name", "Sagar", &s.newName, ImGuiInputTextFlags_EnterReturnsTrue);
     const auto choice = [](const char* label, int* v, std::initializer_list<const char*> names) {
         ui::SectionLabel(label);
         ImGui::PushID(label);
@@ -49,36 +51,68 @@ void drawNewDialog(State& s) {
         }
         ImGui::PopID();
     };
+    choice("A map of", &s.newCity, {"A world", "A city"});
+    const bool city = s.newCity != 0;
+    ui::WrapText(p.textMuted, city ? "Starts as grass. It has tools for streets and buildings."
+                                   : "Starts as sea. You paint its land, then what grows and stands on it.");
+    ui::SectionLabel("Name");
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
+    const bool enter = ImGui::InputTextWithHint("##name", city ? "Harrowgate" : "Sagar", &s.newName,
+                                                ImGuiInputTextFlags_EnterReturnsTrue);
     choice("Size", &s.newSize, {"Small", "Medium", "Large"});
     choice("Shape", &s.newShape, {"Wide", "Square", "Tall"});
     const auto [w, h] =
         dnd::worldMapPixels(static_cast<dnd::MapSize>(s.newSize), static_cast<dnd::MapShape>(s.newShape));
-    char size[96];
-    std::snprintf(size, sizeof(size), "%d x %d pixels. A larger map has room for more, not larger pictures.", w, h);
-    ui::WrapText(p.textMuted, size);
+    char text[128];
+    std::snprintf(text, sizeof(text), "%d x %d pixels. A larger map has room for more, not larger pictures.", w, h);
+    ui::WrapText(p.textMuted, text);
     choice("Look", &s.newLook, {"Painted", "Ink on parchment"});
-    ui::SectionLabel("Scale (optional)");
+    if (city) {
+        choice("Seen", &s.newAbove, {"From a corner", "From straight above"});
+        ui::WrapText(p.textMuted, s.newAbove
+                                      ? "You see roofs, and every street stays in sight. This can't change later."
+                                      : "Buildings stand up as the stamps do. This can't change later.");
+    }
+    ui::SectionLabel(city ? "Scale" : "Scale (optional)");
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("The map is");
+    ImGui::TextUnformatted(city ? "The city is" : "The map is");
     ImGui::SameLine();
+    static const char* const kUnits[] = {"mi", "km"};
+    int& unit = city ? s.newCityUnit : s.newUnit;
+    float wide = city && s.newCityWide <= 0 ? usualCity(s.newSize, unit == 1) : city ? s.newCityWide : s.newWide;
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6);
-    ui::InputFloat("##wide", &s.newWide, 0, 0, "%.0f");
+    if (ui::InputFloat("##wide", &wide, 0, 0, "%.0f")) (city ? s.newCityWide : s.newWide) = std::max(0.0f, wide);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 4.5f);
-    static const char* const kUnits[] = {"mi", "km"};
-    ImGui::Combo("##unit", &s.newUnit, kUnits, 2);
+    if (ImGui::Combo("##unit", &unit, city ? kCityUnits : kUnits, 2) && city && s.newCityWide > 0)
+        s.newCityWide = std::round(s.newCityWide * (unit ? 0.3048f : 3.28084f)); // the same city
     ImGui::SameLine();
     ImGui::TextUnformatted("wide");
+    const dnd::MapScale scale{static_cast<double>(std::max(0.0f, wide)) / w, city ? kCityUnits[unit] : kUnits[unit]};
+    const double town = city ? dnd::townUnit(scale) : 0;
+    if (city) {
+        const double house = town * 20; // 30 ft
+        std::snprintf(text, sizeof(text), "A house is about %.0f pixels wide%s", house,
+                      house < 24    ? ": very small, with little to see of it."
+                      : house > 160 ? ": very large. Only a small part of a city fits."
+                                    : ".");
+        ui::WrapText(house < 24 || house > 160 ? p.warning : p.textMuted, text);
+    }
     const bool fits = std::max(w, h) <= MaxTextureSize();
     if (!fits) ui::WrapText(p.warning, "This computer's graphics can't show a map this large.");
     ImGui::Spacing();
-    const bool named = !dnd::trim(s.newName).empty();
-    if (ui::DialogButtons(ICON_FA_PLUS "  Create", named && fits, enter && named && fits)) {
+    const bool ready = fits && !dnd::trim(s.newName).empty() && (!city || town > 0);
+    if (ui::DialogButtons(ICON_FA_PLUS "  Create", ready, enter && ready)) {
         std::random_device random;
         auto paint = dnd::newWorldPaint(w, h, random());
         paint.look = s.newLook ? dnd::PaintLook::Ink : dnd::PaintLook::Painted;
-        const double wide = std::max(0.0f, s.newWide);
-        if (createMap(s, s.newName, std::move(paint), {wide / w, kUnits[s.newUnit]})) s.tool = Tool::Land;
+        if (city) {
+            std::fill(paint.land.begin(), paint.land.end(), std::uint8_t{255});
+            paint.townUnit = town;
+            paint.above = s.newAbove != 0;
+        }
+        if (createMap(s, s.newName, std::move(paint), scale)) chooseTool(s, city ? Tool::Streets : Tool::Land);
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
@@ -170,7 +204,8 @@ void drawStart(State& s) {
         if (!s.listing.valid() &&
             ui::EmptyState(
                 ICON_FA_EARTH_AMERICAS,
-                "No world maps yet. Paint one: land and coasts, then forests, mountains and seas. Publish it "
+                "No world maps yet. Paint one: land and coasts, then forests, mountains and seas, or a city with its "
+                "streets and houses. Publish it "
                 "to use it on the World page and in the route window.",
                 "New map"))
             s.askNew = true;
@@ -275,7 +310,7 @@ void drawEditor(State& s, ToolContext& ctx) {
         if (stampKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
     }
-    if (s.tool == Tool::Paths) {
+    if (isLines(s.tool)) {
         if (lineKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
     }
@@ -318,10 +353,11 @@ void DrawMapMaker(ToolContext& ctx) {
         const std::string name = std::exchange(s.openRequest, "");
         if (name == "new") {
             s.askNew = true;
+            s.newCity = s.toolRequest.find("city") != std::string::npos;
         } else if (mm::openMap(s, (s.folder.empty() ? "" : s.folder + "/") + name + dnd::kWorldMapExtension)) {
-            static const char* const kNames[] = {"land",   "outline", "terrain", "paths",
+            static const char* const kNames[] = {"land",   "outline", "terrain", "paths",   "streets",
                                                  "stamps", "labels",  "guide",   "settings"};
-            for (int i = 0; i < 8; ++i)
+            for (int i = 0; i < 9; ++i)
                 if (s.toolRequest.rfind(kNames[i], 0) == 0) s.tool = static_cast<mm::Tool>(i);
             s.full = s.toolRequest.find("+full") != std::string::npos;
             if (s.toolRequest.find("+place") != std::string::npos) s.stampId = "mountain";
@@ -331,7 +367,8 @@ void DrawMapMaker(ToolContext& ctx) {
             }
             if (s.toolRequest.find("+chosen") != std::string::npos && !s.ed.map.stamps.empty()) s.ed.chosen = {0};
             if (s.toolRequest.find("+label") != std::string::npos && !s.ed.map.labels.empty()) s.ed.label = 0;
-            if (s.toolRequest.find("+draw") != std::string::npos) s.lineKind = 0;
+            if (s.toolRequest.find("+draw") != std::string::npos)
+                s.lineKind = s.tool == mm::Tool::Streets ? static_cast<int>(dnd::PathKind::PavedStreet) : 0;
             if (const auto at = s.toolRequest.find("+path"); at != std::string::npos && !s.ed.map.paint.paths.empty())
                 mm::chooseLine(s, std::min(std::atoi(s.toolRequest.c_str() + at + 5),
                                            static_cast<int>(s.ed.map.paint.paths.size()) - 1));

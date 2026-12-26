@@ -4,7 +4,7 @@
 // editor's frame, map_maker_canvas.cpp the map and what the mouse does on it, map_maker_panel.cpp the tools and their
 // options, map_maker_store.cpp keeps the files. The stamps (#261): map_maker_stamps.cpp on the map,
 // map_maker_stamp_panel.cpp their list and options. The labels: map_maker_labels.cpp and map_maker_label_panel.cpp.
-// Paths and regions (#262): map_maker_paths.cpp and map_maker_path_panel.cpp.
+// Paths and regions (#262), and the streets of city maps (#263): map_maker_paths.cpp and map_maker_path_panel.cpp.
 
 #include "core/stamp_pictures.h"
 #include "core/storage.h"
@@ -27,7 +27,7 @@
 
 namespace MyApp::mm {
 
-enum class Tool { Land, Outline, Terrain, Paths, Stamps, Labels, Guide, Settings };
+enum class Tool { Land, Outline, Terrain, Paths, Streets, Stamps, Labels, Guide, Settings };
 
 // A map on the start screen.
 struct Listed {
@@ -168,6 +168,8 @@ struct State {
     dnd::MapRegion nextRegion;
     bool addGate = false; // the next click puts one on the selected wall
     Texture pathSamples[2];
+    int pathSamplesOf[2] = {-1, -1}; // drawn for a world map, or a city map and its view
+    double pathsOf = 0;              // the city scale `nextPaths` are for; 0: a world map
 
     bool full = false;   // the editor fills the window
     int escFrame = -1;   // when Esc was last for the editor
@@ -180,6 +182,9 @@ struct State {
     int newSize = 1, newShape = 0, newLook = 0;
     float newWide = 0;
     int newUnit = 0;
+    int newCity = 0, newAbove = 0; // a city map, and how it's seen
+    float newCityWide = 0;         // 0: as wide as is usual for its size
+    int newCityUnit = 0;
 
     std::string openRequest, toolRequest; // --show, by name
 };
@@ -200,6 +205,12 @@ void exportPicture(State& s, const std::string& file);
 void setGuide(State& s, const std::string& file); // copies the picture beside the map
 void refreshOwnStamps(State& s);                  // the pictures in the vault's Stamps folder
 void addOwnStamp(State& s, const std::string& file);
+
+// A city map (#263).
+inline bool isCity(const State& s) { return s.ed.map.paint.townUnit > 0; }
+inline bool isLines(Tool t) { return t == Tool::Paths || t == Tool::Streets; }
+inline constexpr const char* kCityUnits[] = {"ft", "m"};
+void chooseTool(State& s, Tool tool);
 
 // The painter and the picture (map_maker_canvas.cpp).
 void startPicture(Editor& e);

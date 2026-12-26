@@ -72,3 +72,14 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
 - The user found that towers looked as if they stood on the wall. `wall()` now notes how near it is at each pixel
   (`front`), and `tower()` is hidden by what's nearer, so walls run out of a tower's side. Gate towers are a little
   larger and stand out in front. World maps get this too.
+
+## City maps in the editor, step 1 (built, layout not approved yet)
+
+- New map: World / City. A city starts as grass, needs a scale (ft or m; 1000 / 2000 / 3000 ft wide by size) and is
+  seen from a corner or from straight above, which can't change later. Saved in the file's head as `city` {unit, view}.
+- `isCity(State)` = `paint.townUnit > 0`. Widths of new streets come from `townWidth(kind, townUnit)`.
+- Streets tool (`Tool::Streets`, only on city maps) shares the code of Paths: paved, dirt, alley, two squares, canal.
+  Paths on a city map keeps river, wall, trail, borders and districts (regions). Terrain has a group "City ground".
+- Next: the Buildings tool (single, rows, blocks, neighborhoods, canal pieces that snap), then names and notes,
+  the number key, opening a city from the world map, hiding from players.
+- Open question: terrains drawn from the side (trees, hills) on a map seen from straight above.

@@ -54,6 +54,9 @@ enum class MapSize { Small, Medium, Large };
 enum class MapShape { Wide, Square, Tall };
 std::pair<int, int> worldMapPixels(MapSize size, MapShape shape);
 
+// A city map (#263): how many pixels 1.5 feet are, the unit its buildings are drawn in. 0 without a scale.
+double townUnit(const MapScale& scale);
+
 // The travel terrain a painted ground counts as.
 Terrain travelTerrain(Ground ground);
 // The travel terrain of the whole map, on cells `cell` pixels wide.

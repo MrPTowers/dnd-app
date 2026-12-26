@@ -212,7 +212,10 @@ void pathTravelTerrain(TerrainGrid& grid, const std::vector<MapPath>& paths) {
     for (const auto& [kind, terrain] : {std::pair{PathKind::River, Terrain::River},
                                         {PathKind::Trail, Terrain::Trail},
                                         {PathKind::DirtRoad, Terrain::Road},
-                                        {PathKind::MainRoad, Terrain::Road}})
+                                        {PathKind::MainRoad, Terrain::Road},
+                                        {PathKind::Canal, Terrain::River},
+                                        {PathKind::DirtStreet, Terrain::Road},
+                                        {PathKind::PavedStreet, Terrain::Road}})
         for (const MapPath& p : paths) {
             if (p.kind != kind) continue;
             for (const PathSpot& s : pathCurve(p.points)) {

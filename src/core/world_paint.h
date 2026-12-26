@@ -61,6 +61,7 @@ enum class Ground {
     Gardens
 };
 inline constexpr int kGroundCount = 42;
+inline constexpr double kLeastTownUnit = 0.3, kMostTownUnit = 12; // of a city map
 struct GroundInfo {
     const char* key; // in the file
     const char* name;

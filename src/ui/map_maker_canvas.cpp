@@ -384,7 +384,7 @@ void drawCanvas(State& s, const ImVec2& size) {
             labelsWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else
             letGoLabel(e);
-        if (s.tool == Tool::Paths)
+        if (isLines(s.tool))
             linesWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else {
             letGoLine(e);
