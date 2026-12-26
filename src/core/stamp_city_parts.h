@@ -44,5 +44,6 @@ float body(Model& m, V at, const Body& b, Paint roof, float turn = 0);
 const std::vector<Stamp>& cityTrade();
 const std::vector<Stamp>& cityRule();
 const std::vector<Stamp>& cityHarbor();
+const std::vector<Stamp>& cityOpen();
 
 } // namespace dnd::stamps
