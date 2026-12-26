@@ -69,3 +69,6 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
 - The user found the first bridges (flat slabs) not good. Now a city map's bridges are solid models like the stamps
   (`stamp_bridge.cpp`): a humped stone arch for paved streets, planks with rails for dirt streets, a plain footbridge
   for alleys. World maps keep their flat ones. The street isn't drawn on the water under a bridge (`overWater`).
+- The user found that towers looked as if they stood on the wall. `wall()` now notes how near it is at each pixel
+  (`front`), and `tower()` is hidden by what's nearer, so walls run out of a tower's side. Gate towers are a little
+  larger and stand out in front. World maps get this too.
