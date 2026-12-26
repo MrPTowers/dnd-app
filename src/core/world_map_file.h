@@ -37,6 +37,7 @@ struct WorldMapFile {
     MapGuide guide;
     std::string image, note;  // vault-relative, once published
     std::string playersImage; // the picture without what's hidden from players (#263); "" as long as nothing is
+    std::string town;         // of a city map: the note of its town
     TerrainGrid filled;       // the travel terrain the last publish filled in, to tell it from what was painted by hand
     MapPreview preview;
     WorldPaint paint;

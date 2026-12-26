@@ -49,6 +49,7 @@ struct MapLabel {
     std::optional<std::uint32_t> color, outline; // unless they're the style's
     int outlineWide = 5;                         // in hundredths of the letters' size
     std::string note;                            // it's a place with this note ("" = none)
+    std::string city;                            // that place's city map, picked by hand (MapPlace::city)
 
     bool operator==(const MapLabel& o) const;
 };
@@ -90,6 +91,9 @@ stamps::Model::Picture drawLetter(const std::string& id, int outline, int scale)
 std::vector<MapPlace> labelPlaces(const std::vector<MapLabel>& labels, const std::vector<MapStamp>& all);
 // The same of regions with a name and a note (#262), but for those whose note a label has already.
 std::vector<MapPlace> regionPlaces(const std::vector<MapRegion>& regions, const std::vector<MapLabel>& labels);
+// And of stamps with a note on a world map (#263).
+std::vector<MapPlace> stampPlaces(const std::vector<MapStamp>& all, const std::vector<MapLabel>& labels);
+// A city map picked on the World page stays, unless it's changed on the label since.
 std::vector<MapPlace> mergeLabelPlaces(const std::vector<MapPlace>& now, const std::vector<MapPlace>& made,
                                        const std::vector<MapPlace>& fresh);
 

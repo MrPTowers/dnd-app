@@ -108,7 +108,7 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
   second only if something is hidden.
 - **Clicking** in the list (editor and World page) goes to the building and marks it; a small button opens its note.
 
-## City maps in the editor, step 3: names and numbers (built, layout not approved yet)
+## City maps in the editor, step 3: names and numbers (layout approved)
 
 - `src/core/map_names.*` (tested): names, numbers, the list box and what players get. The box is a stamp with the id
   `numberlist` that's drawn over everything; it grows away from the map's corner it's nearest to (`listCorner`).
@@ -121,4 +121,18 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
 - Handouts of a map's note leave out the block and lines marked "(hidden from players)" (`playerSafeText`).
 - World page, Maps: the list beside the map; Show players uses the players' picture.
 - Screenshots: `--show "worldmap:<name>:buildings+list"`.
-- Next: opening a city from the world map (by the town's note, or picked by hand), then terrain from straight above.
+
+## City maps in the editor, step 4: a city from the world map (built, layout not approved yet)
+
+The user's answers (2026-12-26): a click on a town with a city map opens a small menu (city map, note, show players the
+city map); a back button named after the map one came from, at the same spot and zoom, also when the city is picked from
+the list; in the map maker a town's label or stamp picks, opens or makes its city map; the town is set in the New map
+window, the city's settings and a marker on the World page.
+
+- `WorldMapFile::town` and `town:` in the `dnd-map` block: the note a city map belongs to.
+- Picked by hand: `MapPlace::city` (a place's fifth field), `MapLabel::city`, `MapStamp::city`. It's the city's picture,
+  or its `.worldmap` while it isn't published. A Leaflet marker's is the property `city-map` in the town's note.
+- `mergeLabelPlaces` keeps what was picked on the World page unless the label itself says another since.
+- Town stamps of a world map can have a note now, and become places (`stampPlaces`), unless a label has the same note.
+- `src/ui/map_maker_city.cpp`; on the World page `findMap`, `cityByNote`, `drawBack`, `drawTownMenu`.
+- Next: terrain from straight above, then the last checks of #263.

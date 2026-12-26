@@ -261,7 +261,7 @@ const LabelStyle& labelStyle(const std::string& id) {
 bool MapLabel::operator==(const MapLabel& o) const {
     return text == o.text && style == o.style && font == o.font && x == o.x && y == o.y && size == o.size &&
            spacing == o.spacing && bend == o.bend && turn == o.turn && color == o.color && outline == o.outline &&
-           outlineWide == o.outlineWide && note == o.note;
+           outlineWide == o.outlineWide && note == o.note && city == o.city;
 }
 
 MapLabel newLabel(const std::string& style) {
@@ -564,6 +564,7 @@ std::vector<MapPlace> labelPlaces(const std::vector<MapLabel>& labels, const std
         for (const char c : trim(l.text)) p.name += c == '\n' ? ' ' : c;
         if (p.name.empty()) continue;
         p.note = l.note;
+        p.city = l.city;
         p.at = {l.x, l.y};
         if (l.style == "city" || l.style == "town") { // the nearest town beside the name
             const StampBox box = labelBox(l);
@@ -598,6 +599,22 @@ std::vector<MapPlace> regionPlaces(const std::vector<MapRegion>& regions, const 
     return out;
 }
 
+std::vector<MapPlace> stampPlaces(const std::vector<MapStamp>& all, const std::vector<MapLabel>& labels) {
+    std::vector<MapPlace> out;
+    for (const MapStamp& s : all) {
+        if (s.note.empty() || s.building()) continue;
+        const auto same = [&](const auto& o) { return o.note == s.note; };
+        if (std::any_of(labels.begin(), labels.end(), same) || std::any_of(out.begin(), out.end(), same)) continue;
+        MapPlace p;
+        p.name = s.note;
+        p.at = {s.x, s.y};
+        p.note = s.note;
+        p.city = s.city;
+        out.push_back(std::move(p));
+    }
+    return out;
+}
+
 std::vector<MapPlace> mergeLabelPlaces(const std::vector<MapPlace>& now, const std::vector<MapPlace>& made,
                                        const std::vector<MapPlace>& fresh) {
     const auto in = [](const std::vector<MapPlace>& list, const MapPlace& p) {
@@ -605,11 +622,15 @@ std::vector<MapPlace> mergeLabelPlaces(const std::vector<MapPlace>& now, const s
     };
     std::vector<MapPlace> out;
     for (const MapPlace& p : now) {
-        if (in(made, p) == made.end()) {
+        const auto was = in(made, p);
+        if (was == made.end()) {
             out.push_back(p); // the user's own
             continue;
         }
-        if (const auto f = in(fresh, p); f != fresh.end()) out.push_back(*f);
+        if (const auto f = in(fresh, p); f != fresh.end()) {
+            out.push_back(*f);
+            if (f->city == was->city) out.back().city = p.city;
+        }
     }
     for (const MapPlace& p : fresh)
         if (in(out, p) == out.end()) out.push_back(p);

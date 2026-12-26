@@ -6,6 +6,7 @@
 #include "core/settlements.h"
 #include "core/storage.h"
 #include "core/text.h"
+#include "core/world_map_file.h"
 #include "ui/textures.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -42,11 +43,15 @@ struct MapPin {
     int index = -1;   // its marker in the leaflet block, or its place in the dnd-map block
     int number = 0;   // of a building of a city map (#263)
     bool hidden = false;
+    std::string picked; // its city map, chosen by hand: as MapPlace::city
+    std::string city;   // the one it opens: that map's image, "" for none
 };
 
 struct WorldMap {
     std::string rel;                     // vault-relative image
     std::string label;                   // "Atlas: Sagar.png"
+    std::string title;                   // its note's: "Atlas"
+    std::string town;                    // the note of the town it's the city map of (#263), "" for none
     std::string players;                 // the picture for players, when it's another one
     std::string notePath;                // note with the leaflet block or the dnd-map block
     std::string leafletNote, placesNote; // where each kind of marker is written (#448)
@@ -54,6 +59,13 @@ struct WorldMap {
     bool hasLeaflet = false;
     std::vector<MapPin> pins;
     std::vector<dnd::SavedRoute> routes;
+};
+
+// A map to go back to, as it was.
+struct CameFrom {
+    std::string rel;
+    float zoom = 1.0f;
+    ImVec2 pan{0, 0};
 };
 
 struct MapsState {
@@ -65,6 +77,8 @@ struct MapsState {
     int marked = -1; // the numbered building chosen in the list
     float zoom = 1.0f;
     ImVec2 pan{0, 0};
+    std::vector<CameFrom> back; // the maps a click on a town led here from
+    int menuPin = -1;           // the town whose menu is open
     // Edit mode (#448): drag markers to move them, click one to change it, click the map to add one.
     bool editing = false;
     int drag = -1;        // the marker being dragged
@@ -72,7 +86,7 @@ struct MapsState {
     int editPin = -1;     // the marker in the popup (-1: a new one)
     dnd::MapPoint newAt;  // where a new one goes
     bool openEditor = false;
-    std::string editName, editNote;
+    std::string editName, editNote, editCity;
     std::vector<dnd::SettlementInfo> settlements; // the vault's settlement notes (#452)
     std::map<std::string, int> peopleCount;       // by settlement path
     int settlementsFor = -1;
@@ -105,6 +119,36 @@ MapsState& state() {
 
 std::string fileName(const std::string& rel) { return std::filesystem::u8path(rel).filename().u8string(); }
 
+// The map with this picture, or -1. A city map that had no picture yet when it was picked is named by its own file.
+int findMap(const std::vector<WorldMap>& maps, std::string ref) {
+    const auto ends = std::string(dnd::kWorldMapExtension);
+    if (ref.size() > ends.size() && ref.compare(ref.size() - ends.size(), ends.size(), ends) == 0) {
+        const auto bytes = dnd::readFile(vaultStore().index().absolutePath(ref));
+        const auto map = bytes ? dnd::parseWorldMap(*bytes, true) : std::nullopt;
+        ref = map ? map->image : "";
+    }
+    if (!ref.empty() && ref.find('/') == std::string::npos) // typed by hand, as Obsidian writes them
+        if (const std::string found = vaultStore().index().resolveAttachment(ref, ""); !found.empty()) ref = found;
+    const auto it =
+        ref.empty() ? maps.end() : std::find_if(maps.begin(), maps.end(), [&](const auto& m) { return m.rel == ref; });
+    return it == maps.end() ? -1 : static_cast<int>(it - maps.begin());
+}
+
+// The first city map of the town with this note (its path), or -1.
+int cityNaming(const std::vector<WorldMap>& maps, const std::string& notePath, const std::string& self) {
+    for (std::size_t i = 0; i < maps.size(); ++i)
+        if (maps[i].town == notePath && maps[i].rel != self) return static_cast<int>(i);
+    return -1;
+}
+
+// The city map a place's note leads to: the one chosen in the note, or the first that names it. -1 for none.
+int cityByNote(const std::vector<WorldMap>& maps, const std::string& notePath, const std::string& self) {
+    if (notePath.empty()) return -1;
+    if (const auto text = vaultStore().index().text(notePath); text && text->find("city-map") != std::string::npos)
+        if (const int i = findMap(maps, dnd::pickedCityMap(*text)); i >= 0) return i;
+    return cityNaming(maps, notePath, self);
+}
+
 void load(MapsState& s) {
     const dnd::VaultIndex& index = vaultStore().index();
     if (s.generation == WorldViewGeneration()) return;
@@ -119,6 +163,7 @@ void load(MapsState& s) {
         WorldMap m;
         m.rel = rel;
         m.label = label;
+        m.title = label.substr(0, label.size() - std::min(label.size(), fileName(rel).size() + 2));
         m.notePath = notePath;
         s.maps.push_back(std::move(m));
         return s.maps.back();
@@ -154,6 +199,8 @@ void load(MapsState& s) {
                 if (!m.placesNote.empty()) continue;
                 m.placesNote = note.path;
                 m.players = places->players;
+                const dnd::VaultNote* town = places->town.empty() ? nullptr : index.resolve(places->town, note.path);
+                m.town = town ? town->path : "";
                 for (const auto& place : places->places) {
                     MapPin pin;
                     pin.name = place.name;
@@ -162,6 +209,7 @@ void load(MapsState& s) {
                     pin.m.link = place.note;
                     pin.number = place.number;
                     pin.hidden = place.hidden;
+                    pin.picked = place.city;
                     const dnd::VaultNote* target = place.note.empty() ? nullptr : index.resolve(place.note, note.path);
                     pin.notePath = target ? target->path : "";
                     m.pins.push_back(pin);
@@ -179,8 +227,16 @@ void load(MapsState& s) {
     }
     std::sort(s.maps.begin(), s.maps.end(),
               [](const WorldMap& a, const WorldMap& b) { return dnd::toLower(a.label) < dnd::toLower(b.label); });
+    for (WorldMap& m : s.maps)
+        for (MapPin& pin : m.pins) {
+            int city = pin.picked.empty() ? -1 : findMap(s.maps, pin.picked);
+            if (city < 0) city = cityByNote(s.maps, pin.notePath, m.rel);
+            if (city >= 0 && s.maps[static_cast<std::size_t>(city)].rel != m.rel)
+                pin.city = s.maps[static_cast<std::size_t>(city)].rel;
+        }
     s.labels.clear();
     s.choice = 0;
+    s.menuPin = -1;
     for (std::size_t i = 0; i < s.maps.size(); ++i) {
         s.labels.push_back(s.maps[i].label);
         if (s.maps[i].rel == previous) s.choice = static_cast<int>(i);
@@ -214,7 +270,8 @@ void saveMarkers(const WorldMap& m, const std::vector<MapPin>& pins, int imageW,
         if (places) {
             places->places.clear();
             for (const auto& pin : pins)
-                if (!pin.leaflet) places->places.push_back({pin.name, pin.at, pin.m.link, pin.number, pin.hidden});
+                if (!pin.leaflet)
+                    places->places.push_back({pin.name, pin.at, pin.m.link, pin.number, pin.hidden, pin.picked});
             // The app's own map note is rewritten the way the route window writes it (its Places list too); in a note
             // of yours only the block changes.
             const dnd::VaultNote* owner = index.find(m.placesNote);
@@ -227,6 +284,81 @@ void saveMarkers(const WorldMap& m, const std::vector<MapPin>& pins, int imageW,
     }
     (void)imageW, (void)imageH;
     vaultStore().refreshSoon();
+}
+
+// What a marker's popup shows as picked: another map's image, "" when the note decides.
+std::string pickedFor(const MapsState& s, const MapPin& pin) {
+    std::string ref = pin.picked;
+    if (pin.leaflet && !pin.notePath.empty())
+        ref = dnd::pickedCityMap(vaultStore().index().text(pin.notePath).value_or(""));
+    const int i = ref.empty() ? -1 : findMap(s.maps, ref);
+    return i < 0 ? "" : s.maps[static_cast<std::size_t>(i)].rel;
+}
+
+// A Leaflet marker's city map, in its town's note.
+void keepCity(const dnd::VaultNote& note, const std::string& picture) {
+    const std::string path = vaultStore().index().absolutePath(note.path);
+    const auto text = dnd::readFile(path);
+    if (!text || dnd::pickedCityMap(*text) == picture) return;
+    SaveOrToast(path, dnd::setPickedCityMap(*text, picture), "the town's note");
+}
+
+// Shows another map; `from` the one that's open now, to come back to it as it is.
+void goToMap(MapsState& s, const std::string& rel, bool from) {
+    const int to = findMap(s.maps, rel);
+    if (to < 0) return;
+    if (from) s.back.push_back({s.maps[static_cast<std::size_t>(s.choice)].rel, s.zoom, s.pan});
+    s.choice = to;
+    s.zoom = 1.0f;
+    s.pan = {0, 0};
+    s.marked = s.menuPin = -1;
+}
+
+// The way back from a city map: to the map a click came from, or else to one it's a town on.
+void drawBack(MapsState& s) {
+    const std::string here = s.maps[static_cast<std::size_t>(s.choice)].rel;
+    CameFrom to;
+    if (!s.back.empty())
+        to = s.back.back();
+    else
+        for (const WorldMap& m : s.maps)
+            if (to.rel.empty() &&
+                std::any_of(m.pins.begin(), m.pins.end(), [&](const MapPin& pin) { return pin.city == here; }))
+                to.rel = m.rel;
+    const int i = to.rel.empty() ? -1 : findMap(s.maps, to.rel);
+    if (i < 0) return;
+    const std::string title = s.maps[static_cast<std::size_t>(i)].title;
+    std::string label = ICON_FA_ARROW_LEFT "  ";
+    label += ImGui::CalcTextSize(title.c_str()).x > ImGui::GetFontSize() * 12 ? "World map" : title;
+    if (ui::Button((label + "###back").c_str())) {
+        if (!s.back.empty()) s.back.pop_back();
+        goToMap(s, to.rel, false);
+        s.zoom = to.zoom;
+        s.pan = to.pan;
+    }
+    ui::Tooltip(("Back to " + title).c_str());
+    ui::FlowSameLine(ImGui::GetFontSize() * 18);
+}
+
+// A town with a city map: which of the two to open.
+void drawTownMenu(ToolContext& ctx, MapsState& s, const WorldMap& m) {
+    if (!ImGui::BeginPopup("##townmenu")) return;
+    if (s.menuPin < 0 || s.menuPin >= static_cast<int>(m.pins.size())) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    const MapPin pin = m.pins[static_cast<std::size_t>(s.menuPin)];
+    const int i = findMap(s.maps, pin.city);
+    ui::SectionLabel(pin.name.c_str());
+    if (i >= 0 && ImGui::MenuItem(ICON_FA_CITY "  Open the city map")) goToMap(s, pin.city, true);
+    if (!pin.notePath.empty() && ImGui::MenuItem(ICON_FA_BOOK_OPEN "  Open the note"))
+        OpenNoteInBrowser(ctx, pin.notePath);
+    if (i >= 0 && ImGui::MenuItem(ICON_FA_TV "  Show players the city map")) {
+        const WorldMap& city = s.maps[static_cast<std::size_t>(i)];
+        ShowHandout(vaultStore().index().absolutePath(city.players.empty() ? city.rel : city.players));
+    }
+    ImGui::EndPopup();
 }
 
 // The popup for one marker: its name (places), the note it opens, Save and Delete.
@@ -279,6 +411,30 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
     if (!target.empty())
         ui::WrapText(note ? p.textMuted : p.warning,
                      note ? "Opens " + note->path : "No note by that name yet: the marker still links to it.");
+    // Its city map (#263). A Leaflet marker has no room for it: the town's note keeps it.
+    std::vector<std::string> cityNames, cityRels;
+    int city = -1;
+    for (const WorldMap& other : s.maps) {
+        if (other.rel == m.rel) continue;
+        if (other.rel == s.editCity) city = static_cast<int>(cityRels.size());
+        cityNames.push_back(other.label);
+        cityRels.push_back(other.rel);
+    }
+    if (!cityNames.empty()) {
+        ImGui::TextUnformatted("City map");
+        const int usual = !note     ? -1
+                          : leaflet ? cityNaming(s.maps, note->path, m.rel)
+                                    : cityByNote(s.maps, note->path, m.rel);
+        const std::string none =
+            "By its note: " + (usual >= 0 ? s.maps[static_cast<std::size_t>(usual)].title : std::string("none yet"));
+        ImGui::BeginDisabled(leaflet && !note);
+        if (ui::SearchCombo("##city", cityNames, &city, none.c_str(), ImGui::GetContentRegionAvail().x))
+            s.editCity = city >= 0 ? cityRels[static_cast<std::size_t>(city)] : "";
+        ImGui::EndDisabled();
+        if (leaflet)
+            ui::WrapText(p.textMuted, note ? "Kept in the town's note, as its property city-map."
+                                           : "Link it to a note first: the note keeps its city map.");
+    }
     const bool ok = leaflet ? !target.empty() || !isNew : !dnd::trim(s.editName).empty();
     ImGui::Spacing();
     if (ui::DialogButtons(ICON_FA_FLOPPY_DISK "  Save", ok)) {
@@ -292,6 +448,10 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
         pin.m.link = target;
         pin.notePath = note ? note->path : "";
         pin.name = leaflet ? (target.empty() ? pin.m.type : target) : dnd::trim(s.editName);
+        if (!leaflet)
+            pin.picked = s.editCity;
+        else if (note)
+            keepCity(*note, s.editCity);
         if (isNew)
             pins.push_back(pin);
         else
@@ -370,12 +530,14 @@ void DrawWorldMaps(ToolContext& ctx) {
     }
     s.choice = std::clamp(s.choice, 0, static_cast<int>(s.maps.size()) - 1);
     // Toolbar.
+    drawBack(s);
     int choice = s.choice;
     if (ui::SearchCombo("##map", s.labels, &choice, nullptr, ImGui::GetFontSize() * 18) && choice >= 0) {
         s.choice = choice;
         s.zoom = 1.0f;
         s.pan = {0, 0};
         s.marked = -1;
+        s.back.clear();
     }
     WorldMap& m = s.maps[static_cast<std::size_t>(s.choice)];
     const std::string absolute = vaultStore().index().absolutePath(m.rel);
@@ -567,6 +729,7 @@ void DrawWorldMaps(ToolContext& ctx) {
                     s.editPin = s.drag;
                     s.editName = pin.name;
                     s.editNote = pin.m.link;
+                    s.editCity = pickedFor(s, pin);
                     s.openEditor = true;
                 }
                 s.drag = -1;
@@ -579,6 +742,7 @@ void DrawWorldMaps(ToolContext& ctx) {
             s.newAt = under;
             s.editName.clear();
             s.editNote.clear();
+            s.editCity.clear();
             s.openEditor = true;
         }
         drawMarkerEditor(s, m, tex.width, tex.height);
@@ -586,7 +750,8 @@ void DrawWorldMaps(ToolContext& ctx) {
     }
     if (hover >= 0) {
         const MapPin& pin = m.pins[static_cast<std::size_t>(hover)];
-        ImGui::SetMouseCursor(pin.notePath.empty() ? ImGuiMouseCursor_Arrow : ImGuiMouseCursor_Hand);
+        const bool opens = !pin.notePath.empty() || !pin.city.empty();
+        ImGui::SetMouseCursor(opens ? ImGuiMouseCursor_Hand : ImGuiMouseCursor_Arrow);
         std::string tip = pin.name;
         loadSettlements(s);
         if (const auto* st = pin.notePath.empty() ? nullptr : dnd::findSettlement(s.settlements, pin.notePath)) {
@@ -594,13 +759,23 @@ void DrawWorldMaps(ToolContext& ctx) {
             if (const int people = s.peopleCount[st->path]; people > 0)
                 tip += "\n" + std::to_string(people) + (people == 1 ? " person lives here" : " people live here");
         }
-        if (!pin.notePath.empty()) tip += "\nClick to open the note";
+        if (!pin.city.empty())
+            tip += "\nClick for its city map";
+        else if (opens)
+            tip += "\nClick to open the note";
         ui::ShowTooltip(tip.c_str());
-        if (!pin.notePath.empty() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+        if (opens && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
             ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).x == 0 &&
-            ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).y == 0)
-            OpenNoteInBrowser(ctx, pin.notePath);
+            ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0f).y == 0) {
+            if (pin.city.empty())
+                OpenNoteInBrowser(ctx, pin.notePath);
+            else {
+                s.menuPin = hover;
+                ImGui::OpenPopup("##townmenu");
+            }
+        }
     }
+    drawTownMenu(ctx, s, m);
 }
 
 } // namespace MyApp

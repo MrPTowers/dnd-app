@@ -6,7 +6,7 @@
 // map_maker_stamp_panel.cpp their list and options. The labels: map_maker_labels.cpp and map_maker_label_panel.cpp.
 // Paths and regions (#262), and the streets of city maps (#263): map_maker_paths.cpp and map_maker_path_panel.cpp.
 // Their buildings: map_maker_buildings.cpp and map_maker_building_panel.cpp; their names, numbers and the list of them:
-// map_maker_names.cpp.
+// map_maker_names.cpp. The towns of world maps and their city maps: map_maker_city.cpp.
 
 #include "core/stamp_pictures.h"
 #include "core/storage.h"
@@ -35,6 +35,8 @@ enum class Tool { Land, Outline, Terrain, Paths, Streets, Buildings, Stamps, Lab
 // A map on the start screen.
 struct Listed {
     std::string rel, name, image; // the editable file, vault-relative
+    bool city = false;
+    std::string town; // the note it's the city map of (#263)
     int width = 0, height = 0;
     dnd::MapPreview preview;
     Texture texture;
@@ -204,16 +206,19 @@ struct State {
     int newCity = 0, newAbove = 0; // a city map, and how it's seen
     float newCityWide = 0;         // 0: as wide as is usual for its size
     int newCityUnit = 0;
+    std::string newTown, newFor; // the note it's the city map of; the one to begin with
 
     std::string openRequest, toolRequest; // --show, by name
     std::string openNote;                 // to open this frame, by its title
+    std::string openCity;                 // the same for another map, by its file
 };
 State& state();
 
 // Files (map_maker_store.cpp).
 void refreshList(State& s);
 bool openMap(State& s, const std::string& rel);
-bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const dnd::MapScale& scale);
+bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const dnd::MapScale& scale,
+               const std::string& town = "");
 void renameMap(State& s, const std::string& rel, const std::string& to);
 void deleteMap(State& s, const Listed& map);
 void closeMap(State& s); // saves first
@@ -287,6 +292,11 @@ void drawBuildingPanel(State& s); // map_maker_building_panel.cpp
 void nameOptions(State& s);                          // of the one that's chosen
 void numberListOptions(State& s, std::size_t which); // of the list that's on the map
 void drawNumbers(State& s);                          // all of them
+// Towns and their city maps (map_maker_city.cpp).
+// The city map of a place with this note on a world map: found by the note, or picked. True when `city` changed.
+bool cityChoice(State& s, const std::string& note, std::string& city);
+bool isTown(const dnd::MapStamp& stamp); // one of the places of a world map
+void townOptions(State& s);              // of the one that's chosen: its note and city map
 // Paths and regions (map_maker_paths.cpp).
 struct DraftStyle {
     bool around = false, closes = false, straight = false; // an outline; a line that can be closed; sharp corners

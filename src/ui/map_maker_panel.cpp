@@ -168,6 +168,11 @@ void drawSettings(State& s) {
     if (isCity(s))
         ui::WrapText(p.textMuted,
                      m.above ? "This city is seen from straight above." : "This city is seen from a corner.");
+    if (isCity(s)) {
+        ui::SectionLabel("Its town");
+        if (noteChoice(s, "##town", e.map.town)) touch(e);
+        ui::Tooltip("Publish the map, and this note's place on a world map opens it");
+    }
     ui::SectionLabel("Coastline");
     int coast = static_cast<int>(m.coast);
     if (ImGui::RadioButton("Shallow glow", &coast, 0) | ImGui::RadioButton("Ripples", &coast, 1) |

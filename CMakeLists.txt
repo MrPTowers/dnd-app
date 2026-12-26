@@ -308,6 +308,7 @@ if(DND_BUILD_APP)
         src/ui/map_maker_canvas.cpp
         src/ui/map_maker_page.cpp
         src/ui/map_maker_label_panel.cpp
+        src/ui/map_maker_city.cpp
         src/ui/map_maker_names.cpp
     src/ui/map_maker_labels.cpp
         src/ui/map_maker_panel.cpp

@@ -213,3 +213,43 @@ TEST(numbers_are_on_the_finished_picture) {
     const std::size_t inBox = (230 * 640 + 412) * 4;
     CHECK(listed != with && listed[inBox + 2] < 230); // parchment, not white
 }
+
+TEST(towns_and_their_city_maps) {
+    // In the block: a place's own map, and whose city map this is.
+    MapPlaces m;
+    m.map = "Maps/A.png", m.town = "Port Saltmere";
+    m.places = {{"Saltmere", {1, 2}, "Port Saltmere"}, {"Camp", {3, 4}, ""}, {"Den", {5, 6}, "", 2, true}};
+    m.places[1].city = "Maps/The hidden camp.png";
+    const auto back = parseMapBlock(serializeMapBlock(m));
+    CHECK(back && back->town == "Port Saltmere" && back->places.size() == 3);
+    if (!back || back->places.size() != 3) return;
+    CHECK(back->places[0].city.empty() && back->places[1].city == m.places[1].city && back->places[2].city.empty());
+    CHECK(!back->places[1].hidden && back->places[1].number == 0 && back->places[2].hidden);
+    // In a town's note, which stays as it was otherwise.
+    const std::string note = "---\ntype: town\n---\n# Saltmere\n";
+    const std::string with = setPickedCityMap(note, "Maps/B.png");
+    CHECK(pickedCityMap(note).empty() && pickedCityMap(with) == "Maps/B.png");
+    CHECK(with.find("type: town") != std::string::npos && setPickedCityMap(with, "") == note);
+    // Towns with a note become places, but for those a label names already.
+    MapStamp a, b;
+    a.id = b.id = "village", a.note = "Port Saltmere", b.note = "Gull", b.x = 7, b.city = "Maps/G.png";
+    MapLabel l;
+    l.text = "Saltmere", l.note = "Port Saltmere";
+    const auto places = stampPlaces({a, b, b}, {l});
+    CHECK(places.size() == 1 && places[0].name == "Gull" && places[0].at.x == 7 && places[0].city == "Maps/G.png");
+    // A map picked on the World page stays, until the label itself says another.
+    const std::vector<MapPlace> made = {{"Saltmere", {}, "Port Saltmere"}};
+    auto now = made, fresh = made;
+    now[0].city = "Maps/B.png";
+    CHECK(mergeLabelPlaces(now, made, fresh)[0].city == "Maps/B.png");
+    fresh[0].city = "Maps/C.png";
+    CHECK(mergeLabelPlaces(now, made, fresh)[0].city == "Maps/C.png");
+    // In the map's file.
+    WorldMapFile f;
+    f.paint = newWorldPaint(64, 48, 3);
+    f.town = "Port Saltmere", f.stamps = {b}, f.labels = {l}, f.placed = fresh;
+    f.labels[0].city = "Maps/D.worldmap";
+    const auto r = parseWorldMap(serializeWorldMap(f));
+    CHECK(r && r->town == f.town && r->stamps == f.stamps && r->labels == f.labels);
+    CHECK(r && r->placed.size() == 1 && r->placed[0].city == "Maps/C.png");
+}

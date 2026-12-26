@@ -451,13 +451,15 @@ std::string serializeMapBlock(const MapPlaces& places) {
         char at[64];
         std::snprintf(at, sizeof(at), "%.1f,%.1f", p.at.x, p.at.y);
         out += "place: " + p.name + " | " + at;
-        const bool more = p.number > 0 || p.hidden;
+        const bool more = p.number > 0 || p.hidden || !p.city.empty();
         if (!p.note.empty() || more) out += " | " + p.note;
         if (more)
             out += " | " + std::string(p.number > 0 ? std::to_string(p.number) : "") + (p.hidden ? " hidden" : "");
+        if (!p.city.empty()) out += " | " + p.city;
         out += "\n";
     }
     if (!places.players.empty()) out += "players: " + places.players + "\n";
+    if (!places.town.empty()) out += "town: " + places.town + "\n";
     if (places.hideNames) out += "names: hidden\n";
     if (places.scale.valid()) {
         char scale[48];
@@ -484,6 +486,7 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
         const std::string value = trim(line.substr(colon + 1));
         if (key == "map") result.map = value;
         if (key == "players") result.players = value;
+        if (key == "town") result.town = value;
         if (key == "names") result.hideNames = toLower(value) == "hidden";
         if (key == "scale") {
             char* end = nullptr;
@@ -517,7 +520,10 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
             place.note = trim(value.substr(bar2 + 1, bar3 == std::string::npos ? std::string::npos : bar3 - bar2 - 1));
             if (bar3 != std::string::npos) {
                 place.number = std::max(0, static_cast<int>(std::strtol(value.c_str() + bar3 + 1, nullptr, 10)));
-                place.hidden = value.find("hidden", bar3) != std::string::npos;
+                const auto bar4 = value.find('|', bar3 + 1);
+                place.hidden = value.substr(bar3, bar4 == std::string::npos ? bar4 : bar4 - bar3).find("hidden") !=
+                               std::string::npos;
+                if (bar4 != std::string::npos) place.city = trim(value.substr(bar4 + 1));
             }
         }
         if (!place.name.empty()) result.places.push_back(std::move(place));
@@ -637,6 +643,26 @@ std::string setNumberedList(const std::string& markdown, const std::vector<MapPl
     std::string out;
     for (const auto& l : lines) out += l + "\n";
     return out;
+}
+
+namespace {
+constexpr const char* kCityMapKey = "city-map";
+}
+
+std::string pickedCityMap(const std::string& townNote) {
+    std::string link = trim(Note::parse(townNote).get(kCityMapKey, ""));
+    if (link.rfind("[[", 0) != 0) return link;
+    link.erase(0, 2);
+    return trim(link.substr(0, link.find_first_of("|]")));
+}
+
+std::string setPickedCityMap(const std::string& townNote, const std::string& picture) {
+    Note note = Note::parse(townNote);
+    if (picture.empty())
+        note.remove(kCityMapKey);
+    else
+        note.set(kCityMapKey, "[[" + picture + "]]");
+    return note.serialize();
 }
 
 std::string mapNoteText(const MapPlaces& places) {

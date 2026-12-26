@@ -554,7 +554,8 @@ void pasteStamps(State& s, double dx, double dy) {
             m.name.clear(), m.note.clear(); // another house, not the same one twice
             m.showName = m.hidden = false;
             m.number = 0;
-        }
+        } else
+            m.note.clear(), m.city.clear(); // and another town
         e.chosen.push_back(e.map.stamps.size());
         e.map.stamps.push_back(m);
     }

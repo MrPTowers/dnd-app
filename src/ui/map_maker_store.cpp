@@ -56,6 +56,8 @@ std::vector<Listed> readList(const std::string& folder, const std::string& rel) 
         l.name = it->path().stem().u8string(); // the file's name: it may have been renamed outside the app
         if (map) {
             l.image = map->image;
+            l.city = map->paint.townUnit > 0;
+            l.town = map->town;
             l.width = map->paint.width;
             l.height = map->paint.height;
             l.preview = std::move(map->preview);
@@ -139,10 +141,14 @@ bool writeNote(Editor& e) {
     dnd::MapPlaces places = old ? *old : dnd::MapPlaces{};
     places.map = e.map.image;
     places.players = e.map.playersImage;
+    places.town = e.map.town;
     if (e.map.scale.valid()) places.scale = e.map.scale;
     places.terrain = dnd::mergeTravelTerrain(places.terrain, e.map.filled, travelGrid(e.map));
     auto linked = dnd::labelPlaces(e.map.labels, e.map.stamps);
     for (auto& place : dnd::regionPlaces(e.map.paint.regions, e.map.labels)) linked.push_back(std::move(place));
+    for (auto& place : dnd::stampPlaces(e.map.stamps, e.map.labels))
+        if (std::none_of(linked.begin(), linked.end(), [&](const auto& p) { return p.note == place.note; }))
+            linked.push_back(std::move(place));
     // The numbered buildings are the map's alone; those with only a name and a note go with the labels' places.
     const auto byNumber = [](const dnd::MapPlace& p) { return p.number > 0; };
     std::vector<dnd::MapPlace> numbers = dnd::buildingPlaces(e.map.stamps);
@@ -288,11 +294,13 @@ bool openMap(State& s, const std::string& rel) {
     return true;
 }
 
-bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const dnd::MapScale& scale) {
+bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const dnd::MapScale& scale,
+               const std::string& town) {
     dnd::WorldMapFile map;
     map.name = freeName(s, name, {dnd::kWorldMapExtension});
     map.paint = std::move(paint);
     map.scale = scale;
+    map.town = town;
     const std::string rel = inFolder(s, map.name + dnd::kWorldMapExtension);
     if (!SaveOrToast(absolute(rel), dnd::serializeWorldMap(map), "the map")) return false;
     s.listDirty = true;

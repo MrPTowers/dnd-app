@@ -34,7 +34,7 @@ float usualCity(int size, bool metres) {
 void drawNewDialog(State& s) {
     if (s.askNew) {
         s.askNew = false;
-        s.newName.clear();
+        s.newName = s.newTown = std::exchange(s.newFor, "");
         s.newWide = s.newCityWide = 0;
         ImGui::OpenPopup("New map");
     }
@@ -60,6 +60,11 @@ void drawNewDialog(State& s) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 22);
     const bool enter = ImGui::InputTextWithHint("##name", city ? "Harrowgate" : "Sagar", &s.newName,
                                                 ImGuiInputTextFlags_EnterReturnsTrue);
+    if (city) {
+        ui::SectionLabel("Its town (optional)");
+        if (noteChoice(s, "##town", s.newTown) && dnd::trim(s.newName).empty()) s.newName = s.newTown;
+        ui::Tooltip("This note's place on a world map then opens the city map, once it's published");
+    }
     choice("Size", &s.newSize, {"Small", "Medium", "Large"});
     choice("Shape", &s.newShape, {"Wide", "Square", "Tall"});
     const auto [w, h] =
@@ -112,7 +117,8 @@ void drawNewDialog(State& s) {
             paint.townUnit = town;
             paint.above = s.newAbove != 0;
         }
-        if (createMap(s, s.newName, std::move(paint), scale)) chooseTool(s, city ? Tool::Streets : Tool::Land);
+        if (createMap(s, s.newName, std::move(paint), scale, city ? s.newTown : ""))
+            chooseTool(s, city ? Tool::Streets : Tool::Land);
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndPopup();
@@ -301,6 +307,10 @@ void drawEditor(State& s, ToolContext& ctx) {
             OpenNoteInBrowser(ctx, note->path);
         } else
             Toast("There's no note called " + title, ToastKind::Error);
+    }
+    if (const std::string city = std::exchange(s.openCity, ""); !city.empty()) {
+        openMap(s, city);
+        return;
     }
     std::string file;
     if (s.guidePicker.done(file) && !file.empty()) setGuide(s, file);

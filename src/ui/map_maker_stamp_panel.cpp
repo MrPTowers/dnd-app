@@ -286,6 +286,7 @@ void chosenOptions(State& s) {
                                                     : std::string(s.tool == Tool::Buildings ? " chosen" : " stamps")));
     const dnd::StampBox box = dnd::solidBox(e.map.stamps, e.chosen);
     if (count == 1 && first.building() && isCity(s)) nameOptions(s);
+    if (count == 1 && isTown(first) && !isCity(s)) townOptions(s);
     if (same && !first.own()) {
         int variant = all([&](const dnd::MapStamp& m) { return m.variant == first.variant; }) ? first.variant : -1;
         if (variantRow(s, first.id, first.color, &variant, false))

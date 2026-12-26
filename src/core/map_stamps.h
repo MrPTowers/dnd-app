@@ -40,6 +40,7 @@ struct MapStamp {
     int number = 0;        // from 1; 0 for none
     bool hidden = false;   // players don't see its name and number
     int columns = 1;       // of a list of the numbers
+    std::string city;      // of a town on a world map: its city map, picked by hand (MapPlace::city)
 
     bool own() const { return id.rfind(kOwnStamp, 0) == 0; }
     // A building for city maps, a solid model that's turned to face its street (stamp_city.h). "city" is a world stamp.

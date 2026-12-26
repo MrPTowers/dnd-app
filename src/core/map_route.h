@@ -109,7 +109,9 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
 //   map: Maps/Sagar.png
 //   place: Ravenmoor | 512.0,300.0 | Ravenmoor      (name | x,y | linked note, optional)
 //   place: The Anchor | 90.0,40.0 | | 3 hidden      (its number, and that players don't see it; optional)
+//   place: Saltmere | 70.0,80.0 | | | Maps/Saltmere.png   (its own city map, when it's picked by hand; optional)
 //   players: Maps/Sagar (players).png                (the picture without what's hidden, optional)
+//   town: Port Saltmere                              (the note of the town a city map is of, optional)
 //   scale: 0.25 mi                                   (distance a pixel covers, optional)
 //   terrain-cell: 32                                 (painted terrain grid, optional)
 //   terrain: 4 ..FFFMM                               (row index, then a code per cell)
@@ -119,6 +121,8 @@ struct MapPlace {
     std::string note;    // wiki link target ("" = none)
     int number = 0;      // of a building of a city map (#263), 0 for none
     bool hidden = false; // players' pictures and handouts leave it out
+    std::string city =
+        {}; // the city map to open (#263): its picture, or its .worldmap while it has none; "" by the note
 };
 struct MapPlaces {
     std::string map; // vault-relative image path
@@ -127,6 +131,7 @@ struct MapPlaces {
     bool hideNames = false;   // the map has names printed on it: dots only, the name on hover (#484). "names: hidden"
     MapScale scale = {};      // of a map made in the app (#260)
     std::string players = {}; // the picture to show to players, "" for the same (#263)
+    std::string town = {};    // whose city map it is: the title of a note
 };
 std::string serializeMapBlock(const MapPlaces& places);
 std::optional<MapPlaces> parseMapBlock(const std::string& code);
@@ -138,6 +143,10 @@ std::string setMapBlock(const std::string& markdown, const MapPlaces& places);
 inline constexpr const char* kNumbersHeading = "Numbered buildings";
 std::string setNumberedList(const std::string& markdown, const std::vector<MapPlace>& places);
 inline constexpr const char* kHiddenMark = "(hidden from players)"; // ends its line; playerSafeText leaves it out
+// A town's city map, picked by hand on a Leaflet marker (#263): a property of the town's note, since the leaflet block
+// has no room for it. The picture's path, "" for none.
+std::string pickedCityMap(const std::string& townNote);
+std::string setPickedCityMap(const std::string& townNote, const std::string& picture);
 // The map note: frontmatter (tags), the map embedded, a list of its places and the block.
 std::string mapNoteText(const MapPlaces& places);
 

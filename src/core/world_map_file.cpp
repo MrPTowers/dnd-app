@@ -105,6 +105,7 @@ nlohmann::json stampJson(const MapStamp& s) {
     if (s.textColor) j["textColor"] = *s.textColor;
     if (!s.name.empty()) j["name"] = s.name;
     if (!s.note.empty()) j["note"] = s.note;
+    if (!s.city.empty()) j["city"] = s.city;
     if (s.showName) j["showName"] = true;
     if (s.number > 0) j["number"] = s.number;
     if (s.hidden) j["hidden"] = true;
@@ -131,6 +132,7 @@ MapStamp readStamp(const nlohmann::json& j) {
     if (j.contains("textColor")) s.textColor = j.at("textColor").get<std::uint32_t>() & 0xffffff;
     s.name = j.value("name", "");
     s.note = j.value("note", "");
+    s.city = j.value("city", "");
     s.showName = j.value("showName", false);
     s.number = std::max(0, j.value("number", 0));
     s.hidden = j.value("hidden", false);
@@ -145,6 +147,7 @@ nlohmann::json labelJson(const MapLabel& l) {
     if (l.color) j["color"] = *l.color;
     if (l.outline) j["outline"] = *l.outline;
     if (!l.note.empty()) j["note"] = l.note;
+    if (!l.city.empty()) j["city"] = l.city;
     return j;
 }
 
@@ -161,6 +164,7 @@ MapLabel readLabel(const nlohmann::json& j) {
     l.turn = j.value("turn", 0.0);
     l.outlineWide = std::clamp(j.value("outlineWide", 5), 0, kWidestOutline);
     l.note = j.value("note", "");
+    l.city = j.value("city", "");
     if (j.contains("color")) l.color = j.at("color").get<std::uint32_t>() & 0xffffff;
     if (j.contains("outline")) l.outline = j.at("outline").get<std::uint32_t>() & 0xffffff;
     return l;
@@ -256,6 +260,7 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     if (!map.image.empty()) head["image"] = map.image;
     if (!map.playersImage.empty()) head["playersImage"] = map.playersImage;
     if (!map.note.empty()) head["note"] = map.note;
+    if (!map.town.empty()) head["town"] = map.town;
     if (!map.filled.empty()) head["filled"] = gridJson(map.filled);
     if (!map.stamps.empty()) {
         auto& all = head["stamps"] = nlohmann::json::array();
@@ -275,7 +280,10 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     }
     if (!map.placed.empty()) {
         auto& all = head["placed"] = nlohmann::json::array();
-        for (const MapPlace& p : map.placed) all.push_back({{"name", p.name}, {"note", p.note}});
+        for (const MapPlace& p : map.placed) {
+            all.push_back({{"name", p.name}, {"note", p.note}});
+            if (!p.city.empty()) all.back()["city"] = p.city;
+        }
     }
     if (map.border.style >= 0) head["border"] = {{"style", map.border.style}, {"color", map.border.color}};
     std::string raw;
@@ -334,6 +342,7 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         map.image = head.value("image", "");
         map.playersImage = head.value("playersImage", "");
         map.note = head.value("note", "");
+        map.town = head.value("town", "");
         if (const auto it = head.find("filled"); it != head.end()) {
             map.filled.cell = it->value("cell", 0);
             map.filled.rows = it->value("rows", std::vector<std::string>{});
@@ -352,7 +361,10 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         if (const auto it = head.find("regions"); it != head.end() && !headOnly)
             for (const auto& j : *it) map.paint.regions.push_back(readRegion(j));
         if (const auto it = head.find("placed"); it != head.end())
-            for (const auto& j : *it) map.placed.push_back({j.value("name", ""), {}, j.value("note", "")});
+            for (const auto& j : *it) {
+                map.placed.push_back({j.value("name", ""), {}, j.value("note", "")});
+                map.placed.back().city = j.value("city", "");
+            }
         if (const auto it = head.find("border"); it != head.end())
             map.border = {it->value("style", -1), it->value("color", map.border.color) & 0xffffff};
         const auto& shot = head.at("preview");
