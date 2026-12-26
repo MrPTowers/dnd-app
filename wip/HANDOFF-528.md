@@ -45,7 +45,3 @@ list of allowed paths. Its layout is approved. Not tried on Windows: the Browse,
 file windows (this machine has none).
 
 Left for the end: changelog, version, `docs/dm-guide.md`.
-
-## Next epic
-#263 (random generation in the map maker) is skipped: the user doesn't want generated maps (2026-12-26). The issue is
-still open on GitHub for them to close. #228 comes next.
