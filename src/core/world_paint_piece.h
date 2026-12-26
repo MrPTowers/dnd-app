@@ -523,6 +523,21 @@ public:
 
     void wastelandMark(Canvas& c, const Mark& k) const;
 
+    // ---- Seen from straight above (world_paint_above.cpp): used when the map's `above` is set.
+    static bool heightOf(Ground g); // hills and mountains, drawn all together by `heights`
+    static std::pair<float, float> aboveSpacing(Ground ground, bool ink);
+    void heights(Canvas& c, const std::vector<Mark>& marks) const;
+    void crownShadow(Canvas& c, float x, float y, float r) const;
+    void crown(Canvas& c, float x, float y, float r, std::uint32_t leaf, std::uint32_t h) const;
+    void coniferCrown(Canvas& c, float x, float y, float r, std::uint32_t leaf, std::uint32_t h, float snow = 0) const;
+    void palmCrown(Canvas& c, float x, float y, float r, std::uint32_t leaf, std::uint32_t h) const;
+    void bareCrown(Canvas& c, float x, float y, float r, std::uint32_t wood, std::uint32_t shadow,
+                   std::uint32_t h) const;
+    void treetop(Canvas& c, const Mark& k, std::uint32_t leaf, float bushes) const;
+    void inkCrown(Canvas& c, float x, float y, float r, std::uint32_t paper, std::uint32_t h) const;
+    void inkConifer(Canvas& c, float x, float y, float r, std::uint32_t paper, std::uint32_t h) const;
+    bool aboveInk(Canvas& c, const Mark& k) const; // false when the pen drawing is the same from there
+
     void paintedMark(Canvas& c, const Mark& k) const;
 
     void inkMark(Canvas& c, const Mark& k) const;

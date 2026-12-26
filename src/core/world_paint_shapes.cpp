@@ -91,6 +91,7 @@ std::uint32_t Piece::leafOf(const Mark& k, std::uint32_t dark, std::uint32_t lig
 }
 
 void Piece::bush(Canvas& c, float x, float y, float w, std::uint32_t leaf, std::uint32_t h) const {
+    if (m_.above) return crown(c, x, y, w, leaf, h);
     footShadow(c, x, y, w);
     foliage(c, x, y - w * 0.55f, w, w * 0.68f, leaf, h, 0.35f);
 }
@@ -98,6 +99,7 @@ void Piece::bush(Canvas& c, float x, float y, float w, std::uint32_t leaf, std::
 void Piece::leafyTree(Canvas& c, const Mark& k) const {
     const float a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y, s = k.size;
     const std::uint32_t leaf = leafOf(k, 0x4d6a2d, 0x768636, 0xa98f3c);
+    if (m_.above) return treetop(c, k, leaf, 0.10f);
     // Bushes stand mostly where the wood ends.
     float kind = rollOf(k.h, 1) - (s < 0.9f ? 0.35f : 0.12f);
     if (kind < 0) {
@@ -135,6 +137,10 @@ void Piece::leafyTree(Canvas& c, const Mark& k) const {
 void Piece::conifer(Canvas& c, const Mark& k) const {
     const float kind = rollOf(k.h, 1), a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y;
     const std::uint32_t leaf = leafOf(k, 0x3f5b30, 0x5f7239, 0x5b7f74);
+    if (m_.above)
+        return coniferCrown(c, x, y,
+                            (kind > 0.42f && kind < 0.6f ? 4.4f + 1.4f * a : 6.6f + 3.2f * a * b + 1.4f * b) * k.size,
+                            leaf, k.h);
     float w = 6.2f + 1.6f * a, h = 20 + 6 * b, tiers = 4.4f;
     if (kind < 0.22f) { // slim
         w = 4.6f + 1.0f * a;
@@ -179,6 +185,7 @@ void Piece::conifer(Canvas& c, const Mark& k) const {
 void Piece::palm(Canvas& c, const Mark& k, std::uint32_t leaf) const {
     const float a = rollOf(k.h, 2), b = rollOf(k.h, 3), h = (13 + 7 * a) * k.size, r = (7.5f + 2.5f * b) * k.size;
     const float bend = (b - 0.5f) * 6, x = k.x, y = k.y, tx = x + bend, ty = y - h;
+    if (m_.above) return palmCrown(c, x, y, r * 1.25f, leaf, k.h);
     footShadow(c, x, y, r * 0.6f);
     for (int pass = 0; pass < 2; ++pass) { // the dark edge, then the wood
         const float wide = pass == 0 ? 3.0f : 1.5f;
@@ -201,6 +208,7 @@ void Piece::palm(Canvas& c, const Mark& k, std::uint32_t leaf) const {
 void Piece::jungleTree(Canvas& c, const Mark& k) const {
     const float kind = rollOf(k.h, 1), a = rollOf(k.h, 2), b = rollOf(k.h, 3), x = k.x, y = k.y, s = k.size;
     const std::uint32_t leaf = leafOf(k, 0x35682f, 0x6a8f34, 0xb0a83e);
+    if (m_.above && kind >= 0.34f) return treetop(c, k, leaf, 0.46f);
     if (kind < 0.34f) {
         palm(c, k, shade(leaf, 1.12));
     } else if (kind < 0.52f) {
@@ -223,6 +231,7 @@ void Piece::flatTree(Canvas& c, const Mark& k) const {
     const float a = rollOf(k.h, 2), b = rollOf(k.h, 3), w = (8.5f + 4 * a) * k.size, h = (9 + 4 * b) * k.size;
     const float x = k.x, y = k.y;
     const std::uint32_t leaf = leafOf(k, 0x6b7a33, 0x8f9440, 0xb0913c);
+    if (m_.above) return crown(c, x, y, w * 1.15f, leaf, k.h);
     footShadow(c, x, y, w * 0.9f);
     for (int pass = 0; pass < 2; ++pass) {
         const float wide = pass == 0 ? 3.0f : 1.5f;

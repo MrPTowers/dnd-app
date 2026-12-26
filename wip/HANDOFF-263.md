@@ -122,7 +122,7 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
 - World page, Maps: the list beside the map; Show players uses the players' picture.
 - Screenshots: `--show "worldmap:<name>:buildings+list"`.
 
-## City maps in the editor, step 4: a city from the world map (built, layout not approved yet)
+## City maps in the editor, step 4: a city from the world map (layout approved)
 
 The user's answers (2026-12-26): a click on a town with a city map opens a small menu (city map, note, show players the
 city map); a back button named after the map one came from, at the same spot and zoom, also when the city is picked from
@@ -135,4 +135,14 @@ window, the city's settings and a marker on the World page.
 - `mergeLabelPlaces` keeps what was picked on the World page unless the label itself says another since.
 - Town stamps of a world map can have a note now, and become places (`stampPlaces`), unless a label has the same note.
 - `src/ui/map_maker_city.cpp`; on the World page `findMap`, `cityByNote`, `drawBack`, `drawTownMenu`.
-- Next: terrain from straight above, then the last checks of #263.
+
+## Terrain from straight above (samples shown, waiting for a yes)
+
+- `src/core/world_paint_above.cpp`, used only when `WorldPaint::above` is set; world maps and corner views stay the same to the pixel.
+- Drawn: forest, pine, mixed, jungle, snowy and autumn woods, hills, mountains, snowy mountains, in both looks. Shared shapes
+  (`bush`, `leafyTree`, `conifer`, `palm`, `flatTree`) turn into treetops by themselves, so savanna, farmland and others get them too.
+- Hills and mountains are drawn together by `Piece::heights`: at each place the highest one shows.
+- Still from the side: grass tufts, barns, haystacks, palms of the beach, swamp, desert, badlands, tundra, snow, ice, volcanic,
+  wasteland, flower meadow, mangrove, salt flats, steppe, enchanted, dead, mushrooms, crystals, reefs, kelp, shoals, boiling sea;
+  the terrain tool's samples (`groundSample`) and the tree and mountain stamps on such maps.
+- After that the last checks of #263.

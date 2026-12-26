@@ -148,6 +148,10 @@ void snowyConifer(const Piece& p, Canvas& c, const Mark& k, float load) {
     w *= k.size;
     h *= k.size;
     const float lop = (roll(k, 9) - 0.5f) * 0.3f, lean = (roll(k, 8) - 0.5f) * 1.8f;
+    if (p.m_.above)
+        return p.coniferCrown(
+            c, x, y, (kind > 0.44f && kind < 0.62f ? 4.6f + 1.4f * a : 6.8f + 3.2f * a * b + 1.4f * b) * k.size,
+            p.leafOf(k, 0x3b5744, 0x55704f, 0x5b7f74), k.h, load * 1.2f);
     const Rgb leaf = rgb(p.leafOf(k, 0x3b5744, 0x55704f, 0x5b7f74)), white = rgb(0xf1f5f8), blue = rgb(0xb3c4d6);
     p.oval(c, x + w * 0.55f, y + 0.4f, w * 1.25f, std::max(1.8f, w * 0.38f), load > 0.4f ? 0x3f5a74 : 0x1c2410, 0.5f,
            true);
@@ -174,8 +178,9 @@ void snowyConifer(const Piece& p, Canvas& c, const Mark& k, float load) {
 // A leafless tree: boughs going up and out, thinner each time, with a little snow along them.
 void bareTree(const Piece& p, Canvas& c, const Mark& k) {
     const float h = (15 + 6 * roll(k, 2)) * k.size, x = k.x, y = k.y, bend = (roll(k, 3) - 0.5f) * 3;
-    p.oval(c, x + 3, y + 0.4f, 7, 2, 0x3f5a74, 0.45f, true);
     const float mx = x + bend * 0.5f, my = y - h * 0.45f, tx = x + bend, ty = y - h;
+    if (p.m_.above) return p.bareCrown(c, x, y, h * 0.55f, 0x5a5652, 0x3f5a74, k.h);
+    p.oval(c, x + 3, y + 0.4f, 7, 2, 0x3f5a74, 0.45f, true);
     const auto bough = [&](float x0, float y0, float x1, float y1, float width) {
         p.line(c, x0, y0, x1, y1, width, 0x4a4744, 0.95f);
         p.line(c, x0 - 0.5f, y0 - 0.6f, x1 - 0.4f, y1 - 0.5f, width * 0.4f, 0xd9dfe2, 0.75f);
@@ -246,6 +251,7 @@ void autumnForestMark(const Piece& p, Canvas& c, const Mark& k) {
     const float a = roll(k, 2), b = roll(k, 3), x = k.x, y = k.y, s = k.size;
     const Rgb tone = turnedLeaf(p.m_.seed, x, y, (roll(k, 4) - 0.5f) * 0.14f);
     const std::uint32_t leaf = packed(lit(tone, 0.92f + 0.16f * roll(k, 6)));
+    if (p.m_.above) return p.treetop(c, k, leaf, 0.08f);
     float kind = roll(k, 1) - (s < 0.9f ? 0.30f : 0.10f);
     if (kind < 0) { // bushes stand mostly where the wood ends
         p.bush(c, x, y, (3.6f + 1.8f * a) * s, shade(leaf, 0.92), k.h);

@@ -459,7 +459,7 @@ void Piece::drawMarks(Canvas& out) const {
         const auto ground = static_cast<Ground>(g);
         const bool onSea = groundInfo(ground).sea;
         const Art* art = artOf(ground);
-        const auto [gap, chance] = spacing(ground, ink);
+        const auto [gap, chance] = m_.above ? aboveSpacing(ground, ink) : spacing(ground, ink);
         if (gap <= 0) continue;
         const auto cell = [gap = gap](int v) { return floorOf(static_cast<float>(v) / gap); };
         for (int j = cell(r_.y - kMarkReach) - 1; j <= cell(r_.y + r_.h + kMarkReach); ++j)
@@ -500,8 +500,20 @@ void Piece::drawMarks(Canvas& out) const {
     std::sort(marks.begin(), marks.end(), [](const Mark& a, const Mark& b) { // the nearer ones over the farther
         return a.y != b.y ? a.y < b.y : a.x != b.x ? a.x < b.x : a.ground < b.ground;
     });
+    if (m_.above) {
+        heights(out, marks);
+        marks.erase(std::remove_if(marks.begin(), marks.end(), [](const Mark& k) { return heightOf(k.ground); }),
+                    marks.end());
+        // None is nearer than another; the wider trees are the taller ones, near enough.
+        std::sort(marks.begin(), marks.end(), [](const Mark& a, const Mark& b) {
+            const float p = rollOf(a.h, 3), q = rollOf(b.h, 3);
+            return p != q ? p < q : a.x != b.x ? a.x < b.x : a.y < b.y;
+        });
+    }
     for (const auto& k : marks)
-        if (ink)
+        if (m_.above && ink && aboveInk(out, k))
+            continue;
+        else if (ink)
             inkMark(out, k);
         else
             paintedMark(out, k);
