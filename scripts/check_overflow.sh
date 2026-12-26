@@ -5,6 +5,7 @@
 # ZOOM=0.8 or ZOOM=1.5 checks at that zoom (#406); the sizes are the window's, so a zoomed check is a smaller screen.
 # SEED=<folder> seeds the settings folder (--seed-config), e.g. the demo vault's .seed with a fight in the tracker
 # (#479): an empty tracker hides the combatant rows.
+# ONLY=pages or ONLY=help checks only the app's pages, or only the help pages in the panel beside Home (#228).
 set -u
 vault=$1 campaign=$2 out=${3:-$(mktemp -d)}
 mkdir -p "$out"
@@ -13,6 +14,7 @@ ids=$(grep -oE '^\s*\{"[a-z_]+", ICON_' src/ui/application.cpp | grep -oE '"[a-z
 # two minutes is reported as stuck.
 jobs=${JOBS:-4}
 for size in 1400x900 1100x760; do
+    [ "${ONLY:-pages}" = pages ] || break
     for id in $ids settings; do
         while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n; done
         (timeout 120 ./build/DND-App --vault "$vault" --campaign "$campaign" --page "$id" --size "$size" --frames 90 \
@@ -21,6 +23,15 @@ for size in 1400x900 1100x760; do
     done
     wait
 done
+for file in docs/help/*.md; do
+    [ "${ONLY:-help}" = help ] || break
+    while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n; done
+    id=$(basename "$file" .md)
+    (timeout 120 ./build/DND-App --vault "$vault" --campaign "$campaign" --page home --show "help:$id" --size 1100x760 \
+        --frames 90 ${ZOOM:+--zoom $ZOOM} ${SEED:+--seed-config "$SEED"} --screenshot "$out/help_$id.png" \
+        >"$out/help_$id.txt" 2>&1 || echo "  stuck or failed (exit $?)" >>"$out/help_$id.txt") &
+done
+wait
 problems=0
 for f in "$out"/*.txt; do
     if grep -q "^  " "$f"; then

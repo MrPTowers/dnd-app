@@ -38,3 +38,9 @@ Asked when this started:
 4. The tour. *Show the user.*
 5. The site, and the ? on the player page. *Show the user pictures; they turn on GitHub Pages once.*
 6. Checks: overflow on every page and size, first start on an empty computer, README links.
+
+## Progress
+- **1, built and tested:** 26 pages in `docs/help/`, `core/help` (reading, search, which page covers which app page),
+  `ui/help_panel`, `cmake/embed_help.cmake`. F1 is now "Help for this page"; "List of shortcuts" has no key of its own and
+  opens the help page. The guides in `docs/` are lists of links. `scripts/check_overflow.sh` checks the help too (`ONLY=help`).
+- **For step 6:** the pictures in `docs/screenshots` are from 0.56 and need taking again.

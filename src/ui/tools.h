@@ -337,6 +337,7 @@ void DrawMapMaker(ToolContext& ctx);
 void MapMakerTick();     // once a frame: saves the open map
 void MapMakerSave();     // now, when the app closes
 void MapMakerClose();    // saved and closed: files are about to move
+bool WorldMapsShown();   // the Maps page shows its World maps tab, or the editor
 bool MapMakerFills();    // the editor takes the whole window
 bool MapMakerUndo();     // Ctrl+Z while the editor shows; false when it doesn't
 bool MapMakerTookEsc();  // this frame's Esc was for the editor

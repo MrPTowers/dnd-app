@@ -9,6 +9,7 @@
 #include "ui/shortcuts.h"
 #include "ui/symbiote.h"
 
+#include "core/help.h"
 #include "core/nav_history.h"
 #include "core/rng.h"
 #include "core/text.h"
@@ -20,6 +21,7 @@
 #include "ui/campaign_store.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
+#include "ui/help_panel.h"
 #include "ui/history.h"
 #include "ui/shell.h"
 #include "ui/theme.h"
@@ -447,6 +449,13 @@ void setTheme(AppState& app, const std::string& theme) {
     saveSettings();
 }
 
+// The app page whose help the ? button and F1 open.
+std::string helpTopic(const AppState& app) {
+    if (app.workspace) return "workspace";
+    if (app.current == "maps" && WorldMapsShown()) return "worldmaps";
+    return app.current == "quicktools" ? settings().quickToolsTab : app.current;
+}
+
 // Global keyboard shortcuts (work from any page).
 void HandleShortcuts(AppState& app) {
     if (ShortcutPressed("palette")) OpenCommandPalette();
@@ -454,7 +463,8 @@ void HandleShortcuts(AppState& app) {
     if (ShortcutPressed("sidebar")) toggleSidebar();
     if (ShortcutPressed("settings")) goTo(app, "settings");
     if (ShortcutPressed("workspace")) app.workspace = !app.workspace;
-    if (ShortcutPressed("shortcuts")) OpenShortcutSheet();
+    if (ShortcutPressed("help")) ToggleHelpFor(helpTopic(app));
+    if (ShortcutPressed("shortcuts")) OpenHelp("shortcuts");
     // Undo the last delete (#455); text fields keep Ctrl+Z for their own undo.
     if (!ImGui::GetIO().WantTextInput && ShortcutPressed("undo") && !MapMakerUndo() && !UndoLastDelete())
         Toast("Nothing to undo", ToastKind::Info);
@@ -544,6 +554,9 @@ std::vector<Command> PaletteLookups(ToolContext& ctx, const std::string& rawQuer
             }
             out.push_back({ICON_FA_BOOK "  " + name, kind, [link = link] { OpenReferenceLink(link); }});
         }
+    if (any)
+        for (const auto& hit : dnd::searchHelp(rawQuery, 3))
+            out.push_back({ICON_FA_CIRCLE_QUESTION "  " + hit.title, "Help", [link = hit.link] { OpenHelp(link); }});
     return out;
 }
 
@@ -613,7 +626,8 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
     }
     commands.push_back({"Reload 5etools data", "", [&ctx] { ctx.data.load(true); }});
     commands.push_back({"Toggle fullscreen", "F11", [] { RequestFullscreenToggle(); }});
-    commands.push_back({"Keyboard shortcuts", ShortcutLabel("shortcuts"), [] { OpenShortcutSheet(); }});
+    commands.push_back({"Keyboard shortcuts", ShortcutLabel("shortcuts"), [] { OpenHelp("shortcuts"); }});
+    commands.push_back({"Help", ShortcutLabel("help"), [] { OpenHelp(""); }});
     return commands;
 }
 
@@ -652,7 +666,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     if (options.show == "calendar-holidays") OpenCalendarEditor(2);
     if (options.show.rfind("relations:", 0) == 0) SelectRelationsNote(options.show.substr(10));
     if (options.show == "palette") OpenCommandPalette();
-    if (options.show == "shortcuts") OpenShortcutSheet();
+    if (options.show == "shortcuts") OpenHelp("shortcuts");
+    if (options.show.rfind("help", 0) == 0) OpenHelp(options.show.size() > 5 ? options.show.substr(5) : "");
     if (options.show == "whatsnew") ShowWhatsNew();
     if (options.show == "playerview") PlayerViewOpen() = true;
     if (options.show == "playerview-controls" || options.show == "sharing") openPlayerViewControls() = 4;
@@ -758,8 +773,9 @@ void RenderUI() {
         DrawSidebar(app, origin, ImVec2(sidebarWidth, full.y - statusHeight));
     }
     ImGui::SetNextWindowViewport(vp->ID);
+    const float beside = full.x - sidebarWidth;
     DrawMainArea(app, ctx, ImVec2(origin.x + sidebarWidth, origin.y),
-                 ImVec2(full.x - sidebarWidth, full.y - statusHeight));
+                 ImVec2(beside - HelpPanelWidth(beside), full.y - statusHeight));
     if (!fills) {
         ImGui::SetNextWindowViewport(vp->ID);
         DrawStatusBar(ImVec2(origin.x, origin.y + full.y - statusHeight), ImVec2(full.x, statusHeight));
@@ -767,6 +783,8 @@ void RenderUI() {
 
     DrawPoppedOutWindows(app, ctx);
     DrawPlayerViewWindow();
+    if (HistoryDrawerOpen() && HelpPanelWidth(beside) > 0) CloseHelp(); // one panel at the right
+    DrawHelpPanel(origin.x + sidebarWidth, origin.y, origin.x + full.x, origin.y + full.y - statusHeight);
     DrawHistoryDrawer(ctx, origin.y, origin.y + full.y - statusHeight);
     if (customFrame) {
         HandleEdgeResize(vp);
@@ -780,7 +798,6 @@ void RenderUI() {
     DrawNewWorldDialog(ctx);
     DrawNoteIdsWindow();
     DrawVaultDialogs();
-    DrawShortcutSheet();
     DrawSessionAppendDialog();
     DrawWhispersWindow();
     DrawReorganizeWindow(ctx);

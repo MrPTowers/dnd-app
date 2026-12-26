@@ -24,7 +24,6 @@ namespace MyApp {
 
 namespace {
 bool g_openPalette = false;
-bool g_openShortcuts = false;
 bool g_historyOpen = false;
 
 struct Shortcut {
@@ -42,7 +41,6 @@ constexpr Shortcut kShortcuts[] = {
 } // namespace
 
 void OpenCommandPalette() { g_openPalette = true; }
-void OpenShortcutSheet() { g_openShortcuts = true; }
 bool& HistoryDrawerOpen() { return g_historyOpen; }
 
 void DrawShortcutTable() {
@@ -69,23 +67,6 @@ void DrawShortcutTable() {
     }
     ImGui::EndTable();
     ImGui::TextColored(p.textMuted, "Change them in Settings, Keyboard shortcuts.");
-}
-
-void DrawShortcutSheet() {
-    if (g_openShortcuts) {
-        ImGui::OpenPopup("Keyboard shortcuts");
-        g_openShortcuts = false;
-    }
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (ImGui::BeginPopupModal("Keyboard shortcuts", nullptr,
-                               ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-        DrawShortcutTable();
-        ImGui::Spacing();
-        if (ui::PrimaryButton("Close", ImVec2(-FLT_MIN, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape))
-            ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-    }
 }
 
 void DrawCommandPalette(const std::vector<Command>& commands,

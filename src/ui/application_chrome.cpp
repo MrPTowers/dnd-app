@@ -16,6 +16,7 @@
 #include "ui/campaign_store.h"
 #include "ui/fivetools_store.h"
 #include "ui/fonts.h"
+#include "ui/help_panel.h"
 #include "ui/history.h"
 #include "ui/shell.h"
 #include "ui/theme.h"
@@ -328,7 +329,7 @@ void DrawTopBar(AppState& app, Page* page) {
     std::string combat = EncounterStatusLine();
     const std::string combatFull = combat;
     if (!combat.empty()) { // narrow windows: "Round 2", then the icon alone (the whole line is in the tooltip, #479)
-        const float buttons = (ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x) * 7;
+        const float buttons = (ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x) * 8;
         const float room = ImGui::GetWindowWidth() - navEnd - buttons - ImGui::GetFontSize() * 12;
         const auto chip = [](const std::string& text) {
             return ImGui::CalcTextSize((std::string(ICON_FA_KHANDA "  ") + text).c_str()).x +
@@ -347,7 +348,7 @@ void DrawTopBar(AppState& app, Page* page) {
                                   "|" + std::to_string(static_cast<int>(ImGui::GetFontSize())); // and the zoom (#406)
     if (rightWidth <= 0.0f || measuredFor != layoutKey) {
         const float buttonWidth = ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x;
-        rightWidth = buttonWidth * 6;
+        rightWidth = buttonWidth * 7;
         if (!combat.empty()) rightWidth += ImGui::CalcTextSize(combat.c_str()).x + ImGui::GetFontSize() * 2.5f;
     }
     // The title stops before the right-hand buttons and the description at the window's edge; both end in "..."
@@ -429,6 +430,10 @@ void DrawTopBar(AppState& app, Page* page) {
     if (TopBarButton(IsFullscreen() ? ICON_FA_COMPRESS : ICON_FA_EXPAND,
                      IsFullscreen() ? "Exit fullscreen (F11)" : "Fullscreen (F11)", IsFullscreen()))
         RequestFullscreenToggle();
+    ImGui::SameLine();
+    if (TopBarButton(ICON_FA_CIRCLE_QUESTION, ("Help for this page (" + ShortcutLabel("help") + ")").c_str(),
+                     HelpOpen()))
+        ToggleHelpFor(helpTopic(app));
     ImGui::SameLine();
     if (TopBarButton(ICON_FA_GEAR, "Settings", !app.workspace && app.current == "settings")) {
         app.workspace = false;

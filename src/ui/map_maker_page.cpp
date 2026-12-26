@@ -2,6 +2,7 @@
 
 #include "core/text.h"
 #include "ui/campaign_store.h"
+#include "ui/help_panel.h"
 #include "ui/map_maker_internal.h"
 #include "ui/shortcuts.h"
 #include "ui/theme.h"
@@ -283,6 +284,8 @@ void drawHeader(State& s, ToolContext& ctx) {
     ImGui::EndDisabled();
     ui::Tooltip("Writes the finished picture and its note to the vault, for the World page, the route window and "
                 "Obsidian. Until then they keep the last published version.");
+    ImGui::SameLine();
+    if (ui::IconButton(ICON_FA_CIRCLE_QUESTION, "Help", HelpOpen())) ToggleHelpFor("worldmaps");
     ImGui::SameLine();
     if (ui::IconButton(s.full ? ICON_FA_DOWN_LEFT_AND_UP_RIGHT_TO_CENTER : ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER,
                        s.full ? "Back to the page (Esc)" : "Fill the window", s.full))

@@ -337,7 +337,7 @@ void renderSpans(const std::vector<Span>& spans, MarkdownContext& ctx, ImU32 col
                                             : ("Create \"" + span.target + "\"").c_str());
                     } else if (span.kind == SpanKind::Reference)
                         ui::ShowTooltip("Open in the reference");
-                    else if (span.kind == SpanKind::Url)
+                    else if (span.kind == SpanKind::Url && (!ctx.openLink || span.target.rfind("http", 0) == 0))
                         ui::ShowTooltip(span.target.c_str());
                 }
                 if (span.kind == SpanKind::Dice && ImGui::IsItemClicked(ImGuiMouseButton_Right))
@@ -346,7 +346,7 @@ void renderSpans(const std::vector<Span>& spans, MarkdownContext& ctx, ImU32 col
                     if (span.kind == SpanKind::Dice)
                         rollDiceSpan(span.target, ctx);
                     else if (span.kind == SpanKind::Url)
-                        OpenExternal(span.target);
+                        (void)((ctx.openLink && ctx.openLink(span.target)) || (OpenExternal(span.target), true));
                     else if (span.kind == SpanKind::Reference)
                         OpenReferenceLink(span.target);
                     else if (span.kind == SpanKind::Tag && ctx.openTag)
@@ -606,7 +606,9 @@ void RenderMarkdown(const std::string& markdown, MarkdownContext& ctx) {
                         ImGui::TreePop();
                     }
                 } else {
+                    ImGui::PushTextWrapPos(0);
                     ImGui::TextUnformatted(code.c_str());
+                    ImGui::PopTextWrapPos();
                 }
                 ImGui::EndChild();
             }
@@ -682,7 +684,17 @@ void RenderMarkdown(const std::string& markdown, MarkdownContext& ctx) {
             if (!links.empty()) renderEmbed(links.front(), ctx);
         } else if (t.rfind("![", 0) == 0 && t.find("](") != std::string::npos && t.back() == ')') { // ![alt](image)
             const std::string target = t.substr(t.find("](") + 2, t.size() - t.find("](") - 3);
-            if (target.rfind("http", 0) == 0) {
+            if (const Texture tex = ctx.picture ? ctx.picture(target) : Texture{}; tex.valid()) {
+                const float w = std::min(static_cast<float>(tex.width), ImGui::GetContentRegionAvail().x);
+                const float h = w * static_cast<float>(tex.height) / static_cast<float>(tex.width);
+                const float k = std::min(1.0f, em * 30 / h);
+                ImGui::Image(ImTextureRef(tex.id), ImVec2(w * k, h * k));
+                if (ctx.openPicture) {
+                    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                    if (ImGui::IsItemClicked()) ctx.openPicture(target);
+                    ui::Tooltip("Click to enlarge");
+                }
+            } else if (target.rfind("http", 0) == 0) {
                 std::string link = "[";
                 link += target;
                 link += "](";

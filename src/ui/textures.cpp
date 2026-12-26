@@ -1,5 +1,6 @@
 #include "ui/textures.h"
 
+#include "core/help.h"
 #include "core/storage.h"
 #include "core/themes.h"
 
@@ -135,11 +136,11 @@ int MaxTextureSize() {
     return size;
 }
 
-Texture BackgroundTexture(const std::string& id) {
-    static std::unordered_map<std::string, Texture> loaded; // the bundled pictures never change: decoded once
-    if (const auto it = loaded.find(id); it != loaded.end()) return it->second;
-    unsigned long size = 0;
-    const unsigned char* data = dnd::backgroundImage(id, size);
+namespace {
+// Pictures that are part of the app never change: each is decoded once.
+Texture bundledTexture(const std::string& key, const unsigned char* data, unsigned long size) {
+    static std::unordered_map<std::string, Texture> loaded;
+    if (const auto it = loaded.find(key); it != loaded.end()) return it->second;
     Texture t;
     int w = 0, h = 0, channels = 0;
     if (data) {
@@ -148,8 +149,20 @@ Texture BackgroundTexture(const std::string& id) {
             stbi_image_free(px);
         }
     }
-    loaded[id] = t;
+    loaded[key] = t;
     return t;
+}
+} // namespace
+
+Texture BackgroundTexture(const std::string& id) {
+    unsigned long size = 0;
+    const unsigned char* data = dnd::backgroundImage(id, size);
+    return bundledTexture(id, data, size);
+}
+
+Texture HelpTexture(const std::string& name) {
+    const dnd::HelpFile* file = dnd::helpPicture(name);
+    return bundledTexture("help/" + name, file ? file->data : nullptr, file ? file->size : 0);
 }
 
 Texture LoadTexture(const std::string& path) {

@@ -196,7 +196,9 @@ add_library(dnd_core STATIC
     src/core/ambience.cpp
     src/core/nav_history.cpp
     src/core/process.cpp
+    src/core/help.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/help_files.cpp
 )
 # The player page is plain files in assets/player_page/, compiled in as one generated source, so editing it
 # rebuilds only that file.
@@ -216,6 +218,16 @@ add_custom_command(
             ${DND_PLAYER_PAGE_DIR}/join.html ${DND_PLAYER_PAGE_DIR}/icon.png ${DND_BACKGROUND_FILES}
             ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_player_page.cmake
     COMMENT "Embedding the player page"
+    VERBATIM)
+# The help pages (#228), compiled in the same way.
+file(GLOB DND_HELP_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/help/*.md ${CMAKE_CURRENT_SOURCE_DIR}/docs/screenshots/*.png)
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/help_files.cpp
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/docs
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/generated/help_files.cpp
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_help.cmake
+    DEPENDS ${DND_HELP_FILES} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_help.cmake
+    COMMENT "Embedding the help pages"
     VERBATIM)
 target_include_directories(dnd_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_include_directories(dnd_core SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/external/stb) # zlib for PDF pictures
@@ -359,6 +371,7 @@ if(DND_BUILD_APP)
         src/ui/widgets.cpp
         src/ui/toast.cpp
         src/ui/gallery_page.cpp
+        src/ui/help_panel.cpp
         src/ui/history.cpp
         src/ui/shell_extras.cpp
         src/ui/autosave.cpp
@@ -575,6 +588,7 @@ if(DND_BUILD_TESTS)
     tests/test_stamps.cpp
     tests/test_world_paint.cpp
     tests/test_note_templates.cpp
+    tests/test_help.cpp
     tests/test_note_links.cpp
     tests/test_note_move.cpp
     tests/test_note_ids.cpp

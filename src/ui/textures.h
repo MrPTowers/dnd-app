@@ -17,6 +17,7 @@ struct Texture {
 Texture LoadTexture(const std::string& path);
 // A bundled sheet background (#427; core/themes.h backgrounds()), decoded once. Invalid when the id is unknown.
 Texture BackgroundTexture(const std::string& id);
+Texture HelpTexture(const std::string& name); // a picture of the help pages (core/help.h)
 // Decodes an image file (the same formats, WebP included) to RGBA pixels, 4 bytes each, rows top to bottom.
 bool LoadImagePixels(const std::string& path, int& width, int& height, std::string& rgba);
 

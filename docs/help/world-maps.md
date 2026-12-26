@@ -1,0 +1,40 @@
+---
+title: Drawing world and city maps
+section: World
+order: 40
+pages: worldmaps
+---
+**Maps → World maps** has the map maker: worlds, regions and cities that you paint yourself.
+
+## Start one
+
+**New map** asks for a world or a city, a size and a look: *Painted* or *Ink on parchment*. The look can be changed
+later. Then work through the tools on the left, in any order:
+
+1. **Land:** drag to raise land from the sea. Hold **Shift** to turn it back into sea. *Outline* draws a coast instead.
+2. **Terrain:** paint forests, deserts, hills and more.
+3. **Paths:** rivers, roads, borders and regions.
+4. **Stamps:** mountains, trees, towns, ships and other pictures. Scatter many, or place them one at a time. Your own PNG
+   pictures work too.
+5. **Labels:** names that can curve and follow the land.
+
+The mouse wheel zooms. **Ctrl+Z** undoes.
+
+## City maps
+
+A city map has streets, squares, walls, canals and districts, and fills blocks with buildings for you. Give a building a
+number, and it's in the list beside the map.
+
+## Link it to your notes
+
+Give a label, a stamp or a building *Its note*, and it becomes a place on the map. The list shows likely notes first, and
+**New note...** makes one in the right folder.
+
+A town's city map opens from the town's marker: set *Its town* in the city map's settings.
+
+*Hidden from players* leaves a place off the picture that the players get.
+
+## Publish
+
+**Publish** writes the finished picture and its note to the vault. Then it's on the **World** page and in the route
+window. Publish again after a change. **Save as a PNG...** puts the picture anywhere you like.

@@ -57,6 +57,7 @@ bool listedInSidebar(const AppState& app, const Page& page);
 Page* findPage(const std::string& id);
 ImU32 col(const ImVec4& c);
 void goTo(AppState& app, const char* id);
+std::string helpTopic(const AppState& app);
 void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size);
 int& openPlayerViewControls();
 void goBack(AppState& app);
