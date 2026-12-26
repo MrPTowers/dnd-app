@@ -20,7 +20,7 @@ namespace {
 using Kind = dnd::PathKind;
 
 // Small pictures of every kind and of a region, beside each other in one texture.
-constexpr int kTiles = dnd::kPathKinds + 1, kTileW = 120, kTileH = 72;
+constexpr int kTiles = dnd::kWorldPathKinds + 1, kTileW = 120, kTileH = 72;
 
 const Texture& tilePictures(State& s) {
     const dnd::PaintLook look = s.ed.map.paint.look;
@@ -33,7 +33,7 @@ const Texture& tilePictures(State& s) {
         m.look = look;
         if (i != static_cast<int>(Kind::SeaRoute)) m.land.assign(m.land.size(), 255);
         const double x = kAround, y = kAround;
-        if (i < dnd::kPathKinds) {
+        if (i < dnd::kWorldPathKinds) {
             dnd::MapPath p = dnd::newPath(static_cast<Kind>(i));
             p.points = {{x - 30, y + 60}, {x + 36, y + 26}, {x + 80, y + 48}, {x + 150, y + 14}};
             if (p.kind == Kind::Wall) p.points = {{x + 12, y + 50}, {x + 60, y + 34}, {x + 108, y + 52}};
@@ -50,7 +50,7 @@ const Texture& tilePictures(State& s) {
     return t;
 }
 
-const char* tileName(int i) { return i < dnd::kPathKinds ? dnd::pathKind(static_cast<Kind>(i)).name : "Region"; }
+const char* tileName(int i) { return i < dnd::kWorldPathKinds ? dnd::pathKind(static_cast<Kind>(i)).name : "Region"; }
 
 void drawKinds(State& s) {
     const Palette& p = palette();
@@ -58,11 +58,12 @@ void drawKinds(State& s) {
     const float gap = Px(ds::kSpace2), w = std::floor((ImGui::GetContentRegionAvail().x - 2 * gap) / 3),
                 h = std::floor(w * kTileH / kTileW), line = ImGui::GetFontSize() * ds::kTextCaption;
     for (int i = 0; i < kTiles; ++i) {
+        const int kind = i < dnd::kWorldPathKinds ? i : dnd::kPathKinds;
         if (i % 3) ImGui::SameLine(0, gap);
         ImGui::PushID(i);
         const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + w, at.y + h);
         const bool clicked = ImGui::InvisibleButton("##kind", ImVec2(w, h + line * 2 + 2));
-        const bool over = ImGui::IsItemHovered() || ImGui::IsItemFocused(), on = s.lineKind == i;
+        const bool over = ImGui::IsItemHovered() || ImGui::IsItemFocused(), on = s.lineKind == kind;
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddImageRounded(ImTextureRef(pictures.id), at, end, ImVec2(static_cast<float>(i) / kTiles, 0),
                             ImVec2(static_cast<float>(i + 1) / kTiles, 1), IM_COL32_WHITE, Px(ds::kRadiusSm));
@@ -90,7 +91,7 @@ void drawKinds(State& s) {
         if (clicked) {
             letGoDraft(s.ed);
             chooseLine(s, -1);
-            s.lineKind = on ? -1 : i;
+            s.lineKind = on ? -1 : kind;
         }
         ImGui::PopID();
     }

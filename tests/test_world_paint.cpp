@@ -259,7 +259,10 @@ TEST(world_paint_woods_stand_apart) {
                                             "pack-ice",
                                             "cursed-sea",
                                             "glowing-sea",
-                                            "boiling-sea"};
+                                            "boiling-sea",
+                                            "cobbles",
+                                            "beaten-earth",
+                                            "gardens"};
     CHECK(order.size() == dnd::kGroundCount);
     for (std::size_t i = 0; i < order.size(); ++i) CHECK(dnd::groundInfo(static_cast<Ground>(i)).key == order[i]);
 }

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace dnd::paint {
 
@@ -31,13 +32,29 @@ float stroke(float dist, float half) { return inside(half - std::abs(dist)); }
 
 float wrap(float v, float by) { return v - by * std::floor(v / by); }
 
+// Laid stones on a large wall (#263): `a` goes along it, `h` up. How much of a joint is there, and the stone's own
+// tone.
+struct Laid {
+    float joint, tone;
+};
+Laid laid(std::uint32_t seed, float a, float h, float size) {
+    const float wa = a + (noise(seed + 481, a / 15, h / 15) - 0.5f) * size * 0.7f,
+                wh = h + (noise(seed + 482, a / 15, h / 15) - 0.5f) * size * 0.6f;
+    const int row = floorOf(wh / size);
+    const float wide = size * 1.9f, from = wa + unitOf(hashOf(seed + 483, row, 0)) * wide;
+    const int col = floorOf(from / wide);
+    const float ea = from - wide * static_cast<float>(col), eh = wh - size * static_cast<float>(row);
+    const float edge = std::min({ea, wide - ea, eh, size - eh});
+    return {std::clamp(1.1f - edge, 0.0f, 1.0f), 0.9f + 0.2f * unitOf(hashOf(seed + 484, col, row))};
+}
+
 } // namespace
 
 PathArt::PathArt(const WorldPaint& m, const PaintRect& piece) : m_(m), r_(piece), ink_(m.look == PaintLook::Ink) {
     any_ = !m.paths.empty() || !m.regions.empty();
     if (!any_) return;
     for (const auto& p : m.paths) {
-        Line l{&p, pathCurve(p.points), 0};
+        Line l{&p, pathLine(p), 0};
         if (l.at.empty()) continue;
         l.whole = l.at.back().along;
         lines_.push_back(std::move(l));
@@ -46,9 +63,15 @@ PathArt::PathArt(const WorldPaint& m, const PaintRect& piece) : m_(m), r_(piece)
     clear_.assign(static_cast<std::size_t>(free_.w) * static_cast<std::size_t>(free_.h), 1000.0f);
     for (const Line& l : lines_) {
         const PathKind kind = l.path->kind;
-        if (kind != PathKind::River && kind != PathKind::MainRoad && kind != PathKind::DirtRoad &&
-            kind != PathKind::Trail && kind != PathKind::Wall)
+        if (kind != PathKind::River && kind != PathKind::Canal && kind != PathKind::Wall && !isWay(kind) &&
+            !isSquare(kind))
             continue;
+        if (isSquare(kind))
+            spans(l.at, free_.y, free_.y + free_.h, [&](int y, float from, float to) {
+                for (int x = std::max(free_.x, floorOf(from)); x <= std::min(free_.x + free_.w - 1, floorOf(to)); ++x)
+                    clear_[static_cast<std::size_t>(y - free_.y) * static_cast<std::size_t>(free_.w) +
+                           static_cast<std::size_t>(x - free_.x)] = -1;
+            });
         constexpr float kFar = 12;
         for (std::size_t i = 0; i + 1 < l.at.size(); ++i) {
             const PathSpot &a = l.at[i], &b = l.at[i + 1];
@@ -122,7 +145,7 @@ bool PathArt::blocks(float x, float y, float wide, float tall) const {
     return false;
 }
 
-PathArt::Field PathArt::field(const Line& l, float reach, int below) const {
+PathArt::Field PathArt::field(const Line& l, float reach, int below, int before) const {
     const float most = static_cast<float>(std::max(l.path->width, l.path->widthEnd)) / 2 + reach;
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
     for (const PathSpot& s : l.at) {
@@ -130,8 +153,8 @@ PathArt::Field PathArt::field(const Line& l, float reach, int below) const {
         y0 = std::min(y0, s.y), y1 = std::max(y1, s.y);
     }
     Field f;
-    const int fx0 = std::max(r_.x, floorOf(x0 - most)), fx1 = std::min(r_.x + r_.w, floorOf(x1 + most) + 1),
-              fy0 = std::max(r_.y, floorOf(y0 - most) - below),
+    const int fx0 = std::max(r_.x - before, floorOf(x0 - most)), fx1 = std::min(r_.x + r_.w, floorOf(x1 + most) + 1),
+              fy0 = std::max(r_.y - before, floorOf(y0 - most) - below),
               fy1 = std::min(r_.y + r_.h + below, floorOf(y1 + most) + 1);
     if (fx0 >= fx1 || fy0 >= fy1) return f;
     f.x = fx0, f.y = fy0, f.w = fx1 - fx0, f.h = fy1 - fy0;
@@ -283,12 +306,167 @@ void PathArt::road(Canvas& out, const Line& l, const Field& f, bool edges) const
         }
 }
 
+void PathArt::spans(const std::vector<PathSpot>& line, int top, int bottom,
+                    const std::function<void(int, float, float)>& each) {
+    std::vector<float> cuts;
+    for (int y = top; y < bottom; ++y) {
+        const float py = static_cast<float>(y) + 0.5f;
+        cuts.clear();
+        for (std::size_t i = 0; i + 1 < line.size(); ++i)
+            if (const PathSpot &a = line[i], &b = line[i + 1]; (a.y <= py) != (b.y <= py))
+                cuts.push_back(a.x + (py - a.y) / (b.y - a.y) * (b.x - a.x));
+        std::sort(cuts.begin(), cuts.end());
+        for (std::size_t i = 0; i + 1 < cuts.size(); i += 2) each(y, cuts[i], cuts[i + 1]);
+    }
+}
+
+PathArt::Floor PathArt::floorOfKinds(std::initializer_list<PathKind> kinds) const {
+    Floor f;
+    const auto W = static_cast<std::size_t>(r_.w);
+    for (const Line& l : lines_) {
+        if (std::find(kinds.begin(), kinds.end(), l.path->kind) == kinds.end()) continue;
+        const bool square = isSquare(l.path->kind);
+        constexpr float kDeep = 60; // a square's middle needs no measuring
+        const Field near = field(l, square ? kDeep : 14);
+        std::vector<bool> within;
+        if (square) {
+            within.assign(W * static_cast<std::size_t>(r_.h), false);
+            bool any = false;
+            spans(l.at, r_.y, r_.y + r_.h, [&](int y, float from, float to) {
+                for (int x = std::max(r_.x, static_cast<int>(std::ceil(from - 0.5f)));
+                     x < std::min(r_.x + r_.w, static_cast<int>(std::ceil(to - 0.5f))); ++x) {
+                    within[static_cast<std::size_t>(y - r_.y) * W + static_cast<std::size_t>(x - r_.x)] = true;
+                    any = true;
+                }
+            });
+            if (!any && near.at.empty()) continue;
+        } else if (near.at.empty()) {
+            continue;
+        }
+        if (f.in.empty()) {
+            f.in.assign(W * static_cast<std::size_t>(r_.h), -99.0f);
+            f.along = f.in;
+            f.flags.assign(f.in.size(), false);
+        }
+        for (int y = r_.y; y < r_.y + r_.h; ++y)
+            for (int x = r_.x; x < r_.x + r_.w; ++x) {
+                const std::size_t i = static_cast<std::size_t>(y - r_.y) * W + static_cast<std::size_t>(x - r_.x);
+                const bool measured = !near.at.empty() && x >= near.x && y >= near.y && x < near.x + near.w &&
+                                      y < near.y + near.h && near.of(x, y).dist < 1e8f;
+                float in, along = 0;
+                if (measured) {
+                    const Near& n = near.of(x, y);
+                    along = n.along;
+                    in = square ? (within[i] ? n.dist : -n.dist) : n.half - n.dist;
+                } else if (square && within[i]) {
+                    in = kDeep;
+                } else {
+                    continue;
+                }
+                const float close = std::max(0.0f, 16 - std::abs(in - f.in[i])); // rounds the corners between two
+                const float both = std::max(in, f.in[i]) + close * close / 64;
+                if (in > f.in[i]) f.along[i] = along;
+                f.in[i] = both;
+                if (l.path->kind == PathKind::FlagstoneSquare && in > 0) f.flags[i] = true;
+            }
+    }
+    return f;
+}
+
+void PathArt::canals(Canvas& out, const std::function<float(float, float)>& shore) const {
+    const Floor f = floorOfKinds({PathKind::Canal});
+    if (f.in.empty()) return;
+    const float edge = std::clamp(static_cast<float>(m_.townUnit) * 2.4f, 3.0f, 9.0f);
+    const Rgb line = rgb(ink_ ? kInk : 0x2c2a22);
+    for (int y = 0; y < r_.h; ++y)
+        for (int x = 0; x < r_.w; ++x) {
+            const std::size_t i =
+                static_cast<std::size_t>(y) * static_cast<std::size_t>(r_.w) + static_cast<std::size_t>(x);
+            const float px = static_cast<float>(r_.x + x) + 0.5f, py = static_cast<float>(r_.y + y) + 0.5f;
+            const float in = f.in[i] + (noise(m_.seed + 451, px / 6, py / 6) - 0.5f) * 1.2f;
+            if (in < -2) continue;
+            if (waterAt(px, py).in > 1.5f || shore(px, py) < -1.5f) continue; // open where it runs into other water
+            put(out, x, y, line, inside(in + 1.2f) * 0.85f);
+            const float wet = in - edge;
+            Rgb c;
+            if (wet < 0) {
+                const bool joint = wrap(f.along[i], edge * 2.6f) < 1;
+                const float tone = 0.94f + 0.12f * noise(m_.seed + 453, f.along[i] / (edge * 2.6f), 0);
+                c = ink_ ? mix(rgb(0xf0e4c2), line, joint ? 0.35f : 0.0f) : lit(rgb(0xc9bb9f), joint ? 0.72f : tone);
+            } else {
+                const float flow =
+                    noise(m_.seed + 455, px / 17, py / 5) * 0.6f + noise(m_.seed + 456, px / 6, py / 2.4f) * 0.4f;
+                if (ink_) {
+                    c = mix(parchment(m_.seed, px, py), rgb(0x8fb0ae), 0.6f);
+                    c = mix(c, line, ramp(0.66f, 0.8f, flow) * ramp(3, 6, wet) * 0.4f);
+                } else {
+                    c = lit(mix(rgb(0x2f6a83), rgb(0x4b8ba3), ramp(0, 9, wet)), 1 + (flow - 0.5f) * 0.3f);
+                }
+            }
+            c = mix(c, line, stroke(wet, 0.8f) * 0.8f);
+            put(out, x, y, c, inside(in));
+        }
+}
+
+void PathArt::streets(Canvas& out) const {
+    const Floor dirt = floorOfKinds({PathKind::DirtStreet}), alleys = floorOfKinds({PathKind::Alley}),
+                paved = floorOfKinds({PathKind::PavedStreet, PathKind::CobbleSquare, PathKind::FlagstoneSquare});
+    const float size = cobbleSize(m_.townUnit), curb = size * 0.62f;
+    const Rgb line = rgb(ink_ ? kInk : 0x3a2f22);
+    for (int y = 0; y < r_.h; ++y)
+        for (int x = 0; x < r_.w; ++x) {
+            const std::size_t i =
+                static_cast<std::size_t>(y) * static_cast<std::size_t>(r_.w) + static_cast<std::size_t>(x);
+            const float px = static_cast<float>(r_.x + x) + 0.5f, py = static_cast<float>(r_.y + y) + 0.5f;
+            if (!dirt.in.empty() && dirt.in[i] > -6) { // its edges run out into the grass
+                const float in = dirt.in[i] + (fbm(m_.seed + 461, px / 9, py / 9) - 0.5f) * 7;
+                const Rgb c = beatenEarth(ink_, m_.seed, px, py);
+                put(out, x, y, c, ramp(-2.5f, 2, in));
+                if (ink_) {
+                    const bool gap = noise(m_.seed + 463, px / 10, py / 10) < 0.42f;
+                    if (!gap) put(out, x, y, line, stroke(in, 0.7f) * 0.8f);
+                } else {
+                    put(out, x, y, rgb(0x5d4528), stroke(in - 0.5f, 1.6f) * 0.28f);
+                }
+            }
+            if (!alleys.in.empty() && alleys.in[i] > -3) {
+                const float in = alleys.in[i] + (noise(m_.seed + 465, px / 7, py / 7) - 0.5f) * 1.8f;
+                put(out, x, y, line, inside(in + 0.9f) * (ink_ ? 0.7f : 0.5f));
+                const float worn = fbm(m_.seed + 467, px / 11, py / 11);
+                const Cells stone = cells(m_.seed + 469, px / (size * 1.5f), py / (size * 1.5f));
+                const bool slab = unitOf(stone.id >> 5) > 0.72f && stone.edge > 0.16f;
+                Rgb c = ink_ ? mix(parchment(m_.seed, px, py), rgb(0xcdb68a), 0.6f)
+                             : lit(mix(rgb(0x93836a), rgb(0xa8987c), worn), slab ? 1.1f : 1.0f);
+                if (ink_ && unitOf(stone.id >> 5) > 0.72f)
+                    c = mix(c, line, stroke((stone.edge - 0.16f) * size, 0.5f) * 0.4f);
+                put(out, x, y, c, inside(in));
+            }
+            if (paved.in.empty() || paved.in[i] < -3) continue;
+            const float in = paved.in[i] + (noise(m_.seed + 471, px / 9, py / 9) - 0.5f) * 1.4f;
+            put(out, x, y, line, inside(in + 1.1f) * 0.85f);
+            Rgb c;
+            if (in < curb) {
+                const float block = wrap(paved.along[i], size * 2.1f);
+                c = ink_ ? rgb(0xf2e7c8)
+                         : lit(rgb(0xcfc3aa), 0.95f + 0.1f * noise(m_.seed + 473, paved.along[i] / (size * 2.1f), 0));
+                if (block < 0.9f) c = mix(c, line, 0.4f);
+            } else {
+                c = paved.flags[i] ? flagstones(ink_, m_.seed, px, py, size) : cobbles(ink_, m_.seed, px, py, size);
+                if (!ink_) c = lit(c, 0.86f + 0.16f * ramp(curb, curb + size * 2, in)); // dirt gathers at its edges
+            }
+            c = mix(c, line, stroke(in - curb, 0.5f) * (ink_ ? 0.6f : 0.45f));
+            put(out, x, y, c, inside(in));
+        }
+}
+
 void PathArt::crossing(Canvas& out, const Crossing& c) const {
-    const bool ford = c.kind == PathKind::Trail, stone = c.kind == PathKind::MainRoad;
+    const bool ford = c.kind == PathKind::Trail,
+               stone = c.kind == PathKind::MainRoad || c.kind == PathKind::PavedStreet;
     const float reach = std::max(6.0f, c.reach + (ford ? 1.0f : 5.0f)), half = c.half + (ford ? 7.0f : 2.6f);
     const float far = std::hypot(reach, half) + 6;
     const int x0 = std::max(r_.x, floorOf(c.x - far)), x1 = std::min(r_.x + r_.w - 1, floorOf(c.x + far)),
               y0 = std::max(r_.y, floorOf(c.y - far)), y1 = std::min(r_.y + r_.h - 1, floorOf(c.y + far));
+    const float big = m_.townUnit > 0 && !ford ? std::max(1.0f, c.half / 9) : 1; // a city's bridges are drawn larger
     // How far inside a bridge that is a little wider at its ends.
     const auto in = [&](float a, float b) {
         const float flare = 2.2f * ramp(reach - 6, reach, std::abs(a));
@@ -319,8 +497,11 @@ void PathArt::crossing(Canvas& out, const Crossing& c) const {
                 put(out, cx, cy, rgb(0x16232a), inside(in(sx * c.dx + sy * c.dy, sy * c.dx - sx * c.dy)) * 0.42f);
             }
             put(out, cx, cy, rgb(ink_ ? kInk : 0x2e2319), inside(d + 1.1f) * 0.95f);
-            const bool rail = half + 2.2f * ramp(reach - 6, reach, std::abs(a)) - std::abs(b) < 2;
-            const float gap = stone ? 4.6f : 3.2f, joint = std::abs(wrap(a, gap) - gap / 2);
+            const bool rail = half + 2.2f * ramp(reach - 6, reach, std::abs(a)) - std::abs(b) < 2 * big;
+            const float gap = (stone ? 4.6f : 3.2f) * big,
+                        joint =
+                            std::abs(wrap(a + (big > 1 ? (noise(m_.seed + 485, a / 9, b / 9) - 0.5f) * 1.6f : 0), gap) -
+                                     gap / 2);
             Rgb color;
             if (ink_)
                 color = mix(rgb(0xeadcb4), rgb(kInk), !rail && joint < 0.55f ? 0.55f : 0.0f);
@@ -328,7 +509,10 @@ void PathArt::crossing(Canvas& out, const Crossing& c) const {
                 color = lit(rgb(stone ? 0xd9d1bf : 0x7a5632), b * c.dx < 0 ? 1.06f : 0.86f);
             else
                 color = lit(rgb(stone ? 0xb3a88f : 0xa77d4e), joint < 0.55f ? 0.72f : 1.0f);
-            const float step = std::abs(half + 2.2f * ramp(reach - 6, reach, std::abs(a)) - std::abs(b) - 2);
+            if (big > 1 && stone && !rail) color = cobbles(ink_, m_.seed, dx + c.x, dy + c.y, cobbleSize(m_.townUnit));
+            if (big > 1 && !stone && !rail && !ink_)
+                color = lit(color, 0.9f + 0.2f * unitOf(hashOf(m_.seed + 486, floorOf(a / gap), 0)));
+            const float step = std::abs(half + 2.2f * ramp(reach - 6, reach, std::abs(a)) - std::abs(b) - 2 * big);
             color = mix(color, rgb(ink_ ? kInk : 0x3a2c1e), std::clamp(1 - step, 0.0f, 1.0f) * 0.6f);
             put(out, cx, cy, color, inside(d));
         }
@@ -375,9 +559,11 @@ void PathArt::dashes(Canvas& out, const Line& l) const {
 // A wall seen a little from above, like the stamps: what a pixel shows is the nearest part of it, from its walk at the
 // top down its face.
 void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gates) const {
-    const float half = static_cast<float>(l.path->width) / 2, tall = half * 3.6f;
+    const float half = static_cast<float>(l.path->width) / 2, tall = m_.above ? 0.0f : half * 3.6f;
     const int high = static_cast<int>(tall) + 2;
-    const Field f = field(l, 3, high);
+    const Field f = field(l, 3, high, 3);
+    const bool town = m_.townUnit > 0;
+    const float block = std::clamp(static_cast<float>(m_.townUnit) * 1.9f, 4.0f, 9.0f);
     if (!f.at.empty()) {
         const auto at = [&](int x, float y) -> const Near* {
             const int py = floorOf(y);
@@ -385,7 +571,7 @@ void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gate
         };
         const Rgb line = rgb(ink_ ? kInk : 0x2c241b);
         for (int y = std::max(r_.y, f.y - high); y < std::min(r_.y + r_.h, f.y + f.h); ++y)
-            for (int x = f.x; x < f.x + f.w; ++x) {
+            for (int x = std::max(r_.x, f.x); x < f.x + f.w; ++x) {
                 const auto py = static_cast<float>(y);
                 const int cx = x - r_.x, cy = y - r_.y;
                 const Near* top = at(x, py + tall);
@@ -405,19 +591,38 @@ void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gate
                 put(out, cx, cy, line, inside(face + 1.1f) * 0.95f);
                 if (onTop > -0.5f) {
                     // Battlements along both sides of the walk.
-                    const bool edge = onTop < half * 0.55f, block = wrap(top->along, half * 2.1f) < half * 1.25f;
-                    Rgb c =
-                        ink_ ? rgb(edge && !block ? 0xcdb98c : 0xf0e4c2)
-                             : lit(rgb(edge ? (block ? 0xddd5c3 : 0x8e8674) : 0xb5ac99), top->side < 0 ? 1.03f : 0.97f);
+                    const float rim = town ? half * 0.4f : half * 0.55f, each = town ? half * 1.15f : half * 2.1f,
+                                from_ = wrap(top->along, each);
+                    const bool edge = onTop < rim, stands = from_ < (town ? each * 0.6f : half * 1.25f);
+                    Rgb c = ink_ ? rgb(edge && !stands ? 0xcdb98c : 0xf0e4c2)
+                                 : lit(rgb(edge ? (stands ? 0xddd5c3 : 0x8e8674) : 0xb5ac99),
+                                       top->side < 0 ? 1.03f : 0.97f);
+                    if (town) {
+                        const Laid s = laid(m_.seed, top->along, top->side + 400, block);
+                        if (!edge) c = mix(lit(c, ink_ ? 1.0f : s.tone), line, s.joint * (ink_ ? 0.22f : 0.3f));
+                        c = mix(c, line, std::clamp(1.2f - std::abs(onTop - rim), 0.0f, 1.0f) * 0.6f);
+                        if (edge)
+                            c = mix(c, line,
+                                    std::clamp(1.1f - std::min(from_, std::abs(from_ - each * 0.6f)), 0.0f, 1.0f) *
+                                        0.7f);
+                        if (!ink_) c = lit(c, 0.9f + 0.2f * fbm(m_.seed + 487, static_cast<float>(x) / 14, py / 14));
+                    }
                     c = mix(c, line, stroke(onTop, 0.6f) * 0.85f);
                     put(out, cx, cy, c, inside(face));
                 } else {
                     const float course = half * 0.85f, row = std::floor(height / course);
                     const float brick = wrap(hit->along + (wrap(row, 2) < 1 ? 0 : half), half * 2);
                     const bool joint = wrap(height, course) < 1 || brick < 1;
-                    const float shade = 0.72f + 0.2f * height / tall;
+                    const float shade = 0.72f + 0.2f * height / std::max(1.0f, tall);
                     Rgb c = ink_ ? mix(rgb(0xdfcda0), line, joint ? 0.3f : 0.04f)
                                  : lit(rgb(0xa39a88), shade * (joint ? 0.82f : 1.0f));
+                    if (town) {
+                        const Laid s = laid(m_.seed, hit->along, height, block);
+                        const float grime = fbm(m_.seed + 487, static_cast<float>(x) / 14, py / 14);
+                        c = ink_ ? mix(rgb(0xe3d2a6), line, 0.04f + s.joint * 0.32f)
+                                 : mix(lit(rgb(0xb3a78f), shade * s.tone * (0.86f + 0.28f * grime)), line,
+                                       s.joint * 0.42f);
+                    }
                     if (top && onTop > -1.8f) c = mix(c, line, 0.55f);
                     // Where a road goes through, an arch with the dark behind it.
                     for (const Crossing& g : gates) {
@@ -469,13 +674,13 @@ void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gate
     }
     std::stable_sort(towers.begin(), towers.end(), [](const Tower& a, const Tower& b) { return a.at.y < b.at.y; });
     for (const Tower& t : towers)
-        tower(out, t.at.x, t.at.y, half * (t.gate ? 1.45f : 2), half * (t.gate ? 5.4f : 6.4f),
+        tower(out, t.at.x, t.at.y, half * (t.gate ? 1.45f : 2), m_.above ? 0 : half * (t.gate ? 5.4f : 6.4f),
               static_cast<std::uint32_t>(t.along));
 }
 
 void PathArt::tower(Canvas& out, float x, float y, float r, float tall, std::uint32_t salt) const {
-    const float flat = 0.55f, ry = r * flat; // how round its top looks from here
-    const float rim = r * 1.18f, crown = r * 0.75f;
+    const float flat = m_.above ? 1.0f : 0.55f; // how round its top looks from here
+    const float rim = r * 1.18f, crown = m_.above ? 0.0f : r * 0.75f, ry = m_.above ? rim : r * flat;
     const Rgb line = rgb(ink_ ? kInk : 0x2c241b);
     const int x0 = std::max(r_.x, floorOf(x - rim - 3)), x1 = std::min(r_.x + r_.w - 1, floorOf(x + rim + 4)),
               y0 = std::max(r_.y, floorOf(y - tall - rim - 3)), y1 = std::min(r_.y + r_.h - 1, floorOf(y + ry + 3));
@@ -502,13 +707,36 @@ void PathArt::tower(Canvas& out, float x, float y, float r, float tall, std::uin
                          : rgb(edge ? (block ? 0xe2dac8 : 0x8e8674) : 0xaaa18e);
                 c = mix(c, line, stroke(lid * rim * flat, 0.7f) * 0.8f);
                 if (!edge) c = mix(c, line, std::clamp(1 - (lid - 0.3f) * rim * flat, 0.0f, 1.0f) * 0.5f);
+                if (m_.townUnit > 0) {
+                    const float size = std::clamp(static_cast<float>(m_.townUnit) * 1.9f, 4.0f, 9.0f);
+                    const Laid s = laid(m_.seed + salt % 97, dx + 300, (dy + tall) / flat + 300, size);
+                    if (!edge) c = mix(lit(c, ink_ ? 1.0f : s.tone), line, s.joint * (ink_ ? 0.22f : 0.3f));
+                    const float at = wrap(turn, 1), apart = 6.28318f / 8 * rim * (1 - lid);
+                    if (edge)
+                        c = mix(c, line,
+                                std::clamp(1.1f - std::min({at, 1 - at, std::abs(at - 0.58f)}) * apart, 0.0f, 1.0f) *
+                                    0.7f);
+                    if (!ink_)
+                        c = lit(c, 0.9f + 0.2f * fbm(m_.seed + 487, static_cast<float>(px) / 14,
+                                                     static_cast<float>(py) / 14));
+                }
             } else {
                 const bool head = up > -0.5f;
                 c = ink_ ? mix(rgb(0xe6d6ab), rgb(kInk), ramp(0.1f, 0.95f, dx / r) * 0.3f)
                          : lit(rgb(head ? 0xc9c0ad : 0xb0a795), round);
                 const float rows = wrap(dy + 100, 4.2f);
-                if (!head && rows < 1) c = mix(c, line, 0.22f);
-                if (!head && std::abs(dx + r * 0.1f) < 0.9f && std::abs(dy + tall * 0.42f) < 2.6f) c = line;
+                if (m_.townUnit > 0) {
+                    const float size = std::clamp(static_cast<float>(m_.townUnit) * 1.9f, 4.0f, 9.0f),
+                                turned = dx / rim;
+                    const Laid s = laid(m_.seed + salt % 97, std::asin(std::clamp(turned, -1.0f, 1.0f)) * rim + 300,
+                                        400 - dy + flat * rim * std::sqrt(std::max(0.0f, 1 - turned * turned)), size);
+                    const float grime = fbm(m_.seed + 487, static_cast<float>(px) / 14, static_cast<float>(py) / 14);
+                    c = mix(ink_ ? c : lit(c, s.tone * (0.88f + 0.24f * grime)), line, s.joint * (ink_ ? 0.28f : 0.4f));
+                    if (!head && std::abs(dx + r * 0.1f) < size * 0.28f && std::abs(dy + tall * 0.42f) < size) c = line;
+                } else {
+                    if (!head && rows < 1) c = mix(c, line, 0.22f);
+                    if (!head && std::abs(dx + r * 0.1f) < 0.9f && std::abs(dy + tall * 0.42f) < 2.6f) c = line;
+                }
                 if (!head && low > up) c = mix(c, line, std::clamp(1 - std::abs(up + 1), 0.0f, 1.0f) * 0.7f);
             }
             put(out, cx, cy, c, inside(in));
@@ -518,6 +746,7 @@ void PathArt::tower(Canvas& out, float x, float y, float r, float tall, std::uin
 void PathArt::draw(Canvas& out, const std::function<float(float, float)>& shore) const {
     if (!any_) return;
     regions(out, shore);
+    canals(out, shore);
     // All edges before all of the roads, so that roads run into each other.
     std::vector<std::pair<const Line*, Field>> roads;
     for (const PathKind kind : {PathKind::DirtRoad, PathKind::MainRoad})
@@ -531,6 +760,7 @@ void PathArt::draw(Canvas& out, const std::function<float(float, float)>& shore)
     dashed(PathKind::Trail);
     for (const bool edges : {true, false})
         for (const auto& [l, f] : roads) road(out, *l, f, edges);
+    streets(out);
     const auto all = crossings(m_.paths);
     for (const Crossing& c : all)
         if (!c.gate && !c.off) crossing(out, c);

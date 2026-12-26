@@ -12,8 +12,23 @@
 namespace dnd {
 
 // The place in the list isn't saved, the key is.
-enum class PathKind { River, MainRoad, DirtRoad, Trail, DashedBorder, DottedBorder, SeaRoute, Wall };
-inline constexpr int kPathKinds = 8;
+enum class PathKind {
+    River,
+    MainRoad,
+    DirtRoad,
+    Trail,
+    DashedBorder,
+    DottedBorder,
+    SeaRoute,
+    Wall,
+    PavedStreet,
+    DirtStreet,
+    Alley,
+    Canal,
+    CobbleSquare,
+    FlagstoneSquare // on city maps (#263)
+};
+inline constexpr int kPathKinds = 14, kWorldPathKinds = 8;
 struct PathKindInfo {
     const char* key; // in the file
     const char* name;
@@ -22,7 +37,10 @@ struct PathKindInfo {
     std::uint32_t color;
 };
 const PathKindInfo& pathKind(PathKind kind);
-inline constexpr double kThinnestPath = 1, kWidestPath = 80;
+inline bool isSquare(PathKind k) { return k == PathKind::CobbleSquare || k == PathKind::FlagstoneSquare; }
+// What people walk on: a bridge or a gate appears where it goes over water or through a wall.
+bool isWay(PathKind k);
+inline constexpr double kThinnestPath = 1, kWidestPath = 160;
 inline constexpr double kLeastGlow = 8, kMostGlow = 78; // how far a region's color goes in
 
 using MapPoints = std::vector<std::pair<double, double>>;
@@ -54,6 +72,8 @@ struct PathSpot {
 };
 // The curve, in short straight steps. It goes through every point and never makes loops between near ones.
 std::vector<PathSpot> pathCurve(const MapPoints& points, bool closed = false);
+// A path's line: its curve, or a square's straight sides all the way around.
+std::vector<PathSpot> pathLine(const MapPath& p);
 // Half the width of a path at a place along it.
 float pathHalf(const MapPath& p, float along, float whole);
 
