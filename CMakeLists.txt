@@ -74,6 +74,8 @@ add_library(dnd_core STATIC
     src/core/reorganize.cpp
     src/core/worlds.cpp
     src/core/new_world.cpp
+    src/core/vault_template.cpp
+    src/core/zip_file.cpp
     src/core/shop.cpp
     src/core/level_up.cpp
     src/core/books.cpp
@@ -282,6 +284,7 @@ if(DND_BUILD_APP)
         src/ui/vault_file.cpp
         src/ui/world_view.cpp
         src/ui/world_new.cpp
+        src/ui/vault_new.cpp
         src/ui/homebrew_forms.cpp
         src/ui/homebrew_class_forms.cpp
         src/ui/homebrew_species_forms.cpp
@@ -493,6 +496,8 @@ if(DND_BUILD_TESTS)
         tests/test_npc.cpp
         tests/test_reorganize.cpp
         tests/test_worlds.cpp
+        tests/test_vault_template.cpp
+        tests/test_zip_file.cpp
         tests/test_shop.cpp
         tests/test_books.cpp
         tests/test_collections.cpp

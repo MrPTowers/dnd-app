@@ -27,6 +27,7 @@ struct DifficultyResult;
 struct RandomTable;
 struct TableRollResult;
 struct Monster;
+struct NewWorld;
 struct SightGrid;
 } // namespace dnd
 
@@ -366,6 +367,11 @@ void DrawNewCampaignDialog();
 // "New world" (#441): opened from anywhere, drawn once by the application.
 void OpenNewWorldDialog();
 void DrawNewWorldDialog(ToolContext& ctx);
+void DrawNewWorldCalendar(dnd::NewWorld& world); // its "Make a calendar" and numbers
+// "New vault" and "Save vault as a template" (#527): opened from anywhere, drawn once by the application.
+void OpenNewVaultDialog();
+void OpenSaveVaultTemplateDialog();
+void DrawVaultDialogs();
 void RequestWorldTimeline(const std::string& search = "", bool today = false); // today: scroll to the Today marker
 // "Add to timeline" (#400): a button and its popup, writing what happened under today's in-game date in the
 // Timeline note (in the party's group), Session page.
