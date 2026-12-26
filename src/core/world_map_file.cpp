@@ -237,6 +237,21 @@ nlohmann::json gridJson(const TerrainGrid& grid) { return {{"cell", grid.cell}, 
 
 } // namespace
 
+std::vector<std::string> linkedNotes(const WorldMapFile& map) {
+    std::vector<std::string> out;
+    const auto add = [&](const std::string& name) {
+        if (!name.empty()) out.push_back(name);
+    };
+    add(map.town);
+    for (const auto& s : map.stamps) add(s.note);
+    for (const auto& l : map.labels) add(l.note);
+    for (const auto& g : map.paint.regions) add(g.note);
+    for (const auto& p : map.placed) add(p.note);
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
 std::string serializeWorldMap(const WorldMapFile& map) {
     const WorldPaint& m = map.paint;
     nlohmann::json head;
@@ -261,6 +276,8 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     if (!map.playersImage.empty()) head["playersImage"] = map.playersImage;
     if (!map.note.empty()) head["note"] = map.note;
     if (!map.town.empty()) head["town"] = map.town;
+    for (const std::string& name : linkedNotes(map))
+        if (const auto id = map.noteIds.find(name); id != map.noteIds.end()) head["ids"][name] = id->second;
     if (!map.filled.empty()) head["filled"] = gridJson(map.filled);
     if (!map.stamps.empty()) {
         auto& all = head["stamps"] = nlohmann::json::array();
@@ -343,6 +360,9 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         map.playersImage = head.value("playersImage", "");
         map.note = head.value("note", "");
         map.town = head.value("town", "");
+        if (const auto it = head.find("ids"); it != head.end())
+            for (const auto& [name, id] : it->items())
+                if (id.is_string() && validNoteId(id.get<std::string>())) map.noteIds[name] = id.get<std::string>();
         if (const auto it = head.find("filled"); it != head.end()) {
             map.filled.cell = it->value("cell", 0);
             map.filled.rows = it->value("rows", std::vector<std::string>{});

@@ -460,6 +460,10 @@ std::string serializeMapBlock(const MapPlaces& places) {
     }
     if (!places.players.empty()) out += "players: " + places.players + "\n";
     if (!places.town.empty()) out += "town: " + places.town + "\n";
+    for (const auto& [name, id] : places.noteIds) // of the notes it does link to
+        if (name == places.town || std::any_of(places.places.begin(), places.places.end(),
+                                               [&, &link = name](const MapPlace& p) { return p.note == link; }))
+            out += "id: " + id + " | " + name + "\n";
     if (places.hideNames) out += "names: hidden\n";
     if (places.scale.valid()) {
         char scale[48];
@@ -487,6 +491,9 @@ std::optional<MapPlaces> parseMapBlock(const std::string& code) {
         if (key == "map") result.map = value;
         if (key == "players") result.players = value;
         if (key == "town") result.town = value;
+        if (key == "id")
+            if (const auto bar = value.find('|'); bar != std::string::npos && validNoteId(trim(value.substr(0, bar))))
+                result.noteIds[trim(value.substr(bar + 1))] = trim(value.substr(0, bar));
         if (key == "names") result.hideNames = toLower(value) == "hidden";
         if (key == "scale") {
             char* end = nullptr;

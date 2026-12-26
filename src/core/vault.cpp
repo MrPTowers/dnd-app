@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cctype>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <map>
 #include <set>
@@ -98,7 +99,7 @@ std::vector<WikiLink> parseWikiLinks(const std::string& markdown) {
             const auto bar = inner.find('|');
             if (bar != std::string::npos) {
                 link.alias = trim(inner.substr(bar + 1));
-                inner = inner.substr(0, bar);
+                inner = inner.substr(0, bar > 0 && inner[bar - 1] == '\\' ? bar - 1 : bar); // "\|" in a table
             }
             const auto hash = inner.find('#');
             if (hash != std::string::npos) {
@@ -132,6 +133,7 @@ void VaultIndex::close() {
     notes_.clear();
     texts_.clear();
     attachments_.clear();
+    mapFiles_.clear();
     reindex();
     ++generation_;
 }
@@ -162,8 +164,18 @@ bool scanNote(const fs::path& full, const std::string& relativePath, const FileS
         for (const auto& value :
              prop.kind == NoteProperty::Kind::List ? prop.items : std::vector<std::string>{prop.value})
             for (auto& l : parseWikiLinks(value)) note.links.push_back(l);
+    note.blockLinks = noteBlockLinks(text);
+    if (const std::string id = parsed.get(kNoteIdKey, ""); validNoteId(id)) note.id = id;
     note.stamp = stamp;
     return true;
+}
+
+// The start of a map maker's file, up to where the painted data begins.
+std::string mapFileHead(const fs::path& full) {
+    std::ifstream in(full, std::ios::binary);
+    std::string magic, head;
+    if (!std::getline(in, magic) || magic.size() > 40 || !std::getline(in, head)) return "";
+    return magic + "\n" + head;
 }
 
 // Runs work(i) for i in [0, count) on a few threads: over a network drive or WSL's /mnt/c each file costs a round
@@ -192,6 +204,7 @@ void VaultIndex::reindex() {
     byPath_.clear();
     byTitle_.clear();
     byAlias_.clear();
+    byId_.clear();
     lowerPaths_.assign(notes_.size(), {});
     lowerTitles_.assign(notes_.size(), {});
     for (std::size_t i = 0; i < notes_.size(); ++i) {
@@ -200,6 +213,7 @@ void VaultIndex::reindex() {
         lowerPaths_[i] = toLower(stripMd(n.path));
         lowerTitles_[i] = toLower(n.title);
         byTitle_[lowerTitles_[i]].push_back(i);
+        if (!n.id.empty()) byId_[n.id].push_back(i);
         for (const auto& a : n.aliases) {
             auto& list = byAlias_[toLower(a)];
             if (list.empty() || list.back() != i) list.push_back(i);
@@ -214,6 +228,7 @@ bool VaultIndex::refresh() {
         root = root.parent_path();                       // "vault/"
     std::vector<std::pair<fs::path, std::string>> files; // markdown notes: full path, relative path
     std::vector<std::string> attachments;
+    std::vector<VaultMapFile> maps;
     std::error_code ec;
     fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
     for (; it != end; it.increment(ec)) {
@@ -225,6 +240,10 @@ bool VaultIndex::refresh() {
         const std::string rel = it->path().lexically_relative(root).generic_u8string(); // no file system calls (#463)
         if (isAttachment(it->path())) {
             attachments.push_back(rel);
+            continue;
+        }
+        if (it->path().extension() == ".worldmap") {
+            maps.push_back({rel, {}, fileStamp(it->path().u8string())});
             continue;
         }
         if (it->path().extension() != ".md") continue;
@@ -268,6 +287,19 @@ bool VaultIndex::refresh() {
         }
     }
     changed |= notes.size() != notes_.size();
+    std::sort(maps.begin(), maps.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
+    changed |= maps.size() != mapFiles_.size();
+    for (VaultMapFile& m : maps) {
+        const auto old =
+            std::find_if(mapFiles_.begin(), mapFiles_.end(), [&](const auto& o) { return o.path == m.path; });
+        if (old != mapFiles_.end() && old->stamp == m.stamp) {
+            m.links = std::move(old->links);
+            continue;
+        }
+        m.links = worldMapLinks(mapFileHead(root / fs::u8path(m.path)));
+        changed = true;
+    }
+    mapFiles_ = std::move(maps);
     std::sort(attachments.begin(), attachments.end());
     changed |= attachments != attachments_;
     attachments_ = std::move(attachments);
@@ -352,6 +384,54 @@ const VaultNote* VaultIndex::resolve(const std::string& rawTarget, const std::st
     return best;
 }
 
+const VaultNote* VaultIndex::withId(const std::string& id, const std::string& name) const {
+    const auto it = byId_.find(id);
+    if (it == byId_.end()) return nullptr;
+    const std::string wanted = toLower(name);
+    for (const std::size_t i : it->second)
+        if (lowerPaths_[i] == wanted) return &notes_[i];
+    for (const std::size_t i : it->second)
+        if (lowerTitles_[i] == wanted) return &notes_[i];
+    return &notes_[it->second.front()];
+}
+
+const VaultNote* VaultIndex::follow(const FileLink& link, const std::string& fromPath) const {
+    if (const VaultNote* n = link.id.empty() ? nullptr : withId(link.id, link.target)) return n;
+    return resolve(link.target, fromPath);
+}
+
+VaultIndex VaultIndex::afterMoving(const std::map<std::string, std::string>& moved) const {
+    VaultIndex after = *this;
+    const auto now = [&](const std::string& path) {
+        const auto it = moved.find(path);
+        return it == moved.end() ? path : it->second;
+    };
+    after.texts_.clear();
+    for (VaultNote& n : after.notes_) {
+        const auto text = texts_.find(n.path);
+        const std::string to = now(n.path);
+        if (text != texts_.end()) after.texts_[to] = text->second;
+        if (to == n.path) continue;
+        const fs::path p = fs::u8path(to);
+        n.path = to;
+        n.title = p.stem().u8string();
+        n.folder = p.parent_path().generic_u8string();
+    }
+    for (std::string& a : after.attachments_) a = now(a);
+    for (VaultMapFile& m : after.mapFiles_) m.path = now(m.path);
+    std::sort(after.notes_.begin(), after.notes_.end(), [](const auto& a, const auto& b) { return a.path < b.path; });
+    std::sort(after.attachments_.begin(), after.attachments_.end());
+    std::sort(after.mapFiles_.begin(), after.mapFiles_.end(),
+              [](const auto& a, const auto& b) { return a.path < b.path; });
+    after.reindex();
+    return after;
+}
+
+std::string VaultIndex::linkName(const VaultNote& note) const {
+    const auto it = byTitle_.find(toLower(note.title));
+    return it == byTitle_.end() || it->second.size() < 2 ? note.title : stripMd(note.path);
+}
+
 std::string VaultIndex::resolveAttachment(const std::string& rawTarget, const std::string& fromPath) const {
     const std::string target = toLower(trim(rawTarget));
     if (target.empty()) return "";
@@ -383,13 +463,16 @@ std::string VaultIndex::resolveAttachment(const std::string& rawTarget, const st
 std::vector<const VaultNote*> VaultIndex::backlinks(const std::string& path) const {
     if (!backlinksBuilt_) { // every link resolved once, not on every call (#463)
         backlinks_.assign(notes_.size(), {});
-        for (std::size_t i = 0; i < notes_.size(); ++i)
-            for (const auto& link : notes_[i].links) {
-                const VaultNote* target = resolve(link.target, notes_[i].path);
-                if (!target) continue;
+        for (std::size_t i = 0; i < notes_.size(); ++i) {
+            const auto add = [&](const VaultNote* target) {
+                if (!target) return;
                 auto& list = backlinks_[static_cast<std::size_t>(target - notes_.data())];
                 if (target != &notes_[i] && (list.empty() || list.back() != i)) list.push_back(i);
-            }
+            };
+            for (const auto& link : notes_[i].links) add(resolve(link.target, notes_[i].path));
+            for (const auto& link : notes_[i].blockLinks)
+                if (link.kind == LinkKind::Note) add(follow(link, notes_[i].path));
+        }
         backlinksBuilt_ = true;
     }
     std::vector<const VaultNote*> result;

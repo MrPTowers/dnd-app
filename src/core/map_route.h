@@ -4,6 +4,7 @@
 // (set by clicking two points a known distance apart, or from a Leaflet block), unit
 // conversion to miles, and the saved scale of each map.
 
+#include "core/link_text.h"
 #include "core/travel_legs.h"
 
 #include <istream>
@@ -112,6 +113,7 @@ std::string routeNoteText(const SavedRoute& route, const MapScale& scale, const 
 //   place: Saltmere | 70.0,80.0 | | | Maps/Saltmere.png   (its own city map, when it's picked by hand; optional)
 //   players: Maps/Sagar (players).png                (the picture without what's hidden, optional)
 //   town: Port Saltmere                              (the note of the town a city map is of, optional)
+//   id: k7m2q9x4 | Ravenmoor                         (the ID of a note named above, optional)
 //   scale: 0.25 mi                                   (distance a pixel covers, optional)
 //   terrain-cell: 32                                 (painted terrain grid, optional)
 //   terrain: 4 ..FFFMM                               (row index, then a code per cell)
@@ -132,6 +134,7 @@ struct MapPlaces {
     MapScale scale = {};      // of a map made in the app (#260)
     std::string players = {}; // the picture to show to players, "" for the same (#263)
     std::string town = {};    // whose city map it is: the title of a note
+    NoteIds noteIds = {};     // of the notes above, to find them by when they're renamed
 };
 std::string serializeMapBlock(const MapPlaces& places);
 std::optional<MapPlaces> parseMapBlock(const std::string& code);

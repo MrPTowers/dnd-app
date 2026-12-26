@@ -165,6 +165,8 @@ add_library(dnd_core STATIC
     src/core/world_paint_town.cpp
     src/core/world_paint_upland.cpp
     src/core/note_templates.cpp
+    src/core/link_text.cpp
+    src/core/note_links.cpp
     src/core/battle_map_pdf.cpp
     src/core/pdf.cpp
     src/core/effect_table.cpp
@@ -564,6 +566,7 @@ if(DND_BUILD_TESTS)
     tests/test_stamps.cpp
     tests/test_world_paint.cpp
     tests/test_note_templates.cpp
+    tests/test_note_links.cpp
     tests/test_battle_map_pdf.cpp
     tests/test_companion.cpp
     tests/test_ddb_import.cpp
