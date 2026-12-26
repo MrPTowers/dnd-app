@@ -167,6 +167,7 @@ add_library(dnd_core STATIC
     src/core/note_templates.cpp
     src/core/link_text.cpp
     src/core/note_links.cpp
+    src/core/note_ids.cpp
     src/core/battle_map_pdf.cpp
     src/core/pdf.cpp
     src/core/effect_table.cpp
@@ -299,6 +300,7 @@ if(DND_BUILD_APP)
         src/ui/vault_file.cpp
         src/ui/world_view.cpp
         src/ui/world_new.cpp
+        src/ui/note_ids.cpp
         src/ui/vault_new.cpp
         src/ui/homebrew_forms.cpp
         src/ui/homebrew_class_forms.cpp
@@ -567,6 +569,7 @@ if(DND_BUILD_TESTS)
     tests/test_world_paint.cpp
     tests/test_note_templates.cpp
     tests/test_note_links.cpp
+    tests/test_note_ids.cpp
     tests/test_battle_map_pdf.cpp
     tests/test_companion.cpp
     tests/test_ddb_import.cpp
