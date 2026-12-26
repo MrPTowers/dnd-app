@@ -20,6 +20,6 @@ Branch `wip/262-paths`, on top of `wip/261-stamps`. Released after it (order: 1.
 - Drawing is built: `src/core/map_paths.*` (the data, the curve, where roads cross rivers) and
   `src/core/world_paint_paths.*` (drawing). Paths and regions are in `WorldPaint`, so they're drawn with the painting:
   trees and hills keep off rivers and roads, and rivers run into the sea.
-- Samples shown to the user; waiting for the verdict, and for an answer on gates where a road goes through a wall.
+- The samples are approved ("styles are great"). Still open: gates where a road goes through a wall.
 - Not built yet: the tool and its panel, the `.worldmap` file, undo, `LivePaint` (its thread's copy needs the paths),
   snapping, travel, a region's name label.
