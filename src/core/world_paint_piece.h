@@ -5,6 +5,7 @@
 
 #include "core/map_canvas.h"
 #include "core/world_paint.h"
+#include "core/world_paint_paths.h"
 
 #include <algorithm>
 #include <array>
@@ -132,7 +133,7 @@ float inkTexture(Ground ground, std::uint32_t seed, float x, float y);
 // A piece of the map being drawn: the distance to the coast around it, and what covers each spot.
 class Piece {
 public:
-    Piece(const WorldPaint& m, const PaintRect& r) : m_(m), r_(r) {
+    Piece(const WorldPaint& m, const PaintRect& r) : m_(m), r_(r), paths_(m, r) {
         // The data around the piece, as far as anything drawn on it can come from.
         c0_ = r.x / kPaintCell - kPad;
         r0_ = r.y / kPaintCell - kPad;
@@ -235,6 +236,7 @@ public:
     void weightsAt(float x, float y, Weights& out, Weights& plain, bool sea = false) const;
 
     Rgb pixel(float x, float y) const;
+    float shoreAt(float x, float y) const; // the coast with its fine teeth
 
     Rgb land(float x, float y, float shore) const;
 
@@ -527,6 +529,7 @@ public:
 
     const WorldPaint& m_;
     PaintRect r_;
+    PathArt paths_;
     int c0_ = 0, r0_ = 0, w_ = 0, h_ = 0; // the cells around the piece
     std::vector<float> coast_;
     std::vector<int> landHere_, seaHere_;               // terrains near it

@@ -4,6 +4,8 @@
 // drawn from that in one of two looks. Everything is worked out from the data and the seed, so any piece of the
 // picture can be drawn by itself and matches the rest.
 
+#include "core/map_paths.h"
+
 #include <array>
 #include <cstdint>
 #include <string>
@@ -84,7 +86,9 @@ struct WorldPaint {
     int cols = 0, rows = 0;
     std::vector<std::uint8_t> land; // 128 and over is land
     std::array<std::vector<std::uint8_t>, kGroundCount>
-        covers; // empty until it's painted; bare land is grass, bare water open sea
+        covers;                 // empty until it's painted; bare land is grass, bare water open sea
+    std::vector<MapPath> paths; // (#262)
+    std::vector<MapRegion> regions;
 };
 // All sea. Sizes are kept between 64 and 8192 pixels.
 WorldPaint newWorldPaint(int width, int height, std::uint32_t seed);
