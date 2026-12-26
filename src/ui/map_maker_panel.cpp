@@ -284,7 +284,14 @@ ImVec2 sampleUv(dnd::Ground ground, bool end) {
 }
 
 void chooseTool(State& s, Tool tool) {
-    if (s.tool != tool) s.lineKind = -1;
+    if (s.tool != tool) {
+        s.lineKind = -1;
+        letGoDraft(s.ed);
+        if (tool == Tool::Buildings || s.tool == Tool::Buildings) { // it doesn't place what the other one had chosen
+            s.stampId.clear();
+            s.scatter = false;
+        }
+    }
     s.tool = tool;
     s.ed.outline.clear();
     s.ed.outlineSteps.clear();
@@ -300,13 +307,14 @@ void drawTools(State& s) {
         {Tool::Terrain, ICON_FA_PAINTBRUSH, "Terrain: paint forests, mountains, seas..."},
         {Tool::Paths, ICON_FA_ROUTE, "Paths: rivers, roads, borders, walls and regions"},
         {Tool::Streets, ICON_FA_ROAD, "Streets: streets, alleys, squares and canals"},
+        {Tool::Buildings, ICON_FA_HOUSE_CHIMNEY, "Buildings: single ones, rows and whole blocks"},
         {Tool::Stamps, ICON_FA_STAMP, "Stamps: towns, mountains, trees, ships..."},
         {Tool::Labels, ICON_FA_FONT, "Labels: names on the map"},
         {Tool::Guide, ICON_FA_IMAGE, "Guide: a picture to trace over"},
         {Tool::Settings, ICON_FA_SLIDERS, "Map settings: look, coastline, blending, scale, border"},
     };
     for (const auto& t : kTools) {
-        if (t.tool == Tool::Streets && !isCity(s)) continue;
+        if ((t.tool == Tool::Streets || t.tool == Tool::Buildings) && !isCity(s)) continue;
         const char* tip =
             t.tool == Tool::Paths && isCity(s) ? "Paths: rivers, walls, trails, borders and districts" : t.tip;
         if (ui::IconButton(t.icon, tip, s.tool == t.tool)) chooseTool(s, t.tool);
@@ -357,6 +365,7 @@ void drawPanel(State& s) {
         break;
     case Tool::Paths:
     case Tool::Streets: drawPathPanel(s); break;
+    case Tool::Buildings: drawBuildingPanel(s); break;
     case Tool::Stamps: drawStampPanel(s); break;
     case Tool::Labels: drawLabelPanel(s); break;
     case Tool::Guide:

@@ -328,25 +328,33 @@ std::pair<float, float> Model::onPicture(V a, bool above) {
     return {s.x, s.y};
 }
 
-Model::Picture Model::draw(float scale, const Finish& f) const {
-    if (f.turn != 0) { // turned first, then drawn as it is
-        Model turned = *this;
-        const float c = std::cos(f.turn), q = std::sin(f.turn);
-        const auto turn = [&](V a) { return V{a.x * c - a.y * q, a.x * q + a.y * c, a.z}; };
-        for (Tri& t : turned.tris_)
-            for (Corner& k : t.c) k.at = turn(k.at), k.n = turn(k.n);
-        for (Stroke& t : turned.strokes_)
-            for (V& a : t.at) a = turn(a);
-        if (heat_)
-            turned.heat_ = [heat = heat_, c, q](V a) { return heat({a.x * c + a.y * q, a.y * c - a.x * q, a.z}); };
+Model Model::turned(float by) const {
+    Model out = *this;
+    const float c = std::cos(by), q = std::sin(by);
+    const auto turn = [&](V a) { return V{a.x * c - a.y * q, a.x * q + a.y * c, a.z}; };
+    for (Tri& t : out.tris_)
+        for (Corner& k : t.c) k.at = turn(k.at), k.n = turn(k.n);
+    for (Stroke& t : out.strokes_)
+        for (V& a : t.at) a = turn(a);
+    if (heat_) out.heat_ = [heat = heat_, c, q](V a) { return heat({a.x * c + a.y * q, a.y * c - a.x * q, a.z}); };
+    return out;
+}
+
+Model::Box Model::plan() const {
+    Box b{1e9f, 1e9f, -1e9f, -1e9f};
+    for (const Tri& t : tris_)
+        for (const Corner& c : t.c)
+            b = {std::min(b.x0, c.at.x), std::min(b.y0, c.at.y), std::max(b.x1, c.at.x), std::max(b.y1, c.at.y)};
+    return tris_.empty() ? Box{} : b;
+}
+
+Model::Box Model::bounds(const Finish& f) const {
+    if (f.turn != 0) {
         Finish straight = f;
         straight.turn = 0;
-        straight.squareTurn = f.turn;
-        return turned.draw(scale, straight);
+        return turned(f.turn).bounds(straight);
     }
     const Seen seen{f.above};
-    const V sun = f.above ? kLightAbove : kLight;
-    const float k = scale * kFine, margin = f.margin;
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
     for (const Tri& t : tris_)
         for (const Corner& c : t.c) {
@@ -359,7 +367,20 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 const V q = seen(a);
                 x0 = std::min(x0, q.x), x1 = std::max(x1, q.x), y0 = std::min(y0, q.y), y1 = std::max(y1, q.y);
             }
-    x0 -= margin, y0 -= margin, x1 += margin, y1 += margin;
+    return {x0 - f.margin, y0 - f.margin, x1 + f.margin, y1 + f.margin};
+}
+
+Model::Picture Model::draw(float scale, const Finish& f) const {
+    if (f.turn != 0) { // turned first, then drawn as it is
+        Finish straight = f;
+        straight.turn = 0;
+        straight.squareTurn = f.turn;
+        return turned(f.turn).draw(scale, straight);
+    }
+    const Seen seen{f.above};
+    const V sun = f.above ? kLightAbove : kLight;
+    const float k = scale * kFine;
+    const auto [x0, y0, x1, y1] = bounds(f);
     Picture out;
     out.w = std::max(1, static_cast<int>(std::ceil((x1 - x0) * scale)));
     out.h = std::max(1, static_cast<int>(std::ceil((y1 - y0) * scale)));
@@ -637,7 +658,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                         const C own = times(rgb(p.color), 0.55f + g);
                         s = mix(s, {std::min(own.r, 0.93f), std::min(own.g, 0.86f), std::min(own.b, 0.72f)}, 0.32f);
                     }
-                    c = s;
+                    c = p.stuff == Stuff::Water ? times(rgb(0xadb9a6), 0.72f + 0.42f * g) : s;
                 }
                 c = mix(c, f.parchment ? mix(dark, c, 0.3f) : times(c, 0.38f), line);
                 const float shine = glint[i] * (1 - pen[i]) * ease(0.2f, 0.6f, light) * 0.34f;

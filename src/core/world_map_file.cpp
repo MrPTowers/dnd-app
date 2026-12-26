@@ -325,7 +325,10 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
             map.filled.rows = it->value("rows", std::vector<std::string>{});
         }
         if (const auto it = head.find("stamps"); it != head.end() && !headOnly)
-            for (const auto& j : *it) map.stamps.push_back(readStamp(j));
+            for (const auto& j : *it) {
+                map.stamps.push_back(readStamp(j));
+                if (map.stamps.back().building()) measureBuilding(map.stamps.back(), map.paint.above);
+            }
         if (const auto it = head.find("labels"); it != head.end() && !headOnly)
             for (const auto& j : *it) map.labels.push_back(readLabel(j));
         if (const auto it = head.find("paths"); it != head.end() && !headOnly)

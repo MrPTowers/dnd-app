@@ -28,7 +28,7 @@ bool isChosen(const Editor& e, std::size_t i) {
 // Its picture at the wanted size, or meanwhile at whatever size there is.
 const StampTexture* bestTexture(State& s, const dnd::MapStamp& m, double pixels) {
     const Editor& e = s.ed;
-    dnd::StampKey key = dnd::stampKey(m, e.map.paint.look, e.map.scale, pixels);
+    dnd::StampKey key = dnd::stampKey(m, e.map.paint.look, e.map.paint.above, e.map.scale, pixels);
     if (const StampTexture* t = stampTexture(s, key, true)) return t;
     const int wanted = key.scale;
     for (const int scale : {4, 2, 1, 8}) {
@@ -45,8 +45,7 @@ const StampTexture* bestTexture(State& s, const dnd::MapStamp& m, double pixels)
 void drawOne(State& s, const View& v, dnd::MapStamp m, ImU32 tint = IM_COL32_WHITE) {
     const StampTexture* t = bestTexture(s, m, m.size * static_cast<double>(v.k));
     if (!t || !t->texture.valid()) return;
-    m.wide = t->wide;
-    m.tall = t->tall;
+    dnd::fitPicture(m, t->wide, t->tall);
     const auto corner = [&](double x, double y) {
         const auto [mx, my] = dnd::toMap(m, x, y);
         return v.at(mx, my);
@@ -102,9 +101,11 @@ int stampAt(State& s, double x, double y, double slack) {
             dnd::MapStamp m = e.map.stamps[*it];
             const dnd::StampBox box = dnd::stampBox(m);
             if (x < box.x0 - far || y < box.y0 - far || x > box.x1 + far || y > box.y1 + far) continue;
-            const auto p = s.pictures->ready(dnd::stampKey(m, e.map.paint.look, e.map.scale, 1), true);
+            // Buildings turned just now may have no picture yet; small ones are drawn at once.
+            const auto key = dnd::stampKey(m, e.map.paint.look, e.map.paint.above, e.map.scale, 1);
+            const auto p = m.building() ? s.pictures->get(key) : s.pictures->ready(key, true);
             if (!p || p->w <= 0) continue;
-            m.wide = p->wide(), m.tall = p->tall();
+            dnd::fitPicture(m, p->wide(), p->tall());
             for (const auto& [dx, dy] : {std::pair{0.0, 0.0}, {far, 0.0}, {-far, 0.0}, {0.0, far}, {0.0, -far}}) {
                 const auto [u, w] = dnd::toDrawing(m, x + dx, y + dy);
                 const int px = static_cast<int>(std::floor(u * p->scale)),
@@ -113,18 +114,25 @@ int stampAt(State& s, double x, double y, double slack) {
                 if (p->level[0][(static_cast<std::size_t>(py) * static_cast<std::size_t>(p->w) +
                                  static_cast<std::size_t>(px)) *
                                     4 +
-                                3] > 60)
+                                3] > (m.building() ? 150 : 60)) // not on a building's shade
                     return static_cast<int>(*it);
             }
         }
     return -1;
 }
 
-void placeOne(State& s, double x, double y) {
-    Editor& e = s.ed;
+// The next one, as it'd be placed there.
+dnd::MapStamp nextAt(State& s, const View& v, double x, double y) {
     dnd::MapStamp m = newStamp(s, s.stampId, s.stampVariant >= 0 ? s.stampVariant : s.nextVariant);
     m.x = x;
     m.y = y;
+    if (!ImGui::GetIO().KeyAlt)
+        dnd::snapToCanal(m, s.ed.map.paint.paths, s.ed.map.paint.above, static_cast<double>(16 / v.k));
+    return m;
+}
+
+void placeOne(State& s, const dnd::MapStamp& m) {
+    Editor& e = s.ed;
     beginChange(e);
     e.map.stamps.push_back(m);
     endChange(e);
@@ -137,10 +145,8 @@ void placeWithMouse(State& s, const View& v, bool hovered, bool pressed) {
     const double x = v.x(io.MousePos.x), y = v.y(io.MousePos.y);
     const dnd::WorldPaint& map = s.ed.map.paint;
     if (x < 0 || y < 0 || x > map.width || y > map.height) return;
-    if (pressed) placeOne(s, x, y);
-    dnd::MapStamp m = newStamp(s, s.stampId, s.stampVariant >= 0 ? s.stampVariant : s.nextVariant);
-    m.x = x;
-    m.y = y;
+    if (pressed) placeOne(s, nextAt(s, v, x, y));
+    const dnd::MapStamp m = nextAt(s, v, x, y);
     drawOne(s, v, m, IM_COL32(255, 255, 255, 190));
     if (m.id == "scalebar") drawLetters(s, v, dnd::stampLetters(m, map.look, s.ed.map.scale), 190);
 }
@@ -205,10 +211,11 @@ struct Frame {
 // Around what's chosen: turned with a single one, straight around several.
 Frame frameOf(const Editor& e, const View& v) {
     dnd::MapStamp m;
-    if (e.chosen.size() == 1)
+    const bool building = e.chosen.size() == 1 && e.map.stamps[e.chosen.front()].building();
+    if (e.chosen.size() == 1 && !building)
         m = e.map.stamps[e.chosen.front()];
     else {
-        const dnd::StampBox box = dnd::stampBox(e.map.stamps, e.chosen);
+        const dnd::StampBox box = dnd::solidBox(e.map.stamps, e.chosen);
         m.x = box.midX(), m.y = box.midY();
         m.wide = box.x1 - box.x0, m.tall = box.y1 - box.y0;
     }
@@ -223,6 +230,13 @@ Frame frameOf(const Editor& e, const View& v) {
     f.top = corner(m.wide / 2, 0);
     f.turn = ImVec2(f.top.x + kTurnAway * static_cast<float>(std::sin(m.turn)),
                     f.top.y - kTurnAway * static_cast<float>(std::cos(m.turn)));
+    if (building) { // before its door
+        const dnd::MapStamp& b = e.map.stamps[e.chosen.front()];
+        const auto [x, y] = dnd::toPicture(-std::sin(b.turn), std::cos(b.turn), e.map.paint.above);
+        const double off = std::hypot(m.wide, m.tall) / 2 + static_cast<double>(kTurnAway / v.k), l = std::hypot(x, y);
+        f.top = v.at(b.x, b.y);
+        f.turn = v.at(b.x + x / l * off, b.y + y / l * off);
+    }
     return f;
 }
 
@@ -242,7 +256,7 @@ void drawFrame(const Frame& f) {
 }
 
 // Moves, resizes or turns what's chosen from how it was when the drag began.
-void dragChosen(Editor& e, double x, double y, bool shift) {
+void dragChosen(Editor& e, double x, double y, bool shift, double slack) {
     if (e.before.size() != e.map.stamps.size()) return;
     double by = 1, turn = 0;
     if (e.grab == Grab::Size) {
@@ -257,7 +271,11 @@ void dragChosen(Editor& e, double x, double y, bool shift) {
         }
         by = std::clamp(along, std::min(lo, 1.0), std::max(hi, 1.0));
     } else if (e.grab == Grab::Turn) {
-        turn = std::atan2(y - e.aroundY, x - e.aroundX) - std::atan2(e.fromY - e.aroundY, e.fromX - e.aroundX);
+        const auto angle = [&](double px, double py) {
+            const auto [gx, gy] = dnd::toGround(px - e.aroundX, py - e.aroundY, !turnsOnGround(e));
+            return std::atan2(gy, gx);
+        };
+        turn = angle(x, y) - angle(e.fromX, e.fromY);
         if (shift) { // in steps of 15 degrees; a single one to straight ones
             const double now = e.chosen.size() == 1 ? e.before[e.chosen.front()].turn : 0;
             turn = std::round((now + turn) / (kPi / 12)) * (kPi / 12) - now;
@@ -268,10 +286,12 @@ void dragChosen(Editor& e, double x, double y, bool shift) {
         if (e.grab == Grab::Move) {
             m.x += x - e.fromX;
             m.y += y - e.fromY;
+            if (e.chosen.size() == 1 && !ImGui::GetIO().KeyAlt)
+                dnd::snapToCanal(m, e.map.paint.paths, e.map.paint.above, slack);
         } else if (e.grab == Grab::Size)
             dnd::growStamp(m, by, e.aroundX, e.aroundY);
         else
-            dnd::turnStamp(m, turn, e.aroundX, e.aroundY);
+            dnd::turnStamp(m, turn, e.aroundX, e.aroundY, turnsOnGround(e));
         e.map.stamps[i] = m;
     }
 }
@@ -314,6 +334,9 @@ void selectWithMouse(State& s, const View& v, bool hovered, bool pressed, bool d
             // The opposite corner stays, or the middle.
             const ImVec2 a = f.corner[over == 5 ? 0 : (over + 1) % 4], b = over == 5 ? f.corner[2] : a;
             e.aroundX = v.x((a.x + b.x) / 2), e.aroundY = v.y((a.y + b.y) / 2);
+            if (const dnd::MapStamp& m = e.map.stamps[e.chosen.front()];
+                over == 5 && e.chosen.size() == 1 && m.building())
+                e.aroundX = m.x, e.aroundY = m.y;
             beginChange(e);
         } else {
             const int hit = stampAt(s, x, y, 4.0 / static_cast<double>(v.k));
@@ -344,7 +367,7 @@ void selectWithMouse(State& s, const View& v, bool hovered, bool pressed, bool d
             dl->AddRectFilled(lo, hi, (ImGui::GetColorU32(palette().accent) & 0x00ffffff) | 0x30000000);
             dl->AddRect(lo, hi, ImGui::GetColorU32(palette().accent), 0, 0, 1.5f);
         } else if (e.grab != Grab::Move || ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3)) // not by a mere click
-            dragChosen(e, x, y, io.KeyShift);
+            dragChosen(e, x, y, io.KeyShift, static_cast<double>(16 / v.k));
     } else if (e.grab == Grab::Box) {
         e.grab = Grab::None;
         chooseInBox(e, x, y);
@@ -354,6 +377,24 @@ void selectWithMouse(State& s, const View& v, bool hovered, bool pressed, bool d
 }
 
 } // namespace
+
+// Buildings are turned on the ground, which a city seen at a corner shows at a slant.
+bool turnsOnGround(const Editor& e) {
+    const dnd::WorldPaint& m = e.map.paint;
+    return m.townUnit > 0 && !m.above &&
+           std::any_of(e.chosen.begin(), e.chosen.end(), [&](std::size_t i) { return e.map.stamps[i].building(); });
+}
+
+std::pair<double, double> middleOf(const std::vector<dnd::MapStamp>& all, const std::vector<std::size_t>& chosen) {
+    if (chosen.size() == 1 && all[chosen.front()].building()) // where it stands
+        return {all[chosen.front()].x, all[chosen.front()].y};
+    const dnd::StampBox box = dnd::solidBox(all, chosen);
+    return {box.midX(), box.midY()};
+}
+
+void drawStamp(State& s, const View& v, dnd::MapStamp m, int alpha) {
+    drawOne(s, v, std::move(m), IM_COL32(255, 255, 255, alpha));
+}
 
 const StampTexture* stampTexture(State& s, const dnd::StampKey& key, bool first) {
     const std::string name = key.text();
@@ -388,17 +429,28 @@ dnd::MapStamp newStamp(State& s, const std::string& id, int variant) {
         const auto it = s.stampColors.find(id);
         m.color = it == s.stampColors.end() ? kind->color : it->second;
     }
+    if (m.building()) {
+        const double unit = isCity(s) ? s.ed.map.paint.townUnit : 1;
+        m.size = std::clamp(unit * static_cast<double>(s.buildSize), dnd::kSmallestStamp, dnd::kLargestStamp);
+        m.turn = static_cast<double>(s.buildTurn) * kPi / 180;
+        m.flip = false;
+        m.layer = dnd::usualLayer(id);
+    }
     measure(s, m);
     return m;
 }
 
 void measure(State& s, dnd::MapStamp& m) {
     const Editor& e = s.ed;
+    if (m.building()) {
+        dnd::measureBuilding(m, e.map.paint.above);
+        return;
+    }
     // Its own color has nothing to do with it, so one picture serves all.
     dnd::MapStamp usual = m;
     if (const auto* kind = dnd::findStamp(m.id)) usual.color = kind->color;
     static std::map<std::string, std::pair<double, double>> known;
-    const auto key = dnd::stampKey(usual, dnd::PaintLook::Painted, e.map.scale, 1);
+    const auto key = dnd::stampKey(usual, dnd::PaintLook::Painted, false, e.map.scale, 1);
     const std::string name = key.text();
     auto it = known.find(name);
     if (it == known.end() || m.own()) {
@@ -489,6 +541,7 @@ void pasteStamps(State& s, double dx, double dy) {
     for (dnd::MapStamp m : s.copied) {
         m.x = std::clamp(m.x + dx, 0.0, static_cast<double>(e.map.paint.width));
         m.y = std::clamp(m.y + dy, 0.0, static_cast<double>(e.map.paint.height));
+        if (m.building()) measure(s, m); // it may come from a map that's seen another way
         e.chosen.push_back(e.map.stamps.size());
         e.map.stamps.push_back(m);
     }
@@ -546,7 +599,8 @@ void drawStamps(State& s, const View& v, const ImVec2& from, const ImVec2& to) {
 void stampsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down) {
     Editor& e = s.ed;
     const ImGuiIO& io = ImGui::GetIO();
-    if (io.KeyAlt && e.grab == Grab::None) { // the stamp under the mouse becomes the one to place
+    if (io.KeyAlt && e.grab == Grab::None &&
+        s.stampId != "citycanal") { // the stamp under the mouse becomes the one to place
         letGo(e);
         const int hit = hovered ? stampAt(s, v.x(io.MousePos.x), v.y(io.MousePos.y), 0) : -1;
         if (hit >= 0) {
@@ -560,10 +614,18 @@ void stampsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool d
                     s.stampColors[m.id] = m.color;
                     s.stampVariant = m.variant;
                 }
-                s.stampSize = static_cast<float>(m.size);
-                s.stampTurn = static_cast<float>(m.turn * 180 / kPi);
-                s.stampFlip = m.flip;
-                s.stampLayer = m.layer;
+                if (m.building()) {
+                    s.tool = Tool::Buildings;
+                    s.build = State::Build::Single;
+                    s.buildSize = static_cast<float>(m.size / (isCity(s) ? e.map.paint.townUnit : 1));
+                    s.buildTurn = static_cast<float>(m.turn * 180 / kPi);
+                } else {
+                    s.tool = Tool::Stamps;
+                    s.stampSize = static_cast<float>(m.size);
+                    s.stampTurn = static_cast<float>(m.turn * 180 / kPi);
+                    s.stampFlip = m.flip;
+                    s.stampLayer = m.layer;
+                }
                 e.chosen.clear();
             }
         }
@@ -584,12 +646,15 @@ bool stampKeys(State& s) {
         const double by = ImGui::IsKeyPressed(ImGuiKey_LeftBracket) ? 1 / 1.1 : 1.1;
         if (s.scatter)
             s.scatterBrush.radius = std::clamp(s.scatterBrush.radius * by, 20.0, 1200.0);
+        else if (s.tool == Tool::Buildings && (!s.stampId.empty() || e.chosen.empty()))
+            s.buildSize = std::clamp(s.buildSize * static_cast<float>(by), 0.25f, 4.0f);
         else if (!s.stampId.empty() || e.chosen.empty())
             s.stampSize = static_cast<float>(
                 std::clamp(static_cast<double>(s.stampSize) * by, dnd::kSmallestStamp, dnd::kLargestStamp));
         else {
-            const dnd::StampBox box = dnd::stampBox(e.map.stamps, e.chosen);
-            forEachChosen(e, [&](dnd::MapStamp& m) { dnd::growStamp(m, by, box.midX(), box.midY()); });
+            const auto [x, y] = middleOf(e.map.stamps, e.chosen);
+            const double midX = x, midY = y;
+            forEachChosen(e, [&](dnd::MapStamp& m) { dnd::growStamp(m, by, midX, midY); });
         }
     }
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_A)) {

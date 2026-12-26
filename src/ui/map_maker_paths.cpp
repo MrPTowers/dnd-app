@@ -74,13 +74,9 @@ void clearDraft(Editor& e) {
     e.draftDrag = false;
 }
 
-void finishDraft(State& s) {
+void addLine(State& s, dnd::MapPoints points) {
     Editor& e = s.ed;
-    const bool region = s.lineKind == dnd::kPathKinds,
-               square = !region && dnd::isSquare(static_cast<dnd::PathKind>(s.lineKind));
-    dnd::MapPoints points = std::exchange(e.draft, {});
-    clearDraft(e);
-    if (points.size() < (region || square ? 3u : 2u)) return;
+    const bool region = s.lineKind == dnd::kPathKinds;
     dnd::WorldPaint& m = e.map.paint;
     beginChange(e);
     if (region) {
@@ -104,86 +100,20 @@ void finishDraft(State& s) {
 }
 
 void drawNew(State& s, const View& v, bool hovered, bool pressed, bool down) {
-    Editor& e = s.ed;
-    const ImGuiIO& io = ImGui::GetIO();
     const bool region = s.lineKind == dnd::kPathKinds;
     const auto kind = region ? dnd::PathKind::DashedBorder : static_cast<dnd::PathKind>(s.lineKind);
-    const bool square = dnd::isSquare(kind), around = region || square; // closed, without its first point again
-    const bool closes = around || kind == dnd::PathKind::Wall;
-    const auto [x, y, joined] = joinEnd(s, v, kind, -1, v.x(io.MousePos.x), v.y(io.MousePos.y));
-    const auto atStart = [&] {
-        return closes && e.draft.size() >= 3 &&
-               apart(v.at(e.draft.front().first, e.draft.front().second), io.MousePos) < kReach;
+    DraftStyle style;
+    style.straight = dnd::isSquare(kind);
+    style.around = region || style.straight;
+    style.closes = style.around || kind == dnd::PathKind::Wall;
+    if (!region) style.wide = s.nextPaths[static_cast<std::size_t>(s.lineKind)].width;
+    style.join = [&](double& x, double& y) {
+        const End to = joinEnd(s, v, kind, -1, x, y);
+        x = to.x, y = to.y;
+        return to.joined;
     };
-    if (pressed) {
-        // Clicked again where the last point is: that ends it. A double click's first one has put the point there.
-        if (e.draft.size() >= 2 && apart(v.at(e.draft.back().first, e.draft.back().second), v.at(x, y)) < 5) {
-            finishDraft(s);
-            return;
-        }
-        if (atStart()) {
-            if (!around) e.draft.push_back(e.draft.front());
-            finishDraft(s);
-            return;
-        }
-        e.draftSteps.push_back(e.draft.size());
-        e.draft.emplace_back(x, y);
-        e.draftDrag = true;
-        e.drawn = {{x, y}};
-    } else if (e.draftDrag && down) {
-        const double mx = v.x(io.MousePos.x), my = v.y(io.MousePos.y);
-        if (std::hypot(mx - e.drawn.back().first, my - e.drawn.back().second) * static_cast<double>(v.k) > 3)
-            e.drawn.emplace_back(mx, my);
-    } else if (e.draftDrag) {
-        e.draftDrag = false;
-        const dnd::MapPoints drawn = std::exchange(e.drawn, {});
-        double far = 0;
-        for (const auto& p : drawn)
-            far = std::max(far, std::hypot(p.first - drawn[0].first, p.second - drawn[0].second));
-        if (far * static_cast<double>(v.k) > 12) { // drawn, not clicked
-            const dnd::MapPoints few = dnd::fewerPoints(drawn, static_cast<double>(2.5f / v.k));
-            e.draft.insert(e.draft.end(), few.begin() + 1, few.end());
-            e.draft.back() = {x, y};
-            const bool round = atStart();
-            if (round && around) e.draft.pop_back();
-            if (round && !around) e.draft.back() = e.draft.front();
-            if (round || e.draftSteps.back() == 0) { // all in one go
-                finishDraft(s);
-                return;
-            }
-        }
-    }
-    if (!io.WantTextInput &&
-        (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
-        finishDraft(s);
-        return;
-    }
-    dnd::MapPoints shown = e.draft;
-    if (e.draftDrag)
-        shown.insert(shown.end(), e.drawn.begin() + 1, e.drawn.end());
-    else if (hovered && !shown.empty())
-        shown.push_back(atStart() ? e.draft.front() : std::pair(x, y));
-    if (shown.size() > 1) {
-        std::vector<dnd::PathSpot> line;
-        if (square)
-            for (const auto& p : shown) line.push_back({static_cast<float>(p.first), static_cast<float>(p.second), 0});
-        else
-            line = dnd::pathCurve(shown);
-        const float wide =
-            around ? 2
-                   : std::max(2.0f, static_cast<float>(s.nextPaths[static_cast<std::size_t>(s.lineKind)].width) * v.k);
-        polyline(v, line, kDark, wide + 2);
-        polyline(v, line, kLight, wide);
-    }
-    for (const auto& p : e.draft) dot(v.at(p.first, p.second), 4, kLight);
-    if (closes && e.draft.size() >= 3)
-        dot(v.at(e.draft.front().first, e.draft.front().second), atStart() ? 8.0f : 6.0f,
-            ImGui::GetColorU32(palette().accent));
-    if (hovered && !e.draftDrag) {
-        const ImVec2 at = v.at(x, y);
-        dot(at, 3, kLight);
-        if (joined) ImGui::GetWindowDrawList()->AddCircle(at, 10, ImGui::GetColorU32(palette().accent), 0, 2.5f);
-    }
+    style.finish = [&](dnd::MapPoints points) { addLine(s, std::move(points)); };
+    drawDraft(s, v, hovered, pressed, down, style);
 }
 
 dnd::MapPoints* chosenPoints(Editor& e) {
@@ -293,6 +223,91 @@ void dragLine(State& s, const View& v, double x, double y) {
 }
 
 } // namespace
+
+dnd::MapPoints drawDraft(State& s, const View& v, bool hovered, bool pressed, bool down, const DraftStyle& style) {
+    Editor& e = s.ed;
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool around = style.around, closes = style.closes || around;
+    double x = v.x(io.MousePos.x), y = v.y(io.MousePos.y);
+    const bool joined = style.join && style.join(x, y);
+    const auto finish = [&] {
+        dnd::MapPoints points = std::exchange(e.draft, {});
+        clearDraft(e);
+        if (points.size() >= (around ? 3u : 2u)) style.finish(std::move(points));
+    };
+    const auto atStart = [&] {
+        return closes && e.draft.size() >= 3 &&
+               apart(v.at(e.draft.front().first, e.draft.front().second), io.MousePos) < kReach;
+    };
+    if (pressed) {
+        // Clicked again where the last point is: that ends it. A double click's first one has put the point there.
+        if (e.draft.size() >= 2 && apart(v.at(e.draft.back().first, e.draft.back().second), v.at(x, y)) < 5) {
+            finish();
+            return {};
+        }
+        if (atStart()) {
+            if (!around) e.draft.push_back(e.draft.front());
+            finish();
+            return {};
+        }
+        e.draftSteps.push_back(e.draft.size());
+        e.draft.emplace_back(x, y);
+        e.draftDrag = true;
+        e.drawn = {{x, y}};
+    } else if (e.draftDrag && down) {
+        const double mx = v.x(io.MousePos.x), my = v.y(io.MousePos.y);
+        if (std::hypot(mx - e.drawn.back().first, my - e.drawn.back().second) * static_cast<double>(v.k) > 3)
+            e.drawn.emplace_back(mx, my);
+    } else if (e.draftDrag) {
+        e.draftDrag = false;
+        const dnd::MapPoints drawn = std::exchange(e.drawn, {});
+        double far = 0;
+        for (const auto& p : drawn)
+            far = std::max(far, std::hypot(p.first - drawn[0].first, p.second - drawn[0].second));
+        if (far * static_cast<double>(v.k) > 12) { // drawn, not clicked
+            const dnd::MapPoints few = dnd::fewerPoints(drawn, static_cast<double>(2.5f / v.k));
+            e.draft.insert(e.draft.end(), few.begin() + 1, few.end());
+            e.draft.back() = {x, y};
+            const bool round = atStart();
+            if (round && around) e.draft.pop_back();
+            if (round && !around) e.draft.back() = e.draft.front();
+            if (round || e.draftSteps.back() == 0) { // all in one go
+                finish();
+                return {};
+            }
+        }
+    }
+    if (!io.WantTextInput &&
+        (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
+        finish();
+        return {};
+    }
+    dnd::MapPoints shown = e.draft;
+    if (e.draftDrag)
+        shown.insert(shown.end(), e.drawn.begin() + 1, e.drawn.end());
+    else if (hovered && !shown.empty())
+        shown.push_back(atStart() ? e.draft.front() : std::pair(x, y));
+    if (shown.size() > 1) {
+        std::vector<dnd::PathSpot> line;
+        if (style.straight)
+            for (const auto& p : shown) line.push_back({static_cast<float>(p.first), static_cast<float>(p.second), 0});
+        else
+            line = dnd::pathCurve(shown);
+        const float wide = around ? 2 : std::max(2.0f, static_cast<float>(style.wide) * v.k);
+        polyline(v, line, kDark, wide + 2);
+        polyline(v, line, kLight, wide);
+    }
+    for (const auto& p : e.draft) dot(v.at(p.first, p.second), 4, kLight);
+    if (closes && e.draft.size() >= 3)
+        dot(v.at(e.draft.front().first, e.draft.front().second), atStart() ? 8.0f : 6.0f,
+            ImGui::GetColorU32(palette().accent));
+    if (hovered && !e.draftDrag) {
+        const ImVec2 at = v.at(x, y);
+        dot(at, 3, kLight);
+        if (joined) ImGui::GetWindowDrawList()->AddCircle(at, 10, ImGui::GetColorU32(palette().accent), 0, 2.5f);
+    }
+    return shown;
+}
 
 void sendPaths(Editor& e) {
     dnd::WorldPaint& m = e.map.paint;

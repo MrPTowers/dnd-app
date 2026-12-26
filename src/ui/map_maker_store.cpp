@@ -262,6 +262,7 @@ bool openMap(State& s, const std::string& rel) {
         }
     }
     if (!isCity(s) && s.tool == Tool::Streets) s.tool = Tool::Paths;
+    if (!isCity(s) && s.tool == Tool::Buildings) chooseTool(s, Tool::Stamps);
     s.lineKind = -1;
     startPicture(e);
     return true;

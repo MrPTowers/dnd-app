@@ -310,6 +310,10 @@ void drawEditor(State& s, ToolContext& ctx) {
         if (stampKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
     }
+    if (s.tool == Tool::Buildings) {
+        if (buildingKeys(s)) s.escFrame = ImGui::GetFrameCount();
+        if (s.escFrame == ImGui::GetFrameCount()) return;
+    }
     if (isLines(s.tool)) {
         if (lineKeys(s)) s.escFrame = ImGui::GetFrameCount();
         if (s.escFrame == ImGui::GetFrameCount()) return;
@@ -355,12 +359,15 @@ void DrawMapMaker(ToolContext& ctx) {
             s.askNew = true;
             s.newCity = s.toolRequest.find("city") != std::string::npos;
         } else if (mm::openMap(s, (s.folder.empty() ? "" : s.folder + "/") + name + dnd::kWorldMapExtension)) {
-            static const char* const kNames[] = {"land",   "outline", "terrain", "paths",   "streets",
-                                                 "stamps", "labels",  "guide",   "settings"};
-            for (int i = 0; i < 9; ++i)
+            static const char* const kNames[] = {"land",      "outline", "terrain", "paths", "streets",
+                                                 "buildings", "stamps",  "labels",  "guide", "settings"};
+            for (int i = 0; i < 10; ++i)
                 if (s.toolRequest.rfind(kNames[i], 0) == 0) s.tool = static_cast<mm::Tool>(i);
             s.full = s.toolRequest.find("+full") != std::string::npos;
-            if (s.toolRequest.find("+place") != std::string::npos) s.stampId = "mountain";
+            if (s.toolRequest.find("+place") != std::string::npos)
+                s.stampId = s.tool == mm::Tool::Buildings ? "cityinn" : "mountain";
+            if (s.toolRequest.find("+rows") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Rows);
+            if (s.toolRequest.find("+blocks") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Blocks);
             if (s.toolRequest.find("+scatter") != std::string::npos) {
                 s.scatter = true;
                 s.stampMix = {"roundtree", "firtree"};

@@ -378,8 +378,11 @@ void drawCanvas(State& s, const ImVec2& size) {
         if (s.tool == Tool::Outline) outlineWithMouse(s, v, hovered, pressed, working);
         if (s.tool == Tool::Stamps)
             stampsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+        else if (s.tool == Tool::Buildings)
+            buildingsWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else
             letGo(e);
+        if (s.tool != Tool::Buildings) e.rowPath = -1;
         if (s.tool == Tool::Labels)
             labelsWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else
@@ -388,7 +391,7 @@ void drawCanvas(State& s, const ImVec2& size) {
             linesWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else {
             letGoLine(e);
-            letGoDraft(e);
+            if (s.tool != Tool::Buildings) letGoDraft(e);
         }
     }
     dl->PopClipRect();

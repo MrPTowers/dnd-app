@@ -124,6 +124,7 @@ add_library(dnd_core STATIC
     src/core/map_labels.cpp
     src/core/map_paths.cpp
     src/core/map_stamps.cpp
+    src/core/town_rows.cpp
     src/core/stamp_decoration.cpp
     src/core/stamp_heights.cpp
     src/core/stamp_nature.cpp
@@ -301,6 +302,8 @@ if(DND_BUILD_APP)
         src/ui/encounter_rows.cpp
         src/ui/encounter_panels.cpp
         src/ui/encounter_talespire.cpp
+        src/ui/map_maker_building_panel.cpp
+        src/ui/map_maker_buildings.cpp
         src/ui/map_maker_canvas.cpp
         src/ui/map_maker_page.cpp
         src/ui/map_maker_label_panel.cpp
@@ -550,6 +553,7 @@ if(DND_BUILD_TESTS)
     tests/test_map_labels.cpp
     tests/test_map_paths.cpp
     tests/test_map_stamps.cpp
+    tests/test_town_rows.cpp
     tests/test_stamps.cpp
     tests/test_world_paint.cpp
     tests/test_note_templates.cpp

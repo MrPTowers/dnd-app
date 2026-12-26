@@ -1149,13 +1149,32 @@ void stones(Model& m, std::uint32_t color, int v) {
 
 } // namespace
 
-Model::Picture Stamp::draw(float scale, bool parchment, std::uint32_t c, int variant) const {
+Model::Picture Stamp::draw(float scale, bool parchment, std::uint32_t c, int variant, bool above, float turn) const {
     if (paint) return paint(scale, parchment, c, variant);
     Model m(11 + 7 * static_cast<std::uint32_t>(variant));
     build(m, c, variant);
     Model::Finish f = finish;
     f.parchment = parchment;
+    f.above = above;
+    f.turn = turn;
     return m.draw(scale, f);
+}
+
+Model::Box Stamp::bounds(int variant, bool above, float turn) const {
+    if (!build) return {};
+    Model m(11 + 7 * static_cast<std::uint32_t>(variant));
+    build(m, color, variant);
+    Model::Finish f = finish;
+    f.above = above;
+    f.turn = turn;
+    return m.bounds(f);
+}
+
+Model::Box Stamp::plan(int variant) const {
+    if (!build) return {};
+    Model m(11 + 7 * static_cast<std::uint32_t>(variant));
+    build(m, color, variant);
+    return m.plan();
 }
 
 const std::vector<Stamp>& places() {

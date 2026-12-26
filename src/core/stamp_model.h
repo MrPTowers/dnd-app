@@ -24,7 +24,7 @@ using Line = std::vector<V>;
 // A smooth line through the points.
 Line bend(const Line& through, int steps = 8);
 
-enum class Stuff { Plain, Stone, Plaster, Tiles, Thatch, Wood, Cloth, Rock, Skin, Web, Leaf, Dark };
+enum class Stuff { Plain, Stone, Plaster, Tiles, Thatch, Wood, Cloth, Rock, Skin, Web, Leaf, Dark, Water };
 
 struct Paint {
     Stuff stuff = Stuff::Plain;
@@ -79,6 +79,11 @@ public:
         float squareTurn = 0; // set while drawing: how far the square is turned
     };
     Picture draw(float scale, const Finish& f) const;
+    struct Box {
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    };
+    Box bounds(const Finish& f) const; // what `draw` would fill, in units from the model's (0, 0, 0)
+    Box plan() const;                  // the ground it stands on or over, x and y as the model's own
     // Where a place in the model is on the picture, in units from the model's (0, 0, 0): right and down.
     static std::pair<float, float> onPicture(V a, bool above);
 
@@ -98,6 +103,7 @@ private:
         std::uint32_t color;
     };
     V place(V a) const;
+    Model turned(float by) const;
     void tri(Corner a, Corner b, Corner c, Paint p, bool smooth);
 
     std::uint32_t seed_;

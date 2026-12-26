@@ -360,8 +360,11 @@ void cityWoodBridge(Model& m, std::uint32_t color, int) {
 
 // Water between stone edges, along a line; `half` is half its width.
 // Its water belongs to the part that's open, so pools can run into it without a line.
+constexpr Paint kCanalWater{Stuff::Water, 0x368ab8}; // comes out as the canals that are drawn with the Streets tool
+
 void channel(Model& m, const Line& left, const Line& right, Paint stone) {
-    for (std::size_t i = 0; i + 1 < left.size(); ++i) m.face({left[i], left[i + 1], right[i + 1], right[i]}, kWater);
+    for (std::size_t i = 0; i + 1 < left.size(); ++i)
+        m.face({left[i], left[i + 1], right[i + 1], right[i]}, kCanalWater);
     for (const Line* edge : {&left, &right}) {
         const Line& other = edge == &left ? right : left;
         m.part();
@@ -399,7 +402,7 @@ void cityCanal(Model& m, std::uint32_t color, int variant) {
     }
     if (variant == 2) { // a basin at its end, with stairs and a boat
         m.part();
-        m.face({{-15.4f, -17.2f, 0}, {15.4f, -17.2f, 0}, {15.4f, 6, 0}, {-15.4f, 6, 0}}, kWater);
+        m.face({{-15.4f, -17.2f, 0}, {15.4f, -17.2f, 0}, {15.4f, 6, 0}, {-15.4f, 6, 0}}, kCanalWater);
         channel(m, {{-kHalf, 6, 0}, {-kHalf, kOver, 0}}, {{kHalf, 6, 0}, {kHalf, kOver, 0}}, stone);
         m.part();
         m.box({-18, -19.8f, 0}, {36, 2.6f, 1.8f}, stone);

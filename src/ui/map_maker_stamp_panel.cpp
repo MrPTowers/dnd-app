@@ -35,13 +35,21 @@ void drawIn(State& s, const ImVec2& at, const ImVec2& end, const std::string& id
     m.variant = variant;
     m.color = color;
     const float w = end.x - at.x, h = end.y - at.y;
-    const StampTexture* t =
-        stampTexture(s, dnd::stampKey(m, s.ed.map.paint.look, {}, static_cast<double>(w) / 110 > 1.05 ? 2 : 1));
+    const dnd::WorldPaint& map = s.ed.map.paint;
+    double pixels = static_cast<double>(w) / 110 > 1.05 ? 2 : 1, edge = 0; // what's left out all around, in units
+    if (m.building()) {                                                    // drawn with much room for its shade
+        edge = 16;
+        dnd::measureBuilding(m, map.above);
+        pixels = static_cast<double>(std::min(w, h)) / (std::max(m.wide, m.tall) - 2 * edge);
+    }
+    const StampTexture* t = stampTexture(s, dnd::stampKey(m, map.look, map.above, {}, pixels));
     if (!t || !t->texture.valid()) return;
-    const float k = std::min(w / static_cast<float>(t->texture.width), h / static_cast<float>(t->texture.height));
-    const float tw = static_cast<float>(t->texture.width) * k, th = static_cast<float>(t->texture.height) * k;
+    const auto wide = static_cast<float>(t->wide - 2 * edge), tall = static_cast<float>(t->tall - 2 * edge);
+    const float k = std::min(w / wide, h / tall), tw = wide * k, th = tall * k;
     const ImVec2 a(at.x + (w - tw) / 2, at.y + (h - th) / 2);
-    ImGui::GetWindowDrawList()->AddImage(ImTextureRef(t->texture.id), a, ImVec2(a.x + tw, a.y + th));
+    const auto u = static_cast<float>(edge / t->wide), q = static_cast<float>(edge / t->tall);
+    ImGui::GetWindowDrawList()->AddImage(ImTextureRef(t->texture.id), a, ImVec2(a.x + tw, a.y + th), ImVec2(u, q),
+                                         ImVec2(1 - u, 1 - q));
 }
 
 std::uint32_t colorOf(const State& s, const std::string& id) {
@@ -55,7 +63,9 @@ ImU32 paper(const State& s) { // what the pictures are drawn to stand on
     return s.ed.map.paint.look == dnd::PaintLook::Ink ? IM_COL32(226, 206, 166, 255) : IM_COL32(158, 170, 112, 255);
 }
 
-void drawTiles(State& s, const std::vector<std::string>& ids) {
+} // namespace
+
+void drawTiles(State& s, const std::vector<std::string>& ids, std::vector<std::string>* mix) {
     const Palette& p = palette();
     const float gap = Px(ds::kSpace2), room = ImGui::GetContentRegionAvail().x;
     const float w = std::floor((room - 2 * gap) / 3), line = ImGui::GetFontSize() * ds::kTextCaption;
@@ -67,8 +77,7 @@ void drawTiles(State& s, const std::vector<std::string>& ids) {
         const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + w, at.y + w);
         const bool clicked = ImGui::InvisibleButton("##stamp", ImVec2(w, w + line + 3));
         const bool over = ImGui::IsItemHovered() || ImGui::IsItemFocused();
-        const auto ticked = std::find(s.stampMix.begin(), s.stampMix.end(), id);
-        const bool on = s.scatter ? ticked != s.stampMix.end() : s.stampId == id;
+        const bool on = mix ? std::find(mix->begin(), mix->end(), id) != mix->end() : s.stampId == id;
         if (ImGui::IsItemVisible()) {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->AddRectFilled(at, end, paper(s), Px(ds::kRadiusSm));
@@ -77,7 +86,7 @@ void drawTiles(State& s, const std::vector<std::string>& ids) {
             if (on || over)
                 dl->AddRect(at, end, ImGui::GetColorU32(on ? p.accent : p.borderStrong), Px(ds::kRadiusSm), 0,
                             on ? 3.0f : 1.5f);
-            if (s.scatter) { // a tick box in the corner
+            if (mix) { // a tick box in the corner
                 const float side = ImGui::GetFontSize() * 1.1f;
                 const ImVec2 a(end.x - side - 4, at.y + 4), b(end.x - 4, at.y + 4 + side);
                 dl->AddRectFilled(a, b, ImGui::GetColorU32(on ? p.accent : p.surfaceRaised), 3);
@@ -93,19 +102,21 @@ void drawTiles(State& s, const std::vector<std::string>& ids) {
         }
         if (clicked) {
             s.ed.chosen.clear();
-            if (s.scatter) {
+            if (mix) {
                 if (on)
-                    s.stampMix.erase(ticked);
+                    mix->erase(std::find(mix->begin(), mix->end(), id));
                 else
-                    s.stampMix.push_back(id);
+                    mix->push_back(id);
             } else {
                 s.stampId = on ? "" : id;
-                s.stampVariant = -1;
+                s.stampVariant = id == "citycanal" ? 3 : -1; // a lock: its pieces aren't each other's likes
             }
         }
         ImGui::PopID();
     }
 }
+
+namespace {
 
 void drawOwn(State& s) {
     ui::WrapText(palette().textMuted, "PNG pictures in the vault's Stamps folder, for all your worlds.");
@@ -115,33 +126,35 @@ void drawOwn(State& s) {
         else
             Toast("This system has no file dialog", ToastKind::Error);
     }
-    drawTiles(s, s.ownStamps);
+    drawTiles(s, s.ownStamps, s.scatter ? &s.stampMix : nullptr);
 }
 
-void drawList(State& s) {
-    ui::SearchBox("##stamps", s.stampSearch, "Search stamps...");
+void drawList(State& s, const std::vector<dnd::StampGroup>& groups, bool buildings) {
+    std::vector<std::string>* mix = s.scatter ? &s.stampMix : nullptr;
+    ui::SearchBox("##stamps", s.stampSearch, buildings ? "Search buildings..." : "Search stamps...");
     const bool own = ImGui::GetContentRegionAvail().y > ImGui::GetFontSize() * 12;
     if (own) ImGui::BeginChild("##stamplist", ImVec2(0, 0));
     const std::string query = dnd::toLower(dnd::trim(s.stampSearch));
     const auto matches = [&](const std::string& name) { return dnd::toLower(name).find(query) != std::string::npos; };
     std::vector<std::string> ids;
     if (!query.empty()) {
-        for (const auto& g : dnd::stampGroups())
+        for (const auto& g : groups)
             for (const auto* kind : g.all)
                 if (matches(kind->name) || matches(g.name)) ids.push_back(kind->id);
         for (const std::string& id : s.ownStamps)
-            if (matches(nameOf(id))) ids.push_back(id);
-        if (ids.empty()) ui::WrapText(palette().textMuted, "No stamp by that name.");
-        drawTiles(s, ids);
+            if (!buildings && matches(nameOf(id))) ids.push_back(id);
+        if (ids.empty())
+            ui::WrapText(palette().textMuted, buildings ? "No building by that name." : "No stamp by that name.");
+        drawTiles(s, ids, mix);
     } else {
-        for (const auto& g : dnd::stampGroups()) {
-            const bool first = &g == &dnd::stampGroups().front();
+        for (const auto& g : groups) {
+            const bool first = &g == &groups.front();
             if (!ImGui::CollapsingHeader(g.name, first ? ImGuiTreeNodeFlags_DefaultOpen : 0)) continue;
             ids.clear();
             for (const auto* kind : g.all) ids.push_back(kind->id);
-            drawTiles(s, ids);
+            drawTiles(s, ids, mix);
         }
-        if (ImGui::CollapsingHeader("Your own")) drawOwn(s);
+        if (!buildings && ImGui::CollapsingHeader("Your own")) drawOwn(s);
     }
     if (own) ImGui::EndChild();
 }
@@ -190,13 +203,18 @@ bool layerSlider(int* layer) {
     return moved;
 }
 
-bool sizeSlider(float* size) {
+} // namespace
+
+bool sizeSlider(float* size, const char* tip) {
     float shown = *size * 100;
     const bool moved = slider("Size", "##size", &shown, static_cast<float>(dnd::kSmallestStamp * 100),
                               static_cast<float>(dnd::kLargestStamp * 100), "%.0f%%", ImGuiSliderFlags_Logarithmic);
+    if (tip) ui::Tooltip(tip);
     if (moved) *size = shown / 100;
     return moved;
 }
+
+namespace {
 
 void placeOptions(State& s) {
     const auto* kind = dnd::findStamp(s.stampId);
@@ -206,8 +224,20 @@ void placeOptions(State& s) {
         variantRow(s, kind->id, color, &s.stampVariant, true);
         if (colorChoice(s, "##color", color, kind->color)) s.stampColors[kind->id] = color;
     }
-    sizeSlider(&s.stampSize);
-    ui::Tooltip("[ and ] make it smaller and larger");
+    dnd::MapStamp m;
+    m.id = s.stampId;
+    if (m.building()) {
+        sizeSlider(&s.buildSize, "100% is as large as the map's scale says. [ and ] make it smaller and larger");
+        slider("Turn", "##turn", &s.buildTurn, -180, 180, "%.0f°");
+        ui::Tooltip("R turns it on, Shift+R back");
+        if (s.stampId == "citycanal")
+            ui::WrapText(palette().textMuted, "Near a drawn canal the basin goes to its end and the lock onto it, as "
+                                              "wide as it is. Hold Alt to stop that.");
+        ui::HelpMarker("Click on the map to place it, as often as you like. Esc lets go of it, and then clicks select "
+                       "buildings on the map. Right-drag moves the map.");
+        return;
+    }
+    sizeSlider(&s.stampSize, "[ and ] make it smaller and larger");
     slider("Turn", "##turn", &s.stampTurn, -180, 180, "%.0f°");
     layerSlider(&s.stampLayer);
     ImGui::Checkbox("Flipped", &s.stampFlip);
@@ -245,9 +275,11 @@ void chosenOptions(State& s) {
     };
     const bool same = all([&](const dnd::MapStamp& m) { return m.id == first.id; });
     const bool mine = all([](const dnd::MapStamp& m) { return m.own(); });
-    ui::FitText(count == 1 ? nameOf(first.id)
-                           : std::to_string(count) + (same ? " x " + nameOf(first.id) : std::string(" stamps")));
-    const dnd::StampBox box = dnd::stampBox(e.map.stamps, e.chosen);
+    ui::FitText(count == 1
+                    ? nameOf(first.id)
+                    : std::to_string(count) + (same ? " x " + nameOf(first.id)
+                                                    : std::string(s.tool == Tool::Buildings ? " chosen" : " stamps")));
+    const dnd::StampBox box = dnd::solidBox(e.map.stamps, e.chosen);
     if (same && !first.own()) {
         int variant = all([&](const dnd::MapStamp& m) { return m.variant == first.variant; }) ? first.variant : -1;
         if (variantRow(s, first.id, first.color, &variant, false))
@@ -299,15 +331,17 @@ void chosenOptions(State& s) {
         }
     }
     asOneStep(e, [&] {
-        auto size = static_cast<float>(first.size);
+        // Of a building, how much larger than the map's scale says.
+        const double unit = first.building() && isCity(s) ? e.map.paint.townUnit : 1;
+        auto size = static_cast<float>(first.size / unit);
         if (sizeSlider(&size)) {
             beginChange(e);
             // Always from how they were when the slider was grabbed.
-            const dnd::StampBox was = dnd::stampBox(e.before, e.chosen);
-            const double by = static_cast<double>(size) / e.before[e.chosen.front()].size;
+            const auto [midX, midY] = middleOf(e.before, e.chosen);
+            const double by = static_cast<double>(size) * unit / e.before[e.chosen.front()].size;
             for (const std::size_t i : e.chosen) {
                 e.map.stamps[i] = e.before[i];
-                dnd::growStamp(e.map.stamps[i], by, was.midX(), was.midY());
+                dnd::growStamp(e.map.stamps[i], by, midX, midY);
             }
         }
     });
@@ -315,11 +349,11 @@ void chosenOptions(State& s) {
         float turn = static_cast<float>(first.turn) * kDegrees;
         if (slider("Turn", "##turn", &turn, -180, 180, "%.0f°")) {
             beginChange(e);
-            const dnd::StampBox was = dnd::stampBox(e.before, e.chosen);
+            const auto [midX, midY] = middleOf(e.before, e.chosen);
             const double by = static_cast<double>(turn / kDegrees) - e.before[e.chosen.front()].turn;
             for (const std::size_t i : e.chosen) {
                 e.map.stamps[i] = e.before[i];
-                dnd::turnStamp(e.map.stamps[i], by, was.midX(), was.midY());
+                dnd::turnStamp(e.map.stamps[i], by, midX, midY, turnsOnGround(e));
             }
         }
     });
@@ -340,9 +374,11 @@ void chosenOptions(State& s) {
         ui::FlowSameLine(ImGui::GetFrameHeight(), Px(ds::kSpace1));
         return ui::IconButton(icon, tip);
     };
-    if (ui::IconButton(ICON_FA_LEFT_RIGHT, "Flip"))
+    const bool flips = !all([](const dnd::MapStamp& m) { return m.building(); });
+    if (flips && ui::IconButton(ICON_FA_LEFT_RIGHT, "Flip"))
         forEachChosen(e, [&](dnd::MapStamp& m) { dnd::flipStamp(m, box.midX()); });
-    if (button(ICON_FA_ANGLES_UP, "In front of everything it touches")) {
+    if (flips) ui::FlowSameLine(ImGui::GetFrameHeight(), Px(ds::kSpace1));
+    if (ui::IconButton(ICON_FA_ANGLES_UP, "In front of everything it touches")) {
         const int layer = dnd::layerPast(e.map.stamps, e.chosen, true);
         forEachChosen(e, [&](dnd::MapStamp& m) { m.layer = layer; });
     }
@@ -406,11 +442,28 @@ bool colorChoice(State& s, const char* id, std::uint32_t& color, std::uint32_t u
     return changed;
 }
 
-void drawStampPanel(State& s) {
-    Editor& e = s.ed;
+void keepChosen(Editor& e) { // those that are still there
     e.chosen.erase(
         std::remove_if(e.chosen.begin(), e.chosen.end(), [&](std::size_t i) { return i >= e.map.stamps.size(); }),
         e.chosen.end());
+}
+
+void drawSingleBuilding(State& s) {
+    keepChosen(s.ed);
+    if (!s.stampId.empty())
+        placeOptions(s);
+    else if (!s.ed.chosen.empty())
+        chosenOptions(s);
+    else
+        ui::WrapText(palette().textMuted, "Choose a building below to place it, or click one on the map to change it. "
+                                          "Drag a box to select several.");
+    ImGui::Spacing();
+    drawList(s, dnd::buildingGroups(), true);
+}
+
+void drawStampPanel(State& s) {
+    Editor& e = s.ed;
+    keepChosen(e);
     ui::SectionLabel("Stamps");
     static const char* const kModes[] = {"Place", "Scatter"};
     int mode = s.scatter ? 1 : 0;
@@ -428,7 +481,7 @@ void drawStampPanel(State& s) {
         ui::WrapText(palette().textMuted, "Choose a stamp below to place it, or click one on the map to change it. "
                                           "Drag a box to select several.");
     ImGui::Spacing();
-    drawList(s);
+    drawList(s, dnd::stampGroups(), false);
 }
 
 } // namespace MyApp::mm
