@@ -63,16 +63,22 @@ public:
     struct Picture {
         int w = 0, h = 0;
         std::vector<std::uint8_t> rgba; // not premultiplied
+        float left = 0, top = 0;        // its top left corner, in units from the model's (0, 0, 0)
     };
     struct Finish {
         bool parchment = false;
-        float melt = 0;   // the foot fades into the ground over this height
-        float ground = 1; // how strong the shade on the ground is
-        float line = 1;   // how thick the ink is
-        float deep = 0;   // in water: what lies below 0 still shows, fainter down to this depth
-        float detail = 1; // how many lines and flecks are on the surfaces: less for small, simple pieces
+        float melt = 0;     // the foot fades into the ground over this height
+        float ground = 1;   // how strong the shade on the ground is
+        float line = 1;     // how thick the ink is
+        float deep = 0;     // in water: what lies below 0 still shows, fainter down to this depth
+        float detail = 1;   // how many lines and flecks are on the surfaces: less for small, simple pieces
+        float margin = 7;   // room around the model, for its shade on the ground
+        bool above = false; // seen from straight above instead of at a corner (#263)
+        float turn = 0;     // the whole model around the upright, before it's looked at; the light stays where it is
     };
     Picture draw(float scale, const Finish& f) const;
+    // Where a place in the model is on the picture, in units from the model's (0, 0, 0): right and down.
+    static std::pair<float, float> onPicture(V a, bool above);
 
 private:
     struct Corner {

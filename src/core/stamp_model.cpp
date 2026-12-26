@@ -15,12 +15,18 @@ constexpr int kFine = 2; // samples across a pixel
 // Seen at a corner, from about 35 degrees above.
 constexpr float kTurn = 0.70710678f, kSinUp = 0.5736f, kCosUp = 0.8192f;
 
+const V kLight = unit({-0.10f, 0.78f, 0.95f});      // from the left, above
+const V kLightAbove = unit({-0.62f, -0.5f, 0.98f}); // from the top left of the picture
+
 // Right, down and towards the viewer.
-V seen(V a) {
-    const float d = (a.x + a.y) * kTurn;
-    return {(a.x - a.y) * kTurn, d * kSinUp - a.z * kCosUp, d * kCosUp + a.z * kSinUp};
-}
-const V kLight = unit({-0.10f, 0.78f, 0.95f}); // from the left, above
+struct Seen {
+    bool above;
+    V operator()(V a) const {
+        if (above) return a;
+        const float d = (a.x + a.y) * kTurn;
+        return {(a.x - a.y) * kTurn, d * kSinUp - a.z * kCosUp, d * kCosUp + a.z * kSinUp};
+    }
+};
 
 struct C {
     float r, g, b;
@@ -317,8 +323,29 @@ C heated(C rock, float heat, C hot, bool parchment) {
 
 } // namespace
 
+std::pair<float, float> Model::onPicture(V a, bool above) {
+    const V s = Seen{above}(a);
+    return {s.x, s.y};
+}
+
 Model::Picture Model::draw(float scale, const Finish& f) const {
-    const float k = scale * kFine, margin = 7;
+    if (f.turn != 0) { // turned first, then drawn as it is
+        Model turned = *this;
+        const float c = std::cos(f.turn), q = std::sin(f.turn);
+        const auto turn = [&](V a) { return V{a.x * c - a.y * q, a.x * q + a.y * c, a.z}; };
+        for (Tri& t : turned.tris_)
+            for (Corner& k : t.c) k.at = turn(k.at), k.n = turn(k.n);
+        for (Stroke& t : turned.strokes_)
+            for (V& a : t.at) a = turn(a);
+        if (heat_)
+            turned.heat_ = [heat = heat_, c, q](V a) { return heat({a.x * c + a.y * q, a.y * c - a.x * q, a.z}); };
+        Finish straight = f;
+        straight.turn = 0;
+        return turned.draw(scale, straight);
+    }
+    const Seen seen{f.above};
+    const V sun = f.above ? kLightAbove : kLight;
+    const float k = scale * kFine, margin = f.margin;
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
     for (const Tri& t : tris_)
         for (const Corner& c : t.c) {
@@ -335,6 +362,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
     Picture out;
     out.w = std::max(1, static_cast<int>(std::ceil((x1 - x0) * scale)));
     out.h = std::max(1, static_cast<int>(std::ceil((y1 - y0) * scale)));
+    out.left = x0, out.top = y0;
     const int w = out.w * kFine, h = out.h * kFine;
     const std::size_t count = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
     const auto on = [&](V a) {
@@ -382,12 +410,12 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
         }
 
     // Where the light reaches: the same model seen from the light.
-    const V lx = unit(cross({0, 0, 1}, kLight)), ly = cross(kLight, lx);
+    const V lx = unit(cross({0, 0, 1}, sun)), ly = cross(sun, lx);
     constexpr int kMap = 640;
     constexpr float kCell = 0.35f;
     std::vector<float> lit(static_cast<std::size_t>(kMap) * kMap, -1e9f);
     const auto toLight = [&](V a) {
-        return V{dot(a, lx) / kCell + kMap / 2.0f, dot(a, ly) / kCell + kMap / 2.0f, dot(a, kLight)};
+        return V{dot(a, lx) / kCell + kMap / 2.0f, dot(a, ly) / kCell + kMap / 2.0f, dot(a, sun)};
     };
     for (const Tri& t : tris_)
         fill(toLight(t.c[0].at), toLight(t.c[1].at), toLight(t.c[2].at), kMap, kMap,
@@ -564,8 +592,8 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                     streaks(0.8f, 1.6f, 0.2f);
                     // Dry black strokes running down, mostly where the light doesn't reach.
                     const float crag = paint::fbm(salt + 44, du / 0.9f + dv * 0.1f, dv / 9);
-                    line = std::max(
-                        line, 0.62f * ease(0.63f, 0.71f, crag + 0.16f * (0.6f - std::max(0.0f, dot(d.n, kLight)))));
+                    line = std::max(line,
+                                    0.62f * ease(0.63f, 0.71f, crag + 0.16f * (0.6f - std::max(0.0f, dot(d.n, sun)))));
                     break;
                 }
                 case Stuff::Skin: {
@@ -584,7 +612,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 const float warm = paint::fbm(seed_ + 52, ux / 8, uy / 8) * 2 - 1;
                 value *= 1 + patch * 0.13f + fleck * 0.13f;
                 c = times(c, C{1 + warm * 0.12f, 1.0f, 1 - warm * 0.14f});
-                const float facing = dot(d.n, kLight), shade = shadowAt({d.x, d.y, d.z}, d.n, 0);
+                const float facing = dot(d.n, sun), shade = shadowAt({d.x, d.y, d.z}, d.n, 0);
                 float light = std::max(0.0f, facing) * (1 - 0.4f * shade);
                 light += (paint::fbm(seed_ + 53, ux / 3, uy / 3) - 0.5f) * 0.16f; // brushed on, no smooth fall-off
                 light = 0.62f * light + 0.38f * ease(0.25f, 0.62f, light);
@@ -595,8 +623,8 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                     c = times(c, 0.8f + 0.2f * value);
                 else {
                     // Shadows lean to violet brown, lights to warm yellow.
-                    const C cool{0.93f, 0.92f, 1.0f}, sun{1.08f, 1.02f, 0.90f};
-                    c = times(times(c, mix(cool, sun, std::clamp(light * 1.2f, 0.0f, 1.0f))), bright);
+                    const C cool{0.93f, 0.92f, 1.0f}, warmth{1.08f, 1.02f, 0.90f};
+                    c = times(times(c, mix(cool, warmth, std::clamp(light * 1.2f, 0.0f, 1.0f))), bright);
                     c = mix(c, times(rgb(0xffe9bd), 1), std::max(0.0f, bright - 1.02f) * 0.5f);
                 }
                 c = mix(c, C{gray(c) * 1.04f, gray(c), gray(c) * 0.9f}, 0.24f); // earthy, never bright
@@ -672,7 +700,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 // The spot on the ground that shows here.
                 const float sx = static_cast<float>(x * cell) / k + x0,
                             sy = (static_cast<float>(y * cell) / k + y0) / kSinUp;
-                const V spot{(sx + sy) * kTurn, (sy - sx) * kTurn, 0};
+                const V spot = f.above ? V{sx, sy * kSinUp, 0} : V{(sx + sy) * kTurn, (sy - sx) * kTurn, 0};
                 g[static_cast<std::size_t>(y) * static_cast<std::size_t>(gw) + static_cast<std::size_t>(x)] =
                     shadowAt(spot, {0, 0, 1}, 9);
             }

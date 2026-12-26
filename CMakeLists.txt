@@ -129,6 +129,7 @@ add_library(dnd_core STATIC
     src/core/stamp_nature.cpp
     src/core/stamp_parts.cpp
     src/core/stamp_pieces.cpp
+    src/core/stamp_city.cpp
     src/core/stamp_pictures.cpp
     src/core/stamp_places.cpp
     src/core/stamp_town_pieces.cpp
