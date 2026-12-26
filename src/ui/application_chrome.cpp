@@ -109,9 +109,26 @@ const char* sectionBefore(const char* pageId) {
 }
 } // namespace
 
+namespace {
+bool& openThoughNarrow() { // someone opened it in a window where it's icons by itself
+    static bool open = false;
+    return open;
+}
+bool narrowForSidebar() { return ImGui::GetMainViewport()->WorkSize.x < ImGui::GetFontSize() * 50; }
+} // namespace
+
+bool SidebarCollapsed() { return settings().sidebarCollapsed || (narrowForSidebar() && !openThoughNarrow()); }
+
+void ToggleSidebar() {
+    const bool collapse = !SidebarCollapsed();
+    openThoughNarrow() = !collapse;
+    if (collapse && narrowForSidebar()) return; // the window's doing, not a choice to keep
+    settings().sidebarCollapsed = collapse;
+    saveSettings();
+}
+
 void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
-    dnd::Settings& settings = MyApp::settings();
-    const bool collapsed = settings.sidebarCollapsed;
+    const bool collapsed = SidebarCollapsed();
     const Palette& p = palette();
 
     ImGui::SetNextWindowPos(pos);
@@ -187,10 +204,8 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
         app.current = "settings";
     }
     if (NavItem("collapse", collapsed ? ICON_FA_ANGLES_RIGHT : ICON_FA_ANGLES_LEFT, "Collapse sidebar", false,
-                collapsed)) {
-        settings.sidebarCollapsed = !collapsed;
-        saveSettings();
-    }
+                collapsed))
+        ToggleSidebar();
 
     TourTarget("sidebar", pos, ImVec2(pos.x + size.x, pos.y + size.y));
 
@@ -335,7 +350,9 @@ void DrawTopBar(AppState& app, Page* page) {
     ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y + 4.0f);
     const float navEnd = DrawNavButtons(app);
     ImGui::SetCursorPos(ImVec2(navEnd + ImGui::GetFontSize() * 0.8f, start.y));
-    // Right-aligned controls.
+    // Right-aligned controls. In a very narrow window (or a large zoom) two of them step aside: the page's own window
+    // and fullscreen, which has F11.
+    const bool few = ImGui::GetWindowWidth() - navEnd < ImGui::GetFontSize() * 30;
     // Their width is measured each frame (the buttons vary by mode), with an estimate for the first.
     std::string combat = EncounterStatusLine();
     const std::string combatFull = combat;
@@ -356,7 +373,8 @@ void DrawTopBar(AppState& app, Page* page) {
     float rightWidth = measuredWidth;
     const std::string layoutKey = (combat.empty() ? std::string(app.workspace ? "ws" : "page") : combat) +
                                   (campaigns().active() ? "|w" : "") + // the whispers button shows with a campaign
-                                  "|" + std::to_string(static_cast<int>(ImGui::GetFontSize())); // and the zoom (#406)
+                                  (few ? "|few" : "") + "|" +
+                                  std::to_string(static_cast<int>(ImGui::GetFontSize())); // and the zoom (#406)
     if (rightWidth <= 0.0f || measuredFor != layoutKey) {
         const float buttonWidth = ImGui::GetFrameHeight() * 1.2f + ImGui::GetStyle().ItemSpacing.x;
         rightWidth = buttonWidth * 7;
@@ -378,8 +396,10 @@ void DrawTopBar(AppState& app, Page* page) {
                        std::max(ImGui::GetFontSize(), ImGui::GetWindowWidth() - padRight - ImGui::GetCursorPosX()));
     ImGui::EndGroup();
 
-    ImGui::SameLine(std::max(0.0f, ImGui::GetWindowWidth() - rightWidth - ImGui::GetStyle().WindowPadding.x));
-    ImGui::SetCursorPosY(ImGui::GetStyle().WindowPadding.y + 4.0f);
+    // By position, not SameLine: the first button would stand lower than the rest, which go to the title's line.
+    const float below = ImGui::GetCursorPosY();
+    ImGui::SetCursorPos(ImVec2(std::max(0.0f, ImGui::GetWindowWidth() - rightWidth - ImGui::GetStyle().WindowPadding.x),
+                               ImGui::GetStyle().WindowPadding.y + 4.0f));
     const float rightStart = ImGui::GetCursorScreenPos().x;
 
     if (!combat.empty()) {
@@ -399,12 +419,13 @@ void DrawTopBar(AppState& app, Page* page) {
 
     if (app.workspace) {
         if (TopBarButton(ICON_FA_ROTATE_LEFT, "Reset workspace layout")) app.resetWorkspaceLayout = true;
-    } else {
+        ImGui::SameLine();
+    } else if (!few) {
         ImGui::BeginDisabled(!page->poppable || page->poppedOut);
         if (TopBarButton(ICON_FA_UP_RIGHT_FROM_SQUARE, "Open in its own window")) page->poppedOut = true;
         ImGui::EndDisabled();
+        ImGui::SameLine();
     }
-    ImGui::SameLine();
     if (TopBarButton(ICON_FA_TABLE_COLUMNS, app.workspace ? "Back to single page" : "Workspace: dock several tools",
                      app.workspace))
         app.workspace = !app.workspace;
@@ -438,10 +459,12 @@ void DrawTopBar(AppState& app, Page* page) {
     if (TopBarButton(ICON_FA_CLOCK_ROTATE_LEFT, "Roll history (Ctrl+H)", HistoryDrawerOpen()))
         HistoryDrawerOpen() = !HistoryDrawerOpen();
     ImGui::SameLine();
-    if (TopBarButton(IsFullscreen() ? ICON_FA_COMPRESS : ICON_FA_EXPAND,
-                     IsFullscreen() ? "Exit fullscreen (F11)" : "Fullscreen (F11)", IsFullscreen()))
-        RequestFullscreenToggle();
-    ImGui::SameLine();
+    if (!few || IsFullscreen()) {
+        if (TopBarButton(IsFullscreen() ? ICON_FA_COMPRESS : ICON_FA_EXPAND,
+                         IsFullscreen() ? "Exit fullscreen (F11)" : "Fullscreen (F11)", IsFullscreen()))
+            RequestFullscreenToggle();
+        ImGui::SameLine();
+    }
     if (TopBarButton(ICON_FA_CIRCLE_QUESTION, ("Help for this page (" + ShortcutLabel("help") + ")").c_str(),
                      HelpOpen()))
         ToggleHelpFor(helpTopic(app));
@@ -452,6 +475,7 @@ void DrawTopBar(AppState& app, Page* page) {
     }
     measuredWidth = ImGui::GetItemRectMax().x - rightStart + 2.0f;
     measuredFor = layoutKey;
+    ImGui::SetCursorPosY(std::max(below, ImGui::GetCursorPosY()));
 }
 
 } // namespace MyApp::app

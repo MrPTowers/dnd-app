@@ -228,7 +228,8 @@ void DrawHomePage(ToolContext& ctx) {
         ImGui::AlignTextToFramePadding(); // level with the Resume button
         ImGui::TextColored(p.danger, ICON_FA_KHANDA);
         ImGui::SameLine();
-        ImGui::Text("Combat in progress: %s", combat.c_str());
+        const float resume = ui::ButtonWidth("Resume") + ImGui::GetStyle().ItemSpacing.x;
+        ui::FitText("Combat in progress: " + combat, ImGui::GetContentRegionAvail().x - resume);
         ImGui::SameLine();
         if (ui::PrimaryButton("Resume")) ctx.navigate("encounter");
         ui::EndCard();

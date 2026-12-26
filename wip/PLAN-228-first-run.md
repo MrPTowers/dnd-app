@@ -56,6 +56,9 @@ Asked when this started:
   (runs on main, started by the release workflow: Pages takes nothing from a tag), the ? beside Aa on the player page and a
   link on the join page. `shortcuts.md` has the default keys; a test keeps them the same as the app's. The user sets the
   repository's Settings, Pages, Source to GitHub Actions; the site is there once `site.yml` has run from main.
-- **For step 6, seen in the tour (older):** at 150% the top bar's buttons leave an 820x600 window, and the status bar's
-  texts run over each other at 1100x760.
-- **For step 6:** the top bar's buttons run past the edge at 820x600 with 150% zoom (older than this). The pictures in `docs/screenshots` are from 0.56 and need taking again.
+- **6, done:** no overflow on any page at 1400x900, 1100x760 and 820x600, at 100% and 150%. In a narrow window or a large
+  zoom the sidebar goes to icons by itself (`SidebarCollapsed()`), the top bar leaves out two buttons, and the status bar
+  the settings folder. First start on an empty computer clicked through. `scripts/make_screenshots.sh` took the pictures in
+  `docs/screenshots` again; **run it once more after the version bump**, they show the version. README links checked.
+- **To release:** after 1.1.0 and the epics before it. Then changelog (What's new mentions the setup, the help and the
+  tour), version, and `wip/` removed.

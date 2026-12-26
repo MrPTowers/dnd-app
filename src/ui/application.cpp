@@ -330,7 +330,8 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
         ImGui::TextColored(p.warning, "5etools data not found - see Settings");
     if (campaigns().active()) {
         ImGui::SameLine(0, 24);
-        ImGui::TextColored(p.textMuted, ICON_FA_BOOK_ATLAS "  %s", campaigns().campaign->name().c_str());
+        ui::FitTextColored(p.textMuted, ICON_FA_BOOK_ATLAS "  " + campaigns().campaign->name(),
+                           std::max(ImGui::GetFontSize() * 2, ImGui::GetContentRegionAvail().x));
     }
     if (SymbioteListening()) {
         ImGui::SameLine(0, 24);
@@ -342,10 +343,15 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
     // while they show.
     const bool music = NowPlayingActive() || AmbienceLayersPlaying() > 0;
     constexpr float kNowPlayingEm = 12.0f; // the least room for a track: a few letters of its name and its buttons
-    const std::string right = music ? std::string("v" DND_APP_VERSION)
-                                    : std::string("Settings: ") + dnd::userConfigDir() + "    v" DND_APP_VERSION;
-    const float rightX = ImGui::GetWindowWidth() - ImGui::CalcTextSize(right.c_str()).x - 12.0f;
     const float lineY = ImGui::GetCursorStartPos().y; // the buttons shouldn't push the version down
+    const float leftEnd = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + 24.0f;
+    const auto startOf = [](const std::string& text) {
+        return ImGui::GetWindowWidth() - ImGui::CalcTextSize(text.c_str()).x - 12.0f;
+    };
+    const std::string version = "v" DND_APP_VERSION,
+                      withFolder = "Settings: " + dnd::userConfigDir() + "    " + version;
+    const std::string right = music || startOf(withFolder) < leftEnd ? version : withFolder;
+    const float rightX = startOf(right);
     if (AmbienceLayersPlaying() > 0) {
         // The ambience gets up to a third of the room when a track shows too, never squeezing the track's buttons;
         // with too little room the track wins (the Music tab still shows the ambience).
@@ -364,7 +370,8 @@ void DrawStatusBar(const ImVec2& pos, const ImVec2& size) {
     }
     // Drawn at the line's top: text after framed buttons on a line is moved down to their label.
     const ImVec2 win = ImGui::GetWindowPos();
-    ImGui::GetWindowDrawList()->AddText(ImVec2(win.x + rightX, win.y + lineY), col(p.textMuted), right.c_str());
+    if (rightX >= leftEnd)
+        ImGui::GetWindowDrawList()->AddText(ImVec2(win.x + rightX, win.y + lineY), col(p.textMuted), right.c_str());
 
     ImGui::End();
     ImGui::PopStyleVar(3);
@@ -431,11 +438,6 @@ void goTo(AppState& app, const char* id) {
     app.current = id;
 }
 
-void toggleSidebar() {
-    settings().sidebarCollapsed = !settings().sidebarCollapsed;
-    saveSettings();
-}
-
 void setZoom(AppState& app, float zoom) {
     zoom = std::clamp(zoom, 0.8f, 1.5f);
     if (std::fabs(zoom - settings().fontScale) < 0.001f) return;
@@ -464,7 +466,7 @@ std::string helpTopic(const AppState& app) {
 void HandleShortcuts(AppState& app) {
     if (ShortcutPressed("palette")) OpenCommandPalette();
     if (ShortcutPressed("history")) HistoryDrawerOpen() = !HistoryDrawerOpen();
-    if (ShortcutPressed("sidebar")) toggleSidebar();
+    if (ShortcutPressed("sidebar")) ToggleSidebar();
     if (ShortcutPressed("settings")) goTo(app, "settings");
     if (ShortcutPressed("workspace")) app.workspace = !app.workspace;
     if (ShortcutPressed("help")) ToggleHelpFor(helpTopic(app));
@@ -623,7 +625,7 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
                             app.workspace = true;
                             app.resetWorkspaceLayout = true;
                         }});
-    commands.push_back({"Collapse / expand sidebar", ShortcutLabel("sidebar"), [] { toggleSidebar(); }});
+    commands.push_back({"Collapse / expand sidebar", ShortcutLabel("sidebar"), [] { ToggleSidebar(); }});
     for (const auto& t : dnd::themes()) { // every theme in the library (#424)
         const std::string id = t.id;
         commands.push_back({std::string("Theme: ") + t.name, "", [&app, id] { setTheme(app, id); }});
@@ -779,7 +781,7 @@ void RenderUI() {
     const bool setup = SetupOpen();
     const bool fills = setup || MapMakerFills(); // the map editor hides the sidebar and the status bar (#260)
     const float statusHeight = fills ? 0.0f : ImGui::GetFontSize() + 8.0f;
-    const float sidebarWidth = fills ? 0.0f : ImGui::GetFontSize() * (settings().sidebarCollapsed ? 3.6f : 13.0f);
+    const float sidebarWidth = fills ? 0.0f : ImGui::GetFontSize() * (SidebarCollapsed() ? 3.6f : 13.0f);
     const bool customFrame = CustomFrameActive() && !IsFullscreen();
     const float titleHeight = customFrame ? std::round(ImGui::GetFontSize() * 2.0f) : 0.0f;
     if (customFrame) {

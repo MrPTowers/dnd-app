@@ -358,8 +358,8 @@ void DrawHeader(PageState& s, WorldBrew& b) {
                                 std::vector<std::string>{"JSON", "*.json"});
     ui::Tooltip("Saves your homebrew as a 5etools homebrew file to share or load elsewhere.");
     ImGui::EndDisabled();
-    ImGui::TextColored(p.textMuted, "%zu %s in %s, for every campaign in this world", b.file.size(),
-                       b.file.size() == 1 ? "entry" : "entries", b.watch.rel().c_str());
+    ui::WrapText(p.textMuted, std::to_string(b.file.size()) + (b.file.size() == 1 ? " entry in " : " entries in ") +
+                                  b.watch.rel() + ", for every campaign in this world");
     if (!b.error.empty()) ImGui::TextColored(p.warning, "%s", b.error.c_str());
 
     if (std::string file; s.importPicker.done(file)) {
@@ -732,6 +732,19 @@ void WorldHomebrewTick() {
     ReloadReference();
 }
 
+namespace {
+const char* kindIcon(const std::string& prop) { // the Reference's
+    if (prop == "monster") return ICON_FA_DRAGON;
+    if (prop == "item") return ICON_FA_GEM;
+    if (prop == "spell") return ICON_FA_WAND_SPARKLES;
+    if (prop == "feat") return ICON_FA_MEDAL;
+    if (prop == "class") return ICON_FA_HAT_WIZARD;
+    if (prop == "subclass") return ICON_FA_GRADUATION_CAP;
+    if (prop == "race") return ICON_FA_PEOPLE_GROUP;
+    return ICON_FA_SCROLL;
+}
+} // namespace
+
 void DrawHomebrewPage(ToolContext& ctx) {
     PageState& s = page();
     WorldBrew& b = brew();
@@ -745,23 +758,29 @@ void DrawHomebrewPage(ToolContext& ctx) {
     }
     DrawHeader(s, b);
     ImGui::Spacing();
-    // Shrinks the tabs (their names end in "...") rather than scrolling them out of view at a large zoom (#406).
-    if (!ImGui::BeginTabBar("##homebrewtabs", ImGuiTabBarFlags_FittingPolicyShrink)) return;
     const auto& kinds = dnd::workshopKinds();
+    const auto tabName = [&](std::size_t k) {
+        const std::string prop = kinds[k].prop;
+        const std::size_t n =
+            b.file.entries(prop).size() + (prop == "item" ? b.file.entries("magicvariant").size() : 0);
+        return std::string(kinds[k].label) + (n ? " (" + std::to_string(n) + ")" : "");
+    };
+    std::vector<std::string> names = {ICON_FA_DOWNLOAD "  Browse"};
+    for (std::size_t k = 0; k < kinds.size(); ++k)
+        if (std::string(kinds[k].prop) != "magicvariant") names.push_back(tabName(k));
+    const bool iconsOnly = !ui::TabNamesFit(names); // a narrow window or a large zoom (#406)
+    if (!ImGui::BeginTabBar("##homebrewtabs", ImGuiTabBarFlags_FittingPolicyMixed)) return;
     for (int k = 0; k < static_cast<int>(kinds.size()); ++k) {
         const std::string kindProp = kinds[static_cast<std::size_t>(k)].prop;
         if (kindProp == "magicvariant") continue; // shown in the Items tab
-        const std::size_t n =
-            b.file.entries(kindProp).size() + (kindProp == "item" ? b.file.entries("magicvariant").size() : 0);
-        const std::string label = std::string(kinds[static_cast<std::size_t>(k)].label) +
-                                  (n ? " (" + std::to_string(n) + ")" : "") + "###" +
-                                  kinds[static_cast<std::size_t>(k)].prop;
-        if (ImGui::BeginTabItem(label.c_str())) {
+        const std::string name = tabName(static_cast<std::size_t>(k));
+        if (iconsOnly ? ui::TabItem(kindIcon(kindProp), name, kindProp.c_str(), true)
+                      : ImGui::BeginTabItem(std::string(name).append("###").append(kindProp).c_str())) {
             DrawKind(ctx, s, b, k);
             ImGui::EndTabItem();
         }
     }
-    if (ImGui::BeginTabItem(ICON_FA_DOWNLOAD "  Browse")) {
+    if (ui::TabItem(ICON_FA_DOWNLOAD, "Browse", "browse", iconsOnly)) {
         ImGui::BeginChild("##browse", ImVec2(0, 0));
         DrawHomebrewSettings(ctx);
         ImGui::EndChild();

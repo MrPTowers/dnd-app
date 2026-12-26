@@ -140,7 +140,7 @@ void DrawGenerator(ToolContext& ctx, NamePageState& s) {
     if (ui::SearchCombo("##race", s.races, &s.race, nullptr, comboW)) s.variant = -1;
     ui::Tooltip("Every race from the published books. Type to search.");
     if (const auto variants = variantNames(s); !variants.empty()) {
-        ImGui::SameLine();
+        ui::FlowSameLine(comboW);
         const std::string any = "Any " + s.races[static_cast<std::size_t>(s.race)];
         ui::SearchCombo("##variant", variants, &s.variant, any.c_str(), comboW);
         ui::Tooltip("Subrace, lineage or legacy. \"Any\" mixes them.");

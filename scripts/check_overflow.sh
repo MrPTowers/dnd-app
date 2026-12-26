@@ -14,7 +14,7 @@ ids=$(grep -oE '^\s*\{"[a-z_]+", ICON_' src/ui/application.cpp | grep -oE '"[a-z
 # JOBS windows at a time (default 4): opening twenty at once can hang WSLg's display (#312). A page that takes over
 # two minutes is reported as stuck.
 jobs=${JOBS:-4}
-for size in 1400x900 1100x760; do
+for size in ${SIZES:-1400x900 1100x760 820x600}; do
     [ "${ONLY:-pages}" = pages ] || break
     for id in $ids settings; do
         while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n; done
