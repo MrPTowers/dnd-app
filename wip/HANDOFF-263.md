@@ -66,3 +66,6 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
 - Grounds at the end of `Ground`: `Cobbles`, `BeatenEarth`, `Gardens` (whole beds only), in `world_paint_town.cpp`.
   Not yet in the terrain panel's groups.
 - Still to decide: terrains with side-on pictures (trees, hills) on a map seen from above.
+- The user found the first bridges (flat slabs) not good. Now a city map's bridges are solid models like the stamps
+  (`stamp_bridge.cpp`): a humped stone arch for paved streets, planks with rails for dirt streets, a plain footbridge
+  for alleys. World maps keep their flat ones. The street isn't drawn on the water under a bridge (`overWater`).
