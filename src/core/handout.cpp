@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cctype>
+#include <filesystem>
 #include <random>
 #include <sstream>
 #include <utility>
@@ -129,6 +130,14 @@ std::string withNoteSection(const std::string& markdown, const std::string& head
     std::string out;
     for (const auto& l : lines) out += l + "\n";
     return out;
+}
+
+std::string pictureTitle(const std::string& path) {
+    std::string title = std::filesystem::u8path(path).stem().u8string();
+    const std::string mark = " (players)";
+    if (title.size() > mark.size() && title.compare(title.size() - mark.size(), mark.size(), mark) == 0)
+        title.resize(title.size() - mark.size());
+    return title;
 }
 
 std::string playerSafeText(const std::string& markdown, const std::string& title) {

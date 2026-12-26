@@ -136,7 +136,7 @@ window, the city's settings and a marker on the World page.
 - Town stamps of a world map can have a note now, and become places (`stampPlaces`), unless a label has the same note.
 - `src/ui/map_maker_city.cpp`; on the World page `findMap`, `cityByNote`, `drawBack`, `drawTownMenu`.
 
-## Terrain from straight above (woods, hills and mountains approved; the rest shown, waiting for a yes)
+## Terrain from straight above (all approved, with the volcanic lands and the stamps)
 
 - `src/core/world_paint_above.cpp` (treetops, hills, mountains, `aboveInk`) and `world_paint_above_things.cpp` (stones, heaps,
   volcanoes, dunes, tufts, caps, pen versions), used only when `WorldPaint::above` is set; world maps and corner views stay the
@@ -149,4 +149,14 @@ window, the city's settings and a marker on the World page.
   its place in the list and files that say "volcanic" open as Ashen. Their choices: mid gray ash with drifts and dark rocks
   (no burnt trees or glowing cracks), and four more: lava field, molten lava (for lakes and streams), burnt forest, sulfur
   springs, all listed where Volcanic was. Glow muted; on parchment only a red-orange tint. All in `world_paint_ash.cpp`.
-- After their yes on these and the other terrains and stamps from above, the last checks of #263.
+
+## Done: everything is built and approved, and the last checks are through
+
+- Tried with a real mouse, all fine: a row along part of a street, X on a drawn row, the turn handle, the basin and the lock on
+  a canal, numbers, list box and publishing on a map from above (the players' picture leaves out what's hidden), a building's
+  note button and "Show players the city map" on the World page, a city map made from a label, one picked by hand, and
+  a district with a note, which becomes a place.
+- Found and fixed: the Player View's caption said "<map> (players)", which gave away that there's another picture
+  (`dnd::pictureTitle`).
+- Left for the release, after 1.1.0 and the epics before this one: changelog, version, one commit, `docs/dm-guide.md`, and
+  taking `wip/` out.
