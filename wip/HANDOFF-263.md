@@ -80,10 +80,10 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
 - `isCity(State)` = `paint.townUnit > 0`. Widths of new streets come from `townWidth(kind, townUnit)`.
 - Streets tool (`Tool::Streets`, only on city maps) shares the code of Paths: paved, dirt, alley, two squares, canal.
   Paths on a city map keeps river, wall, trail, borders and districts (regions). Terrain has a group "City ground".
-- Open question, asked twice: terrains drawn from the side (trees, hills, mountains) on a map seen from straight above.
-  Suggested: round treetops there, and no hills or mountains in the list.
+- Terrains on a map seen from straight above: the user wants **all redrawn from above** (treetops, and hills and mountains
+  with shading), not left out.
 
-## City maps in the editor, step 2: the Buildings tool (built, layout not approved yet)
+## City maps in the editor, step 2: the Buildings tool (approved: "Layout is right")
 
 - `Tool::Buildings`, only on city maps: `map_maker_buildings.cpp` (mouse, keys, ghosts) and
   `map_maker_building_panel.cpp`. The placing itself is pure code with tests: `src/core/town_rows.*`.
@@ -96,3 +96,14 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
 - Basin and lock snap to a drawn canal and take its width (`snapToCanal`); Alt stops that.
 - Next: names and notes on buildings, districts as places, the number key, opening a city from the world map, hiding
   from players.
+
+## Names, numbers and the list: the user's answers (2026-12-26)
+
+- **On the map:** each building has a checkbox that writes its name by it, and another toggle for its number.
+- **Numbers** go in the order they're ticked; the list can be dragged into another order; they close up when one goes.
+  **Hidden buildings always go last**, so players see no gap and numbers mean the same on both pictures.
+- **Look:** a small parchment disc with an ink edge and a dark number.
+- **List box on the picture:** a parchment panel with an ink frame, or plain text; title, size and columns can be changed.
+- **Players:** publishing writes two pictures, the DM's with everything and one without the hidden names and numbers. The
+  second only if something is hidden.
+- **Clicking** in the list (editor and World page) goes to the building and marks it; a small button opens its note.
