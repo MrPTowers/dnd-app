@@ -1,0 +1,40 @@
+# Plan: first-run guide and help (#228)
+
+Branch `wip/228-first-run`, on top of `wip/notes-and-folders`. Released after 1.1.0 and the epics before it.
+
+## Decided with the user
+Earlier: the four steps (vault and world, 5etools data, campaign and characters, player pages), each can be skipped and
+reopened from Settings; help pages in the app; the same pages on GitHub Pages.
+
+Asked when this started:
+- **Setup** fills the app's window, with the list of steps on the left.
+- **People with a vault connected** never see it by itself. It's in Settings, and What's new mentions it.
+- **No vault:** the New vault form (#528) is part of step 1. It says that Obsidian is free and optional, with a link.
+- **Skipped steps:** a "Finish setting up" card on Home until it's done or dismissed.
+- **Player pages:** "On my network" (link and QR code, no account) or "Anywhere" (Cloudflare in small steps with pictures).
+- **Help** opens in a panel at the right, beside the page; it can pop out into its own window.
+- **A ? on every page and F1** open the help for that page. The shortcut list becomes a help page. Ctrl+K finds help.
+- **Text:** the DM guide is split into a short page per topic, plus how-tos. The app and the site show the same files.
+- **Tour:** 6 to 8 highlights in the app, offered when the setup ends, started again from Help.
+- **Site:** looks like the app, light or dark with the reader's system, page list and search. Updated with each release.
+- **Players:** their guide is a section of the site, and the player page gets a small ? that links to it.
+
+## How
+- **Files:** `docs/help/*.md`, with a small header (title, order, section, the app pages it belongs to). Only this folder
+  goes on the site: the roadmap, ideas and build notes in `docs/` don't. `docs/dm-guide.md` and `docs/player-guide.md`
+  stay as short lists of links, so old links still work.
+- **In the app:** the pages and their pictures are compiled in, like the player page, so help works offline. Drawn with
+  `RenderMarkdown`. The shortcut page is made from the live list, since keys can be changed.
+- **Checks:** a test that every app page has a help page, and that no link or picture in the help is broken.
+- **Setup** uses the forms and code there are: the vault list, New vault, New world, New campaign, the 5etools download,
+  the D&D Beyond import, New character, sharing on the network, the cloud setup and the invite.
+- **Site:** one script in `scripts/` turns the same files into plain HTML, run by a job in the release workflow.
+- **Cloudflare pictures** are drawn, not screenshots: their site changes, and screenshots would show an account.
+
+## Order
+1. Help pages: the text split up, the panel, ?, F1 and Ctrl+K. *Show the user.*
+2. Setup: the window and steps 1 to 3. *Show the user.*
+3. Setup step 4 (network and Cloudflare), the card on Home, the buttons in Settings. *Show the user.*
+4. The tour. *Show the user.*
+5. The site, and the ? on the player page. *Show the user pictures; they turn on GitHub Pages once.*
+6. Checks: overflow on every page and size, first start on an empty computer, README links.
