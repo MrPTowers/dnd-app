@@ -60,6 +60,9 @@ extern const Art kPackIce;
 extern const Art kCursedSea;
 extern const Art kGlowingSea;
 extern const Art kBoilingSea;
+extern const Art kCobbles;
+extern const Art kBeatenEarth;
+extern const Art kGardens;
 
 // Nothing for the first seventeen terrains and for the open sea.
 const Art* artOf(Ground ground);

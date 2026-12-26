@@ -6,10 +6,11 @@ namespace dnd::paint {
 const Art* artOf(Ground ground) {
     static constexpr int kFirst = static_cast<int>(Ground::SnowyMountains);
     static constexpr std::array<const Art*, kGroundCount - kFirst> kArt = {
-        &kSnowyMountains, &kSnowyForest, &kAutumnForest,    &kFlowerMeadow, &kBeach,          &kMangrove,
-        &kSaltFlats,      &kSteppe,      &kEnchantedForest, &kDeadForest,   &kGiantMushrooms, &kCrystalFields,
-        nullptr,          &kShallows,    &kDeepOcean,       &kCoralReef,    &kKelpForest,     &kRockyShoals,
-        &kPackIce,        &kCursedSea,   &kGlowingSea,      &kBoilingSea};
+        &kSnowyMountains, &kSnowyForest,   &kAutumnForest, &kFlowerMeadow,    &kBeach,
+        &kMangrove,       &kSaltFlats,     &kSteppe,       &kEnchantedForest, &kDeadForest,
+        &kGiantMushrooms, &kCrystalFields, nullptr,        &kShallows,        &kDeepOcean,
+        &kCoralReef,      &kKelpForest,    &kRockyShoals,  &kPackIce,         &kCursedSea,
+        &kGlowingSea,     &kBoilingSea,    &kCobbles,      &kBeatenEarth,     &kGardens};
     const int i = static_cast<int>(ground) - kFirst;
     return i < 0 ? nullptr : kArt[static_cast<std::size_t>(i)];
 }
@@ -277,7 +278,7 @@ void Piece::weightsAt(float x, float y, Weights& out, Weights& plain, bool sea) 
         const auto salt = static_cast<std::uint32_t>(i);
         float w = plain[i] + (noise(m_.seed + 91 + salt, x / 7, y / 7) - 0.5f) * 0.25f;
         if (blend > 0) w += (noise(m_.seed + 121 + salt, x / 24, y / 24) - 0.5f) * 0.4f * blend;
-        if (m_.look == PaintLook::Painted)
+        if (m_.look == PaintLook::Painted || i == static_cast<std::size_t>(Ground::Gardens))
             w = ownBorder(static_cast<Ground>(i), plain[i], w, x, y);
         else if (i == static_cast<std::size_t>(Ground::Farmland) && plain[i] < 0.99f) // field by field
             w += (unitOf(fieldAt(m_.look, m_.seed, x, y).id >> 3) - 0.5f) * 0.7f * blend;

@@ -55,9 +55,12 @@ enum class Ground {
     PackIce,
     CursedSea,
     GlowingSea,
-    BoilingSea
+    BoilingSea,
+    Cobbles, // for city maps (#263)
+    BeatenEarth,
+    Gardens
 };
-inline constexpr int kGroundCount = 39;
+inline constexpr int kGroundCount = 42;
 struct GroundInfo {
     const char* key; // in the file
     const char* name;
@@ -90,6 +93,10 @@ struct WorldPaint {
         covers;                 // empty until it's painted; bare land is grass, bare water open sea
     std::vector<MapPath> paths; // (#262)
     std::vector<MapRegion> regions;
+
+    // A city map (#263): how many pixels one unit of a building's drawing is, 1.5 feet; 0 on a world map.
+    double townUnit = 0;
+    bool above = false; // its buildings and walls are seen from straight above
 };
 // All sea. Sizes are kept between 64 and 8192 pixels.
 WorldPaint newWorldPaint(int width, int height, std::uint32_t seed);

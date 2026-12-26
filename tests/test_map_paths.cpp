@@ -202,3 +202,62 @@ TEST(a_region_kept_to_land_leaves_the_sea_alone) {
     m.regions[0].onLand = false;
     CHECK(drawWorldPaint(m, {0, 0, 300, 300}) != bare);
 }
+
+TEST(a_square_runs_straight_from_corner_to_corner) {
+    MapPath p = newPath(PathKind::CobbleSquare);
+    p.points = {{0, 0}, {100, 0}};
+    CHECK(pathLine(p).empty());
+    p.points.push_back({100, 80});
+    p.points.push_back({0, 80});
+    const auto line = pathLine(p);
+    CHECK(line.front().x == line.back().x && line.front().y == line.back().y); // all the way around
+    CHECK(std::abs(line.back().along - 360) < 0.1f);
+    for (const PathSpot& s : line) CHECK(s.x < 0.01f || s.x > 99.99f || s.y < 0.01f || s.y > 79.99f);
+}
+
+TEST(streets_get_bridges_over_canals_and_gates_in_walls) {
+    MapPath street = newPath(PathKind::PavedStreet), canal = newPath(PathKind::Canal), wall = newPath(PathKind::Wall),
+            square = newPath(PathKind::FlagstoneSquare);
+    street.points = {{0, 200}, {200, 200}, {400, 200}};
+    canal.points = {{100, 0}, {100, 200}, {100, 400}};
+    wall.points = {{300, 0}, {300, 200}, {300, 400}};
+    square.points = {{50, 50}, {350, 50}, {350, 350}, {50, 350}}; // over everything, and changes nothing
+    CHECK(crossings({street, canal, wall, square}).size() == 2);
+}
+
+TEST(a_piece_of_a_city_map_matches_the_whole) {
+    WorldPaint m = newWorldPaint(420, 420, 5);
+    std::fill(m.land.begin(), m.land.end(), std::uint8_t{255});
+    m.townUnit = 3;
+    PaintBrush b;
+    b.radius = 60;
+    paintGround(m, 330, 90, Ground::Gardens, b);
+    paintGround(m, 90, 330, Ground::Cobbles, b);
+    paintGround(m, 330, 330, Ground::BeatenEarth, b);
+    const auto add = [&](PathKind kind, MapPoints points) {
+        MapPath p = newPath(kind);
+        p.points = std::move(points);
+        m.paths.push_back(std::move(p));
+    };
+    add(PathKind::Canal, {{250, 0}, {230, 200}, {260, 420}});
+    add(PathKind::PavedStreet, {{0, 200}, {200, 190}, {420, 220}});
+    add(PathKind::DirtStreet, {{150, 200}, {170, 420}});
+    add(PathKind::Alley, {{200, 300}, {420, 290}});
+    add(PathKind::FlagstoneSquare, {{120, 120}, {200, 120}, {200, 260}, {120, 260}});
+    add(PathKind::Wall, {{60, 0}, {70, 420}});
+    for (int look = 0; look < 4; ++look) {
+        m.look = look & 1 ? PaintLook::Ink : PaintLook::Painted;
+        m.above = look & 2;
+        const auto whole = drawWorldPaint(m, {0, 0, 420, 420});
+        for (const PaintRect r : {PaintRect{63, 97, 200, 170}, PaintRect{251, 45, 160, 330}}) {
+            const auto part = drawWorldPaint(m, r, 1);
+            bool same = true;
+            for (int y = 0; y < r.h; ++y)
+                for (int x = 0; x < r.w; ++x)
+                    for (int c = 0; c < 3; ++c)
+                        same = same && part[static_cast<std::size_t>((y * r.w + x) * 4 + c)] ==
+                                           whole[static_cast<std::size_t>(((r.y + y) * 420 + r.x + x) * 4 + c)];
+            CHECK(same);
+        }
+    }
+}

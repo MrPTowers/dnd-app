@@ -7,11 +7,18 @@
 #include "core/world_paint.h"
 
 #include <functional>
+#include <initializer_list>
 #include <vector>
 
 namespace dnd::paint {
 
 struct Rgb;
+
+// The stones of streets and squares (#263); `size` is how large one is, in pixels.
+Rgb cobbles(bool ink, std::uint32_t seed, float x, float y, float size);
+Rgb flagstones(bool ink, std::uint32_t seed, float x, float y, float size);
+Rgb beatenEarth(bool ink, std::uint32_t seed, float x, float y);
+float cobbleSize(double townUnit);
 
 class PathArt {
 public:
@@ -48,8 +55,19 @@ private:
         }
     };
     // Around the piece, as far as `reach` pixels past the line's edge. Empty when it isn't near.
-    Field field(const Line& l, float reach, int below = 0) const;
+    Field field(const Line& l, float reach, int below = 0, int before = 0) const;
     void regions(Canvas& out, const std::function<float(float, float)>& shore) const;
+    // Streets of one kind, or canals, as one floor: they run into each other where they meet.
+    struct Floor {
+        std::vector<float> in, along; // how far inside, in pixels
+        std::vector<bool> flags;      // flagstones
+    };
+    Floor floorOfKinds(std::initializer_list<PathKind> kinds) const;
+    void streets(Canvas& out) const;
+    void canals(Canvas& out, const std::function<float(float, float)>& shore) const;
+    // Calls `each` with the row and where on it a closed line's inside begins and ends.
+    static void spans(const std::vector<PathSpot>& line, int top, int bottom,
+                      const std::function<void(int, float, float)>& each);
     void road(Canvas& out, const Line& l, const Field& f, bool edges) const;
     void crossing(Canvas& out, const Crossing& c) const;
     void dashes(Canvas& out, const Line& l) const;

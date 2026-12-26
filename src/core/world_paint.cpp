@@ -53,7 +53,10 @@ const std::array<GroundInfo, kGroundCount> kGrounds = {{{"grass", "Grassland"},
                                                         {"pack-ice", "Pack ice", true},
                                                         {"cursed-sea", "Cursed sea", true},
                                                         {"glowing-sea", "Glowing sea", true},
-                                                        {"boiling-sea", "Boiling sea", true}}};
+                                                        {"boiling-sea", "Boiling sea", true},
+                                                        {"cobbles", "Cobblestones"},
+                                                        {"beaten-earth", "Beaten earth"},
+                                                        {"gardens", "Gardens"}}};
 
 std::size_t cellAt(const WorldPaint& m, int col, int row) {
     return static_cast<std::size_t>(row) * static_cast<std::size_t>(m.cols) + static_cast<std::size_t>(col);
@@ -234,7 +237,7 @@ std::vector<PaintRect> pathsRedraw(const WorldPaint& map, const std::vector<MapP
     // Trees make way, and those that do reach over from beside it; walls and towers stand up from their line.
     const auto path = [&](const MapPath& p) {
         const double more = std::max(p.width, p.widthEnd) * 5 + 100;
-        const auto line = pathCurve(p.points);
+        const auto line = pathLine(p);
         for (std::size_t from = 0; from + 1 < line.size(); from += 40) {
             double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
             for (std::size_t i = from; i <= std::min(from + 40, line.size() - 1); ++i) {

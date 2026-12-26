@@ -156,6 +156,7 @@ add_library(dnd_core STATIC
     src/core/world_paint_piece.cpp
     src/core/world_paint_sea.cpp
     src/core/world_paint_shapes.cpp
+    src/core/world_paint_town.cpp
     src/core/world_paint_upland.cpp
     src/core/note_templates.cpp
     src/core/battle_map_pdf.cpp

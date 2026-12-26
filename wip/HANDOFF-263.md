@@ -20,6 +20,23 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
   - Open spaces: fountain, statue, well, gardens, farm plots, arena, wagons, street trees
 - **Approval, as before:** a few samples first, then each group as it's finished, then the tools and their layout.
 
+## The tools: the user's answers (2026-12-26)
+- **Size:** buildings follow the map's scale (a house is about 30 ft wide); each can still be resized. No map-wide slider.
+- **Two new tools on city maps:** Streets (streets, alleys, squares, canals) and Buildings (single ones, rows, blocks).
+  World-only things such as sea routes stay out of the way.
+- **Streets:** paved with a stone edge, dirt with soft edges, narrow alleys, and squares (a closed outline). They flow
+  together where they meet.
+- **Rows:** along a street that's drawn (click a side, or drag along a part of it), or along a line drawn for it (a key
+  switches the side); a checkbox lines both sides at once.
+- **House mix:** ready-made neighborhoods to start from, with buildings to tick or untick in each.
+- **Blocks:** three ways: around the edge with yards in the middle, packed in rows with alleys, loosely spread with gardens.
+- **Obstacles:** fill anyway. Nothing is left out where a street, wall or water is; the user deletes what's in the way.
+- **Canals:** drawn as a line with stone edges; the basin and the lock snap onto it as pieces.
+- **Number key:** only for buildings the user picks (a checkbox, off at first). The list shows beside the map in the app, on the
+  finished picture as a box to place, and in the map's note with links.
+- **City from the world map:** by the town's note (a city map belongs to a note), or picked by hand.
+- **Players:** a checkbox on each named building hides its name and number from them.
+
 ## State
 - **Samples approved** ("Styles are right"), both looks. The buildings are `city()` in `src/core/stamp_city.*`, with parts
   they share in `stamp_city_parts.*`; not in the editor yet. One model gives both looks: `Finish::above` looks straight down, and
@@ -36,3 +53,16 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
   creatures are left for later.
 - Next: the tools and their layout, starting with questions about them.
 - Thin posts and rails drown in their own ink: use boards and solid shapes.
+
+## The streets' art (built, waiting for the user's word)
+
+- `PathKind` has six more at the end: `PavedStreet`, `DirtStreet`, `Alley`, `Canal`, `CobbleSquare`,
+  `FlagstoneSquare`. The world map's Paths tool offers only the first `kWorldPathKinds`.
+- Squares are closed and straight-sided; `pathLine()` gives every kind's line (use it, not `pathCurve`).
+- Paved streets and squares are one floor (`PathArt::floorOfKinds`), so they open into each other; dirt lies under
+  alleys, alleys under paving. Canals merge the same way. Bridges and gates come by `crossings()` (`isWay`).
+- `WorldPaint::townUnit` (pixels per 1.5 ft, 0 on a world map) sets the size of stones and turns on the walls' masonry;
+  `above` draws walls and towers from straight above. Neither is saved in the file yet.
+- Grounds at the end of `Ground`: `Cobbles`, `BeatenEarth`, `Gardens` (whole beds only), in `world_paint_town.cpp`.
+  Not yet in the terrain panel's groups.
+- Still to decide: terrains with side-on pictures (trees, hills) on a map seen from above.
