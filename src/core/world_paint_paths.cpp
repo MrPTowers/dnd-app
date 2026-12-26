@@ -623,6 +623,8 @@ void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gate
     const float half = static_cast<float>(l.path->width) / 2, tall = m_.above ? 0.0f : half * 3.6f;
     const int high = static_cast<int>(tall) + 2;
     const Field f = field(l, 3, high, 3);
+    // How near the wall is at each pixel: where on the ground it stands, down the map. The towers need it.
+    std::vector<float> front(static_cast<std::size_t>(r_.w) * static_cast<std::size_t>(r_.h), -1e9f);
     const bool town = m_.townUnit > 0;
     const float block = std::clamp(static_cast<float>(m_.townUnit) * 1.9f, 4.0f, 9.0f);
     if (!f.at.empty()) {
@@ -650,6 +652,9 @@ void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gate
                     if (const Near* g = at(x - 3 < f.x ? x : x - 3, py - 2); g && face < 0)
                         put(out, cx, cy, rgb(0x1d1a12), inside(half + 1 - g->dist) * 0.35f);
                 put(out, cx, cy, line, inside(face + 1.1f) * 0.95f);
+                if (face > -0.5f)
+                    front[static_cast<std::size_t>(cy) * static_cast<std::size_t>(r_.w) +
+                          static_cast<std::size_t>(cx)] = py + 0.5f + (onTop > -0.5f ? tall : height);
                 if (onTop > -0.5f) {
                     // Battlements along both sides of the walk.
                     const float rim = town ? half * 0.4f : half * 0.55f, each = town ? half * 1.15f : half * 2.1f,
@@ -734,12 +739,17 @@ void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gate
                                  [&](const PathSpot& a, const PathSpot& b) { return near(a) < near(b); });
     }
     std::stable_sort(towers.begin(), towers.end(), [](const Tower& a, const Tower& b) { return a.at.y < b.at.y; });
-    for (const Tower& t : towers)
-        tower(out, t.at.x, t.at.y, half * (t.gate ? 1.45f : 2), m_.above ? 0 : half * (t.gate ? 5.4f : 6.4f),
+    for (const Tower& t : towers) {
+        // Their feet stand out in front of the wall, on both sides of it.
+        const float r = half * (t.gate ? 1.65f : 2);
+        const float forward = m_.above ? 0 : std::max(0.0f, half * 1.4f - r * 0.55f);
+        tower(out, front, t.at.x, t.at.y + forward, r, m_.above ? 0 : half * (t.gate ? 5.6f : 6.4f) + forward,
               static_cast<std::uint32_t>(t.along));
+    }
 }
 
-void PathArt::tower(Canvas& out, float x, float y, float r, float tall, std::uint32_t salt) const {
+void PathArt::tower(Canvas& out, const std::vector<float>& front, float x, float y, float r, float tall,
+                    std::uint32_t salt) const {
     const float flat = m_.above ? 1.0f : 0.55f; // how round its top looks from here
     const float rim = r * 1.18f, crown = m_.above ? 0.0f : r * 0.75f, ry = m_.above ? rim : r * flat;
     const Rgb line = rgb(ink_ ? kInk : 0x2c241b);
@@ -756,6 +766,19 @@ void PathArt::tower(Canvas& out, float x, float y, float r, float tall, std::uin
             const int cx = px - r_.x, cy = py - r_.y;
             const float low = body(dx, dy, r, 0, tall - crown), up = body(dx, dy, rim, tall - crown, tall);
             const float in = std::max(low, up);
+            // The wall runs into its side: what's nearer hides the tower, down to the ground.
+            const float wide = up >= low ? rim : r;
+            const float own = std::min(static_cast<float>(py) + 0.5f + tall,
+                                       y + std::sqrt(std::max(0.0f, 1 - dx * dx / (wide * wide))) * wide * flat);
+            if (const float ahead = front[static_cast<std::size_t>(cy) * static_cast<std::size_t>(r_.w) +
+                                          static_cast<std::size_t>(cx)] -
+                                    own;
+                !m_.above && ahead > 0) {
+                const float solid = inside(in);
+                put(out, cx, cy, line, solid * ramp(r * 0.8f, 0, ahead) * 0.28f); // its shade on the wall
+                put(out, cx, cy, line, solid * std::clamp(1.7f - ahead, 0.0f, 1.0f) * 0.8f);
+                continue;
+            }
             put(out, cx, cy, line, inside(in + 1.1f) * 0.95f);
             if (in < -0.5f) continue;
             const float round = 0.62f + 0.42f * std::sqrt(std::max(0.0f, 1 - std::pow(dx / r + 0.35f, 2.0f) * 0.6f));
@@ -793,10 +816,10 @@ void PathArt::tower(Canvas& out, float x, float y, float r, float tall, std::uin
                                         400 - dy + flat * rim * std::sqrt(std::max(0.0f, 1 - turned * turned)), size);
                     const float grime = fbm(m_.seed + 487, static_cast<float>(px) / 14, static_cast<float>(py) / 14);
                     c = mix(ink_ ? c : lit(c, s.tone * (0.88f + 0.24f * grime)), line, s.joint * (ink_ ? 0.28f : 0.4f));
-                    if (!head && std::abs(dx + r * 0.1f) < size * 0.28f && std::abs(dy + tall * 0.42f) < size) c = line;
+                    if (!head && std::abs(dx + r * 0.1f) < size * 0.28f && std::abs(dy + tall * 0.2f) < size) c = line;
                 } else {
                     if (!head && rows < 1) c = mix(c, line, 0.22f);
-                    if (!head && std::abs(dx + r * 0.1f) < 0.9f && std::abs(dy + tall * 0.42f) < 2.6f) c = line;
+                    if (!head && std::abs(dx + r * 0.1f) < 0.9f && std::abs(dy + tall * 0.2f) < 2.6f) c = line;
                 }
                 if (!head && low > up) c = mix(c, line, std::clamp(1 - std::abs(up + 1), 0.0f, 1.0f) * 0.7f);
             }

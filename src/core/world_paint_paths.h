@@ -75,7 +75,8 @@ private:
     bool overWater(const Floor& canals, float x, float y) const;
     void dashes(Canvas& out, const Line& l) const;
     void wall(Canvas& out, const Line& l, const std::vector<Crossing>& gates) const;
-    void tower(Canvas& out, float x, float y, float r, float tall, std::uint32_t salt) const;
+    void tower(Canvas& out, const std::vector<float>& front, float x, float y, float r, float tall,
+               std::uint32_t salt) const;
 
     const WorldPaint& m_;
     PaintRect r_;
