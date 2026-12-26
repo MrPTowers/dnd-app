@@ -53,7 +53,9 @@ int moveBackupsOutOfGraph(const std::string& vaultRoot);
 // Candidate campaign folders (relative to the vault, with '/' separators): folders that
 // already contain "DnD Toolbox/Campaign.md", plus every folder directly inside a folder
 // named "Campaigns". Sorted, no duplicates.
-std::vector<std::string> findCampaignFolders(const std::string& vaultRoot);
+// `campaignsFolders` gets the folders named "Campaigns" themselves, empty ones too (#528).
+std::vector<std::string> findCampaignFolders(const std::string& vaultRoot,
+                                             std::vector<std::string>* campaignsFolders = nullptr);
 
 struct VaultNoteRef {
     std::string title;        // file name without .md

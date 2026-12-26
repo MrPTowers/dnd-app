@@ -15,6 +15,7 @@
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -46,7 +47,7 @@ ScenesState& state() {
 std::vector<std::string> musicChoices() {
     std::vector<std::string> out;
     const dnd::VaultIndex& index = vaultStore().index();
-    const dnd::VaultNote* note = index.resolve("Music");
+    const dnd::VaultNote* note = dnd::worldNoteCalled(index, CurrentWorldScope(), "Music");
     if (!note) return out;
     const auto text = index.text(note->path);
     if (!text) return out;
@@ -211,7 +212,7 @@ void DrawRun(ToolContext& ctx, const std::string& prepPath, std::vector<dnd::Sce
     if (!sc.music.empty()) {
         ImGui::PushID("music");
         std::vector<dnd::MusicTrack> tracks;
-        if (const dnd::VaultNote* note = index.resolve("Music"))
+        if (const dnd::VaultNote* note = dnd::worldNoteCalled(index, CurrentWorldScope(), "Music"))
             if (const auto text = index.text(note->path)) tracks = dnd::parseMusicNote(*text);
         const dnd::MusicTrack* track = findTrack(tracks, sc.music);
         ImGui::BeginDisabled(!track);

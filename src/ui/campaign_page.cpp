@@ -116,6 +116,13 @@ void DrawVaultPicker(bool compact) {
 
 // ---- Campaign selection ----------------------------------------------------------------------
 
+// A world with no campaign folder in it yet (#441).
+bool worldIsEmpty(const std::string& world) {
+    const auto& folders = campaigns().campaignFolders;
+    return !world.empty() && std::none_of(folders.begin(), folders.end(),
+                                          [&world](const std::string& f) { return f.rfind(world + "/", 0) == 0; });
+}
+
 void DrawCampaignChooser() {
     CampaignPageState& s = state();
     CampaignStore& store = campaigns();
@@ -141,8 +148,20 @@ void DrawCampaignChooser() {
     }
     if (!chosen.empty() && store.open(chosen, true)) Toast("Opened " + store.campaign->name(), ToastKind::Success);
     ImGui::Spacing();
+    for (const auto& world : store.worlds) {
+        if (!worldIsEmpty(world)) continue;
+        ImGui::PushID(world.c_str());
+        if (ui::Button(ICON_FA_PLUS "  First campaign")) OpenNewCampaignDialog(world + "/Campaigns");
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ui::FitText(ICON_FA_EARTH_AMERICAS "  " + world + " has no campaigns yet");
+        ImGui::PopID();
+    }
     if (ui::Button(ICON_FA_PLUS "  New campaign")) OpenNewCampaignDialog();
     ui::Tooltip("Make a new campaign folder in the world, with the usual folders and notes");
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_EARTH_AMERICAS "  New world"));
+    if (ui::Button(ICON_FA_EARTH_AMERICAS "  New world")) OpenNewWorldDialog();
+    ui::Tooltip("Make a new world folder in the vault, with its own calendar, timeline and campaigns");
     DrawNewCampaignDialog();
     ImGui::Spacing();
     ui::SectionLabel("Link another folder");
@@ -533,9 +552,14 @@ void DrawCampaignHeader() {
         std::string chosen;
         for (const auto& folder : store.campaignFolders)
             if (ui::Selectable(folder.c_str(), folder == store.campaign->folder())) chosen = folder;
+        std::string first; // a world to make the first campaign of
+        for (const auto& world : store.worlds)
+            if (worldIsEmpty(world) && ui::Selectable((world + "  (no campaigns yet)").c_str())) first = world;
         if (!chosen.empty()) store.open(chosen, true);
+        if (!first.empty()) OpenNewCampaignDialog(first + "/Campaigns");
         ImGui::Separator();
         if (ui::Selectable(ICON_FA_PLUS "  New campaign...")) OpenNewCampaignDialog();
+        if (ui::Selectable(ICON_FA_EARTH_AMERICAS "  New world...")) OpenNewWorldDialog();
         if (ui::Selectable("Close campaign")) {
             store.close();
             settings().campaignFolder.clear();

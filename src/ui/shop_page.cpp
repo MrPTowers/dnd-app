@@ -20,6 +20,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -202,9 +203,12 @@ void DrawControls(ToolContext& ctx, ShopPageState& s) {
     ImGui::Combo("##kind", &s.kind, dnd::kShopKindNames.data(), static_cast<int>(dnd::kShopKindNames.size()));
     // A settlement from the vault sets the size from its type or population (#452).
     if (vaultStore().ready()) {
-        if (s.settlementsFor != vaultStore().index().generation()) {
+        if (s.settlementsFor != WorldViewGeneration()) {
             s.settlements = dnd::vaultSettlements(vaultStore().index());
-            s.settlementsFor = vaultStore().index().generation();
+            s.settlements.erase(std::remove_if(s.settlements.begin(), s.settlements.end(),
+                                               [](const dnd::SettlementInfo& i) { return !InShownWorld(i.path); }),
+                                s.settlements.end());
+            s.settlementsFor = WorldViewGeneration();
         }
         if (!s.settlements.empty()) {
             std::vector<std::string> labels;

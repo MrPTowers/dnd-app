@@ -10,8 +10,10 @@
 #include "ui/app_state.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <imgui.h>
 
@@ -103,7 +105,9 @@ void CampaignStore::refreshVault() {
             dnd::log::info("Moved " + std::to_string(moved) + " backup copies to " + dnd::kVaultBackupFolder +
                            " (out of Obsidian's graph)");
     }
-    campaignFolders = dnd::findCampaignFolders(settings().vaultPath);
+    std::vector<std::string> campaignsFolders;
+    campaignFolders = dnd::findCampaignFolders(settings().vaultPath, &campaignsFolders);
+    worlds = dnd::worldsOf(campaignsFolders);
     pcNotesGeneration = -1; // from the vault index on the next tick (#463)
 }
 
@@ -365,11 +369,12 @@ std::string LayoutFolder(const std::string& kind) {
     // Player characters belong to the campaign: its "PCs" folder.
     if (kind == "pc") return store.active() ? store.campaign->folder() + "/PCs" : "PCs";
     // NPCs, shops, items and monsters are shared world material: never a campaign folder.
-    std::string world = dnd::detectWorldFolder(vault);
+    const std::string world = CurrentWorldFolder();
     auto inCampaign = [&store](const std::string& folder) {
         return !dnd::campaignFolderOf(folder + "/x.md", store.campaignFolders).empty();
     };
-    if (std::string learned = dnd::homeFolderFor(vault, kind, world); !learned.empty() && !inCampaign(learned))
+    if (std::string learned = dnd::homeFolderFor(vault, kind, world, {}, CurrentWorldScope());
+        !learned.empty() && !inCampaign(learned))
         return learned;
     const std::string base = world.empty() ? "" : world + "/";
     if (kind == "npc") return base + "Characters/NPCs";

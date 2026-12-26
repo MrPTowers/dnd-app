@@ -7,6 +7,7 @@
 
 #include "core/note.h"
 #include "core/storage.h"
+#include "core/worlds.h"
 
 #include <map>
 #include <memory>
@@ -119,6 +120,7 @@ private:
 // tagged settlement): the template for notes in a folder (the tag most of its notes carry) and the folder that
 // holds the most notes with a template's tag. "" when nothing fits.
 std::string templateForFolder(const VaultIndex& vault, const std::string& folder);
-std::string folderForTemplate(const VaultIndex& vault, const std::string& templatePath);
+// With several worlds (#528), only this one's folders and the ones outside every world count.
+std::string folderForTemplate(const VaultIndex& vault, const std::string& templatePath, const WorldScope& scope = {});
 
 } // namespace dnd

@@ -12,8 +12,10 @@
 #include "ui/toast.h"
 #include "ui/tools.h"
 #include "ui/undo.h"
+#include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -68,8 +70,8 @@ TimelineViewState& tv() {
 void load(TimelineViewState& s) {
     if (!vaultStore().ready()) return;
     const dnd::VaultIndex& vault = vaultStore().index();
-    if (s.generation == vault.generation()) return;
-    s.generation = vault.generation();
+    if (s.generation == WorldViewGeneration()) return;
+    s.generation = WorldViewGeneration();
     s.path = WorldTimelinePath();
     const auto text = s.path.empty() ? std::nullopt : vault.text(s.path);
     s.text = text ? *text : "";
@@ -932,8 +934,12 @@ void DrawAddToTimeline(const dnd::GameTime* when, const std::string& prefill) {
     if (ui::PrimaryButton("Add")) {
         if (path.empty()) {
             const std::string calPath = WorldCalendarPath();
-            path = (calPath.find('/') == std::string::npos ? "" : calPath.substr(0, calPath.rfind('/') + 1)) +
-                   "Timeline.md";
+            const std::string world = CurrentWorldFolder();
+            if (calPath.empty() && !world.empty()) // a world without a calendar (#441)
+                path = world + "/" + world.substr(world.rfind('/') + 1) + " Timeline.md";
+            else
+                path = (calPath.find('/') == std::string::npos ? "" : calPath.substr(0, calPath.rfind('/') + 1)) +
+                       "Timeline.md";
         }
         const std::string full = vaultStore().index().absolutePath(path);
         const auto existing = dnd::readFile(full);

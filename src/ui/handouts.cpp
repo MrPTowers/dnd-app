@@ -11,6 +11,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -272,11 +273,14 @@ void DrawCharacterHandouts(const std::string& character) {
         ImGui::InputTextWithHint("##q", images ? "Search images..." : "Search notes...", &query);
         const dnd::VaultIndex& vault = vaultStore().index();
         const std::string q = dnd::toLower(dnd::trim(query));
+        DrawAllWorldsSwitch(false);
         int shown = 0;
         ImGui::BeginChild("list", ImVec2(em * 18, em * 14));
         if (images) {
             for (const auto& rel : vault.attachments()) {
-                if (!isImage(rel) || (!q.empty() && dnd::toLower(rel).find(q) == std::string::npos)) continue;
+                if (!isImage(rel) || !InShownWorld(rel) ||
+                    (!q.empty() && dnd::toLower(rel).find(q) == std::string::npos))
+                    continue;
                 if (++shown > 200) break;
                 if (ui::FitSelectable(rel)) {
                     dnd::Handout h;
@@ -288,6 +292,7 @@ void DrawCharacterHandouts(const std::string& character) {
             }
         } else {
             for (const auto& n : vault.notes()) {
+                if (!InShownWorld(n.path)) continue;
                 if (!q.empty() && dnd::toLower(n.title).find(q) == std::string::npos) continue;
                 if (++shown > 200) break;
                 if (ui::FitSelectable(n.title)) {

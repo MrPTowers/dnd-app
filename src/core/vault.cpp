@@ -505,13 +505,13 @@ std::string templateForFolder(const VaultIndex& vault, const std::string& folder
     return bestCount * 2 >= notes ? best : ""; // at least half the folder's notes
 }
 
-std::string folderForTemplate(const VaultIndex& vault, const std::string& templatePath) {
+std::string folderForTemplate(const VaultIndex& vault, const std::string& templatePath, const WorldScope& scope) {
     const VaultNote* tpl = vault.find(templatePath);
     if (!tpl || tpl->tags.empty()) return "";
     const std::string tag = lowerTag(tpl->tags.front());
     std::map<std::string, int> counts;
     for (const auto& n : vault.notes()) {
-        if (isTemplateNote(n)) continue;
+        if (isTemplateNote(n) || !scope.has(n.path)) continue;
         for (const auto& t : n.tags)
             if (lowerTag(t) == tag) ++counts[n.folder];
     }

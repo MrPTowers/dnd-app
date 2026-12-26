@@ -18,6 +18,7 @@
 #include "ui/tools.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
+#include "ui/world_view.h"
 
 #include <IconsFontAwesome6.h>
 #include <imgui.h>
@@ -75,12 +76,12 @@ bool isTableNote(const dnd::VaultNote& n) {
 // `wait`: for actions that need the 5etools tables now (rolling from another page).
 void refresh(TablesPageState& s, bool wait = false) {
     bool changed = false;
-    if (vaultStore().ready() && s.vaultFor != vaultStore().index().generation()) {
+    if (vaultStore().ready() && s.vaultFor != WorldViewGeneration()) {
         const dnd::VaultIndex& vault = vaultStore().index();
-        s.vaultFor = vault.generation();
+        s.vaultFor = WorldViewGeneration();
         s.vaultTables.clear();
         for (const auto& n : vault.notes()) {
-            if (!isTableNote(n)) continue;
+            if (!isTableNote(n) || !InShownWorld(n.path)) continue;
             if (const auto text = vault.text(n.path)) {
                 auto found = dnd::parseMarkdownTables(*text, n.title, n.path);
                 for (auto& t : found) s.vaultTables.push_back(std::move(t));
@@ -245,6 +246,7 @@ void DrawList(TablesPageState& s) {
         ui::SegmentedControl("tbl_edition", editions, 3, &s.edition);
     }
     ui::SearchBox("##tbl_search", s.search, "Search tables");
+    if (s.source != 1) DrawAllWorldsSwitch(false);
     std::vector<const dnd::RandomTable*> shown;
     auto consider = [&](const std::vector<dnd::RandomTable>& list, bool tools) {
         for (const auto& t : list) {

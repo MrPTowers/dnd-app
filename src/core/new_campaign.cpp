@@ -86,11 +86,15 @@ std::string createCampaign(const std::string& vaultRoot, const NewCampaign& spec
             const Note old = Note::parse(*text);
             for (const auto& key : kCarriedCampaignSettings)
                 if (const auto v = old.get(key); v && !v->empty() && !campaign->setProperty(key, *v, error)) return "";
-            // Layout overrides: the old campaign's folder becomes the new one's.
+            // Layout overrides: the old campaign's folder becomes the new one's. In another world (#441) the ones that
+            // point elsewhere in the old world stay behind.
+            const bool sameWorld = campaignsFolderOf(spec.from) == spec.parent;
             for (const auto& prop : old.properties()) {
                 if (prop.key.rfind("folder-", 0) != 0 || prop.value.empty()) continue;
                 std::string v = prop.value;
-                if (v == spec.from || v.rfind(spec.from + "/", 0) == 0) v.replace(0, spec.from.size(), folder);
+                const bool inCampaign = v == spec.from || v.rfind(spec.from + "/", 0) == 0;
+                if (!inCampaign && !sameWorld) continue;
+                if (inCampaign) v.replace(0, spec.from.size(), folder);
                 if (!campaign->setProperty(prop.key, v, error)) return "";
             }
         }
