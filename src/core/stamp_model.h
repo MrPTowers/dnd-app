@@ -74,7 +74,9 @@ public:
         float detail = 1;   // how many lines and flecks are on the surfaces: less for small, simple pieces
         float margin = 7;   // room around the model, for its shade on the ground
         bool above = false; // seen from straight above instead of at a corner (#263)
+        float square = 0;   // nothing outside this far from the middle, so pieces that join have open ends; 0: no limit
         float turn = 0;     // the whole model around the upright, before it's looked at; the light stays where it is
+        float squareTurn = 0; // set while drawing: how far the square is turned
     };
     Picture draw(float scale, const Finish& f) const;
     // Where a place in the model is on the picture, in units from the model's (0, 0, 0): right and down.

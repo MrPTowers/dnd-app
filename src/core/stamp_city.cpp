@@ -42,8 +42,7 @@ void cityFountain(Model& m, std::uint32_t color, int) {
 std::vector<Stamp> everything() {
     static const Model::Finish kSimple{false, 0, 0.7f, 1, 0, 0.75f, 20};
     std::vector<Stamp> all = cityTrade();
-    const std::vector<Stamp>& rule = cityRule();
-    all.insert(all.end(), rule.begin(), rule.end());
+    for (const auto* group : {&cityRule(), &cityHarbor()}) all.insert(all.end(), group->begin(), group->end());
     all.push_back({"cityfountain", "Fountain", 1, 0xb5a792, cityFountain, kSimple, nullptr});
     return all;
 }

@@ -133,6 +133,7 @@ add_library(dnd_core STATIC
     src/core/stamp_city_parts.cpp
     src/core/stamp_city_trade.cpp
     src/core/stamp_city_rule.cpp
+    src/core/stamp_city_harbor.cpp
     src/core/stamp_pictures.cpp
     src/core/stamp_places.cpp
     src/core/stamp_town_pieces.cpp

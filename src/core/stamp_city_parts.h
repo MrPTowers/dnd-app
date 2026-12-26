@@ -26,6 +26,10 @@ void sign(Model& m, float x, float y, float z, Paint p);
 void awning(Model& m, float x0, float x1, float y, float z, Paint p);
 void fence(Model& m, V from, V to);
 
+void hip(Model& m, float x, float y, float z, float tall, Paint p); // a roof that slopes on all four sides
+// A wooden wheel standing along y, its left side at `x` and its middle at `z`.
+void wheel(Model& m, float x, float z, float r, float wide, int spokes, float turn);
+
 struct Body {
     float wide, deep, tall, roof;
     bool gable = false; // its gable looks at the street, not its long side
@@ -34,10 +38,11 @@ struct Body {
     bool door = true;
 };
 // A house around `at`, its front to +y; returns how high its ridge is. The model stays placed at `at`.
-float body(Model& m, V at, const Body& b, Paint roof);
+float body(Model& m, V at, const Body& b, Paint roof, float turn = 0);
 
 // The groups, each in its own file.
 const std::vector<Stamp>& cityTrade();
 const std::vector<Stamp>& cityRule();
+const std::vector<Stamp>& cityHarbor();
 
 } // namespace dnd::stamps

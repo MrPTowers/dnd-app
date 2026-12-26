@@ -50,19 +50,6 @@ void portico(Model& m, float half, float wall, float z, float tall, int columns,
     m.at({0, 0, 0});
 }
 
-// A roof that slopes on all four sides.
-void hip(Model& m, float x, float y, float z, float tall, Paint p) {
-    m.part();
-    const float over = 1.3f, a = x + over, b = y + over, ridge = std::max(0.1f, a - b);
-    const V r0{-ridge, 0, z + tall}, r1{ridge, 0, z + tall};
-    const V c[4] = {{-a, -b, z}, {a, -b, z}, {a, b, z}, {-a, b, z}}, d{0, 0, -1};
-    m.face({r0, r1, c[2], c[3]}, p);
-    m.face({r1, r0, c[0], c[1]}, p);
-    m.face({r0, c[3], c[0]}, p);
-    m.face({r1, c[1], c[2]}, p);
-    for (int i = 0; i < 4; ++i) m.face({c[i], c[(i + 1) % 4], c[(i + 1) % 4] + d, c[i] + d}, p);
-}
-
 void clockFace(Model& m, float y, float z, float r) {
     m.part();
     Line face;

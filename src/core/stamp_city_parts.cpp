@@ -33,10 +33,9 @@ void chimney(Model& m, float x, float y, float top, float wide) {
     m.box({x - wide / 4, y - wide / 4, top + 0.9f}, {wide / 2, wide / 2, 0.15f}, kDark);
 }
 
-float body(Model& m, V at, const Body& b, Paint roof) {
-    const float turn = b.gable ? kPi / 2 : 0;
+float body(Model& m, V at, const Body& b, Paint roof, float turn) {
     const float len = b.gable ? b.deep : b.wide, across = b.gable ? b.wide : b.deep;
-    m.at(at, turn);
+    m.at(at, turn + (b.gable ? kPi / 2 : 0));
     if (b.upper > 0) {
         m.part();
         m.box({-len / 2, -across / 2, 0}, {len, across, b.tall}, b.low);
@@ -52,7 +51,7 @@ float body(Model& m, V at, const Body& b, Paint roof) {
         }
     } else
         m.gable({-len / 2, -across / 2, 0}, {len, across, b.tall}, b.roof, 1.4f, b.low, roof);
-    m.at(at);
+    m.at(at, turn);
     // Windows all around, and a door at the front.
     const float w = b.wide / 2, d = b.deep / 2, up = b.upper > 0 ? 0.7f : 0;
     if (b.door) hole(m, Front, d, b.wide * 0.18f, 0, 3, 5.4f, true, kDoor);
@@ -109,6 +108,39 @@ void awning(Model& m, float x0, float x1, float y, float z, Paint p) {
 
 void fence(Model& m, V from, V to) { // boards: thin posts would drown in their own ink
     wall(m, from, to, {2.6f}, 0.7f, {Stuff::Wood, 0xa98a62});
+}
+
+void hip(Model& m, float x, float y, float z, float tall, Paint p) {
+    m.part();
+    const float over = 1.3f, a = x + over, b = y + over, ridge = std::max(0.1f, a - b);
+    const V r0{-ridge, 0, z + tall}, r1{ridge, 0, z + tall};
+    const V c[4] = {{-a, -b, z}, {a, -b, z}, {a, b, z}, {-a, b, z}}, d{0, 0, -1};
+    m.face({r0, r1, c[2], c[3]}, p);
+    m.face({r1, r0, c[0], c[1]}, p);
+    m.face({r0, c[3], c[0]}, p);
+    m.face({r1, c[1], c[2]}, p);
+    for (int i = 0; i < 4; ++i) m.face({c[i], c[(i + 1) % 4], c[(i + 1) % 4] + d, c[i] + d}, p);
+}
+
+void wheel(Model& m, float x, float z, float r, float wide, int spokes, float turn) {
+    const Paint wood{Stuff::Wood, 0xa57f55};
+    // The wheel is one part, a rim with boards across it, so ink goes around it and not through it.
+    for (int i = 0; i < 20; ++i) {
+        const auto spot = [&](int k, float at, float out) {
+            const float a = kPi / 10 * static_cast<float>(k);
+            return V{x + at, r * out * std::cos(a), z + r * out * std::sin(a)};
+        };
+        for (const float at : {0.0f, wide})
+            m.face({spot(i, at, 0.72f), spot(i + 1, at, 0.72f), spot(i + 1, at, 1), spot(i, at, 1)}, wood);
+        m.face({spot(i, 0, 1), spot(i + 1, 0, 1), spot(i + 1, wide, 1), spot(i, wide, 1)}, wood);
+        m.face({spot(i, 0, 0.72f), spot(i + 1, 0, 0.72f), spot(i + 1, wide, 0.72f), spot(i, wide, 0.72f)}, wood);
+        if (i % 2 == 0) m.ink({spot(i, 0, 1.02f), spot(i, wide, 1.02f)}, 0.5f, 0);
+    }
+    for (int i = 0; i < spokes; ++i) {
+        const float a = kPi / static_cast<float>(spokes) * static_cast<float>(i) + turn, c = r * 0.75f * std::cos(a),
+                    q = r * 0.75f * std::sin(a);
+        m.tube({{x + wide - 0.2f, -c, z - q}, {x + wide - 0.2f, c, z + q}}, {0.7f}, wood);
+    }
 }
 
 } // namespace dnd::stamps
