@@ -19,7 +19,7 @@ Branch `wip/262-paths`, on top of `wip/261-stamps`. Released after it (order: 1.
 - **Approval:** samples of every style in both looks first, then the tool and its layout.
 
 ## State
-- The styles are approved ("styles are great"). The tool is built; its layout waits for the user's word.
+- The styles are approved ("styles are great"). The tool is built and its layout is approved.
 - `src/core/map_paths.*` (the data, the curve, crossings and gates, few points from a drawn line),
   `src/core/world_paint_paths.*` (drawing), `src/ui/map_maker_paths.cpp` (on the map),
   `src/ui/map_maker_path_panel.cpp` (list and options). Paths and regions are in `WorldPaint`; `MapUndo::paths` undoes them,
