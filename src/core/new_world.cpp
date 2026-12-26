@@ -47,24 +47,31 @@ bool createWorld(const std::string& vaultRoot, const NewWorld& spec, std::string
     const fs::path dir = root / fs::u8path(spec.name);
     std::error_code ec;
     if (fs::exists(dir, ec)) return fail(error, "There's already a folder called \"" + spec.name + "\"");
-    for (const char* sub : {"Campaigns", "Characters/NPCs", "World Lore/Creatures", "World Lore/Items",
-                            "World Lore/Shops", "Places", "Maps"}) {
-        fs::create_directories(dir / sub, ec);
-        if (ec) return fail(error, "Couldn't make " + (dir / sub).u8string() + ": " + ec.message());
+    std::vector<std::string> folders = {
+        "Characters/NPCs", "World Lore/Creatures", "World Lore/Items", "World Lore/Shops", "Places", "Maps"};
+    if (spec.folders) folders = *spec.folders;
+    folders.emplace_back("Campaigns");
+    for (const auto& sub : folders) {
+        fs::create_directories(dir / fs::u8path(sub), ec);
+        if (ec) return fail(error, "Couldn't make " + (dir / fs::u8path(sub)).u8string() + ": " + ec.message());
     }
     const auto note = [&](const std::string& kind) { return (dir / fs::u8path(spec.name + kind + ".md")).u8string(); };
-    if (spec.withCalendar && !writeFileAtomic(note(" Calendar"), newCalendarNote(spec.name, spec.calendar), error))
-        return false;
+    const std::string calendar = !spec.calendarNote.empty() ? spec.calendarNote
+                                 : spec.withCalendar        ? newCalendarNote(spec.name, spec.calendar)
+                                                            : "";
+    if (!calendar.empty() && !writeFileAtomic(note(" Calendar"), calendar, error)) return false;
     if (!writeFileAtomic(note(" Timeline"), "---\ntags:\n  - lore\n---\n", error)) return false;
+    std::string homebrew = spec.homebrew;
     if (spec.copyHomebrew)
-        if (const auto text = readFile((root / fs::u8path(worldHomebrewPath(spec.homebrewFrom))).u8string())) {
-            WorldHomebrew brew = WorldHomebrew::fresh(spec.name); // its own source, so the two stay apart
-            if (brew.import(*text, error) < 0) return false;
-            brew.touch(static_cast<long long>(std::time(nullptr)));
-            const fs::path to = root / fs::u8path(worldHomebrewPath(spec.name));
-            fs::create_directories(to.parent_path(), ec);
-            if (!writeFileAtomic(to.u8string(), brew.dump(), error)) return false;
-        }
+        homebrew = readFile((root / fs::u8path(worldHomebrewPath(spec.homebrewFrom))).u8string()).value_or("");
+    if (!homebrew.empty()) {
+        WorldHomebrew brew = WorldHomebrew::fresh(spec.name); // its own source, so the two stay apart
+        if (brew.import(homebrew, error) < 0) return false;
+        brew.touch(static_cast<long long>(std::time(nullptr)));
+        const fs::path to = root / fs::u8path(worldHomebrewPath(spec.name));
+        fs::create_directories(to.parent_path(), ec);
+        if (!writeFileAtomic(to.u8string(), brew.dump(), error)) return false;
+    }
     return true;
 }
 

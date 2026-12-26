@@ -111,6 +111,13 @@ void DrawVaultPicker(bool compact) {
     }
     ImGui::EndDisabled();
     if (std::string folder; s.folderDialog.done(folder)) s.vaultInput = folder;
+    if (ui::Button(ICON_FA_PLUS "  New vault...")) OpenNewVaultDialog();
+    ui::Tooltip("Make a vault from the built-in starter, from the structure of one of yours, or from a saved template");
+    if (store.vaultConnected()) {
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_FLOPPY_DISK "  Save as template..."));
+        if (ui::Button(ICON_FA_FLOPPY_DISK "  Save as template...")) OpenSaveVaultTemplateDialog();
+        ui::Tooltip("Keep this vault's folders, note templates and settings to start other vaults from");
+    }
     if (!store.error.empty()) ImGui::TextColored(p.warning, "%s", store.error.c_str());
 }
 

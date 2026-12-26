@@ -560,6 +560,9 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
              [&app, id] { goTo(app, id); }});
     }
     if (vaultStore().ready()) commands.push_back({"New world", "", [] { OpenNewWorldDialog(); }});
+    commands.push_back({"New vault", "", [] { OpenNewVaultDialog(); }});
+    if (vaultStore().ready())
+        commands.push_back({"Save vault as a template", "", [] { OpenSaveVaultTemplateDialog(); }});
     commands.push_back({"Open settings", ShortcutLabel("settings"), [&app] { goTo(app, "settings"); }});
     commands.push_back({"Report a problem", "", [&app] { OpenProblemReport(app.current); }});
     const char* difficulties[] = {"Easy", "Average", "Moderate", "Hard", "Very Hard", "Impossible"};
@@ -683,6 +686,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
     }
     if (options.show == "new-campaign") OpenNewCampaignDialog();
     if (options.show == "new-world") OpenNewWorldDialog();
+    if (options.show == "new-vault") OpenNewVaultDialog();
+    if (options.show == "save-vault-template") OpenSaveVaultTemplateDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);
     if (options.show.rfind("timeline:", 0) == 0) RequestWorldTimeline(options.show.substr(9));
     if (options.show.rfind("note:", 0) == 0) { // note:<path>#<heading>
@@ -771,6 +776,7 @@ void RenderUI() {
     commands = BuildCommands(app, ctx);
     DrawCommandPalette(commands, [&ctx](const std::string& query) { return PaletteLookups(ctx, query); });
     DrawNewWorldDialog(ctx);
+    DrawVaultDialogs();
     DrawShortcutSheet();
     DrawSessionAppendDialog();
     DrawWhispersWindow();

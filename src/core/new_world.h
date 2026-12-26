@@ -3,7 +3,9 @@
 // A new world in the vault (#441): its folders, a calendar with numbers for names, an empty timeline, and optionally
 // another world's homebrew. Its first campaign is made by createCampaign (new_campaign.h).
 
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace dnd {
 
@@ -19,6 +21,9 @@ struct NewWorld {
     NewWorldCalendar calendar; // its numbers
     bool copyHomebrew = false; // brings the homebrew of `homebrewFrom`
     std::string homebrewFrom;  // a world's folder ("" = the vault's top)
+    // From a vault template (#527): its folders instead of the app's own, a calendar note and a homebrew file as text.
+    std::optional<std::vector<std::string>> folders;
+    std::string calendarNote, homebrew;
 };
 
 // A name usable for a world's folder; `why` says what's wrong.

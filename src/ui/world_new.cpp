@@ -85,6 +85,21 @@ void create(ToolContext& ctx, NewWorldState& s, bool& close) {
 }
 } // namespace
 
+void DrawNewWorldCalendar(dnd::NewWorld& world) {
+    ImGui::Checkbox("Make a calendar", &world.withCalendar);
+    ui::Tooltip("Without one, the in-game date, the calendar and the timeline's dates stay off until you add one");
+    if (world.withCalendar) {
+        dnd::NewWorldCalendar& c = world.calendar;
+        if (ImGui::BeginTable("##numbers", 3, ImGuiTableFlags_SizingStretchSame)) {
+            number("Months", &c.months, dnd::kMostNewMonths);
+            number("Days each", &c.daysPerMonth, dnd::kMostNewMonthDays);
+            number("Days a week", &c.weekdays, dnd::kMostNewWeekdays);
+            ImGui::EndTable();
+        }
+        ui::WrapText(palette().textMuted, "They start as \"Month 1\" and \"Day 1\". Name them in the calendar editor.");
+    }
+}
+
 void OpenNewWorldDialog() {
     NewWorldState& s = st();
     const CampaignStore& store = campaigns();
@@ -133,18 +148,7 @@ void DrawNewWorldDialog(ToolContext& ctx) {
 
     ImGui::Spacing();
     ui::SectionLabel("Calendar");
-    ImGui::Checkbox("Make a calendar", &s.world.withCalendar);
-    ui::Tooltip("Without one, the in-game date, the calendar and the timeline's dates stay off until you add one");
-    if (s.world.withCalendar) {
-        dnd::NewWorldCalendar& c = s.world.calendar;
-        if (ImGui::BeginTable("##numbers", 3, ImGuiTableFlags_SizingStretchSame)) {
-            number("Months", &c.months, dnd::kMostNewMonths);
-            number("Days each", &c.daysPerMonth, dnd::kMostNewMonthDays);
-            number("Days a week", &c.weekdays, dnd::kMostNewWeekdays);
-            ImGui::EndTable();
-        }
-        ui::WrapText(p.textMuted, "They start as \"Month 1\" and \"Day 1\". Name them in the calendar editor.");
-    }
+    DrawNewWorldCalendar(s.world);
 
     ImGui::Spacing();
     ui::SectionLabel("First campaign");
