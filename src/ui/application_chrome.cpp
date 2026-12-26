@@ -22,6 +22,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/tour.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
@@ -159,7 +160,12 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
         }
         const bool active = !app.workspace ? app.current == page.id : page.inWorkspace;
         const int badge = !std::strcmp(page.id, "reports") ? NewProblemReportCount() : 0;
-        if (NavItem(page.id, page.icon, page.label, active, collapsed, badge)) {
+        const ImVec2 row = ImGui::GetCursorScreenPos();
+        const bool clicked = NavItem(page.id, page.icon, page.label, active, collapsed, badge);
+        const bool world = !std::strcmp(page.id, "notes") || !std::strcmp(page.id, "tables");
+        TourTarget(world ? "nav:world" : ("nav:" + std::string(page.id)).c_str(), row,
+                   ImVec2(row.x + ImGui::GetContentRegionAvail().x, ImGui::GetCursorScreenPos().y), true);
+        if (clicked) {
             if (app.workspace) {
                 page.inWorkspace = true;
                 page.poppedOut = false;
@@ -186,6 +192,8 @@ void DrawSidebar(AppState& app, const ImVec2& pos, const ImVec2& size) {
         saveSettings();
     }
 
+    TourTarget("sidebar", pos, ImVec2(pos.x + size.x, pos.y + size.y));
+
     // A hairline between the sidebar and the page.
     ImGui::GetWindowDrawList()->AddLine(ImVec2(pos.x + size.x - 1, pos.y), ImVec2(pos.x + size.x - 1, pos.y + size.y),
                                         col(p.border));
@@ -209,6 +217,9 @@ bool TopBarButton(const char* icon, const char* tooltip, bool active = false) {
     const bool clicked = ui::IconOnlyButton(icon, (std::string("##") + icon).c_str(),
                                             ImVec2(ImGui::GetFrameHeight() * 1.2f, ImGui::GetFrameHeight()));
     ImGui::PopStyleColor(2);
+    TourTarget("topbar", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    if (!std::strcmp(icon, ICON_FA_CIRCLE_QUESTION))
+        TourTarget("help", ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     ui::Tooltip(tooltip);
     return clicked;
 }

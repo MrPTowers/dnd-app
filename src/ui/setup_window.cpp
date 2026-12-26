@@ -15,6 +15,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/tour.h"
 #include "ui/widgets.h"
 #include "ui/window_utils.h"
 
@@ -382,6 +383,7 @@ bool allDone() {
 void finish() {
     st().open = false;
     CloseHelp();
+    if (settings().setup == "open") OfferTour(); // the first time
     if (allDone())
         keep("done");
     else if (settings().setup == "open")

@@ -6,6 +6,7 @@
 #include "ui/markdown_view.h"
 #include "ui/shell.h"
 #include "ui/theme.h"
+#include "ui/tour.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -53,6 +54,8 @@ void show(const std::string& link, bool remember) {
 }
 
 void drawContents() {
+    if (ui::Button(ICON_FA_COMPASS "  Take the tour")) StartTour();
+    ImGui::Spacing();
     std::string section;
     for (const dnd::HelpPage& p : dnd::helpPages()) {
         if (p.section != section) {

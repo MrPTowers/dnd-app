@@ -13,6 +13,7 @@
 #include "ui/setup_window.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
+#include "ui/tour.h"
 #include "ui/vault_file.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
@@ -184,7 +185,7 @@ void NoteIdsTick() {
     }
     if (WorldHasNoteIds()) {
         giveLaterNotes(s);
-    } else if (!s.offered && !IsScreenshotMode() && !SetupOpen() && !putOff(s) &&
+    } else if (!s.offered && !IsScreenshotMode() && !SetupOpen() && !TourOpen() && !putOff(s) &&
                (!s.scopeWorld.empty() || CurrentWorldScope().worlds.empty()) && // else: once a campaign is open
                !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) {
         s.offered = true;

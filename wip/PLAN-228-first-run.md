@@ -50,4 +50,8 @@ Asked when this started:
 - **3, built and tested:** setup step 4 (network, or Cloudflare with `ui/cloud_guide`'s drawn pages), the invite in it,
   "Finish setting up" on Home, "Setup and help" in Settings, "Show me how" in Player pages anywhere. Settings key
   `shared_pages`. `--show setup-cloud:N`.
+- **4, built and tested:** `ui/tour` (8 stops; places say what they are with `TourTarget`), `core/tour` puts the bubble
+  beside its target. Offered when the first setup ends; again from Help's list, Settings and Ctrl+K. `--show tour[:N]`.
+- **For step 6, seen in the tour (older):** at 150% the top bar's buttons leave an 820x600 window, and the status bar's
+  texts run over each other at 1100x760.
 - **For step 6:** the top bar's buttons run past the edge at 820x600 with 150% zoom (older than this). The pictures in `docs/screenshots` are from 0.56 and need taking again.

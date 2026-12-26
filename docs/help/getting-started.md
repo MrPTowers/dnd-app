@@ -26,6 +26,7 @@ What you skipped is on **Home**, under *Finish setting up*.
 
 ## Find your way
 
+- **Take the tour**, in Settings or above the list of help pages, shows where things are.
 - **Ctrl+K** finds everything: pages, commands, notes, characters, rules and these help pages.
 - **F1**, or the **?** at the top, opens the help for the page you're on.
 - **Alt+Left** goes back to where you were, as in a web browser.

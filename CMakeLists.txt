@@ -197,6 +197,7 @@ add_library(dnd_core STATIC
     src/core/nav_history.cpp
     src/core/process.cpp
     src/core/help.cpp
+    src/core/tour.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/generated/help_files.cpp
 )
@@ -318,6 +319,7 @@ if(DND_BUILD_APP)
         src/ui/world_new.cpp
         src/ui/setup_window.cpp
         src/ui/cloud_guide.cpp
+        src/ui/tour.cpp
         src/ui/note_ids.cpp
         src/ui/note_move.cpp
         src/ui/note_picker.cpp
@@ -591,6 +593,7 @@ if(DND_BUILD_TESTS)
     tests/test_world_paint.cpp
     tests/test_note_templates.cpp
     tests/test_help.cpp
+    tests/test_tour.cpp
     tests/test_note_links.cpp
     tests/test_note_move.cpp
     tests/test_note_ids.cpp

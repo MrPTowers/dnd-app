@@ -7,6 +7,7 @@
 #include "ui/setup_window.h"
 #include "ui/theme.h"
 #include "ui/tools.h"
+#include "ui/tour.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
 
@@ -263,6 +264,7 @@ void DrawHomePage(ToolContext& ctx) {
             ImGui::Dummy(ImVec2(0, extra - ImGui::GetStyle().ItemSpacing.y));
         ui::EndCard();
         ImGui::EndChild();
+        TourTarget(id, ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), true);
         ++at;
     };
     card("tonight", "Tonight", ICON_FA_FEATHER_POINTED, [&] { DrawHomeTonight(ctx); });

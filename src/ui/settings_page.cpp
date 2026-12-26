@@ -15,6 +15,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/tour.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -189,6 +190,8 @@ void DrawSettingsCards(ToolContext& ctx) {
         "The steps of the first start: vault, rules data, campaign and player pages. Nothing you have is lost.");
     ui::FlowSameLine(ui::ButtonWidth(ICON_FA_CIRCLE_QUESTION "  Help"));
     if (ui::Button(ICON_FA_CIRCLE_QUESTION "  Help")) OpenHelp("");
+    ui::FlowSameLine(ui::ButtonWidth(ICON_FA_COMPASS "  Take the tour"));
+    if (ui::Button(ICON_FA_COMPASS "  Take the tour")) StartTour();
     ui::EndCard();
     ImGui::Spacing();
 

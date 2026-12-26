@@ -26,7 +26,7 @@ for size in 1400x900 1100x760; do
 done
 for size in 1400x900 1100x760 820x600; do
     [ "${ONLY:-setup}" = setup ] || break
-    for show in setup:1 setup:2 setup:3 setup:4 setup-cloud:{1,2,3,4,5} new-vault new-world; do
+    for show in setup:1 setup:2 setup:3 setup:4 setup-cloud:{1,2,3,4,5} tour tour:{1..8} new-vault new-world; do
         while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n; done
         (timeout 120 ./build/DND-App --vault "$vault" --campaign "$campaign" --show "$show" --size "$size" --frames 90 \
             ${ZOOM:+--zoom $ZOOM} --screenshot "$out/${show/:/}_$size.png" >"$out/${show/:/}_$size.txt" 2>&1 ||

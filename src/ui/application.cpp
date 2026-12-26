@@ -28,6 +28,7 @@
 #include "ui/theme.h"
 #include "ui/toast.h"
 #include "ui/tools.h"
+#include "ui/tour.h"
 #include "ui/undo.h"
 #include "ui/vault_store.h"
 #include "ui/widgets.h"
@@ -629,6 +630,7 @@ std::vector<Command> BuildCommands(AppState& app, ToolContext& ctx) {
     }
     commands.push_back({"Reload 5etools data", "", [&ctx] { ctx.data.load(true); }});
     commands.push_back({"Set up DnD Toolbox", "Setup", [] { OpenSetup(); }});
+    commands.push_back({"Take the tour", "Help", [] { StartTour(); }});
     commands.push_back({"Toggle fullscreen", "F11", [] { RequestFullscreenToggle(); }});
     commands.push_back({"Keyboard shortcuts", ShortcutLabel("shortcuts"), [] { OpenHelp("shortcuts"); }});
     commands.push_back({"Help", ShortcutLabel("help"), [] { OpenHelp(""); }});
@@ -711,6 +713,8 @@ void Configure(const LaunchOptions& options, float dpiScale) {
         OpenSetup(options.show.size() > 6 ? std::atoi(options.show.c_str() + 6) - 1 : 0);
     if (options.show.rfind("setup-cloud", 0) == 0) // "setup-cloud:3" = its third page
         OpenSetupCloudGuide(options.show.size() > 12 ? std::atoi(options.show.c_str() + 12) - 1 : 0);
+    if (options.show == "tour") OfferTour();
+    if (options.show.rfind("tour:", 0) == 0) StartTour(std::atoi(options.show.c_str() + 5));
     if (options.show == "new-vault") OpenNewVaultDialog();
     if (options.show == "save-vault-template") OpenSaveVaultTemplateDialog();
     if (options.show == "timeline-today") RequestWorldTimeline("", true);
@@ -764,6 +768,12 @@ void RenderUI() {
         RunDemo(ctx);
     }
 
+    if (TakeTourHome()) {
+        LeaveSetup();
+        app.workspace = false;
+        app.current = "home";
+    }
+
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     if (static bool first = true; std::exchange(first, false)) OpenSetupOnFirstStart();
     const bool setup = SetupOpen();
@@ -805,7 +815,7 @@ void RenderUI() {
         DrawWindowBorder(vp);
     }
 
-    HandleShortcuts(app);
+    if (!TourOpen()) HandleShortcuts(app);
     static std::vector<Command> commands;
     commands = BuildCommands(app, ctx);
     DrawCommandPalette(commands, [&ctx](const std::string& query) { return PaletteLookups(ctx, query); });
@@ -843,6 +853,7 @@ void RenderUI() {
     DrawProblemReportWindow();
     KeepTagIndexCounts();
     NoteIdsTick();
+    DrawTour();
     DrawToasts();
     MapMakerTick();
     AutosaveTick();
