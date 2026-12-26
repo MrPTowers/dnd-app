@@ -271,6 +271,7 @@ void drawTools(State& s) {
         {Tool::Land, ICON_FA_EARTH_AMERICAS, "Land: paint land on the sea"},
         {Tool::Outline, ICON_FA_DRAW_POLYGON, "Outline: draw a coast and fill it"},
         {Tool::Terrain, ICON_FA_PAINTBRUSH, "Terrain: paint forests, mountains, seas..."},
+        {Tool::Paths, ICON_FA_ROUTE, "Paths: rivers, roads, borders, walls and regions"},
         {Tool::Stamps, ICON_FA_STAMP, "Stamps: towns, mountains, trees, ships..."},
         {Tool::Labels, ICON_FA_FONT, "Labels: names on the map"},
         {Tool::Guide, ICON_FA_IMAGE, "Guide: a picture to trace over"},
@@ -327,6 +328,7 @@ void drawPanel(State& s) {
                        "moves the map.");
         drawTerrains(s);
         break;
+    case Tool::Paths: drawPathPanel(s); break;
     case Tool::Stamps: drawStampPanel(s); break;
     case Tool::Labels: drawLabelPanel(s); break;
     case Tool::Guide:

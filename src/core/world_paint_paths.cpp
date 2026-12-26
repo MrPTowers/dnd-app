@@ -284,7 +284,7 @@ void PathArt::road(Canvas& out, const Line& l, const Field& f, bool edges) const
 }
 
 void PathArt::crossing(Canvas& out, const Crossing& c) const {
-    const bool ford = c.road == PathKind::Trail, stone = c.road == PathKind::MainRoad;
+    const bool ford = c.kind == PathKind::Trail, stone = c.kind == PathKind::MainRoad;
     const float reach = std::max(6.0f, c.reach + (ford ? 1.0f : 5.0f)), half = c.half + (ford ? 7.0f : 2.6f);
     const float far = std::hypot(reach, half) + 6;
     const int x0 = std::max(r_.x, floorOf(c.x - far)), x1 = std::min(r_.x + r_.w - 1, floorOf(c.x + far)),
@@ -374,7 +374,7 @@ void PathArt::dashes(Canvas& out, const Line& l) const {
 
 // A wall seen a little from above, like the stamps: what a pixel shows is the nearest part of it, from its walk at the
 // top down its face.
-void PathArt::wall(Canvas& out, const Line& l) const {
+void PathArt::wall(Canvas& out, const Line& l, const std::vector<Crossing>& gates) const {
     const float half = static_cast<float>(l.path->width) / 2, tall = half * 3.6f;
     const int high = static_cast<int>(tall) + 2;
     const Field f = field(l, 3, high);
@@ -419,23 +419,58 @@ void PathArt::wall(Canvas& out, const Line& l) const {
                     Rgb c = ink_ ? mix(rgb(0xdfcda0), line, joint ? 0.3f : 0.04f)
                                  : lit(rgb(0xa39a88), shade * (joint ? 0.82f : 1.0f));
                     if (top && onTop > -1.8f) c = mix(c, line, 0.55f);
+                    // Where a road goes through, an arch with the dark behind it.
+                    for (const Crossing& g : gates) {
+                        const float wide = g.half + 2, side = std::abs(hit->along - g.along);
+                        const float arch = tall * 0.45f + std::sqrt(std::max(0.0f, wide * wide - side * side)) * 0.7f;
+                        if (side > wide + 1.4f || height > arch + 1.4f) continue;
+                        const bool open = side < wide && height < arch;
+                        c = open ? mix(rgb(ink_ ? 0x5a4632 : 0x1b1510), rgb(ink_ ? 0xd9c497 : 0x8a7350),
+                                       ramp(arch * 0.55f, 0, height) * 0.8f)
+                                 : mix(c, line, 0.8f);
+                    }
                     put(out, cx, cy, c, inside(face));
                 }
             }
     }
-    // Towers at the ends and in even steps between.
-    const float apart = half * 24;
+    // Towers at the ends and in even steps between; a gate has one on each side, instead of those too near.
+    const float apart = half * 24, thick = half * 2;
     const int steps = std::max(1, static_cast<int>(std::lround(l.whole / apart)));
     const bool ring = std::hypot(l.at.front().x - l.at.back().x, l.at.front().y - l.at.back().y) < 1;
-    std::vector<PathSpot> towers;
+    const auto away = [&](float a, float b) { // along the wall
+        const float d = std::abs(a - b);
+        return ring ? std::min(d, l.whole - d) : d;
+    };
+    struct Tower {
+        float along;
+        bool gate;
+        PathSpot at{};
+    };
+    std::vector<Tower> towers;
     for (int i = 0; i < steps + (ring ? 0 : 1); ++i) {
         const float want = l.whole * static_cast<float>(i) / static_cast<float>(steps);
-        towers.push_back(*std::min_element(l.at.begin(), l.at.end(), [&](const PathSpot& a, const PathSpot& b) {
-            return std::abs(a.along - want) < std::abs(b.along - want);
-        }));
+        if (std::none_of(gates.begin(), gates.end(),
+                         [&](const Crossing& g) { return away(g.along, want) < g.half + thick * 3.6f; }))
+            towers.push_back({want, false});
     }
-    std::stable_sort(towers.begin(), towers.end(), [](const PathSpot& a, const PathSpot& b) { return a.y < b.y; });
-    for (const PathSpot& t : towers) tower(out, t.x, t.y, half * 2, half * 6.4f, static_cast<std::uint32_t>(t.along));
+    for (const Crossing& g : gates)
+        for (const float side : {-1.0f, 1.0f}) {
+            const float want = g.along + side * (g.half + 2 + thick * 0.72f);
+            const float at = ring ? wrap(want, l.whole) : std::clamp(want, 0.0f, l.whole);
+            // Two gates beside each other share one.
+            if (std::none_of(towers.begin(), towers.end(),
+                             [&](const Tower& t) { return away(t.along, at) < thick * 1.5f; }))
+                towers.push_back({at, true});
+        }
+    for (Tower& t : towers) {
+        const auto near = [&](const PathSpot& s) { return std::abs(s.along - t.along); };
+        t.at = *std::min_element(l.at.begin(), l.at.end(),
+                                 [&](const PathSpot& a, const PathSpot& b) { return near(a) < near(b); });
+    }
+    std::stable_sort(towers.begin(), towers.end(), [](const Tower& a, const Tower& b) { return a.at.y < b.at.y; });
+    for (const Tower& t : towers)
+        tower(out, t.at.x, t.at.y, half * (t.gate ? 1.45f : 2), half * (t.gate ? 5.4f : 6.4f),
+              static_cast<std::uint32_t>(t.along));
 }
 
 void PathArt::tower(Canvas& out, float x, float y, float r, float tall, std::uint32_t salt) const {
@@ -496,12 +531,19 @@ void PathArt::draw(Canvas& out, const std::function<float(float, float)>& shore)
     dashed(PathKind::Trail);
     for (const bool edges : {true, false})
         for (const auto& [l, f] : roads) road(out, *l, f, edges);
-    for (const Crossing& c : crossings(m_.paths)) crossing(out, c);
+    const auto all = crossings(m_.paths);
+    for (const Crossing& c : all)
+        if (!c.gate && !c.off) crossing(out, c);
     dashed(PathKind::SeaRoute);
     dashed(PathKind::DashedBorder);
     dashed(PathKind::DottedBorder);
     for (const Line& l : lines_)
-        if (l.path->kind == PathKind::Wall) wall(out, l);
+        if (l.path->kind == PathKind::Wall) {
+            std::vector<Crossing> gates;
+            for (const Crossing& c : all)
+                if (c.gate && !c.off && &m_.paths[c.over] == l.path) gates.push_back(c);
+            wall(out, l, gates);
+        }
 }
 
 } // namespace dnd::paint

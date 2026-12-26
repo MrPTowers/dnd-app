@@ -53,7 +53,7 @@ private:
     void road(Canvas& out, const Line& l, const Field& f, bool edges) const;
     void crossing(Canvas& out, const Crossing& c) const;
     void dashes(Canvas& out, const Line& l) const;
-    void wall(Canvas& out, const Line& l) const;
+    void wall(Canvas& out, const Line& l, const std::vector<Crossing>& gates) const;
     void tower(Canvas& out, float x, float y, float r, float tall, std::uint32_t salt) const;
 
     const WorldPaint& m_;

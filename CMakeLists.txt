@@ -291,6 +291,8 @@ if(DND_BUILD_APP)
         src/ui/map_maker_label_panel.cpp
         src/ui/map_maker_labels.cpp
         src/ui/map_maker_panel.cpp
+    src/ui/map_maker_path_panel.cpp
+    src/ui/map_maker_paths.cpp
         src/ui/map_maker_stamp_panel.cpp
         src/ui/map_maker_stamps.cpp
         src/ui/map_maker_store.cpp

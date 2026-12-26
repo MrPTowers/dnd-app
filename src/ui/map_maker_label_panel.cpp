@@ -4,7 +4,6 @@
 #include "ui/application.h"
 #include "ui/map_maker_internal.h"
 #include "ui/theme.h"
-#include "ui/vault_store.h"
 #include "ui/widgets.h"
 
 #include <IconsFontAwesome6.h>
@@ -156,15 +155,8 @@ void drawChosen(State& s) {
             change([&] { l.outline = outline == own ? std::nullopt : std::optional(outline); });
 
     ui::SectionLabel("Its note");
-    if (s.noteTitles.empty() && vaultStore().ready()) {
-        for (const auto& note : vaultStore().index().notes()) s.noteTitles.push_back(note.title);
-        std::sort(s.noteTitles.begin(), s.noteTitles.end());
-        s.noteTitles.erase(std::unique(s.noteTitles.begin(), s.noteTitles.end()), s.noteTitles.end());
-    }
-    const auto at = std::find(s.noteTitles.begin(), s.noteTitles.end(), l.note);
-    int note = at == s.noteTitles.end() ? -1 : static_cast<int>(at - s.noteTitles.begin());
-    if (ui::SearchCombo("##note", s.noteTitles, &note, "No linked note", ImGui::GetContentRegionAvail().x))
-        change([&] { l.note = note >= 0 ? s.noteTitles[static_cast<std::size_t>(note)] : ""; });
+    std::string note = l.note;
+    if (noteChoice(s, "##note", note)) change([&] { l.note = note; });
     ui::Tooltip("A label with a note becomes a place on the map when you publish it");
 
     ImGui::Spacing();
