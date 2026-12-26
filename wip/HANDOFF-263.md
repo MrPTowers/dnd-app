@@ -27,6 +27,7 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
   `Picture::left` and `top` say where the model's (0, 0, 0) is. Stamps from before draw exactly the same.
 - In the corner look a direction on the picture isn't one on the ground: undo the squash first (`onPicture` goes the other
   way), and a house's width along a street depends on the street's direction.
-- **Homes and trade is drawn** (`stamp_city_trade.cpp`), waiting for the user's word: 10 buildings, 24 drawings. Next: Faith
-  and rule (the temple's sample is in `stamp_city.cpp`), Harbor and walls, Open spaces (the fountain's too).
+- **Homes and trade approved** ("they're right"): `stamp_city_trade.cpp`, 10 buildings, 24 drawings.
+- **Faith and rule is drawn** (`stamp_city_rule.cpp`), waiting for the user's word: 9 buildings, 16 drawings. Next: Harbor
+  and walls, Open spaces (the fountain's sample is in `stamp_city.cpp`).
 - Thin posts and rails drown in their own ink: use boards and solid shapes.

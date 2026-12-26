@@ -38,5 +38,6 @@ float body(Model& m, V at, const Body& b, Paint roof);
 
 // The groups, each in its own file.
 const std::vector<Stamp>& cityTrade();
+const std::vector<Stamp>& cityRule();
 
 } // namespace dnd::stamps

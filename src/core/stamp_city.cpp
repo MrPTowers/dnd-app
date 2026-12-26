@@ -14,47 +14,6 @@ namespace dnd::stamps {
 namespace {
 constexpr float kPi = 3.14159265f;
 
-void cityTemple(Model& m, std::uint32_t color, int) {
-    const Paint roof = mainOf(Stuff::Tiles, color);
-    // The nave, its lower aisles, the round end and the tower over the door.
-    m.at({0, 0, 0}, kPi / 2); // now x runs to the front
-    for (const float side : {-1.0f, 1.0f}) {
-        const float in = side * 9, out = side * 16;
-        m.part();
-        m.box({-22, std::min(in, out), 0}, {40, 7, 9}, kStone);
-        m.part();
-        m.sheet({{{-23, in, 13.5f}, {19, in, 13.5f}}, {{-23, out + side, 8.6f}, {19, out + side, 8.6f}}}, roof, true);
-        for (int i = 0; i < 5; ++i) {
-            const float x = -18 + 8.4f * static_cast<float>(i);
-            m.part();
-            m.box({x - 5.2f, side > 0 ? out : out - 1.8f, 0}, {1.8f, 1.8f, 8}, kStone);
-            hole(m, side > 0 ? Front : Back, 16, x, 2, 2.2f, 5, true);
-            hole(m, side > 0 ? Front : Back, 9, x, 14.4f, 2, 3.6f, true);
-        }
-    }
-    m.gable({-22, -9, 0}, {42, 18, 19}, 12, 1.2f, kStone, roof);
-    m.part();
-    m.drum({-22, 0, 0}, 8.4f, 8.4f, 15, kStone, 24, false);
-    m.part();
-    m.cone({-22, 0, 15}, 9.6f, 8, roof, 24);
-    m.part();
-    m.block({18, -7, 0}, {14, 14, 36}, 0.6f, kStone);
-    m.part();
-    m.box({17.8f, -7.4f, 20}, {14.6f, 14.8f, 1.2f}, kStone);
-    m.part();
-    m.box({17.6f, -7.6f, 36}, {14.8f, 15.2f, 1.4f}, kStone);
-    m.at({0, 0, 0});
-    m.part();
-    m.at({0, 25, 0}, kPi / 4);
-    m.cone({0, 0, 37.4f}, 10.4f, 24, roof, 4);
-    m.at({0, 25, 0});
-    for (const Side s : {Front, Right, Back, Left}) hole(m, s, 6.6f, 0, 25, 3.6f, 7.5f, true);
-    hole(m, Front, 7, 0, 0, 6, 10, true, kDoor);
-    hole(m, Front, 6.8f, 0, 13.4f, 4.4f, 4.4f, true);
-    m.ink({{0, 0, 61}, {0, 0, 65}}, 0.8f, 0);
-    m.at({0, 0, 0});
-}
-
 void cityFountain(Model& m, std::uint32_t color, int) {
     const Paint stone = mainOf(Stuff::Stone, color);
     m.part();
@@ -83,7 +42,8 @@ void cityFountain(Model& m, std::uint32_t color, int) {
 std::vector<Stamp> everything() {
     static const Model::Finish kSimple{false, 0, 0.7f, 1, 0, 0.75f, 20};
     std::vector<Stamp> all = cityTrade();
-    all.push_back({"citytemple", "Temple", 1, 0x4f6a86, cityTemple, kSimple, nullptr});
+    const std::vector<Stamp>& rule = cityRule();
+    all.insert(all.end(), rule.begin(), rule.end());
     all.push_back({"cityfountain", "Fountain", 1, 0xb5a792, cityFountain, kSimple, nullptr});
     return all;
 }
