@@ -63,13 +63,16 @@ private:
         std::vector<bool> flags;      // flagstones
     };
     Floor floorOfKinds(std::initializer_list<PathKind> kinds) const;
-    void streets(Canvas& out) const;
-    void canals(Canvas& out, const std::function<float(float, float)>& shore) const;
+    void streets(Canvas& out, const Floor& canals) const;
+    void canals(Canvas& out, const Floor& f, const std::function<float(float, float)>& shore) const;
     // Calls `each` with the row and where on it a closed line's inside begins and ends.
     static void spans(const std::vector<PathSpot>& line, int top, int bottom,
                       const std::function<void(int, float, float)>& each);
     void road(Canvas& out, const Line& l, const Field& f, bool edges) const;
     void crossing(Canvas& out, const Crossing& c) const;
+    // On a city map: a solid bridge, and the water it goes over, where the street under it isn't drawn.
+    void bridge(Canvas& out, const Crossing& c) const;
+    bool overWater(const Floor& canals, float x, float y) const;
     void dashes(Canvas& out, const Line& l) const;
     void wall(Canvas& out, const Line& l, const std::vector<Crossing>& gates) const;
     void tower(Canvas& out, float x, float y, float r, float tall, std::uint32_t salt) const;
@@ -78,6 +81,7 @@ private:
     PaintRect r_;
     bool any_ = false, ink_ = false;
     std::vector<Line> lines_;
+    std::vector<Crossing> bridges_; // of a city map
     std::vector<Water> water_;
     PaintRect free_{}; // `clear_` covers the piece and what may stand around it
     std::vector<float> clear_;

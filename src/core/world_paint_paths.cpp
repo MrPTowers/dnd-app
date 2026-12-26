@@ -1,6 +1,7 @@
 // Rivers, roads, borders, walls and regions, drawn with the painting.
 #include "core/world_paint_paths.h"
 
+#include "core/stamp_bridge.h"
 #include "core/world_paint_piece.h"
 
 #include <algorithm>
@@ -32,6 +33,10 @@ float stroke(float dist, float half) { return inside(half - std::abs(dist)); }
 
 float wrap(float v, float by) { return v - by * std::floor(v / by); }
 
+bool stoneBridge(PathKind street) { return street == PathKind::MainRoad || street == PathKind::PavedStreet; }
+
+float canalEdge(double townUnit) { return std::clamp(static_cast<float>(townUnit) * 2.4f, 3.0f, 9.0f); } // of stone
+
 // Laid stones on a large wall (#263): `a` goes along it, `h` up. How much of a joint is there, and the stone's own
 // tone.
 struct Laid {
@@ -59,6 +64,23 @@ PathArt::PathArt(const WorldPaint& m, const PaintRect& piece) : m_(m), r_(piece)
         l.whole = l.at.back().along;
         lines_.push_back(std::move(l));
     }
+    if (m.townUnit > 0)
+        for (Crossing c : crossings(m.paths)) {
+            if (c.gate || c.off) continue;
+            const bool paved = std::any_of(lines_.begin(), lines_.end(), [&](const Line& l) { // a square covers it
+                bool in = false;
+                if (isSquare(l.path->kind))
+                    spans(l.at, floorOf(c.y), floorOf(c.y) + 1,
+                          [&](int, float from, float to) { in |= c.x > from && c.x < to; });
+                return in;
+            });
+            if (paved) continue;
+            // Where it crosses at a slant, one side of it has farther to go.
+            const float straight = pathHalf(m.paths[c.over], c.along, 1), sine = std::min(1.0f, straight / c.reach);
+            c.reach += c.half * std::sqrt(1 - sine * sine) / sine +
+                       (stoneBridge(c.kind) ? 3.0f : 1.5f) * static_cast<float>(m.townUnit);
+            bridges_.push_back(c);
+        }
     free_ = {r_.x - kAroundMarks, r_.y - kAroundMarks, r_.w + 2 * kAroundMarks, r_.h + 2 * kAroundMarks};
     clear_.assign(static_cast<std::size_t>(free_.w) * static_cast<std::size_t>(free_.h), 1000.0f);
     for (const Line& l : lines_) {
@@ -354,16 +376,19 @@ PathArt::Floor PathArt::floorOfKinds(std::initializer_list<PathKind> kinds) cons
                 const bool measured = !near.at.empty() && x >= near.x && y >= near.y && x < near.x + near.w &&
                                       y < near.y + near.h && near.of(x, y).dist < 1e8f;
                 float in, along = 0;
+                bool past = false; // around its end: what it runs into has its far edge there, which stays straight
                 if (measured) {
                     const Near& n = near.of(x, y);
                     along = n.along;
+                    past = !square && (along <= 0 || along >= l.whole);
                     in = square ? (within[i] ? n.dist : -n.dist) : n.half - n.dist;
                 } else if (square && within[i]) {
                     in = kDeep;
                 } else {
                     continue;
                 }
-                const float close = std::max(0.0f, 16 - std::abs(in - f.in[i])); // rounds the corners between two
+                const float close =
+                    past ? 0 : std::max(0.0f, 16 - std::abs(in - f.in[i])); // rounds the corners between two
                 const float both = std::max(in, f.in[i]) + close * close / 64;
                 if (in > f.in[i]) f.along[i] = along;
                 f.in[i] = both;
@@ -373,10 +398,9 @@ PathArt::Floor PathArt::floorOfKinds(std::initializer_list<PathKind> kinds) cons
     return f;
 }
 
-void PathArt::canals(Canvas& out, const std::function<float(float, float)>& shore) const {
-    const Floor f = floorOfKinds({PathKind::Canal});
+void PathArt::canals(Canvas& out, const Floor& f, const std::function<float(float, float)>& shore) const {
     if (f.in.empty()) return;
-    const float edge = std::clamp(static_cast<float>(m_.townUnit) * 2.4f, 3.0f, 9.0f);
+    const float edge = canalEdge(m_.townUnit);
     const Rgb line = rgb(ink_ ? kInk : 0x2c2a22);
     for (int y = 0; y < r_.h; ++y)
         for (int x = 0; x < r_.w; ++x) {
@@ -408,7 +432,44 @@ void PathArt::canals(Canvas& out, const std::function<float(float, float)>& shor
         }
 }
 
-void PathArt::streets(Canvas& out) const {
+bool PathArt::overWater(const Floor& canals, float x, float y) const {
+    for (const Crossing& c : bridges_) {
+        const float dx = x - c.x, dy = y - c.y;
+        if (std::abs(dx * c.dx + dy * c.dy) > c.reach || std::abs(dy * c.dx - dx * c.dy) > c.half + 8) continue;
+        if (waterAt(x, y).in > 0) return true;
+        const std::size_t i = static_cast<std::size_t>(floorOf(y) - r_.y) * static_cast<std::size_t>(r_.w) +
+                              static_cast<std::size_t>(floorOf(x) - r_.x);
+        if (!canals.in.empty() && canals.in[i] > 0) return true;
+    }
+    return false;
+}
+
+void PathArt::bridge(Canvas& out, const Crossing& c) const {
+    const auto unit = static_cast<float>(m_.townUnit);
+    const float far = std::hypot(c.reach, c.half) + stamps::kBridgeRoom * unit;
+    if (c.x + far < static_cast<float>(r_.x) || c.x - far > static_cast<float>(r_.x + r_.w) ||
+        c.y + far < static_cast<float>(r_.y) || c.y - far > static_cast<float>(r_.y + r_.h))
+        return;
+    stamps::StreetBridge b;
+    b.dx = c.dx, b.dy = c.dy, b.reach = c.reach / unit, b.half = c.half / unit;
+    b.stone = stoneBridge(c.kind);
+    b.above = m_.above, b.parchment = ink_;
+    const auto p = stamps::drawStreetBridge(b, unit);
+    // On whole pixels, so that every piece of the map shows the same.
+    const int left = floorOf(c.x + p.left * unit + 0.5f), top = floorOf(c.y + p.top * unit + 0.5f);
+    for (int y = std::max(top, r_.y); y < std::min(top + p.h, r_.y + r_.h); ++y)
+        for (int x = std::max(left, r_.x); x < std::min(left + p.w, r_.x + r_.w); ++x) {
+            const std::uint8_t* q = &p.rgba[(static_cast<std::size_t>(y - top) * static_cast<std::size_t>(p.w) +
+                                             static_cast<std::size_t>(x - left)) *
+                                            4];
+            if (q[3])
+                put(out, x - r_.x, y - r_.y,
+                    Rgb{static_cast<float>(q[0]), static_cast<float>(q[1]), static_cast<float>(q[2])},
+                    static_cast<float>(q[3]) / 255);
+        }
+}
+
+void PathArt::streets(Canvas& out, const Floor& canals) const {
     const Floor dirt = floorOfKinds({PathKind::DirtStreet}), alleys = floorOfKinds({PathKind::Alley}),
                 paved = floorOfKinds({PathKind::PavedStreet, PathKind::CobbleSquare, PathKind::FlagstoneSquare});
     const float size = cobbleSize(m_.townUnit), curb = size * 0.62f;
@@ -418,6 +479,7 @@ void PathArt::streets(Canvas& out) const {
             const std::size_t i =
                 static_cast<std::size_t>(y) * static_cast<std::size_t>(r_.w) + static_cast<std::size_t>(x);
             const float px = static_cast<float>(r_.x + x) + 0.5f, py = static_cast<float>(r_.y + y) + 0.5f;
+            if (overWater(canals, px, py)) continue;   // a bridge goes there
             if (!dirt.in.empty() && dirt.in[i] > -6) { // its edges run out into the grass
                 const float in = dirt.in[i] + (fbm(m_.seed + 461, px / 9, py / 9) - 0.5f) * 7;
                 const Rgb c = beatenEarth(ink_, m_.seed, px, py);
@@ -460,8 +522,7 @@ void PathArt::streets(Canvas& out) const {
 }
 
 void PathArt::crossing(Canvas& out, const Crossing& c) const {
-    const bool ford = c.kind == PathKind::Trail,
-               stone = c.kind == PathKind::MainRoad || c.kind == PathKind::PavedStreet;
+    const bool ford = c.kind == PathKind::Trail, stone = stoneBridge(c.kind);
     const float reach = std::max(6.0f, c.reach + (ford ? 1.0f : 5.0f)), half = c.half + (ford ? 7.0f : 2.6f);
     const float far = std::hypot(reach, half) + 6;
     const int x0 = std::max(r_.x, floorOf(c.x - far)), x1 = std::min(r_.x + r_.w - 1, floorOf(c.x + far)),
@@ -746,7 +807,8 @@ void PathArt::tower(Canvas& out, float x, float y, float r, float tall, std::uin
 void PathArt::draw(Canvas& out, const std::function<float(float, float)>& shore) const {
     if (!any_) return;
     regions(out, shore);
-    canals(out, shore);
+    const Floor water = floorOfKinds({PathKind::Canal});
+    canals(out, water, shore);
     // All edges before all of the roads, so that roads run into each other.
     std::vector<std::pair<const Line*, Field>> roads;
     for (const PathKind kind : {PathKind::DirtRoad, PathKind::MainRoad})
@@ -760,10 +822,11 @@ void PathArt::draw(Canvas& out, const std::function<float(float, float)>& shore)
     dashed(PathKind::Trail);
     for (const bool edges : {true, false})
         for (const auto& [l, f] : roads) road(out, *l, f, edges);
-    streets(out);
+    streets(out, water);
     const auto all = crossings(m_.paths);
     for (const Crossing& c : all)
-        if (!c.gate && !c.off) crossing(out, c);
+        if (!c.gate && !c.off && m_.townUnit <= 0) crossing(out, c);
+    for (const Crossing& c : bridges_) bridge(out, c);
     dashed(PathKind::SeaRoute);
     dashed(PathKind::DashedBorder);
     dashed(PathKind::DottedBorder);
