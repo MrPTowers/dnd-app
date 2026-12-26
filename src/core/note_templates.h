@@ -46,7 +46,8 @@ std::string improveNoteTemplate(const NoteTemplateType& type, const std::string&
 std::string restructureNote(const NoteTemplateType& type, const std::string& noteText);
 
 // Properties of a note that the vault answers clearly (#525), for the ones still empty: a Region's or Nation's
-// landmass from the landmass folder it sits in, a Settlement's nation from its nation's folder, a Group's nation
+// landmass from the landmass folder it sits in, a Settlement's nation from its nation's folder, a Building's or
+// District's settlement and a Landmark's or Natural feature's region, nation and landmass likewise, a Group's nation
 // from the first nation linked under Locations, a Technology's field from the first field it links (as links,
 // "[[Tegenmar]]"), and a session note's date from its name when the date is empty or template text ("{{date}}").
 // Nothing is guessed beyond that.

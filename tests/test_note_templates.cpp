@@ -25,13 +25,14 @@ bool before(const std::string& text, const std::string& a, const std::string& b)
 } // namespace
 
 TEST(note_templates_types) {
-    for (const char* name :
-         {"God", "Group", "Nation", "Landmass", "Region", "Settlement", "Creature", "Field", "Technology", "Session"}) {
+    for (const char* name : {"God", "Group", "Nation", "Landmass", "Region", "Settlement", "Building", "District",
+                             "Landmark", "Natural feature", "Creature", "Field", "Technology", "Session"}) {
         const auto* t = noteTemplateType(name);
         CHECK(t != nullptr);
         if (t) CHECK(!t->sections.empty());
     }
     CHECK(noteTemplateType("Template, Technology") == noteTemplateType("technology"));
+    CHECK(noteTemplateType("Template, Natural feature") == noteTemplateType("natural-feature"));
     CHECK(noteTemplateType("invention-lore") == nullptr); // shared by Field and Technology
     CHECK(noteTemplateType("NPC") == nullptr);            // improveCharacterTemplate (#81)
 }
@@ -158,6 +159,11 @@ TEST(note_templates_clear_fills) {
     write("Places/Tegenmar/Nations/Adria.md", "---\ntags:\n  - nation\n---\n");
     write("Places/Tegenmar/Nations/Adria/Arcas.md", "---\ntags:\n  - settlement\nnation:\n---\n");
     write("Places/Tegenmar/Nations/Adria/Fairfield.md", "---\ntags:\n  - settlement\nnation: Elsewhere\n---\n");
+    write("Places/Tegenmar/Settlements/Port/Port.md", "---\ntags:\n  - settlement\n---\n");
+    write("Places/Tegenmar/Settlements/Port/Buildings/Inn.md", "---\ntags:\n  - building\n---\n");
+    write("Places/Tegenmar/Settlements/Port/Districts/Docks.md", "---\ntags:\n  - district\n---\n");
+    write("Places/Tegenmar/Landmarks/Tower.md", "---\ntags:\n  - landmark\n---\n");
+    write("Places/Tegenmar/Natural Features/Elm.md", "---\ntags:\n  - natural-feature\n---\n");
     write("Groups/Guild.md", "---\ntags:\n  - group\n---\n## History\n[[Tegenmar]]\n## Locations\n1. [[Orenia]]\n"
                              "2. [[Adria]]\n");
     write("Groups/Loners.md", "---\ntags:\n  - group\n---\n## History\n[[Adria]]\n## Locations\n");
@@ -177,6 +183,12 @@ TEST(note_templates_clear_fills) {
     CHECK(fills("Places/Tegenmar/Nations/Adria/Arcas.md", "Settlement") == Fills({{"nation", "[[Adria]]"}}));
     CHECK(fills("Places/Tegenmar/Nations/Adria/Fairfield.md", "Settlement").empty()); // already set: kept
     CHECK(fills("Groups/Guild.md", "Group") == Fills({{"nation", "[[Adria]]"}}));     // under Locations only
+    CHECK(fills("Places/Tegenmar/Settlements/Port/Buildings/Inn.md", "Building") ==
+          Fills({{"settlement", "[[Port]]"}}));
+    CHECK(fills("Places/Tegenmar/Settlements/Port/Districts/Docks.md", "District") ==
+          Fills({{"settlement", "[[Port]]"}}));
+    CHECK(fills("Places/Tegenmar/Landmarks/Tower.md", "Landmark") == Fills({{"landmass", "[[Tegenmar]]"}}));
+    CHECK(fills("Places/Tegenmar/Natural Features/Elm.md", "Natural feature") == Fills({{"landmass", "[[Tegenmar]]"}}));
     CHECK(fills("Groups/Loners.md", "Group").empty());
     CHECK(fills("Tech/Relay.md", "Technology") == Fills({{"field", "[[Magic]]"}}));
     CHECK(fills("Sessions/2026-07-12.md", "Session") == Fills({{"date", "2026-07-12"}}));

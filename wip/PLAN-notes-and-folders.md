@@ -144,6 +144,8 @@ Everything is tried on made-up vaults, never the user's. The user tries steps 3 
   relinks the vault). *Tidy the vault* uses it, and moves a map with its `.worldmap`, pictures and note together; the
   session page's pins and the handouts follow too. Saving places no longer rewrites a map's whole note, which lost what
   the user wrote there: `updateMapNote`. Tried in the app: a note renamed outside it is followed by map and list.
+- **4, built and tested:** the four types; *Settings > Obsidian vault* adds templates a vault lacks; new shop notes with a
+  place are tagged `building` too (their `settlement` is a size, `location` links the town), and aren't held to its template.
 - **3, built and tested, its window shown to the user:** `note_ids` (core and UI). The window comes up once per world, or
   from *Vault health*; `<world>/DnD Toolbox/World.json` says a world's notes have IDs. Later notes get theirs after 3
   minutes without a change. Backups: `vault-backups/note-ids-<time>` on the computer. Where each ID was last seen, and its

@@ -587,7 +587,8 @@ PartyContinents partyContinents(const VaultIndex& index, const VaultNote& party,
             for (const auto& t : n.tags) {
                 const std::string tag = toLower(t);
                 place = place || tag == "settlement" || tag == "city" || tag == "town" || tag == "village" ||
-                        tag == "region" || tag == "nation" || tag == "location" || tag == "place" || tag == "landmark";
+                        tag == "region" || tag == "nation" || tag == "location" || tag == "place" ||
+                        tag == "landmark" || tag == "district" || tag == "natural-feature";
             }
             if (!place) continue;
             if (std::string c = continentFromFolder(n.folder, continents); !c.empty())

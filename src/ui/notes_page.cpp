@@ -567,9 +567,11 @@ void DrawNoteView(ToolContext& ctx, VaultStore& store) {
     };
     RenderMarkdown(parsed.body, md);
 
-    // A settlement's people (#452): the NPCs whose location links it.
-    if (std::any_of(note->tags.begin(), note->tags.end(),
-                    [](const std::string& t) { return dnd::equalsIgnoreCase(t, "settlement"); })) {
+    // The people of a settlement (#452) or another place: the NPCs whose location links it.
+    if (std::any_of(note->tags.begin(), note->tags.end(), [](const std::string& t) {
+            return dnd::equalsIgnoreCase(t, "settlement") || dnd::equalsIgnoreCase(t, "building") ||
+                   dnd::equalsIgnoreCase(t, "district") || dnd::equalsIgnoreCase(t, "landmark");
+        })) {
         static std::string peopleFor;
         static int peopleGen = -1;
         static std::vector<const dnd::VaultNote*> people;

@@ -60,6 +60,9 @@ TEST(shop_prices_haggle_note) {
     shop.stock = {{"Longsword", "PHB", "none", 15, 2, false}, {"+1 Shield | test", "DMG", "uncommon", 400, 1, true}};
     const std::string text = dnd::shopNoteText(shop, 120, "Brom Ironfist", {"- **Voice:** gravelly"});
     CHECK(text.find("  - shop") != std::string::npos && text.find("owner: \"[[Brom Ironfist]]\"") != std::string::npos);
+    CHECK(text.find("  - building") == std::string::npos);
+    shop.place = "Port"; // one of the town's buildings
+    CHECK(dnd::shopNoteText(shop, 120, "", {}).find("  - shop\n  - building\n") != std::string::npos);
     CHECK(text.find("| Longsword | mundane | 2 | 18 gp |") != std::string::npos);
     CHECK(text.find("+1 Shield \\| test") != std::string::npos);
     CHECK(text.find("20% markup") != std::string::npos);
