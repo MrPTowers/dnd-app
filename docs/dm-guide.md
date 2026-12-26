@@ -9,6 +9,7 @@ turn on sharing (see [Player pages](#player-pages)).
 
 - [First run](#first-run)
 - [Your vault and campaigns](#your-vault-and-campaigns)
+- [Where notes go, and links that last](#where-notes-go-and-links-that-last)
 - [The party](#the-party)
 - [Preparing and running a session](#preparing-and-running-a-session)
 - [Combat](#combat)
@@ -41,7 +42,8 @@ A campaign is a folder in the vault. The app keeps its own data in a `DnD Toolbo
 files you can read in Obsidian:
 
 ```
-My World/                        shared world notes: NPCs, places, groups, Music, Calendar...
+My World/                        shared world notes, Music, Calendar...
+  Places/  Characters/  ...      see "Where notes go" below
   Campaigns/
     The Drowned Bell/            a campaign
       Session Prep.md            tonight's plan (scenes, hooks)
@@ -58,14 +60,61 @@ My World/                        shared world notes: NPCs, places, groups, Music
 - **One world, several campaigns.** Notes outside the campaign folders belong to the whole world and every campaign
   sees them. **New campaign...** (at the end of the *Switch campaign* list) makes a campaign next to your others with
   the usual folders, and can copy the current campaign's settings and some of its characters.
-- **Typed notes.** The app recognizes notes by their tags: `npc`, `pc`, `settlement`, `place`, `group`, and session
-  notes (with `date`, `group` and `session` properties). Where your vault has a `Templates` folder, new session notes
-  and **New note** on the Notes page start from your templates.
+- **Typed notes.** The app recognizes notes by their tags: `npc`, `pc`, `group`, `landmass`,
+  `nation`, `region`, `settlement`, `district`, `building`, `landmark`, `natural-feature`, `shop`, and session notes
+  (with `date`, `group` and `session` properties). Where your vault has a `Templates` folder, new session notes
+  and other new notes start from your templates. **Settings → Obsidian vault** adds the app's template for a type you
+  have none for.
 - **Vault health.** **Settings → Vault health → Check vault** lists notes that don't match their templates, missing
   tags, broken links, notes with the same name, and leftover template text. *Fix* only adds what's missing, after
   backing up the note.
 - The app never deletes your notes. It writes to its own `DnD Toolbox` folders, and to other notes only when you ask
   it to (a session note, a recap, a quest, a calendar event...).
+
+## Where notes go, and links that last
+
+A new world starts with this layout. Places nest, and everything else goes by type:
+
+```
+My World/
+  Places/
+    Northlands/                  a landmass
+      Northlands.md
+      Nations/  Regions/  Landmarks/  Natural Features/
+      Settlements/
+        Elford.md                a town with nothing in it yet
+        Port Ash/                a town with its own folder
+          Port Ash.md
+          Districts/
+          Buildings/             the town's shops too
+  Characters/NPCs/Northlands/
+  Groups/
+  World Lore/                    Creatures, Items, Shops, Gods, Fields, Technology
+  Maps/World/  Maps/Cities/
+  Campaigns/
+```
+
+What a note says decides its folder: a building goes with its `settlement`, a town with its `landmass` or `nation`, and
+an NPC with its `location`. A place that says nothing goes straight under `Places`.
+
+- **An older world keeps its folders.** To change them, open **Settings → Obsidian vault → Reorganize vault**.
+  *Folders by type* shows where each type is now and where the new layout puts it. Pick one of the two for each type, or
+  a folder of your own. New notes follow your choice at once. The notes you have move only from *What moves*, where you
+  tick the ones to move. The whole move can be undone there.
+- **Permanent IDs.** The app offers to give each note of a world a property such as `dnd-id: k7m2q9x4`. With it, your
+  maps still find a note after you rename or move it in Obsidian. Each note is copied to a backup folder first, and
+  notes you make later get theirs a few minutes after you stop writing in them. Leave the property as it is. If you put
+  it off, **Vault health** has the button.
+  **Vault health** lists links that still use an old name and can update them, and notes that ended up with the same ID.
+- **Picking a note.** Wherever something links to a note, such as a place on a map, the list has the likely types
+  first and shows the folder of notes with the same name. **New note...** makes the note right there, with the right
+  template and folder, and says in it which town or region it's in.
+- **On maps.** A note lists the maps it's on. Click one to see the spot. Places you hid from players are marked.
+- **Rename or move** (the button beside the pencil on a note) changes a note's name or folder and updates every link to
+  it, on maps too. A town takes its own folder along. The words on a map and the headings in the note stay as they are.
+
+Close Obsidian before you reorganize, rename or move notes in the app: it can lose or duplicate notes that move while
+it's open. The app checks, and waits for it.
 
 ## The party
 
@@ -224,9 +273,11 @@ them in the app. **Reset the link** on a sheet turns an old link off.
 ## Backups and undo
 
 - Your notes are plain files: keep the vault backed up the way you already do (Obsidian Sync, a synced folder, git).
-- Before the app changes a note's structure (fixing a template, improving a template, moving notes), it keeps a copy
+- Before the app changes a note's structure (fixing a template, improving a template), it keeps a copy
   in the vault's hidden `.dnd-toolbox/backups` folder. Obsidian skips dot folders, so the copies don't show up as
   duplicates.
+- Moving and renaming notes, and giving them IDs, keeps the originals in `vault-backups` beside your settings instead.
+  **Reorganize vault** lists the past moves, each with **Undo**.
 - Deleting something in the app shows a notice with **Undo**, and **Ctrl+Z** brings it back.
 - Your settings and the window layout are in `%APPDATA%\dnd-app\` (Windows) or `~/.config/dnd-app/` (Linux).
 

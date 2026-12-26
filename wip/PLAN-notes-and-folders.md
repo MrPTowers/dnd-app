@@ -144,7 +144,10 @@ Everything is tried on made-up vaults, never the user's. The user tries steps 3 
   relinks the vault). *Tidy the vault* uses it, and moves a map with its `.worldmap`, pictures and note together; the
   session page's pins and the handouts follow too. Saving places no longer rewrites a map's whole note, which lost what
   the user wrote there: `updateMapNote`. Tried in the app: a note renamed outside it is followed by map and list.
-- **7, built and tested:** `note_move` in core (one note, with its own folder; uses `applyReorganization`, so the backup,
+- **8, done:** the DM guide ("Where notes go, and links that last"). A vault of 5,000 notes: opening 50 ms, the picker
+  0.2 ms a frame, giving 5,000 IDs without a slow frame, planning 5,000 moves 0.1 s, moving them 0.3 s, one rename 0.1 s.
+  Nothing sticks out on any page or map view.
+- **7, built, approved by the user:** `note_move` in core (one note, with its own folder; uses `applyReorganization`, so the backup,
   the undo and the list of past reorganizations are the same) and in ui (the dialog). A character's `pcNote` follows a
   rename. `NoteOnMaps` and `ShowOnMap` in `world_maps.cpp`. A label on a map and a note's own heading keep their words.
 - **6, built, approved by the user:** `note_picker` in core (which notes, in what order, what a new one starts with) and in ui (the

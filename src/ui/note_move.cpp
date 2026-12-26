@@ -34,6 +34,7 @@ using Moved = std::map<std::string, std::string>;
 struct MoveState {
     bool ask = false;
     std::string path, name, folder, own;
+    std::string around[2]; // the folder it's in, without and with its own (kept: they're read from the disk)
     bool withFolder = true;
     int links = 0; // notes that link to it
     dnd::NoteMovePlan plan;
@@ -113,7 +114,8 @@ void OpenNoteMove(const std::string& path) {
     s.path = path;
     s.name = note->title;
     s.own = dnd::ownFolderOf(vault, *note);
-    s.folder = dnd::folderAround(vault, *note, true);
+    for (const bool with : {false, true}) s.around[with] = dnd::folderAround(vault, *note, with);
+    s.folder = s.around[1];
     s.links = static_cast<int>(vault.backlinks(path).size());
     s.planned.clear();
     s.known = false;
@@ -156,9 +158,8 @@ void DrawNoteMove() {
         s.folder = index < 0 ? "" : folders[static_cast<std::size_t>(index)];
     if (!s.own.empty()) {
         ImGui::Spacing();
-        const std::string old = dnd::folderAround(vault, *note, s.withFolder);
-        if (ImGui::Checkbox("With its own folder", &s.withFolder) && s.folder == old)
-            s.folder = dnd::folderAround(vault, *note, s.withFolder);
+        const std::string old = s.around[s.withFolder];
+        if (ImGui::Checkbox("With its own folder", &s.withFolder) && s.folder == old) s.folder = s.around[s.withFolder];
         ui::Tooltip(("Everything in " + s.own + " goes along").c_str());
     }
     const std::string wanted = s.name + '\n' + s.folder + (s.withFolder ? "\n1" : "\n0");
@@ -188,7 +189,7 @@ void DrawNoteMove() {
     const bool ready = s.known && !s.open && s.plan.problem.empty();
     ImGui::Spacing();
     const char* button = s.known && s.open ? "Waiting for Obsidian to close" : "Rename or move";
-    if (note->title != s.name && dnd::folderAround(vault, *note, s.withFolder) == s.folder && !s.open)
+    if (note->title != s.name && s.around[s.withFolder] == s.folder && !s.open)
         button = "Rename";
     else if (note->title == s.name && !s.open)
         button = "Move";
