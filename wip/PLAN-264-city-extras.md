@@ -1,0 +1,47 @@
+# City maps: the extra round (#264)
+
+Branch `wip/264-city-extras`, on top of `wip/228-first-run`. Released after it. Streets, buildings and districts, which the
+issue asks for, were built under #263. This is what city maps still miss, picked by the user on 2026-12-26.
+
+## Decided
+**Walking times**
+- A route on a city map shows feet (or meters, the map's unit) and minutes, with slow, normal and fast. Travel days, ships
+  and forced marches are hidden there. World maps stay the same.
+
+**A building's battle map**
+- A building can have a saved battle map. Its menu on the World page has "Open the battle map" (Maps page) and "Send to
+  encounter".
+- Only the DM sees it: in the menu and the building list, nothing on a picture, a handout or the players' page.
+
+**District maps**
+- A new, larger map of a part of a city map: drag a box, or pick a drawn district and the box fits around it; its edges can
+  be moved.
+- Everything comes along as pieces that can still be changed, drawn sharper: ground, streets, walls, canals, buildings, names
+  and notes.
+- It's a copy made once, with a way back: the two open from each other, and a change on one doesn't touch the other.
+- Numbers start from 1 again, in the city's order.
+- What was hidden from players stays hidden.
+
+**Looks**
+- Night, winter, autumn and rain; winter, autumn and rain at night too. Seven pictures at most, each with a tick when
+  publishing.
+- The map itself stays as it is. The World page and Show players switch between the pictures.
+- City maps only (district maps are city maps), in both styles. On parchment: ink and wash versions.
+- Night: lit windows and lamps. Winter: snow on roofs and ground, ice on canals. Autumn: colored trees and leaves.
+  Rain: wet streets, puddles, gray light.
+
+## Steps, each shown to the user
+1. Walking times.
+2. A building's battle map.
+3. District maps.
+4. Samples of the looks, both styles, from a corner and from above. Approved before the rest is drawn.
+5. The looks for every ground, street, building and stamp; the ticks in Publish and the switch on the World page.
+6. Checks: overflow, real mouse, time and memory of publishing a Large map with all looks, help page, older files open.
+
+## Watch
+- With hidden places every look needs a second picture for the players, so up to 16 files. The look is part of the file name,
+  and no players' picture may fall back to the DM's.
+- A picture that's no longer ticked: ask before its file is removed from the vault.
+- #536 (continents) needs the same cutting out and scaling up: keep it in `src/core`, not only for cities.
+
+## Progress
