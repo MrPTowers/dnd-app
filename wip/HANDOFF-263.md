@@ -145,4 +145,8 @@ window, the city's settings and a marker on the World page.
 - Hills and mountains are drawn together by `Piece::heights`: at each place the highest one shows.
 - Nothing may reach farther than `kMarkReach` from its middle, or tiles show seams (lava did).
 - The terrain tool's samples and every stamp that is a model follow the map's view too; flat drawings (compass, monsters) don't.
-- After that the last checks of #263.
+- The user found Volcanic really bad: **"Replace it with ashen. Volcanoes are stamps."** On every map, so `Ground::Ashen` has
+  its place in the list and files that say "volcanic" open as Ashen. Their choices: mid gray ash with drifts and dark rocks
+  (no burnt trees or glowing cracks), and four more: lava field, molten lava (for lakes and streams), burnt forest, sulfur
+  springs, all listed where Volcanic was. Glow muted; on parchment only a red-orange tint. All in `world_paint_ash.cpp`.
+- After their yes on these and the other terrains and stamps from above, the last checks of #263.

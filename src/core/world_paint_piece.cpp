@@ -4,13 +4,14 @@
 namespace dnd::paint {
 
 const Art* artOf(Ground ground) {
+    if (ground == Ground::Ashen) return &kAshen;
     static constexpr int kFirst = static_cast<int>(Ground::SnowyMountains);
     static constexpr std::array<const Art*, kGroundCount - kFirst> kArt = {
-        &kSnowyMountains, &kSnowyForest,   &kAutumnForest, &kFlowerMeadow,    &kBeach,
-        &kMangrove,       &kSaltFlats,     &kSteppe,       &kEnchantedForest, &kDeadForest,
-        &kGiantMushrooms, &kCrystalFields, nullptr,        &kShallows,        &kDeepOcean,
-        &kCoralReef,      &kKelpForest,    &kRockyShoals,  &kPackIce,         &kCursedSea,
-        &kGlowingSea,     &kBoilingSea,    &kCobbles,      &kBeatenEarth,     &kGardens};
+        &kSnowyMountains, &kSnowyForest, &kAutumnForest,    &kFlowerMeadow, &kBeach,          &kMangrove,
+        &kSaltFlats,      &kSteppe,      &kEnchantedForest, &kDeadForest,   &kGiantMushrooms, &kCrystalFields,
+        nullptr,          &kShallows,    &kDeepOcean,       &kCoralReef,    &kKelpForest,     &kRockyShoals,
+        &kPackIce,        &kCursedSea,   &kGlowingSea,      &kBoilingSea,   &kCobbles,        &kBeatenEarth,
+        &kGardens,        &kLavaField,   &kMoltenLava,      &kBurntForest,  &kSulfurSprings};
     const int i = static_cast<int>(ground) - kFirst;
     return i < 0 ? nullptr : kArt[static_cast<std::size_t>(i)];
 }
@@ -249,10 +250,14 @@ float Piece::ownBorder(Ground ground, float amount, float w, float x, float y) c
     case Ground::Tundra: return tundraBorder(amount, w, x, y);
     case Ground::Snow: return snowBorder(amount, w, x, y);
     case Ground::Ice: return iceBorder(amount, w, x, y);
-    case Ground::Volcanic: return volcanicBorder(amount, w, x, y);
     case Ground::Wasteland: return wastelandBorder(amount, w, x, y);
     default: return w;
     }
+}
+
+// Terrains with a clear edge on parchment too.
+static bool sharpOnParchment(Ground g) {
+    return g == Ground::Gardens || g == Ground::LavaField || g == Ground::MoltenLava;
 }
 
 void Piece::weightsAt(float x, float y, Weights& out, Weights& plain, bool sea) const {
@@ -278,7 +283,7 @@ void Piece::weightsAt(float x, float y, Weights& out, Weights& plain, bool sea) 
         const auto salt = static_cast<std::uint32_t>(i);
         float w = plain[i] + (noise(m_.seed + 91 + salt, x / 7, y / 7) - 0.5f) * 0.25f;
         if (blend > 0) w += (noise(m_.seed + 121 + salt, x / 24, y / 24) - 0.5f) * 0.4f * blend;
-        if (m_.look == PaintLook::Painted || i == static_cast<std::size_t>(Ground::Gardens))
+        if (m_.look == PaintLook::Painted || sharpOnParchment(static_cast<Ground>(i)))
             w = ownBorder(static_cast<Ground>(i), plain[i], w, x, y);
         else if (i == static_cast<std::size_t>(Ground::Farmland) && plain[i] < 0.99f) // field by field
             w += (unitOf(fieldAt(m_.look, m_.seed, x, y).id >> 3) - 0.5f) * 0.7f * blend;
@@ -444,7 +449,6 @@ std::pair<float, float> Piece::spacing(Ground ground, bool ink) {
     case Ground::Tundra: return ink ? std::pair{24.0f, 0.75f} : std::pair{23.0f, 0.62f};
     case Ground::Snow: return ink ? std::pair{38.0f, 0.6f} : std::pair{24.0f, 0.8f};
     case Ground::Ice: return ink ? std::pair{0.0f, 0.0f} : std::pair{34.0f, 0.8f};
-    case Ground::Volcanic: return ink ? std::pair{46.0f, 0.85f} : std::pair{25.0f, 0.78f};
     case Ground::Wasteland: return ink ? std::pair{0.0f, 0.0f} : std::pair{28.0f, 0.64f};
     default: return {0.0f, 0.0f};
     }
@@ -469,8 +473,7 @@ void Piece::drawMarks(Canvas& out) const {
                 // Every second row is moved over by half, so they don't line up. Painted woods stand anyhow.
                 const bool wide =
                     !ink && (ground == Ground::Rock || ground == Ground::Hills || ground == Ground::Savanna ||
-                             ground == Ground::Desert || ground == Ground::Badlands || ground == Ground::Volcanic ||
-                             ground == Ground::Wasteland);
+                             ground == Ground::Desert || ground == Ground::Badlands || ground == Ground::Wasteland);
                 const bool cold = !ink && (ground == Ground::Tundra || ground == Ground::Snow || ground == Ground::Ice);
                 const bool woods = !ink && (art ? art->glades : isWoods(ground));
                 const float loose = woods || wide || cold || (art && !ink) ? 1.0f : 0.6f, from = (1 - loose) / 2;
@@ -483,7 +486,7 @@ void Piece::drawMarks(Canvas& out) const {
                 if (x < 0 || y < 0 || x >= static_cast<float>(m_.width) || y >= static_cast<float>(m_.height)) continue;
                 const float room = art ? art->room : wide ? 22.0f : gap > 24 ? 14.0f : 9.0f;
                 if ((onSea ? -coastAt(x, y) : coastAt(x, y)) < room) continue;
-                const bool large = ground == Ground::Rock || ground == Ground::Hills || ground == Ground::Volcanic ||
+                const bool large = ground == Ground::Rock || ground == Ground::Hills ||
                                    ground == Ground::SnowyMountains || ground == Ground::Badlands;
                 if (!onSea && paths_.any() && paths_.blocks(x, y, large ? 13.0f : 3.0f, large ? 30.0f : 20.0f))
                     continue;
@@ -546,7 +549,6 @@ void Piece::paintedMark(Canvas& c, const Mark& k) const {
     case Ground::Badlands: badlandsMark(c, k); break;
     case Ground::Snow: snowMark(c, k); break;
     case Ground::Ice: iceMark(c, k); break;
-    case Ground::Volcanic: volcanicMark(c, k); break;
     default: break;
     }
 }
@@ -672,24 +674,14 @@ void Piece::inkMark(Canvas& c, const Mark& k) const {
         }
         break;
     }
-    case Ground::Rock:
-    case Ground::Volcanic: {
-        const bool cone = k.ground == Ground::Volcanic;
-        const float r = (cone ? 13 + u * 3 : 9 + u * 4) * k.size, h = (cone ? 13 + v * 3 : 13 + v * 7) * k.size;
-        const float top = cone ? 3.5f : 0;
-        triangle(c, x - r, x + r, x, y - h, y, cone ? 0xc4b19b : 0xd8c9a4, 1);
-        pen(-r, 0, -top, -h);
-        pen(r, 0, top, -h);
+    case Ground::Rock: {
+        const float r = (9 + u * 4) * k.size, h = (13 + v * 7) * k.size;
+        triangle(c, x - r, x + r, x, y - h, y, 0xd8c9a4, 1);
+        pen(-r, 0, 0, -h);
+        pen(r, 0, 0, -h);
         for (int i = 0; i < 5; ++i) {
             const float t = 0.2f + 0.17f * static_cast<float>(i);
-            pen(top + (r - top) * t, -h * (1 - t), top + (r - top) * t * 0.35f, -h * (1 - t) + 4 + t * 2, 0.7f);
-        }
-        if (cone) {
-            arc(0, -h, top, 1.5f);
-            pen(-top, -h, 0, -h + 1.5f);
-            pen(0, -h + 1.5f, top, -h);
-            pen(0, -h - 3, 1.5f, -h - 6, 0.6f);
-            pen(1.5f, -h - 6, 0, -h - 9, 0.5f);
+            pen(r * t, -h * (1 - t), r * t * 0.35f, -h * (1 - t) + 4 + t * 2, 0.7f);
         }
         break;
     }

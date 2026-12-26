@@ -30,7 +30,7 @@ enum class Ground {
     Tundra,
     Snow,
     Ice,
-    Volcanic,
+    Ashen,
     Wasteland,
     PineForest,
     MixedWoods,
@@ -58,9 +58,13 @@ enum class Ground {
     BoilingSea,
     Cobbles, // for city maps (#263)
     BeatenEarth,
-    Gardens
+    Gardens,
+    LavaField, // the volcanic lands, with Ashen
+    MoltenLava,
+    BurntForest,
+    SulfurSprings
 };
-inline constexpr int kGroundCount = 42;
+inline constexpr int kGroundCount = 46;
 inline constexpr double kLeastTownUnit = 0.3, kMostTownUnit = 12; // of a city map
 struct GroundInfo {
     const char* key; // in the file

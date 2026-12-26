@@ -117,31 +117,6 @@ void Piece::topVolcano(Canvas& c, float x, float y, float r, float mouth, std::u
     oval(c, x, y, mouth * 0.36f, mouth * 0.36f, 0xe08a3a, 0.9f);
 }
 
-// Lava from (x, y) outward, winding, thinner as it goes.
-void Piece::topLava(Canvas& c, float x, float y, float turn, float width, float length, std::uint32_t h) const {
-    constexpr int kParts = 14;
-    std::array<Vec, kParts + 1> at{};
-    at[0] = {x, y};
-    float way = turn;
-    for (int i = 1; i <= kParts; ++i) {
-        const auto n = static_cast<std::size_t>(i);
-        way = turn + (noise(h + 41, static_cast<float>(i) / 2.6f, 3) - 0.5f) * 2.4f *
-                         std::min(1.0f, 0.2f * static_cast<float>(i));
-        at[n] = {at[n - 1].x + std::cos(way) * length / kParts, at[n - 1].y + std::sin(way) * length / kParts};
-    }
-    const auto pass = [&](std::uint32_t color, float more, float a, int parts) {
-        for (int i = 1; i <= parts; ++i) {
-            const auto n = static_cast<std::size_t>(i);
-            const float wide = width * (1 - 0.62f * static_cast<float>(i) / kParts) + more;
-            if (wide > 0.2f && amountAt(Ground::Volcanic, at[n].x, at[n].y) > 0.35f)
-                line(c, at[n - 1].x, at[n - 1].y, at[n].x, at[n].y, wide, color, a);
-        }
-    };
-    pass(0x241c1a, 1.9f, 1, kParts);
-    pass(0x9c4420, 0, 1, kParts);
-    pass(0xd67c34, -0.5f, 0.6f, kParts * 3 / 5);
-}
-
 // A dune the wind has made: a long back rising to a curved crest, and a steep face behind it in the shade, between two
 // horns. The wind blows away from the light, more or less.
 void Piece::topDune(Canvas& c, float x, float y, float W, std::uint32_t sand, std::uint32_t dark,

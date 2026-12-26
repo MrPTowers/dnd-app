@@ -9,19 +9,6 @@ using Mark = Piece::Mark;
 
 float roll(const Mark& k, int which) { return Piece::rollOf(k.h, which); }
 
-// Like Piece::shaded, for shapes of more than one color: `look` gives how much it covers and the color there.
-template <class Look>
-void colored(const Piece& p, Canvas& c, float x0, float y0, float x1, float y1, const Look& look) {
-    const PaintRect& r = p.r_;
-    const int ax = std::max(r.x, floorOf(x0)), bx = std::min(r.x + r.w, floorOf(x1) + 1);
-    const int ay = std::max(r.y, floorOf(y0)), by = std::min(r.y + r.h, floorOf(y1) + 1);
-    for (int y = ay; y < by; ++y)
-        for (int x = ax; x < bx; ++x) {
-            const std::pair<float, Rgb> at = look(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
-            if (at.first > 0) c.blend(x - r.x, y - r.y, packed(at.second), at.first);
-        }
-}
-
 // The thin dark edge around a shape, `inside` pixels from its outline.
 Rgb edged(const Rgb& color, float light, float inside) {
     return lit(color, Piece::kEdgeLight + (light - Piece::kEdgeLight) * ramp(0.4f, 1.6f, inside));

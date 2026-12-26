@@ -409,7 +409,6 @@ bool Piece::aboveInk(Canvas& c, const Mark& k) const {
         else
             inkCrown(c, k.x, k.y, (6.5f + 3.5f * a) * s, 0xc3cc97, k.h);
         return true;
-    case Ground::Volcanic: inkVolcano(c, k.x, k.y, (12 + 5 * a) * s, 3.4f, 0xc4b19b, k.h); return true;
     case Ground::Desert:
         if (b >= 0.10f) return false;
         inkDune(c, k.x, k.y, 9 + 5 * a, k.h);

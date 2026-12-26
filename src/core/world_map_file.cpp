@@ -385,7 +385,8 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         const std::size_t cells = map.paint.land.size();
         std::size_t at = 0;
         if (!unpackLayer(*raw, at, map.paint.land, cells)) return std::nullopt;
-        for (const std::string key : head.at("layers")) {
+        for (std::string key : head.at("layers")) {
+            if (key == "volcanic") key = "ashen"; // what it was called at first
             std::vector<std::uint8_t> cover;
             if (!unpackLayer(*raw, at, cover, cells)) return std::nullopt;
             for (int g = 0; g < kGroundCount; ++g) // one this version doesn't know is left out
@@ -420,12 +421,14 @@ Terrain travelTerrain(Ground ground) {
     case Ground::AutumnForest:
     case Ground::EnchantedForest:
     case Ground::DeadForest:
+    case Ground::BurntForest:
     case Ground::GiantMushrooms: return Terrain::Forest;
     case Ground::Hills:
+    case Ground::LavaField:
     case Ground::Badlands: return Terrain::Hills;
     case Ground::Rock:
     case Ground::SnowyMountains:
-    case Ground::Volcanic: return Terrain::Mountains;
+    case Ground::MoltenLava: return Terrain::Mountains;
     case Ground::Swamp:
     case Ground::Mangrove: return Terrain::Swamp;
     case Ground::Desert:

@@ -29,7 +29,9 @@ const std::vector<Group>& groups(bool city) {
     static const std::vector<Group> all = {
         {"Grass and woods",
          {G::Grass, G::FlowerMeadow, G::Farmland, G::Forest, G::PineForest, G::MixedWoods, G::AutumnForest, G::Jungle}},
-        {"Hills and mountains", {G::Hills, G::Rock, G::SnowyMountains, G::Volcanic}},
+        {"Hills and mountains",
+         {G::Hills, G::Rock, G::SnowyMountains, G::Ashen, G::BurntForest, G::LavaField, G::MoltenLava,
+          G::SulfurSprings}},
         {"Dry land", {G::Steppe, G::Savanna, G::Desert, G::Badlands, G::SaltFlats, G::Wasteland}},
         {"Swamp and shore", {G::Swamp, G::Mangrove, G::Beach}},
         {"Snow and ice", {G::Tundra, G::Snow, G::Ice, G::SnowyForest}},

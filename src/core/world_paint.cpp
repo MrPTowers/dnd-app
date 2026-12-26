@@ -28,7 +28,7 @@ const std::array<GroundInfo, kGroundCount> kGrounds = {{{"grass", "Grassland"},
                                                         {"tundra", "Tundra"},
                                                         {"snow", "Snow"},
                                                         {"ice", "Ice"},
-                                                        {"volcanic", "Volcanic"},
+                                                        {"ashen", "Ashen"},
                                                         {"wasteland", "Wasteland"},
                                                         {"pine-forest", "Pine forest"},
                                                         {"mixed-woods", "Mixed woods"},
@@ -56,7 +56,11 @@ const std::array<GroundInfo, kGroundCount> kGrounds = {{{"grass", "Grassland"},
                                                         {"boiling-sea", "Boiling sea", true},
                                                         {"cobbles", "Cobbles"},
                                                         {"beaten-earth", "Beaten earth"},
-                                                        {"gardens", "Gardens"}}};
+                                                        {"gardens", "Gardens"},
+                                                        {"lava-field", "Lava field"},
+                                                        {"molten-lava", "Molten lava"},
+                                                        {"burnt-forest", "Burnt forest"},
+                                                        {"sulfur-springs", "Sulfur springs"}}};
 
 std::size_t cellAt(const WorldPaint& m, int col, int row) {
     return static_cast<std::size_t>(row) * static_cast<std::size_t>(m.cols) + static_cast<std::size_t>(col);
@@ -102,7 +106,7 @@ Ground companion(Ground ground, float first, float second) {
         {Ground::Snow, Ground::Rock},             // tundra
         {Ground::Tundra, Ground::Ice},            // snow
         {Ground::Snow, Ground::Snow},             // ice
-        {Ground::Rock, Ground::Wasteland},        // volcanic
+        {Ground::Wasteland, Ground::LavaField},   // ashen
         {Ground::Badlands, Ground::Rock},         // wasteland
         {Ground::Grass, Ground::Rock},            // pine forest
         {Ground::Grass, Ground::Hills},           // mixed woods
@@ -128,6 +132,13 @@ Ground companion(Ground ground, float first, float second) {
         {Ground::DeepOcean, Ground::OpenSea},     // cursed sea
         {Ground::DeepOcean, Ground::OpenSea},     // glowing sea
         {Ground::OpenSea, Ground::RockyShoals},   // boiling sea
+        {Ground::Grass, Ground::Grass},           // cobbles
+        {Ground::Grass, Ground::Grass},           // beaten earth
+        {Ground::Grass, Ground::Grass},           // gardens
+        {Ground::Ashen, Ground::MoltenLava},      // lava field
+        {Ground::LavaField, Ground::LavaField},   // molten lava
+        {Ground::Ashen, Ground::Wasteland},       // burnt forest
+        {Ground::Wasteland, Ground::Ashen},       // sulfur springs
     }};
     const auto& with = kWith[static_cast<std::size_t>(ground)];
     return first < 0.33f ? with.first : second < 0.22f ? with.second : ground;

@@ -1,7 +1,7 @@
 #pragma once
 
 // How a terrain is drawn, for the terrains from the first after `MixedWoods` on: each describes itself in one `Art`,
-// in the file with its group. The seventeen before them are drawn by `Piece` itself.
+// in the file with its group. Those before them, but for Ashen, are drawn by `Piece` itself.
 
 #include "core/world_paint_piece.h"
 
@@ -27,6 +27,19 @@ struct Art {
     bool glades = false; // a wood, with openings here and there
     bool beach = true;   // land: the coast's thin beach shows on it
 };
+// Like Piece::shaded, for shapes of more than one color: `look` gives how much it covers and the color there.
+template <class Look>
+void colored(const Piece& p, Canvas& c, float x0, float y0, float x1, float y1, const Look& look) {
+    const PaintRect& r = p.r_;
+    const int ax = std::max(r.x, floorOf(x0)), bx = std::min(r.x + r.w, floorOf(x1) + 1);
+    const int ay = std::max(r.y, floorOf(y0)), by = std::min(r.y + r.h, floorOf(y1) + 1);
+    for (int y = ay; y < by; ++y)
+        for (int x = ax; x < bx; ++x) {
+            const std::pair<float, Rgb> at = look(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+            if (at.first > 0) c.blend(x - r.x, y - r.y, packed(at.second), at.first);
+        }
+}
+
 // The border of the sea's terrains. Against the open sea they win: the water itself changes there, by `Spot::sea`, in
 // their ground's color. Against each other they share as usual.
 float seaBorder(const Piece& p, float amount, float w, float x, float y);
@@ -63,8 +76,13 @@ extern const Art kBoilingSea;
 extern const Art kCobbles;
 extern const Art kBeatenEarth;
 extern const Art kGardens;
+extern const Art kAshen;
+extern const Art kLavaField;
+extern const Art kMoltenLava;
+extern const Art kBurntForest;
+extern const Art kSulfurSprings;
 
-// Nothing for the first seventeen terrains and for the open sea.
+// Nothing for the first seventeen terrains but Ashen and for the open sea.
 const Art* artOf(Ground ground);
 
 } // namespace dnd::paint
