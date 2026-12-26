@@ -7,6 +7,8 @@
 #include "core/text.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <nlohmann/json.hpp>
 
 namespace dnd {
 
@@ -149,6 +151,21 @@ RelinkedFiles relinkVault(const VaultIndex& vault, const MovedFiles& moved) {
                 if (moved.count(h.note)) h.note = now(h.note), ++followed;
             if (followed > 0) out.contents[handouts] = handoutsToJson(shown);
             out.links += followed;
+            // The characters' own notes, by their title.
+            std::error_code ec;
+            for (const auto& f : std::filesystem::directory_iterator(
+                     std::filesystem::u8path(vault.absolutePath(n.folder + "/Characters")), ec)) {
+                if (f.path().extension() != ".json") continue;
+                auto who = nlohmann::ordered_json::parse(readFile(f.path().u8string()).value_or(""), nullptr, false);
+                if (!who.is_object() || !who.contains("pcNote") || !who["pcNote"].is_string()) continue;
+                const VaultNote* own = vault.resolve(who["pcNote"].get<std::string>(), n.path);
+                if (!own || !moved.count(own->path)) continue;
+                const std::string title = withoutMd(fileName(now(own->path)));
+                if (title == own->title) continue;
+                who["pcNote"] = title;
+                out.contents[n.folder + "/Characters/" + f.path().filename().u8string()] = who.dump(2) + "\n";
+                ++out.links;
+            }
         }
         if (count == 0) continue;
         out.contents[n.path] = std::move(fresh);

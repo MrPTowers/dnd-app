@@ -167,6 +167,7 @@ add_library(dnd_core STATIC
     src/core/note_templates.cpp
     src/core/link_text.cpp
     src/core/note_links.cpp
+    src/core/note_move.cpp
     src/core/note_ids.cpp
     src/core/note_picker.cpp
     src/core/world_settings.cpp
@@ -304,6 +305,7 @@ if(DND_BUILD_APP)
         src/ui/world_view.cpp
         src/ui/world_new.cpp
         src/ui/note_ids.cpp
+        src/ui/note_move.cpp
         src/ui/note_picker.cpp
         src/ui/world_settings.cpp
         src/ui/vault_new.cpp
@@ -574,6 +576,7 @@ if(DND_BUILD_TESTS)
     tests/test_world_paint.cpp
     tests/test_note_templates.cpp
     tests/test_note_links.cpp
+    tests/test_note_move.cpp
     tests/test_note_ids.cpp
     tests/test_note_picker.cpp
     tests/test_folder_layout.cpp

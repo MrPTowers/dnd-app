@@ -29,7 +29,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace MyApp {
@@ -76,7 +78,9 @@ struct MapsState {
     std::vector<std::string> labels;
     int choice = 0;
     bool showPins = true, showRoutes = true;
-    int marked = -1; // the numbered building chosen in the list
+    bool tabRequested = false;
+    int centerOn = -1; // the marker to show in the middle, once the picture is there
+    int marked = -1;   // the numbered building chosen in the list
     float zoom = 1.0f;
     ImVec2 pan{0, 0};
     std::vector<CameFrom> back; // the maps a click on a town led here from
@@ -514,6 +518,63 @@ int drawNumberList(ToolContext& ctx, const MapsState& s, const WorldMap& m, cons
 
 } // namespace
 
+const std::vector<NoteOnMap>& NoteOnMaps(const std::string& notePath) {
+    static std::string of;
+    static int generation = -3;
+    static std::vector<NoteOnMap> found;
+    if (of == notePath && generation == WorldViewGeneration()) return found;
+    of = notePath;
+    generation = WorldViewGeneration();
+    found.clear();
+    if (!vaultStore().ready()) return found;
+    MapsState& s = state();
+    load(s);
+    const dnd::VaultIndex& vault = vaultStore().index();
+    std::set<std::string> shown; // the notes of the maps it's on
+    for (const WorldMap& m : s.maps) {
+        if (m.town == notePath) found.push_back({m.title, m.rel});
+        for (std::size_t i = 0; i < m.pins.size(); ++i) {
+            const MapPin& pin = m.pins[i];
+            if (pin.notePath == notePath)
+                found.push_back({m.title, m.rel, pin.name, static_cast<int>(i), pin.number, pin.hidden});
+        }
+        if (!found.empty() && found.back().picture == m.rel) shown.insert(m.placesNote);
+    }
+    // World maps that aren't published, or weren't since the note was put on them.
+    for (const auto& file : vault.mapFiles()) {
+        if (!InShownWorld(file.path)) continue;
+        std::string own;
+        bool links = false;
+        for (const auto& link : file.links) {
+            if (link.kind == dnd::LinkKind::NotePath) own = link.target;
+            if (link.kind != dnd::LinkKind::Note || links) continue;
+            const dnd::VaultNote* n = vault.follow(link, file.path);
+            links = n && n->path == notePath;
+        }
+        if (links && (own.empty() || !shown.count(own)))
+            found.push_back({std::filesystem::u8path(file.path).stem().u8string(), ""});
+    }
+    return found;
+}
+
+void ShowOnMap(ToolContext& ctx, const NoteOnMap& at) {
+    if (at.picture.empty()) {
+        RequestWorldMapOpen(at.map);
+        return;
+    }
+    MapsState& s = state();
+    load(s);
+    s.back.clear();
+    goToMap(s, at.picture, false);
+    s.centerOn = s.marked = at.pin;
+    s.editing = false;
+    s.showPins = true;
+    s.tabRequested = true;
+    ctx.navigate("world");
+}
+
+bool TakeWorldMapsRequest() { return std::exchange(state().tabRequested, false); }
+
 void DrawWorldMaps(ToolContext& ctx) {
     MapsState& s = state();
     const Palette& p = palette();
@@ -643,6 +704,15 @@ void DrawWorldMaps(ToolContext& ctx) {
         ImGui::EndChild();
         dl->PushClipRect(origin, end, true);
     }
+    if (s.centerOn >= 0 && s.centerOn < static_cast<int>(m.pins.size())) {
+        const MapPin& pin = m.pins[static_cast<std::size_t>(s.centerOn)];
+        const dnd::MapPoint at =
+            pin.leaflet ? dnd::leafletMarkerPixel(m.leaflet, pin.m, tex.width, tex.height) : pin.at;
+        s.zoom = pin.number > 0 ? 3.0f : 2.0f;
+        s.pan = {(static_cast<float>(tex.width) / 2 - static_cast<float>(at.x)) * fit * s.zoom,
+                 (static_cast<float>(tex.height) / 2 - static_cast<float>(at.y)) * fit * s.zoom};
+    }
+    s.centerOn = -1;
     const float k = fit * s.zoom;
     const ImVec2 imageMin(centre.x - static_cast<float>(tex.width) * k * 0.5f + s.pan.x,
                           centre.y - static_cast<float>(tex.height) * k * 0.5f + s.pan.y);
@@ -692,6 +762,8 @@ void DrawWorldMaps(ToolContext& ctx) {
             const ImVec4 fill = pin.notePath.empty() ? p.textMuted : (pin.leaflet ? p.danger : p.accent);
             dl->AddCircleFilled(c, over ? radius * 1.3f : radius, ImGui::GetColorU32(fill));
             dl->AddCircle(c, over ? radius * 1.3f : radius, IM_COL32(0, 0, 0, 200), 0, 1.5f);
+            if (s.marked == static_cast<int>(i))
+                dl->AddCircle(c, radius * 1.3f + 4, ImGui::GetColorU32(p.accent), 0, 3);
             const ImVec2 ts = ImGui::CalcTextSize(pin.name.c_str());
             const ImVec2 at2(c.x - ts.x * 0.5f, c.y + radius + 3);
             dl->AddRectFilled(ImVec2(at2.x - 3, at2.y - 1), ImVec2(at2.x + ts.x + 3, at2.y + ts.y + 1),

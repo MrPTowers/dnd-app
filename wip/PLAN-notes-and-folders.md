@@ -144,7 +144,10 @@ Everything is tried on made-up vaults, never the user's. The user tries steps 3 
   relinks the vault). *Tidy the vault* uses it, and moves a map with its `.worldmap`, pictures and note together; the
   session page's pins and the handouts follow too. Saving places no longer rewrites a map's whole note, which lost what
   the user wrote there: `updateMapNote`. Tried in the app: a note renamed outside it is followed by map and list.
-- **6, built and tested:** `note_picker` in core (which notes, in what order, what a new one starts with) and in ui (the
+- **7, built and tested:** `note_move` in core (one note, with its own folder; uses `applyReorganization`, so the backup,
+  the undo and the list of past reorganizations are the same) and in ui (the dialog). A character's `pcNote` follows a
+  rename. `NoteOnMaps` and `ShowOnMap` in `world_maps.cpp`. A label on a map and a note's own heading keep their words.
+- **6, built, approved by the user:** `note_picker` in core (which notes, in what order, what a new one starts with) and in ui (the
   widget and its New note dialog), used by the map maker, the route window and the World page. The Notes page's dialog
   asks what a building, town... is in. On a world map a new note is in the smallest region with a note around it.
 - **5, built and tested, approved by the user:** `folder_layout` (core) decides by the rules in `World.json` (`folders`: type

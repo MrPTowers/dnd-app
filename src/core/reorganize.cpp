@@ -381,6 +381,13 @@ bool sameStamp(const json& j, const FileStamp& st) {
            j.value("modified", decltype(st.modified){}) == st.modified;
 }
 
+// Whether another file is there: not the same one, where case doesn't count ("port.md" becoming "Port.md").
+bool taken(const fs::path& root, const std::string& from, const std::string& to) {
+    std::error_code ec;
+    const fs::path there = root / fs::u8path(to);
+    return fs::exists(there, ec) && !(equalsIgnoreCase(from, to) && fs::equivalent(root / fs::u8path(from), there, ec));
+}
+
 bool moveFile(const fs::path& from, const fs::path& to, std::string& error) {
     std::error_code ec;
     fs::create_directories(to.parent_path(), ec);
@@ -432,7 +439,7 @@ ReorgResult applyReorganization(const VaultIndex& vault, const std::vector<Plann
     const fs::path root = fs::u8path(vault.root());
     std::map<std::string, std::string> moved; // notes and attachments: old -> new
     for (const auto& m : moves)
-        if (!m.to.empty() && m.to != m.from && !fs::exists(root / fs::u8path(m.to))) moved[m.from] = m.to;
+        if (!m.to.empty() && m.to != m.from && !taken(root, m.from, m.to)) moved[m.from] = m.to;
     if (moved.empty()) return result;
 
     // Attachments next to a moved note, used only by moved notes, move along.
@@ -577,7 +584,7 @@ ReorgResult undoReorganization(const std::string& vaultRoot, const std::string& 
             result.errors.push_back(to + " is gone; skipped.");
             continue;
         }
-        if (fs::exists(root / fs::u8path(from))) {
+        if (taken(root, to, from)) {
             result.errors.push_back(concat({from, " exists again; left ", to, " where it is."}));
             continue;
         }

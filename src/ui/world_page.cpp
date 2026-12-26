@@ -353,6 +353,7 @@ void DrawWorldPage(ToolContext& ctx) {
         ImGui::EndTabItem();
     }
     static bool showMaps = std::getenv("DND_MAP_EDIT") != nullptr; // screenshots of the Maps tab (#448)
+    showMaps |= TakeWorldMapsRequest();
     if (ui::TabItem(ICON_FA_MAP, "Maps", "maps", iconsOnly, showMaps ? ImGuiTabItemFlags_SetSelected : 0)) {
         showMaps = false;
         DrawWorldMaps(ctx);
