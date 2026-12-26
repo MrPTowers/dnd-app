@@ -1,6 +1,6 @@
 # Plan: links to notes, permanent IDs and the folder layout
 
-Two parts of one epic. No issue numbers yet: the user makes the issues. Steps 1 and 2 are built (see Progress). It starts from
+Two parts of one epic (#535). All steps are built (see Progress). It starts from
 `wip/263-city-maps` and goes before the map epics are released, since `.worldmap` files haven't shipped and their format
 can still change without converting anyone's maps. 1.1.0 (#511) isn't affected.
 

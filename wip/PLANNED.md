@@ -1,8 +1,8 @@
-# Planned features without an issue yet
+# Planned features
 
-The user asked for these. Each starts with rounds of questions, and the user makes the issue.
+The user asked for these. Each starts with rounds of questions.
 
-## World map from continents, and back
+## World map from continents, and back (#536)
 - **Continents to world:** make a world map out of continent maps that exist already.
 - **World to continent:** make a new continent map from a part of the world map.
 
