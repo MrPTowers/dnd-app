@@ -1,6 +1,7 @@
 #include "test_framework.h"
 
 #include "core/help.h"
+#include "core/shortcuts.h"
 #include "core/storage.h"
 
 #include <algorithm>
@@ -63,4 +64,11 @@ TEST(help_search) {
     const auto text = searchHelp("cloudflare token", 5);
     CHECK(!text.empty() && text[0].link == "player-pages#set-up-pages-anywhere" && !text[0].text.empty());
     CHECK(searchHelp("zzzz", 5).empty() && searchHelp(" ", 5).empty());
+}
+
+TEST(the_help_lists_the_default_shortcuts) {
+    const std::string block = "```shortcuts\n" + defaultShortcutText() + "```";
+    const bool same = findHelp("shortcuts")->text.find(block) != std::string::npos;
+    if (!same) std::printf("  docs/help/shortcuts.md should have:\n%s\n", block.c_str());
+    CHECK(same);
 }

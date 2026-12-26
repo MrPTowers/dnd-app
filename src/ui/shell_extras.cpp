@@ -25,19 +25,6 @@ namespace MyApp {
 namespace {
 bool g_openPalette = false;
 bool g_historyOpen = false;
-
-struct Shortcut {
-    const char* keys;
-    const char* action;
-};
-
-// Fixed keys (not rebindable).
-constexpr Shortcut kShortcuts[] = {
-    {"Esc", "Leave fullscreen"},
-    {"Mouse side buttons", "Back / forward"},
-    {"Arrows / WASD", "Route window: pan the map"},
-    {"Enter", "Add the spell / combatant you typed"},
-};
 } // namespace
 
 void OpenCommandPalette() { g_openPalette = true; }
@@ -58,7 +45,7 @@ void DrawShortcutTable() {
         ImGui::Text("%s%s", a.group == "App" || a.group == "Pages" ? "" : (a.group + ": ").c_str(),
                     ShortcutActionLabel(a.id, a.label).c_str());
     }
-    for (const Shortcut& s : kShortcuts) {
+    for (const dnd::FixedKey& s : dnd::fixedKeys()) {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::TextColored(p.accent, "%s", s.keys);

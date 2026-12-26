@@ -330,8 +330,10 @@ void drawPages(SetupState& s) {
             ui::WrapText(p.warning, "The app can't reach them right now. It keeps trying.");
         DrawCloudProgress();
     } else {
-        ui::WrapText(p.textMuted, "The pages work from home too, and while the app is closed. They live in your own "
-                                  "free Cloudflare account. It takes about five minutes, once.");
+        ui::WrapText(
+            p.textMuted,
+            "The pages work from home too, and while the app is closed. They live in your own free Cloudflare account. "
+            "It takes about five minutes, once. Handout pictures and the battle map only show on your network.");
         ImGui::Spacing();
         if (ui::PrimaryButton(ICON_FA_CLOUD_ARROW_UP "  Set it up")) s.guide = 0;
     }

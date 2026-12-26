@@ -37,6 +37,7 @@ The app keeps itself up to date.
 
 ## Guides
 
+- **[Help site](https://mrptowers.github.io/dnd-app/):** every help page, with a search. The app has the same pages: press **F1**.
 - **[DM guide](docs/dm-guide.md):** the vault and campaigns, the party, sessions and scenes, combat, the world,
   music and ambience, player pages and the cloud, TaleSpire, backups.
 - **[Player guide](docs/help/player-guide.md):** for your players: the link, the sheet, rolling, installing the page, the

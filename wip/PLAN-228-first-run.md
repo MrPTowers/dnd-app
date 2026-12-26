@@ -52,6 +52,10 @@ Asked when this started:
   `shared_pages`. `--show setup-cloud:N`.
 - **4, built and tested:** `ui/tour` (8 stops; places say what they are with `TourTarget`), `core/tour` puts the bubble
   beside its target. Offered when the first setup ends; again from Help's list, Settings and Ctrl+K. `--show tour[:N]`.
+- **5, built and tested:** `scripts/make_help_site.py` (stops at a broken link; CI runs it), `.github/workflows/site.yml`
+  (runs on main, started by the release workflow: Pages takes nothing from a tag), the ? beside Aa on the player page and a
+  link on the join page. `shortcuts.md` has the default keys; a test keeps them the same as the app's. The user sets the
+  repository's Settings, Pages, Source to GitHub Actions; the site is there once `site.yml` has run from main.
 - **For step 6, seen in the tour (older):** at 150% the top bar's buttons leave an 820x600 window, and the status bar's
   texts run over each other at 1100x760.
 - **For step 6:** the top bar's buttons run past the edge at 820x600 with 150% zoom (older than this). The pictures in `docs/screenshots` are from 0.56 and need taking again.

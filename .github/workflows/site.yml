@@ -1,0 +1,38 @@
+name: Help site
+
+# Puts the help pages (docs/help, made into HTML by scripts/make_help_site.py) on GitHub Pages (#228). The release
+# workflow starts it with the new version's tag. By hand (Actions, Help site, Run workflow) it takes main, or a tag.
+# Needs once: the repository's Settings, Pages, Source: GitHub Actions.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'The version to publish (e.g. v1.2.0); empty = main'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: help-site
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10 # a stuck runner fails instead of hanging
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - run: python3 scripts/make_help_site.py site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

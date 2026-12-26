@@ -33,6 +33,15 @@ struct ShortcutAction {
 };
 const std::vector<ShortcutAction>& shortcutActions();
 
+struct FixedKey {
+    const char* keys;
+    const char* action;
+};
+const std::vector<FixedKey>& fixedKeys(); // can't be changed
+// All of them with their default keys, a line each: what docs/help/shortcuts.md shows where the app isn't there to
+// draw the live table (the help site, GitHub).
+std::string defaultShortcutText();
+
 // Saved overrides: id -> chord text ("none" = unbound on purpose).
 std::map<std::string, std::string> parseShortcutOverrides(const std::string& text);
 std::string serializeShortcutOverrides(const std::map<std::string, std::string>& overrides);

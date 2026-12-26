@@ -98,6 +98,34 @@ const std::vector<ShortcutAction>& shortcutActions() {
     return actions;
 }
 
+const std::vector<FixedKey>& fixedKeys() {
+    static const std::vector<FixedKey> keys = {
+        {"Esc", "Leave fullscreen"},
+        {"Mouse side buttons", "Back / forward"},
+        {"Arrows / WASD", "Route window: pan the map"},
+        {"Enter", "Add the spell / combatant you typed"},
+    };
+    return keys;
+}
+
+std::string defaultShortcutText() {
+    std::string out;
+    const auto line = [&](std::string keys, const std::string& what) {
+        keys.resize(std::max<std::size_t>(keys.size() + 2, 20), ' ');
+        out += keys + what + '\n';
+    };
+    for (const ShortcutAction& a : shortcutActions()) {
+        if (a.defaults.empty()) continue;
+        if (a.group == "Pages") { // one line for all of them
+            if (a.id == "page1") line("Ctrl+1 to Ctrl+9", "The first nine pages in the sidebar");
+            continue;
+        }
+        line(chordLabel(parseChord(a.defaults)), (a.group == "App" ? "" : a.group + ": ") + a.label);
+    }
+    for (const FixedKey& k : fixedKeys()) line(k.keys, k.action);
+    return out;
+}
+
 std::map<std::string, std::string> parseShortcutOverrides(const std::string& text) {
     std::map<std::string, std::string> out;
     std::string entry;
