@@ -36,6 +36,7 @@ Canvas Piece::draw() {
             p[2] = static_cast<std::uint8_t>(std::clamp(c.b + 0.5f, 0.0f, 255.0f));
         }
     drawMarks(out);
+    paths_.draw(out, [this](float x, float y) { return shoreAt(x, y); });
     return out;
 }
 
@@ -292,10 +293,34 @@ void Piece::weightsAt(float x, float y, Weights& out, Weights& plain, bool sea) 
     for (const int g : here) out[static_cast<std::size_t>(g)] /= sum;
 }
 
+float Piece::shoreAt(float x, float y) const {
+    return coastAt(x, y) +
+           (noise(m_.seed + 95, x / 6, y / 6) - 0.5f) * 5 * static_cast<float>(std::min(1.0, m_.rough * 2));
+}
+
 Rgb Piece::pixel(float x, float y) const {
     const bool ink = m_.look == PaintLook::Ink;
-    const float shore = coastAt(x, y) + (noise(m_.seed + 95, x / 6, y / 6) - 0.5f) * 5 *
-                                            static_cast<float>(std::min(1.0, m_.rough * 2));
+    const float shore = shoreAt(x, y);
+    if (const PathArt::Water& w = paths_.waterAt(x, y); w.in > -16 && shore > -14) {
+        // The river and the sea are one water: where they meet, their edges run into each other and the river's banks
+        // open toward the sea.
+        const float close = std::max(0.0f, 12 - std::abs(shore + w.in));
+        const float edge = std::min(shore, -w.in) - close * close / 48;
+        Rgb out;
+        if (edge < 1) {
+            const float k = ramp(0, 46, shore);
+            out = k < 1 ? sea(x, y, std::min(edge, 0.0f)) : Rgb{};
+            if (k > 0) out = mix(out, paths_.river(x, y, w), k);
+        }
+        if (edge > -1) {
+            Rgb ground = land(x, y, shore);
+            if (!ink) ground = mix(ground, rgb(0x55703a), (1 - ramp(1, 9, edge)) * 0.4f); // green along it
+            out = edge < 1 ? mix(out, ground, std::clamp(edge + 0.5f, 0.0f, 1.0f)) : ground;
+        }
+        const float line = std::min(ink ? 1.5f : 1.1f, 0.5f + w.half * 0.25f);
+        const float dark = std::clamp(line + 0.5f - std::abs(edge), 0.0f, 1.0f);
+        return mix(out, ink ? rgb(kInk) : rgb(0x2f4038), dark * (ink ? 0.92f : 0.65f));
+    }
     Rgb out;
     if (shore < 1) out = sea(x, y, shore);
     if (shore > -1) {
@@ -457,6 +482,10 @@ void Piece::drawMarks(Canvas& out) const {
                 if (x < 0 || y < 0 || x >= static_cast<float>(m_.width) || y >= static_cast<float>(m_.height)) continue;
                 const float room = art ? art->room : wide ? 22.0f : gap > 24 ? 14.0f : 9.0f;
                 if ((onSea ? -coastAt(x, y) : coastAt(x, y)) < room) continue;
+                const bool large = ground == Ground::Rock || ground == Ground::Hills || ground == Ground::Volcanic ||
+                                   ground == Ground::SnowyMountains || ground == Ground::Badlands;
+                if (!onSea && paths_.any() && paths_.blocks(x, y, large ? 13.0f : 3.0f, large ? 30.0f : 20.0f))
+                    continue;
                 Weights w;
                 Weights plain;
                 weightsAt(x, y, w, plain, onSea);
