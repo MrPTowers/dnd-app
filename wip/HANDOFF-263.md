@@ -32,7 +32,7 @@ Branch `wip/263-city-maps`, on top of `wip/528-new-world`. Released after it.
 - **Harbor and walls approved** ("They're right"): `stamp_city_harbor.cpp`, 9 kinds, 21 drawings. What stands at
   the water has it at its front; bridges and canals run from back to front. Canal pieces join: each fills a square of 44
   units and its ends are cut off there (`Finish::square`), so the tools should let them snap together.
-- **Open spaces is drawn** (`stamp_city_open.cpp`), waiting for the user's word: 9 kinds, 21 drawings. No horses or riders:
+- **Open spaces approved** ("They're right"): `stamp_city_open.cpp`, 9 kinds, 21 drawings. No horses or riders:
   creatures are left for later.
 - Next: the tools and their layout, starting with questions about them.
 - Thin posts and rails drown in their own ink: use boards and solid shapes.
