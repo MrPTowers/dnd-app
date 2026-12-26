@@ -341,6 +341,7 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
             turned.heat_ = [heat = heat_, c, q](V a) { return heat({a.x * c + a.y * q, a.y * c - a.x * q, a.z}); };
         Finish straight = f;
         straight.turn = 0;
+        straight.squareTurn = f.turn;
         return turned.draw(scale, straight);
     }
     const Seen seen{f.above};
@@ -734,6 +735,17 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
                 const float a = std::min(0.75f, s * 0.6f * f.ground) * (1 - p[3]);
                 const C c = f.parchment ? rgb(0x5a3a22) : rgb(0x17110c);
                 p[0] += c.r * a, p[1] += c.g * a, p[2] += c.b * a, p[3] += a;
+            }
+    }
+
+    if (f.square > 0) {
+        const float c = std::cos(f.squareTurn), q = std::sin(f.squareTurn);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const float sx = static_cast<float>(x) / k + x0, sy = static_cast<float>(y) / k + y0, up = sy / kSinUp;
+                const V a = f.above ? V{sx, sy, 0} : V{(sx + up) * kTurn, (up - sx) * kTurn, 0};
+                if (std::max(std::fabs(a.x * c + a.y * q), std::fabs(a.y * c - a.x * q)) <= f.square) continue;
+                std::fill_n(rgba.begin() + (static_cast<std::ptrdiff_t>(y) * w + x) * 4, 4, 0.0f);
             }
     }
 

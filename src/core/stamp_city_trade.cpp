@@ -310,24 +310,7 @@ void cityMill(Model& m, std::uint32_t color, int variant) {
         m.at({0, 0, 0});
         m.part();
         const float x = 10.6f, z = 5.2f, r = 8.4f;
-        const Paint wood{Stuff::Wood, 0xa57f55};
-        // The wheel is one part, a rim with boards across it, so ink goes around it and not through it.
-        for (int i = 0; i < 20; ++i) {
-            const auto spot = [&](int k, float at, float out) {
-                const float a = kPi / 10 * static_cast<float>(k);
-                return V{x + at, r * out * std::cos(a), z + r * out * std::sin(a)};
-            };
-            for (const float at : {0.0f, 4.2f})
-                m.face({spot(i, at, 0.72f), spot(i + 1, at, 0.72f), spot(i + 1, at, 1), spot(i, at, 1)}, wood);
-            m.face({spot(i, 0, 1), spot(i + 1, 0, 1), spot(i + 1, 4.2f, 1), spot(i, 4.2f, 1)}, wood);
-            m.face({spot(i, 0, 0.72f), spot(i + 1, 0, 0.72f), spot(i + 1, 4.2f, 0.72f), spot(i, 4.2f, 0.72f)}, wood);
-            if (i % 2 == 0) m.ink({spot(i, 0, 1.02f), spot(i, 4.2f, 1.02f)}, 0.5f, 0);
-        }
-        for (int i = 0; i < 3; ++i) {
-            const float a = kPi / 3 * static_cast<float>(i) + 0.3f, c = r * 0.75f * std::cos(a),
-                        q = r * 0.75f * std::sin(a);
-            m.tube({{x + 4, -c, z - q}, {x + 4, c, z + q}}, {0.7f}, wood);
-        }
+        wheel(m, x, z, r, 4.2f, 3, 0.3f);
         m.part();
         m.tube({{x - 3, 0, z}, {x + 5, 0, z}}, {0.9f}, kWood);
         return;
