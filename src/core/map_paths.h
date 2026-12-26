@@ -103,6 +103,11 @@ struct NearPath {
     std::size_t after = 0; // the point before it, for adding one
 };
 NearPath nearPath(const MapPoints& points, bool closed, double x, double y);
+NearPath nearPath(const MapPath& p, double x, double y); // on its line; a square's edge
+// How far a place is from a path's side; 0 or less on it, and anywhere in a square.
+double besidePath(const MapPath& p, double x, double y);
+// How wide a street, a canal or a wall is on a city map where 1.5 feet are `townUnit` pixels (#263).
+double townWidth(PathKind kind, double townUnit);
 bool insideRegion(const MapPoints& points, double x, double y);
 std::pair<double, double> regionMiddle(const MapPoints& points); // the place farthest from its edge
 

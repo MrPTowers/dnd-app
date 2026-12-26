@@ -253,6 +253,16 @@ bool openMap(State& s, const std::string& rel) {
     e.map = std::move(*map);
     e.map.name = fs::u8path(rel).stem().u8string();
     e.stamp = dnd::fileStamp(absolute(rel));
+    if (const double unit = e.map.paint.townUnit; unit != s.pathsOf) { // its streets are as wide as its scale says
+        s.pathsOf = unit;
+        for (std::size_t i = 0; i < s.nextPaths.size(); ++i) {
+            const auto kind = static_cast<dnd::PathKind>(i);
+            dnd::MapPath& p = s.nextPaths[i] = dnd::newPath(kind);
+            if (unit > 0) p.width = p.widthEnd = dnd::townWidth(kind, unit);
+        }
+    }
+    if (!isCity(s) && s.tool == Tool::Streets) s.tool = Tool::Paths;
+    s.lineKind = -1;
     startPicture(e);
     return true;
 }

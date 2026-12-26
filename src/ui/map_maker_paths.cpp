@@ -20,27 +20,29 @@ constexpr float kReach = 11, kSnap = 16; // in screen pixels
 constexpr ImU32 kDark = IM_COL32(0, 0, 0, 170), kLight = IM_COL32(255, 255, 255, 255);
 
 float apart(const ImVec2& a, const ImVec2& b) { return std::hypot(a.x - b.x, a.y - b.y); }
-bool isRoad(dnd::PathKind k) {
-    return k == dnd::PathKind::MainRoad || k == dnd::PathKind::DirtRoad || k == dnd::PathKind::Trail;
-}
+bool isWater(dnd::PathKind k) { return k == dnd::PathKind::River || k == dnd::PathKind::Canal; }
 
-// Where the end of a river or a road goes: onto another one that's near, or a river's into the sea.
+// Where the end of a river or a road goes: onto another one that's near, or a river's into the sea. On a city map a
+// street goes to the middle of the one it runs into, or to the edge of a square.
 struct End {
     double x, y;
     bool joined = false;
 };
 End joinEnd(const State& s, const View& v, dnd::PathKind kind, int self, double x, double y) {
-    const bool river = kind == dnd::PathKind::River;
-    if (ImGui::GetIO().KeyAlt || (!river && !isRoad(kind))) return {x, y};
+    const bool river = isWater(kind);
+    if (ImGui::GetIO().KeyAlt || (!river && !dnd::isWay(kind))) return {x, y};
     const dnd::WorldPaint& m = s.ed.map.paint;
     const double reach = static_cast<double>(kSnap / v.k);
     End out{x, y};
     double least = reach;
     for (std::size_t i = 0; i < m.paths.size(); ++i) {
         const dnd::MapPath& p = m.paths[i];
-        if (static_cast<int>(i) == self || (river ? p.kind != dnd::PathKind::River : !isRoad(p.kind))) continue;
-        if (const dnd::NearPath at = dnd::nearPath(p.points, false, x, y); at.dist < least) {
-            least = at.dist;
+        const bool square = dnd::isSquare(p.kind);
+        if (static_cast<int>(i) == self || (river ? !isWater(p.kind) : !square && !dnd::isWay(p.kind))) continue;
+        if (square && dnd::besidePath(p, x, y) <= 0) continue; // it's on it already
+        const dnd::NearPath at = dnd::nearPath(p, x, y);
+        if (const double off = at.dist - (isCity(s) && !square ? p.width / 2 : 0); off < least) {
+            least = off;
             out = {at.x, at.y, true};
         }
     }
@@ -74,10 +76,11 @@ void clearDraft(Editor& e) {
 
 void finishDraft(State& s) {
     Editor& e = s.ed;
-    const bool region = s.lineKind == dnd::kPathKinds;
+    const bool region = s.lineKind == dnd::kPathKinds,
+               square = !region && dnd::isSquare(static_cast<dnd::PathKind>(s.lineKind));
     dnd::MapPoints points = std::exchange(e.draft, {});
     clearDraft(e);
-    if (points.size() < (region ? 3u : 2u)) return;
+    if (points.size() < (region || square ? 3u : 2u)) return;
     dnd::WorldPaint& m = e.map.paint;
     beginChange(e);
     if (region) {
@@ -105,7 +108,8 @@ void drawNew(State& s, const View& v, bool hovered, bool pressed, bool down) {
     const ImGuiIO& io = ImGui::GetIO();
     const bool region = s.lineKind == dnd::kPathKinds;
     const auto kind = region ? dnd::PathKind::DashedBorder : static_cast<dnd::PathKind>(s.lineKind);
-    const bool closes = region || kind == dnd::PathKind::Wall;
+    const bool square = dnd::isSquare(kind), around = region || square; // closed, without its first point again
+    const bool closes = around || kind == dnd::PathKind::Wall;
     const auto [x, y, joined] = joinEnd(s, v, kind, -1, v.x(io.MousePos.x), v.y(io.MousePos.y));
     const auto atStart = [&] {
         return closes && e.draft.size() >= 3 &&
@@ -118,7 +122,7 @@ void drawNew(State& s, const View& v, bool hovered, bool pressed, bool down) {
             return;
         }
         if (atStart()) {
-            if (!region) e.draft.push_back(e.draft.front());
+            if (!around) e.draft.push_back(e.draft.front());
             finishDraft(s);
             return;
         }
@@ -141,8 +145,8 @@ void drawNew(State& s, const View& v, bool hovered, bool pressed, bool down) {
             e.draft.insert(e.draft.end(), few.begin() + 1, few.end());
             e.draft.back() = {x, y};
             const bool round = atStart();
-            if (round && region) e.draft.pop_back();
-            if (round && !region) e.draft.back() = e.draft.front();
+            if (round && around) e.draft.pop_back();
+            if (round && !around) e.draft.back() = e.draft.front();
             if (round || e.draftSteps.back() == 0) { // all in one go
                 finishDraft(s);
                 return;
@@ -160,9 +164,13 @@ void drawNew(State& s, const View& v, bool hovered, bool pressed, bool down) {
     else if (hovered && !shown.empty())
         shown.push_back(atStart() ? e.draft.front() : std::pair(x, y));
     if (shown.size() > 1) {
-        const auto line = dnd::pathCurve(shown);
+        std::vector<dnd::PathSpot> line;
+        if (square)
+            for (const auto& p : shown) line.push_back({static_cast<float>(p.first), static_cast<float>(p.second), 0});
+        else
+            line = dnd::pathCurve(shown);
         const float wide =
-            region ? 2
+            around ? 2
                    : std::max(2.0f, static_cast<float>(s.nextPaths[static_cast<std::size_t>(s.lineKind)].width) * v.k);
         polyline(v, line, kDark, wide + 2);
         polyline(v, line, kLight, wide);
@@ -192,7 +200,7 @@ bool chooseUnder(State& s, double x, double y, double slack) {
     double least = 1e9;
     for (std::size_t i = 0; i < m.paths.size(); ++i) {
         const dnd::MapPath& p = m.paths[i];
-        const double d = dnd::nearPath(p.points, false, x, y).dist - std::max(p.width, p.widthEnd) / 2;
+        const double d = dnd::besidePath(p, x, y);
         if (d < slack && d < least) least = d, line = static_cast<int>(i);
     }
     if (line < 0) {
@@ -272,7 +280,7 @@ void dragLine(State& s, const View& v, double x, double y) {
     const std::pair<double, double> was = points[i];
     double px = x + e.offX, py = y + e.offY;
     const bool end = e.line >= 0 && (i == 0 || i + 1 == points.size());
-    if (end) {
+    if (end && !dnd::isSquare(m.paths[static_cast<std::size_t>(e.line)].kind)) {
         const bool ring = e.ringFrom;
         const End to =
             ring ? End{px, py} : joinEnd(s, v, m.paths[static_cast<std::size_t>(e.line)].kind, e.line, px, py);
@@ -318,12 +326,14 @@ void linesWithMouse(State& s, const View& v, bool hovered, bool pressed, bool do
     std::vector<std::pair<std::size_t, ImVec2>> mids; // where a point can be added: after which one
     if (points) {
         if (e.point >= static_cast<int>(points->size())) e.point = -1;
-        const auto line = dnd::pathCurve(*points, region);
+        const bool around = region || dnd::isSquare(m.paths[static_cast<std::size_t>(e.line)].kind);
+        const auto line =
+            region ? dnd::pathCurve(*points, true) : dnd::pathLine(m.paths[static_cast<std::size_t>(e.line)]);
         polyline(v, line, kDark, 4);
         polyline(v, line, ImGui::GetColorU32(palette().accent), 2);
         std::size_t next = 1, from = 0;
         const std::size_t n = points->size();
-        for (std::size_t i = 1; i < line.size() && next <= (region ? n : n - 1); ++i) {
+        for (std::size_t i = 1; i < line.size() && next <= (around ? n : n - 1); ++i) {
             const auto& p = (*points)[next % n];
             if (std::hypot(p.first - static_cast<double>(line[i].x), p.second - static_cast<double>(line[i].y)) > 0.02)
                 continue;
@@ -404,11 +414,15 @@ void linesWithMouse(State& s, const View& v, bool hovered, bool pressed, bool do
             e.point = static_cast<int>(mid.first) + 1;
             e.gate = -1;
         } else {
-            const double wide = e.line >= 0 ? std::max(m.paths[static_cast<std::size_t>(e.line)].width,
-                                                       m.paths[static_cast<std::size_t>(e.line)].widthEnd) /
-                                                  2
-                                            : 0;
-            if (points && dnd::nearPath(*points, region, x, y).dist < wide + slack)
+            const double off = e.line >= 0 ? dnd::besidePath(m.paths[static_cast<std::size_t>(e.line)], x, y)
+                               : points    ? dnd::nearPath(*points, region, x, y).dist
+                                           : 1e9;
+            // A street that lies on the selected square is what's meant.
+            const bool onSquare = e.line >= 0 && dnd::isSquare(m.paths[static_cast<std::size_t>(e.line)].kind) &&
+                                  std::any_of(m.paths.begin(), m.paths.end(), [&](const dnd::MapPath& p) {
+                                      return !dnd::isSquare(p.kind) && dnd::besidePath(p, x, y) < 0;
+                                  });
+            if (points && off < slack && !onSquare)
                 grab(Grab::All, x, y);
             else
                 chooseUnder(s, x, y, slack);
@@ -477,7 +491,8 @@ void deleteLine(State& s, bool whole) {
     endChange(e);
     beginChange(e);
     dnd::WorldPaint& m = e.map.paint;
-    const std::size_t least = e.region >= 0 ? 3 : 2;
+    const bool square = e.line >= 0 && dnd::isSquare(m.paths[static_cast<std::size_t>(e.line)].kind);
+    const std::size_t least = e.region >= 0 || square ? 3 : 2;
     if (!whole && e.gate >= 0 && e.line >= 0) {
         auto& gates = m.paths[static_cast<std::size_t>(e.line)].gates;
         if (e.gate < static_cast<int>(gates.size())) gates.erase(gates.begin() + e.gate);

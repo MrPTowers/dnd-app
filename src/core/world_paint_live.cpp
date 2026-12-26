@@ -112,6 +112,8 @@ void LivePaint::restyle(const WorldPaint& map) {
     style.coast = map.coast;
     style.rough = map.rough;
     style.blend = map.blend;
+    style.townUnit = map.townUnit;
+    style.above = map.above;
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         style_ = std::move(style);
@@ -169,6 +171,8 @@ void LivePaint::run() {
             map_.coast = style->coast;
             map_.rough = style->rough;
             map_.blend = style->blend;
+            map_.townUnit = style->townUnit;
+            map_.above = style->above;
         }
         Tile t;
         t.rect = {tile % cols_ * kTile, tile / cols_ * kTile, kTile, kTile};

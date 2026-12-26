@@ -261,3 +261,21 @@ TEST(a_piece_of_a_city_map_matches_the_whole) {
         }
     }
 }
+
+TEST(a_square_is_chosen_anywhere_in_it_and_streets_by_their_side) {
+    MapPath p = newPath(PathKind::FlagstoneSquare);
+    p.points = {{0, 0}, {100, 0}, {100, 80}, {0, 80}};
+    CHECK(besidePath(p, 50, 40) <= 0 && std::abs(besidePath(p, 50, 95) - 15) < 0.01);
+    const NearPath edge = nearPath(p, 97, 40);
+    CHECK(std::abs(edge.x - 100) < 0.01 && std::abs(edge.dist - 3) < 0.01);
+    MapPath s = newPath(PathKind::Alley);
+    s.width = s.widthEnd = 20;
+    s.points = {{0, 0}, {100, 0}};
+    CHECK(std::abs(besidePath(s, 50, 25) - 15) < 0.01 && besidePath(s, 50, 5) < 0);
+}
+
+TEST(streets_are_as_wide_as_the_city_map_needs) {
+    CHECK(std::abs(townWidth(PathKind::PavedStreet, 3) - 44) < 0.01); // 22 ft
+    CHECK(townWidth(PathKind::Alley, 3) < townWidth(PathKind::DirtStreet, 3));
+    CHECK(townWidth(PathKind::River, 12) == kWidestPath);
+}

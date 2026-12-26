@@ -20,23 +20,31 @@ namespace {
 using Kind = dnd::PathKind;
 
 // Small pictures of every kind and of a region, beside each other in one texture.
-constexpr int kTiles = dnd::kWorldPathKinds + 1, kTileW = 120, kTileH = 72;
+constexpr int kTiles = dnd::kPathKinds + 1, kTileW = 120, kTileH = 72;
 
 const Texture& tilePictures(State& s) {
     const dnd::PaintLook look = s.ed.map.paint.look;
-    Texture& t = s.pathSamples[look == dnd::PaintLook::Ink ? 1 : 0];
-    if (t.valid()) return t;
-    t = CreateDrawnTexture(kTileW * kTiles, kTileH, 1);
+    const bool city = isCity(s), above = s.ed.map.paint.above;
+    const int which = look == dnd::PaintLook::Ink ? 1 : 0, of = city ? 1 + above : 0;
+    Texture& t = s.pathSamples[which];
+    if (t.valid() && s.pathSamplesOf[which] == of) return t;
+    s.pathSamplesOf[which] = of;
+    if (!t.valid()) t = CreateDrawnTexture(kTileW * kTiles, kTileH, 1);
     constexpr int kAround = 80; // so that no edge shows
     for (int i = 0; i < kTiles; ++i) {
         dnd::WorldPaint m = dnd::newWorldPaint(kTileW + 2 * kAround, kTileH + 2 * kAround, 7);
         m.look = look;
+        m.above = above;
+        if (city) m.townUnit = 2;
         if (i != static_cast<int>(Kind::SeaRoute)) m.land.assign(m.land.size(), 255);
         const double x = kAround, y = kAround;
-        if (i < dnd::kWorldPathKinds) {
+        if (i < dnd::kPathKinds) {
             dnd::MapPath p = dnd::newPath(static_cast<Kind>(i));
             p.points = {{x - 30, y + 60}, {x + 36, y + 26}, {x + 80, y + 48}, {x + 150, y + 14}};
             if (p.kind == Kind::Wall) p.points = {{x + 12, y + 50}, {x + 60, y + 34}, {x + 108, y + 52}};
+            if (dnd::isSquare(p.kind))
+                p.points = {{x + 14, y + 12}, {x + 104, y + 8}, {x + 108, y + 60}, {x + 18, y + 64}};
+            if (city) p.width = p.widthEnd = std::min(30.0, dnd::townWidth(p.kind, 2));
             m.paths.push_back(p);
         } else {
             dnd::MapRegion g;
@@ -50,30 +58,53 @@ const Texture& tilePictures(State& s) {
     return t;
 }
 
-const char* tileName(int i) { return i < dnd::kWorldPathKinds ? dnd::pathKind(static_cast<Kind>(i)).name : "Region"; }
+const char* tileName(const State& s, int kind) {
+    if (kind < dnd::kPathKinds) return dnd::pathKind(static_cast<Kind>(kind)).name;
+    return isCity(s) ? "District" : "Region";
+}
+
+// What the open tool draws: city maps have their streets apart from the rest.
+std::vector<int> kindsOf(const State& s) {
+    std::vector<int> out;
+    const auto add = [&](std::initializer_list<Kind> kinds) {
+        for (const Kind k : kinds) out.push_back(static_cast<int>(k));
+    };
+    if (s.tool == Tool::Streets) {
+        add({Kind::PavedStreet, Kind::DirtStreet, Kind::Alley, Kind::CobbleSquare, Kind::FlagstoneSquare, Kind::Canal});
+        return out;
+    }
+    if (isCity(s))
+        add({Kind::River, Kind::Wall, Kind::Trail, Kind::DashedBorder, Kind::DottedBorder});
+    else
+        for (int i = 0; i < dnd::kWorldPathKinds; ++i) out.push_back(i);
+    out.push_back(dnd::kPathKinds);
+    return out;
+}
 
 void drawKinds(State& s) {
     const Palette& p = palette();
     const Texture& pictures = tilePictures(s);
     const float gap = Px(ds::kSpace2), w = std::floor((ImGui::GetContentRegionAvail().x - 2 * gap) / 3),
                 h = std::floor(w * kTileH / kTileW), line = ImGui::GetFontSize() * ds::kTextCaption;
-    for (int i = 0; i < kTiles; ++i) {
-        const int kind = i < dnd::kWorldPathKinds ? i : dnd::kPathKinds;
-        if (i % 3) ImGui::SameLine(0, gap);
-        ImGui::PushID(i);
+    const std::vector<int> kinds = kindsOf(s);
+    for (std::size_t n = 0; n < kinds.size(); ++n) {
+        const int kind = kinds[n];
+        if (n % 3) ImGui::SameLine(0, gap);
+        ImGui::PushID(kind);
         const ImVec2 at = ImGui::GetCursorScreenPos(), end(at.x + w, at.y + h);
         const bool clicked = ImGui::InvisibleButton("##kind", ImVec2(w, h + line * 2 + 2));
         const bool over = ImGui::IsItemHovered() || ImGui::IsItemFocused(), on = s.lineKind == kind;
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddImageRounded(ImTextureRef(pictures.id), at, end, ImVec2(static_cast<float>(i) / kTiles, 0),
-                            ImVec2(static_cast<float>(i + 1) / kTiles, 1), IM_COL32_WHITE, Px(ds::kRadiusSm));
+        dl->AddImageRounded(ImTextureRef(pictures.id), at, end, ImVec2(static_cast<float>(kind) / kTiles, 0),
+                            ImVec2(static_cast<float>(kind + 1) / kTiles, 1), IM_COL32_WHITE, Px(ds::kRadiusSm));
         if (on || over)
             dl->AddRect(at, end, ImGui::GetColorU32(on ? p.accent : p.borderStrong), Px(ds::kRadiusSm), 0,
                         on ? 3.0f : 1.5f);
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * ds::kTextCaption);
         // On two lines when one is too short.
-        std::string rest = tileName(i), first;
-        if (const auto space = rest.find(' '); space != std::string::npos && ImGui::CalcTextSize(tileName(i)).x > w) {
+        std::string rest = tileName(s, kind), first;
+        if (const auto space = rest.find(' ');
+            space != std::string::npos && ImGui::CalcTextSize(tileName(s, kind)).x > w) {
             first = rest.substr(0, space);
             rest.erase(0, space + 1);
         }
@@ -87,7 +118,7 @@ void drawKinds(State& s) {
             y += line;
         }
         ImGui::PopFont();
-        if (cut) ui::Tooltip(tileName(i));
+        if (cut) ui::Tooltip(tileName(s, kind));
         if (clicked) {
             letGoDraft(s.ed);
             chooseLine(s, -1);
@@ -105,7 +136,21 @@ void change(Editor& e, const Set& set) {
     if (!within) endChange(e);
 }
 
-void widthSlider(Editor& e, const char* label, const char* id, double& width) {
+void widthSlider(State& s, const char* label, const char* id, double& width) {
+    Editor& e = s.ed;
+    if (isCity(s)) { // in the map's own feet or meters
+        const double per = e.map.scale.unitsPerPixel;
+        asOneStep(e, [&] {
+            auto shown = static_cast<float>(width * per);
+            if (slider(label, id, &shown, static_cast<float>(dnd::kThinnestPath * per),
+                       static_cast<float>(dnd::kWidestPath * per), ("%.1f " + e.map.scale.unit).c_str(),
+                       ImGuiSliderFlags_Logarithmic)) {
+                beginChange(e);
+                width = std::clamp(static_cast<double>(shown) / per, dnd::kThinnestPath, dnd::kWidestPath);
+            }
+        });
+        return;
+    }
     asOneStep(e, [&] {
         auto shown = static_cast<float>(width);
         if (slider(label, id, &shown, static_cast<float>(dnd::kThinnestPath), static_cast<float>(dnd::kWidestPath),
@@ -121,10 +166,15 @@ void drawPath(State& s) {
     dnd::MapPath& p = e.map.paint.paths[static_cast<std::size_t>(e.line)];
     ImGui::PushID(e.line);
     // One kind can become another that's like it.
-    const std::vector<Kind> like = p.kind <= Kind::Trail && p.kind != Kind::River
+    const std::vector<Kind> like = isCity(s) && p.kind == Kind::Trail ? std::vector<Kind>{p.kind}
+                                   : p.kind <= Kind::Trail && p.kind != Kind::River
                                        ? std::vector<Kind>{Kind::MainRoad, Kind::DirtRoad, Kind::Trail}
                                    : p.kind == Kind::DashedBorder || p.kind == Kind::DottedBorder
                                        ? std::vector<Kind>{Kind::DashedBorder, Kind::DottedBorder}
+                                   : p.kind == Kind::PavedStreet || p.kind == Kind::DirtStreet || p.kind == Kind::Alley
+                                       ? std::vector<Kind>{Kind::PavedStreet, Kind::DirtStreet, Kind::Alley}
+                                   : dnd::isSquare(p.kind)
+                                       ? std::vector<Kind>{Kind::CobbleSquare, Kind::FlagstoneSquare}
                                        : std::vector<Kind>{p.kind};
     if (like.size() > 1) {
         ImGui::SetNextItemWidth(-FLT_MIN);
@@ -132,23 +182,25 @@ void drawPath(State& s) {
             for (const Kind k : like)
                 if (ui::Selectable(dnd::pathKind(k).name, k == p.kind))
                     change(e, [&] {
-                        const double by = p.width / dnd::pathKind(p.kind).width;
+                        const auto usual = [&](Kind of) {
+                            return isCity(s) ? dnd::townWidth(of, e.map.paint.townUnit) : dnd::pathKind(of).width;
+                        };
+                        const double by = p.width / usual(p.kind);
                         p.kind = k;
-                        p.width = p.widthEnd =
-                            std::clamp(dnd::pathKind(k).width * by, dnd::kThinnestPath, dnd::kWidestPath);
+                        p.width = p.widthEnd = std::clamp(usual(k) * by, dnd::kThinnestPath, dnd::kWidestPath);
                     });
             ImGui::EndCombo();
         }
     } else
         ImGui::TextUnformatted(dnd::pathKind(p.kind).name);
     if (p.kind == Kind::River) {
-        widthSlider(e, "Width at its source", "##width", p.width);
-        widthSlider(e, "Width at its mouth", "##widthend", p.widthEnd);
+        widthSlider(s, "Width at its source", "##width", p.width);
+        widthSlider(s, "Width at its mouth", "##widthend", p.widthEnd);
         if (ui::Button(ICON_FA_RIGHT_LEFT "  Turn it around"))
             change(e, [&] { std::reverse(p.points.begin(), p.points.end()); });
         ui::Tooltip("Makes the other end the mouth");
-    } else {
-        widthSlider(e, "Width", "##width", p.width);
+    } else if (!dnd::isSquare(p.kind)) {
+        widthSlider(s, "Width", "##width", p.width);
         p.widthEnd = p.width;
     }
     const bool colored = p.kind == Kind::DashedBorder || p.kind == Kind::DottedBorder || p.kind == Kind::SeaRoute;
@@ -158,8 +210,9 @@ void drawPath(State& s) {
     if (p.kind == Kind::Wall) {
         if (ui::Button(ICON_FA_DUNGEON "  Add a gate")) s.addGate = !s.addGate;
         ui::Tooltip("A gate where you like, without a road");
-        ui::WrapText(palette().textMuted, s.addGate ? "Click on the wall where the gate goes."
-                                                    : "Roads get a gate by themselves where they go through.");
+        ui::WrapText(palette().textMuted, s.addGate   ? "Click on the wall where the gate goes."
+                                          : isCity(s) ? "Streets get a gate by themselves where they go through."
+                                                      : "Roads get a gate by themselves where they go through.");
     }
     // The next one drawn is like the last one changed.
     dnd::MapPath& next = s.nextPaths[static_cast<std::size_t>(p.kind)];
@@ -218,7 +271,7 @@ void drawRegion(State& s) {
     ImGui::BeginDisabled(dnd::trim(g.name).empty());
     const bool name = ui::Button(ICON_FA_FONT "  Write it on the map");
     ImGui::EndDisabled();
-    ui::Tooltip("Adds a label with its name in the middle of the region");
+    ui::Tooltip("Adds a label with its name in the middle of it");
     if (std::uint32_t color = g.color; colorChoice(s, "##color", color, dnd::MapRegion{}.color))
         change(e, [&] { g.color = color; });
     asOneStep(e, [&] {
@@ -243,7 +296,7 @@ void drawRegion(State& s) {
     ui::SectionLabel("Its note");
     std::string note = g.note;
     if (noteChoice(s, "##note", note)) change(e, [&] { g.note = note; });
-    ui::Tooltip("A region with a name and a note becomes a place on the map when you publish it");
+    ui::Tooltip("With a name and a note it becomes a place on the map when you publish it");
     s.nextRegion.strength = g.strength, s.nextRegion.reach = g.reach, s.nextRegion.onLand = g.onLand;
 
     ImGui::Spacing();
@@ -290,33 +343,50 @@ void drawPathPanel(State& s) {
     Editor& e = s.ed;
     if (e.line >= static_cast<int>(e.map.paint.paths.size())) e.line = -1;
     if (e.region >= static_cast<int>(e.map.paint.regions.size())) e.region = -1;
-    ui::SectionLabel("Draw a path or a region");
+    ui::SectionLabel(s.tool == Tool::Streets ? "Draw streets and squares"
+                     : isCity(s)             ? "Draw a path or a district"
+                                             : "Draw a path or a region");
     drawKinds(s);
     const Palette& p = palette();
     if (s.lineKind >= 0) {
         const bool region = s.lineKind == dnd::kPathKinds;
-        const auto kind = static_cast<Kind>(s.lineKind);
+        const auto kind = region ? Kind::DashedBorder : static_cast<Kind>(s.lineKind);
         ui::WrapText(p.textMuted,
-                     region
+                     region || dnd::isSquare(kind)
                          ? "Click point by point around it, or hold the button and draw. It's done when you come back "
                            "to the start, or press Enter."
                      : kind == Kind::River
                          ? "Click point by point from its source to its mouth, or hold the button and draw. A double "
                            "click or Enter ends it."
                          : "Click point by point, or hold the button and draw. A double click or Enter ends it.");
-        if (kind == Kind::River && !region)
+        if (kind == Kind::River)
             ui::WrapText(p.textMuted, "Its ends join a coast or a river that's near. Hold Alt to stop that.");
-        else if (kind == Kind::Wall && !region)
+        else if (kind == Kind::Wall)
             ui::WrapText(p.textMuted, "Click the first point again to close it around a town.");
+        else if (kind == Kind::Canal)
+            ui::WrapText(p.textMuted,
+                         "Its ends join water that's near. Streets that cross it get a bridge. Hold Alt to "
+                         "stop the joining.");
+        else if (isCity(s) && dnd::isWay(kind))
+            ui::WrapText(p.textMuted, "Its ends join streets and squares that are near. Hold Alt to stop that.");
+        else if (dnd::isSquare(kind))
+            ui::WrapText(p.textMuted, "Its corners stay sharp, and streets that touch it open into it.");
         ui::WrapText(p.textMuted, "Ctrl+Z takes back the last part, and Esc all of it.");
     } else if (e.line >= 0) {
-        ui::SectionLabel("Selected path");
+        const Kind kind = e.map.paint.paths[static_cast<std::size_t>(e.line)].kind;
+        ui::SectionLabel(dnd::isSquare(kind)             ? "Selected square"
+                         : dnd::isWay(kind) && isCity(s) ? "Selected street"
+                                                         : "Selected path");
         drawPath(s);
     } else if (e.region >= 0) {
-        ui::SectionLabel("Selected region");
+        ui::SectionLabel(isCity(s) ? "Selected district" : "Selected region");
         drawRegion(s);
     } else
-        ui::WrapText(p.textMuted, "Choose what to draw, or click a path or a region on the map to change it.");
+        ui::WrapText(p.textMuted, s.tool == Tool::Streets
+                                      ? "Choose what to draw, or click a street or a square on the map to change it."
+                                  : isCity(s)
+                                      ? "Choose what to draw, or click a path or a district on the map to change it."
+                                      : "Choose what to draw, or click a path or a region on the map to change it.");
 }
 
 } // namespace MyApp::mm

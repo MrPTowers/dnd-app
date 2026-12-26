@@ -54,7 +54,7 @@ const std::array<GroundInfo, kGroundCount> kGrounds = {{{"grass", "Grassland"},
                                                         {"cursed-sea", "Cursed sea", true},
                                                         {"glowing-sea", "Glowing sea", true},
                                                         {"boiling-sea", "Boiling sea", true},
-                                                        {"cobbles", "Cobblestones"},
+                                                        {"cobbles", "Cobbles"},
                                                         {"beaten-earth", "Beaten earth"},
                                                         {"gardens", "Gardens"}}};
 

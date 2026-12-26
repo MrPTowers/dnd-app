@@ -137,3 +137,23 @@ TEST(world_paint_live_draws_what_changed) {
     live.restyle(m);
     CHECK(settle() >= 12 && shown == dnd::drawWorldPaint(m, all));
 }
+
+TEST(world_map_file_keeps_a_city) {
+    dnd::WorldMapFile map;
+    map.paint = dnd::newWorldPaint(400, 300, 1);
+    map.scale = {0.5, "ft"};
+    map.paint.townUnit = dnd::townUnit(map.scale);
+    map.paint.above = true;
+    CHECK(std::abs(map.paint.townUnit - 3) < 1e-6);
+    CHECK(std::abs(dnd::townUnit({0.3048 * 0.5, "m"}) - 3) < 0.001);
+    CHECK(dnd::townUnit({}) == 0);
+    dnd::MapPath square = dnd::newPath(dnd::PathKind::CobbleSquare);
+    square.points = {{10, 10}, {60, 10}, {60, 60}};
+    map.paint.paths = {square};
+    const auto back = dnd::parseWorldMap(dnd::serializeWorldMap(map));
+    CHECK(back && back->paint.above && back->paint.townUnit == map.paint.townUnit);
+    CHECK(back && back->paint.paths == map.paint.paths);
+    map.paint.townUnit = 0; // a world map
+    const auto world = dnd::parseWorldMap(dnd::serializeWorldMap(map));
+    CHECK(world && world->paint.townUnit == 0 && !world->paint.above);
+}

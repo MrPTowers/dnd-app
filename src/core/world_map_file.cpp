@@ -232,6 +232,7 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     head["coast"] = m.coast == CoastStyle::Ripples ? "ripples" : m.coast == CoastStyle::Plain ? "plain" : "glow";
     head["rough"] = m.rough;
     head["blend"] = m.blend;
+    if (m.townUnit > 0) head["city"] = {{"view", m.above ? "above" : "corner"}, {"unit", m.townUnit}};
     if (map.scale.valid()) head["scale"] = {{"perPixel", map.scale.unitsPerPixel}, {"unit", map.scale.unit}};
     if (!map.guide.image.empty())
         head["guide"] = {{"image", map.guide.image},
@@ -305,6 +306,10 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         map.paint.blend = std::clamp(head.value("blend", 0.75), 0.0, 1.0);
         if (const auto it = head.find("scale"); it != head.end())
             map.scale = {it->value("perPixel", 0.0), it->value("unit", "mi")};
+        if (const auto it = head.find("city"); it != head.end()) {
+            map.paint.above = it->value("view", "") == "above";
+            map.paint.townUnit = std::clamp(it->value("unit", 3.0), kLeastTownUnit, kMostTownUnit);
+        }
         if (const auto it = head.find("guide"); it != head.end()) {
             map.guide.image = it->value("image", "");
             map.guide.x = it->value("x", 0.0);
@@ -368,6 +373,11 @@ std::pair<int, int> worldMapPixels(MapSize size, MapShape shape) {
     const int side = size == MapSize::Small ? 2064 : size == MapSize::Medium ? 4080 : 6144, other = side / 3 * 2;
     if (shape == MapShape::Square) return {side, side};
     return shape == MapShape::Wide ? std::pair{side, other} : std::pair{other, side};
+}
+
+double townUnit(const MapScale& scale) {
+    if (!scale.valid()) return 0;
+    return std::clamp(1.5 / (scale.miles(1) * 5280), kLeastTownUnit, kMostTownUnit);
 }
 
 Terrain travelTerrain(Ground ground) {
