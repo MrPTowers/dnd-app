@@ -11,6 +11,7 @@
 #include "core/vault_health.h"
 #include "core/world_map_file.h"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 
@@ -187,6 +188,8 @@ TEST(vault_follows_ids) {
     CHECK(vault.follow(link) && vault.follow(link)->path == "W/Places/Haven.md");
     // A copy has the same ID: the name tells them apart.
     write(root / "W/Places/Port Ash.md", note("aport111"));
+    // The same length as before, maybe within one tick of the clock: only the time tells that it changed.
+    fs::last_write_time(root / "W/Places/Port Ash.md", fs::file_time_type::clock::now() + std::chrono::seconds(2));
     vault.refresh();
     CHECK(vault.follow(link) && vault.follow(link)->path == "W/Places/Port Ash.md");
     dnd::NoteIds ids = {{"North", "alost111"}};

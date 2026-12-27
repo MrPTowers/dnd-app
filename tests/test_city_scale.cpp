@@ -24,11 +24,12 @@ MapStamp place(const std::string& id, double size, const std::string& note = "")
 
 TEST(city_scale_next_to_the_other_towns) {
     const std::vector<TownStamp> towns = {{"Harrow", 120}, {"", 100},    {"Elm", 90},
-                                          {"", 110},       {"Big", 400}, {"Low", 10}};
+                                          {"", 110},       {"Big", 400}, {"Low", 10}},
+                                 alone = {{"Harrow", 120}};
     CHECK(near(townShare(towns, "harrow"), 1.2)); // the others: 10, 90, 100, 110, 400
     CHECK(near(townShare(towns, "Big"), 1.5) && near(townShare(towns, "Low"), 0.5));
     CHECK(near(townShare(towns, "Nowhere"), 1) && near(townShare(towns, ""), 1));
-    CHECK(near(townShare({{"Harrow", 120}}, "Harrow"), 1) && near(townShare({}, "Harrow"), 1));
+    CHECK(near(townShare(alone, "Harrow"), 1) && near(townShare({}, "Harrow"), 1));
 }
 
 TEST(city_scale_feet) {

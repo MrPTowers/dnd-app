@@ -206,6 +206,10 @@ add_library(dnd_core STATIC
     src/core/process.cpp
     src/core/help.cpp
     src/core/tour.cpp
+    src/core/campaign_bundle.cpp
+    src/core/sha256.cpp
+    src/core/text_diff.cpp
+    src/core/backups.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/generated/player_page_text.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/generated/help_files.cpp
 )
@@ -365,6 +369,9 @@ if(DND_BUILD_APP)
         src/ui/world_calendar_tab.cpp
         src/ui/world_timeline.cpp
         src/ui/campaign_new.cpp
+        src/ui/move_share.cpp
+        src/ui/backups.cpp
+        src/ui/backups_window.cpp
         src/ui/world_downtime.cpp
         src/ui/loot_controls.cpp
         src/ui/loot_result.cpp
@@ -568,6 +575,8 @@ if(DND_BUILD_TESTS)
     tests/test_reports.cpp
         tests/test_own_background.cpp
         tests/test_new_campaign.cpp
+        tests/test_campaign_bundle.cpp
+        tests/test_backups.cpp
         tests/test_themes.cpp
         tests/test_timeline.cpp
         tests/test_session_prep.cpp

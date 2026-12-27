@@ -416,7 +416,8 @@ Model::Picture Model::draw(float scale, const Finish& f) const {
     const Seen seen{f.above};
     const V sun = f.above ? kLightAbove : kLight;
     const float k = scale * kFine;
-    const auto [x0, y0, x1, y1] = bounds(f);
+    const auto [minX, minY, maxX, maxY] = bounds(f);
+    const float x0 = minX, y0 = minY, x1 = maxX, y1 = maxY; // C++17's lambdas can't take a structured binding
     Picture out;
     out.w = std::max(1, static_cast<int>(std::ceil((x1 - x0) * scale)));
     out.h = std::max(1, static_cast<int>(std::ceil((y1 - y0) * scale)));

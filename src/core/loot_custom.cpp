@@ -1,5 +1,6 @@
 #include "core/loot_custom.h"
 
+#include "core/storage.h"
 #include "core/text.h"
 
 #include <nlohmann/json.hpp>
@@ -248,16 +249,7 @@ bool saveLootPresets(const std::string& path, const LootPresetFile& file) {
     json presets = json::array();
     for (const auto& p : file.presets) presets.push_back(toJson(p));
     const json j = {{"version", 1}, {"last", toJson(file.last)}, {"presets", presets}};
-    // Write to a temporary file first so a crash can't leave a half-written presets file.
-    const std::string tmp = path + ".tmp";
-    {
-        std::ofstream out(tmp);
-        if (!out) return false;
-        out << j.dump(2);
-        if (!out) return false;
-    }
-    std::remove(path.c_str());
-    return std::rename(tmp.c_str(), path.c_str()) == 0;
+    return writeFileAtomic(path, j.dump(2));
 }
 
 // ---- Generation ----------------------------------------------------------------------------

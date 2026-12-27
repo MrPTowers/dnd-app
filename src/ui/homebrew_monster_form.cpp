@@ -276,8 +276,7 @@ void writeMonsterNote(const json& entry, const std::string& oldName) {
     SaveOrToast(path, text, "the stat block note");
     if (!oldName.empty() && !dnd::equalsIgnoreCase(oldName, name)) {
         const std::string old = monsterNotePath(oldName);
-        std::error_code ec;
-        if (ourNote(old)) fs::remove(fs::u8path(old), ec);
+        if (ourNote(old)) dnd::removeFile(old);
     }
 }
 

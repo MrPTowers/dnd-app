@@ -43,5 +43,10 @@ void CloudShutCampaign(const std::string& folder);
 void DrawCloudSettings();   // the Settings card body
 void DrawCloudTokenField(); // where the token goes, and Set up
 void DrawCloudProgress();   // what the set-up is doing, or what went wrong
+// One campaign's pause (#405): its pages stay up for another computer, which keeps them in step from now on.
+bool CloudCampaignPaused(const std::string& folder);
+void SetCloudCampaignPaused(const std::string& folder, bool paused);
+// The campaigns' keys for an export, made for one that never synced.
+std::string CloudKeysOf(const std::vector<std::string>& folders);
 
 } // namespace MyApp
