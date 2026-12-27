@@ -61,8 +61,8 @@ Result of the sixth test so far: the ship is still the weakest slab. Decided:
   the ship at sea instead of at a quay. The drawn maps change to match.
 - How the hull pieces fit is to be read from example slab codes the user will send. Read them only for how pieces fit
   and turn, copy no design, and keep the codes out of the repo.
-- Wanted from a hand-built colosseum: raised levels, patterned floors, roofs and awnings (before or after 1.1.0 is
-  not decided), and an arena map type (its own issue, after 1.1.0).
+- Wanted from a hand-built colosseum: raised levels, patterned floors, roofs and awnings. Decided: none of them in
+  1.1.0; all wait for the next version. The arena map type is its own issue after 1.1.0.
 - Seen there: a patterned walkway leading through plainer paving, a border in a second floor round the pit, dirt that
   frays into the grass, ground rising in low ledges, wide steps with planters on both sides, cloth over stalls, a
   fountain as the middle of the market, and cover of different heights in the pit.
