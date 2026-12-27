@@ -67,6 +67,17 @@ Result of the sixth test so far: the ship is still the weakest slab. Decided:
   frays into the grass, ground rising in low ledges, wide steps with planters on both sides, cloth over stalls, a
   fountain as the middle of the market, and cover of different heights in the pit.
 
+How the ship pieces turn, read from two small two-masted ships (bow at low z, stern at high z):
+- Deck edges (`Ship floor 2x1 edge`) and railings (`Ship fence side`, `end`): on the low-x side turned 90, on the
+  high-x side 270. The low-x side takes the `starboard` ends, the high-x side the `port` ones.
+- Curved stern floors and the stern's corner walls: turned 180, `R` on the low-x side, `L` on the high-x side. The
+  raised stern deck is 2 above the main deck, with cabin walls and a door under its front edge.
+- Bowsprit base and top: turned 180 to point at low z, the top 2 further out and 1.4 higher.
+- Masts: base, then `mid` pieces every 2 up, then `top`. Triangular sails: `Sail Small` in rows 2 up, in one line at a
+  slant to the keel, the `diagonal` pieces along the sloping edge.
+- Small hulls: `boat small v1` front, mid and back overlapped in rows under the deck, each row higher and wider.
+- Still unknown: how the big hull (`Ship bottom ...`, 5 high, 4 deep), `Forepeak` and curved bow pieces turn and meet.
+
 A bigger castle with more floors comes after 1.1.0 as its own issue.
 
 ## Decisions for #511
