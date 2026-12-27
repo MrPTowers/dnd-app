@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <future>
+#include <thread>
 
 namespace dnd {
 
@@ -85,58 +87,75 @@ void weatherOver(std::vector<std::uint8_t>& rgba, const std::vector<std::uint8_t
     if (!rain && !night) return;
     const bool lights = night && shining.size() == rgba.size() && falling.size() == rgba.size();
     std::vector<Glow> near, far, spill; // for each color
-    for (std::size_t k = 0; lights && k < 3; ++k) {
-        near.emplace_back(shining, k, width, height, unit * 9);
-        far.emplace_back(shining, k, width, height, unit * 26);
-        spill.emplace_back(falling, k, width, height, unit * 3);
+    if (lights) {
+        const auto spread = [&](const std::vector<std::uint8_t>& light, double reach) {
+            return std::async(std::launch::async, [&light, reach, width, height] {
+                std::vector<Glow> out;
+                for (std::size_t k = 0; k < 3; ++k) out.emplace_back(light, k, width, height, reach);
+                return out;
+            });
+        };
+        auto a = spread(shining, unit * 9), b = spread(shining, unit * 26), c = spread(falling, unit * 3);
+        near = a.get(), far = b.get(), spill = c.get();
     }
-    for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x) {
-            const std::size_t i =
-                (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)) * 4;
-            float c[3] = {static_cast<float>(rgba[i]) / 255, static_cast<float>(rgba[i + 1]) / 255,
-                          static_cast<float>(rgba[i + 2]) / 255};
-            if (rain) { // a gray light, and everything darker for being wet
-                const float g = c[0] * 0.3f + c[1] * 0.59f + c[2] * 0.11f;
-                constexpr float kPainted[3] = {0.74f, 0.80f, 0.86f}, kPaper[3] = {0.80f, 0.84f, 0.88f};
-                for (int k = 0; k < 3; ++k)
-                    c[k] = (c[k] + (g - c[k]) * (parchment ? 0.22f : 0.34f)) * (parchment ? kPaper : kPainted)[k];
-            }
-            if (night) {
-                const float g = c[0] * 0.3f + c[1] * 0.59f + c[2] * 0.11f;
-                constexpr float kMoon[3] = {0.31f, 0.40f, 0.58f}, kPaperMoon[3] = {0.34f, 0.41f, 0.55f},
-                                kSnowy[3] = {1.0f, 0.92f, 0.80f};
-                float falls[3] = {}, shine[3] = {}, most = 0;
-                for (std::size_t k = 0; lights && k < 3; ++k) {
-                    shine[k] = static_cast<float>(shining[i + k]) / 255;
-                    most = std::max(most, shine[k]);
-                    // The running sums of the blur can end a hair below nothing.
-                    falls[k] = std::max(0.0f, near[k].of(x, y) * 9.0f + far[k].of(x, y) * 44.0f + spill[k].of(x, y));
+    const auto rows = [&](int from, int to) {
+        for (int y = from; y < to; ++y)
+            for (int x = 0; x < width; ++x) {
+                const std::size_t i =
+                    (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x)) * 4;
+                float c[3] = {static_cast<float>(rgba[i]) / 255, static_cast<float>(rgba[i + 1]) / 255,
+                              static_cast<float>(rgba[i + 2]) / 255};
+                if (rain) { // a gray light, and everything darker for being wet
+                    const float g = c[0] * 0.3f + c[1] * 0.59f + c[2] * 0.11f;
+                    constexpr float kPainted[3] = {0.74f, 0.80f, 0.86f}, kPaper[3] = {0.80f, 0.84f, 0.88f};
+                    for (int k = 0; k < 3; ++k)
+                        c[k] = (c[k] + (g - c[k]) * (parchment ? 0.22f : 0.34f)) * (parchment ? kPaper : kPainted)[k];
                 }
-                // What it falls on gets its color, and never more light than by day.
-                const float all = std::max({falls[0], falls[1], falls[2], 1e-4f}),
-                            strong = 1 - std::exp(-all * (rain ? 1.35f : 1.1f));
-                for (std::size_t k = 0; k < 3; ++k) {
-                    const float gray = c[k] + (g - c[k]) * 0.45f, tint = falls[k] / all;
-                    float out = gray * (parchment ? kPaperMoon : kMoon)[k] * (snow ? kSnowy[k] : rain ? 1.12f : 1.0f);
-                    out += c[k] * (0.2f + 0.8f * tint) * strong * 1.05f;
-                    // The thing itself: its color, nearly white where it's brightest.
-                    if (most > 0) {
-                        const float own = shine[k] / most, bright = own + (1 - own) * 0.2f * most;
-                        out += (bright - out) * most;
+                if (night) {
+                    const float g = c[0] * 0.3f + c[1] * 0.59f + c[2] * 0.11f;
+                    constexpr float kMoon[3] = {0.31f, 0.40f, 0.58f}, kPaperMoon[3] = {0.34f, 0.41f, 0.55f},
+                                    kSnowy[3] = {1.0f, 0.92f, 0.80f};
+                    float falls[3] = {}, shine[3] = {}, most = 0;
+                    for (std::size_t k = 0; lights && k < 3; ++k) {
+                        shine[k] = static_cast<float>(shining[i + k]) / 255;
+                        most = std::max(most, shine[k]);
+                        // The running sums of the blur can end a hair below nothing.
+                        falls[k] =
+                            std::max(0.0f, near[k].of(x, y) * 9.0f + far[k].of(x, y) * 44.0f + spill[k].of(x, y));
                     }
-                    c[k] = out;
+                    // What it falls on gets its color, and never more light than by day.
+                    const float all = std::max({falls[0], falls[1], falls[2], 1e-4f}),
+                                strong = 1 - std::exp(-all * (rain ? 1.35f : 1.1f));
+                    for (std::size_t k = 0; k < 3; ++k) {
+                        const float gray = c[k] + (g - c[k]) * 0.45f, tint = falls[k] / all;
+                        float out = gray * (parchment ? kPaperMoon : kMoon)[k] *
+                                    (snow   ? kSnowy[k]
+                                     : rain ? 1.12f
+                                            : 1.0f);
+                        out += c[k] * (0.2f + 0.8f * tint) * strong * 1.05f;
+                        // The thing itself: its color, nearly white where it's brightest.
+                        if (most > 0) {
+                            const float own = shine[k] / most, bright = own + (1 - own) * 0.2f * most;
+                            out += (bright - out) * most;
+                        }
+                        c[k] = out;
+                    }
                 }
+                if (rain && !above) {
+                    const float a =
+                        fallingRain(static_cast<float>(x), static_cast<float>(y), unit) * (night ? 0.13f : 0.26f);
+                    constexpr float kDrop[3] = {0.86f, 0.91f, 0.95f}, kPenned[3] = {0.30f, 0.33f, 0.36f};
+                    for (int k = 0; k < 3; ++k) c[k] += ((parchment && !night ? kPenned : kDrop)[k] - c[k]) * a;
+                }
+                for (std::size_t k = 0; k < 3; ++k)
+                    rgba[i + k] = static_cast<std::uint8_t>(std::clamp(c[k] * 255 + 0.5f, 0.0f, 255.0f));
             }
-            if (rain && !above) {
-                const float a =
-                    fallingRain(static_cast<float>(x), static_cast<float>(y), unit) * (night ? 0.13f : 0.26f);
-                constexpr float kDrop[3] = {0.86f, 0.91f, 0.95f}, kPenned[3] = {0.30f, 0.33f, 0.36f};
-                for (int k = 0; k < 3; ++k) c[k] += ((parchment && !night ? kPenned : kDrop)[k] - c[k]) * a;
-            }
-            for (std::size_t k = 0; k < 3; ++k)
-                rgba[i + k] = static_cast<std::uint8_t>(std::clamp(c[k] * 255 + 0.5f, 0.0f, 255.0f));
-        }
+    };
+    const int bands = std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 1, std::max(1, height / 64));
+    std::vector<std::thread> workers;
+    for (int i = 1; i < bands; ++i) workers.emplace_back(rows, height * i / bands, height * (i + 1) / bands);
+    rows(0, height / bands);
+    for (auto& w : workers) w.join();
 }
 
 } // namespace dnd

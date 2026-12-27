@@ -346,7 +346,8 @@ void drawHeader(State& s, ToolContext& ctx) {
     Editor& e = s.ed;
     const Palette& p = palette();
     ImGui::BeginDisabled(e.publishing.valid() && !e.map.looks.empty());
-    const bool back = ui::Button(ICON_FA_ARROW_LEFT "  Maps");
+    const bool tight = ImGui::GetContentRegionAvail().x < ImGui::GetFontSize() * 42;
+    const bool back = tight ? ui::IconButton(ICON_FA_ARROW_LEFT, "Maps") : ui::Button(ICON_FA_ARROW_LEFT "  Maps");
     ImGui::EndDisabled();
     if (e.publishing.valid() && !e.map.looks.empty()) ui::Tooltip("Once all its pictures are drawn");
     if (back) {
@@ -377,9 +378,11 @@ void drawHeader(State& s, ToolContext& ctx) {
                          : drawing                              ? "Drawing..."
                          : e.changedAt >= 0 || e.saving.valid() ? "Saving..."
                                                                 : "Saved";
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(p.textMuted, "%s", status);
-    ImGui::SameLine();
+    if (!tight) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(p.textMuted, "%s", status);
+        ImGui::SameLine();
+    }
     ImGui::BeginDisabled(e.map.image.empty());
     if (ui::IconButton(ICON_FA_BOOK_OPEN, "Open the published map's note")) {
         s.full = false;
@@ -514,7 +517,9 @@ void DrawMapMaker(ToolContext& ctx) {
                 if (s.toolRequest.rfind(kNames[i], 0) == 0) s.tool = static_cast<mm::Tool>(i);
             s.full = s.toolRequest.find("+full") != std::string::npos;
             if (s.toolRequest.find("+place") != std::string::npos)
-                s.stampId = s.tool == mm::Tool::Buildings ? "cityinn" : "mountain";
+                s.stampId = s.tool == mm::Tool::Buildings ? "cityinn"
+                            : s.tool == mm::Tool::Lights  ? "cityglobe"
+                                                          : "mountain";
             if (s.toolRequest.find("+hand") != std::string::npos) s.lightHand = true;
             if (s.toolRequest.find("+rows") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Rows);
             if (s.toolRequest.find("+blocks") != std::string::npos) mm::chooseBuild(s, mm::State::Build::Blocks);

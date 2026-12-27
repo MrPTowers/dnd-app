@@ -318,15 +318,27 @@ std::future<Published> writePicture(const Editor& e, const std::string& path, co
         const auto shown = dnd::forPlayers(all, paint);
         const dnd::PaintRect whole{0, 0, paint.width, paint.height};
         auto bare = dnd::drawWorldPaint(paint, whole);
+        // One picture is written while the next is drawn.
+        std::future<std::string> writing;
+        const auto written = [&] {
+            if (!writing.valid()) return;
+            if (const std::string error = writing.get(); done.error.empty()) done.error = error;
+        };
         const auto write = [&](std::vector<std::uint8_t> pixels, const std::vector<dnd::MapStamp>& stamps,
                                const std::string& to, const dnd::MapDress& dress) {
             dnd::drawOverPaint(pixels, paint.width, paint.height, 1, paint, stamps, map->labels, map->border,
                                map->scale, *pictures, dress);
-            const std::string png = dnd::encodeMapPng(pixels, paint.width, paint.height);
-            if (png.empty())
-                done.error = "the picture is too large";
-            else
-                dnd::writeFileAtomic(to, png, &done.error);
+            written();
+            if (!done.error.empty()) return;
+            writing = std::async(std::launch::async, [px = std::move(pixels), to, w = paint.width, h = paint.height] {
+                std::string error;
+                const std::string png = dnd::encodeMapPng(px, w, h);
+                if (png.empty())
+                    error = "the picture is too large";
+                else
+                    dnd::writeFileAtomic(to, png, &error);
+                return error;
+            });
         };
         // The last use of a ground takes it: a Large one is hundreds of megabytes.
         const auto both = [&](const std::string& mine, const std::string& theirs, const dnd::MapDress& dress,
@@ -351,6 +363,7 @@ std::future<Published> writePicture(const Editor& e, const std::string& path, co
                  {l->weather, l->night, map->lights.windows}, i + 1 == looks.size() || weatherOf(i + 1) != l->weather);
             if (done.error.empty()) done.looks.push_back(looks[i].look);
         }
+        written();
         return done;
     });
 }

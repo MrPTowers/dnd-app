@@ -65,15 +65,23 @@ issue asks for, were built under #263. This is what city maps still miss, picked
   `map_maker_parts.cpp`. The city's published note gets the new map's place at once (`partsToNote`); a map renamed in the
   list is followed by the maps and notes that lead to it (`followMap`). A part has no offer to follow its town's scale.
   The numbers on the World page's city maps are now as large as the picture's own when that's larger (`numberDisc`).
-- **4, samples made, waiting for approval:** `Weather` in `core/map_weather` (`weatherOver`: rain and the night over the
+- **4, samples approved:** `Weather` in `core/map_weather` (`weatherOver`: rain and the night over the
   finished picture without its names; the light is a layer of its own), `Finish::weather` and `Finish::lights` for stamps,
   `WorldPaint::weather` with `seasonGround` and `world_paint_weather.cpp` for the ground. Nothing in the app uses it yet.
   Left for step 5: snow on city walls and towers, on steep spires, the other terrains (gardens and fields leave a few
   green edges in winter); snow the user painted loses its trees in winter; where lamps stand, and only at night; names and
   numbers readable at night; the sizes of leaves, puddles and rain by the map's scale; own stamps and flat drawings; tests.
-- **4b, street lights (the user's answers), samples made, waiting for approval:** `core/stamp_city_lights`: lamps, torches,
+- **4b, street lights (the user's answers), approved:** `core/stamp_city_lights`: lamps, torches,
   fire baskets, floating lights, crystals, rune stones, everburning flames, and lanterns at doors. Decided: none until
   picked, so existing maps don't change; also by day, unlit; chosen for the map, per street or square (several kinds take
   turns along a street) and single ones placed, moved or removed by hand; any color for the magical ones, for the map, a
   street or a single light; windows lit none/a few/most/all for the map, and a building can be dark or fully lit.
   The light is now in color, in two layers (`Finish::Light`). Left for step 5: choosing and placing all of this.
+- **5, built and approved:** `core/city_lights` (where the automatic lights stand, lanterns at doors, `withLights`), the Lights
+  tool in `map_maker_lights.cpp`, `LightChoice` and `dark` on `MapPath`, `windows` on `MapStamp`, `lights` and `looks` in the
+  map file, `look:` lines in the note's block (`cityLooks`, `playersPicture`). Publish asks for the looks
+  (`drawLooksDialog`); only looks drawn just now go into the note, so an older picture never shows what's hidden since.
+- **6, done:** no overflow (pages, help, the Lights tool, the Publish window; 820 px at 150% too), real mouse, older map files
+  read and written without a loss. A Large map in all looks with players' pictures (16 files): 194 s on 4 cores and about
+  2.2 GB; a Small one in two extra looks under 30 s. Help: `world-maps.md`, `world.md`.
+- **Finishing, after 1.1.0:** changelog, version, one commit, screenshots, this file away.
