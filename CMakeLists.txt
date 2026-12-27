@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(DND-App VERSION 1.0.5 LANGUAGES CXX)
+project(DND-App VERSION 1.1.0 LANGUAGES CXX)
 
 # Release builds stamp the version from the git tag: -DDND_RELEASE_VERSION=1.2.3, or 1.0.0-rc.1 for a release
 # candidate (#460: a GitHub pre-release, offered only with Settings > About > Test builds).
@@ -171,6 +171,7 @@ add_library(dnd_core STATIC
     src/core/city_lights.cpp
     src/core/stamp_city_lights.cpp
     src/core/world_paint_upland.cpp
+    src/core/map_slab.cpp
     src/core/note_templates.cpp
     src/core/link_text.cpp
     src/core/note_links.cpp
@@ -604,6 +605,7 @@ if(DND_BUILD_TESTS)
     tests/test_town_rows.cpp
     tests/test_stamps.cpp
     tests/test_world_paint.cpp
+    tests/test_map_slab.cpp
     tests/test_note_templates.cpp
     tests/test_help.cpp
     tests/test_tour.cpp

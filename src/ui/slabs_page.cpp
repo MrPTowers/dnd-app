@@ -148,10 +148,14 @@ void DrawEditor(SlabsState& s) {
                               ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 3.5f));
     ImGui::TextUnformatted("Preview image");
     ui::SearchCombo("##image", s.images, &s.imageIndex, "None", -FLT_MIN);
-    ImGui::TextUnformatted("Slab code");
-    ImGui::SameLine();
-    ui::HelpMarker("In TaleSpire, select the build and copy it (Ctrl+C), then paste the text here.");
-    ImGui::InputTextMultiline("##code", &s.draft.code, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 5.0f));
+    if (s.draft.parts.empty()) {
+        ImGui::TextUnformatted("Slab code");
+        ImGui::SameLine();
+        ui::HelpMarker("In TaleSpire, select the build and copy it (Ctrl+C), then paste the text here.");
+        ImGui::InputTextMultiline("##code", &s.draft.code, ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 5.0f));
+    } else {
+        ImGui::TextColored(palette().textMuted, "%d parts, from a battle map", static_cast<int>(s.draft.parts.size()));
+    }
     ImGui::Spacing();
     const bool ready = !dnd::trim(s.draft.name).empty() && !dnd::trim(s.draft.code).empty();
     ImGui::BeginDisabled(!ready);
@@ -191,11 +195,9 @@ void DrawSlabCard(SlabsState& s, const LoadedSlab& item, int index) {
         ImGui::TextColored(p.textMuted, "%s", slab.description.c_str());
         ImGui::PopTextWrapPos();
     }
-    if (ui::PrimaryButton(ICON_FA_COPY "  Copy slab")) {
-        ImGui::SetClipboardText(slab.code.c_str());
-        Toast("Copied " + slab.name + ": paste it in TaleSpire (Ctrl+V)", ToastKind::Success);
-    }
-    ImGui::SameLine();
+    DrawSlabCopy(slab);
+    if (slab.parts.empty() && slab.skipped.empty() && slab.secrets.empty())
+        ui::FlowSameLine(ui::ButtonWidth(ICON_FA_BOOK_OPEN "  Open note"));
     if (ui::Button(ICON_FA_BOOK_OPEN "  Open note")) {
         ShowNotePath(item.path);
         RequestPage("notes");
@@ -207,7 +209,111 @@ void DrawSlabCard(SlabsState& s, const LoadedSlab& item, int index) {
     ImGui::PopID();
 }
 
+// The same codes and lists. The lists count: a new secret door is built as wall, so the codes alone can't tell.
+bool sameSlab(const dnd::Slab& a, const dnd::Slab& b) {
+    return a.code == b.code && a.skipped == b.skipped && a.secrets == b.secrets &&
+           std::equal(a.parts.begin(), a.parts.end(), b.parts.begin(), b.parts.end(),
+                      [](const auto& x, const auto& y) { return x.code == y.code; });
+}
+
+const LoadedSlab* keptMapSlab(const std::string& source) {
+    SlabsState& s = state();
+    load(s);
+    if (!vaultStore().ready()) return nullptr;
+    for (const auto& item : s.slabs)
+        if (!source.empty() && item.slab.source == source) return &item;
+    return nullptr;
+}
+
 } // namespace
+
+bool DrawSlabCopy(const dnd::Slab& slab) {
+    const Palette& p = palette();
+    bool copied = false;
+    const auto copy = [&](const std::string& code, const std::string& what) {
+        ImGui::SetClipboardText(code.c_str());
+        Toast("Copied " + what + ": paste it in TaleSpire (Ctrl+V)", ToastKind::Success);
+        copied = true;
+    };
+    if (slab.parts.empty()) {
+        if (ui::PrimaryButton(ICON_FA_COPY "  Copy slab")) copy(slab.code, slab.name);
+    } else {
+        ui::WrapText(p.textMuted, "Too big for one paste: paste each part, then line them up.");
+        for (std::size_t i = 0; i < slab.parts.size(); ++i) {
+            const std::string part = "part " + std::to_string(i + 1);
+            ImGui::PushID(static_cast<int>(i));
+            if (ui::Button((ICON_FA_COPY "  Copy " + part).c_str())) copy(slab.parts[i].code, slab.name + ", " + part);
+            ImGui::SameLine();
+            ui::FitTextColored(p.textMuted, slab.parts[i].where.c_str());
+            ImGui::PopID();
+        }
+    }
+    const auto list = [&](const char* title, const std::vector<std::string>& items) {
+        if (items.empty()) return;
+        std::string text = title;
+        for (std::size_t i = 0; i < items.size(); ++i) text += (i ? "; " : " ") + items[i];
+        ui::WrapText(p.textMuted, text.c_str());
+    };
+    list("Left out (TaleSpire has nothing like it):", slab.skipped);
+    list("Secret doors, built as wall:", slab.secrets);
+    return copied;
+}
+
+bool MapSlabKept(const dnd::Slab& slab, bool* older) {
+    const LoadedSlab* kept = keptMapSlab(slab.source);
+    const bool same = kept && sameSlab(kept->slab, slab);
+    if (older) *older = kept && !same;
+    return same;
+}
+
+bool KeepMapSlab(const dnd::Slab& slab, bool replace) {
+    if (!vaultStore().ready()) return false;
+    if (MapSlabKept(slab)) return true;
+    const dnd::VaultIndex& index = vaultStore().index();
+    if (const LoadedSlab* kept = keptMapSlab(slab.source)) {
+        if (!replace) return false;
+        const std::string path = index.absolutePath(kept->path);
+        const auto text = dnd::readFile(path);
+        if (!text) {
+            Toast("Couldn't read " + kept->path, ToastKind::Error);
+            return false;
+        }
+        if (!SaveOrToast(path, dnd::updateSlabNote(*text, slab), "the slab")) return false;
+        vaultStore().refreshSoon();
+        return true;
+    }
+    // A new note. One that's there under its name is the user's own or another map's: this one gets a number.
+    const std::string folder = LayoutFolder("slab");
+    dnd::Slab entry = slab;
+    std::string rel;
+    for (int n = 1;; ++n) {
+        if (n > 1) entry.name = slab.name + " " + std::to_string(n);
+        // Long names are cut to fit a file name: the number goes on what's left.
+        rel = (folder.empty() ? "" : folder + "/") + dnd::safeNoteName(slab.name) +
+              (n > 1 ? " " + std::to_string(n) : "") + ".md";
+        if (!dnd::fileStamp(index.absolutePath(rel)).exists) break;
+        const auto text = dnd::readFile(index.absolutePath(rel));
+        const auto there = text ? dnd::parseSlabNote(*text, "") : std::nullopt;
+        if (there && there->source == slab.source) return sameSlab(*there, slab); // just saved, not read yet
+    }
+    if (!SaveOrToast(index.absolutePath(rel), dnd::slabNoteText(entry), "the slab")) return false;
+    vaultStore().refreshSoon();
+    return true;
+}
+
+void RenameMapSlab(const std::string& fromSource, const std::string& toSource) {
+    const LoadedSlab* kept = keptMapSlab(fromSource);
+    if (!kept) return;
+    const std::string path = vaultStore().index().absolutePath(kept->path);
+    const auto text = dnd::readFile(path);
+    const auto name = [](const std::string& source) { return source.substr(source.rfind('/') + 1); };
+    if (!text) {
+        Toast("Couldn't read " + kept->path, ToastKind::Error);
+        return;
+    }
+    if (SaveOrToast(path, dnd::renameSlabNoteMap(*text, toSource, name(fromSource), name(toSource)), "the slab"))
+        vaultStore().refreshSoon();
+}
 
 const dnd::Slab* FindSlabForNote(const std::string& notePath) {
     SlabsState& s = state();

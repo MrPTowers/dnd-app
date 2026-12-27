@@ -79,7 +79,8 @@ struct GeneratedMap {
     std::vector<MapLight> lights;    // braziers, hearths, campfires (#506)
     std::vector<MapWall> extraWalls; // drawn by hand on it (#508), kept through edits
     std::string variant;             // "sewer" or "mine", "ship" or "camp"; "" for the other types
-    std::string kind;                // a tavern's (#531): "dive", "fine", "roadside", "lively" or "" (plain)
+    std::string kind;                // a tavern's (#531): "dive", "fine", "roadside", "lively" or "" (plain); a ship's
+                                     // (#511): "boat", "ship" or "galleon", with " at sea" when there's no quay
     std::string look = "ink";        // how it's drawn (#507)
 
     std::uint8_t tile(int x, int y) const {
@@ -94,6 +95,26 @@ struct GeneratedMap {
                             static_cast<std::size_t>(x)];
     }
 };
+
+// A ship's parts (#511), in squares; its bow is on the right. The raised decks over the cabins are drawn above the
+// ship, as an inn's upstairs is drawn beside it.
+struct ShipPlan {
+    int masts = 1;                          // a boat, a ship or a galleon
+    int x = 0, y = 0, length = 0, beam = 0; // the main deck, end to end with what's under the raised ones
+    int aft = 0, fore = 0;                  // how much of it is under the stern deck and the foredeck
+    int gallery = 0;                        // how far the stern windows stand out behind it
+    int inset = 0;                          // the raised decks' top row
+    bool quay = false;
+    int plank = 0; // the gangplank's column
+    // Whether a square is deck: the main one, the stern deck or the foredeck where they're drawn.
+    bool deck(int sx, int sy) const;
+    bool sternDeck(int sx, int sy) const;
+    bool foredeck(int sx, int sy) const;
+    // Whether a point is on the ship as drawn, with its curved bow, or on a raised deck.
+    bool covers(double px, double py) const;
+};
+// Nothing for other maps, and for ships from before they had one.
+std::optional<ShipPlan> shipPlan(const GeneratedMap& map);
 
 // A new map from the options: the type's layout, rooms numbered from the way in, walls worked out.
 GeneratedMap generateMap(const GenOptions& options);
