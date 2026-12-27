@@ -55,9 +55,24 @@ struct Slab {
     std::vector<std::string> tags; // the note's tags, minus slab / dnd-toolbox/slab
     std::string image;             // vault path of a preview image ("" = none)
     std::string description;
-    std::string code; // the slab text TaleSpire pastes
+    std::string code; // the slab text TaleSpire pastes (the first part's)
+    // A generated map's slab (#511): the parts of one too big for a single paste, with where each goes, then the
+    // furniture TaleSpire has nothing like and the secret doors (built as wall).
+    struct Part {
+        std::string where; // "starts 24 squares right of part 1"
+        std::string code;
+    };
+    std::vector<Part> parts; // empty when it's one paste
+    std::vector<std::string> skipped, secrets;
+    std::string source; // the battle map it's built from, "<campaign folder>/<map>" ("" = none)
 };
 std::string slabNoteText(const Slab& slab);
+// The note of a generated map's slab with this slab's codes, left-out list and secret doors: everything else in it
+// stays as written.
+std::string updateSlabNote(const std::string& markdown, const Slab& slab);
+// The same note once its battle map has a new name: where it's from, and the name and description the app gave it.
+std::string renameSlabNoteMap(const std::string& markdown, const std::string& source, const std::string& from,
+                              const std::string& to);
 // nullopt when the note has no talespire-slab block. `title` names it when there's no heading.
 std::optional<Slab> parseSlabNote(const std::string& markdown, const std::string& title);
 // Every word of `query` appears in the name, a tag or the description (case-insensitive).

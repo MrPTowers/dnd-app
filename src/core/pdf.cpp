@@ -152,6 +152,16 @@ void PdfDocument::line(double x1, double y1, double x2, double y2, double width,
               number(x2) + " " + number(height_ - y2) + " l S\n";
 }
 
+std::string zlibCompress(const std::string& data) {
+    int length = 0;
+    unsigned char* z = stbi_zlib_compress(reinterpret_cast<unsigned char*>(const_cast<char*>(data.data())),
+                                          static_cast<int>(data.size()), &length, 8);
+    if (!z) return "";
+    std::string out(reinterpret_cast<char*>(z), static_cast<std::size_t>(length));
+    STBIW_FREE(z);
+    return out;
+}
+
 void PdfDocument::box(double x, double y, double w, double h, double width, double gray) {
     page() += number(gray) + " G " + number(width) + " w " + number(x) + " " + number(height_ - y - h) + " " +
               number(w) + " " + number(h) + " re S\n";

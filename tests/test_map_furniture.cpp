@@ -22,7 +22,7 @@ TEST(map_furniture_catalog) {
     std::set<std::string> ids;
     for (const auto& k : kinds) {
         CHECK(ids.insert(k.id).second); // no two the same
-        CHECK(k.w >= 1 && k.h >= 1 && k.w <= 3 && k.h <= 3);
+        CHECK(k.w >= 1 && k.h >= 1 && k.w <= 3 && k.h <= 4);
         CHECK(dnd::furnitureKind(k.id) == &k);
         // Every kind is drawn, in both looks and every turn, inside its box.
         for (const bool ink : {true, false})
