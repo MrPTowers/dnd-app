@@ -31,6 +31,12 @@ struct MapPreview { // RGB
     std::vector<std::uint8_t> rgb;
 };
 
+// A larger map of a part of this one (map_part.h): where it is, its file and its note.
+struct MapPart {
+    double x = 0, y = 0, w = 0, h = 0;
+    std::string map, note;
+};
+
 struct WorldMapFile {
     std::string name;
     MapScale scale; // invalid until it's given
@@ -39,8 +45,10 @@ struct WorldMapFile {
     std::string playersImage; // the picture without what's hidden from players (#263); "" as long as nothing is
     std::string town;         // of a city map: the note of its town
     double townFeet = 0;      // how wide the world map said it is when its scale was set (city_scale.h); 0: not known
-    NoteIds noteIds;          // of the notes its labels, stamps and regions link to, by the name they have there
-    TerrainGrid filled;       // the travel terrain the last publish filled in, to tell it from what was painted by hand
+    std::string partOf;       // the file of the map it's a part of, "" for none (#264)
+    std::vector<MapPart> parts;
+    NoteIds noteIds;    // of the notes its labels, stamps and regions link to, by the name they have there
+    TerrainGrid filled; // the travel terrain the last publish filled in, to tell it from what was painted by hand
     MapPreview preview;
     WorldPaint paint;
     std::vector<MapStamp> stamps; // (#261)

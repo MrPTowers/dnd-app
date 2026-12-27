@@ -2,6 +2,7 @@
 // window) shown in the app, with markers and places that open their notes, saved routes drawn on
 // top, and buttons to plan a route or a journey on the map or show it to the players.
 
+#include "core/map_names.h"
 #include "core/map_route.h"
 #include "core/note_links.h"
 #include "core/settlements.h"
@@ -57,6 +58,8 @@ struct WorldMap {
     std::string label;                   // "Atlas: Sagar.png"
     std::string title;                   // its note's: "Atlas"
     std::string town;                    // the note of the town it's the city map of (#263), "" for none
+    bool city = false;                   // it's in feet or meters: what opens from it is a part of it
+    double disc = 0;                     // half as wide as the numbers on its picture, in its pixels
     std::string players;                 // the picture for players, when it's another one
     std::string notePath;                // note with the leaflet block or the dnd-map block
     std::string leafletNote, placesNote; // where each kind of marker is written (#448)
@@ -215,6 +218,8 @@ void load(MapsState& s) {
                 if (!m.placesNote.empty()) continue;
                 m.placesNote = note.path;
                 m.players = places->players;
+                m.city = dnd::isTownScale(places->scale);
+                if (m.city) m.disc = dnd::numberDisc(dnd::townUnit(places->scale));
                 const dnd::VaultNote* town = places->town.empty() ? nullptr : noteOf(*places, places->town, note.path);
                 m.town = town ? town->path : "";
                 for (const auto& place : places->places) {
@@ -365,7 +370,8 @@ void drawTownMenu(ToolContext& ctx, MapsState& s, const WorldMap& m) {
     const MapPin pin = m.pins[static_cast<std::size_t>(s.menuPin)];
     const int i = findMap(s.maps, pin.city);
     ui::SectionLabel(pin.name.c_str());
-    if (i >= 0 && ImGui::MenuItem(ICON_FA_CITY "  Open the city map")) goToMap(s, pin.city, true);
+    if (i >= 0 && ImGui::MenuItem(m.city ? ICON_FA_CITY "  Open the district map" : ICON_FA_CITY "  Open the city map"))
+        goToMap(s, pin.city, true);
     if (const std::string battle = BattleMapFor(pin.battles); !battle.empty()) {
         if (ImGui::MenuItem(ICON_FA_MAP "  Open the battle map")) RequestMapsOpen(battle);
         ui::Tooltip((battle + ", on the Maps page").c_str());
@@ -374,7 +380,8 @@ void drawTownMenu(ToolContext& ctx, MapsState& s, const WorldMap& m) {
     }
     if (!pin.notePath.empty() && ImGui::MenuItem(ICON_FA_BOOK_OPEN "  Open the note"))
         OpenNoteInBrowser(ctx, pin.notePath);
-    if (i >= 0 && ImGui::MenuItem(ICON_FA_TV "  Show players the city map")) {
+    if (i >= 0 && ImGui::MenuItem(m.city ? ICON_FA_TV "  Show players the district map"
+                                         : ICON_FA_TV "  Show players the city map")) {
         const WorldMap& city = s.maps[static_cast<std::size_t>(i)];
         ShowHandout(vaultStore().index().absolutePath(city.players.empty() ? city.rel : city.players));
     }
@@ -439,7 +446,7 @@ void drawMarkerEditor(MapsState& s, WorldMap& m, int imageW, int imageH) {
         cityRels.push_back(other.rel);
     }
     if (!cityNames.empty()) {
-        ImGui::TextUnformatted("City map");
+        ImGui::TextUnformatted(m.city ? "District map" : "City map");
         const int usual = !note     ? -1
                           : leaflet ? cityNaming(s.maps, note->path, m.rel)
                                     : cityByNote(s.maps, note->path, m.rel);
@@ -778,12 +785,18 @@ void DrawWorldMaps(ToolContext& ctx) {
             if (over) hover = static_cast<int>(i);
             if (pin.number > 0) { // its name is in the list beside the map
                 const std::string number = std::to_string(pin.number);
-                const ImVec2 wide = ImGui::CalcTextSize(number.c_str());
-                const float r = std::max(wide.x, wide.y) * 0.5f + 3, grown = over ? r * 1.15f : r;
+                ImVec2 wide = ImGui::CalcTextSize(number.c_str());
+                float r = std::max(wide.x, wide.y) * 0.5f + 3, font = ImGui::GetFontSize();
+                if (const float there = static_cast<float>(m.disc) * k; there > r) { // over the picture's own
+                    const float by = there / r;
+                    r = there, font *= by, wide = ImVec2(wide.x * by, wide.y * by);
+                }
+                const float grown = over ? r * 1.15f : r;
                 dl->AddCircleFilled(c, grown, IM_COL32(242, 228, 192, 255));
                 dl->AddCircle(c, grown, IM_COL32(58, 34, 22, 255), 0, 1.5f);
                 if (s.marked == static_cast<int>(i)) dl->AddCircle(c, grown + 4, ImGui::GetColorU32(p.accent), 0, 3);
-                dl->AddText(ImVec2(c.x - wide.x / 2, c.y - wide.y / 2), IM_COL32(58, 34, 22, 255), number.c_str());
+                dl->AddText(ImGui::GetFont(), font, ImVec2(c.x - wide.x / 2, c.y - wide.y / 2),
+                            IM_COL32(58, 34, 22, 255), number.c_str());
                 continue;
             }
             const ImVec4 fill = pin.notePath.empty() ? p.textMuted : (pin.leaflet ? p.danger : p.accent);
@@ -865,7 +878,7 @@ void DrawWorldMaps(ToolContext& ctx) {
                 tip += "\n" + std::to_string(people) + (people == 1 ? " person lives here" : " people live here");
         }
         if (!pin.city.empty())
-            tip += "\nClick for its city map";
+            tip += m.city ? "\nClick for its district map" : "\nClick for its city map";
         else if (!battle.empty())
             tip += "\nClick for its battle map";
         else if (opens)

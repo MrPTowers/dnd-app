@@ -172,17 +172,20 @@ void drawSettings(State& s) {
         ui::WrapText(p.textMuted,
                      m.above ? "This city is seen from straight above." : "This city is seen from a corner.");
     if (isCity(s)) {
-        ui::SectionLabel("Its town");
+        const bool part = !e.map.partOf.empty();
+        drawPartOf(s);
+        ui::SectionLabel(part ? "Its district" : "Its town");
         NotePickerOptions fits;
-        fits.types = {"settlement"};
+        fits.types = {part ? "district" : "settlement"};
         fits.name = std::filesystem::u8path(e.rel).stem().u8string();
         if (noteChoice(s, "##town", e.map.town, fits)) {
             e.map.townFeet = 0; // another town: what it says now is where this map begins
             s.scaleOffer = 0;
-            s.checkScale = !e.map.town.empty();
+            s.checkScale = !part && !e.map.town.empty();
             touch(e);
         }
-        ui::Tooltip("Publish the map, and this note's place on a world map opens it");
+        ui::Tooltip(part ? "Publish the map, and this note's place on the city map opens it"
+                         : "Publish the map, and this note's place on a world map opens it");
     }
     ui::SectionLabel("Coastline");
     int coast = static_cast<int>(m.coast);
@@ -326,10 +329,11 @@ void drawTools(State& s) {
         {Tool::Stamps, ICON_FA_STAMP, "Stamps: towns, mountains, trees, ships..."},
         {Tool::Labels, ICON_FA_FONT, "Labels: names on the map"},
         {Tool::Guide, ICON_FA_IMAGE, "Guide: a picture to trace over"},
+        {Tool::Parts, ICON_FA_CROP_SIMPLE, "District maps: a larger map of a part of the city"},
         {Tool::Settings, ICON_FA_SLIDERS, "Map settings: look, coastline, blending, scale, border"},
     };
     for (const auto& t : kTools) {
-        if ((t.tool == Tool::Streets || t.tool == Tool::Buildings) && !isCity(s)) continue;
+        if ((t.tool == Tool::Streets || t.tool == Tool::Buildings || t.tool == Tool::Parts) && !isCity(s)) continue;
         const char* tip =
             t.tool == Tool::Paths && isCity(s) ? "Paths: rivers, walls, trails, borders and districts" : t.tip;
         if (ui::IconButton(t.icon, tip, s.tool == t.tool)) chooseTool(s, t.tool);
@@ -357,6 +361,7 @@ void drawPanel(State& s) {
         ui::Tooltip("[ and ] make the brush smaller and larger");
         ui::WrapText(p.textMuted, "Drag to raise land from the sea. Hold Shift to turn land back into sea.");
         break;
+    case Tool::Parts: drawPartsPanel(s); break;
     case Tool::Outline:
         ui::SectionLabel("Outline");
         ui::WrapText(p.textMuted, "Drag to draw a coast freely, or click point by point. It fills with land when you "

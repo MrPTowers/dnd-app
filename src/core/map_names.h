@@ -34,6 +34,7 @@ MapStamp newNumberList(const std::vector<MapStamp>& all, const WorldPaint& map);
 
 // What's written by a building and on it. `townUnit`: of the map (world_map_file.h).
 std::vector<Letter> nameLetters(const MapStamp& s, double townUnit, PaintLook look);
+double numberDisc(double townUnit); // half as wide as a number's disc on the picture
 std::vector<Letter> listLetters(const MapStamp& list, const std::vector<MapStamp>& all, PaintLook look);
 
 bool anyHidden(const std::vector<MapStamp>& all);

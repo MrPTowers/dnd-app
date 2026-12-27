@@ -378,6 +378,9 @@ void drawEditor(State& s, ToolContext& ctx) {
             e.outlineSteps.clear();
             e.outlineDrag = false;
             s.escFrame = ImGui::GetFrameCount();
+        } else if (s.tool == Tool::Parts && e.part) {
+            e.part.reset();
+            s.escFrame = ImGui::GetFrameCount();
         } else if (s.full) {
             s.full = false;
             s.escFrame = ImGui::GetFrameCount();
@@ -409,9 +412,9 @@ void DrawMapMaker(ToolContext& ctx) {
             s.askNew = true;
             s.newCity = s.toolRequest.find("city") != std::string::npos;
         } else if (mm::openMap(s, (s.folder.empty() ? "" : s.folder + "/") + name + dnd::kWorldMapExtension)) {
-            static const char* const kNames[] = {"land",      "outline", "terrain", "paths", "streets",
-                                                 "buildings", "stamps",  "labels",  "guide", "settings"};
-            for (int i = 0; i < 10; ++i)
+            static const char* const kNames[] = {"land",   "outline", "terrain", "paths",    "streets", "buildings",
+                                                 "stamps", "labels",  "guide",   "settings", "parts"};
+            for (int i = 0; i < 11; ++i)
                 if (s.toolRequest.rfind(kNames[i], 0) == 0) s.tool = static_cast<mm::Tool>(i);
             s.full = s.toolRequest.find("+full") != std::string::npos;
             if (s.toolRequest.find("+place") != std::string::npos)

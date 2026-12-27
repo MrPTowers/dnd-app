@@ -61,3 +61,7 @@ issue asks for, were built under #263. This is what city maps still miss, picked
 - **2b, built:** `core/city_scale`, `townFeet` in the map file (what the world map said when the scale was set), `townSize`,
   `tickCityScale` and `drawScaleOffer` in `map_maker_city.cpp`. A map from before notes it when it's first opened. A new city
   map went to the world maps' folder instead of the cities' (`createMap`): fixed.
+- **3, built:** `core/map_part` (`cutPart`, for #536 too), `partOf` and `parts` in the map file, the tool in
+  `map_maker_parts.cpp`. The city's published note gets the new map's place at once (`partsToNote`); a map renamed in the
+  list is followed by the maps and notes that lead to it (`followMap`). A part has no offer to follow its town's scale.
+  The numbers on the World page's city maps are now as large as the picture's own when that's larger (`numberDisc`).

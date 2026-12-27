@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <random>
 
 namespace MyApp::mm {
 
@@ -223,6 +224,10 @@ bool writeNote(Editor& e) {
     const auto rest = std::stable_partition(numbers.begin(), numbers.end(), byNumber);
     linked.insert(linked.end(), rest, numbers.end());
     numbers.erase(rest, numbers.end());
+    for (auto& place : dnd::partPlaces(partsThere(e.map), linked)) linked.push_back(std::move(place));
+    if (!e.map.partOf.empty() && !e.map.town.empty()) // a district's own map isn't a place on itself (#264)
+        linked.erase(std::remove_if(linked.begin(), linked.end(), [&](const auto& p) { return p.note == e.map.town; }),
+                     linked.end());
     auto& now = places.places;
     now.erase(std::remove_if(now.begin(), now.end(), byNumber), now.end());
     now = dnd::mergeLabelPlaces(now, e.map.placed, linked);
@@ -234,6 +239,62 @@ bool writeNote(Editor& e) {
     if (!SaveOrToast(index.absolutePath(e.map.note), note, "the map's note")) return false;
     e.map.placed = linked;
     return true;
+}
+
+// The published city's note gets the place of a district map that was just made, without publishing again (#264).
+void partsToNote(Editor& e) {
+    if (e.map.note.empty()) return;
+    const std::string path = absolute(e.map.note);
+    const auto text = dnd::readFile(path);
+    auto places = text ? dnd::findMapBlock(*text) : std::nullopt;
+    if (!places || places->map != e.map.image) return;
+    auto& all = places->places;
+    bool any = false;
+    for (auto& place : dnd::partPlaces(partsThere(e.map), all)) {
+        if (std::any_of(all.begin(), all.end(), [&](const auto& p) { return p.city == place.city; })) continue;
+        all.push_back(place);
+        e.map.placed.push_back(std::move(place)); // the next time it's published it's the map's own
+        any = true;
+    }
+    for (const auto& [name, id] : e.map.noteIds) places->noteIds[name] = id;
+    if (any && SaveOrToast(path, dnd::updateMapNote(*text, *places), "the map's note")) vaultStore().refreshSoon();
+}
+
+// The start screen's picture of a new district map, until it's drawn: that part of the city's.
+dnd::MapPreview partPreview(const Editor& e, const dnd::PartBox& box, const dnd::WorldPaint& m) {
+    const int level = previewLevel(m), w = m.width >> level, h = m.height >> level;
+    dnd::MapPreview out{w, h, std::vector<std::uint8_t>(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 3)};
+    if (e.mini.width < 1 || e.mini.height < 1) return {};
+    const auto from = [](double start, double size, int i, int count, double scale, int most) {
+        return std::clamp(static_cast<int>((start + size * (i + 0.5) / count) / scale), 0, most - 1);
+    };
+    const double scale = 1 << e.miniLevel;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const int at = from(box.y, box.h, y, h, scale, e.mini.height) * e.mini.width +
+                           from(box.x, box.w, x, w, scale, e.mini.width);
+            std::copy_n(&e.mini.rgb[static_cast<std::size_t>(at) * 3], 3,
+                        &out.rgb[static_cast<std::size_t>(y * w + x) * 3]);
+        }
+    return out;
+}
+
+// A map's file has another name: the maps and notes that lead to it follow.
+void followMap(const std::string& from, const std::string& to) {
+    const dnd::VaultIndex& index = vaultStore().index();
+    const auto leads = [&](const dnd::FileLink& l) { return l.target == from; };
+    const auto edit = [&](const dnd::FileLink& l) { return leads(l) ? to : l.target; };
+    for (const auto& note : index.notes()) {
+        if (std::none_of(note.blockLinks.begin(), note.blockLinks.end(), leads)) continue;
+        const std::string path = index.absolutePath(note.path);
+        if (const auto text = dnd::readFile(path)) SaveOrToast(path, dnd::editNoteLinks(*text, edit), "a map's note");
+    }
+    for (const auto& file : index.mapFiles()) {
+        if (std::none_of(file.links.begin(), file.links.end(), leads)) continue;
+        const std::string path = absolute(file.path == from ? to : file.path);
+        if (const auto bytes = dnd::readFile(path)) SaveOrToast(path, dnd::editWorldMapLinks(*bytes, edit), "a map");
+    }
+    vaultStore().refreshSoon();
 }
 
 // The finished picture, drawn and written on a thread.
@@ -364,7 +425,8 @@ bool openMap(State& s, const std::string& rel) {
     if (!isCity(s) && s.tool == Tool::Streets) s.tool = Tool::Paths;
     if (!isCity(s) && s.tool == Tool::Buildings) chooseTool(s, Tool::Stamps);
     s.lineKind = -1;
-    s.checkScale = isCity(s) && !e.map.town.empty();
+    if (!isCity(s) && s.tool == Tool::Parts) s.tool = Tool::Settings;
+    s.checkScale = isCity(s) && e.map.partOf.empty() && !e.map.town.empty();
     s.checkedAt = -10; // the world map may have been changed just now
     s.scaleOffer = 0;
     startPicture(e);
@@ -386,13 +448,41 @@ bool createMap(State& s, const std::string& name, dnd::WorldPaint paint, const d
     return openMap(s, rel);
 }
 
+int previewLevel(const dnd::WorldPaint& m) { return std::max(m.width, m.height) > 3000 ? 4 : 3; }
+
+bool createPart(State& s, const dnd::PartBox& box, const std::string& name, const std::string& note, int side) {
+    Editor& e = s.ed;
+    std::random_device random;
+    dnd::WorldMapFile map = dnd::cutPart(e.map, box, side, random());
+    const std::string folder = folderOf(e.rel);
+    map.name = freeName(folder, name, {dnd::kWorldMapExtension});
+    map.town = note;
+    map.partOf = e.rel;
+    map.preview = partPreview(e, box, map.paint);
+    const std::string rel = inFolder(folder, map.name + dnd::kWorldMapExtension);
+    if (!SaveOrToast(absolute(rel), dnd::serializeWorldMap(map), "the map")) return false;
+    e.map.parts.push_back({box.x, box.y, box.w, box.h, rel, note});
+    e.part.reset();
+    touch(e);
+    partsToNote(e);
+    s.listDirty = true;
+    const std::string of = e.map.name;
+    if (!openMap(s, rel)) return false; // saves the city first
+    touch(e);                           // saved again with the buildings on its small picture
+    Toast(map.name + " is a part of " + of + ". Publish it to open it from the World page", ToastKind::Success);
+    return true;
+}
+
 void renameMap(State& s, const std::string& rel, const std::string& to) {
     const std::string folder = folderOf(rel);
     const std::string name = freeName(folder, to, {dnd::kWorldMapExtension});
     const std::string target = inFolder(folder, name + dnd::kWorldMapExtension);
     std::error_code ec;
     fs::rename(fs::u8path(absolute(rel)), fs::u8path(absolute(target)), ec);
-    if (ec) Toast("Couldn't rename the map: " + ec.message(), ToastKind::Error);
+    if (ec)
+        Toast("Couldn't rename the map: " + ec.message(), ToastKind::Error);
+    else
+        followMap(rel, target);
     s.listDirty = true;
 }
 

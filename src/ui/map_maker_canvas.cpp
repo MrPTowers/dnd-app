@@ -248,7 +248,7 @@ void startPicture(Editor& e) {
     e.shownPaths = m.paths;
     e.shownRegions = m.regions;
     // About 256 pixels wide, whatever the map's size.
-    e.miniLevel = std::max(m.width, m.height) > 3000 ? 4 : 3;
+    e.miniLevel = previewLevel(m);
     const int w = m.width >> e.miniLevel, h = m.height >> e.miniLevel;
     e.mini = e.map.preview;
     if (e.mini.width != w || e.mini.height != h)
@@ -389,6 +389,10 @@ void drawCanvas(State& s, const ImVec2& size) {
         else
             letGo(e);
         if (s.tool != Tool::Buildings) e.rowPath = -1;
+        if (s.tool == Tool::Parts)
+            partsWithMouse(s, v, hovered && !(active && panning), pressed, working);
+        else
+            e.partGrab = 0;
         if (s.tool == Tool::Labels)
             labelsWithMouse(s, v, hovered && !(active && panning), pressed, working);
         else

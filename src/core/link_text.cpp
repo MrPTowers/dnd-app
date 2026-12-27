@@ -360,14 +360,16 @@ std::string editWorldMapLinks(const std::string& bytes, const LinkEdit& edit) {
     one(head, "playersImage", LinkKind::OwnFile);
     one(head, "note", LinkKind::NotePath);
     one(head, "town", LinkKind::Note);
+    one(head, "partOf", LinkKind::File);
     if (head.contains("guide") && head["guide"].is_object()) one(head["guide"], "image", LinkKind::Beside);
-    for (const char* list : {"stamps", "labels", "regions", "placed"}) {
+    for (const char* list : {"stamps", "labels", "regions", "placed", "parts"}) {
         const auto it = head.find(list);
         if (it == head.end() || !it->is_array()) continue;
         for (auto& j : *it) {
             if (!j.is_object()) continue;
             one(j, "note", LinkKind::Note);
             one(j, "city", LinkKind::File);
+            one(j, "map", LinkKind::File);
             if (const auto battles = j.find("battles"); battles != j.end() && battles->is_array())
                 for (auto& b : *battles) {
                     if (!b.is_string()) continue;

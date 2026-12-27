@@ -6,9 +6,11 @@
 // map_maker_stamp_panel.cpp their list and options. The labels: map_maker_labels.cpp and map_maker_label_panel.cpp.
 // Paths and regions (#262), and the streets of city maps (#263): map_maker_paths.cpp and map_maker_path_panel.cpp.
 // Their buildings: map_maker_buildings.cpp and map_maker_building_panel.cpp; their names, numbers and the list of them:
-// map_maker_names.cpp. The towns of world maps and their city maps: map_maker_city.cpp.
+// map_maker_names.cpp. The towns of world maps and their city maps: map_maker_city.cpp; maps of a part of a city:
+// map_maker_parts.cpp.
 
 #include "core/city_scale.h"
+#include "core/map_part.h"
 #include "core/stamp_pictures.h"
 #include "core/storage.h"
 #include "core/town_rows.h"
@@ -36,7 +38,7 @@ struct VaultNote;
 
 namespace MyApp::mm {
 
-enum class Tool { Land, Outline, Terrain, Paths, Streets, Buildings, Stamps, Labels, Guide, Settings };
+enum class Tool { Land, Outline, Terrain, Paths, Streets, Buildings, Stamps, Labels, Guide, Settings, Parts };
 
 // A map on the start screen.
 struct Listed {
@@ -68,6 +70,10 @@ struct Editor {
     bool stroke = false; // a stroke is being painted (undo.begin was called)
     double lastX = 0, lastY = 0;
 
+    std::optional<dnd::PartBox> part; // the box of a new district map (#264)
+    int partGrab = 0;                 // the edges being dragged, see map_maker_parts.cpp
+    dnd::PartBox partFrom;
+    int partOver = -1;     // the one the mouse is over in the list
     std::string battles;   // the buildings' battle maps as the published map's note has them (#264)
     double changedAt = -1; // when something changed that isn't saved yet; -1 = all saved
     int serial = 0, savedSerial = 0;
@@ -214,9 +220,11 @@ struct State {
     int newCity = 0, newAbove = 0; // a city map, and how it's seen
     float newCityWide = 0;         // 0: as wide as is usual for its size
     int newCityUnit = 0;
-    bool checkScale = false;     // the open city map's, against its town on the world map (#264)
-    double scaleOffer = 0;       // how much wider the city would be now, 0 for no offer
-    std::string scaleWhy;        // "a city on Sagar"
+    bool checkScale = false;        // the open city map's, against its town on the world map (#264)
+    double scaleOffer = 0;          // how much wider the city would be now, 0 for no offer
+    std::string scaleWhy;           // "a city on Sagar"
+    std::string partName, partNote; // of a new district map
+    int partSize = 1;
     std::string newTown, newFor; // the note it's the city map of; the one to begin with
 
     std::string openRequest, toolRequest; // --show, by name
@@ -252,6 +260,15 @@ TownSize townSize(State& s, const std::string& town);
 void setCityScale(State& s, const dnd::MapScale& scale); // of the open city map
 void tickCityScale(State& s);
 void drawScaleOffer(State& s); // above the tool's options, when the town changed since
+
+struct View;
+// District maps (map_maker_parts.cpp).
+void drawPartsPanel(State& s);
+void drawPartOf(State& s); // the way back to the city
+void partsWithMouse(State& s, const View& v, bool hovered, bool pressed, bool down);
+std::vector<dnd::MapPart> partsThere(const dnd::WorldMapFile& map); // those whose file is still there
+int previewLevel(const dnd::WorldPaint& m);                         // the start screen's picture is 1/2^this as large
+bool createPart(State& s, const dnd::PartBox& box, const std::string& name, const std::string& note, int side);
 
 // A city map (#263).
 inline bool isCity(const State& s) { return s.ed.map.paint.townUnit > 0; }

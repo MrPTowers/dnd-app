@@ -29,6 +29,10 @@ A new city map takes its width from its town: a village is about 1,500 ft wide, 
 10,000, and more or less when its stamp on the world map is larger or smaller than the others. You can type another width.
 When the town changes later, its city map offers to change the scale.
 
+**District maps** make a larger map of a part of the city: drag a box on the map, or pick a district you drew. Its
+streets and buildings come along, with numbers of its own, and you can change them there. After that, a change on one map
+doesn't touch the other. Once both are published, they open from each other on the World page.
+
 **Plan a route** on a published city map shows feet or meters, and how long the walk takes.
 
 Pick *Its battle map* for a building, such as an inn's floor plan. On the World page, click the building to open that map

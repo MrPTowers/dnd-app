@@ -151,6 +151,8 @@ MapStamp newNumberList(const std::vector<MapStamp>& all, const WorldPaint& map) 
     return s;
 }
 
+double numberDisc(double townUnit) { return std::clamp(townUnit * 6.5, 10.0, 60.0); }
+
 std::vector<Letter> nameLetters(const MapStamp& s, double townUnit, PaintLook look) {
     std::vector<Letter> out;
     if (!s.building() || (!s.showName && s.number <= 0)) return out;
@@ -164,7 +166,7 @@ std::vector<Letter> nameLetters(const MapStamp& s, double townUnit, PaintLook lo
         l.x = box.midX(), l.y = box.y1 + l.size * 0.45;
         out = labelLetters(l, look);
     }
-    if (s.number > 0) disc(out, s.number, box.midX(), box.midY(), std::clamp(unit * 6.5, 10.0, 60.0));
+    if (s.number > 0) disc(out, s.number, box.midX(), box.midY(), numberDisc(unit));
     return out;
 }
 

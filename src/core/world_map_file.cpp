@@ -246,6 +246,7 @@ std::vector<std::string> linkedNotes(const WorldMapFile& map) {
         if (!name.empty()) out.push_back(name);
     };
     add(map.town);
+    for (const auto& p : map.parts) add(p.note);
     for (const auto& s : map.stamps) add(s.note);
     for (const auto& l : map.labels) add(l.note);
     for (const auto& g : map.paint.regions) add(g.note);
@@ -279,6 +280,12 @@ std::string serializeWorldMap(const WorldMapFile& map) {
     if (!map.playersImage.empty()) head["playersImage"] = map.playersImage;
     if (!map.note.empty()) head["note"] = map.note;
     if (!map.town.empty()) head["town"] = map.town;
+    if (!map.partOf.empty()) head["partOf"] = map.partOf;
+    for (const MapPart& p : map.parts) {
+        nlohmann::json j = {{"x", p.x}, {"y", p.y}, {"w", p.w}, {"h", p.h}, {"map", p.map}};
+        if (!p.note.empty()) j["note"] = p.note;
+        head["parts"].push_back(std::move(j));
+    }
     if (map.townFeet > 0) head["townFeet"] = map.townFeet;
     for (const std::string& name : linkedNotes(map))
         if (const auto id = map.noteIds.find(name); id != map.noteIds.end()) head["ids"][name] = id->second;
@@ -365,6 +372,11 @@ std::optional<WorldMapFile> parseWorldMap(const std::string& bytes, bool headOnl
         map.playersImage = head.value("playersImage", "");
         map.note = head.value("note", "");
         map.town = head.value("town", "");
+        map.partOf = head.value("partOf", "");
+        if (const auto it = head.find("parts"); it != head.end())
+            for (const auto& j : *it)
+                map.parts.push_back({j.value("x", 0.0), j.value("y", 0.0), j.value("w", 0.0), j.value("h", 0.0),
+                                     j.value("map", ""), j.value("note", "")});
         map.townFeet = std::max(0.0, head.value("townFeet", 0.0));
         if (const auto it = head.find("ids"); it != head.end())
             for (const auto& [name, id] : it->items())
