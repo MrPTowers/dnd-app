@@ -46,7 +46,9 @@ the slanted sail edges, which way the stairs climb, and the boat's hull (overlap
 In the others, turns that could only be guessed: the mine track's bends (`railbend`), cannons (should point out to sea).
 
 So far: the inns' rooms and bar and the temple were approved in the fourth test, fuller rooms were welcome in the fifth.
-Of the sixth, only the ship got a verdict (too weak, so it was rebuilt); the other ten maps still need one.
+Of the sixth, only the ship got a verdict (too weak, so it was rebuilt). In the seventh (2026-12-27) the user pasted the
+boat, the two-mast ship and a galleon and asked for no fixes: more decoration on ships goes in an issue of its own, not in
+1.1.0. The other ten maps still need a verdict.
 
 ## The ships
 
