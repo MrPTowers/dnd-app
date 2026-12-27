@@ -647,6 +647,12 @@ const std::vector<Role>& rolesFor(const GeneratedMap& m) {
     };
     static const std::vector<Role> kShip = {
         {"Cabin", {{"hammock", Spot::Wall, 1, 2}, {"chest", Spot::Any, 1, 1}, {"deskset", Spot::Center, 0, 1}}},
+        {"Captain's cabin",
+         {{"doublebed", Spot::Wall, 1, 1},
+          {"deskset", Spot::Center, 1, 1},
+          {"bookshelf", Spot::Wall, 1, 2},
+          {"chest", Spot::Any, 1, 1},
+          {"wardrobe", Spot::Wall, 0, 1}}},
         {"Galley",
          {{"oven", Spot::Wall, 1, 1},
           {"table", Spot::Center, 1, 1},
@@ -2223,89 +2229,127 @@ void generateMine(GeneratedMap& m, Rng& rng) {
 
 // Ship / road camp --------------------------------------------------------------------------------------------------
 
+// The biggest ship that fits (#511): a one-mast boat, a two-mast ship with cabins under a raised stern, or a galleon
+// with a forecastle too; at a quay, or out at sea.
 void generateShip(GeneratedMap& m, Rng& rng) {
     fill(m, kWater, 0);
-    const int L = std::max(12, m.width - 6), beam = std::clamp(L * 3 / 10, 7, std::max(7, m.height - 8));
-    const int x0 = (m.width - L) / 2, cy = (m.height - 6) / 2;
-    // The hull: full beam amidships, narrowing to a point at the bow (right).
-    for (int x = x0; x < x0 + L; ++x) {
-        const double t = (x - x0 + 0.5) / L;
-        double half = beam / 2.0;
-        if (t > 0.55) half *= std::max(0.12, 1 - std::pow((t - 0.55) / 0.45, 1.7));
-        for (int y = static_cast<int>(std::ceil(cy - half)); y <= static_cast<int>(std::floor(cy + half)); ++y)
-            setCell(m, x, y, kWood, 0);
+    m.kind = m.width >= 44 && m.height >= 30 ? "galleon" : m.width >= 27 && m.height >= 25 ? "ship" : "boat";
+    if (rng.chance(0.3)) m.kind += " at sea";
+    const ShipPlan s = *shipPlan(m);
+    for (int y = 0; y < m.height; ++y)
+        for (int x = 0; x < m.width; ++x)
+            if (s.deck(x, y) || s.sternDeck(x, y) || s.foredeck(x, y)) setCell(m, x, y, kWood, 0);
+    // The quay below it, stone from side to side with a gangplank up to the deck, then the shore and the way in.
+    const int bottom = s.y + s.beam, quay = bottom + (s.masts > 1 ? 2 : 1), shore = std::min(quay + 6, m.height);
+    if (s.quay) {
+        for (int y = bottom; y < quay; ++y) setCell(m, s.plank, y, kWood, 0);
+        fillBox(m, 0, quay, m.width, shore - quay, kFloor, 0);
+        fillBox(m, 0, shore, m.width, m.height - shore, kGround, 0);
+        for (int y = shore; y < m.height; ++y)
+            for (int x = s.plank - 1; x <= s.plank + 1; ++x) setCell(m, x, y, kPath, 0);
     }
-    // The quay below it, stone from side to side with a gangplank up to the deck, then the shore and the way in (#511).
-    const int gx = x0 + L * 2 / 5, bottom = static_cast<int>(std::floor(cy + beam / 2.0));
-    const int quay = std::min(bottom + 3, m.height - 1), shore = std::min(quay + 6, m.height);
-    for (int y = bottom + 1; y < quay; ++y) setCell(m, gx, y, kWood, 0);
-    fillBox(m, 0, quay, m.width, shore - quay, kFloor, 0);
-    fillBox(m, 0, shore, m.width, m.height - shore, kGround, 0);
-    for (int y = shore; y < m.height; ++y)
-        for (int x = gx - 1; x <= gx + 1; ++x) setCell(m, x, y, kPath, 0);
-    // Cabins at the stern.
-    const GenRoom stern{x0 + 1, cy - beam / 2 + 1, std::max(4, L / 5), beam - 2, 0, 0, "", "", {}};
+    const int half = s.beam / 2, cy = s.y + half, bow = s.x + s.length;
     std::vector<GenRoom> rooms;
-    rooms.push_back({x0 + L / 5 + 2, cy - beam / 2 + 1, L / 2, beam - 2, 0, 0, "Main deck", "", {}});
-    std::vector<GenRoom> cabins = splitBox(rng, stern, std::clamp(m.options.rooms - 1, 1, 4));
-    for (auto& c : cabins) {
-        c.name = "Cabin";
-        rooms.push_back(c);
+    const auto room = [&](int x, int y, int w, int h, const char* name) {
+        rooms.push_back({x, y, w, h, 0, 0, name, "", {}});
+    };
+    const auto door = [&](int x, int y) {
+        MapDoor d;
+        d.x1 = d.x2 = x;
+        d.y1 = y;
+        d.y2 = y + 1;
+        m.doors.push_back(d);
+    };
+    room(s.x + s.aft, s.y, s.length - s.aft - s.fore, s.beam, "Main deck");
+    const int cabinEnd = s.x + s.aft;
+    if (s.masts == 1 && s.aft) {
+        room(s.x, s.y, s.aft, s.beam, "Cabin");
+        door(cabinEnd, cy);
+    } else if (s.masts > 1) {
+        const int back = s.masts > 2 ? 5 : 0; // the captain's, right across the stern
+        room(s.x + back, s.y, s.aft - back, half, "Cabin");
+        room(s.x + back, cy, s.aft - back, half, back || rng.chance(0.5) ? "Cabin" : "Galley");
+        door(cabinEnd, cy - 2);
+        door(cabinEnd, cy + 1);
+        if (back) {
+            room(s.x, s.y, back, s.beam, "Captain's cabin");
+            door(s.x + back, rng.chance(0.5) ? cy - 2 : cy + 1);
+            room(bow - s.fore, s.y, s.fore, s.beam, "Galley");
+            door(bow - s.fore, cy - 1);
+        }
     }
+    const std::size_t cabins = rooms.size();
+    if (s.aft) room(s.x - s.gallery, s.inset, s.aft + s.gallery, s.beam, "Stern deck");
+    if (s.fore) room(bow - s.fore, s.inset, s.fore + 1, s.beam, "Foredeck");
     Links edges;
     for (std::size_t i = 1; i < rooms.size(); ++i) edges.emplace_back(0, i);
     const std::vector<int> number = numberRooms(rooms, edges, 0);
     m.rooms.assign(rooms.size(), GenRoom{});
     for (std::size_t i = 0; i < rooms.size(); ++i) {
         GenRoom r = rooms[i];
-        r.labelX = r.x + r.w / 2.0;
-        r.labelY = r.y + r.h / 2.0;
-        if (i == 0) r.labelY = cy + 2.5; // off the middle, where the masts stand
+        r.labelX = r.x + (r.name == "Stern deck" ? r.w * 0.3 : r.w / 2.0); // off the helm
+        r.labelY = r.y + (i == 0 ? r.h - 1.5 : r.h / 2.0);                 // off the middle, where the masts stand
         m.rooms[static_cast<std::size_t>(number[i] - 1)] = r;
-        if (i > 0) fillBox(m, r.x, r.y, r.w, r.h, kWood, number[i]);
+        if (i == 0 || i >= cabins) continue;
+        for (int y = r.y; y < r.y + r.h; ++y)
+            for (int x = r.x; x < r.x + r.w; ++x)
+                if (s.deck(x, y)) setCell(m, x, y, kWood, number[i]);
     }
-    for (const auto& c : cabins) {
-        if (c.x + c.w == stern.x + stern.w) doorOut(m, c, 1, 0);
-    }
-    std::vector<GenRoom> numbered(m.rooms.begin() + 1, m.rooms.end());
-    doorsThrough(m, rng, numbered, 0.3, 0.3);
-    // The helm before the cabins, masts down the middle with the hatch and the cargo between them, guns along both
-    // sides, and what's waiting on the quay.
     const auto put = [&](const char* kind, int x, int y, int w, int h, int rot) {
         const FurnitureKind* k = furnitureKind(kind);
         if (!addProp(m, kind, x, y, false, 0.04, w, h)) return;
         m.props.back().blocks = k && k->blocksMove;
         m.props.back().rot = rot;
     };
-    put("helm", stern.x + stern.w + 2, cy - 1, 1, 2, 1);
-    for (const double t : {0.38, 0.55, 0.74}) addProp(m, "mast", x0 + static_cast<int>(L * t), cy, true, 0.12);
-    addProp(m, "hatch", x0 + static_cast<int>(L * 0.45), cy - 1, false, 0.05, 2, 2);
-    put("cargo", x0 + static_cast<int>(L * 0.63), cy - 1, 2, 2, 0);
-    for (int x = x0 + L / 5 + 4; x < x0 + L * 13 / 20; x += 3) {
-        int top = cy, low = cy;
-        while (m.tile(x, top - 1) == kWood) --top;
-        while (m.tile(x, low + 1) == kWood && low < bottom) ++low;
-        put("cannon", x, top, 1, 2, 0);
-        if (std::abs(x - gx) > 1) put("cannon", x, low - 1, 1, 2, 2);
+    // Up to the raised decks, along both sides of the ship; the helm on the stern one.
+    for (const int y : {s.y + 1, s.y + s.beam - 2}) {
+        if (s.masts == 1 && y != s.y + 1) continue;
+        if (s.aft) m.props.push_back({"stairs", cabinEnd + 0.04, y + 0.04, 2.92, 0.92, false, 3});
+        if (s.fore) m.props.push_back({"stairs", bow - s.fore - 2.96, y + 0.04, 2.92, 0.92, false, 1});
     }
-    for (int k = 0; k < 4; ++k)
-        addProp(m, k % 2 ? "barrel" : "ropecoil", rng.range(x0 + L / 3, x0 + L * 4 / 5), rng.range(cy - 2, cy + 2),
-                false);
-    if (x0 >= 3 && quay >= 6) m.props.push_back({"rowboat", 0.25, quay - 4.2, 1.9, 4, false});
-    for (int k = 0; k < m.width / 5; ++k) {
-        const int x = rng.range(1, m.width - 4), y = rng.range(quay + 1, std::max(quay + 1, shore - 3));
-        if (std::abs(x - gx) < 3 || shore - quay < 4) continue;
-        if (k % 3 == 0)
-            put("cargo", x, y, 2, 2, 0);
-        else
-            addProp(m, k % 3 == 1 ? "crate" : "barrel", x, y, false);
+    if (s.aft) m.props.push_back({"helm", cabinEnd - 1.96, s.inset + half - 0.96, 0.92, 1.92, true, 1});
+    // Masts down the middle, on the line between two rows; the hatch and the cargo between them, and guns by the rails.
+    const int from = cabinEnd + (s.aft ? 3 : 1), to = bow - (s.fore ? s.fore + 3 : s.masts > 1 ? 4 : 3);
+    const auto mast = [&](int x) { m.props.push_back({"mast", x + 0.12, cy - 0.38, 0.76, 0.76, true}); };
+    if (s.masts == 1) {
+        mast((from + to) / 2);
+    } else {
+        mast(from);
+        mast(to - 1);
+        if (s.masts > 2) mast((from + to) / 2);
+        const int next = s.masts > 2 ? (from + to) / 2 : to - 1; // from the first mast to the next one
+        put("hatch", (from + next + 1) / 2 - 1, cy - 1, 2, 2, 0);
+        if (s.masts > 2) put("cargo", (next + to) / 2 - 1, cy - 1, 2, 2, 0);
+        for (int x = from + 1; x < to; x += 3) {
+            put("cannon", x, s.y, 1, 2, 0);
+            if (!s.quay || std::abs(x - s.plank) > 1) put("cannon", x, s.y + s.beam - 2, 1, 2, 2);
+        }
     }
-    if (shore - quay >= 5) addProp(m, "wagon", std::min(gx + 4, m.width - 4), shore - 2, true, 0.1, 2, 1);
-    for (int y = shore + 1; y < m.height; ++y)
-        for (int x = 0; x < m.width; ++x)
-            if (std::abs(x - gx) > 2 && hashNoise(m.options.seed, x, y) < 0.1) addProp(m, "tree", x, y, true, 0.1);
-    addLight(m, x0 + L * 0.7, cy + 0.5, "Lantern", 30, 30);
-    addLight(m, stern.x + stern.w + 0.5, cy + 0.5, "Lantern", 30, 30);
+    for (int k = 0; k < (s.masts == 1 ? 3 : 5); ++k)
+        addProp(m, k % 2 ? "barrel" : "ropecoil", rng.range(from, std::max(from, to)),
+                rng.range(s.y + 1, s.y + s.beam - 2), false);
+    // On the foredeck and what's waiting on the quay.
+    if (s.fore) addProp(m, "ropecoil", bow - 2, s.inset + half - 1, false);
+    if (s.quay) {
+        if (s.masts > 1) // moored by the bow
+            m.props.push_back({"rowboat", std::min(bow + 2.5, m.width - 2.0), quay - 4.15, 1.9, 4, false});
+        const int deep = shore - quay;
+        for (int k = 0; k < m.width / 5; ++k) {
+            const int x = rng.range(1, m.width - 4), y = rng.range(quay + 1, std::max(quay + 1, shore - 3));
+            if (std::abs(x - s.plank) < 3 || deep < 4) continue;
+            if (k % 3 == 0)
+                put("cargo", x, y, 2, 2, 0);
+            else
+                addProp(m, k % 3 == 1 ? "crate" : "barrel", x, y, false);
+        }
+        if (deep >= 5) addProp(m, "wagon", std::min(s.plank + 4, m.width - 4), shore - 2, true, 0.1, 2, 1);
+        for (int y = shore + 1; y < m.height; ++y)
+            for (int x = 0; x < m.width; ++x)
+                if (std::abs(x - s.plank) > 2 && hashNoise(m.options.seed, x, y) < 0.1)
+                    addProp(m, "tree", x, y, true, 0.1);
+    }
+    addLight(m, cabinEnd + 0.5, cy, "Lantern", 30, 30);
+    if (s.masts > 1) addLight(m, bow - s.fore - 1.5, cy, "Lantern", 30, 30);
 }
 
 void generateCamp(GeneratedMap& m, Rng& rng) {
@@ -2393,6 +2437,82 @@ void generateCamp(GeneratedMap& m, Rng& rng) {
 
 } // namespace
 
+std::optional<ShipPlan> shipPlan(const GeneratedMap& m) {
+    if (m.options.type != MapType::Ship || m.variant != "ship") return std::nullopt;
+    ShipPlan s;
+    const std::string size = m.kind.substr(0, m.kind.find(' '));
+    if (size != "boat" && size != "ship" && size != "galleon") return std::nullopt;
+    s.quay = size == m.kind;
+    s.masts = size == "boat" ? 1 : size == "ship" ? 2 : 3;
+    s.beam = 2 + (s.masts == 1 ? 2 : s.masts == 2 ? 6 : 8);
+    s.gallery = s.masts > 1 ? 2 : 0;
+    const int ahead = s.masts == 1 ? 3 : 8; // its figurehead and bowsprit
+    const int behind = s.masts == 1 ? 2 : 3;
+    s.length = std::clamp(m.width - behind - ahead, 5, s.masts == 1 ? 15 : s.masts == 2 ? 28 : 42) / 2 * 2;
+    s.x = behind + std::max(0, (m.width - behind - ahead - s.length) / 2);
+    const int plank = s.masts > 1 ? 2 : 1, below = s.quay ? plank + 5 : 1;
+    if (s.masts > 1 || (s.length >= 10 && m.height >= 2 * s.beam + 2 + below))
+        s.aft = s.masts == 1 ? 4 : 3 + 2 * s.masts;
+    if (s.masts > 2) s.fore = 8;
+    const int tall = s.beam + (s.aft ? s.beam + 1 : 0); // with the raised decks above it
+    const int spare = std::max(0, m.height - tall - below);
+    s.inset = std::min(1 + spare / (s.quay ? 4 : 2), std::max(0, m.height - tall));
+    s.y = s.inset + tall - s.beam;
+    s.plank = s.x + s.aft + (s.length - s.aft - s.fore) / 2 + (s.masts == 1 ? 1 : 0);
+    return s;
+}
+
+namespace {
+// How far a round bow reaches along each row, from its middle out; `k` is the column in its last four.
+bool bowSquare(const ShipPlan& s, int k, int row) {
+    if (row < 0 || row >= s.beam) return false;
+    if (s.masts == 1) return k < 2 || (row > 0 && row < s.beam - 1);
+    static constexpr std::array<int, 4> kReach = {4, 4, 3, 2};
+    const int out = row < 4 ? 3 - row : row - (s.beam - 4);
+    return out < 0 || k < kReach[static_cast<std::size_t>(out)];
+}
+// The same as a curve: `along` past where it starts, `across` from the middle line.
+bool bowCurve(const ShipPlan& s, double along, double across) {
+    const double half = s.beam / 2.0;
+    across = std::abs(across);
+    if (along <= 0) return across <= half;
+    if (s.masts == 1) return along <= 5 && across <= half * (1 - std::pow(along / 5, 2.2));
+    const double out = std::max(0.0, across - (half - 4));
+    return along * along + out * out <= 16;
+}
+} // namespace
+
+bool ShipPlan::deck(int sx, int sy) const {
+    const int along = sx - x, row = sy - y;
+    if (along < 0 || along >= length || row < 0 || row >= beam) return false;
+    return along < length - 4 || bowSquare(*this, along - (length - 4), row);
+}
+bool ShipPlan::sternDeck(int sx, int sy) const {
+    return aft > 0 && sx >= x - gallery && sx < x + aft && sy >= inset && sy < inset + beam;
+}
+bool ShipPlan::foredeck(int sx, int sy) const { // a square longer than what's under it
+    const int along = sx - (x + length - fore), row = sy - inset;
+    if (fore == 0 || along < 0 || along > fore || row < 0 || row >= beam) return false;
+    return along < fore - 3 || bowSquare(*this, along - (fore - 3), row);
+}
+bool ShipPlan::covers(double px, double py) const {
+    const double along = px - x, half = beam / 2.0, across = py - y - half;
+    const auto stern = [&](double off) { // the windows stand out a little narrower
+        return along >= -gallery && (along >= 0 ? std::abs(off) <= half : std::abs(off) <= half + 0.3 * along);
+    };
+    if (along <= length - 4 && stern(across)) return true;
+    if (along > length - 4 && bowCurve(*this, along - (length - 4), across)) return true;
+    if (masts > 1 && along > length - 1 && along < length + 6) { // the figurehead's beak
+        const double t = (along - length + 1) / 7;
+        if (std::abs(across) <= 1.9 * (1 - t) + 0.12) return true;
+    }
+    if (aft == 0) return false;
+    const double above = py - inset - half;
+    if (along <= aft && stern(above)) return true;
+    const double ahead = along - (length - fore);
+    return fore > 0 && ahead >= 0 && bowCurve(*this, ahead - (fore - 3), above);
+}
+
 const char* mapTypeName(MapType type) { return kTypes[static_cast<int>(type)].name; }
 const char* mapTypeKey(MapType type) { return kTypes[static_cast<int>(type)].key; }
 std::optional<MapType> mapTypeFromKey(const std::string& key) {
@@ -2447,6 +2567,15 @@ GeneratedMap generateMap(const GenOptions& options) {
     for (auto& p : m.props) setDefaultEffects(p); // the pieces the layouts placed themselves (trees, the bar...)
     Rng furnish(m.options.seed ^ 0x51u);          // furniture by room role (#518), apart from the layout's numbers
     furnishByRole(m, furnish);
+    if (const auto ship = shipPlan(m)) // nothing past the round bow
+        m.props.erase(std::remove_if(m.props.begin(), m.props.end(),
+                                     [&](const GenProp& p) {
+                                         if (p.x < ship->x + ship->length - 4 || p.y < ship->y ||
+                                             p.y + p.h > ship->y + ship->beam || p.x > ship->x + ship->length)
+                                             return false;
+                                         return !ship->covers(p.x + p.w, p.y) || !ship->covers(p.x + p.w, p.y + p.h);
+                                     }),
+                      m.props.end());
     rebuildWalls(m);
     return m;
 }
@@ -2978,11 +3107,14 @@ CellWalls cellWalls(const GeneratedMap& m) {
 
 void drawTiles(Canvas& c, const GeneratedMap& m, int px, bool ink) {
     const std::uint32_t seed = m.options.seed;
+    const std::optional<ShipPlan> ship = shipPlan(m);
     for (int y = 0; y < c.h; ++y)
         for (int x = 0; x < c.w; ++x) {
             const int cx = x / px, cy = y / px;
             const double fx = static_cast<double>(x) / px, fy = static_cast<double>(y) / px;
-            const std::uint8_t tile = m.tile(cx, cy);
+            std::uint8_t tile = m.tile(cx, cy);
+            if (ship && (tile == kWater || (tile == kWood && (cy < ship->y + ship->beam)))) // its curves
+                tile = ship->covers(fx, fy) ? kWood : kWater;
             const double grain =
                 valueNoise(seed, fx * 1.7, fy * 1.7) * 0.6 + valueNoise(seed + 9, fx * 7, fy * 7) * 0.4;
             std::uint32_t col = 0;
@@ -3225,10 +3357,37 @@ void drawProps(Canvas& c, const GeneratedMap& m, int px, bool ink) {
 // A ship's side and the quay's edge: a line between them and the water (#511).
 void drawShores(Canvas& c, const GeneratedMap& m, int px, bool ink) {
     if (m.options.type != MapType::Ship || m.variant != "ship") return;
+    const std::optional<ShipPlan> ship = shipPlan(m);
+    if (ship) {
+        const double t = std::max(1.5, px * 0.11) / px;
+        const std::uint32_t side = ink ? 0x1c1712 : 0x4a3018;
+        const auto line = [&](double x0, double y0, double x1, double y1) {
+            c.rect(x0 * px, y0 * px, x1 * px, y1 * px, side);
+        };
+        const double middle = ship->y + ship->beam / 2.0, bow = ship->x + ship->length;
+        if (ship->masts > 1)
+            line(bow, middle - t * 0.6, bow + 7.4, middle + t * 0.6); // the bowsprit
+        else
+            line(bow, middle - t * 0.6, bow + 2.6, middle + t * 0.6);
+        for (int y = 0; y < c.h; ++y)
+            for (int x = 0; x < c.w; ++x) {
+                const double fx = (x + 0.5) / px, fy = (y + 0.5) / px;
+                if (fy > ship->y + ship->beam || !ship->covers(fx, fy)) continue;
+                bool edge = false;
+                for (const auto& [dx, dy] : {std::pair<double, double>{t, 0}, {-t, 0}, {0, t}, {0, -t}})
+                    edge = edge || !ship->covers(fx + dx, fy + dy);
+                if (edge) c.set(x, y, side);
+            }
+        // The panes of the stern windows.
+        if (ship->gallery)
+            for (int y = 2; y < ship->beam; y += 2)
+                line(ship->x - ship->gallery, ship->y + y - t / 3, ship->x, ship->y + y + t / 3);
+    }
     for (int y = 0; y < m.height; ++y)
         for (int x = 0; x < m.width; ++x) {
             const std::uint8_t tile = m.tile(x, y);
             if (tile != kWood && tile != kFloor) continue;
+            if (ship && tile == kWood && y < ship->y + ship->beam) continue;
             const double t = std::max(1.0, px * (tile == kWood ? 0.06 : 0.03));
             const std::uint32_t col = ink ? 0x1c1712 : tile == kWood ? 0x4a3018 : 0x5a5348;
             const auto water = [&](int wx, int wy) { return inside(m, wx, wy) && m.tile(wx, wy) == kWater; };
@@ -3253,6 +3412,22 @@ void drawWalls(Canvas& c, const GeneratedMap& m, int px, bool ink) {
             all.push_back(wl); // not props' sides: they're drawn as themselves
     for (const auto& d : m.doors)
         if (d.secret) all.push_back({d.x1, d.y1, d.x2, d.y2}); // looks like wall to players
+    if (const auto ship = shipPlan(m)) {                       // the round bow's side is drawn as a curve
+        const double round = ship->x + ship->length - 4;
+        for (auto& wl : all) {
+            const bool flat = wl.y1 == wl.y2 && (wl.y1 == ship->y || wl.y1 == ship->y + ship->beam);
+            if (flat && std::max(wl.x1, wl.x2) > round) {
+                wl.x1 = std::min(wl.x1, round);
+                wl.x2 = std::min(wl.x2, round);
+            }
+        }
+        all.erase(std::remove_if(all.begin(), all.end(),
+                                 [&](const MapWall& wl) {
+                                     return std::min(wl.x1, wl.x2) >= round && std::min(wl.y1, wl.y2) >= ship->y &&
+                                            std::max(wl.y1, wl.y2) <= ship->y + ship->beam;
+                                 }),
+                  all.end());
+    }
     for (const auto& wl : all) line(wl.x1, wl.y1, wl.x2, wl.y2, t, ink ? 0x16120e : 0x2b2724);
     if (!ink)
         for (const auto& wl : all) line(wl.x1, wl.y1, wl.x2, wl.y2, t * 0.4, 0x6a645c);

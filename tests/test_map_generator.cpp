@@ -275,7 +275,8 @@ TEST(map_generator_ships_camps_and_woods) {
         o.seed = seed;
         const auto m = dnd::generateMap(o);
         if (m.variant == "ship") {
-            CHECK(count(m, "helm") == 1 && count(m, "mast") >= 2 && count(m, "cannon") >= 3 && count(m, "hatch") == 1);
+            CHECK(count(m, "helm") == 1 && count(m, "mast") == 2 && count(m, "cannon") >= 3 && count(m, "hatch") == 1);
+            CHECK(count(m, "stairs") == 2); // up to the stern deck, on both sides
         } else {
             CHECK(count(m, "fire") == 1 && count(m, "stump") >= 3 && count(m, "wagon") >= 1);
         }
@@ -293,6 +294,36 @@ TEST(map_generator_ships_camps_and_woods) {
                 CHECK(woods.tile(static_cast<int>(p.x), static_cast<int>(p.y)) == dnd::kGround);
     }
     CHECK(streams >= 3);
+}
+
+TEST(map_generator_ship_sizes) {
+    int quays = 0, seas = 0;
+    for (const auto& [side, masts] : {std::pair<int, int>{20, 1}, {35, 2}, {50, 3}})
+        for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+            dnd::GenOptions o;
+            o.type = dnd::MapType::Ship;
+            o.seed = seed;
+            o.width = o.height = side;
+            const auto m = dnd::generateMap(o);
+            const auto plan = dnd::shipPlan(m);
+            CHECK(plan.has_value() == (m.variant == "ship"));
+            if (!plan) continue;
+            (plan->quay ? quays : seas) += 1;
+            CHECK(plan->masts == masts);
+            CHECK(std::count_if(m.props.begin(), m.props.end(), [](const auto& p) { return p.kind == "mast"; }) ==
+                  masts);
+            CHECK((std::count(m.tiles.begin(), m.tiles.end(), static_cast<std::uint8_t>(dnd::kFloor)) > 0) ==
+                  plan->quay);
+            CHECK(plan->inset >= 0 && plan->inset + plan->beam < plan->y); // the raised decks clear of the ship
+            for (const auto& p : m.props) CHECK(p.x >= 0 && p.y >= 0 && p.x + p.w <= m.width && p.y + p.h <= m.height);
+            // The same ship once it's saved, and none on a map from before it had a plan.
+            const auto back = dnd::generatedMapFromJson(dnd::generatedMapJson(m));
+            CHECK(back && dnd::shipPlan(*back) && dnd::shipPlan(*back)->length == plan->length);
+            auto old = m;
+            old.kind.clear();
+            CHECK(!dnd::shipPlan(old));
+        }
+    CHECK(quays > seas && seas > 0);
 }
 
 TEST(map_generator_same_seed_same_map) {

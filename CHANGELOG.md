@@ -11,7 +11,8 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
   - **Small details**, only in the slab: food, drinks and candles on tables and bars, a book and candles on altars, a bedside table with a candle, lights along the walls, and banners in naves and throne rooms. The drawn map stays clean.
   - **Rooms look lived in**, only in the slab. Kitchens get a counter with a roast and vegetables under racks of pots, with firewood and tools by the hearth. Stables get fenced stalls with straw and buckets, and smithies a coal heap, bellows and finished weapons on show. Every other room gets what suits it: paintings and mirrors, armor and arrows, globes and armchairs, treasure, skeletons, marble banners and lamps. Doors and ways through stay clear.
   - **Outdoors and in caves**, ferns, berry bushes, mushrooms, cut logs and stones are scattered about, and lairs, dens and campsites get bones, treasure or packs. Woods mix broadleaf trees, stands of pine and a bare tree now and then.
-  - **Ships** get railings along the hull, sails and a bowsprit, and dark passages underground get torches.
+  - **Ships** stand tall in the water: a curved hull with gun ports, a figurehead, stern windows, masts with stacked sails, rope ladders and a lookout. The stern deck sits on top of the cabins, with stairs up to it, and the quay is raised with steps to the deck.
+  - **Dark passages underground** get torches.
   - **Castles** get battlements along the walls and the gatehouse, a walk behind them, and a second storey on their towers. Floors suit the room: wood in chambers, dark stone in kitchens and stores.
   - **Two-floor inns** get their upstairs on top of the ground floor, with the stairs leading up to it. Hide the upper floor with TaleSpire's own height cut.
   - **Secret doors** are built as plain wall. The window lists where they are, for you only.
@@ -20,7 +21,7 @@ Each finished roadmap issue bumps the patch version; each finished epic bumps th
   - The pieces' IDs and sizes come from TaleSpire's own files, so no installed TaleSpire is needed to make a slab.
 - **Better generated maps (#511).** Maps you already have don't change, but the same seed now gives a different new map for these types:
   - **Mines** have one connected track with bends and branches, from the way in to about half the rooms, with carts on it.
-  - **Ships** lie at a stone quay with a gangplank and cargo waiting, and have a pointed bow, a helm, a hatch, and guns along both sides. A rowing boat is moored beside most of them.
+  - **Ships** come in three sizes, by the size of the map: a one-mast boat (20 x 20), a two-mast ship with guns (35 x 35), and a three-mast galleon with a captain's cabin and a raised foredeck (50 x 50). Most lie at a stone quay with a gangplank, cargo and a rowing boat; some are out at sea. The raised decks are drawn above the ship.
   - **Forests** are thicker, with round ponds, sometimes a stream with plank bridges, a campfire with seats, or a ring of standing stones. Paths no longer end nowhere.
   - **Camps** have seats, a pot and firewood round the fire, wagons with hay by the road, and a place to train.
   - **Dungeons** have some rooms with cut corners. Sewers have planks over the channel, caves have more stalagmites, and passages have a few bones, webs and rubble.

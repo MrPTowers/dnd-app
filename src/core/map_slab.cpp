@@ -290,7 +290,8 @@ struct Unit {
 
 class Builder {
 public:
-    Builder(const GeneratedMap& map, int partW, int partH) : m_(map), style_(styleFor(map)), pw_(partW), ph_(partH) {
+    Builder(const GeneratedMap& map, int partW, int partH)
+        : m_(map), style_(styleFor(map)), pw_(partW), ph_(partH), ship_(shipPlan(map)) {
         for (const auto& r : m_.rooms)
             if (m_.variant == "two-floor inn" && r.name == "Upstairs hallway" && r.x - r.w - 2 >= 0) {
                 int top = r.y, bottom = r.y + r.h;
@@ -322,6 +323,7 @@ public:
         placeBattlements();
         placeRigging();
         placeProps();
+        if (ship_) raiseShip();
         MapSlab out;
         out.columns = columns_;
         out.rows = rows_;
@@ -365,7 +367,7 @@ private:
             return s.rot % 12 == 6 ? std::pair<double, double>{a.sz, a.sx} : std::pair<double, double>{a.sx, a.sz};
         };
         for (const auto& s : p.pieces) {
-            if (s.y > 0) continue; // the floor
+            if (s.y > floorLevel_) continue; // the floor
             const auto [w, d] = size(s);
             x0 = std::min(x0, s.x);
             z0 = std::min(z0, s.z);
@@ -413,9 +415,21 @@ private:
             const int ra = m_.regionAt(ax, ay), rb = m_.regionAt(bx, by);
             inB = ra > 0 && (rb <= 0 || rb > ra);
         }
-        const bool across = ax != bx;             // side by side
+        const bool across = ax != bx;                // side by side
+        if (ship_ && open(ax, ay) && open(bx, by)) { // a ship's sides stand on its deck, not in the sea
+            const bool a = ship_->deck(ax, ay), b = ship_->deck(bx, by);
+            if (a != b) return b ? Unit{bx, by, across ? 3 : 0} : Unit{ax, ay, across ? 1 : 2};
+            const bool inA = roomAt(ax, ay), inB = roomAt(bx, by); // and a cabin's front in the cabin, off the stairs
+            if (a && inA != inB) return inB ? Unit{bx, by, across ? 3 : 0} : Unit{ax, ay, across ? 1 : 2};
+        }
         if (inB) return {bx, by, across ? 3 : 0}; // looks back left or up at a
         return {ax, ay, across ? 1 : 2};          // looks right or down at b
+    }
+
+    // A wall that's a ship's own side, looking out over the sea.
+    bool shipSide(const Unit& u) const {
+        const auto& to = kSides[static_cast<std::size_t>(u.side)];
+        return ship_ && ship_->deck(u.x, u.y) && !ship_->deck(u.x + to[0], u.y + to[1]);
     }
 
     std::string placeName(int x, int y) const {
@@ -432,6 +446,15 @@ private:
             if (!d.secret) plain.doors.push_back(d);
         rebuildWalls(plain);
         for (const auto& w : plain.walls) addUnits(w.x1, w.y1, w.x2, w.y2, walls_);
+        if (ship_) // the stern's windows and the round bow have their own
+            for (auto it = walls_.begin(); it != walls_.end();) {
+                const auto& to = kSides[static_cast<std::size_t>(it->side)];
+                const bool out = shipSide(*it);
+                it = out && ((it->side == 3 && ship_->gallery) || it->x >= ship_->x + ship_->length - 4) &&
+                             (it->x + to[0] < ship_->x || it->x >= ship_->x + ship_->length - 4)
+                         ? walls_.erase(it)
+                         : std::next(it);
+            }
         for (const auto& d : m_.doors) {
             std::set<Unit> units;
             addUnits(d.x1, d.y1, d.x2, d.y2, units);
@@ -468,6 +491,8 @@ private:
     std::string floorAt(int x, int y) const {
         if (up_.has(x, y) && !roomAt(x, y)) return footing_.count({x, y}) ? "tavern" : "";
         if (holes_.count({x, y})) return "";
+        if (ship_ && m_.tile(x, y) == kWood && y < ship_->y + ship_->beam + 2)
+            return "water"; // it's built over the sea
         // Rooms get a floor that suits them (#511).
         if (const GenRoom* r = roomAt(x, y); r && m_.tile(x, y) == kFloor) {
             const std::string& name = r->name;
@@ -578,6 +603,27 @@ private:
             else
                 blocks.emplace(std::pair<int, int>{u.x, u.y}, u.side);
         }
+        for (auto it = thin.begin(); ship_ && it != thin.end();) { // half a wall where it meets the ship's side
+            const bool top = it->side % 2 && walls_.count({it->x, it->y, 0}) && shipSide({it->x, it->y, 0});
+            const bool low = it->side % 2 && walls_.count({it->x, it->y, 2}) && shipSide({it->x, it->y, 2});
+            if (shipSide(*it) || !(top || low)) {
+                ++it;
+                continue;
+            }
+            place(partAt(it->x, it->y), "ship_filler", it->x + (it->side == 1 ? 0.75 : 0.25),
+                  it->y + (top ? 0.75 : 0.25), kFloorTop, 0);
+            it = thin.erase(it);
+        }
+        for (auto it = thin.begin(); it != thin.end();) { // cabins have windows out to sea
+            if (!shipSide(*it)) {
+                ++it;
+                continue;
+            }
+            const auto& to = kSides[static_cast<std::size_t>(it->side)];
+            place(partAt(it->x, it->y), (it->x + it->y) % 2 ? "cabin_window" : "cabin_side", it->x + 0.5 + to[0] * 0.25,
+                  it->y + 0.5 + to[1] * 0.25, kFloorTop, it->side);
+            it = thin.erase(it);
+        }
         // Camp tents are props, not walls.
         const bool camp = m_.options.type == MapType::Ship && m_.variant == "camp";
         if (!camp) placeRun(thin, style_.wall, "wall", 10);
@@ -607,7 +653,7 @@ private:
     // A ship's bulwarks along its hull, sails on its masts and the bowsprit ahead of it. Maps from before the
     // stone quay have a pier as wide as a deck, so they get none.
     void placeRigging() {
-        if (m_.options.type != MapType::Ship || m_.variant != "ship" ||
+        if (ship_ || m_.options.type != MapType::Ship || m_.variant != "ship" ||
             std::count(m_.tiles.begin(), m_.tiles.end(), static_cast<std::uint8_t>(kFloor)) == 0)
             return;
         const auto water = [&](int x, int y) { return m_.tile(x, y) == kWater; };
@@ -632,6 +678,300 @@ private:
             for (const double off : {-1.0, 1.0})
                 place(partAt(static_cast<int>(x), static_cast<int>(y)), "sail", x + 0.75, y + off, kFloorTop + 2.2, 1);
         }
+    }
+
+    // On the ship (#511): `across` its deck from the top of the map, `along` it from the stern, `degrees` as if its
+    // bow pointed up TaleSpire's z. A tile by its lowest corner, a prop by its pivot.
+    void fit(const char* key, double across, double along, double up, int degrees) {
+        const int i = slabAsset(key);
+        if (i < 0) return;
+        const SlabAsset& a = slabAssets()[static_cast<std::size_t>(i)];
+        const int rot = ((degrees / 15 + 6) % 24 + 24) % 24, q = rot / 6;
+        const double w = q % 2 ? a.sz : a.sx, d = q % 2 ? a.sx : a.sz; // on the map
+        double x = ship_->x + along, z = m_.height - ship_->y - across;
+        if (a.prop) {
+            double ox = a.ox, oz = a.oz;
+            for (int k = 0; k < q; ++k) ox = std::exchange(oz, -ox);
+            x += ox - w / 2;
+            z += oz - d / 2;
+            up += a.oy;
+        } else {
+            z -= d;
+        }
+        parts_[partAt(static_cast<int>(std::floor(x + w / 2)), static_cast<int>(std::floor(m_.height - z - d / 2)))]
+            .pieces.push_back({i, x, up, z, rot});
+    }
+    // Planks over a box of the ship.
+    void planks(int across0, int along0, int across1, int along1, double up) {
+        for (int z = along0; z < along1; z += 2)
+            for (int x = across0; x < across1; x += 2) {
+                if (x + 1 < across1 && z + 1 < along1) {
+                    fit("ship_floor2", x, z, up, 0);
+                    continue;
+                }
+                for (int dz = 0; dz < std::min(2, along1 - z); ++dz)
+                    for (int dx = 0; dx < std::min(2, across1 - x); ++dx) fit("ship_floor1", x + dx, z + dz, up, 0);
+            }
+    }
+    // Rails and the edge of the deck under them along both sides, open at the gangplank.
+    void rails(int along0, int along1, double up, int gap = -1) {
+        const int beam = ship_->beam;
+        for (const bool far : {false, true})
+            for (int z = along0; z < along1;) {
+                if (far && z == gap) {
+                    fit("ship_floor1", beam - 1, z++, up, 0);
+                    continue;
+                }
+                const bool wide = z + 1 < along1 && !(far && z + 1 == gap);
+                fit(wide ? "rail_edge2" : "rail_edge1", far ? beam - 1 : 0, z, up, far ? 270 : 90);
+                z += wide ? 2 : 1;
+            }
+    }
+    // A deck's rounded end from `along` on, with its rail: the bow, or the stern the other way round.
+    void roundEnd(int along, double up, bool bow) {
+        const int beam = ship_->beam, turn = bow ? 180 : 0;
+        const char *low = bow ? "bow_floor_l" : "bow_floor_r", *high = bow ? "bow_floor_r" : "bow_floor_l";
+        fit(low, 0, along, up - 0.02, turn);
+        fit(high, beam - 4, along, up - 0.02, turn);
+        fit(bow ? "bow_rail_l" : "bow_rail_r", 0, along, up, turn);
+        fit(bow ? "bow_rail_r" : "bow_rail_l", beam - 4, along, up, turn);
+        if (beam <= 8) return;
+        planks(4, bow ? along : along + 1, 6, bow ? along + 3 : along + 4, up);
+        fit("bow_rail_mid", 4, bow ? along + 3 : along, up, turn);
+    }
+
+    // Everything on a ship's map at its height (#511): the hull stands in the sea, the quay and the shore above that,
+    // the decks on the hull, and the raised ones, drawn beside it, on top of the cabins.
+    void raiseShip() {
+        const ShipPlan& s = *ship_;
+        const bool boat = s.masts == 1;
+        const double sea = boat ? 0.5 : 1, quay = sea + 1.5, deck = boat ? 2.25 : 4.75, upper = deck + kStorey;
+        const int bottom = s.y + s.beam, land = s.quay ? bottom + (boat ? 1 : 2) : m_.height;
+        std::vector<SlabPlacement> all;
+        for (auto& part : parts_) {
+            all.insert(all.end(), part.pieces.begin(), part.pieces.end());
+            part.pieces.clear();
+        }
+        for (auto& p : all) {
+            const Box b = boxOf(p, 0);
+            const double cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+            const int x = static_cast<int>(std::floor(cx)), y = static_cast<int>(std::floor(cy));
+            if (p.y <= 0) {
+                p.y = y >= land ? quay : sea;
+            } else if (s.sternDeck(x, y) || s.foredeck(x, y)) {
+                p.z -= s.y - s.inset;
+                p.y += upper;
+            } else if (s.covers(cx, cy) || s.deck(x, y)) {
+                p.y += deck;
+            } else {
+                p.y += y >= land ? quay : sea;
+            }
+            const Box now = boxOf(p, 0);
+            parts_[partAt(x, static_cast<int>(std::floor((now.y0 + now.y1) / 2)))].pieces.push_back(p);
+        }
+        // Something at the bottom of every part, so they all stand at the same height, and the sides of the sea.
+        for (const auto& p : parts_) place(partAt(p.x, p.y), "water_floor1", p.x + 0.5, p.y + 0.5, 0, 0);
+        std::set<Unit> stone;
+        for (int y = 0; y < m_.height; ++y)
+            for (int x = 0; x < m_.width; ++x) {
+                const bool edge = x == 0 || y == 0 || x == m_.width - 1 || y == m_.height - 1;
+                if (edge && y < land)
+                    for (double up = 0; up < sea; up += 0.5)
+                        place(partAt(x, y), "water_floor1", x + 0.5, y + 0.5, up, 0);
+                if (y < land) continue;
+                if ((edge || y == land) && !boat) place(partAt(x, y), "dungeon_floor1", x + 0.5, y + 0.5, 0, 0);
+                if (y == land) stone.insert({x, y, 0});
+                if (y == m_.height - 1) stone.insert({x, y, 2});
+                if (x == 0) stone.insert({x, y, 3});
+                if (x == m_.width - 1) stone.insert({x, y, 1});
+            }
+        placeRun(stone, "dungeon", "wall", 0, quay - 2);
+        floorLevel_ = quay;
+        if (boat)
+            buildBoat(deck, upper);
+        else
+            buildShip(deck, upper);
+        for (const auto& p : m_.props) { // up to the raised decks, a step a square
+            if (p.kind != "stairs" || p.y > bottom) continue;
+            const bool ahead = p.rot % 4 == 1;
+            for (int k = 0; k < 3; ++k)
+                fit("ship_stair", std::floor(p.y) - s.y, std::floor(p.x) - s.x + (ahead ? k : 2 - k), deck + k,
+                    ahead ? 180 : 0);
+        }
+        for (const auto& p : m_.props)
+            if (p.kind == "helm" && p.y < s.y)
+                fit("helm", std::floor(p.y) - s.inset, std::floor(p.x) - s.x, upper + 0.02, 180);
+        if (!s.quay) return;
+        // The gangplank: steps up from the quay, on posts.
+        const int along = s.plank - s.x;
+        if (boat) {
+            fit("ship_floor1", s.beam, along, deck - 0.1, 0);
+            return;
+        }
+        for (int k = 0; k < 2; ++k) {
+            fit("ship_stair", s.beam + k, along, deck - 0.75 - k, 90);
+            for (const double side : {0.15, 0.85}) fit("pole", s.beam + k + 0.5, along + side, deck - 2.75 - k, 0);
+        }
+    }
+
+    void buildShip(double deck, double upper) {
+        const ShipPlan& s = *ship_;
+        const int beam = s.beam, bow = s.length - 4;
+        const double middle = beam / 2.0;
+        fit("hull_stern_l", 0, 0, 0, 180);
+        fit("hull_stern_r", beam - 4, 0, 0, 180);
+        fit("hull_rudder", static_cast<int>(middle) - 1, 0, 0, 0);
+        for (int z = 4, k = 0; z < bow; ++k) { // gun ports between plain planking
+            const bool port = k % 2 == 1, wide = !port && z + 1 < bow;
+            const char* key = port ? "hull_port" : wide ? "hull_side2" : "hull_side1";
+            fit(key, 0, z, 0, 90);
+            fit(key, beam - 4, z, 0, 270);
+            z += wide ? 2 : 1;
+        }
+        for (int z = 4; beam > 8 && z < bow; z += 2) fit("hull_keel", 4, z, 0, 0);
+        fit("hull_bow_l", 0, bow, 0, 180);
+        fit("hull_bow_r", beam - 4, bow, 0, 180);
+        if (beam > 8) fit("hull_beak", 4, bow, 0, 180);
+        for (const double side : {-0.15, beam + 0.15}) fit("anchor", side, bow - 1.5, deck - 1.6, 90);
+
+        // The main deck, and the cabins' floor and stern windows.
+        planks(0, 0, beam, s.aft, deck);
+        planks(1, s.aft, beam - 1, bow - (s.fore ? s.fore - 4 : 0), deck);
+        rails(s.aft, bow - (s.fore ? s.fore - 4 : 0), deck, s.quay ? s.plank - s.x : -1);
+        fit("stern_window_l", 0, -2, deck, 0);
+        fit("stern_window_r", beam - 2, -2, deck, 0);
+        for (int x = 2; x < beam - 2; x += 2) fit("stern_window", x, -2, deck, 0);
+        const double high = s.fore ? upper : deck; // the bow's own deck
+        if (s.fore) {
+            planks(0, bow + 4 - s.fore, beam, bow, deck);
+            fit("bow_floor_l", 0, bow, deck, 180);
+            fit("bow_floor_r", beam - 4, bow, deck, 180);
+            planks(4, bow, 6, bow + 4, deck);
+            fit("bow_wall_l", 0, bow, deck + kFloorTop, 270);
+            fit("bow_wall_r", beam - 4, bow, deck + kFloorTop, 270);
+            fit("bow_wall_mid", 4, bow + 3, deck + kFloorTop, 180);
+            const int start = bow + 4 - s.fore;
+            planks(1, start, beam - 1, bow + 1, upper);
+            rails(start, bow + 1, upper);
+            roundEnd(bow + 1, upper, true);
+            for (int x = 2; x < beam - 2; x += 2) fit("bulwark_side2", x, start, upper + kFloorTop, 0);
+        } else {
+            roundEnd(bow, deck, true);
+        }
+        // The stern deck, over the windows too.
+        roundEnd(-3, upper, false);
+        planks(1, 1, beam - 1, s.aft, upper);
+        rails(1, s.aft, upper);
+        for (int x = 2; x < beam - 2; x += 2) fit("bulwark_side2", x, s.aft - 0.5, upper + kFloorTop, 180);
+        fit("ship_lantern", middle, -2.2, upper + kFloorTop, 0);
+        fit("figurehead", middle - 3, s.length, high - 1.25, 0);
+        fit("bowsprit", middle, s.length + 0.9, high + 1.35, 0);
+        fit("bowsprit_tip", middle, s.length + 4.1, high + 3.6, 0);
+
+        std::vector<double> masts;
+        for (const auto& p : m_.props)
+            if (p.kind == "mast" && p.y > s.y) masts.push_back(p.x + p.w / 2 - s.x);
+        std::sort(masts.begin(), masts.end());
+        const double floor = deck + kFloorTop;
+        for (std::size_t i = 0; i < masts.size(); ++i) {
+            const bool main = masts.size() < 2 ? i == 0 : masts.size() == 2 ? i == 0 : i == 1;
+            const int rows = (s.masts > 2 ? 3 : 2) + (main ? 1 : 0), widest = main ? 5 : 4;
+            const double z = masts[i], first = floor + 4.75;
+            const int joints = static_cast<int>(std::ceil((first - floor + rows * 3.91 - 2) / 2));
+            fit("mast", middle, z, floor, 0);
+            for (int k = 0; k < joints; ++k) fit("mast_top", middle, z, floor + 2 * (k + 1), 0);
+            const double top = floor + 2 * (joints + 1);
+            fit("mast_tip", middle, z, top, 0);
+            for (int r = 0; r < rows; ++r) { // each a little narrower than the one below, on its own yard
+                const int across = widest - r;
+                const double up = first + r * 3.91;
+                for (int k = 0; k < across; ++k) {
+                    const double x = middle + 2 * k - across + 1;
+                    fit("sail", x, z + 0.7, up, 0);
+                    fit("yard", x, z + 0.45, up + 3.75, 0);
+                }
+                fit("sail_end", middle + across + 0.5, z + 0.7, up, 0);
+                fit("sail_end_b", middle - across - 0.5, z + 0.7, up, 0);
+            }
+            if (main) fit("lookout", middle, z, top - 1.6, 0);
+            // Rope ladders in from both rails, then up the mast.
+            const int steps = beam / 2 - 1;
+            for (int k = 0; k < steps; ++k) {
+                fit("shroud", 0.15 + k, z - 0.2, floor + 0.9 + 2 * k, 90);
+                fit("shroud", beam - 0.15 - k, z - 0.2, floor + 0.9 + 2 * k, 270);
+            }
+            for (double up = floor + 0.9 + 2 * steps; up < top - 2.6; up += 2)
+                fit("mast_ladder", middle, z - 0.5, up, 180);
+        }
+        if (!masts.empty()) jib(masts.back() + 2.2, s.length + 4, high + 4.4, s.masts > 2 ? 7 : 6);
+    }
+
+    // A three-cornered sail along the keel from `along0` to a slanting edge that starts at `along1`.
+    void jib(double along0, double along1, double up, int rows) {
+        const double middle = ship_->beam / 2.0;
+        along0 = std::max(along0, along1 - rows - 1); // to a point at the top
+        for (int r = 0; r < rows; ++r) {
+            const double end = along1 - r - 1;
+            if (end < along0) break;
+            fit("jib_edge1", middle, end + 0.5, up + 2 * r, 270);
+            double z = end;
+            for (; z - 2 >= along0; z -= 2) fit("jib2", middle, z - 1, up + 2 * r, 90);
+            if (z - 1 >= along0) fit("jib1", middle, z - 0.5, up + 2 * r, 90);
+        }
+    }
+
+    // A boat's hull is rowing boats side by side, wider with each row.
+    void buildBoat(double deck, double upper) {
+        const ShipPlan& s = *ship_;
+        const double middle = s.beam / 2.0, tip = s.length - 0.9;
+        const auto row = [&](double off, double up, double front, double last) {
+            fit("boat_back", middle + off, 1, up, 0);
+            for (double z = 3; z < last; z += 2) fit("boat_mid", middle + off, z, up, 0);
+            fit("boat_mid", middle + off, last, up, 0);
+            if (front > 0) fit("boat_front", middle + off, front, up, 0);
+        };
+        row(0, 0, tip - 0.6, tip - 2.6);
+        for (const int side : {-1, 1}) {
+            row(side * 0.4, 0.35, tip - 1.2, tip - 3.2);
+            row(side * 0.86, 0.93, 0, tip - 5.1);
+            fit("boat_mid", middle + side * 0.65, tip - 3.4, 0.92, side > 0 ? 345 : 15);
+            fit("boat_mid", middle + side * 0.31, tip - 2.2, 0.91, side > 0 ? 345 : 15);
+        }
+        fit("boat_front", middle, tip, 0.9, 0);
+        const int end = s.length - 2;
+        planks(0, 0, 4, s.aft, deck);
+        planks(1, s.aft, 3, s.length - 1, deck);
+        rails(s.aft ? s.aft : 1, end - 1, deck, s.quay ? s.plank - s.x : -1);
+        const auto corner = [&](int across, int along, double up, int turn) {
+            fit("rail_corner", across, along, up, turn);
+        };
+        corner(0, end - 1, deck, 90);
+        corner(3, end - 1, deck, 180);
+        corner(1, end + 1, deck, 90);
+        corner(2, end + 1, deck, 180);
+        const double low = s.aft ? upper : deck; // the stern's own deck
+        corner(0, 0, low, 0);
+        corner(3, 0, low, 270);
+        fit("bow_rail_mid", 1, 0, low, 0);
+        if (s.aft) {
+            planks(1, 1, 3, s.aft, upper);
+            rails(1, s.aft, upper);
+            fit("bulwark_side1", 2, s.aft - 0.5, upper + kFloorTop, 180);
+        }
+        const double floor = deck + kFloorTop, boom = floor + (s.aft ? 3.2 : 2.2);
+        for (const auto& p : m_.props) {
+            if (p.kind != "mast" || p.y < s.y) continue;
+            const double z = p.x + p.w / 2 - s.x;
+            const int wide = std::clamp(static_cast<int>(z / 2), 1, 3), rows = wide + 1;
+            for (double up = floor; up < boom + 2 * rows + 0.5; up += 2) fit("pole", middle, z, up, 0);
+            for (int k = 0; k < wide; ++k) fit("yard", middle, z - 1.2 - 2 * k, boom - 0.1, 90);
+            for (int r = 0; r < rows; ++r)
+                for (int k = 0; k + r < rows && k < wide; ++k)
+                    fit(k + r == rows - 1 ? "jib_edge2" : "jib2", middle, z - 1.2 - 2 * k, boom + 2 * r, 90);
+            jib(z + 0.4, s.length + 1, floor + 1.6, 4);
+            fit("yard", middle, s.length + 0.6, floor + 0.5, 90);
+        }
+        fit("anchor", -0.1, end - 2.5, deck - 0.9, 90);
     }
 
     // A castle's upper parts (#511): a walk along the top of its walls and its gatehouse, a storey more on its towers,
@@ -822,6 +1162,8 @@ private:
                     return cx > r->x && cx < r->x + r->w && cy > r->y && cy < r->y + r->h;
                 }))
                 continue; // under the tent
+            if (ship_ && cy < ship_->y + ship_->beam && (p.kind == "mast" || p.kind == "helm" || p.kind == "stairs"))
+                continue; // built with the ship
             const std::size_t part = partAt(static_cast<int>(cx), static_cast<int>(cy));
             if (holes_.count({static_cast<int>(p.x), static_cast<int>(p.y)})) continue; // the way down
             if (p.kind == "dais") {
@@ -1077,6 +1419,7 @@ private:
                        : side == 2 ? unitBetween(x, y, x, y + 1)
                                    : unitBetween(x - 1, y, x, y);
         if (!walls_.count(u)) return -1;
+        if (shipSide(u)) return 0.5;
         return u.x == x && u.y == y ? 0.5 : 0;
     }
     // A room's own square. Caves, mines and camps don't mark theirs: there it's the open floor in its box.
@@ -1580,6 +1923,8 @@ private:
     const GeneratedMap& m_;
     Style style_;
     int pw_, ph_, columns_ = 0, rows_ = 0;
+    std::optional<ShipPlan> ship_;
+    double floorLevel_ = 0; // the highest piece that counts as ground
     std::vector<MapSlabPart> parts_;
     std::set<Unit> walls_, doors_;
     std::set<std::pair<int, int>> bedsides_;

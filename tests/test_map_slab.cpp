@@ -4,6 +4,7 @@
 #include "core/own_background.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <set>
 #include <string>
@@ -395,9 +396,11 @@ TEST(map_slab_ships_mines_and_woods) {
             continue;
         }
         ++ships;
-        CHECK(countOf(slab, "bulwark") >= 15);
-        CHECK(countOf(slab, "sail") >= 4 && countOf(slab, "sail") == 2 * countOf(slab, "mast_tip"));
-        CHECK(countOf(slab, "bowsprit") == 1 && countOf(slab, "helm") == 1);
+        CHECK(countOf(slab, "hull_") >= 20 && countOf(slab, "hull_bow") == 2 && countOf(slab, "hull_stern") == 2);
+        CHECK(countOf(slab, "mast_tip") == 2 && countOf(slab, "lookout") == 1);
+        CHECK(countOf(slab, "sail") >= 20 && countOf(slab, "jib") >= 10 && countOf(slab, "shroud") >= 8);
+        CHECK(countOf(slab, "figurehead") == 1 && countOf(slab, "bowsprit") == 2 && countOf(slab, "helm") == 1);
+        CHECK(countOf(slab, "ship_stair") == (dnd::shipPlan(m)->quay ? 8 : 6));
         CHECK(countOf(slab, "cannon") >= 3);
     }
     CHECK(ships > 0 && camps > 0);
@@ -428,6 +431,45 @@ TEST(map_slab_ships_mines_and_woods) {
     o.seed = 2;
     const auto slab = dnd::buildMapSlab(dnd::generateMap(o));
     CHECK(countOf(slab, "pine_top") > 5 && countOf(slab, "tree") > 5);
+}
+
+TEST(map_slab_ship_decks) {
+    for (const int side : {20, 35, 50})
+        for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+            dnd::GenOptions o;
+            o.type = dnd::MapType::Ship;
+            o.seed = seed;
+            o.width = o.height = side;
+            const auto m = dnd::generateMap(o);
+            const auto plan = dnd::shipPlan(m);
+            if (!plan) continue;
+            const auto slab = dnd::buildMapSlab(m);
+            CHECK(slab.parts.size() == 1);
+            const double deck = plan->masts == 1 ? 2.25 : 4.75;
+            std::set<std::pair<int, int>> main, raised; // squares with a deck under them
+            for (const auto& p : slab.parts[0].pieces) {
+                const auto& a = asset(p);
+                const std::string key = a.key;
+                // All over the map's own squares.
+                const bool turned = p.rot % 12 == 6;
+                const double w = turned ? a.sz : a.sx, d = turned ? a.sx : a.sz;
+                CHECK(p.y >= -0.01 && p.x >= -0.01 && p.z >= -0.01 && p.x + w <= side + 0.01 && p.z + d <= side + 0.01);
+                if (key == "helm") CHECK(p.y > deck + 2.4 && p.y < deck + 2.6); // on the stern deck
+                if (key == "cannon") CHECK(p.y > deck && p.y < deck + 1);
+                if (key.rfind("ship_floor", 0) != 0 && key.rfind("rail_", 0) != 0 && key.rfind("bow_", 0) != 0)
+                    continue;
+                auto& on = p.y > deck + 2 ? raised : main;
+                for (int x = static_cast<int>(std::lround(p.x)); x < p.x + w - 0.01; ++x)
+                    for (int z = static_cast<int>(std::lround(p.z)); z < p.z + d - 0.01; ++z)
+                        on.insert({x, side - 1 - z});
+            }
+            for (int y = 0; y < side; ++y)
+                for (int x = 0; x < side; ++x) {
+                    if (plan->deck(x, y)) CHECK(main.count({x, y}));
+                    if (plan->sternDeck(x, y) || plan->foredeck(x, y))
+                        CHECK(raised.count({x, y + plan->y - plan->inset}));
+                }
+        }
 }
 
 TEST(map_slab_every_type_fits) {

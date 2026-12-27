@@ -76,7 +76,11 @@ How the ship pieces turn, read from two small two-masted ships (bow at low z, st
 - Masts: base, then `mid` pieces every 2 up, then `top`. Triangular sails: `Sail Small` in rows 2 up, in one line at a
   slant to the keel, the `diagonal` pieces along the sloping edge.
 - Small hulls: `boat small v1` front, mid and back overlapped in rows under the deck, each row higher and wider.
-- Still unknown: how the big hull (`Ship bottom ...`, 5 high, 4 deep), `Forepeak` and curved bow pieces turn and meet.
+- The ship is rebuilt (`ShipPlan` in map_generator, `raiseShip`/`buildShip`/`buildBoat` in map_slab): three sizes, quay
+  or at sea. Turns are written as if the bow pointed up z; `fit()` turns it all a quarter. Seventh paste test sent.
+- Big hull, bow at high z: bow L low x and R high x, both turned 180; stern L low x and R high x, both 180, rudder 0;
+  side panels 90 on low x, 270 on high x. Curved rails and floors: bow L low / R high turned 180, stern R low / L high
+  turned 0. Curved walls 270 (mirrored one on low x). Stairs turned 0 climb towards low z.
 
 A bigger castle with more floors comes after 1.1.0 as its own issue.
 

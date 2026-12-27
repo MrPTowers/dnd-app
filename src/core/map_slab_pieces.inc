@@ -143,6 +143,48 @@
 {"helm", "e9975458-e3a0-4fd6-9c01-2043aea0c449", 2.000, 0.500, 1.000, false, 0.000, 0.000, 0.000}, // Ship floor Steering wheel
 {"boat_front", "86b03238-2ce1-4de1-8c32-2e66231347a6", 2.375, 1.443, 2.139, true, -0.002, 0.000, 0.071}, // boat small v1 front
 {"boat_back", "315c1426-d496-466a-a7ed-b35da700dd2e", 2.375, 1.443, 1.998, true, -0.002, 0.000, 0.001}, // boat small v1 back
+{"hull_stern_l", "2fc59371-8023-4f4b-a15a-937ad56dafb7", 4.000, 5.000, 4.000, false, 0.000, 0.000, 0.000}, // Ship bottom back L_Stern
+{"hull_stern_r", "826d43b0-3574-47e8-93f2-40aa8b297aa0", 4.000, 5.000, 4.000, false, 0.000, 0.000, 0.000}, // Ship bottom back R_Stern
+{"hull_rudder", "9e2aae50-0d76-4351-9d84-69f36c16d5f6", 2.000, 5.000, 4.000, false, 0.000, 0.000, 0.000}, // Ship bottom back Fin 4x2_Rudder
+{"hull_side1", "1b03d287-b90d-4ece-9018-125ea781e33e", 1.000, 5.000, 4.000, false, 0.000, 0.000, 0.000}, // Ship bottom side 4x1_Port and Starboard
+{"hull_side2", "0eddb89e-10dd-4fcb-b0cd-892dcbb9ca01", 2.000, 5.000, 4.000, false, 0.000, 0.000, 0.000}, // Ship bottom side 4x2_Port and Starboard
+{"hull_port", "ae388224-39a7-4621-ac15-e76d3a5b732e", 1.000, 5.000, 4.000, false, 0.000, 0.000, 0.000}, // Ship bottom side 4x1_Port and Starboard hatch
+{"hull_keel", "90734634-9093-4520-ac16-aaf31e16eee9", 2.000, 1.000, 2.000, false, 0.000, 0.000, 0.000}, // Ship base floor 2x2
+{"hull_bow_l", "687bf992-ec98-4def-9812-af557254feb0", 4.000, 5.000, 4.000, false, 0.000, 0.000, 0.000}, // Ship bottom front L_Bow
+{"hull_bow_r", "03368c03-da0c-4ad0-b55e-228f5fabd712", 4.000, 5.000, 4.000, false, 0.000, 0.000, 0.000}, // Ship bottom front R_Bow
+{"hull_beak", "cc64f7d5-23f0-4554-8f56-3b358ea37f09", 2.000, 5.000, 5.000, false, 0.000, 0.000, 0.000}, // Ship 4x2_Forepeak_base_v2
+{"figurehead", "9ab12035-d639-4994-b96e-272962bd0e90", 6.000, 3.750, 7.000, false, 0.000, 0.000, 0.000}, // Ship Forepeak_top_mermaid
+{"bow_floor_l", "271abd8d-b1e7-41cb-81d3-30659c9d4a93", 4.000, 0.500, 4.000, false, 0.000, 0.000, 0.000}, // Ship floor 4x4 L_Bow
+{"bow_floor_r", "7c3833c3-d3f1-461d-a593-11d701664198", 4.000, 0.500, 4.000, false, 0.000, 0.000, 0.000}, // Ship floor 4x4 R_Bow
+{"bow_rail_l", "9fd9c345-28f5-4a99-9630-1552f3df8dd6", 4.000, 1.250, 4.000, false, 0.000, 0.000, 0.000}, // Ship fence curved bow L short
+{"bow_rail_r", "12b70ca0-a967-4bc0-af9e-0275f9d49b46", 4.000, 1.250, 4.000, false, 0.000, 0.000, 0.000}, // Ship fence curved bow R short
+{"bow_rail_mid", "6bd118b9-8c71-4e65-8014-b0c5faa8fa9f", 2.000, 1.250, 1.000, false, 0.000, 0.000, 0.000}, // Ship fence stern 2x1 short
+{"rail_edge1", "17450ceb-d29a-4191-a8b7-d6e22d42e47b", 1.000, 1.250, 1.000, false, 0.000, 0.000, 0.000}, // Ship fence side 1x1 short
+{"rail_edge2", "d546672e-3d81-4e63-bcce-2ca18ee6c105", 2.000, 1.250, 1.000, false, 0.000, 0.000, 0.000}, // Ship fence 2x1 side short
+{"rail_corner", "8ce6fa07-77cd-48ac-9939-e92dd23ce373", 1.000, 1.250, 1.000, false, 0.000, 0.000, 0.000}, // Ship fence corner short
+{"bow_wall_l", "16afe201-077c-4190-8f9c-31bd94f5c40b", 5.000, 2.000, 4.000, false, 0.000, 0.000, 0.000}, // Ship_wall_basic_4x4_corner_curved_diagonal_mirrored
+{"bow_wall_r", "64806a8f-ee64-470e-ae2c-197a70b421d9", 5.000, 2.000, 4.000, false, 0.000, 0.000, 0.000}, // Ship_wall_basic_4x4_corner_curved_diagonal
+{"bow_wall_mid", "99fe49ce-1f25-4a71-b2c9-5864e4df9996", 2.000, 2.000, 2.000, false, 0.000, 0.000, 0.000}, // Ship_wall_basic_2x2_diagonal
+{"stern_window_l", "b6f8b2ca-41bd-440b-8971-b417131bc9f7", 2.000, 2.500, 2.000, false, 0.000, 0.000, 0.000}, // Ship wall 2x2 decor corner unique L
+{"stern_window_r", "2fb9b34d-50d7-4478-a680-54f5d51dd9f2", 2.000, 2.500, 2.000, false, 0.000, 0.000, 0.000}, // Ship wall 2x2 decor corner unique R
+{"stern_window", "b64cc8d2-6dd4-429b-bb07-fafe82ebfeae", 2.000, 2.500, 2.000, false, 0.000, 0.000, 0.000}, // Ship wall 2x2 decor window unique
+{"cabin_window", "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb", 1.000, 2.000, 0.500, false, 0.000, 0.000, 0.000}, // Ship wall 1x1 decor v3 window
+{"cabin_side", "9af910d7-3267-4a09-b374-eeacf0c6f715", 1.000, 2.000, 0.500, false, 0.000, 0.000, 0.000}, // Ship wall 1x1 decor v2
+{"ship_stair", "4d7ca0d0-54a6-4970-8b3a-35913e531a94", 1.000, 1.000, 1.000, false, 0.000, 0.000, 0.000}, // Ship stairs v2
+{"bowsprit_tip", "f90a0a80-3151-4870-b22c-9618fc1adbaf", 0.504, 2.345, 3.443, true, -0.009, 0.007, 1.575}, // Ship Bowsprit top
+{"lookout", "f687b585-3271-4a74-a647-fab257c402b8", 3.012, 1.496, 2.944, true, -0.004, 0.007, 0.008}, // Ship Mast lookout full
+{"sail_end", "48e1a3cd-6849-4af9-b5d1-b4cc6b8110d2", 1.017, 3.956, 0.587, true, 0.000, 0.000, 0.000}, // Sail Large 1x4 diagonal
+{"sail_end_b", "8343580a-aabd-4c29-9b25-57f13160d2b5", 1.023, 3.960, 0.597, true, 0.000, 0.000, 0.000}, // Sail Large 1x4 diagonal mirrored
+{"jib1", "49b46941-7e6b-411a-8a93-29c9c08a8d7d", 1.032, 2.009, 0.147, true, 0.001, 0.000, 0.002}, // Sail Small 1x2
+{"jib2", "16a89402-09e8-4a68-acea-340346b4da84", 2.032, 2.009, 0.149, true, -0.006, 0.000, 0.013}, // Sail Small 2x2
+{"jib_edge1", "4124709a-6699-445e-9134-6864f17e2ef9", 1.029, 1.996, 0.149, true, -0.001, 0.000, 0.004}, // Sail Small 1x2 diagonal
+{"jib_edge2", "f1dd4ca6-58b7-42b5-9337-17fe6755d065", 2.015, 2.011, 0.157, true, -0.002, 0.000, 0.005}, // Sail Small 2x2 diagonal
+{"shroud", "c256005e-8d47-4a71-9112-da4381e0854b", 1.136, 2.028, 1.072, true, 0.007, 0.000, 0.500}, // rope ladder
+{"mast_ladder", "5271fa89-4e18-4f65-a35c-3ab3f39d34c7", 1.000, 2.000, 0.123, true, 0.000, 0.000, 0.000}, // rope ladder st
+{"anchor", "e71fdad9-8cd6-4ebe-a279-50f5c584e5d3", 1.028, 1.351, 0.264, true, 0.000, 0.000, 0.000}, // anchor_ship_01
+{"boat_mid", "1486440e-3ca8-4f5a-ad1b-5bcf66096837", 2.375, 1.443, 1.999, true, -0.002, 0.000, -0.002}, // boat small v1 mid
+{"pole", "bd5d5bfd-1e0c-4c45-98f1-18fc649a557d", 0.203, 2.001, 0.202, true, 0.000, 0.000, 0.000}, // Harbor Beam 01
+{"yard", "09cbc9b9-6947-449f-b971-e0d4fb2fc645", 2.001, 0.157, 0.130, true, 0.008, -0.002, 0.005}, // Harbor Beam 03
 {"bulwark_side1", "c3efb244-ab3d-489e-a2a8-ece01ccd438d", 1.000, 1.250, 0.500, false, 0.000, 0.000, 0.000}, // Ship fence side 1x1
 {"bulwark_side2", "563b889d-b71d-4a7e-88df-8a377024d4d8", 2.000, 1.250, 0.500, false, 0.000, 0.000, 0.000}, // Ship fence side 2x1
 {"hatch", "db607b82-e107-412c-a899-33afe30c6368", 1.000, 0.250, 1.000, false, 0.000, 0.000, 0.000}, // Wood Hatch - Square floor
