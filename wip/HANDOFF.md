@@ -55,6 +55,18 @@ Sixth test: the codes above, made again (the dungeon is seed 7 now). Turns that 
 index: the track's bends (`railbend`), the cannons (should point out to sea), the ship's wheel, the bowsprit and the
 rowing boat.
 
+Result of the sixth test so far: the ship is still the weakest slab. Decided:
+- Rebuild the ship before 1.1.0: a tall curved hull above the water, a raised stern with stairs up to it, full masts
+  with stacked sails, rigging. Three sizes by map size (one mast, two masts, a three-mast galleon), and some maps show
+  the ship at sea instead of at a quay. The drawn maps change to match.
+- How the hull pieces fit is to be read from example slab codes the user will send. Read them only for how pieces fit
+  and turn, copy no design, and keep the codes out of the repo.
+- Wanted from a hand-built colosseum: raised levels, patterned floors, roofs and awnings (before or after 1.1.0 is
+  not decided), and an arena map type (its own issue, after 1.1.0).
+- Seen there: a patterned walkway leading through plainer paving, a border in a second floor round the pit, dirt that
+  frays into the grass, ground rising in low ledges, wide steps with planters on both sides, cloth over stalls, a
+  fountain as the middle of the market, and cover of different heights in the pit.
+
 A bigger castle with more floors comes after 1.1.0 as its own issue.
 
 ## Decisions for #511
