@@ -20,6 +20,13 @@ Rgb flagstones(bool ink, std::uint32_t seed, float x, float y, float size);
 Rgb beatenEarth(bool ink, std::uint32_t seed, float x, float y);
 float cobbleSize(double townUnit);
 
+// The looks (#264), in world_paint_weather.cpp. A street's or the ground's color with the season on it; `lies`: how
+// much snow or how many leaves stay there, 0 to 1. And water, `in` pixels from its bank.
+Rgb weathered(const WorldPaint& m, float x, float y, Rgb c, float lies);
+Rgb waterIn(const WorldPaint& m, float x, float y, Rgb c, float in, float unit);
+// Snow for grass and snowy woods for woods, or woods in autumn.
+WorldPaint seasonGround(const WorldPaint& map);
+
 class PathArt {
 public:
     PathArt(const WorldPaint& m, const PaintRect& piece);

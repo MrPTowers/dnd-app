@@ -427,6 +427,9 @@ void PathArt::canals(Canvas& out, const Floor& f, const std::function<float(floa
                     c = lit(mix(rgb(0x2f6a83), rgb(0x4b8ba3), ramp(0, 9, wet)), 1 + (flow - 0.5f) * 0.3f);
                 }
             }
+            if (m_.weather != Weather::Plain)
+                c = wet < 0 ? weathered(m_, px, py, c, 0.85f)
+                            : waterIn(m_, px, py, c, wet, static_cast<float>(m_.townUnit));
             c = mix(c, line, stroke(wet, 0.8f) * 0.8f);
             put(out, x, y, c, inside(in));
         }
@@ -453,7 +456,7 @@ void PathArt::bridge(Canvas& out, const Crossing& c) const {
     stamps::StreetBridge b;
     b.dx = c.dx, b.dy = c.dy, b.reach = c.reach / unit, b.half = c.half / unit;
     b.stone = stoneBridge(c.kind);
-    b.above = m_.above, b.parchment = ink_;
+    b.above = m_.above, b.parchment = ink_, b.weather = m_.weather;
     const auto p = stamps::drawStreetBridge(b, unit);
     // On whole pixels, so that every piece of the map shows the same.
     const int left = floorOf(c.x + p.left * unit + 0.5f), top = floorOf(c.y + p.top * unit + 0.5f);
@@ -482,7 +485,8 @@ void PathArt::streets(Canvas& out, const Floor& canals) const {
             if (overWater(canals, px, py)) continue;   // a bridge goes there
             if (!dirt.in.empty() && dirt.in[i] > -6) { // its edges run out into the grass
                 const float in = dirt.in[i] + (fbm(m_.seed + 461, px / 9, py / 9) - 0.5f) * 7;
-                const Rgb c = beatenEarth(ink_, m_.seed, px, py);
+                Rgb c = beatenEarth(ink_, m_.seed, px, py);
+                if (m_.weather != Weather::Plain) c = weathered(m_, px, py, c, 0.62f - 0.3f * ramp(2, 14, in));
                 put(out, x, y, c, ramp(-2.5f, 2, in));
                 if (ink_) {
                     const bool gap = noise(m_.seed + 463, px / 10, py / 10) < 0.42f;
@@ -501,6 +505,7 @@ void PathArt::streets(Canvas& out, const Floor& canals) const {
                              : lit(mix(rgb(0x93836a), rgb(0xa8987c), worn), slab ? 1.1f : 1.0f);
                 if (ink_ && unitOf(stone.id >> 5) > 0.72f)
                     c = mix(c, line, stroke((stone.edge - 0.16f) * size, 0.5f) * 0.4f);
+                if (m_.weather != Weather::Plain) c = weathered(m_, px, py, c, 0.55f);
                 put(out, x, y, c, inside(in));
             }
             if (paved.in.empty() || paved.in[i] < -3) continue;
@@ -517,6 +522,8 @@ void PathArt::streets(Canvas& out, const Floor& canals) const {
                 if (!ink_) c = lit(c, 0.86f + 0.16f * ramp(curb, curb + size * 2, in)); // dirt gathers at its edges
             }
             c = mix(c, line, stroke(in - curb, 0.5f) * (ink_ ? 0.6f : 0.45f));
+            if (m_.weather != Weather::Plain)
+                c = weathered(m_, px, py, c, in < curb ? 0.9f : 0.7f - 0.42f * ramp(curb, curb + size * 4, in));
             put(out, x, y, c, inside(in));
         }
 }

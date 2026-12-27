@@ -3,6 +3,8 @@
 // Stamps as small solid models (#261): seen from above at a corner, then painted with brush and ink. The same model
 // gives both looks: earthy paint, or sepia for a parchment map.
 
+#include "core/map_weather.h"
+
 #include <cstdint>
 #include <functional>
 #include <utility>
@@ -25,6 +27,9 @@ using Line = std::vector<V>;
 Line bend(const Line& through, int steps = 8);
 
 enum class Stuff { Plain, Stone, Plaster, Tiles, Thatch, Wood, Cloth, Rock, Skin, Web, Leaf, Dark, Water };
+
+// Colors of dark openings that are lit at night (#264): a window's, and a lamp's.
+inline constexpr std::uint32_t kPane = 0x3a2c20, kFlame = 0x3b2c1f;
 
 struct Paint {
     Stuff stuff = Stuff::Plain;
@@ -76,6 +81,8 @@ public:
         bool above = false; // seen from straight above instead of at a corner (#263)
         float square = 0;   // nothing outside this far from the middle, so pieces that join have open ends; 0: no limit
         float turn = 0;     // the whole model around the upright, before it's looked at; the light stays where it is
+        Weather weather = Weather::Plain;
+        bool lights = false; // not the picture but its light, for the night: red what shines, green the light it throws
         float squareTurn = 0; // set while drawing: how far the square is turned
     };
     Picture draw(float scale, const Finish& f) const;

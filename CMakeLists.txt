@@ -166,6 +166,8 @@ add_library(dnd_core STATIC
     src/core/world_paint_above_things.cpp
     src/core/world_paint_shapes.cpp
     src/core/world_paint_town.cpp
+    src/core/world_paint_weather.cpp
+    src/core/map_weather.cpp
     src/core/world_paint_upland.cpp
     src/core/note_templates.cpp
     src/core/link_text.cpp

@@ -65,3 +65,9 @@ issue asks for, were built under #263. This is what city maps still miss, picked
   `map_maker_parts.cpp`. The city's published note gets the new map's place at once (`partsToNote`); a map renamed in the
   list is followed by the maps and notes that lead to it (`followMap`). A part has no offer to follow its town's scale.
   The numbers on the World page's city maps are now as large as the picture's own when that's larger (`numberDisc`).
+- **4, samples made, waiting for approval:** `Weather` in `core/map_weather` (`weatherOver`: rain and the night over the
+  finished picture without its names; the light is a layer of its own), `Finish::weather` and `Finish::lights` for stamps,
+  `WorldPaint::weather` with `seasonGround` and `world_paint_weather.cpp` for the ground. Nothing in the app uses it yet.
+  Left for step 5: snow on city walls and towers, on steep spires, the other terrains (gardens and fields leave a few
+  green edges in winter); snow the user painted loses its trees in winter; where lamps stand, and only at night; names and
+  numbers readable at night; the sizes of leaves, puddles and rain by the map's scale; own stamps and flat drawings; tests.

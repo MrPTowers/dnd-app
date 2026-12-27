@@ -5,6 +5,7 @@
 // picture can be drawn by itself and matches the rest.
 
 #include "core/map_paths.h"
+#include "core/map_weather.h"
 
 #include <array>
 #include <cstdint>
@@ -101,7 +102,8 @@ struct WorldPaint {
 
     // A city map (#263): how many pixels one unit of a building's drawing is, 1.5 feet; 0 on a world map.
     double townUnit = 0;
-    bool above = false; // its buildings and walls are seen from straight above
+    bool above = false;               // its buildings and walls are seen from straight above
+    Weather weather = Weather::Plain; // drawn for this season; not kept in the file (#264)
 };
 // All sea. Sizes are kept between 64 and 8192 pixels.
 WorldPaint newWorldPaint(int width, int height, std::uint32_t seed);
